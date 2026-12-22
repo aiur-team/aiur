@@ -72,15 +72,17 @@ export function factoryStack({byId,glyph,esc}){
  const buttons=[...map.querySelectorAll('[data-stack-id]')];
  rovingFocus(map);
  let rails=[],shown;
- new ResizeObserver(()=>{
-  if(!map.offsetWidth)return;
+ function layout(){
+  if(!map.offsetWidth||map.classList.contains('reflowing'))return;
   for(const lane of map.querySelectorAll('.stackLane')){
    const cols=getComputedStyle(lane.querySelector('.stackItems')).gridTemplateColumns;
    lane.setAttribute('aria-orientation',cols.includes(' ')?'horizontal':'vertical');
   }
   rails=railLayout(map);
   for(const trace of rails)trace();
- }).observe(map);
+ }
+ new ResizeObserver(layout).observe(map);
+ map.addEventListener('aiur:stack-layout',layout);
  function draw(id){
   if(shown===id)return;
   shown=id;

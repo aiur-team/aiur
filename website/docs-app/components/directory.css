@@ -15,9 +15,15 @@
 #browse:focus,.expanded-guide:focus {outline:none}
 #browse,#component-detail,.group-name {scroll-margin-top:calc(var(--vp-nav-height) + 58px)}
 .expanded-guide {flex:0 0 100%;min-width:0;border-radius:18px}
-.expanded-guide:not(:has(.user-guide)) {min-height:60vh}
-/* Layout is final before motion starts. Only the card surface and its content move. */
-.atlas [data-guide-moving] {overflow:hidden;z-index:1;isolation:isolate}
+/* The moving guide keeps its final width even when it starts in the last column. */
+.atlas:has([data-guide-moving]) {overflow-x:clip;overflow-clip-margin:6px}
+.atlas[aria-busy] {cursor:progress}
+.atlas [data-guide-moving] {position:relative;z-index:1;isolation:isolate}
+.expanded-guide[data-guide-moving] {overflow:hidden;background:var(--vp-c-bg)}
+.atlas-card[data-guide-moving]::before {
+  content:"";position:absolute;inset:-1px;z-index:-1;pointer-events:none;
+  border-radius:inherit;background:var(--panel);opacity:0;transform-origin:0 0;
+}
 .atlas .user-guide,.atlas .installation .aiur-command {-webkit-backdrop-filter:none;backdrop-filter:none}
 .expanded-guide>.user-guide {margin:0;border-color:color-mix(in srgb,var(--family) 46%,var(--aiur-line))}
 .atlas-intro #plan {display:inline-block;font-size:.9rem;font-weight:560;margin-top:8px}

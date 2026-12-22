@@ -201,6 +201,9 @@ test('opening and closing a card moves its neighbors and respects reduced motion
   await target.click()
   await expect(page.locator('.expanded-guide')).toBeInViewport()
   await expect(page.locator('.expanded-guide')).not.toHaveAttribute('data-moved','yes')
+  await page.goBack()
+  await expect(target).toBeFocused()
+  await expect(target).toBeInViewport()
 })
 
 test('a quick reversal leaves one settled card and returns keyboard focus', async ({page}) => {
@@ -232,4 +235,61 @@ test('a quick reversal leaves one settled card and returns keyboard focus', asyn
   await expect(page.locator('[data-guide-moving]')).toHaveCount(0)
   await expect(target).toBeInViewport()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})
+
+test('opening, switching and returning cards keep a legible title in view from the first frame', async ({page}) => {
+  await page.emulateMedia({reducedMotion:'no-preference'})
+  await page.goto('./')
+  await expect(page.locator('#browse input')).toBeEnabled()
+  const frames = await page.evaluate(async () => {
+    await document.fonts.ready
+    // Inspect the same frame even when a slow test host misses a paint.
+    const directory = document.querySelector<HTMLElement>('#browse')!
+    const animations = () => directory.getAnimations({subtree:true})
+    async function firstFrame(trigger: string, title: string) {
+      for (const animation of animations()) animation.finish()
+      document.querySelector<HTMLElement>(trigger)!.click()
+      await new Promise(requestAnimationFrame)
+      for (const animation of animations()) {
+        animation.pause()
+        animation.currentTime = 0
+      }
+      const heading = directory.querySelector<HTMLElement>(title)!
+      let opacity = 1
+      for (let el: HTMLElement|null = heading; el; el = el.parentElement) opacity *= Number(getComputedStyle(el).opacity)
+      const rect = heading.getBoundingClientRect()
+      return {opacity, scale:rect.height / heading.offsetHeight, visible:rect.top >= 0 && rect.bottom <= innerHeight,
+        overflow:document.documentElement.scrollWidth > innerWidth}
+    }
+    const runner = '[data-guide-key="runner"]'
+    directory.querySelector(runner)!.scrollIntoView({block:'center',behavior:'instant'})
+    const open = await firstFrame(runner, '#brief-title')
+    const close = await firstFrame('.expanded-guide .close', '#group-runner')
+    await firstFrame(runner, '#brief-title')
+    const swap = await firstFrame('.group-nav a[href*="group=voice"]', '#brief-title')
+    return {open,close,swap}
+  })
+  for (const [action, frame] of Object.entries(frames)) {
+    expect.soft(frame.opacity,action).toBeGreaterThan(.35)
+    expect.soft(frame.scale,action).toBeGreaterThan(.85)
+    expect.soft(frame.scale,action).toBeLessThan(1.15)
+    expect.soft(frame.visible,action).toBe(true)
+    expect.soft(frame.overflow,action).toBe(false)
+  }
+})
+
+test('tool loads keep the previous content until the new guide is mounted', async ({page}) => {
+  await page.goto('./?group=gateway#component-detail')
+  await expect(page.locator('#brief-title')).toHaveText('Gateway')
+  const directory = page.locator('#browse')
+  await directory.evaluate(el => {
+    new MutationObserver(() => {
+      if (!el.querySelector('.expanded-guide #brief-title')) el.setAttribute('data-blank','yes')
+    }).observe(el,{childList:true,subtree:true})
+  })
+  await directory.locator('summary#tool-host-capacity').click()
+  await directory.getByRole('link',{name:'Host Capacity guide'}).click()
+  await expect(page.locator('#brief-title')).toHaveText('Host Capacity')
+  expect(await directory.getAttribute('data-blank')).toBeNull()
+  await expect(page.locator('.expanded-guide')).toBeFocused()
 })
