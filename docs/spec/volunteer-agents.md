@@ -7,7 +7,7 @@ Donate helps a person put spare subscription capacity toward a project they choo
 | Donor | Project owner |
 | --- | --- |
 | Choose the project, GitHub identity, subscription, protected balance and donation ceiling. | Choose the eligible issues, allowed files, model families, priority and acceptance criteria. |
-| Preview a task, set a reminder or approve one supervised attempt. Stop at any time. | Open, reorder or withdraw work on GitHub. Resolve overlapping contributions. |
+| Preview spare usage, set a reminder or approve contributions on your schedule. Stop at any time. | Open, reorder or withdraw work on GitHub. Resolve overlapping contributions. |
 | Inspect the change and approve a draft PR from your own fork. Decide whether to address review feedback. | Inspect the exact revision. Agents can advise. Only the human project owner decides whether to merge. |
 
 ## First release
@@ -59,11 +59,13 @@ The [calculator](https://github.com/aiur-team/aiur/blob/v1/components/donate/all
 | 48 hours through more than 24 | 40% | 50 left, 20 already donated. Up to 10 more. |
 | Final 24 hours | 20% | 35 left, 29 already donated. At most one more. |
 
+The table gives suggested defaults. A donor can start at the beginning of a weekly cycle with a 168-hour step. [Custom schedule](https://github.com/aiur-team/aiur/blob/v1/components/donate/USAGE.md#choose-your-schedule). Reassess eligibility before each contribution and settle usage before continuing. Keep distinct work scopes, authorizations, branches and PRs. Never infer delivery volume from a balance.
+
 The rows illustrate independent readings. Giving the full 30 points by day two would leave zero to donate on day one. Every number is a percentage of one entire allowance. Never turn a percentage into a guessed token count or add percentages from different pools.
 
 | Local setting or reading | Contract |
 | --- | --- |
-| `steps` | Non-empty list of `{hours, protectPercent}`. Defaults are 72/80, 48/40, 24/20. Whole hours from 72 down to 1 in strictly decreasing order. Protected percentages cannot rise as reset approaches. A single step is valid. |
+| `steps` | Non-empty list of `{hours, protectPercent}`. Defaults are 72/80, 48/40, 24/20. Use positive whole hours in strictly decreasing order. Require exact timestamp arithmetic. The first step can cover the entire cycle. Protected percentages cannot rise as reset approaches. A single step is valid. |
 | `reservePercent` | Additional permanent minimum, default 0. Protect the greater of this floor and the active stage’s floor. |
 | `maximumPercent` | Default 30 cumulative across all projects and stages per applicable window. Zero disables starts. Reserve plus maximum cannot exceed 100. |
 | `observedAt`, `paidFallback` | Fresh UTC reading no more than five minutes old and never in the future. Require explicit `false` for paid fallback. No spendable credits, API billing, paid overflow or auto-reload. |
@@ -91,7 +93,7 @@ A reminder targets the next step or earlier reset. On request export one local `
 | --- | --- |
 | Explain the approved project, task, model, allowed result and expiry. | Tickets checks readiness and negotiates a lease. Models resolves the permitted model and route. |
 | Collect local limits, show the binding window and offer a reminder or eligible attempt. | Usage reports dated readings. Budget reserves and settles charges across all enrolled projects. |
-| Bind donor consent to one offer and its reviewed result. Support pause, revocation and status. | Runner resumes the original attempt. Sandbox confines work. Review checks the exact revision against the protected spec. |
+| Bind donor consent to each offer and its reviewed result. Support pause, revocation and status. | Runner resumes the original attempt. Sandbox confines work. Review checks the exact revision against the protected spec. |
 
 **Code-led, 4 of 5.** A skill helps the donor choose a task and interpret a refusal. Code checks grants, expiry, identity, quotas, scope and duplicate submissions. The project verifies results independently. Reuse [existing owners](../research/2026-12-17-volunteer-agents/OVERLAP.md#ownership-in-v1) through a small TypeScript reader. Require a second host before extracting a shared exchange service.
 
@@ -118,7 +120,7 @@ For a future integration, keep the staged settings above in a donor-owned local 
 | Further donor choice | Proposed default and limits |
 | --- | --- |
 | Targets and mode | Disabled until consent. Start in preview. Select one project, allowed work kinds, pinned owner identity, models and provider. Empty lists allow nothing. |
-| Attempts | One in flight and one attempt per designated reset across enrolled projects. Explicitly permit up to ten starts. Count failures with possible charges. No increase raises the cumulative cap. |
+| Attempts | Serialize by default. Recheck consent, eligibility, time and reserved usage for each attempt. Include failures, review and pending charges. Repeating work never refills a window or raises the cap. |
 | Time and device | Keep the 15-minute limit and ten-minute stop margin. Require idle for ten minutes and external power for an unattended start. Pause for personal use, battery or resource pressure. |
 | Billing and sharing | Paid use disabled. No substitute route, banked reset, hidden child worker or unmetered work. Confirm each export to the donor’s own GitHub fork. |
 | Lifetime | Recommend one reset. A distinct recurring grant lasts at most 30 days, with an explicit end and revocation action. Expiry or changed authority requires new consent. |
