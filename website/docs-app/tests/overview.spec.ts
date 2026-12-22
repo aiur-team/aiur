@@ -20,6 +20,7 @@ test('factory overview starts closed and connects each component to its guide', 
   await expect(step.getByRole('columnheader').first()).toBeVisible()
   await expect(step.locator('table')).toContainText('Immediate')
   await expect(step.locator('.actors')).toHaveText('FlightEvent busControls')
+  await expect(step.locator('.example-commands code')).toHaveText(['aiur ticket show', 'aiur workflow plan'])
   await step.getByText('A push is unrelated or repeated').click()
   await expect(step.locator('.recovery p')).toBeVisible()
   await expect(page).toHaveURL(/#handoff$/)
@@ -30,6 +31,44 @@ test('factory overview starts closed and connects each component to its guide', 
   await expect(page).not.toHaveURL(/#handoff$/)
   await chapter(page,'launch').getByRole('link', { name: 'Runner',exact:true }).click()
   await expect(page.locator('#brief-title')).toHaveText('Runner')
+})
+
+test('factory overview explains each chip in the step, on hover and to screen readers', async ({page}) => {
+  await page.goto('./v1/overview')
+  for (const [tab, count] of [['Full factory',45], ['Partial',12], ['Simple',5]] as const) {
+    await page.getByRole('tab',{name:tab,exact:true}).click()
+    const stages = page.locator('.journey .stage')
+    await expect(stages.locator('.tool-chip')).toHaveCount(count)
+    for (const stage of await stages.all()) {
+      await stage.locator('.step-toggle').click()
+      await stage.locator('.component-notes summary').click()
+      const notes = stage.locator('.component-notes dd')
+      await expect(notes.first()).toBeVisible()
+      const hints = await stage.locator('.tool-chip').evaluateAll(links => links.map(link => ({
+        title: link.getAttribute('title'),
+        description: link.getAttribute('aria-description')
+      })))
+      const captions = await notes.allTextContents()
+      expect(captions.length).toBe(hints.length)
+      for (const [i, caption] of captions.entries()) {
+        expect(caption.trim()).not.toBe('')
+        expect(hints[i].title).toBe(caption)
+        expect(hints[i].description).toContain(caption)
+      }
+    }
+  }
+})
+
+test.describe('factory overview without JavaScript', () => {
+  test.use({ javaScriptEnabled:false })
+  test('links directly to the pre-rendered CLI table', async ({page}) => {
+    await page.goto('./v1/overview')
+    const href = await chapter(page,'review').locator('.example-commands a').getAttribute('href')
+    expect(href).toBe('/docs/components/cli#cli-reference')
+    await page.goto(href!)
+    await expect(page.locator('#cli-reference')).toBeInViewport()
+    await expect(page.locator('#cli-reference tbody')).toContainText('aiur ticket show')
+  })
 })
 
 test('factory overview preserves a shareable route and never dispatches work on the simple path', async ({page}) => {
@@ -89,7 +128,7 @@ test('a link into a review opens just that step and preserves the reader mode', 
     .toHaveAttribute('href','/docs/?group=review&view=agent#component-detail')
   await chapter(page,'review').getByRole('link',{name:'Planned CLI'}).click()
   await expect(page.locator('#cli-reference')).toBeInViewport()
-  await expect(page).toHaveURL(/group=cli&view=agent#cli-reference$/)
+  await expect(page).toHaveURL(/components\/cli\?view=agent#cli-reference$/)
 })
 
 test('factory examples distinguish recording from diagnosis and comparison', async ({page}) => {

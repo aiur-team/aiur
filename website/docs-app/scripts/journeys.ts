@@ -22,8 +22,11 @@ export const groups = research + '/implementation/integration/groups.json'
 export function readExamples(root:string):Example[] {
   const routes:Example[]=JSON.parse(readFileSync(resolve(root,stories),'utf8'))
   const seen=new Set<string>()
-  for (const {steps} of routes) for (const {id} of steps) {
+  for (const {steps} of routes) for (const {id,tools} of steps) {
     if (!/^[a-z][a-z0-9-]*$/.test(id) || seen.has(id)) throw Error('Invalid overview anchor '+id)
+    for (const [slug,caption] of tools) {
+      if (typeof caption !== 'string' || !caption.trim()) throw Error('Missing component caption for '+id+'/'+slug)
+    }
     seen.add(id)
   }
   return routes

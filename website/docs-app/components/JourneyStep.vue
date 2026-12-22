@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { withBase } from 'vitepress'
 import type { Stage } from './journeys.data'
 import JourneyProtocol from './JourneyProtocol.vue'
 import './journey-step.css'
@@ -42,7 +43,7 @@ defineProps<{step:Stage,components:Record<string,{name:string}>,agent:boolean}>(
       </div>
     </div>
     <div v-if="step.commands.length" class="example-commands">
-      <a :href="'/docs/?group=cli'+(agent?'&view=agent':'')+'#cli-reference'">Planned CLI</a>
+      <a :href="withBase('/components/cli')+(agent?'?view=agent':'')+'#cli-reference'">Planned CLI</a>
       <code v-for="command of step.commands" :key="command">{{ command }}</code>
     </div>
     <details class="component-notes" :open="agent">
