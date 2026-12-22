@@ -10,6 +10,8 @@ import {deferredNotice} from '../launch/order.mts'
 import {harnessChecks, loadExamples} from '../launch/examples.mts'
 import {byId, graph, read, root, sources, visualGate, nativeFirst, filedReuse} from './graph.mts'
 
+import {donationNotice} from './briefs.mts'
+
 const receipt=read('tracker.json')
 const repo='aiur-team/aiur'
 assert.equal(receipt.repository,repo)
@@ -205,7 +207,7 @@ export const beforeWalkthrough=appendExamples(beforeSessions,sessionChecks)
 assert.equal(links.beforeWalkthrough,createHash('sha256').update(JSON.stringify(beforeWalkthrough)).digest('hex'))
 // Keep the original scope verbatim. The full counterexample always lives in the
 // component and offline guide. On a crowded ticket, link the exact section.
-export const linked=beforeWalkthrough.map((row,i)=>{
+export const beforeStartNotes=beforeWalkthrough.map((row,i)=>{
   const fixtures=walkthroughChecks.map(c=>routeFixture(graph.tickets[i].id,c)).filter(f=>f!==undefined)
   if(!fixtures.length)return row
   assert(row.body.includes('Parked for research'),'#'+row.number+' active or held outside research')
@@ -213,6 +215,16 @@ export const linked=beforeWalkthrough.map((row,i)=>{
   const compact=full.replace(/\]\(https:\/\/[^)]+\)/g,']()')
   const body=compact.split(/\s+/).length<=350 && compact.length<=3000 ? full :
     row.body+'\n\n'+fixtures.map(f=>'['+(f.short??f.label)+']('+planRoot+f.href+')').join(' / ')
+  checkLength(row.number,body)
+  return {...row,body}
+})
+assert.equal(links.beforeStartNotes,createHash('sha256').update(JSON.stringify(beforeStartNotes)).digest('hex'))
+
+// Keep every previous handoff reproducible. Only the public note preference changes.
+export const linked=beforeStartNotes.map(row=>{
+  if(!scopes.has(row.number))return row
+  const body=row.body.replace('Announce model before editing.',donationNotice)
+  assert.notEqual(body,row.body)
   checkLength(row.number,body)
   return {...row,body}
 })
