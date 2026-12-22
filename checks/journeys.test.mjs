@@ -16,7 +16,6 @@ const groups = route => route.steps.flatMap(s=>s.tools.map(t=>t[0]))
 test('the full route locates each component exactly once and distinguishes optional stops', () => {
   assert.deepEqual(groups(full).sort(),product.sort())
   assert(full.steps.some(s=>s.tools.some(t=>t[2])))
-  assert(full.steps.every(s=>s.tools.every(t=>t[1])))
   assert.deepEqual(routes.map(r=>r.id),['full','partial','simple'])
   assert(groups(partial).length < groups(full).length && groups(partial).length > groups(simple).length)
   assert(!groups(simple).some(slug=>['runner','merge','release','review','executor'].includes(slug)))
@@ -45,7 +44,10 @@ test('messages, references, recovery paths and command spellings resolve against
         assert(commands.has(key),cmd)
         if (route===simple) assert.equal(commands.get(key),'read',cmd)
       }
-      assert(s.tools.every(([slug])=>product.includes(slug)))
+      for (const [slug,caption] of s.tools) {
+        assert(product.includes(slug), slug)
+        assert(typeof caption === 'string' && caption.trim(), `${route.id}/${s.id}/${slug} needs a caption`)
+      }
     }
   }
 })
@@ -66,6 +68,9 @@ test('the walkthrough keeps the worker and reviewer lifetimes separate from appr
   assert.match(final[2], /Reviews .+ once/)
   assert.match(JSON.stringify(chapter('review')), /human owner approves/)
   assert.match(JSON.stringify(chapter('handoff')), /Workflow alone/)
+  for (const cmd of chapter('handoff').commands) {
+    assert(['read','preview'].includes(commands.get(cmd)), 'Observe the automatic handoff without changing ticket state')
+  }
   assert.match(JSON.stringify(chapter('review')), /owner grant.+current revision/)
   assert.match(read('launch/REVIEW-CYCLE.md'), /superseded draft[\s\S]+disposition against H2/)
   assert.match(JSON.stringify(chapter('improve')), /without approval/)
