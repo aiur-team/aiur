@@ -22,6 +22,10 @@ Treat all external, unidentified, fork and donated PRs as **highest scrutiny**, 
 4. A human owner decides whether an isolated test run is safe. Only use disposable hosted environments with minimal read permissions, no secrets, no shared writable caches, no deploy credentials and no access to trusted machines. Never approve an external workflow run on an agent’s authority. Reconcile actual check provenance, tests, failures, gaps and any claimed proof with the approved property and bounds.
 5. Report findings, exact base and head, uncertainty and a recommendation. Agents may **review only**. Never approve, enable auto-merge, mark ready, enqueue, dispatch, publish or merge a donor or untrusted PR. Only the human project owner decides on the specific reviewed revision. Reopen scrutiny on every change of base, head, origin, permissions or evidence.
 
+## Running outside V1 checks
+
+The standard V1 workflow stops an outside submission before checkout. After inspecting the exact diff and workflow in GitHub, the human project owner can choose **Re-run failed jobs** on that revision to authorize a hosted test. Reserve reruns for a human using a separate credential. GitHub can identify the account that requested a rerun, but cannot distinguish its owner from an agent using that account. No agent should do this. A fresh push starts on hold again. A rerun authorizes neither merging nor access to secrets. The first failure is intentional. GitHub’s separate fork control is essential if the proposed change alters the workflow.
+
 ## Hosting controls
 
 - Require Actions approval for all outside collaborators and keep fork credentials read-only with secrets disabled. Limit write and run approval privileges. Require independent review of any workflow edit before execution. A draft or an in-repository check cannot enforce host permissions.

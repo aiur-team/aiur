@@ -1,6 +1,6 @@
 # Donate
 
-**22 December 2026.** [Donate](../../spec/volunteer-agents.md) is a top-level [Measure](../2026-12-15-aiur-v1-component-review/implementation/integration/GROUPS.md#donate) component. [Issue #9400](https://github.com/aiur-team/aiur/issues/9400) covers the [supervised helper](../../../components/donate/). The product keeps the original Volunteer Agents research path.
+**22 December 2026.** [Donate](../../spec/volunteer-agents.md) is a top-level [Measure](../2026-12-15-aiur-v1-component-review/implementation/integration/GROUPS.md#donate) component. [Issue #9400](https://github.com/aiur-team/aiur/issues/9400) covers the [supervised helper](https://github.com/aiur-team/aiur/blob/v1/components/donate/). The product keeps the original Volunteer Agents research path.
 
 | Question | Current decision |
 | --- | --- |

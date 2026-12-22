@@ -2,11 +2,11 @@
 
 **17 December 2026** · [Source audited](https://github.com/aiur-team/aiur/tree/be8676b3be01919d599e82492bc8e64ec71921fc) · [V1 baseline](../2026-12-15-aiur-v1-component-review/implementation/README.md) · [Independent review](REVIEW.md)
 
-**Product decision, 22 December.** [Donate](../../spec/volunteer-agents.md) has one card in Measure and two independent sets of controls. The [standalone helper](../../../components/donate/) needs no other Aiur runtime package. Keep the provider, budget and tracker interfaces small enough to test on a second host before extracting a service.
+**Product decision, 22 December.** [Donate](../../spec/volunteer-agents.md) has one card in Measure and two independent sets of controls. The [standalone helper](https://github.com/aiur-team/aiur/blob/v1/components/donate/) needs no other Aiur runtime package. Keep the provider, budget and tracker interfaces small enough to test on a second host before extracting a service.
 
 | Decision | Supervised helper | Later integration |
 | --- | --- | --- |
-| How much can I offer? | [Local staged preview](../../../components/donate/allowance.mjs) and optional display reminder. The donor supplies the readings. | Usage supplies trusted meters. Budget owns cumulative reservations per window across projects. |
+| How much can I offer? | [Local staged preview](https://github.com/aiur-team/aiur/blob/v1/components/donate/allowance.mjs) and optional display reminder. The donor supplies the readings. | Usage supplies trusted meters. Budget owns cumulative reservations per window across projects. |
 | Who can work now? | Candidate scope, current GitHub release and priority, latest permitted model and the donor’s explicit approval. No assignment or required comment. | Tickets coordinates leases and holds. Models verifies route capabilities. Runner recovers an existing attempt. |
 | What happens after sharing? | One donor-approved draft PR from the donor’s fork. [Read owner feedback](REVIEW.md#read-owner-feedback) on request. | A verified event can refresh the current head and notify the donor. Review remains advisory. Only the human project owner decides on merge. |
 

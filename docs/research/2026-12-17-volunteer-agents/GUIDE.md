@@ -2,7 +2,7 @@
 
 ## Donate
 
-[Copy the prompt](https://github.com/aiur-team/aiur/tree/v1/components/donate) | [Setup and commands](../../../components/donate/SKILL.md) | [Allowance settings](../../spec/volunteer-agents.md#staged-allowance) | [Review](REVIEW.md)
+[Contribution guide](https://github.com/aiur-team/aiur/tree/v1/components/donate) | [Setup and commands](https://github.com/aiur-team/aiur/blob/v1/components/donate/SKILL.md) | [Allowance settings](../../spec/volunteer-agents.md#staged-allowance) | [Review](REVIEW.md)
 
 | I want to help | I run the project |
 | --- | --- |
@@ -26,7 +26,7 @@ Use the [provider’s own usage screen](PROVIDERS.md#supervised-checks). Include
 ### Help with one task
 
 1. **Preview.** Read the [open issues](https://github.com/aiur-team/aiur/issues?q=is%3Aissue%20is%3Aopen%20label%3Adonate%3Aopen) without downloading anything. For the local helper use a clean V1 checkout, Node 24, Git and the GitHub CLI. No package installation. Confirm your own GitHub account, subscription and exact current model. The first prompt can use capacity.
-2. **Check your limits.** Give the helper [fresh local readings](../../../components/donate/USAGE.md). Choose a single calendar reminder if you prefer to come back later. Importing the file adds a display alert only. No work runs in the background.
+2. **Check your limits.** Give the helper [fresh local readings](https://github.com/aiur-team/aiur/blob/v1/components/donate/USAGE.md). Choose a single calendar reminder if you prefer to come back later. Importing the file adds a display alert only. No work runs in the background.
 3. **Choose.** `next` checks live availability and priority. Nobody needs to assign you. Skip work assigned to someone else, blocked work or an existing PR. Prefer another task if someone announced a start in the last 15 minutes.
 4. **Confirm.** Review the files and deadline. Approve one supervised attempt. Separately, you can let the agent post a short courtesy note with the verified model ID before editing. GitHub displays your handle. The note contains no account or usage data. A missed note does not block work.
 5. **Recheck.** Refresh limits during work and before sharing. Stop within 15 minutes or ten minutes before the earliest reset, whichever comes first. You can stop sooner.
@@ -36,9 +36,9 @@ Check feedback with `bash components/donate/review.sh ISSUE PR`. Add `--watch` t
 
 ## Open a project to volunteers
 
-In Aiur, [project.json](../../../components/donate/project.json) names eligible model families. [Reviewed scopes](../2026-12-15-aiur-v1-component-review/implementation/launch/donate-scopes.json) select the caller and candidate issues. The build graph supplies paths and prerequisites. On GitHub add `donate:open` and one `priority:N` label. Lower numbers go first. Saved build order breaks ties. Remove `donate:open` to withdraw work. Do not give the project access to a donor’s account.
+In Aiur, [project.json](https://github.com/aiur-team/aiur/blob/v1/components/donate/project.json) names eligible model families. [Reviewed scopes](../2026-12-15-aiur-v1-component-review/implementation/launch/donate-scopes.json) select the caller and candidate issues. The build graph supplies paths and prerequisites. On GitHub add `donate:open` and one `priority:N` label. Lower numbers go first. Saved build order breaks ties. Remove `donate:open` to withdraw work. Do not give the project access to a donor’s account.
 
-A [reviewer](../../../SECURITY.md#highest-scrutiny) inspects the diff on GitHub without checking out the branch or downloading anything. Treat every incoming change as untrusted data. Compare the exact patch with the protected spec, list unsupported claims and flag missing checks. Reviewing agents never execute the PR or decide whether to merge. A new head needs another review.
+A [reviewer](https://github.com/aiur-team/aiur/blob/v1/SECURITY.md#highest-scrutiny) inspects the diff on GitHub without checking out the branch or downloading anything. Treat every incoming change as untrusted data. Compare the exact patch with the protected spec, list unsupported claims and flag missing checks. Reviewing agents never execute the PR or decide whether to merge. A new head needs another review.
 
 ## Later, with verified limits
 

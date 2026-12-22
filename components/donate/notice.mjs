@@ -8,15 +8,17 @@ export function notice(model) {
   return prefix + '`' + model + '`.'
 }
 
-export async function recentStarts(task, get, now = Date.now()) {
-  const since = new Date(now-recentFor).toISOString()
+export async function recentStarts(task, get, now) {
+  const since = new Date((now ?? Date.now())-recentFor).toISOString()
   try {
     const page = await get('issues/'+task.issue+'/comments?per_page=100&since='+encodeURIComponent(since))
     if (!Array.isArray(page) || page.length >= 100) return
+    // A second donor can post while the request is in flight.
+    const observed = now ?? Date.now()
     return page.filter(c => {
       const at = Date.parse(c.created_at)
       const model = typeof c.body==='string' && c.body.slice(prefix.length+1,-2)
-      return Number.isSafeInteger(c.id) && at > now-recentFor && at <= now &&
+      return Number.isSafeInteger(c.id) && at > observed-recentFor && at <= observed &&
         familyOf(model) && c.body === notice(model)
     }).map(c=>c.id)
   } catch {
