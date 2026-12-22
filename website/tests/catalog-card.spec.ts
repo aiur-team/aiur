@@ -129,7 +129,7 @@ test('the selected component opens a glass card and flow diagram below the compa
   }
 })
 
-test('Donate and all 76 tool links lead to 45 compact cards with the right diagrams, providers and guides',async({page})=>{
+test('All tool and standalone links lead to compact cards with the right diagrams, providers and guides',async({page})=>{
   const {components,categories}:typeof import('../public/directory.json')=await (await page.request.get('/directory.json')).json()
   expect(components).toHaveLength(76)
   const tools = new Map(components.map(c => [c.id,c]))
@@ -144,11 +144,11 @@ test('Donate and all 76 tool links lead to 45 compact cards with the right diagr
       links:ids.map(id=>({id,href:readMore(id)})),providers
     }
   })
-  expect(cards.flatMap(c=>c.links.map(l=>l.id)).sort()).toEqual([...tools.keys(),'donate'].sort())
+  expect(cards.flatMap(c=>c.links.map(l=>l.id)).sort()).toEqual([...tools.keys(),'donate','updates'].sort())
   for(const width of [320,1440]){
     await page.setViewportSize({width,height:850})
     await page.goto('/#components')
-    await expect(page.locator('#results [data-entry]')).toHaveCount(45)
+    await expect(page.locator('#results [data-entry]')).toHaveCount(ratings.length)
     const errors=await page.evaluate(async rows=>{
       await document.fonts.ready
       const errors:string[]=[]

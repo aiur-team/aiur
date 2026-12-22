@@ -120,6 +120,7 @@ onUnmounted(() => events.forEach(name => window.removeEventListener(name, readLo
                 <p v-if="s.status === 'File'">User invocation required. This draft is not installed by Aiur.</p>
                 <p v-if="s.name === '/aiur donate'"><a href="/docs/donate" target="_self">Start with the Donate prompt</a>.
                   Choose your schedule and limits at setup. Your agent rechecks them before work.</p>
+                <p v-if="s.name === '/aiur updates'">An unchanged check uses no model tokens. Your existing updater handles routine upgrades.</p>
                 <p v-if="s.rule" class="rule">
                   <a :href="s.rule.href">Shared rule</a> {{ s.rule.text }}
                 </p>

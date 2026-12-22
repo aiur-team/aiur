@@ -56,6 +56,8 @@ The [original route names](../../studies/skills.md#L23-L39) are historical. BO-1
 
 ## Native capability changes
 
+[Updates](../../../../spec/updates.md#investigate-a-change) tracks releases and changes in approved observations. Optimize can also find a gap in recorded delivery. Join these at one project finding. Capability Routing verifies the operation in the actual session. An announcement alone changes no route.
+
 **At an existing checkpoint**, compare the last approved [route evidence](../launch/CLOUD.md#direct-contact) with a fresh, authorized client or adapter observation. A changed build, schema, policy or observed result can invalidate one operation. Keep the provider-specific interpretation in the adapter. Callers continue to ask for [the actions they need](../launch/DELEGATION.md#ticket-conversation). No polling agent or per-message classification.
 
 | Change | Response |

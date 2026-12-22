@@ -310,9 +310,13 @@ export function assemble(root: string) {
   for (const { name, capability } of listings) {
     if (!capability) continue
     const { id, spec, ticket } = capability
-    assert(!plans[id] && spec === 'docs/spec/volunteer-agents.md' && ticket === 9400)
-    plans[id] = { name, spec: repository + '/blob/v1/' + spec + '#first-release', issues: [
-      { number: ticket, title: 'Track the Donate helper', url: repository + '/issues/' + ticket }
+    const plan = {
+      donate: { spec: 'docs/spec/volunteer-agents.md', issue: 9400, anchor: '#first-release', title: 'Track the Donate helper' },
+      updates: { spec: 'docs/spec/updates.md', issue: 9419, anchor: '#check-for-changes', title: 'Track provider and project updates' }
+    }[id]
+    assert(!plans[id] && plan && spec === plan.spec && ticket === plan.issue, 'Invalid plan for ' + name)
+    plans[id] = { name, spec: repository + '/blob/v1/' + spec + plan.anchor, issues: [
+      { number: ticket, title: plan.title, url: repository + '/issues/' + ticket }
     ] }
   }
   assert.deepEqual(groups.flatMap(g => g.members).sort(), rows.map(r => r.slug).sort(), 'Group membership must cover each public tool once')

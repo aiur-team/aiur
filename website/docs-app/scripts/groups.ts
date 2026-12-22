@@ -1,6 +1,7 @@
 import { strict as assert } from 'node:assert'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { updatesGuide } from './updates.ts'
 
 type Pair = [string, string]
 export type Diagram = {
@@ -16,8 +17,12 @@ type Card = {
 type Family = { id: string, title: string, art: string, example: string }
 export const donateInstructions = 'https://github.com/aiur-team/aiur/blob/v1/components/donate/SKILL.md'
 type Capability = {
-  id: 'donate', icon: string, level: number, skill: string, cli: string,
+  id: 'donate' | 'updates', icon: string, level: number, skill: string, cli: string,
   interfaces: string[], uses: string[], spec: string, ticket: number
+}
+const aliases = {
+  donate: ['volunteer agents', 'volunteer-agents', 'unused tokens', 'aiur-donate'],
+  updates: ['provider updates', 'release watch', 'artist updates', 'package updates']
 }
 type Listing = {
   name: string, category: string, members: string[], summary: string, features?: string[], diagram?: Diagram
@@ -35,9 +40,9 @@ export function publicGroups(root: string, listings: Listing[]) {
     const slug = name.toLowerCase()
     const family = families.find(f => f.id === category)
     assert(family, 'Unknown category for ' + name)
-    // A standalone helper can work alongside other tools without owning their audit rows.
+    // Compositions can use existing tools without owning their audit rows.
     if (capability) {
-      assert(!members.length && capability.id === slug && slug === 'donate', 'Invalid standalone group ' + name)
+      assert(!members.length && capability.id === slug && Object.hasOwn(aliases, slug), 'Invalid standalone group ' + name)
       assert(capability.uses.every(id => bySlug.has(id)), 'Unknown related tool for ' + name)
       assert(Number.isInteger(capability.level) && capability.level >= 1 && capability.level <= 5)
     } else assert(lead, 'Missing lead tool for ' + name)
@@ -48,14 +53,19 @@ export function publicGroups(root: string, listings: Listing[]) {
     }
     const icon = capability?.icon ?? lead?.icon
     assert(icon && summary && features?.length && diagram, 'Incomplete group card for ' + name)
+    const path = capability?.id === 'donate' ? '/docs/donate' : '/docs/?group=' + slug + '#component-detail'
     return {
-      name, slug, family: category, category: family.title, members, icon, summary, features, diagram,
+      name, slug, family: category, category: family.title, members, icon, summary, features, diagram, path,
       ...(capability && { capability: {
-        id: capability.id, icon, level: capability.level, cli: capability.cli,
-        interfaces: capability.interfaces, path: '/docs/donate', instructions: donateInstructions,
-        limit: 'Set limits once. Recheck each window before work. The helper cannot enforce spending caps.'
-      } }),
-      path: capability?.id === 'donate' ? '/docs/donate' : '/docs/?group=' + slug + '#component-detail'
+        id: capability.id, icon, level: capability.level, skill: capability.skill, cli: capability.cli,
+        interfaces: capability.interfaces, uses: capability.uses, path,
+        aliases: [...aliases[capability.id], 'aiur ' + slug, capability.skill, capability.cli],
+        ...(capability.id === 'updates' && { guide: updatesGuide }),
+        ...(capability.id === 'donate' && {
+          instructions: donateInstructions,
+          limit: 'Set limits once. Recheck each window before work. The helper cannot enforce spending caps.'
+        })
+      } })
     }
   })
   assert.equal(new Set(groups.map(g => g.slug)).size, groups.length, 'Duplicate group URL')

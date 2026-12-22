@@ -87,7 +87,7 @@ export function userGuides(root: string) {
       const next = skills.get(target)!
       const owner = rows.find(r => r.id === target)
       const resource = target === 'formal' ? { topic: directory.formal.topic }
-        : target === 'donate' ? { topic: '/?group=donate#component-detail' } : {}
+        : directory.groups.some(g => g.capability?.id === target) ? { topic: '/?group=' + target + '#component-detail' } : {}
       return { cue, name: next.name, slug: owner?.slug, task: next.task, ...resource }
     }).filter(item => !card.optionalSkills?.some(s => s.slug === item.slug))
     if (provided?.length) {

@@ -38,6 +38,8 @@ For “where is this symbol used?” try an existing reference tool. Open the [s
 
 To check whether an editor fix helped, [plan a comparison](#aiur-experiment-compare) from [recorded starts and outcomes](EXPERIMENTS.md#editor-load-failures). Use [statistics](#aiur-experiment-statistics) only for supported independent groups.
 
+For [Updates](#aiur-updates), check for changes before starting an agent. An unchanged source uses no model tokens. Leave routine version bumps to the configured updater. Open the [agent brief](../../../../spec/updates.md#agent-brief) only for a material change, then follow just the link that answers the remaining question.
+
 ## Plugin names
 
 Use one source and render its name for the host. The colon identifies the plugin that supplies a skill. A standalone installation keeps the original name. These spellings describe a proposed `aiur` plugin.
@@ -99,7 +101,7 @@ Edit the [verification triggers](methods.json), [conditional links](skill-links.
 
 | Family | Choose one action |
 | --- | --- |
-| `/aiur` | [Find one guide for the task or answer directly](#aiur) · [donate](#aiur-donate) |
+| `/aiur` | [Find one guide for the task or answer directly](#aiur) · [donate](#aiur-donate) · [updates](#aiur-updates) |
 | `/aiur-agent-messages` | [delivery](#aiur-agent-messages-delivery) · [transcript](#aiur-agent-messages-transcript) |
 | `/aiur-agent-run` | [run](#aiur-agent-run-run) · [sandbox](#aiur-agent-run-sandbox) · [workspace](#aiur-agent-run-workspace) · [prewarm](#aiur-agent-run-prewarm) |
 | `/aiur-analytics` | [Trace recorded events to their sources](#aiur-analytics) · [digest](#aiur-analytics-digest) |
@@ -143,10 +145,13 @@ Edit the [verification triggers](methods.json), [conditional links](skill-links.
 ## Actions
 
 ### /aiur
-Find one guide for the task or answer directly · [BO-42](../components/BO-42.md#design) · [discovery](../../studies/skills.md#rule-discovery)<br>The user explicitly wants a workflow review → [/aiur-tools audit](#aiur-tools-audit)<br>The chosen session may lack support → [/aiur-tools route](#aiur-tools-route)<br>A proposed change may overlap existing work → [/aiur-work-intake](#aiur-work-intake)<br>A material uncertainty remains after direct lookup → [/aiur-research-spike](#aiur-research-spike)<br>The user wants to donate spare agent time or invite volunteers → [/aiur donate](#aiur-donate)
+Find one guide for the task or answer directly · [BO-42](../components/BO-42.md#design) · [discovery](../../studies/skills.md#rule-discovery)<br>The user explicitly wants a workflow review → [/aiur-tools audit](#aiur-tools-audit)<br>The chosen session may lack support → [/aiur-tools route](#aiur-tools-route)<br>A proposed change may overlap existing work → [/aiur-work-intake](#aiur-work-intake)<br>A material uncertainty remains after direct lookup → [/aiur-research-spike](#aiur-research-spike)<br>The user wants to donate spare agent time or invite volunteers → [/aiur donate](#aiur-donate)<br>A provider change could affect this project → [/aiur updates](#aiur-updates)
 
 ### /aiur donate
 Preview a public task and your donation limits · [donate](../../../2026-12-17-volunteer-agents/GUIDE.md)<br>The reset or remaining allowance is unclear → [/aiur-usage quota](#aiur-usage-quota)<br>A reservation may cross the donor’s cap → [/aiur-usage budget](#aiur-usage-budget)<br>The project requires a particular model → [/aiur-usage choose](#aiur-usage-choose)<br>The task may already be claimed → [/aiur-work-start claim](#aiur-work-start-claim)<br>An earlier attempt may have started → [/aiur-agent-run run](#aiur-agent-run-run)<br>The project requests an independent PR review → [/aiur-pr-review policy](#aiur-pr-review-policy)
+
+### /aiur updates
+Assess a provider change that could affect this project · [updates](../../../../spec/updates.md#agent-brief)<br>The impact on an existing integration is unclear → [/aiur-research-spike](#aiur-research-spike)<br>A new operation needs evidence from this session → [/aiur-tools route](#aiur-tools-route)<br>Adopting a feature needs the maintainer’s decision → [/aiur-request](#aiur-request)
 
 ### /aiur-agent-messages delivery
 Distinguish message acceptance from consumption · [BO-50](../components/BO-50.md#design) · [session](../../studies/skills.md#rule-session)<br>The session or receipt is uncertain → [/aiur-agent-messages transcript](#aiur-agent-messages-transcript)<br>A retry or mute can race delivery to a specific session → [/aiur-component-test formal](#aiur-component-test-formal)

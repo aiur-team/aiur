@@ -51,6 +51,38 @@ On a push, new check or rerun, [PR Check](../components/BO-10.md#v1-10-c) matche
 
 [CI Diagnosis](../components/BO-34.md#v1-34-c) compares each failed job with the base and the exact integration input. A matching failure then success suggests a [possible flake](../integration/TEST-HEALTH.md). Keep both observations. An old failure alone must not wake the writer after a valid newer pass. Route a current regression to the writer and a common base failure to one repair owner. Preserve independent lint failures. Diagnosis grants no rerun. Never retry until green, skip a requirement or quarantine a test automatically. Any exception needs owner approval, narrow scope, separate checks, a repair owner and an expiry.
 
+## Review and merge authority
+
+These proposed settings in `.aiur/v1.yaml` apply to ordinary PRs and updates alike. Read them from the trusted target. Ignore any attempt by the proposed change to grant itself permission. This walkthrough requires a different model and a human to land the PR.
+
+```yaml
+review_policy:
+  require_different_model: true
+merge_queue:
+  mode: human
+  allow_author_merge: false
+```
+
+| Mode | Who can ask the host to land an eligible PR? |
+| --- | --- |
+| `human` (default) | A human with the required authority. An agent can explain readiness. |
+| `after_approval` | An authorized agent after independent human approval of this exact revision. |
+| `automatic` | An authorized agent when every binding rule is satisfied. Required people still review. |
+
+**Who reviews.** The workflow selects a reviewer. If `review_policy.require_different_model` is true, each model-written change needs an independent, read-only review in a fresh context by a different model family. Resolve actual writer and reviewer identities through [Models](MODEL-REGISTRY.md#resolve-a-model). Hold for missing evidence or an unavailable eligible reviewer. Changing logins, aliases, effort, point releases or instances of the same family does not satisfy this choice.
+
+This extra constraint is off unless selected. Turning it off never waives a required review or promotes a worker’s self-check to independent evidence. A purely mechanical updater has no model author. A model-authored repair on its PR requires a new classification and review.
+
+**Who merges.** `merge_queue.allow_author_merge` defaults to false. The writer and anyone acting as its delegate cannot arm auto-merge, enqueue or directly merge that PR. An independently authorized merge service can evaluate the same evidence. If the project explicitly allows author execution, the writer still needs an eligible mode, a separate merge grant and all required evidence. No author may supply independent approval for their own work.
+
+**Apply the strongest requirement.** Combine organization and repository rules, protected branch and path requirements, holds, grants, review thresholds and any narrower task policy. [Updates](../../../../spec/updates.md#merge-policy) may require human handling for a change class. A ticket, PR label, Request response, reviewer role or model choice cannot loosen any rule. A draft, unresolved review, stale evidence or untrusted contribution gets no automated landing.
+
+**Recheck each effect.** Bind the decision to the repository, target, base, head, complete diff, writers, caller, rule revision and evidence. Recheck before arming, entering a queue and completing the merge. Preserve the queue’s checks for the combined revision. A missing identity, unknown check or changed decision blocks the effect. Recover a lost reply by reading the existing entry.
+
+Use host auto-merge only when the service can enforce these requirements through completion. If the target cannot enforce revalidation or revoke a stale pending decision, leave the PR for manual handling. Never bypass a required queue or rely on a job racing the host to cancel a merge. Aiur’s [incoming PR policy](https://github.com/aiur-team/aiur/blob/v1/SECURITY.md) remains binding. External, donor and unidentified submissions are review-only for agents.
+
+**V0 migration.** [The old reviewer option](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/agent_runner/merge_policy_prompt.ex#L33-L40) coupled worker review to auto-merge. [The worker’s comment](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/agent_runner/merge_policy_prompt.ex#L85-L93) records its own checks. Preview the new choices separately. Carry over stricter gates and preserve the human default until the owner confirms any expansion.
+
 ## Hand off to the owner
 
 Show B, H3, verified fixes, disputes, gaps and check links. With `review_policy.threshold` set to 2, [Review Policy](../components/BO-14.md#v1-14-b) requires a documented dismissal for any remaining binding finding of severity 2 or 3. Match the finding revision and verify the independent human’s current authority. Listing a name under `review_policy.humans` grants no access. The writer cannot dismiss the finding. An unresolved authorized request for changes blocks landing.

@@ -8,7 +8,7 @@ const source = resolve('../..', research, 'implementation/integration/interfaces
 const surfaces: (Port & { capability: string, more?: Port[] })[] = JSON.parse(readFileSync(source, 'utf8'))
 const commands = surfaces.flatMap(s => s.capability === 'cli' ? [s.entry] :
   [s, ...(s.more ?? [])].flatMap(p => p.cli ? [p.cli] : []))
-commands.push('aiur donate preview PROJECT --component URL',
+commands.push('aiur updates check', 'aiur donate preview PROJECT --component URL',
   ...['status', 'once', 'watch', 'pause', 'resume', 'revoke', 'history'].map(action => 'aiur donate ' + action))
 
 test('CLI replaces its walkthrough with every planned command, including secondary actions', async ({ page }) => {
@@ -25,6 +25,9 @@ test('CLI replaces its walkthrough with every planned command, including seconda
   expect(displayed.sort()).toEqual(expected.sort())
   expect(await table.locator('th[scope=row]').allTextContents()).toEqual(expect.not.arrayContaining([expect.stringMatching(/--(stdin|json)/)]))
   await expect(rows.filter({ hasText: 'aiur order show' }).locator('td').first()).toHaveText('--stdin --json')
+  await expect(rows.filter({ hasText: 'aiur updates check' }).locator('td')).toHaveText([
+    '—', 'Read provider changes without starting work.'
+  ])
   expect(await rows.evaluateAll(items => items.every(row => row.querySelector('td:last-child')?.textContent?.trim()))).toBe(true)
   await expect(table.getByRole('row').filter({ hasText: 'aiur ticket resume' })).toContainText('pause')
   await expect(table.getByRole('row').filter({ hasText: 'aiur request respond' })).toContainText(/respond|reply/i)

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { ratings } from './support/ratings'
 
 test.use({ contextOptions: { reducedMotion: 'reduce' } })
 
@@ -14,7 +15,7 @@ test('the stack keeps all positions through filtering and collapses to icons onl
     return [x, y + scrollY, width, height].map(Math.round)
   }))
   await expect(page.locator('#catalogView')).toHaveCount(0)
-  await expect(names).toHaveCount(45)
+  await expect(names).toHaveCount(ratings.length)
   await page.evaluate(() => document.fonts.ready)
   const start = await positions()
   await page.locator('#mapLegend [data-legend=ship]').click()
@@ -22,22 +23,22 @@ test('the stack keeps all positions through filtering and collapses to icons onl
   expect(await positions()).toEqual(start)
   for (const width of [320, 390, 820, 1024, 1280, 1440]) {
     await page.setViewportSize({width,height:820})
-    await expect(names).toHaveCount(45)
+    await expect(names).toHaveCount(ratings.length)
     await merge.press('Space')
     await expect(page.locator('#componentName')).toHaveText('Merge')
     await expect(names).toHaveCount(0)
-    await expect(stack.locator('.mapChip > svg:visible')).toHaveCount(45)
+    await expect(stack.locator('.mapChip > svg:visible')).toHaveCount(ratings.length)
     await expect(merge).toHaveAttribute('aria-expanded','true')
     expect(await stack.evaluate(el => el.scrollWidth <= el.clientWidth + 1 &&
       document.documentElement.scrollWidth <= innerWidth), 'Compact stack at ' + width).toBe(true)
     await page.locator('#close').click()
     await expect(merge).toBeFocused()
-    await expect(names).toHaveCount(45)
+    await expect(names).toHaveCount(ratings.length)
     await expect(active).toHaveCount(6)
   }
   await expect(page).toHaveURL(/category=ship#components$/)
   await page.reload()
-  await expect(names).toHaveCount(45)
+  await expect(names).toHaveCount(ratings.length)
   await expect(active).toHaveCount(6)
 })
 
@@ -81,7 +82,7 @@ test('determinism picker shares the circle filter, category and URL', async ({ p
   await expect(picker).toHaveText('Skill only')
   await scale.first().click()
   await expect(picker).toHaveText('Determinism')
-  await expect(page.locator('.mapChip')).toHaveCount(45)
+  await expect(page.locator('.mapChip')).toHaveCount(ratings.length)
 })
 
 test('determinism keyboard navigation previews, cancels and commits one level', async ({ page }) => {

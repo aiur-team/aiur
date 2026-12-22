@@ -16,18 +16,22 @@ const groups: {
 test('each public tool appears once and every stack path and product example has an owner', () => {
   const ids = groups.components.map(g => g.id)
   const tools = data.components.map(c => c.id)
-  expect(ids).toHaveLength(45)
-  expect(data.groups).toHaveLength(45)
+  expect(ids).toHaveLength(ratings.length)
+  expect(data.groups).toHaveLength(46)
   for (const item of data.groups) {
     expect(item).not.toHaveProperty('boundary')
     expect(item).not.toHaveProperty('choice')
   }
   expect(tools).toHaveLength(76)
   expect([...groups.tools.keys()]).toEqual(tools)
-  expect(groups.components.filter(g => !g.members.length).map(g => g.id)).toEqual(['donate'])
+  expect(groups.components.filter(g => !g.members.length).map(g => g.id)).toEqual(['donate', 'updates'])
   expect(data.groups.find(g => g.name === 'Donate')?.capability).toEqual({
     id: 'donate', icon: 'user-group', level: 4,
     cli: 'node components/donate/donate.mjs next', interfaces: ['CLI']
+  })
+  expect(data.groups.find(g => g.name === 'Updates')?.capability).toEqual({
+    id: 'updates', icon: 'arrow-path', level: 4,
+    skill: '/aiur updates', cli: 'aiur updates check', interfaces: ['Skill', 'CLI']
   })
   expect(groups.components.filter(g => g.members.length > 1)).toHaveLength(23)
   expect(groups.components.flatMap(g => g.members.map(c => c.id)).sort()).toEqual(tools.sort())
@@ -50,6 +54,7 @@ test('each public tool appears once and every stack path and product example has
   expect(groups.graph.cli).toEqual(['group-runner', 'pr-evidence-check', 'merge-queue'])
   expect(groups.graph['group-runner']).toContain('group-providers')
   expect(groups.graph.dashboard).toContain('request')
+  expect(groups.graph.updates).toEqual(['group-workflow', 'research-spike', 'request'])
   expect(groups.graph.donate).toEqual(['group-usage', 'spend-limits', 'group-runner'])
   expect(groups.graph['group-testing']).toEqual([])
   for (const [a,b] of connections) {
@@ -97,11 +102,14 @@ test('the circle keeps every group including MCP in one ring and clockwise order
   await page.locator('.mapScale [data-filter-level="3"]').click()
   await check(3, 'extend')
   await expect(map.locator('.mapNode.near').first()).toHaveAttribute('data-id', 'mcp-server')
+  await page.locator('.mapScale [data-filter-level="4"]').click()
+  await check(4, 'extend')
+  await expect(map.locator('.mapNode.near[data-id="updates"]')).toHaveCount(1)
 })
 
 test('Voice combines four tools on one card and preserves links to individual guides', async ({page}) => {
   await page.goto('/#components')
-  await expect(page.locator('#results .mapChip')).toHaveCount(45)
+  await expect(page.locator('#results .mapChip')).toHaveCount(ratings.length)
   await page.locator('#results [data-entry="voice-conversation"]').click()
   const card = page.locator('#about')
   const features = card.locator('.unitFeatures li')
@@ -141,14 +149,14 @@ test('Voice combines four tools on one card and preserves links to individual gu
 test('Skill only points to MCP Builder without putting MCP in a second ring', async ({page}) => {
   await page.goto('/?level=1#components')
   const stack = page.locator('#results')
-  await expect(stack.locator('.mapChip:visible')).toHaveCount(45)
+  await expect(stack.locator('.mapChip:visible')).toHaveCount(ratings.length)
   await expect(stack.locator('.mapChip:not([data-muted])')).toHaveCount(0)
   await expect(page.locator('#tally')).toHaveText('0 components')
   const empty = stack.locator('.empty')
   await expect(empty).toBeVisible()
   await expect(empty.getByRole('link', {name: 'MCP Builder'})).toHaveAttribute('href', '/docs/components/mcp-builder')
   await empty.getByRole('button', {name: 'Clear filters'}).click()
-  await expect(stack.locator('.mapChip:not([data-muted])')).toHaveCount(45)
+  await expect(stack.locator('.mapChip:not([data-muted])')).toHaveCount(ratings.length)
   await expect(empty).toBeHidden()
 })
 
@@ -176,11 +184,11 @@ for (const width of [320,1440]) {
     await page.setViewportSize({width,height:850})
     await page.goto('/#stack')
     await expect(page).toHaveURL(/#components$/)
-    await expect(page.locator('#results #stackMap button.mapChip:visible')).toHaveCount(45)
+    await expect(page.locator('#results #stackMap button.mapChip:visible')).toHaveCount(ratings.length)
     await page.locator('[data-stack-id=voice-conversation]').click()
     await expect(page.locator('#stackMap .peer:visible')).not.toHaveCount(0)
     await expect(page.locator('#componentName')).toHaveText('Voice')
-    await expect(page.locator('#stackMap [data-entry]:visible')).toHaveCount(45)
+    await expect(page.locator('#stackMap [data-entry]:visible')).toHaveCount(ratings.length)
     await page.locator('#close').click()
     await page.evaluate(() => document.fonts.ready)
     const names = Object.fromEntries(groups.components.map(g => [g.id, g.name]))
@@ -212,8 +220,8 @@ for (const width of [320,1440]) {
     }, names)
     expect(errors).toEqual([])
     await page.goto('/?view=groups#component/speech-synthesis')
-    await expect(page.locator('#results .mapChip')).toHaveCount(45)
-    await expect(page.locator('[data-stack-id]')).toHaveCount(45)
+    await expect(page.locator('#results .mapChip')).toHaveCount(ratings.length)
+    await expect(page.locator('[data-stack-id]')).toHaveCount(ratings.length)
     await expect(page.locator('#componentName')).toHaveText('Voice')
     await expect(page.locator('#about .toolPicker')).toHaveCount(0)
     await expect(page.locator('#about .unitDocs')).toHaveAttribute('href','/docs/components/speech-synthesis')

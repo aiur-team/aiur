@@ -2,21 +2,33 @@ import { resolve } from 'node:path'
 import { defineLoader } from 'vitepress'
 import { groups, stories, readExamples, type Example } from '../scripts/journeys'
 import { catalog } from '../scripts/usage'
+import { readActivities, type Activity } from '../scripts/activities'
 
 export type { Stage } from '../scripts/journeys'
-declare const data: { routes: Example[], tools: Record<string, {name:string, family:string, icon:string}> }
+export type Tool = {name:string, family:string, icon:string}
+export type ActivityContext = {
+  components: Record<string,Tool>, owners: Record<string,string>,
+  guide: (slug:string)=>string, agent: boolean
+}
+declare const data: {
+  routes: Example[], tools: Record<string,Tool>, owners: Record<string,string>,
+  activities: Record<string,Activity[]>
+}
 export { data }
 
 export default defineLoader({
-  watch: [stories,groups].map(p => '../../../'+p).concat('../../public/directory.json'),
+  watch: [stories,groups].map(p => '../../../'+p).concat('../../public/directory.json','./activities.json'),
   load() {
     const root=resolve('../..')
     const routes = readExamples(root)
-    const {directory}=catalog(root)
+    const source=catalog(root)
+    const {directory}=source
     const tools = Object.fromEntries(directory.groups.map(({slug,name,family,icon}) => [slug,{name,family,icon}]))
     for (const {steps} of routes) for (const step of steps) {
       for (const [slug] of step.tools) if (!Object.hasOwn(tools,slug)) throw Error('Unknown component '+slug)
     }
-    return {routes, tools}
+    const owners = Object.fromEntries(directory.rows.map(({id,name})=>[id,name]))
+    const activities = readActivities(root,routes,source)
+    return {routes,tools,owners,activities}
   }
 })

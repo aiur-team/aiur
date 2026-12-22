@@ -14,7 +14,7 @@ export const foundations=[
  band('Coordination','message-delivery event-journal group-telemetry executor-fallback'),
  band('Resources','group-gateway fleet-view device-pairing group-providers donate'),
  band('Optimization','group-usage spend-limits group-experiments configuration-optimizer'),
- band('Shared services','configuration group-discovery documentation-site shared-contracts')
+ band('Shared services','configuration updates group-discovery documentation-site shared-contracts')
 ];
 
 export const examples=[
@@ -96,6 +96,8 @@ export const examples=[
   'Allow an Executor to answer only the decisions the project owner has delegated.'],
  ['configuration','group-providers pr-evidence-check group-scheduler',
   'Apply the project’s model choices and review rules when scheduling work.'],
+ ['updates','group-workflow research-spike request',
+  'A provider adds agent messaging. Check whether it works with your setup and ask before switching.'],
  ['group-discovery','group-runner group-gateway configuration',
   'Check which skills a machine has before an agent starts a task.'],
  ['group-usage','group-providers group-runner spend-limits',

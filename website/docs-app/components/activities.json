@@ -1,0 +1,310 @@
+{
+  "setup": [
+    {"component": "setup", "owner": "BO-54", "actor": "Creator", "kind": "Human", "title": "Ask for the default setup", "detail": "“Set up Aiur with the default settings for this game.”"},
+    {"component": "skills", "owner": "BO-42", "actor": "Agent", "kind": "Code", "title": "Find the setup guide", "detail": "The local skill index matches the request to the setup guide and checks client compatibility.", "via": "findGuide"},
+    {"component": "setup", "owner": "BO-54", "actor": "Agent", "kind": "Skill", "title": "Load the setup guide", "detail": "Confirm the project folder and select only the components this game needs.", "via": "/aiur-init"},
+    {"component": "cli", "owner": "BO-45", "actor": "Agent", "kind": "CLI", "title": "Discover available commands", "detail": "Read the commands this installation supports before choosing a setup action.", "via": "aiur --help"},
+    {"component": "setup", "owner": "BO-21", "actor": "Agent", "kind": "CLI", "title": "Trace existing settings", "detail": "See which settings the project already defines and which defaults it inherits from the gateway.", "via": "aiur config explain"},
+    {"component": "docs", "owner": "BO-56", "actor": "Agent", "kind": "Skill", "title": "Check gateway requirements", "detail": "If another machine will join the build, look up the project setup steps it needs.", "via": "/aiur-tools docs"},
+    {"component": "setup", "owner": "BO-54", "actor": "System", "kind": "Code", "title": "Preview missing changes", "detail": "Compare selected manifests with installed packages and settings, then list file edits and starting hashes.", "via": "previewSetup"},
+    {"component": "setup", "owner": "BO-54", "actor": "System", "kind": "Code", "title": "List package installs separately", "detail": "Show package manager actions and verification checks alongside the file edits without running them.", "via": "previewSetup"},
+    {"component": "setup", "owner": "BO-54", "actor": "System", "kind": "Code", "title": "Identify the approved plan", "detail": "Bind the folder, starting files, settings and exact steps to one plan digest.", "via": "previewSetup"},
+    { "choice": "Does anything need to change?", "paths": [
+      { "label": "Already configured", "actions": [
+        {"component": "setup", "owner": "BO-54", "actor": "Agent", "kind": "Agent", "title": "Skip completed work", "detail": "Check that the selected tools already work and leave the existing setup intact."}
+      ] },
+      { "label": "Changes needed", "actions": [
+        {"component": "setup", "owner": "BO-54", "actor": "Creator", "kind": "Human", "title": "Approve the preview", "detail": "Review the proposed edits and installations, then authorize only that version of the plan."},
+        {"component": "setup", "owner": "BO-54", "actor": "System", "kind": "Code", "title": "Apply the approved changes", "detail": "Recheck the approved digest and each file’s starting hash before writing.", "via": "applySetup"}
+      ] }
+    ], "join": "Keep existing choices and verify what is present." },
+    { "choice": "Did the project change during setup?", "paths": [
+      { "label": "Changed or interrupted", "actions": [
+        {"component": "setup", "owner": "BO-54", "actor": "System", "kind": "Automation", "title": "Refresh the remaining plan", "detail": "Stop before overwriting newer edits and omit any installations that already succeeded.", "via": "previewSetup"},
+        {"component": "setup", "owner": "BO-54", "actor": "Creator", "kind": "Human", "title": "Review the difference", "detail": "Approve only the revised steps, then repeat the checks and preview after the agent finishes."}
+      ] },
+      { "label": "Still current", "actions": [
+        {"component": "setup", "owner": "BO-54", "actor": "Agent", "kind": "Agent", "title": "Verify the result", "detail": "Run the planned checks and preview again to confirm that no edits or installs remain.", "via": "previewSetup"}
+      ] }
+    ], "join": "Continue when all checks pass and the preview is empty." }
+  ],
+  "request": [
+    {"component": "executor", "owner": "BO-78", "actor": "Creator", "kind": "Human", "title": "Describe the game", "detail": "“Use Aiur to build a space combat game.”"},
+    {"component": "executor", "owner": "BO-78", "actor": "Lead", "kind": "Skill", "title": "Load the project rules", "detail": "Read the project’s standing decisions, delegation limits and instructions for asking the creator.", "via": "/aiur-executor"},
+    { "choice": "How does the brief arrive?", "paths": [
+      { "label": "Typed", "actions": [
+        {"component": "intake", "owner": "BO-08", "actor": "Lead", "kind": "Agent", "title": "Keep the original wording", "detail": "Use the creator’s description as the starting point for the first playable game."}
+      ] },
+      { "label": "Dictated", "actions": [
+        {"component": "voice", "owner": "BO-72", "actor": "System", "kind": "Code", "title": "Transcribe the brief", "detail": "Assemble speech segments into an editable draft before sending the request.", "via": "applySegment"},
+        {"component": "voice", "owner": "BO-75", "actor": "Creator", "kind": "Human", "title": "Confirm the transcript", "detail": "Correct any misheard words and submit only the reviewed version.", "via": "submitConfirmedTurn"}
+      ] }
+    ], "join": "Use the confirmed brief for the same planning decision." },
+    {"component": "intake", "owner": "BO-08", "actor": "Lead", "kind": "Skill", "title": "Find the open decision", "detail": "Check existing work and prior answers before asking whether the first duel needs online play.", "via": "/aiur-work-intake"},
+    {"component": "request", "owner": "BO-15", "actor": "Lead", "kind": "Agent", "title": "Recommend a solo duel", "detail": "“I suggest starting solo so we can test steering and combat before building online play.”"},
+    {"component": "request", "owner": "BO-15", "actor": "Lead", "kind": "CLI", "title": "Ask about play mode", "detail": "“Should we start with a solo duel using keyboard and touch, or include online multiplayer now?”", "via": "aiur request open"},
+    {"component": "workflows", "owner": "BO-19", "actor": "System", "kind": "Automation", "title": "Wait only on play mode", "detail": "Keep input research moving while the part of the plan that depends on multiplayer waits."},
+    { "choice": "Where does the creator answer?", "paths": [
+      { "label": "In the editor", "actions": [
+        {"component": "ui", "owner": "BO-47", "actor": "System", "kind": "Code", "title": "Offer keyboard confirmation", "detail": "The editor opens an accessible choice dialog and restores focus when it closes.", "via": "confirmChoice"},
+        {"component": "request", "owner": "BO-15", "actor": "Creator", "kind": "Human", "title": "Confirm the solo duel", "detail": "“Solo, with keyboard and touch controls.”", "via": "request.respond"}
+      ] },
+      { "label": "In the terminal", "actions": [
+        {"component": "request", "owner": "BO-15", "actor": "Creator", "kind": "CLI", "title": "Submit the same choice", "detail": "Confirm solo play with keyboard and touch against the displayed question revision.", "via": "aiur request respond"}
+      ] }
+    ], "join": "Both interfaces record the same kind of decision." },
+    {"component": "request", "owner": "BO-15", "actor": "System", "kind": "Code", "title": "Accept one authorized answer", "detail": "Check the responder and current revision, return the receipt on retry and reject conflicting choices.", "via": "request.respond"},
+    {"component": "request", "owner": "BO-15", "actor": "Lead", "kind": "CLI", "title": "Recover the recorded choice", "detail": "If the reply disappears, read back the accepted answer and its revision before resuming the plan.", "via": "aiur request show"},
+    {"component": "executor", "owner": "BO-78", "actor": "Lead", "kind": "Agent", "title": "Carry the decision forward", "detail": "Give Controls and Flight the same solo brief without asking the creator again."}
+  ],
+  "plan": [
+    {"component": "research", "owner": "BO-55", "actor": "Lead", "kind": "Skill", "title": "Frame the steering question", "detail": "Can keyboard and touch share one steering function that stops the ship when the pilot lets go?", "via": "/aiur-research-spike"},
+    {"component": "research", "owner": "BO-55", "actor": "Lead", "kind": "Agent", "title": "Trace the existing controls", "detail": "Start with local code and verify any indexed callers and tests against the current commit."},
+    {"component": "mcp", "owner": "BO-67", "actor": "Lead", "kind": "Skill", "title": "Inspect the game scene", "detail": "If the scene is unclear, expose only the editor’s existing scene lookup under its usual permissions.", "via": "/aiur-mcp build"},
+    { "parallel": "Investigate independent risks", "paths": [
+      { "label": "Controls", "actions": [
+        {"component": "research", "owner": "BO-55", "actor": "Helper", "kind": "Agent", "title": "Check touch cancellation", "detail": "Use a read-only copy to check whether cancelling a touch leaves the ship turning."}
+      ] },
+      { "label": "Flight", "actions": [
+        {"component": "research", "owner": "BO-55", "actor": "Lead", "kind": "Agent", "title": "Check movement on release", "detail": "Trace how Flight applies velocity and reuse any test that already proves the ship stops."}
+      ] }
+    ], "join": "Bring the evidence back to the same code revision." },
+    {"component": "research", "owner": "BO-55", "actor": "Lead", "kind": "Skill", "title": "Reconcile the findings", "detail": "Compare both reports with source and reopen only the conclusions affected by a changed file.", "via": "/aiur-research-spike reconcile"},
+    {"component": "contracts", "owner": "BO-04", "actor": "System", "kind": "Code", "title": "Validate the steering examples", "detail": "Check the readControls() examples declare both axes and show zero for release and cancellation.", "via": "validateOperation"},
+    {"component": "intake", "owner": "BO-08", "actor": "Lead", "kind": "Skill", "title": "Check for overlapping work", "detail": "Compare outcomes and files with active plans, claims, branches, open changes and work already delivered.", "via": "/aiur-work-intake"},
+    { "choice": "Does another ticket cover this change?", "paths": [
+      { "label": "Overlap found", "actions": [
+        {"component": "intake", "owner": "BO-08", "actor": "Lead", "kind": "Agent", "title": "Reuse or sequence edits", "detail": "Reuse any existing reader and give each overlapping edit a single owner or put the changes in order."}
+      ] },
+      { "label": "Independent work", "actions": [
+        {"component": "priorities", "owner": "BO-40", "actor": "Lead", "kind": "Skill", "title": "Split by testable outcome", "detail": "Give the input reader and the ship’s movement separate tests so each can start independently.", "via": "/aiur-build-order split"}
+      ] }
+    ], "join": "Keep one owner for each edit and share the steering contract." },
+    {"component": "tickets", "owner": "BO-07", "actor": "Lead", "kind": "Skill", "title": "Write the Controls ticket", "detail": "Give the code role complexity 3, controls.ts and its test for returning both axes to zero.", "via": "/aiur-tracker issue"},
+    {"component": "tickets", "owner": "BO-07", "actor": "Lead", "kind": "Skill", "title": "Write the Flight ticket", "detail": "Give the code role complexity 2, flight.ts and a test for moving right and stopping on neutral input.", "via": "/aiur-tracker issue"},
+    {"component": "priorities", "owner": "BO-40", "actor": "Lead", "kind": "Agent", "title": "Connect the required checks", "detail": "Only wiring the ship to real input waits for both the reader and the movement tests to pass."},
+    {"component": "priorities", "owner": "BO-40", "actor": "Lead", "kind": "CLI", "title": "Inspect the dependency graph", "detail": "Read the saved graph, flag any cycle by its path and check that both test branches can start together.", "via": "aiur order show --stdin --json"},
+    {"component": "priorities", "owner": "BO-29", "actor": "Lead", "kind": "CLI", "title": "Preview the ready queue", "detail": "Confirm that Controls and Flight are eligible for placement while the integration step waits.", "via": "aiur queue preview"}
+  ],
+  "model": [
+    {"component": "models", "owner": "BO-24", "actor": "Agent", "kind": "Skill", "title": "Separate build and review", "detail": "The build and review can use different model families. Here Flight is a two-point build with a five-point review.", "via": "/aiur-usage choose"},
+    {"component": "setup", "owner": "BO-21", "actor": "Agent", "kind": "Skill", "title": "Trace the effort setting", "detail": "The project raises five-point work from medium to high effort on both gateways.", "via": "/aiur-config explain"},
+    {"component": "models", "owner": "BO-24", "actor": "System", "kind": "Code", "title": "Apply the ticket override", "detail": "The review ticket selects Model B without a version. It inherits high effort and requests the latest eligible stable release."},
+    {"component": "models", "owner": "BO-24", "actor": "System", "kind": "Code", "title": "Check the override limits", "detail": "Only an authorized run override can change another field, and locked settings still apply."},
+    {"component": "usage", "owner": "BO-23", "actor": "Agent", "kind": "Skill", "title": "Compare remaining allowances", "detail": "Check each login’s remaining allowance, reset time and the age of its last reading.", "via": "/aiur-usage quota"},
+    {"component": "sdk", "owner": "BO-44", "actor": "Game editor", "kind": "Code", "title": "Read previous ticket costs", "detail": "The editor requests measured ticket usage through a typed client to help estimate the next run.", "via": "bindOperation"},
+    {"component": "models", "owner": "BO-24", "actor": "Agent", "kind": "CLI", "title": "Preview eligible accounts", "detail": "Rank eligible routes in the order saved in providers.route_priority and explain exclusions.", "via": "aiur provider choose"},
+    { "choice": "Can we verify the latest release?", "paths": [
+      { "label": "Stable release found", "actions": [
+        {"component": "models", "owner": "BO-24", "actor": "System", "kind": "Code", "title": "Pin the exact release", "detail": "Save the catalog revision and stable Model B release for the review alongside the requested family."}
+      ] },
+      { "label": "Catalog is stale", "actions": [
+        {"component": "models", "owner": "BO-24", "actor": "System", "kind": "Automation", "title": "Hold just the review", "detail": "Refresh the approved catalog before choosing a release and let the separately funded build continue."}
+      ] }
+    ], "join": "Keep the reviewer’s choice separate from the build." },
+    {"component": "budget", "owner": "BO-25", "actor": "Agent", "kind": "CLI", "title": "Estimate build costs", "detail": "Check the proposed cost of Controls and Flight against the game budget without reserving funds.", "via": "aiur spend quote"},
+    { "choice": "Does the work fit the budget?", "paths": [
+      { "label": "Within limits", "actions": [
+        {"component": "budget", "owner": "BO-25", "actor": "System", "kind": "Code", "title": "Carry the quote forward", "detail": "Each worker still needs a fresh budget check when it starts."}
+      ] },
+      { "label": "Would need paid credits", "actions": [
+        {"component": "models", "owner": "BO-24", "actor": "Creator", "kind": "Human", "title": "Decide whether to pay", "detail": "The creator can approve a new billing source or leave affected work waiting for the next reset."}
+      ] }
+    ], "join": "Only funded work can start." },
+    {"component": "donate", "owner": "donate", "actor": "Volunteer", "kind": "Skill", "title": "Preview a public task", "detail": "A volunteer can compare a public game issue with their own model rules and spending limits.", "via": "/aiur donate"}
+  ],
+  "launch": [
+    {"component": "gateway", "owner": "BO-38", "actor": "Lead", "kind": "CLI", "title": "Inspect available gateways", "detail": "Confirm the identity, current boot and permitted operations for gateways A and B.", "via": "aiur gateway inspect"},
+    {"component": "gateway", "owner": "BO-28", "actor": "System", "kind": "Code", "title": "Check available capacity", "detail": "Count free worker slots after reserving resources for publishing and other active projects."},
+    {"component": "runner", "owner": "BO-20", "actor": "Lead", "kind": "Skill", "title": "Check native delegation", "detail": "Prefer local helpers when they preserve direct contact, history, events and independent review.", "via": "/aiur-tools route"},
+    {"component": "scheduler", "owner": "BO-30", "actor": "Lead", "kind": "CLI", "title": "Compare eligible placements", "detail": "The plan puts Controls on A and Flight on B within each account’s allocation.", "via": "aiur scheduler plan"},
+    {"component": "tickets", "owner": "BO-03", "actor": "System", "kind": "Code", "title": "Claim each ticket once", "detail": "Each worker needs a current claim for its own ticket before changing project files.", "via": "claim.acquire"},
+    {"component": "workspaces", "owner": "BO-27", "actor": "System", "kind": "Automation", "title": "Refresh the shared starting point", "detail": "Check the main commit and reuse prepared dependencies only when their inputs still match.", "via": "prepareSeed"},
+    { "parallel": "Prepare private checkouts", "paths": [
+      { "label": "Controls on A", "actions": [
+        {"component": "workspaces", "owner": "BO-26", "actor": "Gateway A", "kind": "CLI", "title": "Prepare the Controls worktree", "detail": "Controls gets a private copy of the verified revision to edit controls.ts.", "via": "aiur workspace prepare"}
+      ] },
+      { "label": "Flight on B", "actions": [
+        {"component": "workspaces", "owner": "BO-26", "actor": "Gateway B", "kind": "CLI", "title": "Prepare the Flight worktree", "detail": "Flight starts from that same commit in a separate worktree for flight.ts.", "via": "aiur workspace prepare"}
+      ] }
+    ], "join": "Each worker can edit files independently." },
+    {"component": "sandbox", "owner": "BO-13", "actor": "System", "kind": "Code", "title": "Limit each process", "detail": "Keep each worker and its child processes within the approved files, tools and network access.", "via": "bindWorker"},
+    {"component": "skills", "owner": "BO-41", "actor": "System", "kind": "Code", "title": "Select each role’s guides", "detail": "Resolve the pinned guides for each role and include only the shared instructions those guides need.", "via": "planSkills"},
+    {"component": "budget", "owner": "BO-25", "actor": "System", "kind": "Code", "title": "Reserve each worker’s budget", "detail": "Recheck each quote and reserve funds across shared limits so two workers cannot spend the same balance.", "via": "reserve"},
+    {"component": "runner", "owner": "BO-01", "actor": "Lead", "kind": "CLI", "title": "Start each admitted worker", "detail": "Recheck the claim, machine and funding before submitting one launch per ticket.", "via": "aiur agent run"},
+    {"component": "runner", "owner": "BO-01", "actor": "System", "kind": "Code", "title": "Confirm role delivery", "detail": "Confirm each session received its role and allowed tools before it begins work.", "via": "openSession"},
+    { "choice": "Did the launch reply arrive?", "paths": [
+      { "label": "Confirmed", "actions": [
+        {"component": "runner", "owner": "BO-01", "actor": "Flight", "kind": "Agent", "title": "Begin the movement tests", "detail": "Flight checks the ticket’s acceptance criteria and starts with the smallest movement test."}
+      ] },
+      { "label": "Reply lost", "actions": [
+        {"component": "terminal", "owner": "BO-65", "actor": "Lead", "kind": "Skill", "title": "Reconnect to the original run", "detail": "Look up the original attempt and rejoin its named tmux tab if available, without launching a duplicate.", "via": "/aiur-run session"}
+      ] }
+    ], "join": "Keep an uncertain launch pending until the original attempt is accounted for." }
+  ],
+  "handoff": [
+    {"component": "tickets", "owner": "BO-09", "actor": "Flight", "kind": "CLI", "title": "Check the missing input", "detail": "Flight needs readControls() from the Controls ticket to connect the ship to real input.", "via": "aiur ticket show"},
+    {"component": "github", "owner": "BO-17", "actor": "System", "kind": "Listener", "title": "Follow ticket and PR activity", "detail": "Track comments, checks and reviews on each worker’s ticket and linked PR as soon as it opens.", "via": "observe"},
+    {"component": "workflows", "owner": "BO-19", "actor": "Flight", "kind": "CLI", "title": "Separate the blocked step", "detail": "The plan shows that movement tests can continue while wiring waits for Controls.", "via": "aiur workflow plan"},
+    {"component": "runner", "owner": "BO-20", "actor": "Flight", "kind": "Skill", "title": "Check direct communication", "detail": "Across models and logins, prefer the fastest direct path that preserves delivery, history, control and review.", "via": "/aiur-tools route"},
+    {"component": "chat", "owner": "BO-49", "actor": "Flight", "kind": "Agent", "title": "Agree on the input format", "detail": "When native chat cannot reach the other login, Flight asks Controls over Khala to confirm the input range.", "via": "openChannel"},
+    {"component": "listeners", "owner": "BO-50", "actor": "System", "kind": "Listener", "title": "Confirm who read it", "detail": "The listener matches the message to the Controls turn that read it. Controls replies that both axes run from −1 to 1, with zero at rest.", "via": "deliver"},
+    {"component": "listeners", "owner": "BO-50", "actor": "Flight", "kind": "Skill", "title": "Prioritize the Controls branch", "detail": "Set this branch to immediate between turns and leave routine updates queued or switch them off.", "via": "/aiur-agent-messages delivery"},
+    { "parallel": "Work around the missing function", "paths": [
+      { "label": "Flight", "actions": [
+        {"component": "runner", "owner": "BO-01", "actor": "Flight", "kind": "Agent", "title": "Test with sample input", "detail": "Flight checks that the ship moves right and stops when the pilot releases the control."},
+        {"component": "workflows", "owner": "BO-19", "actor": "System", "kind": "Automation", "title": "Save the unfinished step", "detail": "Save the passing tests, register a watch and reread the branch to catch any push during setup."}
+      ] },
+      { "label": "Controls", "actions": [
+        {"component": "runner", "owner": "BO-01", "actor": "Controls", "kind": "Agent", "title": "Publish the input reader", "detail": "Controls pushes the tested function to its branch before opening the full PR."}
+      ] }
+    ], "join": "Only the wiring step waits for a verified input reader." },
+    {"component": "github", "owner": "BO-17", "actor": "System", "kind": "Listener", "title": "Recover a missed push", "detail": "After an outage, compare the saved Controls branch position with the current commit to fill any gaps.", "via": "observe"},
+    {"component": "events", "owner": "BO-16", "actor": "System", "kind": "Event", "title": "Deliver the branch change", "detail": "Forward the commit reference to authorized subscribers once, even after a repeated push notification.", "via": "publish"},
+    { "choice": "Does the commit supply readControls()?", "paths": [
+      { "label": "Documentation only", "actions": [
+        {"component": "workflows", "owner": "BO-19", "actor": "System", "kind": "Code", "title": "Keep the watch active", "detail": "The required export is absent, so Flight stays parked and spends no turn on the update."}
+      ] },
+      { "label": "Reader passes tests", "actions": [
+        {"component": "workflows", "owner": "BO-19", "actor": "System", "kind": "Automation", "title": "Resume the wiring once", "detail": "Recheck the claim, holds, budget and capacity before restoring Flight’s saved tests.", "via": "resumeStep"},
+        {"component": "listeners", "owner": "BO-50", "actor": "Flight", "kind": "Agent", "title": "Retire the temporary watch", "detail": "Flight connects the real controls, checks movement and restores its usual notification settings."}
+      ] }
+    ], "join": "Only the verified change can release the saved step." }
+  ],
+  "progress": [
+    {"component": "runner", "owner": "BO-01", "actor": "System", "kind": "Automation", "title": "Request a progress estimate", "detail": "Runner combines missed five-minute reminders at the next normal turn, unless the interval is set to zero."},
+    {"component": "runner", "owner": "BO-01", "actor": "Flight", "kind": "Agent", "title": "Report the remaining work", "detail": "Flight reports 60% after the sample tests. Once the reader arrives, the next update records the wiring check."},
+    {"component": "history", "owner": "BO-31", "actor": "System", "kind": "Event", "title": "Record the estimate", "detail": "Save the step, attempt and time so a later correction keeps the earlier estimate visible in history.", "via": "observe"},
+    {"component": "history", "owner": "BO-32", "actor": "Lead", "kind": "CLI", "title": "Trace the pause", "detail": "Replay the saved steps to see when Flight stopped waiting and resumed wiring.", "via": "aiur run show"},
+    {"component": "history", "owner": "BO-51", "actor": "Lead", "kind": "CLI", "title": "Read the handoff", "detail": "Inspect the authorized exchange about the input format without waking either worker.", "via": "aiur transcript show"},
+    {"component": "dashboard", "owner": "BO-59", "actor": "Creator", "kind": "Human", "title": "Open the Flight ticket", "detail": "The creator sees the active step, linked checks and available chat while the preview builds.", "via": "mountTicketDetail"},
+    {"component": "fleet", "owner": "BO-39", "actor": "System", "kind": "Code", "title": "Compare gateway reports", "detail": "Show the current claim beside each report and flag a disconnected machine’s last observation as stale.", "via": "fleet.show"},
+    {"component": "api", "owner": "BO-46", "actor": "Game editor", "kind": "Listener", "title": "Stream build changes", "detail": "The editor resumes the authorized stream after reconnecting and shows any gap in the event history.", "via": "mountHttp"},
+    {"component": "devices", "owner": "BO-76", "actor": "Lead", "kind": "Skill", "title": "Display the queue length", "detail": "A paired hardware key shows how many game tickets are waiting for a worker.", "via": "/aiur-devices deck"},
+    {"component": "request", "owner": "BO-15", "actor": "Creator", "kind": "Human", "title": "Choose the cockpit layout", "detail": "The creator picks a cockpit display image to guide the interactive prototype.", "via": "request.respond"},
+    {"component": "artifacts", "owner": "BO-63", "actor": "Designer", "kind": "Skill", "title": "Verify the selected export", "detail": "Check the source, revision and file digest before using the approved mockup.", "via": "/aiur-artifact-bridge"},
+    {"component": "request", "owner": "BO-15", "actor": "Designer", "kind": "Skill", "title": "Present the playable preview", "detail": "Place the playable prototype beside the selected image so the creator can try the controls.", "via": "/aiur-request"},
+    { "choice": "Do the controls leave enough room?", "paths": [
+      { "label": "Needs changes", "actions": [
+        {"component": "request", "owner": "BO-15", "actor": "Creator", "kind": "Human", "title": "Return a specific correction", "detail": "The creator flags a covered control and asks for another preview before implementation.", "via": "request.respond"}
+      ] },
+      { "label": "Approved", "actions": [
+        {"component": "request", "owner": "BO-15", "actor": "Creator", "kind": "Human", "title": "Approve this design revision", "detail": "The creator approves this layout for implementation while release approval stays separate.", "via": "request.respond"}
+      ] }
+    ], "join": "A changed preview needs its own decision." },
+    {"component": "alerts", "owner": "BO-66", "actor": "System", "kind": "Automation", "title": "Drop the outdated reminder", "detail": "Check the current decision before sending a delayed alert and skip it if that revision has closed.", "via": "previewNotice"}
+  ],
+  "review": [
+    {"component": "github", "owner": "BO-17", "actor": "GitHub", "kind": "Event", "title": "Mark Flight ready", "detail": "The writer marks revision H1 of the trusted Flight pull request ready, triggering a repository event.", "via": "observe"},
+    {"component": "workflows", "owner": "BO-19", "actor": "Host", "kind": "Automation", "title": "Park the writer", "detail": "The workflow saves the branch and outstanding checks so the writer can wait without polling."},
+    {"component": "workflows", "owner": "BO-18", "actor": "Host", "kind": "Listener", "title": "Start one independent review", "detail": "The ready event starts one fresh, read-only reviewer from another model family, even if the event repeats.", "via": "planAction"},
+    {"component": "workflows", "owner": "BO-19", "actor": "Host", "kind": "Code", "title": "Post the first finding", "detail": "With owner permission, the host rechecks H1 and posts the reviewer’s finding that one frame moves the ship twice."},
+    { "parallel": "The first comment reaches Flight", "paths": [
+      { "label": "Review continues", "actions": [
+        {"component": "review", "owner": "BO-14", "actor": "Reviewer", "kind": "Agent", "title": "Report a second fault", "detail": "The reviewer flags drift after focus loss and stops, leaving any late H1 comment as a draft."}
+      ] },
+      { "label": "The writer responds", "actions": [
+        {"component": "workflows", "owner": "BO-19", "actor": "Host", "kind": "Listener", "title": "Resume the waiting writer", "detail": "The workflow verifies the comment and rechecks holds and budget before waking the original writer once.", "via": "resumeStep"},
+        {"component": "tests", "owner": "BO-77", "actor": "Writer", "kind": "Agent", "title": "Prevent duplicate movement", "detail": "The writer adds a failing replay test, fixes duplicate movement and pushes H2."}
+      ] }
+    ], "join": "Even if H2 passes, the drift finding stays open." },
+    {"component": "tests", "owner": "BO-77", "actor": "Writer", "kind": "Agent", "title": "Clear input on focus loss", "detail": "The writer fixes drift, tests keyboard release and touch cancellation, then links both fixes to H3."},
+    {"component": "review", "owner": "BO-14", "actor": "Reviewer", "kind": "Agent", "title": "Review H3 from scratch", "detail": "A fresh reviewer checks the whole patch independently, revisits both findings and reports to the owner."},
+    {"component": "ci", "owner": "BO-34", "actor": "Agent", "kind": "Skill", "title": "Trace any failed check", "detail": "If steering fails, the agent compares the first failing job with the base and holds the patch for repair.", "via": "/aiur-pr-review ci"},
+    {"component": "review", "owner": "BO-10", "actor": "Agent", "kind": "CLI", "title": "Verify the current checks", "detail": "The agent matches each required result to H3 and its latest attempt before requesting approval.", "via": "aiur pr verify"},
+    {"component": "review", "owner": "BO-06", "actor": "Agent", "kind": "CLI", "title": "Check the target branch", "detail": "The agent verifies the latest checks on the tip of main and flags missing or pending results.", "via": "aiur branch health"},
+    {"component": "review", "owner": "BO-14", "actor": "Owner", "kind": "Human", "title": "Approve the reviewed revision", "detail": "The independent owner checks the final diff and approves H3 on the protected branch."},
+    {"component": "merge", "owner": "BO-11", "actor": "Owner", "kind": "CLI", "title": "Queue the approved patch", "detail": "The owner requests landing and the queue rechecks the base, H3, approvals and required checks.", "via": "aiur merge enqueue"},
+    {"component": "merge", "owner": "BO-11", "actor": "Host", "kind": "Code", "title": "Confirm the merge", "detail": "The host verifies that the resulting commit belongs to this pull request and appears on main."},
+    {"component": "release", "owner": "BO-57", "actor": "Agent", "kind": "Skill", "title": "Test the running preview", "detail": "The agent checks steering against the approved prototype in the deployed preview before any production decision.", "via": "/aiur-deploy"}
+  ],
+  "improve": [
+    {"component": "analytics", "owner": "BO-33", "actor": "Host", "kind": "Code", "title": "Record the run", "detail": "Analytics timestamps checkout, the wait for Controls and the Flight tests under the same run."},
+    {"component": "workflows", "owner": "BO-18", "actor": "Host", "kind": "Automation", "title": "Run one scheduled check", "detail": "The timer combines missed checks into one review and skips model calls when the evidence is unchanged.", "via": "dueWindow"},
+    {"component": "analytics", "owner": "BO-33", "actor": "Executor", "kind": "CLI", "title": "Read the timing breakdown", "detail": "The executor separates setup time from waits and test time, keeping gaps visible.", "via": "aiur analytics delivery"},
+    { "parallel": "Investigate two possible improvements", "paths": [
+      { "label": "Faster checkouts", "actions": [
+        {"component": "optimize", "owner": "BO-62", "actor": "Executor", "kind": "Skill", "title": "Find recurring setup delays", "detail": "The executor compares similar runs and proposes testing a warm checkout only if setup repeatedly slows delivery.", "via": "/aiur-config optimize"},
+        {"component": "experiments", "owner": "BO-05", "actor": "Agent", "kind": "Skill", "title": "Pair matching tasks", "detail": "The agent pairs cold and warm checkouts on the same revision with the same checks and deadline.", "via": "/aiur-experiment compare"},
+        {"component": "experiments", "owner": "BO-05", "actor": "Agent", "kind": "CLI", "title": "Preview the trial", "detail": "The agent fixes the success measure, sample size, budget and stop rule before any worker starts.", "via": "aiur experiment plan"}
+      ] },
+      { "label": "Direct messages", "actions": [
+        {"component": "updates", "owner": "updates", "actor": "Host", "kind": "Code", "title": "Check for client changes", "detail": "Updates matches new release notes to the Controls handoff and skips changes the project already assessed.", "via": "planUpdates"},
+        {"component": "updates", "owner": "updates", "actor": "Agent", "kind": "Skill", "title": "Check the new route", "detail": "Within the research budget, the agent checks whether both workers can receive, replay and answer messages.", "via": "/aiur updates"},
+        {"component": "request", "owner": "BO-15", "actor": "Agent", "kind": "CLI", "title": "Ask before switching", "detail": "With proof of equivalent delivery, the agent offers the owner a choice and keeps Khala active while waiting.", "via": "aiur request open"}
+      ] }
+    ], "join": "A routing decision and a checkout trial need separate permission." },
+    { "choice": "Does the owner approve the trial?", "paths": [
+      { "label": "Keep the plan", "actions": [
+        {"component": "experiments", "owner": "BO-05", "actor": "Owner", "kind": "Human", "title": "Leave the trial off", "detail": "The owner can keep the proposal for later without launching workers or changing the checkout policy."}
+      ] },
+      { "label": "Approve the exact plan", "actions": [
+        {"component": "experiments", "owner": "BO-05", "actor": "Owner", "kind": "Human", "title": "Approve the trial budget", "detail": "The owner approves the frozen comparison and its budget without authorizing a rollout."},
+        {"component": "analytics", "owner": "BO-33", "actor": "Host", "kind": "Code", "title": "Record every attempt", "detail": "Analytics records launches, failures, timeouts and missing outcomes across both checkout methods."},
+        {"component": "experiments", "owner": "BO-05", "actor": "Agent", "kind": "Agent", "title": "Compare matched runs", "detail": "The agent reports setup times, verified deliveries and incomplete pairs without claiming a proven speedup."}
+      ] }
+    ], "join": "The current checkout policy stays in force until the owner changes it." },
+    {"component": "analytics", "owner": "BO-33", "actor": "Editor", "kind": "Code", "title": "Measure editor loads separately", "detail": "With product consent, the game editor records starts before loading and keeps them outside factory reports."},
+    {"component": "experiments", "owner": "BO-05", "actor": "Agent", "kind": "Agent", "title": "Check for missing starts", "detail": "If older records cover only successful loads, the agent reports the failure rate as unknown."}
+  ],
+  "reproduce": [
+    {"component": "intake", "owner": "BO-08", "actor": "Creator", "kind": "Human", "title": "Report the drift", "detail": "The creator reports that the ship keeps moving after they let go of the controls."},
+    {"component": "intake", "owner": "BO-08", "actor": "Agent", "kind": "Skill", "title": "Match the existing bug", "detail": "The agent matches the symptom to an open input bug and reuses the game’s steering contract.", "via": "/aiur-work-intake"},
+    {"component": "tickets", "owner": "BO-09", "actor": "Agent", "kind": "CLI", "title": "Read the expected behavior", "detail": "The agent finds the input owner and confirms that releasing either control should reset both axes.", "via": "aiur ticket show"},
+    {"component": "github", "owner": "BO-02", "actor": "Agent", "kind": "Skill", "title": "Look for a patch", "detail": "The agent checks the owner’s branch and open pull requests for a fix already in progress.", "via": "/aiur-gh-access"},
+    { "choice": "Is another worker already fixing it?", "paths": [
+      { "label": "A patch exists", "actions": [
+        {"component": "tickets", "owner": "BO-09", "actor": "Agent", "kind": "Agent", "title": "Share the reproduction", "detail": "The agent sends the existing owner the steps and follows their patch without starting another edit."}
+      ] },
+      { "label": "The bug still needs work", "actions": [
+        {"component": "tickets", "owner": "BO-09", "actor": "Agent", "kind": "Agent", "title": "Confirm the failure", "detail": "The agent reproduces drift after losing focus and adds that case to the existing bug."}
+      ] }
+    ], "join": "Only the existing input owner continues with the fix." }
+  ],
+  "fix": [
+    {"component": "budget", "owner": "BO-25", "actor": "Host", "kind": "Code", "title": "Reserve the worker’s budget", "detail": "The host checks the approved route and remaining spend before reserving the cost of one attempt."},
+    {"component": "workspaces", "owner": "BO-26", "actor": "Agent", "kind": "CLI", "title": "Prepare a private checkout", "detail": "The agent verifies the game’s base revision and gives the input worker a separate checkout.", "via": "aiur workspace prepare"},
+    {"component": "sandbox", "owner": "BO-13", "actor": "Host", "kind": "Code", "title": "Restrict the worker", "detail": "The host limits the worker and its helpers to approved files, tools and network access.", "via": "bindWorker"},
+    {"component": "runner", "owner": "BO-01", "actor": "Agent", "kind": "CLI", "title": "Start one input worker", "detail": "The agent starts the worker in that checkout with the coding role, steering contract and effort limit.", "via": "aiur agent run"},
+    {"component": "tests", "owner": "BO-77", "actor": "Worker", "kind": "Agent", "title": "Replay the input sequence", "detail": "The worker repeats the captured press and focus loss in order, then reads both axes."},
+    { "choice": "Does an axis stay active?", "paths": [
+      { "label": "Yes", "actions": [
+        {"component": "runner", "owner": "BO-01", "actor": "Worker", "kind": "Agent", "title": "Reset both axes", "detail": "The worker clears both axes on cancellation and preserves normal steering while a control stays pressed."},
+        {"component": "tests", "owner": "BO-77", "actor": "Worker", "kind": "Agent", "title": "Check the regression", "detail": "The worker shows the same test failing before the fix and passing after it."}
+      ] },
+      { "label": "Cannot reproduce", "actions": [
+        {"component": "tests", "owner": "BO-77", "actor": "Worker", "kind": "Agent", "title": "Report the missing evidence", "detail": "The worker records the event order and pauses the edit until a replay exposes the fault."}
+      ] }
+    ], "join": "Only a reproduced, tested fix goes to review." }
+  ],
+  "land": [
+    {"component": "events", "owner": "BO-16", "actor": "Host", "kind": "Listener", "title": "Follow the linked pull request", "detail": "The existing ticket subscription now includes this patch’s comments, reviews and checks."},
+    {"component": "review", "owner": "BO-14", "actor": "Reviewer", "kind": "Agent", "title": "Check both input methods", "detail": "The independent reviewer asks for touch cancellation coverage alongside the keyboard test."},
+    {"component": "events", "owner": "BO-16", "actor": "Host", "kind": "Event", "title": "Deliver the review", "detail": "The event stream sends the verified comment to the subscribed worker once."},
+    {"component": "tests", "owner": "BO-77", "actor": "Worker", "kind": "Agent", "title": "Cover touch cancellation", "detail": "The worker adds the missing case and pushes a new revision, invalidating the previous review."},
+    {"component": "ci", "owner": "BO-34", "actor": "Agent", "kind": "Skill", "title": "Inspect the new test run", "detail": "The agent checks the current job and traces any failure to the exact step before asking for another review.", "via": "/aiur-pr-review ci"},
+    {"component": "review", "owner": "BO-10", "actor": "Agent", "kind": "CLI", "title": "Verify the latest patch", "detail": "The agent matches passing keyboard and touch checks to the new commit and holds on missing evidence.", "via": "aiur pr verify"},
+    {"component": "review", "owner": "BO-14", "actor": "Reviewer", "kind": "Agent", "title": "Hand back the result", "detail": "A fresh reviewer confirms both fixes on the new revision and sends the checks to the owner."},
+    {"component": "merge", "owner": "BO-11", "actor": "Owner", "kind": "Human", "title": "Approve and request landing", "detail": "The owner approves the final revision and requests landing, subject to fresh checks on that exact patch."}
+  ],
+  "look": [
+    {"component": "chat", "owner": "BO-49", "actor": "Creator", "kind": "Human", "title": "Ask about Flight", "detail": "The creator asks why Flight is waiting in the existing project chat."},
+    {"component": "tickets", "owner": "BO-09", "actor": "Agent", "kind": "CLI", "title": "Read the waiting step", "detail": "Using the creator’s project access, the agent finds that only wiring Flight to Controls is blocked.", "via": "aiur ticket show"},
+    {"component": "history", "owner": "BO-32", "actor": "Agent", "kind": "CLI", "title": "Read the last test", "detail": "The saved run shows that Flight passed its movement tests with sample input.", "via": "aiur run show"},
+    {"component": "history", "owner": "BO-32", "actor": "Host", "kind": "Code", "title": "Check the report’s age", "detail": "If the report is stale, the snapshot shows its age and leaves the worker’s current state unknown."}
+  ],
+  "explain": [
+    {"component": "github", "owner": "BO-02", "actor": "Agent", "kind": "Skill", "title": "Check the Controls branch", "detail": "The agent requests the current branch tip with the viewer’s existing access.", "via": "/aiur-gh-access"},
+    { "choice": "Can the agent verify the branch?", "paths": [
+      { "label": "Current evidence", "actions": [
+        {"component": "github", "owner": "BO-02", "actor": "Agent", "kind": "Agent", "title": "Inspect the input reader", "detail": "The agent checks the latest commit and finds that it still lacks the agreed input reader."},
+        {"component": "listeners", "owner": "BO-50", "actor": "Agent", "kind": "Agent", "title": "Read the existing watch", "detail": "The agent confirms the current branch watch and attention setting without changing either."},
+        {"component": "listeners", "owner": "BO-50", "actor": "Agent", "kind": "Agent", "title": "Explain the wake condition", "detail": "The agent explains that a push prompts a check and only a verified reader can unblock Flight."}
+      ] },
+      { "label": "No branch access", "actions": [
+        {"component": "github", "owner": "BO-02", "actor": "Agent", "kind": "Agent", "title": "State the access gap", "detail": "The agent gives the last verified commit and time without switching accounts or guessing what changed."}
+      ] }
+    ], "join": "The answer distinguishes saved progress from the current branch state." },
+    {"component": "chat", "owner": "BO-49", "actor": "Agent", "kind": "Agent", "title": "Reply in the same thread", "detail": "The agent names the passing tests and the missing evidence without creating a task, worker or watch."}
+  ]
+}

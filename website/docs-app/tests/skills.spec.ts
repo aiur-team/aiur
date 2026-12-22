@@ -5,6 +5,7 @@ import { research } from '../scripts/audit'
 
 const categoryOrder = ['Plan', 'Orchestrate', 'Ship', 'Measure', 'Message', 'Integrate']
 const base = 'https://github.com/aiur-team/aiur/blob/v1/' + research + '/'
+const updatesBrief = 'https://github.com/aiur-team/aiur/blob/v1/docs/spec/updates.md#agent-brief'
 
 test('All skills publishes every active plan, procedure, guide and user-only draft with its GitHub source', async ({ page }) => {
   await page.goto('./')
@@ -13,10 +14,10 @@ test('All skills publishes every active plan, procedure, guide and user-only dra
   await expect(page).toHaveURL(/\/docs\/v1\/skills$/)
   await expect(nav.locator('.group-nav section button')).toHaveText(categoryOrder)
   const tree = page.locator('.skill-tree')
-  await expect(tree.locator('.skill-row')).toHaveCount(102)
-  await expect(tree.locator('article')).toHaveCount(41)
+  await expect(tree.locator('.skill-row')).toHaveCount(103)
+  await expect(tree.locator('article')).toHaveCount(42)
   const html = readFileSync(resolve('../dist/docs/v1/skills.html'), 'utf8')
-  expect(html.match(/data-kind="(?:Outline|File|Guide|Procedure)"/g)).toHaveLength(102)
+  expect(html.match(/data-kind="(?:Outline|File|Guide|Procedure)"/g)).toHaveLength(103)
   expect(html).not.toMatch(/aiur-devices (phone|watch)|BO-(70|71)\.md/)
   const paths = await tree.locator('.source').evaluateAll(links => links.map(el => (el as HTMLAnchorElement).href))
   const plan = JSON.parse(readFileSync(resolve('../..', research, 'plan.json'), 'utf8'))
@@ -24,7 +25,9 @@ test('All skills publishes every active plan, procedure, guide and user-only dra
   expect(paths.filter(p => p.endsWith('#design')).sort()).toEqual(published.map((t: {id:string}) =>
     base + 'implementation/components/' + t.id + '.md#design').sort())
   expect(paths.filter(p => p.endsWith('/SKILL.md'))).toHaveLength(7)
-  expect(paths.filter(p => !p.startsWith(base))).toEqual(['https://github.com/aiur-team/aiur/blob/v1/components/donate/SKILL.md'])
+  expect(paths.filter(p => !p.startsWith(base))).toEqual([
+    'https://github.com/aiur-team/aiur/blob/v1/components/donate/SKILL.md', updatesBrief
+  ])
   const missing = await tree.locator('a[href^="#"]').evaluateAll(links =>
     links.map(l => (l as HTMLAnchorElement).hash).filter(id => !document.getElementById(id.slice(1))))
   expect(missing).toEqual([])
@@ -38,7 +41,7 @@ test('skill filters follow the spectrum and conditional routes reopen across cat
   await page.goto('v1/skills')
   const tree = page.locator('.skill-tree')
   const buttons = tree.locator('nav button')
-  await expect(buttons).toHaveText(['All 102','Plan 17','Orchestrate 18','Ship 16','Measure 15','Message 13','Integrate 21'])
+  await expect(buttons).toHaveText(['All 103','Plan 17','Orchestrate 18','Ship 16','Measure 15','Message 13','Integrate 22'])
   for (const [i,label] of categoryOrder.entries()) {
     await buttons.nth(i+1).click()
     await expect(tree.locator('section h2')).toHaveCount(1)
@@ -65,6 +68,18 @@ test('skill filters follow the spectrum and conditional routes reopen across cat
   await tree.getByRole('searchbox').fill('artifact-bridge')
   await expect(tree.locator('#artifact-bridge .source')).toHaveAttribute('href',/artifact-bridge\/SKILL.md$/)
   await expect(tree.locator('#aiur-artifact-bridge .source')).toHaveAttribute('href',/BO-63.md#design$/)
+})
+
+test('Updates links to its brief and opens only the selected branch from Integrate', async ({page}) => {
+  await page.goto('v1/skills?category=extend#aiur-updates')
+  const guide = page.locator('section[data-family="extend"] #aiur-updates')
+  await expect(guide.locator('summary code')).toHaveText('/aiur updates')
+  await expect(guide.locator('.source')).toHaveAttribute('href', updatesBrief)
+  await expect(guide.locator('.detail')).toContainText('no model tokens')
+  await expect(guide.locator('.children code')).toHaveText(['/aiur-research-spike', '/aiur-tools route', '/aiur-request'])
+  await guide.locator('.children a[href="#aiur-request"]').click()
+  await expect(page.locator('#aiur-request details')).toHaveAttribute('open','')
+  await expect(page.locator('#aiur-research-spike details:not([open]), #aiur-tools-route details:not([open])')).toHaveCount(2)
 })
 
 test('skill branches reflow without clipped names or overlapping source links', async ({page}) => {

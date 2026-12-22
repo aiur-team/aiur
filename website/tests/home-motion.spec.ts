@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { ratings } from './support/ratings'
 
 async function directory(page: Page) {
   await page.goto('/#components')
@@ -49,7 +50,7 @@ for (const width of [1440, 1024, 390, 320]) {
       await directory(page)
       for (const trigger of ['[data-stack-id=merge-queue]', '#close', '[data-stack-id=group-delivery]', '#close']) {
         const { before, after, frames, buttons } = await transition(page, trigger)
-        expect(buttons).toBe(45)
+        expect(buttons).toBe(ratings.length)
         expect(Math.max(...frames.map(f => f.excess)), trigger).toBeLessThan(1)
         expect(Math.abs(frames[0].height - before)).toBeLessThan(1)
         expect(Math.abs(frames.at(-1)!.height - after)).toBeLessThan(1)
@@ -89,7 +90,7 @@ test('reversing the stack preserves the current frame and reduced motion ends it
   await expect(page.locator('.stackName:visible')).toHaveCount(0)
   await page.keyboard.press('Escape')
   await expect(tile).toBeFocused()
-  await expect(page.locator('.stackName:visible')).toHaveCount(45)
+  await expect(page.locator('.stackName:visible')).toHaveCount(ratings.length)
   await expect(page.locator('#cardDeck')).toBeHidden()
 })
 

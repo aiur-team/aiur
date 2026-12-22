@@ -22,6 +22,10 @@ A product example in [scopes.json](scopes.json) describes a possible caller, nev
 
 [Analytics](OPTIMIZE.md#product-evidence) records editor starts and outcomes, or reads compatible product evidence. It records factory waits separately. [Optimize](OPTIMIZE.md#record-and-diagnose) can investigate either problem and recommend a change. [Experiments](EXPERIMENTS.md#editor-load-failures) fixes the comparison and reports the effect and uncertainty. A skill selects the relevant product event. Code checks the denominator and exposure. Missing launches before startup invalidate a success-only sample. A historical comparison alone cannot establish causation. Never run a trial without the required approval.
 
+## Following upstream changes
+
+[Updates](../../../../spec/updates.md#three-uses) tracks dependencies of Aiur itself, the project’s services and creators, and the Aiur releases a project consumes. These are separate inventories. When a product exposes a creator feed, only its opted-in records and permitted readers participate.
+
 ## Where members differ
 
 - **Tickets**. Issue Tracker can read a player’s support ticket. Work Claims and Ticket Handling still control worker assignments and closure.

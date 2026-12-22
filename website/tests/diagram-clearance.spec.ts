@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { ratings } from './support/ratings'
 
 test.use({ contextOptions: { reducedMotion: 'reduce' } })
 
@@ -79,7 +80,7 @@ test('homepage wires clear all four sides of Agent and align with every card tar
   test.slow() // 225 real card layouts in a single browser session.
   await page.goto('/#component/group-runner')
   const tiles = page.locator('#stackMap [data-entry]')
-  await expect(tiles).toHaveCount(45)
+  await expect(tiles).toHaveCount(ratings.length)
   await expect(page.locator('#about .flowUnit')).toHaveText('Agent')
   await expect(page.locator('#about .flowWire.up')).toBeVisible()
   for (const [width, zoom] of [[1280, 1], [1024, 1], [390, 1], [320, 1], [1440, 1.25]]) {

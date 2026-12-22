@@ -259,7 +259,7 @@ onMounted(() => {
               <small>
                 <b role="img" :title="item.rating.meaning"
                    :aria-label="'Determinism '+item.rating.level+' of 5, '+item.rating.label">{{ item.rating.label }}</b>
-                <template v-if="item.capability">Local helper</template>
+                <template v-if="item.capability">{{ item.capability.id === 'donate' ? 'Local helper' : 'V1 proposal' }}</template>
                 <template v-else>{{ item.members.length }} {{ item.members.length === 1 ? 'tool' : 'tools' }}</template>
               </small>
             </h3>

@@ -15,9 +15,9 @@ For [Donate](https://aiur.team/docs/donate), read the [agent guide](https://aiur
 - [Project guidance](https://aiur.team/docs/v1/project-guidance) explains preferences, permissions and decisions. An agent opens a Request. A user or an authorized Executor answers with a Command.
 - [Verification](https://aiur.team/docs/v1/verification) shows how to check a change across several agents.
 
-The directory lists 45 components, including [Voice](https://aiur.team/docs/?group=voice&view=agent#component-detail). In the JSON index, use each group’s `members` to find the relevant tool. Check its own permissions and dependencies.
+The directory lists 46 components. In the JSON index, use `members` to find the tools in a group such as [Voice](https://aiur.team/docs/?group=voice&view=agent#component-detail). Donate and [Updates](https://aiur.team/docs/?group=updates&view=agent#component-detail) have empty `members`. Read their `capability` records and check permissions before acting.
 
-The JSON index includes selected function signatures, inputs and returns in each component’s `calls` list. See the [Runner reference](https://aiur.team/docs/components/group-runner#signatures). Skill examples describe the data an agent needs.
+For signatures, inputs and returns, read a tool’s `calls` list or `capability.guide.calls` for Updates. See the [Runner reference](https://aiur.team/docs/components/group-runner#signatures). Skill examples describe the data an agent needs.
 
 V1 signatures, skill names, commands and .aiur/v1.yaml examples are proposals. Check the installed version and the user’s authorization before acting. For a workflow question, identify one delay and compare the smallest useful change with the native tools already available.
 

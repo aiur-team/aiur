@@ -5,7 +5,7 @@ import {execFileSync} from 'node:child_process'
 import {readFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {throughFreshness as clarify, senderReview, reviewed, revision} from '../integration/acceptance.mts'
-import {routeChecks, placementChecks, sessionChecks, walkthroughChecks, routeFixture} from '../launch/route-checks.mts'
+import {routeChecks, placementChecks, sessionChecks, walkthroughChecks, updateChecks, routeFixture} from '../launch/route-checks.mts'
 import {deferredNotice} from '../launch/order.mts'
 import {harnessChecks, loadExamples} from '../launch/examples.mts'
 import {byId, graph, read, root, sources, visualGate, nativeFirst, filedReuse} from './graph.mts'
@@ -221,13 +221,29 @@ export const beforeStartNotes=beforeWalkthrough.map((row,i)=>{
 assert.equal(links.beforeStartNotes,createHash('sha256').update(JSON.stringify(beforeStartNotes)).digest('hex'))
 
 // Keep every previous handoff reproducible. Only the public note preference changes.
-export const linked=beforeStartNotes.map(row=>{
+export const beforeUpdates=beforeStartNotes.map(row=>{
   if(!scopes.has(row.number))return row
   const body=row.body.replace('Announce model before editing.',donationNotice)
   assert.notEqual(body,row.body)
   checkLength(row.number,body)
   return {...row,body}
 })
+assert.equal(links.beforeUpdates,createHash('sha256').update(JSON.stringify(beforeUpdates)).digest('hex'))
+
+// Preserve all prior decisions and active offers. Append acceptance examples
+// only to the parked issues that own the relevant behavior.
+export const linked=beforeUpdates.map((row,i)=>{
+  const fixture=routeFixture(graph.tickets[i].id,updateChecks)
+  if(!fixture)return row
+  assert(row.body.includes('Parked for research'),'#'+row.number+' outside research')
+  const full=withFixture(row.body,fixture)
+  const compact=full.replace(/\]\(https:\/\/[^)]+\)/g,']()')
+  const body=compact.split(/\s+/).length<=350 && compact.length<=3000 ? full :
+    row.body+'\n\n['+(fixture.short??fixture.label)+']('+planRoot+fixture.href+')'
+  checkLength(row.number,body)
+  return {...row,body}
+})
+assert.equal(linked.filter((row,i)=>row!==beforeUpdates[i]).length,Object.keys(updateChecks).length)
 const linkHash=createHash('sha256').update(JSON.stringify(linked)).digest('hex')
 assert.equal(links.previous,reviewHash)
 assert.equal(links.branch,'v1')

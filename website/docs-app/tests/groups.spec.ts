@@ -83,8 +83,8 @@ test('Runner and Tests separate optional checks from direct tests for each tool 
 
 test('the grouped index matches each homepage promise, diagram and tool exactly once', async ({request}) => {
   const { groups, components } = await (await request.get('components.json')).json()
-  expect(groups).toHaveLength(45)
-  expect(groups.filter(g => !g.members.length).map(g => g.slug)).toEqual(['donate'])
+  expect(groups).toHaveLength(46)
+  expect(groups.filter(g => !g.members.length).map(g => g.slug).sort()).toEqual(['donate','updates'])
   expect(groups.flatMap(g => g.members).sort()).toEqual(components.map(c => c.slug).sort())
   for (const g of groups) {
     const card = listings.find(c => c.name === g.name)
@@ -99,10 +99,63 @@ test('the grouped index matches each homepage promise, diagram and tool exactly 
   }
 })
 
+test('Updates shows the project policy without inheriting Donate setup or permissions', async ({ page }) => {
+  await page.setViewportSize({width:320, height:720})
+  await page.goto('components/?category=extend&balance=Code-led&q=provider+updates')
+  await expect(page.locator('.results [role=status]')).toHaveText('1 of 46 components')
+  const card = page.locator('.atlas-card')
+  await expect(card).toHaveAttribute('href', '/docs/?group=updates#component-detail')
+  await card.click()
+  const guide = page.getByRole('article', {name:'Updates', exact:true})
+  await expect(guide.locator('.facts')).toContainText('Proposal')
+  await expect(guide.locator('.facts')).not.toContainText(/Local helper|0 tools/)
+  await expect(guide.locator('.installation .aiur-command__copy')).toBeDisabled()
+  await expect(guide.locator('.installation')).toContainText('Coming soon')
+  await expect(guide.locator('.walkthrough[data-example=updates]')).toBeVisible()
+  const config = guide.locator('[data-section=configuration]')
+  await expect(config.locator('pre')).toBeHidden()
+  await config.locator('summary').click()
+  const yaml = config.locator('pre')
+  for (const entry of ['enabled: false','schedule: "0 6 * * *"','sources: []','channel: stable','dependencies: auto',
+    'max_runs_per_day: 1','routine: report','security: human','routine: human','feature: human']) {
+    await expect(yaml).toContainText(entry)
+  }
+  await page.goto('./?group=updates&view=agent#component-detail')
+  await expect(guide.locator('[data-section=interfaces] code')).toHaveText(['/aiur updates', 'aiur updates check'])
+  await expect(guide.locator('[data-section=decisions]')).toContainText('never grants merge permission')
+  await expect(guide.locator('[data-section=determinism]')).toContainText('zero model tokens')
+  await expect(guide.locator('.call-shape pre')).toContainText('planUpdates(inventory, observations, policy, prior)')
+  await expect(guide.getByRole('link',{name:'Updates specification'})).toHaveAttribute('href', /\/docs\/spec\/updates\.md#check-for-changes$/)
+  await expect(guide.getByRole('link',{name:/#9419/})).toHaveAttribute('href', /\/issues\/9419$/)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+  await guide.locator('[data-section=interfaces] a[href*="component=request"]').click()
+  await expect(page).toHaveURL(/\?component=request&view=agent#component-detail$/)
+})
+
+test('Updates sends authors to the ordinary review and merge controls', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 720 })
+  await page.goto('./?group=updates&view=agent#component-detail')
+  const decisions = page.locator('[data-section=decisions]')
+  await expect(decisions).toContainText('A human-only repository always requires a human')
+  await expect(decisions).toContainText('verified, minimal fix')
+  await expect(decisions).toContainText('Reuse Dependabot')
+  await decisions.getByRole('link', { name: 'Review Policy' }).click()
+  await expect(page).toHaveURL(/\?component=review-policy&view=agent#component-detail$/)
+  const config = page.locator('[data-section=configuration]')
+  await expect(config).toContainText('require_different_model: true')
+  await config.getByRole('link', { name: 'Merge Queue' }).click()
+  await expect(page).toHaveURL(/\?component=merge-queue&view=agent#component-detail$/)
+  await expect(config).toContainText('mode: human')
+  await expect(config).toContainText('allow_author_merge: false')
+  await expect(config).toContainText('self-approval')
+  await expect(config.getByRole('link', { name: 'Review Policy' })).toHaveAttribute('href', /component=review-policy&view=agent/)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+})
+
 test('Donate is searchable and pairs donor reserves with project offers before work', async ({ page }) => {
   await page.setViewportSize({width:320, height:720})
   await page.goto('components/?category=usage&balance=Code-led&q=donate')
-  await expect(page.locator('.results [role=status]')).toHaveText('1 of 45 components')
+  await expect(page.locator('.results [role=status]')).toHaveText('1 of 46 components')
   const card = page.locator('.atlas-card')
   await expect(card).toHaveAttribute('href', '/docs/donate')
   await card.click()
@@ -226,7 +279,7 @@ test('the docs directory filters groups by their rounded rating and individual t
 test('Runner averages to Code-led while its tool guides retain Code and Skill-led', async ({ page }) => {
   await page.goto('components/?category=run&balance=Code-led')
   const cards = page.locator('.atlas-card')
-  await expect(page.locator('.results [role=status]')).toHaveText('1 of 45 components')
+  await expect(page.locator('.results [role=status]')).toHaveText('1 of 46 components')
   await expect(cards).toHaveAttribute('href', '/docs/?group=runner#component-detail')
   await cards.click()
   const runner = page.getByRole('article', {name: 'Runner', exact: true})
@@ -303,7 +356,7 @@ for (const width of [320, 1366]) {
     await page.goto('components/')
     await expect(page.locator('.guide-heading')).toContainText('All components')
     const cards = page.locator('.atlas-card')
-    await expect(cards).toHaveCount(45)
+    await expect(cards).toHaveCount(46)
     await page.evaluate(() => document.fonts.ready)
     const bounds = await cards.evaluateAll(items => items.map(el => ({
       height: el.getBoundingClientRect().height, overflow: el.scrollWidth - el.clientWidth
