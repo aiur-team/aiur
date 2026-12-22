@@ -93,7 +93,7 @@ A reminder targets the next step or earlier reset. On request export one local `
 | --- | --- |
 | Explain the approved project, task, model, allowed result and expiry. | Tickets checks readiness and negotiates a lease. Models resolves the permitted model and route. |
 | Collect local limits, show the binding window and offer a reminder or eligible attempt. | Usage reports dated readings. Budget reserves and settles charges across all enrolled projects. |
-| Bind donor consent to one offer and its reviewed result. Support pause, revocation and status. | Runner resumes the original attempt. Sandbox confines work. Review checks the exact revision against the protected spec. |
+| Bind donor consent to each offer and its reviewed result. Support pause, revocation and status. | Runner resumes the original attempt. Sandbox confines work. Review checks the exact revision against the protected spec. |
 
 **Code-led, 4 of 5.** A skill helps the donor choose a task and interpret a refusal. Code checks grants, expiry, identity, quotas, scope and duplicate submissions. The project verifies results independently. Reuse [existing owners](../research/2026-12-17-volunteer-agents/OVERLAP.md#ownership-in-v1) through a small TypeScript reader. Require a second host before extracting a shared exchange service.
 
