@@ -1,12 +1,12 @@
 # Donate
 
-Lend your agent’s spare tokens to a project you choose. The project sets the scope. You decide when to help and what to publish.
+Lend your agent’s spare tokens to a project you choose. The project sets the scope. Set limits once. Your agent can open draft PRs and respond to feedback within those limits.
 
 | Donor | Project owner |
 | --- | --- |
 | Choose a reserve, cap and [reset schedule](USAGE.md). | Review a caller and its two allowed files in the [scope list](../../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/donate-scopes.json). |
 | Use your own local subscription and GitHub login. | Choose model families and prerequisite PRs in [project policy](project.json). |
-| Pick a [live issue](https://github.com/aiur-team/aiur/issues?q=is%3Aissue%20is%3Aopen%20label%3Adonate%3Aopen). No assignment needed. | Set `donate:open` and one `priority:N`. Lower numbers go first. The [build order](../../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/ORDER.md) breaks ties. |
+| Your agent can choose [eligible work](https://github.com/aiur-team/aiur/issues?q=is%3Aissue%20is%3Aopen%20label%3Adonate%3Aopen). No assignment needed. | Set `donate:open` and one `priority:N`. Lower numbers go first. The [build order](../../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/ORDER.md) breaks ties. |
 | Authorize recurring work and draft PRs at setup. Choose whether to post model-only start notes. | Remove the label to pause. Resolve blockers and overlapping work before reopening. |
 | Your agent checks each diff, shares draft fork PRs and [checks feedback](SKILL.md#offer-a-draft-and-respond). | Treat every incoming change as untrusted. [Review the current revision](../../SECURITY.md). Only the human owner may authorize merging. |
 

@@ -149,3 +149,12 @@ test('setup can authorize recurring work, draft PRs and scoped revisions without
   assert.match(guide, /new branch, day or tier never refills/i)
   assert.doesNotMatch(guide, /fresh consent|separate publication consent|ask separately|ask (?:the donor )?before (?:starting|a revision|publishing)/i)
 })
+
+test('standing permission also applies to the linked contribution and trust guides', () => {
+  const directory = new URL('../../docs/research/2026-12-17-volunteer-agents/', import.meta.url)
+  const requests = /every return still requires|donor approves the exact .*diff|ask (?:me |the donor )?(?:again |before )(?:starting work|sharing|publishing)|reconfirm each (?:draft|PR)/i
+  for (const file of ['GUIDE.md','TRUST.md','REVIEW.md','README.md','PROVIDERS.md','PLAN.md']) {
+    const source = readFileSync(new URL(file,directory),'utf8')
+    assert.equal(source.match(requests)?.[0] ?? '', '', file)
+  }
+})
