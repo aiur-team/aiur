@@ -136,8 +136,8 @@
   {
     "id": "BO-20",
     "features": [
-      ["Check the current session","Probe launch without starting a worker. Check send, reply, wake and reconnect separately."],
-      ["Prefer built-in tools","Try a native message, then an authorized Runner connection to the same agent if direct chat is missing."],
+      ["Check the current session","Check launch, direct input, replies, wake and history separately without contacting the worker."],
+      ["Prefer built-in tools","Choose a native helper when it covers the task. Check a direct Runner session if a feature is missing."],
       ["Find an approved alternative","Use an approved bridge for missing features. Stop on refusal. Check uncertain sends before any retry."]
     ],
     "diagram": {
@@ -151,7 +151,7 @@
     "config": {"section": "capability_routing", "entries": [
       ["route_order",["native","authorizedBridge"],"Check built-in support first and consider approved bridges only for missing features."]
     ]},
-    "example": ["Ask an agent to alert a sleeping teammate on another provider.","If native chat can only send text, the agent checks whether an approved shared channel can also wake the recipient."],
+    "example": ["Assign a ticket whose creator needs to speak directly with the worker.","If only the lead can message a helper, check for an approved session with two-way contact before starting."],
     "recovery": ["A send has no confirmation","Check the original message receipt. Leave the send on hold until you know what happened."]
   },
   {

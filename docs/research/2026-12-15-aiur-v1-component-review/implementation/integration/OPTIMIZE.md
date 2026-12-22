@@ -38,6 +38,19 @@ The [original route names](../../studies/skills.md#L23-L39) are historical. BO-1
 
 **Experiment boundary.** An ordinary finding can remain nonblocking advice. Never start a study on that basis. The owner must separately approve the exact experiment and budget. The [A/B/C/D demo](../../benchmark/ABCD.md) has no automatic trigger. Its descriptive results cannot authorize a settings change.
 
+## Native capability changes
+
+**At an existing checkpoint**, compare the last approved [route evidence](../launch/CLOUD.md#direct-contact) with a fresh, authorized client or adapter observation. A changed build, schema, policy or observed result can invalidate one operation. Keep the provider-specific interpretation in the adapter. Callers continue to ask for [the actions they need](../launch/DELEGATION.md#ticket-conversation). No polling agent or per-message classification.
+
+| Change | Response |
+| --- | --- |
+| A required operation disappears or becomes uncertain | Stop relying on it immediately. Report the affected work and recovery path. Respect any refusal. Keep unrelated operations eligible. Incident handling never waits for optimization. |
+| A release advertises a new operation | Record a lead for the adapter owner. A release note or new field alone cannot grant a capability. Check a saved example first. If an existing, approved binding already proves the operation for this scope, ordinary routing can use it. |
+| A new mapping could remove a bridge or repeated handoff | Produce one capability evaluation with the affected build, missing evidence, expected saving and smallest counterexample. An authorized caller can notify the owner through Request or, with explicit issue-writing policy, open one linked adapter ticket. Reuse that finding across hosts and retries. |
+| No meaningful change | Reuse the last decision. Skip the proposal and model call. |
+
+**Example.** A child now accepts input. Replay a direct note, missing reply and transfer with a review pending. Check the original sender and consuming turn, history coverage, blocker recovery and review authority. A faster enqueue with a lost reply fails. Compare matched work on time to confirmed consumption, verified delivery, tokens and total cost including overhead. Keep unknowns visible. Monitor project service shares when placement changes. Require the [same approval and rollback rules](#one-decision-across-machines) for a new binding or trial. Feed the verified decision and evidence expiry back to the next checkpoint.
+
 ## One short section per relevant skill
 
 Keep advice with its owner. The [earlier inventory](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/docs/research/2026-12-03-aiur-retrospective/06-config-skill-and-instruction-bloat.md#L39-L49) found about 4.6 MB of instructions and 127 lessons unavailable to new workers. Use this small Markdown example only where there is an actual decision. No new registry, rule language or scoring service.
