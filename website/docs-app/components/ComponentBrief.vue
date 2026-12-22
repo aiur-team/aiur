@@ -189,6 +189,10 @@ function select(slug: string) {
                   :hint="guide.config?.section ?? 'Per call'"
                   :aliases="['project-guidance','analytics','workspace-retention']">
         <GuideConfig :guide="guide" />
+        <p v-if="guide.slug === 'review-policy'" class="workflow-note">A different model can check the change. Only
+          <a :href="path('merge-queue')" @click.left.exact.prevent="select('merge-queue')">Merge Queue</a> decides whether the writer may submit it for merging.</p>
+        <p v-else-if="guide.slug === 'merge-queue'" class="workflow-note">A merge grant never replaces
+          <a :href="path('review-policy')" @click.left.exact.prevent="select('review-policy')">Review Policy</a>. An update can require a human even when agents may merge other changes.</p>
       </GuideTopic>
 
       <GuideTopic section="connections" title="Connections"

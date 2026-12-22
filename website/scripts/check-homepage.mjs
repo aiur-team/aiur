@@ -243,12 +243,14 @@ const groupCards = json('implementation/integration/groups.json').map(({ name, c
   const card = { name, category, members, summary, ...(features && { features, diagram }) }
   assert.equal(!members.length, Boolean(capability), name + ' needs either tools or its own capability')
   if (!capability) return card
-  // A standalone card has no tool to supply its public interface. Keep planned routes private.
-  const { id, icon, level, cli, interfaces } = capability
+  // Only expose commands declared as public interfaces on a standalone card.
+  const { id, icon, level, skill, cli, interfaces } = capability
   assert(id && !ids.has(id) && summary && features && diagram && cli, name + ' standalone card')
   assert(Number.isInteger(level) && levels[level - 1])
-  assert.deepEqual(interfaces, ['CLI'])
-  return { ...card, capability: { id, icon, level, cli, interfaces } }
+  assert(interfaces.includes('CLI') && interfaces.every(key => ['Skill', 'CLI'].includes(key)))
+  const showSkill = interfaces.includes('Skill')
+  if (showSkill) assert(skill && skill.startsWith('/aiur '), name + ' needs a skill route')
+  return { ...card, capability: { id, icon, level, ...(showSkill && { skill }), cli, interfaces } }
 })
 if (process.argv.includes('--write')) data.groups = groupCards
 assert.deepEqual(data.groups, groupCards, 'Group cards are stale. Run node scripts/check-homepage.mjs --write')

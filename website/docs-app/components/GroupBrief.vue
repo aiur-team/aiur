@@ -4,6 +4,7 @@ import { glyph } from '../../src/home/glyphs.js'
 import Walkthrough from './Walkthrough.vue'
 import CliReference from './CliReference.vue'
 import DonateDetails from './DonateDetails.vue'
+import UpdatesDetails from './UpdatesDetails.vue'
 import { groupProviders, providerTags } from '../../src/home/provider-tags.js'
 import { data } from './directory.data'
 import { groupRating, guideLink, type Group } from './guide-route'
@@ -49,9 +50,9 @@ const rating = computed(() => groupRating(props.group, tools.value))
               <span class="meter"><i v-for="n in 5" :key="n" :class="{ lit: n <= rating.level }" /></span>
               {{ rating.label }}
             </span>
-            <span v-if="group.capability" class="pair">V1<b>Local helper</b></span>
+            <span v-if="group.capability?.id === 'donate'" class="pair">V1<b>Local helper</b></span>
             <template v-else>
-              <span>{{ tools.length }} {{ tools.length === 1 ? 'tool' : 'tools' }}</span>
+              <span v-if="tools.length">{{ tools.length }} {{ tools.length === 1 ? 'tool' : 'tools' }}</span>
               <span class="pair">V1<b>Proposal</b></span>
             </template>
           </div>
@@ -68,15 +69,17 @@ const rating = computed(() => groupRating(props.group, tools.value))
           </ul>
         </div>
       </div>
-      <DonateDetails v-if="group.capability" :helper="group.capability" :agent="agent" />
+      <DonateDetails v-if="group.capability?.id === 'donate'" :helper="group.capability" :agent="agent" />
       <template v-else>
         <CliReference v-if="group.slug === 'cli'" />
         <Walkthrough v-else :group="group" @select="emit('select',$event)" />
         <p v-show="agent" class="agent-preface">These are proposed interfaces. Check the installed tool and its permissions before use.</p>
         <GuideScope :group="group" />
-        <GuideTickets :slugs="group.members" />
-        <GuideChecks :tools="tools" />
-        <div class="tool-heading">
+        <UpdatesDetails v-if="group.capability?.id === 'updates'" :capability="group.capability" :agent="agent"
+                        @select="emit('select',$event)" />
+        <GuideTickets :slugs="group.capability ? [group.slug] : group.members" />
+        <GuideChecks v-if="tools.length" :tools="tools" />
+        <div v-if="tools.length" class="tool-heading">
           <h2>Tool guides</h2>
           <span v-if="tools.length > 1">Group determinism is the rounded average of these tools.</span>
         </div>

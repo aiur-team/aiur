@@ -18,10 +18,10 @@ async function settled(page: Page, id: string, tool = id) {
   await expect(page.locator('#componentName')).toHaveCount(1)
 }
 
-test('card arrows follow all 45 stack positions and wrap without a second icon row', async ({ page }) => {
+test('card arrows follow all stack positions and wrap without a second icon row', async ({ page }) => {
   await page.goto('/#components')
   const order = await stackOrder(page)
-  expect(order).toHaveLength(45)
+  expect(order).toHaveLength(ratings.length)
   await tile(page, order[0]).click()
   await previous(page).click()
   await settled(page, order.at(-1)!)

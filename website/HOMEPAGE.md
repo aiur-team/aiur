@@ -1,6 +1,6 @@
 # Aiur homepage
 
-Aiur stands for **AI Unit Runtime**. The [homepage](index.html) at `/` shows one factory scene, one directory with all 45 components and two prompts to copy into an agent. [Docs](docs-app/) explain each proposal. Current installation instructions and supported skills stay in [Quick start](https://aiur.team/docs/guide/quick-start) and [Skills](https://aiur.team/docs/skills). Both prompts point to the public site. [The agent guide](public/llms.txt) covers workflow advice and links to the donor’s setup choices.
+Aiur stands for **AI Unit Runtime**. The [homepage](index.html) at `/` shows one factory scene, one directory with all 46 components and two prompts to copy into an agent. [Docs](docs-app/) explain each proposal. Current installation instructions and supported skills stay in [Quick start](https://aiur.team/docs/guide/quick-start) and [Skills](https://aiur.team/docs/skills). Both prompts point to the public site. [The agent guide](public/llms.txt) covers workflow advice and links to the donor’s setup choices.
 
 ## First screen
 
@@ -14,7 +14,7 @@ Aiur stands for **AI Unit Runtime**. The [homepage](index.html) at `/` shows one
 
 ## Browse and select
 
-[The circle and stack](src/home/atlas.js) use the same directory. The six sectors correspond to Plan, Orchestrate, Ship, Measure, Message and Integrate. Distance from the centre shows [five levels of determinism](src/home/balance.js), from agent judgment to code. Categories run clockwise from red to indigo. The five violet labels gain contrast toward Code. Lines show [examples of one component using another](scripts/product-links.mjs). They describe a capability in a particular operation. Standalone use can need less. Filtering a category keeps its outgoing lines faint until you inspect one component. A soft glow offers one starting point per category. Keep all 45 names visible in their usual positions. Filters emphasize the matches and limit the card sequence.
+[The circle and stack](src/home/atlas.js) use the same directory. The six sectors correspond to Plan, Orchestrate, Ship, Measure, Message and Integrate. Distance from the centre shows [five levels of determinism](src/home/balance.js), from agent judgment to code. Categories run clockwise from red to indigo. The five violet labels gain contrast toward Code. Lines show [examples of one component using another](scripts/product-links.mjs). They describe a capability in a particular operation. Standalone use can need less. Filtering a category keeps its outgoing lines faint until you inspect one component. A soft glow offers one starting point per category. Keep all 46 names visible in their usual positions. Filters emphasize the matches and limit the card sequence.
 
 - The [Determinism menu](src/home/level-picker.js) sits beside the category filters. In the menu, arrows or the first letter of a level move the highlight. Enter or Space applies the choice. Escape leaves the current filter in place. The ring labels apply the same filter directly. Use [Docs](docs-app/) for text search.
 - Combine a category with a level. Each X clears just that filter. **All** and **Clear filters** reset both. On the map, arrow keys move between matching components. Hovering a dot fills its matching tile and turns its icon white. Related tiles keep their tint.
@@ -112,6 +112,10 @@ PINCH=1 REPEATS=2 node scripts/measure-factory.mjs /path/to/previous/dist
 The script checks `visualViewport.scale` at 2×, 3.5×, 5×, 2.5×, 1.5× and 1×. The sample includes 420 ms after each gesture. Across two passes with the same browser and device settings, the 95th percentile gap fell from 1,019–1,493 ms on `77ed4fed` to 295–299 ms on `33c281cf`. Belt updates rose from 1.9–2.6 to 13.7–14.6 per second.
 
 Keep the static SVG shadow. A CSS box shadow slowed both comparisons at 1× and gave mixed results at 3×. On short landscape screens, also check that the camera stays beside the active step as the ticket advances from the first station to the last.
+
+## Updates
+
+[Updates](../docs/spec/updates.md) is a planned Integrate component. Show the provider change, the impact check and the choice between a routine draft and an owner decision. Keep it in the regular component directory with a planned skill and read-only CLI. Opening a page cannot start a job or a provider check.
 
 ## Donate
 

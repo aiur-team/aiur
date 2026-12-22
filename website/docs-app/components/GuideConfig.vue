@@ -3,7 +3,8 @@ import { computed, ref, onUnmounted } from 'vue'
 import type { PublicGuide } from '../scripts/usage'
 import { useReadingMode } from './reading-mode'
 
-const props = defineProps<{ guide: PublicGuide }>()
+type Settings = Pick<PublicGuide, 'slug' | 'config' | 'guidance' | 'data' | 'metric'> & { localSettings?: string }
+const props = defineProps<{ guide: Settings }>()
 const { agent } = useReadingMode()
 const config = computed(() => props.guide.config)
 const direct: Record<string, string> = {

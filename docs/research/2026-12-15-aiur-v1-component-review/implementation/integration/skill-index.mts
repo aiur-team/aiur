@@ -131,7 +131,10 @@ export function skillIndex(here = import.meta.dirname) {
   const { refs, guides } = sourcesFor(all, snapshot)
   const procedures = new Set(json('../../library/src/policies.json').skillLibrary.study.actions.map((a: {action:string}) => a.action))
   const categories = new Map<string, string>()
-  for (const group of json('groups.json')) for (const id of group.members) categories.set(id, group.category)
+  for (const group of json('groups.json')) {
+    for (const id of group.members) categories.set(id, group.category)
+    if (group.capability) categories.set(group.capability.id, group.category)
+  }
   const byOwner = new Map<string, string>(json('../../plan.json').tickets.map((t: {id:string, component:string}) => [t.id, categories.get(t.component)!]))
   const rows: Skill[] = all.map(l => {
     const file = l.id.startsWith('/')
@@ -139,8 +142,9 @@ export function skillIndex(here = import.meta.dirname) {
     const gap = status === 'Outline' ? guides[l.id]?.missing : file ? 'User-selected draft. Check the client before installation.'
       : status === 'Procedure' ? 'Review the example against the current caller.' : 'Check availability and authority in the intended client.'
     assert(gap && l.task, 'Missing outline or scope ' + l.name)
-    const family = file ? '/aiur-login' : l.name.split(' ')[0]
-    return { ...l, number:'', family, area: file ? 'usage' : byOwner.get(l.owner) ?? 'usage',
+    // Updates has its own heading under Integrate, but uses the directory plugin command.
+    const family = file ? '/aiur-login' : l.id === 'updates' ? l.name : l.name.split(' ')[0]
+    return { ...l, number:'', family, area: file ? 'usage' : byOwner.get(l.owner) ?? categories.get(l.owner) ?? 'usage',
       status, gap, citations: refs.get(l.id)! }
   })
   const byId = new Map(rows.map(r => [r.id, r]))

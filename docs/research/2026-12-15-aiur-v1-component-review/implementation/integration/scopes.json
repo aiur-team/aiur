@@ -268,5 +268,11 @@
     "product": "Show creators new comments on their GitHub scene submissions.",
     "boundary": "code",
     "guard": "Read only authorized repository discussions. Keep private results separate for each audience."
+  },
+  "updates": {
+    "factory": "Check a new messaging capability or track stable Aiur releases across installed components.",
+    "product": "Let a studio’s editor surface new work from artists the studio follows.",
+    "boundary": "both",
+    "guard": "Keep sources, ownership and decisions private to each project. Confirm access before acting on a change."
   }
 }

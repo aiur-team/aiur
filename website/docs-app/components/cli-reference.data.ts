@@ -58,6 +58,7 @@ const descriptions: Record<string, string> = {
 
 const base = research + '/implementation/'
 const interfaces = base + 'integration/interfaces.json'
+const groups = base + 'integration/groups.json'
 const guides = base + 'guides/40-52.json'
 const donate = 'docs/spec/volunteer-agents.md'
 
@@ -74,7 +75,7 @@ const donorActions: Record<string, [string, string]> = {
 }
 
 export default defineLoader({
-  watch: [interfaces, guides, donate].map(path => '../../../' + path),
+  watch: [interfaces, groups, guides, donate].map(path => '../../../' + path),
   load() {
     const read = (path: string) => JSON.parse(readFileSync(resolve('../..', path), 'utf8'))
     const surfaces: (Port & { capability: string, more?: Port[] })[] = read(interfaces)
@@ -93,6 +94,10 @@ export default defineLoader({
         rows.push({ command, purpose, effect: effects[port.effect as keyof typeof effects] })
       }
     }
+    const listings: { capability?: { id: string, cli: string } }[] = read(groups)
+    const updates = listings.find(g => g.capability?.id === 'updates')?.capability
+    assert(updates && updates.cli === 'aiur updates check', 'Check the proposed Updates command')
+    rows.push({ command: updates.cli, purpose: 'Read provider changes without starting work.', effect: effects.read })
     const spec = readFileSync(resolve('../..', donate), 'utf8').split('\n').find(line => line.startsWith('| CLI |'))
     assert(spec, 'Missing planned Donate CLI')
     const published = [...spec.matchAll(/`([^`]+)`/g)].map(match => match[1])

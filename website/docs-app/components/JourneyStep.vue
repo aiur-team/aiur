@@ -1,60 +1,43 @@
 <script setup lang="ts">
-import { withBase } from 'vitepress'
-import type { Stage } from './journeys.data'
+import type { Activity } from '../scripts/activities'
+import type { Stage, Tool } from './journeys.data'
 import JourneyProtocol from './JourneyProtocol.vue'
 import './journey-step.css'
-defineProps<{step:Stage,components:Record<string,{name:string}>,agent:boolean}>()
+const props=defineProps<{
+  step:Stage, activity:Activity[], components:Record<string,Tool>, owners:Record<string,string>,
+  guide:(id:string)=>string, agent:boolean
+}>()
 </script>
 
 <template>
   <div class="step-content">
-    <div class="scene-grid">
-      <JourneyProtocol :step="step" />
-      <div class="scene-notes">
-        <table v-if="step.matrix" class="step-table">
-          <caption>{{ step.matrix.label }}</caption>
-          <thead><tr>
-            <th v-for="title of step.matrix.columns" :key="title" scope="col">{{ title }}</th>
-          </tr></thead>
-          <tbody>
-            <tr v-for="row of step.matrix.rows" :key="row[0]">
-              <th scope="row" :data-col="step.matrix.columns[0]">{{ row[0] }}</th>
-              <td v-for="(field,i) in row.slice(1)" :key="i" :data-col="step.matrix.columns[i+1]">{{ field }}</td>
-            </tr>
-          </tbody>
-        </table>
-        <div v-if="step.id==='launch'" class="gateway-fleet">
-          <div aria-hidden="true">
-            <span v-for="n of 5" :key="n"><i v-for="k of 10" :key="k"/></span>
-          </div>
-          <small>At scale, five gateways could host 50 workers. Follow two here.</small>
+    <JourneyProtocol :step="step" :activity="activity" :context="props" />
+    <div class="scene-notes">
+      <table v-if="step.matrix" class="step-table">
+        <caption>{{ step.matrix.label }}</caption>
+        <thead><tr>
+          <th v-for="title of step.matrix.columns" :key="title" scope="col">{{ title }}</th>
+        </tr></thead>
+        <tbody>
+          <tr v-for="row of step.matrix.rows" :key="row[0]">
+            <th scope="row" :data-col="step.matrix.columns[0]">{{ row[0] }}</th>
+            <td v-for="(field,i) in row.slice(1)" :key="i" :data-col="step.matrix.columns[i+1]">{{ field }}</td>
+          </tr>
+        </tbody>
+      </table>
+      <div v-if="step.id==='launch'" class="gateway-fleet">
+        <div aria-hidden="true">
+          <span v-for="n of 5" :key="n"><i v-for="k of 10" :key="k"/></span>
         </div>
-        <ol v-if="step.id==='plan'" class="branches" aria-label="Parallel work">
-          <li>Controls export</li>
-          <li>Flight tests</li>
-          <li>Connect both</li>
-        </ol>
-        <div class="decisions">
-          <details v-for="[label,text] of step.details" :key="label" :open="agent">
-            <summary>{{ label }}</summary>
-            <p>{{ text }}</p>
-          </details>
-        </div>
+        <small>At scale, five gateways could host 50 workers. Follow two here.</small>
+      </div>
+      <div class="decisions">
+        <details v-for="[label,text] of step.details" :key="label" :open="agent">
+          <summary>{{ label }}</summary>
+          <p>{{ text }}</p>
+        </details>
       </div>
     </div>
-    <div v-if="step.commands.length" class="example-commands">
-      <a :href="withBase('/components/cli')+(agent?'?view=agent':'')+'#cli-reference'">Planned CLI</a>
-      <code v-for="command of step.commands" :key="command">{{ command }}</code>
-    </div>
-    <details class="component-notes" :open="agent">
-      <summary>What each component does</summary>
-      <dl>
-        <div v-for="[slug,caption,optional] of step.tools" :key="slug">
-          <dt>{{ components[slug].name }} <small v-if="optional">Optional</small></dt>
-          <dd>{{ caption }}</dd>
-        </div>
-      </dl>
-    </details>
     <details class="recovery" :open="agent">
       <summary>
         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"

@@ -7,10 +7,11 @@ import { pluginName, skillIndex } from '../../../docs/research/2026-12-15-aiur-v
 import { anchor, study } from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/skill-tree.mts'
 
 const base = 'https://github.com/aiur-team/aiur/blob/v1/' + research + '/'
+const updatesBrief = 'https://github.com/aiur-team/aiur/blob/v1/docs/spec/updates.md#agent-brief'
 const integration = 'implementation/integration/'
 function github(path: string) {
   const url = new URL(path, base + integration)
-  assert(url.href.startsWith(base), 'Invalid skill guide ' + path)
+  assert(url.href.startsWith(base) || url.href === updatesBrief, 'Invalid skill guide ' + path)
   return url.href
 }
 

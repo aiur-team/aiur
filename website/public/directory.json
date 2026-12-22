@@ -147,7 +147,8 @@
   {"name": "Docs", "category": "extend", "members": ["documentation-site"], "summary": ""},
   {"name": "Artifacts", "category": "extend", "members": ["artifact-bridge"], "summary": ""},
   {"name": "Setup", "category": "extend", "members": ["configuration", "project-setup"], "summary": "Choose tools for a project and see which settings apply to each run.", "features": ["Preview the files that will change", "Resume an interrupted setup", "Trace settings and overrides"], "diagram": {"input": ["folder-open", "Project"], "center": "Setup", "work": ["adjustments-horizontal", "Overrides"], "outputs": [["squares-2x2", "Tool selection"], ["document-text", "Settings"], ["document-check", "Change plan"]]}},
-  {"name": "GitHub", "category": "extend", "members": ["github-access", "repository-mirror"], "summary": "Share recent GitHub data across agents and catch up on repository changes.", "features": ["Reuse one refresh across callers", "Recover missed events", "Recheck current state before writing"], "diagram": {"input": ["github-mark", "GitHub"], "center": "Cache", "work": ["arrow-path", "Shared refresh"], "signal": ["signal", "Events"], "recipient": ["agent", "Agents"], "outputs": [["ticket", "Issues"], ["merge-branches", "Pull requests"], ["check-badge", "Checks"]]}}
+  {"name": "GitHub", "category": "extend", "members": ["github-access", "repository-mirror"], "summary": "Share recent GitHub data across agents and catch up on repository changes.", "features": ["Reuse one refresh across callers", "Recover missed events", "Recheck current state before writing"], "diagram": {"input": ["github-mark", "GitHub"], "center": "Cache", "work": ["arrow-path", "Shared refresh"], "signal": ["signal", "Events"], "recipient": ["agent", "Agents"], "outputs": [["ticket", "Issues"], ["merge-branches", "Pull requests"], ["check-badge", "Checks"]]}},
+  {"name": "Updates", "category": "extend", "members": [], "summary": "Track what changed across your providers and see which updates matter to your project.", "features": ["Find new tools, services and artists", "Check releases against your project", "Draft routine upgrades or ask for a decision"], "diagram": {"input": ["clipboard-document-list", "Providers"], "center": "Updates", "signal": ["bell", "Changes"], "recipient": ["user-circle", "Owner"], "work": ["document-magnifying-glass", "Impact"], "outputs": [["merge-branches", "Draft PR"], ["question-mark-circle", "Request"]]}, "capability": {"id": "updates", "icon": "arrow-path", "level": 4, "skill": "/aiur updates", "cli": "aiur updates check", "interfaces": ["Skill", "CLI"]}}
  ],
  "productLinks": [
   ["agent-sandbox", "workspace-manager", "Sandbox limits file access to the worker’s assigned checkout."],
@@ -218,6 +219,9 @@
   ["ticket-details", "group-tickets", "Dashboard shows the pauses and blockers that still apply to the selected ticket."],
   ["tui", "group-build-order", "Terminal opens the saved plan so you can find a ticket even when the project is offline."],
   ["tui", "conversations", "Terminal shows the saved conversation for the selected run without joining a live session."],
+  ["updates", "group-triggers", "A scheduled workflow checks each source before deciding whether an agent is needed."],
+  ["updates", "research-spike", "Research checks what changed and whether the project could use the new capability."],
+  ["updates", "request", "The project owner decides whether to adopt a new feature through Request."],
   ["voice-conversation", "request", "Voice submits a spoken choice only after you confirm the current draft and question."],
   ["web-api-host", "request", "The API sends a confirmed choice to the matching Request under the responder’s permissions."],
   ["web-api-host", "group-usage", "The API returns ticket usage only for the project the caller can read."],

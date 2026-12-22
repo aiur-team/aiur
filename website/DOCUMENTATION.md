@@ -82,7 +82,7 @@ The [V1 specifications](https://github.com/aiur-team/aiur/blob/v1/V1.md) own the
 git fetch origin refs/heads/v1:refs/remotes/origin/v1
 git log -1 --oneline origin/v1
 R=docs/research/2026-12-15-aiur-v1-component-review
-git restore --source=origin/v1 -- V1.md docs/v1.mts docs/spec/volunteer-agents.md \
+git restore --source=origin/v1 -- V1.md docs/v1.mts docs/spec/volunteer-agents.md docs/spec/updates.md \
   "$R" ":(exclude)$R/library" docs/research/2026-12-17-reuse-options \
   docs/research/2026-12-17-volunteer-agents
 git restore --source=origin/v1 -- "$R/library/src/catalog.json" \
@@ -110,15 +110,18 @@ Build the approved commit with the locked dependencies used by `website.yml`. Ke
 
 [How Aiur works](docs-app/v1/overview.md) uses the reviewed [request routes](../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/journeys.json).
 Keep the three examples and component names in the pinned source. [FactoryOverview](docs-app/components/FactoryOverview.vue)
-links to the same guides as the directory. [JourneyProtocol](docs-app/components/JourneyProtocol.vue) uses three participant
-lanes and the component map’s gradient. HTML message labels wrap independently of the connectors.
+links to the same guides as the directory. [JourneyProtocol](docs-app/components/JourneyProtocol.vue) draws an activity
+diagram with expandable actions, decisions and parallel work. On narrow screens, paths stack under the same decision.
+Edit [actions](docs-app/components/activities.json) for a change to an example. The [build check](docs-app/scripts/activities.ts)
+matches each action to its component and subcomponent, checks the planned skills and CLI commands, and requires full catalog
+coverage in the first example. Keep optional markers beside the individual actions.
 
 [Local search](docs-app/scripts/journeys.ts) uses the same route data as the diagram. Keep each step ID unique across
 all three examples. A search result such as `#reproduce` opens the matching example and expands one step.
 Test with both the pointer and Enter while another example is open.
 
 Use `?route=simple#explain` to share one step. Check that the overview opens with every step closed, optional components
-are marked and the simpler routes omit work they do not require. [Scope examples](../docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/scopes.json)
+are marked inside steps and the simpler routes omit work they do not require. [Scope examples](../docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/scopes.json)
 describe possible factory and product uses. They do not enable any integration.
 
 ## Updating the evidence

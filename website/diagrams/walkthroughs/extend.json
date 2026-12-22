@@ -399,5 +399,40 @@
       }
     ],
     "record": "GitHub holds current review status. The event reader remembers where it stopped. Saved views cannot authorize a merge."
+  },
+  {
+    "name": "Updates",
+    "task": "Check whether a new agent client can deliver a message across two machines",
+    "steps": [
+      {
+        "by": "Caller",
+        "title": "Choose what to follow",
+        "action": "Include the project’s agent clients and their release notes. Set a daily check."
+      },
+      {
+        "by": "Host",
+        "title": "Match a change",
+        "action": "A release mentions direct messages. A project still uses a relay between machines.",
+        "aside": [
+          "Nothing relevant changed",
+          "Save the check time. Keep the current route and spend no model tokens."
+        ]
+      },
+      {
+        "by": "Host",
+        "title": "Check the evidence",
+        "action": "Look for delivery, replies and history in authorized records. Ask Research only about a gap that matters.",
+        "aside": [
+          "The feature works on one machine",
+          "Keep the relay for cross-machine work. Revisit when new evidence arrives."
+        ]
+      },
+      {
+        "by": "Caller",
+        "title": "Decide where to use it",
+        "action": "Review the supported cases and fallback. Approve a scoped change or keep the current route."
+      }
+    ],
+    "record": "A change links to its evidence, affected project and decision. An unchanged announcement cannot start a second review."
   }
 ]

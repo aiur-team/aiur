@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { ratings } from './support/ratings'
 
 test.use({ contextOptions: { reducedMotion: 'reduce' } })
 
@@ -13,16 +14,16 @@ test('bookmarks for apps on hold return to the public directory without opening 
     await expect(page.locator('#finder')).toBeHidden()
     await expect(page.locator('#results [data-entry="group-testing"]')).toBeVisible()
     await page.locator('#results [data-entry="group-testing"]').click()
-    await expect(page.locator('#stackMap [data-entry]:visible')).toHaveCount(45)
+    await expect(page.locator('#stackMap [data-entry]:visible')).toHaveCount(ratings.length)
     await expect(page.locator(`[data-entry="${id}"], [data-id="${id}"], [data-stack-id="${id}"],
       a[href="#component/${id}"]`)).toHaveCount(0)
   }
 })
 
-test('the circle and filters sit beside all 45 components in one directory', async ({ page }) => {
+test('the circle and filters sit beside all components in one directory', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/#components')
-  await expect(buttons(page)).toHaveCount(45)
+  await expect(buttons(page)).toHaveCount(ratings.length)
   await expect(page.locator('#catalogTitle')).toHaveText('Components')
   await expect(page.locator('#stackTitle, #stackActions, [data-density]')).toHaveCount(0)
   await expect(page.locator('#components')).not.toContainText(/\b76 tools\b/i)
@@ -61,6 +62,24 @@ test('the circle and filters sit beside all 45 components in one directory', asy
   await page.locator('#close').click()
   await expect(page.locator('#stackMap .source')).toHaveCount(0)
   await expect(page.locator('#mapTip')).toBeHidden()
+})
+
+test('Updates checks sources through Workflows and routes new capabilities for review', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 780 })
+  await page.goto('/?category=extend&level=4#components')
+  const updates = page.getByRole('toolbar', {name:'Shared services'}).getByRole('button', {name:'Updates'})
+  await tile(page, 'configuration').press('ArrowRight')
+  await expect(updates).toBeFocused()
+  await expect(page.locator('#stackExample')).toContainText('A provider adds agent messaging')
+  for (const peer of ['group-workflow', 'research-spike', 'request']) await expect(tile(page, peer)).toHaveClass(/peer/)
+  await updates.press('Enter')
+  const card = page.getByRole('article', {name:'Updates'})
+  await expect(card.locator('.unitCommands code')).toHaveText(['/aiur updates', 'aiur updates check'])
+  await expect(card.locator('.edgeList a')).toHaveText(['Request', 'Research', 'Workflows'])
+  await expect(card.locator('.unitDocs')).toHaveAttribute('href', '/docs/?group=updates#component-detail')
+  await expect(page.getByRole('button', {name:'Previous component'})).toHaveAttribute('title', 'Previous — Setup')
+  await page.getByRole('button', {name:'Next component'}).click()
+  await expect(page.locator('#componentName')).toHaveText('Docs')
 })
 
 test('all five stage headings fit their lanes with and without a component card', async ({ page }) => {
@@ -171,7 +190,7 @@ test.describe('in landscape', () => {
 
 test('large text keeps filters, labels and header controls in the viewport', async ({ page }) => {
   await page.goto('/#components')
-  await expect(labels(page)).toHaveCount(45)
+  await expect(labels(page)).toHaveCount(ratings.length)
   await page.evaluate(async () => {
     await document.fonts.ready
     document.documentElement.style.fontSize = '200%'
@@ -195,7 +214,7 @@ for (const width of [320, 390, 826, 1440]) {
     test.use({ viewport: { width, height: 820 }, hasTouch: true, isMobile: width < 700 })
     test('the stack fits and keeps every component reachable while switching cards by touch', async ({ page }) => {
       await page.goto('/#components')
-      await expect(labels(page)).toHaveCount(45)
+      await expect(labels(page)).toHaveCount(ratings.length)
       await page.evaluate(() => document.fonts.ready)
       const stack = page.locator('#stackMap')
       const expanded = (await stack.boundingBox())!
@@ -217,13 +236,13 @@ for (const width of [320, 390, 826, 1440]) {
           overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1
         }
       })
-      expect(results).toEqual({ unique: 45, split: [], clipped: [], overflow: false })
+      expect(results).toEqual({ unique: ratings.length, split: [], clipped: [], overflow: false })
 
       await tile(page, 'group-gateway').tap()
       await expect(page.locator('#componentName')).toHaveText('Gateway')
       await expect(tile(page, 'group-runner')).toHaveClass(/peer/)
       await expect(page.locator('#mapBody')).toHaveClass(/\bhasCard\b/)
-      await expect(buttons(page)).toHaveCount(45)
+      await expect(buttons(page)).toHaveCount(ratings.length)
       await expect(labels(page)).toHaveCount(0)
       const compact = (await stack.boundingBox())!
       expect(compact.height).toBeLessThan(expanded.height)
@@ -239,7 +258,7 @@ for (const width of [320, 390, 826, 1440]) {
       await expect(page.locator('#stackMap [aria-expanded=true]')).toHaveAttribute('data-entry', 'configuration-optimizer')
       await page.locator('#close').tap()
       await expect(page).toHaveURL(/#components$/)
-      await expect(labels(page)).toHaveCount(45)
+      await expect(labels(page)).toHaveCount(ratings.length)
       await expect(stack.locator('[aria-expanded=true]')).toHaveCount(0)
     })
   })

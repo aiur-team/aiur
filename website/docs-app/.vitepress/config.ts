@@ -32,7 +32,7 @@ function librarySearch(file: string) {
     { titles: ['All components'], text: 'Aiur V1 component library' },
     ...library.directory.groups.filter(g => g.capability).map(g => ({
       titles: ['All components', g.name], anchor: 'group-' + g.slug,
-      text: [g.summary, ...g.features, 'Volunteer Agents', 'unused tokens'].join(' ')
+      text: [g.summary, ...g.features, ...g.capability!.aliases].join(' ')
     }))
   ]
   if (slug === 'index') return []

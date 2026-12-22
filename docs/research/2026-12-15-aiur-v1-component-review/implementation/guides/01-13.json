@@ -237,7 +237,9 @@
     "rules": ["Recheck external PR approvals","Limit probes to approved tests","Confirm the commit on the target"],
     "config": {"section": "merge_queue", "entries": [
       ["merge_method","squash","Request a squash merge where branch rules allow it."],
-      ["batch_size",2,"Consider up to two compatible changes together for testing."]
+      ["batch_size",2,"Consider up to two compatible changes together for testing."],
+      ["mode","human","Choose human, after_approval or automatic. Branch rules and required reviews always apply."],
+      ["allow_author_merge",false,"Keep the writing agent from merging or queuing its own PR. Enabling this never permits self-approval."]
     ]},
     "example": ["Queue a reviewed fix and let the repository squash it into main.","The queue links the pull request to its new commit and confirms that main contains it."],
     "recovery": ["The queue never confirmed the submission","Look for the original entry and check the target branch before trying to enqueue again."]
