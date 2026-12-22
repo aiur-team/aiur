@@ -7,9 +7,9 @@
 | How much can I offer? | [Preview staged reserves](../../spec/volunteer-agents.md#staged-allowance) from local readings. Import an optional reminder or authorize recurring work with your own limits. |
 | Where is work selected? | [GitHub](GUIDE.md#open-a-project-to-volunteers) releases reviewed scopes and sets priority. No assignment or successful announcement required. |
 | How does work get back? | [Draft PRs within your settings](REVIEW.md#read-owner-feedback) from the donor’s own fork. Review is advisory. Only the human owner decides on merge. |
-| Can it work unattended? | No current route guarantees the necessary bounds. The [future listener and lease design](../../spec/volunteer-agents.md#when-a-listener-may-start) requires separate authorization. |
+| Can it work unattended? | The agent can work and post draft PRs within the setup grant. The helper does not wake a worker or guarantee a spending bound. A [future listener](../../spec/volunteer-agents.md#when-a-listener-may-start) needs verified limits and a project lease. |
 
-The 17 December studies below include alternative providers, sandbox experiments and private inbox proposals. These are historical options. Only the supervised GitHub path is approved. [Acceptance scenarios](PLAN.md#contribution-acceptance-scenarios) distinguish its checks from the proposed future integrations.
+The 17 December studies below include alternative providers, sandbox experiments and private inbox proposals. These are historical options. The current return path is a draft PR from the donor’s own GitHub fork. [Acceptance scenarios](PLAN.md#contribution-acceptance-scenarios) distinguish its checks from the proposed future integrations.
 
 ## Read by decision
 

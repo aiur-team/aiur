@@ -21,7 +21,7 @@
 | Final day, already donated 30 | No more this week, even if you have plenty left. |
 | Weekly limit allows 10, but a short window is at its floor | Wait. Refresh that window when it resets. |
 
-Use the [provider’s own usage screen](PROVIDERS.md#supervised-checks). Include every short, weekly and model-specific limit, reset time and amount already donated. Keep your account details private. Paid fallback, spendable credits or an unknown balance mean stop. These estimates cannot guarantee a reserve during a live turn.
+Use the [provider’s own usage screen](PROVIDERS.md#local-checks). Include every short, weekly and model-specific limit, reset time and amount already donated. Keep your account details private. Paid fallback, spendable credits or an unknown balance mean stop. These estimates cannot guarantee a reserve during a live turn.
 
 ### Contribute on your schedule
 
@@ -44,4 +44,4 @@ A [reviewer](https://github.com/aiur-team/aiur/blob/v1/SECURITY.md#highest-scrut
 
 ## Later, with verified limits
 
-A donor could grant a local listener permission to check several projects, reserve capacity and start bounded work when idle. This requires provider permission, enforceable budgets, safe isolation and a project lease. Until then, reminders and supervised work are the available choices. A wake, a review or a refill cannot authorize work on its own. Every return still requires donor approval.
+A donor could grant a local listener permission to check several projects, reserve capacity and start bounded work when idle. This requires provider permission, enforceable budgets, safe isolation and a project lease. Today the helper can check a session but cannot schedule a worker. A wake, review or refill never expands the setup grant. Your agent can continue eligible work, open drafts and address feedback under that grant until you pause it, revoke it or reach its limits.
