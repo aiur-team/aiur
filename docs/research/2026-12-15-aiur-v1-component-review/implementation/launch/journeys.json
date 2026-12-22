@@ -107,10 +107,11 @@
         ],
         "details": [
           ["Priority", "Models owns the account order in providers.route_priority. Usage reports balances. Budget reserves against all applicable limits at admission, including concurrent workers. A preview spends nothing."],
-          ["A five-point example", "A gateway prefers Fable at high effort. The repository inherits it. An authorized model:claude-opus tag requests the latest stable Opus and preserves high effort. Resolve the exact release before dispatch."],
+          ["Flight review", "The review is a separate five-point task. The project sets Fable and high effort. The owner’s model:claude-opus tag changes only the model. Pin the latest eligible stable version before dispatch. The two-point build stays with Codex."],
           ["Override order", "Apply gateway, repository, ticket and permitted run overrides per field. Caps and locked settings still apply. Record requested, resolved and confirmed values separately. A retry keeps the original admitted choice."]
         ],
         "commands": ["aiur provider choose", "aiur spend quote"],
+        "matrix": {"label": "Five-point review", "columns": ["Source", "Model", "Effort"], "rows": [["Gateway", "Default", "Medium"], ["Repository", "Fable latest", "High"], ["Ticket", "Opus latest", "High"]]},
         "recovery": ["A release cannot be verified", "Hold the affected step. Refresh the approved provider catalog or select another permitted route for the same request. Never guess the newest version or quietly change billing."]
       },
       {

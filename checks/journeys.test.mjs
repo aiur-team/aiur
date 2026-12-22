@@ -52,6 +52,11 @@ test('messages, references, recovery paths and command spellings resolve against
 
 test('the walkthrough keeps the worker and reviewer lifetimes separate from approval', () => {
   const chapter=id=>full.steps.find(s=>s.id===id)
+  assert.deepEqual(chapter('model').matrix.rows,[
+    ['Gateway', 'Default', 'Medium'],
+    ['Repository', 'Fable latest', 'High'],
+    ['Ticket', 'Opus latest', 'High']
+  ])
   assert.deepEqual(chapter('handoff').matrix.rows.map(r=>r[0]),['Off','Queued','Immediate'])
   assert.match(JSON.stringify(chapter('progress')), /progress_interval_seconds/)
   assert.match(read('launch/PROGRESS.md'), /progress_interval_seconds: 300/)
