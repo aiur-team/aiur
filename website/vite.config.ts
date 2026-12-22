@@ -12,7 +12,7 @@ export default defineConfig({
       // Keep both invitations readable even when the directory request fails.
       return html
         .replace("{{workflowPrompt}}", () => escapeText(workflowPrompt))
-        .replace("{{donatePrompt}}", () => escapeText(donatePrompt).replace("/agent.md", "/<wbr>agent.md"));
+        .replace("{{donatePrompt}}", () => escapeText(donatePrompt));
     },
   }],
   build: { rollupOptions: { input: ["index.html", "donate/index.html"] } },

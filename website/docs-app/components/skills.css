@@ -1,13 +1,9 @@
 .skill-tree {
-  max-width:1230px;margin:auto;padding:clamp(20px,3vw,40px) clamp(18px,3.5vw,56px) 80px;
   container-type:inline-size;--family:var(--vp-c-brand-1);
   --line:var(--aiur-line);--muted:var(--vp-c-text-2);
   line-height:1.45;overflow-wrap:anywhere;
 }
 [data-family=root] {--family:var(--vp-c-brand-1)}
-header {margin-bottom:16px}
-h1 {font-size:clamp(1.8rem,5cqi,2.15rem);font-weight:660;letter-spacing:-.035em}
-header p {margin-top:6px}
 .totals,nav,.matches,dl,.foot,.references,h2 {display:flex;align-items:center;flex-wrap:wrap;gap:6px 14px}
 .totals,.matches,.foot {color:var(--muted);font-size:.82rem}
 .totals {margin-top:14px;gap:6px 12px}
@@ -30,7 +26,7 @@ nav span,h2 small {font-variant-numeric:tabular-nums;font-weight:460;font-size:.
 section {--pipe:color-mix(in srgb,var(--family) 40%,var(--line));position:relative;padding:0 0 20px 24px}
 section::before {content:"";position:absolute;top:16px;bottom:-16px;width:1px;left:0;background:var(--line)}
 section:last-child::before {bottom:calc(20px + 8px)}
-h2 {color:var(--family);font-weight:630;font-size:1.15rem;min-height:32px;gap:8px}
+h2 {color:var(--family);font-weight:630;font-size:1.2rem;min-height:32px;gap:8px}
 h2::before {position:absolute;left:-5px;width:11px;height:11px;content:"";border-radius:50%;
   background:var(--family);box-shadow:0 0 0 5px var(--vp-c-bg)}
 article {position:relative;border:1px solid var(--line);border-radius:12px;margin-top:10px;

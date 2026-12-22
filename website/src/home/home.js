@@ -56,8 +56,8 @@ function legacyFactoryLink(){
  window.scrollTo({top:0,behavior:'instant'});
 }
 export function initializeHome(){
- enablePrompt($('#discover .prompt'));
- enablePrompt($('.siteFooter .prompt'),'Donation');
+ enablePrompt($('#ask-agent .prompt'));
+ enablePrompt($('#help-build .prompt'),'Donation');
  // Keep links from earlier versions useful after moving the long guides into Docs.
  const legacy=new URL(location.href);
  const target=legacy.searchParams.has('workflow')?'group-workflow':currentId(legacy.searchParams.get('try'));

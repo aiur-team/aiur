@@ -1,20 +1,26 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onMounted, reactive, ref, watch } from 'vue'
 import { withBase } from 'vitepress'
 import { data } from './directory.data'
 import type { Row } from '../scripts/audit'
 import { glyph } from '../../src/home/glyphs.js'
 import { levels } from '../../src/home/balance.js'
 import Graph from './Graph.vue'
+import GuideHeading from './GuideHeading.vue'
+import GroupBrief from './GroupBrief.vue'
+import ComponentBrief from './ComponentBrief.vue'
+import type { PublicGuide } from '../scripts/usage'
+import load from 'virtual:aiur-guides'
+import { useGuide } from './guide-navigation'
 import { useReadingMode } from './reading-mode'
 import { findGroup, groupFor, groupRating, guideLink } from './guide-route'
 import { providerTerms } from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/provider-owners.mts'
 
-const props = defineProps<{ view: 'cards' | 'matrix' | 'graph' }>()
+const props = defineProps<{ view: 'cards' | 'matrix' | 'graph', reference?: PublicGuide }>()
 const views = { cards: 'All components', matrix: 'Implementation matrix', graph: 'Dependency graph' }
 const { rows, totals, categories, areas } = data
 const { agent } = useReadingMode()
-const tabs = { cards: '/components/', matrix: '/components/matrix', graph: '/components/graph' }
+const tabs = { cards: '/', matrix: '/components/matrix', graph: '/components/graph' }
 const byID = new Map(rows.map(row => [row.id, row]))
 const bySlug = new Map(rows.map(row => [row.slug, row]))
 const groups = data.groups.map(group => {
@@ -38,6 +44,17 @@ type Field = keyof typeof fields
 type Column = keyof typeof columns
 const filters = reactive(Object.fromEntries(Object.keys(fields).map(k => [k, ''])) as Record<Field, string>)
 const query = ref('')
+const searchInput = ref<HTMLInputElement>()
+const guide = useGuide(props.view === 'cards', props.reference?.slug, readFilters)
+const expanded = computed(() => guide.group.value || null)
+const tool = computed(() => guide.row.value && defineAsyncComponent(load[guide.row.value.slug]))
+function enter() {
+  if (props.view !== 'cards') return
+  const group = findGroup(query.value)
+  if (group && visible.value.some(g => g.slug === group.slug)) guide.open(group.slug,searchInput.value,'group')
+  else if (matched.value.length === 1) guide.open(matched.value[0].slug,searchInput.value)
+  else document.querySelector<HTMLElement>('.atlas-card')?.focus()
+}
 // Preserve older saved selections without listing internal planning categories.
 const legacyMethod = ref('')
 const showFilters = ref(false)
@@ -100,9 +117,8 @@ function reset() {
   sort.value = 'name'
   reverse.value = false
 }
-const params = computed(() => {
+const filterQuery = computed(() => {
   const q = new URLSearchParams()
-  if (agent.value) q.set('view', 'agent')
   if (legacyMethod.value) q.set('method', legacyMethod.value)
   if (query.value) q.set('q', query.value)
   for (const key of keys) if (filters[key]) q.set(key, filters[key])
@@ -110,9 +126,12 @@ const params = computed(() => {
   if (reverse.value) q.set('reverse', '1')
   return q.size ? '?' + q : ''
 })
-onMounted(() => {
-  if (props.view === 'graph') return
-  const p = new URLSearchParams(location.search)
+const params = computed(() => filterQuery.value + (agent.value ? (filterQuery.value ? '&' : '?')+'view=agent' : ''))
+let restoring = false
+function readFilters(search: string) {
+  restoring = true
+  reset()
+  const p = new URLSearchParams(search)
   const initial = p.get('q') || ''
   query.value = byID.get(initial.toUpperCase())?.name || initial
   const method = p.get('method')
@@ -129,23 +148,31 @@ onMounted(() => {
   const key = p.get('sort') as Column
   if (Object.hasOwn(columns, key)) sort.value = key
   reverse.value = p.get('reverse') === '1'
-  watch(params, value => history.replaceState(history.state, '', location.pathname + value + location.hash))
+  restoring = false
+}
+onMounted(() => {
+  if (props.view === 'graph') return
+  if (props.view === 'matrix') readFilters(location.search)
+  watch(filterQuery, () => {
+    if (restoring) return
+    if (props.view === 'matrix') history.replaceState(history.state,'',location.pathname + params.value + location.hash)
+    else guide.showList(params.value)
+  }, {flush:'sync'})
 })
 </script>
 
 <template>
-<main class="atlas">
-  <div class="atlas-intro">
-    <div class="kicker"><a :href="withBase('/')">Aiur docs</a> / V1 preview</div>
-    <h1>{{ views[view] }}</h1>
-    <p v-if="view === 'cards'">Browse {{ groups.length }} components or search {{ rows.length }} tools.</p>
+<main id="browse" class="guide-page atlas" tabindex="-1" @keydown.esc="guide.close">
+  <GuideHeading id="overview" class="atlas-intro" :title="views[view]" :secondary="!!reference">
+    <p v-if="view === 'cards'">{{ groups.length }} components across {{ categories.length }} categories.</p>
     <p v-else-if="view === 'matrix'">Compare V0 features with each tool’s readiness for independent use in V1.</p>
     <p v-else>Follow {{ rows.reduce((sum, row) => sum + row.dependencies.length, 0) }} connections between proposed tools.</p>
-    <a :href="rowUrl(first)">Start with {{ first.name }} →</a>
-  </div>
-  <nav aria-label="Component views" class="view-tabs">
+    <a v-if="view === 'cards'" id="plan" class="vp-raw" :href="guideLink(first.slug,agent)" @click="guide.follow($event,first.slug)">Start with {{ first.name }} →</a>
+  </GuideHeading>
+  <nav v-if="view !== 'cards' || agent || showFilters" aria-label="Component views" class="view-tabs">
     <a v-for="(title, key) of views" :key="key" :aria-label="title" :aria-current="view === key ? 'page' : undefined"
       :href="withBase(tabs[key]) + (key === 'graph' ? (agent ? '?view=agent' : '') : params)"><span class="wide">{{ title }}</span><span class="narrow">{{ { cards: 'All', matrix: 'Matrix', graph: 'Graph' }[key] }}</span></a>
+    <a v-if="agent" :href="withBase('/components.json')">JSON</a>
   </nav>
   <Graph v-if="view === 'graph'" />
   <template v-else>
@@ -164,7 +191,7 @@ onMounted(() => {
     <div role="search" aria-label="Component directory">
       <div class="search-row">
       <label class="atlas-query"><span v-html="glyph('magnifying-glass', 20)"></span>
-        <input v-model="query" type="search" placeholder="Search groups, tools or skills" aria-label="Search components" />
+        <input ref="searchInput" v-model="query" @keydown.enter.prevent="enter" type="search" placeholder="Search" aria-label="Search components" />
       </label>
         <button type="button" :aria-expanded="showFilters" aria-controls="library-filters" @click="showFilters = !showFilters">
           Filters{{ filterCount ? ' (' + filterCount + ')' : '' }} {{ showFilters ? '−' : '+' }}
@@ -182,8 +209,9 @@ onMounted(() => {
       </label>
       </div>
     </div>
-    <div class="results">
-      <span role="status" v-if="browseGroups">{{ visible.length }} of {{ groups.length }} groups</span>
+    <div v-if="active || view !== 'cards'" class="results">
+      <span v-if="standalone && !filterCount" role="status">1 matching component</span>
+      <span role="status" v-else-if="browseGroups">{{ visible.length }} of {{ groups.length }} components</span>
       <span role="status" v-else-if="matched.length === rows.length">All tools</span>
       <span role="status" v-else>{{ matched.length }} matching {{ matched.length === 1 ? 'tool' : 'tools' }}</span>
       <button v-if="active" @click="reset">Clear filters</button>
@@ -204,6 +232,7 @@ onMounted(() => {
       <template v-else>No matches. Try “dashboard” or clear the filters.</template>
     </p>
     <template v-else-if="view === 'cards'">
+      <span v-if="!expanded" id="component-detail" hidden></span>
       <section v-for="group in sections" :key="group.name" class="catalog-family" :data-family="group.family">
         <span v-for="area in areas.filter(a => group.entries.some(r => r.area === a))"
           :key="area" :id="'category-' + (areas.indexOf(area) + 1)" aria-hidden="true" />
@@ -211,8 +240,17 @@ onMounted(() => {
           <a :href="'#family-' + group.family">{{ group.name }}</a>
           <small>{{ browseGroups ? group.groups.length : group.entries.length }}</small>
         </h2>
-        <div v-if="browseGroups" class="card-grid">
-          <a v-for="item in group.groups" :key="item.slug" class="atlas-card" :href="guideLink(item.slug,agent,'group')"
+        <div v-if="browseGroups" class="card-grid vp-raw">
+          <template v-for="item in group.groups" :key="item.slug">
+          <div v-if="expanded?.slug === item.slug" class="expanded-guide"
+               :id="reference ? undefined : 'component-detail'" tabindex="-1">
+            <ComponentBrief v-if="reference" :guide="reference" standalone @close="guide.close" />
+            <component v-else-if="tool" :is="tool" :key="guide.row.value && guide.row.value.id" embedded
+              @select="guide.open" @close="guide.close" />
+            <GroupBrief v-else :group="expanded" @select="guide.open" @close="guide.close" />
+          </div>
+          <a v-else class="atlas-card" :href="guideLink(item.slug,agent,'group')"
+             @click="guide.follow($event,item.slug,'group')"
              :aria-labelledby="'group-'+item.slug" :aria-describedby="'description-'+item.slug">
             <h3 class="group-name" :id="'group-'+item.slug">
               <span aria-hidden="true" v-html="glyph(item.icon,20)" />{{ item.name }}
@@ -225,13 +263,15 @@ onMounted(() => {
             </h3>
             <p :id="'description-'+item.slug">{{ item.summary }}</p>
           </a>
+          </template>
         </div>
-        <div v-else class="card-grid">
-          <a v-for="r in group.entries" :key="r.id" class="atlas-card" :href="rowUrl(r)">
-            <div class="card-mark"><span aria-hidden="true" v-html="glyph(r.icon, 19)"></span>{{ groupFor.get(r.slug)?.name }}</div>
+        <div v-else class="card-grid vp-raw">
+          <a v-for="r in group.entries" :key="r.id" class="atlas-card" :data-entry="r.slug" :href="rowUrl(r)"
+             @click="guide.follow($event,r.slug)">
+            <span class="card-mark" aria-hidden="true" v-html="glyph(r.icon, 19)" />
             <h3>{{ r.name }}</h3>
-            <p>{{ r.goal }}</p>
-            <div class="audit-strip">
+            <p v-if="!query">{{ r.goal }}</p>
+            <div v-if="!query" class="audit-strip">
               <span class="audit-tag" :data-state="r.current">V0 <b>{{ r.current }}</b></span>
               <span class="audit-tag" :data-state="r.ready">V1 <b>{{ r.ready }}</b></span>
               <span class="audit-tag">Effort <b>{{ r.effort }}</b></span>

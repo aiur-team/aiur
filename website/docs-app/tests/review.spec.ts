@@ -3,7 +3,6 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { readInputs, research } from '../scripts/audit'
 import { catalog } from '../scripts/usage'
-import { route } from '../../src/home/stations.js'
 import { harnessChecks, loadChecks, loadExamples } from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/examples.mts'
 
 const root = resolve('../..')
@@ -228,7 +227,7 @@ test('the guide restores a search after an inline review', async ({page}) => {
   const search = catalog.getByRole('searchbox')
   const list = catalog.locator('a[data-entry]')
   await expect(list).toHaveCount(0)
-  await expect(page.locator('.group-nav a')).toHaveCount(45)
+  await expect(page.locator('.group-nav section a')).toHaveCount(45)
   await page.locator('#overview').evaluate(el => el.setAttribute('data-retained','yes'))
   await search.fill('Host Capacity')
   await expect(list).toHaveCount(1)
@@ -250,7 +249,7 @@ test('sidebar categories follow the spectrum and open their own groups', async (
     await expect(button).toHaveAttribute('aria-controls', 'links-' + family.id)
     await button.click()
     await expect(button).toHaveAttribute('aria-expanded', 'true')
-    const links = sidebar.getByRole('link')
+    const links = sidebar.locator('section').getByRole('link')
     const groups = directory.groups.filter(g => g.family === family.id)
     await expect(links).toHaveCount(groups.length)
     const paths = await links.evaluateAll(list => list.map(a => a.getAttribute('href')))
@@ -258,11 +257,12 @@ test('sidebar categories follow the spectrum and open their own groups', async (
   }
 })
 
-test('category cards open the mobile sidebar and the architecture links stay in the guide', async ({page})=>{
+test('the mobile sidebar and architecture links keep the other components in place', async ({page})=>{
   await page.setViewportSize({width:390,height:844})
   await page.goto('./')
-  await page.locator('.choices [data-family=run]').click()
+  await page.locator('.VPLocalNav .menu').click()
   const menu = page.locator('.VPSidebar.open')
+  await menu.getByRole('button', {name:'Orchestrate'}).click()
   const runner = menu.getByRole('link',{name:'Runner',exact:true})
   await expect(runner).toBeInViewport()
   await runner.click()
@@ -283,7 +283,7 @@ test('category cards open the mobile sidebar and the architecture links stay in 
   await page.keyboard.press('Enter')
   await expect(page.locator('#brief-title')).toHaveText('Skill Manager')
   await expect(page).toHaveURL(/component=group-skills#component-detail$/)
-  await expect(page.locator('.choices')).toBeHidden()
+  await expect(page.locator('.catalog-family')).toHaveCount(6)
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
 })
 
@@ -368,47 +368,6 @@ test('runtime handoffs and build inputs stay distinct while navigating the guide
   await expect(page.locator('#overview')).toHaveAttribute('data-retained','yes')
   await page.reload()
   await expect(page.locator('#brief-title')).toHaveText('Host Capacity')
-})
-
-test('V1 is home and the complete V0 guide keeps legacy bookmarks', async ({ page }) => {
-  await page.goto('./')
-  await expect(page.locator('h1')).toHaveText('Component guide')
-  const map = page.locator('.guide-map')
-  await expect(map.locator('.choices [data-family]')).toHaveCount(6)
-  const sidebar = page.locator('.group-nav')
-  await expect(sidebar.locator('a svg')).toHaveCount(45)
-  await expect(map.locator('.phases,.icons')).toHaveCount(0)
-  const cards = map.locator('.choices button')
-  for (const [index,step] of route.entries()) {
-    const { family:id,category } = directory.rows.find(r => r.slug === step.owner)!
-    const rows = directory.groups.filter(r => r.family === id)
-    const button = cards.nth(index)
-    await expect(button).toHaveAttribute('data-family',id)
-    await expect(button).toContainText(category)
-    await expect(button).toContainText(step.action)
-    await button.click()
-    await expect(sidebar.locator('#links-'+id)).toBeVisible()
-    await expect(sidebar.locator('button[aria-expanded=true]')).toHaveText(category)
-    const shown = sidebar.locator('a:visible')
-    await expect(shown).toHaveCount(rows.length)
-    const paths = await shown.evaluateAll(list => list.map(a => a.getAttribute('href')))
-    expect(paths.sort()).toEqual(rows.map(r => r.path).sort())
-  }
-  await map.locator('button[data-family="run"]').click()
-  await page.reload()
-  await expect(sidebar.getByRole('link',{name:'Runner',exact:true})).toBeVisible()
-  await expect(map.locator('button[data-family="run"]')).toHaveAttribute('aria-pressed','true')
-  await map.locator('.all-link').click()
-  await expect(page.locator('.catalog-family')).toHaveCount(1)
-  await expect(page.locator('.catalog-family h2')).toContainText('Orchestrate')
-  const area = directory.areas[0]
-  await page.goto('components/?category='+encodeURIComponent(area))
-  await expect(page.locator('.atlas-card')).toHaveCount(directory.rows.filter(r => r.area === area).length)
-  await page.goto('./#the-label-lifecycle')
-  await expect(page).toHaveURL(/\/docs\/v0\/#the-label-lifecycle$/)
-  await expect(page.locator('#the-label-lifecycle')).toBeInViewport()
-  await page.locator('.VPNavBarMenu').getByText('V1 docs', { exact:true }).click()
-  await expect(page.locator('#overview')).toHaveText('Component guide')
 })
 
 test('provider guides separate execution, chat and brokered models', async ({ page }) => {

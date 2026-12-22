@@ -22,14 +22,17 @@ function librarySearch(file: string) {
     return [{ titles: ['All skills'], text: 'Browse skill families by task and category' },
       ...entries.map(s => ({ titles: ['All skills', s.name], anchor: s.id, text: [s.task, s.command, s.action].join(' ') }))]
   }
+  if (file.endsWith('/v1/legacy.md')) return [{titles:['Aiur V0'], text:'Original software factory, dashboard, setup and V0 operating guides'}]
+  if (file.endsWith('/v1/quick-start.md')) return [{titles:['Getting started'], text:'Aiur V1 is coming soon, one component at a time'}]
   const slug = file.replaceAll('\\', '/').match(/\/components\/([^/]+)\.md$/)?.[1]
-  if (slug === 'index') return [
+  if (file.replaceAll('\\', '/').endsWith('/index.md') && !slug && !/\/(v0|khala|archon)\//.test(file)) return [
     { titles: ['All components'], text: 'Aiur V1 component library' },
     ...library.directory.groups.filter(g => g.capability).map(g => ({
       titles: ['All components', g.name], anchor: 'group-' + g.slug,
       text: [g.summary, ...g.features, 'Volunteer Agents', 'unused tokens'].join(' ')
     }))
   ]
+  if (slug === 'index') return []
   const page = library.components.find(p => p.slug === slug)
   if (page) {
     const row = library.directory.rows.find(r => r.slug === slug)!
@@ -61,18 +64,17 @@ function librarySearch(file: string) {
   }
   if (slug && Object.hasOwn(pages, slug)) return [{ titles: [pages[slug]], text: 'Aiur V1 component library' }]
   // Preserve bookmarks to retired planning articles without promoting them in the user guide.
-  if (/(?:^|\/)v1\/(?!quick-start\.md$)[^/]+\.md$/.test(file)) return []
+  if (/(?:^|\/)v1\/(?!(?:quick-start|legacy)\.md$)[^/]+\.md$/.test(file)) return []
   // VitePress falls back to its built-in splitter on a nullish result.
   return undefined!
 }
 
 const handbook = [
+  { text: 'Aiur V0', items: [{ text: 'Overview', link: '/v1/legacy' }] },
   {
     text: 'Aiur V1',
     items: [
-      { text: 'Overview', link: '/' },
       { text: 'Getting started', link: '/v1/quick-start' },
-      { text: 'All components', link: '/components/' },
       { text: 'All skills', link: '/v1/skills' }
     ]
   }
