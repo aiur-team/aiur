@@ -5,7 +5,7 @@ import {execFileSync} from 'node:child_process'
 import {readFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {throughFreshness as clarify, senderReview, reviewed, revision} from '../integration/acceptance.mts'
-import {routeChecks, placementChecks, routeFixture} from '../launch/route-checks.mts'
+import {routeChecks, placementChecks, sessionChecks, routeFixture} from '../launch/route-checks.mts'
 import {deferredNotice} from '../launch/order.mts'
 import {harnessChecks, loadExamples} from '../launch/examples.mts'
 import {byId, graph, read, root, sources, visualGate, nativeFirst, filedReuse} from './graph.mts'
@@ -187,15 +187,21 @@ export const beforePlacement=beforeDonate.map(row=>{
 assert.equal(links.beforePlacement,createHash('sha256').update(JSON.stringify(beforePlacement)).digest('hex'))
 
 // Append to parked briefs only. Never open work by adding a research example.
-export const linked=beforePlacement.map((row,i)=>{
-  const {id}=graph.tickets[i]
-  if(!Object.hasOwn(placementChecks,id))return row
-  const fixture=routeFixture(id)!
-  const body=withFixture(row.body,fixture)
-  checkLength(row.number,body)
-  return {...row,body}
-})
-assert.equal(linked.filter((row,i)=>row!==beforePlacement[i]).length,Object.keys(placementChecks).length)
+function appendExamples(prior:typeof beforePlacement, cases:typeof routeChecks){
+  const next=prior.map((row,i)=>{
+    const fixture=routeFixture(graph.tickets[i].id,cases)
+    if(!fixture)return row
+    assert(row.body.includes('Parked for research'),'#'+row.number+' active or held outside research')
+    const body=withFixture(row.body,fixture)
+    checkLength(row.number,body)
+    return {...row,body}
+  })
+  assert.equal(next.filter((row,i)=>row!==prior[i]).length,Object.keys(cases).length)
+  return next
+}
+export const beforeSessions=appendExamples(beforePlacement,placementChecks)
+assert.equal(links.beforeSessions,createHash('sha256').update(JSON.stringify(beforeSessions)).digest('hex'))
+export const linked=appendExamples(beforeSessions,sessionChecks)
 const linkHash=createHash('sha256').update(JSON.stringify(linked)).digest('hex')
 assert.equal(links.previous,reviewHash)
 assert.equal(links.branch,'v1')

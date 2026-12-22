@@ -100,7 +100,7 @@ test('guide checks reach public data, deep links and layout owners', () => {
 
 test('worker and security cases reach the correct briefs without changing a filing or funding work', async () => {
   const { placementChecks, routeChecks, routeFixture } = await import('../' + plan + 'launch/route-checks.mts')
-  const { linked, beforePlacement } = await import('../' + plan + 'tools/receipt.mts')
+  const { beforeSessions:linked, beforePlacement } = await import('../' + plan + 'tools/receipt.mts')
   const byId = new Map(JSON.parse(read('graph.json')).tickets.map(t => [t.id,t]))
   const changed = linked.filter((row,i) => row !== beforePlacement[i])
   const tickets = Object.keys(placementChecks)
@@ -122,4 +122,33 @@ test('worker and security cases reach the correct briefs without changing a fili
   assert.equal(routeFixture('__proto__'),undefined)
   for (const owner of ['10','11','14','30','33','51','59','62'])
     assert(tickets.some(id => id.startsWith('V1-'+owner+'-')),owner)
+})
+
+test('managed local tabs supplement only the affected parked briefs and preserve earlier checks', async () => {
+  const { sessionChecks, routeFixtures } = await import('../' + plan + 'launch/route-checks.mts')
+  const { beforeSessions, linked } = await import('../' + plan + 'tools/receipt.mts')
+  const tickets = JSON.parse(read('graph.json')).tickets
+  const sessions = brief('sessions')
+  assert(sessions.includes(read('launch/SESSIONS.md').trim()))
+  assert.match(sessions, /never pop up an OS window/i)
+  assert.match(sessions, /No generic keystroke injection/)
+  assert.match(sessions, /No tmux, gateway enrollment or .* prerequisite for independent runs/)
+  const changed = linked.filter((row,i) => row !== beforeSessions[i])
+  assert.deepEqual(changed.map(r=>r.number), [9063,9204,9207,9257,9260,9302,9303,9304])
+  for (const {id,tracker,component} of tickets.filter(t => Object.hasOwn(sessionChecks,t.id))) {
+    const [anchor,check] = sessionChecks[id]
+    const index = linked.findIndex(r => r.number === tracker)
+    const row = linked[index], prior = beforeSessions[index]
+    const href = 'launch/SESSIONS.md#'+anchor
+    assert(sessions.split('\n').some(s => s.toLowerCase().replaceAll(' ', '-') === '##-'+anchor))
+    assert(row.body.includes('Parked for research'))
+    assert.deepEqual(row,{...prior,body:prior.body+'\n- [ ] [Sessions](https://github.com/aiur-team/aiur/blob/v1/'+plan+href+') '+check})
+    const spec = read('components/'+component+'.md').split('### '+id+'\n')[1].split('\n### ')[0]
+    for(const fixture of routeFixtures(id)) {
+      assert(spec.includes(fixture.href) && spec.includes(fixture.check), id + ' missing from spec')
+    }
+  }
+  assert.match(brief(9063), /Cloud fixture .*Sessions ·/s)
+  assert.match(brief(9257), /Roles .*Sessions ·/s)
+  assert.doesNotMatch(brief(9061), /Sessions ·/)
 })

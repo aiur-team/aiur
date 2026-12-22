@@ -228,7 +228,7 @@ Discover installed commands from declarations. A command need not load every adv
 
 **Browse together** — [TUI](../components/BO-52.md) / [Session Launcher](../components/BO-65.md)
 
-An interactive console can browse saved work. Launching a shell is optional and has separate permissions.
+Session Launcher can group authorized local agents without the TUI. Browsing a saved queue requires no terminal control.
 
 ### SDK
 

@@ -151,7 +151,7 @@ Distinguish message acceptance from consumption · [BO-50](../components/BO-50.m
 Read permitted history for one session · [BO-51](../components/BO-51.md#design) · [session](../../studies/skills.md#rule-session)
 
 ### /aiur-agent-run run
-Run or recover one attempt · [BO-01](../components/BO-01.md#design) · [workspace](../../studies/skills.md#rule-workspace)<br>The checkout must be isolated → [/aiur-agent-run workspace](#aiur-agent-run-workspace)<br>The active role requires pinned instructions → [/aiur-skill-sync](#aiur-skill-sync)<br>A newly requested result may have an owner → [/aiur-work-intake](#aiur-work-intake)<br>A different worker needs a portable summary → [/aiur-executor handoff](#aiur-executor-handoff)<br>A lost reply leaves two workers free to retry → [/aiur-component-test formal](#aiur-component-test-formal)
+Run or recover one attempt · [BO-01](../components/BO-01.md#design) · [workspace](../../studies/skills.md#rule-workspace)<br>The checkout must be isolated → [/aiur-agent-run workspace](#aiur-agent-run-workspace)<br>The active role requires pinned instructions → [/aiur-skill-sync](#aiur-skill-sync)<br>A newly requested result may have an owner → [/aiur-work-intake](#aiur-work-intake)<br>A different worker needs a portable summary → [/aiur-executor handoff](#aiur-executor-handoff)<br>An interactive local worker needs a durable tab → [/aiur-run session](#aiur-run-session)<br>A lost reply leaves two workers free to retry → [/aiur-component-test formal](#aiur-component-test-formal)
 
 ### /aiur-agent-run sandbox
 Check the worker isolation boundary · [BO-13](../components/BO-13.md#design) · [workspace](../../studies/skills.md#rule-workspace)<br>The workspace may be shared → [/aiur-agent-run workspace](#aiur-agent-run-workspace)
@@ -355,10 +355,10 @@ Reconcile parallel research · [BO-55](../../studies/skills.md#reconcile-paralle
 Explain available slots on one host · [BO-28](../components/BO-28.md#design) · [project](../../studies/skills.md#rule-project)<br>The effective limit is unclear → [/aiur-config explain](#aiur-config-explain)<br>Concurrent builds share a physical budget across aliases → [/aiur-component-test formal](#aiur-component-test-formal)
 
 ### /aiur-run tui
-Inspect a saved result in a terminal · [BO-52](../components/BO-52.md#design) · [project](../../studies/skills.md#rule-project)<br>The user needs a particular historical snapshot → [/aiur-monitor snapshot](#aiur-monitor-snapshot)
+Inspect a saved result in a terminal · [BO-52](../components/BO-52.md#design) · [project](../../studies/skills.md#rule-project)<br>The user needs a particular historical snapshot → [/aiur-monitor snapshot](#aiur-monitor-snapshot)<br>An existing agent tab needs passive focus → [/aiur-run session](#aiur-run-session)
 
 ### /aiur-run session
-Find the intended terminal session · [BO-65](../components/BO-65.md#design) · [project](../../studies/skills.md#rule-project)<br>The same name appears under several instances → [/aiur-project-runtime](#aiur-project-runtime)
+Find the intended terminal session · [BO-65](../components/BO-65.md#design) · [project](../../studies/skills.md#rule-project)<br>The same name appears under several instances → [/aiur-project-runtime](#aiur-project-runtime)<br>The owning gateway is unclear → [/aiur-monitor fleet](#aiur-monitor-fleet)
 
 ### /aiur-sdk
 Use a typed client for a selected operation · [BO-44](../components/BO-44.md#design)<br>The supported inputs or version are unclear → [/aiur-component-test contract](#aiur-component-test-contract)

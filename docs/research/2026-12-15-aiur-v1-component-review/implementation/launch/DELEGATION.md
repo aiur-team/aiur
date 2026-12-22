@@ -17,6 +17,8 @@ Use the [directional matrix](CLOUD.md#who-can-message-whom) for evidence about a
 3. **Compare eligible routes.** [Check each operation](CLOUD.md#direct-contact) before sharing work. Prefer a native helper on the approved login when it covers the job. Otherwise consider a separately addressable session under the same authority. A host can supply missing features if they work together for this exact worker. Use [one route per action](CLOUD.md#one-message-one-route). Keep [related work nearby](../integration/GATEWAYS.md#project-affinity) within the scheduler’s limits.
 4. **Recheck on change.** If a required capability disappears, show the affected control as unavailable, preserve drafts and outstanding receipts, and pause only work relying on it. Continue safe independent work. Reconcile the original run and fence its authority before any replacement. A new assignment needs a fresh check.
 
+For local interactive work, [reuse a named project tab](SESSIONS.md#managed-agents) when supported. A durable terminal cannot substitute for direct replies, history or review.
+
 **Two uses of the same client.** A native child can return a diagnosis to its lead. If a ticket requires direct creator contact and only the lead can write to the child, choose a qualified independent session before launch. If none qualifies, report the missing action. “Ask the lead” is a separate option only where allowed.
 
 ## Ticket conversation
