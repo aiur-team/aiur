@@ -197,3 +197,16 @@ test('account bookmarks preserve the selected guide, reading mode, signature and
     await expect(page.locator('.flow-grid > div:first-child button')).toHaveText(['Quota Monitor', 'Spend Limits'])
   }
 })
+
+test('a local agent tab exposes its attempt and permission checks on mobile', async ({page}) => {
+  await page.setViewportSize({width:360,height:740})
+  await page.goto('components/session-launcher#signature-agentTab')
+  const notes = page.locator('[data-section="signatures"]')
+  await expect(notes.locator('#signature-agentTab')).toBeInViewport()
+  await expect(notes.locator('pre:visible')).toHaveCount(1)
+  await expect(notes.locator('pre:visible')).toContainText('expectedTabRef?: string')
+  await expect(notes.locator('pre:visible')).toContainText('grant: Scope')
+  await expect(notes.locator('pre:visible')).toContainText('denied | stale | full | unsupported | uncertain')
+  await expect(notes.locator('pre:visible')).not.toContainText('openShell')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})

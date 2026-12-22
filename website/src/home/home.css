@@ -58,7 +58,6 @@ h1 span{color:var(--blue)}
 .primary:hover:not(:disabled){background:color-mix(in srgb,var(--accent),white 18%);color:var(--mark)}
 .secondary{color:var(--light);background:var(--rule);border:1px solid var(--line)}
 .secondary:hover:not(:disabled){background:var(--tint);border-color:var(--blue)}
-.intro{display:flex;align-items:center;flex-direction:column;gap:28px;text-align:center}
 .directory{overflow:clip;background:var(--band);padding:77px 0 78px}
 .directory .wrap{position:relative}
 .textButton{min-height:44px;gap:7px;color:var(--blue);font-weight:600}
@@ -66,14 +65,22 @@ h1 span{color:var(--blue)}
 .aside{margin:20px auto 0;text-align:center;font-size:.94rem}
 .aside a{color:var(--blue)}
 #spectrum{background:var(--band)}
-#discover{padding-block:72px}
-.siteFooter{padding:0 var(--gutter) max(48px,env(safe-area-inset-bottom))}
-.siteFooter .intro{width:min(100%,660px);gap:12px;padding:24px 0 0}
-.siteFooter h2{font:650 clamp(1.18rem,2vw,1.45rem)/1.25 var(--font);letter-spacing:-.02em}
-.siteFooter a{display:inline-flex;align-items:center;min-height:44px;color:var(--blue)}
-.siteFooter a:hover{text-decoration:underline;text-underline-offset:5px}
-.siteFooter .prompt{padding:13px 10px 13px 18px;background:transparent}
-.siteFooter .prompt p,.siteFooter .prompt textarea{font-size:clamp(.81rem,3.4vw,.88rem);color:var(--muted)}
+#discover{padding-block:clamp(42px,5vw,72px) max(46px,env(safe-area-inset-bottom));text-align:center}
+.invitations{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(24px,3.5vw,48px)}
+.invitations>div{display:grid;grid-template-rows:auto 1fr;gap:20px;min-width:0}
+.invitations hgroup{margin:0}
+.invitations hgroup p{margin-top:7px;font-size:clamp(.95rem,1.26vw,1.1rem);line-height:1.4;text-wrap:balance}
+.invitations h2{font-size:clamp(1.45rem,2.65vw,2.15rem);letter-spacing:-.015em}
+.invitations h2 a:hover{text-decoration:underline;text-underline-offset:6px}
+.invitations .prompt{margin-inline:auto}
+#discover .primary{width:fit-content;max-width:100%;min-width:min(100%,192px);min-height:60px;
+ padding:14px 36px;margin:36px auto 0;font-size:clamp(1.1rem,1.38vw,1.2rem)}
+@media(max-width:760px){
+ .invitations{grid-template-columns:minmax(0,1fr);gap:40px}
+ .invitations>div{gap:14px}
+ #discover .primary{min-width:min(100%,176px);min-height:56px;margin-top:32px}
+ .invitations h2{font-size:clamp(1.35rem,6vw,1.6rem)}
+}
 .locked,.locked body{overflow:hidden}
 @media(prefers-reduced-motion:no-preference){:root.ready{scroll-behavior:smooth}}
 @media(prefers-reduced-motion:reduce){:root{scroll-behavior:auto}*{transition:none!important}}

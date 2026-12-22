@@ -2,6 +2,7 @@
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { data as skills } from './skills.data'
 import { data } from './directory.data'
+import GuideHeading from './GuideHeading.vue'
 import { useReadingMode } from './reading-mode'
 import { glyph } from '../../src/home/glyphs.js'
 
@@ -76,15 +77,14 @@ onUnmounted(() => events.forEach(name => window.removeEventListener(name, readLo
 </script>
 
 <template>
-  <div class="skill-tree vp-raw">
-    <header>
-      <h1 id="all-skills">All skills</h1>
+  <main class="guide-page skill-tree vp-raw">
+    <GuideHeading id="all-skills" title="All skills">
       <p>Choose a task, then follow a link for any missing guidance.</p>
-      <p class="totals">V1 preview
+      <div class="totals">V1 preview
         <span>{{ familyCount }} families</span><span>{{ counts[0] }} plans</span>
         <span>{{ counts[1] }} procedures</span><span>{{ counts[2] }} guides</span><span>{{ counts[3] }} drafts</span>
-      </p>
-    </header>
+      </div>
+    </GuideHeading>
     <label class="finder">
       <span aria-hidden="true" v-html="glyph('magnifying-glass',18)" />
       <input type="search" aria-label="Find a skill" placeholder="Find a skill, task or source"
@@ -118,7 +118,7 @@ onUnmounted(() => events.forEach(name => window.removeEventListener(name, readLo
               </summary>
               <div class="detail">
                 <p v-if="s.status === 'File'">User invocation required. This draft is not installed by Aiur.</p>
-                <p v-if="s.name === '/aiur donate'"><a href="/donate/" target="_self">Start with the Donate prompt</a>.
+                <p v-if="s.name === '/aiur donate'"><a href="/docs/donate" target="_self">Start with the Donate prompt</a>.
                   One local session, supervised by you. Check spare usage in your provider app.</p>
                 <p v-if="s.rule" class="rule">
                   <a :href="s.rule.href">Shared rule</a> {{ s.rule.text }}
@@ -161,6 +161,6 @@ onUnmounted(() => events.forEach(name => window.removeEventListener(name, readLo
         </article>
       </section>
     </div>
-  </div>
+  </main>
 </template>
 <style scoped src="./skills.css"></style>

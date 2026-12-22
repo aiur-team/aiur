@@ -33,7 +33,6 @@
  h2{font-size:clamp(1.6rem,6vw,2.35rem)}
  .wide{display:none}
  .aside{font-size:.91rem}
- #discover{padding-block:48px}
 }
 @media(max-width:575px){
  .primary,.secondary{padding:0 12px}

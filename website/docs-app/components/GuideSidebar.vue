@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
-import { useData, useRouter } from 'vitepress'
+import { useData, useRouter, withBase } from 'vitepress'
 import { data } from './directory.data'
 import { glyph } from '../../src/home/glyphs.js'
 import { useReadingMode } from './reading-mode'
-import { families as routeFamilies, groupFor, guideLink } from './guide-route'
+import { families as routeFamilies, groupFor, guideLink, isDonatePath } from './guide-route'
 
-// Browse in spectrum order here. The overview follows the ticket's route.
+// Keep category order aligned with the homepage.
 const families = data.families.map(({ id }) => routeFamilies.find(group => group.id === id)!)
 const { agent } = useReadingMode()
 const { page } = useData()
@@ -14,13 +14,17 @@ const router = useRouter()
 const current = ref('')
 const expanded = ref('')
 const nav = ref<HTMLElement>()
+const browsing = ref(false)
 
 function reflect(event?: Event) {
   const params = new URLSearchParams(location.search)
-  const overview = page.value.relativePath === 'index.md'
+  const donate = isDonatePath(location.pathname)
+  const overview = donate || ['index.md','components/index.md'].includes(page.value.relativePath) ||
+    (history.state?.inlineGuide && location.pathname === withBase('/'))
+  browsing.value = overview
   const slug = overview ? params.get('component') : page.value.relativePath.match(/^components\/([\w-]+)\.md$/)?.[1]
-  const active = overview && params.has('group')
-    ? data.groups.find(g => g.slug === params.get('group')) : groupFor.get(slug ?? '')
+  const category = donate ? 'donate' : overview && params.get('group')
+  const active = category ? data.groups.find(g => g.slug === category) : groupFor.get(slug ?? '')
   current.value = active?.slug ?? ''
   const family = overview && params.get('category')
   expanded.value = active?.family ?? families.find(g => g.id === family || g.title === family)?.id ?? ''
@@ -45,8 +49,8 @@ function visit(e: MouseEvent, slug: string) {
   if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
   e.preventDefault()
   if (document.querySelector('.VPSidebar.open')) document.querySelector<HTMLElement>('.VPBackdrop')?.click()
-  if (page.value.relativePath !== 'index.md') {
-    router.go(guideLink(slug,agent.value,'group'))
+  if (!browsing.value) {
+    router.go(slug ? guideLink(slug,agent.value,'group') : withBase(agent.value ? '/?view=agent' : '/'))
     return
   }
   window.dispatchEvent(new CustomEvent('aiur:guide-open', { detail: { slug, trigger:e.currentTarget } }))
@@ -63,7 +67,11 @@ onUnmounted(() => events.forEach(name => window.removeEventListener(name, reflec
 
 <template>
   <div ref="nav" class="group-nav vp-raw">
-    <h2>By category</h2>
+    <h2>Components</h2>
+    <a class="all" :href="withBase(agent ? '/?view=agent' : '/')" @click="visit($event, '')"
+       :aria-current="browsing && !current ? 'page' : undefined">
+      <span aria-hidden="true" v-html="glyph('squares-2x2',17)" />All
+    </a>
     <section v-for="group in families" :key="group.id" :data-family="group.id">
       <button type="button" :aria-expanded="expanded === group.id" :aria-controls="'links-'+group.id"
         @click="expanded = expanded === group.id ? '' : group.id">
@@ -83,13 +91,14 @@ onUnmounted(() => events.forEach(name => window.removeEventListener(name, reflec
 
 <style scoped>
 .group-nav{border-top:1px solid var(--aiur-line);padding-top:15px}
-h2{font:500 11px/1.5 var(--vp-font-family-mono);letter-spacing:.13em;text-transform:uppercase;margin:0 0 10px}
+h2{color:var(--vp-c-text-1);font:500 11px/1.5 var(--vp-font-family-mono);letter-spacing:.13em;text-transform:uppercase;margin:0 0 10px}
 button,a{display:flex;align-items:center;gap:9px;color:var(--vp-c-text-2);text-align:left;border-radius:6px}
-button{font-size:14px;font-weight:560;min-height:38px;width:100%}
+button,.all{font-size:14px;font-weight:560;min-height:38px;width:100%}
 button span:first-child,button[aria-expanded=true],a span{color:var(--family);flex-shrink:0}
 .chevron{margin-left:auto}
 button[aria-expanded=true] .chevron{transform:rotate(90deg)}
 a{padding:7px 4px 7px 15px;font-size:13px;line-height:1.4;min-height:34px}
+.all{--family:var(--vp-c-brand-1);padding-left:0}
 a small{margin-left:auto;border-radius:5px;background:color-mix(in srgb,var(--family) 10%,transparent);
  padding:1px 5px;color:var(--family);font-size:11px}
 a[aria-current],a:hover,button:hover{color:var(--family)}

@@ -1,14 +1,10 @@
 ---
-title: Aiur V1 documentation
-description: Explore the software factory one component at a time. Follow a request through delivery, compare interfaces and check implementation status.
-aside: false
-outline: false
-prev: false
-next: false
-pageClass: handbook
+title: All components
+description: Browse Aiur by category. Expand a component to see what it does, how to use it and what it connects to.
+layout: page
 ---
 <script setup>
-import Start from './components/Start.vue'
+import Directory from './components/Directory.vue'
 </script>
 
-<Start />
+<Directory view="cards" />

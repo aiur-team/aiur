@@ -52,10 +52,10 @@ export function publicGroups(root: string, listings: Listing[]) {
       name, slug, family: category, category: family.title, members, icon, summary, features, diagram,
       ...(capability && { capability: {
         id: capability.id, icon, level: capability.level, cli: capability.cli,
-        interfaces: capability.interfaces, path: '/donate/', instructions: donateInstructions,
+        interfaces: capability.interfaces, path: '/docs/donate', instructions: donateInstructions,
         limit: 'One supervised task. The donor checks spare usage. No automatic spending limit.'
       } }),
-      path: '/docs/?group=' + slug + '#component-detail'
+      path: capability?.id === 'donate' ? '/docs/donate' : '/docs/?group=' + slug + '#component-detail'
     }
   })
   assert.equal(new Set(groups.map(g => g.slug)).size, groups.length, 'Duplicate group URL')

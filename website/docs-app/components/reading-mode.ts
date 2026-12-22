@@ -23,7 +23,7 @@ function referenceTarget() {
 
 // The layout provides one state per render. Server output and hydration both start in Human mode.
 export function provideReadingMode(page: Ref<{ relativePath: string }>) {
-  const isV1 = computed(() => /^(?:index\.md$|v1\/|components\/)/.test(page.value.relativePath))
+  const isV1 = computed(() => /^(?:(?:index|donate)\.md$|v1\/|components\/)/.test(page.value.relativePath))
   const agent = ref(false)
   let preferred: boolean | undefined
 

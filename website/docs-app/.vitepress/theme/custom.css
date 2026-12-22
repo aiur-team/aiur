@@ -28,6 +28,12 @@ html:has(.VPNav .reading-mode) {
   scrollbar-gutter: stable;
 }
 
+/* The component guide has a solid nav. Avoid filtering the moving cards below it. */
+html:has(.VPNav .reading-mode) .VPNavBar {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
 html {
   background: var(--aiur-color-bg);
   transition: background-color 0.35s ease;
@@ -344,3 +350,16 @@ button:focus-visible {
 }
 
 .component-profile .vp-doc { overflow-wrap: anywhere; }
+
+.guide-page {
+  max-width: 1230px;
+  margin-inline: auto;
+  padding: clamp(20px, 3vw, 40px) clamp(18px, 3.5vw, 56px) 80px;
+  font: 400 1rem/1.5 var(--vp-font-family-base);
+}
+.guide-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}

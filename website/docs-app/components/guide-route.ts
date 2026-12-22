@@ -21,6 +21,11 @@ export const families = route.map(({ owner, action }) => {
     groups: data.groups.filter(g => g.family === category.id).sort((a,b) => a.name.localeCompare(b.name, 'en')) }
 })
 
+export function isDonatePath(path: string) {
+  return path.replace(/(?:\.html|\/|\/index\.html)$/, '') === withBase('/donate')
+}
+
 export function guideLink(slug: string, agent: boolean, kind: 'component' | 'group' = 'component') {
+  if (kind === 'group' && slug === 'donate') return withBase('/donate' + (agent ? '?view=agent' : ''))
   return withBase('/?' + kind + '=' + encodeURIComponent(slug) + (agent ? '&view=agent' : '') + '#component-detail')
 }

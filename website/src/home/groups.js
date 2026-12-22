@@ -13,7 +13,7 @@ export function groupDirectory(data){
   const interfaces=[...new Set(sources.flatMap(m=>m.interfaces))];
   const library=[...new Set(sources.flatMap(m=>m.library??[]))];
   const cli=sources.find(m=>m.cli)?.cli;
-  const spec=members.length===1?lead.spec:'/docs/?group='+name.toLowerCase()+'#component-detail';
+  const spec=capability?.id==='donate'?'/docs/donate':members.length===1?lead.spec:'/docs/?group='+name.toLowerCase()+'#component-detail';
   return {...lead,...balanceFor(sources),name,category,members,interfaces,library,cli,spec,providers:groupProviders(members),
    summary:summary||lead.summary,features:features??lead.features,diagram:diagram??lead.diagram};
  });

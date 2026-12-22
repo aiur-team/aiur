@@ -21,7 +21,8 @@ These are proposed roles for the components.
 
 | What you need | Where to look |
 | --- | --- |
-| Run a task in a workspace and reconnect | [Agent Runner](/components/group-runner#recovery) |
+| Resume a run after losing a connection | [Agent Runner](/components/group-runner#recovery) |
+| Rejoin a named tab on its original machine | [Session Launcher](/components/session-launcher#signature-agentTab) |
 | Register models and accounts, set priorities or compare eligible routes | [Model Registry](/components/group-providers) |
 | Open a second Claude Code chat or hand off a conversation | [Optional account skills](/components/group-providers#account-workflows) |
 | Check whether this session can handle a task | [Capability Routing](/components/capability-routing) |
@@ -85,6 +86,7 @@ Check both directions because an agent that receives a message may have no way t
 
 | Recipient | First choice | Check before you rely on it |
 | --- | --- | --- |
+| A local agent in a named tmux tab | Find its ticket or role in [Fleet](/components/fleet-view) | Can [Session Launcher](/components/session-launcher) verify the same worker and your access on the original host? |
 | A helper your agent started | The client’s built-in agent tools | Can the helper still receive input? |
 | Claude on another machine | [Claude session messaging](https://code.claude.com/docs/en/cross-session-messaging) | Check the account, Remote Control and both permissions. A cloud session cannot reply to a local sender through `SendMessage`. |
 | Codex running under a Claude lead | [Runner](/components/group-runner) addresses its own Codex session | Can it steer this turn or only queue a message? A terminal window alone grants no control. |

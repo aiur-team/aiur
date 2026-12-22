@@ -57,8 +57,9 @@ test('docs switcher offers Aiur and Khala while direct Archon links stay readabl
   for (const [path, current] of [['./','Aiur'], ['khala/quick-start','Khala'], ['archon/quick-start','Archon']]) {
     await page.goto(path)
     const button = page.getByRole('button',{name:current+' docs. Switch product'})
-    await expect(button).toBeVisible()
+    await expect(button).toBeEnabled()
     await button.press('Enter')
+    await expect(button).toHaveAttribute('aria-expanded','true')
     const menu = page.locator('#product-switcher-menu')
     await expect(menu.locator('.item-name')).toHaveText(['Aiur','Khala'])
     await page.keyboard.press('End')
@@ -68,4 +69,21 @@ test('docs switcher offers Aiur and Khala while direct Archon links stay readabl
     await page.keyboard.press('Escape')
     await expect(button).toBeFocused()
   }
+})
+
+test('the product menu accepts keys only after its controls are ready', async ({page}) => {
+  let resume!: () => void
+  const boot = new Promise<void>(resolve => { resume = resolve })
+  await page.route('**/assets/app.*.js', async route => { await boot; await route.continue() })
+  await page.goto('archon/quick-start',{waitUntil:'commit'})
+  const button = page.getByRole('button',{name:'Archon docs. Switch product'})
+  try {
+    await expect(button).toBeVisible()
+    await expect.soft(button).toBeDisabled({timeout:1000})
+  } finally { resume() }
+  await expect(button).toBeEnabled()
+  await button.press('Enter')
+  await expect(page.getByRole('menuitemradio').first()).toBeFocused()
+  await page.keyboard.press('End')
+  await expect(page.getByRole('menuitemradio').last()).toBeFocused()
 })

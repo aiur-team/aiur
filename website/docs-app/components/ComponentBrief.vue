@@ -10,6 +10,7 @@ import { data } from './directory.data'
 import { useReadingMode, useTopics } from './reading-mode'
 import { guideLink, groupFor } from './guide-route'
 import GuideTopic from './GuideTopic.vue'
+import InstallBox from './InstallBox.vue'
 import GuideChecks from './GuideChecks.vue'
 import GuideTickets from './GuideTickets.vue'
 import GuideConfig from './GuideConfig.vue'
@@ -66,8 +67,8 @@ function select(slug: string) {
         <div>
           <header class="brief-head">
             <span class="symbol" aria-hidden="true" v-html="glyph(guide.icon,25)" />
-            <h1 id="brief-title">{{ guide.name }}</h1>
-            <button v-if="!standalone" class="close" type="button" aria-label="Close component details" @click="emit('close')">
+            <component :is="standalone ? 'h1' : 'h2'" id="brief-title">{{ guide.name }}</component>
+            <button class="close" type="button" aria-label="Close component details" @click="emit('close')">
               <span aria-hidden="true" v-html="glyph('x-mark', 20)" />
             </button>
           </header>
@@ -94,6 +95,7 @@ function select(slug: string) {
           </ul>
         </div>
       </div>
+      <InstallBox :key="guide.slug" :slug="guide.slug" />
       <Walkthrough :group="group" :guide="guide" />
       <p v-show="agent" class="agent-preface">V1 proposal. Confirm the installed interfaces and permissions before using these examples.</p>
       <GuideTickets :slugs="[row.slug]" />

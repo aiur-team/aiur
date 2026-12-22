@@ -102,9 +102,9 @@ test('the grouped index matches each homepage promise, diagram and tool exactly 
 test('Donate is searchable and pairs donor reserves with project offers before work', async ({ page }) => {
   await page.setViewportSize({width:320, height:720})
   await page.goto('components/?category=usage&balance=Code-led&q=donate')
-  await expect(page.locator('.results [role=status]')).toHaveText('1 of 45 groups')
+  await expect(page.locator('.results [role=status]')).toHaveText('1 of 45 components')
   const card = page.locator('.atlas-card')
-  await expect(card).toHaveAttribute('href', '/docs/?group=donate#component-detail')
+  await expect(card).toHaveAttribute('href', '/docs/donate')
   await card.click()
   const guide = page.getByRole('article', {name:'Donate', exact:true})
   await expect(guide.locator('.facts')).toContainText('Local helper')
@@ -198,11 +198,11 @@ test('the docs directory filters groups by their rounded rating and individual t
   for (const label of original.levels) {
     await filter.selectOption(label)
     const expected = ratings.filter(g => g.label === label)
-    await expect(status).toHaveText(expected.length + ' of ' + ratings.length + ' groups')
+    await expect(status).toHaveText(expected.length + ' of ' + ratings.length + ' components')
     const cards = await page.locator('.atlas-card').evaluateAll(items => items.map(item =>
       [item.getAttribute('href'), item.querySelector('[role=img]')?.getAttribute('aria-label')]).sort())
     expect(cards).toEqual(expected.map(g => [
-      '/docs/?group=' + g.name.toLowerCase() + '#component-detail', 'Determinism ' + g.level + ' of 5, ' + label
+      g.id === 'donate' ? '/docs/donate' : '/docs/?group=' + g.name.toLowerCase() + '#component-detail', 'Determinism ' + g.level + ' of 5, ' + label
     ]).sort())
   }
   await filter.selectOption('Skill only')
@@ -222,7 +222,7 @@ test('the docs directory filters groups by their rounded rating and individual t
 test('Runner averages to Code-led while its tool guides retain Code and Skill-led', async ({ page }) => {
   await page.goto('components/?category=run&balance=Code-led')
   const cards = page.locator('.atlas-card')
-  await expect(page.locator('.results [role=status]')).toHaveText('1 of 45 groups')
+  await expect(page.locator('.results [role=status]')).toHaveText('1 of 45 components')
   await expect(cards).toHaveAttribute('href', '/docs/?group=runner#component-detail')
   await cards.click()
   const runner = page.getByRole('article', {name: 'Runner', exact: true})
@@ -250,7 +250,11 @@ test('Voice has one diagram and a separate, linkable reference for each operatio
   await expect(example).toHaveAccessibleName('Correct a project name during a spoken review')
   await expect(example.locator('.step-main')).toHaveCount(5)
   await expect(example).toContainText('Dictation and playback also work alone')
-  await expect(voice.locator('button,select,[role=tablist]')).toHaveCount(1)
+  // The shared installation preview is the only tab set. It must not switch tools.
+  await expect(voice.getByRole('tablist')).toHaveCount(1)
+  await expect(voice.getByRole('tablist')).toHaveAccessibleName('Get started')
+  await expect(voice.locator('.installation :is(button,select):enabled')).toHaveCount(0)
+  await expect(voice.locator(':is(button,select):not(.installation *)')).toHaveCount(1)
   await expect(voice.getByRole('button', {name:'Close component details'})).toBeVisible()
   await expect(voice.locator('.group-features li')).toHaveText(listings.find(g => g.name === 'Voice').features)
   await expect(voice.locator('.providerTag')).toHaveText(['ElevenLabs','OpenAI'])
@@ -292,7 +296,7 @@ for (const width of [320, 1366]) {
   test('the directory stays compact and its cards fit at ' + width + 'px', async ({page}) => {
     await page.setViewportSize({width, height: 820})
     await page.goto('components/')
-    await expect(page.locator('.kicker a')).toHaveCSS('text-decoration-line', 'underline')
+    await expect(page.locator('.guide-heading')).toContainText('All components')
     const cards = page.locator('.atlas-card')
     await expect(cards).toHaveCount(45)
     await page.evaluate(() => document.fonts.ready)

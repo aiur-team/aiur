@@ -146,7 +146,7 @@ for (const theme of themes) {
     }
     expect(contrastRatio(contrast.brandButton.foreground, contrast.brandButton.background)).toBeGreaterThanOrEqual(4.5)
 
-    await page.locator('.intro a.legacy').click()
+    await page.locator('.VPNavBarMenu').getByRole('link', { name:'V0 docs' }).click()
     await page.locator('.v0-handbook .VPButton.brand').click()
     await expect(page).toHaveURL(/\/docs\/guide\/quick-start/)
     const codeLanguageLabel = page.locator('.lang').first()
@@ -168,8 +168,9 @@ for (const theme of themes) {
 
 test('dark brand CTA interaction states meet contrast requirements', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('aiur-theme', 'dark'))
-  await page.goto('/docs/')
-  const cta = page.locator('.VPButton.brand').first()
+  await page.goto('/docs/v1/quick-start')
+  const cta = page.locator('.guide-actions').getByRole('link', { name: 'All components', exact: true })
+  await expect(cta).toHaveAttribute('href', '/docs/')
 
   await cta.hover()
   expect(contrastRatio(...await colors(cta))).toBeGreaterThanOrEqual(4.5)
@@ -278,8 +279,9 @@ for (const theme of themes) {
   test(`docs ${theme} CTA uses shared fill colours`, async ({ page }, testInfo) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.addInitScript(saved => localStorage.setItem('aiur-theme', saved), theme)
-    await page.goto('/docs/')
-    const cta = page.locator('.VPButton.brand').first()
+    await page.goto('/docs/v1/quick-start')
+    const cta = page.locator('.guide-actions').getByRole('link', { name: 'All components', exact: true })
+    await expect(cta).toHaveAttribute('href', '/docs/')
     await expect(cta).toHaveCSS('background-color', 'rgb(31, 87, 196)')
     await cta.hover()
     await expect(cta).toHaveCSS('background-color', 'rgb(26, 74, 168)')

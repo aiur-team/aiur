@@ -322,11 +322,11 @@
     "name": "Terminal",
     "category": "extend",
     "members": ["tui","session-launcher"],
-    "summary": "Launch or rejoin a project session without leaving your terminal.",
+    "summary": "Keep local agents in project tabs and return to a running task after closing your terminal.",
     "choice": "list",
-    "features": ["Browse the queue offline","Open the right project folder","Return to a running agent"],
-    "diagram": {"input":["folder-open","Project"],"center":"Terminal","work":["command-line","Shell session"],"outputs":[["queue-list","Work queue"],["agent","Agent session"],["ticket","Ticket"]]},
-    "boundary": "An interactive console can browse saved work. Launching a shell is optional and has separate permissions."
+    "features": ["Browse the queue offline","Group agents in named tabs","Rejoin the original session"],
+    "diagram": {"input":["folder-open","Project"],"center":"Terminal","work":["command-line","Project tabs"],"outputs":[["queue-list","Work queue"],["agent","Agent session"],["link","Reconnect"]]},
+    "boundary": "Session Launcher can group authorized local agents without the TUI. Browsing a saved queue requires no terminal control."
   },
   {
     "name": "SDK",
