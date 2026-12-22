@@ -78,6 +78,21 @@ console.log(metrics(rows,{rows:[],available:false,partial:false},{from:0,to:1220
 EOF
 ```
 
+## Project affinity
+
+**V1 proposal, 22 December 2026.** Keep one project’s work on the same gateway when that saves a handoff. Allow another eligible machine to take the next step when the first is busy. Never move an active writer just to improve locality.
+
+1. **Filter first.** Check ownership, explicit placement, tool and data access, [required communication](../launch/DELEGATION.md#choose-a-worker), hardware, remaining allowance and current capacity. An enrolled gateway and a hosted session are different resources. A second login proves neither a new machine nor spare compute.
+2. **Choose the work.** Keep [Scheduler’s order](IMPACT.md#one-stateless-calculation) including urgency, weighted service and wait protection. A project’s percentage of a weekly plan limits spending. Its compute weight governs its share of occupied slot time among eligible peers. Neither implies the other.
+3. **Break a host tie.** Keep priority and free slots first. If the caller includes `project_affinity` in [`scheduler.tie_breaks`](../components/BO-30.md#configuration), prefer an eligible host with a verified local handoff for this project, then stable gateway and instance IDs. Examples include a reachable collaborator on the same initiative or an authorized warm input at the exact revision. Use this preference only for a demonstrated saving. For missing, stale or incomparable evidence anywhere in the tie, use ordinary order across the tied set. Return the reason without exposing private projects.
+4. **Count real occupancy.** Carry the originating allocation through child runs and transfers. Charge each extra occupied slot once, even across aliases or mirrored events. A child sharing a slot adds no second slot charge. Account for its distinct token usage either way. [Preview bursts](IMPACT.md#several-slots-open-at-once) with provisional charges. Decline extra workers when the applicable limits cannot be enforced.
+
+**Four projects.** Suppose two hosted sessions on different logins and two local machines each expose one independently verified, comparable slot for ten minutes. With equal urgency, continuous demand and equal shares, one project per slot fits. With compute weights 40/30/20/10, the ten-minute targets are **16, 12, 8 and 4 slot-minutes**. A fixed mapping gives everyone ten. If funded and eligible, A and B could each use one whole slot, C and B split a third 8/2, and D and A split the fourth 4/6. This illustrates allocation over a window, never a promise of fractional dispatch or permission to move work between accounts.
+
+**Placement check.** Reverse two tied eligible hosts. B has the current project input and a measured transfer saving. With affinity enabled, B wins both times. Expire either observation and A wins on stable identity. Pin B and remove its build grant. The build waits while an independent, unpinned review can still run. Duplicate a child event and verify identical service totals.
+
+**Why a tie break?** [Kubernetes](https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/#node-affinity) distinguishes required placement from preferences. [Kueue](https://kueue.sigs.k8s.io/docs/concepts/admission_fair_sharing/) uses historical consumption to admit competing queues. [Ray](https://docs.ray.io/en/latest/ray-core/scheduling/index.html#locality-aware-scheduling) can prefer a node holding large inputs over one with lower utilization. Reuse the distinction between eligibility, service and locality. Keep Aiur’s one placement function and preserve capacity ahead of locality. No cluster service or live trial is required for the fixture.
+
 ## V1 handoff
 
 Use [the existing tickets](HOST-CAPACITY.md#ticket-checks) in their filed scope. These are proposed checks. Keep the [first standalone pilot](../launch/PILOT.md) independent of fleet scheduling.

@@ -2,11 +2,35 @@
 
 [Before the first assignment](PRIORITIES.md) · [Read one role](ROLES.md) · [Agent Runner](../components/BO-01.md) · [Provider inventory](PROVIDERS.md)
 
-**Research · 20 December 2026.** The routes below are available in upstream documentation. Check installed versions, local authority, actual capabilities and spend before use. This study started no provider, installed no plugin and measured no speedup.
+**Research updated 22 December 2026.** The provider examples reflect documentation and source inspection. Check installed versions, local authority, actual capabilities and spend before use. This study started no provider, installed no plugin and measured no speedup.
 
 ## Before choosing a transport
 
-Use the [directional matrix](CLOUD.md#who-can-message-whom). Prefer native child tools. A local Claude lead can also use a granted Codex thread without shared chat or tmux. Verify the expected turn and return path. A successful enqueue may leave a worker asleep. Reconcile before any resend.
+Use the [directional matrix](CLOUD.md#who-can-message-whom) for evidence about a specific client. A local Claude lead can also use a granted Codex thread without shared chat or tmux.
+
+## Choose a worker
+
+**What will the caller need after launch?** A helper that reports to its lead can be ideal for a short investigation. Assigning it a creator’s ticket may break the creator’s ability to reach the worker.
+
+1. **Read the assignment.** Confirm delegation is permitted. Preserve the project, role, exact work, publisher, isolation, account, [funding](CLOUD.md#subscription-only) and limits. Include nested work. A closed scope stays closed.
+2. **List required actions.** Take the union of project requirements and the caller’s needs for this step. Distinguish the [four ticket actions](#ticket-conversation) below. Include cancellation, recovery, input types and any wake deadline. An optional feature can be unavailable only if the caller allows that outcome. Show the limitation.
+3. **Compare eligible routes.** [Check each operation](CLOUD.md#direct-contact) before sharing work. Prefer a native helper on the approved login when it covers the job. Otherwise consider a separately addressable session under the same authority. A host can supply missing features if they work together for this exact worker. Use [one route per action](CLOUD.md#one-message-one-route). Keep [related work nearby](../integration/GATEWAYS.md#project-affinity) within the scheduler’s limits.
+4. **Recheck on change.** If a required capability disappears, show the affected control as unavailable, preserve drafts and outstanding receipts, and pause only work relying on it. Continue safe independent work. Reconcile the original run and fence its authority before any replacement. A new assignment needs a fresh check.
+
+**Two uses of the same client.** A native child can return a diagnosis to its lead. If a ticket requires direct creator contact and only the lead can write to the child, choose a qualified independent session before launch. If none qualifies, report the missing action. “Ask the lead” is a separate option only where allowed.
+
+## Ticket conversation
+
+For an embedded host such as Open Game Maker, keep one ticket view through transfers. Scope every read and action to the authorized project, repository, ticket incarnation and attempt. Keep earlier attempts read-only. Show the intended worker before sending. Never redirect a draft to a successor.
+
+| Action | Minimum evidence |
+| --- | --- |
+| Read history | [Ticket Details](../components/BO-59.md) groups [authorized exchanges](../components/BO-51.md) by attempt, child and run. Page each source independently. Preserve attribution, order, redaction and visible gaps. Reading starts no turn. Required coverage needs a reliable history source. |
+| Talk directly | The creator can address the assigned worker and receive its attributed reply without the lead relaying either message. [Delivery](../components/BO-50.md) distinguishes queued from consumed. Bind consumption to the message version, destination, attempt and actual turn. Recheck before sending after a transfer. |
+| Follow progress | The worker or its authorized host can publish updates and recover [events](CLOUD.md#event-delivery) from a scoped cursor. Recheck the source before resuming blocked work. An activity stream cannot replace the conversation. |
+| Answer a review | Keep the review in the caller’s own interface. For an Aiur [Request](../components/BO-15.md), require a Command from an authorized responder for the current revision and round. Track any resulting rework separately. A note or provider tool approval cannot decide the review. |
+
+**Regression to retain.** OGM’s [ticket view](https://github.com/its-everdred/open-game-maker/blob/e63156404f94ce45bbbd722527109d51371b9dcc/services/api/src/worker-progress/routes.ts#L408-L434) joins several sources with one transcript read. Its [recovery test](https://github.com/its-everdred/open-game-maker/blob/e63156404f94ce45bbbd722527109d51371b9dcc/services/api/test/review-rounds/aiur-delivery.test.ts#L47-L65) allows a [later turn and empty queue](https://github.com/its-everdred/open-game-maker/blob/e63156404f94ce45bbbd722527109d51371b9dcc/services/api/src/review-rounds/aiur-delivery.ts#L122-L163) to support a delivery inference. In a proposed replay, transfer the ticket with a review pending, drop a history page and start an unrelated turn. Expect one visible gap, no inferred consumption or approval, no resend and no disclosure to a second project with the same ticket number.
 
 ## One ticket and one writer
 

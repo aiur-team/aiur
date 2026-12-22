@@ -211,7 +211,7 @@
       "outputs": [["check-badge","Passed checks"],["exclamation-triangle","Old screenshots"],["question-mark-circle","Missing reports"]]
     },
     "judgment": ["Judge whether the evidence fits","Explain what a reviewer still needs"],
-    "rules": ["Match each result to its commit","Check the source and latest attempt","Verify the saved file"],
+    "rules": ["Match each result to its commit","Check the latest independent evidence","Verify the saved file"],
     "config": {"section": "pr_evidence_check", "entries": [
       ["checks",["tests"],"Look for passing tests from the required source."],
       ["artifacts",["screenshot"],"Require a screenshot of the current revision."]
@@ -233,7 +233,7 @@
       "outputs": [["queue-list","Queue entry"],["beaker","Test plan"],["check-badge","Merge confirmed"]]
     },
     "judgment": [],
-    "rules": ["Recheck the reviewed commit","Limit probes to approved tests","Confirm the commit on the target"],
+    "rules": ["Recheck external PR approvals","Limit probes to approved tests","Confirm the commit on the target"],
     "config": {"section": "merge_queue", "entries": [
       ["merge_method","squash","Request a squash merge where branch rules allow it."],
       ["batch_size",2,"Consider up to two compatible changes together for testing."]

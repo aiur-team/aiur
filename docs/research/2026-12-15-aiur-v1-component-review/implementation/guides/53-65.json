@@ -137,7 +137,7 @@
     "features": [
       ["Inspect every hold","A ticket can be both paused and blocked while its status stays Active."],
       ["Check current ownership","See who claimed the ticket and when the claim was last checked."],
-      ["Read earlier reviews","Compare past attempts with the latest checks without losing your place."]
+      ["Read past exchanges","Trace reviews and permitted chats across worker changes. Earlier attempts stay read-only."]
     ],
     "diagram": {
       "input": ["ticket","Ticket"],
@@ -157,7 +157,7 @@
   {
     "id": "BO-60",
     "features": [
-      ["Keep a draft per thread","Confirmation of an earlier message leaves newer edits intact."],
+      ["Keep a draft per thread","A late reply preserves newer edits. If the worker changes, your draft stays with the original thread."],
       ["Dictate and attach files","Correct the transcript or remove a screenshot before sending."],
       ["Separate chat from approvals","Sending “approved” leaves the Request open. A stale choice preserves your separate note."]
     ],
@@ -201,8 +201,8 @@
     "id": "BO-62",
     "features": [
       ["Investigate recurring slowdowns","Compare similar workloads and check for other causes such as cold caches."],
-      ["Preview one change","See the current value and expected benefit before approving a trial."],
-      ["Plan when to stop","Compare cost per verified result and missed work. Restore the old setting if quality drops."]
+      ["Preview one change","Inspect a setting change or see whether a newly available tool could replace a slower handoff."],
+      ["Plan when to stop","Compare cost per verified result and missed work. Specify when to restore the old setting."]
     ],
     "diagram": {
       "input": ["chart-bar","Past runs"],
