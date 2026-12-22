@@ -13,7 +13,8 @@
 | Two equal priorities, changed priority, unassigned issue, different assignee | Sort by live numeric priority then saved order. Allow unassigned or sole self-assignment. Exclude other assignees. |
 | Old model, stale vendor data or changed local session | Stop and tell the donor what failed. No automatic substitution or fallback. |
 | No permission for a comment, lost reply, or a second start less than 15 minutes old | No comment without explicit consent. When authorized, send at most one courtesy note with the verified model ID before editing. Never auto-retry. Prefer an alternative for overlap. No receipt or assignment gate. |
-| 72 hours plus one second, exactly 72/48/24 hours | No early start. At each boundary protect 80/40/20% respectively unless the donor’s minimum is higher. |
+| Opt into a 168-hour step, then return daily | Default plan waits. The custom plan can begin at week start. Deduct prior contributions through the cycle. Refresh each limit separately. Never convert spare usage into a promised result. |
+| Default plan at 72 hours plus one second, exactly 72/48/24 hours | No early start. At each boundary protect 80/40/20% respectively unless the donor’s minimum is higher. |
 | At 72 hours 100 left, at 48 hours 50 left and 20 donated, at 24 hours 35 left and 30 donated | At most 20, then 10, then zero. Changing stage, project or short-window reset cannot refresh the weekly cap. |
 | Short pool at its floor, stale observation over five minutes old, uncertain model limit or usable credits | No work. The earliest applicable expiry determines the stop margin, never the weekly stage. |
 | One requested reminder | Produce one local calendar display event for the earlier of the next stage or reset. No automatic import, executable action, worker, recurring alert or published balance. |

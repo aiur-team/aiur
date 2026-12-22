@@ -7,7 +7,7 @@
 | Decision | Owner | Boundary |
 | --- | --- | --- |
 | Offer | Project owner | Reviewed scope, caller and model families. Release on an eligible GitHub issue with `donate:open` and one priority. Recheck current status before effects. |
-| Help | Donor | Confirm the signed-in personal accounts, the [active reserve and cumulative cap](../../spec/volunteer-agents.md#staged-allowance), one task and the exact data that may leave the machine. |
+| Help | Donor | Confirm the signed-in personal accounts, the [active reserve and cumulative cap](../../spec/volunteer-agents.md#staged-allowance), the selected scope and the exact data that may leave the machine. |
 | Coordinate | Donor | Offer a courtesy note containing only the verified model ID in a fixed sentence. Ask before posting. Prefer another task on a recent start. No required receipt, exclusive claim or assignment. |
 | Submit | Donor | Approve the exact change, fork and draft PR. Reconcile an uncertain response using the existing branch and head. Each follow-up needs fresh approval. |
 | Decide | Human project owner | Review the current head against protected criteria. Agent review is advisory only. Never execute a contribution during review or let it update its own checks. |

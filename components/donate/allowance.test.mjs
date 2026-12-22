@@ -77,8 +77,42 @@ test('incomplete readings, paid overflow, stale observations and ambiguous sched
     {remainingPercent:110}, {donatedPercent:-1}, {remainingPercent:55.5}, {reservePercent:'60'},
     {maximumPercent:null}, {reservePercent:80, maximumPercent:25}, {maxPercent:1},
     {otherWindows:null}, {otherWindows:[{}]}, {otherWindows:[{reset:minutes(5), remainingPercent:40}]},
-    {steps:[]}, {steps:[{hours:73, protectPercent:10}]},
+    {steps:[]}, ...[0, -1, 1.2, '72', Infinity, Number.MAX_SAFE_INTEGER].map(hours => ({
+      steps:[{hours, protectPercent:10}]
+    })),
     {steps:[{hours:48, protectPercent:40}, {hours:48, protectPercent:20}]},
     {steps:[{hours:48, protectPercent:40}, {hours:24, protectPercent:50}]},
   ]) assert.throws(() => preview(patch), Error, JSON.stringify(patch))
+})
+
+test('an opt-in early start keeps the same allowance across a week of work', () => {
+  const steps = [{hours:168, protectPercent:60}, {hours:24, protectPercent:20}]
+  const reset = minutes(168*60)
+  assert.equal(preview({ reset }).stopAt, null)
+  const early = preview({ reset:minutes(168*60+1), steps })
+  assert.equal(early.stopAt, null)
+  assert.equal(early.nextCheckAt, minutes(1))
+  for (let day=0; day<7; day++) {
+    const now = Date.parse(minutes(day*24*60))
+    const result = allowance({...weekly, steps, reset, observedAt:new Date(now).toISOString(),
+      maximumPercent:35, remainingPercent:100-day*5, donatedPercent:day*5}, now)
+    assert.equal(result.stageHours, day===6 ? 24 : 168)
+    assert.equal(result.windows[0].availablePercent, 35-day*5)
+    assert.equal(Date.parse(result.stopAt), now+15*60000)
+  }
+  const spent = preview({reset, steps, donatedPercent:30})
+  assert.equal(spent.stopAt, null)
+  const anotherPool = preview({reset, steps,
+    otherWindows:[{reset:minutes(60), remainingPercent:60, donatedPercent:0}]})
+  assert.equal(anotherPool.stopAt, null)
+})
+
+test('custom tiers support a longer billing cycle without changing the defaults', () => {
+  const reset = minutes(30*24*60)
+  const plan = {reset, steps:[{hours:31*24, protectPercent:50}], maximumPercent:45}
+  assert.equal(preview(plan).windows[0].availablePercent, 45)
+  assert.equal(preview({reset}).stageHours, null)
+  assert.equal(preview().stageHours, 72)
+  assert.throws(()=>preview({...plan,paidFallback:true}))
+  assert.equal(preview({...plan,maximumPercent:0}).stopAt,null)
 })
