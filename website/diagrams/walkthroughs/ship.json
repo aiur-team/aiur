@@ -1,0 +1,195 @@
+[
+  {
+    "name": "Review",
+    "task": "Find out why a checkout redesign still needs review",
+    "steps": [
+      {
+        "by": "BO-10",
+        "title": "Match the screenshot",
+        "action": "Compare the screenshot and test results with the latest commit on the pull request.",
+        "aside": [
+          "The screenshot is outdated",
+          "Ask for a new screenshot. Keep results that still cover the current change."
+        ]
+      },
+      {
+        "by": "BO-14",
+        "title": "Check who can approve",
+        "action": "An agent can fix the labels. This project requires an independent human reviewer for billing changes.",
+        "aside": [
+          "Approval predates the edit",
+          "Show which changes still need approval from an authorized reviewer."
+        ]
+      },
+      {
+        "by": "BO-06",
+        "title": "Check the target branch",
+        "action": "Inspect the tests on the latest commit on main separately from the pull request.",
+        "aside": [
+          "A test is running again",
+          "Show the new attempt as pending even if the previous one passed."
+        ]
+      }
+    ],
+    "record": "Review explains missing evidence, approvals and branch checks. It leaves the rules and the merge queue untouched."
+  },
+  {
+    "name": "CI",
+    "task": "Find out why the test job failed before any tests ran",
+    "steps": [
+      {
+        "by": "BO-34",
+        "title": "Open the failed attempt",
+        "action": "Match the job log to the commit and attempt that turned the check red.",
+        "aside": [
+          "The log cuts off",
+          "Identify the missing section and leave the cause open until it can be read."
+        ]
+      },
+      {
+        "by": "BO-34",
+        "title": "Find the first failure",
+        "action": "The machine stopped responding during setup. Later jobs skipped their tests."
+      },
+      {
+        "by": "BO-34",
+        "title": "Check the latest result",
+        "action": "If the failure still stands, suggest checking machine availability before editing the tests.",
+        "aside": [
+          "A newer attempt passed",
+          "Keep the original failure in the history and withdraw the old recommendation."
+        ]
+      }
+    ],
+    "record": "The build service keeps the job history. Diagnosis cites the relevant steps without starting another run."
+  },
+  {
+    "name": "Tests",
+    "task": "Check that a command still works after moving a shared helper",
+    "steps": [
+      {
+        "by": "BO-12",
+        "title": "Trace the moved helper",
+        "action": "Compare the change with its base. Count unchanged lines as moved and trace the files the command uses.",
+        "aside": [
+          "An import hits a private file",
+          "Show both files so the author can switch to the public function."
+        ]
+      },
+      {
+        "by": "Host",
+        "title": "Try a clean installation",
+        "action": "The project’s test runner installs the package in a clean project and records the command and library results.",
+        "aside": [
+          "A required machine is offline",
+          "Mark that case unverified until the same package runs on the intended machine."
+        ]
+      },
+      {
+        "by": "BO-77",
+        "title": "Compare the clients",
+        "action": "Compare the saved results for the same bad input. Check both report the same error and neither writes a file."
+      }
+    ],
+    "record": "Source checks and package checks work independently. Tests reports only what the evidence covers."
+  },
+  {
+    "name": "Merge",
+    "task": "Land a reviewed fix without putting it in the queue twice",
+    "steps": [
+      {
+        "by": "BO-11",
+        "title": "Recheck the reviewed change",
+        "action": "Check the approved commit, current target and repository rules before joining the queue.",
+        "aside": [
+          "Someone pushed a new commit",
+          "Leave the new version out until it has fresh checks and approval."
+        ]
+      },
+      {
+        "by": "BO-11",
+        "title": "Find the queue entry",
+        "action": "Submit the reviewed version once to the repository queue and keep the entry it returns.",
+        "aside": [
+          "The reply never arrives",
+          "Look for the original entry and check main. If the result is unclear, hold off on another submission."
+        ]
+      },
+      {
+        "by": "BO-11",
+        "title": "Check the combined changes",
+        "action": "Require fresh checks for the group of changes that would land together.",
+        "aside": [
+          "The group keeps failing",
+          "On a healthy base, propose testing each half separately. If both pass, leave the interaction unresolved."
+        ]
+      },
+      {
+        "by": "BO-11",
+        "title": "Confirm the merge",
+        "action": "Match the pull request to the resulting commit and verify that main contains it, even after a squash merge."
+      }
+    ],
+    "record": "The repository owns the queue and branch history. Leaving the queue alone cannot prove that the fix landed."
+  },
+  {
+    "name": "Release",
+    "task": "Try a new version on one machine before a wider rollout",
+    "steps": [
+      {
+        "by": "BO-43",
+        "title": "Find the affected packages",
+        "action": "A bundled tool changed. Include the Node package that ships it even though the wrapper stayed the same."
+      },
+      {
+        "by": "BO-43",
+        "title": "Verify the published files",
+        "action": "After an approved upload, compare the files in the registry with the planned build.",
+        "aside": [
+          "An upload times out",
+          "Check that version in the registry. Retry only if the upload has ended and the files are confirmed missing."
+        ]
+      },
+      {
+        "by": "BO-57",
+        "title": "Open a saved project",
+        "action": "For any approved build, check which version serves the selected machine and try loading a saved project.",
+        "aside": [
+          "The project fails to load",
+          "Hold the wider rollout. After an authorized restore, verify the old version and open the project again."
+        ]
+      }
+    ],
+    "record": "The publisher records verified uploads. The deployment service controls which machines run a build and any rollback."
+  },
+  {
+    "name": "Contracts",
+    "task": "Check that Rust and TypeScript read the same revision number",
+    "steps": [
+      {
+        "by": "BO-04",
+        "title": "Load the operation",
+        "action": "Read the proposed command, version and example values without running the command.",
+        "aside": [
+          "The command name is taken",
+          "Report both declarations and keep the conflicting addition out."
+        ]
+      },
+      {
+        "by": "BO-04",
+        "title": "Compare the two readers",
+        "action": "Pass 9007199254740993 as text. Check that both readers preserve every digit.",
+        "aside": [
+          "A client rounds the number",
+          "Keep the revision as text throughout the exchange and rerun the example."
+        ]
+      },
+      {
+        "by": "BO-04",
+        "title": "Check success and error cases",
+        "action": "Check that each example contains either a valid result or a declared error, never both."
+      }
+    ],
+    "record": "The component defines its operation. Contracts checks the declaration and examples offline without calling a service."
+  }
+]

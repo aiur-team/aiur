@@ -5,13 +5,15 @@ import { strokes } from '../../src/home/glyphs.js'
 type Tool = typeof import('../../public/directory.json')['components'][number]
 export const groups: {
   name: string, members: string[], summary: string, features?: string[], diagram?: Tool['diagram']
+  capability?: { id: string }
 }[] =
   JSON.parse(readFileSync('../docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/groups.json', 'utf8'))
 
-const owner = new Map(groups.flatMap(group => group.members.map(id => [id, group] as const)))
+const owner = new Map(groups.flatMap(group =>
+  (group.capability ? [group.capability.id] : group.members).map(id => [id, group] as const)))
 export function readMore(id: string) {
   const group = owner.get(id)!
-  return group.members.length > 1 && group.members[0] === id
+  return group.capability?.id === id || (group.members.length > 1 && group.members[0] === id)
     ? '/docs/?group=' + group.name.toLowerCase() + '#component-detail'
     : '/docs/components/' + id
 }

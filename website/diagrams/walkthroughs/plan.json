@@ -1,0 +1,230 @@
+[
+  {
+    "name": "Intake",
+    "task": "Report a broken save indicator spotted during a menu review",
+    "steps": [
+      {
+        "by": "Caller",
+        "title": "Separate the two topics",
+        "action": "Keep the menu review on track. Send Intake only the symptom and steps to reproduce it."
+      },
+      {
+        "by": "BO-08",
+        "title": "Find the save owner",
+        "action": "Search permitted tickets and branches for the same save behavior. Check who owns the recovery fix.",
+        "aside": [
+          "Search incomplete",
+          "Check the missing project or leave the match unresolved before proposing new work."
+        ]
+      },
+      {
+        "by": "BO-08",
+        "title": "Propose the missing check",
+        "action": "The recovery ticket covers saving. Suggest a check that the indicator clears after a successful save.",
+        "aside": [
+          "Already covered",
+          "Point to the existing check and its owner. Leave the ticket alone."
+        ]
+      },
+      {
+        "by": "BO-08",
+        "title": "Recheck before handoff",
+        "action": "Check that the owner and ticket still match the proposal before an authorized edit.",
+        "aside": [
+          "Ticket changed",
+          "Compare the latest revision and drop any suggestion the owner has already addressed."
+        ]
+      }
+    ],
+    "record": "Intake proposes changes. The tracker keeps the ticket and Request keeps the separate menu decision."
+  },
+  {
+    "name": "Research",
+    "task": "Find out which version the editor copies when you select an older save",
+    "steps": [
+      {
+        "by": "BO-55",
+        "title": "Narrow the question",
+        "action": "Choose one editor release and a time limit. Look for prior answers about copying a saved project."
+      },
+      {
+        "by": "BO-55",
+        "title": "Follow the copy action",
+        "action": "Trace which version the editor sends and which one the copy operation actually reads.",
+        "aside": [
+          "Only a screenshot",
+          "Mark the behavior unverified. A visible version selector cannot establish what gets copied."
+        ]
+      },
+      {
+        "by": "BO-55",
+        "title": "Name a decisive check",
+        "action": "On an approved sample project, propose copying an old save and checking whether a later edit appears."
+      },
+      {
+        "by": "BO-55",
+        "title": "Keep the answer traceable",
+        "action": "Cite the release and source lines. Separate what they show from any behavior still awaiting a test.",
+        "aside": [
+          "New evidence",
+          "Correct the same note so readers can see what changed and why."
+        ]
+      }
+    ],
+    "record": "Research keeps the answer and its corrections together. The project owner decides whether to change the editor."
+  },
+  {
+    "name": "Tickets",
+    "task": "Resume a paused ticket from a second machine",
+    "steps": [
+      {
+        "by": "BO-07",
+        "title": "Find the original issue",
+        "action": "Read the issue by its permanent identity and get the current revision. A lookup needs no claim."
+      },
+      {
+        "by": "BO-09",
+        "title": "Clear just the pause",
+        "action": "An authorized resume removes the matching pause. Refresh either machine to see any remaining blockers.",
+        "aside": [
+          "Dependency still open",
+          "Show the missing work and wait. Clearing a pause starts no worker."
+        ]
+      },
+      {
+        "by": "BO-09",
+        "title": "Check what already ran",
+        "action": "Once the dependency clears, look for an active attempt or submitted work before requesting another start.",
+        "aside": [
+          "Pull request already open",
+          "Check its review status and continue from the existing changes."
+        ]
+      },
+      {
+        "by": "BO-03",
+        "title": "Confirm who can proceed",
+        "action": "For a new start, obtain a current claim. Only one worker can hold it for this task.",
+        "aside": [
+          "Another worker owns it",
+          "Follow that worker’s progress or arrange a transfer before starting on this machine."
+        ]
+      },
+      {
+        "by": "BO-09",
+        "title": "Start on request",
+        "action": "On an explicit start, recheck ownership and any new holds before asking for a worker."
+      }
+    ],
+    "record": "The tracker keeps issue versions. Tickets checks current ownership, holds and prior attempts to decide what can run."
+  },
+  {
+    "name": "Priorities",
+    "task": "Move a settings playtest ahead of a website update",
+    "steps": [
+      {
+        "by": "BO-40",
+        "title": "Check what can start",
+        "action": "Read the plan offline. The team can test the layout now. Saving changes still needs the settings service.",
+        "aside": [
+          "Circular dependency",
+          "Trace the loop, correct the mistaken link and recalculate the order."
+        ]
+      },
+      {
+        "by": "BO-29",
+        "title": "Preview the new order",
+        "action": "If the projects share a queue, move the playtest up without changing machine time or weekly usage shares."
+      },
+      {
+        "by": "BO-29",
+        "title": "Apply the reviewed change",
+        "action": "With permission, save the change once against the reviewed queue version.",
+        "aside": [
+          "Queue changed meanwhile",
+          "Compare the new order and shares, then preview the edit again."
+        ]
+      },
+      {
+        "by": "BO-29",
+        "title": "Check the other machines",
+        "action": "Show which machines have confirmed the new order and which have yet to report back."
+      }
+    ],
+    "record": "Priorities reads the saved plan and stores the agreed queue and shares. Scheduler chooses a machine."
+  },
+  {
+    "name": "Workflows",
+    "task": "Take a screen mockup through prototype review to a working app",
+    "steps": [
+      {
+        "by": "BO-19",
+        "title": "Preview the handoffs",
+        "action": "Map which steps need an approved prototype. Previewing the route starts nothing."
+      },
+      {
+        "by": "BO-18",
+        "title": "Choose how to start",
+        "action": "Start by hand or match a design update to the prototype task. A rule can also target a task on its own.",
+        "aside": [
+          "A timer finds the same job",
+          "Look up the original job before requesting another start."
+        ]
+      },
+      {
+        "by": "BO-19",
+        "title": "Wait for the right review",
+        "action": "Hold the build for approval of this prototype. Independent work can continue.",
+        "aside": [
+          "Prototype changed",
+          "Ask for review of the new version before using it in the build."
+        ]
+      },
+      {
+        "by": "BO-19",
+        "title": "Resume after a restart",
+        "action": "Reuse matching approved work and look up the unfinished build. Keep its remaining retry limit.",
+        "aside": [
+          "Build stops reporting",
+          "Check the original attempt. Only a confirmed failure can spend a retry."
+        ]
+      },
+      {
+        "by": "Caller",
+        "title": "Look for wasted effort",
+        "action": "With permission, check a successful run for repeated checks or unused context before proposing a shorter route.",
+        "route": "Optional review"
+      }
+    ],
+    "record": "The workflow keeps results, waits and retry counts. The task owner records the outcome of a triggered action."
+  },
+  {
+    "name": "Scheduler",
+    "task": "Keep tests moving while the only graphics workstation is offline",
+    "steps": [
+      {
+        "by": "BO-30",
+        "title": "Compare ready tasks",
+        "action": "Check the render and the unit test against the tools, free memory and available slots on each machine.",
+        "aside": [
+          "Workstation offline",
+          "Explain why the render must wait. A missing report gives no evidence of free capacity."
+        ]
+      },
+      {
+        "by": "BO-30",
+        "title": "Rank the options that fit",
+        "action": "Compare urgency first, then machine time used against each project’s share. The unit test fits the laptop."
+      },
+      {
+        "by": "BO-30",
+        "title": "Preview the placement",
+        "action": "Show the laptop and test together with the reason the render was left out.",
+        "aside": [
+          "Laptop loses its last slot",
+          "Discard this suggestion and compare ready work again using fresh readings."
+        ]
+      }
+    ],
+    "record": "The preview starts no work and reserves nothing. The chosen machine decides whether it can grant a slot."
+  }
+]

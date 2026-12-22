@@ -1,8 +1,18 @@
 import { withBase } from 'vitepress'
 import { data } from './directory.data'
 import { route } from '../../src/home/stations.js'
+import { balanceFor } from '../../src/home/balance.js'
 
 export type Group = typeof data.groups[number]
+export function groupRating(group: Group, tools: readonly {name: string, level: number}[]) {
+  return balanceFor(group.capability ? [{ name: group.name, level: group.capability.level }] : tools)
+}
+export function findGroup(query: string) {
+  const term = query.trim().toLowerCase().replace(/\s+/g, ' ')
+  const aliases = ['volunteer agents', 'volunteer-agents', 'unused tokens', 'aiur donate', '/aiur donate', 'aiur-donate']
+  return data.groups.find(g => g.slug === term || (g.capability &&
+    (aliases.includes(term) || (term.length >= 3 && g.slug.startsWith(term)))))
+}
 export const groupFor = new Map(data.groups.flatMap(g => g.members.map(slug => [slug, g] as const)))
 export const families = route.map(({ owner, action }) => {
   const station = data.rows.find(r => r.slug === owner)!

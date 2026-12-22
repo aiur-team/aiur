@@ -1,10 +1,12 @@
-# Volunteer Agents
+# Donate
+
+**21 December decision.** [Donate](../../spec/volunteer-agents.md) is the top-level product name for the Volunteer Agents research. Browse it in [Measure](../2026-12-15-aiur-v1-component-review/implementation/integration/GROUPS.md#donate). The [first issue](https://github.com/aiur-team/aiur/issues/9400) covers the [standalone supervised helper](../../spec/volunteer-agents.md#first-release) outside the launch order. The following is the earlier research for automated offers.
 
 **Research decision · 17 December 2026** · [Component spec](../../spec/volunteer-agents.md) · [What the donor sees](GUIDE.md) · [Implementation cuts](PLAN.md)
 
 Give a donor one prompt and a truthful preview. Let an owner publish a small, checkable public task. Keep the worker and account with the donor. Start with a reminder and a voluntary handoff. Automate only on routes which actually enforce the donor's limits.
 
-**What to build first if approved** · A TypeScript reader and consent screen over existing Aiur owners. Compare it with one upstream tool before writing any runner. The proposed `volunteer-agents` entry is outside the original 78. No implementation, enrollment, live donation, reward, account change or issue activation is part of this study.
+**What to build first if approved** · A TypeScript reader and consent screen over existing Aiur owners. Compare it with one upstream tool before writing any runner. The workflow reuses existing owners from the original 78. No implementation, enrollment, live donation, reward, account change or issue activation is part of this study.
 
 ## Read by decision
 

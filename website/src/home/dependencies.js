@@ -24,7 +24,7 @@ export function dependencies({byId,esc,glyph,needs,via}){
     return compact?`<tr><td><span data-family="${c.category}">${label}</span></td></tr>`
      :`<a href="#component/${target}" data-family="${c.category}"${hint}>${label}</a>`;
    }).join('');
-   const name=key==='out'?'Dependencies':'Dependents';
+   const name=key==='in'?'Dependents':id==='donate'?'Planned connections':'Dependencies';
    if(compact)return `<table data-direction="${key}"><caption>${name}</caption><tbody>${shown}</tbody></table>`;
    return `<div data-direction="${key}"><dt>${name}</dt><dd>${shown}</dd></div>`;
   }).join('');

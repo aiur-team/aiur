@@ -10,7 +10,7 @@ const previous = (page: Page) => page.getByRole('button', { name: 'Previous comp
 
 async function stackOrder(page: Page) {
   const tiles = page.locator('#stackMap [data-entry]')
-  await expect(tiles).toHaveCount(44)
+  await expect(tiles).toHaveCount(45)
   return tiles.evaluateAll(items => items.filter(el => !el.hasAttribute('data-muted'))
     .map(el => el.getAttribute('data-entry')!))
 }
@@ -26,10 +26,10 @@ async function settled(page: Page, id: string, tool = id) {
   await expect(page.locator('#componentName')).toHaveCount(1)
 }
 
-test('card arrows follow all 44 stack positions and wrap without a second icon row', async ({ page }) => {
+test('card arrows follow all 45 stack positions and wrap without a second icon row', async ({ page }) => {
   await page.goto('/#components')
   const order = await stackOrder(page)
-  expect(order).toHaveLength(44)
+  expect(order).toHaveLength(45)
   await tile(page, order[0]).click()
   await previous(page).click()
   await settled(page, order.at(-1)!)

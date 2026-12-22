@@ -8,4 +8,6 @@ await mkdir(target, { recursive: true });
 for (const directory of ['init', 'fonts', 'assets']) {
   await cp(resolve(packageRoot, 'dist', directory), resolve(target, directory), { recursive: true });
 }
-await cp(resolve(packageRoot, 'dist/fonts.css'), resolve(target, 'fonts.css'));
+for (const file of ['fonts.css', 'tokens.css']) {
+  await cp(resolve(packageRoot, 'dist', file), resolve(target, file));
+}

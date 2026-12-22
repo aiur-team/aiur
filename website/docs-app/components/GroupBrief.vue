@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { glyph } from '../../src/home/glyphs.js'
-import { componentDiagram } from '../../src/home/component-diagram.js'
-import { balanceFor } from '../../src/home/balance.js'
+import Walkthrough from './Walkthrough.vue'
+import DonateDetails from './DonateDetails.vue'
 import { groupProviders, providerTags } from '../../src/home/provider-tags.js'
 import { data } from './directory.data'
-import { guideLink, type Group } from './guide-route'
+import { groupRating, guideLink, type Group } from './guide-route'
 import { useReadingMode, useTopics } from './reading-mode'
 import GuideTopic from './GuideTopic.vue'
 import GuideChecks from './GuideChecks.vue'
@@ -22,8 +22,8 @@ const tools = computed(() => props.group.members.map(slug => ({
   ...data.rows.find(t => t.slug === slug)!, ...data.bindings[slug], checks: data.checks[slug]
 })))
 const providers = computed(() => groupProviders(tools.value))
-const diagram = computed(() => componentDiagram(props.group))
-const rating = computed(() => balanceFor(tools.value))
+
+const rating = computed(() => groupRating(props.group, tools.value))
 </script>
 
 <template>
@@ -46,43 +46,55 @@ const rating = computed(() => balanceFor(tools.value))
               <span class="meter"><i v-for="n in 5" :key="n" :class="{ lit: n <= rating.level }" /></span>
               {{ rating.label }}
             </span>
-            <span>{{ tools.length }} {{ tools.length === 1 ? 'tool' : 'tools' }}</span>
-            <span class="pair">V1<b>Proposal</b></span>
+            <span v-if="group.capability" class="pair">V1<b>Local helper</b></span>
+            <template v-else>
+              <span>{{ tools.length }} {{ tools.length === 1 ? 'tool' : 'tools' }}</span>
+              <span class="pair">V1<b>Proposal</b></span>
+            </template>
           </div>
           <p class="profile-value">{{ group.summary }}</p>
+          <template v-if="group.capability">
+            <p class="agent-notes">The first prompt uses your plan. Donate cannot cap usage, prevent charges or stop your agent.</p>
+            <a class="tool-guide" :href="group.capability.path">Get the Donate prompt →</a>
+          </template>
+          <div v-if="providers.length" v-html="providerTags(providers)" />
+        </div>
+        <div class="guide-features">
           <h2 id="features">Features</h2>
           <ul class="group-features">
             <li v-for="feature in group.features" :key="feature">{{ feature }}</li>
           </ul>
-          <div v-if="providers.length" v-html="providerTags(providers)" />
         </div>
-        <div class="guide-art" v-html="diagram" />
       </div>
-      <p v-show="agent" class="agent-preface">These are proposed interfaces. Check the installed tool and its permissions before use.</p>
-      <GuideTickets :slugs="group.members" />
-      <GuideChecks :tools="tools" />
-      <div class="tool-heading">
-        <h2>Tool guides</h2>
-        <span v-if="tools.length > 1">Group determinism is the rounded average of these tools.</span>
-      </div>
-      <GuideTopic v-for="tool in tools" :key="tool.slug" :section="'tool-'+tool.slug" :title="tool.name"
-                  :hint="'V1 '+tool.ready">
-        <p v-if="tool.goal !== group.summary">{{ tool.goal }}</p>
-        <dl class="tool-fields">
-          <div><dt>Determinism</dt><dd>{{ tool.balance }}</dd></div>
-          <div><dt>Skill</dt><dd><code>{{ tool.skill }}</code></dd></div>
-          <div v-if="tool.cli"><dt>CLI</dt><dd><code>{{ tool.cli }}</code></dd></div>
-          <div v-if="tool.library?.length"><dt>Library</dt><dd><code v-for="fn in tool.library" :key="fn">{{ fn }}</code></dd></div>
-        </dl>
-        <dl v-if="tool.providers?.length" class="guide-fields" aria-label="Planned provider operations">
-          <div v-for="provider in tool.providers" :key="provider.mark">
-            <dt>{{ provider.name }}</dt><dd>{{ provider.use }}</dd>
-          </div>
-        </dl>
-        <a class="tool-guide" :href="guideLink(tool.slug,agent)" @click.left.exact.prevent="emit('select',tool.slug)">
-          {{ tool.name }} guide <span aria-hidden="true">→</span>
-        </a>
-      </GuideTopic>
+      <Walkthrough :group="group" @select="emit('select',$event)" />
+      <DonateDetails v-if="group.capability" :helper="group.capability" :agent="agent" />
+      <template v-else>
+        <p v-show="agent" class="agent-preface">These are proposed interfaces. Check the installed tool and its permissions before use.</p>
+        <GuideTickets :slugs="group.members" />
+        <GuideChecks :tools="tools" />
+        <div class="tool-heading">
+          <h2>Tool guides</h2>
+          <span v-if="tools.length > 1">Group determinism is the rounded average of these tools.</span>
+        </div>
+        <GuideTopic v-for="tool in tools" :key="tool.slug" :section="'tool-'+tool.slug" :title="tool.name"
+                    :hint="'V1 '+tool.ready">
+          <p v-if="tool.goal !== group.summary">{{ tool.goal }}</p>
+          <dl class="tool-fields">
+            <div><dt>Determinism</dt><dd>{{ tool.balance }}</dd></div>
+            <div><dt>Skill</dt><dd><code>{{ tool.skill }}</code></dd></div>
+            <div v-if="tool.cli"><dt>CLI</dt><dd><code>{{ tool.cli }}</code></dd></div>
+            <div v-if="tool.library?.length"><dt>Library</dt><dd><code v-for="fn in tool.library" :key="fn">{{ fn }}</code></dd></div>
+          </dl>
+          <dl v-if="tool.providers?.length" class="guide-fields" aria-label="Planned provider operations">
+            <div v-for="provider in tool.providers" :key="provider.mark">
+              <dt>{{ provider.name }}</dt><dd>{{ provider.use }}</dd>
+            </div>
+          </dl>
+          <a class="tool-guide" :href="guideLink(tool.slug,agent)" @click.left.exact.prevent="emit('select',tool.slug)">
+            {{ tool.name }} guide <span aria-hidden="true">→</span>
+          </a>
+        </GuideTopic>
+      </template>
     </div>
   </article>
 </template>

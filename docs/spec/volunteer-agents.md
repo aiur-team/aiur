@@ -1,12 +1,37 @@
-# Volunteer Agents
+# Donate
 
-**Research specification · 17 December 2026 · Proposed, unimplemented** · [Decision and studies](../research/2026-12-17-volunteer-agents/README.md) · [Donor guide](../research/2026-12-17-volunteer-agents/GUIDE.md)
+**21 December 2026** | [Measure](../research/2026-12-15-aiur-v1-component-review/implementation/integration/GROUPS.md#donate) | [Donor guide](../research/2026-12-17-volunteer-agents/GUIDE.md) | [Research](../research/2026-12-17-volunteer-agents/README.md) | [Helper #9400](https://github.com/aiur-team/aiur/issues/9400)
 
-A contributor directs a local agent to complete one bounded public task before an allowance expires. The owner gets an independently checkable result against the spec. No one borrows the contributor's account. The same interface can serve a repository, an open problem catalog or an application embedding Aiur.
+Help build Aiur with unused subscription time. Run one task locally and decide whether to share the result.
+
+## First release
+
+[Start with the prompt](https://github.com/aiur-team/aiur/tree/v1/components/donate) or [review the instructions](https://github.com/aiur-team/aiur/blob/v1/components/donate/SKILL.md). A clean V1 checkout, Node 24, Git and GitHub CLI are sufficient for the helper. No factory install, package dependencies or account delegation.
+
+| Who | Required decision |
+| --- | --- |
+| Maintainer | Select issues, callers and eligible families in [project.json](https://github.com/aiur-team/aiur/blob/v1/components/donate/project.json). The launch graph supplies order, allowed files and prerequisites. Mark the issue `donate:open` and assign one volunteer. Remove the label to pause. |
+| Donor | Approve setup and a local session check. Check the provider screen for included usage, no spendable credits or paid overflow, and only spare capacity left. Confirm the earliest reset and approve one supervised task. |
+| Helper | Compare fresh local model evidence against the current vendor catalog. Accept exact Codex Astra, Claude Fable or Claude Opus releases. Stop on uncertainty, changed session, issue, upstream, open blocker or overlapping PR. Check again before edits and publication. |
+| Reviewer | Inspect the offered diff and run the named tests independently. A donor approves publication from their own fork to a draft PR against `v1`. A separate maintainer decides whether to merge. |
+
+Only [#9061](https://github.com/aiur-team/aiur/issues/9061) is released. The local Node caller needs `reserveAttempt` and its test with zero worker launches. The volunteer can stop at any time. Permission expires after 15 minutes or ten minutes before reset, whichever comes first. Start only in the final 48 hours. No next task follows automatically.
+
+The helper checks at explicit checkpoints. It cannot meter, interrupt or attest an independent agent, guarantee a balance, or withhold a manual push. The first prompt itself uses the donor’s subscription. If an enforceable reserve or independent provider proof is required, stop at preview. No automated host, recurring work, billing changes or account sharing. [Provider evidence](https://github.com/aiur-team/aiur/blob/v1/components/donate/PROVIDERS.md).
 
 ## Decision
 
-**Propose an optional entry point named Volunteer Agents** with stable proposal key `volunteer-agents`. Keep the 78 audited component IDs and 113 public capabilities stable. No BO number, dispatch label migration, new server, escrow service or dependency on Executor. Treat this as a composition until a second host demonstrates that the matching or exchange protocol needs a standalone package.
+**Donate is a top-level product component in Measure.** Keep the original Volunteer Agents research key `volunteer-agents`, URLs and offer format. The standalone Node helper needs none of the planned services below. The following design describes later integration, subject to separate approval and enforceable provider limits.
+
+| Donate owns | Other components own |
+| --- | --- |
+| Present a trusted project offer, the required model, expected output and expiry. | Tickets checks readiness and assigns a claim. Models resolves the permitted model and route. |
+| Ask what to protect and how much to offer. Explain the limiting window or a reminder. | Usage reports dated readings. Budget reserves and settles allowance across all projects. |
+| Bind one local choice to the offer and the result the donor may share. Support pause and revocation. | Runner identifies the original attempt on recovery. Sandbox limits the worker. Review checks the exact revision against the owner’s spec. |
+
+**Code-led, 4 of 5.** A skill helps the donor choose a task and interpret a refusal. Code checks grants, expiry, identity, limits and duplicate submissions. An agent can suggest a change. The project verifies it independently. Approving recurring contributions never authorizes a merge, a paid fallback or an unrestricted export.
+
+Use a small TypeScript reader behind the product interface. Reuse [existing owners](../research/2026-12-17-volunteer-agents/OVERLAP.md#ownership-in-v1). Keep the 78 historical assessments, 76 active tools and 285 baseline briefs intact. Test the exchange on a second host before splitting out another package or running a shared service. A repository, an open problem catalog or an embedded app can publish offers.
 
 | Surface | Proposed responsibility |
 | --- | --- |
@@ -16,7 +41,9 @@ A contributor directs a local agent to complete one bounded public task before a
 | Discovery and MCP | Publish the guide under the skill directory. Offer a read-only sanitized explanation on demand. No remote trigger, shell, billing change, permission grant or account enumeration through MCP. |
 | Views | Donor-local status with next check, spend, stop and receipts. The existing project dashboard can show eligible, held, claimed, submitted and verified counts, latest reason and spec coverage from local events. Opening it starts no upstream request. |
 
-Use judgment for matching interests, decomposing a problem and proposing fixes (levels 1–3). Use code or an enforceable native mechanism for grants, expiry, budget, identity, model, isolation, deduplication and effects (level 5). Review findings are level 3. An independent checker decides only the criteria it proves. Use TypeScript glue first. Reconsider Rust for a demonstrated containment or performance requirement.
+### Example
+
+A project asks for a check of an empty CSV export. The donor has 35 of 100 weekly units left, protects 30 and offers at most 10. With no other holds, at most five are available. A task capped at eight cannot start. Explain the five-unit limit and offer a reminder. A later run still requires fresh evidence across *every* window, an eligible provider and explicit consent. Present the same result to two simultaneous listeners without duplicating a claim or debit.
 
 ## One prompt to first value
 
@@ -133,8 +160,8 @@ A return contains offer digest, attempt ID, claim generation, result type, resul
 1. Inspect without reservation. Choose the smallest eligible high-priority unclaimed task whose validator can run and whose owner has review capacity. Avoid work already in a PR. A donor may decline for any reason.
 2. Serialize against the donor's account windows and project subcaps. Reserve locally, then acquire the project claim. Release only on a confirmed loss before launch. Independent machines need one conditional spend authority, provider-enforced disjoint allowances or a single enrolled host.
 3. Persist launch intent. Recheck the grant, model, offer and budget. Use a disposable tool-free worker on supplied public text with no home directory, repository credentials or arbitrary network access. Only a trusted local adapter handles provider traffic. Persist the attempt receipt outside scratch storage.
-4. Stop on expiry, revocation, user activity or changed authority. Preserve unknown costs and reconcile intent before any retry. A disconnected host cannot publish. Cancellation may still incur charges. Report what remains unresolved.
+4. Stop on expiry, revocation, user activity or changed authority. Preserve unknown costs. [Recover the original turn](../research/2026-12-15-aiur-v1-component-review/implementation/launch/PROVIDER.md#a-saved-thread-can-still-lose-a-turn) by key before any retry. An empty replacement session leaves the reservation in place. A disconnected host cannot publish. Cancellation may still incur charges. Report what remains unresolved.
 5. Check output locally before disclosure. If manual confirmation outlives the lease, reacquire authority for that exact artifact or leave it local. Recheck at the inbox. The owner validates independently against the trusted spec, never using a volunteer's claim of passing tests. Use normal PR protections for publication.
 6. Record measured debits independently of acceptance, recover by key on restart, release the claim and retire only owned disposable storage. Unverified results are excluded from delivered work. No new ticket lifecycle states.
 
-See the [delivery plan and acceptance probes](../research/2026-12-17-volunteer-agents/PLAN.md) before considering a runtime ticket.
+[Issue #9400](https://github.com/aiur-team/aiur/issues/9400) covers the supervised first release. The [delivery plan and acceptance probes](../research/2026-12-17-volunteer-agents/PLAN.md) identify what must be true before automating any part of the donor’s session.

@@ -221,8 +221,8 @@ function brief(t:Ticket) {
   const ids=next.map(t=>ref(t.id))
   return [
     '# '+ref(id)+' · '+t.title+'\n'+repo+'/issues/'+t.tracker+'\nSpec · '+unitSpec(t),
-    intro+'\n'+placeOf(t.id).summary+' · node docs/v1.mts order '+t.tracker+
-      '\n'+t.gates.join(' ')+'\nAfter · '+needs(t),
+    (t.tracker===9061 ? 'Donate only. One assigned donor, local Node caller, reviewed PR to branch v1. No launches. See components/donate/SKILL.md.' : intro)+'\n'+placeOf(t.id).summary+' · node docs/v1.mts order '+t.tracker+
+      '\n'+(t.tracker===9061 ? 'Require the live donate:open label and your sole assignment.' : t.gates.join(' '))+'\nAfter · '+needs(t),
     section('Outcome')+'\n'+scope+'\n'+test,
     'Before writing · node docs/v1.mts reuse '+t.tracker+' · inspect the closest V0 source or test. Preserve useful behavior without importing the old runtime.',
     rehearsal(t),
@@ -425,7 +425,7 @@ function check() {
     assert(text.includes(decision) && text.includes('node docs/v1.mts '+t.component) && text.includes(support))
     const [input,result]=examples[+t.component.slice(3)-1].cases[t.id]
     const amended=current(t.id,reviewed(t.id,readTicket(t)))
-    for(const value of [...allowedPaths(t),t.symbol,input,result,...t.depends_on,...t.gates,
+    for(const value of [...allowedPaths(t),t.symbol,input,result,...t.depends_on,...(t.tracker===9061?['Donate only','donate:open']:t.gates),
         ...supplements(amended),plain(byTicket.get(t.id)!.check)])
       assert(text.includes(value),t.id+' missing '+value)
     assert(!text.includes('undefined'),t.id)

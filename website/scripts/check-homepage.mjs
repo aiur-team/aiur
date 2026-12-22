@@ -223,7 +223,7 @@ for (const [,name] of html.matchAll(/data-glyph="([^"]+)"/g)) glyph(name)
 for (const [,id] of html.matchAll(/href="#([^"]+)"/g)) assert(html.includes('id="' + id + '"'))
 for (const [,id] of html.matchAll(/data-level="([^"]+)"/g)) assert(ids.has(id), id)
 for (const [,path] of html.matchAll(/(?:src|href)="\/(?!docs\/)([^"?#]+)"/g)) {
-  const file = path.startsWith('src/') ? path : 'public/' + path
+  const file = path.startsWith('src/') ? path : 'public/' + path + (path.endsWith('/') ? 'index.html' : '')
   assert(statSync(new URL('../' + file, import.meta.url)).isFile(), file)
 }
 for (const category of data.categories) glyph(category.art)
@@ -239,8 +239,17 @@ for (const component of data.components) {
 }
 
 // Publish the card fields only. Package boundaries stay in the planning files.
-const groupCards = json('implementation/integration/groups.json').map(({ name, category, members, summary, features, diagram }) =>
-  ({ name, category, members, summary, ...(features && { features, diagram }) }))
+const groupCards = json('implementation/integration/groups.json').map(({ name, category, members, summary, features, diagram, capability }) => {
+  const card = { name, category, members, summary, ...(features && { features, diagram }) }
+  assert.equal(!members.length, Boolean(capability), name + ' needs either tools or its own capability')
+  if (!capability) return card
+  // A standalone card has no tool to supply its public interface. Keep planned routes private.
+  const { id, icon, level, cli, interfaces } = capability
+  assert(id && !ids.has(id) && summary && features && diagram && cli, name + ' standalone card')
+  assert(Number.isInteger(level) && levels[level - 1])
+  assert.deepEqual(interfaces, ['CLI'])
+  return { ...card, capability: { id, icon, level, cli, interfaces } }
+})
 if (process.argv.includes('--write')) data.groups = groupCards
 assert.deepEqual(data.groups, groupCards, 'Group cards are stale. Run node scripts/check-homepage.mjs --write')
 const links = productLinks(implementation, groupCards)
@@ -250,6 +259,7 @@ const { components: cards, owner: groupFor } = groupDirectory(data)
 assert.deepEqual(cards.flatMap(g => g.members.map(t => t.id)).sort(), [...ids].sort())
 for (const card of cards) {
   assert(categories.has(card.category))
+  glyph(card.icon)
   assert.match(card.name, /^\S+$/, 'Use a single word for ' + card.name)
   const { input, work, signal, recipient, outputs } = card.diagram
   for (const [name] of [input, work, signal, recipient, ...outputs].filter(Boolean)) glyph(name)

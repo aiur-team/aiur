@@ -59,7 +59,9 @@ function validate(list: Leaf[]) {
   assert.equal(byId.size,list.length,'Duplicate action ID')
   assert.equal(new Set(list.map(l=>anchor(l.name))).size,list.length,'Duplicate skill route')
   for (const l of list) {
-    assert(l.task && l.owner && (l.id === 'BO-42' ? l.name === '/aiur' : /^\/aiur-[a-z-]+( [a-z-]+)?$/.test(l.name)), l.name)
+    const validName = l.id === 'BO-42' ? l.name === '/aiur'
+      : l.id === 'donate' ? l.name === '/aiur donate' : /^\/aiur-[a-z-]+( [a-z-]+)?$/.test(l.name)
+    assert(l.task && l.owner && validName, l.name)
     if (l.rule) assert(Object.hasOwn(rules,l.rule),'Unowned rule ' + l.rule)
     visit(l.id)
   }

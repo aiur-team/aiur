@@ -40,7 +40,7 @@
 .unitBody .flowUnit{padding-block:8px}
 .unitBody .flowRecipient{padding:3px 8px}
 .unitHeading,.unitTitle,.unitIcon,.unitTags,.levelName,.levelName span,.channels dd,.channels span,
-.unitCommands,.unitDocs{display:flex;align-items:center;gap:7px}
+.unitCommands,.unitDocs,.donateStart{display:flex;align-items:center;gap:7px}
 .unitHeading,.unitTags,.channels dd{flex-wrap:wrap}
 .unitHeading{gap:6px 11px}
 .unitTitle{gap:9px;min-height:38px}
@@ -92,11 +92,14 @@
 .edgeList a{font-size:.78rem;min-height:28px;padding:3px 5px;border-radius:8px;background:color-mix(in srgb,var(--family) 12%,transparent)}
 .edgeList svg{width:14px}
 .edgeList a:hover{box-shadow:inset 0 0 0 1px var(--family);color:var(--family)}
-.unitDocs{
+.unitDocs,.donateStart{
  flex:none;margin-left:auto;align-self:end;min-height:40px;padding:0 14px;border-radius:10px;
  font-size:.92rem;font-weight:620;color:var(--bg);background:var(--blue)
 }
-.unitDocs:hover{background:var(--ink)}
+.unitDocs:hover,.donateStart:hover{background:var(--ink)}
+.donateActions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:6px;margin-left:auto}
+.donateActions .unitDocs{padding-inline:4px;color:var(--blue);background:transparent}
+.donateActions .unitDocs:hover{text-decoration:underline}
 /* On wide cards the signal fits between the heading and the pager.
    Reserve the outer corners for those controls as the card narrows. */
 @container(min-width:46rem) and (min-width:736px){
@@ -117,7 +120,7 @@
  .edgeList dd{gap:3px}
  .edgeList a{gap:3px;font-size:.75rem;padding-inline:3px}
  .edgeList svg{width:13px}
- .unitDocs{padding-inline:8px;font-size:.86rem}
+ .unitDocs,.donateStart{padding-inline:8px;font-size:.86rem}
 }
 @container(max-width:600px){
  .unitBody{grid-template-columns:minmax(0,1fr)}

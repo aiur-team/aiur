@@ -86,7 +86,8 @@ export function userGuides(root: string) {
     const related = cues.filter(([, target]) => !isDeferred(target)).map(([cue, target]) => {
       const next = skills.get(target)!
       const owner = rows.find(r => r.id === target)
-      const resource = target === 'formal' ? { topic: directory.formal.topic } : {}
+      const resource = target === 'formal' ? { topic: directory.formal.topic }
+        : target === 'donate' ? { topic: '/?group=donate#component-detail' } : {}
       return { cue, name: next.name, slug: owner?.slug, task: next.task, ...resource }
     }).filter(item => !card.optionalSkills?.some(s => s.slug === item.slug))
     if (provided?.length) {

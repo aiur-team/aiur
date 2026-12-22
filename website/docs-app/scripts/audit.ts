@@ -228,7 +228,8 @@ export function assemble(root: string) {
   // Review each component on its first appearance. Later slices keep their prerequisites.
   const load = (name: string) => JSON.parse(readFileSync(resolve(root, research, 'implementation', name + '.json'), 'utf8'))
   // The public category follows a tool's group. Its original epic remains on the ticket.
-  const { cards, families, groups, bindings } = publicGroups(root, load('integration/groups'))
+  const listings: Parameters<typeof publicGroups>[1] = load('integration/groups')
+  const { cards, families, groups, bindings } = publicGroups(root, listings)
   const groupFor = new Map(groups.flatMap(group => group.members.map(slug => [slug, group] as const)))
   const graph: { id: string, component: string, title: string, tracker: number }[] = load('graph').tickets
   const blocks: { tickets: string[] }[] = load('launch/order')
@@ -306,6 +307,15 @@ export function assemble(root: string) {
     assert(issues.length, 'Missing implementation tickets for ' + row.name)
     return [row.slug, { name: row.name, spec, issues }] as const
   }))
+  for (const { name, capability } of listings) {
+    if (!capability) continue
+    const { id, spec, ticket } = capability
+    assert(!plans[id] && spec === 'docs/spec/volunteer-agents.md' && ticket === 9400)
+    plans[id] = { name, spec: repository + '/blob/v1/' + spec + '#first-release', issues: [
+      { number: ticket, title: 'Track the Donate helper', url: repository + '/issues/' + ticket },
+      { number: 9061, title: 'First candidate task', url: repository + '/issues/9061' }
+    ] }
+  }
   assert.deepEqual(groups.flatMap(g => g.members).sort(), rows.map(r => r.slug).sort(), 'Group membership must cover each public tool once')
   const totals = totalsFor(rows)
   const areas = catalog.cats.map(([name]) => name)

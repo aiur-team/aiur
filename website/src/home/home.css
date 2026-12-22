@@ -67,6 +67,9 @@ h1 span{color:var(--blue)}
 .aside a{color:var(--blue)}
 #spectrum{background:var(--band)}
 #discover{padding-block:72px}
+.siteFooter{display:flex;justify-content:center;border-top:1px solid var(--line);padding:12px 0 max(12px,env(safe-area-inset-bottom))}
+.siteFooter a{display:inline-flex;align-items:center;min-height:44px;font-weight:600;color:var(--muted);padding-inline:18px}
+.siteFooter a:hover{color:var(--blue)}
 .prompt{position:relative;width:min(100%,740px);background:var(--band);border:1px solid var(--line);border-radius:var(--rounded);padding:20px 16px 20px 24px;text-align:left;gap:16px}
 .prompt p,.prompt textarea{flex:1;min-width:0;overflow-wrap:anywhere;font:400 .96rem/1.6 var(--mono);color:var(--light)}
 .prompt textarea{field-sizing:content;background:transparent;border:0;padding:0;resize:vertical}

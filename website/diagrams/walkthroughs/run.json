@@ -1,0 +1,289 @@
+[
+  {
+    "name": "Runner",
+    "task": "Ask an agent to reproduce a failing test",
+    "steps": [
+      {
+        "by": "BO-20",
+        "title": "Check access",
+        "action": "Inspect the selected session and target. Stop here for a read-only check. Nothing is reserved, uploaded or started.",
+        "aside": [
+          "Access unclear",
+          "Report what is unknown or unavailable before offering a run."
+        ]
+      },
+      {
+        "by": "BO-01",
+        "title": "Look up the attempt",
+        "route": "For an approved run",
+        "action": "Reserve one key for this task. Reuse a matching attempt. Reject a different task under the same key.",
+        "aside": [
+          "No matching record yet",
+          "A delayed start may still appear. Keep the outcome unknown and check again."
+        ]
+      },
+      {
+        "by": "BO-01",
+        "title": "Confirm the limits",
+        "action": "Check the revision, role guidance, tools, holds, time and spend before sending work. A direct run can stay local.",
+        "aside": [
+          "Coordinated run",
+          "Confirm the shared record and current owner. Wait if either check is unresolved."
+        ]
+      },
+      {
+        "by": "BO-01",
+        "title": "Follow the run",
+        "action": "Start the worker once. Stream progress in order. After a disconnect, resume from the last saved event.",
+        "aside": [
+          "Start reply lost",
+          "Use the original key to find the submitted turn. A new session cannot confirm what ran. Do not resubmit."
+        ],
+        "back": 2
+      },
+      {
+        "by": "Caller",
+        "title": "Check the result",
+        "action": "Verify the failure on the requested revision. Read the report and exit status before deciding if the ticket can advance."
+      }
+    ],
+    "record": "Runner records the attempt and progress. The caller owns the ticket decision."
+  },
+  {
+    "name": "Sandbox",
+    "task": "Keep a game build within one memory limit on a shared laptop",
+    "steps": [
+      {
+        "by": "BO-13",
+        "title": "Check the laptop first",
+        "action": "Confirm the laptop can enforce the requested memory and network limits for the worker and every helper.",
+        "aside": [
+          "A limit is unsupported",
+          "Leave the worker stopped and choose a machine that can enforce the full set."
+        ]
+      },
+      {
+        "by": "BO-13",
+        "title": "Share one memory cap",
+        "action": "Apply the chosen limits before the build starts. A compiler helper shares the worker’s memory allowance."
+      },
+      {
+        "by": "BO-13",
+        "title": "Follow the last helper",
+        "action": "Confirm the worker and every helper have exited on this machine before reporting cleanup.",
+        "aside": [
+          "Compiler still running",
+          "Keep the slot reserved until the helper exits, even if the main worker has stopped."
+        ]
+      }
+    ],
+    "record": "Sandbox records which limits applied and when cleanup finished. The host releases the reserved capacity."
+  },
+  {
+    "name": "Workspaces",
+    "task": "Let two agents test the same game revision without sharing edits",
+    "steps": [
+      {
+        "by": "BO-26",
+        "title": "Give each agent a checkout",
+        "action": "Prepare a private folder for each agent. Verify both copies match the requested commit before running setup.",
+        "aside": [
+          "Wrong revision",
+          "Stop setup in that folder and prepare the requested revision again."
+        ]
+      },
+      {
+        "by": "BO-27",
+        "title": "Optionally reuse setup",
+        "action": "Reuse a saved setup only if the commit, dependencies, build instructions and compiler match.",
+        "aside": [
+          "Compiler changed",
+          "Skip the saved setup and install dependencies normally with the new compiler."
+        ]
+      },
+      {
+        "by": "BO-26",
+        "title": "Keep changes private",
+        "action": "One agent updates a dependency. The other keeps the original files, even if both used the same saved setup."
+      },
+      {
+        "by": "BO-26",
+        "title": "Preview cleanup",
+        "action": "Check ownership, active workers and local outputs. Review the report before authorizing any removal.",
+        "aside": [
+          "Unpublished render",
+          "Keep the checkout even if Git ignores the render and reports no changed files."
+        ]
+      }
+    ],
+    "record": "Workspaces tracks each checkout and rechecks ownership before removal. The optional saved setup stays read-only."
+  },
+  {
+    "name": "Gateway",
+    "task": "Capture a preview of a specific game build on a studio workstation",
+    "steps": [
+      {
+        "by": "BO-38",
+        "title": "Choose the workstation",
+        "action": "From the laptop, identify the workstation and running instance. The workstation checks permission for each call.",
+        "aside": [
+          "Two instances match",
+          "Select the exact target and check its current permissions before sending anything."
+        ]
+      },
+      {
+        "by": "BO-37",
+        "title": "Check the game project",
+        "action": "If project controls are enabled, check the game’s settings and pause status. Leave website jobs alone."
+      },
+      {
+        "by": "BO-28",
+        "title": "Check room for the job",
+        "action": "The workstation checks free memory and existing reservations before granting room for the capture.",
+        "aside": [
+          "Free slot, too little memory",
+          "Wait for enough memory. A free slot alone cannot cover the job."
+        ]
+      },
+      {
+        "by": "BO-64",
+        "title": "Capture the chosen build",
+        "action": "Use the approved screenshot action for this build at 640 by 480 pixels. Match the image to the original job.",
+        "aside": [
+          "Reply lost",
+          "Look up the original job on that workstation. If the record is missing, leave the result unknown."
+        ]
+      }
+    ],
+    "record": "Gateway records delivery. Only the workstation’s job record can confirm that the screenshot was produced."
+  },
+  {
+    "name": "Fleet",
+    "task": "Check who is working on a game ticket while a laptop is offline",
+    "steps": [
+      {
+        "by": "BO-39",
+        "title": "Compare the two reports",
+        "action": "Read the permitted studio and laptop reports for the game. Show when each machine last checked in.",
+        "aside": [
+          "Laptop stopped reporting",
+          "Keep its last update visibly dated. Its current availability is unknown."
+        ]
+      },
+      {
+        "by": "BO-39",
+        "title": "Separate parallel agents",
+        "action": "Show each attempt once. Two agents working on the same ticket can still have different progress."
+      },
+      {
+        "by": "BO-39",
+        "title": "Inspect the reported owner",
+        "action": "Show which machine reported each claim and when, so an old report is easy to recognize.",
+        "aside": [
+          "Current reports disagree",
+          "Flag the conflict. Recheck ownership in Tickets before starting or transferring work."
+        ]
+      }
+    ],
+    "record": "Fleet is read-only. Missing reports cannot release a claim or mark a machine idle."
+  },
+  {
+    "name": "History",
+    "task": "Find out why a build skipped a database migration",
+    "steps": [
+      {
+        "by": "BO-31",
+        "title": "Fill the gap in the log",
+        "action": "If the live feed missed a step, import the saved log. Overlapping events count once.",
+        "aside": [
+          "Log ends early",
+          "Mark the missing part and resume there when more records arrive."
+        ]
+      },
+      {
+        "by": "BO-32",
+        "title": "Replay the relevant attempt",
+        "action": "Find the skipped step in this attempt. Compare the worker’s exit status with checks on the exact output.",
+        "aside": [
+          "Only an older build passed",
+          "Leave verification unknown until a check covers this exact output."
+        ]
+      },
+      {
+        "by": "BO-51",
+        "title": "Check the instructions",
+        "action": "With separate permission, open the linked exchange to see whether the team asked to defer the migration.",
+        "aside": [
+          "Exact message missing",
+          "Label nearby replies as context and leave the reason unresolved."
+        ]
+      }
+    ],
+    "record": "History preserves observations. Replay is read-only, and opening a transcript never rejoins the session."
+  },
+  {
+    "name": "Events",
+    "task": "Catch up on build updates after a terminal disconnects",
+    "steps": [
+      {
+        "by": "BO-16",
+        "title": "Choose what to keep",
+        "action": "Save build readiness updates for replay. Stream progress live if nobody needs it later."
+      },
+      {
+        "by": "BO-16",
+        "title": "Send one update",
+        "action": "Publish once when the build is ready. The dashboard receives the update while the terminal is offline."
+      },
+      {
+        "by": "BO-16",
+        "title": "Resume in order",
+        "action": "Recheck access and replay this source’s saved updates from where the terminal left off.",
+        "aside": [
+          "History expired",
+          "Refresh the current build state from its source and resume from a new position."
+        ]
+      }
+    ],
+    "record": "Events keeps saved updates in source order. Each reader saves its place. Listening grants no right to wake agents."
+  },
+  {
+    "name": "Executor",
+    "task": "Coordinate a checkout release across the web app and payment service",
+    "steps": [
+      {
+        "by": "BO-78",
+        "title": "Set the limits",
+        "action": "Allow delegation only for these projects and tasks. Choose which release decisions you want to make yourself."
+      },
+      {
+        "by": "BO-78",
+        "title": "Split the release",
+        "action": "Plan independent tests for the web app and service. Save the full checkout test until both are ready.",
+        "aside": [
+          "Owner approval needed",
+          "Send the decision to the owner and continue only the work that can proceed independently."
+        ]
+      },
+      {
+        "by": "BO-78",
+        "title": "Delegate within limits",
+        "action": "Check who holds the ticket, then request the service test through the authorized start operation.",
+        "aside": [
+          "A listener got there first",
+          "Follow the existing worker instead of assigning the same test again."
+        ]
+      },
+      {
+        "by": "BO-78",
+        "title": "Pick up after a break",
+        "action": "Rebuild the plan from the original goal and recorded outcomes before assigning the next step.",
+        "aside": [
+          "A launch is unconfirmed",
+          "Look up the original assignment. Leave it unresolved until the worker’s status is known."
+        ]
+      }
+    ],
+    "record": "Executor is optional. Work owners keep assignments, decisions and results even after the coordinator exits."
+  }
+]
