@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { groups, readMore, tools as icons } from './support/groups'
 import { ratings } from './support/ratings'
+import { expectStackPosition } from './support/stack'
 
 test.use({ contextOptions: { reducedMotion: 'reduce' } })
 
@@ -277,8 +278,7 @@ test('Models keeps advanced account and transfer commands in the guide', async (
   await expect(card.locator('code')).toHaveText(['/aiur-usage choose', 'aiur provider choose', 'classifyRoute'])
   await expect(page.locator('#mapLegend [aria-pressed=true]')).toHaveAttribute('data-legend','usage')
   await expect(page.locator('#stackMap [aria-expanded=true]')).toHaveAttribute('data-entry','group-providers')
-  await expect(page.locator('#results [data-entry]:not([data-muted])')).toHaveCount(3)
-  await expect(page.locator('.stepCount')).toHaveText('1 / 3')
+  await expectStackPosition(page, 'group-providers', { category: 'usage', level: 4 })
   await expect(page.getByRole('button', {name:'Next component'})).toHaveAttribute('title', 'Next — Donate')
   await card.getByRole('link', { name: 'Read more' }).click()
   await expect(page).toHaveURL(/\/docs\/components\/group-providers$/)

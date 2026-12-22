@@ -74,7 +74,7 @@ export const examples=[
  ['incident-alerts','event-journal request device-pairing',
   'Send one alert to an approved device while a decision is still open.'],
  ['group-delivery','merge-queue group-telemetry group-experiments',
-  'Use run history and merge times to compare how long changes took to ship.'],
+  'Record how long a build waited or which version of the editor failed to load.'],
 
  ['group-gateway','group-runner group-scheduler fleet-view',
   'Report machine capacity so a run can start on a host with room for it.'],
@@ -103,11 +103,11 @@ export const examples=[
  ['spend-limits','group-providers group-runner group-usage',
   'Reserve the expected cost before a run and reconcile it against actual usage.'],
  ['group-experiments','group-telemetry group-delivery configuration-optimizer',
-  'Compare run times under two settings. Include failed attempts in both groups.'],
+  'Compare editor load failures before and after a change. Show how uncertain the difference is.'],
  ['documentation-site','group-discovery group-providers',
   'Find the skill guide and check which model settings it needs.'],
  ['shared-contracts','aiur-sdk cli group-discovery',
   'Use one operation definition to keep commands, skill instructions and typed calls consistent.'],
  ['configuration-optimizer','group-experiments group-telemetry configuration',
-  'Compare measured results before proposing a change to project settings.']
+  'Trace a delay to idle capacity or a slow feature. Propose a change and a way to check it.']
 ].map(([id,peers,caption])=>/** @type {const} */ ([id,{peers:peers.split(' '),caption}]));

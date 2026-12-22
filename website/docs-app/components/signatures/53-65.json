@@ -167,11 +167,11 @@
     "calls": [
       {
         "name": "analyzeFrozen",
-        "summary": "Compare two independent groups of runs and see how uncertain the difference is.",
+        "summary": "Report an effect and its uncertainty for two supported independent groups.",
         "inputs": [
           ["dir","string","Folder containing the saved experiment plan and snapshot"],
           ["check","boolean","Recalculate and compare the saved result without rewriting it"],
-          ["design","\"independent-two-group\"","Each run belongs to one independent group"],
+          ["design","\"independent-two-group\"","Each independent unit appears in one group only"],
           ["family","string[]","Metrics chosen in advance for the same comparison"]
         ],
         "outputs": [
@@ -187,7 +187,7 @@
     "calls": [
       {
         "name": "proposeChange",
-        "summary": "Preview a reversible settings trial and decide when to stop it.",
+        "summary": "When a diagnosis warrants a change, preview a reversible trial and decide when to stop.",
         "inputs": [
           ["study","StudyVerdict","What the previous runs support"],
           ["appliedDigest","string","Fingerprint of the settings in effect when the baseline was measured"],

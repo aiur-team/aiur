@@ -8,6 +8,16 @@
 
 Use the [directional matrix](CLOUD.md#who-can-message-whom) for evidence about a specific client. A local Claude lead can also use a granted Codex thread without shared chat or tmux.
 
+## Local delegation
+
+**The top-level agent decides.** Any lead can work directly or delegate within the assignment. Use the latest instructions, results and remaining limits to choose which questions need help, how many helpers to use and when to stop. Skip a planned helper if the answer has arrived. Ask the owner only for a reserved decision or a change outside the grant. [Supervised Donate](../../../../../components/donate/SKILL.md) permits no automatic delegation.
+
+Give each subagent a distinct result, the [current role and guides](#changing-roles), permitted evidence, tools, deadline and share of the original budget. Further delegation needs authority within that scope. Recheck changed inputs before acting on a reply. The lead verifies the combined result.
+
+**Keep factory features available.** A direct task needs no Executor. In coordinated work, keep [claims and child attempts](../integration/COORDINATION.md#minimal-shared-evidence), [placement across gateways](../integration/GATEWAYS.md#project-affinity), [saved waits](PROGRESS.md#wait-for-a-commit) and [independent review](REVIEW-CYCLE.md) with their existing owners. A local choice cannot bypass those checks or create a second retry loop.
+
+**Replay.** Give the lead permission to delegate. Supply a fresh answer before one helper starts. Race a listener for the remaining assignment and disconnect the lead. Expect one attempt, the original wait and review requirements, and no duplicate start on reconnect.
+
 ## Choose a worker
 
 **What will the caller need after launch?** A helper that reports to its lead can be ideal for a short investigation. Assigning it a creator’s ticket may break the creator’s ability to reach the worker.
@@ -36,7 +46,7 @@ For an embedded host such as Open Game Maker, keep one ticket view through trans
 
 ## One ticket and one writer
 
-Imagine a Claude lead reviewing [#9061](https://github.com/aiur-team/aiur/issues/9061). It can do this alone. If the owner later approves delegation, choose a helper for a question with a distinct answer. Use the same B and H revisions throughout. B is the authorized V1 base, H the reviewed candidate.
+Imagine a Claude lead reviewing [#9061](https://github.com/aiur-team/aiur/issues/9061). Under an existing delegation grant it can review alone or assign a distinct question to a helper. This example leaves the pilot on hold. Use the same B and H revisions throughout. B is the authorized V1 base, H the reviewed candidate.
 
 1. Have the lead read `node docs/v1.mts role lead`, `node docs/v1.mts 9061` and the current ticket. Check active owners, including another assignment touching the same effect. Name a time and cost bound including review. An unknown allowance cannot be spent.
 2. For an ambiguous requirement give one read-only Claude worker the [research brief](ROLES.md#research) and the exact spec section. Ask whether a changed deadline may reuse an old key. Expect a conflict and zero launches. Reject a finding without the example and source.

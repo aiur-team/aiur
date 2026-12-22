@@ -81,11 +81,11 @@
   },
   {
     "id": "BO-05",
-    "value": "Find out whether a faster-looking workflow actually delivers more verified work on time.",
-    "detail": "Compare saved runs with fresh and prewarmed checkouts on the same revision. Match each assignment to the build it actually used, then compare verified completions by the original deadline. Keep timeouts and missing reports in the total.",
-    "why": "The investigator decides which gain matters and what risks are acceptable. Code preserves the original comparison and counts every assignment so the criteria cannot drift after results arrive.",
+    "value": "Define what success means for an app or the factory and compare results against a baseline.",
+    "detail": "For an editor fix, count every start before initialization, including early failures. For a factory change, compare verified deliveries on fresh and prewarmed checkouts by the same deadline. Keep missing reports visible.",
+    "why": "The skill chooses a useful metric and where to observe it. Code fixes the population, assignment, timing, budget and stop rule so the comparison stays the same when results arrive.",
     "dashboard": "Open the local comparison report to see results and gaps by group. Reading it starts no trial.",
-    "data": "The study record keeps the plan, assignments, builds actually used, outcomes and evidence. Experiment Statistics handles inference and Release Manager controls rollouts.",
+    "data": "Use authorized Analytics history or a supplied file. Ask before adding a missing observation. Keep app records separate. Experiment Statistics checks uncertainty. Optimize can use the result to suggest a change.",
     "metric": "Report verified completions by the deadline divided by all assigned runs, with missing results and unknown costs shown separately.",
     "actors": [
       "Investigator",

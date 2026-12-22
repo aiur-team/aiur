@@ -126,107 +126,103 @@
   },
   {
     "name": "Analytics",
-    "task": "Find out where last week’s tickets lost time",
+    "task": "Trace a stalled flight task from pause to restart",
     "steps": [
       {
         "by": "BO-33",
-        "title": "Choose the week and project",
-        "action": "Keep the same set of tickets and cutoff. Show how long unfinished work has been open."
+        "title": "Open the task history",
+        "action": "Select the records you can read for the flight task. At 10:00 the worker saved progress and paused movement work."
       },
       {
         "by": "BO-33",
-        "title": "Separate merge from delivery",
-        "action": "One ticket took two pull requests. Use the merge that closed it and show when delivery was verified."
+        "title": "Follow the input",
+        "action": "A second worker published the controls change. At 10:12 the flight worker verified that revision and the queue recorded the task as ready."
       },
       {
         "by": "BO-33",
-        "title": "Measure the waits",
-        "action": "Count an hour spent waiting for tests and review at the same time as one hour for that ticket."
+        "title": "Read the start time",
+        "action": "The task started at 10:20. Open the source of each event to check the sequence."
       },
       {
         "by": "BO-33",
-        "title": "Look for unused capacity",
-        "action": "Count free slots only while eligible work was waiting on a machine that could take it.",
+        "title": "Measure the overlap",
+        "action": "One compatible slot was free for twenty minutes. Eight minutes overlapped with the ready task.",
         "aside": [
           "Machine readings are missing",
-          "Mark the gap unknown and compare only periods with both queue and machine records."
+          "Show the gap. Leave the overlap unknown for that period."
         ]
       }
     ],
-    "record": "Analytics reads saved records. Corrections appear in a new report while the original figures remain available."
+    "record": "Analytics records facts from any component. Corrections preserve the earlier snapshot. App records stay in their own history."
   },
   {
     "name": "Experiments",
-    "task": "Check whether prepared workspaces helped builds finish sooner",
+    "task": "Did an editor change reduce load failures?",
     "steps": [
       {
         "by": "BO-05",
-        "title": "Read the original plan",
-        "action": "Use the saved revision, acceptance tests and time limit for fresh and prepared workspaces.",
+        "title": "Choose the outcome",
+        "action": "Count failures and confirmed timeouts among all eligible editor starts. Include crashes before the editor opens."
+      },
+      {
+        "by": "BO-05",
+        "title": "Check the saved records",
+        "action": "Match the project, devices and follow-up time across versions. Check which build each attempt actually used.",
         "aside": [
-          "The tests changed",
-          "Keep the original comparison intact. Start a separate plan for the revised tests."
+          "Only successful opens were recorded",
+          "Ask before adding a start record in the launcher. The old failure rate remains unknown."
         ]
       },
       {
         "by": "BO-05",
-        "title": "Count every assigned run",
-        "action": "One pass, one timeout and one missing report mean one verified completion out of three.",
-        "aside": [
-          "Setup started from scratch",
-          "If a prepared workspace was assigned, keep that assignment and flag what the build actually used."
-        ]
+        "title": "Compare the two periods",
+        "action": "In this example, failures fell from two in ten starts to one in ten. The observed decrease is ten percentage points."
       },
       {
         "by": "BO-61",
-        "title": "Estimate the difference",
-        "action": "For two independent groups, include time spent on unfinished builds up to the cutoff.",
+        "title": "Check what the comparison supports",
+        "action": "These windows cover different periods. Report the observed change without a causal claim or an independent-group test.",
         "aside": [
-          "A run has no elapsed time",
-          "Recover missing times before estimating a speedup. Keep the completion counts visible."
+          "A separate study has two independent groups",
+          "Check every assigned unit and the agreed method before reporting an effect and uncertainty interval."
         ]
-      },
-      {
-        "by": "BO-61",
-        "title": "Read the range",
-        "action": "If the range includes both faster and slower builds, the results cannot yet justify a winner."
       }
     ],
-    "record": "The study keeps assignments and outcomes. Statistics can analyze saved samples independently. New trials need owner approval."
+    "record": "The same plan can measure verified factory deliveries by a deadline. A new trial requires separate owner approval."
   },
   {
     "name": "Optimize",
-    "task": "Find out why successful reviews keep loading the full skill library",
+    "task": "Find out why flight work stalled while a worker was free",
     "steps": [
       {
         "by": "Caller",
-        "title": "Select comparable reviews",
-        "action": "Supply approved records for similar completed tasks, including what guidance each agent read."
+        "title": "Supply the history",
+        "action": "Give the Optimize skill the task, queue and machine records. An authorized Executor usually runs the skill."
       },
       {
         "by": "BO-62",
-        "title": "Look for repeated work",
-        "action": "Compare a single relevant guide with repeated library reads. Include retries and the cost of checking.",
+        "title": "Check when work could start",
+        "action": "The task needed the controls change until 10:12. Only the last eight minutes of the twenty could be unused capacity for this task.",
         "aside": [
-          "The tasks differ too much",
-          "Look for closer matches before suggesting a change. Keep required guidance in place."
+          "Machine readings are missing",
+          "Identify the missing interval and withhold any estimate for it."
         ]
       },
       {
         "by": "BO-62",
-        "title": "Propose a smaller test",
-        "action": "Suggest opening one guide first, with the rest available on demand. Compare token use and review quality."
+        "title": "Look for a cause",
+        "action": "Check for reservations and dispatch delays. Compare similar runs to see whether that wait repeatedly slowed delivery."
       },
       {
         "by": "BO-62",
-        "title": "Set a stopping rule",
-        "action": "Recommend returning to the previous approach if reviewers miss required checks or spend more overall.",
+        "title": "Explain what remains unknown",
+        "action": "One trace shows a wait. Check the scheduler’s decision before blaming the worker limit.",
         "aside": [
-          "The current rules changed",
-          "Discard the outdated proposal and compare fresh examples under the new rules."
+          "The delay repeats under matched conditions",
+          "Describe one reversible test, its stopping rule and how to restore the previous setting."
         ]
       }
     ],
-    "record": "Optimize gives advice. The project owner decides whether to test a change. The review leaves all guides and settings intact."
+    "record": "Optimize can stop at a diagnosis. A test needs owner approval. On an app’s own records the skill can propose a fix to that app."
   }
 ]

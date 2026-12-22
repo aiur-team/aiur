@@ -3,6 +3,7 @@ import { withMermaid } from 'vitepress-plugin-mermaid'
 import { fileURLToPath, URL } from 'node:url'
 import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { overviewSearch } from '../scripts/journeys'
 import { userGuides } from '../scripts/usage'
 import { publicSkills } from '../scripts/skills'
 import { currentId } from '../../src/home/trials.js'
@@ -23,6 +24,7 @@ function librarySearch(file: string) {
       ...entries.map(s => ({ titles: ['All skills', s.name], anchor: s.id, text: [s.task, s.command, s.action].join(' ') }))]
   }
   if (file.endsWith('/donate.md')) return [{titles:['Donate'], text:'Help build Aiur with spare tokens. Choose your allowance and open a draft pull request.'}]
+  if (file.replaceAll('\\','/').endsWith('/v1/overview.md')) return overviewSearch(root)
   if (file.endsWith('/v1/legacy.md')) return [{titles:['Aiur V0'], text:'Original software factory, dashboard, setup and V0 operating guides'}]
   if (file.endsWith('/v1/quick-start.md')) return [{titles:['Getting started'], text:'Aiur V1 is coming soon, one component at a time'}]
   const slug = file.replaceAll('\\', '/').match(/\/components\/([^/]+)\.md$/)?.[1]
@@ -75,6 +77,7 @@ const handbook = [
   {
     text: 'Aiur V1',
     items: [
+      { text: 'Overview', link: '/v1/overview' },
       { text: 'Getting started', link: '/v1/quick-start' },
       { text: 'All skills', link: '/v1/skills' }
     ]

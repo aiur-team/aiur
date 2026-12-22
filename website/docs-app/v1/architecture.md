@@ -110,9 +110,13 @@ Repeat the failure on the same healthy base. The proposed [Merge Queue](/compone
 
 ## From Analytics to a Request
 
-[Analytics](/components/group-delivery) separates review, queue and check times. If runners are busy, [Configuration Optimizer](/components/configuration-optimizer) can suggest a smaller batch.
+[Analytics](/components/group-delivery) records facts from any component. For a stalled task, follow its history from the last progress update to the pause, the missing input and the next start. Source links and gaps show what the records establish.
 
-An agent can open a Request with the cost, success criteria and rollback steps. Approval covers one trial.
+To find out why delivery slowed, use the [Optimize skill](/components/configuration-optimizer), usually run by an authorized [Executor](/components/executor-fallback). It compares similar runs, investigates stalls and checks whether waiting work could actually use a free worker. A diagnosis can be the whole answer.
+
+If the evidence supports a change, an authorized agent can open a Request with the cost, success criteria and rollback steps. Approval covers one trial.
+
+**Inside your app.** Opt in to record editor load outcomes by product, project and version. Exclude private content and keep app records separate from factory reports. Give Optimize access to reproduce a failure and suggest a fix. You decide whether to try it.
 
 ## Configuration
 

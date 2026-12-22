@@ -1,0 +1,400 @@
+[
+  {
+    "id": "full", "tab": "Full factory",
+    "prompt": "Use Aiur to build a space combat game.",
+    "steps": [
+      {
+        "id": "setup",
+        "title": "Set up the project",
+        "result": "Claude takes the lead",
+        "source": "launch/PLANNING.md#set-up-the-project",
+        "tools": [
+          ["executor", "Give the Claude lead a goal and limits", false],
+          ["setup", "Preview changes to the game repository before installation", false],
+          ["cli", "Inspect the active commands and project settings", false],
+          ["docs", "Look up the setup guide for a second gateway", true]
+        ],
+        "participants": ["Creator", "Claude lead", "Project"],
+        "messages": [
+          [0, 1, "Build a space combat game"],
+          [1, 2, "Read rules and existing work"],
+          [2, 1, "Return allowed tools and limits"],
+          [1, 0, "Show proposed setup"],
+          [0, 1, "Approve this project"]
+        ],
+        "details": [
+          ["First turn", "The lead loads /aiur-executor, checks local guidance and runs /aiur-init only for missing setup. It checks active workers, claims, plans and open PRs before assigning work."],
+          ["Project access", "The creator chooses the repository, machines and permitted accounts. A Claude or Codex subscription can qualify without an API key. No automatic switch to paid access."],
+          ["Two stages of permission", "The lead can inspect the project using existing access. Changes to setup and access need the creator’s permission."]
+        ],
+        "commands": ["aiur --help", "aiur config explain"],
+        "recovery": ["Setup stops halfway", "Read back what changed. Keep existing settings and reapply only the missing, approved changes."]
+      },
+      {
+        "id": "request",
+        "title": "Clarify the game",
+        "result": "The creator chooses a solo duel",
+        "source": "launch/PLANNING.md#set-up-the-project",
+        "tools": [
+          ["intake", "Check whether another ticket already covers solo combat", false],
+          ["request", "Record the creator’s choice of a solo duel", false],
+          ["voice", "Dictate the brief and check the transcript before sending", true],
+          ["ui", "Give the editor a keyboard-accessible confirmation dialog", true]
+        ],
+        "participants": ["Claude lead", "Request", "Creator"],
+        "messages": [
+          [0, 1, "Ask about play mode"],
+          [1, 2, "Solo or multiplayer?"],
+          [2, 1, "Solo, keyboard and touch"],
+          [1, 0, "Resume the waiting plan"]
+        ],
+        "details": [
+          ["One decision", "The lead checks for an existing answer first. Voice input can supply a confirmed transcript. The lead asks only for the choice that changes the plan."],
+          ["Return path", "Request binds the reply to the project, person and question revision. The lead can continue independent research while it waits."]
+        ],
+        "commands": ["aiur request open", "aiur request respond", "aiur request show"],
+        "recovery": ["Two answers arrive", "Accept one authorized answer for this revision. A repeated reply has no effect. If the plan changed, show the new question."]
+      },
+      {
+        "id": "plan",
+        "title": "Divide the work",
+        "result": "Two tickets can start together",
+        "source": "launch/PLANNING.md#one-owner-per-change",
+        "tools": [
+          ["research", "Trace how keyboard and touch input reach the ship", false],
+          ["tickets", "Assign one owner to readControls() and another to Flight", false],
+          ["priorities", "Show which Flight tests can start before Controls finishes", false],
+          ["contracts", "Validate examples for the shared steering operation", true],
+          ["mcp", "Expose an authorized scene lookup through the game’s own MCP handler", true]
+        ],
+        "participants": ["Controls", "Claude lead", "Flight"],
+        "messages": [
+          [1, 0, "Research keyboard and touch"],
+          [1, 2, "Trace movement and collisions"],
+          [0, 1, "Propose readControls()"],
+          [2, 1, "Prove movement with sample input"],
+          [1, 0, "Own input and its tests"],
+          [1, 2, "Own movement and its tests"]
+        ],
+        "details": [
+          ["Parallel research", "The lead uses /aiur-research-spike to identify risky assumptions, then gives separate questions to helpers. Each ticket names an owner, role, effort, allowed files, acceptance check and dependency."],
+          ["One contract", "Controls returns normalized horizontal and vertical axes. Releasing input returns zero. Flight tests those examples now. Only the integration step waits for the real reader. Shared files get a single owner."],
+          ["Smaller lookups", "Start with local code. An authorized SpannerCG index can narrow a search to a symbol, callers and tests. Verify the source revision and ranges. Fall back to local search on gaps. Savings depend on the repository."],
+          ["Ticket tags", "The lead sets area:input and complexity:3 on Controls, area:physics and complexity:2 on Flight. The selected role supplies the required guides before the worker’s first turn."]
+        ],
+        "commands": ["aiur order show --stdin --json", "aiur queue preview"],
+        "recovery": ["Two tickets claim the same code", "Compare intended outcomes as well as paths. Reuse the existing ticket, split ownership or sequence the overlapping edit. Check the resulting graph for cycles."],
+        "matrix": {"label": "Ready in parallel", "columns": ["Ticket", "Role", "Complexity", "Limit"], "rows": [["Controls", "Code", "3", "20 min / 8 credits"], ["Flight", "Code", "2", "15 min / 5 credits"]]}
+      },
+      {
+        "id": "model",
+        "title": "Choose models and limits",
+        "result": "Resolve the ticket’s model, effort and budget",
+        "source": "launch/MODEL-REGISTRY.md#resolve-a-model",
+        "tools": [
+          ["models", "Match Claude and Codex to approved logins and effort", false],
+          ["usage", "Check remaining allowances and reset times for both logins", false],
+          ["budget", "Reserve each worker’s spend against the shared game budget", false],
+          ["sdk", "Read ticket costs through a TypeScript client", true],
+          ["donate", "Preview a public game issue within a volunteer’s limits", true]
+        ],
+        "participants": ["Ticket", "Models", "Budget"],
+        "messages": [
+          [0, 1, "Role, complexity and effort"],
+          [1, 2, "Quote an eligible account"],
+          [2, 1, "Check remaining capacity"],
+          [1, 0, "Return the chosen route"]
+        ],
+        "details": [
+          ["Priority", "Models owns the account order in providers.route_priority. Usage reports balances. Budget reserves against all applicable limits at admission, including concurrent workers. A preview spends nothing."],
+          ["Flight review", "The review is a separate five-point task. The project sets Fable and high effort. The owner’s model:claude-opus tag changes only the model. Pin the latest eligible stable version before dispatch. The two-point build stays with Codex."],
+          ["Override order", "Apply gateway, repository, ticket and permitted run overrides per field. Caps and locked settings still apply. Record requested, resolved and confirmed values separately. A retry keeps the original admitted choice."]
+        ],
+        "commands": ["aiur provider choose", "aiur spend quote"],
+        "matrix": {"label": "Five-point review", "columns": ["Source", "Model", "Effort"], "rows": [["Gateway", "Default", "Medium"], ["Repository", "Fable latest", "High"], ["Ticket", "Opus latest", "High"]]},
+        "recovery": ["A release cannot be verified", "Hold the affected step. Refresh the approved provider catalog or select another permitted route for the same request. Never guess the newest version or quietly change billing."]
+      },
+      {
+        "id": "launch",
+        "title": "Start two workers",
+        "result": "Two machines, separate accounts, one plan",
+        "source": "launch/DELEGATION.md#local-delegation",
+        "tools": [
+          ["gateway", "Check each machine’s identity, permissions and available capacity", false],
+          ["scheduler", "Place Controls and Flight on separate eligible gateways", false],
+          ["workspaces", "Prepare private checkouts from the same verified game commit", false],
+          ["sandbox", "Restrict each worker and its child processes", false],
+          ["skills", "Resolve only the pinned guides for each active role", false],
+          ["runner", "Verify role delivery before each worker’s first turn", false],
+          ["terminal", "Rejoin the lead’s original local session after disconnecting", true]
+        ],
+        "participants": ["Claude lead", "Gateway A", "Gateway B"],
+        "messages": [
+          [0, 1, "Controls on Claude"],
+          [0, 2, "Flight on Codex"],
+          [1, 0, "Confirm role and tools"],
+          [2, 0, "Confirm isolated checkout"],
+          [0, 2, "Admit the ready step"]
+        ],
+        "details": [
+          ["Fast start", "Refresh a clean main checkout to the verified commit. Each worker gets a private writable worktree and sandbox. Reuse only compatible, verified caches. Recheck claim, funds, machine capacity and role before launch."],
+          ["Same gateway first", "Respect resource percentages and required tools, chat history, direct contact, events and review. Prefer local or native helpers when they preserve those requirements. Khala carries authorized handoffs across accounts or providers."],
+          ["Agent discretion", "A worker may use a sub-agent for a new question within its authority. Give it only the relevant skills and limits. Reuse a fresh answer instead of duplicating work. A managed local session can reattach to its named tmux tab."],
+          ["A larger build", "A 200-ticket plan might have 50 workers across five gateways with ten slots each. Only ready, funded steps can start. Here we follow just two."]
+        ],
+        "commands": ["aiur gateway inspect", "aiur scheduler plan", "aiur workspace prepare", "aiur agent run"],
+        "recovery": ["The launch reply is lost", "Look up the original attempt before retrying. Recover its named session or saved result. An uncertain start cannot authorize a duplicate worker."],
+        "matrix": {"label": "Two workers in focus", "columns": ["Gateway", "Login", "Ticket", "Checkout"], "rows": [["A", "Claude", "Controls", "controls.ts"], ["B", "Codex", "Flight", "flight.ts"]]}
+      },
+      {
+        "id": "handoff",
+        "title": "Unblock Flight",
+        "result": "A verified branch update resumes one step",
+        "source": "launch/PROGRESS.md#wait-for-a-commit",
+        "tools": [
+          ["github", "Catch a missed push to the Controls branch", false],
+          ["events", "Send the branch update to interested subscribers", false],
+          ["workflows", "Resume Flight once the verified input reader is available", false],
+          ["listeners", "Check whether the handoff reached Flight’s intended turn", false],
+          ["chat", "Share the Controls handoff with authorized teammates through Khala", false]
+        ],
+        "participants": ["Flight", "Event bus", "Controls"],
+        "messages": [
+          [0, 1, "Watch the Controls branch"],
+          [0, 2, "Need the input reader"],
+          [2, 0, "Agree on the interface"],
+          [0, 1, "Sample tests pass, 60%"],
+          [2, 1, "Push the reader before the PR"],
+          [1, 0, "Report a matching commit"],
+          [0, 1, "Verify and connect the reader"]
+        ],
+        "details": [
+          ["Subscribe early", "Track the worker’s ticket, comments, linked PR, review and checks. Add upstream tickets and exact branches as dependencies appear. Register the watch before sleeping, then reconcile any missed changes."],
+          ["Work around a block", "Flight asks Controls through Khala, tests right and neutral movement with sample inputs, then parks only the wiring. The Controls agent publishes the smallest usable change. The bus supplies the wake, not permission to use the code."],
+          ["Before continuing", "Events trigger a check. Workflow alone can resume the parked step after verifying the branch, claim, permission and budget. Flight checks readControls() against the contract and retires the watch."],
+          ["Attention", "Use message_delivery.event_attention for the default. Within project rules, the worker can set this branch to immediate, leave other updates queued and restore the default after recovery. Never interrupt a running tool."]
+        ],
+        "commands": ["aiur ticket show", "aiur workflow plan"],
+        "recovery": ["A push is unrelated or repeated", "Ignore unrelated commits. Collapse duplicate deliveries. After an outage, replay from the saved position and reconcile the current branch. If the required export is absent, keep waiting."],
+        "matrix": {"label": "Listener settings", "columns": ["Mode", "When the agent hears about it"], "rows": [["Off", "Read history on demand. No automatic turn."], ["Queued", "A digest on the next normal turn. The default."], ["Immediate", "One wake if idle, or at the next turn boundary."]]}
+      },
+      {
+        "id": "progress",
+        "title": "Follow the build",
+        "result": "Watch progress and approve the playable preview",
+        "source": "launch/PROGRESS.md#local-progress",
+        "tools": [
+          ["history", "Reconstruct why Flight paused after testing sample input", false],
+          ["dashboard", "Show the creator which step still blocks the preview", false],
+          ["artifacts", "Verify the approved Claude Design export before implementing the HUD", false],
+          ["fleet", "Compare both gateways’ reports of who owns Flight", true],
+          ["api", "Stream authorized build updates into the game editor", true],
+          ["devices", "Show the game’s queue length on a Stream Deck key", true],
+          ["alerts", "Suppress a delayed alert after the creator approves the HUD", true]
+        ],
+        "participants": ["Worker", "Dashboard", "Creator"],
+        "messages": [
+          [0, 1, "Report 60% and a blocker"],
+          [1, 2, "Show the waiting step"],
+          [0, 1, "Send an approved mock"],
+          [1, 2, "Show the interactive prototype"],
+          [2, 0, "Approve this design revision"]
+        ],
+        "details": [
+          ["Progress", "Set runner.progress_interval_seconds to 300 for five-minute reminders or 0 to disable them. Coalesce missed prompts at the next ordinary turn. No extra paid turn, timer-driven GitHub polling or interruption. A percentage is an estimate."],
+          ["See the evidence", "Open the ticket to read its authorized chat, current step and linked checks. The dashboard uses saved records. Fleet shows stale gateway reports as unknown. GitHub Access shares eligible reads and refreshes critical state."],
+          ["Design in parallel", "For the game HUD, a Codex image mock precedes a Claude Design prototype. The creator reviews each revision. Only the selected artifacts and role-specific skills reach implementation. The design work can overlap Flight."]
+        ],
+        "commands": ["aiur run show", "aiur transcript show"],
+        "recovery": ["A gateway disconnects", "Display the last report and its age. Resume the original event stream after reconnect. Replay corrections once and never turn missing telemetry into a completion."]
+      },
+      {
+        "id": "review",
+        "title": "Review and ship",
+        "result": "A separate model checks the final revision",
+        "source": "launch/REVIEW-CYCLE.md#start-on-readiness",
+        "tools": [
+          ["tests", "Check that releasing either control stops the ship", false],
+          ["ci", "Trace a failed steering check to its first failing job", true],
+          ["review", "Match fixes, checks and required approvals to the latest revision", false],
+          ["merge", "Confirm the approved change landed on the game’s main branch", false],
+          ["release", "Verify which game version the preview actually serves", true]
+        ],
+        "participants": ["Codex writer", "Events", "Claude reviewer"],
+        "messages": [
+          [0, 1, "Mark H1 ready for review"],
+          [1, 2, "Start a fresh reviewer"],
+          [2, 0, "Flag repeated movement"],
+          [2, 0, "Flag drift after focus loss"],
+          [0, 1, "Push H2 for the first fix"],
+          [0, 1, "Push H3 with both fixes"],
+          [1, 2, "Recheck H3 once"],
+          [2, 1, "Report to the owner"]
+        ],
+        "details": [
+          ["On readiness", "The writer saves its position and waits. A ready event starts a separate, read-only reviewer with the contract, diff and checks. Findings default to drafts. The trusted host needs an owner grant, workflow.review_comments set to publish and a current revision check for every post."],
+          ["If a push wins the race", "Keep an unposted finding on the old revision as a draft. Check it against the new revision. If delivery was uncertain, verify the original post before retrying."],
+          ["While review runs", "The first actionable finding can wake the writer. It adds a regression test while the reviewer finishes. End that review session. A passing H2 cannot clear the open drift finding. Start a fresh review when H3 addresses both."],
+          ["Before shipping", "Require independent checks and owner policy on the exact candidate. The human owner approves this example. The merge queue rechecks the target branch. Release verifies the deployed build before reporting delivery."]
+        ],
+        "commands": ["aiur pr verify", "aiur branch health", "aiur merge enqueue"],
+        "recovery": ["A check fails on the new head", "Trace the failing job to this revision. Keep the gate closed. Record unrelated flakiness separately under policy. Old green checks and reviewer comments cannot authorize a merge."],
+        "matrix": {"label": "Review history", "columns": ["Revision", "Writer", "Reviewer"], "rows": [["H1", "Opens the PR", "Reports two findings, then stops"], ["H2", "Fixes duplicate movement", "Idle while drift remains open"], ["H3", "Fixes focus loss", "Reviews the current change once"]]}
+      },
+      {
+        "id": "improve",
+        "title": "Improve the next run",
+        "result": "Separate observations, advice and proof",
+        "source": "integration/EXPERIMENTS.md#factory-delivery",
+        "tools": [
+          ["analytics", "Separate time waiting for Controls from time testing Flight", true],
+          ["optimize", "Propose a reversible prewarming change from measured setup costs", true],
+          ["experiments", "Plan a fair comparison of startup times and failed launches", true]
+        ],
+        "participants": ["Analytics", "Optimize", "Experiments"],
+        "messages": [
+          [0, 1, "Report startup and wait times"],
+          [1, 2, "Propose a cache comparison"],
+          [2, 0, "Request scoped measurements"],
+          [0, 2, "Return outcomes and gaps"],
+          [2, 1, "Report effect and uncertainty"]
+        ],
+        "details": [
+          ["Inside the factory", "Analytics stores attempts, waits and outcomes. An executor uses Optimize to investigate slow starts or idle capacity. Experiments defines a fair comparison. It does not start an experiment without approval."],
+          ["Inside the product", "The editor records starts before loading. Compare failures across releases, including missing outcomes. Separate the product dataset and permissions. Historical comparisons describe a change without proving its cause."],
+          ["Native features", "If a provider adds direct messaging, verify delivery, replay and access first. Optimize can report the gap or propose an adapter ticket. Keep the existing fallback until coverage is proven."]
+        ],
+        "commands": ["aiur analytics delivery", "aiur experiment plan"],
+        "recovery": ["Successful loads are the only evidence", "The denominator is missing. Return an unknown rate, add an authorized startup signal and freeze the measurement plan before collecting comparison data."]
+      }
+    ]
+  },
+  {
+    "id": "partial", "tab": "Partial",
+    "prompt": "Fix the ship drifting when I let go of the controls.",
+    "steps": [
+      {
+        "id": "reproduce",
+        "title": "Reproduce the drift",
+        "result": "Trace the bug to a missing release event",
+        "source": "launch/PLANNING.md#one-owner-per-change",
+        "tools": [
+          ["intake", "Match the drift report to the existing input bug", false],
+          ["tickets", "Find who owns the fix and what should happen on release", false],
+          ["github", "Check for an open pull request that already fixes the drift", false]
+        ],
+        "participants": ["Creator", "Lead", "Tracker"],
+        "messages": [
+          [0, 1, "Report the drift"],
+          [1, 2, "Check for an existing fix"],
+          [2, 1, "Return the open bug"],
+          [1, 0, "Confirm the reproduction"]
+        ],
+        "details": [
+          ["A smaller route", "The game and steering contract already exist. Reuse the bug report and the existing input owner. There is no need for another design prototype or a new project plan."]
+        ],
+        "commands": ["aiur ticket show"],
+        "recovery": ["Another worker has a fix", "Link the reproduction to the existing work. Follow its pull request instead of starting a competing edit."]
+      },
+      {
+        "id": "fix",
+        "title": "Fix the input reader",
+        "result": "One worker tests cancellation in isolation",
+        "source": "launch/PROGRESS.md#follow-the-work",
+        "tools": [
+          ["runner", "Start the input worker with the assigned role and limits", false],
+          ["workspaces", "Prepare a private checkout of the affected revision", false],
+          ["sandbox", "Restrict the worker to the permitted files and tools", false],
+          ["tests", "Replay the lost focus event and check that both axes reset", false],
+          ["budget", "Check the remaining allowance before the worker starts", false]
+        ],
+        "participants": ["Lead", "Worker", "Tests"],
+        "messages": [
+          [0, 1, "Assign the input bug"],
+          [1, 2, "Reproduce lost focus"],
+          [2, 1, "Capture stale input"],
+          [1, 2, "Clear both axes on cancel"],
+          [2, 0, "Return regression evidence"]
+        ],
+        "details": [
+          ["Reuse the route", "Check the existing account, effort, budget and permitted files. A local worker uses the verified base. Its failing case leaves an axis active after focus loss. The fix must preserve ordinary steering."]
+        ],
+        "commands": ["aiur workspace prepare", "aiur agent run"],
+        "recovery": ["The failure is intermittent", "Capture the original event order and replay it. If the symptom cannot be reproduced, report missing evidence before changing the input contract."]
+      },
+      {
+        "id": "land",
+        "title": "Verify the patch",
+        "result": "Review the fix on the current head",
+        "source": "launch/REVIEW-CYCLE.md#check-the-evidence",
+        "tools": [
+          ["events", "Deliver review comments and check results for this pull request", false],
+          ["review", "Check that the fix covers both touch and keyboard input", false],
+          ["ci", "Run the regression test on the latest commit", false],
+          ["merge", "Check that the owner approved the revision about to land", false]
+        ],
+        "participants": ["Worker", "Reviewer", "Owner"],
+        "messages": [
+          [0, 1, "Send the patch and test"],
+          [1, 0, "Check touch and keyboard"],
+          [0, 1, "Submit the updated head"],
+          [1, 2, "Show current evidence"]
+        ],
+        "details": [
+          ["Small scope, same gates", "The agent subscribes to review and check updates for this PR. The owner sees the regression, current checks and exact revision before merge. No experiment or new factory setup."]
+        ],
+        "commands": ["aiur pr verify"],
+        "recovery": ["A new push invalidates review", "Discard the old verdict for the new head. Request the required checks and review on the replacement."]
+      }
+    ]
+  },
+  {
+    "id": "simple", "tab": "Simple",
+    "prompt": "Why is Flight waiting?",
+    "steps": [
+      {
+        "id": "look",
+        "title": "Read the ticket",
+        "result": "Find the waiting step and its last update",
+        "source": "launch/PROGRESS.md#follow-the-work",
+        "tools": [
+          ["chat", "Take the creator’s question about Flight", false],
+          ["tickets", "Identify the step waiting on Controls", false],
+          ["history", "Find the last test result and when Flight reported it", false]
+        ],
+        "participants": ["Creator", "Lead", "History"],
+        "messages": [
+          [0, 1, "Ask about Flight"],
+          [1, 2, "Read the current ticket"],
+          [2, 1, "Return saved progress"]
+        ],
+        "details": [
+          ["Read only", "Use the caller’s existing project access. Flight has passed sample-input tests. Only wiring the real Controls export is blocked. No branch, ticket, worker or review is created."]
+        ],
+        "commands": ["aiur ticket show", "aiur run show"],
+        "recovery": ["The last report is stale", "Show its age and identify the missing update. Do not claim a worker has stalled or finished."]
+      },
+      {
+        "id": "explain",
+        "title": "Explain the wait",
+        "result": "Return a precise answer without changing work",
+        "source": "launch/PROGRESS.md#wait-for-a-commit",
+        "tools": [
+          ["github", "Check the Controls branch for the promised input reader", false],
+          ["listeners", "Identify which branch update would wake Flight", false]
+        ],
+        "participants": ["Lead", "GitHub", "Creator"],
+        "messages": [
+          [0, 1, "Verify the branch tip"],
+          [1, 0, "No matching export yet"],
+          [0, 2, "Name the blocker and wake event"]
+        ],
+        "details": [
+          ["Answer", "“Flight passed the movement tests. It will resume wiring when a Controls commit provides the agreed reader. The existing branch watch is active.” No new subscription is required."]
+        ],
+        "commands": [],
+        "recovery": ["Branch access is missing", "Return the last verified state with its time. State that the current branch cannot be checked. Never switch to a broader account."]
+      }
+    ]
+  }
+]

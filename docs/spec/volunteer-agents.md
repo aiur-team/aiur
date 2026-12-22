@@ -78,7 +78,7 @@ The rows illustrate independent readings. Giving the full 30 points by day two w
 | `reset`, `remainingPercent`, `donatedPercent` | Future reset in UTC ending in `Z`, remaining allowance, and donations already consumed in that same pool across all projects. Percentages are whole points from 0 to 100. |
 | `otherWindows` | Required array with those same three fields for each other applicable short, shared or model limit. Use `[]` only after confirming there are none. Missing or uncertain coverage means wait. |
 
-Use fresh totals from an authorized local source or the donor. The MVP has no cross-device ledger. Use the [input example and commands](https://github.com/aiur-team/aiur/blob/v1/components/donate/USAGE.md) with [provider usage guidance](../research/2026-12-17-volunteer-agents/PROVIDERS.md#supervised-checks) and keep all readings outside the repository. Calculate independently per window.
+Use fresh totals from an authorized local source or the donor. The MVP has no cross-device ledger. Use the [input example and commands](https://github.com/aiur-team/aiur/blob/v1/components/donate/USAGE.md) with [provider usage guidance](../research/2026-12-17-volunteer-agents/PROVIDERS.md#local-checks) and keep all readings outside the repository. Calculate independently per window.
 
 ```text
 protected = max(reservePercent, activeStep.protectPercent)

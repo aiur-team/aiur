@@ -54,8 +54,8 @@ export const capabilityHints: Record<string, string> = {
   'telemetry-import': 'Import saved run logs',
 
   'delivery-analytics': 'Measure time to verified delivery',
-  'run-efficiency': 'Find delays and retries',
-  'capacity-history': 'Measure unused machine time',
+  'run-efficiency': 'Read waits and retries',
+  'capacity-history': 'Read machine slot history',
   'daily-digest': 'Read a daily summary',
 
   'machine-gateway': 'Inspect a remote machine',

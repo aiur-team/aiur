@@ -64,7 +64,7 @@ thead th:first-child{width:35%}
 thead th:nth-child(2){width:22%}
 tbody th{font-weight:500}
 .flags{color:var(--quiet);font-size:.82rem}
-#cli-reference .flags code,#cli-reference p a{color:var(--vp-c-brand-1)}
+#cli-reference .flags code,#cli-reference p a{color:var(--aiur-color-accent-ink)}
 #cli-reference p code{white-space:nowrap}
 #cli-reference p a{text-decoration:underline;text-underline-offset:3px}
 tbody th code{font-size:.85rem}

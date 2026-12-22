@@ -1,0 +1,97 @@
+.journey {
+  --divider: var(--vp-c-divider);
+  --subtle: var(--vp-c-text-2);
+  --surface: color-mix(in srgb, var(--vp-c-bg-soft) 56%, var(--vp-c-bg));
+  --ink: var(--vp-c-text-1);
+  --vp-c-brand-1: var(--aiur-color-accent-ink);
+  --vp-c-brand-soft: color-mix(in srgb,var(--aiur-color-accent) 10%,transparent);
+  --brand: var(--vp-c-brand-1);
+  --wash: var(--vp-c-brand-soft);
+  --node: 30px;
+  --radius: 15px;
+  --pace: .39s cubic-bezier(.2,.74,.25,1);
+  container: journey / inline-size;
+  overflow-wrap: anywhere;
+}
+.journey :is(button,a,summary):focus-visible {outline:2px solid var(--brand);outline-offset:3px}
+.journey :is(h2,p,ol,dl,dt,dd){margin:0;padding:0}
+.journey ol{list-style:none}
+.journey .route-tabs{display:flex;width:fit-content;max-width:100%;gap:3px;padding:4px;
+  background:var(--surface);border:1px solid var(--divider);border-radius:13px}
+.journey .route-tabs button{font:580 .9rem/1.3 var(--vp-font-family-base);padding:9px 17px;
+  border-radius:9px;color:var(--subtle);transition:background-color .2s,color .2s}
+.journey .route-tabs button:hover{color:var(--ink)}
+.journey .route-tabs [aria-selected=true]{background:var(--wash);color:var(--brand)}
+.journey .route-prompt{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;padding:19px 1px 18px;
+  border-bottom:1px solid var(--divider)}
+.journey .route-prompt p{font-size:clamp(1.03rem,2.6cqi,1.28rem);font-weight:590;line-height:1.34;letter-spacing:-.02em}
+.journey .route-prompt span{font-weight:560;color:var(--subtle);font-size:.84rem}
+.journey .route-prompt small{color:var(--subtle);font-size:.84rem;margin-left:auto}
+.journey .route-key{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;
+  gap:4px 14px;font-size:.83rem;color:var(--subtle);padding:15px 0 12px}
+.journey .route-key span+span{display:flex;align-items:center;gap:6px}
+.journey .route-key i{width:18px;height:13px;border-radius:5px;border:1px dashed var(--subtle)}
+.journey .stage{--rail:calc(var(--node)/2);position:relative;isolation:isolate;
+  padding-left:calc(var(--node) + 12px);scroll-margin-top:118px}
+.journey .stage+.stage{margin-top:9px}
+.journey .stage:not(:last-child)::before{content:"";position:absolute;z-index:-1;top:28px;bottom:-40px;
+  left:var(--rail);border-left:1px solid color-mix(in srgb,var(--brand) 38%,var(--divider))}
+.journey .step-front,.journey .step-content{border:1px solid var(--divider);
+  background:var(--surface);border-radius:var(--radius)}
+.journey .step-front{display:grid;gap:18px;grid-template-columns:minmax(0,2fr) minmax(0,3fr);
+  padding:12px 16px;align-items:center;transition:border-color var(--pace),border-radius var(--pace)}
+.journey .step-front:hover,.journey .expanded .step-front {
+  border-color:color-mix(in srgb,var(--brand) 46%,var(--divider))}
+.journey .step-front h2{font-size:1rem;font-weight:615;letter-spacing:-.012em;line-height:1.34}
+.journey .step-toggle{display:flex;align-items:center;width:100%;justify-content:space-between;
+  gap:9px;text-align:left;font:inherit;letter-spacing:inherit;border-radius:4px;min-height:44px}
+.journey .step-toggle:hover,.journey .expanded .heading-text{color:var(--brand)}
+.journey .heading-text small{display:block;color:var(--subtle);font-weight:430;font-size:.87rem;letter-spacing:normal;
+  line-height:1.4;margin-top:4px}
+.journey .stage-number{position:absolute;top:20px;left:0;display:grid;place-content:center;
+  height:var(--node);width:var(--node);background:var(--vp-c-bg);color:var(--brand);border-radius:50%;
+  border:1px solid color-mix(in srgb,var(--brand) 47%,var(--divider));font-size:.82rem;font-variant-numeric:tabular-nums}
+.journey .stage-number::before{content:"";position:absolute;inset:0;border-radius:inherit;
+  background:var(--wash);opacity:.38}
+.journey .expanded .stage-number{background:var(--aiur-color-fill);color:var(--aiur-color-on-fill)}
+.journey .disclosure{flex-shrink:0;color:var(--subtle);transition:transform var(--pace)}
+.journey .expanded .disclosure{transform:rotate(180deg);color:var(--brand)}
+.journey .tool-lane{display:flex;gap:6px;flex-wrap:wrap}
+.journey .tool-chip{display:inline-flex;align-items:center;gap:6px;min-height:30px;max-width:100%;
+  padding:5px 9px;color:var(--family);border-radius:8px;background:color-mix(in srgb,var(--family) 9%,transparent);
+  border:1px solid transparent;font-size:.83rem;line-height:1.2;font-weight:540;transition:background-color .18s}
+.journey .tool-chip.optional{background:transparent;border:1px dashed color-mix(in srgb,var(--family) 53%,transparent)}
+.journey .tool-chip:hover{background:color-mix(in srgb,var(--family) 18%,transparent)}
+.journey .tool-chip:focus-visible{outline-color:var(--family)}
+.journey .expanded>.step-front{border-radius:var(--radius) var(--radius) 0 0}
+.journey .slide{display:grid;grid-template-rows:0fr;transition:grid-template-rows var(--pace)}
+.journey .expanded>.slide{grid-template-rows:1fr}
+.journey .slide>div{min-height:0;overflow:hidden}
+.journey .step-content{padding:16px;border-top:0;border-radius:0 0 var(--radius) var(--radius);
+  font-size:.88rem;line-height:1.5}
+.journey .scene-grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);align-items:start;gap:18px}
+.journey .scene-notes{container: notes / inline-size}
+@container journey (max-width:790px){
+  .journey .step-front{grid-template-columns:1fr;gap:10px}
+  .journey .scene-grid{grid-template-columns:1fr;gap:13px}
+  .journey .route-prompt small{display:none}
+  .journey .stage{scroll-margin-top:140px}
+}
+@container journey (max-width:520px){
+  .journey .stage{padding-left:0}
+  .journey .stage:not(:last-child)::before{left:26px;top:100%;bottom:-9px}
+  .journey .stage-number{left:11px;top:15px}
+  .journey .step-front,.journey .step-content{padding:12px}
+  .journey .step-toggle{padding-left:40px;align-items:flex-start}
+  .journey .heading-text{padding-top:2px}
+  .journey .disclosure{padding-top:3px}
+  .journey .route-prompt{display:block;padding:12px 0}
+  .journey .route-prompt p{margin-top:3px}
+  .journey .route-tabs{width:100%;justify-content:space-between}
+  .journey .route-tabs button{padding:10px 6px;flex:auto;font-size:.84rem}
+  .journey .route-key{font-size:.8rem}
+  .journey .tool-chip{font-size:.81rem;padding:7px 8px}
+}
+@media (prefers-reduced-motion: reduce){
+  .journey *, .journey *::before, .journey *::after{animation:none!important;transition:none!important}
+}

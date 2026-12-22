@@ -123,12 +123,12 @@
     "calls": [
       {
         "name": "measure",
-        "summary": "Compare delivery times for a fixed period while keeping unfinished work visible.",
+        "summary": "Read the event trail for a fixed period and calculate any requested measures.",
         "inputs": [
           ["fromMs","number","Start of the reporting period in milliseconds"],
           ["untilMs","number","Cutoff for measuring how long unfinished work has been open"],
-          ["definitions","{id:string,version:number}[]","Metrics and exact versions of their calculation rules"],
-          ["facts","Fact[]","Records for the work and time period under review"]
+          ["definitions","{id:string,version:number}[]","Metric IDs and versions. Leave empty for the recorded history alone"],
+          ["facts","Fact[]","Authorized facts with source references and times"]
         ],
         "outputs": [
           ["unfinished","Age[]","How long each unfinished request had been open at the cutoff"],

@@ -233,6 +233,10 @@ agent:
 
 The [proposed directory](/v1/architecture#sharing-skills) starts at `/aiur`. Each [component page](/components/) shows the action it would offer and when another guide might help. Start at the action if you know it. The V1 names describe a design. Confirm the installed skill and version before invoking it.
 
+- **What happened?** Read the task’s [Analytics history](/components/group-delivery).
+- **Why did it stall?** An Executor can use [Optimize](/components/configuration-optimizer) to investigate slow delivery and idle capacity.
+- **Why did the editor fail?** [Opt in to app history](/v1/architecture#from-analytics-to-a-request) and let Optimize compare failed loads.
+
 ## Designing a factory improvement
 
 Use [aiur-improve](https://aiur.team/skills/aiur-improve/SKILL.md) when proposing a change to the factory itself. In a checkout, open `.claude/skills/aiur-improve/SKILL.md` or ask your agent to use `aiur-improve`. It works from a plain request, with no running factory, tracker or Analytics report.

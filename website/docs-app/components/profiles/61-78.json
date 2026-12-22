@@ -1,22 +1,22 @@
 [
   {
     "id": "BO-61",
-    "value": "Avoid adopting a slower build setup just because its longest runs never made it into the average.",
+    "value": "Check how precisely two independent groups measure a change in a product or the factory.",
     "detail": "Compare startup times for two independent groups of builds. Include the elapsed times of five builds still starting at the cutoff. If any assigned build is missing, withhold the comparison.",
     "why": "Changing the calculation after seeing the results can change the verdict. Code checks the original assignments and repeats the chosen method on the same saved observations.",
     "dashboard": "Read the sample counts, estimated difference and uncertainty interval in the report. Check its warnings before interpreting an apparent improvement.",
-    "data": "The experiment specifies the metric, assigned runs and stopping rule. Experiment Statistics records input hashes, estimates, intervals and warnings.",
+    "data": "Check the approved analysis against the complete set of assigned units. Report the method, effect, units, interval and any warnings. Keep before-and-after results descriptive.",
     "metric": "Report unfinished builds at the cutoff as a count and a fraction of each group.",
     "actors": ["Analyst", "Experiment stats", "Frozen samples"],
     "messages": ["Compare startup times", "Read both groups at cutoff", "Return times and run status", "Show estimate and uncertainty"]
   },
   {
     "id": "BO-62",
-    "value": "Find out whether a single setting could shorten delivery before changing defaults for everyone.",
+    "value": "Use the Optimize skill to diagnose stalled work, find unused capacity and explain slow delivery.",
     "detail": "Four parallel builds compete for one machine. Preview a two-worker trial in separate time windows with similar workloads. Specify when to stop and how to restore the prior limit while protecting newer edits.",
-    "why": "An agent can weigh whether competing builds or a cold cache explain the delay. Configuration checks the approved range and current settings before any authorized trial.",
+    "why": "An Executor usually runs the skill. It weighs competing explanations such as build contention or a cold cache and can stop at a diagnosis. Configuration checks the approved range before an authorized trial.",
     "dashboard": "Review the proposed setting alongside the baseline, expected improvement and rollback plan. An agent can open a Request for approval when the owner needs to decide.",
-    "data": "Configuration Optimizer records one hypothesis and its evaluation plan. Experiments controls assignment and stopping, and the settings owner must approve any permanent change.",
+    "data": "Optimize reads authorized Analytics history or supplied evidence. With editor load failures from one app version, it can propose a fix for that editor. The app owner decides whether to test it. Factory settings stay unchanged.",
     "metric": "Compare minutes to verified delivery under matched workloads, including setup, queue time and retries. Report unfinished work separately.",
     "actors": ["Project owner", "Optimizer", "Configuration"],
     "messages": ["Investigate slow builds", "Check the worker limit", "Return bounds and revision", "Preview a two-worker trial"]

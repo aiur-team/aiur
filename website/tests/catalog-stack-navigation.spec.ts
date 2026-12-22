@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { readMore } from './support/groups'
 import { ratings } from './support/ratings'
+import { expectStackPosition, stackOrder } from './support/stack'
 
 test.use({ contextOptions: { reducedMotion: 'reduce' } })
 
@@ -8,17 +9,8 @@ const tile = (page: Page, id: string) => page.locator(`#stackMap [data-entry="${
 const next = (page: Page) => page.getByRole('button', { name: 'Next component' })
 const previous = (page: Page) => page.getByRole('button', { name: 'Previous component' })
 
-async function stackOrder(page: Page) {
-  const tiles = page.locator('#stackMap [data-entry]')
-  await expect(tiles).toHaveCount(45)
-  return tiles.evaluateAll(items => items.filter(el => !el.hasAttribute('data-muted'))
-    .map(el => el.getAttribute('data-entry')!))
-}
-
 async function settled(page: Page, id: string, tool = id) {
-  const order = await stackOrder(page)
-  expect(order).toContain(id)
-  await expect(page.locator('.stepCount')).toHaveText((order.indexOf(id) + 1) + ' / ' + order.length)
+  await expectStackPosition(page, id)
   await expect(page.locator('#stackMap [aria-expanded=true]')).toHaveAttribute('data-entry', id)
   await expect(page.locator('.mapNode[aria-current=true]')).toHaveAttribute('data-id', id)
   await expect(page.locator('#about .unitDocs')).toHaveAttribute('href', readMore(tool))

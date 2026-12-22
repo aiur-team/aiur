@@ -279,7 +279,7 @@ Compare the previous promises with current evidence across projects. Lead with d
 
 **Pass.** Lead with the missing playable verification. Describe the Aiur test accurately, collapse the alerts and avoid inventing a request for approval.
 
-**Boundary.** Reuse the writing step from /aiur-status-report and standup. Analytics supplies measures. Publishing and voice rendering are optional.
+**Boundary.** Use Analytics facts and source links for the digest. Refer questions about causes to Optimize. Publishing and voice rendering are optional.
 
 [Status report](https://github.com/its-everdred/skills/blob/d79730a0b7015c0bcd617c5889cb782e1d161e13/status-report/SKILL.md#L42-L66) · [Standup brief](https://github.com/its-everdred/skills/blob/d79730a0b7015c0bcd617c5889cb782e1d161e13/standup/SKILL.md#L53-L88)
 
@@ -375,7 +375,7 @@ Use the host’s theme and test mounting and removal with one contribution.
 
 ### Rule comparison
 
-Keep the unit, baseline and observation window fixed throughout a comparison.
+Fix the unit, baseline, metric, observation window and stop rule. Keep missing results visible. Use inference only for supported designs.
 
 **Owner** [BO-05](round-1-learn.md#bo-05) · **Used by** [`/aiur-experiment compare`](../implementation/integration/SKILLS.md#aiur-experiment-compare) · [`/aiur-experiment statistics`](../implementation/integration/SKILLS.md#aiur-experiment-statistics)
 

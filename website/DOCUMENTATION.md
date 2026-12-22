@@ -9,6 +9,7 @@ The marketing page at `/` and the handbook at `/docs/` share the Aiur theme. Bui
 | `/`, `components/` | [All components](docs-app/components/Directory.vue). One page expands the chosen card among the other groups. |
 | `donate` | [Donate](docs-app/donate.md) opens its card in the same directory. Keep the setup prompt in the initial HTML for agents and direct links. |
 | `v1/legacy`, `v1/quick-start` | [V0 overview](docs-app/v1/legacy.md) and [V1 availability](docs-app/v1/quick-start.md) use the same heading as All skills and All components. |
+| `v1/overview` | [How Aiur works](#v1-overview) follows a game build, a bug fix and a read-only question. Share individual steps by their anchors. |
 | `v1/skills` | [All skills](docs-app/components/SkillDirectory.vue) follows the same [pinned hierarchy](docs-app/scripts/skills.ts) as the authoring guide. Render responsive, searchable family branches. Keep a direct GitHub source per action, conditional links and separate draft status. |
 | `v0/` | [V0 landing page](docs-app/v0/index.md). Legacy guides and API references keep their original paths. |
 | `guide/`, `reference/`, `concepts/`, `apis/` | Shipped behavior. Keep the current command and installation caveats here. |
@@ -60,7 +61,7 @@ Keep the original 78 proposals, 113 capabilities and 285 filed tickets together 
 
 Read the [account actions](../docs/research/2026-12-15-aiur-v1-component-review/implementation/additions/login-profiles/component.json) into its existing guide and [homepage card](scripts/check-homepage.mjs). Keep local bindings out of project YAML. Preserve old account links and add matching [signature notes](docs-app/components/signatures/) for public operations.
 
-The [sidebar](docs-app/components/GuideSidebar.vue) has V0 Overview, V1 Getting started and All skills, then Components. All opens the full directory. The six categories use the homepage icons. Open a card from either location to expand it in place. Keep other components in order and let Close or Escape restore the previous search. Keep Archon bookmarks accessible outside the Aiur and Khala menu.
+The [sidebar](docs-app/components/GuideSidebar.vue) starts with the V0 overview. V1 has Overview, Getting started and All skills, followed by Components. All opens the full directory. The six categories use the homepage icons. Open a card from either location to expand it in place. Keep other components in order and let Close or Escape restore the previous search. Keep Archon bookmarks accessible outside the Aiur and Khala menu.
 
 A [group guide](docs-app/components/GroupBrief.vue) such as `/docs/?group=voice#component-detail` opens from the sidebar, search or a grouped homepage card. Each tool expands in place to show its own level, skill and interfaces. Follow the tool link for its complete guide. The [catalog source](../docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/groups.json) is shared with the homepage. Export only user-facing fields in `components.json`. Resolve a group’s `members` against the individual tool slugs. Keep package decisions and ticket details in the repository.
 
@@ -96,6 +97,29 @@ git status --short
 4. [Check the site](#check-a-change). Link the spec PR, example issues and published revision in the companion PR targeting `main`. A merge verifies the repository snapshot. Check production separately if a deployment is requested.
 
 [`v1-source.json`](v1-source.json) records the revision, file count and digest. The pin command compares every shared file with the fetched Git tree, including new files. `npm run assert` checks the local snapshot without access to GitHub or V1 tools. A new shared directory requires updating the file selection and workflow paths together. V1 runtime packages and checks stay on `v1`.
+
+### Release builds
+
+Install the docs dependencies in the release checkout. From `website/docs-app`, check
+`test "$(realpath node_modules/vitepress)" = "$(pwd -P)/node_modules/vitepress"`.
+A shared dependency symlink changes Vue scope identifiers and page hashes even with the same source.
+Build the approved commit with the locked dependencies used by `website.yml`. Keep the full hash check in
+[the manual publication steps](netlify.toml). Compare the local and hosted builds before requesting a new release.
+
+### V1 overview
+
+[How Aiur works](docs-app/v1/overview.md) uses the reviewed [request routes](../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/journeys.json).
+Keep the three examples and component names in the pinned source. [FactoryOverview](docs-app/components/FactoryOverview.vue)
+links to the same guides as the directory. [JourneyProtocol](docs-app/components/JourneyProtocol.vue) uses three participant
+lanes and the component map’s gradient. HTML message labels wrap independently of the connectors.
+
+[Local search](docs-app/scripts/journeys.ts) uses the same route data as the diagram. Keep each step ID unique across
+all three examples. A search result such as `#reproduce` opens the matching example and expands one step.
+Test with both the pointer and Enter while another example is open.
+
+Use `?route=simple#explain` to share one step. Check that the overview opens with every step closed, optional components
+are marked and the simpler routes omit work they do not require. [Scope examples](../docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/scopes.json)
+describe possible factory and product uses. They do not enable any integration.
 
 ## Updating the evidence
 

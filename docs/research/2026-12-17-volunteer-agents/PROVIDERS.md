@@ -4,16 +4,16 @@
 
 **Give the project a contribution. Keep the account with the donor.** The listener chooses from authorized work. The project receives a patch or other result. It cannot direct arbitrary prompts at the account, acquire an entitlement, borrow a login or choose a billing route. Scheduling and quota features alone do not authorize this use.
 
-## Supervised checks
+## Local checks
 
-**22 December 2026.** [Donor instructions](https://github.com/aiur-team/aiur/blob/v1/components/donate/USAGE.md) use the official local client and [a small calculator](https://github.com/aiur-team/aiur/blob/v1/components/donate/allowance.mjs). The donor supplies fresh UTC readings, all applicable limits, prior donations per pool and confirmed absence of paid fallback. No background polling, session purchase or provider account access by the project.
+**22 December 2026.** [Donor instructions](https://github.com/aiur-team/aiur/blob/v1/components/donate/USAGE.md) use the official local client and [a small calculator](https://github.com/aiur-team/aiur/blob/v1/components/donate/allowance.mjs). Use a trusted local source authorized at setup or donor-supplied data for fresh UTC readings, all applicable limits, prior donations per pool and confirmed absence of paid fallback. No background polling, session purchase or provider account access by the project.
 
 | Native client | Check locally | Limits |
 | --- | --- | --- |
 | Codex | Check [`/status`](https://developers.openai.com/codex/cli/slash-commands.md), plan usage, [every relevant window](https://help.openai.com/articles/20001625) and [existing credits](https://help.openai.com/articles/12642688). | Model and session token counts alone cannot establish remaining weekly allowance. Existing credits can be spent even with auto-reload off. |
 | Claude Code | Check [`/usage`](https://code.claude.com/docs/en/costs#when-the-usage-request-fails), model-specific limits and [spendable credits](https://support.claude.com/en/articles/12429409-manage-usage-credits-for-paid-claude-plans). | “Showing last-known usage” may reflect data up to an hour old. Wait until the indicated retry time and press `r`. Never send a paid turn to refresh a meter. |
 
-For an ineligible model, the donor may choose the exact current ID in the native picker or open an interactive [`codex -m MODEL_ID`](https://developers.openai.com/codex/models.md) or [`claude --model MODEL_ID`](https://code.claude.com/docs/en/cli-reference) session. Verify the new session with consent. No unattended dispatch, substitution or reusing a prior session’s permission.
+For an ineligible model, the donor may choose the exact current ID in the native picker or open an interactive [`codex -m MODEL_ID`](https://developers.openai.com/codex/models.md) or [`claude --model MODEL_ID`](https://code.claude.com/docs/en/cli-reference) session. Recheck the new session and billing route against the standing authorization. The helper never launches or substitutes a session. A previous session check is insufficient.
 
 Use the [staged preview](../../spec/volunteer-agents.md#staged-allowance). A local [calendar display alert](https://www.rfc-editor.org/rfc/rfc5545#section-3.6.6) is an optional reminder at the next stage or earlier reset. The donor must import it themselves. A [scheduled Claude loop](https://code.claude.com/docs/en/scheduled-tasks) can consume turns, so avoid using it to check spare usage.
 
