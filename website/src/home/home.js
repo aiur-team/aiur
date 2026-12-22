@@ -56,6 +56,7 @@ function legacyFactoryLink(){
  window.scrollTo({top:0,behavior:'instant'});
 }
 export function initializeHome(){
+ enablePrompt($('#discover .prompt'));
  enablePrompt($('.siteFooter .prompt'),'Donation');
  // Keep links from earlier versions useful after moving the long guides into Docs.
  const legacy=new URL(location.href);
@@ -96,8 +97,6 @@ export function displayDirectory(data){
   if(document.getElementById(id))continue;
   marks.insertAdjacentHTML('beforeend',`<symbol id="${id}" viewBox="0 0 24 24"><path d="${strokes[c.icon]}" fill="none" stroke-width="2"/></symbol>`);
  }
- $('#ask').textContent=data.prompt;
- enablePrompt($('#discover .prompt'));
  follow({yard,byId,owner:catalog.owner,glyph,esc,reduced});
  const trace=factoryStack({byId,glyph,esc});
  const panel=directory({data:catalog,esc,menu,glyph});

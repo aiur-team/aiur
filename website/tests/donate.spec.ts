@@ -82,3 +82,21 @@ test('Donate opens directly and keeps the standalone helper separate from planne
   await expect(page.locator('#componentName')).toHaveText('Experiments')
   await expect(page.locator('#about [href="/donate/"]')).toHaveCount(0)
 })
+
+test('both prompts remain readable without scripts, with the primary invitation first', async ({ browser }) => {
+  const page = await browser.newPage({ javaScriptEnabled: false })
+  try {
+    await page.goto('/')
+    const invitations = page.locator('.prompt p')
+    await expect(invitations).toHaveCount(2)
+    await expect(invitations.first()).toContainText('improve our workflow')
+    await expect(invitations.first()).toBeVisible()
+    const donate = await invitations.last().textContent()
+    expect(donate).toContain('https://aiur.team/donate/agent.md')
+    await page.goto('/donate/')
+    await expect(page.locator('.prompt p')).toHaveText(donate!)
+    await expect(page.getByRole('link', {name:'Read more'})).toBeVisible()
+  } finally {
+    await page.close()
+  }
+})
