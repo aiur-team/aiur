@@ -12,11 +12,8 @@ Before acting on a PR, read the trusted [incoming changes policy](https://github
 
 Operating aiur? Load the `aiur-run` skill first. (Ticket workers load `aiur-agent`.)
 
-Aiur's intended operating modes are documented in
-[`src/README.md § Who operates a run`](src/README.md#who-operates-a-run). The
-**Executor** is the person or coding agent steering a run. A human can drive
-the CLI directly or talk with an agent operating Aiur on their behalf. Aiur
-can dispatch work without a dedicated Executor session.
+The [Executor](src/README.md#who-operates-a-run) steers a run. A human can drive the CLI or ask a coding agent to act on their behalf.
+Aiur can dispatch work without a dedicated Executor session.
 
 Executors use [`aiur-run`](.claude/skills/aiur-run/SKILL.md) to operate a run and
 [`aiur-monitor`](.claude/skills/aiur-monitor/SKILL.md) for status and alerts.

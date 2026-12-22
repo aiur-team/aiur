@@ -423,18 +423,10 @@ Full intent: [multi-gateway/intent.md](multi-gateway/intent.md).
 
 ### Agent review with auto-merge for aiur and OGM
 
-- Repos choose human review or agent review. aiur and OGM core use agent review.
-- In agent review, the worker runs `/ce-code-review` on its final head, implements
-  or declines each finding with a reason, records the result in the PR body,
-  and enables auto-merge itself. After requested changes are implemented, it
-  re-enables auto-merge without waiting for a new approval.
-- The worker posts its findings as a PR review comment. It fixes real findings
-  only at the top N priority levels (`agent_review_fix_up_to_priority`, default 2:
-  the top two tiers). aiur and OGM use 2.
-  Lower-priority nits are listed without fixing them, preferring simple code.
-- A human or Executor request-changes still blocks the merge. CI, workflow,
-  credential and agent-prompt changes still need human review.
-- Ticket: #8555.
+- Aiur and OGM core chose agent review for trusted work (#8555). For Aiur, [outside PRs always require human review](../../SECURITY.md).
+- The worker runs `/ce-code-review` on the final head, posts findings, records dispositions in the PR and enables auto-merge for eligible work. After requested changes it can re-enable auto-merge without waiting for a new approval.
+- Aiur and OGM fix the top two tiers (`agent_review_fix_up_to_priority` defaults to 2). List lower-priority findings and explain declined changes.
+- A human or Executor request for changes blocks merging. CI, workflows, credentials and agent prompts still need human review.
 
 ### Lint never reaches the merge queue
 
@@ -476,10 +468,7 @@ Full intent: [multi-gateway/intent.md](multi-gateway/intent.md).
 
 ### Review policy: low-risk PRs skip Executor review
 
-- PRs that change only docs, only tests, or only flaky-test quarantines merge on
-  green CI without Executor review. All code changes still get Executor review.
-- Reason: on 2026-12-02, 13 PRs waited on a paused Executor and the fleet sat idle.
-- Ticket: #8527.
+- Green docs, test and quarantine changes could skip Executor review after 13 PRs waited on a paused Executor (#8527). Code changes still required review. The [outside PR policy](../../SECURITY.md) now supersedes this shortcut.
 
 ### Runtime settings need the operator token
 
