@@ -8,7 +8,7 @@ Turn it on in `.aiur/config`:
 dashboard: { projects_home: true }
 ```
 
-With the key on, a bare `/` redirects to `/projects`. `/build` and any `/?…` URL with a query string stay on the Build page, so existing links keep working. `/projects` is always served, flag or not. See [`dashboard.projects_home`](/reference/configuration-daemon#dashboard_auth).
+With the key on, a bare `/` redirects to `/projects`. `/build` and any `/?…` URL with a query string stay on the Build page, so existing links keep working. `/projects` is always served, flag or not. See [`dashboard.projects_home`](/reference/configuration-daemon#dashboard).
 
 ## Peers
 

@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {"title": "From help to one function call", "locale": "en", "output": "cli.architecture.html", "quality_profile": "showcase", "feedback_links": false},
+  "layout": {"mode": "grid", "cellW": 245, "gapX": 150, "gapY": 124, "cols": 2},
+  "components": [
+    {"id": "manifest", "type": "database", "label": "Installed commands", "sublabel": "Declared by components", "icon": "doc", "row": 0, "col": 0},
+    {"id": "cli", "type": "frontend", "label": "aiur --help", "sublabel": "No handlers loaded", "icon": "terminal", "row": 0, "col": 1, "emphasis": true},
+    {"id": "command", "type": "backend", "label": "aiur config explain", "sublabel": "Invoke Configuration on demand", "icon": "terminal", "row": 1, "col": 0, "size": [222,82]},
+    {"id": "result", "type": "frontend", "label": "Output", "sublabel": "Structured result", "icon": "doc", "row": 2, "col": 0},
+    {"id": "status", "type": "backend", "label": "Process", "sublabel": "Warnings and exit status", "icon": "flag", "row": 2, "col": 1}
+  ],
+  "connections": [
+    {"from": "manifest", "to": "cli", "label": "List"},
+    {"from": "cli", "to": "command", "label": "Choose"},
+    {"from": "command", "to": "result", "label": "Return"},
+    {"from": "command", "to": "status", "label": "Signal"}
+  ]
+}

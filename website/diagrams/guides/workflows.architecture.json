@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {"title": "Resume from the last approved version", "locale": "en", "output": "workflows.architecture.html", "quality_profile": "showcase", "feedback_links": false},
+  "layout": {"mode": "grid", "cellW": 245, "gapX": 150, "gapY": 124, "cols": 3},
+  "components": [
+    {"id": "group-triggers", "type": "messagebus", "label": "Trigger", "sublabel": "One candidate", "icon": "webhook", "row": 0, "col": 0},
+    {"id": "group-workflow", "type": "backend", "label": "Workflow", "sublabel": "Wait at each gate", "icon": "queue", "row": 0, "col": 1, "emphasis": true},
+    {"id": "mock", "type": "frontend", "label": "Mock B", "sublabel": "Approved", "icon": "eye", "row": 1, "col": 0},
+    {"id": "prototype", "type": "backend", "label": "Prototype A", "sublabel": "Based on B", "icon": "active", "row": 1, "col": 1},
+    {"id": "approve", "type": "frontend", "label": "Creator", "sublabel": "Approve A", "icon": "person", "row": 1, "col": 2},
+    {"id": "build", "type": "backend", "label": "Implement", "sublabel": "Use the approved prototype", "icon": "tool", "row": 2, "col": 0}
+  ],
+  "connections": [
+    {"from": "group-triggers", "to": "group-workflow", "label": "Match"},
+    {"from": "group-workflow", "to": "mock", "label": "Select"},
+    {"from": "mock", "to": "prototype", "label": "Prototype"},
+    {"from": "prototype", "to": "approve", "label": "Ask"},
+    {"from": "approve", "to": "build", "label": "Allow"}
+  ]
+}

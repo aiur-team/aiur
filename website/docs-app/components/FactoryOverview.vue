@@ -7,6 +7,7 @@ import { glyph } from '../../src/home/glyphs.js'
 import GuideHeading from './GuideHeading.vue'
 import JourneyStep from './JourneyStep.vue'
 import '../../src/home/families.css'
+import '../../src/home/spectrum.css'
 import './journey.css'
 
 const {routes, tools, activities, owners} = data
@@ -14,18 +15,6 @@ const {agent}=useReadingMode()
 const selected=ref(0)
 const route=computed(()=>routes[selected.value])
 const firstStep=computed(()=>route.value.id==='full' ? 0 : 1)
-const total=Object.keys(tools).length
-const componentIndex=computed(()=>{
-  // A component can recur later in a journey. Jump to its first appearance.
-  const entries=new Map<string,{slug:string, step:string, label:string}>()
-  route.value.steps.forEach((step, i)=>{
-    const label=`Step ${firstStep.value+i}. ${step.title}`
-    for (const [slug] of step.tools) {
-      if (!entries.has(slug)) entries.set(slug,{slug,step:step.id,label})
-    }
-  })
-  return [...entries.values()].sort((a,b)=>tools[a.slug].name.localeCompare(tools[b.slug].name,'en'))
-})
 const expanded=ref<string[]>([])
 const tabs=ref<HTMLButtonElement[]>([])
 const labels=['Plan, build and release','Change an existing feature','Read only']
@@ -63,16 +52,6 @@ function toggle(id:string) {
   remember()
 }
 
-async function jump(event:MouseEvent, step:string, slug:string) {
-  if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
-  event.preventDefault()
-  expanded.value=[...expanded.value.filter(id=>id!==step),step]
-  remember()
-  await nextTick()
-  document.getElementById(step)?.scrollIntoView({block:'start'})
-  document.getElementById(`chip-${step}-${slug}`)?.focus()
-}
-
 async function restore() {
   const url=new URL(location.href)
   const id=url.hash.slice(1)
@@ -108,10 +87,9 @@ onUnmounted(()=>{
 <template>
   <main class="guide-page journey vp-raw">
     <GuideHeading id="overview" title="How Aiur works" status="V1 plan">
-      <p>Aiur is a collection of modular, open-source components for building software. Most work independently.
-        <strong>Start with the one that best fits your workflow.</strong></p>
-      <p>Together they form a software factory. Coordinate a fleet of agents across as many computers as you need
-        and see the progress, blockers and decisions that matter. Follow an example to see how it works.</p>
+      <p>Aiur is a collection of modular, open-source components. Most work independently.
+        <strong>Together they form a software factory.</strong></p>
+      <p>Coordinate agents across computers and see where they need your input. Follow a request through these examples.</p>
     </GuideHeading>
     <section class="scenario-card" aria-label="Factory examples">
       <div class="route-tabs" role="tablist" aria-label="Example requests">
@@ -122,22 +100,8 @@ onUnmounted(()=>{
       <div id="route" role="tabpanel" :aria-labelledby="'tab-'+route.id" :key="route.id">
         <div class="route-prompt">
           <span>Prompt</span>
-          <p>{{ route.prompt }}</p>
+          <p>“{{ route.prompt }}”</p>
           <small>{{ labels[selected] }}</small>
-        </div>
-        <details class="route-index" open>
-          <summary>
-            {{ componentIndex.length===total ? 'All '+total : componentIndex.length+' of '+total }} components
-            <small>Jump to a step</small>
-          </summary>
-          <nav aria-label="Components in this example">
-            <a v-for="{slug,step,label} of componentIndex" :key="slug" :href="'#'+step"
-               :title="label" :aria-description="label" :data-family="tools[slug].family"
-               @click="jump($event,step,slug)">{{ tools[slug].name }}</a>
-          </nav>
-        </details>
-        <div class="route-key">
-          <span>Expand a step to follow the work. Select a component to read its guide.</span>
         </div>
         <ol class="route-track" :start="firstStep">
           <li v-for="(step,i) of route.steps" :key="step.id" :id="step.id" class="stage"
@@ -156,14 +120,14 @@ onUnmounted(()=>{
                 <a v-for="[slug,hint,optional] of step.tools" :key="slug" :href="guide(slug)" :title="hint"
                   :id="`chip-${step.id}-${slug}`"
                   :data-family="tools[slug].family" :aria-description="optional?'Optional. '+hint:hint"
-                  class="tool-chip">
+                  class="tool-chip" :class="{ aiurSpectrum: slug === 'aiur' }">
                   <span aria-hidden="true" v-html="glyph(tools[slug].icon,16)" />{{ tools[slug].name }}
                 </a>
               </div>
             </div>
             <div class="slide" :id="'scene-'+step.id" :inert="!expanded.includes(step.id)">
               <div>
-                <JourneyStep :step="step" :activity="activities[step.id]" :components="tools"
+                <JourneyStep :step="step" :activity="activities[step.id]" :recoveries="data.recoveries[step.id]" :components="tools"
                                :owners="owners" :agent="agent" :guide="guide" />
               </div>
             </div>

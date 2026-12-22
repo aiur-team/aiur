@@ -1,6 +1,6 @@
-# The 46 Aiur groups
+# The 47 Aiur groups
 
-The [catalog](groups.json) lists 46 product components. 44 groups organize 76 active tools. [Donate](#donate) has a standalone local helper. [Updates](#updates) is a planned workflow. Both keep the existing tool owners. Each component has one card, three features and one diagram. A listing grants no permissions and adds no build prerequisite.
+The [catalog](groups.json) lists 47 product components. 44 groups organize 76 active tools. [Aiur](#aiur) is the proposed factory package. [Donate](#donate) has a standalone local helper. [Updates](#updates) is a planned workflow. All three reuse existing tools. A listing grants no permissions and adds no build prerequisite.
 
 **21 separate** groups have one member. **14 browsing groups** collect related operations. **6 optional setups** suggest tools for a job. **3 shared code candidates** have a specific reuse test. See the [packaging rules](../requirements.md#component-packages) and [independent jobs](INDEPENDENT.md).
 
@@ -16,9 +16,9 @@ Use `node docs/v1.mts groups voice` for a short handoff. Keep the original ID, s
 
 **Separate** — [Request Intake](../components/BO-08.md)
 
-Find existing work before creating a ticket. A decision on an open Request follows a different path.
+Clarify broad goals in conversation. Check for existing work before proposing tickets. Request handles formal decisions.
 
-- Factory — Find related work before opening a new issue.
+- Factory — Clarify what would count as success and find related work before proposing a ticket.
 - Product — Match a player’s missing save report to an existing support ticket.
 - Skill and code — Search only the chosen tracker. Let its owner approve any consolidation.
 
@@ -73,6 +73,16 @@ Place ready work on a host with enough capacity. Leave dependency order and budg
 - Code — Supply eligible jobs and current machine limits. Placement alone starts nothing.
 
 ## Orchestrate
+
+### Aiur
+
+**Factory package** — [Specification](../../../../spec/aiur.md) / [Proposal #9422](https://github.com/aiur-team/aiur/issues/9422)
+
+The factory package uses each component’s own defaults, permissions and entry points. Setup starts no workers.
+
+- Factory — Prepare a project with the default factory setup and add tools as needed.
+- Factory use only in V1.
+- Skill and code — Preview the selected components and check approval before installation. Starting work requires its own authorization.
 
 ### Runner
 
@@ -148,7 +158,7 @@ Publish once to interested readers. A subscription alone never grants authority 
 
 **Separate** — [Executor](../components/BO-78.md)
 
-Choosing and supervising work stays optional. A single run needs no planner.
+The current agent can coordinate complex work. A single run needs no separate planner.
 
 - Factory — Delegate independent work within the approved budget.
 - Product — Coordinate a creator’s narration and thumbnail tasks.
@@ -242,7 +252,7 @@ Local cost records outlive provider quota windows. Record usage offline without 
 
 **Separate** — [Spend Limits](../components/BO-25.md)
 
-Atomically reserve shared capacity. A quota reading by itself cannot prevent simultaneous overspend.
+An agent can track a spending target and pause. A strict shared limit needs one reservation authority or a verified provider cap.
 
 - Factory — Reserve both workers’ costs against the same project limit.
 - Product — Cap dialogue generation costs for a studio’s editor projects.

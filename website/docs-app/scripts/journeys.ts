@@ -2,6 +2,15 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { research } from './audit'
 
+export interface Artifact {
+  kind:'settings'|'tickets'|'capacity'|'brief'|'channels'|'mock'|'prototype'|'fleet'|'listeners'|'review'
+  label:string
+  columns:string[]
+  rows:string[][]
+  approved?:string
+  from?:string
+}
+
 export interface Stage {
   id: string
   title: string
@@ -11,7 +20,8 @@ export interface Stage {
   tools: [string, string, boolean][]
   details: [string, string][]
   commands: string[]
-  matrix?: { label:string, columns:string[], rows:string[][] }
+  artifacts?: Artifact[]
+  estimates?: Record<string,number>
   recovery: [string, string]
 }
 
@@ -41,7 +51,7 @@ export function overviewSearch(root:string) {
       titles:[title,tab,step.title],
       anchor:step.id,
       text:[step.result, ...step.participants, ...step.details.map(([summary])=>summary),
-        ...step.commands, step.matrix?.label, step.recovery[0]].filter(Boolean).join(' ')
+        ...step.commands, ...(step.artifacts ?? []).map(out=>out.label), step.recovery[0]].filter(Boolean).join(' ')
     })))
   ]
 }

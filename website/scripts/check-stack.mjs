@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
-import { interfaces, work, foundations, examples } from '../src/home/stack-groups.js'
+import { assembly, interfaces, work, foundations, examples } from '../src/home/stack-groups.js'
 
 export function checkStack(ids) {
-  const groups = [interfaces, ...work, ...foundations]
+  const groups = [assembly, interfaces, ...work, ...foundations]
   const locations = groups.flatMap(g => g.ids)
   assert.deepEqual(locations.sort(), [...ids].sort(), 'Place each group in the stack exactly once')
   assert.deepEqual(examples.map(([id]) => id).sort(), [...ids].sort(), 'One trace per group')

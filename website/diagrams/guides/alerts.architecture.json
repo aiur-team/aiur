@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {"title": "From an outage to one device alert", "locale": "en", "output": "alerts.architecture.html", "quality_profile": "showcase", "feedback_links": false},
+  "layout": {"mode": "grid", "cellW": 245, "gapX": 150, "gapY": 124, "cols": 2},
+  "components": [
+    {"id": "incident-alerts", "type": "backend", "label": "Incident Alerts", "sublabel": "Project, resource, cause", "icon": "bell", "row": 0, "col": 0, "emphasis": true},
+    {"id": "request", "type": "frontend", "label": "Request", "sublabel": "Approve failover?", "icon": "decision", "row": 0, "col": 1},
+    {"id": "notification-rules", "type": "security", "label": "Notification Rules", "sublabel": "Request open? Device opted in?", "icon": "filter", "row": 1, "col": 0, "size": [222,82]},
+    {"id": "stop", "type": "backend", "label": "Answered", "sublabel": "Skip the alert", "icon": "stop", "row": 2, "col": 0},
+    {"id": "push-relay", "type": "external", "label": "Push Relay", "sublabel": "Relay and provider status", "icon": "mail", "row": 2, "col": 1}
+  ],
+  "connections": [
+    {"from": "incident-alerts", "to": "request", "label": "If needed", "variant": "dashed"},
+    {"from": "request", "to": "notification-rules", "label": "Check"},
+    {"from": "notification-rules", "to": "stop", "label": "Skip", "variant": "dashed"},
+    {"from": "notification-rules", "to": "push-relay", "label": "Deliver"}
+  ]
+}

@@ -81,7 +81,7 @@ export function directory({data,esc,menu,glyph}){
   const docs=`<a class="unitDocs" href="${esc(guide.spec)}" aria-label="Read more about ${esc(guide.name)}">${glyph('document-text',18)}Read more</a>`;
   about.innerHTML=`<div class="unitIntro">
     <div class="unitHeading">
-     <div class="unitTitle"><span class="unitIcon">${glyph(c.icon,26)}</span><h2 id="componentName">${esc(c.name)}</h2></div>
+     <div class="unitTitle"><span class="unitIcon${c.id==='aiur'?' aiurSpectrum':''}">${glyph(c.icon,26)}</span><h2 id="componentName">${esc(c.name)}</h2></div>
      <div class="unitTags"><span class="family">${esc(groups.get(c.category).title)}</span>
       <span class="levelName" role="img" title="${esc(meaning)}" aria-label="Determinism is ${esc(balance)}" aria-description="${esc(meaning)}">
        <span aria-hidden="true">${levels.map((_,i)=>`<i class="${i<c.level?'lit':''}"></i>`).join('')}</span>${esc(balance)}</span>

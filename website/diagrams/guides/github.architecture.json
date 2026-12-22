@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {"title": "One refresh for matching access", "locale": "en", "output": "github.architecture.html", "quality_profile": "showcase", "feedback_links": false},
+  "layout": {"mode": "grid", "cellW": 245, "gapX": 150, "gapY": 124, "cols": 3},
+  "components": [
+    {"id": "agent-a", "type": "frontend", "label": "Agent A", "sublabel": "Refresh an issue", "icon": "bot", "row": 0, "col": 0},
+    {"id": "agent-b", "type": "frontend", "label": "Agent B", "sublabel": "Same refresh and access", "icon": "bot", "row": 0, "col": 1},
+    {"id": "github-access", "type": "backend", "label": "GitHub Access", "sublabel": "Check scope and purpose", "icon": "filter", "row": 1, "col": 0, "emphasis": true},
+    {"id": "shared", "type": "database", "label": "Shared cache", "sublabel": "Age and revision", "icon": "cache", "row": 2, "col": 0},
+    {"id": "repository-mirror", "type": "messagebus", "label": "Repo Events", "sublabel": "Invalidate on edits", "icon": "webhook", "row": 2, "col": 1},
+    {"id": "current", "type": "security", "label": "Live check", "sublabel": "Claim, review or merge", "icon": "security", "row": 2, "col": 2}
+  ],
+  "connections": [
+    {"from": "agent-a", "to": "github-access", "label": "Refresh"},
+    {"from": "agent-b", "to": "github-access", "label": "Same query"},
+    {"from": "github-access", "to": "shared", "label": "Share refresh"},
+    {"from": "repository-mirror", "to": "shared", "label": "Invalidate"},
+    {"from": "github-access", "to": "current", "label": "Read directly", "variant": "dashed"}
+  ]
+}

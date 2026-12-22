@@ -20,6 +20,30 @@ test('bookmarks for apps on hold return to the public directory without opening 
   }
 })
 
+test('the Aiur entry keeps a single readable name when the stack collapses', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/#component/group-runner')
+  await expect(page.locator('#componentName')).toHaveText('Runner')
+  const entry = page.locator('#stackMap .stackEntry button')
+  await entry.focus()
+  for (const key of ['ArrowUp', 'ArrowDown', 'Home', 'End']) {
+    const allowed = await entry.evaluate((el, key) =>
+      el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })), key)
+    expect(allowed, key + ' should retain its native action outside a toolbar').toBe(true)
+  }
+  await entry.hover()
+  await expect(entry.locator('.stackName')).toBeVisible()
+  await expect(entry).toHaveAccessibleName('Aiur')
+  const rim = await entry.evaluate(el => {
+    const style = getComputedStyle(el, '::after')
+    return { content: style.content, field: style.backgroundImage }
+  })
+  expect(rim.content).not.toContain('Aiur')
+  expect(rim.field).toContain('conic-gradient')
+  await entry.click()
+  await expect(page.locator('#componentName')).toHaveText('Aiur')
+})
+
 test('the circle and filters sit beside all components in one directory', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/#components')
@@ -243,7 +267,7 @@ for (const width of [320, 390, 826, 1440]) {
       await expect(tile(page, 'group-runner')).toHaveClass(/peer/)
       await expect(page.locator('#mapBody')).toHaveClass(/\bhasCard\b/)
       await expect(buttons(page)).toHaveCount(ratings.length)
-      await expect(labels(page)).toHaveCount(0)
+      await expect(labels(page)).toHaveText(['Aiur'])
       const compact = (await stack.boundingBox())!
       expect(compact.height).toBeLessThan(expanded.height)
       expect(compact.y + compact.height).toBeLessThanOrEqual((await page.locator('#finder').boundingBox())!.y + 1)

@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {"title": "Choose a design without a mouse", "locale": "en", "output": "ui.architecture.html", "quality_profile": "showcase", "feedback_links": false},
+  "layout": {"mode": "grid", "cellW": 245, "gapX": 150, "gapY": 124, "cols": 2},
+  "components": [
+    {"id": "focus", "type": "frontend", "label": "Open dialog", "sublabel": "Keep the panel theme", "icon": "frontend", "row": 0, "col": 0},
+    {"id": "ui-kit", "type": "backend", "label": "Keyboard focus", "sublabel": "Move between choices", "icon": "tool", "row": 0, "col": 1, "emphasis": true},
+    {"id": "mock-a", "type": "frontend", "label": "Option A", "sublabel": "Available", "icon": "eye", "row": 1, "col": 0},
+    {"id": "mock-b", "type": "frontend", "label": "Option B", "sublabel": "Selected", "icon": "success", "row": 1, "col": 1},
+    {"id": "return", "type": "backend", "label": "Close dialog", "sublabel": "Return the choice and restore focus", "icon": "person", "row": 2, "col": 0, "size": [222,82]}
+  ],
+  "connections": [
+    {"from": "focus", "to": "ui-kit", "label": "Start"},
+    {"from": "ui-kit", "to": "mock-a", "label": "Navigate"},
+    {"from": "ui-kit", "to": "mock-b", "label": "Select"},
+    {"from": "mock-b", "to": "return", "label": "Confirm"}
+  ]
+}

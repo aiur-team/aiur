@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {"title": "Which mock should become a prototype?", "locale": "en", "output": "request.architecture.html", "quality_profile": "showcase", "feedback_links": false},
+  "layout": {"mode": "grid", "cellW": 245, "gapX": 150, "gapY": 124, "cols": 2},
+  "components": [
+    {"id": "request", "type": "backend", "label": "Request", "sublabel": "Offer mock A or B", "icon": "decision", "row": 0, "col": 0, "emphasis": true},
+    {"id": "attention-inbox", "type": "frontend", "label": "Attention Inbox", "sublabel": "Group open decisions", "icon": "bucket", "row": 0, "col": 1},
+    {"id": "review", "type": "frontend", "label": "Creator", "sublabel": "Review the exact revision", "icon": "person", "row": 1, "col": 0},
+    {"id": "feedback", "type": "messagebus", "label": "Note or reaction", "sublabel": "Decision stays open", "icon": "mail", "row": 2, "col": 0},
+    {"id": "command", "type": "security", "label": "Approval", "sublabel": "Prototype mock B", "icon": "success", "row": 2, "col": 1, "size": [222,82]}
+  ],
+  "connections": [
+    {"from": "request", "to": "attention-inbox", "label": "List", "variant": "dashed"},
+    {"from": "attention-inbox", "to": "review", "label": "Present"},
+    {"from": "review", "to": "command", "label": "Authorize"},
+    {"from": "review", "to": "feedback", "label": "Comment", "variant": "dashed"}
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {"title": "Helpers inherit the same limits", "locale": "en", "output": "sandbox.architecture.html", "quality_profile": "showcase", "feedback_links": false},
+  "layout": {"mode": "grid", "cellW": 245, "gapX": 150, "gapY": 124, "cols": 2},
+  "components": [
+    {"id": "agent-sandbox", "type": "security", "label": "Sandbox", "sublabel": "Files, network and compute", "icon": "security", "row": 0, "col": 0, "emphasis": true},
+    {"id": "worker", "type": "frontend", "label": "Main agent", "sublabel": "Exited", "icon": "bot", "row": 1, "col": 0},
+    {"id": "helper", "type": "backend", "label": "Child process", "sublabel": "Still running", "icon": "terminal", "row": 1, "col": 1},
+    {"id": "released", "type": "security", "label": "Capacity held", "sublabel": "Release after the last process exits", "icon": "lock", "row": 2, "col": 0, "size": [222,82]}
+  ],
+  "connections": [
+    {"from": "agent-sandbox", "to": "worker", "label": "Isolate"},
+    {"from": "worker", "to": "helper", "label": "Spawn"},
+    {"from": "agent-sandbox", "to": "helper", "label": "Restrict"},
+    {"from": "helper", "to": "released", "label": "Wait"}
+  ]
+}

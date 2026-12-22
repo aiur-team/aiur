@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {"title": "Did this change break the build?", "locale": "en", "output": "ci.architecture.html", "quality_profile": "showcase", "feedback_links": false},
+  "layout": {"mode": "grid", "cellW": 245, "gapX": 150, "gapY": 124, "cols": 3},
+  "components": [
+    {"id": "job", "type": "messagebus", "label": "PR job", "sublabel": "First failing step", "icon": "failure", "row": 0, "col": 0},
+    {"id": "base", "type": "database", "label": "Base job", "sublabel": "Same check and inputs", "icon": "database", "row": 0, "col": 1},
+    {"id": "ci-diagnosis", "type": "backend", "label": "Compare attempts", "sublabel": "Commit, environment and logs", "icon": "search", "row": 1, "col": 0, "size": [222,82], "emphasis": true},
+    {"id": "fix", "type": "backend", "label": "New failure", "sublabel": "Suggest test", "icon": "tool", "row": 2, "col": 0},
+    {"id": "existing", "type": "external", "label": "On main", "sublabel": "Route to owner", "icon": "flag", "row": 2, "col": 1},
+    {"id": "unknown", "type": "database", "label": "Unclear", "sublabel": "Get logs", "icon": "waiting", "row": 2, "col": 2}
+  ],
+  "connections": [
+    {"from": "job", "to": "ci-diagnosis", "label": "Failure"},
+    {"from": "base", "to": "ci-diagnosis", "label": "Baseline"},
+    {"from": "ci-diagnosis", "to": "fix", "label": "New"},
+    {"from": "ci-diagnosis", "to": "existing", "label": "Existing"},
+    {"from": "ci-diagnosis", "to": "unknown", "label": "Uncertain", "variant": "dashed"}
+  ]
+}

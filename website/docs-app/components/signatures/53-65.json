@@ -109,7 +109,7 @@
     "id": "BO-58",
     "calls": [
       {
-        "name": "mountBuildActivity",
+        "name": "mountActivityViews",
         "summary": "Show tickets and other jobs together and keep the same selection across views.",
         "inputs": [
           ["snapshots","ActivitySnapshot[]","Current activity the viewer may see"],

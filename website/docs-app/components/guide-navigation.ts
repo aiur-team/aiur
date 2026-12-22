@@ -45,6 +45,11 @@ export function useGuide(enabled: boolean, initial: string | undefined, readFilt
   }
   // Keep the current article, focus and scroll intact while the selected
   // Markdown module loads. A later click, search, Escape or Back wins.
+  function member(id: string, target: Kind) {
+    if (target === 'component') return Object.hasOwn(load,id) ? id : undefined
+    const members = data.groups.find(g => g.slug === id)?.members
+    return members?.length === 1 ? members[0] : undefined
+  }
   async function prepare(id: string, revision: number) {
     loading.value = true
     try {
@@ -80,9 +85,9 @@ export function useGuide(enabled: boolean, initial: string | undefined, readFilt
     const target = isDonatePath(url.pathname) || params.has('group') ? 'group' : 'component'
     const requested = isDonatePath(url.pathname) ? 'donate' : params.get(target) ?? ''
     const id = target === 'group' ? requested.toLowerCase() : currentId(requested)
-    const isTool = target === 'component' && Object.hasOwn(load,id)
-    const page = isTool ? await prepare(id,revision) : undefined
-    if (revision !== navigation || (isTool && !page)) return
+    const slug = member(id,target)
+    const page = slug ? await prepare(slug,revision) : undefined
+    if (revision !== navigation || (slug && !page)) return
     const play = event?.type === 'popstate' ? beginGuideMotion() : undefined
     tool.value = page
     kind.value = target
@@ -110,8 +115,9 @@ export function useGuide(enabled: boolean, initial: string | undefined, readFilt
     if (!(target === 'group' ? data.groups : data.rows).some(r => r.slug === id)) return
     if (direct.value) return router.go(guideLink(id,agent.value,target))
     const revision = navigate()
-    const page = target === 'component' ? await prepare(id,revision) : undefined
-    if (revision !== navigation || (target === 'component' && !page)) return
+    const slug = member(id,target)
+    const page = slug ? await prepare(slug,revision) : undefined
+    if (revision !== navigation || (slug && !page)) return
     const href = guideLink(id,agent.value,target)
     const play = beginGuideMotion(trigger)
     tool.value = page

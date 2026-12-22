@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {"title": "A key bound to one project", "locale": "en", "output": "devices.architecture.html", "quality_profile": "showcase", "feedback_links": false},
+  "layout": {"mode": "grid", "cellW": 245, "gapX": 150, "gapY": 124, "cols": 2},
+  "components": [
+    {"id": "device-pairing", "type": "security", "label": "Pair", "sublabel": "Confirm both ends", "icon": "key", "row": 0, "col": 0},
+    {"id": "stream-deck", "type": "frontend", "label": "Stream Deck", "sublabel": "Show project queue", "icon": "frontend", "row": 0, "col": 1, "emphasis": true},
+    {"id": "current", "type": "backend", "label": "Check the binding", "sublabel": "Check project, action and access", "icon": "security", "row": 1, "col": 0, "size": [222,82]},
+    {"id": "view", "type": "frontend", "label": "Current key", "sublabel": "Preview the queue", "icon": "queue", "row": 2, "col": 0},
+    {"id": "late", "type": "backend", "label": "Remapped key", "sublabel": "Ignore a stale press", "icon": "stop", "row": 2, "col": 1}
+  ],
+  "connections": [
+    {"from": "device-pairing", "to": "stream-deck", "label": "Link", "variant": "dashed"},
+    {"from": "stream-deck", "to": "current", "label": "Press"},
+    {"from": "current", "to": "view", "label": "Read"},
+    {"from": "current", "to": "late", "label": "Skip", "variant": "dashed"}
+  ]
+}

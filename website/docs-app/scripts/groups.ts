@@ -17,10 +17,11 @@ type Card = {
 type Family = { id: string, title: string, art: string, example: string }
 export const donateInstructions = 'https://github.com/aiur-team/aiur/blob/v1/components/donate/SKILL.md'
 type Capability = {
-  id: 'donate' | 'updates', icon: string, level: number, skill: string, cli: string,
+  id: 'aiur' | 'donate' | 'updates', icon: string, level: number, skill: string, cli: string,
   interfaces: string[], uses: string[], spec: string, ticket: number
 }
 const aliases = {
+  aiur: ['software factory', 'full factory', 'aiur factory', 'factory profile'],
   donate: ['volunteer agents', 'volunteer-agents', 'unused tokens', 'aiur-donate'],
   updates: ['provider updates', 'release watch', 'artist updates', 'package updates']
 }
@@ -59,7 +60,8 @@ export function publicGroups(root: string, listings: Listing[]) {
       ...(capability && { capability: {
         id: capability.id, icon, level: capability.level, skill: capability.skill, cli: capability.cli,
         interfaces: capability.interfaces, uses: capability.uses, path,
-        aliases: [...aliases[capability.id], 'aiur ' + slug, capability.skill, capability.cli],
+        // The factory points to Setup and CLI. Leave exact skill and command searches with their owners.
+        aliases: capability.id === 'aiur' ? aliases.aiur : [...aliases[capability.id], 'aiur ' + slug, capability.skill, capability.cli],
         ...(capability.id === 'updates' && { guide: updatesGuide }),
         ...(capability.id === 'donate' && {
           instructions: donateInstructions,

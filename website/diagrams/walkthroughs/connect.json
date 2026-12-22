@@ -125,7 +125,7 @@
       {
         "by": "BO-50",
         "title": "Check the mention",
-        "action": "An ordinary design post waits. A direct mention can alert the idle agent in the intended session.",
+        "action": "A design mention can nudge an idle agent to read the thread. Other messages wait. Muted chat stays quiet even on a mention.",
         "aside": [
           "No wake support",
           "Leave the message available to read and explain why the agent stayed asleep."
@@ -141,7 +141,7 @@
         ]
       }
     ],
-    "record": "The channel keeps the post. The listener records delivery. Only the receiving agent can accept the task."
+    "record": "Chat settings control messages. Event watches have separate Off, Queued and Immediate settings. Delivery never assigns the task."
   },
   {
     "name": "Alerts",
@@ -150,7 +150,7 @@
       {
         "by": "BO-35",
         "title": "Count affected runs",
-        "action": "Group 200 failed calls from four runs into one outage for this project.",
+        "action": "Match the project, resource and cause. Count 200 failed calls across four runs as one outage.",
         "aside": [
           "Another outage begins",
           "A late recovery report clears only the matching earlier outage."
@@ -184,7 +184,7 @@
       {
         "by": "BO-68",
         "title": "Pair a device",
-        "action": "Confirm the phone and studio machine on both ends. The approval works once for that pair.",
+        "action": "Confirm the controller and studio gateway on both ends. The approval works once for that pair.",
         "aside": [
           "Connection lost",
           "Reopen the same attempt to find the pairing before requesting a new invitation."
@@ -192,8 +192,8 @@
       },
       {
         "by": "BO-68",
-        "title": "Remove a lost phone",
-        "action": "Revoke its link and dependent connections. A separately paired tablet stays connected."
+        "title": "Remove a controller",
+        "action": "Revoke its link and dependent connections. An independently paired device stays linked."
       },
       {
         "by": "BO-76",

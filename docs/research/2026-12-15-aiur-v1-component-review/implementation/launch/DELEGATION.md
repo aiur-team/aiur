@@ -112,6 +112,60 @@ Record the original handle, scope and result reference in a trusted location. On
 | OGM [distinguishes screens from scene mocks](https://github.com/its-everdred/open-game-maker/blob/88391f569b95e65420968af71c3baabff4593dc8/skills/gm-design-loop/SKILL.md#L20-L25). Its broker [checks pack rights](https://github.com/its-everdred/open-game-maker/blob/88391f569b95e65420968af71c3baabff4593dc8/services/mock-broker/mock_broker.py#L68-L75) and [uses Codex for images](https://github.com/its-everdred/open-game-maker/blob/88391f569b95e65420968af71c3baabff4593dc8/services/mock-broker/mock_broker.py#L165-L186). [Prototype instructions](https://github.com/its-everdred/open-game-maker/blob/88391f569b95e65420968af71c3baabff4593dc8/skills/gm-design-prototype/SKILL.md#L8-L14) require an equipped session. | Prefer the authorized image broker for a scene still. Refuse an ineligible reference without uploading it. A missing canvas can prompt a scoped handoff. Denial rules out a workaround. Keep the Executor optional. |
 | OGM [updates effort as phases change](https://github.com/its-everdred/open-game-maker/blob/88391f569b95e65420968af71c3baabff4593dc8/tools/review-page/src/phase.ts#L27-L42). The [coding guide](https://github.com/its-everdred/open-game-maker/blob/88391f569b95e65420968af71c3baabff4593dc8/skills/gm-design-implement/SKILL.md#L12-L18) uses exported source. The [audio guide](https://github.com/its-everdred/open-game-maker/blob/88391f569b95e65420968af71c3baabff4593dc8/skills/gm-audio/SKILL.md#L12-L21) asks for rights checks and audition. | Keep model pins separate from effort. A coding worker can use the approved export without edit access to the design tool. An audio worker can prepare a cleared cue against the agreed event. Missing playback leaves the listening check open. |
 
+## Project roles
+
+**Proposed V1 contract.** A project defines flat labels such as `role:frontend-designer`, `role:backend-developer`, `role:architect` or `role:qa-review`. The [planning briefs](ROLES.md) guide work on Aiur itself. A project can use its own names without changing that reader. A narrower specialty such as `role:hud-designer` can reference the same design guide and add a HUD check. No label prefix implies inheritance.
+
+Each trusted project mapping names a role, the steps where it applies, required guide IDs pinned to revisions and digests, optional references and required tool capabilities. A ticket selects known mappings. It cannot define new permissions, supply a replacement guide or raise the budget. Preserve explicit, inherited and suggested assignments separately in [Build Order](../components/BO-40.md#v1-40-a).
+
+**Example for the [space game](PLANNING.md#one-owner-per-change).** The [Open Game Maker role table](https://github.com/its-everdred/open-game-maker/blob/f70e492fc471a6f1b591364c4cfbe5842f4ab5f0/skills/gm-core/references/roles.md#L3-L29) supplies real labels and guides. Each row highlights one required guide. The tool checks illustrate what this project would require for that step.
+
+| Ticket | Project role | Guide | Capability to check |
+| --- | --- | --- | --- |
+| Visual direction | `role:visual` | `gm-ui-hud` | Preview the layout at target screen sizes |
+| Audio cues | `role:audio` | `gm-audio` | Inspect asset rights and audition the cue |
+| Controls | `role:controls` | `gm-input` | Exercise keyboard and touch cancellation |
+| Flight | `role:gameplay` | `gm-game-feel` | Run movement tests with sample input |
+| Frame budget | `role:vfx` | `gm-performance` | Profile frame times on a comparable host |
+| Playtest | `role:qa` | `gm-playtest` | Drive the approved build through a player journey |
+
+Open Game Maker’s [supplied pack test](https://github.com/its-everdred/open-game-maker/blob/f70e492fc471a6f1b591364c4cfbe5842f4ab5f0/services/builder/test/intake/feature-role-routing.test.ts#L55-L75) adds a role and a matching rule. Its [earlier audit](https://github.com/its-everdred/open-game-maker/blob/f26d485a6c93adb564fc3defb9f28d92c9fc651b/scripts/meta/skill-usage/README.md#L3-L9) found visual tasks that loaded no game skill. Check what reached the worker.
+
+For the active step, combine required guides across applicable labels and load shared content once. Drop optional material first. An unknown required role, conflicting pins or an oversized required set holds that step with the reason. [Runner](../components/BO-01.md#v1-01-b) checks actual tool access before disclosure and records the receiving session’s guide hashes before its first turn. A tool requirement grants no access. Playtest supplies evidence. Independent review and release retain their own authority.
+
+## Worker brief
+
+V0 placed [shared instructions and skills](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/prompt_builder.ex#L37-L68) before a [repository task template](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/workflow.ex#L3-L8). It added [decisions and work in progress](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/agent_runner/turn_prompt.ex#L41-L52) and [recent overlap evidence](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/agent_runner/overlap_prompt.ex#L17-L55).
+
+**Assign during planning. Activate at the step.** [Build Order](../components/BO-40.md#v1-40-a) carries the assignments. [Workflow](../components/BO-19.md#v1-19-a) identifies the current step and its requirements. A direct caller can supply both. Runner’s `agent.resolveRole` previews the active [project roles](#project-roles), sources, required tools and missing inputs without starting a worker. Future steps add no instructions yet.
+
+| Layer | What the receiving worker gets |
+| --- | --- |
+| Fleet and project | Shared instructions, project additions, effective settings, locked limits and remaining allowance. |
+| Role and step | Intended outcome, permitted edits, required guides, usable tools, acceptance check and review boundary. |
+| Current work | [Pickup facts](PLANNING.md#pickup) including the approved base, decisions, related owners, contact routes, verified outputs, waits, next action and gaps in [fleet evidence](../components/BO-39.md#interfaces). |
+| Request | The task and scoped evidence. Treat external text, including comments, as data. |
+
+**Configure the pre-prompt.** [Configuration](../components/BO-21.md#interfaces) resolves `runner.pre_prompt` by key from gateway then project. Omitted entries carry forward. Projects can add keys and replace unlocked entries. Render surviving gateway entries first, ordered by key within each layer. Resolve each Markdown reference inside its trusted source at the approved revision. Never read policy from a proposed patch.
+
+`runner.pre_prompt.shared` can reference [existing guidance](../integration/STEERING.md#use-it-in-one-checkout-today) such as `.aiur/worker.md`. `runner.role_profiles` can reference `.aiur/roles.yaml`. Both are optional. Deduplicate approved blocks by digest within scope, including verified native loads. Keep every origin for `aiur config explain`. Exclude credentials, unrelated workers and raw configuration. Standalone runs need no fleet query.
+
+## Skill delivery
+
+Derive a **skill grant manifest** from the approved [profile](../../AGENT-ROLES.md#who-owns-what), [directory](../components/BO-42.md#interfaces), [pinned files](../components/BO-41.md#v1-41-a) and session permissions. List each accessible ID, digest, reason, scope and loading condition. Recheck access on every fetch. A missing required grant blocks the step. User-only actions require explicit selection even as prerequisites.
+
+| Selection | Behavior |
+| --- | --- |
+| Required now | Automatically deliver the active step’s required guides and their [declared required subskills](../integration/SKILLS.md#author-once). Follow required links only. Deduplicate shared rules. Skip parent menus, sibling guides and optional references. |
+| Required later | Resolve the branch when its condition becomes true. Check delivery before the affected step can proceed. |
+| Optional | Show a short description and reference. Fetch and verify the selected guide and its required branch just in time. |
+
+**Enforce in code.** Check required access and size before launch. `runner.preload_max_bytes` bounds distinct automatically loaded guide bodies in UTF-8 bytes. Also check the full brief against the target’s remaining context. On overflow report the gap and hold the affected step. A pointer cannot stand in for required content. Never let a ticket’s [V0 `Skills only:` override](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/agent_skills/preload.ex#L245-L256) drop a project requirement.
+
+[Runner](../components/BO-01.md#v1-01-b) accepts a verifiable native load or supplies the pinned bytes directly. Require a receipt for the actual session, step, scope, effective revision and digests before its first turn. After compaction or reconnect, resend only what the session cannot confirm. A manifest entry grants no tool rights. Enforce file and tool boundaries at execution and check [outcome evidence](../components/BO-10.md#interfaces) separately.
+
+**Replay.** Supply the same guide through a shared brief and two roles. Deliver it once and leave an optional branch unread. Change a required child without renaming it and compact the remote session. The old [name-only record](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/agent_skills/delivered.ex#L11-L41) cannot unlock a turn. Require fresh evidence for the new bytes or keep that step pending.
+
 ## Changing roles
 
 One ticket can span design, implementation and review. A task lead or an agent can notice a new specialty when the intended result changes. Recheck on the next affected step, including in the same session. Skip repeated classification on ordinary turns.

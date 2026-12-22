@@ -13,13 +13,13 @@ test('one directory expands the chosen component and keeps its neighbors in read
   await expect(all.locator('svg')).toHaveCount(1)
   await expect(all).toHaveAttribute('aria-current','page')
   const directory = page.locator('#browse')
-  await expect(directory.locator('.atlas-card')).toHaveCount(46)
+  await expect(directory.locator('.atlas-card')).toHaveCount(47)
   const before = await directory.locator('.group-name').evaluateAll(items => items.map(el => el.id))
   await directory.evaluate(el => el.setAttribute('data-retained','yes'))
   await sidebar.getByRole('button', {name:'Orchestrate'}).click()
   await sidebar.getByRole('link', {name:'Runner',exact:true}).click()
   await expect(page.locator('#brief-title')).toHaveText('Runner')
-  await expect(directory.locator('.atlas-card:visible')).toHaveCount(45)
+  await expect(directory.locator('.atlas-card:visible')).toHaveCount(46)
   await expect(directory.locator('.catalog-family')).toHaveCount(6)
   const following = page.locator('#component-detail ~ .atlas-card:visible').first()
   const title = await following.locator('h3').getAttribute('id')
@@ -74,7 +74,7 @@ test('direct references keep the directory and old V0 bookmarks still work', asy
   await expect(page.locator('.brief-single')).toBeInViewport()
   await expect(page.locator('.catalog-family')).toHaveCount(6)
   await page.getByRole('button',{name:'Close component details'}).click()
-  await expect(page.locator('.atlas-card:visible')).toHaveCount(46)
+  await expect(page.locator('.atlas-card:visible')).toHaveCount(47)
   const area = directory.areas[0]
   await page.goto('components/?category='+encodeURIComponent(area))
   await expect(page.locator('.atlas-card')).toHaveCount(directory.rows.filter(r => r.area === area).length)
@@ -119,7 +119,7 @@ test('component search keeps typed text when leaving a direct reference', async 
   await expect(search).toBeFocused()
 })
 
-test('Donate has a static guide and only its Prompt is usable', async ({page,request}) => {
+test('Donate keeps the live setup prompt and copies exactly the visible text', async ({page,request}) => {
   for (const path of ['donate','donate/']) {
     const response = await request.get(path)
     expect(response.ok()).toBe(true)
@@ -127,28 +127,28 @@ test('Donate has a static guide and only its Prompt is usable', async ({page,req
     expect(html).toContain('components/donate/SKILL.md')
     expect(html).toContain('node components/donate/donate.mjs preview')
   }
+  await page.addInitScript(() => Object.defineProperty(navigator,'clipboard',{value:{
+    writeText(text:string){ document.documentElement.dataset.copied = text }
+  }}))
   await page.goto('donate')
   const install = page.locator('.aiur-command')
   await expect(page.locator('h1')).toHaveText('Donate')
   await expect(page).toHaveTitle('Donate | Aiur Docs')
-  await expect(install).toBeInViewport()
-  await expect(install.locator('[role=tab]:enabled')).toHaveText(['Prompt','npm','bun','pnpm','yarn'])
+  await expect(install).toBeVisible()
+  await expect(page.locator('[data-diagram=donate]')).toBeVisible()
+  await expect(install.getByRole('tablist')).toHaveCount(0)
   const prompt = install.locator('.aiur-command__text')
   const copy = install.locator('.aiur-command__copy')
   await expect(copy).toBeEnabled()
-  await install.getByRole('tab',{name:'bun'}).click()
-  await expect(install.getByRole('tabpanel')).toHaveAccessibleName('bun')
-  await expect(prompt).toHaveText('@aiur/donate')
-  await expect(copy).toBeDisabled()
-  await expect(install).toContainText('Coming soon')
-  await page.keyboard.press('Home')
-  await expect(install.getByRole('tab',{name:'Prompt'})).toBeFocused()
+  await copy.click()
+  await expect(page.locator('html')).toHaveAttribute('data-copied',(await prompt.textContent())!)
+  await expect(install.getByRole('status')).toHaveText('Copied')
   await expect(prompt).toContainText('components/donate/SKILL.md')
   await expect(copy).toBeEnabled()
   await expect(install).not.toContainText('Coming soon')
   await expect(page.locator('.group-nav [aria-current]')).toHaveText('Donate')
   await page.getByRole('button',{name:'Close component details'}).click()
-  await expect(page.locator('.atlas-card')).toHaveCount(46)
+  await expect(page.locator('.atlas-card')).toHaveCount(47)
   await expect(page).toHaveTitle('All components | Aiur Docs')
   await page.locator('#browse').getByRole('link',{name:/^Donate Determinism/}).click()
   await expect(page).toHaveTitle('Donate | Aiur Docs')
@@ -156,31 +156,43 @@ test('Donate has a static guide and only its Prompt is usable', async ({page,req
   await expect(page.locator('.catalog-family')).toHaveCount(6)
 })
 
-test('planned install tabs stay legible with only their command blurred', async ({page}) => {
-  for (const [path, cargo] of [['./?group=runner#component-detail',false],['components/fleet-view',true],['./?group=fleet#component-detail',true]] as const) {
+test('architecture sits beside the brief or above references, with a motion-free reading mode', async ({page}) => {
+  await page.emulateMedia({reducedMotion:'reduce'})
+  for (const [path, slug] of [
+    ['./?group=runner#component-detail','runner'], ['components/fleet-view','fleet'],
+    ['./?group=release#component-detail','release'], ['./?group=github#component-detail','github']
+  ]) {
     await page.goto(path)
-    const box = page.locator('.aiur-command')
-    await expect(box).toContainText('Coming soon')
-    await expect(box.getByRole('tablist')).toHaveCSS('filter','none')
-    await expect(box.locator('.aiur-command__copy')).toBeDisabled()
-    await expect(box.getByRole('tab',{name:'npm',exact:true})).toBeEnabled()
-    await box.getByRole('tab',{name:'npm',exact:true}).click()
-    await expect(box.getByRole('tabpanel')).toHaveAccessibleName('npm')
-    await expect(box.locator('.aiur-command__soon')).toHaveCSS('background-color','rgba(0, 0, 0, 0)')
-    await expect(box.locator('[role=tab]')).toHaveText(['Prompt','npm','bun','pnpm','yarn',...cargo ? ['Cargo'] : []])
-    await expect(box.locator('.aiur-command__row')).toHaveCSS('filter',/blur/)
-    await expect(box.locator('.aiur-command__row')).toHaveAttribute('inert','')
-    await expect(box.locator('.aiur-command__text')).toHaveCSS('user-select','none')
-    await page.keyboard.press('End')
-    await expect(box.getByRole('tab',{name:cargo ? 'Cargo' : 'yarn'})).toBeFocused()
-    if (cargo) await expect(box.locator('.aiur-command__text')).toHaveText('aiur-fleet-view')
-    await page.keyboard.press('Home')
-    await expect(box.locator('.aiur-command__text')).toContainText(cargo ? '@aiur/fleet-view' : '@aiur/runner')
-    await page.setViewportSize({width:320,height:740})
-    expect(await box.evaluate(el => el.scrollWidth<=el.clientWidth+2)).toBe(true)
-    await expect(box.locator('.aiur-command__copy')).toBeDisabled()
-    expect(await box.getByRole('tab').evaluateAll(tabs=>tabs.every(t=>t.clientWidth>=t.scrollWidth))).toBe(true)
-    expect(await box.evaluate(el=>el.getBoundingClientRect().bottom<=document.querySelector('.profile-value')!.getBoundingClientRect().top+1)).toBe(true)
+    const map = page.locator('[data-diagram='+slug+']')
+    await expect(map).toBeVisible()
+    await expect(page.locator('.guide-intro .aiur-command, .user-guide .installation')).toHaveCount(0)
+    await expect(map.locator('.pulse').first()).toHaveCSS('animation-name','none')
+    for (const width of [320,768,1440]) {
+      await page.setViewportSize({width,height:800})
+      const layout = await map.evaluate(el=>{
+        const guide=el.closest('article')!
+        const box=(sel:string)=>guide.querySelector(sel)!.getBoundingClientRect()
+        const map=el.getBoundingClientRect(), intro=box('.intro-copy')
+        return {
+          first:map.bottom<=box('.reference-grid').top+1,
+          summaryBesideFeatures:box('.guide-features').left>=box('.guide-summary').right-1,
+          side:map.left>=intro.right-1, below:map.top>=intro.bottom-1,
+          clipped:[...el.querySelectorAll('.map-point, .map-rank, .point-copy')].some(n=>n.scrollWidth>n.clientWidth+2)
+        }
+      })
+      expect(layout).toEqual({first:true,side:width===1440,below:width!==1440,summaryBesideFeatures:width===768,clipped:false})
+    }
+    if (slug==='release') {
+      const tops = await page.locator('.reference-grid :is(#proposed-skill .topic-title,#configuration-and-data .topic-title,.build-links dt)')
+        .evaluateAll(heads=>heads.map(h=>h.getBoundingClientRect().y))
+      expect(tops).toHaveLength(4)
+      expect(Math.max(...tops)-Math.min(...tops)).toBeLessThan(3)
+    }
+    if (slug==='github') {
+      await expect(map.locator('[data-point=shared]')).toContainText('Shared cache')
+      await expect(map.locator('[data-point=current]')).toContainText(/Live check.*Claim, review or merge/)
+      await expect(map.locator('figcaption a')).toHaveAttribute('href','/docs/v1/overview#launch')
+    }
   }
 })
 
@@ -250,7 +262,9 @@ test('opening, switching and returning cards keep a legible title in view from t
     await document.fonts.ready
     // Inspect the same frame even when a slow test host misses a paint.
     const directory = document.querySelector<HTMLElement>('#browse')!
+    // Only card transitions have an end frame. The Aiur badge cycles continuously.
     const animations = () => directory.getAnimations({subtree:true})
+      .filter(animation => !(animation instanceof CSSAnimation && animation.animationName === 'aiurOrbit'))
     async function firstFrame(trigger: string, title: string) {
       for (const animation of animations()) animation.finish()
       document.querySelector<HTMLElement>(trigger)!.click()
@@ -292,9 +306,33 @@ test('tool loads keep the previous content until the new guide is mounted', asyn
       if (!el.querySelector('.expanded-guide #brief-title')) el.setAttribute('data-blank','yes')
     }).observe(el,{childList:true,subtree:true})
   })
-  await directory.locator('summary#tool-host-capacity').click()
-  await directory.getByRole('link',{name:'Host Capacity guide'}).click()
+  const capacity = directory.locator('#tool-host-capacity').getByRole('link',{name:'Host Capacity guide'})
+  await expect(capacity).toBeVisible()
+  await capacity.click()
   await expect(page.locator('#brief-title')).toHaveText('Host Capacity')
   expect(await directory.getAttribute('data-blank')).toBeNull()
   await expect(page.locator('.expanded-guide')).toBeFocused()
+})
+
+test('old area bookmarks have one destination and follow the visible categories', async ({ page }) => {
+  const areas = directory.areas
+  const oldAreas = page.locator('.catalog-family > [id^="category-"]')
+  const numbers = () => oldAreas.evaluateAll(anchors => anchors.map(a => a.id).sort())
+  const id = (area: string) => 'category-' + (areas.indexOf(area) + 1)
+  await page.goto('./')
+  expect(await numbers()).toEqual(areas.map(id).sort())
+
+  // A former area may now belong to more than one product category.
+  const shared = areas.find(area => new Set(directory.rows.filter(r => r.area === area).map(r => r.family)).size > 1)!
+  const target = page.locator('#' + id(shared))
+  const first = await target.locator('..').getAttribute('data-family')
+  const other = directory.rows.find(r => r.area === shared && r.family !== first)!.family
+  await page.goto('./?category=' + other + '#' + id(shared))
+  await expect(page.locator('.catalog-family')).toHaveCount(1)
+  await expect(target.locator('..')).toHaveAttribute('data-family', other)
+  await expect(page.locator('#family-' + other)).toBeInViewport()
+
+  await page.goto('components/group-runner')
+  await expect(page.locator('.brief-single')).toBeVisible()
+  expect(await numbers()).toEqual(areas.map(id).sort())
 })

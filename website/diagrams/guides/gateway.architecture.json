@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {"title": "A free session can still wait for a build", "locale": "en", "output": "gateway.architecture.html", "quality_profile": "showcase", "feedback_links": false},
+  "layout": {"mode": "grid", "cellW": 245, "gapX": 150, "gapY": 124, "cols": 2},
+  "components": [
+    {"id": "group-gateway", "type": "frontend", "label": "Gateway B", "sublabel": "Check machine identity", "icon": "gateway", "row": 0, "col": 0},
+    {"id": "project-runtime", "type": "database", "label": "Project Runtime", "sublabel": "Check for a local pause", "icon": "doc", "row": 0, "col": 1},
+    {"id": "host-capacity", "type": "backend", "label": "Host Capacity", "sublabel": "Headroom after reservations", "icon": "chart", "row": 1, "col": 0, "size": [222,82], "emphasis": true},
+    {"id": "sessions", "type": "backend", "label": "Sessions", "sublabel": "Review fits", "icon": "bot", "row": 2, "col": 0, "size": [222,82], "tag": "2"},
+    {"id": "builds", "type": "backend", "label": "Builds", "sublabel": "Wait for a slot", "icon": "waiting", "row": 2, "col": 1, "size": [222,82], "tag": "0"},
+    {"id": "host-actions", "type": "security", "label": "Host Actions", "sublabel": "Compile only with a fresh grant", "icon": "terminal", "row": 3, "col": 0, "size": [222,82]}
+  ],
+  "connections": [
+    {"from": "group-gateway", "to": "host-capacity", "label": "Inspect"},
+    {"from": "project-runtime", "to": "host-capacity", "label": "Limit"},
+    {"from": "host-capacity", "to": "sessions", "label": "Admit"},
+    {"from": "host-capacity", "to": "builds", "label": "Defer", "variant": "dashed"},
+    {"from": "builds", "to": "host-actions", "label": "Recheck", "variant": "dashed"}
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {"title": "Find one route across logins", "locale": "en", "output": "chat.architecture.html", "quality_profile": "showcase", "feedback_links": false},
+  "layout": {"mode": "grid", "cellW": 245, "gapX": 150, "gapY": 124, "cols": 3},
+  "components": [
+    {"id": "conversation-widget", "type": "frontend", "label": "Chat", "sublabel": "Keep the draft local", "icon": "frontend", "row": 0, "col": 0},
+    {"id": "group-chat", "type": "security", "label": "Shared Chat", "sublabel": "Check who can reply", "icon": "mail", "row": 0, "col": 1},
+    {"id": "native", "type": "backend", "label": "Native", "sublabel": "No peer here", "icon": "bot", "row": 1, "col": 0},
+    {"id": "session", "type": "backend", "label": "Runner", "sublabel": "No reply path here", "icon": "terminal", "row": 1, "col": 1},
+    {"id": "khala", "type": "external", "label": "Khala", "sublabel": "Shared thread", "icon": "globe", "row": 1, "col": 2, "emphasis": true},
+    {"id": "answer", "type": "frontend", "label": "Send once", "sublabel": "Both agents can reply", "icon": "person", "row": 2, "col": 0, "size": [222,82]}
+  ],
+  "connections": [
+    {"from": "conversation-widget", "to": "group-chat", "label": "Prepare"},
+    {"from": "group-chat", "to": "native", "label": "Check"},
+    {"from": "native", "to": "session", "label": "Check next"},
+    {"from": "session", "to": "khala", "label": "Choose"},
+    {"from": "khala", "to": "answer", "label": "Send"}
+  ]
+}

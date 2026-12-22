@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {"title": "A five-point ticket changes only the model", "locale": "en", "output": "models.architecture.html", "quality_profile": "showcase", "feedback_links": false},
+  "layout": {"mode": "grid", "cellW": 245, "gapX": 150, "gapY": 124, "cols": 3},
+  "components": [
+    {"id": "gateway", "type": "external", "label": "Gateway", "sublabel": "Medium effort", "icon": "gateway", "row": 0, "col": 0},
+    {"id": "project", "type": "database", "label": "Project", "sublabel": "High at 5 pts", "icon": "doc", "row": 0, "col": 1},
+    {"id": "ticket", "type": "frontend", "label": "Ticket", "sublabel": "Only Opus", "icon": "edit", "row": 0, "col": 2},
+    {"id": "group-providers", "type": "security", "label": "Model Registry", "sublabel": "Check allowed run overrides and locks", "icon": "filter", "row": 1, "col": 0, "size": [222,82], "emphasis": true},
+    {"id": "version", "type": "backend", "label": "Latest stable Opus", "sublabel": "Pin version, keep high effort", "icon": "lock", "row": 2, "col": 0, "size": [222,82]},
+    {"id": "account", "type": "external", "label": "Eligible accounts", "sublabel": "Ordered or Smart", "icon": "person", "row": 2, "col": 1}
+  ],
+  "connections": [
+    {"from": "gateway", "to": "project", "label": "Defaults"},
+    {"from": "project", "to": "ticket", "label": "Inherit"},
+    {"from": "ticket", "to": "group-providers", "label": "Resolve"},
+    {"from": "group-providers", "to": "version", "label": "Pin"},
+    {"from": "version", "to": "account", "label": "Rank"}
+  ]
+}

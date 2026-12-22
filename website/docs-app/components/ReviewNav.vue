@@ -44,9 +44,11 @@ function jump(event: Event) {
   line-height:1.3;min-width:0}
 .review-order a:last-child {text-align:right;justify-self:end}
 .review-order a span {overflow-wrap:anywhere}
-.review-order label {position:relative;background:var(--vp-c-bg-soft);border-radius:8px;
+.review-order label {position:relative;overflow:clip;background:var(--vp-c-bg-soft);border-radius:8px;
   padding:0 10px;font:550 12px/1.3 var(--vp-font-family-mono);white-space:nowrap}
-.review-order select {position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+/* WebKit otherwise extends the transparent hit area to its longest option. */
+.review-order select {position:absolute;inset:0;min-width:0;max-width:100%;width:100%;height:100%;
+  box-sizing:border-box;appearance:none;padding:0;opacity:0;cursor:pointer}
 .review-order label:focus-within {outline:2px solid var(--vp-c-brand-1)}
 @container (max-width:540px) {
   .review-order label {font-size:11px;padding:0 7px}

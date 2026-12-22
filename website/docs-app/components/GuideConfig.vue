@@ -42,7 +42,7 @@ onUnmounted(() => clearTimeout(reset))
       </div>
       <pre aria-label="Example configuration"><code><span v-for="(line,i) of lines" :key="i"><b>{{ line.key }}</b>{{ line.value }}{{ i === lines.length - 1 ? '' : '\n' }}</span></code></pre>
     </div>
-    <dl class="guide-fields">
+    <dl v-show="agent" class="guide-fields">
       <div v-for="[key,,help] in config.entries" :key="key">
         <dt><code>{{ key }}</code></dt>
         <dd>{{ help }}</dd>

@@ -23,11 +23,11 @@ The marketing page at `/` and the handbook at `/docs/` share the Aiur theme. Bui
 
 [Guide navigation](docs-app/components/guide-navigation.ts) keeps the selection in the URL and restores focus and scroll on close. Keep a stable key on each category heading and card so [the transition](docs-app/components/guide-motion.ts) can move the visible neighbors. A second selection starts at the current position. Honor reduced motion and keep the directory usable without animations.
 
-### Installation controls
+### Guide header
 
-Use [InstallBox](docs-app/components/InstallBox.vue) for every expanded group and tool. It reuses [Aiur’s command tabs](../packages/aiur-style/markup/command-tabs.html). Every tab supports touch and arrow keys. A dark blur covers just the proposed package name. Only Donate’s prompt enables copying, with instructions for the reviewed local helper. Keep unreleased commands out of markup and the clipboard.
+Lead with the description, three features and a [component architecture](#handbook-diagrams). Keep the header independent of release tooling. Show [Donate’s setup prompt](docs-app/components/DonatePrompt.vue) below its diagram. The live local helper uses Aiur’s copy control, with the same text at both entry points. Omit unavailable installers. Verify package identity, ownership and publication before adding an install action.
 
-Use the lead tool’s planning name for a group. Retain existing names where the package matches. Other labels use `@aiur/<tool>` without the internal `group-` or `aiur-` prefix. The language plan adds Cargo for Rust. These labels reserve no registry names. Verify publication and ownership before enabling any install.
+Below the header, align short skills, settings and both connection lists on one row when they fit. Let long configuration examples use the available width. Keep the full function and command references after the compact overview.
 
 ### Present a component
 
@@ -45,27 +45,29 @@ Give each group one [worked example](diagrams/walkthroughs/). The [walkthrough](
 
 Keep the source in its category file. Name each participant with a reviewed tool ID, `Caller` or `Host`. Use `aside` for an alternative and `route` for an independent entry without an incoming arrow. A `back` step number must lead to an earlier action by the original owner. The [build check](docs-app/scripts/walkthroughs.ts) resolves public names and rejects missing owners.
 
-Choose one primary operation per component and at most one complementary action, such as recovering a run. [Field notes](docs-app/components/signatures/) explain the most useful inputs and results. Match the exact sketch name and field types in the component spec. If a type is unclear, clarify the sketch on `v1` before adding that field here. Keep provider-specific formats with the provider and explain the purpose of the value. [The loader](docs-app/scripts/signatures.ts) checks the fields and takes the full signature, including failure variants, from the pinned V1 source. Keep skill and native workflows labeled as data examples. A sketch does not promise an SDK export.
+Choose one primary operation per component and at most one complementary action, such as recovering a run. Models has three distinct decisions to explain. Keep route registration, version resolution and account selection separate. [Field notes](docs-app/components/signatures/) explain the most useful inputs and results. Match the exact sketch name and field types in the component spec. If a type is unclear, clarify the sketch on `v1` before adding that field here. Keep provider-specific formats with the provider and explain the purpose of the value. [The loader](docs-app/scripts/signatures.ts) checks the fields and takes the full signature, including failure variants, from the pinned V1 source. Keep skill and native workflows labeled as data examples. A sketch does not promise an SDK export.
 
 Link to `/docs/components/group-runner#signatures` for the field tables or `#signature-recoverAttempt` for a particular call. Human mode starts with the signature folded. Agent mode includes every signature. Keep the full public data available at `/docs/components.json` under `calls`. Use each entry’s `anchor` for search and the matching section so a reader can find a field inside a folded signature.
 
-Put each tool’s GitHub tickets and current V1 specification in [Tickets & specs](docs-app/components/GuideTickets.vue). List tickets in build order within each tool. Keep estimates, test plans and other research in the repository. Use the [usage projection](docs-app/scripts/usage.ts) to select the fields that belong in the guide, JSON and search index. Keep V1 readiness visible in both modes. Human mode shows actions, proposed keys and results. Agent mode adds operating details, permissions, recovery and ownership boundaries.
+Keep tickets, specifications and test plans in the repository. Link an overview action directly to its command, skill, source or issue so readers can inspect the proposed operation without a separate list. Use the [usage projection](docs-app/scripts/usage.ts) to select the fields that belong in the guide, JSON and search index. Keep V1 readiness visible in both modes. Human mode shows actions, proposed keys and results. Agent mode adds operating details, permissions, recovery and ownership boundaries.
 
 Review the [options](../docs/research/2026-12-17-reuse-options/REPORT.md) against the linked specification before implementation. Keep each ticket focused on its assigned work. Reading a proposal grants no permission to run an experiment.
 
 ### Review order
 
-The [order selector](docs-app/components/ReviewNav.vue) lists each planned group once, at its first ticket in the [reviewed order](../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/order.json). The specification owns any conditional prerequisites. Reading a page never activates work.
+The [order selector](docs-app/components/ReviewNav.vue) steps through individual tools in the [reviewed order](../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/order.json). The specification owns any conditional prerequisites. Reading a page never activates work.
 
-Keep the original 78 proposals, 113 capabilities and 285 filed tickets together in the dated audit. The [public catalog](docs-app/scripts/usage.ts) groups 76 tools under 44 names. Donate is the 45th component. Its guide links directly to the standalone [local helper](https://github.com/aiur-team/aiur/tree/v1/components/donate), with no duplicate tool ownership. The matrix and full guides still describe one tool at a time. The [publication rule](../docs/research/2026-12-15-aiur-v1-component-review/implementation/tools/presentation.mjs) keeps BO-70 and BO-71 out of navigation, diagrams and public builds until the owner requests each client. [Model Registry](../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/MODEL-REGISTRY.md) owns the optional account capability, bringing the total to 114.
+Keep the original 78 proposals, 113 capabilities and 285 filed tickets together in the dated audit. The [catalog](../docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/GROUPS.md) has 47 guides. Of these, 44 group 76 tools. Aiur, Donate and Updates compose existing capabilities. Only Donate offers a [local helper](https://github.com/aiur-team/aiur/tree/v1/components/donate) in the guide. The matrix and full guides still describe one tool at a time. The [publication rule](../docs/research/2026-12-15-aiur-v1-component-review/implementation/tools/presentation.mjs) keeps BO-70 and BO-71 out of navigation, diagrams and public builds until the owner requests each client. [Model Registry](../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/MODEL-REGISTRY.md) owns the optional account capability, bringing the total to 114.
 
 Read the [account actions](../docs/research/2026-12-15-aiur-v1-component-review/implementation/additions/login-profiles/component.json) into its existing guide and [homepage card](scripts/check-homepage.mjs). Keep local bindings out of project YAML. Preserve old account links and add matching [signature notes](docs-app/components/signatures/) for public operations.
 
 The [sidebar](docs-app/components/GuideSidebar.vue) starts with the V0 overview. V1 has Overview, Getting started and All skills, followed by Components. All opens the full directory. The six categories use the homepage icons. Open a card from either location to expand it in place. Keep other components in order and let Close or Escape restore the previous search. Keep Archon bookmarks accessible outside the Aiur and Khala menu.
 
-A [group guide](docs-app/components/GroupBrief.vue) such as `/docs/?group=voice#component-detail` opens from the sidebar, search or a grouped homepage card. Each tool expands in place to show its own level, skill and interfaces. Follow the tool link for its complete guide. The [catalog source](../docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/groups.json) is shared with the homepage. Export only user-facing fields in `components.json`. Resolve a group’s `members` against the individual tool slugs. Keep package decisions and ticket details in the repository.
+A [group guide](docs-app/components/GroupBrief.vue) such as `/docs/?group=voice#component-detail` opens from the sidebar, search or a grouped homepage card. The diagram links each member to its guide. The function reference shows its level and links directly to the proposed signatures. The [catalog source](../docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/groups.json) is shared with the homepage. Export only user-facing fields in `components.json`. Resolve a group’s `members` against the individual tool slugs. Keep package decisions and ticket details in the repository.
 
-Share a review position with `/docs/?component=group-runner#component-detail`. Individual pages such as `/docs/components/group-runner` also work without a visit to the index. Human is the default. [Reading mode](docs-app/components/reading-mode.ts) remembers explicit choices for the tab. Open a section to read only that topic. Agent mode or `?view=agent` opens every section with extra details for agents. Switch back to Human to restore the topics you had open. A bookmark such as `/docs/components/group-runner#interfaces` opens just the relevant topic without changing the reading preference. The directory loads the selected Markdown page on demand through the [guide loader](docs-app/.vitepress/config.ts), so inline and direct views share one source. Keep the complete reference in the original HTML and provide the machine-readable index at `/docs/components.json`.
+Use the homepage `productLinks` for the guide and index connections. Each link names a consumer, provider and reason. The group view combines links between their components. Build prerequisites stay in the implementation plan. Keep `cliProposals` separate from planned commands in the index and in Agent view. Link each proposal to the CLI reference and leave it out of runnable examples.
+
+Share a review position with `/docs/?component=group-runner#component-detail`. Individual pages such as `/docs/components/group-runner` also work without a visit to the index. Human is the default. [Reading mode](docs-app/components/reading-mode.ts) remembers explicit choices for the tab. Show the main sections together. Expand a signature or command namespace on demand. Agent mode or `?view=agent` exposes the detailed notes and signatures. Switch back to Human to restore the previous selection. A link such as `/docs/components/group-runner#interfaces` goes to the corresponding topic without changing the reading preference. The directory loads the selected Markdown page on demand through the [guide loader](docs-app/.vitepress/config.ts), so inline and direct views share one source. Keep the complete reference in the original HTML and provide the machine-readable index at `/docs/components.json`.
 
 ### Route compatibility
 
@@ -82,7 +84,7 @@ The [V1 specifications](https://github.com/aiur-team/aiur/blob/v1/V1.md) own the
 git fetch origin refs/heads/v1:refs/remotes/origin/v1
 git log -1 --oneline origin/v1
 R=docs/research/2026-12-15-aiur-v1-component-review
-git restore --source=origin/v1 -- V1.md docs/v1.mts docs/spec/volunteer-agents.md docs/spec/updates.md \
+git restore --source=origin/v1 -- V1.md docs/v1.mts docs/spec/volunteer-agents.md docs/spec/updates.md docs/spec/aiur.md \
   "$R" ":(exclude)$R/library" docs/research/2026-12-17-reuse-options \
   docs/research/2026-12-17-volunteer-agents
 git restore --source=origin/v1 -- "$R/library/src/catalog.json" \
@@ -111,10 +113,24 @@ Build the approved commit with the locked dependencies used by `website.yml`. Ke
 [How Aiur works](docs-app/v1/overview.md) uses the reviewed [request routes](../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/journeys.json).
 Keep the three examples and component names in the pinned source. [FactoryOverview](docs-app/components/FactoryOverview.vue)
 links to the same guides as the directory. [JourneyProtocol](docs-app/components/JourneyProtocol.vue) draws an activity
-diagram with expandable actions, decisions and parallel work. On narrow screens, paths stack under the same decision.
+diagram with expandable stages, inline decisions and parallel work. On narrow screens, paths stack under the same decision.
 Edit [actions](docs-app/components/activities.json) for a change to an example. The [build check](docs-app/scripts/activities.ts)
-matches each action to its component and subcomponent, checks the planned skills and CLI commands, and requires full catalog
-coverage in the first example. Keep optional markers beside the individual actions.
+matches each action to its owner and checks the planned skills and CLI commands. Full factory uses 45 of 47 groups.
+SDK and MCP have separate guides. This example needs neither a custom client nor a tool server.
+
+Use the [factory handoffs](../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/FACTORY-REFERENCE.md)
+to compare a later build with the example. Check what the next component received and how it recovered. Agents can choose
+a different sequence. Mark optional actions inline. Put each [recovery](docs-app/components/recoveries.json) at its trigger.
+
+Use `across` for one action repeated by many workers. Use parallel lanes for distinct responsibilities. In
+[Start the workers](docs-app/components/activities.json), `classifyRead` decides which GitHub reads can share a refresh.
+Keep that step distinct from checkout reuse. Follow the [GitHub diagram](diagrams/guides/github.architecture.json)
+to check invalidation on edit and the separate live read required for a claim or merge.
+
+For [#9066](../docs/research/2026-12-15-aiur-v1-component-review/implementation/components/BO-02.md#v1-02-b), repeat the
+[shared read test](../packages/gh-access/test/standalone_test.py) with the clock fixed during a completed edit.
+[V0](../src/priv/github_guard/gh/35-state-cache-store.sh) can fetch twice in that second. For V1, count one refresh for
+two matching readers in the confirmed new generation. Check that a late response from the old generation cannot replace it.
 
 [Local search](docs-app/scripts/journeys.ts) uses the same route data as the diagram. Keep each step ID unique across
 all three examples. A search result such as `#reproduce` opens the matching example and expands one step.
@@ -128,7 +144,7 @@ describe possible factory and product uses. They do not enable any integration.
 
 Follow the [audit instructions](../docs/research/2026-12-15-aiur-v1-component-review/audit/README.md). The [projection](docs-app/scripts/audit.ts) joins the stable plan and catalog to the findings. Change estimates there by editing the corresponding JSON finding. The generated [report](../docs/research/2026-12-15-aiur-v1-component-review/audit/REPORT.md) must match that join. The VitePress local search splitter indexes dynamic routes explicitly. Review field selection in the splitter, the component template and the JSON export before adding data. Keep private notes and browser state out of all three.
 
-Check the homepage introduction, features and diagram against the guide and [the reviewed plan](../docs/research/2026-12-15-aiur-v1-component-review/implementation/sources/). A reader can expand **Capabilities** or **Example** to see an input and a result.
+Check the homepage introduction, features and diagram against the guide and [the reviewed plan](../docs/research/2026-12-15-aiur-v1-component-review/implementation/sources/). Show the input and result together under **Capabilities** or **Example**. Keep the longer explanation in Agent mode.
 
 [Guide records](docs-app/components/profiles/) own the expanded value statement, walkthrough, rationale, dashboard example, data, suggested measurement and sequence labels for each stable identifier. [The join](docs-app/scripts/profiles.ts) validates the records against the implementation plan, capability owners and pinned sources. Edit the plan for a change in scope, interfaces or decision authority. Keep observed measurements separate from proposed ones.
 
@@ -140,11 +156,14 @@ Use [the component diagram](src/home/component-diagram.js) to explain inputs, wo
 
 | Page | Editable source | What to preserve |
 | --- | --- | --- |
+| [Guide header](docs-app/components/GuideDiagram.vue) | [Archify architecture per group](diagrams/guides/) | Highlight each tool in its parent architecture. Keep the visible path, text alternative and source action aligned. |
 | [Directory](docs-app/components/Directory.vue) | [Six stations](src/home/stations.js) | Use the matching category icon on the homepage, in the guide and in the sidebar. The [earlier five-phase drawing](diagrams/intake/prompt.workflow.json) remains a design reference. |
 | [Archived sequences](public/diagrams/examples/) | [Guide records](docs-app/components/profiles/) → [Archify exporter](skills/aiur-diagram/examples.mjs) | The caller reaches the component, the component reaches a peer, then both answers return. Keep the four steps readable on a phone and check arrow ends against the participant lifelines. |
 | [Agent Runner](docs-app/components/RunnerDiagrams.vue) | [Architecture](diagrams/group-runner/group-runner.architecture.json) and [sequence](diagrams/group-runner/group-runner.sequence.json) | Keep eight nodes and nine directed handoffs in the responsive architecture. Link to the relevant guides. Preserve old sequence URLs separately for bookmarks. |
 
-Keep the JSON outside the public tree. Regenerate the corresponding [static SVGs](public/diagrams/) in the same change. Leave standalone HTML and tool receipts in scratch. Check the captions, keyboard links and phone layout in light and dark themes. The handbook builds offline from these files.
+The [guide loader](docs-app/scripts/architectures.ts) checks node identity, connections and order. Show a concrete handoff from the overview where it applies. Keep SDK and MCP independent. Each title links to the relevant example only when that group participates. Rows use real text, with connectors in the gaps. Hover or focus replays the short direction cues. With reduced motion, rely on arrowheads alone.
+
+Keep the JSON outside the public tree. For archived diagrams and Runner’s separate reference, regenerate the corresponding [static SVGs](public/diagrams/) in the same change. Leave standalone HTML and tool receipts in scratch. Check the captions, keyboard links and phone layout in light and dark themes. The handbook builds offline from these files.
 
 ## Check a change
 

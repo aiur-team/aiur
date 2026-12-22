@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { directory as data, ratings } from './support/ratings'
 import { groupDirectory } from '../src/home/groups.js'
-import { examples, interfaces, work, foundations } from '../src/home/stack-groups.js'
+import { examples, assembly, interfaces, work, foundations } from '../src/home/stack-groups.js'
 
 test.use({ contextOptions: { reducedMotion: 'reduce' } })
 type Tool = typeof data.components[number]
@@ -17,14 +17,18 @@ test('each public tool appears once and every stack path and product example has
   const ids = groups.components.map(g => g.id)
   const tools = data.components.map(c => c.id)
   expect(ids).toHaveLength(ratings.length)
-  expect(data.groups).toHaveLength(46)
+  expect(data.groups).toHaveLength(47)
   for (const item of data.groups) {
     expect(item).not.toHaveProperty('boundary')
     expect(item).not.toHaveProperty('choice')
   }
   expect(tools).toHaveLength(76)
   expect([...groups.tools.keys()]).toEqual(tools)
-  expect(groups.components.filter(g => !g.members.length).map(g => g.id)).toEqual(['donate', 'updates'])
+  expect(groups.components.filter(g => !g.members.length).map(g => g.id)).toEqual(['aiur', 'donate', 'updates'])
+  expect(data.groups.find(g => g.category === 'run')?.capability).toEqual({
+    id: 'aiur', icon: 'aiur', level: 4,
+    skill: '/aiur-init', cli: 'aiur --help', interfaces: ['Skill', 'CLI']
+  })
   expect(data.groups.find(g => g.name === 'Donate')?.capability).toEqual({
     id: 'donate', icon: 'user-group', level: 4,
     cli: 'node components/donate/donate.mjs next', interfaces: ['CLI']
@@ -36,7 +40,8 @@ test('each public tool appears once and every stack path and product example has
   expect(groups.components.filter(g => g.members.length > 1)).toHaveLength(23)
   expect(groups.components.flatMap(g => g.members.map(c => c.id)).sort()).toEqual(tools.sort())
   expect(new Set(groups.components.map(g => g.name)).size).toBe(ids.length)
-  const layers = [interfaces, ...work, ...foundations]
+  expect(assembly.ids).toEqual(['aiur'])
+  const layers = [assembly, interfaces, ...work, ...foundations]
   expect(layers.flatMap(g => g.ids).sort()).toEqual([...ids].sort())
   expect(examples.map(([id]) => id).sort()).toEqual([...ids].sort())
   for (const [id, { peers, caption }] of examples) {
@@ -51,6 +56,7 @@ test('each public tool appears once and every stack path and product example has
   expect(connections.length).toBeGreaterThan(groups.components.length)
   const actual = [...groups.via.values()].map(({ consumer, supplier, reason }) => [consumer, supplier, reason])
   expect(actual).toEqual(connections)
+  expect(groups.graph.aiur).toEqual(['configuration', 'cli', 'executor-fallback'])
   expect(groups.graph.cli).toEqual(['group-runner', 'pr-evidence-check', 'merge-queue'])
   expect(groups.graph['group-runner']).toContain('group-providers')
   expect(groups.graph.dashboard).toContain('request')
@@ -65,7 +71,7 @@ test('each public tool appears once and every stack path and product example has
   }
 })
 
-test('the circle keeps every group including MCP in one ring and clockwise order across filters', async ({page}) => {
+test('Aiur stays in the center while every other component keeps its ring and clockwise order across filters', async ({page}) => {
   await page.goto('/#components')
   const map = page.locator('#mapSvg')
   await expect(map.locator('.mapNode')).toHaveCount(ratings.length)
@@ -76,9 +82,14 @@ test('the circle keeps every group including MCP in one ring and clockwise order
 
   const order = data.categories.flatMap(category => ratings.filter(g => g.category === category.id)
     .sort((a,b) => a.level - b.level || a.name.localeCompare(b.name, 'en')))
+  const ring = order.filter(g => g.id !== 'aiur')
+  const center = map.locator('.mapHub')
+  await expect(center).toHaveAttribute('href', '#component/aiur')
   const check = async (level: number, category = '') => {
     const matches = order.filter(g => (!level || level === g.level) && (!category || category === g.category))
-    const dots = await map.locator('.mapNode').evaluateAll(nodes => nodes.map(node => {
+    await expect(center).toHaveAttribute('transform', 'translate(0 0)')
+    expect(await center.evaluate(node => node.classList.contains('near'))).toBe(matches.some(g => g.id === 'aiur'))
+    const dots = await map.locator('.mapNode:not(.mapHub)').evaluateAll(nodes => nodes.map(node => {
       const { e, f } = (node as SVGGraphicsElement).transform.baseVal.getItem(0).matrix
       // Read the angle clockwise from twelve o'clock, independent of SVG insertion order.
       const angle = (Math.atan2(e, -f) + 2 * Math.PI) % (2 * Math.PI)
@@ -86,8 +97,8 @@ test('the circle keeps every group including MCP in one ring and clockwise order
         active: node.classList.contains('near'), href: node.getAttribute('href') }
     }).sort((a,b) => a.angle - b.angle))
     expect(dots.map(({id, radius, href}) => ({id, radius, href}))).toEqual(
-      order.map(g => ({id: g.id, radius: radii[g.level - 1], href: '#component/' + g.id})))
-    expect(dots.filter(dot => dot.active).map(dot => dot.id)).toEqual(matches.map(g => g.id))
+      ring.map(g => ({id: g.id, radius: radii[g.level - 1], href: '#component/' + g.id})))
+    expect(dots.filter(dot => dot.active).map(dot => dot.id)).toEqual(matches.filter(g => g.id !== 'aiur').map(g => g.id))
     const stack = await page.locator('#stackMap [data-entry]:not([data-muted])').evaluateAll(items =>
       items.map(item => [item.getAttribute('data-entry'), Number(item.getAttribute('data-band'))]).sort())
     expect(stack).toEqual(matches.map(g => [g.id, g.level - 1]).sort())
@@ -243,22 +254,19 @@ test('a mobile category links to its component guide and back to the same card',
   await page.waitForLoadState('load')
   const main = page.locator('main')
   await expect(main.locator('#brief-title')).toHaveText('Runner')
-  await main.locator('summary#tool-group-runner').click()
+  await expect(main.locator('#tool-group-runner')).toBeVisible()
   await main.getByRole('link', { name:'Agent Runner guide' }).click()
   await expect(page).toHaveURL('/docs/?component=group-runner#component-detail')
   await expect(main.getByRole('heading',{ name:'Agent Runner',exact:true })).toBeVisible()
   await expect(main.locator('.profile-value')).toHaveText('Run an agent and share its progress and results with the rest of your factory.')
-  const tickets = main.locator('[data-section=tickets-and-specs]')
-  const links = main.locator('a[href*="/issues/"],a[href*="/docs/research/"]')
-  await expect(links).toHaveCount(5)
-  await expect(links.first()).toBeHidden()
-  await tickets.locator('summary').click()
-  await expect(tickets.getByRole('link', { name: 'Agent Runner specification' })).toHaveAttribute('href', /\/blob\/v1\/.+\/BO-01\.md$/)
-  await expect(tickets.locator('li a')).toHaveText([/^#9061/, /^#9062/, /^#9063/, /^#9064/])
-  await tickets.locator('summary').click()
-  await expect(links.last()).toBeHidden()
-  await main.locator('[data-section="interfaces"] > summary').click()
-  await expect(main.locator('.route-list code')).toHaveText('aiur agent run')
+  await expect(main.locator('[data-section=tickets-and-specs], a[href*="/issues/"], a[href*="/docs/research/"]')).toHaveCount(0)
+  const cli = main.locator('.route-list').getByRole('link', {name:'aiur agent run', exact:true})
+  await expect(cli).toBeVisible()
+  await expect(cli).toHaveAttribute('href','/docs/components/cli#command-agent-run')
+  const skills = main.locator('[data-section=skills] .reference-link').first()
+  await expect(skills).toBeVisible()
+  await expect(skills).toHaveAttribute('href', /^\/docs\/v1\/skills#.+/)
+  await expect(main.locator('.build-links').getByRole('link', {name:'Models', exact:true})).toHaveAttribute('href','/docs/?group=models#component-detail')
   await page.goBack()
   await expect(main.locator('#brief-title')).toHaveText('Runner')
   await page.goBack()

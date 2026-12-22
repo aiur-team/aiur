@@ -2,68 +2,65 @@ import { expect, test } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { groupDirectory } from '../../src/home/groups.js'
 import { resolve } from 'node:path'
-import { research } from '../scripts/audit'
 import { catalog } from '../scripts/usage'
 import { directory as original, ratings } from '../../tests/support/ratings'
 
 const listings = groupDirectory(original).components
 
-test('each tool publishes only its current spec and filed tickets in build order', async () => {
-  const root = resolve('../..')
-  const path = research + '/implementation'
-  const load = (name: string) => JSON.parse(readFileSync(resolve(root, path, name + '.json'), 'utf8'))
-  const graph: { id: string, tracker: number, component: string }[] = load('graph').tickets
-  const order = load('launch/order').flatMap((block: { tickets: string[] }) => block.tickets)
-  const base = 'https://github.com/aiur-team/aiur'
-  const seen: number[] = []
-  const { rows } = catalog(root).directory
+test('every static tool guide exposes the usable reference without project planning links', () => {
+  const { rows } = catalog(resolve('../..')).directory
   for (const row of rows) {
     const html = readFileSync(resolve('../dist/docs/components', row.slug + '.html'), 'utf8')
-    const links = html.match(/<details [^>]*data-section="tickets-and-specs"[^>]*>[\s\S]*?<\/details>/g) ?? []
-    expect(links, row.name).toHaveLength(1)
-    const issues = graph.filter(t => t.component === row.id)
-      .sort((a,b) => order.indexOf(a.id) - order.indexOf(b.id)).map(t => t.tracker)
-    expect([...links[0].matchAll(/href="([^"]+)"/g)].map(m => m[1]), row.name).toEqual([
-      base + '/blob/v1/' + path + '/components/' + row.id + '.md',
-      ...issues.map(n => base + '/issues/' + n)
-    ])
-    expect([...links[0].matchAll(/>#(\d+)</g)].map(m => Number(m[1])), row.name).toEqual(issues)
-    seen.push(...issues)
+    for (const key of ['skills','configuration','connections','signatures']) {
+      expect(html, row.name).toContain('data-section="' + key + '"')
+    }
+    expect(html, row.name).not.toMatch(/<details[^>]*class="profile-topic|data-section="(?:tickets-and-specs|scope)"|Where it fits/)
+    expect(html, row.name).not.toMatch(/href="[^"]*github\.com\/aiur-team\/aiur\/(?:issues\/|pull\/|blob\/v1\/docs\/(?:spec|research)\/)/)
+    expect(html, row.name).toContain('class="call-shape"')
   }
-  expect(seen).toHaveLength(279)
-  expect(new Set(seen).size).toBe(279)
 })
 
-test('Runner groups seven readable tickets under the two specs on a phone', async ({ page }) => {
-  await page.setViewportSize({width: 320, height: 680})
+test('Runner exposes both tool guides, command links and linked operations on a phone', async ({ page }) => {
+  await page.setViewportSize({width:320,height:680})
   await page.goto('?group=runner#component-detail')
-  const panel = page.locator('details[data-section=tickets-and-specs]')
-  await expect(panel.locator('summary')).toContainText('7 tickets on GitHub')
-  await expect(panel.getByRole('link')).toHaveCount(0)
-  await panel.locator('summary').press('Enter')
-  const runner = panel.getByRole('region', {name:'Agent Runner'})
-  const routing = panel.getByRole('region', {name:'Capability Routing'})
-  await expect(runner.getByRole('link')).toHaveCount(5)
-  await expect(routing.getByRole('link')).toHaveCount(4)
-  await expect(runner.getByRole('link',{ name:'Agent Runner specification' })).toHaveAttribute('href', /\/blob\/v1\/.+\/BO-01\.md$/)
-  await expect(routing.getByRole('link',{ name:/#9136.*dropped receipt/ })).toHaveAttribute('href', /\/issues\/9136$/)
-  expect(await panel.locator('a').evaluateAll(links => links.every(a =>
-    a.target === '_blank' && a.getBoundingClientRect().right <= innerWidth))).toBe(true)
-  await page.goto('components/group-runner#tickets-and-specs')
-  await expect(panel.getByRole('link')).toHaveCount(5)
-  await expect(panel.getByRole('link',{name:/#9061.*attempt/})).toBeVisible()
+  const panel = page.getByRole('article', {name:'Runner', exact:true})
+  await expect(panel.locator('details, [data-section=tickets-and-specs], [data-section=scope]')).toHaveCount(0)
+  await expect(panel.locator('.tool-guide')).toHaveCount(2)
+  const entry = panel.getByRole('link', {name:'Agent Runner guide',exact:true})
+  await expect(entry).toHaveAttribute('href','/docs/?component=group-runner#component-detail')
+  await expect(panel.getByRole('link', {name:'Capability Routing guide',exact:true})).toHaveAttribute('href','/docs/?component=capability-routing#component-detail')
+  await expect(panel.locator('[data-section=interfaces] a', {hasText:'aiur agent run'})).toHaveAttribute('href','/docs/components/cli#command-agent-run')
+  const setting = panel.locator('.settings-link').filter({hasText:'progress_interval_seconds'})
+  await expect(setting.locator('a')).toHaveAttribute('href','/docs/components/group-runner#configuration-and-data')
+  await expect(setting.locator('b')).toHaveText('300')
+  const recovery = panel.locator('#tool-group-runner a[href$="#signature-recoverAttempt"]')
+  await expect(recovery).toHaveAttribute('href','/docs/components/group-runner#signature-recoverAttempt')
+  await expect(recovery).toBeVisible()
+  await expect(panel.locator('.build-links dt')).toHaveText(['Dependencies','Dependents'])
+  expect(await panel.locator('.tool-guide, .reference-link, .build-links a').evaluateAll(links => links.every(a =>
+    a.getBoundingClientRect().left >= 0 && a.getBoundingClientRect().right <= innerWidth))).toBe(true)
+  await entry.press('Enter')
+  await expect(page.locator('#brief-title')).toHaveText('Agent Runner')
+  await expect(page.locator('#signature-recoverAttempt')).toBeVisible()
+  await page.goBack()
+  await expect(recovery).toBeVisible()
+  await recovery.press('Enter')
+  await expect(page.locator('#signature-recoverAttempt')).toBeInViewport()
+  await expect(page.locator('.call-shape[open] pre')).toContainText('recoverAttempt(key: string, after: number)')
 })
 
 test('Runner and Tests separate optional checks from direct tests for each tool on a phone', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 720 })
   const { checks, groups, rows } = catalog(resolve('../..')).directory
-  const panel = page.locator('details[data-section=checks]')
+  const panel = page.locator('section[data-section=checks]')
+  const mode = page.getByRole('group',{name:'Reading mode'})
   for (const slug of ['runner', 'tests']) {
-    await page.goto('?group=' + slug + '#component-detail')
+    await page.goto('?group=' + slug + '&view=human#component-detail')
     const group = groups.find(g => g.slug === slug)!
-    await expect(panel.locator('summary')).toContainText('Formal options')
+    await expect(panel.locator('h2#checks')).toContainText('Formal options')
     await expect(panel.locator('.check-plan').first()).toBeHidden()
-    await panel.locator('summary').press('Enter')
+    await mode.getByRole('button',{name:'Agent'}).press('Enter')
+    await expect(panel).toBeVisible()
     await expect(panel.getByRole('region')).toHaveCount(group.members.length)
     for (const member of group.members) {
       const { name } = rows.find(r => r.slug === member)!
@@ -75,16 +72,38 @@ test('Runner and Tests separate optional checks from direct tests for each tool 
       .toHaveAttribute('href', '/docs/v1/verification#formal-verification')
     await expect(panel.locator('code')).toHaveText('/aiur-component-test formal')
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+    await mode.getByRole('button',{name:'Human'}).press('Enter')
+    await expect(panel).toBeHidden()
   }
   await page.goto('components/group-runner#checks')
   await expect(panel.getByRole('region', { name: 'Agent Runner checks' })).toBeVisible()
-  await expect(page.locator('.profile-topic[open]')).toHaveCount(1)
+  await expect(panel.locator('#checks')).toBeInViewport()
+  await expect(page.locator('article [data-section=recovery]')).toBeHidden()
+  await expect(page.locator('article details[open]')).toHaveCount(0)
 })
 
 test('the grouped index matches each homepage promise, diagram and tool exactly once', async ({request}) => {
-  const { groups, components } = await (await request.get('components.json')).json()
-  expect(groups).toHaveLength(46)
-  expect(groups.filter(g => !g.members.length).map(g => g.slug).sort()).toEqual(['donate','updates'])
+  const { groups, components, productLinks } = await (await request.get('components.json')).json()
+  expect(productLinks).toEqual(original.productLinks)
+  const intake = components.find(c => c.slug === 'group-intake')
+  expect(intake.interfaces.filter(op => op.entry === '/aiur-work-intake').map(op => op.effect).sort()).toEqual(['delegate','preview'])
+  const members = new Map(groups.flatMap(g => (g.members.length ? g.members : [g.slug]).map(slug => [slug,g.slug])))
+  for (const tool of components) {
+    expect(tool.dependencies).toEqual(productLinks.filter(([from]) => from === tool.slug).map(([,to]) => to))
+    expect(tool.dependents).toEqual(productLinks.filter(([,to]) => to === tool.slug).map(([from]) => from))
+    expect(new Set(tool.interfaces.map(op => JSON.stringify(op))).size).toBe(tool.interfaces.length)
+  }
+  for (const group of groups) {
+    const peers = productLinks.map(([from,to]) => [members.get(from),members.get(to)])
+    expect(group.dependencies).toEqual([...new Set(peers.filter(([from]) => from === group.slug).map(([,to]) => to))])
+    expect(group.dependents).toEqual([...new Set(peers.filter(([,to]) => to === group.slug).map(([from]) => from))])
+  }
+  expect(groups).toHaveLength(47)
+  expect(groups.filter(g => !g.members.length).map(g => g.slug).sort()).toEqual(['aiur','donate','updates'])
+  expect(groups.find(g => g.slug === 'aiur').capability).toMatchObject({
+    interfaces: ['Skill', 'CLI'], skill: '/aiur-init', cli: 'aiur --help',
+    uses: ['project-setup','cli','executor-fallback']
+  })
   expect(groups.flatMap(g => g.members).sort()).toEqual(components.map(c => c.slug).sort())
   for (const g of groups) {
     const card = listings.find(c => c.name === g.name)
@@ -99,34 +118,106 @@ test('the grouped index matches each homepage promise, diagram and tool exactly 
   }
 })
 
+test('Aiur assembles existing tools without offering an unshipped package or claiming their commands', async ({page}) => {
+  await page.setViewportSize({width:320,height:720})
+  await page.goto('./')
+  const first = page.locator('.catalog-family[data-family=run] .atlas-card').first()
+  await expect(first).toHaveAttribute('href','/docs/?group=aiur#component-detail')
+  await expect(first.locator('.aiurSpectrum')).toHaveText('Aiur')
+  await expect(page.locator('.atlas-card.aiurSpectrum')).toHaveCount(0)
+  await first.click()
+  const guide = page.getByRole('article',{name:'Aiur',exact:true})
+  await expect(guide.locator('.facts')).toContainText('Proposal')
+  await expect(guide.locator('.walkthrough[data-example=aiur]')).toBeVisible()
+  const badge=guide.locator('.symbol.aiurSpectrum')
+  await expect(badge).toBeVisible()
+  for (const theme of ['dark','light']) {
+    await page.evaluate(dark=>document.documentElement.classList.toggle('dark',dark),theme==='dark')
+    await expect(badge).toHaveCSS('color-scheme',await page.locator('html').evaluate(el=>getComputedStyle(el).colorScheme))
+    await expect(badge.locator('svg')).toHaveCSS('color',theme==='dark'?'rgb(255, 255, 255)':'rgb(37, 31, 41)')
+    expect(await badge.evaluate(el=>getComputedStyle(el,'::after').backgroundImage)).toContain('conic-gradient')
+  }
+  await expect(guide.locator('[data-diagram=aiur]')).toBeVisible()
+  await expect(guide.locator('.aiur-command')).toHaveCount(0)
+  await expect(guide.locator('[data-section=configuration] .topic-body')).toBeVisible()
+  await expect(guide.getByRole('link',{name:'Follow setup in Step 0'})).toHaveAttribute('href','/docs/v1/overview#setup')
+  await page.goto('./?group=aiur&view=agent#component-detail')
+  const entries = guide.locator('[data-section=interfaces]')
+  await expect(entries.locator('code')).toHaveText(['/aiur-init','aiur --help'])
+  await expect(entries.locator('a')).toHaveText(['Project Setup','CLI','Executor'])
+  await expect(guide.locator('[data-section=signatures]')).toHaveCount(0)
+  await expect(guide.locator('[data-section=tickets-and-specs], [data-section=scope], a[href*="/issues/"], a[href*="/docs/spec/"]')).toHaveCount(0)
+  await expect(guide.locator('.build-links a')).toHaveText(['CLI','Executor','Setup'])
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+  await entries.getByRole('link',{name:'Project Setup'}).click()
+  await expect(page).toHaveURL(/\?component=project-setup&view=agent#component-detail$/)
+})
+
+test('factory search preserves standalone setup and CLI guides', async ({page}) => {
+  await page.goto('./')
+  const search = page.getByRole('searchbox',{name:'Search components'})
+  const result = page.locator('.atlas-card')
+  for (const [term, href] of [
+    ['Aiur','/docs/?group=aiur#component-detail'],
+    ['full factory','/docs/?group=aiur#component-detail'],
+    ['/aiur-init','/docs/components/project-setup'],
+    ['aiur --help','/docs/components/cli']
+  ]) {
+    await search.fill(term)
+    await expect(result).toHaveAttribute('href',href)
+  }
+})
+
+test('a single-tool group exposes its reference directly under the product name', async ({page}) => {
+  await page.goto('./?group=models#component-detail')
+  const card = page.getByRole('article',{name:'Models',exact:true})
+  await expect(card.locator('#brief-title')).toHaveText('Models')
+  await expect(card.locator('.tool-guide, details:not(.call-shape)')).toHaveCount(0)
+  await expect(card.locator('.account-skills dt code')).toHaveText(['/aiur-login','/setup-switch-login','/new','/switch-login'])
+  await expect(card.locator('.yaml-panel pre')).toContainText('route_priority')
+  await expect(card.locator('#signature-chooseProvider')).toBeVisible()
+  const call = card.getByRole('region',{name:'chooseProvider',exact:true})
+  await expect(call.locator('.field-help').first()).toBeHidden()
+  await expect(card.locator('.build-links a[href*="group=runner"]')).toBeVisible()
+  await card.locator('#signature-chooseProvider').press('Enter')
+  await expect(card.locator('.call-shape[open] pre')).toContainText('ModelIntent')
+  await expect(call.locator('.field-help').first()).toBeVisible()
+  await expect(page).toHaveURL(/\?group=models#component-detail$/)
+})
+
 test('Updates shows the project policy without inheriting Donate setup or permissions', async ({ page }) => {
   await page.setViewportSize({width:320, height:720})
   await page.goto('components/?category=extend&balance=Code-led&q=provider+updates')
-  await expect(page.locator('.results [role=status]')).toHaveText('1 of 46 components')
+  await expect(page.locator('.results [role=status]')).toHaveText('1 of 47 components')
   const card = page.locator('.atlas-card')
   await expect(card).toHaveAttribute('href', '/docs/?group=updates#component-detail')
   await card.click()
   const guide = page.getByRole('article', {name:'Updates', exact:true})
   await expect(guide.locator('.facts')).toContainText('Proposal')
   await expect(guide.locator('.facts')).not.toContainText(/Local helper|0 tools/)
-  await expect(guide.locator('.installation .aiur-command__copy')).toBeDisabled()
-  await expect(guide.locator('.installation')).toContainText('Coming soon')
+  await expect(guide.locator('[data-diagram=updates]')).toBeVisible()
+  await expect(guide.locator('.aiur-command')).toHaveCount(0)
   await expect(guide.locator('.walkthrough[data-example=updates]')).toBeVisible()
+  const entry = guide.locator('[data-section=interfaces]')
+  await expect(entry.locator('a[href="/docs/v1/skills#aiur-updates"]')).toHaveText('/aiur updates')
+  await expect(entry.locator('a[href="/docs/components/cli#command-updates-check"]')).toHaveText('aiur updates check')
+  await expect(guide.locator('[data-section=decisions]')).toContainText('routine: draft')
   const config = guide.locator('[data-section=configuration]')
-  await expect(config.locator('pre')).toBeHidden()
-  await config.locator('summary').click()
+  await expect(config.locator('pre')).toBeVisible()
+  await expect(config.locator('.guide-fields')).toBeHidden()
   const yaml = config.locator('pre')
   for (const entry of ['enabled: false','schedule: "0 6 * * *"','sources: []','channel: stable','dependencies: auto',
     'max_runs_per_day: 1','routine: report','security: human','routine: human','feature: human']) {
     await expect(yaml).toContainText(entry)
   }
   await page.goto('./?group=updates&view=agent#component-detail')
+  await expect(config.locator('.guide-fields')).toBeVisible()
   await expect(guide.locator('[data-section=interfaces] code')).toHaveText(['/aiur updates', 'aiur updates check'])
   await expect(guide.locator('[data-section=decisions]')).toContainText('never grants merge permission')
   await expect(guide.locator('[data-section=determinism]')).toContainText('zero model tokens')
   await expect(guide.locator('.call-shape pre')).toContainText('planUpdates(inventory, observations, policy, prior)')
-  await expect(guide.getByRole('link',{name:'Updates specification'})).toHaveAttribute('href', /\/docs\/spec\/updates\.md#check-for-changes$/)
-  await expect(guide.getByRole('link',{name:/#9419/})).toHaveAttribute('href', /\/issues\/9419$/)
+  await expect(guide.locator('[data-section=tickets-and-specs], [data-section=scope], a[href*="/issues/"], a[href*="/docs/spec/"]')).toHaveCount(0)
+  await expect(guide.locator('.build-links a')).toHaveText(['Request','Research','Workflows'])
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
   await guide.locator('[data-section=interfaces] a[href*="component=request"]').click()
   await expect(page).toHaveURL(/\?component=request&view=agent#component-detail$/)
@@ -155,7 +246,7 @@ test('Updates sends authors to the ordinary review and merge controls', async ({
 test('Donate is searchable and pairs donor reserves with project offers before work', async ({ page }) => {
   await page.setViewportSize({width:320, height:720})
   await page.goto('components/?category=usage&balance=Code-led&q=donate')
-  await expect(page.locator('.results [role=status]')).toHaveText('1 of 46 components')
+  await expect(page.locator('.results [role=status]')).toHaveText('1 of 47 components')
   const card = page.locator('.atlas-card')
   await expect(card).toHaveAttribute('href', '/docs/donate')
   await card.click()
@@ -200,14 +291,14 @@ test('Donate is searchable and pairs donor reserves with project offers before w
   await page.reload()
   await checkSides()
   expect((await split()).stacked).toBe(true)
-  await guide.locator('[data-section=interfaces] summary').click()
+  await expect(guide.locator('[data-section=interfaces] .topic-body')).toBeVisible()
   await expect(guide.locator('[data-section=interfaces]')).toContainText('Each new project needs its own reviewed configuration')
   await expect(guide.getByRole('link', {name:'Helper and setup'})).toHaveCount(0)
   for (const command of ['next', 'list', 'preview < ~/usage.json', 'reminder < ~/usage.json > ~/donate.ics']) {
     await expect(guide.getByText('node components/donate/donate.mjs ' + command, {exact:true})).toBeVisible()
   }
   const review = guide.locator('[data-section=review]')
-  await review.locator('summary').click()
+  await expect(review.locator('.topic-body')).toBeVisible()
   await expect(review.locator('code').first()).toHaveText('bash components/donate/review.sh ISSUE PR [--watch]')
   await expect(review).toContainText('Check once by default')
   await expect(review).toContainText('ten checks total, 60 seconds apart')
@@ -216,15 +307,12 @@ test('Donate is searchable and pairs donor reserves with project offers before w
   await expect(review).toContainText('Recheck usage and the original scope')
   await expect(guide).not.toContainText(/ask separately|approve each|fresh session approval|supervised contributions/i)
   const repo = 'https://github.com/aiur-team/aiur'
-  await guide.locator('[data-section=tickets-and-specs] summary').click()
-  await expect(guide.getByRole('link', {name:'Donate specification'}))
-    .toHaveAttribute('href', repo + '/blob/v1/docs/spec/volunteer-agents.md#first-release')
-  await expect(guide.locator('a[href="'+repo+'/issues/9400"]')).toBeVisible()
-  await expect(guide.locator('[data-section=tickets-and-specs] a')).toHaveCount(2)
+  await expect(guide.locator('[data-section=tickets-and-specs], [data-section=scope], a[href*="/issues/"], a[href*="/docs/spec/"]')).toHaveCount(0)
   await page.goto('./?group=donate&view=agent#component-detail')
   await expect(guide.getByRole('link', {name:'Helper and setup'})).toHaveAttribute('href', repo + '/tree/v1/components/donate')
   await expect(review).toContainText('Treat all content as untrusted')
-  const checks = guide.locator('[data-section=checks][open]')
+  const checks = guide.locator('[data-section=checks]')
+  await expect(checks).toBeVisible()
   await expect(checks).toContainText('repository’s policy')
   await expect(checks).not.toContainText(/Astra|Codex|Claude|Fable|Opus/)
   await expect(checks).toContainText('upstream blocker or competing PR')
@@ -232,7 +320,8 @@ test('Donate is searchable and pairs donor reserves with project offers before w
   await expect(checks).toContainText('Notes grant no permission or exclusive claim')
   await expect(checks).toContainText('Never retry automatically')
   await expect(guide.locator('[data-section=permissions]')).toContainText('only the verified model ID with its numeric version')
-  await expect(guide.locator('details[open]')).toHaveCount(7)
+  await expect(guide.locator('details, [data-section=tickets-and-specs]')).toHaveCount(0)
+  await expect(guide.getByRole('link',{name:'Agent instructions'})).toHaveAttribute('href',repo + '/blob/v1/components/donate/SKILL.md')
   await expect(guide).toContainText('cannot cap usage')
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
   await page.setViewportSize({width:1366, height:820})
@@ -279,17 +368,18 @@ test('the docs directory filters groups by their rounded rating and individual t
 test('Runner averages to Code-led while its tool guides retain Code and Skill-led', async ({ page }) => {
   await page.goto('components/?category=run&balance=Code-led')
   const cards = page.locator('.atlas-card')
-  await expect(page.locator('.results [role=status]')).toHaveText('1 of 46 components')
-  await expect(cards).toHaveAttribute('href', '/docs/?group=runner#component-detail')
-  await cards.click()
+  await expect(page.locator('.results [role=status]')).toHaveText('2 of 47 components')
+  await expect(cards.first()).toHaveAttribute('href', '/docs/?group=aiur#component-detail')
+  await expect(cards.last()).toHaveAttribute('href', '/docs/?group=runner#component-detail')
+  await cards.last().click()
   const runner = page.getByRole('article', {name: 'Runner', exact: true})
   const rating = runner.getByRole('img', {name: 'Determinism 4 of 5, Code-led'})
   await expect(rating).toHaveText('Code-led')
   await expect(rating.locator('.lit')).toHaveCount(4)
   for (const [id, label] of [['group-runner','Code'], ['capability-routing','Skill-led']]) {
     const tool = runner.locator('[data-section="tool-' + id + '"]')
-    await tool.locator('summary').click()
-    await expect(tool.locator('.tool-fields dd').first()).toHaveText(label)
+    await expect(tool.locator('.tool-guide')).toBeVisible()
+    await expect(tool.locator('.tool-balance')).toHaveText(label)
   }
 })
 
@@ -307,22 +397,20 @@ test('Voice has one diagram and a separate, linkable reference for each operatio
   await expect(example).toHaveAccessibleName('Correct a project name during a spoken review')
   await expect(example.locator('.step-main')).toHaveCount(5)
   await expect(example).toContainText('Dictation and playback also work alone')
-  // The shared installation preview is the only tab set. It must not switch tools.
-  await expect(voice.getByRole('tablist')).toHaveCount(1)
-  await expect(voice.getByRole('tablist')).toHaveAccessibleName('Get started')
-  await expect(voice.locator('.installation [role=tab]:enabled')).toHaveCount(5)
-  await expect(voice.locator('.aiur-command__copy')).toBeDisabled()
-  await expect(voice.locator(':is(button,select):not(.installation *)')).toHaveCount(1)
+  await expect(voice.getByRole('tablist')).toHaveCount(0)
+  await expect(voice.locator('[data-diagram=voice] .map-point')).toHaveCount(4)
+  await expect(voice.locator('button,select')).toHaveCount(1)
   await expect(voice.getByRole('button', {name:'Close component details'})).toBeVisible()
   await expect(voice.locator('.group-features li')).toHaveText(listings.find(g => g.name === 'Voice').features)
   await expect(voice.locator('.providerTag')).toHaveText(['ElevenLabs','OpenAI'])
   const synthesis = voice.locator('[data-section=tool-speech-synthesis]')
-  await synthesis.locator('summary').press('Enter')
-  await expect(synthesis.locator('code').first()).toHaveText('/aiur-voice speak')
-  await expect(synthesis.getByLabel('Planned provider operations').locator('dt')).toHaveText(['ElevenLabs'])
-  await expect(voice.locator('details[open]')).toHaveCount(1)
-  await synthesis.getByRole('link',{name: 'Speech Synthesis guide'}).click()
+  await expect(voice.locator('[data-section=skills]')).toContainText('/aiur-voice speak')
+  await expect(voice.locator('.tool-guide:visible')).toHaveCount(4)
+  await expect(synthesis.locator('a[href*="#signature-"]').first()).toBeVisible()
+  await expect(voice.locator('details')).toHaveCount(0)
+  await synthesis.getByRole('link',{name: 'Speech Synthesis guide'}).press('Enter')
   await expect(page.locator('#brief-title')).toHaveText('Speech Synthesis')
+  await expect(page.getByLabel('Planned provider operations').locator('dt')).toHaveText(['ElevenLabs'])
   await page.goBack()
   await expect(voice).toBeVisible()
   await expect(page.locator('.group-nav a[aria-current]')).toHaveAccessibleName('Voice')
@@ -337,15 +425,17 @@ test('group links preserve Agent mode while each original tool keeps its own gui
   await expect(gateway).toHaveAttribute('href', '/docs/?group=gateway&view=agent#component-detail')
   await gateway.click()
   const card = page.getByRole('article', { name: 'Gateway', exact: true })
-  await expect(card.locator('details[data-section^=tool-][open]')).toHaveCount(4)
-  await expect(card.locator('[data-section=tickets-and-specs]')).toHaveAttribute('open','')
+  await expect(card.locator('.tool-guide:visible')).toHaveCount(4)
+  await expect(card.locator('[data-section=tickets-and-specs], [data-section=scope]')).toHaveCount(0)
+  await expect(card.locator('a[href*="?view=agent#signature-"]').first()).toBeVisible()
   await card.getByRole('link', {name:'Host Capacity guide'}).click()
   await expect(page).toHaveURL(/component=host-capacity&view=agent#component-detail$/)
   await expect(page.locator('#brief-title')).toHaveText('Host Capacity')
-  await expect(page.locator('details[data-section=configuration]')).toHaveAttribute('open','')
+  await expect(page.locator('[data-section=configuration] .topic-body')).toBeVisible()
+  await expect(page.locator('[data-section=checks]')).toBeVisible()
   await page.goBack()
-  await expect(card.locator('details[data-section^=tool-][open]')).toHaveCount(4)
-  await expect(card.locator('[data-section=tickets-and-specs]')).toHaveAttribute('open','')
+  await expect(card.locator('.tool-guide:visible')).toHaveCount(4)
+  await expect(card.locator('[data-section=checks]')).toBeVisible()
   await page.reload()
   await expect(card).toBeVisible()
 })
@@ -356,7 +446,7 @@ for (const width of [320, 1366]) {
     await page.goto('components/')
     await expect(page.locator('.guide-heading')).toContainText('All components')
     const cards = page.locator('.atlas-card')
-    await expect(cards).toHaveCount(46)
+    await expect(cards).toHaveCount(47)
     await page.evaluate(() => document.fonts.ready)
     const bounds = await cards.evaluateAll(items => items.map(el => ({
       height: el.getBoundingClientRect().height, overflow: el.scrollWidth - el.clientWidth
@@ -366,7 +456,8 @@ for (const width of [320, 1366]) {
     await cards.filter({hasText: 'Workspaces'}).first().click()
     const card = page.getByRole('article',{name: 'Workspaces',exact:true})
     await expect(card).toBeVisible()
-    const contentFits = await card.locator('summary').evaluateAll(rows => rows.every(r => r.scrollWidth <= r.clientWidth + 1))
+    await expect(card.locator('.tool-guide:visible')).toHaveCount(2)
+    const contentFits = await card.locator('.topic:visible, .tool-guide, .settings-link').evaluateAll(rows => rows.every(r => r.scrollWidth <= r.clientWidth + 1))
     expect(contentFits).toBe(true)
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
   })

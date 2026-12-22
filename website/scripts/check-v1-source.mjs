@@ -10,7 +10,7 @@ const record = new URL('../v1-source.json', import.meta.url)
 const review = 'docs/research/2026-12-15-aiur-v1-component-review'
 const library = review + '/library'
 const inputs = [
-  'V1.md', 'docs/v1.mts', 'docs/spec/volunteer-agents.md', 'docs/spec/updates.md',
+  'V1.md', 'docs/v1.mts', 'docs/spec/volunteer-agents.md', 'docs/spec/updates.md', 'docs/spec/aiur.md',
   library + '/src/catalog.json', library + '/src/policies.json', library + '/src/home/trials.js',
   library + '/src/factory-trial.js', library + '/src/home/factories.js'
 ]

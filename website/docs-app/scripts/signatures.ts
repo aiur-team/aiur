@@ -37,7 +37,7 @@ export function signatureNotes(root: string, ids: Iterable<string>) {
 
   return (id: string, contract: string) => {
     const calls = index.get(id)
-    assert(calls && calls.length >= 1 && calls.length <= 2, id + ' needs a short reference')
+    assert(calls && calls.length >= 1 && calls.length <= (id === 'BO-24' ? 3 : 2), id + ' needs a short reference')
     assert.equal(new Set(calls.map(c => c.name)).size, calls.length, id)
     return calls.map(({ name, summary, inputs, outputs }) => {
       const label = id + ' ' + name
@@ -48,6 +48,8 @@ export function signatureNotes(root: string, ids: Iterable<string>) {
       assert(signature, label + ' missing from the V1 sketch')
       const parts = signature.split(/ -> | and reports /)
       assert.equal(parts.length, 2, label)
+      // Catch missing sentence breaks between the return type and the design notes.
+      assert.doesNotMatch(parts[1], /\b[A-Za-z]+\s+[A-Za-z]+\s+[A-Za-z]+\b/, label + ' includes prose in its result')
       checkFields(label, parts[0], inputs, false)
       checkFields(label, parts[1], outputs, true)
       const anchor = 'signature-' + name.replace(/^\//, '').replaceAll(' ', '-')

@@ -1,0 +1,58 @@
+# After a change lands
+
+## Verify after merge
+
+**Proposed V1 contract.** [Merge Queue](../components/BO-11.md#v1-11-c) reports the landed revision on the target branch, including a squash commit. A merge does not prove that a deployment exists or that the change works in production. Follow the branch and the deployment independently. Verification can run without continuous deployment.
+
+| Evidence | What it proves | Who acts |
+| --- | --- | --- |
+| Landing receipt | This change reached the intended branch. | Tickets applies its existing final-merge rule. |
+| Current target checks | The tracked branch passed, failed or still lacks evidence. | Branch Health and CI identify actionable failures. |
+| Deployment receipt | The chosen target serves the expected build and passes a fresh probe. | Release checks the controller, serving identity and exposure. |
+| Product check | The live behavior meets the agreed acceptance criteria. | A scoped verification agent reports what it observed. |
+
+Record these results separately. Preserve the existing [LIFE-22](../integration/history/lifecycle.json) rule. A ticket that earned Done stays Done when delivery is unverified. Link a correction or one follow-up Request to the original evidence. Do not reopen the writer, count the change twice or pretend the release passed.
+
+## Project choices
+
+The two settings belong to [Workflows](../components/BO-19.md#configuration). They use the existing trigger, checkpoint and admission paths. No new daemon, polling loop or merge permission.
+
+```yaml
+workflow:
+  on_main_failure: notify
+  production_check: "off"
+```
+
+| Choice | Proposed default | Other choices |
+| --- | --- | --- |
+| `on_main_failure` | `notify` reports one confirmed regression to the existing incident channel. | `repair` admits a linked repair under an existing grant. `off` records evidence only. |
+| `production_check` | `off` leaves Release’s normal deployment verification intact. | `ask` opens one Request for a scoped check. `automatic` uses standing approval for that target and test scope. |
+
+The full example selects `repair` and `automatic` on a trusted project. Setup previews the cost and permissions. Neither switch supplies credentials, removes a hold or grants a worker permission to act. If an otherwise eligible action lacks a grant, request a decision once. Preserve stronger organization, branch and project rules. A denied action remains held.
+
+## Repair a red build
+
+1. **Follow the actual target.** The [repository mirror](../components/BO-17.md#v1-17-a) feeds check and branch updates to [Events](../components/BO-16.md#v1-16-b). Reconcile a missed event from the saved cursor. Use `aiur branch health` for the current target tip, required producer, policy and latest attempt. A stale red run, pending rerun, missing evidence, cancellation or newer pass cannot launch a fixer.
+2. **Locate the cause.** [CI](../components/BO-34.md#v1-34-a) compares the failing job with the previous known result, separating product regressions from infrastructure, known failures and unrelated jobs. Do not attribute every failure to the last PR. Attach ambiguous evidence to the incident for diagnosis. Never change required checks to make a red branch appear green.
+3. **Reuse the repair.** Reconcile one incident per project, target, check and open failure episode. Carry its identity across a new failing SHA when the same verified fault persists. Use the observed revision and run attempt to reject stale signals. Reuse the current repair owner, claim or PR. A repeated hook, recovery sweep or second gateway cannot launch a competing repair.
+4. **Start only authorized work.** For `repair`, [Triggers](../components/BO-18.md#v1-18-a) offers one linked correction to [normal pickup](DISPATCH.md#automatic-pickup). Recheck the live failure, holds, relevant work, claim, role, budget, model and capacity. Recover the original attempt on an uncertain start. A repair goes through tests, independent review when required and the [normal merge policy](REVIEW-CYCLE.md#hand-off-to-the-owner). No direct push to main. Never infer retry, waiver or merge authority from a failure.
+5. **Confirm recovery.** Close only the matching incident after the latest applicable checks on the actual target pass. A green PR, superseded run or recovery of a different outage cannot clear the incident. Keep new evidence on the same work if the repair fails. Further attempts require the existing retry policy or a new decision.
+
+## Check a live release
+
+1. **Wait for deployment.** Subscribe to the chosen environment. A tag, build upload, merged PR or elapsed time cannot start QA. [Release](../components/BO-57.md#v1-57-a) ties the landing to the deployed artifact, controller ID, target, serving digest, exposure and a fresh probe. A later build must prove it includes the intended revision. Reconcile by deployment ID after a disconnect. Do not redeploy to learn what happened.
+2. **Bind the check.** Use the approved acceptance test, expected outcome and any accepted design revision. Bind authorization to the project, target, deployment ID, artifact digest, selected check, evidence and data access. Recheck the standing grant in `automatic` mode. In `ask` mode only the authorized response for this version permits the check. A note, duplicate event, stale response or superseded deployment grants nothing.
+3. **Verify behavior.** Resume one existing checkpoint or admit one independent QA worker for that deployment and scope. Use an isolated test account and read-only checks by default. Require explicit permission for writes or billable actions. Compare the live outcome with the acceptance criteria. In the example, check the interaction against the approved prototype. Record target, serving version, observations, expected result and any gaps.
+4. **Act on the result.** Recheck serving identity before recording a pass. A changed target invalidates the observation. An unavailable check remains unverified and creates at most one linked [Request](../components/BO-15.md#v1-15-a). A confirmed regression links a correction and records a failed check. [Rollback](../components/BO-57.md#v1-57-c) requires its own authorization and proof of restored service.
+
+## Acceptance examples
+
+| Input | Required result |
+| --- | --- |
+| Two gateways replay a main failure while its repair is active | One incident, one repair owner, no duplicate launch. |
+| A red webhook arrives after a passing rerun | Record history. No repair starts. |
+| A writer pushes during review | Reevaluate CI and independent review for the replacement revision. Earlier green checks cannot approve it. |
+| A release completes in staging only | No production worker. |
+| The same production event arrives twice after restart | One verification for the same deployment and scope. Recover any uncertain attempt before retry. |
+| The user approves the previous deployment | No check runs on its replacement under that approval. |
+| QA loses access or finds a mismatch | Record unknown or failed respectively. One follow-up, no implicit rollback or change to ticket completion. |

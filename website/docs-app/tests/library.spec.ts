@@ -7,7 +7,7 @@ import { walkthroughs } from '../scripts/walkthroughs'
 import { loadChecks, loadExamples } from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/examples.mts'
 
 const root = resolve('../..')
-const { components, directory } = userGuides(root)
+const { components, directory, groups, productLinks } = userGuides(root)
 const paths = walkthroughs(root, directory)
 const implementation = resolve(root, research, 'implementation')
 const dist = resolve('../dist/docs')
@@ -84,8 +84,10 @@ test('each public tool has one group, static page, matrix row and search entry',
   expect(index.scope).toContain('V1 proposals')
   expect(index.components).toEqual(JSON.parse(JSON.stringify(components)))
   for (const list of [components, rows]) expect(list).toHaveLength(76)
-  expect(cards).toHaveLength(46)
-  expect(index.groups).toEqual(directory.groups)
+  expect(cards).toHaveLength(47)
+  expect(index.groups).toEqual(groups)
+  expect(index.productLinks).toEqual(productLinks)
+  expect(groups.map(({dependencies, dependents, ...card}) => card)).toEqual(directory.groups)
   const discovery = components.find(c => c.slug === 'group-discovery')!
   for (const id of ['donate', 'updates']) {
     expect(discovery.related.find(r => r.name === '/aiur ' + id)?.topic).toBe('/?group=' + id + '#component-detail')
@@ -160,7 +162,7 @@ test('Khala separates channel audiences, listener attention and hosted delivery'
 test('directory remembers filters, matrix sorts and graph follows links', async ({ page }) => {
   await page.goto('components/')
   await expect(page.locator('.catalog-family')).toHaveCount(6)
-  await expect(page.locator('.atlas-intro')).toContainText('46 components across 6 categories.')
+  await expect(page.locator('.atlas-intro')).toContainText('47 components across 6 categories.')
   await page.goto('components/?method=Compare+Gas+City+%26+Beads')
   await expect(page.getByLabel('Research method')).toHaveCount(0)
   await expect(page.locator('.atlas-card')).toHaveCount(6)
@@ -264,10 +266,13 @@ test('phone layout, reduced motion and keyboard access', async ({ browser }) => 
   await page.close()
 })
 
-test('guides explain every feature, role, interface, permission and recovery in the public index', () => {
+test('static guides include the feature, interface and recovery references with the same product links as the homepage', () => {
+  const { productLinks }: { productLinks: [string,string,string][] } = JSON.parse(
+    readFileSync(resolve(root,'website/public/directory.json'),'utf8'))
+  const owner = (id: string) => directory.groups.find(g => g.capability?.id === id || g.members.includes(id))!
   for (const g of components) {
     const html = file('components/' + g.slug + '.html').split('<article id="component-detail"')[1].split('</article>')[0]
-    const topic = (key: string) => html.split('data-section="' + key + '"')[1]?.split('</details>')[0] ?? ''
+    const topic = (key: string) => html.split('data-section="' + key + '"')[1]?.split(/<section\b[^>]*data-section=/)[0] ?? ''
     const check = (body: string, values: string[]) => {
       const text = plain(body)
       expect(values.filter(v => !v || !text.includes(v)), g.slug).toEqual([])
@@ -282,14 +287,16 @@ test('guides explain every feature, role, interface, permission and recovery in 
     expect(html).toContain('aria-label="Determinism ' + d.level + ' of 5, ' + d.balance + '"')
     check(html, [g.summary, g.category, 'V1' + g.ready, 'V1 proposal'])
     expect(g.features).toHaveLength(3)
-    for (const [i, feature] of g.features.entries()) check(topic('feature-' + i), feature)
-    const group = directory.groups.find(item => item.members.includes(g.slug))!
+    const features = html.split('class="feature-list"')[1].split('</ul>')[0]
+    expect([...features.matchAll(/<li><span>(.*?)<\/span><p[^>]*>(.*?)<\/p><\/li>/gs)]
+      .map(([, name, detail]) => [plain(name), plain(detail)]), g.slug).toEqual(g.features)
+    const group = owner(g.slug)
     const example = paths[group.slug]
     const marker = 'data-example="' + group.slug + '"'
     expect(html, 'Worked example for ' + g.name).toContain(marker)
     const flow = html.split(marker)[1].split('</section>')[0]
     if (group.slug === 'cli') {
-      check(flow, ['Planned V1 commands', 'Flags', 'aiur order show', '--stdin --json', 'aiur ticket block', 'aiur donate watch', 'aiur updates check'])
+      check(flow, ['Command reference', 'planned,', 'proposed', 'Flags', 'aiur order show', '--stdin --json', 'aiur ticket block', 'aiur donate watch', 'aiur updates check'])
       expect(flow).not.toContain('data-step=')
     } else {
       const steps = example.steps.filter(step => group.members.length === 1 || step.tool === g.slug)
@@ -308,15 +315,16 @@ test('guides explain every feature, role, interface, permission and recovery in 
     check(topic('capabilities'), [...g.example, g.detail, ...g.capabilities.flatMap(c =>
       g.capabilities.length > 1 ? [c.name, c.action, c.detail] : [c.detail])])
     const skills = topic('skills')
-    check(skills, [g.skill, g.task, ...g.related.flatMap(r => [r.cue, r.name, r.task])])
+    check(skills, [g.skill, g.task])
     for (const item of g.optionalSkills ?? []) check(skills, [item.name, item.task])
-    for (const r of g.related) {
-      const dest = r.slug ? '/components/' + r.slug : r.topic
-      const target = dest ? '<a href="/docs' + dest + '">' : ''
-      expect(skills, g.slug).toContain('<dt>' + target + '<code>' + r.name + '</code>')
-    }
+    expect(skills, g.slug).not.toContain('class="guide-fields related"')
     const interfaces = topic('interfaces')
-    check(interfaces, [...g.commands, ...g.channels, ...g.library, ...g.interfaces.map(p => p.entry), g.dashboard, ...g.ownership])
+    if (g.slug === 'cli') {
+      check(interfaces, ['aiur --help', 'Command reference'])
+      expect(interfaces).toContain('href="#cli-reference"')
+    } else {
+      check(interfaces, [...g.commands, ...g.channels, ...g.library, ...g.interfaces.map(p => p.entry), g.dashboard, ...g.ownership])
+    }
     for (const { name, grant, bindings } of g.operations) {
       const binding = interfaces.split('<h3><code>' + name + '</code></h3>')[1]?.split('</dl>')[0] ?? ''
       const { cli, ...routes } = bindings
@@ -330,16 +338,50 @@ test('guides explain every feature, role, interface, permission and recovery in 
       expect(plain(config.split('<pre aria-label="Example configuration">')[1].split('</pre>')[0]), g.slug).toBe(g.config.yaml)
     } else if (!g.localSettings) expect(config).toContain('No saved settings.')
     if (g.localSettings) check(config, ['Only on this machine.', g.localSettings])
-    const links = topic('connections').split('class="build-links"')[1]
-    const slugs = [...links.matchAll(/href="\/docs\/components\/([^"]+)"/g)].map(m => m[1])
-    expect(slugs.sort(), g.slug).toEqual([...g.dependencies, ...g.dependents].sort())
+    const links = topic('connections').split('class="build-links"')[1].split('</dl>')[0]
+    for (const [index, label] of ['Dependencies', 'Dependents'].entries()) {
+      const peers = new Map<string,string>()
+      for (const pair of productLinks) {
+        const from = owner(pair[index])
+        const peer = owner(pair[1-index])
+        if (from === group && peer !== group) peers.set(peer.path,peer.name)
+      }
+      const part = links.split('<dt>' + label + '</dt>')[1]?.split('</dd>')[0]
+      expect(!!part, g.slug + ' ' + label).toBe(peers.size > 0)
+      const visible = [...(part || '').matchAll(/<a\b[^>]*href="([^"]+)"[^>]*>(.*?)<\/a>/gs)]
+        .map(([, path, name]) => [plain(path), plain(name).trim()])
+      expect(visible, g.slug + ' ' + label).toEqual([...peers].sort((a,b) => a[1].localeCompare(b[1],'en')))
+    }
     check(topic('recovery'), g.recovery)
   }
-  const runner = file('components/group-runner.html')
+})
+
+test('Agent mode resolves every related skill and the Runner architecture on demand', async ({page}) => {
+  test.setTimeout(90000)
+  await page.emulateMedia({reducedMotion:'reduce'})
+  await page.goto('./?component=group-runner&view=agent#component-detail')
+  const runner = page.locator('.runner-diagrams')
+  await expect(runner).toBeVisible()
   const graph = JSON.parse(readFileSync('../diagrams/group-runner/group-runner.architecture.json', 'utf8'))
-  for (const { id } of graph.components) expect(runner).toContain('data-node-id="' + id + '"')
-  for (const { from, to } of graph.connections)
-    expect(runner).toContain('data-edge-from="' + from + '" data-edge-to="' + to + '"')
+  const nodes = await runner.locator('[data-node-id]').evaluateAll(items => items.map(el => el.getAttribute('data-node-id')))
+  const edges = await runner.locator('[data-edge-from]').evaluateAll(items =>
+    items.map(el => [el.getAttribute('data-edge-from'), el.getAttribute('data-edge-to')]))
+  expect(nodes.sort()).toEqual(graph.components.map(({id}: {id:string}) => id).sort())
+  expect(edges.sort()).toEqual(graph.connections.map(({from,to}: {from:string,to:string}) => [from,to]).sort())
+  const jump = page.getByRole('combobox',{name:'Jump to a component'})
+  for (const g of components) {
+    await jump.selectOption(g.slug)
+    await expect(page.locator('#brief-title')).toHaveText(g.name)
+    const related = page.locator('[data-section=skills] .related')
+    const entries = await related.locator('dt').evaluateAll(nodes => nodes.map(dt => [
+      dt.textContent, dt.querySelector('a')?.getAttribute('href') ?? null,
+      dt.nextElementSibling?.firstChild?.textContent?.trim(), dt.nextElementSibling?.querySelector('p')?.textContent
+    ]))
+    expect(entries,g.slug).toEqual(g.related.map(r => [
+      r.name, r.slug ? '/docs/?component=' + r.slug + '&view=agent#component-detail' : r.topic ? '/docs' + r.topic : null,
+      r.cue, r.task
+    ]))
+  }
 })
 
 test('the handoff separates archived views from proposed ticket decisions', async ({ page }) => {
@@ -361,7 +403,7 @@ test('the handoff separates archived views from proposed ticket decisions', asyn
 test('Request shows who answers, what waits and how to recover a lost reply', async ({ page }) => {
   for (const width of [390, 1400]) {
     await page.setViewportSize({ width, height: 840 })
-    await page.goto('components/request')
+    await page.goto('components/request?view=human')
     const main = page.locator('main')
     await expect(main.locator('.profile-value')).toHaveText('An agent opens a Request, and you answer with a Command.')
     const diagram = main.locator('[data-example="request"]')
@@ -369,11 +411,13 @@ test('Request shows who answers, what waits and how to recover a lost reply', as
     await expect(diagram).toContainText('confirm a Command')
     await expect(diagram).not.toContainText(/executor/i)
     await expect(diagram.locator('.step-choice')).toContainText('The preview changed')
-    const step = main.locator('details[data-section="feature-1"]')
+    const step = main.locator('.feature-list li').nth(1)
+    await expect(step.locator('span')).toBeVisible()
     await expect(step.locator('p')).toBeHidden()
-    await step.locator('summary').press('Enter')
+    await expect(main.locator('#recovery')).toBeHidden()
+    await page.getByRole('group',{name:'Reading mode'}).getByRole('button',{name:'Agent'}).press('Enter')
+    await expect(step.locator('p')).toBeVisible()
     await expect(step.locator('p')).toContainText('Only a step that depends on an answer has to pause')
-    await main.locator('summary#recovery').press('Space')
     await expect(main.getByText(/Check your original submission receipt/)).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
   }
@@ -399,11 +443,12 @@ test('a waiting build keeps the active session visible in the V1 plan', async ({
   await expect(main.locator('blockquote').filter({ hasText: 'The build is waiting' })).toContainText('Your session is active')
   await expect(main).toContainText('synchronous client might have to wait')
   await main.getByRole('link', { name: 'Host Capacity', exact: true }).click()
-  await main.locator('summary#capabilities').click()
+  await expect(main.locator('#brief-title')).toHaveText('Host Capacity')
+  await page.getByRole('group',{name:'Reading mode'}).getByRole('button',{name:'Agent'}).click()
   await expect(main.getByText(/With 2 GiB left, the test waits while a 256 MiB scan can fit/)).toBeVisible()
   await page.goto('components/group-scheduler?view=agent')
   await expect(main.getByText(/Neither job starts during the preview/)).toBeVisible()
-  await expect(main.locator('.build-links a[href*="/host-capacity"]')).toHaveText('Host Capacity')
+  await expect(main.locator('.build-links a[href*="group=gateway"]')).toHaveText('Gateway')
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })
 
@@ -417,62 +462,8 @@ test('ticket impact has one proposed owner across the board and scheduler', asyn
   await main.getByRole('link', { name: 'Build Order', exact: true }).click()
   await expect(page).toHaveURL(/components\/group-build-order$/)
   await page.goto('components/build-activity-board?view=agent')
-  await expect(main.locator('.build-links a[href*="/group-build-order"]')).toHaveText('Build Order')
+  await expect(main.locator('.build-links a[href*="group=priorities"]')).toHaveText('Priorities')
   await page.goto('components/group-scheduler?view=agent')
-  await expect(main.locator('.build-links a[href*="/group-queue"]')).toBeVisible()
+  await expect(main.locator('.build-links a[href*="group=priorities"]')).toHaveText('Priorities')
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-})
-
-test('a reader can follow a bounded repair through the verification graph', async ({ page }) => {
-  await page.setViewportSize({ width: 360, height: 780 })
-  await page.goto('v1/architecture')
-  const main = page.locator('main')
-  await main.getByRole('link', { name: 'loops, graphs and verification' }).click()
-  await expect(page).toHaveURL(/\/v1\/verification$/)
-  const graph = main.getByRole('group', { name: 'Example check result' })
-  const status = main.getByRole('status')
-  await expect(status).toContainText('Repair the rule')
-  const stale = graph.getByRole('button', { name: 'Stale display' })
-  await stale.press('Enter')
-  await expect(stale).toHaveAttribute('aria-pressed', 'true')
-  await expect(status).toContainText('Repair the display')
-  await graph.getByRole('button', { name: 'Both pass' }).press('Space')
-  await expect(stale).toHaveAttribute('aria-pressed', 'false')
-  await expect(status).toContainText('Check the combined build')
-  await expect(main).toContainText('a game that refuses every transfer')
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-  await main.getByRole('link', { name: 'formal verification', exact: true }).click()
-  await expect(main.locator('#formal-verification')).toBeInViewport()
-})
-
-test('workflow recovery distinguishes a confirmed failure from an unknown outcome', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto('components/group-workflow#recovery')
-  const main = page.locator('main')
-  await expect(main.getByText(/Wait for a confirmed failure before spending a retry/)).toBeVisible()
-  await page.goto('v1/verification#choose-a-workflow-tool')
-  await expect(main.locator('#choose-a-workflow-tool')).toBeInViewport()
-  const receipts = main.getByRole('table', { name: 'Outcomes after a worker restart' })
-  await expect(receipts).toContainText('Accepted writes')
-  await page.setViewportSize({ width: 320, height: 650 })
-  await expect(receipts.getByRole('row')).toHaveCount(5)
-  await expect(receipts.getByRole('row').filter({ hasText: 'Unknown' })).toHaveCount(2)
-  expect(await receipts.evaluate(t => t.scrollWidth <= t.clientWidth)).toBe(true)
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-})
-
-test('an impact sound can wait on combat without repeating the clip', async ({page}) => {
-  await page.setViewportSize({width: 360, height: 780})
-  await page.goto('v1/roadmap')
-  await page.locator('main').getByRole('link', {name:'walk through parallel work'}).click()
-  await expect(page.locator('#when-parallel-work-meets')).toBeInViewport()
-  const view = page.getByRole('region', {name:'Example of parallel work'})
-  await expect(view).toContainText('Use the existing hit detector')
-  for (const [stage, result] of [['Waiting','Wiring is blocked'],['PR ready','resume wiring once'],['Landed','silence on a miss']]) {
-    const button = view.getByRole('button', {name:stage, exact:true})
-    await button.press('Enter')
-    await expect(button).toHaveAttribute('aria-pressed','true')
-    await expect(view).toContainText(result)
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-  }
 })

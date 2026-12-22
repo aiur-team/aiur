@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {"title": "Two checks on the same revision", "locale": "en", "output": "tests.architecture.html", "quality_profile": "showcase", "feedback_links": false},
+  "layout": {"mode": "grid", "cellW": 245, "gapX": 150, "gapY": 124, "cols": 2},
+  "components": [
+    {"id": "rev", "type": "external", "label": "Candidate commit", "sublabel": "Pin source and build", "icon": "doc", "row": 0, "col": 0},
+    {"id": "changes", "type": "frontend", "label": "Changed code", "sublabel": "Inspect imports", "icon": "search", "row": 1, "col": 0},
+    {"id": "pkg", "type": "database", "label": "Packed release", "sublabel": "Install in isolation", "icon": "bucket", "row": 1, "col": 1},
+    {"id": "group-code-health", "type": "security", "label": "Code Health", "sublabel": "Check package boundaries", "icon": "filter", "row": 2, "col": 0},
+    {"id": "group-testing", "type": "backend", "label": "Component Tests", "sublabel": "Exercise public behavior", "icon": "success", "row": 2, "col": 1, "emphasis": true}
+  ],
+  "connections": [
+    {"from": "rev", "to": "changes", "label": "Diff"},
+    {"from": "rev", "to": "pkg", "label": "Build"},
+    {"from": "changes", "to": "group-code-health", "label": "Scan"},
+    {"from": "pkg", "to": "group-testing", "label": "Run"}
+  ]
+}

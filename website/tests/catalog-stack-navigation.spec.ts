@@ -22,6 +22,7 @@ test('card arrows follow all stack positions and wrap without a second icon row'
   await page.goto('/#components')
   const order = await stackOrder(page)
   expect(order).toHaveLength(ratings.length)
+  expect(order.slice(0, 2)).toEqual(['aiur', 'dashboard'])
   await tile(page, order[0]).click()
   await previous(page).click()
   await settled(page, order.at(-1)!)
@@ -63,20 +64,17 @@ for (const level of ['', '&level=5']) {
     const order = await stackOrder(page)
     const expected = ratings.filter(g => g.category === 'run' && (!level || g.level === 5))
     expect([...order].sort()).toEqual(expected.map(g => g.id).sort())
+    const route = order.slice(0, order.indexOf('event-journal') + 1)
+    expect(route).toEqual([...(level ? [] : ['aiur', 'group-runner']), 'workspace-manager', 'agent-sandbox', 'event-journal'])
     await tile(page, 'agent-sandbox').click()
     await next(page).click()
     await settled(page, 'event-journal')
     await expect(page).toHaveURL(filter + '#component/event-journal')
-    await previous(page).click()
-    await settled(page, 'agent-sandbox')
-    await previous(page).click()
-    await settled(page, 'workspace-manager')
-    await expect(page).toHaveURL(filter + '#component/workspace-manager')
-    if (!level) {
+    for (const id of route.slice(0, -1).reverse()) {
       await previous(page).click()
-      await settled(page, 'group-runner')
+      await settled(page, id)
+      await expect(page).toHaveURL(filter + '#component/' + id)
     }
-    expect(order[0]).toBe(level ? 'workspace-manager' : 'group-runner')
     await previous(page).click()
     await settled(page, order.at(-1)!)
     expect(await stackOrder(page)).toEqual(order)
@@ -88,12 +86,25 @@ for (const level of ['', '&level=5']) {
   })
 }
 
+test('Code-led Orchestrate follows stack order between Runner and the center entry', async ({ page }) => {
+  await page.goto('/?category=run&level=4#component/capability-routing')
+  const order = await stackOrder(page)
+  expect(order).toEqual(['aiur', 'group-runner'])
+  await settled(page, order[1], 'capability-routing')
+  await next(page).click()
+  await settled(page, order[0])
+  await expect(page).toHaveURL('/?category=run&level=4#component/aiur')
+  await next(page).click()
+  await settled(page, order[1])
+})
+
 test('history updates the pager when only the filters on a tool bookmark change', async ({ page }) => {
-  const single = '/?category=run&level=4#component/capability-routing'
-  const wider = '/?level=4#component/capability-routing'
+  const single = '/?category=connect&level=4#component/attention-inbox'
+  const wider = '/?level=4#component/attention-inbox'
   await page.goto(single)
   const docs = page.locator('#about .unitDocs')
-  await expect(docs).toHaveAttribute('href', '/docs/components/capability-routing')
+  await expect(docs).toHaveAttribute('href', '/docs/components/attention-inbox')
+  expect(await stackOrder(page)).toEqual(['request'])
   await expect(page.locator('.cardSteps')).toBeHidden()
   // Two history entries can refer to the same tool, so no hashchange will fire.
   await page.evaluate(url => history.pushState(null, '', url), wider)
@@ -101,11 +112,11 @@ test('history updates the pager when only the filters on a tool bookmark change'
   await page.goForward()
   await expect(page).toHaveURL(wider)
   await expect(page.locator('.cardSteps')).toBeVisible()
-  await settled(page, 'group-runner', 'capability-routing')
+  await settled(page, 'request', 'attention-inbox')
   await page.goBack()
   await expect(page).toHaveURL(single)
   await expect(page.locator('.cardSteps')).toBeHidden()
-  await expect(docs).toHaveAttribute('href', '/docs/components/capability-routing')
+  await expect(docs).toHaveAttribute('href', '/docs/components/attention-inbox')
 })
 
 test('a slide started while enabling motion keeps the new stack selection', async ({ page }) => {

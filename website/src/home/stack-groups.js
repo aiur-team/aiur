@@ -1,6 +1,7 @@
 // Each component has one home in the stack. Traces show examples of
 // collaboration across layers, separate from the graph of dependencies.
 const band=(title,ids)=>({title,ids:ids.split(' ')});
+export const assembly=band('Whole factory','aiur');
 export const interfaces=band('Interfaces',
  'dashboard cli tui group-chat aiur-sdk mcp-server web-api-host ui-kit');
 export const work=[
@@ -18,6 +19,8 @@ export const foundations=[
 ];
 
 export const examples=[
+ ['aiur','configuration cli executor-fallback',
+  'Set up the project once. See available commands and ask an agent to coordinate the work.'],
  ['dashboard','group-tickets group-build-order request',
   'Inspect a ticket, check which work comes next and answer an agent’s question.'],
  ['cli','group-runner pr-evidence-check merge-queue',

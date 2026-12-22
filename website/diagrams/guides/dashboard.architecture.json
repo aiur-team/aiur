@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {"title": "One ticket across every view", "locale": "en", "output": "dashboard.architecture.html", "quality_profile": "showcase", "feedback_links": false},
+  "layout": {"mode": "grid", "cellW": 245, "gapX": 150, "gapY": 124, "cols": 2},
+  "components": [
+    {"id": "dashboard", "type": "frontend", "label": "Dashboard", "sublabel": "Saved state or live updates", "icon": "frontend", "row": 0, "col": 0, "emphasis": true},
+    {"id": "build-activity-board", "type": "backend", "label": "Build board", "sublabel": "List, board, timeline, graph", "icon": "queue", "row": 1, "col": 0},
+    {"id": "ticket-details", "type": "backend", "label": "Ticket", "sublabel": "Owner, checks and holds", "icon": "search", "row": 1, "col": 1},
+    {"id": "thread", "type": "messagebus", "label": "Agent chat", "sublabel": "Reply on active runs", "icon": "mail", "row": 2, "col": 0},
+    {"id": "decisions", "type": "security", "label": "Open Requests", "sublabel": "Confirm this revision", "icon": "person", "row": 2, "col": 1}
+  ],
+  "connections": [
+    {"from": "dashboard", "to": "build-activity-board", "label": "Browse"},
+    {"from": "build-activity-board", "to": "ticket-details", "label": "Select"},
+    {"from": "ticket-details", "to": "thread", "label": "Discuss", "variant": "dashed"},
+    {"from": "ticket-details", "to": "decisions", "label": "Answer", "variant": "dashed"}
+  ]
+}

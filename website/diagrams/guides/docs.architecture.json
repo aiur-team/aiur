@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {"title": "One catalog for people and agents", "locale": "en", "output": "docs.architecture.html", "quality_profile": "showcase", "feedback_links": false},
+  "layout": {"mode": "grid", "cellW": 245, "gapX": 150, "gapY": 124, "cols": 2},
+  "components": [
+    {"id": "bookmark", "type": "external", "label": "Old bookmark", "sublabel": "Resolve the current page", "icon": "globe", "row": 0, "col": 0},
+    {"id": "search", "type": "frontend", "label": "Search", "sublabel": "Find a component", "icon": "search", "row": 0, "col": 1},
+    {"id": "documentation-site", "type": "database", "label": "Versioned guide", "sublabel": "Check which examples are available", "icon": "doc", "row": 1, "col": 0, "size": [222,82], "emphasis": true},
+    {"id": "human", "type": "frontend", "label": "Human view", "sublabel": "Diagrams and settings", "icon": "person", "row": 2, "col": 0},
+    {"id": "agent", "type": "backend", "label": "Agent view", "sublabel": "Contracts and recovery", "icon": "bot", "row": 2, "col": 1}
+  ],
+  "connections": [
+    {"from": "bookmark", "to": "documentation-site", "label": "Redirect"},
+    {"from": "search", "to": "documentation-site", "label": "Select"},
+    {"from": "documentation-site", "to": "human", "label": "Summarize"},
+    {"from": "documentation-site", "to": "agent", "label": "Expand"}
+  ]
+}

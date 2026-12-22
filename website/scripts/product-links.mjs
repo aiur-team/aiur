@@ -6,6 +6,9 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 const examples = [
+  ["aiur", "project-setup", "Setup previews the selected tools and preserves the project’s settings.", "components/BO-54.md#design"],
+  ["aiur", "cli", "The CLI lists available commands before loading their handlers.", "components/BO-45.md#design"],
+  ["aiur", "executor-fallback", "Executor can coordinate a larger task across the selected machines.", "components/BO-78.md#design"],
   ["agent-sandbox", "workspace-manager", "Sandbox limits file access to the worker’s assigned checkout.", "components/BO-13.md#design"],
   ["aiur-sdk", "group-quota", "The SDK reads an account’s remaining allowance and preserves the time of the reading.", "components/BO-44.md#v1-44-a"],
   ["artifact-bridge", "capability-routing", "An export checks for native support first and stops on denial without calling a helper.", "components/BO-63.md#v1-63-a"],

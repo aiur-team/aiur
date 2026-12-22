@@ -101,9 +101,9 @@ export default withMermaid(defineConfig({
     }
   },
   buildEnd(site) {
-    const { components, directory: { groups } } = library
+    const { components, groups, productLinks } = library
     const scope = 'Aiur V1 proposals and the local Donate helper. Confirm availability and permissions before acting.'
-    writeFileSync(resolve(site.outDir, 'components.json'), JSON.stringify({ scope, groups, components }))
+    writeFileSync(resolve(site.outDir, 'components.json'), JSON.stringify({ scope, groups, components, productLinks }))
     // Serve both spellings on static hosts that resolve folders before clean URLs.
     mkdirSync(resolve(site.outDir, 'donate'), { recursive: true })
     copyFileSync(resolve(site.outDir, 'donate.html'), resolve(site.outDir, 'donate/index.html'))

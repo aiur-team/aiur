@@ -19,9 +19,12 @@ const names = computed(() => new Map(props.data.components.map((entry) => [entry
 const docUrl = (path: string) => withBase('/' + path.replace(/\.md(?=#|$)/, ''))
 const docLabel = (path: string, name: string) => path.startsWith('khala/') ? 'Shared with Khala'
   : path.startsWith('archon/') ? 'Shared with Archon' : `${name} documentation`
+const configPages: Record<string, string> = {
+  agent: 'configuration-agent', approved_work: 'configuration-agent',
+  agent_triggers: 'configuration-daemon', build_order: 'configuration-build-order', voice: 'configuration-voice'
+}
 const configUrl = (key: string) => {
-  const page = key.startsWith('agent') ? 'configuration-agent'
-    : key === 'build_order' ? 'configuration-build-order' : key === 'voice' ? 'configuration-voice' : 'configuration'
+  const page = configPages[key.split('.')[0]] ?? 'configuration'
   return withBase(`/reference/${page}#${key.replaceAll(/[_ .]/g, '-')}`)
 }
 const installCommand = (entry: PublicComponent) => entry.install.type === 'npm' ? `npm install ${entry.install.package}` : ''

@@ -127,7 +127,7 @@ export function stackTransition({deck,panel,reduced}){
   };
   for(const [item,a,b] of paths){
    if(!a&&!b)continue;
-   if(item.label||!a||!b)fade(item.el,a,b);
+   if(!a||!b)fade(item.el,a,b);
    else if(bend&&bend.slots.has(item.row)){
     const mid={...(detail?b:a),...bend.slots.get(item.el),offset};
     move(item.el,[a,mid,b]);

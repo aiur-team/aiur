@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {"title": "Turn a broad request into a brief", "locale": "en", "output": "intake.architecture.html", "quality_profile": "showcase", "feedback_links": false},
+  "layout": {"mode": "grid", "cellW": 245, "gapX": 150, "gapY": 124, "cols": 2},
+  "components": [
+    {"id": "goal", "type": "frontend", "label": "Goal", "sublabel": "Build a space game", "icon": "person", "row": 0, "col": 0},
+    {"id": "group-intake", "type": "backend", "label": "Intake", "sublabel": "What is missing?", "icon": "brain", "row": 0, "col": 1, "emphasis": true},
+    {"id": "brief", "type": "database", "label": "First playable", "sublabel": "Goal and controls", "icon": "doc", "row": 1, "col": 0},
+    {"id": "question", "type": "frontend", "label": "Ask the creator", "sublabel": "Platform and scope", "icon": "mail", "row": 1, "col": 1}
+  ],
+  "connections": [
+    {"from": "goal", "to": "group-intake", "label": "Describe"},
+    {"from": "group-intake", "to": "question", "label": "Clarify"},
+    {"from": "question", "to": "brief", "label": "Refine"},
+    {"from": "group-intake", "to": "brief", "label": "If clear", "variant": "dashed"}
+  ]
+}

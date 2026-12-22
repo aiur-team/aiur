@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {"title": "Reconnect a build view", "locale": "en", "output": "api.architecture.html", "quality_profile": "showcase", "feedback_links": false},
+  "layout": {"mode": "grid", "cellW": 245, "gapX": 150, "gapY": 124, "cols": 2},
+  "components": [
+    {"id": "board", "type": "frontend", "label": "Dashboard", "sublabel": "Last event seen", "icon": "frontend", "row": 0, "col": 0},
+    {"id": "web-api-host", "type": "security", "label": "Web API", "sublabel": "Recheck project access", "icon": "server", "row": 0, "col": 1, "emphasis": true},
+    {"id": "replay", "type": "messagebus", "label": "Recent cursor", "sublabel": "Replay missing changes", "icon": "messagebus", "row": 1, "col": 0},
+    {"id": "reset", "type": "database", "label": "Expired cursor", "sublabel": "Fetch a new snapshot", "icon": "database", "row": 1, "col": 1},
+    {"id": "stream", "type": "backend", "label": "Continue live", "sublabel": "Stop if access is revoked", "icon": "active", "row": 2, "col": 0}
+  ],
+  "connections": [
+    {"from": "board", "to": "web-api-host", "label": "Resume"},
+    {"from": "web-api-host", "to": "replay", "label": "Replay"},
+    {"from": "web-api-host", "to": "reset", "label": "Reset", "variant": "dashed"},
+    {"from": "replay", "to": "stream", "label": "Continue"},
+    {"from": "reset", "to": "stream", "label": "Continue"}
+  ]
+}

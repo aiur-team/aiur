@@ -1,4 +1,7 @@
 import { expect, test } from '@playwright/test'
+import { readFileSync } from 'node:fs'
+import { readArchitectures } from '../scripts/architectures'
+import { readExamples } from '../scripts/journeys'
 import { resolve } from 'node:path'
 import { catalog } from '../scripts/usage'
 
@@ -39,7 +42,22 @@ test('the full example stays reachable from a standalone tool and keeps Agent mo
   await expect(page.locator('.group-brief .walkthrough')).toBeVisible()
   await page.locator('.walkthrough #step-2 a').click()
   await expect(page).toHaveURL(/\?component=group-runner&view=agent#component-detail$/)
-  await expect(page.locator('.brief-inline [data-section=signatures]')).toHaveAttribute('open', '')
+  const reference = page.locator('.brief-inline [data-section=signatures]')
+  await expect(reference).toBeVisible()
+  await expect(reference.locator('.call-shape:not([open])')).toHaveCount(0)
+  await expect(reference.locator('#signature-recoverAttempt + pre')).toBeVisible()
+})
+
+test('Recovery in a worked example reveals that answer without switching reading modes', async ({page}) => {
+  await page.goto('components/group-runner')
+  const recovery = page.locator('#recovery')
+  await expect(recovery).toBeHidden()
+  await page.getByRole('navigation', {name:'Example reference'}).getByRole('link',{name:'Recovery'}).press('Enter')
+  await expect(recovery).toBeInViewport()
+  await expect(page.locator('[data-section=recovery] .topic-body')).toContainText('Look up the original run by key')
+  await expect(page.locator('.extra-detail:visible')).toHaveCount(1)
+  await expect(page.getByRole('button',{name:'Human',exact:true})).toHaveAttribute('aria-pressed','true')
+  await expect(page.locator('.receipt')).toBeHidden()
 })
 
 test('the worked examples connect each tool and separate independent options at both breakpoints', async ({page}) => {
@@ -56,17 +74,31 @@ test('the worked examples connect each tool and separate independent options at 
       function box(el: Element) { return el.getBoundingClientRect() }
       for (const group of groups) {
         window.dispatchEvent(new CustomEvent('aiur:guide-open', { detail: {slug:group.slug} }))
-        await pause()
+        // Single-tool groups import their guide on demand. Wait for the matching
+        // card, since the previous example stays visible during that import.
+        const ready = () => document.querySelector('.expanded-guide')?.getAttribute('data-guide-key') === group.slug
+        const deadline = performance.now() + 5000
+        do { await pause() } while (!ready() && performance.now() < deadline)
+        if (!ready()) {
+          issues.push(group.slug + ' did not open')
+          continue
+        }
         if (group.slug === 'cli') {
-          if (!document.querySelector('#cli-reference tbody tr')) issues.push('missing command reference')
+          if (document.querySelectorAll('#cli-reference tr.command-row').length < 51) issues.push('incomplete command reference')
           continue
         }
         const flow = document.querySelector<HTMLElement>('.walkthrough')!
         const check = (ok: boolean, reason: string) => { if (!ok) issues.push(group.slug + ' ' + reason) }
         check(flow.dataset.example === group.slug, 'wrong group')
-        const tools = [...flow.querySelectorAll<HTMLAnchorElement>('.step-main a')]
+        const links = [...flow.querySelectorAll<HTMLAnchorElement>('.step-main a')]
           .map(a => new URL(a.href).searchParams.get('component'))
-        check(group.members.every(m => tools.includes(m)) && tools.every(t => t && group.members.includes(t)), 'tool links')
+        const tools = [...flow.querySelectorAll<HTMLElement>('[data-tool]')].map(row => row.dataset.tool!)
+        check(group.members.every(m => tools.includes(m)) && tools.every(t => group.members.includes(t)), 'step owners')
+        if (group.members.length === 1) {
+          check(!links.length && !!flow.querySelector('nav a[href="#recovery"]'), 'single tool references')
+        } else {
+          check(group.members.every(m => links.includes(m)) && links.every(t => t && group.members.includes(t)), 'tool links')
+        }
         const path = [...flow.querySelectorAll('[data-step]')]
         const separate = ['devices','terminal','mcp'].includes(group.slug) ? 3 :
           group.slug === 'runner' ? 2 : group.slug === 'workflows' ? 5 : 0
@@ -101,5 +133,121 @@ test('the worked examples connect each tool and separate independent options at 
       return issues
     }, directory.groups.map(({slug,members})=>({slug,members})))
     expect(findings, String(width)).toEqual([])
+  }
+})
+
+test('each guide uses its own graph and links to the stage that uses it', () => {
+  const full = readExamples(resolve('../..'))[0]
+  const diagrams = directory.groups.map(g =>
+    JSON.parse(readFileSync(resolve('../diagrams/guides',g.slug+'.architecture.json'),'utf8')))
+  const maps = readArchitectures(diagrams, directory.groups, full.steps)
+  expect(new Set(Object.values(maps).map(m=>m.title)).size).toBe(directory.groups.length)
+  expect(Object.keys(maps).filter(id=>!maps[id].stage).sort()).toEqual(['mcp','sdk'])
+  for (const group of directory.groups) {
+    const map = maps[group.slug]
+    const uses = full.steps.filter(s=>s.tools.some(([id])=>id===group.slug))
+    if (uses.length) expect(uses.map(s=>s.id),group.slug).toContain(map.stage?.id)
+    for (const member of group.members) {
+      const page = readFileSync(resolve('../dist/docs/components',member+'.html'),'utf8')
+      const index = page.indexOf('data-diagram="'+group.slug+'"')
+      expect(index,member).toBeGreaterThan(0)
+      expect(page.indexOf('data-section="skills"'),member).toBeGreaterThan(index)
+      expect(page,member).toContain('data-point="'+member+'"')
+      expect(page,member).not.toContain('class="installation"')
+    }
+  }
+  for (const g of ['github','tickets','budget']) expect(maps[g].stage?.id,g).toBe('launch')
+  for (const g of ['events','listeners','chat']) expect(maps[g].stage?.id,g).toBe('handoff')
+  const incoming = maps.github.links.filter(e=>e.to==='github-access')
+  expect(incoming.map(e=>e.from).sort()).toEqual(['agent-a','agent-b'])
+  expect(incoming[0].delay).toBe(incoming[1].delay)
+  expect(maps.github.links.filter(e=>e.to==='shared').map(e=>e.from).sort())
+    .toEqual(['github-access','repository-mirror'])
+  expect(maps.github.links.find(e=>e.to==='current')).toMatchObject({from:'github-access',variant:'dashed'})
+  const flow = maps.workflows.links.map(e=>e.delay)
+  expect(new Set(flow).size).toBe(flow.length)
+  expect(flow).toEqual([...flow].sort((a,b)=>a-b))
+  const copies = structuredClone(diagrams)
+  copies[0].components[0].row = -1
+  expect(()=>readArchitectures(copies,directory.groups,full.steps)).toThrow(/invalid row/)
+  const missing = structuredClone(diagrams)
+  missing[0].connections = []
+  expect(()=>readArchitectures(missing,directory.groups,full.steps)).toThrow(/disconnected/)
+})
+
+test('the shared cache leads to its operation and back to pickup with the same reading mode', async ({page}) => {
+  await page.emulateMedia({reducedMotion:'reduce'})
+  await page.setViewportSize({width:390,height:800})
+  await page.goto('./?group=github&view=agent#component-detail')
+  const map = page.locator('[data-diagram=github]')
+  const cache = map.locator('a[data-point=github-access]')
+  await expect(cache).toHaveAttribute('href','/docs/?component=github-access&view=agent#component-detail')
+  await cache.press('Enter')
+  await expect(page).toHaveURL(/\?component=github-access&view=agent#component-detail$/)
+  await expect(map.locator('.map-point.is-key')).toHaveAttribute('data-point','github-access')
+  await map.locator('.map-focus').press('Enter')
+  await expect(page.locator('#signature-access')).toBeInViewport()
+  await expect(page.locator('#signature-access + pre')).toBeVisible()
+  await map.locator('figcaption a').click()
+  await expect(page).toHaveURL(/\/v1\/overview\?view=agent#launch$/)
+  // The action text is in the pre-rendered, closed stage. Check that the
+  // bookmark opened the stage before testing the restored reading mode.
+  await page.waitForLoadState('load')
+  await expect(page.locator('#launch .step-toggle')).toHaveAttribute('aria-expanded','true')
+  await expect(page.locator('#launch .action-title').filter({hasText:'Share cached GitHub state'})).toBeVisible()
+  await expect(page.getByRole('button',{name:'Agent',exact:true})).toHaveAttribute('aria-pressed','true')
+})
+
+test('a reader can follow a bounded repair through the verification graph', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 780 })
+  await page.goto('v1/architecture')
+  const main = page.locator('main')
+  await main.getByRole('link', { name: 'loops, graphs and verification' }).click()
+  await expect(page).toHaveURL(/\/v1\/verification$/)
+  const graph = main.getByRole('group', { name: 'Example check result' })
+  const status = main.getByRole('status')
+  await expect(status).toContainText('Repair the rule')
+  const stale = graph.getByRole('button', { name: 'Stale display' })
+  await stale.press('Enter')
+  await expect(stale).toHaveAttribute('aria-pressed', 'true')
+  await expect(status).toContainText('Repair the display')
+  await graph.getByRole('button', { name: 'Both pass' }).press('Space')
+  await expect(stale).toHaveAttribute('aria-pressed', 'false')
+  await expect(status).toContainText('Check the combined build')
+  await expect(main).toContainText('a game that refuses every transfer')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await main.getByRole('link', { name: 'formal verification', exact: true }).click()
+  await expect(main.locator('#formal-verification')).toBeInViewport()
+})
+
+test('workflow recovery distinguishes a confirmed failure from an unknown outcome', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('components/group-workflow#recovery')
+  const main = page.locator('main')
+  await expect(main.getByText(/Wait for a confirmed failure before spending a retry/)).toBeVisible()
+  await page.goto('v1/verification#choose-a-workflow-tool')
+  await expect(main.locator('#choose-a-workflow-tool')).toBeInViewport()
+  const receipts = main.getByRole('table', { name: 'Outcomes after a worker restart' })
+  await expect(receipts).toContainText('Accepted writes')
+  await page.setViewportSize({ width: 320, height: 650 })
+  await expect(receipts.getByRole('row')).toHaveCount(5)
+  await expect(receipts.getByRole('row').filter({ hasText: 'Unknown' })).toHaveCount(2)
+  expect(await receipts.evaluate(t => t.scrollWidth <= t.clientWidth)).toBe(true)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})
+
+test('an impact sound can wait on combat without repeating the clip', async ({page}) => {
+  await page.setViewportSize({width: 360, height: 780})
+  await page.goto('v1/roadmap')
+  await page.locator('main').getByRole('link', {name:'walk through parallel work'}).click()
+  await expect(page.locator('#when-parallel-work-meets')).toBeInViewport()
+  const view = page.getByRole('region', {name:'Example of parallel work'})
+  await expect(view).toContainText('Use the existing hit detector')
+  for (const [stage, result] of [['Waiting','Wiring is blocked'],['PR ready','resume wiring once'],['Landed','silence on a miss']]) {
+    const button = view.getByRole('button', {name:stage, exact:true})
+    await button.press('Enter')
+    await expect(button).toHaveAttribute('aria-pressed','true')
+    await expect(view).toContainText(result)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   }
 })

@@ -126,21 +126,38 @@
 .picked #mapLinks path:not(.origin,.out,.in){opacity:0}
 .picked .mapNode{opacity:.22}
 .picked .mapNode.near{opacity:1}
-.mapNode.linked circle{r:9px}
+.mapNode.linked:where(:not(.mapHub)) circle{r:9px}
 .mapNode:is(.on,.linked) .mapStem{opacity:.95;stroke-width:3}
-.mapNode.on circle{r:11px;stroke:var(--ink)}
-.mapNode[aria-current=true] circle{r:33px;stroke:var(--band);stroke-width:4}
+.mapNode.on:where(:not(.mapHub)) circle{r:11px;stroke:var(--ink)}
+.mapNode[aria-current=true]:where(:not(.mapHub)) circle{r:33px;stroke:var(--band);stroke-width:4}
 .mapMark{display:none;pointer-events:none}
 .mapMark svg{stroke-width:2}
 .mapNode[aria-current=true] .mapMark{display:block;color:var(--band)}
 .mapNode.linked[aria-describedby] .mapMark{display:block;color:var(--family)}
-.mapNode.linked[aria-describedby] circle{r:28px;fill:var(--paper);stroke:var(--family);stroke-width:4}
+.mapNode.linked[aria-describedby]:where(:not(.mapHub)) circle{r:28px;fill:var(--paper);stroke:var(--family);stroke-width:4}
+/* Keep one large, stationary hit target at the origin. Only the surrounding
+   components use their distance from the center to encode determinism. */
+.mapHub circle{
+ fill:var(--paper);stroke:url(#mapHubRim);stroke-width:4;transition:none;
+ filter:drop-shadow(0 0 11px color-mix(in srgb,var(--blue) 33%,transparent))
+}
+.mapHub .mapMark{display:block}
+.mapHub .mapMark path{fill:url(#mapHubInk)}
+.mapHub.on circle{fill:color-mix(in srgb,var(--blue) 12%,var(--paper));stroke-width:6}
+.mapHub.on .mapMark path{fill:var(--ink)}
+/* Keep the original link available for focus restoration on close. An
+   incoming line still needs an endpoint even when the hub is inactive. */
+.mapHub[aria-hidden=true]{pointer-events:none}
+.mapHub[aria-hidden=true] .mapMark{display:none}
+.mapHub[aria-hidden=true] circle{visibility:hidden;filter:none}
+.mapHub[aria-hidden=true].linked circle{visibility:visible;r:9px;fill:var(--family);stroke:var(--band);stroke-width:2}
 #mapName{
  position:absolute;pointer-events:none;width:max-content;max-width:45%;text-align:center;
  padding:4px 8px;background:var(--paper);color:var(--ink);border:1px solid color-mix(in srgb,var(--family) 65%,transparent);
  border-radius:9px;font:650 .8rem/1.2 var(--font);text-wrap:balance;overflow-wrap:anywhere;box-shadow:0 2px 8px #0002
 }
 .mapNode:focus-visible circle{stroke:var(--focus);stroke-width:4}
+.mapHub:focus-visible circle{stroke-width:7}
 #mapLinks path:is(.out,.in){opacity:1;stroke-width:3.4}
 #mapFlow .out,.edgeTables [data-direction=out] caption{color:var(--blue2)}
 #mapFlow .in,.edgeTables [data-direction=in] caption{color:var(--light)}
@@ -198,6 +215,9 @@
 @keyframes starterGlow{0%,100%{opacity:.65}50%{opacity:1}}
 @media(forced-colors:active){
  .mapNode circle,.mapStem,.mapArc{stroke:CanvasText}
+ .scaleArrow path{fill:CanvasText}
+ .mapHub circle{filter:none;fill:Canvas}
+ .mapHub .mapMark path{fill:CanvasText}
  #levelChoices .active{outline:2px solid Highlight;outline-offset:-2px}
  #levelChoices .lit{background:ButtonText;forced-color-adjust:none}
  .mapScale button[aria-pressed=true]{border:1px solid ButtonText}

@@ -1,0 +1,3 @@
+/* Keep approved mock colors consistent across the overview and guide diagrams. */
+:where(.review-example,.guide-diagram) .tone-A{background:radial-gradient(ellipse 42% 115% at 76% 112%,#ffc880,transparent),radial-gradient(ellipse 46% 145% at 48% 5%,#ea768a,transparent),linear-gradient(132deg,#392668,#933864 55%,#d0554d)}
+:where(.review-example,.guide-diagram) .tone-B{background:radial-gradient(ellipse 62% 135% at 80% 112%,#4edad4,transparent 85%),radial-gradient(ellipse 52% 113% at 23% 0%,#9e82f5,transparent 90%),linear-gradient(158deg,#33196c,#364eb0 55%,#174e7d)}

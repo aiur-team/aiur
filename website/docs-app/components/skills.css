@@ -1,9 +1,9 @@
 .skill-tree {
-  container-type:inline-size;--family:var(--vp-c-brand-1);
+  container-type:inline-size;--family:var(--aiur-color-accent-ink);
   --line:var(--aiur-line);--muted:var(--vp-c-text-2);
   line-height:1.45;overflow-wrap:anywhere;
 }
-[data-family=root] {--family:var(--vp-c-brand-1)}
+[data-family=root] {--family:var(--aiur-color-accent-ink)}
 .totals,nav,.matches,dl,.foot,.references,h2 {display:flex;align-items:center;flex-wrap:wrap;gap:6px 14px}
 .totals,.matches,.foot {color:var(--muted);font-size:.82rem}
 .totals {margin-top:14px;gap:6px 12px}
@@ -19,7 +19,7 @@ nav button[aria-pressed=true] {box-shadow:inset 0 0 0 1.5px var(--family)}
 nav button:hover,.source:hover,summary:hover,.children a:hover,.references a:hover {background:color-mix(in srgb,var(--family) 12%,transparent)}
 nav span,h2 small {font-variant-numeric:tabular-nums;font-weight:460;font-size:.8rem}
 .matches {min-height:44px;gap:4px 12px;padding-block:6px}
-.matches button {color:var(--vp-c-brand-1);padding-block:8px}
+.matches button {color:var(--aiur-color-accent-ink);padding-block:8px}
 .matches span {font-size:.8rem}
 .empty {padding:16px;border:1px dashed var(--line);border-radius:10px}
 .branches {padding-left:10px}

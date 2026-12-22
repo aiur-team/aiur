@@ -1,7 +1,8 @@
 // Heroicons v2.2.0, 24/outline (MIT, see heroicons-LICENSE.txt).
-// Aiur artwork: agent, merge-branches, progress-bar, signal-pulse, sound-wave, squares-deck, watch-face, github-mark, attached-image.
+// Aiur artwork: logo, agent, merge-branches, progress-bar, signal-pulse, sound-wave, squares-deck, watch-face, github-mark, attached-image.
 import {promptIcons, renderIcon} from '../icon.js';
 export const strokes={
+ "aiur":"M11.35 1.94Q11.78 1.12 12.24 1.94L16.9 10.52Q17.13 10.97 16.94 11.39L13.65 17.57Q13.54 17.83 13.34 17.93L11.25 18.86Q10.71 19.1 10.48 18.63L6.7 11.34Q6.4 10.79 6.68 10.28ZM15.63 4.5C22.61 2.83 26.46 7.47 22.2 13.78C17.53 20.84 3.85 26.07.74 19.58C-1.17 15.59 3.11 10.94 5.71 8.72C6.32 8.19 6.99 9.03 6.18 9.66C.98 14.03 1.11 19.09 6.57 19.85C11.12 20.48 19.34 15.41 21.14 10.57C22.83 6.06 18.45 4.83 15.83 5.21C15.22 5.31 15.04 4.65 15.63 4.5Z",
  "agent": "M12 6V3m-1 0h2M6 6h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V9a3 3 0 0 1 3-3ZM3 12H1.5m19.5 0h1.5M8.5 11v2m7-2v2m-5.5 3h4",
  "attached-image": "M5 3.75h14A2.75 2.75 0 0 1 21.75 6.5v11A2.75 2.75 0 0 1 19 20.25H5a2.75 2.75 0 0 1-2.75-2.75v-11A2.75 2.75 0 0 1 5 3.75ZM2.5 17l5.8-6.3 6.4 6.7M12 14.5l3.7-4 5.9 6.5M15.5 7.65a1.05 1.05 0 1 1-2.1 0 1.05 1.05 0 0 1 2.1 0Z",
  "academic-cap": "M4.26 10.147a60.438 60.438 0 0 0-.491 6.347A48.62 48.62 0 0 1 12 20.904a48.62 48.62 0 0 1 8.232-4.41 60.46 60.46 0 0 0-.491-6.347m-15.482 0a50.636 50.636 0 0 0-2.658-.813A59.906 59.906 0 0 1 12 3.493a59.903 59.903 0 0 1 10.399 5.84c-.896.248-1.783.52-2.658.814m-15.482 0A50.717 50.717 0 0 1 12 13.489a50.702 50.702 0 0 1 7.74-3.342M6.75 15a.75.75 0 1 0 0-1.5.75.75 0 0 0 0 1.5Zm0 0v-3.675A55.378 55.378 0 0 1 12 8.443m-7.007 11.55A5.981 5.981 0 0 0 6.75 15.75v-1.5",
@@ -111,5 +112,6 @@ export const strokes={
 };
 export function glyph(name,size=24){
  if(!strokes[name]) throw Error('Missing icon '+name);
- return renderIcon(strokes[name],size);
+ const svg=renderIcon(strokes[name],size);
+ return name==='aiur'?svg.replace('<path ', '<path fill="currentColor" stroke="none" '):svg;
 }

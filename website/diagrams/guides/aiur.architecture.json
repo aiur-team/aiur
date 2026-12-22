@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {"title": "One setup, only the parts you choose", "locale": "en", "output": "aiur.architecture.html", "quality_profile": "showcase", "feedback_links": false},
+  "layout": {"mode": "grid", "cellW": 245, "gapX": 150, "gapY": 124, "cols": 3},
+  "components": [
+    {"id": "aiur", "type": "frontend", "label": "Aiur", "sublabel": "Choose a factory profile", "icon": "start", "row": 0, "col": 0, "emphasis": true},
+    {"id": "rules", "type": "database", "label": "Defaults", "sublabel": "From owners", "icon": "doc", "row": 1, "col": 0},
+    {"id": "bindings", "type": "backend", "label": "Commands", "sublabel": "If installed", "icon": "terminal", "row": 1, "col": 1},
+    {"id": "addons", "type": "external", "label": "Add-ons", "sublabel": "On demand", "icon": "tool", "row": 1, "col": 2},
+    {"id": "preview", "type": "security", "label": "Preview changes", "sublabel": "Automatic pickup needs its own grant", "icon": "search", "row": 2, "col": 0, "size": [222,82]}
+  ],
+  "connections": [
+    {"from": "aiur", "to": "rules", "label": "Resolve"},
+    {"from": "aiur", "to": "bindings", "label": "Discover"},
+    {"from": "aiur", "to": "addons", "label": "Optional", "variant": "dashed"},
+    {"from": "rules", "to": "preview", "label": "Compare"},
+    {"from": "bindings", "to": "preview", "label": "Inspect"}
+  ]
+}

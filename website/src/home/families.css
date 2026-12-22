@@ -1,17 +1,25 @@
+:root{
+ --aiur-plan:light-dark(#9d1e22,#ff9191);
+ --aiur-run:light-dark(#883900,#ffb070);
+ --aiur-ship:light-dark(#664d00,#f4d560);
+ --aiur-usage:light-dark(#065c34,#66dc9f);
+ --aiur-connect:light-dark(#084e91,#83baff);
+ --aiur-extend:light-dark(#3c35a8,#aaa5ff);
+}
 [data-family]{--family:var(--accent)}
 /* Clockwise from Plan. Use a deep gold for yellow text on cream. */
-[data-family=plan]{--family:light-dark(#9d1e22,#ff9191)}
-[data-family=run]{--family:light-dark(#883900,#ffb070)}
-[data-family=ship]{--family:light-dark(#664d00,#f4d560)}
-[data-family=usage]{--family:light-dark(#065c34,#66dc9f)}
-[data-family=connect]{--family:light-dark(#084e91,#83baff)}
-[data-family=extend]{--family:light-dark(#3c35a8,#aaa5ff)}
-/* Violet gains contrast from Skill only to Code in both themes. */
-[data-band="0"]{--tone:light-dark(#703c8b,#c097ed)}
-[data-band="1"]{--tone:light-dark(#6a2896,#d1a9ff)}
-[data-band="2"]{--tone:light-dark(#581688,#dabdff)}
-[data-band="3"]{--tone:light-dark(#45096d,#e7d1ff)}
-[data-band="4"]{--tone:light-dark(#32034f,#f4e7ff)}
+[data-family=plan]{--family:var(--aiur-plan)}
+[data-family=run]{--family:var(--aiur-run)}
+[data-family=ship]{--family:var(--aiur-ship)}
+[data-family=usage]{--family:var(--aiur-usage)}
+[data-family=connect]{--family:var(--aiur-connect)}
+[data-family=extend]{--family:var(--aiur-extend)}
+/* Skill only is neutral. The most predictable operations have the richest violet. */
+[data-band="0"]{--tone:light-dark(#25212a,#fff)}
+[data-band="1"]{--tone:light-dark(#402e50,#ebdcff)}
+[data-band="2"]{--tone:light-dark(#552777,#d9baff)}
+[data-band="3"]{--tone:light-dark(#6422a0,#c997ff)}
+[data-band="4"]{--tone:light-dark(#6c18c4,#b687ff)}
 /* A thin, still pane. Keep the category color on the icon and labels. */
 .componentGlass{
  --pane-tint:color-mix(in srgb,var(--family) 9%,transparent);

@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {"title": "Which changes need an agent?", "locale": "en", "output": "updates.architecture.html", "quality_profile": "showcase", "feedback_links": false},
+  "layout": {"mode": "grid", "cellW": 245, "gapX": 150, "gapY": 124, "cols": 3},
+  "components": [
+    {"id": "updates", "type": "backend", "label": "Scheduled scan", "sublabel": "Check the project manifest", "icon": "calendar", "row": 0, "col": 0, "emphasis": true},
+    {"id": "unchanged", "type": "database", "label": "No change", "sublabel": "Skip research", "icon": "stop", "row": 1, "col": 0},
+    {"id": "packages", "type": "external", "label": "Package", "sublabel": "Check updater coverage", "icon": "bucket", "row": 1, "col": 1},
+    {"id": "capability", "type": "backend", "label": "New feature", "sublabel": "Test the fit", "icon": "search", "row": 1, "col": 2},
+    {"id": "pr", "type": "security", "label": "Routine update", "sublabel": "Report or draft if enabled", "icon": "doc", "row": 2, "col": 0},
+    {"id": "ask", "type": "frontend", "label": "Product decision", "sublabel": "Ask the maintainer", "icon": "person", "row": 2, "col": 1}
+  ],
+  "connections": [
+    {"from": "updates", "to": "unchanged", "label": "Skip"},
+    {"from": "updates", "to": "packages", "label": "Check"},
+    {"from": "updates", "to": "capability", "label": "Assess"},
+    {"from": "packages", "to": "pr", "label": "Report"},
+    {"from": "capability", "to": "ask", "label": "Request"}
+  ]
+}

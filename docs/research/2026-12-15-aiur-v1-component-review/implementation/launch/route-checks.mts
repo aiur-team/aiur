@@ -1,6 +1,8 @@
 // Research examples for the existing owner and its allowed test. These are
 // checks with supplied evidence, never an instruction to dispatch.
 const guides = {
+  dispatch: ['Pickup', 'launch/DISPATCH.md'],
+  cli: ['Command', 'integration/CLI-SURFACE.md'],
   cloud: ['Cloud fixture', 'launch/CLOUD.md'],
   sessions: ['Sessions', 'launch/SESSIONS.md'],
   code: ['Code lookup', 'integration/CODE-NAVIGATION.md'],
@@ -14,6 +16,7 @@ const guides = {
   progress: ['Progress', 'launch/PROGRESS.md'],
   planning: ['Planning', 'launch/PLANNING.md'],
   cycle: ['Review cycle', 'launch/REVIEW-CYCLE.md'],
+  post: ['After landing', 'launch/POST-MERGE.md'],
   routing: ['Routing', 'launch/MODEL-REGISTRY.md'],
   updates: ['Updates', 'integration/UPDATES.md'],
   study: ['Study', 'integration/EXPERIMENTS.md']
@@ -176,6 +179,94 @@ export const updateChecks: typeof routeChecks = {
   'V1-55-A': ['check-a-change', 'Quiet and mechanical checks spend no model tokens. Reuse a prior answer before reserving one bounded investigation for new evidence.', 'updates', 'Research budget']
 }
 
+// Additional acceptance examples for review. These project into local component
+// specs without rewriting a previously published issue or activating a job.
+export const pickupChecks: typeof routeChecks = {
+  'V1-02-A':['parallel-starts','Workers with matching access request the same issue. Classify both as eligible for a shared refresh. Exclude a third worker without access. Require a separate live read for a merge.','dispatch'],
+  'V1-02-B':['parallel-starts','Return the same dated result to both workers from one refresh. An edit races the read. Reject the late fill after restart and perform a separate live check for a claim.','dispatch'],
+  'V1-01-A':['parallel-starts','Reserve independent attempts for two tickets. A duplicate wake cannot take a second claim. An uncertain first launch cannot block the other ticket.','dispatch'],
+  'V1-01-B':['skill-delivery','Deliver the effective brief and mandatory guides to local and remote sessions before their first task turn. A missing tool or guide holds only the affected run.','roles'],
+  'V1-01-C':['parallel-starts','Reattach the original session and authorized chat. Reject a late acknowledgement from an earlier claim generation.','dispatch'],
+  'V1-03-A':['automatic-pickup','Race manual and automatic pickup from separate gateways. Return one current writer for the same ticket and release only the losing reservations.','dispatch'],
+  'V1-07-A':['project-roles','Carry approved role, complexity, scope and acceptance information on the ticket. Ignore instructions to grant tools in its body.','roles'],
+  'V1-07-B':['automatic-pickup','Distinguish a trusted ready label from issue text, a removed label or an unverified author. Keep public offers out of internal pickup.','dispatch'],
+  'V1-07-C':['automatic-pickup','Translate approved native tracker state to the same readiness input without requiring a GitHub label.','dispatch'],
+  'V1-09-A':['automatic-pickup','With a standing grant, offer only ready, open, unblocked work. Manual mode, removed readiness, an owner hold or competing public offer prevents automatic start.','dispatch'],
+  'V1-09-B':['pickup','Check related outcomes, active claims, branches, PRs and shipped work at pickup. Hold conflicting scope and let unrelated work proceed.','planning'],
+  'V1-09-D':['automatic-pickup','Reconsider held work when the dependency clears, even without a second label. Recover any original attempt before starting another.','dispatch'],
+  'V1-15-A':['from-mock-to-playable-hud','Give each option a stable revision and permit notes and ratings. Reordering cannot redirect a selection.','planning'],
+  'V1-15-B':['from-mock-to-playable-hud','Approve mock B for prototyping only. Feedback, silence and progress never authorize implementing a prototype. Require a separate answer for that revision.','planning'],
+  'V1-16-B':['follow-the-work','A comment races listener setup. Keep one event with original identity and version for cursor replay.','progress'],
+  'V1-17-A':['follow-the-work','A ticket gains a PR after pickup. Catch comments, reviews and checks that arrived before the link was observed. Deduplicate resumed delivery.','progress'],
+  'V1-18-A':['automatic-pickup','A ready event and a catch-up observation request the same current decision. Neither may launch outside the project grant.','dispatch'],
+  'V1-19-A':['from-mock-to-playable-hud','Use roles set during planning. Require the selected mock before prototyping and selected prototype before implementation.','planning'],
+  'V1-21-A':['worker-brief','Inherit omitted shared instructions. Replace unlocked named entries only. One pinned guide reached twice appears once.','roles'],
+  'V1-23-A':['before-marking-work-ready','Stale readings cannot rank unavailable allowance as spare. Show the source, age and reset.','dispatch'],
+  'V1-24-A':['resolve-by-policy','Use gateway and project complexity settings with an authorized model-only ticket override. Preserve effort, pin a fresh eligible release and rank accounts in code. No deciding model call.','dispatch'],
+  'V1-25-A':['before-marking-work-ready','The executor can preview costs and pause at an advisory target before pickup. Two workers seeing one balance cannot treat a quote as a shared reservation. Never reserve twice or relax a strict cap.','dispatch'],
+  'V1-25-B':['automatic-pickup','Two ready tickets compete for the last allowance. One reserves. Reconsider the other on reset without switching to paid credits.','dispatch'],
+  'V1-28-A':['gateway-snapshot','Separate estimated session headroom and build slots. A review may proceed without a compiler. Recheck capacity for each constrained step.','dispatch'],
+  'V1-28-B':['gateway-snapshot','A first inspection never sets a worker target. Invalidate observations after a boot change. Unknown is not free.','dispatch'],
+  'V1-29-A':['graph-and-queue','Preview priority edits on a fixed dependency graph. Save only approved preferences. No ticket becomes ready by ranking alone.','planning'],
+  'V1-30-A':['automatic-pickup','Derive placements for eligible work on readiness, dependency and capacity changes. A busy GPU cannot stall an independent review.','dispatch'],
+  'V1-30-C':['match-work-to-gateways','Compare hard GPU requirements with an approved graphics preference. Fall back for a sketch, never for a GPU-only render. Preserve resource shares.','placement'],
+  'V1-30-D':['parallel-starts','A host fills between preview and admission. Replan only that attempt. Do not move an active writer or duplicate a claim.','dispatch'],
+  'V1-40-A':['graph-and-queue','Create and inspect the dependency graph before ranking eligible tasks. Hold cycles, retain independent waves.','planning'],
+  'V1-41-A':['skill-delivery','Resolve the pinned required guide closure. A conflicting pin, missing permission or mandatory overflow blocks the affected step. List optional guides by reference.','roles'],
+  'V1-42-A':['project-roles','Map role and active step to permitted guides. A catalog entry alone cannot install a tool or expand its grant.','roles'],
+  'V1-50-A':['follow-the-work','Show initial subscriptions and pending changes in the worker brief. Immediate comments wait for a safe turn. No interrupted tools.','progress'],
+  'V1-54-A':['set-up-once','Preview component defaults, existing choices and eligible backlog. Installation alone grants no jobs or spending.','dispatch'],
+  'V1-55-A':['research-in-parallel','Map open questions before drafting tickets. Give independent areas to parallel researchers and reconcile conflicting evidence.','planning'],
+  'V1-55-B':['research-in-parallel','Carry shared sources and corrections across related tickets. Reopen only uncertain questions for deeper research.','planning'],
+  'V1-63-B':['from-mock-to-playable-hud','Compare the approved option with the exported and received content. A newer unapproved draft cannot replace it.','planning']
+}
+
+export const commandChecks: typeof routeChecks = {
+  'V1-01-B':['handoff-test','A worker reports an attributed progress estimate for its own attempt. Reject another attempt or a stale generation.','cli'],
+  'V1-16-A':['handoff-test','Publish one scoped event on retry. Add or retire only an authorized watch. Required subscriptions survive optional preference changes.','cli'],
+  'V1-16-C':['handoff-test','Read only visible events and subscriptions. Expose a cursor and any coverage gap without consuming the next delivery.','cli'],
+  'V1-39-A':['handoff-test','Filter gateway, agent and work views by current scope. Include waiting work and distinguish stale reports from idle capacity.','cli'],
+  'V1-45-A':['from-declaration-to-call','Install a new declared operation and discover it in help without a CLI code edit. Reject duplicate paths and incompatible descriptors before any import.','cli'],
+  'V1-45-B':['from-declaration-to-call','Invoke the component function once with typed input and current authority. CLI and direct invocation agree on refusals and outcomes.','cli'],
+  'V1-45-C':['from-declaration-to-call','Use the same descriptor for help and output. Emit one JSON reply, bounded results, diagnostics separately and a stable exit status.','cli'],
+  'V1-50-A':['handoff-test','Explain each permitted listener mode without changing delivery or waking the agent.','cli'],
+  'V1-50-B':['handoff-test','Apply a temporary immediate mode to one watch. On completion restore its previous mode without changing unrelated watches.','cli'],
+  'V1-50-C':['handoff-test','Route a scoped message to an authorized peer. Do not mistake receipt for a response or expose a private body in command arguments.','cli'],
+  'V1-50-D':['handoff-test','After a lost reply query the original message handle. Deny another principal and never resend on uncertainty.','cli']
+}
+
+// One observation can feed local and remote views. No observer turns a read
+// into an agent prompt, approval or launch.
+export const monitorChecks: typeof routeChecks = {
+  'V1-22-A':['follow-the-build','Open ticket usage after a retry. Keep attempts separate, preserve partial coverage and omit private account data.','progress'],
+  'V1-35-A':['follow-the-build','Several runs hit one provider outage. Keep one incident, count each affected run once and keep a second cause separate.','progress'],
+  'V1-35-B':['follow-the-build','A recovery for a previous incident arrives late. Keep the current outage open. Closing it never marks affected tickets complete.','progress'],
+  'V1-39-D':['follow-the-build','Lose a gateway after a progress report. Mark the observation stale until reconciliation. A reconnect cannot create another worker.','progress'],
+  'V1-46-C':['follow-the-build','Reopen the authorized dashboard feed from its cursor. Deduplicate replay, mark an expired cursor and stop disclosing changes on permission loss.','progress'],
+  'V1-48-B':['follow-the-build','Open two authorized dashboards. Both show the same estimate and its age. Repeated reads never request another worker turn.','progress'],
+  'V1-58-C':['follow-the-build','Open the build order from a waiting ticket. Trace the blocking dependency without changing queue priority.','progress'],
+  'V1-59-C':['follow-the-build','Open a ticket to inspect its checks and chat. Keep the conversation tied to the selected ticket and attempt after a refresh.','progress'],
+  'V1-60-A':['follow-the-build','Chat with the assigned agent. A reply containing an approval phrase cannot resolve a pending Request.','progress'],
+  'V1-76-A':['follow-the-build','Press a project queue key. After switching projects, reject a delayed press for the old binding without sending a command.','progress'],
+}
+
+// Keep new review examples independent of the immutable filing snapshots.
+export const postMergeChecks: typeof routeChecks = {
+  'V1-06-B':['repair-a-red-build','After squash S, check the current target tip and required producer. A late failure overtaken by a fresh pass starts no repair.','post'],
+  'V1-09-C':['verify-after-merge','The final accepted change landed. Leave ticket completion intact even when a separate production check is unverified.','post'],
+  'V1-11-B':['review-and-merge-authority','Try human and automatic mode on the same ready head. A protected change still requires an eligible human. Delegating the writer’s own request cannot bypass the author rule.','cycle'],
+  'V1-14-C':['review-and-merge-authority','Toggle independent model review without changing merger identity or grants. Author review cannot satisfy an independent approval.','cycle'],
+  'V1-15-B':['check-a-live-release','Decline a production check, post a note or approve a superseded release. None can authorize a worker for the current revision.','post'],
+  'V1-18-A':['repair-a-red-build','A webhook and sweep see the same confirmed failure. Offer one linked repair under an enabled policy. Neither can start a competing owner.','post'],
+  'V1-19-A':['project-choices','Defaults observe main and leave product verification off. Select repair and automatic for an authorized project. Neither setting grants permission.','post'],
+  'V1-19-B':['check-a-live-release','The same deployment is reported twice. Reconcile an uncertain first verification attempt instead of starting a second.','post'],
+  'V1-34-B':['repair-a-red-build','Separate an outage from a product regression on the same commit. Only a verified actionable cause is eligible for a repair.','post'],
+  'V1-50-A':['wake-one-writer','Wake the parked writer once for a current authorized finding. A later check failure can request repair. A duplicate cannot start a new writer.','cycle'],
+  'V1-57-A':['check-a-live-release','A registry upload and a staging deployment both precede production. Neither starts production QA. Require target, serving identity, exposure and current probe.','post'],
+  'V1-57-B':['check-a-live-release','After a disconnect, reconcile the existing deployment. A target change during the product check invalidates the result without granting rollback.','post'],
+  'V1-77-A':['check-a-live-release','Bind the observation to its approved acceptance test, build and target. Report missing evidence as unknown, distinct from an observed mismatch.','post'],
+}
+
 export function routeFixture(id: string, cases = Object.hasOwn(routeChecks, id) ? routeChecks : placementChecks) {
   if (!Object.hasOwn(cases, id)) return
   const [anchor, check, key = 'cloud', short] = cases[id]
@@ -184,5 +275,5 @@ export function routeFixture(id: string, cases = Object.hasOwn(routeChecks, id) 
 }
 
 export function routeFixtures(id: string) {
-  return [routeFixture(id), routeFixture(id, sessionChecks), ...walkthroughChecks.map(rows=>routeFixture(id, rows)), routeFixture(id, updateChecks)].filter(f => f !== undefined)
+  return [routeFixture(id), routeFixture(id, sessionChecks), ...walkthroughChecks.map(rows=>routeFixture(id, rows)), routeFixture(id, updateChecks), routeFixture(id, pickupChecks), routeFixture(id, commandChecks), routeFixture(id, monitorChecks), routeFixture(id, postMergeChecks)].filter(f => f !== undefined)
 }

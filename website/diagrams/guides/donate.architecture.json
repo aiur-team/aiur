@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {"title": "From spare capacity to a reviewed PR", "locale": "en", "output": "donate.architecture.html", "quality_profile": "showcase", "feedback_links": false},
+  "layout": {"mode": "grid", "cellW": 245, "gapX": 150, "gapY": 124, "cols": 2},
+  "components": [
+    {"id": "donor", "type": "frontend", "label": "Donor", "sublabel": "Schedule, reserve and cap", "icon": "person", "row": 0, "col": 0},
+    {"id": "owner", "type": "external", "label": "Project", "sublabel": "Eligible issues and models", "icon": "flag", "row": 0, "col": 1},
+    {"id": "donate", "type": "backend", "label": "Donation worker", "sublabel": "Check fit before starting", "icon": "bot", "row": 1, "col": 0, "emphasis": true},
+    {"id": "draft", "type": "external", "label": "Draft PR", "sublabel": "From a fork", "icon": "upload", "row": 2, "col": 0},
+    {"id": "review", "type": "security", "label": "Human owner", "sublabel": "Review this revision", "icon": "security", "row": 2, "col": 1}
+  ],
+  "connections": [
+    {"from": "donor", "to": "donate", "label": "Consent"},
+    {"from": "owner", "to": "donate", "label": "Offer scope"},
+    {"from": "donate", "to": "draft", "label": "Open"},
+    {"from": "draft", "to": "review", "label": "Review"}
+  ]
+}

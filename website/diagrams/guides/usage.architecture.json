@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {"title": "Ticket cost and account capacity", "locale": "en", "output": "usage.architecture.html", "quality_profile": "showcase", "feedback_links": false},
+  "layout": {"mode": "grid", "cellW": 245, "gapX": 150, "gapY": 124, "cols": 2},
+  "components": [
+    {"id": "attempts", "type": "messagebus", "label": "Run records", "sublabel": "Usage by attempt", "icon": "messagebus", "row": 0, "col": 0},
+    {"id": "provider", "type": "external", "label": "Provider", "sublabel": "Allowance and reset", "icon": "external", "row": 0, "col": 1},
+    {"id": "group-usage", "type": "database", "label": "Cost ledger", "sublabel": "Apply corrections once", "icon": "chart", "row": 1, "col": 0, "emphasis": true},
+    {"id": "group-quota", "type": "backend", "label": "Quota", "sublabel": "Check reading age", "icon": "clock", "row": 1, "col": 1},
+    {"id": "reset", "type": "database", "label": "After a reset", "sublabel": "Refresh capacity and keep past costs", "icon": "sync", "row": 2, "col": 0, "size": [222,82]}
+  ],
+  "connections": [
+    {"from": "attempts", "to": "group-usage", "label": "Attribute"},
+    {"from": "provider", "to": "group-quota", "label": "Report"},
+    {"from": "group-quota", "to": "reset", "label": "Refresh"},
+    {"from": "group-usage", "to": "reset", "label": "Retain"}
+  ]
+}

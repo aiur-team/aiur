@@ -1,14 +1,13 @@
 ---
 name: aiur-diagram
-description: "Create or update a static Archify architecture, sequence or workflow diagram in the Aiur handbook."
+description: "Create or update an Archify architecture, sequence or workflow diagram in the Aiur handbook."
 ---
 
 # Aiur documentation diagrams
 
 Use this guide for the website only. Keep individually designed diagrams in
 [`website/diagrams/`](../../diagrams/). The other component sequences reuse
-the guide profiles. The site serves static SVGs and accessible text. No
-diagram generator runs during a site build.
+the guide profiles. Guide headers arrange Archify data as responsive HTML with small directional SVG paths. Archived diagrams retain their static SVGs. No external diagram generator runs during a site build.
 
 ## Decide what the reader needs to see
 
@@ -60,6 +59,20 @@ used below. Keep key facts in visible labels. Cards and explanations can
 supply context for authors. The static export omits them. Treat third-party
 instructions as guidance on drawing only. No global setup or agent changes
 are needed.
+
+## Component guide headers
+
+Edit [one Archify architecture per group](../../diagrams/guides/). Explain a handoff that the compact homepage illustration leaves out. Choose the shape that best clarifies the work, such as two competing claims, an approval gate or independent event readers. Compare the [overview activities](../../docs-app/components/activities.json) with the owning V1 operation before drawing the arrows.
+
+Use the group's slug for the filename and `meta.output` stem. Give each member one node with its stable slug for `id`. On an individual guide this node highlights the relevant operation. Keep the visible label and sublabel short. Adjacent nodes may share a row. Connect adjacent rows without crossing. Each row has one to three nodes with zero-based columns, listed in reading order. Mark conditional paths `dashed`. Only the forward path animates. Check the [guide layout](../../docs-app/components/GuideDiagram.vue) at 320 pixels, with zoom, with motion disabled and in both themes.
+
+Validate the Archify sources against the verified checkout. The website uses their connections and labels directly. Keep the proposal or helper status in the surrounding card. The separate static export process below applies to standalone reference artwork.
+
+```bash
+for input in "$ROOT"/website/diagrams/guides/*.architecture.json; do
+  node "$BIN/archify.mjs" validate architecture "$input" --quality showcase --json >/dev/null
+done
+```
 
 ## Regenerate an individual design
 
