@@ -127,31 +127,55 @@ test('Donate has a static guide and only its Prompt is usable', async ({page,req
   await expect(page.locator('h1')).toHaveText('Donate')
   await expect(page).toHaveTitle('Donate | Aiur Docs')
   await expect(install).toBeInViewport()
-  await expect(install.locator('[role=tab]:enabled')).toHaveText(['Prompt'])
-  await expect(install.locator('[role=tab]:disabled')).toHaveText(['npm','bun','pnpm','yarn'])
+  await expect(install.locator('[role=tab]:enabled')).toHaveText(['Prompt','npm','bun','pnpm','yarn'])
+  const prompt = install.locator('.aiur-command__text')
+  const copy = install.locator('.aiur-command__copy')
+  await expect(copy).toBeEnabled()
+  await install.getByRole('tab',{name:'bun'}).click()
+  await expect(install.getByRole('tabpanel')).toHaveAccessibleName('bun')
+  await expect(prompt).toHaveText('@aiur/donate')
+  await expect(copy).toBeDisabled()
+  await expect(install).toContainText('Coming soon')
+  await page.keyboard.press('Home')
+  await expect(install.getByRole('tab',{name:'Prompt'})).toBeFocused()
+  await expect(prompt).toContainText('components/donate/SKILL.md')
+  await expect(copy).toBeEnabled()
+  await expect(install).not.toContainText('Coming soon')
   await expect(page.locator('.group-nav [aria-current]')).toHaveText('Donate')
   await page.getByRole('button',{name:'Close component details'}).click()
   await expect(page.locator('.atlas-card')).toHaveCount(45)
   await expect(page).toHaveTitle('All components | Aiur Docs')
   await page.locator('#browse').getByRole('link',{name:/^Donate Determinism/}).click()
   await expect(page).toHaveTitle('Donate | Aiur Docs')
-  await expect(install.locator('button:enabled')).toHaveCount(2)
+  await expect(install.getByRole('button',{name:'Copy prompt'})).toBeEnabled()
   await expect(page.locator('.catalog-family')).toHaveCount(6)
 })
 
-test('planned install controls stay blurred, inert and scoped to the selected component', async ({page}) => {
+test('planned install tabs stay legible with only their command blurred', async ({page}) => {
   for (const [path, cargo] of [['./?group=runner#component-detail',false],['components/fleet-view',true],['./?group=fleet#component-detail',true]] as const) {
     await page.goto(path)
     const box = page.locator('.aiur-command')
     await expect(box).toContainText('Coming soon')
-    await expect(box.locator('button:enabled')).toHaveCount(0)
+    await expect(box.getByRole('tablist')).toHaveCSS('filter','none')
+    await expect(box.locator('.aiur-command__copy')).toBeDisabled()
+    await expect(box.getByRole('tab',{name:'npm',exact:true})).toBeEnabled()
+    await box.getByRole('tab',{name:'npm',exact:true}).click()
+    await expect(box.getByRole('tabpanel')).toHaveAccessibleName('npm')
+    await expect(box.locator('.aiur-command__soon')).toHaveCSS('background-color','rgba(0, 0, 0, 0)')
     await expect(box.locator('[role=tab]')).toHaveText(['Prompt','npm','bun','pnpm','yarn',...cargo ? ['Cargo'] : []])
     await expect(box.locator('.aiur-command__row')).toHaveCSS('filter',/blur/)
     await expect(box.locator('.aiur-command__row')).toHaveAttribute('inert','')
-    await expect(box.locator('[data-aiur-text]')).toHaveCount(0)
+    await expect(box.locator('.aiur-command__text')).toHaveCSS('user-select','none')
+    await page.keyboard.press('End')
+    await expect(box.getByRole('tab',{name:cargo ? 'Cargo' : 'yarn'})).toBeFocused()
+    if (cargo) await expect(box.locator('.aiur-command__text')).toHaveText('aiur-fleet-view')
+    await page.keyboard.press('Home')
     await expect(box.locator('.aiur-command__text')).toContainText(cargo ? '@aiur/fleet-view' : '@aiur/runner')
     await page.setViewportSize({width:320,height:740})
     expect(await box.evaluate(el => el.scrollWidth<=el.clientWidth+2)).toBe(true)
+    await expect(box.locator('.aiur-command__copy')).toBeDisabled()
+    expect(await box.getByRole('tab').evaluateAll(tabs=>tabs.every(t=>t.clientWidth>=t.scrollWidth))).toBe(true)
+    expect(await box.evaluate(el=>el.getBoundingClientRect().bottom<=document.querySelector('.profile-value')!.getBoundingClientRect().top+1)).toBe(true)
   }
 })
 
@@ -177,6 +201,9 @@ test('opening and closing a card moves its neighbors and respects reduced motion
   await target.click()
   await expect(page.locator('.expanded-guide')).toBeInViewport()
   await expect(page.locator('.expanded-guide')).not.toHaveAttribute('data-moved','yes')
+  await page.goBack()
+  await expect(target).toBeFocused()
+  await expect(target).toBeInViewport()
 })
 
 test('a quick reversal leaves one settled card and returns keyboard focus', async ({page}) => {
@@ -208,4 +235,61 @@ test('a quick reversal leaves one settled card and returns keyboard focus', asyn
   await expect(page.locator('[data-guide-moving]')).toHaveCount(0)
   await expect(target).toBeInViewport()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})
+
+test('opening, switching and returning cards keep a legible title in view from the first frame', async ({page}) => {
+  await page.emulateMedia({reducedMotion:'no-preference'})
+  await page.goto('./')
+  await expect(page.locator('#browse input')).toBeEnabled()
+  const frames = await page.evaluate(async () => {
+    await document.fonts.ready
+    // Inspect the same frame even when a slow test host misses a paint.
+    const directory = document.querySelector<HTMLElement>('#browse')!
+    const animations = () => directory.getAnimations({subtree:true})
+    async function firstFrame(trigger: string, title: string) {
+      for (const animation of animations()) animation.finish()
+      document.querySelector<HTMLElement>(trigger)!.click()
+      await new Promise(requestAnimationFrame)
+      for (const animation of animations()) {
+        animation.pause()
+        animation.currentTime = 0
+      }
+      const heading = directory.querySelector<HTMLElement>(title)!
+      let opacity = 1
+      for (let el: HTMLElement|null = heading; el; el = el.parentElement) opacity *= Number(getComputedStyle(el).opacity)
+      const rect = heading.getBoundingClientRect()
+      return {opacity, scale:rect.height / heading.offsetHeight, visible:rect.top >= 0 && rect.bottom <= innerHeight,
+        overflow:document.documentElement.scrollWidth > innerWidth}
+    }
+    const runner = '[data-guide-key="runner"]'
+    directory.querySelector(runner)!.scrollIntoView({block:'center',behavior:'instant'})
+    const open = await firstFrame(runner, '#brief-title')
+    const close = await firstFrame('.expanded-guide .close', '#group-runner')
+    await firstFrame(runner, '#brief-title')
+    const swap = await firstFrame('.group-nav a[href*="group=voice"]', '#brief-title')
+    return {open,close,swap}
+  })
+  for (const [action, frame] of Object.entries(frames)) {
+    expect.soft(frame.opacity,action).toBeGreaterThan(.35)
+    expect.soft(frame.scale,action).toBeGreaterThan(.85)
+    expect.soft(frame.scale,action).toBeLessThan(1.15)
+    expect.soft(frame.visible,action).toBe(true)
+    expect.soft(frame.overflow,action).toBe(false)
+  }
+})
+
+test('tool loads keep the previous content until the new guide is mounted', async ({page}) => {
+  await page.goto('./?group=gateway#component-detail')
+  await expect(page.locator('#brief-title')).toHaveText('Gateway')
+  const directory = page.locator('#browse')
+  await directory.evaluate(el => {
+    new MutationObserver(() => {
+      if (!el.querySelector('.expanded-guide #brief-title')) el.setAttribute('data-blank','yes')
+    }).observe(el,{childList:true,subtree:true})
+  })
+  await directory.locator('summary#tool-host-capacity').click()
+  await directory.getByRole('link',{name:'Host Capacity guide'}).click()
+  await expect(page.locator('#brief-title')).toHaveText('Host Capacity')
+  expect(await directory.getAttribute('data-blank')).toBeNull()
+  await expect(page.locator('.expanded-guide')).toBeFocused()
 })

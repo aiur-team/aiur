@@ -57,13 +57,21 @@ test('the light homepage uses the handbook sand and shared surfaces', async ({ p
   expect(styles).toEqual({ sand: true, catalog: true, picker: true })
 })
 
-test('GitHub stays in the header on phones after removing the footer', async ({ page }) => {
+test('GitHub moves into a compact footer with the docs and license', async ({ page }) => {
   await page.goto('/')
   const github = page.getByRole('link', { name: 'GitHub repository' })
   await page.evaluate(() => document.fonts.ready)
-  for (const width of [390, 360, 350, 320]) {
+  await expect(page.locator('#mast a[aria-label="GitHub repository"]')).toHaveCount(0)
+  await expect(page.locator('footer a[aria-label="GitHub repository"]')).toHaveAttribute('href','https://github.com/aiur-team/aiur')
+  await expect(page.locator('footer').getByRole('link',{name:'Docs',exact:true})).toHaveAttribute('href','/docs/')
+  await expect(page.locator('footer').getByRole('link',{name:'License'})).toHaveAttribute('href',/aiur-team\/aiur\/blob\/main\/LICENSE/)
+  for (const width of [1280, 390, 360, 350, 320]) {
+    await github.scrollIntoViewIfNeeded()
+    expect(await github.evaluate(el=>!!el.querySelector('svg'))).toBe(true)
     await page.setViewportSize({width, height: 780})
+    await github.scrollIntoViewIfNeeded()
     await expect(github).toBeInViewport({ratio: 1})
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
     const positions = await page.locator('.branding,.controls,#menu').evaluateAll(items => items.map(x => {
       const { left, right } = x.getBoundingClientRect()
       return { left, right }

@@ -116,13 +116,15 @@ test('Donate is searchable and pairs donor reserves with project offers before w
     '72h', '100%', '80%', '20%', '48h', '50%', '40%', '10%', '24h', '25%', '20%', '0%'
   ])
   await expect(donor).toContainText('30%')
+  await expect(donor).toContainText('168 hours')
+  await expect(guide).not.toContainText(/one (supervised task|open issue|draft PR)/i)
   await expect(owner.locator('code')).toHaveText(['donate:open', 'priority:N'])
   await expect(owner.getByRole('link')).toHaveCount(0)
   await expect(example).toContainText('Estimates never start work')
   await expect(example).toContainText('Sign in with your GitHub account')
   await expect(example).toContainText('No assignment or owner reply required')
-  await expect(example).toContainText('Before editing, your agent asks to post a public start comment')
-  await expect(example).toContainText('Approve one draft PR from your fork to the project’s target branch')
+  await expect(example).toContainText('Your agent can post a public start note')
+  await expect(example).toContainText('Your agent opens draft PRs from your fork')
   await expect(example).toContainText('Agents never merge')
   // A direct load uses VitePress’s lean initial page. Verify the visible content,
   // since a missing owner column is otherwise easy to miss after in-app navigation.
@@ -156,8 +158,8 @@ test('Donate is searchable and pairs donor reserves with project offers before w
   await expect(review).toContainText('ten checks total, 60 seconds apart')
   await expect(review).toContainText('owner’s numeric GitHub ID and the current commit')
   await expect(review).toContainText('Other comments are advisory')
-  await expect(review).toContainText('Recheck usage and get fresh session approval')
-  await expect(review).toContainText('Ask separately before publishing')
+  await expect(review).toContainText('Recheck usage and the original scope')
+  await expect(guide).not.toContainText(/ask separately|approve each|fresh session approval|supervised contributions/i)
   const repo = 'https://github.com/aiur-team/aiur'
   await guide.locator('[data-section=tickets-and-specs] summary').click()
   await expect(guide.getByRole('link', {name:'Donate specification'}))
@@ -253,7 +255,8 @@ test('Voice has one diagram and a separate, linkable reference for each operatio
   // The shared installation preview is the only tab set. It must not switch tools.
   await expect(voice.getByRole('tablist')).toHaveCount(1)
   await expect(voice.getByRole('tablist')).toHaveAccessibleName('Get started')
-  await expect(voice.locator('.installation :is(button,select):enabled')).toHaveCount(0)
+  await expect(voice.locator('.installation [role=tab]:enabled')).toHaveCount(5)
+  await expect(voice.locator('.aiur-command__copy')).toBeDisabled()
   await expect(voice.locator(':is(button,select):not(.installation *)')).toHaveCount(1)
   await expect(voice.getByRole('button', {name:'Close component details'})).toBeVisible()
   await expect(voice.locator('.group-features li')).toHaveText(listings.find(g => g.name === 'Voice').features)

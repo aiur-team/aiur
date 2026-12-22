@@ -42,7 +42,7 @@ test('the full example stays reachable from a standalone tool and keeps Agent mo
   await expect(page.locator('.brief-inline [data-section=signatures]')).toHaveAttribute('open', '')
 })
 
-test('the 45 examples connect each tool and separate independent options at both breakpoints', async ({page}) => {
+test('the worked examples connect each tool and separate independent options at both breakpoints', async ({page}) => {
   test.setTimeout(90000)
   await page.emulateMedia({reducedMotion:'reduce'})
   await page.goto('./?group=runner#component-detail')
@@ -57,6 +57,10 @@ test('the 45 examples connect each tool and separate independent options at both
       for (const group of groups) {
         window.dispatchEvent(new CustomEvent('aiur:guide-open', { detail: {slug:group.slug} }))
         await pause()
+        if (group.slug === 'cli') {
+          if (!document.querySelector('#cli-reference tbody tr')) issues.push('missing command reference')
+          continue
+        }
         const flow = document.querySelector<HTMLElement>('.walkthrough')!
         const check = (ok: boolean, reason: string) => { if (!ok) issues.push(group.slug + ' ' + reason) }
         check(flow.dataset.example === group.slug, 'wrong group')

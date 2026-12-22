@@ -36,7 +36,6 @@
   <a href="#components">Components</a><a href="#discover">Use Aiur</a><a href="/docs/">Docs</a>
  </nav>
  <div class="controls">
- <a class="square" aria-label="GitHub repository" href="https://github.com/aiur-team/aiur" data-glyph="github-mark"></a>
  <button class="square" id="themeToggle" aria-label="Dark mode"></button>
  <button class="square" id="menu" aria-label="Menu" aria-expanded="false" aria-controls="nav" data-glyph="bars-3"></button>
  </div>
@@ -130,6 +129,24 @@
  </section>
 </main>
 <footer id="discover" class="siteFooter">
+ <div class="invitation-sky" aria-hidden="true">
+  <svg viewBox="0 0 1280 160" preserveAspectRatio="xMidYMax slice" fill="none" focusable="false">
+   <defs>
+    <g id="board-lane" stroke="currentColor" stroke-linejoin="round">
+     <path d="M-4 48h88l56 56h91l34-34h107l24 24h88M-4 60h82l56 56h105l34-34h93l24 24h54M-4 72h76l56 56h118l18-18h64l32 32h100"/>
+     <path d="M-4 12h122l58 58h32l42-42h142l52 52h73M-4 24h116l58 58h48l42-42h130l17 17" opacity=".55"/>
+     <path d="M-4 145h74l22-22h13M136 128l32 32m278-80 26-26h44M273 82l-23-23h-66l-24-24" opacity=".65"/>
+     <g fill="var(--bg)" stroke-width="1.6">
+      <circle cx="448" cy="106" r="3.5"/><circle cx="231" cy="104" r="3.5"/><circle cx="273" cy="82" r="3.5"/>
+      <circle cx="484" cy="94" r="3"/><circle cx="128" cy="128" r="3"/><circle cx="448" cy="80" r="3"/>
+     </g>
+     <path d="M105 123h1m354 19h1m60-62h1M407 57h1M516 54h1M160 35h1" stroke-linecap="round" stroke-width="4"/>
+    </g>
+   </defs>
+   <use href="#board-lane" class="lane-use"/>
+   <use href="#board-lane" class="lane-build" transform="translate(1280) scale(-1 1)"/>
+  </svg>
+ </div>
  <div class="wrap">
   <div class="invitations">
    <div id="ask-agent" role="group" aria-labelledby="discoverTitle">
@@ -148,6 +165,12 @@
    </div>
   </div>
   <a class="primary" href="/docs/">Read more</a>
+ </div>
+ <div class="wrap footer-bar">
+  <small>© Aiur<span> contributors</span></small>
+  <a href="/docs/">Docs</a>
+  <a href="https://github.com/aiur-team/aiur/blob/main/LICENSE">License</a>
+  <a class="square" aria-label="GitHub repository" href="https://github.com/aiur-team/aiur" data-glyph="github-mark"></a>
  </div>
 </footer>
 <noscript>Enable JavaScript for the component map and the factory animation. The <a href="/directory.json">directory</a> is also available as JSON.</noscript>

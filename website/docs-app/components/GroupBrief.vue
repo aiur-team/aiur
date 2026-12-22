@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { glyph } from '../../src/home/glyphs.js'
 import Walkthrough from './Walkthrough.vue'
+import CliReference from './CliReference.vue'
 import DonateDetails from './DonateDetails.vue'
 import { groupProviders, providerTags } from '../../src/home/provider-tags.js'
 import { data } from './directory.data'
@@ -53,6 +54,9 @@ const rating = computed(() => groupRating(props.group, tools.value))
               <span class="pair">V1<b>Proposal</b></span>
             </template>
           </div>
+        </div>
+        <InstallBox :key="group.slug" :slug="group.capability?.id ?? group.members[0]" />
+        <div class="guide-summary">
           <p class="profile-value">{{ group.summary }}</p>
           <div v-if="providers.length" v-html="providerTags(providers)" />
         </div>
@@ -63,10 +67,10 @@ const rating = computed(() => groupRating(props.group, tools.value))
           </ul>
         </div>
       </div>
-      <InstallBox :key="group.slug" :slug="group.capability?.id ?? group.members[0]" />
       <DonateDetails v-if="group.capability" :helper="group.capability" :agent="agent" />
       <template v-else>
-        <Walkthrough :group="group" @select="emit('select',$event)" />
+        <CliReference v-if="group.slug === 'cli'" />
+        <Walkthrough v-else :group="group" @select="emit('select',$event)" />
         <p v-show="agent" class="agent-preface">These are proposed interfaces. Check the installed tool and its permissions before use.</p>
         <GuideTickets :slugs="group.members" />
         <GuideChecks :tools="tools" />

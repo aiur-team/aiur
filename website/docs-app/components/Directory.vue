@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { withBase } from 'vitepress'
 import { data } from './directory.data'
 import type { Row } from '../scripts/audit'
@@ -10,7 +10,6 @@ import GuideHeading from './GuideHeading.vue'
 import GroupBrief from './GroupBrief.vue'
 import ComponentBrief from './ComponentBrief.vue'
 import type { PublicGuide } from '../scripts/usage'
-import load from 'virtual:aiur-guides'
 import { useGuide } from './guide-navigation'
 import { useReadingMode } from './reading-mode'
 import { findGroup, groupFor, groupRating, guideLink } from './guide-route'
@@ -50,7 +49,6 @@ const guide = useGuide(props.view === 'cards', props.reference?.slug, readFilter
 const reference = computed(() => guide.direct.value ? props.reference : undefined)
 const expanded = computed(() => guide.group.value || null)
 const primaryGroup = computed(() => !!props.startGroup && expanded.value?.slug === props.startGroup && !guide.row.value)
-const tool = computed(() => guide.row.value && defineAsyncComponent(load[guide.row.value.slug]))
 function enter() {
   if (props.view !== 'cards') return
   const group = findGroup(query.value)
@@ -166,14 +164,14 @@ onMounted(() => {
 </script>
 
 <template>
-<main id="browse" class="guide-page atlas" tabindex="-1" @keydown.esc="guide.close">
-  <GuideHeading id="overview" class="atlas-intro" :title="views[view]" :secondary="!!reference || primaryGroup">
+<main id="browse" class="guide-page atlas" tabindex="-1" :aria-busy="guide.loading.value || undefined" @keydown.esc="guide.close">
+  <GuideHeading id="overview" class="atlas-intro" data-guide-key="directory-intro" :title="views[view]" :secondary="!!reference || primaryGroup">
     <p v-if="view === 'cards'">{{ groups.length }} components across {{ categories.length }} categories.</p>
     <p v-else-if="view === 'matrix'">Compare V0 features with each tool’s readiness for independent use in V1.</p>
     <p v-else>Follow {{ rows.reduce((sum, row) => sum + row.dependencies.length, 0) }} connections between proposed tools.</p>
     <a v-if="view === 'cards'" id="plan" class="vp-raw" :href="guideLink(first.slug,agent)" @click="guide.follow($event,first.slug)">Start with {{ first.name }} →</a>
   </GuideHeading>
-  <nav v-if="view !== 'cards' || agent || showFilters" aria-label="Component views" class="view-tabs">
+  <nav v-if="view !== 'cards' || agent || showFilters" aria-label="Component views" class="view-tabs" data-guide-key="directory-tabs">
     <a v-for="(title, key) of views" :key="key" :aria-label="title" :aria-current="view === key ? 'page' : undefined"
       :href="withBase(tabs[key]) + (key === 'graph' ? (agent ? '?view=agent' : '') : params)"><span class="wide">{{ title }}</span><span class="narrow">{{ { cards: 'All', matrix: 'Matrix', graph: 'Graph' }[key] }}</span></a>
     <a v-if="agent" :href="withBase('/components.json')">JSON</a>
@@ -192,7 +190,7 @@ onMounted(() => {
         </div>
       </div>
     </section>
-    <div role="search" aria-label="Component directory">
+    <div role="search" aria-label="Component directory" data-guide-key="directory-search">
       <div class="search-row">
       <label class="atlas-query"><span v-html="glyph('magnifying-glass', 20)"></span>
         <input ref="searchInput" v-model="query" :disabled="!ready" @keydown.enter.prevent="enter" type="search" placeholder="Search" aria-label="Search components" />
@@ -213,7 +211,7 @@ onMounted(() => {
       </label>
       </div>
     </div>
-    <div v-if="active || view !== 'cards'" class="results">
+    <div v-if="active || view !== 'cards'" class="results" data-guide-key="directory-results">
       <span v-if="standalone && !filterCount" role="status">1 matching component</span>
       <span role="status" v-else-if="browseGroups">{{ visible.length }} of {{ groups.length }} components</span>
       <span role="status" v-else-if="matched.length === rows.length">All tools</span>
@@ -249,7 +247,7 @@ onMounted(() => {
           <div v-if="expanded?.slug === item.slug" class="expanded-guide" :data-guide-key="item.slug"
                :id="reference ? undefined : 'component-detail'" tabindex="-1">
             <ComponentBrief v-if="reference" :guide="reference" standalone @close="guide.close" />
-            <component v-else-if="tool" :is="tool" :key="guide.row.value && guide.row.value.id" embedded
+            <component v-else-if="guide.tool.value" :is="guide.tool.value" :key="guide.row.value && guide.row.value.id" embedded
               @select="guide.open" @close="guide.close" />
             <GroupBrief v-else :group="expanded" :primary="primaryGroup" @select="guide.open" @close="guide.close" />
           </div>

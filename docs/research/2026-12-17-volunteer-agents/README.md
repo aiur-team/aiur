@@ -1,21 +1,21 @@
 # Donate
 
-**22 December 2026.** [Donate](../../spec/volunteer-agents.md) is a top-level [Measure](../2026-12-15-aiur-v1-component-review/implementation/integration/GROUPS.md#donate) component. [Issue #9400](https://github.com/aiur-team/aiur/issues/9400) covers the [supervised helper](https://github.com/aiur-team/aiur/blob/v1/components/donate/). The product keeps the original Volunteer Agents research path.
+**22 December 2026.** [Donate](../../spec/volunteer-agents.md) is a top-level [Measure](../2026-12-15-aiur-v1-component-review/implementation/integration/GROUPS.md#donate) component. [Issue #9400](https://github.com/aiur-team/aiur/issues/9400) covers the [local helper](https://github.com/aiur-team/aiur/blob/v1/components/donate/). The product keeps the original Volunteer Agents research path.
 
 | Question | Current decision |
 | --- | --- |
-| How much can I offer? | [Preview staged reserves](../../spec/volunteer-agents.md#staged-allowance) from local readings. Import an optional reminder or approve a single task. |
+| How much can I offer? | [Preview staged reserves](../../spec/volunteer-agents.md#staged-allowance) from local readings. Import an optional reminder or authorize recurring work with your own limits. |
 | Where is work selected? | [GitHub](GUIDE.md#open-a-project-to-volunteers) releases reviewed scopes and sets priority. No assignment or successful announcement required. |
-| How does work get back? | [One donor-approved draft PR](REVIEW.md#read-owner-feedback) from the donor’s own fork. Review is advisory. Only the human owner decides on merge. |
+| How does work get back? | [Draft PRs within your settings](REVIEW.md#read-owner-feedback) from the donor’s own fork. Review is advisory. Only the human owner decides on merge. |
 | Can it work unattended? | No current route guarantees the necessary bounds. The [future listener and lease design](../../spec/volunteer-agents.md#when-a-listener-may-start) requires separate authorization. |
 
-The 17 December studies below include alternative providers, sandbox experiments and private inbox proposals. These are historical options. Only the supervised GitHub path is approved. [Acceptance scenarios](PLAN.md#supervised-acceptance-scenarios) distinguish its checks from the proposed future integrations.
+The 17 December studies below include alternative providers, sandbox experiments and private inbox proposals. These are historical options. Only the supervised GitHub path is approved. [Acceptance scenarios](PLAN.md#contribution-acceptance-scenarios) distinguish its checks from the proposed future integrations.
 
 ## Read by decision
 
 | Decision | Evidence and recommendation |
 | --- | --- |
-| Can someone join from a single prompt? | [Coding platforms](PLATFORMS.md) include real merged contributions. Reuse Swarm's first-task preview, with a separate decision to install, run or publish. |
+| Can someone join from a single prompt? | [Coding platforms](PLATFORMS.md) include real merged contributions. Reuse Swarm's first-task preview, with a setup choice between read-only help and ongoing contributions. |
 | Does public volunteer work solve real problems? | [Mathematics and verification](MATH.md) compares six approaches. One project's 66,831 credited records include 3,921 rows classified as resolving open targets and 4,782 marked misstated. A checker and a merge can both succeed on the wrong question. |
 | Can we take a dependency? | [Packaging and paired estimates](OPTIONS.md) plus [eight replay cases](compare.mjs). Test upstream formats. None of the evaluated runner entry points replaces both grant enforcement and a cumulative reserve. |
 | Where is the strongest provider control? | [Provider audit](PROVIDERS.md) covers weekly app limits, no-credit conditions, native account status, model changes and automation boundaries. A percentage display alone cannot support a promised cap. |
