@@ -4,11 +4,11 @@
 
 **Product decision, 22 December.** [Donate](../../spec/volunteer-agents.md) has one card in Measure and two independent sets of controls. The [standalone helper](https://github.com/aiur-team/aiur/blob/v1/components/donate/) needs no other Aiur runtime package. Keep the provider, budget and tracker interfaces small enough to test on a second host before extracting a service.
 
-| Decision | Supervised helper | Later integration |
+| Decision | Local helper | Later integration |
 | --- | --- | --- |
 | How much can I offer? | [Local staged preview](https://github.com/aiur-team/aiur/blob/v1/components/donate/allowance.mjs) and optional display reminder. The donor supplies the readings. | Usage supplies trusted meters. Budget owns cumulative reservations per window across projects. |
-| Who can work now? | Candidate scope, current GitHub release and priority, latest permitted model and the donor’s explicit approval. No assignment or required comment. | Tickets coordinates leases and holds. Models verifies route capabilities. Runner recovers an existing attempt. |
-| What happens after sharing? | One donor-approved draft PR from the donor’s fork. [Read owner feedback](REVIEW.md#read-owner-feedback) on request. | A verified event can refresh the current head and notify the donor. Review remains advisory. Only the human project owner decides on merge. |
+| Who can work now? | Candidate scope, current GitHub release and priority, latest permitted model and the donor’s active setup grant. No assignment or required comment. | Tickets coordinates leases and holds. Models verifies route capabilities. Runner recovers an existing attempt. |
+| What happens after sharing? | Draft PRs covered by setup from the donor’s fork. [Read owner feedback](REVIEW.md#read-owner-feedback) on request. | A verified event can refresh the current head and notify the donor. Review remains advisory. Only the human project owner decides on merge. |
 
 The new work is consent across independent owners. The project can narrow the set of eligible tasks and models. It cannot select the donor's account, lift a local reserve or grant itself shell access. The donor can decline any offer. They cannot claim permission to change the project by reporting a successful run.
 

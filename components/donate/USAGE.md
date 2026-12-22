@@ -27,7 +27,7 @@ The table shows suggested defaults. Choose positive whole hours before reset, la
 
 Add those fields to your private readings. At 90% remaining and 10% already donated, up to 15 percentage points are available. At 65% remaining in the same tier, the reserve leaves only 5. A later day or a different project does not reset the 25% cap.
 
-Choose when to check again. Refresh all readings after work settles. Include contributions from earlier work and review in `donatedPercent` until that particular window resets. If you cannot tell how much has been used, wait. The helper estimates allowance and checks a supervised session. It cannot meter use or run a daily schedule for you.
+Choose when to check again. Refresh all readings after work settles. Include contributions from earlier work and review in `donatedPercent` until that particular window resets. If you cannot tell how much has been used, wait. The helper estimates allowance and checks a bounded work session. It cannot meter use or run a daily schedule for you.
 
 ## Read locally
 
@@ -57,4 +57,4 @@ node components/donate/donate.mjs preview < ~/usage.json
 node components/donate/donate.mjs reminder < ~/usage.json > ~/donate.ics
 ```
 
-The second command is optional. Import the file yourself for one display reminder at the next tier or reset. Remove the event to cancel. No model, worker or recurring timer runs. [Start contributing](SKILL.md#start-contributing) only with separate consent. Recheck every window with readings at most five minutes old. Stop within 15 minutes or ten minutes before the earliest reset, whichever comes first.
+The second command is optional. Import the file yourself for one display reminder at the next tier or reset. Remove the event to cancel. No model, worker or recurring timer runs. [Start contributing](SKILL.md#start-contributing) only under active contribution settings. Recheck every window with readings at most five minutes old. Stop within 15 minutes or ten minutes before the earliest reset, whichever comes first.
