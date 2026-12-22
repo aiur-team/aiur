@@ -13,7 +13,7 @@
   {"capability":"tracker-interface","owner":"BO-07","packet":"V1-07-A","kind":"export","effect":"read","entry":"read","reason":"Resolve native facts by immutable identity. Use ticket.show for the composed decision."},
   {"capability":"github-tracker","owner":"BO-07","packet":"V1-07-B","kind":"binding","effect":"read","entry":"githubTracker","reason":"Select GitHub through the tracker contract and shared budget. Updates require a separate guarded change."},
   {"capability":"linear-tracker","owner":"BO-07","packet":"V1-07-C","kind":"binding","effect":"read","entry":"linearTracker","reason":"Select Linear through the same contract. Report unmapped states and unsupported edits."},
-  {"capability":"request-intake","owner":"BO-08","packet":"V1-08-A","kind":"skill","effect":"preview","entry":"/aiur-work-intake","reason":"Compare scoped needs with existing work first. A proposal cannot submit itself."},
+  {"capability":"request-intake","owner":"BO-08","packet":"V1-08-A","kind":"skill","effect":"preview","entry":"/aiur-work-intake","reason":"Clarify the outcome in conversation, then compare it with existing work. A proposal cannot submit itself."},
   {"capability":"related-work-search","owner":"BO-08","packet":"V1-08-A","kind":"native","effect":"read","entry":"tracker search","reason":"Search open and closed work through authorized provider search. Incomplete coverage must remain visible."},
   {"capability":"work-overlap-check","owner":"BO-08","packet":"V1-08-B","kind":"export","effect":"preview","entry":"validateProposal","reason":"Run before each proposed intake change. A path match alone cannot claim or merge work."},
   {"capability":"ticket-consolidation","owner":"BO-08","packet":"V1-08-C","kind":"skill","effect":"delegate","entry":"/aiur-work-intake","reason":"Apply the transfer checklist only to reviewed duplicates. The tracker owner guards each edit."},
@@ -111,5 +111,5 @@
   {"capability":"consumer-tests","owner":"BO-77","packet":"V1-77-A","kind":"operation","effect":"preview","entry":"tests.assess","cli":"aiur tests assess","reason":"Assess a pinned release from saved cases. Skipped checks leave support unverified."},
   {"capability":"behavior-comparison","owner":"BO-77","packet":"V1-77-C","kind":"binding","effect":"preview","entry":"compareClients","reason":"Compare client outputs on shared inputs through the release assessment. Keep evidence scopes distinct."},
   {"capability":"fleet-verification","owner":"BO-77","packet":"V1-77-D","kind":"skill","effect":"read","entry":"/aiur-component-test verify","reason":"Use the rollout checklist against participating machines. A fixture cannot certify a live deployment."},
-  {"capability":"executor-fallback","owner":"BO-78","packet":"V1-78-A","kind":"skill","effect":"delegate","entry":"/aiur-executor","reason":"A temporary coordinator can invoke selected operations under explicit grants. Work survives its exit."}
+  {"capability":"executor-fallback","owner":"BO-78","packet":"V1-78-A","kind":"skill","effect":"delegate","entry":"/aiur-executor","reason":"The current agent coordinates permitted operations. Work survives the session ending."}
 ]

@@ -1,6 +1,6 @@
 {
   "intake": {
-    "factory": "Find related work before opening a new issue.",
+    "factory": "Clarify what would count as success and find related work before proposing a ticket.",
     "product": "Match a player’s missing save report to an existing support ticket.",
     "boundary": "both",
     "guard": "Search only the chosen tracker. Let its owner approve any consolidation."

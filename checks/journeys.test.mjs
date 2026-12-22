@@ -13,8 +13,17 @@ const commands = new Map(published.flatMap(p =>
   p.cli ? [[p.cli,p.effect]] : p.entry==='aiur --help' ? [[p.entry,p.effect]] : []))
 const groups = route => route.steps.flatMap(s=>s.tools.map(t=>t[0]))
 
-test('the full route locates each component exactly once and distinguishes optional stops', () => {
-  assert.deepEqual(groups(full).sort(),product.sort())
+test('the full route covers the catalog and permits repeated handoffs between steps', () => {
+  assert.deepEqual([...new Set(groups(full))].sort(),product.sort())
+  for (const {steps} of routes) for (const {id,tools} of steps) {
+    assert.equal(new Set(tools.map(t=>t[0])).size,tools.length,id)
+  }
+  const design=full.steps[5]
+  assert.equal(design.id,'design')
+  assert.deepEqual(design.messages.map(m=>m[2]).filter(v=>v.startsWith('Approve')),['Approve the layout','Approve the interaction'])
+  for(const id of ['design','progress']) {
+    assert(full.steps.find(s=>s.id===id).tools.some(([key])=>key==='request'))
+  }
   assert(full.steps.some(s=>s.tools.some(t=>t[2])))
   assert.deepEqual(routes.map(r=>r.id),['full','partial','simple'])
   assert(groups(partial).length < groups(full).length && groups(partial).length > groups(simple).length)
@@ -28,6 +37,10 @@ test('the full route locates each component exactly once and distinguishes optio
   assert.doesNotMatch(JSON.stringify(setup), /PRs|assign|tickets|executor|combat|game|ship|flight|controls/i)
   assert.doesNotMatch(JSON.stringify(setup.details), /\/aiur-init/)
   assert.equal(intake.messages[0][2], full.prompt)
+  assert.doesNotMatch(JSON.stringify(intake),/solo duel|multiplayer|brief|lead/i)
+  assert.equal(intake.participants[1], 'Executor')
+  assert(!intake.commands.length)
+  assert(intake.messages.some(line=>line[2].includes('playing it feel')))
   assert.match(intake.tools.find(([slug])=>slug==='executor')[1], /\/aiur-executor/)
   assert.match(plan.tools.find(([slug])=>slug==='research')[1], /\/aiur-research-spike/)
   assert.match(JSON.stringify(plan), /Before assignment.*open PRs/)

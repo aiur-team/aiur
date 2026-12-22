@@ -129,7 +129,7 @@
     "rules": ["Check dependencies before starting","Match reviews to the right version","Preserve retry limits on restart"],
     "config": {"section": "workflow", "entries": [
       ["steps",["mockup","prototype","build"],"Name the stages of a design workflow."],
-      ["review_gates",["prototype"],"Require approval of the prototype before the build."],
+      ["review_gates",["mockup","prototype"],"Approve the mock before prototyping and the prototype before implementation."],
       ["review_comments","draft","Draft findings by default. Use publish only with an authorized host that can verify the PR and recover its own posts."]
     ]},
     "example": ["Approve a prototype, then restart the workflow during implementation.","The saved prototype stays approved and the agent can continue the unfinished build."],

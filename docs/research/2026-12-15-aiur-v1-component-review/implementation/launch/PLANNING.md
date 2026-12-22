@@ -14,17 +14,19 @@ An agent checks project guidance and uses [`/aiur-init`](../components/BO-54.md#
 
 > Use Aiur to build a space combat game.
 
-The agent loads [`/aiur-executor`](../components/BO-78.md#v1-78-a), checks standing decisions and identifies the first question that changes the plan.
+The creator stays with one executor. [`/aiur-executor`](../components/BO-78.md#v1-78-a) checks standing decisions and uses [Intake’s scope interview](../integration/INTAKE.md#scope-interview) to size the work. A new game warrants discovery. A precise fix can go straight to the existing ticket.
 
-**Agent** · “Should we start with a solo duel using keyboard and touch controls, or add online multiplayer now? I recommend a solo duel so we can test steering and combat first.”
+| Executor asks, one turn at a time | Creator’s answer |
+| --- | --- |
+| What should playing it feel like? | Fast arcade battles in short sessions. |
+| Where should people be able to play? | In a browser, with a keyboard or touch. |
+| What would make the first build worth trying? | I want to steer and shoot comfortably on either device. |
 
-**Creator** · “Solo, with keyboard and touch controls.”
-
-After checking [prior answers](../integration/REQUEST.md#the-smallest-decision), the agent uses `aiur request open` to ask which mode to build. The creator confirms a Command for that revision and evidence through the widget or `aiur request respond`. After a lost reply, `aiur request show` recovers the [receipt](SURFACES.md#request) by key. Reuse the decision in both briefs. Chat alone leaves it open. Only work that needs the answer waits.
+Listen to the whole idea before suggesting alternatives. A creator can dictate and edit a reply, paste references or send text. The executor carries the agreed scope into research and leaves unasked product choices open. No durable approval is required to keep talking. Use a [Request](../integration/REQUEST.md#the-smallest-decision) when someone must return to a decision or a protected step needs sign-off. An informal reply cannot release a protected action.
 
 ## Research in parallel
 
-Use [`/aiur-research-spike`](../components/BO-55.md#v1-55-a) to ask whether both inputs can share one steering contract. The agent [decides locally](DELEGATION.md#local-delegation) how to split the research. If a current test already proves keyboard release, skip that investigation. Give a read-only subagent the pinned input code and a deadline to check whether touch cancellation leaves the ship moving. Meanwhile the lead checks how Flight uses velocity. [Reconcile the findings](../../studies/skills.md#reconcile-parallel-research) against source. Each ticket cites the shared answer and investigates its remaining risk, such as touch cancellation or drift on release. Reopen only affected conclusions when a source changes.
+Use [`/aiur-research-spike`](../components/BO-55.md#v1-55-a) to ask whether both inputs can share one steering contract. The agent [decides locally](DELEGATION.md#local-delegation) how to split the research. If a current test already proves keyboard release, skip that investigation. Give a read-only subagent the pinned input code and a deadline to check whether touch cancellation leaves the ship moving. Meanwhile the executor checks how Flight uses velocity. [Reconcile the findings](../../studies/skills.md#reconcile-parallel-research) against source. Each ticket cites the shared answer and investigates its remaining risk, such as touch cancellation or drift on release. Reopen only affected conclusions when a source changes.
 
 Start with local references. An [existing authorized index](../integration/CODE-NAVIGATION.md#source-protocol) such as Google’s SpannerCG can narrow a difficult lookup to a definition, caller and test. Verify coverage and share the exact source ranges at the pinned revisions. Fall back to local evidence on a stale index. Token savings for Aiur remain unmeasured.
 
@@ -43,7 +45,15 @@ Reject a duplicate reader even under another path or tag. Assign shared manifest
 
 ## From mock to playable HUD
 
-The HUD design can proceed independently under [Open Game Maker’s review policy](PILOT.md#first-product-test). The creator selects a rights-cleared image mock, then reviews a design prototype of the touch controls. Implement the HUD from the [verified export](../components/BO-63.md#v1-63-b) for that approved revision. [Compare the running build](../../studies/skills.md#compare-a-design-with-the-build) at the same viewport and test actual taps. A revision request returns to the affected step. Promotion or merge still requires approval of the exact visual revision and separate release authority.
+The design follows the [project’s review policy](PILOT.md#first-product-test) while the input code progresses independently. [Workflows](../components/BO-19.md) connects three outcomes. The project can give each to a different worker or ticket. This example requires `review_gates: ["mockup", "prototype"]`.
+
+| Work | Request to the creator | What approval releases |
+| --- | --- | --- |
+| Artist mocks the cockpit and touch controls | Review this image and choose the layout. | Prototype from the approved mock. |
+| Designer prototypes steering and firing | Try both actions together in this prototype. | Implement from the [verified export](../components/BO-63.md#v1-63-b). |
+| Developer implements the approved controls | [Compare the running build](../../studies/skills.md#compare-a-design-with-the-build) with that prototype. | Continue the product review. Code review, merge and release keep their own gates. |
+
+Use `aiur request open` for each review, `aiur request respond` or the editor to answer, and `aiur request show` to recover a reply. Match the responder, decision, artifact revision and next step. A retry returns the same receipt. A correction reopens only the affected path. An old answer, chat message, timeout or notification cannot authorize a later revision.
 
 When the role changes from image to design to code, [automatically select the guides for that step](DELEGATION.md#changing-roles). An old image tag cannot override an explicit design role. Verify the pinned content and effective tools in the receiving session before its first turn. A missing design guide holds that step while an eligible Flight test proceeds. Coding from the approved export needs no canvas access.
 

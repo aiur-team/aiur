@@ -159,22 +159,22 @@
   {
     "id": "BO-08",
     "features": [
-      ["Search across projects","Match a growing task to existing tickets and owners. Leave a quick answer unticketed."],
-      ["Find the missing requirement","Suggest extending a ticket when it covers the goal and lacks a key test."],
-      ["Plan how to combine tickets","Preserve blockers, dependent tickets and decisions in the proposed merge."]
+      ["Size the request","Answer a simple question directly. Invite context when the goal could mean several things."],
+      ["Narrow the scope","Ask one focused follow-up at a time. Reuse earlier answers and agree on what success looks like."],
+      ["Find related work","Match the goal to existing tickets and owners before proposing a new ticket, extension or merge."]
     ],
     "diagram": {
-      "input": ["chat-bubble-bottom-center-text","New request"],
-      "center": "Find matches",
-      "work": ["ticket","Existing tickets"],
-      "outputs": [["link","Related work"],["user-group","Active owners"],["clipboard-document-list","Suggested action"]]
+      "input": ["chat-bubble-bottom-center-text","Prompt"],
+      "center": "Intake",
+      "work": ["question-mark-circle","Clarify scope"],
+      "outputs": [["chat-bubble-oval-left-ellipsis","Direct answer"],["clipboard-document-list","Brief"],["link","Related work"]]
     },
-    "judgment": ["Compare goals across tickets","Decide what still needs doing","Suggest extending or splitting work"],
+    "judgment": ["Size the task","Choose a useful follow-up","Compare goals across tickets"],
     "rules": ["Check ticket revisions and ownership","Flag missing links or cycles"],
     "config": {"section": "intake", "entries": [
       ["search_scope",["storefront/web","storefront/api"],"Look for related work in these two authorized repositories."]
     ]},
-    "example": ["Ask for autosave after a crash while a worker is already fixing recovery.","The proposal adds a missing restore test to that ticket and identifies its current owner."],
+    "example": ["Ask for better saving. Explain that you need unsaved edits back after a crash.","Intake finds the existing recovery ticket and proposes adding the missing restore test."],
     "recovery": ["The matching ticket changed during review","Refresh the ticket and compare the remaining work before submitting an edit."]
   },
   {

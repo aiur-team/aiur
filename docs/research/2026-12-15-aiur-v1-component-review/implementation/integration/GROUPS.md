@@ -16,9 +16,9 @@ Use `node docs/v1.mts groups voice` for a short handoff. Keep the original ID, s
 
 **Separate** — [Request Intake](../components/BO-08.md)
 
-Find existing work before creating a ticket. A decision on an open Request follows a different path.
+Clarify broad goals in conversation. Check for existing work before proposing tickets. Request handles formal decisions.
 
-- Factory — Find related work before opening a new issue.
+- Factory — Clarify what would count as success and find related work before proposing a ticket.
 - Product — Match a player’s missing save report to an existing support ticket.
 - Skill and code — Search only the chosen tracker. Let its owner approve any consolidation.
 
@@ -158,7 +158,7 @@ Publish once to interested readers. A subscription alone never grants authority 
 
 **Separate** — [Executor](../components/BO-78.md)
 
-Choosing and supervising work stays optional. A single run needs no planner.
+The current agent can coordinate complex work. A single run needs no separate planner.
 
 - Factory — Delegate independent work within the approved budget.
 - Product — Coordinate a creator’s narration and thumbnail tasks.

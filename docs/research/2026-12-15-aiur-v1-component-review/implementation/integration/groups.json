@@ -5,7 +5,7 @@
     "members": ["group-intake"],
     "summary": "",
     "choice": "keep",
-    "boundary": "Find existing work before creating a ticket. A decision on an open Request follows a different path."
+    "boundary": "Clarify broad goals in conversation. Check for existing work before proposing tickets. Request handles formal decisions."
   },
   {
     "name": "Research",
@@ -144,7 +144,7 @@
     "members": ["executor-fallback"],
     "summary": "",
     "choice": "keep",
-    "boundary": "Choosing and supervising work stays optional. A single run needs no planner."
+    "boundary": "The current agent can coordinate complex work. A single run needs no separate planner."
   },
   {
     "name": "Review",

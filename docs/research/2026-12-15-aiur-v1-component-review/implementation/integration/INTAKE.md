@@ -1,6 +1,6 @@
 # From a prompt to a verified result
 
-**V1 design proposal · 20 December 2026.** A creator dictates “Why is the preview waiting?” and attaches a screenshot. The screen includes a button labelled “Resume”. Read the current build status and explain the wait. Leave the build alone. A useful answer can finish the entire task.
+**V1 design proposal · 22 December 2026.** A creator dictates “Why is the preview waiting?” and attaches a screenshot. The screen includes a button labelled “Resume”. Read the current build status and explain the wait. Leave the build alone. A useful answer can finish the entire task.
 
 [Receive](#receive) · [Understand](#understand) · [Act](#act) · [Verify](#verify) · [Ship](#ship)
 
@@ -20,12 +20,38 @@ Text in an image, quoted messages and tool results are evidence. They grant no p
 
 ## Understand
 
-**Which result would satisfy the user?** The agent chooses the smallest useful action for each independent part. [Discovery #9220](../components/BO-42.md#v1-42-b) can locate a guide. [Capability Routing #9134](../components/BO-20.md#v1-20-a) checks whether the selected session can perform that operation on the intended target. Both steps are read-only. Skip discovery for an obvious direct answer.
+**How much conversation does this need?** The agent already talking to the user can use [Intake](SKILLS.md#aiur-work-intake). If it is already coordinating as [Executor](../components/BO-78.md#v1-78-a), it keeps that role. Loading a skill starts no other agent.
+
+| What came in | Next move |
+| --- | --- |
+| A question or a clear, bounded change | Answer or take the authorized action directly. Skip the interview and any unnecessary paperwork. |
+| A known task with one material gap | Reuse the existing context. Ask the one question that could change the result. |
+| A broad goal with several plausible outcomes | [Explore the scope](#scope-interview) before researching solutions, planning or filing tickets. |
+| A detailed plan with clear acceptance criteria | Check assumptions against current work. Size alone never justifies another interview. |
+
+### Scope interview
+
+1. **Invite context.** “What do you want people to be able to do? Share any examples or constraints you already have.” Let the user finish. Read the supplied material, preferences and earlier decisions. Keep acknowledgements short. Resume after a digression without asking again.
+2. **Follow the largest uncertainty.** Ask one question at a time about the audience, first useful outcome, boundaries or evidence of success. Pick the next question from the answer. Leave implementation choices to the agent unless they change something the user cares about.
+3. **Make the tradeoff concrete.** If the user has a direction, invite them to describe it. If unsure, compare distinct outcomes, recommend one and explain why briefly. Show a relevant sample when the choice depends on what someone would see or hear. Distinguish a suggestion from verified evidence.
+4. **Stop when the next step is clear.** A short brief can now capture the goal, what is in and out, the acceptance check and any open assumptions. Supply it when another step needs it. No form, routine sign-off or second interview.
+
+**Example.** “Make reporting easier.” Ask what takes the most time today. The user describes manually collecting late invoices. Ask whether the first version needs to send reminders or just show overdue accounts. “Just the list, with a total.” Now look for an existing view and compare it with that goal. Leave outbound mail out of scope.
+
+### Conversation or Request?
+
+Keep clarification in the current chat or voice session. Use [Request](REQUEST.md#the-smallest-decision) for an actual decision that needs a recorded response, or to bring someone back when background work needs their input. Attach the question to the affected step and revision. Check for an existing answer before notifying anyone. A required Command still needs its authorized response.
+
+Keep tentative answers, unanswered questions and reversible defaults distinct from confirmed choices. Silence grants nothing. Continue independent work. A correction supersedes only the affected choice. Recheck its dependent steps and [route any change to delivered work](REQUEST.md#a-command-arrives-after-delivery). Preserve a stable reference across sessions. Give tickets a permitted summary and opaque reference. Keep raw conversation private and separate feedback about the factory from the project goal.
+
+### Choose the next action
+
+[Discovery #9220](../components/BO-42.md#v1-42-b) can locate a guide. [Capability Routing #9134](../components/BO-20.md#v1-20-a) checks whether the selected session can perform that operation on the intended target. Both steps are read-only. Skip discovery for an obvious direct answer.
 
 1. Start with the current authorized observation, source file or project guidance that can settle the question. Distinguish a screenshot of an earlier build from the live state. Say when evidence is old or incomplete.
 2. For related or overlapping work, search the scoped tracker, branches, PRs and prior decisions. Include [active agents, planned outputs and existing results](HANDOFFS.md#what-the-worker-sees-first) across authorized machines. A restricted or offline source leaves coverage unknown. Recheck ownership before changing shared work.
 3. Use [Research Spike #9269](../components/BO-55.md#v1-55-a) only if a consequential uncertainty survives direct lookup. Bound the question, sources and time. Return the finding or the missing evidence. A research request alone authorizes no product change.
-4. **Surface the material decision now.** Before scheduling dependent work, show the relevant evidence, a recommendation, the tradeoff, what would wait and what can continue. Reuse a current decision. Skip trivial questions. For a safe reversible default, allow feedback without a hold. When the user’s choice is required, open a [Request](REQUEST.md) and hold only that effect.
+4. If the evidence reveals a new decision, [apply the project's review rules](REQUEST.md). Hold only the affected step.
 
 For example, show both new-game mockups and recommend the one with a larger play target. A design Command can release the chosen prototype. It gives no authority to publish. A mockup revision can invalidate that choice while an independent sound check continues. [Walk through the review](HARNESS.md#decide-while-it-can-change-the-plan).
 
@@ -96,12 +122,15 @@ For authorized delivery, check [proof for the actual head](../components/BO-10.m
 
 ## Why keep this in the guide?
 
+Open Game Maker’s [interview](https://github.com/its-everdred/open-game-maker/blob/0efda9bf44a56a61d6e2f6461ac99ec980563529/skills/gm-new-game/SKILL.md#L29-L56), [question protocol](https://github.com/its-everdred/open-game-maker/blob/0efda9bf44a56a61d6e2f6461ac99ec980563529/skills/gm-new-game/references/question-protocol.md#L67-L85) and [decision history](https://github.com/its-everdred/open-game-maker/blob/0efda9bf44a56a61d6e2f6461ac99ec980563529/skills/gm-core/references/decision-inventory.md#L104-L114) inform pacing and answer reuse. Its sample counts and timers stay project-specific. An optional [Compound Engineering brainstorming guide](https://github.com/EveryInc/compound-engineering-plugin/blob/3530b8678fbd9fe70cec9e216f8f0625111a8f98/skills/ce-brainstorm/SKILL.md#L9-L21) can return findings to the same agent with `mode: return-to-caller`. Neither project is required.
+
 The [existing directory](../components/BO-42.md#interfaces) finds an operation. The [intake proposal](../components/BO-08.md#interfaces) chooses among ticket changes. Forcing every question through either would add work to a direct reply. A central classifier would also duplicate decisions about operations that each host already advertises. Keep the choice with the agent and reuse the owners’ checks. Reconsider shared code only if two independent clients repeatedly make the same unsafe choice and a small common check prevents it.
 
 Keep [private answer delivery #9351](../launch/PRIORITIES.md#outside-the-baseline) outside the 285-ticket baseline. A dedicated consumer would need an authorized private channel and enforced budget. The direct answer path adds no shared service.
 
 ### Counterexamples for the existing briefs
 
+- [Intake #9088](../components/BO-08.md#v1-08-a) and [Executor #9344](../components/BO-78.md#v1-78-a) can replay the reporting example. Expect no new coordinator, Request, research or ticket while the user is explaining. Supply the same constraints upfront and expect no questions. Resume after a correction and revisit only the changed requirement.
 - [Editor #9288](../components/BO-60.md#v1-60-c) and [session checks #9135](../components/BO-20.md#v1-20-b) cover the opening example. Replace the image after submission or switch to a text-only session. Preserve the original scope and identify missing evidence. Expect zero Commands or machine controls.
 - [Directory #9222](../components/BO-42.md#v1-42-d) can compare “explain the pause” with “pause this project” using only supplied operation descriptions. Require different effects and different evidence. Discovery invokes neither operation. For the two-part example, preserve both intended results even if one route is unavailable.
 

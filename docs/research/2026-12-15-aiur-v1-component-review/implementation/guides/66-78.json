@@ -272,13 +272,13 @@
   {
     "id": "BO-78",
     "features": [
-      ["Plan across projects","Split a release into independent tasks and identify what must wait."],
-      ["Delegate within limits","Delegate routine tasks and leave human-only Requests for your review."],
+      ["Plan in the current session","Use Intake when the goal is unclear. Then split the work across projects and identify what must wait."],
+      ["Delegate within limits","Assign approved work and bring you back for decisions that need your input."],
       ["Resume after a break","Reopen the session and check existing runs before assigning new work."]
     ],
     "diagram": {
       "input": ["map","Goal"],
-      "center": "Coordinator",
+      "center": "Current agent",
       "work": ["queue-list","Priorities"],
       "signal": ["paper-airplane","Assignments"],
       "recipient": ["agent","Agents"],

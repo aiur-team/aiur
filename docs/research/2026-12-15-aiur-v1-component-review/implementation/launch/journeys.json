@@ -25,7 +25,7 @@
         ],
         "details": [
           ["Access", "Choose which accounts the project can use. Eligible subscriptions work without an API key."],
-          ["Approval", "Setup approval covers only the changes in the preview. Starting work requires separate permission."]
+          ["Permission", "Approval covers only the changes in the preview. Starting work requires separate permission."]
         ],
         "commands": ["aiur --help", "aiur config explain"],
         "recovery": ["Setup stops halfway", "Read back what changed. Keep existing settings and reapply only the missing, approved changes."]
@@ -33,29 +33,31 @@
       {
         "id": "request",
         "title": "Clarify the game",
-        "result": "The creator chooses a solo duel",
+        "result": "Ask what the player should experience and where the game should run",
         "source": "launch/PLANNING.md#clarify-the-game",
         "tools": [
-          ["executor", "Load the project rules with /aiur-executor", false],
-          ["intake", "Identify the goal and what needs clarification", false],
-          ["request", "Record the creator’s choice of a solo duel", false],
-          ["voice", "Dictate the brief and check the transcript before sending", true],
-          ["ui", "Give the editor a keyboard-accessible confirmation dialog", true]
+          ["executor", "Load /aiur-executor and stay with the creator through planning", false],
+          ["intake", "Size the request and explore the creator’s goals", false],
+          ["voice", "Let the creator talk through the idea and correct the transcript", true]
         ],
-        "participants": ["Agent", "Request", "Creator"],
+        "participants": ["Creator", "Executor", "Intake"],
         "messages": [
-          [2, 0, "Use Aiur to build a space combat game."],
-          [0, 1, "Ask about play mode"],
-          [1, 2, "Solo or multiplayer?"],
-          [2, 1, "Solo, keyboard and touch"],
-          [1, 0, "Resume the waiting plan"]
+          [0, 1, "Use Aiur to build a space combat game."],
+          [1, 2, "Check the goal, prior answers and size of the change"],
+          [2, 1, "A new game needs the creator’s direction"],
+          [1, 0, "What should playing it feel like?"],
+          [0, 1, "Fast arcade battles in short sessions."],
+          [1, 0, "Where should people be able to play?"],
+          [0, 1, "In a browser, with a keyboard or touch."],
+          [1, 0, "What would make the first build worth trying?"],
+          [0, 1, "I want to steer and shoot comfortably on either device."]
         ],
         "details": [
-          ["When to ask", "Reuse confirmed decisions. Ask only about choices that change the plan."],
-          ["Return path", "Request binds the reply to the project, person and question revision. The agent can continue independent research while it waits."]
+          ["Conversation", "Let the creator explain first. Reuse settled answers and ask one question at a time. A preference is not permission to spend or release."],
+          ["Scope", "Research the unanswered technical questions. Use Request when a decision must be tracked or someone needs to return to the work."]
         ],
-        "commands": ["aiur request open", "aiur request respond", "aiur request show"],
-        "recovery": ["Two answers arrive", "Accept one authorized answer for this revision. A repeated reply has no effect. If the plan changed, show the new question."]
+        "commands": [],
+        "recovery": ["The creator is still exploring", "Compare a few directions and explain what each changes. Record tentative choices separately. Start independent research only within the agreed scope."]
       },
       {
         "id": "plan",
@@ -150,6 +152,34 @@
         "matrix": {"label": "Two workers in focus", "columns": ["Gateway", "Login", "Ticket", "Checkout"], "rows": [["A", "Account 1", "Controls", "controls.ts"], ["B", "Account 2", "Flight", "flight.ts"]]}
       },
       {
+        "id": "design",
+        "title": "Mock, prototype and implement",
+        "result": "The creator reviews the look, then tries the controls",
+        "source": "launch/PLANNING.md#from-mock-to-playable-hud",
+        "tools": [
+          ["workflows", "Pass each approved revision to the next role or ticket", false],
+          ["request", "Bring the creator back for each design decision", false],
+          ["artifacts", "Verify the exact mock and prototype selected by the creator", false],
+          ["ui", "Offer a keyboard-accessible review in the editor", true]
+        ],
+        "participants": ["Workflow", "Creator", "Worker"],
+        "messages": [
+          [0, 2, "Mock the flight controls"],
+          [2, 1, "Review the exact image"],
+          [1, 0, "Approve the layout"],
+          [0, 2, "Prototype the approved layout"],
+          [2, 1, "Try steering and firing together"],
+          [1, 0, "Approve the interaction"],
+          [0, 2, "Implement from this verified prototype"]
+        ],
+        "details": [
+          ["Handoffs", "Mock, prototype and implementation can use separate agents or tickets. Each gets the approved input and its own role instructions."],
+          ["Scope of approval", "A layout decision unlocks prototyping. Interaction approval unlocks implementation. Each applies only to the reviewed revision."]
+        ],
+        "commands": ["aiur request open", "aiur request respond"],
+        "recovery": ["The creator asks for changes", "Reopen only the affected step. Ask about the new revision and recheck any outputs that depended on the old one. Independent work continues."]
+      },
+      {
         "id": "handoff",
         "title": "Unblock Flight",
         "result": "Verify the Controls commit before connecting the reader",
@@ -189,7 +219,7 @@
         "tools": [
           ["history", "Reconstruct why Flight paused after testing sample input", false],
           ["dashboard", "Show the creator which step still blocks the preview", false],
-          ["artifacts", "Verify the approved design export before implementing the HUD", false],
+          ["request", "Ask for feedback or sign-off on the playable build", false],
           ["fleet", "Compare both gateways’ reports of who owns Flight", true],
           ["api", "Stream authorized build updates into the game editor", true],
           ["devices", "Show the game’s queue length on a Stream Deck key", true],
@@ -199,16 +229,16 @@
         "messages": [
           [0, 1, "Report 60% and a blocker"],
           [1, 2, "Show the waiting step"],
-          [0, 1, "Send an approved mock"],
-          [1, 2, "Show the interactive prototype"],
-          [2, 0, "Approve this design revision"]
+          [0, 1, "Send the playable build"],
+          [1, 2, "Compare the build with the approved prototype"],
+          [2, 0, "Approve the preview or request a change"]
         ],
         "details": [
           ["Progress", "Set runner.progress_interval_seconds to 300 for five-minute reminders or 0 to disable them. Coalesce missed prompts at the next ordinary turn. No extra paid turn, timer-driven GitHub polling or interruption. A percentage is an estimate."],
           ["See the evidence", "Open the ticket to read its authorized chat, current step and linked checks. The dashboard uses saved records. Fleet shows stale gateway reports as unknown. GitHub Access shares eligible reads and refreshes critical state."],
-          ["Design in parallel", "For the game HUD, an image mock precedes an interactive prototype. The creator reviews each revision. Only the selected artifacts and role-specific skills reach implementation. The design work can overlap Flight."]
+          ["Playable review", "Request shows the running build alongside the approved prototype. A response can reopen the affected step. Approval of the preview does not permit a release."]
         ],
-        "commands": ["aiur run show", "aiur transcript show"],
+        "commands": ["aiur run show", "aiur transcript show", "aiur request show"],
         "recovery": ["A gateway disconnects", "Display the last report and its age. Resume the original event stream after reconnect. Replay corrections once and never turn missing telemetry into a completion."]
       },
       {
