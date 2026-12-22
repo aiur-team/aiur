@@ -2,6 +2,8 @@
 
 **Recommendation for [Merge Queue](../components/BO-11.md) · 16 December 2026.** Use GitHub merge queue on eligible busy targets. Test whether Aiur can shorten stalls and catch costly interactions while GitHub still validates and lands every change. Compare a custom queue against the best measured combination. The available evidence does not justify running another queue.
 
+[Review and merge authority](../launch/REVIEW-CYCLE.md#review-and-merge-authority) applies before any enqueue, including dependency fixes. A queue optimizes eligible work. It cannot grant approval.
+
 ## What the agent tells the user
 
 At setup, or when repeated updates are delaying ready work, check the actual target. [Setup](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/.claude/skills/aiur-init/SKILL.md) and [Executor guidance](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/.claude/skills/aiur-run/references/review-and-merge.md#choose-the-landing-path) carry the recommendation. The existing skills cover it without a new installer or service.

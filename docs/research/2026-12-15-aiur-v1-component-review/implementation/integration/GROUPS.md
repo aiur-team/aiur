@@ -1,6 +1,6 @@
-# The 45 Aiur groups
+# The 46 Aiur groups
 
-The [catalog](groups.json) lists 45 product components. 44 groups organize 76 active tools. [Donate](#donate) has a standalone local helper and keeps the existing tool owners. Each component has one card, three features and one diagram. A listing grants no permissions and adds no build prerequisite.
+The [catalog](groups.json) lists 46 product components. 44 groups organize 76 active tools. [Donate](#donate) has a standalone local helper. [Updates](#updates) is a planned workflow. Both keep the existing tool owners. Each component has one card, three features and one diagram. A listing grants no permissions and adds no build prerequisite.
 
 **21 separate** groups have one member. **14 browsing groups** collect related operations. **6 optional setups** suggest tools for a job. **3 shared code candidates** have a specific reuse test. See the [packaging rules](../requirements.md#component-packages) and [independent jobs](INDEPENDENT.md).
 
@@ -471,3 +471,13 @@ A shared read cache should work for scripts without a webhook service. Event ing
 - Factory — Recover missed review comments on a pull request.
 - Product — Show creators new comments on their GitHub scene submissions.
 - Code — Read only authorized repository discussions. Keep private results separate for each audience.
+
+### Updates
+
+**Product workflow** — [Specification](../../../../spec/updates.md) / [Proposal #9419](https://github.com/aiur-team/aiur/issues/9419)
+
+Track changes since the last complete check. Reuse an existing updater for routine fixes. Only investigate new evidence that could affect this project. Ask the owner before adopting a feature.
+
+- Factory — Check a new messaging capability or track stable Aiur releases across installed components.
+- Product — Let a studio’s editor surface new work from artists the studio follows.
+- Skill and code — Keep sources, ownership and decisions private to each project. Confirm access before acting on a change.

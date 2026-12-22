@@ -15,6 +15,7 @@ const guides = {
   planning: ['Planning', 'launch/PLANNING.md'],
   cycle: ['Review cycle', 'launch/REVIEW-CYCLE.md'],
   routing: ['Routing', 'launch/MODEL-REGISTRY.md'],
+  updates: ['Updates', 'integration/UPDATES.md'],
   study: ['Study', 'integration/EXPERIMENTS.md']
 } as const
 
@@ -157,6 +158,24 @@ export const walkthroughChecks: (typeof routeChecks)[] = [
   },
 ]
 
+// Delivery constraints inherited by Updates. Only the existing owners get
+// these acceptance examples. #9419 remains a separate design decision.
+export const updateChecks: typeof routeChecks = {
+  'V1-11-A': ['review-and-merge-authority', 'Block the writer and its delegate when author merging is disabled, even with green checks. Recheck the trusted target policy before landing.', 'cycle', 'Merge authority'],
+  'V1-11-B': ['dependency-updates', 'Recover one queue entry after a lost response. A changed base or withdrawn advisory invalidates the original decision.', 'updates', 'Update queue'],
+  'V1-14-A': ['review-and-merge-authority', 'A verified security fix may inherit ordinary rules. A human-only repository stays human-only. Reject weaker ticket or PR overrides.', 'cycle', 'Review authority'],
+  'V1-14-C': ['dependency-updates', 'Compare a verified minimal fix with a mislabeled, mixed or stale PR. Neither self-review nor adoption approval can supply independent review.', 'updates', 'Update review'],
+  'V1-15-B': ['project-decisions', 'Apply one scoped adoption answer once. A changed proposal needs a new decision. No response grants merge authority.', 'updates', 'Adoption'],
+  'V1-18-B': ['source-ownership', 'A provider change is due even when the project has no new commits. A delayed webhook and timer yield one check per source.', 'updates', 'Cadence'],
+  'V1-18-C': ['source-ownership', 'Race two gateways after an outage. Keep a pending finding through a missed acknowledgement without dispatching two investigations.', 'updates', 'Recovery'],
+  'V1-19-A': ['review-and-merge-authority', 'Preview an independent review for model edits on a bot PR. Block if the required reviewer is unavailable. Author merge permission cannot satisfy review.', 'cycle', 'Reviewer'],
+  'V1-20-B': ['check-a-change', 'A new release and an observed direct reply yield one lead. Retain the bridge until session access, delivery and recovery are demonstrated.', 'updates', 'Capability'],
+  'V1-21-A': ['review-and-merge-authority', 'Read rules from the trusted target. Refuse an unknown mode, a PR granting itself merge rights or an update setting that weakens policy.', 'cycle', 'Permissions'],
+  'V1-24-A': ['review-and-merge-authority', 'When model diversity is required, reject aliases and alternate logins of the writer’s family. Hold for an unresolved reviewer identity.', 'cycle', 'Model identity'],
+  'V1-54-A': ['project-decisions', 'Preview an installed Aiur update. Preserve pins and local edits. Respect the existing updater and require a fresh decision if the scope changes.', 'updates', 'Stable releases'],
+  'V1-55-A': ['check-a-change', 'Quiet and mechanical checks spend no model tokens. Reuse a prior answer before reserving one bounded investigation for new evidence.', 'updates', 'Research budget']
+}
+
 export function routeFixture(id: string, cases = Object.hasOwn(routeChecks, id) ? routeChecks : placementChecks) {
   if (!Object.hasOwn(cases, id)) return
   const [anchor, check, key = 'cloud', short] = cases[id]
@@ -165,5 +184,5 @@ export function routeFixture(id: string, cases = Object.hasOwn(routeChecks, id) 
 }
 
 export function routeFixtures(id: string) {
-  return [routeFixture(id), routeFixture(id, sessionChecks), ...walkthroughChecks.map(rows=>routeFixture(id, rows))].filter(f => f !== undefined)
+  return [routeFixture(id), routeFixture(id, sessionChecks), ...walkthroughChecks.map(rows=>routeFixture(id, rows)), routeFixture(id, updateChecks)].filter(f => f !== undefined)
 }

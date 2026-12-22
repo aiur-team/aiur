@@ -8,6 +8,8 @@
 
 **Open.** Which authorized local provider can recover the original task after losing its handle? Do the static guides suffice? Can a second project consume a package without its host? Keep each answer unknown until demonstrated.
 
+**Updates.** Keep [#9419](https://github.com/aiur-team/aiur/issues/9419) on design hold outside the 285 tickets. Revisit the [standalone planner](../../../../spec/updates.md#interface) after the Triggers and Research examples can supply evidence. No scheduler, install or landing authority follows from the catalog.
+
 ## Before the first ticket
 
 Use the [saved order](ORDER.md) and role briefs immediately. They are repository instructions. No installer, runtime, blanket skill preload, custom background service or paid comparison is required. The current lead can choose a Claude worker or Codex reviewer if authorized. Follow the [handoff example](DELEGATION.md#one-ticket-and-one-writer).

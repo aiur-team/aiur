@@ -12,7 +12,7 @@ const run = (...args) => execFileSync(process.execPath, ['--permission', '--allo
   { encoding:'utf8', timeout:45_000, stdio:'pipe' }).trim()
 
 test('each active tool has exactly one public group and a link back from its specification', () => {
-  assert.equal(catalog.length, 45)
+  assert.equal(catalog.length, 46)
   assert.equal(new Set(catalog.map(g => g.name.toLowerCase())).size, catalog.length)
   assert.deepEqual(new Set(catalog.map(g => g.category)), new Set(plan.epics.map(e => e.key)))
   assert.deepEqual(catalog.flatMap(g => g.members).sort(), active.map(t => t.component).sort())
@@ -32,8 +32,8 @@ test('each active tool has exactly one public group and a link back from its spe
 
 test('Donate is discoverable without taking over a tool or authorizing work', () => {
   const products = catalog.filter(g => g.choice === 'composition')
-  assert.deepEqual(products.map(g => g.name), ['Donate'])
-  const [donate] = products
+  assert.deepEqual(products.map(g => g.name), ['Donate','Updates'])
+  const donate = products.find(g=>g.name==='Donate')
   assert.deepEqual(donate.members, [])
   assert.equal(donate.category, 'usage')
   const { id, level, ticket, uses } = donate.capability
