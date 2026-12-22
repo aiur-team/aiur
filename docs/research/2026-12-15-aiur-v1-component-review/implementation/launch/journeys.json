@@ -165,13 +165,13 @@
           [2, 0, "Agree on the interface"],
           [0, 1, "Sample tests pass, 60%"],
           [2, 1, "Push the reader before the PR"],
-          [1, 0, "Wake for a matching commit"],
+          [1, 0, "Report a matching commit"],
           [0, 1, "Verify and connect the reader"]
         ],
         "details": [
           ["Subscribe early", "Track the worker’s ticket, comments, linked PR, review and checks. Add upstream tickets and exact branches as dependencies appear. Register the watch before sleeping, then reconcile any missed changes."],
           ["Work around a block", "Flight asks Controls through Khala, tests right and neutral movement with sample inputs, then parks only the wiring. The Controls agent publishes the smallest usable change. The bus supplies the wake, not permission to use the code."],
-          ["Before continuing", "Confirm the branch and commit are current. Check readControls() against the agreed contract, refresh the claim and budget, then resume just the waiting step. Retire the temporary watch."],
+          ["Before continuing", "Events trigger a check. Workflow alone can resume the parked step after verifying the branch, claim, permission and budget. Flight checks readControls() against the contract and retires the watch."],
           ["Attention", "Use message_delivery.event_attention for the default. Within project rules, the worker can set this branch to immediate, leave other updates queued and restore the default after recovery. Never interrupt a running tool."]
         ],
         "commands": ["aiur ticket block", "aiur ticket resume"],
@@ -232,7 +232,8 @@
           [2, 1, "Report to the owner"]
         ],
         "details": [
-          ["On readiness", "The writer saves its position and waits. A ready event starts a separate, read-only reviewer with the contract, diff and checks. The trusted host can publish findings when workflow.review_comments is set to publish. The default is draft."],
+          ["On readiness", "The writer saves its position and waits. A ready event starts a separate, read-only reviewer with the contract, diff and checks. Findings default to drafts. The trusted host needs an owner grant, workflow.review_comments set to publish and a current revision check for every post."],
+          ["If a push wins the race", "Keep an unposted finding on the old revision as a draft. Check it against the new revision. If delivery was uncertain, verify the original post before retrying."],
           ["While review runs", "The first actionable finding can wake the writer. It adds a regression test while the reviewer finishes. End that review session. A passing H2 cannot clear the open drift finding. Start a fresh review when H3 addresses both."],
           ["Before shipping", "Require independent checks and owner policy on the exact candidate. The human owner approves this example. The merge queue rechecks the target branch. Release verifies the deployed build before reporting delivery."]
         ],

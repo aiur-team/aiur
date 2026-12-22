@@ -61,6 +61,12 @@ test('the walkthrough keeps the worker and reviewer lifetimes separate from appr
   assert.match(JSON.stringify(chapter('progress')), /progress_interval_seconds/)
   assert.match(read('launch/PROGRESS.md'), /progress_interval_seconds: 300/)
   assert.deepEqual(chapter('review').matrix.rows.map(r=>r[0]),['H1','H2','H3'])
+  const [,partial,final] = chapter('review').matrix.rows
+  assert.match(partial[2], /Idle/)
+  assert.match(final[2], /Reviews .+ once/)
   assert.match(JSON.stringify(chapter('review')), /human owner approves/)
+  assert.match(JSON.stringify(chapter('handoff')), /Workflow alone/)
+  assert.match(JSON.stringify(chapter('review')), /owner grant.+current revision/)
+  assert.match(read('launch/REVIEW-CYCLE.md'), /superseded draft[\s\S]+disposition against H2/)
   assert.match(JSON.stringify(chapter('improve')), /without approval/)
 })

@@ -305,7 +305,7 @@ function describe(key:string) {
   }
   const t=ticketFor(key)
   if(t)return brief(t)
-  throw new Error('Expected pilot, groups, harness, intake, abcd, loops, handoffs, verification, formal, cloud, sessions, providers, model-registry, login-profiles, aiur-claude, khala, gateways, impact, capacity, github, BO-01, V1-01-A, an issue number such as 9061, or --check.')
+  throw new Error('Expected pilot, groups, overview, planning, progress, cycle, routing, scope, study, harness, intake, abcd, loops, handoffs, verification, formal, cloud, sessions, providers, model-registry, login-profiles, aiur-claude, khala, gateways, impact, capacity, github, BO-01, V1-01-A, an issue number such as 9061, or --check.')
 }
 
 function check() {
