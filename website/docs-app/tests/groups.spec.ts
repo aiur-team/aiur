@@ -250,7 +250,11 @@ test('Voice has one diagram and a separate, linkable reference for each operatio
   await expect(example).toHaveAccessibleName('Correct a project name during a spoken review')
   await expect(example.locator('.step-main')).toHaveCount(5)
   await expect(example).toContainText('Dictation and playback also work alone')
-  await expect(voice.locator('button,select,[role=tablist]')).toHaveCount(1)
+  // The shared installation preview is the only tab set. It must not switch tools.
+  await expect(voice.getByRole('tablist')).toHaveCount(1)
+  await expect(voice.getByRole('tablist')).toHaveAccessibleName('Get started')
+  await expect(voice.locator('.installation :is(button,select):enabled')).toHaveCount(0)
+  await expect(voice.locator(':is(button,select):not(.installation *)')).toHaveCount(1)
   await expect(voice.getByRole('button', {name:'Close component details'})).toBeVisible()
   await expect(voice.locator('.group-features li')).toHaveText(listings.find(g => g.name === 'Voice').features)
   await expect(voice.locator('.providerTag')).toHaveText(['ElevenLabs','OpenAI'])

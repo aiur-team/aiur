@@ -18,6 +18,7 @@ const router = useRouter()
 const products = routes.filter(product => product.id !== 'archon')
 const current = computed(() => productForPath(page.value.relativePath))
 
+const ready = ref(false)
 const open = ref(false)
 const root = ref<HTMLElement | null>(null)
 const button = ref<HTMLButtonElement | null>(null)
@@ -143,7 +144,10 @@ function onFocusOut(event: FocusEvent) {
 // Close on any route change, e.g. after the browser's back button.
 watch(() => route.path, () => closeMenu(false))
 
-onMounted(() => document.addEventListener('pointerdown', onDocumentPointerDown))
+onMounted(() => {
+  document.addEventListener('pointerdown', onDocumentPointerDown)
+  ready.value = true
+})
 onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocumentPointerDown))
 </script>
 
@@ -154,6 +158,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocumentPoin
       ref="button"
       class="title switcher-button"
       type="button"
+      :disabled="!ready"
       aria-haspopup="menu"
       :aria-expanded="open ? 'true' : 'false'"
       :aria-controls="menuId"
@@ -220,6 +225,8 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocumentPoin
   color: var(--aiur-color-fg);
   cursor: pointer;
 }
+
+.title:disabled { cursor: default; }
 
 @media (min-width: 960px) {
   .title {
