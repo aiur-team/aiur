@@ -80,6 +80,9 @@ function select(slug: string) {
             </span>
             <span class="pair" :title="guide.ready==='Partial' ? 'Some parts exist. The complete standalone interface is proposed.' : 'Readiness of the proposed standalone component'">V1<b>{{ guide.ready }}</b></span>
           </div>
+        </div>
+        <InstallBox :key="guide.slug" :slug="guide.slug" />
+        <div class="guide-summary">
           <p class="profile-value">{{ guide.summary }}</p>
           <div v-if="guide.providers" v-html="providerTags(guide.providers)" />
         </div>
@@ -95,7 +98,6 @@ function select(slug: string) {
           </ul>
         </div>
       </div>
-      <InstallBox :key="guide.slug" :slug="guide.slug" />
       <Walkthrough :group="group" :guide="guide" />
       <p v-show="agent" class="agent-preface">V1 proposal. Confirm the installed interfaces and permissions before using these examples.</p>
       <GuideTickets :slugs="[row.slug]" />

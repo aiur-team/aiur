@@ -253,7 +253,8 @@ test('Voice has one diagram and a separate, linkable reference for each operatio
   // The shared installation preview is the only tab set. It must not switch tools.
   await expect(voice.getByRole('tablist')).toHaveCount(1)
   await expect(voice.getByRole('tablist')).toHaveAccessibleName('Get started')
-  await expect(voice.locator('.installation :is(button,select):enabled')).toHaveCount(0)
+  await expect(voice.locator('.installation [role=tab]:enabled')).toHaveCount(5)
+  await expect(voice.locator('.aiur-command__copy')).toBeDisabled()
   await expect(voice.locator(':is(button,select):not(.installation *)')).toHaveCount(1)
   await expect(voice.getByRole('button', {name:'Close component details'})).toBeVisible()
   await expect(voice.locator('.group-features li')).toHaveText(listings.find(g => g.name === 'Voice').features)

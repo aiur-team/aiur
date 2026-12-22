@@ -53,6 +53,9 @@ const rating = computed(() => groupRating(props.group, tools.value))
               <span class="pair">V1<b>Proposal</b></span>
             </template>
           </div>
+        </div>
+        <InstallBox :key="group.slug" :slug="group.capability?.id ?? group.members[0]" />
+        <div class="guide-summary">
           <p class="profile-value">{{ group.summary }}</p>
           <div v-if="providers.length" v-html="providerTags(providers)" />
         </div>
@@ -63,7 +66,6 @@ const rating = computed(() => groupRating(props.group, tools.value))
           </ul>
         </div>
       </div>
-      <InstallBox :key="group.slug" :slug="group.capability?.id ?? group.members[0]" />
       <DonateDetails v-if="group.capability" :helper="group.capability" :agent="agent" />
       <template v-else>
         <Walkthrough :group="group" @select="emit('select',$event)" />
