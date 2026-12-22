@@ -34,7 +34,7 @@ const rating = computed(() => groupRating(props.group, tools.value))
         <div>
           <header class="brief-head">
             <span class="symbol" aria-hidden="true" v-html="glyph(group.icon,25)" />
-            <h1 id="brief-title">{{ group.name }}</h1>
+            <h2 id="brief-title">{{ group.name }}</h2>
             <button class="close" type="button" aria-label="Close component details" @click="emit('close')">
               <span aria-hidden="true" v-html="glyph('x-mark',20)" />
             </button>

@@ -10,7 +10,7 @@ const command = 'node components/donate/donate.mjs'
 // initial page omits static HTML for components that are only rendered later.
 const projectLabels = ['donate:open', 'priority:N']
 const steps = [
-  ['Estimate', 'Adjust reserves and the cap locally. Estimates never start work or guarantee a balance.'],
+  ['Estimate', 'Your agent asks how much to keep. Start with the defaults or adjust them. Estimates never start work or guarantee a balance.'],
   ['Start', 'Sign in with your GitHub account and approve a supervised task. No assignment or owner reply required.'],
   ['Coordinate', 'Before editing, your agent asks to post a public start comment. The note is optional.'],
   ['Share', 'Approve one draft PR from your fork to the project’s target branch.']
@@ -71,6 +71,7 @@ const example = [
   </GuideTopic>
   <GuideTopic section="interfaces" title="Local setup" hint="GitHub">
     <dl class="guide-fields">
+      <div><dt>First choice</dt><dd>Ask for a private estimate, a one-time reminder or a supervised task. Confirm your settings before setup.</dd></div>
       <div><dt>Current helper</dt><dd>The GitHub helper uses one repository’s policy. Each new project needs its own reviewed configuration.</dd></div>
       <div><dt>Requirements</dt><dd>A supported local agent, Node 24, Git, GitHub CLI signed in to your account and a fresh checkout. No packages to install.</dd></div>
       <div><dt>Live GitHub offers</dt><dd><code>{{ helper.cli }}</code></dd></div>

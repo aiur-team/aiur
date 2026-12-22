@@ -87,6 +87,7 @@ h1 span { color: var(--accent); }
   max-width: 46ch;
   font-size: clamp(1.05rem, 2.2vw, 1.3rem);
 }
+.intro a { color: var(--accent); text-underline-offset: .18em; }
 .prompt {
   margin-top: clamp(1.25rem, 4.5svh, 2.5rem);
 }

@@ -4,11 +4,12 @@ Aiur coordinates coding agents and helps people verify delivery. The V1 guides d
 
 ## Donate to Aiur
 
-[Donate](https://aiur.team/donate/) is a standalone helper. Read the [agent guide](https://aiur.team/donate/agent.md) before setup. A donor approves one supervised contribution and decides whether to share the patch. No automatic jobs or guaranteed usage reserve.
+For [Donate](https://aiur.team/donate/), read the [agent guide](https://aiur.team/donate/agent.md). Offer a private estimate first, a one-time reminder or one supervised task. Explain the defaults and adjustable limits. Wait for the person’s choices before setup. Ask separately before posting or opening a draft pull request. Never spend paid credits.
 
 ## Explore V1
 
-- [Getting started](https://aiur.team/docs/v1/quick-start) shows one task and how to check the result.
+- [Getting started](https://aiur.team/docs/v1/quick-start) explains why V1 is coming soon, one component at a time.
+- [All skills](https://aiur.team/docs/v1/skills) links to the available instructions and plans.
 - [Component directory](https://aiur.team/docs/?view=agent#browse) and [JSON index](https://aiur.team/docs/components.json) help find a guide by task or name.
 - [Agent Runner](https://aiur.team/docs/components/group-runner?view=agent) shows the proposed interface and what to do after a disconnect. Add ?view=agent to a component URL for operating details.
 - [Project guidance](https://aiur.team/docs/v1/project-guidance) explains preferences, permissions and decisions. An agent opens a Request. A user or an authorized Executor answers with a Command.
@@ -22,7 +23,7 @@ V1 signatures, skill names, commands and .aiur/v1.yaml examples are proposals. C
 
 ## Use V0
 
-- [V0 documentation](https://aiur.team/docs/v0/) and [installation](https://aiur.team/docs/guide/quick-start)
+- [V0 overview](https://aiur.team/docs/v1/legacy), [documentation](https://aiur.team/docs/v0/) and [installation](https://aiur.team/docs/guide/quick-start)
 - [CLI reference](https://aiur.team/docs/reference/cli), [configuration](https://aiur.team/docs/reference/configuration) and [GitHub permissions](https://aiur.team/docs/apis/github)
 - [Product overview](https://aiur.team/skills/aiur-about/SKILL.md) and [first-time setup](https://aiur.team/skills/aiur-init/SKILL.md)
 - [Operator skills](https://aiur.team/docs/skills#executor-skills), [worker skills](https://aiur.team/docs/skills#agent-workspace-skills) and [factory improvements](https://aiur.team/skills/aiur-improve/SKILL.md)

@@ -1,4 +1,5 @@
 ---
+layout: page
 pageClass: component-profile
 prev: false
 next: false
@@ -6,7 +7,7 @@ outline: false
 ---
 
 <script setup>
-import ComponentBrief from './ComponentBrief.vue'
+import GuideEntry from './GuideEntry.vue'
 
 const props = defineProps({ embedded: Boolean })
 const emit = defineEmits(['select','close'])

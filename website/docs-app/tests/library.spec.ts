@@ -156,7 +156,7 @@ test('Khala separates channel audiences, listener attention and hosted delivery'
 test('directory remembers filters, matrix sorts and graph follows links', async ({ page }) => {
   await page.goto('components/')
   await expect(page.locator('.catalog-family')).toHaveCount(6)
-  await expect(page.locator('.atlas-intro')).toContainText('Browse 45 components or search 76 tools.')
+  await expect(page.locator('.atlas-intro')).toContainText('45 components across 6 categories.')
   await page.goto('components/?method=Compare+Gas+City+%26+Beads')
   await expect(page.getByLabel('Research method')).toHaveCount(0)
   await expect(page.locator('.atlas-card')).toHaveCount(6)
@@ -167,6 +167,7 @@ test('directory remembers filters, matrix sorts and graph follows links', async 
   await page.getByLabel('Search components').fill('provider-adapters')
   await expect(page.locator('.atlas-card')).toHaveCount(1)
   await expect(page.locator('.results [role=status]')).toHaveText('1 matching tool')
+  await page.locator('.reading-mode').getByText('Agent',{exact:true}).click()
   await page.getByRole('navigation', { name: 'Component views' }).getByText('Implementation matrix').click()
   await expect(page.locator('.matrix tbody tr')).toHaveCount(1)
   await page.reload()
@@ -254,7 +255,8 @@ test('phone layout, reduced motion and keyboard access', async ({ browser }) => 
   await expect(page.locator('.atlas-card')).toHaveCount(1)
   await page.locator('.atlas-card').focus()
   await page.keyboard.press('Enter')
-  await expect(page).toHaveURL(/components\/request$/)
+  await expect(page).toHaveURL(/component=request#component-detail$/)
+  await expect(page.locator('#brief-title')).toHaveText('Request')
   await page.close()
 })
 

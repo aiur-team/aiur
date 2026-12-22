@@ -6,12 +6,13 @@ The marketing page at `/` and the handbook at `/docs/` share the Aiur theme. Bui
 
 | Path under /docs/ | Owner |
 | --- | --- |
-| `/`, `v1/quick-start` | [Overview](docs-app/components/Start.vue), [interactive route](docs-app/components/GuideMap.vue), six categories and first steps. |
+| `/`, `components/` | [All components](docs-app/components/Directory.vue). One page expands the chosen card among the other groups. |
+| `v1/legacy`, `v1/quick-start` | [V0 overview](docs-app/v1/legacy.md) and [V1 availability](docs-app/v1/quick-start.md) use the same heading as All skills and All components. |
 | `v1/skills` | [All skills](docs-app/components/SkillDirectory.vue) follows the same [pinned hierarchy](docs-app/scripts/skills.ts) as the authoring guide. Render responsive, searchable family branches. Keep a direct GitHub source per action, conditional links and separate draft status. |
 | `v0/` | [V0 landing page](docs-app/v0/index.md). Legacy guides and API references keep their original paths. |
 | `guide/`, `reference/`, `concepts/`, `apis/` | Shipped behavior. Keep the current command and installation caveats here. |
 | `reference/components` | Existing product registry and release details. Preserve the route and its fragments. |
-| `components/`, `components/matrix`, `components/graph?focus=request` | V1 proposals. [Directory](docs-app/components/Directory.vue) and [graph](docs-app/components/Graph.vue) consume the same projection. Keep query parameters shareable. |
+| `components/matrix`, `components/graph?focus=request` | V1 proposals. [Directory](docs-app/components/Directory.vue) and [graph](docs-app/components/Graph.vue) consume the same projection. Keep query parameters shareable. |
 | `components/request` and peers | [Dynamic paths](docs-app/components/%5Bcomponent%5D.paths.ts) generate a static guide for every component slug. Label proposed bindings explicitly. |
 | `components.json` | Machine-readable [usage guides](docs-app/scripts/usage.ts) built by the [site config](docs-app/.vitepress/config.ts). The earlier registry stays at `directory.json`. |
 | `v1/` | Older [design references](docs-app/v1/) remain available at their original URLs and through relevant components. Keep them off the main reading path and search results. |
@@ -22,7 +23,7 @@ Use one factory scene. A gateway represents a computer. A crane represents an ag
 
 The [unfiltered stack](src/home/atlas.js) highlights one example per category. Pick a component whose purpose a new visitor can recognize. Keep every icon in place. Clear the suggestions during inspection so dependency highlights have one meaning. The choices have no effect on build order or release status. Reserve red through indigo for categories and violet for the five levels of determinism. The [circle and menu](HOMEPAGE.md#browse-and-select) share one filter. In light mode use the same sand background as the guide.
 
-Order the sidebar and filters from Plan through Integrate. Keep the overview in ticket order. The homepage uses one rounded mean per group while individual tools retain their own ratings. Keep a low-count level intact when the work supports it.
+Order the sidebar, filters and component directory from Plan through Integrate. The homepage uses one rounded mean per group while individual tools retain their own ratings. Keep a low-count level intact when the work supports it.
 
 Write one sentence naming the main things a person can do with the component. Use the spec’s `presentation.summary` for the individual guide. For a group with multiple tools, share the summary and features between the homepage and guide. A [compact card](HOMEPAGE.md#browse-and-select) can split the same scope across a short sentence and a few features. Distinguish optional features. Put internal safeguards in the detailed behavior and tests. For Dashboard, describe following work and talking to agents. Test GitHub call counts separately.
 
@@ -48,11 +49,11 @@ Keep the original 78 proposals, 113 capabilities and 285 filed tickets together 
 
 Read the [account actions](../docs/research/2026-12-15-aiur-v1-component-review/implementation/additions/login-profiles/component.json) into its existing guide and [homepage card](scripts/check-homepage.mjs). Keep local bindings out of project YAML. Preserve old account links and add matching [signature notes](docs-app/components/signatures/) for public operations.
 
-The overview and the homepage use [one list of six stations](src/home/stations.js). Selecting a card expands a category in the [icon sidebar](docs-app/components/GuideSidebar.vue). The [guide](docs-app/components/GuideMap.vue) switches between that overview and a [component card](docs-app/components/ComponentBrief.vue) without reloading the page. Search and the Back button preserve context. Older phase links open a related guide. Historical focus areas still work in the directory.
+The [sidebar](docs-app/components/GuideSidebar.vue) has V0 Overview, V1 Getting started and All skills, then Components. All opens the full directory. The six categories use the homepage icons. Open a card from either location to expand it in place. Keep other components in order and let Close or Escape restore the previous search. Keep Archon bookmarks accessible outside the Aiur and Khala menu.
 
 A [group guide](docs-app/components/GroupBrief.vue) such as `/docs/?group=voice#component-detail` opens from the sidebar, search or a grouped homepage card. Each tool expands in place to show its own level, skill and interfaces. Follow the tool link for its complete guide. The [catalog source](../docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/groups.json) is shared with the homepage. Export only user-facing fields in `components.json`. Resolve a group’s `members` against the individual tool slugs. Keep package decisions and ticket details in the repository.
 
-Share a review position with `/docs/?component=group-runner#component-detail`. Individual pages such as `/docs/components/group-runner` also work without a visit to the overview. Human is the default. [Reading mode](docs-app/components/reading-mode.ts) remembers explicit choices for the tab. Open a section to read only that topic. Agent mode or `?view=agent` opens every section with extra details for agents. Switch back to Human to restore the topics you had open. A bookmark such as `/docs/components/group-runner#interfaces` opens just the relevant topic without changing the reading preference. The overview loads the selected Markdown page on demand through the [guide loader](docs-app/.vitepress/config.ts), so inline and direct views share one source. Keep the complete reference in the original HTML and provide the machine-readable index at `/docs/components.json`.
+Share a review position with `/docs/?component=group-runner#component-detail`. Individual pages such as `/docs/components/group-runner` also work without a visit to the index. Human is the default. [Reading mode](docs-app/components/reading-mode.ts) remembers explicit choices for the tab. Open a section to read only that topic. Agent mode or `?view=agent` opens every section with extra details for agents. Switch back to Human to restore the topics you had open. A bookmark such as `/docs/components/group-runner#interfaces` opens just the relevant topic without changing the reading preference. The directory loads the selected Markdown page on demand through the [guide loader](docs-app/.vitepress/config.ts), so inline and direct views share one source. Keep the complete reference in the original HTML and provide the machine-readable index at `/docs/components.json`.
 
 ### Route compatibility
 
@@ -101,7 +102,7 @@ Use [the component diagram](src/home/component-diagram.js) to explain inputs, wo
 
 | Page | Editable source | What to preserve |
 | --- | --- | --- |
-| [Overview](docs-app/components/Start.vue) | [Six stations](src/home/stations.js) | Use the matching category icon on the homepage, in the guide and in the sidebar. The [earlier five-phase drawing](diagrams/intake/prompt.workflow.json) remains a design reference. |
+| [Directory](docs-app/components/Directory.vue) | [Six stations](src/home/stations.js) | Use the matching category icon on the homepage, in the guide and in the sidebar. The [earlier five-phase drawing](diagrams/intake/prompt.workflow.json) remains a design reference. |
 | [Archived sequences](public/diagrams/examples/) | [Guide records](docs-app/components/profiles/) → [Archify exporter](skills/aiur-diagram/examples.mjs) | The caller reaches the component, the component reaches a peer, then both answers return. Keep the four steps readable on a phone and check arrow ends against the participant lifelines. |
 | [Agent Runner](docs-app/components/RunnerDiagrams.vue) | [Architecture](diagrams/group-runner/group-runner.architecture.json) and [sequence](diagrams/group-runner/group-runner.sequence.json) | Keep eight nodes and nine directed handoffs in the responsive architecture. Link to the relevant guides. Preserve old sequence URLs separately for bookmarks. |
 

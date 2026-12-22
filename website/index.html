@@ -128,20 +128,20 @@
   </div>
   </div>
  </section>
- <section id="discover" aria-labelledby="discoverTitle">
-  <div class="wrap intro">
-   <h2 id="discoverTitle">Ask your agent</h2>
-   <div class="prompt">
-    <p id="ask">{{workflowPrompt}}</p>
-   </div>
-   <a class="primary" href="/docs/v1/quick-start">Get started</a>
-  </div>
- </section>
 </main>
-<footer class="siteFooter" aria-labelledby="giveTitle">
- <div class="wrap intro">
-  <h2 id="giveTitle"><a href="/donate/">Donate to Aiur</a></h2>
-  <div class="prompt"><p>{{donatePrompt}}</p></div>
+<footer id="discover" class="siteFooter">
+ <div class="wrap">
+  <div class="invitations">
+   <div id="ask-agent" role="group" aria-labelledby="discoverTitle">
+    <h2 id="discoverTitle">Ask your agent</h2>
+    <div class="prompt"><p id="ask">{{workflowPrompt}}</p></div>
+   </div>
+   <div id="help-build" role="group" aria-labelledby="giveTitle">
+    <h2 id="giveTitle"><a href="/donate/">Help build Aiur</a></h2>
+    <div class="prompt"><p>{{donatePrompt}}</p></div>
+   </div>
+  </div>
+  <a class="primary" href="/docs/">Read more</a>
  </div>
 </footer>
 <noscript>Enable JavaScript for the component map and the factory animation. The <a href="/directory.json">directory</a> is also available as JSON.</noscript>
