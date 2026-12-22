@@ -17,6 +17,31 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
+      # A first run must never check out an outside author's code on its own.
+      # Host approval is still essential since a PR can change its own workflow.
+      - name: Hold outside work for the project owner before checkout
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if jq -e '
+            .repository.id == 1241902373 and
+            .pull_request.head.repo.id == .repository.id and
+            .pull_request.user.type == "User" and
+            (.pull_request.user.id == 1020682 or .pull_request.user.id == 257914776) and
+            (.pull_request.head.ref | startswith("donate/") | not)
+          ' "$GITHUB_EVENT_PATH" >/dev/null; then
+            exit 0
+          fi
+          if [[ "$GITHUB_RUN_ATTEMPT" -gt 1 && "$GITHUB_REPOSITORY" == aiur-team/aiur ]] &&
+             [[ "$(gh api --hostname github.com "users/$GITHUB_TRIGGERING_ACTOR" --jq '.id')" == 1020682 ]]; then
+            echo 'Owner reran this revision for isolated tests. No merge authorization.'
+            exit 0
+          fi
+          echo '::error::Outside work held before checkout. The project owner can inspect the exact revision and rerun this job. See trusted SECURITY.md.'
+          exit 1
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false

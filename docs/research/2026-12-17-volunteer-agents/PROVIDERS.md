@@ -6,7 +6,7 @@
 
 ## Supervised checks
 
-**22 December 2026.** [Donor instructions](../../../components/donate/USAGE.md) use the official local client and [a small calculator](../../../components/donate/allowance.mjs). The donor supplies fresh UTC readings, all applicable limits, prior donations per pool and confirmed absence of paid fallback. No background polling, session purchase or provider account access by the project.
+**22 December 2026.** [Donor instructions](https://github.com/aiur-team/aiur/blob/v1/components/donate/USAGE.md) use the official local client and [a small calculator](https://github.com/aiur-team/aiur/blob/v1/components/donate/allowance.mjs). The donor supplies fresh UTC readings, all applicable limits, prior donations per pool and confirmed absence of paid fallback. No background polling, session purchase or provider account access by the project.
 
 | Native client | Check locally | Limits |
 | --- | --- | --- |
@@ -65,7 +65,7 @@ An active turn can finish beyond a limit. [Eligible subsequent requests can auto
 
 ### What Astra means
 
-The supervised helper uses the family list in [project.json](../../../components/donate/project.json), resolving the current exact release from the vendor catalog. Family-specific issue labels below describe a possible integration only.
+The supervised helper uses the family list in [project.json](https://github.com/aiur-team/aiur/blob/v1/components/donate/project.json), resolving the current exact release from the vendor catalog. Family-specific issue labels below describe a possible integration only.
 
 [Aiur already recognizes](https://github.com/aiur-team/aiur/blob/main/website/docs-app/concepts/ticket-lifecycle.md#model-labels) `model:astra` and `model:codex-astra`. The former is a family name. The latter selects a backend as well. [Current Codex examples](https://developers.openai.com/codex/models) include `gpt-6.3-astra`. The [older Aiur test catalogue](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/test/aiur/coding_agent/model_label_test.exs#L18-L62) is fixture data.
 
