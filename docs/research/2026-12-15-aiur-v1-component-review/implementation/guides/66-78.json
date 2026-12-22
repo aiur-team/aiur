@@ -61,7 +61,7 @@
       ["expiry_seconds",600,"Give the device ten minutes to use its invitation."],
       ["device_scope",["status"],"Limit the device to requesting status where it already has access."]
     ]},
-    "example": ["Pair a phone to your studio machine, then revoke the phone after losing it.","The lost phone disconnects. A separately paired tablet stays linked."],
+    "example": ["Pair a controller with the studio gateway, then revoke it after a move.","The old controller disconnects. Other paired devices stay linked."],
     "recovery": ["The pairing screen lost its connection","Reopen the same pairing attempt to check for an existing link before requesting another invitation."]
   },
   {

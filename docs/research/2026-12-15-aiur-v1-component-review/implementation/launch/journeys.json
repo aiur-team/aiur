@@ -135,27 +135,27 @@
           ["runner", "Compose each worker’s first prompt from trusted instructions and the ticket role", false],
           ["terminal", "Rejoin an agent’s local session after a disconnect", true]
         ],
-        "participants": ["Repository", "Scheduler", "Runner"],
+        "participants": ["Repository", "Pickup", "Scheduler"],
         "messages": [
           [0, 1, "Notify the listener of a to-do label"],
           [1, 0, "Recheck the issue, prerequisites and existing work"],
-          [1, 2, "Start eligible tickets in parallel"],
-          [2, 1, "Return each session and its ticket"]
+          [1, 2, "Propose eligible placements"],
+          [2, 1, "Return placements and wait reasons"]
         ],
         "details": [
           ["Trigger", "With automatic pickup enabled, a trusted to-do label wakes the listener. Recheck the current issue and dependency graph. Reconcile missed or repeated events."],
           ["Placement", "Inspect capabilities and recent headroom. Prefer a GPU gateway for graphics. Require a verified GPU only for steps that actually need one."],
           ["Routing", "Resolve complexity defaults and authorized overrides per field. Pin the latest eligible stable version and rank accounts under providers.route_priority without an agent."],
-          ["Before pickup", "Check the ticket against active claims, branches, open pull requests and delivered work. Coordinate overlapping edits before reserving a task."],
+          ["Before pickup", "Check active claims, branches, open pull requests and delivered work. After resolving overlap, bind ticket and PR watches at the claim cursor. Replay comments, checks and linked PRs from that position."],
           ["Fast start", "Refresh a clean main checkout to the verified commit. Each worker gets a private writable worktree and sandbox. Reuse only compatible, verified caches. Recheck claim, funds, machine capacity and role before launch."],
           ["Same gateway first", "Respect resource percentages and required tools, chat history, direct contact, events and review. Prefer local or native helpers when they preserve those requirements. Khala carries authorized handoffs across accounts or providers."],
           ["Agent discretion", "A worker may use a sub-agent for a new question within its authority. Give it only the relevant skills and limits. Reuse a fresh answer instead of duplicating work. A managed local session can reattach to its named tmux tab."],
           ["First turn", "Select the role recorded on the ticket. Compose the approved fleet, project, role and task context. Resolve mandatory skill references and check delivery before work. Other permitted guides stay in the manifest."],
-          ["Shared reads", "Workers with matching access reuse a cached GitHub response. A permission change or edit invalidates it. Refresh evidence for claims and merges."],
-          ["Parallel pickup", "Agent A handles Controls on gateway A. Agent B handles Flight on B. Agent C works on visuals independently. A failed start does not stall the others."]
+          ["Shared reads", "Share one GitHub refresh within the same account, access, freshness and budget limits. Edits or permission changes invalidate it. Claims, reviews and merges require fresh evidence."],
+          ["Parallel pickup", "Start independent tickets concurrently on eligible gateways. A failed start holds only the affected ticket."]
         ],
         "commands": ["aiur gateway inspect", "aiur provider choose", "aiur scheduler plan", "aiur workspace prepare", "aiur agent run"],
-        "recovery": ["The launch reply is lost", "Look up the original attempt before retrying. Recover its named session or saved result. An uncertain start cannot authorize a duplicate worker."],
+        "recovery": ["The launch reply is lost", "Use the task key and last saved cursor to find the original attempt. Reconnect to its session or read the saved result. Hold an uncertain start."],
         "artifacts": [
           {"kind": "capacity", "label": "Gateway snapshot", "columns": ["Gateway", "Capability", "Free sessions", "Free builds", "Sample age"], "rows": [["A", "GPU", "3", "2", "8 s"], ["B", "CPU", "2", "0", "4 s"]]},
           {"kind": "brief", "label": "Controls worker brief", "columns": ["Source", "Initial context"], "rows": [["Factory", "Coordinate through Aiur. Report progress and blockers."], ["Project", "Use the project’s test commands and shared input contract."], ["Role", "role:controls"], ["Limits", "20 min / 8 credits"], ["Required", "gm-input and its required references"], ["Ticket", "Implement Controls within the approved scope."], ["Listening", "Queue ticket and PR updates. Prioritize blockers."], ["On demand", "Other permitted skills in the directory"]]},
@@ -295,7 +295,7 @@
           [2, 1, "Return the independent verdict"]
         ],
         "details": [
-          ["Ready", "The PR inherits the ticket watch. A ready revision starts an independent reviewer. The writer waits without polling."],
+          ["Ready", "The PR inherits the ticket watch. A ready revision proposes one review. The host rechecks admission before Runner starts an independent reviewer. The writer waits without polling."],
           ["Feedback", "With workflow.review_comments set to publish and a specific owner grant, the trusted host posts findings on the reviewed revision. The default is draft. Listeners deliver comments as they arrive. Workflows wakes one eligible writer for actionable feedback."],
           ["Re-review", "The reviewer releases its worker while the writer tests and pushes fixes. An outstanding finding on H2 keeps review parked. A push or reply triggers a fresh check of all findings against H3."],
           ["Required checks", "A confirmed regression on this revision can wake the writer again. A new revision needs new checks and independent review."],
@@ -356,7 +356,7 @@
         "details": [
           ["Inside the factory", "Analytics stores attempts, waits and outcomes. An executor uses Optimize to investigate slow starts or idle capacity. Experiments defines a fair comparison. It does not start an experiment without approval."],
           ["Inside the product", "The editor records starts before loading. Compare failures across releases, including missing outcomes. Separate the product dataset and permissions. Historical comparisons describe a change without proving its cause."],
-          ["Native features", "Updates checks release notes and existing delivery records. A new messaging option could shorten the Controls handoff. Keep Khala until the same users can receive, replay and answer messages. Ask the owner before changing the route."]
+          ["Native features", "Updates checks release notes and existing delivery records. A new messaging option could simplify cross-account handoffs. Keep Khala until the same users can receive, replay and answer messages. Ask the owner before changing the route."]
         ],
         "commands": ["aiur analytics delivery", "aiur experiment plan"],
         "recovery": ["Successful loads are the only evidence", "The denominator is missing. Return an unknown rate, add an authorized startup signal and freeze the measurement plan before collecting comparison data."]

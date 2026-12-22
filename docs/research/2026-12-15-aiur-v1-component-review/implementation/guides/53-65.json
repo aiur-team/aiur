@@ -216,7 +216,7 @@
       ["tunable_keys",["host_capacity.worker_slots"],"Limit the proposal to the number of workers on one machine."],
       ["trial_window_runs",1,"Preview a temporary change for one run, subject to approval."]
     ]},
-    "example": ["A flight task waited 20 minutes with a free worker. Was that capacity wasted?","The first 12 minutes needed controls. Check the remaining eight against queue and worker records before proposing a change."],
+    "example": ["A task waited 20 minutes with a free worker. Could it have started sooner?","A dependency blocked the first 12 minutes. Check the remaining eight against queue and worker records before proposing a change."],
     "recovery": ["Someone changed the setting after the proposal","Keep the newer value and compare fresh runs before asking for approval again."]
   },
   {

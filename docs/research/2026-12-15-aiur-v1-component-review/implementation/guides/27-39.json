@@ -150,7 +150,7 @@
       ["metrics",["delivery-speed/creation_to_final_merge","delivery-speed/hung_tickets"],"Track time to merge and open tickets quiet for at least 48 hours."],
       ["time_range_days",7,"Use the same seven-day window for each project."]
     ]},
-    "example": ["Show the history of a stalled flight task.","It paused at 10:00. The controls check passed at 10:12. Work resumed at 10:20. Each event links to its source."],
+    "example": ["Trace a task from pause to restart.","It paused at 10:00. The required change passed checks at 10:12. Work resumed at 10:20. Open any event to see its source."],
     "recovery": ["Machine readings disappear for part of a shift","Show the gap. Compute slot time only where queue, eligibility and machine records overlap."]
   },
   {

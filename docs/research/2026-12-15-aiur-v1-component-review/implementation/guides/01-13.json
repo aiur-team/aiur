@@ -4,7 +4,7 @@
     "features": [
       ["Prepare the first turn","Combine shared instructions with the ticket role. Load required skills and list optional guides."],
       ["Enforce run limits","Check tools and permissions. On entry or resume, show time left, the spend cap and any verified balance."],
-      ["Reconnect or stop the same run","Recover by attempt ID and replay progress. After cancellation confirm the worker and its tools stopped."]
+      ["Reconnect or stop the same run","Find the original run by task key. Replay missed events or confirm the worker and its tools stopped."]
     ],
     "diagram": {
       "input": ["chat-bubble-bottom-center-text","Prompt"],

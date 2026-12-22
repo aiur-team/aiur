@@ -94,7 +94,7 @@
     "features": [
       ["Preview a trigger","See which rule would run a task and when, before enabling it."],
       ["Combine matching signals","A timer and a PR update can both signal the same blocked step. Recheck it once."],
-      ["Avoid duplicate starts","Block a second start while the first job’s outcome is unknown."]
+      ["Identify overlapping starts","Return one candidate for matching signals. The task owner checks any uncertain start before retrying."]
     ],
     "diagram": {
       "input": ["bell-alert","Disk alert"],
@@ -103,7 +103,7 @@
       "outputs": [["play-circle","One cleanup"]]
     },
     "judgment": [],
-    "rules": ["Check the rule and time window","Group signals for the same task","Prevent conflicting starts"],
+    "rules": ["Check the rule and time window","Group signals for the same task","Flag conflicting starts"],
     "config": {"section": "triggers", "entries": [
       ["rule.name","disk-cleanup","Name the rule for this maintenance job."],
       ["rule.period","daily","Check the daily schedule in UTC."],

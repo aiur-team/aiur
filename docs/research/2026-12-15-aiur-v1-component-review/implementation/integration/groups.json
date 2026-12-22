@@ -29,7 +29,7 @@
     "name": "Priorities",
     "category": "plan",
     "members": ["group-build-order","group-queue"],
-    "summary": "Decide what can start and how much capacity each project gets.",
+    "summary": "Map dependencies and set each project’s share of machine time.",
     "choice": "list",
     "features": ["Trace blockers across tickets","Find work that can run in parallel","Preview queue and budget changes"],
     "diagram": {"input":["ticket","Tickets"],"center":"Build order","work":["share","Dependencies"],"outputs":[["queue-list","Ready queue"],["link","Blockers"],["chart-pie","Project shares"]]},
