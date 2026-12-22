@@ -17,7 +17,7 @@ interface Story {
 }
 interface Port { entry: string, cli?: string, effect: string }
 interface Surface extends Port {
-  capability: string, owner: string, kind: string, reason: string, more?: Port[]
+  capability: string, owner: string, kind: string, reason: string, more?: Port[], cliProposals?: (Port & { cli: string, help: string })[]
 }
 interface Review {
   id: string, contract: string, level: number, mode: string, language: string,

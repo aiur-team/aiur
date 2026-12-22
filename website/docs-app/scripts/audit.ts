@@ -311,6 +311,7 @@ export function assemble(root: string) {
     if (!capability) continue
     const { id, spec, ticket } = capability
     const plan = {
+      aiur: { spec: 'docs/spec/aiur.md', issue: 9422, anchor: '#factory-profile', title: 'Factory package and setup (on hold)' },
       donate: { spec: 'docs/spec/volunteer-agents.md', issue: 9400, anchor: '#first-release', title: 'Track the Donate helper' },
       updates: { spec: 'docs/spec/updates.md', issue: 9419, anchor: '#check-for-changes', title: 'Track provider and project updates' }
     }[id]

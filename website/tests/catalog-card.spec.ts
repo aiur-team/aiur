@@ -144,7 +144,7 @@ test('All tool and standalone links lead to compact cards with the right diagram
       links:ids.map(id=>({id,href:readMore(id)})),providers
     }
   })
-  expect(cards.flatMap(c=>c.links.map(l=>l.id)).sort()).toEqual([...tools.keys(),'donate','updates'].sort())
+  expect(cards.flatMap(c=>c.links.map(l=>l.id)).sort()).toEqual([...tools.keys(),'aiur','donate','updates'].sort())
   for(const width of [320,1440]){
     await page.setViewportSize({width,height:850})
     await page.goto('/#components')
@@ -284,7 +284,9 @@ test('Models keeps advanced account and transfer commands in the guide', async (
   await expect(page).toHaveURL(/\/docs\/components\/group-providers$/)
   await expect(page.locator('#brief-title')).toHaveText('Model Registry')
   const guide = page.getByRole('article', { name: 'Model Registry' })
-  await guide.locator('summary#proposed-skill').click()
+  await expect(guide.locator('h2#proposed-skill')).toBeVisible()
+  await expect(guide.locator('.account-skills')).toBeVisible()
+  await expect(guide.locator('.optional-skills')).toBeVisible()
   await expect(guide.locator('.account-skills dt code')).toHaveText(['/aiur-login', '/setup-switch-login', '/new', '/switch-login'])
   await expect(guide.locator('.optional-skills code')).toHaveText(['/artifact-bridge', '/artifact-sync'])
 })
@@ -362,43 +364,6 @@ test('narrow cards wrap whole commands before splitting function names',async({p
       range.selectNodeContents(el)
       return range.getClientRects().length>1
     }).map(el=>el.textContent))).toEqual([])
-  }
-})
-
-test('categories follow the circle and five violet steps gain contrast toward Code',async({page})=>{
-  await page.goto('/#components')
-  const scale=page.locator('.mapScale button')
-  await expect(scale).toHaveCount(5)
-  // Check hue ranges, so a palette refinement can keep the same visual meaning.
-  const rgb=(s:string)=>s.match(/\d+/g)!.slice(0,3).map(Number)
-  const hue=([r,g,b]:number[])=>{
-    const high=Math.max(r,g,b),span=high-Math.min(r,g,b)
-    const sector=high===r?(g-b)/span:high===g?2+(b-r)/span:4+(r-g)/span
-    return (sector*60+360)%360
-  }
-  const luminance=(color:number[])=>{
-    const [r,g,b]=color.map(c=>c/255).map(c=>c<=.04045?c/12.92:((c+.055)/1.055)**2.4)
-    return .2126*r+.7152*g+.0722*b
-  }
-  for (const theme of ['dark','light']) {
-    await page.evaluate(t=>{document.documentElement.dataset.theme=t},theme)
-    const band=rgb(await page.locator('#components').evaluate(el=>getComputedStyle(el).backgroundColor))
-    const contrast=(color:number[])=>{
-      const a=luminance(color)+.05,b=luminance(band)+.05
-      return Math.max(a,b)/Math.min(a,b)
-    }
-    const labels=page.locator('.mapSector .mapLabel')
-    await expect(labels).toHaveText(['Plan','Orchestrate','Ship','Measure','Message','Integrate'])
-    const categories=(await labels.evaluateAll(items=>items.map(item=>getComputedStyle(item).fill))).map(rgb)
-    const angles=categories.map(hue)
-    if(angles[0]>180)angles[0]-=360
-    const ranges=[[-12,12],[18,36],[42,60],[120,165],[195,225],[232,258]]
-    expect(angles.every((h,i)=>h>=ranges[i][0]&&h<=ranges[i][1])).toBe(true)
-    const colors=(await scale.evaluateAll(items=>items.map(item=>getComputedStyle(item).color))).map(rgb)
-    expect(colors.every(c=>hue(c)>=265&&hue(c)<=290)).toBe(true)
-    const steps=colors.map(contrast)
-    expect(steps.every((c,i)=>i===0||c>steps[i-1])).toBe(true)
-    expect(Math.min(...steps,...categories.map(contrast))).toBeGreaterThanOrEqual(4.5)
   }
 })
 

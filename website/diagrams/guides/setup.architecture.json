@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {"title": "Preview changes before applying them", "locale": "en", "output": "setup.architecture.html", "quality_profile": "showcase", "feedback_links": false},
+  "layout": {"mode": "grid", "cellW": 245, "gapX": 150, "gapY": 124, "cols": 2},
+  "components": [
+    {"id": "defaults", "type": "database", "label": "Component defaults", "sublabel": "Only selected tools", "icon": "doc", "row": 0, "col": 0},
+    {"id": "existing", "type": "external", "label": "Existing settings", "sublabel": "Project and gateway", "icon": "edit", "row": 0, "col": 1},
+    {"id": "configuration", "type": "backend", "label": "Configuration", "sublabel": "Resolve each key", "icon": "filter", "row": 1, "col": 0},
+    {"id": "project-setup", "type": "frontend", "label": "Setup preview", "sublabel": "Show missing changes", "icon": "tool", "row": 1, "col": 1, "emphasis": true},
+    {"id": "apply", "type": "security", "label": "Apply approved plan", "sublabel": "Recheck files and skip completed edits", "icon": "security", "row": 2, "col": 0, "size": [222,82]}
+  ],
+  "connections": [
+    {"from": "defaults", "to": "configuration", "label": "Read"},
+    {"from": "existing", "to": "configuration", "label": "Keep"},
+    {"from": "configuration", "to": "project-setup", "label": "Compare"},
+    {"from": "project-setup", "to": "apply", "label": "Authorize"}
+  ]
+}

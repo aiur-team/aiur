@@ -20,7 +20,7 @@ const cases = [
     label: 'No result', icon: 'question-mark-circle', result: 'Uncertain',
     observed: 'The caller disconnected after sending the job. It can read status but cannot retrieve the report.',
     finding: 'The worker may have finished. There is no verified result to use.',
-    next: 'Check the original run ID with the right access. Do not launch a second worker.'
+    next: 'Use the original task key to recover the attempt. Do not launch a second worker.'
   }
 ]
 const selected = ref(0)
@@ -50,14 +50,15 @@ const item = computed(() => cases[selected.value])
 header,header div,b{display:flex;align-items:center;gap:5px}
 header{justify-content:space-between;gap:10px;flex-wrap:wrap;border-bottom:1px dashed var(--aiur-line);padding-bottom:10px}
 header div{font-size:13px;flex-wrap:wrap}
-button{border-radius:7px;padding:4px 9px;color:var(--vp-c-text-2);min-height:32px;font-weight:550}
-button[aria-pressed=true],button:hover{color:var(--vp-c-brand-1);background:var(--vp-c-brand-soft)}
+button{border-radius:7px;padding:4px 9px;color:var(--quiet);min-height:32px;font-weight:550}
+button[aria-pressed=true],button:hover{color:var(--aiur-color-accent-ink);background:var(--vp-c-brand-soft)}
 dl{display:grid;grid-template-columns:84px 1fr;font-size:14px;line-height:1.48;gap:8px 12px;margin:12px 0 0}
-dt{font-weight:540;color:var(--vp-c-text-2)}
+dt{font-weight:540;color:var(--quiet)}
 dd{margin:0;overflow-wrap:anywhere}
-b{display:inline-flex;vertical-align:middle;margin-right:5px;color:var(--vp-c-green-1)}
-b[data-result=Rejected]{color:var(--vp-c-red-1)}
-b[data-result=Uncertain]{color:var(--vp-c-yellow-1)}
+b{display:inline-flex;vertical-align:middle;margin-right:5px;--result:var(--vp-c-green-1);
+  color:color-mix(in srgb,var(--result) 70%,var(--vp-c-text-1))}
+b[data-result=Rejected]{--result:var(--vp-c-red-1)}
+b[data-result=Uncertain]{--result:var(--vp-c-yellow-1)}
 @container (max-width:460px){
  dl{grid-template-columns:60px 1fr;font-size:13px}
  dt{font-size:12px}

@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {"title": "One commit, two independent readers", "locale": "en", "output": "events.architecture.html", "quality_profile": "showcase", "feedback_links": false},
+  "layout": {"mode": "grid", "cellW": 245, "gapX": 150, "gapY": 124, "cols": 2},
+  "components": [
+    {"id": "push", "type": "external", "label": "Repo Events", "sublabel": "Verify a watched push", "icon": "webhook", "row": 0, "col": 0},
+    {"id": "event-journal", "type": "messagebus", "label": "Event log", "sublabel": "One commit reference", "icon": "messagebus", "row": 0, "col": 1, "emphasis": true},
+    {"id": "wake", "type": "frontend", "label": "Listener", "sublabel": "Deliver between turns", "icon": "bell", "row": 1, "col": 0},
+    {"id": "check", "type": "backend", "label": "Workflow trigger", "sublabel": "Recheck the blocker", "icon": "filter", "row": 1, "col": 1},
+    {"id": "turn", "type": "database", "label": "Caught up", "sublabel": "Last seen", "icon": "success", "row": 2, "col": 0, "size": [222,82], "tag": "8"},
+    {"id": "retry", "type": "database", "label": "Replay event 8", "sublabel": "Last seen", "icon": "sync", "row": 2, "col": 1, "size": [222,82], "tag": "7"}
+  ],
+  "connections": [
+    {"from": "push", "to": "event-journal", "label": "Publish"},
+    {"from": "event-journal", "to": "wake", "label": "Deliver"},
+    {"from": "event-journal", "to": "check", "label": "Notify"},
+    {"from": "wake", "to": "turn", "label": "Advance"},
+    {"from": "check", "to": "retry", "label": "Replay", "variant": "dashed"}
+  ]
+}

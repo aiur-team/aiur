@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {"title": "Two sources with separate access", "locale": "en", "output": "analytics.architecture.html", "quality_profile": "showcase", "feedback_links": false},
+  "layout": {"mode": "grid", "cellW": 245, "gapX": 150, "gapY": 124, "cols": 2},
+  "components": [
+    {"id": "run", "type": "external", "label": "Factory", "sublabel": "Setup, wait and test", "icon": "bot", "row": 0, "col": 0},
+    {"id": "editor", "type": "frontend", "label": "Your app", "sublabel": "Editor opens and errors", "icon": "frontend", "row": 0, "col": 1},
+    {"id": "group-delivery", "type": "database", "label": "Analytics", "sublabel": "Count observations and flag gaps", "icon": "database", "row": 1, "col": 0, "size": [222,82], "emphasis": true},
+    {"id": "timeline", "type": "backend", "label": "Run history", "sublabel": "By attempt", "icon": "active", "row": 2, "col": 0},
+    {"id": "product", "type": "backend", "label": "Product data", "sublabel": "By feature", "icon": "chart", "row": 2, "col": 1}
+  ],
+  "connections": [
+    {"from": "run", "to": "group-delivery", "label": "Record"},
+    {"from": "editor", "to": "group-delivery", "label": "Record"},
+    {"from": "group-delivery", "to": "timeline", "label": "Factory"},
+    {"from": "group-delivery", "to": "product", "label": "Product"}
+  ]
+}

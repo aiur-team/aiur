@@ -1,0 +1,53 @@
+/* Use one moving palette for the surface, the fine rim and the surrounding light.
+   The light sources follow the bounds of the tag, even on a very wide button. */
+@property --aiur-turn {syntax:"<angle>";inherits:true;initial-value:0deg}
+.aiurSpectrum {
+ --aiur-turn:0deg;
+ --aiur-veil:light-dark(#fffaf2d8,#101723bb);
+ --aiur-x:calc(50% + 46% * cos(var(--aiur-turn)));
+ --aiur-y:calc(50% + 48% * sin(var(--aiur-turn)));
+ --aiur-field:
+  radial-gradient(ellipse 46% 80% at calc(50% + 46% * cos(var(--aiur-turn) - 150deg))
+   calc(50% + 48% * sin(var(--aiur-turn) - 150deg)),var(--aiur-plan) 10%,transparent),
+  radial-gradient(ellipse 46% 80% at calc(50% + 46% * cos(var(--aiur-turn) - 90deg))
+   calc(50% + 48% * sin(var(--aiur-turn) - 90deg)),var(--aiur-run) 10%,transparent),
+  radial-gradient(ellipse 46% 80% at calc(50% + 46% * cos(var(--aiur-turn) - 30deg))
+   calc(50% + 48% * sin(var(--aiur-turn) - 30deg)),var(--aiur-ship) 10%,transparent),
+  radial-gradient(ellipse 46% 80% at calc(50% + 46% * cos(var(--aiur-turn) + 30deg))
+   calc(50% + 48% * sin(var(--aiur-turn) + 30deg)),var(--aiur-usage) 10%,transparent),
+  radial-gradient(ellipse 46% 80% at calc(50% + 46% * cos(var(--aiur-turn) + 90deg))
+   calc(50% + 48% * sin(var(--aiur-turn) + 90deg)),var(--aiur-connect) 10%,transparent),
+  radial-gradient(ellipse 46% 80% at calc(50% + 46% * cos(var(--aiur-turn) + 150deg))
+   calc(50% + 48% * sin(var(--aiur-turn) + 150deg)),var(--aiur-extend) 10%,transparent),
+  conic-gradient(from calc(var(--aiur-turn) - 60deg),var(--aiur-plan),var(--aiur-run),var(--aiur-ship),
+   var(--aiur-usage),var(--aiur-connect),var(--aiur-extend),var(--aiur-plan));
+ position:relative;isolation:isolate;
+}
+#stackMap button.aiurSpectrum, .journey .aiurSpectrum, .group-name>.aiurSpectrum, .symbol.aiurSpectrum, .unitTitle .unitIcon.aiurSpectrum {
+ color-scheme:inherit;color:light-dark(#251f29,#fff);background:transparent;box-shadow:none
+}
+#stackMap button.aiurSpectrum:is(.on,.source) {
+ color-scheme:inherit;--aiur-veil:light-dark(#fffaf2c2,#0e1726b8)
+}
+#stackMap button.aiurSpectrum svg {color:inherit}
+.aiurSpectrum::before,.aiurSpectrum::after {
+ content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;border-radius:inherit;
+}
+.aiurSpectrum::before {
+ background:var(--aiur-field);filter:blur(6px);opacity:.22;transition:opacity .35s
+}
+.aiurSpectrum::after {
+ border:1px solid transparent;
+ background:
+  radial-gradient(ellipse 52% 93% at var(--aiur-x) var(--aiur-y),#ffffff12,transparent) padding-box,
+  linear-gradient(var(--aiur-veil),var(--aiur-veil)) padding-box,var(--aiur-field);
+}
+.aiurSpectrum:is(:hover,:focus-visible,.on,.source)::before{opacity:.46}
+@media (prefers-reduced-motion:no-preference){
+ .aiurSpectrum{animation:aiurOrbit 12s linear infinite}
+}
+@keyframes aiurOrbit{to{--aiur-turn:360deg}}
+@media (forced-colors:active),(prefers-reduced-transparency:reduce){
+ .aiurSpectrum{animation:none}
+ .aiurSpectrum::before,.aiurSpectrum::after{display:none}
+}

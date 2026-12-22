@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {"title": "Replay a run at a saved point", "locale": "en", "output": "history.architecture.html", "quality_profile": "showcase", "feedback_links": false},
+  "layout": {"mode": "grid", "cellW": 245, "gapX": 150, "gapY": 124, "cols": 3},
+  "components": [
+    {"id": "group-telemetry", "type": "messagebus", "label": "Progress", "sublabel": "9:10", "icon": "messagebus", "row": 0, "col": 0, "size": [222,82], "tag": "60%"},
+    {"id": "pulse", "type": "messagebus", "label": "Heartbeat", "sublabel": "9:12, active", "icon": "active", "row": 0, "col": 1},
+    {"id": "run-snapshots", "type": "database", "label": "Snapshot", "sublabel": "Estimate at 9:10", "icon": "cache", "row": 0, "col": 2, "size": [222,82], "tag": "60%", "emphasis": true},
+    {"id": "resume", "type": "backend", "label": "Replay", "sublabel": "Keep original times", "icon": "sync", "row": 1, "col": 0},
+    {"id": "conversations", "type": "security", "label": "Transcripts", "sublabel": "Check access separately", "icon": "mail", "row": 1, "col": 1}
+  ],
+  "connections": [
+    {"from": "group-telemetry", "to": "pulse", "label": "Next event"},
+    {"from": "pulse", "to": "run-snapshots", "label": "Still 60%"},
+    {"from": "run-snapshots", "to": "resume", "label": "At cursor"},
+    {"from": "run-snapshots", "to": "conversations", "label": "Reference", "variant": "dashed"}
+  ]
+}

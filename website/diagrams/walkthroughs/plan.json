@@ -111,8 +111,8 @@
       },
       {
         "by": "BO-09",
-        "title": "Start on request",
-        "action": "On an explicit start, recheck ownership and any new holds before asking for a worker."
+        "title": "Recheck before launch",
+        "action": "Automatic pickup rechecks a trusted ready label as blockers clear. Manual mode waits for an authorized start. Both recheck ownership and holds."
       }
     ],
     "record": "The tracker keeps issue versions. Tickets checks current ownership, holds and prior attempts to decide what can run."
@@ -159,7 +159,7 @@
       {
         "by": "BO-19",
         "title": "Preview the handoffs",
-        "action": "Map which steps need an approved prototype. Previewing the route starts nothing."
+        "action": "Show both approvals. The mock gates the prototype. The prototype gates implementation. Previewing starts nothing."
       },
       {
         "by": "BO-18",

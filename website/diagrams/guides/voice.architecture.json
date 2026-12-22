@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {"title": "Dictate, edit and hear the reply", "locale": "en", "output": "voice.architecture.html", "quality_profile": "showcase", "feedback_links": false},
+  "layout": {"mode": "grid", "cellW": 245, "gapX": 150, "gapY": 124, "cols": 2},
+  "components": [
+    {"id": "speech-transcription", "type": "frontend", "label": "Voice input", "sublabel": "Editable transcript", "icon": "messagebus", "row": 0, "col": 0},
+    {"id": "voice-conversation", "type": "backend", "label": "Conversation", "sublabel": "Confirm the edited draft", "icon": "person", "row": 0, "col": 1, "emphasis": true},
+    {"id": "elevenlabs-adapter", "type": "external", "label": "Voice adapter", "sublabel": "Check provider support", "icon": "filter", "row": 1, "col": 0},
+    {"id": "speech-synthesis", "type": "frontend", "label": "Read aloud", "sublabel": "Stop or save narration", "icon": "active", "row": 1, "col": 1}
+  ],
+  "connections": [
+    {"from": "speech-transcription", "to": "voice-conversation", "label": "Edit"},
+    {"from": "voice-conversation", "to": "speech-synthesis", "label": "Reply", "variant": "dashed"},
+    {"from": "elevenlabs-adapter", "to": "speech-synthesis", "label": "Voice"}
+  ]
+}

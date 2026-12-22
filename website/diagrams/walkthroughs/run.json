@@ -1,5 +1,40 @@
 [
   {
+    "name": "Aiur",
+    "task": "Set up the factory for a game project",
+    "steps": [
+      {
+        "by": "Caller",
+        "title": "Choose a project",
+        "action": "Ask your agent to set up Aiur with the suggested settings."
+      },
+      {
+        "by": "Host",
+        "title": "Preview the setup",
+        "action": "Show selected tools, existing settings and proposed changes. Leave device integrations out.",
+        "aside": [
+          "A component is already installed",
+          "Reuse a compatible version and retain its project settings."
+        ]
+      },
+      {
+        "by": "Caller",
+        "title": "Review the changes",
+        "action": "Approve the setup for this project. Choose which actions workers can take separately."
+      },
+      {
+        "by": "Host",
+        "title": "Apply and verify setup",
+        "action": "Keep existing settings and check the approved changes. Wait for an authorized task before starting workers.",
+        "aside": [
+          "A required tool is missing",
+          "Keep the rest of the factory available. Preview the missing tool before adding it."
+        ]
+      }
+    ],
+    "record": "The project keeps its selection. Each component supplies its own defaults and reports whether it is ready."
+  },
+  {
     "name": "Runner",
     "task": "Ask an agent to reproduce a failing test",
     "steps": [
@@ -14,11 +49,11 @@
       },
       {
         "by": "BO-01",
-        "title": "Look up the attempt",
+        "title": "Reserve or find the attempt",
         "route": "For an approved run",
-        "action": "Reserve one key for this task. Reuse a matching attempt. Reject a different task under the same key.",
+        "action": "Reserve one attempt under the task key. Reuse a matching record. Reject a different task under that key.",
         "aside": [
-          "No matching record yet",
+          "No record after a lost reply",
           "A delayed start may still appear. Keep the outcome unknown and check again."
         ]
       },
@@ -37,7 +72,7 @@
         "action": "Start the worker once. Stream progress in order. After a disconnect, resume from the last saved event.",
         "aside": [
           "Start reply lost",
-          "Use the original key to find the submitted turn. A new session cannot confirm what ran. Do not resubmit."
+          "Use the original task key to find the submitted turn. A new session cannot confirm what ran. Do not resubmit."
         ],
         "back": 2
       },
@@ -253,8 +288,8 @@
     "steps": [
       {
         "by": "BO-78",
-        "title": "Set the limits",
-        "action": "Allow delegation only for these projects and tasks. Choose which release decisions you want to make yourself."
+        "title": "Read the project limits",
+        "action": "Check where the owner permits delegation and which release decisions require their approval."
       },
       {
         "by": "BO-78",

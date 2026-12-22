@@ -3,7 +3,7 @@ import { ratings } from './support/ratings'
 
 test.use({ contextOptions: { reducedMotion: 'reduce' } })
 
-test('the stack keeps all positions through filtering and collapses to icons only with a card', async ({ page }) => {
+test('filters keep stack positions and only Aiur keeps its label when a card opens', async ({ page }) => {
   await page.addInitScript(() => sessionStorage.setItem('aiur-group-view', 'icons'))
   await page.goto('/#components')
   const stack = page.locator('#results #stackMap')
@@ -26,7 +26,7 @@ test('the stack keeps all positions through filtering and collapses to icons onl
     await expect(names).toHaveCount(ratings.length)
     await merge.press('Space')
     await expect(page.locator('#componentName')).toHaveText('Merge')
-    await expect(names).toHaveCount(0)
+    await expect(names).toHaveText(['Aiur'])
     await expect(stack.locator('.mapChip > svg:visible')).toHaveCount(ratings.length)
     await expect(merge).toHaveAttribute('aria-expanded','true')
     expect(await stack.evaluate(el => el.scrollWidth <= el.clientWidth + 1 &&
@@ -298,7 +298,8 @@ for (const theme of ['light', 'dark']) {
 
     const selected = await categories.evaluateAll(buttons => buttons.map(button => {
       const family = button.getAttribute('data-family')
-      const chip = document.querySelector<HTMLButtonElement>(`#stackMap .mapChip[data-family="${family}"]`)!
+      // Use the first ordinary tile per category. The factory entry spans all six colors.
+      const chip = document.querySelector<HTMLButtonElement>(`#stackMap [role=toolbar] .mapChip[data-family="${family}"]`)!
       chip.focus({ preventScroll: true })
       chip.click()
       const tile = document.querySelector('#finder .unitIcon')!
@@ -316,6 +317,12 @@ for (const theme of ['light', 'dark']) {
     expect(selected).toEqual(shades.map(color => ({
       color, border: '0px', stroke: white, sameIcon: true, count: 1, restored: true
     })))
+    const entry = page.locator('.stackEntry [data-entry=aiur]')
+    await entry.click()
+    const icon = page.locator('#finder .unitIcon.aiurSpectrum')
+    await expect(icon).toBeVisible()
+    await expect(icon.locator('path')).toHaveAttribute('d', (await entry.locator('path').getAttribute('d'))!)
+    expect(await icon.evaluate(el => getComputedStyle(el, '::after').backgroundImage)).toContain('gradient(')
     await expect(page.locator('.guideLink')).toBeVisible()
   })
 }

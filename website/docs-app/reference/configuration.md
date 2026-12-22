@@ -47,7 +47,7 @@ Deploy a build that recognizes a new config key before adding that key to `.aiur
 
 ## agent_triggers
 
-[Read this section](./configuration-daemon#agent_triggers).
+[Read this section](./configuration-daemon#agent-triggers).
 
 ## ci_cancel_guard_threshold
 

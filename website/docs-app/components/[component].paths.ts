@@ -12,7 +12,7 @@ export default {
   paths() {
     return userGuides(resolve('../..')).components.map(guide => ({
       params: { component: guide.slug },
-      content: `<GuideEntry :guide='${attribute(guide)}' :embedded="props.embedded" @select="emit('select',$event)" @close="emit('close')" />`
+      content: `<GuideEntry :guide='${attribute(guide)}' :embedded="props.embedded" :as-group="props.asGroup" @select="emit('select',$event)" @close="emit('close')" />`
     }))
   }
 }

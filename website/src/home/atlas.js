@@ -82,6 +82,9 @@ export function atlas({data,glyph,esc,trace,open,clear,edges}){
  const paths=[...svg.querySelectorAll('#mapLinks path')];
  const {hint,position,inspect}=mapHints({stage,tip,nodes,byId,at,list,edges,glyph,esc,show});
  let arranged;
+ // When inspecting an outer component, leave the center free to dismiss
+ // its card. The compact stack still offers Aiur in that state.
+ const visible=id=>id!=='aiur'||!pinned||pinned==='aiur';
 
  function flow(){
   const move=!motion.matches;
@@ -110,6 +113,7 @@ export function atlas({data,glyph,esc,trace,open,clear,edges}){
   const id=shown,near=new Set(id?[id,...Object.values(links.get(id)).flat().map(c=>c.id)]:pool.map(c=>c.id));
   svg.classList.toggle('picked',!!id||pool.length<rows.length);
   for(const [key,e] of nodes){
+   if(key==='aiur')e.setAttribute('aria-hidden',String(!visible(key)));
    e.tabIndex=key===(id||pool[0]?.id)?0:-1;
    e.classList.toggle('on',key===id);
    if(key===pinned)e.setAttribute('aria-current','true');else e.removeAttribute('aria-current');
@@ -149,7 +153,11 @@ export function atlas({data,glyph,esc,trace,open,clear,edges}){
   if(dot)return dot.parentNode.dataset.id;
   const point=new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse());
   let best=null,reach=40;
-  for(const {id} of rows){const p=at.get(id),d=Math.hypot(p.x-point.x,p.y-point.y);if(d<reach){reach=d;best=id}}
+  for(const {id} of rows){
+   if(!visible(id))continue;
+   const p=at.get(id),d=Math.hypot(p.x-point.x,p.y-point.y);
+   if(d<reach){reach=d;best=id}
+  }
   return best;
  }
  // A shrinking map can cross a stationary pointer. Keep the clicked mark's
@@ -193,8 +201,9 @@ export function atlas({data,glyph,esc,trace,open,clear,edges}){
   const step={ArrowRight:1,ArrowDown:1,ArrowLeft:-1,ArrowUp:-1}[e.key];
   if(!step)return;
   e.preventDefault();
-  const i=pool.findIndex(c=>c.id===e.target.dataset.id);
-  if(i>=0)nodes.get(pool[(i+step+pool.length)%pool.length].id).focus();
+  const dots=pool.filter(c=>visible(c.id));
+  const i=dots.findIndex(c=>c.id===e.target.dataset.id);
+  if(i>=0)nodes.get(dots[(i+step+dots.length)%dots.length].id).focus();
  };
  $('.mapScale').onclick=e=>{
   const b=e.target.closest('[data-filter-level]');

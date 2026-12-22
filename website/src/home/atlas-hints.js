@@ -1,6 +1,6 @@
 // Place the permanent name and temporary relationships in map-local CSS pixels.
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(v,hi));
-const dot=(point,size)=>({x:size*(.5+point.x/1000),y:size*(.5+point.y/1000)});
+const dot=(point,size)=>({x:size*(.5+point.x/1000),y:size*(.5+point.y/1000),r:size*(point.radius??33)/1000});
 const overlap=(a,b,pad=3)=>a.x<b.x+b.w+pad&&a.x+a.w>b.x-pad&&a.y<b.y+b.h+pad&&a.y+a.h>b.y-pad;
 const around=({x,y},r)=>({x:x-r,y:y-r,w:r*2,h:r*2});
 const separation=(p,{x,y,w,h})=>Math.hypot(p.x-clamp(p.x,x,x+w),p.y-clamp(p.y,y,y+h));
@@ -11,7 +11,7 @@ function place(el,{x,y}){
 
 function labelChoices(p,size,w,h){
  const choices=[];
- for(const gap of [size*.033+5,size*.08,size*.13,size*.18]){
+ for(const gap of [p.r+5,size*.08,size*.13,size*.18]){
   for(const part of [-.15,0,.2,.4,.5,.6,.8,1,1.15]){
    choices.push([p.x-w*part,p.y-h-gap],[p.x-w*part,p.y+gap],
     [p.x-w-gap,p.y-h*part],[p.x+gap,p.y-h*part]);
@@ -23,7 +23,7 @@ function labelChoices(p,size,w,h){
 // Favor the closest side that keeps the icon, filters, neighboring
 // connections and curved category names legible, in that order.
 function labelPosition(label,p,size,controls,sectors,points){
- const w=label.offsetWidth,h=label.offsetHeight,icon=around(p,size*.033);
+ const w=label.offsetWidth,h=label.offsetHeight,icon=around(p,p.r);
  let score=Infinity,best;
  for(const [x,y] of labelChoices(p,size,w,h)){
   const area={x:clamp(x,0,size-w),y:clamp(y,-8,size-h+8),w,h};
@@ -55,7 +55,7 @@ function intervals(left,width,bounds,avoid){
 
 function tipArea(tip,p,size,bounds,avoid,points){
  // Keep long tables inside the map and leave space to reach nearby icons.
- const w=tip.offsetWidth,gap=size*.033+6;
+ const w=tip.offsetWidth,gap=p.r+6;
  const full=Math.min(clamp(size*.6,176,292),tip.scrollHeight+2);
  const positions=[p.x-w/2,p.x-w-gap,p.x+gap,bounds.left,bounds.right-w];
  avoid.sort((a,b)=>a.y-b.y);
@@ -140,7 +140,7 @@ export function mapHints({stage,tip,nodes,byId,at,list,edges,glyph,esc,show}){
   const avoid=[];
   if(p){
    const sectors=[...stage.querySelectorAll('.mapSector:not(.off) .mapLabel')].map(rect);
-   avoid.push(around(p,size*.034),labelPosition(label,p,size,controls,sectors,neighbors));
+   avoid.push(around(p,p.r+1),labelPosition(label,p,size,controls,sectors,neighbors));
   }
   if(tip.hidden)return;
   const target=dot(at.get(preview),size);
@@ -154,7 +154,7 @@ export function mapHints({stage,tip,nodes,byId,at,list,edges,glyph,esc,show}){
    avoid.push(rect($('#close')));
    if(!$('.cardSteps').hidden)avoid.push(rect($('.cardSteps')));
   }
-  if(preview!==pinned)avoid.push(around(target,size*.03));
+  if(preview!==pinned)avoid.push(around(target,target.r));
   avoid.push(rect($('.mapHeading')),rect($('.mapFilters')));
   place(frame,tipPosition(tip,target,size,bounds,[...avoid,...controls],neighbors));
   updateControl();

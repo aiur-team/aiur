@@ -62,6 +62,8 @@ test('GitHub moves into a compact footer with the docs and license', async ({ pa
   const github = page.getByRole('link', { name: 'GitHub repository' })
   await page.evaluate(() => document.fonts.ready)
   await expect(page.locator('#mast a[aria-label="GitHub repository"]')).toHaveCount(0)
+  await expect(page.locator('footer')).not.toContainText(/©|contributors/i)
+  await expect(page.locator('#board-lane')).toHaveCount(0)
   await expect(page.locator('footer a[aria-label="GitHub repository"]')).toHaveAttribute('href','https://github.com/aiur-team/aiur')
   await expect(page.locator('footer').getByRole('link',{name:'Docs',exact:true})).toHaveAttribute('href','/docs/')
   await expect(page.locator('footer').getByRole('link',{name:'License'})).toHaveAttribute('href',/aiur-team\/aiur\/blob\/main\/LICENSE/)
@@ -103,6 +105,36 @@ test('light preference is applied before docs hydration', async ({ page }) => {
 })
 
 for (const theme of themes) {
+  test(`${theme} guide labels and receipt outcomes stay readable on tinted surfaces`, async ({ page }) => {
+    const check = async (label: import('@playwright/test').Locator) => {
+      await expect(label).toBeVisible()
+      expect.soft(contrastRatio(...await renderedColors(label)), label.toString()).toBeGreaterThanOrEqual(4.5)
+    }
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.addInitScript(mode => localStorage.setItem('aiur-theme', mode), theme)
+    await page.goto('/docs/v1/overview#launch')
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    const action = page.locator('#launch a.action-method').first()
+    await check(action.locator('.action-kind'))
+    await action.hover()
+    await check(action.locator('.action-kind'))
+
+    await page.goto('/docs/v1/skills')
+    await check(page.getByRole('navigation', { name: 'Filter skills by category' }).getByRole('button').first())
+
+    await page.goto('/docs/components/group-runner?view=agent')
+    const receipt = page.getByRole('region', { name: 'Example run receipt' })
+    await check(receipt.locator('dt').first())
+    await check(receipt.locator('button[aria-pressed=false]').first())
+    await expect(receipt.locator('button')).toHaveCount(3)
+    for (const choice of await receipt.locator('button').all()) {
+      await choice.click()
+      await expect(choice).toHaveAttribute('aria-pressed', 'true')
+      await check(choice)
+      await check(receipt.locator('[data-result]'))
+    }
+  })
+
   test(`${theme} theme remains accessible across home and docs`, async ({ page }) => {
     // Quarantined: owner #6654, expires 2026-11-10
     test.skip(theme === 'light', 'Quarantined: owner #6654, expires 2026-11-10')
@@ -308,16 +340,17 @@ for (const theme of themes) {
     await readable(`${action} .action-tag`)
     await readable(`${action} .action-kind`)
     await readable(`${action} .action-method code`)
-    await page.locator(`${action} > summary`).first().click()
-    await readable(`${action}[open] .action-tag`)
-    await readable(`${action}[open] .action-facts a[href$="#cli-reference"]`)
+    await readable(`${action} a.action-method[href$="#command-ticket-show"]`)
+    await readable(`${action} .action-actor`)
     await readable('#handoff .recovery summary')
     await page.goto('/docs/?group=cli#component-detail')
-    await readable('#cli-reference .flags code')
+    await readable('#cli-reference .flags code:visible')
+    await readable('#cli-reference .namespace-count')
     await readable('#cli-reference p a')
     await page.goto('/docs/?group=analytics#component-detail')
-    await page.locator('[data-section="scope"]>summary').click()
-    await readable('[data-section="scope"] dt small')
+    await readable('[data-section="skills"] .reference-link')
+    await readable('[data-section="connections"] dt')
+    await readable('[data-section="connections"] a')
   })
 
   test(`docs ${theme} CTA uses shared fill colours`, async ({ page }, testInfo) => {

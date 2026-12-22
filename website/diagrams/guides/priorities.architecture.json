@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {"title": "A higher rank cannot skip a dependency", "locale": "en", "output": "priorities.architecture.html", "quality_profile": "showcase", "feedback_links": false},
+  "layout": {"mode": "grid", "cellW": 245, "gapX": 150, "gapY": 124, "cols": 2},
+  "components": [
+    {"id": "group-build-order", "type": "backend", "label": "Build Order", "sublabel": "Map required outputs", "icon": "queue", "row": 0, "col": 0, "emphasis": true},
+    {"id": "group-queue", "type": "frontend", "label": "Build Queue", "sublabel": "Priorities, holds and shares", "icon": "active", "row": 0, "col": 1, "size": [222,82]},
+    {"id": "controls", "type": "backend", "label": "Controls", "sublabel": "Test the input", "icon": "tool", "row": 1, "col": 0},
+    {"id": "gameplay", "type": "backend", "label": "Gameplay", "sublabel": "Test with sample input", "icon": "tool", "row": 1, "col": 1},
+    {"id": "join", "type": "security", "label": "Integration waits", "sublabel": "Needs the verified input", "icon": "lock", "row": 2, "col": 0}
+  ],
+  "connections": [
+    {"from": "group-build-order", "to": "group-queue", "label": "Ready set"},
+    {"from": "group-queue", "to": "controls", "label": "Ready"},
+    {"from": "group-queue", "to": "gameplay", "label": "Ready"},
+    {"from": "controls", "to": "join", "label": "Export"},
+    {"from": "gameplay", "to": "join", "label": "Checks"}
+  ]
+}

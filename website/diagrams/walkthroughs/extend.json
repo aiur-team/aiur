@@ -8,7 +8,7 @@
         "title": "Find the command",
         "action": "Use aiur --help to inspect installed commands without loading their code.",
         "aside": [
-          "Two commands share a name",
+          "Two commands share a shortcut",
           "Choose the full name from the matches. Neither command runs while you choose."
         ]
       },

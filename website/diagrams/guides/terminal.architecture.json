@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {"title": "Close the terminal, keep the worker", "locale": "en", "output": "terminal.architecture.html", "quality_profile": "showcase", "feedback_links": false},
+  "layout": {"mode": "grid", "cellW": 245, "gapX": 150, "gapY": 124, "cols": 2},
+  "components": [
+    {"id": "tui", "type": "frontend", "label": "TUI", "sublabel": "View a saved ticket", "icon": "queue", "row": 0, "col": 0},
+    {"id": "session-launcher", "type": "backend", "label": "Session Launcher", "sublabel": "Optional live tab", "icon": "terminal", "row": 0, "col": 1, "emphasis": true},
+    {"id": "check", "type": "security", "label": "Check identity", "sublabel": "Project, workspace, account and worker", "icon": "security", "row": 1, "col": 0, "size": [222,82]},
+    {"id": "rejoin", "type": "frontend", "label": "Same worker", "sublabel": "Watch a read-only pane", "icon": "sync", "row": 2, "col": 0},
+    {"id": "mismatch", "type": "security", "label": "Reused name", "sublabel": "Keep the saved view", "icon": "stop", "row": 2, "col": 1}
+  ],
+  "connections": [
+    {"from": "tui", "to": "session-launcher", "label": "Locate", "variant": "dashed"},
+    {"from": "session-launcher", "to": "check", "label": "Verify"},
+    {"from": "check", "to": "rejoin", "label": "Watch"},
+    {"from": "check", "to": "mismatch", "label": "Refuse", "variant": "dashed"}
+  ]
+}

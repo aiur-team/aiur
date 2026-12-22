@@ -3,14 +3,14 @@ defineProps<{ section: string, title: string, hint?: string, anchor?: string, al
 </script>
 
 <template>
-  <details class="profile-topic" :data-section="section">
-    <summary :id="anchor || section">
+  <section class="profile-topic topic" :data-section="section" :aria-labelledby="anchor || section">
+    <h2 :id="anchor || section" tabindex="-1">
       <span class="topic-title">{{ title }}</span>
       <small v-if="hint">{{ hint }}</small>
       <span v-for="alias in aliases" :key="alias" :id="alias" class="old-anchor" aria-hidden="true" />
-    </summary>
+    </h2>
     <div class="topic-body">
       <slot />
     </div>
-  </details>
+  </section>
 </template>

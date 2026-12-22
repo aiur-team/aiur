@@ -15,6 +15,7 @@ function transition(page: Page, trigger: string) {
     const items = [...stack.querySelectorAll('button')]
     const ship = stack.querySelector('.stackLane:last-child')!
     const name = ship.querySelector('.stackName')!
+    const entry = stack.querySelector('.stackEntry .stackName')!
     const overflow = (a: DOMRect, b: DOMRect) =>
       Math.max(0, b.left - a.left, a.right - b.right, b.top - a.top, a.bottom - b.bottom)
     const height = () => ship.getBoundingClientRect().height
@@ -32,10 +33,12 @@ function transition(page: Page, trigger: string) {
       for (const button of items) {
         const box = button.getBoundingClientRect()
         const icon = button.querySelector('svg')!.getBoundingClientRect()
-        const group = button.closest('[role=toolbar]')!.getBoundingClientRect()
+        // The whole-factory entry moves relative to the stack, outside any toolbar.
+        const group = (button.closest('[role=toolbar]') ?? stack).getBoundingClientRect()
         excess = Math.max(excess, overflow(icon, box), overflow(icon, group), Math.abs(icon.width - icon.height))
       }
-      frames.push({ t, excess, height: height(), opacity: name.clientWidth ? +getComputedStyle(name).opacity : 0 })
+      const entryVisible = entry.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })
+      frames.push({ t, excess, entryVisible, height: height(), opacity: name.clientWidth ? +getComputedStyle(name).opacity : 0 })
     }
     for (const a of motion) a.finish()
     await new Promise(requestAnimationFrame)
@@ -54,6 +57,7 @@ for (const width of [1440, 1024, 390, 320]) {
         expect(Math.max(...frames.map(f => f.excess)), trigger).toBeLessThan(1)
         expect(Math.abs(frames[0].height - before)).toBeLessThan(1)
         expect(Math.abs(frames.at(-1)!.height - after)).toBeLessThan(1)
+        expect(frames.filter(f => !f.entryVisible), 'Aiur stays named during ' + trigger).toEqual([])
         expect(frames.some(f => f.opacity > 0 && f.opacity < 1)).toBe(true)
       }
     })
@@ -87,7 +91,7 @@ test('reversing the stack preserves the current frame and reduced motion ends it
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await expect(page.locator('#close')).toBeFocused()
   await expect(page.locator('#componentName')).toHaveText('Analytics')
-  await expect(page.locator('.stackName:visible')).toHaveCount(0)
+  await expect(page.locator('.stackName:visible')).toHaveText(['Aiur'])
   await page.keyboard.press('Escape')
   await expect(tile).toBeFocused()
   await expect(page.locator('.stackName:visible')).toHaveCount(ratings.length)

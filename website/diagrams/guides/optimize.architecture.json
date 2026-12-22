@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {"title": "Where did startup time go?", "locale": "en", "output": "optimize.architecture.html", "quality_profile": "showcase", "feedback_links": false},
+  "layout": {"mode": "grid", "cellW": 245, "gapX": 150, "gapY": 124, "cols": 2},
+  "components": [
+    {"id": "facts", "type": "database", "label": "Analytics", "sublabel": "Time by stage", "icon": "chart", "row": 0, "col": 0},
+    {"id": "configuration-optimizer", "type": "backend", "label": "Optimize", "sublabel": "Check likely causes", "icon": "search", "row": 0, "col": 1, "emphasis": true},
+    {"id": "reason", "type": "backend", "label": "Waiting for a slot", "sublabel": "Inspect capacity", "icon": "waiting", "row": 1, "col": 0},
+    {"id": "repeat", "type": "backend", "label": "Repeated setup", "sublabel": "Propose prewarming", "icon": "sync", "row": 1, "col": 1},
+    {"id": "compare", "type": "external", "label": "Propose a trial", "sublabel": "Owner approval required", "icon": "doc", "row": 2, "col": 0}
+  ],
+  "connections": [
+    {"from": "facts", "to": "configuration-optimizer", "label": "Inspect"},
+    {"from": "configuration-optimizer", "to": "reason", "label": "Queue"},
+    {"from": "configuration-optimizer", "to": "repeat", "label": "Setup"},
+    {"from": "repeat", "to": "compare", "label": "Test", "variant": "dashed"}
+  ]
+}

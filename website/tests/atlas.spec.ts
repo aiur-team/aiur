@@ -14,6 +14,51 @@ async function expectPin(page: Page, id: string, name: string) {
   expect(await selected.locator('svg path').getAttribute('d')).toBe(path)
 }
 
+test('Aiur owns the center and every unrelated connection clears its rim', async ({ page }) => {
+  await page.goto('/#components')
+  const hub = dot(page, 'aiur')
+  await expect(hub).toHaveAccessibleName(/^Aiur\./)
+  await expect(hub).toHaveAttribute('transform', 'translate(0 0)')
+  await expect(hub.locator('.mapStem')).toHaveCount(0)
+  const radius = Number(await hub.locator('circle').getAttribute('r'))
+  const clearance = await page.locator('#mapLinks path:not([data-from=aiur],[data-to=aiur])').evaluateAll(paths =>
+    Math.min(...paths.map(path => {
+      const edge = path as SVGPathElement
+      const mid = edge.getPointAtLength(edge.getTotalLength()/2)
+      return Math.hypot(mid.x, mid.y)
+    })))
+  expect(clearance).toBeGreaterThan(radius)
+  await page.locator('#mapSvg').click()
+  await expectPin(page, 'aiur', 'Aiur')
+  await expect(page.getByRole('tooltip').getByRole('table', { name: 'Dependencies' })).toContainText('Executor')
+  await expect(page.locator('#mapLinks [data-from=aiur].out').first()).toHaveCSS('stroke', /url\(.*#edge-/)
+  await dot(page, 'executor-fallback').locator('circle').click()
+  await expect(hub).toHaveAttribute('aria-hidden', 'true')
+  await expect(hub.locator('svg')).toBeHidden()
+  await page.locator('#mapSvg').click()
+  await expect(page.locator('#finder')).toBeHidden()
+  await expect(hub.locator('svg')).toBeVisible()
+})
+
+test('the center stays keyboard accessible through matching filters', async ({ page }) => {
+  await page.goto('/?category=run&level=4#components')
+  const hub = dot(page, 'aiur')
+  await expect(hub).toHaveClass(/near/)
+  await hub.focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(hub).not.toBeFocused()
+  await page.keyboard.press('ArrowLeft')
+  await expect(hub).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expectPin(page, 'aiur', 'Aiur')
+  await expect(page).toHaveURL(/\?category=run&level=4#component\/aiur$/)
+  await page.locator('.edgeList a[href="#component/executor-fallback"]').focus()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('#componentName')).toHaveText('Executor')
+  await page.keyboard.press('Escape')
+  await expect(hub).toBeFocused()
+})
+
 test('the selected icon and name stay put while inspecting connected dots', async ({ page }) => {
   await page.goto('/#components')
   const selected = dot(page, 'group-discovery')
@@ -37,7 +82,8 @@ test('the selected icon and name stay put while inspecting connected dots', asyn
   await expect(tip.getByRole('table', { name: 'Dependents' })).toContainText('Docs')
   await page.keyboard.press('Escape')
   await expect(page.locator('#mapName')).toBeHidden()
-  await expect(page.locator('.mapNode svg:visible')).toHaveCount(0)
+  await expect(page.locator('.mapNode:not(.mapHub) svg:visible')).toHaveCount(0)
+  await expect(dot(page, 'aiur').locator('svg')).toBeVisible()
 })
 
 test('keyboard inspection exposes every direct connection without replacing the selection', async ({ page }) => {
@@ -115,6 +161,23 @@ test('long relationship previews page to the final row and back without changing
 
 test.describe('small touch screens', () => {
   test.use({ viewport: { width: 360, height: 780 }, hasTouch: true, isMobile: true })
+
+  test('the center has a full touch target clear of its name and tooltip', async ({ page }) => {
+    await page.goto('/?category=ship#components')
+    const circle = dot(page, 'aiur').locator('circle')
+    await circle.tap()
+    await expectPin(page, 'aiur', 'Aiur')
+    await expect(page).toHaveURL(/\/#component\/aiur$/)
+    await circle.tap()
+    await expect(page.getByRole('tooltip')).toBeVisible()
+    const bounds = (await circle.boundingBox())!
+    expect(bounds.width).toBeGreaterThanOrEqual(44)
+    for (const selector of ['#mapName', '#mapTip']) {
+      const box = (await page.locator(selector).boundingBox())!
+      expect(box.x + box.width < bounds.x || box.x > bounds.x + bounds.width ||
+        box.y + box.height < bounds.y || box.y > bounds.y + bounds.height).toBe(true)
+    }
+  })
 
   test('long names stay readable beside a tapped dot and clear with the card', async ({ page }) => {
     await page.goto('/#components')

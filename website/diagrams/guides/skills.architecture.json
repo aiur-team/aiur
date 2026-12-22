@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {"title": "Load only the guides a role needs", "locale": "en", "output": "skills.architecture.html", "quality_profile": "showcase", "feedback_links": false},
+  "layout": {"mode": "grid", "cellW": 245, "gapX": 150, "gapY": 124, "cols": 2},
+  "components": [
+    {"id": "role", "type": "frontend", "label": "Ticket role", "sublabel": "Required guides", "icon": "person", "row": 0, "col": 0},
+    {"id": "group-discovery", "type": "database", "label": "Skill Directory", "sublabel": "Find compatible guides", "icon": "search", "row": 0, "col": 1},
+    {"id": "group-skills", "type": "backend", "label": "Skill Manager", "sublabel": "Check approved files", "icon": "doc", "row": 1, "col": 0, "emphasis": true},
+    {"id": "required", "type": "backend", "label": "Runner", "sublabel": "Verify first-turn delivery", "icon": "upload", "row": 2, "col": 0, "size": [222,82]},
+    {"id": "optional", "type": "frontend", "label": "Optional skills", "sublabel": "Keep links for later", "icon": "bookmark", "row": 2, "col": 1}
+  ],
+  "connections": [
+    {"from": "role", "to": "group-discovery", "label": "Find"},
+    {"from": "group-discovery", "to": "group-skills", "label": "Select"},
+    {"from": "group-skills", "to": "required", "label": "Load"},
+    {"from": "group-skills", "to": "optional", "label": "Index", "variant": "dashed"}
+  ]
+}

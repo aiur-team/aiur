@@ -4,6 +4,7 @@ import { withBase } from 'vitepress'
 import { data } from './directory.data'
 import type { Row } from '../scripts/audit'
 import { glyph } from '../../src/home/glyphs.js'
+import '../../src/home/spectrum.css'
 import { levels } from '../../src/home/balance.js'
 import Graph from './Graph.vue'
 import GuideHeading from './GuideHeading.vue'
@@ -78,26 +79,40 @@ const visible = computed(() => groups.filter(g => (!filters.category || filters.
 const matched = computed(() => {
   if (browseGroups.value) return visible.value.flatMap(g => g.tools)
   const words = query.value.toLowerCase().trim().split(/\s+/)
+  const phrase = words.join(' ')
   const matches = rows.filter(row => {
     if (legacyMethod.value && row.method !== legacyMethod.value) return false
     if (!keys.every(k => !filters[k] || (k === 'dependencies'
       ? row.dependencies.includes(bySlug.get(filters[k])!.id) : row[k] === filters[k]))) return false
+    if (data.bindings[row.slug]?.cli === phrase) return true
     const text = [groupFor.get(row.slug)?.name, row.id, row.slug, row.name, row.category, row.area, row.goal, row.value, row.skill, row.approach,
       row.availability, row.method, providerTerms[row.id], ...row.members, ...row.aliases].join(' ').toLowerCase()
     return words.every(w => text.includes(w))
   })
   // An exact title such as "Build UI" otherwise finds "ui" inside every mention of "build".
-  const phrase = words.join(' ')
   const exact = matches.filter(r => [r.name, r.skill, ...r.aliases].some(label => label.toLowerCase() === phrase))
   if (exact.length) return exact
   const group = groups.find(g => g.slug === phrase)
   return group ? matches.filter(r => group.members.includes(r.slug)) : matches
 })
-const sections = computed(() => categories.map(name => ({
-  name, family: data.families.find(f => f.title === name)!.id,
-  entries: count(matched.value, name), groups: visible.value.filter(g => g.category === name)
-}))
-  .filter(group => browseGroups.value ? group.groups.length : group.entries.length))
+const sections = computed(() => {
+  // An old focus area can span several categories. Keep its bookmark on the
+  // first visible match, including after a search or a category change.
+  const placed = new Set<string>()
+  return categories.map(name => {
+    const entries = count(matched.value, name)
+    const bookmarks: number[] = []
+    for (const { area } of entries) {
+      if (placed.has(area)) continue
+      placed.add(area)
+      bookmarks.push(areas.indexOf(area) + 1)
+    }
+    return {
+      name, family: data.families.find(f => f.title === name)!.id, entries, bookmarks,
+      groups: visible.value.filter(g => g.category === name)
+    }
+  }).filter(group => browseGroups.value ? group.groups.length : group.entries.length)
+})
 function compare(a: Row, b: Row) {
   const key = sort.value
   if (key === 'dependencies') return a.dependencies.length - b.dependencies.length
@@ -236,8 +251,7 @@ onMounted(() => {
     <template v-else-if="view === 'cards'">
       <span v-if="!expanded" id="component-detail" hidden></span>
       <section v-for="group in sections" :key="group.name" class="catalog-family" :data-family="group.family">
-        <span v-for="area in areas.filter(a => group.entries.some(r => r.area === a))"
-          :key="area" :id="'category-' + (areas.indexOf(area) + 1)" aria-hidden="true" />
+        <span v-for="id in group.bookmarks" :key="id" :id="'category-' + id" aria-hidden="true" />
         <h2 :id="'family-' + group.family" :data-guide-key="'family-' + group.family">
           <a :href="'#family-' + group.family">{{ group.name }}</a>
           <small>{{ browseGroups ? group.groups.length : group.entries.length }}</small>
@@ -247,7 +261,7 @@ onMounted(() => {
           <div v-if="expanded?.slug === item.slug" class="expanded-guide" :data-guide-key="item.slug"
                :id="reference ? undefined : 'component-detail'" tabindex="-1">
             <ComponentBrief v-if="reference" :guide="reference" standalone @close="guide.close" />
-            <component v-else-if="guide.tool.value" :is="guide.tool.value" :key="guide.row.value && guide.row.value.id" embedded
+            <component v-else-if="guide.tool.value" :is="guide.tool.value" :key="guide.row.value ? guide.row.value.id : item.slug" embedded :as-group="!guide.row.value"
               @select="guide.open" @close="guide.close" />
             <GroupBrief v-else :group="expanded" :primary="primaryGroup" @select="guide.open" @close="guide.close" />
           </div>
@@ -255,7 +269,10 @@ onMounted(() => {
              @click="guide.follow($event,item.slug,'group')"
              :aria-labelledby="'group-'+item.slug" :aria-describedby="'description-'+item.slug">
             <h3 class="group-name" :id="'group-'+item.slug">
-              <span aria-hidden="true" v-html="glyph(item.icon,20)" />{{ item.name }}
+              <span v-if="item.slug === 'aiur'" class="aiurSpectrum">
+                <span aria-hidden="true" v-html="glyph(item.icon,20)" />{{ item.name }}
+              </span>
+              <template v-else><span aria-hidden="true" v-html="glyph(item.icon,20)" />{{ item.name }}</template>
               <small>
                 <b role="img" :title="item.rating.meaning"
                    :aria-label="'Determinism '+item.rating.level+' of 5, '+item.rating.label">{{ item.rating.label }}</b>

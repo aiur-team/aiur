@@ -1,6 +1,6 @@
 {
   "intake": {
-    "factory": "Find related work before opening a new issue.",
+    "factory": "Clarify what would count as success and find related work before proposing a ticket.",
     "product": "Match a player’s missing save report to an existing support ticket.",
     "boundary": "both",
     "guard": "Search only the chosen tracker. Let its owner approve any consolidation."
@@ -34,6 +34,12 @@
     "product": "Find a graphics machine for a creator’s replay export.",
     "boundary": "code",
     "guard": "Supply eligible jobs and current machine limits. Placement alone starts nothing."
+  },
+  "aiur": {
+    "factory": "Prepare a project with the default factory setup and add tools as needed.",
+    "product": null,
+    "boundary": "both",
+    "guard": "Preview the selected components and check approval before installation. Starting work requires its own authorization."
   },
   "runner": {
     "factory": "Recover a test result after losing the worker connection.",

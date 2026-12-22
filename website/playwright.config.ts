@@ -22,7 +22,7 @@ export default defineConfig({
   projects: [
     {
       name: 'brand',
-      testMatch: ['**/brand.spec.ts', '**/donate.spec.ts', '**/homepage.spec.ts', '**/home-motion.spec.ts', '**/atlas.spec.ts', '**/catalog-card.spec.ts', '**/catalog-stack-navigation.spec.ts', '**/catalog-selection.spec.ts', '**/factory-motion.spec.ts', '**/factory-stack.spec.ts', '**/component-groups.spec.ts', '**/ticket-follow.spec.ts', '**/ticket-products.spec.ts', '**/diagram-clearance.spec.ts', '**/gui-docs.spec.ts'],
+      testMatch: ['**/brand.spec.ts', '**/donate.spec.ts', '**/homepage.spec.ts', '**/home-motion.spec.ts', '**/atlas.spec.ts', '**/catalog-card.spec.ts', '**/catalog-determinism.spec.ts', '**/catalog-stack-navigation.spec.ts', '**/catalog-selection.spec.ts', '**/factory-motion.spec.ts', '**/factory-stack.spec.ts', '**/component-groups.spec.ts', '**/ticket-follow.spec.ts', '**/ticket-products.spec.ts', '**/diagram-clearance.spec.ts', '**/gui-docs.spec.ts'],
       use: {
         ...devices['Desktop Chrome']
       }

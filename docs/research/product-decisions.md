@@ -8,12 +8,13 @@
 This repository records operator decisions for every machine, Executor and worker. **Rule for Executors and agents.** Read this file before planning or reviewing affected work. When Kevin gives direction or answers a product question, record the decision and reason here in the same session. List decisions newest first with date, reason and tickets. Keep engineering details in tickets and code.
 
 ## 2026-12-22
+- **Share GitHub state during [parallel startup](2026-12-15-aiur-v1-component-review/implementation/launch/DISPATCH.md#parallel-starts).** Show agents reusing one refresh for matching reads and permissions to avoid duplicate requests. Edits invalidate the result. Claims and merges require a fresh read (#9065, #9066).
+- **Preview useful [skills](2026-12-15-aiur-v1-component-review/implementation/launch/SKILL-PREVIEW.md) early.** Keep the build order and Runner hold. Try a verifiable result before the code is ready. An agent can track spend and pause locally. Exclusive claims and shared spending guarantees still require enforcement (#9061, #9152).
 - **Follow upstream changes.** Track providers used by Aiur, providers and artists used by products, and installed Aiur releases independently. Reconcile new sources on a configurable schedule. Reserve model calls for material questions and ask maintainers about product choices. The [Updates proposal](../spec/updates.md) keeps the original build order intact.
 - **Separate review and merge authority.** A different model can review an agent’s PR. The repository decides who can land it and whether the author can do so. [Update rules](../spec/updates.md#merge-policy) can require human handling for security, routine or feature changes. They can never grant broader authority.
-- **Follow a request through the factory.** Open the V1 overview with independent components and three connected examples. Start with default setup. Expand each step into actions, decisions, parallel work, skills and commands. Mark optional actions inline. Keep the CLI searchable by command and flag (#9418).
-- **Keep feedback in context.** Keep icons inside their moving stack tiles. Open component guides without dropping their text or moving the reading position. Put the GitHub link in the footer.
-- **One component directory.** Expand the selected guide in place with the rest of the list still available. Use a common heading for the V0 overview, V1 coming-soon page, components and skills. Keep Aiur and Khala in the docs switcher and preserve Archon links.
-- **Try the factory before contributing.** Pair Use Aiur with Build Aiur. Lead with Use Aiur on phones. Read more opens All components. Build Aiur links to `/docs/donate`. Only its Prompt tab is available. The Donate card and guide describe any participating project and separate donor limits from owner choices (#9400).
+- **Use the [walkthrough](2026-12-15-aiur-v1-component-review/implementation/launch/FACTORY-REFERENCE.md) to check handoffs.** Introduce independent components through three examples. Begin the full run with setup. Show decisions, commands, skills, parallel work and optional paths in context. Compare future builds by the evidence each step needs. Keep commands searchable by name and flag (#9418, #9424).
+- **Keep context visible.** Keep icons inside moving tiles and the GitHub link in the footer. Open guides in place without losing text or position. Lead with a component-specific diagram. Use compact columns and common headings across the directory, V0, getting started and skills. Keep Aiur and Khala in the switcher and preserve Archon links (#9424).
+- **Try the factory before contributing.** Pair Use Aiur with Build Aiur. Lead with Use Aiur on phones. Read more opens All components. Build Aiur links to `/docs/donate`. Keep the working setup prompt and remove unavailable install tabs. The Donate card and guide describe any participating project and separate donor limits from owner choices (#9400).
 - **Keep spare usage under donor control.** Ask how the donor wants to help before setup. Explain caps and show suggested reserves at three, two and one day before reset. A contribution grant covers eligible work, draft pull requests from the agreed fork and in-scope review fixes until paused, revoked or expired. Recheck the limits on every run. Seek new permission only for a change outside that grant. A reminder or an estimate gives no permission to spend (#9400).
 - **Let GitHub identify open work.** Start with six bounded contributions (#9065, #9156, #9176, #9140, #9219, #9324). Keep Runner on hold (#9061). Use an optional start comment with a verified model and version to reduce collisions. Require a GitHub account and a draft fork PR. Never require assignment or accept file handoffs.
 - **Keep external review human-controlled.** Inspect every outside change as hostile. No agent approvals, automatic retries, direct merges or queueing for outside PRs. Offer donors a read-only owner review check. Verify the account and exact revision before responding (#9096, #9100, #9113).
@@ -110,9 +111,8 @@ and #9116–#9119.
 
 ### Lead with the V1 component guides
 
-Open the public docs on the V1 plan. Keep the operating manual available
-from a V0 link so readers can distinguish proposals from commands they can
-run today. Explain the delivery benefit first, then show an example, who
+Open the public docs on the V1 plan. Keep the operating manual available from a V0 link so readers can distinguish
+proposals from commands they can run today. Explain the delivery benefit first, then show an example, who
 decides, the interfaces, skills, data, settings, measurements and dependencies.
 Use a screen sketch or a sequence diagram to make the handoffs visible.
 See [the handbook guide](../../website/DOCUMENTATION.md) and #9060.

@@ -1,4 +1,5 @@
 import { withBase } from 'vitepress'
+import { commandAnchor } from '../scripts/command-anchor'
 import { data } from './directory.data'
 import { route } from '../../src/home/stations.js'
 import { balanceFor } from '../../src/home/balance.js'
@@ -22,6 +23,15 @@ export const families = route.map(({ owner, action }) => {
 
 export function isDonatePath(path: string) {
   return path.replace(/(?:\.html|\/|\/index\.html)$/, '') === withBase('/donate')
+}
+
+// Preserve a shared Agent link even when this tab has no stored preference.
+export function referenceLink(path: string, anchor: string, agent: boolean) {
+  return withBase(path + (agent ? '?view=agent' : '') + '#' + anchor)
+}
+
+export function commandLink(command: string, agent: boolean) {
+  return referenceLink('/components/cli', commandAnchor(command), agent)
 }
 
 export function guideLink(slug: string, agent: boolean, kind: 'component' | 'group' = 'component') {

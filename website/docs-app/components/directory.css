@@ -13,7 +13,7 @@
   font-size: 12px;
 }
 #browse:focus,.expanded-guide:focus {outline:none}
-#browse,#component-detail,.group-name {scroll-margin-top:calc(var(--vp-nav-height) + 58px)}
+#browse,#component-detail,.group-name,.catalog-family > span[id^="category-"] {scroll-margin-top:calc(var(--vp-nav-height) + 58px)}
 .expanded-guide {flex:0 0 100%;min-width:0;border-radius:18px}
 /* The moving guide keeps its final width even when it starts in the last column. */
 .atlas:has([data-guide-moving]) {overflow-x:clip;overflow-clip-margin:6px}
@@ -85,7 +85,8 @@
 }
 .atlas-card:hover, .atlas-card:focus-visible { border-color: var(--family); background: color-mix(in srgb, var(--family) 7%, var(--panel)); }
 .group-name { display: flex; align-items: center; gap: 8px; line-height: 1.3; }
-.group-name span, .atlas .catalog-family > h2 > a, .atlas .card-mark { color: var(--family); }
+.group-name > span:not(.aiurSpectrum), .atlas .catalog-family > h2 > a, .atlas .card-mark { color: var(--family); }
+.group-name > .aiurSpectrum { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 8px; }
 .group-name small { margin-left: auto; white-space: nowrap; text-align: right; font-size: .75rem; line-height: 1.2; }
 .group-name small b { display: block; color: var(--vp-c-text-1); }
 .atlas-card:focus-visible { outline: 2px solid var(--family); outline-offset: 2px; }

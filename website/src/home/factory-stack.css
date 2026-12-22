@@ -132,7 +132,7 @@
 
 /* Keep every component in reach while reading its card. */
 .hasCard #stackMap{--track:8px;--chip:26px}
-.hasCard #stackMap .stackName{display:none}
+.hasCard #stackMap :where([role=toolbar]) .stackName{display:none}
 .hasCard #stackMap [role=toolbar]{padding:3px}
 .hasCard #stackMap :is([role=toolbar],.stackPair){border-radius:9px}
 .hasCard :is(.stackSupport,.stackPair){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--track)}
@@ -149,9 +149,9 @@
 .hasCard .stackRail{height:8px}
 .hasCard #stackExample{display:none}
 @media(hover:none){
- .hasCard #stackMap button:hover:not(:focus-visible)::after{display:none}
+ .hasCard #stackMap [role=toolbar] button:hover:not(:focus-visible)::after{display:none}
 }
-.hasCard #stackMap button:is(:hover,:focus-visible)::after{
+.hasCard #stackMap [role=toolbar] button:is(:hover,:focus-visible)::after{
  content:attr(aria-label);position:absolute;bottom:calc(100% + 3px);z-index:2;
  width:max-content;padding:5px 9px;pointer-events:none;
  color:var(--light);background:var(--paper);border:1px solid var(--line);
@@ -185,6 +185,20 @@
  .hasCard #stackMap .stackLane .stackItems{flex:1 0 104px;grid-template-columns:repeat(4,minmax(0,1fr))}
 }
 
+/* The wrapper stays named in both layouts. Its glow occupies both pseudo-elements. */
+.stackEntry{display:flex;align-items:center;justify-content:center;gap:14px;margin:0 1px 8px}
+.stackEntry::before,.stackEntry::after{content:"";flex:1;height:10px;align-self:flex-end;
+ border-top:1px solid var(--wire);border-left:1px solid var(--wire);border-radius:10px 0 0 0;
+ margin-bottom:5px}
+.stackEntry::after{transform:scaleX(-1)}
+#mapBody #stackMap:not(.reflowing) .stackEntry button{
+ flex-direction:row;align-items:center;justify-content:center;gap:7px;
+ padding:4px 18px;border-radius:10px;font-size:.92rem;font-weight:630;letter-spacing:.01em
+}
+#mapBody.hasCard #stackMap:not(.reflowing) .stackEntry button{padding:3px 13px;font-size:.83rem}
+#stackMap.reflowing .stackEntry{visibility:hidden;margin:0}
+#stackMap.reflowing .stackEntry button{visibility:visible}
+
 /* Freeze grid destinations while the live boxes move in parent coordinates.
    Keep the toolbars' grid definitions for arrow-key navigation. */
 .mapContent{position:relative}
@@ -196,7 +210,7 @@
 #stackMap.reflowing [role=toolbar] h3{display:block;width:max-content;max-width:none;border:none;text-align:left}
 #stackMap.reflowing button{overflow:clip}
 #stackMap.reflowing .stackName{white-space:nowrap;pointer-events:none}
-#stackMap.reflowing button::after,#stackMap.reflowing .stackLane::before,
+#stackMap.reflowing [role=toolbar] button::after,#stackMap.reflowing .stackLane::before,
 #stackMap.reflowing .stackLane::after{display:none}
 @media(prefers-reduced-motion:no-preference){
  .stackRail{transition:opacity .1s}

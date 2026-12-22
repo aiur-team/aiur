@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {"title": "Two workers, five credits left", "locale": "en", "output": "budget.architecture.html", "quality_profile": "showcase", "feedback_links": false},
+  "layout": {"mode": "grid", "cellW": 245, "gapX": 150, "gapY": 124, "cols": 2},
+  "components": [
+    {"id": "a", "type": "frontend", "label": "Worker A", "sublabel": "Needs five", "icon": "bot", "row": 0, "col": 0},
+    {"id": "b", "type": "frontend", "label": "Worker B", "sublabel": "Needs five", "icon": "bot", "row": 0, "col": 1},
+    {"id": "spend-limits", "type": "security", "label": "Shared cap", "sublabel": "One reservation for A", "icon": "lock", "row": 1, "col": 0, "size": [222,82], "tag": "5/5", "emphasis": true},
+    {"id": "settle", "type": "database", "label": "A uses three", "sublabel": "Release two", "icon": "chart", "row": 2, "col": 0, "size": [222,82], "tag": "3/5"},
+    {"id": "pause", "type": "backend", "label": "B waits", "sublabel": "Check again later", "icon": "waiting", "row": 2, "col": 1}
+  ],
+  "connections": [
+    {"from": "a", "to": "spend-limits", "label": "Reserve"},
+    {"from": "b", "to": "spend-limits", "label": "Reserve"},
+    {"from": "spend-limits", "to": "settle", "label": "Admit"},
+    {"from": "spend-limits", "to": "pause", "label": "Wait", "variant": "dashed"}
+  ]
+}

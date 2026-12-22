@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {"title": "Verify the build on a real host", "locale": "en", "output": "release.architecture.html", "quality_profile": "showcase", "feedback_links": false},
+  "layout": {"mode": "grid", "cellW": 245, "gapX": 150, "gapY": 124, "cols": 2},
+  "components": [
+    {"id": "release-automation", "type": "backend", "label": "Release Automation", "sublabel": "Verify registry files", "icon": "upload", "row": 0, "col": 0},
+    {"id": "deploy", "type": "external", "label": "Deployment service", "sublabel": "Roll out to one host", "icon": "server", "row": 0, "col": 1},
+    {"id": "release-manager", "type": "backend", "label": "Release Manager", "sublabel": "Check the serving build and probe it", "icon": "search", "row": 1, "col": 0, "size": [222,82], "emphasis": true},
+    {"id": "restore", "type": "security", "label": "Hold rollout", "sublabel": "Test approved rollback", "icon": "sync", "row": 2, "col": 0},
+    {"id": "healthy", "type": "frontend", "label": "Probe passes", "sublabel": "Ready for wider rollout", "icon": "success", "row": 2, "col": 1}
+  ],
+  "connections": [
+    {"from": "release-automation", "to": "deploy", "label": "Verified"},
+    {"from": "deploy", "to": "release-manager", "label": "Inspect"},
+    {"from": "release-manager", "to": "restore", "label": "Failure", "variant": "dashed"},
+    {"from": "release-manager", "to": "healthy", "label": "Pass", "variant": "emphasis"}
+  ]
+}

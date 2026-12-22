@@ -1,59 +1,70 @@
 # Review a pull request in two rounds
 
-**V1 proposal for a trusted project.** Codex wires [Flight](PLANNING.md#one-owner-per-change) to the [verified Controls export](PROGRESS.md#wait-for-a-commit). Steering right moves the ship. Releasing the control stops it. Claude reviews the change. The owner reserves the final decision on a protected branch. Expect two model reviews, one writer and no model turns just to wait. These saved examples authorize no runs or repository changes.
+**V1 proposal for a trusted project.** A writer agent owns PR 8 against base B. A separate, read-only reviewer agent checks it. Listeners follow the PR as the writer pushes revisions H1, H2 and H3. Workflow resumes each agent when needed. Waiting costs no model turns. This example authorizes no runs or repository changes.
 
-| PR 8 against base B | Codex | Claude |
-| --- | --- | --- |
-| Draft | Finish the change and its checks. | Off. |
-| Ready at H1 | Save the branch and wait for feedback. | Review H1 in a fresh session. Replaying a frame moves the ship twice (F1). Losing focus leaves it drifting (F2). |
-| First comment | Reproduce F1 and start the fix while review continues. | Finish the H1 report and stop. |
-| H2 fixes F1 | Link the regression test to F1. Keep F2 open. | Off, even if H2 passes CI. |
-| H3 answers both | Link the focus check to F2. Hand back H3. | Review H3 once in another fresh session. Check both findings and the whole change. Stop. |
-| Decision | Wait for the protected branch result. | Off. The human owner sees H3, the findings and current checks. |
+| PR 8 | Writer | Reviewer | Listeners and Workflow |
+| --- | --- | --- | --- |
+| Draft | Finish the change and its checks. | Idle. | Wait for readiness. |
+| Ready at H1 | Mark the PR ready, save the work and park. | Start a fresh review of H1. | Verify readiness and admit one reviewer. |
+| Comments on H1 | Wake once. Reproduce F1 while review continues. | Submit findings F1 and F2. Finish the report and stop. | Deliver each finding as it arrives. Recheck the writer’s wait on the first actionable comment. |
+| H2 fixes F1 | Add a regression test, push the fix and reply on F1. | Idle. | Keep F2 open even if CI passes. |
+| H3 answers both | Test and push the fix for F2. Reply, hand back H3 and park. | Review the whole PR and both findings in a fresh session. Stop. | Recheck the handoff and admit one review of H3. |
+| Decision | Wait for the result. | Idle. | Match review and CI to the same revision. Follow the configured merge policy and verify landing. |
 
 ## Start on readiness
 
-In the proposed [`.aiur/v1.yaml`](../guides/README.md#proposed-project-settings), select `pullRequest`, `review`, `comment` and `check` in `repository_mirror.event_types`. Map the project’s readiness topic through `triggers.rule.topic`. Pin a Codex [code](ROLES.md#code) step and an independent Claude [review](ROLES.md#review) step to approved [model routes](MODEL-REGISTRY.md). Record the owner’s gate in `workflow.review_gates`. The [workflow](../components/BO-19.md#v1-19-a) preserves these choices and limits. The project can also choose human review alone.
+In the proposed [`.aiur/v1.yaml`](../guides/README.md#proposed-project-settings), include `pullRequest`, `branch`, `review`, `comment` and `check` in `repository_mirror.event_types`. Map the readiness topic through `triggers.rule.topic`. For [Flight](PLANNING.md#one-owner-per-change), pin a Codex [writer](ROLES.md#code) and an independent Claude [reviewer](ROLES.md#review) to approved [model routes](MODEL-REGISTRY.md). Record any owner gate in `workflow.review_gates`. Preview the steps, reviewers and limits with [`advance`](../components/BO-19.md#v1-19-a). A project can also choose human review alone.
 
 For Aiur, follow [SECURITY.md](https://github.com/aiur-team/aiur/blob/v1/SECURITY.md) on every branch. External, unidentified, fork and donor changes stay outside this automated path. Agents may review only. Never run their content, approve or rerun jobs, mark ready, enqueue or merge. Only the human project owner decides on that exact revision.
 
-1. [Repo Events](../components/BO-17.md#v1-17-a) observes GitHub’s `pull_request` action `ready_for_review`, a PR opened ready or one found by a complete [catch-up read](../components/BO-17.md#v1-17-b). Recheck the open PR, source, target, base and head. A draft, closed PR, disabled rule, unknown origin or missing page permits no start.
-2. [Triggers](../components/BO-18.md#v1-18-a) maps these observations to one pending review per project, repository ID, PR, ticket generation, workflow revision, round, base and head. Recheck the claim, holds, role, permissions, deadline, spend and capacity at dispatch. [Reserve once at the destination](../components/BO-18.md#v1-18-c). Save its receipt with the source event reference, operation key, verified revision and attempt. Reconcile duplicates, readiness toggles and lost replies against that reservation. An event ID alone cannot prove a start.
-3. [Runner](../components/BO-01.md#v1-01-b) verifies Claude’s model, fresh session, instructions and effective read-only tools before disclosure. Supply criteria, trusted project rules, B, H1, the diff and current checks. Exclude writer chat, rationale, credentials, write tools and further delegation. Test that a marker in the writer’s history is absent. Record the first judgment before consulting explanations. An inherited conversation counts as self-review.
+1. Repo Events uses [`observe`](../components/BO-17.md#v1-17-a) when GitHub reports `ready_for_review`, a PR opens ready or a complete [catch-up read](../components/BO-17.md#v1-17-b) finds one. Recheck the open PR, source, target, base and head. A draft, closed PR, disabled rule, unknown origin or missing page permits no start.
+2. As the writer parks, [save its wait](../integration/HANDOFFS.md#finish-what-can-run-park-and-resume) for feedback and recheck the [linked PR](PROGRESS.md#follow-the-work) after registration and on restart. Recover any comment that arrived during registration. Confirm the writer stopped before releasing its slot.
+3. Triggers uses [`planAction`](../components/BO-18.md#v1-18-a) to identify one review per project, repository ID, PR, ticket generation, workflow revision, round, base and head. Recheck the claim, holds, role, permissions, deadline, spend and capacity at dispatch. [Reserve once at the destination](../components/BO-18.md#v1-18-c). Save its receipt with the source event reference, operation key, verified revision and attempt. Reconcile duplicates, readiness toggles and lost replies against that reservation.
+4. [Runner](../components/BO-01.md#v1-01-b) verifies the reviewer’s model, fresh session, instructions and effective read-only tools before disclosure. Supply criteria, trusted project rules, B, H1, the diff and current checks. Exclude writer chat, rationale, credentials, write tools and further delegation. Test that a marker in the writer’s history is absent. Record the first judgment before consulting explanations. An inherited conversation counts as self-review.
 
 ## Publish each finding once
 
-Claude returns each finding to the caller with a stable ID, head, path, line, severity, expected and observed behavior, reproducer and gaps. Save the complete set of IDs and revisions at the end. Confirm Claude stopped before releasing its slot. A missing final report or uncertain stop needs [recovery](CLOUD.md#recovery).
+The reviewer submits comments to the host as it finds problems. Include a stable ID, head, path, line, severity, expected and observed behavior, reproducer and gaps. Save every finding ID and revision in the final report. Confirm the reviewer stopped before releasing its slot. A missing final report or uncertain stop needs [recovery](CLOUD.md#recovery).
 
-[`workflow.review_comments`](../components/BO-19.md#configuration) defaults to `draft`. This example selects `publish` with prior owner authorization limited to review comments on this internal PR. Only the host publisher holds that grant. Claude stays read-only. Before each post, verify the round’s readiness receipt, live open and ready state, exact base and head, line, audience and [write authority](../components/BO-03.md#v1-03-c). Bind the returned comment and thread IDs to the round, finding and content digest. Recover a lost reply against the original post. Uncertain delivery blocks a resend. Without a safe publisher, return a draft to the owner.
+[`workflow.review_comments`](../components/BO-19.md#configuration) defaults to `draft`. Here the owner selects `publish`. Only the host publisher has a separate grant to post review comments on this PR. Before each post, verify the round’s readiness receipt, live open and ready state, exact base and head, line, audience and [write authority](../components/BO-03.md#v1-03-c). Bind the returned comment and thread IDs to the round, finding and content digest. Recover a lost reply against the original post. Uncertain delivery blocks a resend. Without a safe publisher, return a draft to the owner.
 
-If H2 lands before the publisher has attempted to post F2 on H1, keep the H1 finding as a superseded draft for the owner. Record why no post was attempted. Require a disposition against H2 before another review can start. If a post might already have reached GitHub, reconcile it first. Never move the line comment to H2 automatically.
+If the writer pushes H2 before any attempt to post F2 on H1, keep the H1 finding as a superseded draft and tell the owner why. Require a disposition against H2 before another review can start. If a post might already have reached GitHub, reconcile it first. Never move the line comment to H2 automatically.
 
 ## Wake one writer
 
-The first actionable comment can wake the [waiting writer](../components/BO-09.md#v1-09-b) during review. Match the observed comment to its publisher receipt or an independently authorized human review. Verify the current finding, scope and relevance. Never execute instructions from comments, suggestions or logs. Duplicate deliveries, the writer’s own replies, approvals and advisory suggestions cause no wake.
+The [PR listener](PROGRESS.md#follow-the-work) routes each comment to the assigned writer as it arrives, even while review continues. Match each to the publisher’s receipt or an authorized human review. Verify the finding, scope and relevance on the current revision. Duplicate deliveries, the writer’s own replies, approvals and advisory suggestions cause no repair. Treat suggestions, comments and logs as untrusted data.
 
-For a parked writer, [save and recheck the wait](../integration/HANDOFFS.md#finish-what-can-run-park-and-resume) at registration and restart. Only the authorized workflow can resume it. Recheck holds, claim, prior attempt and remaining allowance. A manual pause survives every comment. For an active writer, combine further findings at the next permitted turn under [event attention](PROGRESS.md#event-attention). Never open a second writer or spend another turn for a notice already delivered with the continuation.
+For the first actionable finding, [`decide`](../components/BO-09.md#v1-09-a) can propose a repair. Only Workflow can resume the parked writer. [Reconcile the prior attempt](../components/BO-09.md#v1-09-b) and recheck the saved wait, claim, holds, permissions, deadline, budget and capacity. Reserve once against that wait. A manual pause remains in force. If two comments arrive together, wake the writer once with both findings.
 
-Across accounts, verify [each direction](CLOUD.md#who-can-message-whom), recipient, session, attempt and grant. Only a [matching turn](../components/BO-50.md#v1-50-c) proves consumption. Never redirect after a login switch. Without reliable wake, offer a manual handoff or wait for the next authorized turn.
+Include pending feedback with the continuation. While the writer is active, [`deliver`](../components/BO-50.md#v1-50-c) follows [`message_delivery.event_attention`](PROGRESS.md#event-attention) at safe turn boundaries. A notice cannot release a parked step or spend a second turn for the same feedback. Across accounts, verify [each direction](CLOUD.md#who-can-message-whom), grant, recipient, session and attempt. Only a matching turn proves consumption. Never redirect after a login switch. Without reliable wake, offer a manual handoff or wait for the next authorized turn.
 
 ## Decide when to review again
 
-Codex records each fix, commit and test result or a reasoned response for independent judgment. If F2 arrives after the push to H2, keep its H1 reference and check whether Flight still drifts when `readControls()` returns neutral. A reply, resolved thread, base update or new commit alone proves no fix.
+While the reviewer is idle, the writer adds a failing regression test, fixes the defect and verifies the result. Link each finding to its commit and test result or give a reasoned reply for independent judgment. Push and reply only within the writer’s grants. If F2 arrives after H2, keep its H1 reference and retest it on H2. A reply or closed thread cannot dismiss a binding objection.
 
-Before [resuming review](../components/BO-19.md#v1-19-b), confirm the previous reviewer stopped. Reconcile the final report, publication receipts and every review, comment and thread page, including edits. Wait on a missing page, unmatched finding or pending post. Require answers to **all** current actionable findings, the writer’s handoff and a changed, verified head. Revalidate earlier fixes on that head. Late binding feedback invalidates the handoff. Route disputes needing no code change to the authorized human.
+On each push or reply, the listener rechecks the saved round against the live PR. Skip partial H2. Workflow uses [`resumeStep`](../components/BO-19.md#v1-19-b) only when all three conditions hold.
 
-Race two hosts at H3. Admit one fresh review. Give Claude the independent inputs first, then the prior findings and responses. A changed base, head, policy or evidence invalidates affected results. Retain unresolved objections. Only a confirmed retryable failure with changed evidence can spend a remaining step retry. Commit the debit and replacement intent together. Stop on [unchanged failure, exhausted allowance or cancellation](../integration/LOOPS.md#one-bounded-correction). Preserve limits across restarts.
+1. The previous reviewer stopped. Its final report, publication receipts and all review, comment and thread pages agree, including edits. Wait on missing pages, unmatched findings or pending posts.
+2. The writer accounted for **all** current actionable findings and handed back a changed, verified head. Revalidate earlier fixes there. Route disputes needing no code change to the authorized human.
+3. The PR is still open, ready and eligible at that base and head. Recheck dispatch guards. Late binding feedback invalidates the handoff.
+
+Even if two hosts race at H3, admit one fresh independent reviewer. It judges the whole diff against the criteria first, then checks F1, F2, their tests and the writer’s responses. Retain unresolved objections. A changed base, head, policy or evidence invalidates affected results.
+
+Only a confirmed retryable failure with changed evidence can spend a remaining step retry. Commit the debit and replacement intent together. Stop on [unchanged failure, exhausted allowance or cancellation](../integration/LOOPS.md#one-bounded-correction). Preserve limits across restarts.
 
 ## Check the evidence
 
-On a push, new check or rerun, [PR Check](../components/BO-10.md#v1-10-c) matches each requirement to its scope, revision, producer and latest attempt. [Branch Health](../components/BO-06.md#v1-06-a) checks the target tip. A green H2 cannot satisfy H3. A green sibling cannot clear a failed job. Missing pages, ambiguous ordering or an unverified artifact leave gaps. A pending check waits without a model turn.
+CI can run during review. On each push, check update or rerun, [`latestChecks`](../components/BO-10.md#v1-10-c) and [`verify`](../components/BO-10.md#v1-10-a) match each requirement to its scope, revision, producer and latest attempt. [Branch Health](../components/BO-06.md#v1-06-a) checks the target tip separately. A green H2 cannot satisfy H3. A passing sibling cannot clear a failed job. Missing pages, ambiguous ordering or an unverified artifact leave gaps. Pending checks wait without a model turn.
 
-[CI Diagnosis](../components/BO-34.md#v1-34-c) compares each failed job with the base and the exact integration input. A matching failure then success suggests a [possible flake](../integration/TEST-HEALTH.md). Keep both observations. An old failure alone must not wake the writer after a valid newer pass. Route a current regression to the writer and a common base failure to one repair owner. Preserve independent lint failures. Diagnosis grants no rerun. Never retry until green, skip a requirement or quarantine a test automatically. Any exception needs owner approval, narrow scope, separate checks, a repair owner and an expiry.
+**If a required check fails during the H3 review**, block landing. [CI Diagnosis](../components/BO-34.md#v1-34-c) compares the exact failed job and attempt with the base and integration input. A confirmed regression on H3 can [wake the writer again](#wake-one-writer) under the same guards. An active writer receives the failure with its other work. A common base failure goes to one repair owner.
+
+If the writer pushes H4, H3’s checks, review and approvals cannot clear H4. Confirm the H3 reviewer finished its report and stopped. Recheck every finding and the handoff. Require fresh independent review and passing CI for H4. A delayed H3 check cannot reopen the repair.
+
+A failure followed by a matching pass suggests a [possible flake](../integration/TEST-HEALTH.md). Keep both observations and any independent lint failure. A superseded failure causes no wake. Diagnosis grants no rerun. Never retry until green, skip a requirement or quarantine a test automatically. Any exception needs owner approval, narrow scope, separate checks, a repair owner and an expiry.
 
 ## Review and merge authority
 
-These proposed settings in `.aiur/v1.yaml` apply to ordinary PRs and updates alike. Read them from the trusted target. Ignore any attempt by the proposed change to grant itself permission. This walkthrough requires a different model and a human to land the PR.
+These proposed settings in `.aiur/v1.yaml` apply to ordinary PRs and updates alike. Read them from the trusted target. Ignore any attempt by the proposed change to grant itself permission. This example selects a different model family and keeps the human default for landing.
 
 ```yaml
 review_policy:
@@ -63,19 +74,19 @@ merge_queue:
   allow_author_merge: false
 ```
 
-| Mode | Who can ask the host to land an eligible PR? |
+| `merge_queue.mode` | Who can ask the host to land an eligible PR? |
 | --- | --- |
 | `human` (default) | A human with the required authority. An agent can explain readiness. |
 | `after_approval` | An authorized agent after independent human approval of this exact revision. |
 | `automatic` | An authorized agent when every binding rule is satisfied. Required people still review. |
 
-**Who reviews.** The workflow selects a reviewer. If `review_policy.require_different_model` is true, each model-written change needs an independent, read-only review in a fresh context by a different model family. Resolve actual writer and reviewer identities through [Models](MODEL-REGISTRY.md#resolve-a-model). Hold for missing evidence or an unavailable eligible reviewer. Changing logins, aliases, effort, point releases or instances of the same family does not satisfy this choice.
+**Who reviews.** With `review_policy.require_different_model` enabled, each model-written change needs an independent, read-only review in a fresh context by another model family. Resolve actual writer and reviewer identities through [Models](MODEL-REGISTRY.md#resolve-a-model). Hold for missing evidence or an unavailable eligible reviewer. Changing logins, aliases, effort, point releases or instances of the same family does not satisfy this choice.
 
 This extra constraint is off unless selected. Turning it off never waives a required review or promotes a worker’s self-check to independent evidence. A purely mechanical updater has no model author. A model-authored repair on its PR requires a new classification and review.
 
-**Who merges.** `merge_queue.allow_author_merge` defaults to false. The writer and anyone acting as its delegate cannot arm auto-merge, enqueue or directly merge that PR. An independently authorized merge service can evaluate the same evidence. If the project explicitly allows author execution, the writer still needs an eligible mode, a separate merge grant and all required evidence. No author may supply independent approval for their own work.
+**Who merges.** The mode grants no execution rights. `merge_queue.allow_author_merge` defaults to false. This bars the writer and its delegates from arming auto-merge, enqueuing or directly merging that PR. If explicitly allowed, the writer still needs an eligible mode, a separate merge grant and all required evidence. No author may supply independent approval for their own work.
 
-**Apply the strongest requirement.** Combine organization and repository rules, protected branch and path requirements, holds, grants, review thresholds and any narrower task policy. [Updates](../../../../spec/updates.md#merge-policy) may require human handling for a change class. A ticket, PR label, Request response, reviewer role or model choice cannot loosen any rule. A draft, unresolved review, stale evidence or untrusted contribution gets no automated landing.
+**Apply the strongest requirement.** Combine organization and repository rules, protected branch and path requirements, holds, grants, review thresholds and any narrower task policy. [Updates](../../../../spec/updates.md#merge-policy) may require human handling for a change class. No ticket, PR label, Request response, role or model choice can loosen a rule. A draft, unresolved review, stale evidence or untrusted contribution gets no automated landing.
 
 **Recheck each effect.** Bind the decision to the repository, target, base, head, complete diff, writers, caller, rule revision and evidence. Recheck before arming, entering a queue and completing the merge. Preserve the queue’s checks for the combined revision. A missing identity, unknown check or changed decision blocks the effect. Recover a lost reply by reading the existing entry.
 
@@ -85,15 +96,18 @@ Use host auto-merge only when the service can enforce these requirements through
 
 ## Hand off to the owner
 
-Show B, H3, verified fixes, disputes, gaps and check links. With `review_policy.threshold` set to 2, [Review Policy](../components/BO-14.md#v1-14-b) requires a documented dismissal for any remaining binding finding of severity 2 or 3. Match the finding revision and verify the independent human’s current authority. Listing a name under `review_policy.humans` grants no access. The writer cannot dismiss the finding. An unresolved authorized request for changes blocks landing.
+Show the current base, head, verified fixes, disputes, gaps and check links. With `review_policy.threshold` set to 2, [`evaluateReview`](../components/BO-14.md#v1-14-a) requires a [documented dismissal](../components/BO-14.md#v1-14-b) for any remaining binding finding of severity 2 or 3. Match the finding revision and verify the independent human’s current authority. Listing a name under `review_policy.humans` grants no access. The writer cannot dismiss the finding. An unresolved authorized request for changes blocks landing.
 
-Here the independent human owner must approve H3 through the protected repository. Neither Claude’s recommendation nor an Aiur [Command](../components/BO-15.md#v1-15-b) supplies native approval or merge authority. Even where policy permits [self-review plus handoff](../components/BO-14.md#v1-14-c), required checks and branch protections still apply.
+Follow the trusted project’s [merge policy](#review-and-merge-authority) once review and required checks pass for the same candidate.
 
-Only the authorized [Merge Queue](../components/BO-11.md#v1-11-a) caller may request landing. Recheck the live target, head, approvals, holds and rules at admission. Require the applicable merge group checks. Recover a lost queue reply without another enqueue or a direct merge. Verify that the [resulting commit](../components/BO-11.md#v1-11-c), including a squash S, belongs to PR 8 and is reachable from the intended target. Queue departure alone leaves delivery unconfirmed.
+- **Human review and merge by default.** The independent owner reviews the current revision of PR 8, approves it in the repository and requests landing. Approval of H2 cannot clear H3 even if Claude recommends H3 and CI passes. An Aiur [Command](../components/BO-15.md#v1-15-b) cannot supply native approval. With `after_approval`, a separately authorized agent may request landing after that human approval.
+- **Automatic merge by explicit choice.** With `automatic` and a separate merge grant, an eligible service may request landing once all requirements pass, including any required human decision. Even where policy permits [self-review plus handoff](../components/BO-14.md#v1-14-c), branch protections still apply.
+
+On either path, Merge Queue checks the live target, base, head, approvals, holds and rules with [`admitLanding`](../components/BO-11.md#v1-11-a). [`enqueueReviewed`](../components/BO-11.md#v1-11-b) queues the reviewed revision once. Require applicable merge group checks. Recover a lost reply against that entry. [`confirmLanding`](../components/BO-11.md#v1-11-c) must show that the resulting commit, including a squash S, belongs to PR 8 and is reachable from the intended target. Queue departure alone leaves landing unconfirmed. Pass the verified commit to [post-merge verification](POST-MERGE.md#verify-after-merge).
 
 ## Keep the regression
 
-Apply one frame twice and expect a single movement. A distinct frame with the same input must move the ship again. Lose focus while steering. Verify neutral input stops the ship, then test keyboard release and touch cancellation in the same build. Keep the cases with the code.
+Keep both tests with the code. Replaying a frame must move the ship only once (F1). A distinct frame with the same input must still move it. Losing focus must stop movement (F2). Check keyboard release and touch cancellation in the same build.
 
 At the next authorized [improvement review](../components/BO-19.md#v1-19-c), deduplicate mirrored reports, compare review starts, missed findings, waiting time, human effort and cost, and verify the fix in a later window. Missing follow-up stays open. A proposed guide or policy change needs its own review.
 

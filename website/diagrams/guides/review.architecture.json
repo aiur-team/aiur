@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {"title": "Two fixes need a fresh review", "locale": "en", "output": "review.architecture.html", "quality_profile": "showcase", "feedback_links": false},
+  "layout": {"mode": "grid", "cellW": 245, "gapX": 150, "gapY": 124, "cols": 3},
+  "components": [
+    {"id": "reviewer", "type": "frontend", "label": "Reviewer", "sublabel": "Leaves two findings", "icon": "person", "row": 0, "col": 0},
+    {"id": "writer", "type": "backend", "label": "Writer", "sublabel": "Pushes both fixes", "icon": "bot", "row": 0, "col": 1},
+    {"id": "recheck", "type": "frontend", "label": "Reviewer", "sublabel": "Full diff again", "icon": "search", "row": 1, "col": 0},
+    {"id": "pr-evidence-check", "type": "security", "label": "PR Check", "sublabel": "Latest CI and files", "icon": "doc", "row": 1, "col": 1},
+    {"id": "main-branch-health", "type": "messagebus", "label": "Main", "sublabel": "Health at tip", "icon": "webhook", "row": 1, "col": 2},
+    {"id": "review-policy", "type": "security", "label": "Review Policy", "sublabel": "Current approvals and remaining blocks", "icon": "security", "row": 2, "col": 0, "size": [222,82], "emphasis": true}
+  ],
+  "connections": [
+    {"from": "reviewer", "to": "writer", "label": "Comment"},
+    {"from": "writer", "to": "recheck", "label": "Wake"},
+    {"from": "writer", "to": "pr-evidence-check", "label": "New head"},
+    {"from": "recheck", "to": "review-policy", "label": "Review"},
+    {"from": "pr-evidence-check", "to": "review-policy", "label": "Checks"},
+    {"from": "main-branch-health", "to": "review-policy", "label": "Health"}
+  ]
+}

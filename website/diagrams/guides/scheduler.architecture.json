@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {"title": "Prefer a GPU or require one?", "locale": "en", "output": "scheduler.architecture.html", "quality_profile": "showcase", "feedback_links": false},
+  "layout": {"mode": "grid", "cellW": 245, "gapX": 150, "gapY": 124, "cols": 2},
+  "components": [
+    {"id": "ready", "type": "frontend", "label": "Eligible work", "sublabel": "Ready and unblocked", "icon": "queue", "row": 0, "col": 0},
+    {"id": "share", "type": "database", "label": "Capacity", "sublabel": "After project shares", "icon": "chart", "row": 0, "col": 1},
+    {"id": "group-scheduler", "type": "backend", "label": "Match a gateway", "sublabel": "No free GPU right now", "icon": "filter", "row": 1, "col": 0, "emphasis": true},
+    {"id": "prefer", "type": "backend", "label": "Preferred", "sublabel": "Try another host", "icon": "server", "row": 2, "col": 0},
+    {"id": "require", "type": "security", "label": "Required", "sublabel": "Wait for a GPU", "icon": "waiting", "row": 2, "col": 1}
+  ],
+  "connections": [
+    {"from": "ready", "to": "group-scheduler", "label": "Inspect"},
+    {"from": "share", "to": "group-scheduler", "label": "Check"},
+    {"from": "group-scheduler", "to": "prefer", "label": "Fallback"},
+    {"from": "group-scheduler", "to": "require", "label": "Hold", "variant": "dashed"}
+  ]
+}

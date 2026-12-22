@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {"title": "Share setup, keep edits private", "locale": "en", "output": "workspaces.architecture.html", "quality_profile": "showcase", "feedback_links": false},
+  "layout": {"mode": "grid", "cellW": 245, "gapX": 150, "gapY": 124, "cols": 2},
+  "components": [
+    {"id": "main", "type": "external", "label": "Main", "sublabel": "Pinned commit", "icon": "database", "row": 0, "col": 0},
+    {"id": "workspace-prewarming", "type": "database", "label": "Warm cache", "sublabel": "Read-only match", "icon": "cache", "row": 0, "col": 1},
+    {"id": "workspace-manager", "type": "backend", "label": "Private checkouts", "sublabel": "Clean setup on a cache miss", "icon": "bucket", "row": 1, "col": 0, "emphasis": true},
+    {"id": "agent-a", "type": "frontend", "label": "Worker A", "sublabel": "Its own changes", "icon": "edit", "row": 2, "col": 0},
+    {"id": "agent-b", "type": "frontend", "label": "Worker B", "sublabel": "Its own changes", "icon": "edit", "row": 2, "col": 1}
+  ],
+  "connections": [
+    {"from": "main", "to": "workspace-prewarming", "label": "Refresh"},
+    {"from": "main", "to": "workspace-manager", "label": "Checkout"},
+    {"from": "workspace-prewarming", "to": "workspace-manager", "label": "Seed", "variant": "dashed"},
+    {"from": "workspace-manager", "to": "agent-a", "label": "Isolate"},
+    {"from": "workspace-manager", "to": "agent-b", "label": "Isolate"}
+  ]
+}

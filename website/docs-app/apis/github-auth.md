@@ -140,7 +140,7 @@ The agent guards refuse local merges of the configured base and `gh pr update-br
 
 Agent processes do **not** inherit `GITHUB_TOKEN` or `GH_TOKEN`. The daemon scrubs them from every agent environment, so `env | grep -i -E 'GITHUB_TOKEN|GH_TOKEN'` in an agent shell returns nothing and a bare `curl` to `api.github.com` from an agent workspace is unauthenticated. The guarded `gh auth token` is refused.
 
-`tracker.github.publication` decides who writes branches, pull requests, reviews and ticket comments. See [the configuration reference](/reference/configuration-tracker#tracker-github-publication).
+`tracker.github.publication` decides who writes branches, pull requests, reviews and ticket comments. See [the configuration reference](/reference/configuration-tracker#tracker).
 
 **`agent` (default).** The daemon writes the bot PAT to `~/.aiur/github-budget/agent-token`. The `gh` and `git` guards inject it only into the real process they spawn for one governed call.
 

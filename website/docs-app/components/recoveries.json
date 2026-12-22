@@ -1,0 +1,278 @@
+{
+  "setup": [
+    {
+      "after": "apply-setup",
+      "trigger": "The installer stops after saving the project settings.",
+      "actions": [
+        {"component": "setup", "owner": "BO-54", "actor": "Agent", "kind": "Code", "title": "Compare installed tools with the approved plan", "detail": "Read back the files and installations. Preserve existing choices and any intervening edits.", "via": "previewSetup"},
+        {"component": "setup", "owner": "BO-54", "actor": "System", "kind": "Code", "title": "Apply only the missing, approved changes", "detail": "Recheck the plan and file hashes. A changed plan needs fresh approval before any writes.", "via": "applySetup"}
+      ],
+      "outcome": "Verify setup again. If the plan changed, return to the creator for approval."
+    }
+  ],
+  "request": [
+    {
+      "after": "scope",
+      "trigger": "The goal is clear enough to explore, but the scope is still uncertain.",
+      "actions": [
+        {"component": "intake", "owner": "BO-08", "actor": "Executor", "kind": "Skill", "title": "Ask which trade-off matters most", "detail": "Ask about the trade-off in the active conversation. Record possibilities separately from decisions.", "via": "/aiur-work-intake"},
+        {"component": "intake", "owner": "BO-08", "actor": "Creator", "kind": "Human", "title": "“Compare the options before we decide.”", "detail": "The creator authorizes a focused comparison and leaves scope open."}
+      ],
+      "outcome": "Research the open question before committing to a scope."
+    }
+  ],
+  "plan": [
+    {
+      "after": "findings",
+      "trigger": "When the research results come back, one helper cites an outdated engine API.",
+      "actions": [
+        {"component": "research", "owner": "BO-55", "actor": "Executor", "kind": "Skill", "title": "Separate verified findings from the disputed claim", "detail": "Compare the source revision with the project version. Keep evidence from independent investigations.", "via": "/aiur-research-spike reconcile"},
+        {"component": "research", "owner": "BO-55", "actor": "Helper", "kind": "Skill", "title": "Check the missing API against the current release", "detail": "Reopen only the affected question. Return a source or a small reproducible test within the agreed research budget.", "via": "/aiur-research-spike"}
+      ],
+      "outcome": "Rejoin the findings before planning dependent work. Leave unresolved assumptions out of the tickets."
+    }
+  ],
+  "model": [
+    {
+      "after": "balance",
+      "trigger": "An account’s latest allowance or reset time cannot be confirmed.",
+      "actions": [
+        {"component": "usage", "owner": "BO-23", "actor": "System", "kind": "CLI", "title": "Refresh the affected allowance", "detail": "Use the current account reading. Do not treat an old balance as spare funding.", "via": "aiur accounts --json"}
+      ],
+      "outcome": "Leave preferences unchanged while usage is unknown. Other funded work can proceed."
+    },
+    {
+      "after": "quote",
+      "title": "Allowance changes after the quote",
+      "trigger": "The subscription runs out between the quote and launch.",
+      "actions": [
+        {"component": "budget", "owner": "BO-25", "actor": "System", "kind": "Code", "title": "Stop the launch if the reservation fails", "detail": "Recheck the remaining allowance and spending limits for this attempt before starting a worker.", "via": "reserve"},
+        {"component": "usage", "owner": "BO-23", "actor": "System", "kind": "CLI", "title": "Find the next reset or an eligible login", "detail": "Stay within the authorized accounts and billing mode. An empty subscription does not permit a paid fallback.", "via": "aiur accounts --json"}
+      ],
+      "outcome": "Requote under the same limits or wait for the reset."
+    }
+  ],
+  "launch": [
+    {
+      "after": "start",
+      "trigger": "Gateway B loses the connection just after starting a worker.",
+      "actions": [
+        {"component": "runner", "owner": "BO-01", "actor": "System", "kind": "Code", "title": "Find the original run by task key", "detail": "Recover the saved attempt ID. Replay progress from the last event position and check for a result before retrying.", "via": "recoverAttempt"},
+        {"component": "terminal", "owner": "BO-65", "actor": "Executor", "kind": "Skill", "title": "Find the original tab if the worker is still running", "detail": "On a terminal-backed gateway, match the named session to this exact run before attaching.", "via": "/aiur-run session"}
+      ],
+      "outcome": "Continue the existing run or use its saved result. An unknown start stays on hold."
+    },
+    {
+      "after": "capacity",
+      "title": "A gateway fills up",
+      "trigger": "Another project takes the last available session before launch.",
+      "actions": [
+        {"component": "gateway", "owner": "BO-28", "actor": "System", "kind": "Code", "title": "Hold the start when capacity is unavailable", "detail": "The earlier inspection was a snapshot. A fresh capacity check refuses the slot, so release provisional reservations before replanning.", "via": "admit"},
+        {"component": "scheduler", "owner": "BO-30", "actor": "System", "kind": "CLI", "title": "Recheck eligible gateways automatically", "detail": "Respect project allocation, account limits, required tools and existing claims on every candidate.", "via": "aiur scheduler plan"}
+      ],
+      "outcome": "Retry admission on an eligible gateway or leave the ticket queued."
+    },
+    {
+      "after": "model",
+      "trigger": "At launch, the model catalog is too old to confirm the requested release.",
+      "actions": [
+        {"component": "models", "owner": "BO-24", "actor": "System", "kind": "Code", "title": "Hold the unverified route", "detail": "Resolve the requested model family against approved catalog data. Never guess which release is latest.", "via": "resolveModel"},
+        {"component": "models", "owner": "BO-24", "actor": "System", "kind": "CLI", "title": "Recheck the route after a catalog refresh", "detail": "Keep the required effort, permissions and billing limits. A family override still applies.", "via": "aiur provider choose"}
+      ],
+      "outcome": "Pin the verified stable release or leave this ticket queued.",
+      "title": "A model version cannot be verified"
+    }
+  ],
+  "design": [
+    {
+      "after": "prototype",
+      "trigger": "At prototype review, the creator says the layout obscures an important control.",
+      "actions": [
+        {"component": "workflows", "owner": "BO-19", "actor": "System", "kind": "Code", "title": "Keep implementation on hold", "detail": "Keep the approved mock. Recheck only the prototype and downstream work affected by the change.", "via": "advance"},
+        {"component": "request", "owner": "BO-15", "actor": "Agent", "kind": "Skill", "title": "Ask the creator to try the revised prototype", "detail": "Attach the replacement prototype revision. A decision on the previous revision cannot approve this one.", "via": "/aiur-request"}
+      ],
+      "outcome": "Resume implementation when the creator approves the revised prototype."
+    },
+    {
+      "after": "approval",
+      "title": "Approval arrives for an older mock",
+      "trigger": "The mock changes while its review is open.",
+      "actions": [
+        {"component": "request", "owner": "BO-15", "actor": "System", "kind": "Code", "title": "Reject approval for the superseded mock", "detail": "Match the response to the current revision and authorized responder before consuming it.", "via": "request.respond"},
+        {"component": "artifacts", "owner": "BO-63", "actor": "Agent", "kind": "Skill", "title": "Fetch the replacement mock for a fresh review", "detail": "Confirm the artifact belongs to the expected project and revision before presenting it.", "via": "/aiur-artifact-bridge"}
+      ],
+      "outcome": "Return to mock review. Prototyping waits for the current image to be approved."
+    },
+    {
+      "after": "transfer",
+      "title": "The approved file is unavailable",
+      "trigger": "The prototype agent cannot open the mock the creator chose.",
+      "actions": [
+        {"component": "artifacts", "owner": "BO-63", "actor": "Agent", "kind": "Skill", "title": "Try the approved export or an authorized helper", "detail": "Confirm the source identity, exact revision and content before passing the file to another worker.", "via": "/aiur-artifact-bridge"},
+        {"component": "workflows", "owner": "BO-19", "actor": "System", "kind": "Code", "title": "Keep the affected stage on hold", "detail": "Accept only the previously chosen content. Other independent work can continue.", "via": "advance"},
+        {"component": "request", "owner": "BO-15", "actor": "Agent", "kind": "Skill", "title": "Ask for a replacement only if recovery fails", "detail": "A replacement requires its own confirmation. Reusing an identical verified copy needs no second decision.", "via": "/aiur-request"}
+      ],
+      "outcome": "Resume with the original design or a newly approved replacement."
+    }
+  ],
+  "handoff": [
+    {
+      "after": "resume",
+      "trigger": "The push changes the branch, but the required work is still missing.",
+      "actions": [
+        {"component": "workflows", "owner": "BO-19", "actor": "System", "kind": "Code", "title": "Keep only the dependent step waiting", "detail": "Compare the supplied revision with the agreed result. An unrelated update does not authorize a new run.", "via": "advance"},
+        {"component": "listeners", "owner": "BO-50", "actor": "System", "kind": "Listener", "title": "Continue watching the branch", "detail": "Preserve the current watch and coalesce duplicate notifications. Do not spend a turn on unrelated activity.", "via": "deliver"}
+      ],
+      "outcome": "Unrelated work can continue. Check again on the next relevant change."
+    }
+  ],
+  "progress": [
+    {
+      "after": "gateway",
+      "trigger": "Gateway B goes offline after Agent B reports 60%.",
+      "actions": [
+        {"component": "fleet", "owner": "BO-39", "actor": "System", "kind": "Code", "title": "Show the last report and its age", "detail": "Keep the observed percentage but mark current activity unknown. Disconnection alone cannot establish a failure.", "via": "fleet"},
+        {"component": "history", "owner": "BO-31", "actor": "System", "kind": "Code", "title": "Reconcile saved events after reconnect", "detail": "Match replayed event IDs with live updates. Preserve gaps and apply corrections only once.", "via": "observe"}
+      ],
+      "outcome": "Replace the stale estimate when a newer report arrives. Completion still needs evidence."
+    },
+    {
+      "after": "reminder",
+      "title": "A progress update is overdue",
+      "trigger": "A worker is busy when its next reminder falls due.",
+      "actions": [
+        {"component": "history", "owner": "BO-32", "actor": "System", "kind": "CLI", "title": "Keep the last estimate and show its age", "detail": "Read the saved snapshot. A heartbeat does not refresh an estimate. Never substitute zero for a missing report.", "via": "aiur run show"},
+        {"component": "runner", "owner": "BO-01", "actor": "System", "kind": "Automation", "title": "Combine reminders at the next safe turn", "detail": "Keep one prompt per active attempt. Never interrupt a tool, wake a parked agent or spend a separate turn.", "via": "runner.progress_interval_seconds"}
+      ],
+      "outcome": "The next valid report refreshes the bar. No reply leaves the estimate dated."
+    },
+    {
+      "after": "provider",
+      "title": "Several workers lose the same provider",
+      "trigger": "The same provider starts rejecting requests from multiple runs.",
+      "actions": [
+        {"component": "alerts", "owner": "BO-35", "actor": "System", "kind": "Code", "title": "Group failures and count affected runs", "detail": "Match the project, provider and failure code. Repeated failures from the same attempt only update the existing incident.", "via": "recordSignal"},
+        {"component": "alerts", "owner": "BO-35", "actor": "System", "kind": "Code", "title": "Confirm recovery for this incident", "detail": "Match fresh recovery evidence to the affected service and incident. An older recovery cannot close a newer outage.", "via": "applyRecovery"}
+      ],
+      "outcome": "The alert clears when service returns. Failed tickets still need their own checks."
+    }
+  ],
+  "review": [
+    {
+      "after": "checks",
+      "trigger": "A required job fails on the latest revision while the writer is waiting.",
+      "actions": [
+        {"component": "ci", "owner": "BO-34", "actor": "System", "kind": "Code", "title": "Compare the failed job with main", "detail": "Read the current attempt and the same check on its base. Route an existing failure or provider outage separately. Only a confirmed regression goes to the writer.", "via": "diagnoseCI"},
+        {"component": "workflows", "owner": "BO-19", "actor": "System", "kind": "Listener", "title": "Wake the writer for the regression", "detail": "Resume the waiting writer once after checking the live attempt, grant, claim and budget. A check notification alone cannot authorize work.", "via": "resumeStep"},
+        {"component": "tests", "owner": "BO-77", "actor": "Writer", "kind": "Agent", "title": "Test the fix and push a new revision", "detail": "Reproduce the failure, add a regression test and publish the correction. Refresh the review and CI evidence for the new commit."}
+      ],
+      "outcome": "Return to the reviewer for the new commit. Keep merging blocked until its checks pass.",
+      "expanded": true
+    },
+    {
+      "after": "merge",
+      "title": "The merge reply is lost",
+      "trigger": "The queue accepts H3 but the connection drops before a landing is confirmed.",
+      "actions": [
+        {"component": "merge", "owner": "BO-11", "actor": "System", "kind": "Code", "title": "Look up the original merge before retrying", "detail": "Read back the original submission and identify the actual landing commit before reporting success.", "via": "confirmLanding"}
+      ],
+      "outcome": "Leave release on hold while the entry is pending. Continue only after landing is verified."
+    }
+  ],
+  "verify": [
+    {
+      "after": "main",
+      "trigger": "A required job fails on the current tip after landing. The project allows automated repairs.",
+      "actions": [
+        {"component": "ci", "owner": "BO-34", "actor": "System", "kind": "Code", "title": "Isolate the failing job and its cause", "detail": "Compare the latest attempt with previous evidence. A stale run or a provider outage does not justify a code change.", "via": "diagnoseCI"},
+        {"component": "workflows", "owner": "BO-18", "actor": "System", "kind": "Listener", "title": "Propose one linked repair", "detail": "Repair is enabled for this project. The host can resume a matching worker or admit one replacement through normal pickup. Require the current grant and budget.", "via": "planAction"},
+        {"component": "tests", "owner": "BO-77", "actor": "Agent", "kind": "Agent", "title": "Test the fix and open a repair PR", "detail": "The admitted worker verifies the correction and opens it for normal review. It cannot push directly to main."}
+      ],
+      "outcome": "Confirm recovery on main after the fix lands.",
+      "expanded": true
+    },
+    {
+      "after": "deployment",
+      "trigger": "The controller is unavailable or reports an unexpected serving version.",
+      "actions": [
+        {"component": "release", "owner": "BO-57", "actor": "System", "kind": "Code", "title": "Recheck the original deployment", "detail": "Use the original deployment ID and current serving evidence. Never redeploy just to discover status.", "via": "verifyTarget"},
+        {"component": "request", "owner": "BO-15", "actor": "Agent", "kind": "Skill", "title": "Ask for missing evidence if still blocked", "detail": "Open one follow-up for the exact target and version. Leave the accepted ticket done and delivery unverified.", "via": "/aiur-request"}
+      ],
+      "outcome": "Do not launch production QA against the wrong build.",
+      "title": "The live version cannot be confirmed"
+    },
+    {
+      "after": "acceptance",
+      "trigger": "The check finds a reproducible difference on the verified production version.",
+      "actions": [
+        {"component": "tests", "owner": "BO-77", "actor": "Verifier", "kind": "CLI", "title": "Identify the failing case and revision", "detail": "Compare the recorded behavior with the approved expectation. Exclude observations from other deployments.", "via": "aiur tests assess"},
+        {"component": "request", "owner": "BO-15", "actor": "Verifier", "kind": "Skill", "title": "Request a correction or rollback decision", "detail": "Open one linked follow-up. A failed check alone grants no rollback or release permission.", "via": "/aiur-request"}
+      ],
+      "outcome": "A rollback needs separate authorization and evidence of recovery.",
+      "title": "The live change fails its acceptance test"
+    }
+  ],
+  "improve": [
+    {
+      "after": "observations",
+      "trigger": "After the trial, the editor has recorded successful loads but no starts.",
+      "actions": [
+        {"component": "analytics", "owner": "BO-33", "actor": "Editor", "kind": "Code", "title": "Report the failure rate as unknown", "detail": "Successful loads omit attempts that stopped early. Keep project events separate from factory measurements.", "via": "measure"},
+        {"component": "experiments", "owner": "BO-05", "actor": "Agent", "kind": "CLI", "title": "Define a startup signal and a fresh comparison", "detail": "Obtain permission to capture starts. Freeze the denominator, sample size and stop rule before collecting new data.", "via": "aiur experiment plan"}
+      ],
+      "outcome": "Repeat the comparison with complete counts. Draw no conclusion from successful loads alone."
+    }
+  ],
+  "reproduce": [
+    {
+      "after": "patch",
+      "trigger": "An open pull request already addresses the missed key release.",
+      "actions": [
+        {"component": "github", "owner": "BO-02", "actor": "Agent", "kind": "Skill", "title": "Check whether the fix covers switching tabs", "detail": "Compare the creator’s steps with the tests in the existing pull request.", "via": "/aiur-gh-access"},
+        {"component": "tickets", "owner": "BO-09", "actor": "Agent", "kind": "Agent", "title": "Share the creator’s steps with the current worker", "detail": "Give the worker the order of the key press, tab switch and release in the existing review."}
+      ],
+      "outcome": "Follow the existing pull request. No second worker starts."
+    }
+  ],
+  "fix": [
+    {
+      "after": "replay",
+      "trigger": "The ship stops normally in the worker’s first test.",
+      "actions": [
+        {"component": "tests", "owner": "BO-77", "actor": "Worker", "kind": "Skill", "title": "Try releasing the key before and after switching tabs", "detail": "Keep the original game version and key the same. Change only the order of the two actions.", "via": "/aiur-component-test scenarios"}
+      ],
+      "outcome": "Keep the failing sequence as a test. If both pass, ask the creator for the missing step before changing the controls."
+    }
+  ],
+  "land": [
+    {
+      "after": "revision",
+      "trigger": "The keyboard test passes, but the ship keeps moving when the phone interrupts a touch.",
+      "actions": [
+        {"component": "ci", "owner": "BO-34", "actor": "Reviewer", "kind": "Skill", "title": "Show the worker which touch test failed", "detail": "Find the failing step in the latest report and include the exact version in the review.", "via": "/aiur-pr-review ci"},
+        {"component": "tests", "owner": "BO-77", "actor": "Worker", "kind": "Agent", "title": "Fix the interrupted touch and repeat both tests", "detail": "Reproduce the failure in the private copy, clear the interrupted touch and check that the keyboard fix still works."}
+      ],
+      "outcome": "The reviewer checks the revised fix. The owner gets fresh results for both input methods."
+    }
+  ],
+  "look": [
+    {
+      "after": "history",
+      "trigger": "The most recent worker update is two hours old.",
+      "actions": [
+        {"component": "history", "owner": "BO-32", "actor": "Agent", "kind": "Code", "title": "Find the last confirmed result and its time", "detail": "Use the original report time. Reopening the ticket gives no new evidence of progress.", "via": "snapshot"}
+      ],
+      "outcome": "“The movement test passed two hours ago. I can’t tell what the worker has done since.”"
+    }
+  ],
+  "explain": [
+    {
+      "after": "access",
+      "trigger": "The creator can read the ticket but has no access to the controls team’s latest change.",
+      "actions": [
+        {"component": "history", "owner": "BO-32", "actor": "Agent", "kind": "CLI", "title": "Read the last confirmed blocker and its time", "detail": "Stay within the creator’s permissions. Use the saved report and leave the current state of the controls unknown.", "via": "aiur run show"}
+      ],
+      "outcome": "“Two hours ago, we were waiting for working controls. I can’t see whether they’re ready now.”"
+    }
+  ]
+}

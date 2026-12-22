@@ -1,8 +1,12 @@
-.activity-map{
+.activity-map,.recovery-route{
   --wire:color-mix(in srgb,var(--brand) 55%,var(--divider));
-  --connector:19px;
+  --connector:13px;
   container:activity / inline-size;
   margin:0;line-height:1.35;font-size:.88rem;
+}
+.activity-map .optional-key{display:none}
+@media (any-pointer:coarse),print{
+  .activity-map .optional-key{display:block;margin-top:8px;color:var(--vp-c-text-2);font-size:.8rem}
 }
 .activity-track>li{position:relative;min-width:0}
 .activity-track>li+li{margin-top:var(--connector)}
@@ -12,36 +16,66 @@
 .activity-track>li+li::before{top:calc(-1 * var(--connector));height:calc(var(--connector) - 4px);border-left:1px solid var(--wire)}
 .activity-track>li+li::after{top:-10px;border:solid var(--wire);border-width:0 1.5px 1.5px 0;width:6px;height:6px;
   transform:translateX(-45%) rotate(45deg)}
-.journey .activity{
-  border-radius:11px;border:1px solid var(--divider);
-  background:var(--surface);transition:border-color .2s,background-color .2s
+/* A single action can run concurrently across a whole set. Keep each real
+   action and tab stop once, with the exposed edges drawn in a narrow gutter. */
+.activity-track>li[data-parallel]{
+  --stack-width:clamp(18px,4cqi,36px);padding-inline-end:var(--stack-width)
 }
-.journey .activity:is([open],:hover){border-color:color-mix(in srgb,var(--family) 42%,var(--divider))}
-.journey .activity[open]{background:color-mix(in srgb,var(--family) 4%,var(--vp-c-bg))}
-.journey .activity summary{
-  display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);
-  align-items:center;padding:8px 28px 8px 10px;gap:6px 14px;min-height:44px;
+.parallel-stack{
+  position:absolute;inset-block:1px;inset-inline-end:0;width:calc(var(--stack-width) + 9px);
+  overflow:hidden;mask-image:linear-gradient(90deg,transparent,#000 9px,#000 75%,transparent)
 }
-.journey .activity summary::after{right:12px;color:var(--subtle)}
-.journey .activity summary:hover{color:var(--ink)}
-.journey .activity summary:hover::after{color:var(--brand)}
-.action-node,.action-method{display:flex;align-items:center;gap:5px 10px;min-width:0}
+.parallel-stack i{
+  position:absolute;box-sizing:border-box;inset-inline-start:-5px;
+  inset-block:calc(var(--level)*min(2px,3%));
+  inset-inline-end:calc((4 - var(--level))*var(--stack-width)/4);
+  z-index:calc(5 - var(--level));pointer-events:none;
+  border-radius:0 10px 10px 0;border:1px solid var(--wire);border-left:none;
+  background:color-mix(in srgb,var(--brand) 8%,var(--vp-c-bg));
+  opacity:calc(1.06 - .21*var(--level))
+}
+.parallel-stack i:nth-child(1){--level:1}
+.parallel-stack i:nth-child(2){--level:2}
+.parallel-stack i:nth-child(3){--level:3}
+.parallel-stack i:nth-child(4){--level:4}
+.activity-track>li[data-parallel]>:is(.activity,.activity-fork){
+  position:relative;z-index:5;background:var(--surface)
+}
+.activity-track>li[data-parallel]>.activity-fork{
+  border:1px solid var(--divider);border-radius:11px;padding:8px
+}
+@container activity (max-width:530px){
+  .activity-track>li[data-parallel]>.activity-fork{padding:6px}
+}
+.journey .activity{border-radius:11px;border:1px solid var(--divider);background:var(--surface)}
+.action-row{display:flex;align-items:center;flex-wrap:wrap;gap:6px 11px;padding:7px 10px;min-height:42px}
+.action-node,.action-actor,.action-method{display:inline-flex;align-items:center;min-width:0;max-width:100%}
+.action-node{gap:6px;flex-wrap:wrap}
+.action-actor{gap:5px;font-weight:530;font-size:.8rem;color:var(--subtle);min-width:6.4em}
+.action-actor>span:first-child{display:flex;flex:none}
+.action-actor .visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .action-tag{display:inline-flex;align-items:center;gap:5px;color:color-mix(in srgb,var(--family) 85%,var(--ink));flex:none;
   max-width:100%;font-size:.78rem;font-weight:570;border-radius:7px;padding:5px 7px;
   background:color-mix(in srgb,var(--family) 8%,transparent)}
 .action-tag>span{display:flex;flex:none}
 .action-tag sup{margin-left:-3px;align-self:flex-start;position:static;font-size:1em;line-height:.85}
-.action-title{font-weight:570;letter-spacing:-.01em}
-.action-method{font-weight:475;font-size:.81rem;color:var(--subtle);gap:4px 8px;flex-wrap:wrap}
-.action-method code{font-family:var(--vp-font-family-mono);font-size:.77rem;line-height:1.4;font-weight:500;
-  color:var(--ink);white-space:normal;overflow-wrap:anywhere}
-.action-kind{font-size:.73rem;font-weight:590;letter-spacing:.01em;color:var(--brand)}
-.action-facts{margin:0 12px;padding:10px 0 12px;border-top:1px solid var(--divider);font-size:.88rem}
-.journey .action-facts p{max-width:85ch;padding-bottom:7px;line-height:1.5;color:var(--ink)}
-.action-facts>div{display:flex;align-items:baseline;gap:4px 14px;flex-wrap:wrap;font-size:.8rem;color:var(--subtle)}
-.action-facts a{font-weight:560;color:var(--brand)}
-.action-facts a:hover{text-decoration:underline;text-underline-offset:3px}
-.action-facts small{font-size:.78rem}
+.action-actor.symbolOnly{min-width:0}
+.action-tag:hover{background:color-mix(in srgb,var(--family) 16%,transparent)}
+.action-title{flex:1 1 12em;font-weight:540;letter-spacing:-.01em;text-wrap:pretty}
+.action-method{margin-left:auto;font-size:.79rem;align-items:stretch;color:var(--ink);border-radius:7px;
+  background:var(--vp-c-bg);border:1px solid var(--divider)}
+.action-method code{padding:4px 7px;font:500 .76rem/1.4 var(--vp-font-family-mono);
+  white-space:normal;overflow-wrap:anywhere;min-width:0}
+.action-method code span{display:inline-block;max-width:100%;vertical-align:top}
+.action-kind{display:flex;align-items:center;padding:4px 7px;flex:none;font-weight:550;font-size:.75rem;
+  color:color-mix(in srgb,var(--ink) 28%,var(--subtle));
+  background:color-mix(in srgb,var(--ink) 6%,transparent);border-radius:6px}
+.action-kind:not(:last-child){border-radius:6px 0 0 6px;border-right:1px solid var(--divider)}
+.journey a.action-method,.journey a.action-method code,
+.journey a.action-method:hover,.journey a.action-method:hover code{text-decoration:none}
+.journey a.action-method:hover{border-color:var(--subtle);background:var(--wash)}
+.journey a.action-method:focus-visible{outline:2px solid var(--brand);outline-offset:3px}
+.journey .action-context{margin:0 11px;padding:0 0 9px;font-size:.85rem;line-height:1.45;color:var(--subtle)}
 .activity-fork{--fork-gap:16px;text-align:center}
 .fork-label{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:4px 12px;padding:6px}
 .fork-label span{display:inline-flex;align-items:center;gap:8px;color:var(--brand);font-size:.78rem;font-weight:580}
@@ -61,12 +95,23 @@
 .fork-path{min-width:0;border-radius:12px;border:1px solid var(--divider);padding:8px 9px 10px}
 .fork-path>b{display:block;color:var(--brand);font-size:.82rem;margin:0 0 8px}
 .fork-path .activity-track{text-align:left}
-.journey .fork-path .activity summary{grid-template-columns:1fr}
-.fork-path .action-node{flex-wrap:wrap}
+.fork-path .action-title{flex-basis:100%;order:2}
+/* Equal-length parallel tracks share row heights when a title or command wraps. */
+@supports (grid-template-rows:subgrid){
+  @container activity (width > 530px){
+    .fork-paths.paired{grid-template-rows:auto repeat(var(--pairs),auto);row-gap:0}
+    .paired>.fork-path,.paired>.fork-path>.activity-track{
+      display:grid;grid-template-rows:subgrid;row-gap:0
+    }
+    .paired>.fork-path{grid-row:1/-1}
+    .paired>.fork-path>.activity-track{grid-row:2/-1}
+    .paired>.fork-path>.activity-track>li{display:grid;grid-template-columns:minmax(0,1fr)}
+  }
+}
 .journey .fork-join{margin:3px auto;max-width:64ch;text-wrap:balance;color:var(--subtle);font-size:.84rem}
 @container activity (max-width:680px){
-  .journey .activity summary{grid-template-columns:1fr}
-  .action-node{flex-wrap:wrap}
+  .action-title{flex-basis:100%;order:2}
+  .action-actor{min-width:auto;margin-right:3px}
 }
 @container activity (max-width:530px){
   .fork-paths{grid-template-columns:1fr;gap:10px;padding-block:6px}
@@ -77,7 +122,47 @@
   .action-title{font-size:.84rem}
   .action-method{font-size:.78rem}
 }
-@media(prefers-reduced-motion:no-preference){
-  .activity[open] .action-facts{animation:explain-action .23s ease-out}
+@container activity (max-width:400px){
+  .action-row{padding-inline:7px;column-gap:6px}
+  .action-node{gap:4px}
+  .action-actor{gap:3px;margin-right:0;font-size:.76rem}
+  .action-tag{gap:3px;padding-inline:5px}
+  .action-method code,.action-kind{padding-inline:5px}
 }
-@keyframes explain-action{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:translateY(0)}}
+
+/* One bar distributes the tickets. The second joins their findings. */
+.research-deck .fork-paths{
+  --fork-gap:15px;--tail:45px;--space:7px;
+  display:grid;grid-template-columns:repeat(5,minmax(0,1fr)) var(--tail);margin:0;
+  padding:var(--fork-gap) 0;gap:var(--space);list-style:none
+}
+.research-deck .fork-paths::before,.research-deck .fork-paths::after{
+  display:block;inset-inline:calc((100% - var(--tail) - 5 * var(--space))/10) 24px;
+  border-inline:0;border-radius:0
+}
+.research-deck .fork-path,.research-deck .other-paths{
+  position:relative;padding:10px 5px;border:1px solid var(--divider);background:var(--surface);
+  border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:start;
+  gap:6px;font-size:.79rem;line-height:1.4;color:var(--ink);text-wrap:balance;margin:0
+}
+.research-deck .fork-path b{display:flex;align-items:center;flex-direction:column;gap:4px;margin:0;font-size:.8rem}
+.research-deck .fork-path i{display:flex}
+.research-deck .fork-path small{color:var(--subtle);font-size:.78rem}
+.research-deck .other-paths{
+  color:var(--subtle);margin-right:11px;align-self:stretch;justify-content:center;padding:0;
+  letter-spacing:1px;font-size:.7rem;
+  box-shadow:5px 0 0 -2px var(--surface),6px 0 0 -2px var(--wire),10px 0 0 -4px var(--surface),11px 0 0 -4px var(--wire)
+}
+.research-deck .fork-paths>li::before,.research-deck .fork-paths>li::after{
+  content:"";position:absolute;left:50%;height:11px;border-left:1px solid var(--wire)
+}
+.research-deck .fork-paths>li::before{bottom:100%}
+.research-deck .fork-paths>li::after{top:100%}
+@container activity (max-width:660px){
+  .research-deck .fork-paths{grid-template-columns:repeat(3,minmax(0,1fr));padding:6px 0}
+  .research-deck .fork-paths::before,.research-deck .fork-paths::after,
+  .research-deck .fork-paths>li::before,.research-deck .fork-paths>li::after{display:none}
+}
+@container activity (max-width:370px){
+  .research-deck .fork-paths{grid-template-columns:repeat(2,minmax(0,1fr))}
+}

@@ -2,9 +2,9 @@
   {
     "id": "BO-01",
     "features": [
-      ["Find the original attempt","Reserve one task key. After a lost reply, check the same run. An empty result can precede a delayed start."],
+      ["Prepare the first turn","Combine shared instructions with the ticket role. Load required skills and list optional guides."],
       ["Enforce run limits","Check tools and permissions. On entry or resume, show time left, the spend cap and any verified balance."],
-      ["Reconnect or stop the same run","Replay percentage updates. After cancellation, confirm the worker and its tools have stopped."]
+      ["Reconnect or stop the same run","Find the original run by task key. Replay missed events or confirm the worker and its tools stopped."]
     ],
     "diagram": {
       "input": ["chat-bubble-bottom-center-text","Prompt"],
@@ -17,6 +17,9 @@
     "judgment": [],
     "rules": ["Check required tools and instructions","Keep one run per task key","Record the answer and exit separately"],
     "config": {"section": "runner", "entries": [
+      ["pre_prompt.shared",".aiur/worker.md","Use an approved shared brief. Inherit gateway instructions and override only unlocked entries."],
+      ["role_profiles",".aiur/roles.yaml","Map ticket roles to instructions, required skills and tools at a trusted revision."],
+      ["preload_max_bytes",32768,"Limit the size of preloaded guides. Hold the start if required material cannot fit."],
       ["model","review-model","Use the project’s review-model alias when it meets the session requirements."],
       ["effort","medium","Require at least medium reasoning effort."],
       ["timeout_seconds",600,"Set a hard limit. Eight minutes away leaves two in this example. A revised estimate cannot extend it."],
@@ -159,28 +162,28 @@
   {
     "id": "BO-08",
     "features": [
-      ["Search across projects","Match a growing task to existing tickets and owners. Leave a quick answer unticketed."],
-      ["Find the missing requirement","Suggest extending a ticket when it covers the goal and lacks a key test."],
-      ["Plan how to combine tickets","Preserve blockers, dependent tickets and decisions in the proposed merge."]
+      ["Size the request","Answer a simple question directly. Invite context when the goal could mean several things."],
+      ["Narrow the scope","Ask one focused follow-up at a time. Reuse earlier answers and agree on what success looks like."],
+      ["Find related work","Match the goal to existing tickets and owners before proposing a new ticket, extension or merge."]
     ],
     "diagram": {
-      "input": ["chat-bubble-bottom-center-text","New request"],
-      "center": "Find matches",
-      "work": ["ticket","Existing tickets"],
-      "outputs": [["link","Related work"],["user-group","Active owners"],["clipboard-document-list","Suggested action"]]
+      "input": ["chat-bubble-bottom-center-text","Prompt"],
+      "center": "Intake",
+      "work": ["question-mark-circle","Clarify scope"],
+      "outputs": [["chat-bubble-oval-left-ellipsis","Direct answer"],["clipboard-document-list","Brief"],["link","Related work"]]
     },
-    "judgment": ["Compare goals across tickets","Decide what still needs doing","Suggest extending or splitting work"],
+    "judgment": ["Size the task","Choose a useful follow-up","Compare goals across tickets"],
     "rules": ["Check ticket revisions and ownership","Flag missing links or cycles"],
     "config": {"section": "intake", "entries": [
       ["search_scope",["storefront/web","storefront/api"],"Look for related work in these two authorized repositories."]
     ]},
-    "example": ["Ask for autosave after a crash while a worker is already fixing recovery.","The proposal adds a missing restore test to that ticket and identifies its current owner."],
+    "example": ["Ask for better saving. Explain that you need unsaved edits back after a crash.","Intake finds the existing recovery ticket and proposes adding the missing restore test."],
     "recovery": ["The matching ticket changed during review","Refresh the ticket and compare the remaining work before submitting an edit."]
   },
   {
     "id": "BO-09",
     "features": [
-      ["Explain the next step","See whether a ticket is Open, Active or Done and what can happen next."],
+      ["Pick up ready tickets","Watch for the configured label. Recheck holds and ownership before an automatic or manual start."],
       ["Track pauses and blockers","Clear a pause while keeping any unmet dependencies visible."],
       ["Pick up unfinished work","Check the run, branch and pull request. Resume only unfinished steps after a safe transfer."]
     ],
@@ -193,6 +196,8 @@
     "judgment": [],
     "rules": ["Check every active hold","Check earlier actions before retrying","Separate closure from delivery"],
     "config": {"section": "tickets", "entries": [
+      ["dispatch","automatic","Pick up ready work within the project grant. Use manual to wait for an explicit start."],
+      ["ready_label","to-do","Match this GitHub label on an open issue. Recheck trusted readiness and all holds before pickup."],
       ["retry_limit",0,"Disable automatic retries after a failed attempt."]
     ]},
     "example": ["Resume a paused ticket from a second machine while a required dependency is still open.","After both machines refresh, the pause is gone and the remaining blocker still prevents a new start."],

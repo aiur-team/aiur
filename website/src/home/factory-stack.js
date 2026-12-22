@@ -1,4 +1,4 @@
-import {interfaces,work,foundations,examples} from './stack-groups.js';
+import {assembly,interfaces,work,foundations,examples} from './stack-groups.js';
 
 const rail=`<svg class="stackRail" viewBox="0 0 1000 30" preserveAspectRatio="none" aria-hidden="true">
  <path/><path class="lit" pathLength="1"/></svg>`;
@@ -26,7 +26,7 @@ function railLayout(map){
 }
 
 function rovingFocus(map){
- const closest=e=>e.target.closest('[data-stack-id]');
+ const closest=e=>e.target.closest('.stackItems > [data-stack-id]');
  map.addEventListener('keydown',e=>{
   const b=closest(e);
   if(!b||e.altKey||e.metaKey||e.ctrlKey||e.shiftKey)return;
@@ -49,14 +49,14 @@ function rovingFocus(map){
 export function factoryStack({byId,glyph,esc}){
  const map=document.getElementById('stackMap'),example=document.getElementById('stackExample');
  const cases=new Map(examples);
- function block(group,lane=false){
-  const tile=(id,i)=>{
+ function tile(id,i){
    const c=byId.get(id);
-   return `<button type="button" class="mapChip" data-stack-id="${id}" data-entry="${id}"
+   return `<button type="button" class="mapChip${id==='aiur'?' aiurSpectrum':''}" data-stack-id="${id}" data-entry="${id}"
     data-family="${c.category}" data-band="${c.level-1}" tabindex="${i?-1:0}"
     aria-label="${esc(c.name)}" aria-controls="finder" aria-expanded="false">
     ${glyph(c.icon,18)}<span class="stackName">${esc(c.name)}</span></button>`;
-  };
+ }
+ function block(group,lane=false){
   return `<div class="${lane?'stackLane':'stackBand'}" role="toolbar" aria-label="${group.title}">
    <h3>${group.title}</h3><div class="stackItems">${group.ids.map(tile).join('')}</div>
   </div>`;
@@ -67,7 +67,9 @@ export function factoryStack({byId,glyph,esc}){
   const pair=foundations.slice(i,i+2).map(g=>block(g)).join('');
   support.push('<div class="stackPair">'+pair+'</div>');
  }
- map.innerHTML=block(interfaces)+rail+'<div class="stackWork">'+work.map(g=>block(g,true)).join('')+'</div>'+
+ // This entry assembles the whole stack. It has no position in the pipeline.
+ map.innerHTML=`<div class="stackEntry">${assembly.ids.map(tile).join('')}</div>`+
+  block(interfaces)+rail+'<div class="stackWork">'+work.map(g=>block(g,true)).join('')+'</div>'+
   rail+'<div class="stackSupport">'+support.join('')+'</div>';
  const buttons=[...map.querySelectorAll('[data-stack-id]')];
  rovingFocus(map);

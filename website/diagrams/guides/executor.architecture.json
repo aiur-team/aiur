@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {"title": "The original agent stays in charge", "locale": "en", "output": "executor.architecture.html", "quality_profile": "showcase", "feedback_links": false},
+  "layout": {"mode": "grid", "cellW": 245, "gapX": 150, "gapY": 124, "cols": 2},
+  "components": [
+    {"id": "goal", "type": "frontend", "label": "Creator", "sublabel": "Goal and constraints", "icon": "person", "row": 0, "col": 0},
+    {"id": "executor-fallback", "type": "backend", "label": "Executor", "sublabel": "Coordinate within scope", "icon": "bot", "row": 0, "col": 1, "emphasis": true},
+    {"id": "study", "type": "frontend", "label": "Research", "sublabel": "Open questions", "icon": "search", "row": 1, "col": 0},
+    {"id": "plan", "type": "database", "label": "Scope", "sublabel": "Existing boundaries", "icon": "doc", "row": 1, "col": 1},
+    {"id": "proposal", "type": "backend", "label": "Rejoin findings", "sublabel": "Propose work within the agreed scope", "icon": "queue", "row": 2, "col": 0, "size": [222,82]}
+  ],
+  "connections": [
+    {"from": "goal", "to": "executor-fallback", "label": "Ask"},
+    {"from": "executor-fallback", "to": "study", "label": "Delegate"},
+    {"from": "executor-fallback", "to": "plan", "label": "Constrain"},
+    {"from": "study", "to": "proposal", "label": "Findings"},
+    {"from": "plan", "to": "proposal", "label": "Check"}
+  ]
+}

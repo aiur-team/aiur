@@ -1,15 +1,15 @@
 # Component groups
 
-The homepage and guide use 44 groups for 76 active tools. Of those groups, 23 bring related tools together and 21 stand alone. Each card presents one job through a sentence, three features and a diagram. Keep installation and permissions scoped to the selected operation.
+The homepage and docs show 47 components. Aiur, Donate and Updates reuse existing capabilities. Of the 44 groups that own the 76 active tools, 23 bring related tools together and 21 stand alone. Each card presents one job through a sentence, three features and a diagram. Keep installation and permissions scoped to the selected operation.
 
 See the [complete map and package decisions](../../docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/GROUPS.md). Edit [the catalog](../../docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/groups.json) on `v1`, then [refresh the website](../DOCUMENTATION.md#publish-a-v1-change). Keep the 78 original designs, references and build order. The two deferred clients remain outside the public catalog.
 
 ## Check the experience
 
-Open `/#components`. Older `/#stack` and `?view=groups` bookmarks reach the same directory. The stack keeps all 44 items in place while filters emphasize matches. Select a name to open its card beneath the compact stack. Its traces show possible cooperation. The circle shows build inputs.
+Open `/#components`. Older `/#stack` and `?view=groups` bookmarks reach the same directory. The stack keeps every item in place while filters emphasize matches. Aiur sits above the stack and in the center of the circle. Select a name to open its card. The compact stack shows where that component fits. The circle shows which components use one another.
 
 - **Voice** gives one place to look. For narration, select Speech Synthesis. No microphone, transcript store or conversation controller is required. A conversation can use a native provider path or compose transcription and playback. An adapter can check quota without opening an audio stream.
-- **Request** brings the decision and inbox together. A user responds to an agent’s Request with a Command. **Intake** starts from a proposed task and looks for work already under way. No prompt needs to become a decision just to enter the factory.
+- **Request** brings the decision and inbox together. A user responds to an agent’s Request with a Command. **Intake** clarifies scope with the creator. Check for related tickets during planning and for conflicting edits before pickup.
 - **Priorities** covers Build Order and Build Queue. A graph answers what can start. The queue decides which project gets time. **Scheduler** picks the host and **Gateway** exposes that host’s available capacity. **Fleet** reads the picture across machines.
 - **Contracts** stays visible. Combining it with SDK mislabels 16 inputs from other tools that reference a declaration. CLI is a good example. Following its line now opens Contracts. Following Scheduler’s line to Gateway opens the Gateway card with a link to Host Capacity.
 
@@ -34,6 +34,6 @@ For each pair, compare the same clean consumer using separate and shared impleme
 
 ## Check the projection
 
-[The group map](../src/home/groups.js) uses the [public build graph](../src/home/needs.js). Of 122 links, 38 exercise the final assembled product in Component Tests and 17 stay within a group. The remaining 67 become 57 distinct lines. A line may represent several checks. It never grants permission or installs a package. [Stack traces](../src/home/stack-groups.js) answer a separate question about how work moves.
+[The group map](../src/home/groups.js) joins each [example operation](../scripts/product-links.mjs) to its caller and supplier. Check that the circle, relationship preview and card use the [same connections](../src/home/dependencies.js). A line grants no permissions and installs no packages. [Stack traces](../src/home/stack-groups.js) show how work moves across the layers.
 
 [Browser and graph checks](../tests/component-groups.spec.ts) cover membership, missing peers, cycles, the stack sizes, combined provider tags, direct links, Back, compact spacing and mobile widths. When revising the map, try finding narration, the authority to run a remote job and the owner of a blocked ticket. If people cannot reach the right tool without guessing, revise its grouping before changing a spec.

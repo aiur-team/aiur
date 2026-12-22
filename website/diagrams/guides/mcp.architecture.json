@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {"title": "Expose a project lookup to an agent", "locale": "en", "output": "mcp.architecture.html", "quality_profile": "showcase", "feedback_links": false},
+  "layout": {"mode": "grid", "cellW": 245, "gapX": 150, "gapY": 124, "cols": 2},
+  "components": [
+    {"id": "mcp-builder", "type": "backend", "label": "MCP Builder", "sublabel": "Plan a read tool", "icon": "tool", "row": 0, "col": 0},
+    {"id": "mcp-server", "type": "security", "label": "MCP Server", "sublabel": "Check version and access", "icon": "server", "row": 0, "col": 1, "emphasis": true},
+    {"id": "lookup", "type": "frontend", "label": "Ask for ticket cost", "sublabel": "Call the listed tool", "icon": "bot", "row": 1, "col": 0},
+    {"id": "reply", "type": "database", "label": "Cost result", "sublabel": "With observation time", "icon": "chart", "row": 1, "col": 1}
+  ],
+  "connections": [
+    {"from": "mcp-builder", "to": "mcp-server", "label": "Guide", "variant": "dashed"},
+    {"from": "lookup", "to": "mcp-server", "label": "Query"},
+    {"from": "mcp-server", "to": "reply", "label": "Read"}
+  ]
+}

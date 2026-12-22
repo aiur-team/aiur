@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {"title": "One attempt, even after a disconnect", "locale": "en", "output": "runner.architecture.html", "quality_profile": "showcase", "feedback_links": false},
+  "layout": {"mode": "grid", "cellW": 245, "gapX": 150, "gapY": 124, "cols": 3},
+  "components": [
+    {"id": "context", "type": "frontend", "label": "Worker brief", "sublabel": "Role, skills, watches", "icon": "doc", "row": 0, "col": 0},
+    {"id": "capability-routing", "type": "security", "label": "Capability Routing", "sublabel": "Choose a permitted route", "icon": "filter", "row": 0, "col": 1},
+    {"id": "group-runner", "type": "backend", "label": "Agent Runner", "sublabel": "One attempt per task key", "icon": "bot", "row": 1, "col": 0, "size": [222,82], "emphasis": true},
+    {"id": "reconnect", "type": "frontend", "label": "Reconnect", "sublabel": "Use task key", "icon": "sync", "row": 2, "col": 0},
+    {"id": "progress", "type": "messagebus", "label": "Events", "sublabel": "Replay in order", "icon": "messagebus", "row": 2, "col": 1},
+    {"id": "exit", "type": "database", "label": "Result", "sublabel": "Work and exit", "icon": "stop", "row": 2, "col": 2}
+  ],
+  "connections": [
+    {"from": "context", "to": "group-runner", "label": "Load"},
+    {"from": "capability-routing", "to": "group-runner", "label": "Check"},
+    {"from": "reconnect", "to": "group-runner", "label": "Recover", "variant": "dashed"},
+    {"from": "group-runner", "to": "progress", "label": "Stream"},
+    {"from": "group-runner", "to": "exit", "label": "Finish"}
+  ]
+}

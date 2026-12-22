@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {"title": "Retry without duplicating a request", "locale": "en", "output": "sdk.architecture.html", "quality_profile": "showcase", "feedback_links": false},
+  "layout": {"mode": "grid", "cellW": 245, "gapX": 150, "gapY": 124, "cols": 2},
+  "components": [
+    {"id": "editor", "type": "frontend", "label": "Your app", "sublabel": "Revision and feedback", "icon": "frontend", "row": 0, "col": 0},
+    {"id": "aiur-sdk", "type": "backend", "label": "Typed call", "sublabel": "Include a request key", "icon": "terminal", "row": 0, "col": 1, "emphasis": true},
+    {"id": "service", "type": "external", "label": "Rework operation", "sublabel": "Use one key per distinct request", "icon": "server", "row": 1, "col": 0, "size": [222,82]},
+    {"id": "stored", "type": "database", "label": "Same input", "sublabel": "Find the earlier receipt", "icon": "success", "row": 2, "col": 0},
+    {"id": "different", "type": "security", "label": "Changed input", "sublabel": "Return a conflict", "icon": "failure", "row": 2, "col": 1}
+  ],
+  "connections": [
+    {"from": "editor", "to": "aiur-sdk", "label": "Call"},
+    {"from": "aiur-sdk", "to": "service", "label": "Submit"},
+    {"from": "service", "to": "stored", "label": "Replay"},
+    {"from": "service", "to": "different", "label": "Reject", "variant": "dashed"}
+  ]
+}

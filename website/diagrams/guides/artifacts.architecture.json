@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {"title": "Carry the approved mock into a prototype", "locale": "en", "output": "artifacts.architecture.html", "quality_profile": "showcase", "feedback_links": false},
+  "layout": {"mode": "grid", "cellW": 245, "gapX": 150, "gapY": 124, "cols": 2},
+  "components": [
+    {"id": "approved", "type": "frontend", "label": "Approved", "sublabel": "Mock B", "icon": "success", "row": 0, "col": 0},
+    {"id": "artifact-bridge", "type": "backend", "label": "Artifact Bridge", "sublabel": "Fetch that version", "icon": "download", "row": 0, "col": 1, "emphasis": true},
+    {"id": "matches", "type": "security", "label": "Verify content", "sublabel": "Check source, revision and hash", "icon": "security", "row": 1, "col": 0, "size": [222,82]},
+    {"id": "prototype", "type": "backend", "label": "Exact match", "sublabel": "Pass to prototyping", "icon": "tool", "row": 2, "col": 0},
+    {"id": "draft", "type": "external", "label": "Newer draft", "sublabel": "Keep it separate", "icon": "stop", "row": 2, "col": 1}
+  ],
+  "connections": [
+    {"from": "approved", "to": "artifact-bridge", "label": "Export"},
+    {"from": "artifact-bridge", "to": "matches", "label": "Verify"},
+    {"from": "matches", "to": "prototype", "label": "Pass on"},
+    {"from": "matches", "to": "draft", "label": "Hold", "variant": "dashed"}
+  ]
+}

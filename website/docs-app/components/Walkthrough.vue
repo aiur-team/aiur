@@ -65,7 +65,7 @@ function jump(id: string) {
     <nav v-if="guide" aria-label="Example reference">
       <a v-for="call in guide.calls" :key="call.anchor" :href="'#'+call.anchor"
          @click.left.exact.prevent="jump(call.anchor)"><code>{{ call.name }}</code></a>
-      <a href="#recovery" @click.left.exact.prevent="jump('recovery')">Recovery</a>
+      <a href="#recovery">Recovery</a>
     </nav>
   </section>
 </template>

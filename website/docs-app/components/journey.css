@@ -39,17 +39,7 @@
 .journey .route-prompt p{font-size:clamp(1.03rem,2.6cqi,1.28rem);font-weight:590;line-height:1.34;letter-spacing:-.02em}
 .journey .route-prompt span{font-weight:560;color:var(--subtle);font-size:.84rem}
 .journey .route-prompt small{color:var(--subtle);font-size:.84rem;margin-left:auto}
-.journey .route-index{border-top:0;border-bottom:1px solid var(--divider)}
-.journey .route-index summary{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 12px;font-size:.94rem}
-.journey .route-index small{color:var(--subtle);font-size:.82rem;font-weight:450}
-.journey .route-index nav{display:flex;flex-wrap:wrap;gap:3px 4px;padding-bottom:14px}
-.journey .route-index a{display:inline-flex;align-items:center;min-height:28px;padding:4px 7px;
-  font-size:.83rem;line-height:1.25;font-weight:520;color:var(--ink);background:var(--surface);
-  border-radius:6px;transition:background-color .18s,color .18s}
-.journey .route-index a:is(:hover,:focus-visible){color:var(--family);
-  background:color-mix(in srgb,var(--family) 12%,transparent)}
-.journey .route-key{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;
-  gap:4px 14px;font-size:.83rem;color:var(--subtle);padding:15px 0 12px}
+.journey .route-track{padding-top:var(--gutter)}
 .journey .stage{--rail:calc(var(--node)/2);position:relative;isolation:isolate;
   padding-left:calc(var(--node) + 12px);scroll-margin-top:118px}
 .journey .stage+.stage{margin-top:9px}
@@ -57,25 +47,28 @@
   left:var(--rail);border-left:1px solid color-mix(in srgb,var(--brand) 38%,var(--divider))}
 .journey .step-front,.journey .step-content{border:1px solid var(--divider);
   background:var(--vp-c-bg);border-radius:var(--radius)}
-.journey .step-front{display:grid;gap:18px;grid-template-columns:minmax(0,2fr) minmax(0,3fr);
-  padding:12px 16px;align-items:center;transition:border-color var(--pace),border-radius var(--pace)}
+.journey .step-front{position:relative;display:grid;gap:14px;grid-template-columns:minmax(0,2fr) minmax(0,3fr);
+  padding:12px 48px 12px 16px;align-items:center;transition:border-color var(--pace),border-radius var(--pace)}
 .journey .step-front:hover,.journey .expanded .step-front {
   border-color:color-mix(in srgb,var(--brand) 46%,var(--divider))}
 .journey .step-front h2{font-size:1rem;font-weight:615;letter-spacing:-.012em;line-height:1.34}
 .journey .step-toggle{display:flex;align-items:center;width:100%;justify-content:space-between;
   gap:9px;text-align:left;font:inherit;letter-spacing:inherit;border-radius:4px;min-height:44px}
+/* One native button owns the header. Only the component links sit above its hit area. */
+.journey .step-toggle::after{content:"";position:absolute;inset:0;z-index:1;cursor:pointer;border-radius:var(--radius)}
+.journey .tool-lane .tool-chip{position:relative;z-index:2}
 .journey .step-toggle:hover,.journey .expanded .heading-text{color:var(--brand)}
 .journey .heading-text small{display:block;color:var(--subtle);font-weight:430;font-size:.87rem;letter-spacing:normal;
   line-height:1.4;margin-top:4px}
-.journey .stage-number{position:absolute;top:20px;left:0;display:grid;place-content:center;
+.journey .stage-number{position:absolute;top:19px;left:calc(-13px - var(--node));display:grid;place-content:center;
   height:var(--node);width:var(--node);background:var(--vp-c-bg);color:var(--brand);border-radius:50%;
   border:1px solid color-mix(in srgb,var(--brand) 47%,var(--divider));font-size:.82rem;font-variant-numeric:tabular-nums}
 .journey .stage-number::before{content:"";position:absolute;inset:0;border-radius:inherit;
   background:var(--wash);opacity:.38}
 .journey .expanded .stage-number{background:var(--aiur-color-fill);color:var(--aiur-color-on-fill)}
-.journey .disclosure{flex-shrink:0;color:var(--subtle);transition:transform var(--pace)}
+.journey .disclosure{position:absolute;right:1px;top:calc(50% - 22px);display:grid;place-items:center;width:44px;height:44px;color:var(--subtle);transition:transform var(--pace)}
 .journey .expanded .disclosure{transform:rotate(180deg);color:var(--brand)}
-.journey .tool-lane{display:flex;gap:6px;flex-wrap:wrap}
+.journey .tool-lane{display:flex;justify-content:flex-end;gap:6px;flex-wrap:wrap}
 .journey .tool-chip{display:inline-flex;align-items:center;gap:6px;min-height:30px;max-width:100%;
   padding:5px 9px;color:var(--family);border-radius:8px;background:color-mix(in srgb,var(--family) 9%,transparent);
   border:1px solid transparent;font-size:.83rem;line-height:1.2;font-weight:540;transition:background-color .18s}
@@ -88,9 +81,10 @@
 .journey .slide>div{min-height:0;overflow:hidden}
 .journey .step-content{padding:16px;border-top:0;border-radius:0 0 var(--radius) var(--radius);
   font-size:.88rem;line-height:1.5}
-.journey .scene-notes{container: notes / inline-size;margin-top:18px}
 @container journey (max-width:790px){
-  .journey .step-front{grid-template-columns:1fr;gap:10px}
+  .journey .step-front{grid-template-columns:1fr;gap:10px;padding-right:16px}
+  .journey .step-toggle{padding-right:36px}
+  .journey .disclosure{top:9px}
   .journey .route-prompt small{display:none}
   .journey .stage{scroll-margin-top:140px}
 }
@@ -101,14 +95,19 @@
   .journey .step-front,.journey .step-content{padding:12px}
   .journey .step-toggle{padding-left:40px;align-items:flex-start}
   .journey .heading-text{padding-top:2px}
-  .journey .disclosure{padding-top:3px}
   .journey .route-prompt{display:block;padding:12px 0}
   .journey .route-prompt p{margin-top:3px}
-  .journey .route-index a{min-height:34px}
   .journey .route-tabs{width:100%;justify-content:space-between}
   .journey .route-tabs button{padding:13px 0;flex:auto;font-size:.84rem}
-  .journey .route-key{font-size:.8rem}
   .journey .tool-chip{font-size:.81rem;padding:7px 8px}
+}
+@media(max-width:520px){
+  .guide-page.journey{padding-inline:10px}
+  .journey .guide-heading{margin-inline:8px}
+}
+@container journey (max-width:460px){
+  .journey .scenario-card{--gutter:7px}
+  .journey .step-content{padding-inline:8px}
 }
 @media (prefers-reduced-motion: reduce){
   .journey *, .journey *::before, .journey *::after{animation:none!important;transition:none!important}

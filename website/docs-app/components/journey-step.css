@@ -1,33 +1,47 @@
 .journey .step-table{width:100%;font-size:.83rem;color:var(--ink);border-spacing:0;border-collapse:collapse;
-  line-height:1.35;margin:0 0 14px;text-align:left}
+  line-height:1.35;margin:0;text-align:left}
 .journey .step-table caption{text-align:left;font-size:.94rem;font-weight:600;margin-bottom:4px}
 .journey .step-table :is(td,th){text-align:left;vertical-align:top;white-space:normal;border-bottom:1px solid var(--divider);padding:7px}
 .journey .step-table tr>:first-child{padding-left:0}
 .journey .step-table th{font-weight:590}
 .journey .step-table th[scope=row]{min-width:60px;width:24%}
 .journey .step-table thead{font-size:.77rem;color:var(--subtle)}
-.journey details{border-top:1px solid var(--divider)}
-.journey .decisions details:first-child{border:0}
-.journey summary{position:relative;list-style:none;cursor:pointer;color:var(--ink);font-weight:550;
-  padding:10px 26px 10px 0;border-radius:3px}
-.journey summary::-webkit-details-marker{display:none}
-.journey summary::after{content:"";position:absolute;top:50%;right:7px;height:7px;width:7px;
-  border:solid currentColor;border-width:0 1.6px 1.6px 0;transform:translateY(-64%) rotate(45deg);transition:transform var(--pace)}
-.journey details[open]>summary::after{transform:translateY(-22%) rotate(225deg)}
-.journey summary:hover{color:var(--brand)}
-.journey details p,.journey dd{color:var(--subtle)}
-.journey details p{padding-bottom:14px;max-width:74ch}
-.journey .recovery summary{display:flex;align-items:center;gap:8px;color:color-mix(in srgb,var(--vp-c-danger-1) 77%,var(--ink))}
-.journey .recovery summary svg{width:18px;flex:none}
-.journey .recovery:not([open]){margin-bottom:-5px}
-.journey .gateway-fleet{display:flex;align-items:center;gap:10px;padding:5px 0 12px;color:var(--subtle);line-height:1.4}
-.journey .gateway-fleet>div{display:flex;gap:3px}
-.journey .gateway-fleet span{display:grid;grid-template-columns:repeat(2,4px);gap:2px;padding:4px;
-  border:1px solid var(--divider);border-radius:5px}
-.journey .gateway-fleet i{width:4px;height:4px;background:var(--subtle);border-radius:50%;opacity:.45}
-.journey .gateway-fleet span:nth-child(-n+2){background:var(--wash);border-color:var(--brand)}
-.journey .gateway-fleet span:nth-child(-n+2) i:first-child{background:var(--brand);opacity:1}
-@container notes (max-width:375px){
+.journey .recovery{
+  --failure-ink:color-mix(in srgb,var(--vp-c-danger-1) 80%,var(--ink));
+  --fail-line:color-mix(in srgb,var(--failure-ink) 33%,var(--divider));
+  border:1px solid var(--fail-line);border-radius:10px;min-width:0;
+  /* A nested mix of failure ink and surface crashes WebKit during style resolution. */
+  background:#e34f6109;
+}
+.journey .recovery summary{
+  position:relative;display:flex;align-items:center;flex-wrap:wrap;
+  gap:5px 11px;padding:8px 29px 8px 10px;min-height:40px;color:var(--ink);
+  font-weight:540;cursor:pointer;list-style:none;border-radius:10px;
+}
+.journey .recovery summary::-webkit-details-marker{display:none}
+.journey .recovery summary::after{
+  content:"";position:absolute;top:50%;right:13px;height:7px;width:7px;color:var(--failure-ink);
+  border:solid currentColor;border-width:0 1.6px 1.6px 0;
+  transform:translateY(-64%) rotate(45deg);transition:transform var(--pace)
+}
+.journey .recovery[open]>summary::after{transform:translateY(-22%) rotate(225deg)}
+.journey .recovery summary:hover{background:color-mix(in srgb,var(--failure-ink) 5%,transparent)}
+.journey .recovery summary:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.journey .recovery summary .action-actor{color:var(--failure-ink)}
+.journey .recovery summary svg{width:17px;height:17px;flex:none}
+.journey .failure-title{min-width:0;flex:1 1 170px;text-wrap:pretty}
+.journey .recovery-route{--wire:var(--fail-line);padding:0 9px 9px}
+.journey .recovery-trigger{margin:0 0 8px;color:var(--subtle)}
+.journey .recovery-outcome{margin:7px 0 0 1px;padding-left:9px;border-left:2px solid var(--wire);text-wrap:pretty;font-size:.84rem}
+.journey .fork-path .recovery{margin-top:7px;align-self:start;text-align:left}
+.journey .fork-path .recovery summary{min-height:36px;padding-block:6px}
+.journey .fork-path .recovery .action-actor{min-width:auto}
+.journey .failure-branch{--wire:color-mix(in srgb,var(--vp-c-danger-1) 56%,var(--divider))}
+@container activity (max-width:480px){
+  .journey .recovery-route{padding-inline:6px}
+  .journey .recovery .activity .action-row{padding-inline:7px}
+}
+@container notes (max-width:465px){
   .journey .step-table:has(th:nth-child(4)) th[scope=row]{width:auto}
   .journey .step-table tr:has(:nth-child(4)){display:grid;grid-template-columns:1fr 1fr}
   .journey .step-table thead:has(th:nth-child(4)){position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}

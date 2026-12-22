@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {"title": "Which machine has the writer?", "locale": "en", "output": "fleet.architecture.html", "quality_profile": "showcase", "feedback_links": false},
+  "layout": {"mode": "grid", "cellW": 245, "gapX": 150, "gapY": 124, "cols": 2},
+  "components": [
+    {"id": "a", "type": "frontend", "label": "Gateway A", "sublabel": "Reporting now", "icon": "gateway", "row": 0, "col": 0},
+    {"id": "b", "type": "external", "label": "Gateway B", "sublabel": "Offline for 6 min", "icon": "waiting", "row": 0, "col": 1},
+    {"id": "fleet-view", "type": "backend", "label": "Fleet view", "sublabel": "Match reports to active claims", "icon": "eye", "row": 1, "col": 0, "size": [222,82], "emphasis": true},
+    {"id": "claims", "type": "security", "label": "Ownership", "sublabel": "Current claim", "icon": "key", "row": 1, "col": 1},
+    {"id": "uncertain", "type": "database", "label": "On reconnect", "sublabel": "Reconcile the old report before trusting it", "icon": "sync", "row": 2, "col": 0, "size": [222,82]}
+  ],
+  "connections": [
+    {"from": "a", "to": "fleet-view", "label": "Current"},
+    {"from": "b", "to": "fleet-view", "label": "Last seen", "variant": "dashed"},
+    {"from": "claims", "to": "fleet-view", "label": "Compare"},
+    {"from": "fleet-view", "to": "uncertain", "label": "Refresh"}
+  ]
+}

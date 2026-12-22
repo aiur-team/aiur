@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {"title": "One operation, two clients", "locale": "en", "output": "contracts.architecture.html", "quality_profile": "showcase", "feedback_links": false},
+  "layout": {"mode": "grid", "cellW": 245, "gapX": 150, "gapY": 124, "cols": 2},
+  "components": [
+    {"id": "shared-contracts", "type": "database", "label": "Shared definition", "sublabel": "Version, fields and error cases", "icon": "doc", "row": 0, "col": 0, "size": [222,82], "emphasis": true},
+    {"id": "ts", "type": "frontend", "label": "TypeScript", "sublabel": "Read the same example", "icon": "terminal", "row": 1, "col": 0},
+    {"id": "rust", "type": "backend", "label": "Rust", "sublabel": "Read the same example", "icon": "terminal", "row": 1, "col": 1},
+    {"id": "same", "type": "security", "label": "Parity check", "sublabel": "Compare the values or rejection reason", "icon": "security", "row": 2, "col": 0, "size": [222,82]}
+  ],
+  "connections": [
+    {"from": "shared-contracts", "to": "ts", "label": "Input"},
+    {"from": "shared-contracts", "to": "rust", "label": "Input"},
+    {"from": "ts", "to": "same", "label": "Result"},
+    {"from": "rust", "to": "same", "label": "Result"}
+  ]
+}

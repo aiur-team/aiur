@@ -114,7 +114,7 @@ Edit the [verification triggers](methods.json), [conditional links](skill-links.
 | `/aiur-devices` | [notify](#aiur-devices-notify) · [pair](#aiur-devices-pair) · [push](#aiur-devices-push) · [phone](#aiur-devices-phone) · [watch](#aiur-devices-watch) · [deck](#aiur-devices-deck) |
 | `/aiur-embed` | [kit](#aiur-embed-kit) · [http](#aiur-embed-http) · [activity](#aiur-embed-activity) · [ticket](#aiur-embed-ticket) · [chat](#aiur-embed-chat) |
 | `/aiur-events` | [bus](#aiur-events-bus) · [trigger](#aiur-events-trigger) |
-| `/aiur-executor` | [Coordinate a bounded intervention](#aiur-executor) · [handoff](#aiur-executor-handoff) |
+| `/aiur-executor` | [Coordinate work from the current session](#aiur-executor) · [handoff](#aiur-executor-handoff) |
 | `/aiur-experiment` | [compare](#aiur-experiment-compare) · [statistics](#aiur-experiment-statistics) |
 | `/aiur-gateway` | [machine](#aiur-gateway-machine) · [action](#aiur-gateway-action) |
 | `/aiur-gh-access` | [Explain a GitHub read budget or stale result](#aiur-gh-access) |
@@ -138,14 +138,14 @@ Edit the [verification triggers](methods.json), [conditional links](skill-links.
 | `/aiur-tracker` | [issue](#aiur-tracker-issue) · [events](#aiur-tracker-events) |
 | `/aiur-usage` | [quota](#aiur-usage-quota) · [ticket](#aiur-usage-ticket) · [budget](#aiur-usage-budget) · [choose](#aiur-usage-choose) |
 | `/aiur-voice` | [transcribe](#aiur-voice-transcribe) · [speak](#aiur-voice-speak) · [adapters](#aiur-voice-adapters) · [talk](#aiur-voice-talk) |
-| `/aiur-work-intake` | [Compare a new request with open and delivered work](#aiur-work-intake) · [delta](#aiur-work-intake-delta) |
+| `/aiur-work-intake` | [Clarify the goal and compare it with existing work](#aiur-work-intake) · [delta](#aiur-work-intake-delta) |
 | `/aiur-work-start` | [claim](#aiur-work-start-claim) · [ticket](#aiur-work-start-ticket) |
 | `/aiur-workflow` | [Explain the next workflow step or recover a wait](#aiur-workflow) · [distill](#aiur-workflow-distill) |
 
 ## Actions
 
 ### /aiur
-Find one guide for the task or answer directly · [BO-42](../components/BO-42.md#design) · [discovery](../../studies/skills.md#rule-discovery)<br>The user explicitly wants a workflow review → [/aiur-tools audit](#aiur-tools-audit)<br>The chosen session may lack support → [/aiur-tools route](#aiur-tools-route)<br>A proposed change may overlap existing work → [/aiur-work-intake](#aiur-work-intake)<br>A material uncertainty remains after direct lookup → [/aiur-research-spike](#aiur-research-spike)<br>The user wants to donate spare agent time or invite volunteers → [/aiur donate](#aiur-donate)<br>A provider change could affect this project → [/aiur updates](#aiur-updates)
+Find one guide for the task or answer directly · [BO-42](../components/BO-42.md#design) · [discovery](../../studies/skills.md#rule-discovery)<br>The user explicitly wants a workflow review → [/aiur-tools audit](#aiur-tools-audit)<br>The chosen session may lack support → [/aiur-tools route](#aiur-tools-route)<br>The goal is unclear or work may overlap → [/aiur-work-intake](#aiur-work-intake)<br>A material uncertainty remains after direct lookup → [/aiur-research-spike](#aiur-research-spike)<br>The user wants to donate spare agent time or invite volunteers → [/aiur donate](#aiur-donate)<br>A provider change could affect this project → [/aiur updates](#aiur-updates)
 
 ### /aiur donate
 Preview a public task and your donation limits · [donate](../../../2026-12-17-volunteer-agents/GUIDE.md)<br>The reset or remaining allowance is unclear → [/aiur-usage quota](#aiur-usage-quota)<br>A reservation may cross the donor’s cap → [/aiur-usage budget](#aiur-usage-budget)<br>The project requires a particular model → [/aiur-usage choose](#aiur-usage-choose)<br>The task may already be claimed → [/aiur-work-start claim](#aiur-work-start-claim)<br>An earlier attempt may have started → [/aiur-agent-run run](#aiur-agent-run-run)<br>The project requests an independent PR review → [/aiur-pr-review policy](#aiur-pr-review-policy)
@@ -256,7 +256,7 @@ Read or replay a recorded event by identity · [BO-16](../components/BO-16.md#de
 Inspect a proposed response to an event or timer · [BO-18](../components/BO-18.md#design) · [event-id](../../studies/skills.md#rule-event-id)<br>An event may already have been handled → [/aiur-events bus](#aiur-events-bus)<br>A missed repository event needs fresh evidence → [/aiur-tracker events](#aiur-tracker-events)<br>Successive timers can start the same unresolved action → [/aiur-component-test formal](#aiur-component-test-formal)
 
 ### /aiur-executor
-Coordinate a bounded intervention · [BO-78](../components/BO-78.md#design)<br>Another agent must resume the work → [/aiur-executor handoff](#aiur-executor-handoff)<br>An unresolved decision needs attention → [/aiur-monitor inbox](#aiur-monitor-inbox)
+Coordinate work from the current session · [BO-78](../components/BO-78.md#design)<br>The goal needs clarification before planning → [/aiur-work-intake](#aiur-work-intake)<br>Another agent must resume the work → [/aiur-executor handoff](#aiur-executor-handoff)<br>An unresolved decision needs attention → [/aiur-monitor inbox](#aiur-monitor-inbox)
 
 ### /aiur-executor handoff
 Hand off to a fresh agent · [BO-78](../../studies/skills.md#hand-off-to-a-fresh-agent) · [evidence](../../studies/skills.md#rule-evidence)
@@ -406,7 +406,7 @@ Interpret provider availability and the reset window · [BO-23](../components/BO
 Attribute measured usage to a ticket or attempt · [BO-22](../components/BO-22.md#design) · [windows](../../studies/skills.md#rule-windows)<br>The question concerns remaining allowance → [/aiur-usage quota](#aiur-usage-quota)
 
 ### /aiur-usage budget
-Explain spend admission and outstanding reservations · [BO-25](../components/BO-25.md#design) · [windows](../../studies/skills.md#rule-windows)<br>A charge must be attributed to an attempt → [/aiur-usage ticket](#aiur-usage-ticket)<br>Retries or overlapping budgets can double-charge work → [/aiur-component-test formal](#aiur-component-test-formal)
+Estimate spend, track usage and pause at an agreed target. Check reservations for a strict cap. · [BO-25](../components/BO-25.md#design) · [windows](../../studies/skills.md#rule-windows)<br>A charge must be attributed to an attempt → [/aiur-usage ticket](#aiur-usage-ticket)<br>Retries or overlapping budgets can double-charge work → [/aiur-component-test formal](#aiur-component-test-formal)
 
 ### /aiur-usage choose
 Choose an approved model and account in priority order or use expiring allowance · [BO-24](../components/BO-24.md#design) · [windows](../../studies/skills.md#rule-windows)<br>Remaining capacity is unclear → [/aiur-usage quota](#aiur-usage-quota)<br>A project spending cap may apply → [/aiur-usage budget](#aiur-usage-budget)
@@ -424,7 +424,7 @@ Check one voice provider and operation. Use /aiur-voice elevenlabs only for the 
 Inspect a voice turn · [BO-75](../components/BO-75.md#design) · [audio](../../studies/skills.md#rule-audio)<br>Input speech is unclear → [/aiur-voice transcribe](#aiur-voice-transcribe)<br>Playback is the problem → [/aiur-voice speak](#aiur-voice-speak)
 
 ### /aiur-work-intake
-Compare a new request with open and delivered work · [BO-08](../components/BO-08.md#design)<br>A follow-up may only change existing scope → [/aiur-work-intake delta](#aiur-work-intake-delta)<br>The tracker search is incomplete → [/aiur-tracker issue](#aiur-tracker-issue)<br>Another machine may hold the proposed work → [/aiur-work-start claim](#aiur-work-start-claim)
+Clarify the goal and compare it with existing work · [BO-08](../components/BO-08.md#design)<br>A follow-up may only change existing scope → [/aiur-work-intake delta](#aiur-work-intake-delta)<br>The tracker search is incomplete → [/aiur-tracker issue](#aiur-tracker-issue)<br>Another machine may hold the proposed work → [/aiur-work-start claim](#aiur-work-start-claim)
 
 ### /aiur-work-intake delta
 What changed in this request? · [BO-08](../../studies/skills.md#what-changed-in-this-request) · [intent](../../studies/skills.md#rule-intent)<br>The approved scope is disputed → [/aiur-research-spike decisions](#aiur-research-spike-decisions)

@@ -1,0 +1,35 @@
+/* Balance long lists of providers against the settings and connections they use. */
+.user-guide .reference-column .guide-fields:is(.account-skills,.optional-skills,.provider-uses){
+ align-items:start;gap:10px 14px;
+ grid-template-columns:repeat(auto-fit,minmax(min(100%,10.5rem),1fr))
+}
+.user-guide .reference-column .guide-fields.provider-uses{
+ grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr))
+}
+.user-guide .reference-column :is(.account-skills,.optional-skills,.provider-uses)>div+div{margin-top:0}
+.user-guide .provider-uses dt{font-weight:600}
+.user-guide .provider-uses dd{color:var(--quiet)}
+.user-guide .route-list+.provider-uses,.user-guide .provider-uses+p{margin-top:12px}
+.user-guide .with-providers .reference-column .route-list{display:flex;flex-wrap:wrap;gap:10px 18px}
+.user-guide .with-providers .reference-column .route-list>div{min-width:0}
+@container(min-width:310px){
+ .user-guide .reference-column .provider-uses:has(>div:nth-child(4):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@container(min-width:621px){
+ .user-guide .human .reference-grid.with-providers{grid-template-rows:auto 1fr}
+ .user-guide .human .with-providers>.reference-column:first-child{grid-row:1/3}
+ .user-guide .human .reference-grid.with-providers>[data-section=connections]{grid-column:2;border-top:var(--hairline)}
+}
+@container(min-width:790px){
+ .user-guide .human .reference-grid.with-accounts{grid-template-columns:minmax(0,1.22fr) minmax(0,1fr)}
+}
+/* Enough room to read profiles, provider operations and YAML side by side. */
+@container(min-width:1000px){
+ .user-guide .human .reference-grid.with-accounts{
+   grid-template-columns:minmax(0,1.19fr) minmax(0,.96fr) minmax(0,1.08fr)
+ }
+ .user-guide .human .with-accounts>.reference-column:first-child{display:contents}
+ .user-guide .human .with-accounts [data-section=interfaces] h2{padding-top:14px}
+ .user-guide .human .reference-grid.with-accounts>[data-section=connections]{grid-column:1/-1}
+ .user-guide .human .with-accounts .provider-uses{grid-template-columns:repeat(2,minmax(0,1fr))}
+}

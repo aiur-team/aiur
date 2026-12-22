@@ -8,7 +8,7 @@ const entries: [string, string | boolean | number | string[], string][] = [
   ['schedule', '0 6 * * *', 'UTC cron schedule. The suggested check runs daily at 06:00 UTC.'],
   ['sources', [], 'Allowlist of approved sources. Newly discovered providers need a matching source.'],
   ['channel', 'stable', 'Track stable releases of installed Aiur components.'],
-  ['dependencies', 'auto', 'Reuse Dependabot or another updater. Aiur covers verified gaps. Use observe to leave changes to others.'],
+  ['dependencies', 'auto', 'Check Dependabot or another updater first. Report gaps by default. Use observe to leave changes to others.'],
   ['research.max_runs_per_day', 1, 'Cap research across all gateways. Zero turns it off. The project budget still applies.'],
   ['routine', 'report', 'Choose report for findings or draft for compatible fixes through the selected updater.'],
   ['merge.security', 'human', 'Verified security-only fixes. Use inherit to follow the repository’s existing policy.'],

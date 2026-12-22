@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {"title": "Does prewarming shorten startup?", "locale": "en", "output": "experiments.architecture.html", "quality_profile": "showcase", "feedback_links": false},
+  "layout": {"mode": "grid", "cellW": 245, "gapX": 150, "gapY": 124, "cols": 2},
+  "components": [
+    {"id": "plan", "type": "security", "label": "Approved trial", "sublabel": "Same tasks, commit and deadline", "icon": "doc", "row": 0, "col": 0, "size": [222,82]},
+    {"id": "cold", "type": "external", "label": "Cold start", "sublabel": "Clean checkout", "icon": "bucket", "row": 1, "col": 0},
+    {"id": "warm", "type": "external", "label": "Warm start", "sublabel": "Verified cache", "icon": "cache", "row": 1, "col": 1},
+    {"id": "group-experiments", "type": "backend", "label": "Experiments", "sublabel": "Compare pairs and flag gaps", "icon": "chart", "row": 2, "col": 0, "emphasis": true},
+    {"id": "experiment-statistics", "type": "database", "label": "Statistics", "sublabel": "Describe paired results", "icon": "filter", "row": 2, "col": 1}
+  ],
+  "connections": [
+    {"from": "plan", "to": "cold", "label": "Baseline"},
+    {"from": "plan", "to": "warm", "label": "Candidate"},
+    {"from": "cold", "to": "group-experiments", "label": "Time"},
+    {"from": "warm", "to": "group-experiments", "label": "Time"},
+    {"from": "group-experiments", "to": "experiment-statistics", "label": "Paired data"}
+  ]
+}

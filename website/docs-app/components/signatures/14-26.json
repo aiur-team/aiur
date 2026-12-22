@@ -253,6 +253,20 @@
         ]
       },
       {
+        "name": "resolveModel",
+        "summary": "Resolve model, version and effort before choosing an account.",
+        "inputs": [
+          ["settings","ProviderSettings","Project and gateway defaults for the assigned role and complexity"],
+          ["ticket?","VerifiedTags","Trusted ticket overrides for individual fields"],
+          ["agent?","ScopedOverride","An authorized exception within the project’s limits"],
+          ["catalog","Catalog","Supported releases used to resolve a latest selector"]
+        ],
+        "outputs": [
+          ["result","ModelIntent","The exact choice and its sources, ready for route selection"],
+          ["reasons","string[]","Why a missing release or a policy conflict put the choice on hold"]
+        ]
+      },
+      {
         "name": "chooseProvider",
         "summary": "Preview the eligible account, model and effort while honoring pins and spending limits.",
         "inputs": [
