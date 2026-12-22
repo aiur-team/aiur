@@ -34,7 +34,7 @@
         "id": "request",
         "title": "Clarify the game",
         "result": "The creator chooses a solo duel",
-        "source": "launch/PLANNING.md#set-up-the-project",
+        "source": "launch/PLANNING.md#clarify-the-game",
         "tools": [
           ["executor", "Load the project rules and coordinate the request", false],
           ["intake", "Identify the goal and what needs clarification", false],

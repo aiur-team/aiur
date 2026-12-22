@@ -48,6 +48,8 @@ updates:
 
 [Triggers](../research/2026-12-15-aiur-v1-component-review/implementation/components/BO-18.md) owns wakeups. Check even when the local repository has not changed. Coalesce a manual refresh, event, missed timer and restart. A verified advisory can bring a check forward. Keep existing security alerts working even when Updates is off.
 
+A host timer expands the UTC schedule. Deliver each occurrence as a scoped topic event to `planAction`. Supply the rule revision, intended UTC minute as `windowUtcMs`, scope, source and stable signal ID. Do not pass a cron string as a Triggers period. Duplicate wakes reuse the same occurrence. Resume overdue work from the previous complete cursor once.
+
 1. **Reconcile the project.** Read the approved manifest revision, provider registrations, installed components, lockfiles and opted-in project watchers. Match stable IDs across aliases. Add new entries within an allowed source automatically. Preview anything that needs another origin, account or permission before contact.
 2. **Establish a baseline.** Check current compatibility, known advisories and differences from installed versions. Avoid replaying the entire release history. Retire removed entries and cancel outstanding work. Recheck the scope and baseline before resuming.
 3. **Read changes once.** Prefer an existing watcher, webhook or advisory feed. Otherwise use conditional requests against approved catalogs, release notes, changelogs and announcement feeds. Keep separate evidence for a model, its client, account access and each supported operation.

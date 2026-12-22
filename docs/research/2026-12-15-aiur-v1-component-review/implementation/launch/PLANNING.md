@@ -8,6 +8,8 @@
 
 An agent checks project guidance and uses [`/aiur-init`](../components/BO-54.md#interfaces) to preview missing defaults. The creator chooses the project and permitted accounts. Preserve existing choices. Verify approved changes against the preview digest. If the inputs change, refresh the preview.
 
+## Clarify the game
+
 > Use Aiur to build a space combat game.
 
 The agent loads [`/aiur-executor`](../components/BO-78.md#v1-78-a), checks standing decisions and identifies the first question that changes the plan.

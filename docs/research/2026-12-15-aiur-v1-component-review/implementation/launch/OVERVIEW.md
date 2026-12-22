@@ -9,7 +9,7 @@ These are proposed V1 behaviors. A walkthrough is a design check. It cannot acti
 | Decision | Evidence that lets the next step start |
 | --- | --- |
 | [0. Set up the factory](PLANNING.md#set-up-the-project) | The creator asks an agent to set up Aiur with default settings. `/aiur-init` previews changes and preserves existing choices. |
-| [1. Clarify](PLANNING.md#set-up-the-project) | A separate game request loads the executor guidance. The creator chooses a solo duel with keyboard and touch. |
+| [1. Clarify](PLANNING.md#clarify-the-game) | A separate game request loads the executor guidance. The creator chooses a solo duel with keyboard and touch. |
 | [Plan](PLANNING.md#one-owner-per-change) | Parallel research identifies a single Controls owner. Flight can test sample input before the real interface exists. Check active work and reserve shared files once. An [optional index](../integration/CODE-NAVIGATION.md) can narrow source lookup. |
 | [Choose a route](MODEL-REGISTRY.md#resolve-a-model) | Record the model family, exact revision, effort, account and authority. Resolve gateway defaults, repository preferences, trusted ticket labels and allowed temporary overrides. Check capacity and [cost](../components/BO-25.md) before each admission. |
 | [Start](DELEGATION.md#local-delegation) | Two workers illustrate a wider build. Reuse a verified checkout seed. Bind a private workspace, assigned role and selected skills to the actual session. A worker can delegate within the same limits. Use native tools only when required history, review and messaging survive. |
