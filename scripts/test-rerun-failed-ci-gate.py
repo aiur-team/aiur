@@ -37,6 +37,24 @@ class RerunFailedCiGateTest(unittest.TestCase):
         self.assertIn('GH_TOKEN: ${{ github.token }}', workflow[rerun:])
         self.assertIn('Require latest PR-body check', ci_workflow)
 
+    def test_automatic_reruns_exclude_outside_work_and_use_only_base_code(self):
+        workflows = Path(__file__).parents[1] / '.github/workflows'
+        body = (workflows / 'pr-body.yml').read_text()
+        validation, retry = body.split('  gate-rerun:\n')
+        self.assertNotIn('actions: write', validation)
+        self.assertIn('persist-credentials: false', validation)
+        self.assertIn('ref: ${{ github.event.pull_request.base.sha }}', validation)
+        self.assertIn('ref: ${{ github.event.pull_request.base.sha }}', retry)
+        self.assertIn('persist-credentials: false', retry)
+        for job in (retry, (workflows / 'merge-queue-ci.yml').read_text().split('  rerequest:\n')[1]):
+            before_steps = job.split('    steps:')[0]
+            self.assertIn('actions: write', before_steps)
+            self.assertIn('github.event.repository.id == 1241902373', before_steps)
+            self.assertIn('github.event.pull_request.head.repo.id == github.event.repository.id', before_steps)
+            self.assertIn("github.event.pull_request.user.type == 'User'", before_steps)
+            self.assertIn('(github.event.pull_request.user.id == 1020682 || github.event.pull_request.user.id == 257914776)', before_steps)
+            self.assertIn("!startsWith(github.event.pull_request.head.ref, 'donate/')", before_steps)
+
     def test_failed_gate_uses_single_job_rerun_endpoint(self):
         job = {'id': 71, 'head_sha': 'head', 'status': 'completed', 'conclusion': 'failure'}
         with patch.dict(os.environ, {'GITHUB_REPOSITORY': 'aiur-team/aiur'}):

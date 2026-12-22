@@ -6,6 +6,8 @@ Engineering norms live in [`CONTRIBUTING.md`](CONTRIBUTING.md). V1 supports Bash
 Rust and TypeScript. See the [language cutoff](CONTRIBUTING.md#language-cutoff).
 For V1 work use the [independent v1 branch](https://github.com/aiur-team/aiur/blob/v1/V1.md). Follow [publication steps](website/DOCUMENTATION.md) for its companion website PR on main.
 
+Before acting on a PR, read the trusted [incoming changes policy](https://github.com/aiur-team/aiur/blob/main/SECURITY.md). Outside, unknown, fork and donor submissions are review-only for agents, on every branch. Never run or merge them. This takes precedence over ordinary landing guidance.
+
 ## Orientation
 
 Operating aiur? Load the `aiur-run` skill first. (Ticket workers load `aiur-agent`.)

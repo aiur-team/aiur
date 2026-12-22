@@ -7,6 +7,14 @@
 
 This repository records operator decisions for every machine, Executor and worker. **Rule for Executors and agents.** Read this file before planning or reviewing affected work. When Kevin gives direction or answers a product question, record the decision and reason here in the same session. List decisions newest first with date, reason and tickets. Keep engineering details in tickets and code.
 
+## 2026-12-22
+
+- **Try the factory before contributing.** Keep Ask your agent primary. Put a smaller invitation to help build Aiur below it. The Donate card and guide describe any participating project and separate donor limits from owner choices (#9400).
+- **Keep spare usage under donor control.** Show suggested reserves at three, two and one day before reset. Preview privately, ask before supervised work and ask before publishing. A reminder or an estimate gives no permission to spend (#9400).
+- **Let GitHub identify open work.** Start with six bounded contributions (#9065, #9156, #9176, #9140, #9219, #9324). Keep Runner on hold (#9061). Use an optional start comment with a verified model and version to reduce collisions. Require a GitHub account and a draft fork PR. Never require assignment or accept file handoffs.
+- **Keep external review human-controlled.** Inspect every outside change as hostile. No agent approvals, automatic retries, direct merges or queueing for outside PRs. Offer donors a read-only owner review check. Verify the account and exact revision before responding (#9096, #9100, #9113).
+- **Choose the fastest eligible worker.** Require the caller’s chat, history, events and review features before considering native delegation. Prefer local handoffs only within project shares and host limits. Recheck changed provider capabilities and surface one actionable finding (#9172, #9174, #9175, #9185, #9255, #9257, #9283–9285, #9292).
+
 ## 2026-12-21
 - **Keep the TUI eligible but last.** The V0 interface assumed one pane manager. Require a saved view without tmux (#9259–9261). Keep Phone and Watch on explicit hold until separately requested. [Show active proposals](https://github.com/aiur-team/aiur/pull/9388), call the embedded widget Chat, list providers per operation and leave device alerts to the OS.
 - **Support subscription sign-in without developer API keys.** Check launch, reply, wake and evidence per session (#9062–9064, #9134–9136). An unavailable operation may use an authorized alternative. Never switch payers or repeat an uncertain send. Recheck the source of a blocker before waking subscribers (#9126, #9129, #9253–9254).
