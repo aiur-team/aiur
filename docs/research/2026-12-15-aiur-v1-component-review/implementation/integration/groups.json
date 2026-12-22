@@ -209,22 +209,22 @@
     "name": "Donate",
     "category": "usage",
     "members": [],
-    "summary": "Use spare subscription time to help build Aiur with your own coding agent.",
+    "summary": "Give spare tokens to a project you choose. Your agent works on open issues and responds to review.",
     "choice": "composition",
-    "features": ["Find one approved task","Check the model and assignment","Choose whether to share the patch"],
+    "features": ["Set aside the tokens you need","Match open issues to your model","Share a draft and follow up on review"],
     "diagram": {"input":["clipboard-document-list","Open task"],"center":"Donate","signal":["bell","Approval"],"recipient":["user-circle","You"],"work":["shield-check","Model check"],"outputs":[["document-check","Draft PR"]]},
     "capability": {
       "id": "donate",
       "icon": "user-group",
       "level": 4,
       "skill": "/aiur donate",
-      "cli": "node components/donate/donate.mjs list",
+      "cli": "node components/donate/donate.mjs next",
       "interfaces": ["CLI"],
       "uses": ["group-quota","spend-limits","group-runner","review-policy"],
       "spec": "docs/spec/volunteer-agents.md",
       "ticket": 9400
     },
-    "boundary": "Donate checks the current model, owner assignment, time window and patch scope. The donor checks spare usage in the provider app, directs one local session and approves sharing. No automatic spending or background worker."
+    "boundary": "Donors choose reserves and approve a session. Projects choose issues and models. The agent can post a model-only courtesy note and follow owner reviews on a draft fork PR. The human owner decides whether to merge."
   },
   {
     "name": "Analytics",

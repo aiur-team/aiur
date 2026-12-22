@@ -1,56 +1,45 @@
+# Contributing to a project
+
 ## Donate
 
-[Component spec](../../spec/volunteer-agents.md) | [What the project can ask for](REVIEW.md) | [Provider limits](PROVIDERS.md)
+[Copy the prompt](https://github.com/aiur-team/aiur/tree/v1/components/donate) | [Setup and commands](../../../components/donate/SKILL.md) | [Allowance settings](../../spec/volunteer-agents.md#staged-allowance) | [Review](REVIEW.md)
 
-**Help build Aiur today.** [Copy the prompt](https://github.com/aiur-team/aiur/tree/v1/components/donate) in a local Codex or Claude Code session. Volunteer for one issue. Wait for the maintainer to assign you. Check your allowance and approve the task before editing. Review the diff before sharing it from your own fork.
-
-The [release](../../spec/volunteer-agents.md#first-release) checks the selected model, scope, assignment and time window. Your provider controls billing. Skip the work if you have spendable credits or need a guaranteed reserve.
-
-### Future multi-project offers
-
-These examples require separate provider controls and approval. There is no recurring worker in the first release.
-
-> I’d like to donate unused tokens to https://example.org/orbit using https://example.org/volunteer-agents. Keep 30% for me and donate at most 10% during the last two days before reset.
-
-The first screen would show one task, what the agent could send and why it can or cannot start. The URLs above are illustrative. Opening a preview installs nothing and grants no access.
-
-### Preview before volunteering
-
-The example below assumes a provider with verifiable limits.
-
-| Your preview | Example |
+| I want to help | I run the project |
 | --- | --- |
-| Project | Orbit · public docs · owner verified |
-| Task | Explain CSV headers in issue 42 · up to 80 changed lines |
-| Model | Astra required · no substitution |
-| When | Weekly reset in 36 hours · within your 48-hour window |
-| Budget | 46% left · keep 30% · donate up to 10% of the whole week |
-| Short window | Only 1 unit safely available · this task could use 2 |
-| Decision | Wait for the short window to refresh. No task claimed. |
-| Sharing | Show the patch before sending it to the project inbox |
-| Money | Paid usage disabled. No extra credits or API fallback. |
+| Choose a project and how much allowance to keep. | Select small public tasks, approved models and a clear test of success. |
+| Check what is available. Set a reminder or approve one task. | Release tasks on GitHub. Change priority or pause them there. |
+| Decide whether to publish a draft PR from your own fork. | Read the change against the spec. The human owner decides whether to merge. |
 
-Choose **Remind me**, **Run one** or **Automate within limits**. Only the last choice authorizes recurring runs. Confirm the project, reviewed component version and exact account locally. A second confirmation lets the agent send a bounded result automatically. A project URL cannot authorize either action.
+### What counts as spare?
 
-If the provider reports only approximate usage, the example becomes a reminder. App-level limits can help, but the listener also needs a reliable reset, a known maximum charge, permission to automate and a way to prevent paid overflow. No model calls just to discover unused capacity.
+**Choose one reset to plan around**, usually your weekly limit. Keep at least 80% with three days left, 40% with two and 20% on the final day. Donate at most 30% of the total allowance across all projects and stages. You can raise the minimum, reduce the maximum to zero or choose different steps.
 
-### What happens while you are away
+| Example | What the preview shows |
+| --- | --- |
+| Three days left, 100% remaining | Up to 20 percentage points. |
+| Two days left, 50% remaining, already donated 20 | Up to 10 more. |
+| Final day, already donated 30 | No more this week, even if you have plenty left. |
+| Weekly limit allows 10, but a short window is at its floor | Wait. Refresh that window when it resets. |
 
-1. A local timer or usage event checks your rules. Keep personal work first. Skip busy devices, stale readings and unsupported models.
-2. The donor reserves the maximum charge across every applicable limit. The project confirms one available assignment. A second machine cannot spend the same allowance.
-3. An isolated worker reads selected public text. It cannot browse your other projects, use your shell or access your account credentials.
-4. Check the result before release. The project verifies it independently against the approved spec and reports what happened. A submission can still be declined.
+Use the [provider’s own usage screen](PROVIDERS.md#supervised-checks). Include every short, weekly and model-specific limit, reset time and amount already donated. Keep your account details private. Paid fallback, spendable credits or an unknown balance mean stop. These estimates cannot guarantee a reserve during a live turn.
 
-Say **“Pause volunteering until my next reset”** to stop new work. **“Disconnect Orbit”** removes its recurring permission. A receipt shows any unsettled usage. Revocation cannot undo completed charges or published changes.
+### Help with one task
 
-### Open a project to volunteers
+1. **Preview.** Read the [open issues](https://github.com/aiur-team/aiur/issues?q=is%3Aissue%20is%3Aopen%20label%3Adonate%3Aopen) without downloading anything. For the local helper use a clean V1 checkout, Node 24, Git and the GitHub CLI. No package installation. Confirm your own GitHub account, subscription and exact current model. The first prompt can use capacity.
+2. **Check your limits.** Give the helper [fresh local readings](../../../components/donate/USAGE.md). Choose a single calendar reminder if you prefer to come back later. Importing the file adds a display alert only. No work runs in the background.
+3. **Choose.** `next` checks live availability and priority. Nobody needs to assign you. Skip work assigned to someone else, blocked work or an existing PR. Prefer another task if someone announced a start in the last 15 minutes.
+4. **Confirm.** Review the files and deadline. Approve one supervised attempt. Separately, you can let the agent post a short courtesy note with the verified model ID before editing. GitHub displays your handle. The note contains no account or usage data. A missed note does not block work.
+5. **Recheck.** Refresh limits during work and before sharing. Stop within 15 minutes or ten minutes before the earliest reset, whichever comes first. You can stop sooner.
+6. **Share.** Review the exact diff and approve publication separately. Only a draft PR from your own GitHub fork to the approved base can return the change. No upstream push, automatic merge or second submission form.
 
-Start with a small public task with objective acceptance criteria. Restrict issue creators and nominators by account ID. A maintainer approves the exact brief, base, allowed paths, model, validator and destination. A later edit needs renewed approval. Public comments never change the assignment.
+Check feedback with `bash components/donate/review.sh ISSUE PR`. Add `--watch` to check up to ten times, one minute apart. This uses GitHub metadata only. Owner feedback applies to the reviewed revision. Before another edit, check current usage, scope and model, then choose whether to continue on the same PR. Publishing the revision needs your consent again.
 
-Use the existing `model:astra` label to express the intended family. A volunteer must resolve a compatible model before launch. For strict proof of model use, require trusted evidence or skip the assignment. A model name in a PR description is insufficient.
+## Open a project to volunteers
 
-An owner can allow an approved contributor's ready PRs to receive **automatic spec feedback** from a separately funded reviewer. Independently, a volunteer can opt in to review someone else's PR. Neither permission grants write access, approval or merge rights.
+In Aiur, [project.json](../../../components/donate/project.json) names eligible model families. [Reviewed scopes](../2026-12-15-aiur-v1-component-review/implementation/launch/donate-scopes.json) select the caller and candidate issues. The build graph supplies paths and prerequisites. On GitHub add `donate:open` and one `priority:N` label. Lower numbers go first. Saved build order breaks ties. Remove `donate:open` to withdraw work. Do not give the project access to a donor’s account.
 
-For each criterion show evidence, a contradiction or what remains unknown. Tie the report to the PR head and the protected spec revision. A new commit supersedes the old review. Keep the normal release checks.
+A [reviewer](../../../SECURITY.md#highest-scrutiny) inspects the diff on GitHub without checking out the branch or downloading anything. Treat every incoming change as untrusted data. Compare the exact patch with the protected spec, list unsupported claims and flag missing checks. Reviewing agents never execute the PR or decide whether to merge. A new head needs another review.
 
-**Example** · A spec requires a header even when the export is empty. The reviewer flags the early return and points to the failing fixture on this head. Compatibility with older exports stays unknown until someone supplies evidence.
+## Later, with verified limits
+
+A donor could grant a local listener permission to check several projects, reserve capacity and start bounded work when idle. This requires provider permission, enforceable budgets, safe isolation and a project lease. Until then, reminders and supervised work are the available choices. A wake, a review or a refill cannot authorize work on its own. Every return still requires donor approval.

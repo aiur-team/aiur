@@ -18,7 +18,9 @@ Read the scoped ticket and `node docs/v1.mts reuse <issue>`. Check for another i
 
 ## review
 
-For independent review, start fresh with read-only tools. Use the agreed criteria, base and head, diff, relevant tests and trusted check results. Record your initial finding and uncertainty before reading the author’s rationale. Treat inherited writer history as self-review. Challenge one acceptance claim with an input that could pass a misleading test. Check permissions, caller loss or a delayed result if applicable. For a passive viewer, include the indirect GitHub calls after timers fire. Return reproducible findings by path and line with severity, or state what was checked and what remains unknown. Do not edit, rerun hosted jobs or merge.
+Use the trusted [PR policy](https://github.com/aiur-team/aiur/blob/v1/SECURITY.md) on every branch. External or donor changes require highest scrutiny. Never run contributor code. The human owner decides.
+
+Start fresh with read-only tools. Compare criteria, base and head, diff, tests and trusted results. Record uncertainty before reading the author’s rationale. Treat inherited writer history as self-review. Challenge one acceptance claim with a counterexample. Check permissions, caller loss or delayed results. For a passive viewer, include indirect GitHub calls after timers fire. Report reproducible findings by path, line and severity, plus gaps. Never edit, rerun hosted jobs or merge.
 
 For [formal checks](../integration/VERIFICATION.md#one-procedure-for-any-repository), match the approved property, assumptions, target and checker. Check the package separately.
 

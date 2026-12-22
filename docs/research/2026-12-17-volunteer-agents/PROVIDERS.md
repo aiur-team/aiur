@@ -4,6 +4,21 @@
 
 **Give the project a contribution. Keep the account with the donor.** The listener chooses from authorized work. The project receives a patch or other result. It cannot direct arbitrary prompts at the account, acquire an entitlement, borrow a login or choose a billing route. Scheduling and quota features alone do not authorize this use.
 
+## Supervised checks
+
+**22 December 2026.** [Donor instructions](../../../components/donate/USAGE.md) use the official local client and [a small calculator](../../../components/donate/allowance.mjs). The donor supplies fresh UTC readings, all applicable limits, prior donations per pool and confirmed absence of paid fallback. No background polling, session purchase or provider account access by the project.
+
+| Native client | Check locally | Limits |
+| --- | --- | --- |
+| Codex | Check [`/status`](https://developers.openai.com/codex/cli/slash-commands.md), plan usage, [every relevant window](https://help.openai.com/articles/20001625) and [existing credits](https://help.openai.com/articles/12642688). | Model and session token counts alone cannot establish remaining weekly allowance. Existing credits can be spent even with auto-reload off. |
+| Claude Code | Check [`/usage`](https://code.claude.com/docs/en/costs#when-the-usage-request-fails), model-specific limits and [spendable credits](https://support.claude.com/en/articles/12429409-manage-usage-credits-for-paid-claude-plans). | “Showing last-known usage” may reflect data up to an hour old. Wait until the indicated retry time and press `r`. Never send a paid turn to refresh a meter. |
+
+For an ineligible model, the donor may choose the exact current ID in the native picker or open an interactive [`codex -m MODEL_ID`](https://developers.openai.com/codex/models.md) or [`claude --model MODEL_ID`](https://code.claude.com/docs/en/cli-reference) session. Verify the new session with consent. No unattended dispatch, substitution or reusing a prior session’s permission.
+
+Use the [staged preview](../../spec/volunteer-agents.md#staged-allowance). A local [calendar display alert](https://www.rfc-editor.org/rfc/rfc5545#section-3.6.6) is an optional reminder at the next stage or earlier reset. The donor must import it themselves. A [scheduled Claude loop](https://code.claude.com/docs/en/scheduled-tasks) can consume turns, so avoid using it to check spare usage.
+
+The remaining provider comparisons are research options. They do not enable any other provider, authorize automatic launches or supply a guaranteed percentage reserve.
+
 ## Choose the first experiment
 
 | Route | Strongest documented signal | Limit that still matters | First test |
@@ -37,6 +52,9 @@ On [a usage-limit error](https://developers.openai.com/siwc/token-sharing-open-s
 
 ## Native Codex
 
+An optional future read-only adapter can use [`codex app-server`](https://developers.openai.com/codex/app-server.md) over default stdio. Send `initialize` with client metadata, wait for success, send `initialized`, then `account/read` with `refreshToken: false` and `account/rateLimits/read`. No thread or turn required. Keep account information and raw responses local. The [response schema](https://github.com/openai/codex/blob/83989ee4b8820d7543ccec98ecae70ff6c56ebbd/codex-rs/app-server-protocol/schema/typescript/v2/GetAccountRateLimitsResponse.ts) treats `ordinaryUsageAllowed: null` as unavailable. Even `true` cannot bound the next charge.
+
+
 [Codex app-server](https://developers.openai.com/codex/app-server/) documents `account/rateLimits/read` and `account/rateLimits/updated`. Use the multi-bucket `rateLimitsByLimitId` view when available. Record the applicable bucket, `usedPercent`, `windowDurationMins` and `resetsAt` in Unix seconds. The legacy `rateLimits` view can omit other limits. `account/usage/read` gives historical activity.
 
 [Plan limits](https://help.openai.com/en/articles/11369540-using-codex-with-your-chatgpt-plan) can be shared with ChatGPT. Shared Plus and Business Standard have five-hour and weekly limits. Pro and Business Premium can have only a weekly limit. Additional model limits may apply. A reset can change the weekly date. Use the provider's current schedule. Never consume a banked reset to start another contribution.
@@ -47,9 +65,11 @@ An active turn can finish beyond a limit. [Eligible subsequent requests can auto
 
 ### What Astra means
 
+The supervised helper uses the family list in [project.json](../../../components/donate/project.json), resolving the current exact release from the vendor catalog. Family-specific issue labels below describe a possible integration only.
+
 [Aiur already recognizes](https://github.com/aiur-team/aiur/blob/main/website/docs-app/concepts/ticket-lifecycle.md#model-labels) `model:astra` and `model:codex-astra`. The former is a family name. The latter selects a backend as well. [Current Codex examples](https://developers.openai.com/codex/models) include `gpt-6.3-astra`. The [older Aiur test catalogue](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/test/aiur/coding_agent/model_label_test.exs#L18-L62) is fixture data.
 
-- Intersect the signed task's requirements with the donor's permitted releases and a complete, fresh `model/list` for the selected account and provider. Resolve a single exact ID and effort before claiming. A new release is not automatically approved. An ambiguous family, missing capability or stale inventory means skip.
+- Intersect the signed task's requirements with the donor's permitted releases and a complete, fresh `model/list` for the selected account and provider. Resolve a single exact ID and effort before claiming. A family configured to follow latest resolves a fresh release at the next eligibility check. A pinned grant cannot change release during an attempt. An ambiguous family, missing capability or stale inventory means skip.
 - Record the requested release and observed execution evidence separately. Codex can emit `model/rerouted` with origin, destination and reason. Check every turn and child. If substitutions are forbidden, refuse conflicting results and stop follow-up work. Count any usage already incurred.
 - A CLI flag, absence of a reroute event or a donor-written receipt cannot prove model provenance to a project. If the policy requires proof before spend, decline any route unable to guarantee it. If acceptance requires independently verifiable proof, require that proof or mark the result unverified.
 
@@ -103,7 +123,9 @@ Keep this evidence private on the donor's device. Share only the minimal result 
 
 ### Existing Aiur pitfalls
 
-The [Codex normalization](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/codex_prober.ex#L211-L226) takes only `rateLimits.primary` and `secondary`. The [ordinary dispatch floor](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/accounts/usage_floor.ex#L81-L93) intentionally ignores missing, stale or already limited readings. Other gates handle exhaustion. The [floor gate](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/coding_agent/usage_floor_gate.ex#L15-L28) does not stop an active run. Preserve those semantics for regular work. A positive volunteer decision needs additional evidence.
+The original [Codex normalization](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/codex_prober.ex#L211-L226) takes only `rateLimits.primary` and `secondary`. The [ordinary dispatch floor](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/accounts/usage_floor.ex#L81-L93) intentionally ignores missing, stale or already limited readings. Other gates handle exhaustion. The [floor gate](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/coding_agent/usage_floor_gate.ex#L15-L28) does not stop an active run. Preserve those semantics for regular work. A positive volunteer decision needs additional evidence.
+
+For V1 reuse the [multi-bucket parsing](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/codex/rate_limit_adapter.ex#L113-L137) and validate each applicable window independently. The [Claude adapter](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/claude/usage_api.ex#L35-L54) keeps weekly and short windows distinct. Retain that distinction and provider backoff. Never copy direct credential reads, session refresh turns or stale fallback into Donate.
 
 ### Smallest falsification test
 
