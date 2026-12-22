@@ -11,6 +11,7 @@ import {capacityChecks, harnessChecks, impactNotes, intakeSections, loadExamples
 import {loadOptions, location, range, describeLanguage, modes, shapes} from './research/2026-12-17-reuse-options/reuse.mts'
 import {routeFixture} from './research/2026-12-15-aiur-v1-component-review/implementation/launch/route-checks.mts'
 import {providerNotes, providerTerms, khalaSections} from './research/2026-12-15-aiur-v1-component-review/implementation/launch/provider-owners.mts'
+import {role} from './research/2026-12-15-aiur-v1-component-review/implementation/launch/roles.mts'
 import {deferredNotice, pilot, placeOf, readOrder} from './research/2026-12-15-aiur-v1-component-review/implementation/launch/order.mts'
 import {checkMethods, rows as verificationRules, note as verificationNote, verificationCue, probes, workflowNote, workflows, handoffNote, handoffs} from './research/2026-12-15-aiur-v1-component-review/implementation/integration/methods.mts'
 
@@ -477,18 +478,6 @@ function check() {
   console.log(all.length,'briefs,',examples.length,'components,',examples.filter(x=>!x.trial).length,
     'deferred comparisons. Longest ticket review',longestReview,'words. Longest brief',longest,'words. Four altered records rejected.')
   console.log(modelRegistry,componentName(modelRegistry),'·',loginProfiles.tickets.length,'optional account drafts under',loginProfiles.id)
-}
-
-function role(key?:string) {
-  const text=readFileSync(join(root,'launch/ROLES.md'),'utf8').trim()
-  const [intro,...items]=text.split(/^## /m)
-  const names=items.map(t=>t.split('\n')[0])
-  const list=names.join(', ')
-  assert.deepEqual(names,['lead','research','code','review','design','image','audio'])
-  if(!key)return intro.trim()+'\n\nChoose one · node docs/v1.mts role <name> · '+list
-  const card=items[names.indexOf(key)]
-  assert(card,'Choose one of '+list)
-  return intro.trim()+'\n\n## '+card.trim()
 }
 
 const [command='pilot',...extra]=process.argv.slice(2)
