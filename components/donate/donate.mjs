@@ -65,7 +65,7 @@ async function main([action = 'list', value, consent, publicNotice, ...extra]) {
   if (action === 'stop') {
     const file = git('rev-parse','--path-format=absolute','--git-path','aiur-donate.json')
     if (existsSync(file)) unlinkSync(file)
-    console.log('Local permission removed. Stop editing. Public comments and draft PRs stay on GitHub.')
+    console.log('Session ended. Stop editing. Manage future work in your agent settings. Public comments and draft PRs stay on GitHub.')
     return
   }
   if (action === 'model') {
@@ -121,7 +121,7 @@ async function main([action = 'list', value, consent, publicNotice, ...extra]) {
   if (start || revise) {
     requireThat(revise ? publicNotice === '--spare-only' :
       consent === '--spare-only' && (!publicNotice || publicNotice === '--announce'),
-      'Require fully spare usage, no paid fallback and separate consent to announce.')
+      'Require fully spare usage, no paid fallback and a setup that allows any announcement.')
     requireThat(!existsSync(path), 'An existing permission needs attention. Stop it before continuing.')
   } else requireThat((follow || !consent) && !publicNotice, 'Unexpected consent argument.')
 
@@ -144,11 +144,11 @@ async function main([action = 'list', value, consent, publicNotice, ...extra]) {
     // Save only a trusted identity and public metadata. No review text is ever executed.
     const evidence = {state:result.state,owner:result.owner}
     if (revise) revision.evidence = evidence
-    else requireThat(isDeepStrictEqual(evidence,revision.evidence), 'Review changed. Check it with your donor.')
+    else requireThat(isDeepStrictEqual(evidence,revision.evidence), 'Review changed. Stop and recheck the trusted review.')
   }
   const key = { base, issue:task.issue, account:user.id, ...current }
   if (action === 'check') {
-    console.log('Eligible issue. Check usage and approve the public note before starting.')
+    console.log('Eligible issue. Check usage and the setup preferences for public start notes.')
     console.log(notice(current.model))
     return
   }
@@ -173,15 +173,15 @@ async function main([action = 'list', value, consent, publicNotice, ...extra]) {
     requireThat(updated===status && Date.now()<end && get('git/ref/heads/v1').object.sha===base,
       'Time or scope changed while announcing. Stop before editing.')
     writeFileSync(path, JSON.stringify({key,status:updated,end,limits:reading.limits,revision}))
-    console.log('One supervised task until', new Date(end).toISOString(), 'No automatic repeat.')
+    console.log('Work session valid until', new Date(end).toISOString(), 'Recheck usage and scope before continuing.')
     console.log('Only edit', task.files.join(' and '), '\nRead: node docs/v1.mts', task.issue)
     return
   }
-  requireThat(saved, 'No local permission. Ask the donor before starting.')
+  requireThat(saved, 'No local permission. Check the setup authorization and run start or revise.')
   requireThat(!saved.pending, 'Interrupted start. Check GitHub before clearing local permission.')
   requireThat(isDeepStrictEqual(key,saved.key) && status===saved.status &&
     Number.isFinite(saved.end) && Date.now() < saved.end,
-    'Time, session, scope or ownership changed. Stop work and ask the donor.')
+    'Time, session, scope or ownership changed. Stop work and recheck the setup authorization.')
   checkPreview(preview(),saved.limits)
   const names = git('diff','--no-renames','--name-only','-z',base).split('\0').filter(Boolean)
   names.push(...git('ls-files','--others','--exclude-standard','-z').split('\0').filter(Boolean))
@@ -192,8 +192,8 @@ async function main([action = 'list', value, consent, publicNotice, ...extra]) {
   requireThat(!git('status','--porcelain') && task.files.every(f => names.includes(f)) &&
     git('diff','--raw','--no-renames',base,'HEAD').split('\n').every(line => /^:\d{6} 100644 [a-f0-9]+ [a-f0-9]+ [AM]\t/.test(line)),
     'Commit only the approved source and its regular test. Review both files before sharing.')
-  console.log('Ready for donor review:',git('rev-parse','HEAD'),'on',branch,'for',repo,'base v1.')
-  if (revision) console.log('Ask before updating the same fork PR #'+revision.pr+'. Request fresh review. No force push.')
+  console.log('Check the setup authorization for this exact head:',git('rev-parse','HEAD'),'on',branch,'for',repo,'base v1.')
+  if (revision) console.log('Update only the same fork PR #'+revision.pr+'. Request fresh review. No force push.')
   else console.log('Draft only. Use components/donate/PR.md with Refs #'+task.issue+' and local model '+current.model+'.')
   console.log('Agents review only. The human project owner decides on this exact head. Never auto-merge.')
 }
