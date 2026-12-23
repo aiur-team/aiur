@@ -4,6 +4,8 @@
 
 [Review and merge authority](../launch/REVIEW-CYCLE.md#review-and-merge-authority) applies before any enqueue, including dependency fixes. A queue optimizes eligible work. It cannot grant approval.
 
+For targets without a native queue, [prepare one protected batch](LANDING.md#land-a-batch). Keep submission manual unless the host enforces current inputs through the write.
+
 ## What the agent tells the user
 
 At setup, or when repeated updates are delaying ready work, check the actual target. [Setup](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/.claude/skills/aiur-init/SKILL.md) and [Executor guidance](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/.claude/skills/aiur-run/references/review-and-merge.md#choose-the-landing-path) carry the recommendation. The existing skills cover it without a new installer or service.

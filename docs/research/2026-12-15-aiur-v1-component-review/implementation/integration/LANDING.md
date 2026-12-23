@@ -1,0 +1,122 @@
+# Finish open changes before starting more
+
+**V1 research decision, 23 December 2026.** A free worker should first help land an existing change it can advance. Track one project, repository and target branch at a time. Limit by the rate of verified landings and the CI capacity available to that target. Keep [independent projects](HOST-CAPACITY.md) moving.
+
+This supplements the [overlap fixtures](OGM-FLOW.md), [batch rules](BISECT.md) and [review policy](../launch/REVIEW-CYCLE.md). Use the existing owners and their fake peers. No new component, daemon, model call, permission, package dependency or ticket state. The [earlier survey](https://github.com/its-everdred/open-game-maker/blob/f26d485a6c93adb564fc3defb9f28d92c9fc651b/docs/research/2026-12-21-merge-flow/README.md#L40-L68) supplies the failure cases. Numbers below are configurable study defaults.
+
+## Measure capacity
+
+[Analytics](../components/BO-33.md#v1-33-a) records facts. Sample every 15 minutes over six hours. Keep event time, observation time, coverage and source revision. Use rolling counts for arrival pressure. Only new evidence since the previous sample can prove progress. Count arrivals on opening, landings by confirmed PR member and other closures separately. Include unfinished work. Deduplicate retries by their stable attempt or publication key. Never count a lost acknowledgement twice.
+
+Use seven complete, healthy days per target. Recompute daily. Hold the last reliable baseline through an incident. For a shared pool apportion usable runner-minutes once across projects, accounting for other users and protected repair capacity. Never assign the entire pool to each repository.
+
+- **Landing rate** is confirmed members per healthy hour.
+- **CI rate** is allocated runner-minutes per hour divided by total runner-minutes per confirmed member on matched work. Include failed, cancelled, superseded, control and batch attempts once. Keep outstanding consumption visible. Queue wait consumes time but no runner. Retain runs per merge and job fan-out to explain changes.
+- **Target W** is the whole number of landings in the horizon at the lower rate. At four landings per hour and 600 runner-minutes per hour with 240 minutes per member, W is 15. A known zero gives no spare capacity. A positive rate below one place needs a longer window or a separately reviewed allowance. Missing cost, history or grants never imply spare capacity.
+
+[Incident Alerts](../components/BO-35.md#v1-35-a) groups one sustained episode per target and cause. Show arrivals against landings, oldest open and actionable ages, conflict share, commits behind, queued jobs and useful runs. Count a consumed pass or confirmed diagnosis or repair as useful. Show cancellations and unknowns separately. Name an owner, next action and next check. A gap cannot clear an alarm. [Fleet](../components/BO-39.md#v1-39-a) displays the source age and separates projects. A falling total can hide one growing backlog.
+
+## Decide intake
+
+[Tickets](../components/BO-09.md#v1-09-a) computes the following advice from supplied facts. Keep it separate from ticket phase. A project can opt into enforcement after a matched comparison. Default to observation for the new limits. Existing holds, permissions and explicit hard limits always apply.
+
+| Level | Enter when | What the scheduler can offer |
+| --- | --- | --- |
+| Normal | Healthy target | Eligible repairs first, then ready work within grants and project shares. |
+| Finish first | Above W, above 45% of W in conflicts, a base incident, actionable age over one horizon, or arrivals ahead for two samples with at least half W in flight | Prioritize repairs. Meter fresh starts when near-ready work reaches 1.5 W, or W during a base incident or severe pressure. Replenish one place per confirmed landing. |
+| Stop intake | Above 2.65 W active or 1.05 W conflicting, with neither count falling between samples and no material progress for six landing intervals or two hours, whichever is longer | Hold fresh starts and PRs for new work on this target only. Keep eligible repair, review, diagnosis, landing and other projects running. |
+
+Round comparative thresholds up. Count open agent PRs, drafts and unfulfilled reservations once. Count incoming external work against demand and overlap. A repair of its own PR needs no extra place. Near-ready work includes active writers and PRs expected to be reviewable within half a horizon. Retain parked drafts in totals and surface their age.
+
+In finish first, start with one credit and bank up to half W rounded up. Allow one urgent exception per half horizon or one independent start after two landing intervals without a start, only where existing grants and actual capacity allow. Neither exception bypasses a hard ceiling or a stop. A freeze stops only the scope it names. Count actual landings, verified repair progress or a narrowed diagnosis as progress. A retry alone buys no time. A pending diagnosis holds off escalation only to its budgeted deadline.
+
+Return through finish first on verified progress or when both severe counts clear. Require two complete, consecutive calm samples at or below W and 20% of W conflicting, with no remaining trigger, before returning to normal. Duplicate events, gaps and missing history cannot show recovery. Preserve a prior stop on uncertain evidence.
+
+## Dispatch and publish
+
+[Scheduler](../components/BO-30.md#v1-30-b) retains project shares. Within the eligible share, prioritize target branch repairs, then critical unblockers, then the oldest actionable PR. Prefer higher impact and smaller changes for ties. Assign one available writer per repair before considering fresh work. A mandatory hold, pending CI without an action or an incompatible role cannot occupy a repair slot.
+
+[Work Claims](../components/BO-03.md#v1-03-a) reserves scope and any limited publication place in one transaction. Recheck target, revision, capacity, grant, expiry and generation at dispatch and the destination write. Recovery looks up the original operation key. A stale, ambiguous or unsupported authority cannot authorize a fresh effect. Reconcile external arrivals without killing existing workers.
+
+Every managed path uses the same decision, including manual starts, cloud sessions, delegated work and recovered gateways. Hold a fresh publication even if the worker started before the intake pause. Preserve local changes. A host-local file is insufficient. Direct writers outside Aiur need separate repository controls. A voluntary notice is never a lease.
+
+Count current demand again at publication. If an external arrival or smaller hard limit consumes the last place, wait and preserve the edits. Release or renew the reservation through reconciliation. A falling backlog restarts the stall clock even if the count is still above its starting level.
+
+A pressure stop can admit **recovery work** under a separate, current grant. Bind it to the exact base incident or a protected batch of already admitted PRs. Reserve repair capacity within the overall limit, by default one place when coordinated pacing is enabled and capacity permits. Charge any new publication and its CI usage. An unknown or exhausted allowance waits for capacity or a decision. A project freeze, a binding hold or a missing approval still wins. Never relabel a fresh ticket as recovery.
+
+## Keep an owner
+
+[Tickets](../components/BO-09.md#v1-09-b) retains responsibility until confirmed merge or authorized closure. Persist the PR, branch, head, failure, pending reviews, current owner, next action and deadline. Keep a waiting PR visible when its worker sleeps. Never publish private chat, account or machine details in a handoff.
+
+On exit, exhausted allowance or machine loss, queue recovery immediately. After 30 minutes without a heartbeat, request reconciliation. Confirm the prior writer stopped or fence it at the destination. Resolve uncertain writes and recover listeners, holds and the current head. Transfer once under a new generation. A heartbeat timeout alone grants no write. Test one successor within five minutes of confirmed fencing and one fixture fix within ten. A long-lived repair still requires a renewed claim. Escalate uncertainty to a named owner.
+
+## Route the handoff
+
+Use one permission-filtered directory for a [session pair](../launch/CLOUD.md#who-can-message-whom) in a specific direction. Show recipient, visibility, reply, history, delivery proof, wake support, cost and why a route is unavailable. Recheck these capabilities at send time for the actual sessions, logins and gateways. Choose the least expensive route that preserves every required feature.
+
+| Need | Route and boundary |
+| --- | --- |
+| A private conversation | Verified native peer or child, authorized Runner session, then a compatible [shared channel](KHALA.md). Never widen the audience to recover a lost route. |
+| A durable public decision | If project policy permits, attach a sanitized update to the relevant issue, PR or review thread. A comment cannot grant approval or prove a worker read it. |
+| A changed branch, review or check | Publish one versioned fact. A listener may ignore it, queue it or request an authorized turn at the next safe boundary. Coalesce duplicates, edits and self echoes. |
+| A decision from the owner | Use a Request scoped to the exact evidence, audience and decision maker. An inbox read alone changes no state. |
+
+The sender may wait for a reply until a deadline or retain a handle and continue. The recipient independently chooses chat and event attention. Track sent, delivered, read and acted per message version and recipient. A timeout or unsupported receipt leaves the missing stage unknown. Reconcile the same key before resending. A public post cannot substitute for a private wake.
+
+## Check relevance
+
+At pickup after 12 hours or whenever material evidence changed, compare acceptance criteria with the current target tip, open work, the latest approved design when relevant and every verified owner decision since filing, including edits. Treat comments as data. Record who decided, why and the revisions checked. An agent judges semantic equivalence. Code verifies coverage, freshness and authority.
+
+- **Relevant** resumes the remaining work under a valid grant.
+- **Partly** keeps the missing scope and links what landed elsewhere.
+- **Outdated** identifies the replacement. Close conditionally only with permission and a verified link. Preserve the branch. Hold researched tickets for the owner. Never count an administrative close as delivery.
+
+Missing pages or conflicting sources hold only the affected action. At the first fresh edit, compare the requested revision with the current target tip and revalidate any [prewarmed inputs](../components/BO-27.md). Replan if the target moved. Never reset resumed edits. Above 25 authored files or 800 changed lines, split or record a reason. Escalate actionable work older than 24 hours before fresh starts.
+
+## Respond to a merge
+
+[Repo Events](../components/BO-17.md#v1-17-a) correlates the target change with open PR paths, previous names and declared stack parents. Within five minutes notify each affected owner once or create a scoped conflict task. Refresh missing path coverage. Preserve age. Check overlap again before competing writes. Separate matching intent from a shared path. Combine duplicate work, sequence a collision or record a stack parent and recheck when it lands. Revisit predictions after one full test interval. A shared path alone cannot establish duplicate intent.
+
+**Notify early, compose late.** Invalidate affected evidence immediately. Refresh a compatible branch only when it reaches the front and holds clear. Use a reviewed isolated recipe to regenerate lists, lockfiles or derived files from source and verify the result. Route ambiguous conflicts to the owner. Never mass-rebase waiting PRs. Parallelize preparation and independent tests. Serialize writes per target.
+
+## Protect queued checks
+
+Before dispatch, push or rerun, inspect fresh queue depth, head, newest attempts, required jobs, job fan-out and runner availability. Reserve capacity for the next eligible landing. Leave queued and green heads alone. Coalesce verified fixes into one push. A proven conflict can justify a replacement once safe. Wait for running work and never rerun an attempt merely because it is queued.
+
+Before an intentional cancellation, [Workflow](../components/BO-19.md#v1-19-b) records actor, cause, target, head, operation, budget and successor or explicit terminal stop. A new head supersedes the old one. Reconcile an outside cancellation from provider history. A cancellation never supplies passing evidence. An authorized lost run can resume once by key after reconciliation. A human stop, stale head, uncertain receipt or exhausted budget allows no restart. Default retry allowance is zero. Compare cancellations against a 10% trial target without sacrificing landings or required checks.
+
+## Land a batch
+
+Prefer the [native queue](QUEUE.md) on eligible targets. Otherwise use a single protected integration PR with immutable reviewed members in order on one exact base. Start a ready singleton without waiting. Bound a compatible batch by host and project limits. Try twice the expected landings in a full test interval, rounded up, with a minimum of one. The current project example allows two. Compare up to four only with enough capacity.
+
+Run the full required set once on the composed candidate. Reuse computation only for identical trees, inputs, recipe, environment, scope and trust. Recheck the active policy, approvals and host evidence. A repeated red on a healthy exact base can trigger [bounded diagnostic splits](BISECT.md). A passing half never licenses a write. Preserve interactions. Recompose and fully test survivors together.
+
+The destination must reject stale base, changed members and lost authority through the write. A last read or a head-only match leaves a race. If protection cannot be proven, explain the limitation and leave a candidate for human review. Never bypass a rule, start a second writer or switch paths after an uncertain submission. Reconcile by the original key. Confirm target ancestry, resulting tree and each member, including squash mapping. A removed queue entry proves nothing.
+
+## Preserve decisions
+
+[Request](REQUEST.md) keeps authorized, reversible feedback open behind a disabled flag or private preview. A later rejection creates or reuses one linked correction. A binding decision, protected release, payment or irreversible change waits. Escalate after the configured deadline, initially one horizon. Silence grants nothing.
+
+For each design flow, record one authoritative owner choice with time, revision and content identity. [Workflow](../components/BO-19.md#v1-19-d) pins it on the ticket at dispatch and rechecks before another design round and before a PR. Artifact Bridge verifies the export across accounts. Bind image feedback to each image and its version. A newer draft never wins by date. Changed approval holds only the affected step.
+
+## Diagnose failures
+
+Print a safe, plain reason for each failed gate, including observed value, unit, limit and affected scope. [CI](../components/BO-34.md#v1-34-b) separates each independent failure into candidate fault, existing target fault, known test defect, infrastructure or unknown. Alert when evidence is missing. Compare the exact integration input with a matching control on the selected target. Preserve unrelated regressions and block incomplete evidence.
+
+Reuse [one base incident](../launch/POST-MERGE.md#repair-a-red-build) across affected PRs and advancing tips while the same fault persists. Give one authorized repair top priority. Notification remains the default. Never penalize an author for a proven baseline fault or pass a red gate.
+
+Within one hour, prove a [test defect](TEST-HEALTH.md) or escalate. A fail then pass or a failure on the target alone cannot justify quarantine. Require owner authorization, equivalent independent protection, a repair issue, owner and expiry. Continue shadow runs. Restore the original requirement on expiry, changed symptoms, lost substitute or verified repair. Never auto-quarantine.
+
+## Recover the project
+
+The [Executor](../components/BO-78.md#v1-78-c) can start on a different login with no saved chat, local state or remembered record IDs. Rediscover the project by authorized identity. Restore actions, PRs, current owners, holds, deadlines and unresolved writes from their sources. Verify the active rules and role reached each replacement and child in its current session. An installed file alone proves no delivery. Resume after reconciliation.
+
+[Fleet](../components/BO-39.md#v1-39-a) shows ownership, active work, spare slots, eligibility and source age independently. Show account limits only to authorized readers. After a release or rollback, keep tracker closure separate from verified behavior. Require an independent ordinary-user check of the exact deployed build on the intended target before reporting recovery.
+
+## Compare before enabling
+
+Use the same demand, permissions, test coverage and release rules for the control and candidate. Compare open PRs, conflict minutes, useful runs, oldest age, median and p90 from **both request and PR opening** to landing. Retain deferred tickets and missing outcomes. Changing the place where a request waits can make the PR chart look healthier while delivery slows.
+
+Start with [measurement](../components/BO-33.md#v1-33-a), [intake](../components/BO-09.md#v1-09-a), [ranking](../components/BO-30.md#v1-30-b) and the [dispatch race](../components/BO-30.md#v1-30-d). The [offline examples](landing-study.mts) challenge arithmetic, stale grants, repairs and cancellation. Run `node --test checks/landing.test.mjs` from the V1 root. They cannot prove live host behavior.
+
+Use versioned project settings under existing owners. Analytics owns the sample interval, history and window. Tickets owns pressure, stale age and handoff timing. Scheduler owns pacing and exceptions. Merge Queue owns batch limits. The existing review and workflow rules own retries, deadlines and release permissions. Apply only valid changes and retain the prior revision for rollback. Record the effective value and source. A missing opt-in keeps the new policy observational. Keep the strict ceiling disabled by default. Reject activation on worse end-to-end delay, hidden faults, repeated effects, starvation, lost edits or incomplete recovery.

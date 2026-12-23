@@ -162,9 +162,9 @@
       "after": "checks",
       "trigger": "A required job fails on the latest revision while the writer is waiting.",
       "actions": [
-        {"component": "ci", "owner": "BO-34", "actor": "System", "kind": "Code", "title": "Compare the failed job with main", "detail": "Read the current attempt and the same check on its base. Route an existing failure or provider outage separately. Only a confirmed regression goes to the writer.", "via": "diagnoseCI"},
+        {"component": "ci", "owner": "BO-34", "actor": "System", "kind": "Code", "title": "Separate a new failure from a broken main", "detail": "Run a matching check on the base. Route a shared fault to one repair. Keep any independent regression with this PR.", "via": "diagnoseCI"},
         {"component": "workflows", "owner": "BO-19", "actor": "System", "kind": "Listener", "title": "Wake the writer for the regression", "detail": "Resume the waiting writer once after checking the live attempt, grant, claim and budget. A check notification alone cannot authorize work.", "via": "resumeStep"},
-        {"component": "tests", "owner": "BO-77", "actor": "Writer", "kind": "Agent", "title": "Test the fix and push a new revision", "detail": "Reproduce the failure, add a regression test and publish the correction. Refresh the review and CI evidence for the new commit."}
+        {"component": "tests", "owner": "BO-77", "actor": "Writer", "kind": "Agent", "title": "Test the fixes and push once", "detail": "Watch the new revision. A cancelled check needs an authorized restart plan and never counts as passing."}
       ],
       "outcome": "Return to the reviewer for the new commit. Keep merging blocked until its checks pass.",
       "expanded": true

@@ -4,12 +4,12 @@
   "meta": {"title": "Check a batch before landing", "locale": "en", "output": "merge.architecture.html", "quality_profile": "showcase", "feedback_links": false},
   "layout": {"mode": "grid", "cellW": 245, "gapX": 150, "gapY": 124, "cols": 2},
   "components": [
-    {"id": "head", "type": "security", "label": "Owner or service", "sublabel": "Authorized merge request", "icon": "security", "row": 0, "col": 0},
-    {"id": "merge-queue", "type": "backend", "label": "Merge Queue", "sublabel": "Test batch against main", "icon": "queue", "row": 0, "col": 1, "emphasis": true},
+    {"id": "head", "type": "security", "label": "Reviewed PRs", "sublabel": "Exact base and heads", "icon": "security", "row": 0, "col": 0},
+    {"id": "merge-queue", "type": "backend", "label": "Merge Queue", "sublabel": "Test one protected batch", "icon": "queue", "row": 0, "col": 1, "emphasis": true},
     {"id": "red", "type": "backend", "label": "Repeat failure", "sublabel": "Healthy base, split allowed", "icon": "failure", "row": 1, "col": 0},
-    {"id": "green", "type": "security", "label": "Checks pass", "sublabel": "Recheck authority", "icon": "success", "row": 1, "col": 1},
-    {"id": "hold", "type": "backend", "label": "Split batch", "sublabel": "Retest smaller groups", "icon": "waiting", "row": 2, "col": 0},
-    {"id": "land", "type": "database", "label": "Confirm landing", "sublabel": "Verify each change on main", "icon": "flag", "row": 2, "col": 1}
+    {"id": "green", "type": "security", "label": "Checks pass", "sublabel": "Recheck base and approval", "icon": "success", "row": 1, "col": 1},
+    {"id": "hold", "type": "backend", "label": "Isolate failure", "sublabel": "Retest survivors together", "icon": "waiting", "row": 2, "col": 0},
+    {"id": "land", "type": "database", "label": "Confirm landing", "sublabel": "Find every member on main", "icon": "flag", "row": 2, "col": 1}
   ],
   "connections": [
     {"from": "head", "to": "merge-queue", "label": "Queue"},

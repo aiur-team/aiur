@@ -8,6 +8,8 @@ This repository records operator decisions for every machine, Executor and worke
 
 ## 2026-12-23
 - **Keep research findable on main.** The [research index](README.md) links earlier proposals to current owners. Preserve the [component and handoff comparisons](2026-12-15-core-simplification-handoff/component-library.md) from #9050, #9057 and #9355. Keep the later, reviewed guidance where #9348, #9350 and #9353 overlap it. V1 implementation remains on its independent branch.
+- **Finish open PRs first.** Compare arrivals, verified landings and occupied CI time per target. Offer repairs within each project’s share before new work. Start the [three intake levels](2026-12-15-aiur-v1-component-review/implementation/integration/LANDING.md) in observation mode (#9184, #9092, #9173, #9175). Keep request-to-landing time visible alongside PR age. A lower open count can just move waiting to the ticket queue.
+- **Keep ownership through landing.** Recover a stopped writer’s PR, reconcile its current head and review decisions, then transfer safely. Notify affected branches on merge. Combine fixes in one push and preserve healthy checks. Use the native queue where available. A protected batch needs the same review, checks and authority. A test defect needs proof and equivalent coverage before a temporary exception (#9093, #9100–#9103, #9190).
 
 ## 2026-12-22
 - **Share GitHub state during [parallel startup](2026-12-15-aiur-v1-component-review/implementation/launch/DISPATCH.md#parallel-starts).** Show agents reusing one refresh for matching reads and permissions to avoid duplicate requests. Edits invalidate the result. Claims and merges require a fresh read (#9065, #9066).

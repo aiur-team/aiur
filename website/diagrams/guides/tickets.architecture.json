@@ -1,15 +1,15 @@
 {
   "schema_version": 1,
   "diagram_type": "architecture",
-  "meta": {"title": "Two gateways, one writer", "locale": "en", "output": "tickets.architecture.html", "quality_profile": "showcase", "feedback_links": false},
+  "meta": {"title": "Who owns the next change?", "locale": "en", "output": "tickets.architecture.html", "quality_profile": "showcase", "feedback_links": false},
   "layout": {"mode": "grid", "cellW": 245, "gapX": 150, "gapY": 124, "cols": 2},
   "components": [
     {"id": "group-tracker", "type": "external", "label": "Issue Tracker", "sublabel": "Trusted to-do label", "icon": "doc", "row": 0, "col": 0},
     {"id": "group-tickets", "type": "backend", "label": "Ticket Handling", "sublabel": "Grants, holds and overlap", "icon": "search", "row": 0, "col": 1},
-    {"id": "gateway-a", "type": "frontend", "label": "Gateway A", "sublabel": "Requests a claim", "icon": "gateway", "row": 1, "col": 0},
-    {"id": "gateway-b", "type": "frontend", "label": "Gateway B", "sublabel": "Same ticket", "icon": "gateway", "row": 1, "col": 1},
-    {"id": "work-claims", "type": "security", "label": "Work Claims", "sublabel": "A wins, B steps aside", "icon": "key", "row": 2, "col": 0, "emphasis": true},
-    {"id": "watch", "type": "messagebus", "label": "Bind listeners", "sublabel": "Watch ticket and PR", "icon": "bell", "row": 2, "col": 1}
+    {"id": "gateway-a", "type": "frontend", "label": "Gateway A", "sublabel": "Requests the last slot", "icon": "gateway", "row": 1, "col": 0},
+    {"id": "gateway-b", "type": "frontend", "label": "Gateway B", "sublabel": "Competing claim", "icon": "gateway", "row": 1, "col": 1},
+    {"id": "work-claims", "type": "security", "label": "Work Claims", "sublabel": "One writer and PR place", "icon": "key", "row": 2, "col": 0, "emphasis": true},
+    {"id": "watch", "type": "messagebus", "label": "Bind listeners", "sublabel": "Follow through merge", "icon": "bell", "row": 2, "col": 1}
   ],
   "connections": [
     {"from": "group-tracker", "to": "group-tickets", "label": "Observe"},

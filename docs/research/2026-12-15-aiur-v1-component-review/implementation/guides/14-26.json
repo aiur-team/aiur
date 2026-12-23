@@ -72,7 +72,7 @@
     "id": "BO-17",
     "features": [
       ["Choose changes to follow","Watch tickets, linked PRs, comments, reviews, checks and upstream branches, even before a PR opens."],
-      ["Recognize edits","Count a comment once across sources and report each new version separately."],
+      ["Recognize edits and overlaps","Deduplicate updates. After a merge, identify affected branches even when a file changed names."],
       ["Resume after a gap","Recover missed changes. Recheck the exact branch or PR head before relying on it."]
     ],
     "diagram": {
@@ -117,7 +117,7 @@
     "features": [
       ["Map out a workflow","Connect steps by what they need and spot circular dependencies before launch."],
       ["Wait only where needed","Finish independent steps. When a branch changes, check the missing result before resuming."],
-      ["Reuse verified outputs","Recheck changed inputs. A successful build can still miss part of the request."]
+      ["Recover interrupted checks","Reuse verified results. Retry a cancelled check only with a current, authorized restart plan."]
     ],
     "diagram": {
       "input": ["map","Saved plan"],
@@ -273,7 +273,7 @@
   {
     "id": "BO-26",
     "features": [
-      ["Start at the right commit","Verify the expected branch and fetched commit before setup. Stop on a missing or changed revision."],
+      ["Start at the right commit","Verify the target before the first edit. If it moves, refresh the plan without resetting local work."],
       ["Keep parallel edits separate","Give each worker a private copy, even when both start from the same commit."],
       ["Preview cleanup safely","See what can move to trash and why active or borrowed folders stay put."]
     ],
