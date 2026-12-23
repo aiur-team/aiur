@@ -211,16 +211,17 @@
     "calls": [
       {
         "name": "land",
-        "summary": "Submit a reviewed change and distinguish a queue entry from a completed merge.",
+        "summary": "Choose a protected path and track which reviewed changes reached the target.",
         "inputs": [
           ["target","string","Branch receiving the change"],
-          ["reviewedHead","string","Exact commit approved for merge"],
-          ["proofRefs","string[]","Evidence that required checks passed"],
-          ["key","string","Same submission key for a retry"]
+          ["submitted","ReviewedMember[]","Ordered PRs and approved commits for this submission"],
+          ["provider","string","Selected queue or protected PR route"],
+          ["key","string","Original request key for recovery"]
         ],
         "outputs": [
-          ["entry","string","Queue entry to follow if still pending"],
-          ["head","string","Commit admitted to the queue"]
+          ["requestId","string","Pending request awaiting a decision"],
+          ["entry","string","Accepted queue entry awaiting validation"],
+          ["verifiedMembers","string[]","Changes proven to have reached the target"]
         ]
       }
     ]

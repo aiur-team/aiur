@@ -1,8 +1,12 @@
 # Where can Aiur speed up GitHub’s merge queue?
 
-**Recommendation for [Merge Queue](../components/BO-11.md) · 16 December 2026.** Use GitHub merge queue on eligible busy targets. Test whether Aiur can shorten stalls and catch costly interactions while GitHub still validates and lands every change. Compare a custom queue against the best measured combination. The available evidence does not justify running another queue.
+**Updated decision, 23 December 2026.** [Choose a provider per target](QUEUE-PROVIDERS.md). Retain GitHub support. Include personal repositories through protected PRs and keep approval separate. [Compare services and speculative windows](QUEUE-RESEARCH.md) before adding infrastructure.
+
+**GitHub study, 16 December 2026.** Use GitHub merge queue on eligible busy targets. Test whether Aiur can shorten stalls and catch costly interactions while GitHub still validates and lands every change. Compare a custom queue against the best measured combination. The available evidence does not justify running another queue.
 
 [Review and merge authority](../launch/REVIEW-CYCLE.md#review-and-merge-authority) applies before any enqueue, including dependency fixes. A queue optimizes eligible work. It cannot grant approval.
+
+For targets with confirmed absence of any active queue and sufficient protection, [prepare one protected batch](LANDING.md#land-a-batch). Keep submission manual unless the host enforces current inputs through the write.
 
 ## What the agent tells the user
 
@@ -25,7 +29,7 @@ For three eligible heads A, B and C targeting the same branch, GitHub can test *
 
 - On December 16 at 17:13 UTC [Aiur’s branch rules][rules] (`GET /repos/aiur-team/aiur/rules/branches/main`) allowed five simultaneous builds, one to five entries per landing, zero minimum wait and HEADGREEN. This mutable observation describes allowed concurrency, not how many complete builds the runners can sustain.
 - In [Aiur's October sample](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/docs/research/merge-policy/dynamic-queue.md#evidence-and-reproducible-queries) all three post-change landings matched builds started before the change. Both newer builds were incomplete at cutoff. The apparent increase in PRs per hour supplies no evidence of a faster setting.
-- [Open Game Maker](OGM-THROUGHPUT.md#2-validate-once-at-the-right-time) has a protected batch path in source. Its observed non-strict rules were incompatible with that path. Results from an ineligible repository cannot establish a win against GitHub's queue.
+- [Open Game Maker](OGM-THROUGHPUT.md#2-validate-once-at-the-right-time) had a protected batch path in source. At the time of this study its rules were incompatible with that path. Keep those measurements separate from the [later native queue period](QUEUE-RESEARCH.md#where-the-time-went).
 - [Bors-NG][bors] accumulated waiting changes while the previous batch ran and bisected on failure. Its [maintainers recommend GitHub][retired]. Borrow the experiment, leaving direct branch updates out. A test-only combined build that still requires every native check adds work unless it avoids more expensive failures downstream.
 
 ## What Aiur could add without owning the queue
@@ -56,7 +60,7 @@ Start by recording predictions without delaying submission. Compare them with ev
 
 ## Offline comparison
 
-Run `node queue-comparison.mts` here with Node 24. [The model](queue-comparison.mts) uses the spacing of 21 additions in the [saved timelines](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/docs/research/merge-policy/evidence.json) from 12:34 to 17:14 UTC on October 11. The timeline selection was incomplete. Reentries are distinct hypothetical arrivals. Assume every input is compatible, reviews are complete and no candidate fails or moves. Start empty and drain all events. No GitHub writes, CI launches or paid trials.
+Run `node queue-comparison.mts` here with Node 24. The [timing fixture](queue-trace.mts) is self-contained. To check it against a local copy of the pinned archive, run `node queue-trace.mts /path/to/evidence.json`. [The model](queue-comparison.mts) uses the spacing of 21 additions in the [saved timelines](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/docs/research/merge-policy/evidence.json) from 12:34 to 17:14 UTC on October 11. The timeline selection was incomplete. Reentries are distinct hypothetical arrivals. Assume every input is compatible, reviews are complete and no candidate fails or moves. Start empty and drain all events. No GitHub writes, CI launches or paid trials.
 
 Each slot can run one **whole** build. The native baseline requests a cumulative build per arrival. The alternative tests one ordered candidate for up to four waiting heads when a slot frees. A third variant waits up to two minutes from the oldest arrival for four heads. Later groups include preceding work and wait for earlier results. These assumptions favor combination. A repository requiring separate prefix results cannot substitute one build.
 

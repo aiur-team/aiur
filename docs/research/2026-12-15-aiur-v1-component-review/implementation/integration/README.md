@@ -8,6 +8,8 @@ Start with the assigned issue. Use one test in its own scope and fake the missin
 
 [Khala and Aiur](KHALA.md) · [Recorded listener and mapper comparison](khala-results.json) · [Reproduce](KHALA.md#reproduce-the-review)
 
+[Finish open changes](LANDING.md) covers capacity, PR ownership, queue pressure and safe landing with or without a native queue. The [overlap cases](OGM-FLOW.md) still apply.
+
 ## Decisions that change the first build
 
 1. [Direct delegation](../decisions.md#the-smallest-useful-run) remains independent of the tracker. Follow the [current pilot order](../launch/PILOT.md). Before coordinated use, check [V1-01-A](reviews/01-13.md#v1-01-a), [V1-03-A](reviews/01-13.md#v1-03-a), [V1-07-A](reviews/01-13.md#v1-07-a), [V1-09-A](reviews/01-13.md#v1-09-a) with one shared test story. Distinguish ticket incarnation, current holder generation, separately authorized child attempts, durable starts and actual liveness. A reservation alone proves no start.
@@ -16,9 +18,9 @@ Start with the assigned issue. Use one test in its own scope and fake the missin
 4. [Interface map](INTERFACES.md) covers all 113 capabilities. [V1-04-A](reviews/01-13.md#v1-04-a) declares opt-in bindings. [V1-45-A](reviews/40-52.md#v1-45-a) checks composition. Cross-check the [96 archived uses and ten stories](USES.md). An entry in this map is never a requirement to ship an unused wrapper.
 5. Try a supervised, unticketed handoff once [V1-01-D](reviews/01-13.md#v1-01-d) passes. Before coordinated self-build repeat [V1-09-D](reviews/01-13.md#v1-09-d) with a lost host. [V1-77-D](reviews/66-78.md#v1-77-d) records wider fleet evidence. No live two-host proof, cost reduction or provider guarantee is claimed.
 
-6. [Recommend GitHub merge queue](QUEUE.md) for eligible busy branches. Test shared diagnosis and early checks with GitHub still in charge. Compare a protected combined build against the best safe combination. [V1-11-D](reviews/01-13.md#v1-11-d) keeps the comparison in the observer fixture. Run `node queue-comparison.mts` for the offline timing and cost models.
+6. [Select one queue or protected PR](QUEUE-PROVIDERS.md) per target. Keep [GitHub support](QUEUE.md). [Compare services and speculative windows](QUEUE-RESEARCH.md) before adding a dependency. [V1-11-D](reviews/01-13.md#v1-11-d) keeps the comparison in the observer fixture. Run `node queue-comparison.mts` and `node queue-window.mts` for the offline timing and cost models.
 
-7. [Bisect a failing batch](BISECT.md) only with exact membership, a healthy base and a reproducible failure. Keep the native queue in charge. Recheck the remaining changes together. Run `node batch-check.mts` for the synthetic controls.
+7. [Bisect a failing batch](BISECT.md) only with exact membership, a healthy base and a reproducible failure. Leave writes to the selected protected path. Recheck the remaining changes together. Run `node batch-check.mts` for the synthetic controls.
 
 8. [Review a factory change](OPTIMIZE.md#start-with-a-factory-request) once with `aiur-improve`. For measured delays Analytics supplies a frozen digest. The checkpoint and Optimize consult the same component skill. Compare a setting or a missing capability before asking the user. Run `node optimize-study.mts` to reproduce a case where no Request is warranted.
 

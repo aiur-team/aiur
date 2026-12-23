@@ -19,7 +19,7 @@
     "name": "Tickets",
     "category": "plan",
     "members": ["group-tickets","work-claims","group-tracker"],
-    "summary": "See who owns an issue and what can move forward on any machine.",
+    "summary": "Track blockers and keep a PR owner through review, handoff and merge.",
     "choice": "preset",
     "features": ["Match issues to existing work","Claim or hand off work","Track pauses and blockers"],
     "diagram": {"input":["clipboard-document-list","Issue"],"center":"Ticket","work":["lock-closed","Work claim"],"outputs":[["user-circle","Owner"],["pause-circle","Holds"],["arrow-top-right-on-square","Next step"]]},
@@ -51,7 +51,7 @@
     "members": ["group-scheduler"],
     "summary": "",
     "choice": "keep",
-    "boundary": "Place ready work on a host with enough capacity. Leave dependency order and budget shares to Priorities."
+    "boundary": "Rank eligible repairs before fresh work. Respect each project’s share, landing rate, CI capacity and host limits."
   },
   {
     "name": "Aiur",
@@ -180,7 +180,7 @@
     "members": ["merge-queue"],
     "summary": "",
     "choice": "keep",
-    "boundary": "Queue admission, bisection and merge confirmation have their own authority and recovery requirements."
+    "boundary": "Use the native queue or a protected batch. Keep admission, failure diagnosis and proof of each merge separate."
   },
   {
     "name": "Release",

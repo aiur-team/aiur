@@ -54,6 +54,8 @@ Only a confirmed retryable failure with changed evidence can spend a remaining s
 
 ## Check the evidence
 
+[Keep a PR owner](../integration/LANDING.md#keep-an-owner) through landing or authorized closure. [Check CI before a push](../integration/LANDING.md#protect-queued-checks). Combine the fixes for the current revision and preserve the place of queued work. [Notify affected owners](../integration/LANDING.md#respond-to-a-merge) when the target branch moves.
+
 CI can run during review. On each push, check update or rerun, [`latestChecks`](../components/BO-10.md#v1-10-c) and [`verify`](../components/BO-10.md#v1-10-a) match each requirement to its scope, revision, producer and latest attempt. [Branch Health](../components/BO-06.md#v1-06-a) checks the target tip separately. A green H2 cannot satisfy H3. A passing sibling cannot clear a failed job. Missing pages, ambiguous ordering or an unverified artifact leave gaps. Pending checks wait without a model turn.
 
 **If a required check fails during the H3 review**, block landing. [CI Diagnosis](../components/BO-34.md#v1-34-c) compares the exact failed job and attempt with the base and integration input. A confirmed regression on H3 can [wake the writer again](#wake-one-writer) under the same guards. An active writer receives the failure with its other work. A common base failure goes to one repair owner.
@@ -103,7 +105,9 @@ Follow the trusted project’s [merge policy](#review-and-merge-authority) once 
 - **Human review and merge by default.** The independent owner reviews the current revision of PR 8, approves it in the repository and requests landing. Approval of H2 cannot clear H3 even if Claude recommends H3 and CI passes. An Aiur [Command](../components/BO-15.md#v1-15-b) cannot supply native approval. With `after_approval`, a separately authorized agent may request landing after that human approval.
 - **Automatic merge by explicit choice.** With `automatic` and a separate merge grant, an eligible service may request landing once all requirements pass, including any required human decision. Even where policy permits [self-review plus handoff](../components/BO-14.md#v1-14-c), branch protections still apply.
 
-On either path, Merge Queue checks the live target, base, head, approvals, holds and rules with [`admitLanding`](../components/BO-11.md#v1-11-a). [`enqueueReviewed`](../components/BO-11.md#v1-11-b) queues the reviewed revision once. Require applicable merge group checks. Recover a lost reply against that entry. [`confirmLanding`](../components/BO-11.md#v1-11-c) must show that the resulting commit, including a squash S, belongs to PR 8 and is reachable from the intended target. Queue departure alone leaves landing unconfirmed. Pass the verified commit to [post-merge verification](POST-MERGE.md#verify-after-merge).
+Before submission, [`admitLanding`](../components/BO-11.md#v1-11-a) verifies the live target, base, head, approvals, holds and rules. Choose [one protected path](../integration/QUEUE-PROVIDERS.md#choose-the-path). With a verified queue, [`enqueueReviewed`](../components/BO-11.md#v1-11-b) submits once and follows required group checks. On a personal repo with no active queue, prepare the approved PR or [one integration PR](../integration/LANDING.md#land-a-batch) for human merge unless the host can enforce the entire decision. Uncertain authority blocks writes. Reconcile a lost reply on the original path.
+
+[`confirmLanding`](../components/BO-11.md#v1-11-c) must verify the resulting commit on the target. A squash S can identify PR 8 directly or through a [verified integration PR](../integration/QUEUE-PROVIDERS.md#confirm-every-member) binding its reviewed head and tested tree. Queue departure alone leaves landing unconfirmed. Pass each proven member to [post-merge verification](POST-MERGE.md#verify-after-merge).
 
 ## Keep the regression
 

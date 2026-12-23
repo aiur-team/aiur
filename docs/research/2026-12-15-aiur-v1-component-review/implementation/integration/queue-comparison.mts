@@ -1,18 +1,6 @@
 // Offline sensitivity check only. Input is the timing of additions, never live PRs.
 import assert from 'node:assert/strict'
-import trace from '../../../merge-policy/evidence.json' with {type:'json'}
-
-const {before_start:start, cutoff, switch:change}=trace.metadata
-const after=trace.landed_prs.filter(p=>p.merged_at>=change && p.merged_at<cutoff)
-assert.equal(after.length,3)
-assert(after.every(p=>trace.runs.some(r=>r.head_sha===p.merge_commit_sha && r.created_at<change)))
-const newer=trace.runs.filter(r=>r.created_at>=change && r.created_at<cutoff)
-assert.equal(newer.length,2)
-assert(newer.every(r=>r.conclusion===null))
-const arrivals=trace.queue_timelines.flatMap(pr=>pr.timelineItems.nodes
-  .filter(e=>e.__typename==='AddedToMergeQueueEvent' && e.createdAt>=start && e.createdAt<cutoff)
-  .map(e=>(Date.parse(e.createdAt)-Date.parse(start))/1000)).sort((a,b)=>a-b)
-assert.equal(arrivals.length,21)
+import {arrivals} from './queue-trace.mts'
 
 // Treat every event as a distinct compatible input. Equal build times, no failures.
 // A slot represents a whole validation, including all its jobs. No writes or API calls.

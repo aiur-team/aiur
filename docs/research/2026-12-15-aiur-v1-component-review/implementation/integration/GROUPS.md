@@ -66,7 +66,7 @@ Start a workflow by hand or route an event to a single task without the workflow
 
 **Separate** — [Scheduler](../components/BO-30.md)
 
-Place ready work on a host with enough capacity. Leave dependency order and budget shares to Priorities.
+Rank eligible repairs before fresh work. Respect each project’s share, landing rate, CI capacity and host limits.
 
 - Factory — Place workers on machines that meet their requirements.
 - Product — Find a graphics machine for a creator’s replay export.
@@ -200,7 +200,7 @@ Portable consumer tests and static code checks can run independently on arbitrar
 
 **Separate** — [Merge Queue](../components/BO-11.md)
 
-Queue admission, bisection and merge confirmation have their own authority and recovery requirements.
+Use the native queue or a protected batch. Keep admission, failure diagnosis and proof of each merge separate.
 
 - Factory — Confirm the approved revision reached the main branch.
 - Factory use only in V1.

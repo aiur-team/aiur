@@ -30,6 +30,8 @@ Setup reads component defaults and overlays gateway and project choices. Preserv
 
 ## Automatic pickup
 
+For coordinated work [measure landing capacity](../integration/LANDING.md#measure-capacity) before offering a new ticket. [Finish existing work](../integration/LANDING.md#dispatch-and-publish) first. Recheck the same decision at PR creation, even for a previously admitted worker. A shared intake pause covers cloud and manual paths too. A protected recovery operation still requires its own grant.
+
 | Signal | Deterministic response |
 | --- | --- |
 | Authorized actor applies `to-do` | Repository Events observes a revision. The bus informs the workflow listener. A timer, duplicate delivery and outage replay request the same reconciliation. |
