@@ -19,7 +19,7 @@ for (const [script, ...args] of [
   [plan + '/tools/scope.mts', '--test'],
   [plan + '/tools/proof.mts', '--test'],
   [integration + '/check.mts', '--plan'],
-  ...['uses.mts', 'surfaces.mts', 'meter.mts', 'batch-check.mts', 'queue-comparison.mts', 'queue-window.mts', 'methods.mts', 'wait-orders.mjs']
+  ...['uses.mts', 'surfaces.mts', 'meter.mts', 'batch-check.mts', 'queue-comparison.mts', 'queue-window.mts', 'gateway-replay.mts', 'methods.mts', 'wait-orders.mjs']
     .map(file => [integration + '/' + file])
 ]) {
   test([script, ...args].join(' '), () => run(script, ...args))

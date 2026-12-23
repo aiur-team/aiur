@@ -29,6 +29,8 @@ Keep **Runner** as the entry point. A person or lead agent can request a local w
 
 ## Cloud launch
 
+The [23 December provider comparison](../integration/GATEWAY-STUDY.md#provider-evidence) adds Codex 0.180.0, self-hosted Claude environments and Google Antigravity Remote Agents. Gemini Neon is a model. Use the [hosted admission contract](../integration/DESTINATIONS.md#minimal-interface) when a provider exposes no host inventory. Keep version observations separate from each account’s current capability checks.
+
 Start with a read-only capability check. A model listing cannot establish whether the selected session may use the workspace, load a required profile or start a worker. Check [role changes](DELEGATION.md#changing-roles) and [remaining limits](#remaining-limits) before sending work.
 
 These are candidates to verify, never instructions to launch during research. Evaluate subscription clients first, then OpenRouter. Preserve other V0 routes without requiring them all for the [first adapter](PROVIDER.md).

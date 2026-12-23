@@ -106,11 +106,11 @@
     "name": "Gateway",
     "category": "run",
     "members": ["group-gateway","host-capacity","project-runtime","host-actions"],
-    "summary": "Check a machine’s capacity and run approved jobs on it.",
+    "summary": "Connect local machines and cloud services to the factory.",
     "choice": "preset",
-    "features": ["Check access, CPU and memory","Pause launches per project","Run a job once and verify its files"],
-    "diagram": {"input":["clipboard-document-list","Job"],"center":"Machine","work":["server-stack","Capacity check"],"signal":["signal","Availability"],"recipient":["computer-desktop","Fleet"],"outputs":[["ticket","Job ID"],["document-check","Status"],["archive-box","Files"]]},
-    "boundary": "Start with host identity and capacity. Add project supervision or remote actions only with their own grants."
+    "features": ["Find workers with the right access","Count shared limits once","Recover jobs after a disconnect"],
+    "diagram": {"input":["clipboard-document-list","Job"],"center":"Gateway","work":["server-stack","Check limits"],"signal":["signal","Availability"],"recipient":["computer-desktop","Fleet"],"outputs":[["ticket","Job ID"],["document-check","Status"],["archive-box","Files"]]},
+    "boundary": "Verify a local or hosted destination and its worker options. Add project supervision or remote actions only with their own grants."
   },
   {
     "name": "Fleet",

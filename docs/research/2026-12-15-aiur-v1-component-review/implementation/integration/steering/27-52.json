@@ -102,7 +102,7 @@
     "id": "BO-38",
     "mode": "invariant",
     "preference": "A preference to finish on the studio machine grants no remote control.",
-    "boundary": "The host selects a gateway, instance and project. The receiver checks the operation, current boot and grant before allowing an effect.",
+    "boundary": "Choose a destination, option and project. Recheck operation, grant and local boot or hosted binding before any effect.",
     "proof": "Revoke a grant between previewing and sending a pause. The target refuses even when its project guide recommends a pause.",
     "ticket": "V1-38-B",
     "evidence": "src/lib/aiur_web/controllers/control_controller.ex#L94-L101"

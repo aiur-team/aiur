@@ -118,7 +118,7 @@ Use one checkout owner with an optional prewarm hook. A failed warmup must leave
 
 **Optional setup** — [Machine Gateway](../components/BO-38.md) / [Host Capacity](../components/BO-28.md) / [Project Runtime](../components/BO-37.md) / [Host Actions](../components/BO-64.md)
 
-Start with host identity and capacity. Add project supervision or remote actions only with their own grants.
+Verify a local or hosted destination and its worker options. Add project supervision or remote actions only with their own grants.
 
 - Factory — Check a build machine’s identity and available capacity.
 - Product — Run an approved capture on a studio machine.

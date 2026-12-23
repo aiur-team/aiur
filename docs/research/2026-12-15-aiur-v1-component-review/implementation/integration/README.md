@@ -4,6 +4,8 @@
 
 [What does one component need?](INDEPENDENT.md) Distinguish the inputs for a single useful task from the dependencies of its full integration test.
 
+[Local and hosted gateways](DESTINATIONS.md) · [100 tickets with and without an executor](GATEWAY-STUDY.md) · [Provider evidence](GATEWAY-STUDY.md#provider-evidence)
+
 Start with the assigned issue. Use one test in its own scope and fake the missing peers. This review changes the acceptance criteria for coordinated work. It adds no services, tickets, dispatch gates, build prerequisites or runtime code. Native behavior that passes still wins.
 
 [Khala and Aiur](KHALA.md) · [Recorded listener and mapper comparison](khala-results.json) · [Reproduce](KHALA.md#reproduce-the-review)
