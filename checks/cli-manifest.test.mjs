@@ -72,5 +72,10 @@ test('setup defaults, role guidance and fleet snapshots use consistent inputs',(
   const ticket=steps[2].artifacts[0].rows.find(row=>row[0]==='Controls')
   assert.equal(brief.rows.find(r=>r[0]==='Limits')[1],ticket[3])
   assert.equal(brief.rows.find(r=>r[0]==='Role')[1],ticket[1])
-  for(const [gateway,,slots] of capacity.rows) assert(workers.rows.filter(r=>r[2]===gateway).length<=Number(slots))
+  for(const [gateway,,slots] of capacity.rows) {
+    const starts=workers.rows.filter(r=>r[2]===gateway).length
+    if(slots==='Unknown')assert.equal(starts,0,'Unknown headroom cannot supply an observed slot')
+    else assert(starts<=Number(slots))
+  }
+  assert(capacity.rows.some(r=>r[0]==='Cloud'&&r[2]==='Unknown'))
 })

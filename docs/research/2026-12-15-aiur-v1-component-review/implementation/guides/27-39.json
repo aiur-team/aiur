@@ -251,29 +251,29 @@
   {
     "id": "BO-38",
     "features": [
-      ["Identify a remote machine","Check the machine and instance even if another host takes the same address."],
-      ["Check access and capacity","Check allowed actions, job capacity and current permission to return to a session."],
-      ["Recover a lost reply","Recover the original action by key. Silence alone cannot authorize a replacement."]
+      ["Connect a destination","Verify a local machine or a cloud connection. Keep its identity as workers come and go."],
+      ["Check each worker","Match tools and permissions on one option. Two agents can share a limit without sharing access."],
+      ["Recover a lost reply","Look up the original attempt before retrying. A queued job may still be waiting to start."]
     ],
     "diagram": {
       "input": ["computer-desktop","Your device"],
       "center": "Gateway",
       "work": ["shield-check","Access check"],
-      "outputs": [["server-stack","Machine status"],["clipboard-document-list","Allowed actions"],["document-check","Action receipt"]]
+      "outputs": [["server-stack","Worker status"],["clipboard-document-list","Allowed actions"],["document-check","Action receipt"]]
     },
     "judgment": [],
-    "rules": ["Verify the target on every call","Check current project permissions","Recover replies from the same machine"],
+    "rules": ["Verify the target on every call","Check current project permissions","Check the original destination"],
     "config": {"section": "gateway", "entries": [
       ["projects",["studio/game"],"Limit this gateway to the game project."],
       ["permissions",["project.inspect"],"Restrict existing access to reading project status."]
     ]},
-    "example": ["From a laptop, check whether a studio workstation can compile the game.","The workstation reports one free agent slot and too little memory to compile the game."],
-    "recovery": ["A reply goes missing after an authorized remote pause","Check the receipt at the original machine. If it cannot confirm the action, leave the outcome unknown."]
+    "example": ["A workstation can run two workers. A cloud service accepts jobs without reporting free slots.","Check both destinations. A pending cloud job keeps its permit until its status is known."],
+    "recovery": ["A launch reply goes missing","Keep the permit and check the original job. Other eligible work can continue."]
   },
   {
     "id": "BO-39",
     "features": [
-      ["Find an agent across machines","Filter by host, project, ticket, role or attempt. See each worker once, even on shared tickets."],
+      ["Find a worker","Group local and cloud attempts by ticket. Distinguish queued jobs, live workers and missing evidence."],
       ["Track queues across projects","Compare the oldest open PR with work that can move now. Flag missing or stale reports."],
       ["Flag competing claims","Flag conflicts when current reports disagree about ownership or release."]
     ],
@@ -287,7 +287,7 @@
     "rules": ["Keep projects and attempts distinct","Show the age of each claim","Leave ownership changes to Work Claims"],
     "config": {"section": "fleet_view", "entries": [
       ["projects",["studio/game"],"Show only the game project among those you can access."],
-      ["hosts",["laptop","studio"],"Compare reports from these two machines."]
+      ["hosts",["laptop","studio"],"Compare reports from these two registered destinations."]
     ]},
     "example": ["Check the game project from the studio while a laptop working on it is offline.","The view shows the workstation’s progress and how long ago the laptop last checked in."],
     "recovery": ["Two machines report different owners for one ticket","Check the current owner in Work Claims before starting or transferring work. A missing report cannot release a claim."]

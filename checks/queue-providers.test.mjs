@@ -120,7 +120,7 @@ test('The timing fixture reproduces all 210 failure pairs without the V0 checkou
 
 test('Ten provider cases reach exactly the held issues and their owner briefs', async () => {
   const {providerChecks, routeFixture, routeFixtures} = await import('../'+plan+'launch/route-checks.mts')
-  const {beforeProviders, linked} = await import('../'+plan+'tools/receipt.mts')
+  const {beforeProviders, beforeDestinations:linked} = await import('../'+plan+'tools/receipt.mts')
   const {tickets} = JSON.parse(read('graph.json'))
   const changed = []
   for (const [i,row] of linked.entries()) {

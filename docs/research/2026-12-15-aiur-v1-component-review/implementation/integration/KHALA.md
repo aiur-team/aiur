@@ -36,6 +36,8 @@ The dependency test is simple. Remove Khala and an authorized local recipient gr
 
 ## Channels as a subcomponent
 
+See the [cross-gateway example](GATEWAY-STUDY.md#discuss-work-across-gateways) for hosted creation limits, local rooms, a reviewer joining without a claim and an approved decision that survives loss of chat history.
+
 **First design** · A separately importable `channels` entry in the proposed `group-chat` package. Use TypeScript for identity, validation and deterministic decisions. Keep configuration with the calling project. An agent can suggest a destination. Code enforces the chosen audience. No channel daemon, subscriber database or second directory of Khala members.
 
 | Target | Saved by the project | Enforced at delivery |
