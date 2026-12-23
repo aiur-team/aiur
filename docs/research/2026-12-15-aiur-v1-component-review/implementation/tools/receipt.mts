@@ -5,7 +5,7 @@ import {execFileSync} from 'node:child_process'
 import {readFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {throughFreshness as clarify, senderReview, reviewed, revision} from '../integration/acceptance.mts'
-import {routeChecks, placementChecks, sessionChecks, walkthroughChecks, updateChecks, routeFixture} from '../launch/route-checks.mts'
+import {routeChecks, placementChecks, sessionChecks, walkthroughChecks, updateChecks, landingChecks, routeFixture} from '../launch/route-checks.mts'
 import {deferredNotice} from '../launch/order.mts'
 import {harnessChecks, loadExamples} from '../launch/examples.mts'
 import {byId, graph, read, root, sources, visualGate, nativeFirst, filedReuse} from './graph.mts'
@@ -232,7 +232,7 @@ assert.equal(links.beforeUpdates,createHash('sha256').update(JSON.stringify(befo
 
 // Preserve all prior decisions and active offers. Append acceptance examples
 // only to the parked issues that own the relevant behavior.
-export const linked=beforeUpdates.map((row,i)=>{
+export const beforeLanding=beforeUpdates.map((row,i)=>{
   const fixture=routeFixture(graph.tickets[i].id,updateChecks)
   if(!fixture)return row
   assert(row.body.includes('Parked for research'),'#'+row.number+' outside research')
@@ -243,7 +243,30 @@ export const linked=beforeUpdates.map((row,i)=>{
   checkLength(row.number,body)
   return {...row,body}
 })
-assert.equal(linked.filter((row,i)=>row!==beforeUpdates[i]).length,Object.keys(updateChecks).length)
+assert.equal(beforeLanding.filter((row,i)=>row!==beforeUpdates[i]).length,Object.keys(updateChecks).length)
+assert.equal(links.beforeLanding,createHash('sha256').update(JSON.stringify(beforeLanding)).digest('hex'))
+
+// A full brief already at 350 words keeps its original wording. Link the
+// existing simulation instruction to the counterexample instead of clipping it.
+export const linked=beforeLanding.map((row,i)=>{
+  const fixture=routeFixture(graph.tickets[i].id,landingChecks)
+  if(!fixture)return row
+  assert(row.body.includes('Parked for research') && !scopes.has(row.number))
+  let body=withFixture(row.body,fixture)
+  const compact=body.replace(/\]\(https:\/\/[^)]+\)/g,']()')
+  if(compact.split(/\s+/).length>350 || compact.length>3000){
+    if(fixture.short){
+      body=row.body+'\n\n['+fixture.short+']('+planRoot+fixture.href+')'
+    }else{
+      const marker='Simulate peers.'
+      assert.equal(row.body.split(marker).length,2,'#'+row.number+' simulation cue')
+      body=row.body.replace(marker,'[Simulate peers]('+planRoot+fixture.href+').')
+    }
+  }
+  checkLength(row.number,body)
+  return {...row,body}
+})
+assert.equal(linked.filter((row,i)=>row!==beforeLanding[i]).length,Object.keys(landingChecks).length)
 const linkHash=createHash('sha256').update(JSON.stringify(linked)).digest('hex')
 assert.equal(links.previous,reviewHash)
 assert.equal(links.branch,'v1')

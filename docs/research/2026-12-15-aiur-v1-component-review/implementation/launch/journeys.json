@@ -127,7 +127,7 @@
           ["listeners", "Follow ticket comments, linked PRs and known dependencies from pickup", false],
           ["gateway", "Check each machine’s identity, permissions and available capacity", false],
           ["models", "Resolve the model, version, effort and eligible account in code", false],
-          ["scheduler", "Place work on eligible gateways", false],
+          ["scheduler", "Prioritize open PRs and check landing capacity before starting more work", false],
           ["budget", "Reserve spend when workers share a strict cap", true],
           ["workspaces", "Prepare private checkouts from the same verified game commit", false],
           ["sandbox", "Restrict each worker and its child processes", false],
@@ -146,7 +146,7 @@
           ["Trigger", "With automatic pickup enabled, a trusted to-do label wakes the listener. Recheck the current issue and dependency graph. Reconcile missed or repeated events."],
           ["Placement", "Inspect capabilities and recent headroom. Prefer a GPU gateway for graphics. Require a verified GPU only for steps that actually need one."],
           ["Routing", "Resolve complexity defaults and authorized overrides per field. Pin the latest eligible stable version and rank accounts under providers.route_priority without an agent."],
-          ["Before pickup", "Check active claims, branches, open pull requests and delivered work. After resolving overlap, bind ticket and PR watches at the claim cursor. Replay comments, checks and linked PRs from that position."],
+          ["Before pickup", "Check claims, branches, open pull requests and completed work. Give eligible repairs first priority. After resolving overlap, bind ticket and PR watches at the claim cursor. Replay comments, checks and linked PRs from that position."],
           ["Fast start", "Refresh a clean main checkout to the verified commit. Each worker gets a private writable worktree and sandbox. Reuse only compatible, verified caches. Recheck claim, funds, machine capacity and role before launch."],
           ["Same gateway first", "Respect resource percentages and required tools, chat history, direct contact, events and review. Prefer local or native helpers when they preserve those requirements. Khala carries authorized handoffs across accounts or providers."],
           ["Agent discretion", "A worker may use a sub-agent for a new question within its authority. Give it only the relevant skills and limits. Reuse a fresh answer instead of duplicating work. A managed local session can reattach to its named tmux tab."],
@@ -297,9 +297,9 @@
         "details": [
           ["Ready", "The PR inherits the ticket watch. A ready revision proposes one review. The host rechecks admission before Runner starts an independent reviewer. The writer waits without polling."],
           ["Feedback", "With workflow.review_comments set to publish and a specific owner grant, the trusted host posts findings on the reviewed revision. The default is draft. Listeners deliver comments as they arrive. Workflows wakes one eligible writer for actionable feedback."],
-          ["Re-review", "The reviewer releases its worker while the writer tests and pushes fixes. An outstanding finding on H2 keeps review parked. A push or reply triggers a fresh check of all findings against H3."],
+          ["Re-review", "The reviewer pauses. The writer checks CI, tests fixes together and pushes once. An outstanding finding on H2 keeps review parked. A push or reply triggers a fresh check of all findings against H3."],
           ["Required checks", "A confirmed regression on this revision can wake the writer again. A new revision needs new checks and independent review."],
-          ["Merge policy", "In human mode the human owner approves and merges the current revision. Automatic mode still requires review, current evidence and a merge grant. Author merge is separate. The queue confirms the resulting commit on main."]
+          ["Merge policy", "In human mode the human owner approves and merges the current revision. Automatic mode still requires review, current evidence and a merge grant. Author merge is separate. The queue tests compatible changes together and confirms each landing on main."]
         ],
         "commands": ["aiur pr verify", "aiur merge enqueue"],
         "recovery": ["A required check fails", "Notify the writer, diagnose the current failure and retest. A new commit invalidates the old checks and review."],

@@ -70,14 +70,14 @@
   {
     "id": "BO-30",
     "features": [
-      ["Check what each task needs","A machine may have room for a review while its build slots are full."],
-      ["Balance competing projects","For equally urgent jobs, weigh time already used against each project’s share."],
+      ["Help open PRs land first","Give available workers existing fixes and reviews before starting new tickets."],
+      ["Pace work across projects","Check landing rate, CI capacity and each project’s share. Keep independent queues moving."],
       ["Preview the next placement","Prefer a GPU gateway for graphics. Require a GPU only for steps that need it. Reroute other work."]
     ],
     "diagram": {
-      "input": ["ticket","Ready tasks"],
+      "input": ["ticket","Ready work"],
       "center": "Scheduler",
-      "work": ["server-stack","Machine limits"],
+      "work": ["server-stack","CI and host fit"],
       "outputs": [["clipboard-document-check","Next task"],["server","Target machine"],["pause-circle","Wait reasons"]]
     },
     "judgment": [],
@@ -134,7 +134,7 @@
   {
     "id": "BO-33",
     "features": [
-      ["Record facts from any component","Keep each event with its subject, time and source. Measure overlapping waits once per ticket."],
+      ["Record delivery by branch","Keep arrivals, merges, unfinished work and CI time with their timestamps and sources."],
       ["Trace a stalled task","Read the sequence of pauses, inputs and starts. Follow a source link or see where records are missing."],
       ["Record app metrics at the source","With opt-in, count editor loads and failures by product, project and version in the app’s own store."]
     ],
@@ -148,7 +148,10 @@
     "rules": ["Respect scope and source order","Count shared slots and waits once","Report gaps and unfinished work"],
     "config": {"section": "delivery", "entries": [
       ["metrics",["delivery-speed/creation_to_final_merge","delivery-speed/hung_tickets"],"Track time to merge and open tickets quiet for at least 48 hours."],
-      ["time_range_days",7,"Use the same seven-day window for each project."]
+      ["time_range_days",7,"Use the same seven-day window for each project."],
+      ["landing.history_days",7,"Estimate landing rate from complete healthy days for this target."],
+      ["landing.horizon_hours",6,"Compare arrivals, landings and outstanding work over the same window."],
+      ["landing.sample_minutes",15,"Refresh each target independently. Keep gaps visible."]
     ]},
     "example": ["Trace a task from pause to restart.","It paused at 10:00. The required change passed checks at 10:12. Work resumed at 10:20. Open any event to see its source."],
     "recovery": ["Machine readings disappear for part of a shift","Show the gap. Compute slot time only where queue, eligibility and machine records overlap."]
@@ -157,7 +160,7 @@
     "id": "BO-34",
     "features": [
       ["Identify the failing step","Trace a red summary to the job and logs for the exact commit and attempt."],
-      ["Separate unrelated failures","A lost test runner and a lint error can both contribute to the same red check."],
+      ["Separate unrelated failures","Compare with the target. A shared failure can coexist with a new regression in the same run."],
       ["Suggest one confirming check","Link the evidence and explain what would distinguish the likely causes."]
     ],
     "diagram": {
@@ -178,8 +181,8 @@
   {
     "id": "BO-35",
     "features": [
-      ["Group related failures","Match project, resource and cause so each outage gets one opening alert."],
-      ["Count affected runs","Repeated reports from the same run leave the total unchanged."],
+      ["Group related failures","Group repeated failures or a growing backlog by project, branch and cause."],
+      ["Identify who can help","Show affected runs, the owner, next action and next check. Count repeat reports once."],
       ["Confirm recovery","See when service returned and whether anyone verified the fix."]
     ],
     "diagram": {
@@ -271,7 +274,7 @@
     "id": "BO-39",
     "features": [
       ["Find an agent across machines","Filter by host, project, ticket, role or attempt. See each worker once, even on shared tickets."],
-      ["Spot missing updates","See how old each report is and which machines have stopped checking in."],
+      ["Track queues across projects","Compare the oldest open PR with work that can move now. Flag missing or stale reports."],
       ["Flag competing claims","Flag conflicts when current reports disagree about ownership or release."]
     ],
     "diagram": {

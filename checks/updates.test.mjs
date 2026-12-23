@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { catalog, groupLookup } from '../docs/research/2026-12-15-aiur-v1-component-review/implementation/tools/groups.mts'
 import { updateChecks, routeFixture } from '../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/route-checks.mts'
-import { beforeUpdates, linked } from '../docs/research/2026-12-15-aiur-v1-component-review/implementation/tools/receipt.mts'
+import { beforeUpdates, beforeLanding as linked } from '../docs/research/2026-12-15-aiur-v1-component-review/implementation/tools/receipt.mts'
 
 const root = new URL('../docs/research/2026-12-15-aiur-v1-component-review/implementation/', import.meta.url)
 const read = file => readFileSync(new URL(file, root),'utf8')

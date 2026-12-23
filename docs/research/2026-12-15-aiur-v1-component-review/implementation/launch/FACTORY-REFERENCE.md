@@ -26,6 +26,8 @@ The selected [component specifications](../README.md) define the required inputs
 | [`verify`](POST-MERGE.md#verify-after-merge) | [`branch.health`](../components/BO-06.md#interfaces) checks the target tip. For authorized live QA, Release must identify the serving build before the verifier checks play. | A staging upload cannot prove production behavior. Missing proof leaves delivery unverified. | [`/aiur-pr-review main`](../integration/SKILLS.md#aiur-pr-review-main) |
 | [`improve`](../integration/EXPERIMENTS.md#factory-delivery) | Optimize investigates recorded startup delays. [`experiment.plan`](../components/BO-05.md#interfaces) previews a comparison. After approval, the host runs paired checkouts. Experiments compares outcomes against the assignments. | Include failed and missing pairs. Approval to compare grants no rollout. | [`/aiur-experiment compare`](../integration/SKILLS.md#aiur-experiment-compare) |
 
+At pickup and PR creation, [check the target’s capacity and grants](../integration/LANDING.md#dispatch-and-publish). Trace the [current PR owner](../integration/LANDING.md#keep-an-owner) across a lost worker. Retain stalled and deferred tickets in the comparison.
+
 ## Compare an implementation
 
 When a build exists, review one real feature end to end. Pin the reviewed V1 revision, implementation commit or release, caller, selected components, policy and target. Use authorized evidence only. This comparison grants no permission to run workers, change settings, merge, deploy or experiment.

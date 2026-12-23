@@ -1,6 +1,6 @@
 # Admit work against the open PRs it can affect
 
-**V1 acceptance proposal · 16 December 2026.** Keep [Aiur #9049](https://github.com/aiur-team/aiur/issues/9049) as the owner of open-PR overlap and the optional repository limit. It was open at review. Use its examples in the existing tickets below. No new queue, polling service or ticket state.
+**V1 acceptance proposal · 16 December 2026.** [Aiur #9049](https://github.com/aiur-team/aiur/issues/9049) closed as not planned after this review. Keep its examples with the existing owners below. Use the [landing policy](LANDING.md) for capacity, repair priority and recovery. No new queue, polling service or ticket state.
 
 ## What the incident establishes
 
