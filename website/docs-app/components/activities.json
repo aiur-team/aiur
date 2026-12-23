@@ -152,7 +152,7 @@
         {"component": "runner", "owner": "BO-01", "actor": "Worker", "kind": "Event", "title": "Report an estimate and any blockers", "detail": "Report milestones voluntarily or respond to a pending prompt. Keep the current step and attempt with the estimate.", "via": "progress"},
         {"component": "history", "owner": "BO-31", "actor": "System", "kind": "Event", "title": "Save the estimate and its timestamp", "detail": "Preserve the original report time when replaying it. A correction may lower the estimate. A heartbeat cannot refresh it.", "via": "observe"},
         {"component": "usage", "owner": "BO-22", "actor": "System", "kind": "Code", "title": "Break down token use by attempt", "detail": "Group observed usage by ticket. Keep incomplete records visible and distinguish reported charges from estimates.", "via": "usage.ticket"},
-        {"component": "fleet", "owner": "BO-39", "actor": "System", "kind": "Code", "title": "Flag stale gateway reports", "detail": "Keep the last report and show its age. If an owner disappears, reconcile the PR and exclude the old writer before handing work over.", "via": "fleet.show"},
+        {"component": "fleet", "owner": "BO-39", "actor": "System", "kind": "Code", "title": "Flag stale gateway reports", "detail": "Fleet shows the last report and its age. Tickets reconciles pending writes. Work Claims confirms the old writer stopped or blocks its writes before transfer.", "via": "fleet.show"},
         {"component": "alerts", "owner": "BO-35", "actor": "System", "kind": "Code", "title": "Raise one alert for a provider outage", "detail": "Group failures with the same project, provider and cause. Count affected runs once and keep unrelated failures separate.", "via": "recordSignal", "checkpoint": "provider"}
       ] }
     ], "join": "The dashboard stays current without waking workers." }
@@ -192,7 +192,7 @@
         {"component": "merge", "owner": "BO-11", "actor": "System", "kind": "Code", "title": "Queue the change when all gates pass", "detail": "Use the native queue or one protected integration PR. Require a human when the host cannot reject a stale write. Approval rules still apply.", "via": "enqueueReviewed"}
       ] }
     ], "join": "Both paths honor the project’s review rules.", "checkpoint": "merge" },
-    {"component": "merge", "owner": "BO-11", "actor": "System", "kind": "Code", "title": "Confirm each change on main", "detail": "Verify the resulting tree and each member, including squash merges. Notify owners of overlapping work once. Refresh a branch when it reaches the front.", "via": "confirmLanding"}
+    {"component": "merge", "owner": "BO-11", "actor": "System", "kind": "Code", "title": "Confirm each change on main", "detail": "Verify the tree and each member, even after a squash. Repo Events alerts affected owners once. Only an authorized owner refreshes a branch at the front, after holds clear.", "via": "confirmLanding"}
   ],
   "verify": [
     {"component": "review", "owner": "BO-06", "actor": "System", "kind": "CLI", "title": "Check CI on the latest main commit", "detail": "Check the actual target tip and the latest attempt from each required producer. Do not start repairs from late or missing results.", "via": "aiur branch health", "checkpoint": "main"},

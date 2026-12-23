@@ -162,7 +162,7 @@
       "after": "checks",
       "trigger": "A required job fails on the latest revision while the writer is waiting.",
       "actions": [
-        {"component": "ci", "owner": "BO-34", "actor": "System", "kind": "Code", "title": "Separate a new failure from a broken main", "detail": "Run a matching check on the base. Route a shared fault to one repair. Keep any independent regression with this PR.", "via": "diagnoseCI"},
+        {"component": "ci", "owner": "BO-34", "actor": "System", "kind": "Code", "title": "Separate a new failure from a broken main", "detail": "Compare saved results with a matching base check. If missing, request a separately authorized run. Keep independent regressions with this PR.", "via": "diagnoseCI"},
         {"component": "workflows", "owner": "BO-19", "actor": "System", "kind": "Listener", "title": "Wake the writer for the regression", "detail": "Resume the waiting writer once after checking the live attempt, grant, claim and budget. A check notification alone cannot authorize work.", "via": "resumeStep"},
         {"component": "tests", "owner": "BO-77", "actor": "Writer", "kind": "Agent", "title": "Test the fixes and push once", "detail": "Watch the new revision. A cancelled check needs an authorized restart plan and never counts as passing."}
       ],
