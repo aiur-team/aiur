@@ -54,7 +54,7 @@ Only a confirmed retryable failure with changed evidence can spend a remaining s
 
 ## Check the evidence
 
-[Keep a PR owner](../integration/LANDING.md#keep-an-owner) through landing or authorized closure. [Check CI before a push](../integration/LANDING.md#protect-queued-checks). Combine the fixes for the current revision and preserve the place of queued work. [Notify affected owners](../integration/LANDING.md#respond-to-a-merge) when main moves.
+[Keep a PR owner](../integration/LANDING.md#keep-an-owner) through landing or authorized closure. [Check CI before a push](../integration/LANDING.md#protect-queued-checks). Combine the fixes for the current revision and preserve the place of queued work. [Notify affected owners](../integration/LANDING.md#respond-to-a-merge) when the target branch moves.
 
 CI can run during review. On each push, check update or rerun, [`latestChecks`](../components/BO-10.md#v1-10-c) and [`verify`](../components/BO-10.md#v1-10-a) match each requirement to its scope, revision, producer and latest attempt. [Branch Health](../components/BO-06.md#v1-06-a) checks the target tip separately. A green H2 cannot satisfy H3. A passing sibling cannot clear a failed job. Missing pages, ambiguous ordering or an unverified artifact leave gaps. Pending checks wait without a model turn.
 

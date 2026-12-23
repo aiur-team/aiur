@@ -67,7 +67,7 @@ Controls and Flight’s sample test can start together. Only wiring requires bot
 
 ## Pickup
 
-[Recheck stale work](../integration/LANDING.md#check-relevance) against main and owner feedback. For design work, [pin the approved revision](../integration/LANDING.md#preserve-decisions) before the worker starts. Verify it again before publication.
+[Recheck stale work](../integration/LANDING.md#check-relevance) against the current target branch and owner feedback. For design work, [pin the approved revision](../integration/LANDING.md#preserve-decisions) before the worker starts. Verify it again before publication.
 
 [Ticket Handling](../components/BO-09.md#v1-09-d) calls Intake’s reusable [related-work search](../components/BO-08.md#v1-08-a) only at coordinated pickup. Compare current claims, branches, open PRs, completed work and intended edits across authorized gateways. Refresh the [worker’s brief](../integration/HANDOFFS.md#what-the-worker-sees-first) without repeating the interview or editing tickets. Routine status reads require no search. If a matching PR appeared since planning, check its owner and remaining work before starting. Incomplete coverage leaves the contested step unresolved.
 

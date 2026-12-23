@@ -35,6 +35,7 @@ test('Localized pressure survives a data gap and recovers through finish first',
   assert.equal(a.mode,'stop')
   a=step(a,{...slow,at:195,complete:false},13)
   assert.equal(a.mode,'stop')
+  assert.equal(step(a,{...sample,at:210},13).mode,'finish')
   a=step(a,{...sample,at:210,progress:true},13)
   assert.equal(a.mode,'finish')
   assert.deepEqual(step(a,{...sample,at:210},13),a)
@@ -44,6 +45,21 @@ test('Localized pressure survives a data gap and recovers through finish first',
   assert.equal(step(first,{...sample,used:7,arrivals:3,at:15},13).mode,'finish')
   assert.equal(step(undefined,{...sample,oldestReady:361},13).mode,'finish')
   assert.equal(step(undefined,{...sample,baseRed:true},13).mode,'finish')
+})
+
+test('A decline above the initial severe count restarts the stall clock', async () => {
+  const {step} = await study()
+  for (const field of ['used','conflicts']) {
+    let state
+    for (let at=0;at<=345;at+=15) {
+      let row={...sample,at,used:36,conflicts:15}
+      if (at>0) row[field]+=at<180 ? 4 : 3
+      state=step(state,row,13)
+      assert.equal(state.mode,'finish',field+' at '+at)
+    }
+    state=step(state,{...sample,at:360,used:39,conflicts:18},13)
+    assert.equal(state.mode,'stop')
+  }
 })
 
 test('A burst is metered without starving an independent start or bypassing a stop', async () => {
@@ -72,7 +88,8 @@ test('A burst is metered without starving an independent start or bypassing a st
 })
 
 test('Repairs precede fresh work and the last place survives retry and revocation', async () => {
-  const {next, reserve, mayPublish} = await study()
+  const {next, reserve, mayPublish:checkPublication, mayRecover} = await study()
+  const mayPublish=(state,attempt)=>checkPublication(state,attempt,15)
   const work=[{id:'hold',age:40,actionable:false},{id:'review',age:10,actionable:true},
     {id:'orphan',age:27,actionable:true},{id:'conflict',age:2,actionable:true}]
   assert.equal(next(work.toReversed(),'normal'),'orphan')
@@ -103,6 +120,27 @@ test('Repairs precede fresh work and the last place survives retry and revocatio
   }
   const burst={...snapshot,open:[...snapshot.open,'external']}
   assert.deepEqual(reserve(burst,{key:'k25',host:1,revision:1},15),burst)
+  assert.equal(mayPublish(burst,workers[0]),false)
+  assert.equal(checkPublication(snapshot,workers[0],14),false)
+  assert.equal(checkPublication(snapshot,workers[0],null),false)
+  const cleared={...burst,open:burst.open.slice(1)}
+  assert.equal(mayPublish(cleared,workers[0]),true)
+  assert.equal(mayPublish({...cleared,open:[...cleared.open,workers[0].key]},workers[0]),false)
+
+  // A dedicated recovery allocation must still fit the overall publication limit.
+  const stopped={...snapshot,mode:'stop'}
+  const grant={key:'recover',host:3,revision:1,kind:'repair',subject:'base-incident',
+    approved:true,current:true,capacity:true}
+  assert.equal(mayPublish(stopped,workers[0]),false)
+  assert.equal(mayRecover(stopped,grant,grant,16),true)
+  const batch={...grant,kind:'batch',subject:'reviewed-A-and-B'}
+  assert.equal(mayRecover(stopped,batch,batch,16),true)
+  assert.equal(mayRecover(stopped,grant,grant,15),false)
+  assert.equal(mayRecover(stopped,grant,null,16),false)
+  for(const patch of [{kind:'fresh'},{kind:'batch'},{revision:2},{subject:'other'},{key:'different'},{host:2}])
+    assert.equal(mayRecover(stopped,{...grant,...patch},grant,16),false)
+  for(const patch of [{current:false},{approved:false},{capacity:false}])
+    assert.equal(mayRecover(stopped,grant,{...grant,...patch},16),false)
 })
 
 test('Queued and green work stays undisturbed and cancellation has an accountable successor', async () => {
@@ -134,7 +172,12 @@ test('Landing amendments preserve every filed scope, grant and prerequisite', as
     if(!f) {assert.deepEqual(row,prior);continue}
     touched.push(id)
     assert.deepEqual({...row,body:prior.body},prior)
-    assert.ok(row.body!==prior.body && row.body.includes(f.href),id)
+    const url='https://github.com/aiur-team/aiur/blob/v1/'+plan+f.href
+    const allowed=[prior.body+'\n- [ ] ['+f.label+']('+url+') '+f.check]
+    if (f.short) allowed.push(prior.body+'\n\n['+f.short+']('+url+')')
+    if (prior.body.split(/\s+/).length===350)
+      allowed.push(prior.body.replace('Simulate peers.','[Simulate peers]('+url+').'))
+    assert.ok(row.body!==prior.body && allowed.includes(row.body),id)
     assert.match(prior.body,/Parked for research/)
     assert.ok(!row.labels.includes('donate:open'))
     assert.ok(read(f.file).split('\n').some(l=>l.startsWith('## ') && l.slice(3).toLowerCase().replaceAll(' ','-')===f.anchor),f.href)

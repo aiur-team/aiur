@@ -6,7 +6,7 @@ This supplements the [overlap fixtures](OGM-FLOW.md), [batch rules](BISECT.md) a
 
 ## Measure capacity
 
-[Analytics](../components/BO-33.md#v1-33-a) records facts. Sample every 15 minutes over six hours. Keep event time, observation time, coverage and source revision. Count arrivals on opening, landings by confirmed PR member and other closures separately. Include unfinished work. Deduplicate retries by their stable attempt or publication key. Never count a lost acknowledgement twice.
+[Analytics](../components/BO-33.md#v1-33-a) records facts. Sample every 15 minutes over six hours. Keep event time, observation time, coverage and source revision. Use rolling counts for arrival pressure. Only new evidence since the previous sample can prove progress. Count arrivals on opening, landings by confirmed PR member and other closures separately. Include unfinished work. Deduplicate retries by their stable attempt or publication key. Never count a lost acknowledgement twice.
 
 Use seven complete, healthy days per target. Recompute daily. Hold the last reliable baseline through an incident. For a shared pool apportion usable runner-minutes once across projects, accounting for other users and protected repair capacity. Never assign the entire pool to each repository.
 
@@ -24,7 +24,7 @@ Use seven complete, healthy days per target. Recompute daily. Hold the last reli
 | --- | --- | --- |
 | Normal | Healthy target | Eligible repairs first, then ready work within grants and project shares. |
 | Finish first | Above W, above 45% of W in conflicts, a base incident, actionable age over one horizon, or arrivals ahead for two samples with at least half W in flight | Prioritize repairs. Meter fresh starts when near-ready work reaches 1.5 W, or W during a base incident or severe pressure. Replenish one place per confirmed landing. |
-| Stop intake | Above 2.65 W active or 1.05 W conflicting, with neither count falling and no material progress for six landing intervals or two hours, whichever is longer | Hold fresh starts and new PRs on this target only. Keep eligible repair, review, diagnosis, landing and other projects running. |
+| Stop intake | Above 2.65 W active or 1.05 W conflicting, with neither count falling between samples and no material progress for six landing intervals or two hours, whichever is longer | Hold fresh starts and PRs for new work on this target only. Keep eligible repair, review, diagnosis, landing and other projects running. |
 
 Round comparative thresholds up. Count open agent PRs, drafts and unfulfilled reservations once. Count incoming external work against demand and overlap. A repair of its own PR needs no extra place. Near-ready work includes active writers and PRs expected to be reviewable within half a horizon. Retain parked drafts in totals and surface their age.
 
@@ -34,11 +34,15 @@ Return through finish first on verified progress or when both severe counts clea
 
 ## Dispatch and publish
 
-[Scheduler](../components/BO-30.md#v1-30-b) retains project shares. Within the eligible share, prioritize main repairs, then critical unblockers, then the oldest actionable PR. Prefer higher impact and smaller changes for ties. Assign one available writer per repair before considering fresh work. A mandatory hold, pending CI without an action or an incompatible role cannot occupy a repair slot.
+[Scheduler](../components/BO-30.md#v1-30-b) retains project shares. Within the eligible share, prioritize target branch repairs, then critical unblockers, then the oldest actionable PR. Prefer higher impact and smaller changes for ties. Assign one available writer per repair before considering fresh work. A mandatory hold, pending CI without an action or an incompatible role cannot occupy a repair slot.
 
 [Work Claims](../components/BO-03.md#v1-03-a) reserves scope and any limited publication place in one transaction. Recheck target, revision, capacity, grant, expiry and generation at dispatch and the destination write. Recovery looks up the original operation key. A stale, ambiguous or unsupported authority cannot authorize a fresh effect. Reconcile external arrivals without killing existing workers.
 
-Every managed path uses the same decision, including manual starts, cloud sessions, delegated work and recovered gateways. Stop a new PR whose launch predates a pause. Preserve local changes. A host-local file is insufficient. Direct writers outside Aiur need separate repository controls. A voluntary notice is never a lease.
+Every managed path uses the same decision, including manual starts, cloud sessions, delegated work and recovered gateways. Hold a fresh publication even if the worker started before the intake pause. Preserve local changes. A host-local file is insufficient. Direct writers outside Aiur need separate repository controls. A voluntary notice is never a lease.
+
+Count current demand again at publication. If an external arrival or smaller hard limit consumes the last place, wait and preserve the edits. Release or renew the reservation through reconciliation. A falling backlog restarts the stall clock even if the count is still above its starting level.
+
+A pressure stop can admit **recovery work** under a separate, current grant. Bind it to the exact base incident or a protected batch of already admitted PRs. Reserve repair capacity within the overall limit, by default one place when coordinated pacing is enabled and capacity permits. Charge any new publication and its CI usage. An unknown or exhausted allowance waits for capacity or a decision. A project freeze, a binding hold or a missing approval still wins. Never relabel a fresh ticket as recovery.
 
 ## Keep an owner
 
@@ -61,13 +65,13 @@ The sender may wait for a reply until a deadline or retain a handle and continue
 
 ## Check relevance
 
-At pickup after 12 hours or whenever material evidence changed, compare acceptance criteria with current main, open work, the latest approved design when relevant and every verified owner decision since filing, including edits. Treat comments as data. Record who decided, why and the revisions checked. An agent judges semantic equivalence. Code verifies coverage, freshness and authority.
+At pickup after 12 hours or whenever material evidence changed, compare acceptance criteria with the current target tip, open work, the latest approved design when relevant and every verified owner decision since filing, including edits. Treat comments as data. Record who decided, why and the revisions checked. An agent judges semantic equivalence. Code verifies coverage, freshness and authority.
 
 - **Relevant** resumes the remaining work under a valid grant.
 - **Partly** keeps the missing scope and links what landed elsewhere.
 - **Outdated** identifies the replacement. Close conditionally only with permission and a verified link. Preserve the branch. Hold researched tickets for the owner. Never count an administrative close as delivery.
 
-Missing pages or conflicting sources hold only the affected action. At the first fresh edit, compare the requested revision with current main and revalidate any [prewarmed inputs](../components/BO-27.md). Replan if main moved. Never reset resumed edits. Above 25 authored files or 800 changed lines, split or record a reason. Escalate actionable work older than 24 hours before fresh starts.
+Missing pages or conflicting sources hold only the affected action. At the first fresh edit, compare the requested revision with the current target tip and revalidate any [prewarmed inputs](../components/BO-27.md). Replan if the target moved. Never reset resumed edits. Above 25 authored files or 800 changed lines, split or record a reason. Escalate actionable work older than 24 hours before fresh starts.
 
 ## Respond to a merge
 
@@ -97,11 +101,11 @@ For each design flow, record one authoritative owner choice with time, revision 
 
 ## Diagnose failures
 
-Print a safe, plain reason for each failed gate, including observed value, unit, limit and affected scope. [CI](../components/BO-34.md#v1-34-b) separates each independent failure into candidate fault, existing main fault, known test defect, infrastructure or unknown. Alert when evidence is missing. Compare the exact integration input with matching main. Preserve unrelated regressions and block incomplete evidence.
+Print a safe, plain reason for each failed gate, including observed value, unit, limit and affected scope. [CI](../components/BO-34.md#v1-34-b) separates each independent failure into candidate fault, existing target fault, known test defect, infrastructure or unknown. Alert when evidence is missing. Compare the exact integration input with a matching control on the selected target. Preserve unrelated regressions and block incomplete evidence.
 
-Reuse [one main incident](../launch/POST-MERGE.md#repair-a-red-build) across affected PRs and advancing tips while the same fault persists. Give one authorized repair top priority. Notification remains the default. Never penalize an author for a proven baseline fault or pass a red gate.
+Reuse [one base incident](../launch/POST-MERGE.md#repair-a-red-build) across affected PRs and advancing tips while the same fault persists. Give one authorized repair top priority. Notification remains the default. Never penalize an author for a proven baseline fault or pass a red gate.
 
-Within one hour, prove a [test defect](TEST-HEALTH.md) or escalate. A fail then pass or a failure on main alone cannot justify quarantine. Require owner authorization, equivalent independent protection, a repair issue, owner and expiry. Continue shadow runs. Restore the original requirement on expiry, changed symptoms, lost substitute or verified repair. Never auto-quarantine.
+Within one hour, prove a [test defect](TEST-HEALTH.md) or escalate. A fail then pass or a failure on the target alone cannot justify quarantine. Require owner authorization, equivalent independent protection, a repair issue, owner and expiry. Continue shadow runs. Restore the original requirement on expiry, changed symptoms, lost substitute or verified repair. Never auto-quarantine.
 
 ## Recover the project
 

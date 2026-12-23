@@ -48,9 +48,9 @@ export function step(old:State|undefined, s:Sample, w:number|null, cfg=trial):St
   const breach=s.used>w || s.conflicts>Math.ceil(cfg.high*w) || s.baseRed ||
     s.oldestReady>cfg.horizon || (behind && prior?.behind===true)
   const critical=s.used>Math.ceil(cfg.active*w) || s.conflicts>Math.ceil(cfg.critical*w)
-  const start=prior?.severe
-  const severe=critical ? (start && !s.progress && s.used>=start.used && s.conflicts>=start.conflicts
-    ? start : {at,used:s.used,conflicts:s.conflicts}) : undefined
+  const last=prior?.severe
+  const stalledSince=last && !s.progress && s.used>=last.used && s.conflicts>=last.conflicts ? last.at : at
+  const severe=critical ? {at:stalledSince,used:s.used,conflicts:s.conflicts} : undefined
   const stalled=severe && at-severe.at>=Math.max(cfg.minimumStall,Math.ceil(cfg.intervals*cfg.horizon/w))
   const calm=!breach && !behind && s.conflicts<=Math.ceil(cfg.low*w)
   let goal=mode
@@ -100,9 +100,26 @@ export function reserve(state:Snapshot, w:Attempt, limit:number):Snapshot {
       count(state.open,state.leases.map(l=>l.key))>=limit) return state
   return {...state,leases:[...state.leases,w]}
 }
-export function mayPublish(s:Snapshot, w:Attempt) {
-  return (s.mode==='normal'||s.mode==='finish') && s.revision===w.revision &&
+export function mayPublish(s:Snapshot, w:Attempt, limit:number|null) {
+  // The publication replaces its reservation. External arrivals can consume
+  // the final place even though the earlier reservation was valid.
+  return limit!==null && Number.isSafeInteger(limit) && count(s.open,s.leases.map(l=>l.key))<=limit &&
+    (s.mode==='normal'||s.mode==='finish') && s.revision===w.revision &&
     !s.open.includes(w.key) && s.leases.some(l=>l.key===w.key && l.host===w.host && l.revision===w.revision)
+}
+
+type Recovery = Attempt & {kind:'batch'|'repair',subject:string}
+type Grant = Recovery & {approved:boolean,current:boolean,capacity:boolean}
+
+// The caller supplies a separate, current allocation for one exact incident
+// or a protected batch of existing members. An intake stop cannot grant it.
+export function mayRecover(s:Snapshot, w:Recovery, g:Grant|null, totalLimit:number) {
+  return ['normal','finish','stop'].includes(s.mode) && g!==null && g.approved===true &&
+    g.current===true && g.capacity===true && !!w.subject && w.subject===g.subject &&
+    (w.kind==='repair'||w.kind==='batch') && w.kind===g.kind && !!w.key && w.key===g.key &&
+    w.host===g.host && w.revision===s.revision && g.revision===s.revision &&
+    !s.open.includes(w.key) && !s.leases.some(l=>l.key===w.key) &&
+    Number.isSafeInteger(totalLimit) && count(s.open,s.leases.map(l=>l.key))<totalLimit
 }
 
 type Run = {state:'queued'|'running'|'green'|'red'|'cancelled'|'unknown', head:string, current:string,

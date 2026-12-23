@@ -160,7 +160,7 @@
     "id": "BO-34",
     "features": [
       ["Identify the failing step","Trace a red summary to the job and logs for the exact commit and attempt."],
-      ["Separate unrelated failures","Compare with main. A shared failure can coexist with a new regression in the same run."],
+      ["Separate unrelated failures","Compare with the target. A shared failure can coexist with a new regression in the same run."],
       ["Suggest one confirming check","Link the evidence and explain what would distinguish the likely causes."]
     ],
     "diagram": {

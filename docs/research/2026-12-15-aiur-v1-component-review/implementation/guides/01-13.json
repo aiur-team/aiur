@@ -200,7 +200,7 @@
       ["ready_label","to-do","Match this GitHub label on an open issue. Recheck trusted readiness and all holds before pickup."],
       ["retry_limit",0,"Disable automatic retries after a failed attempt."],
       ["intake.mode","observe","Preview pressure per target. Use pace only after comparing delivery time and recovery. Existing holds still apply."],
-      ["intake.stale_after_hours",12,"Recheck main, current approvals and owner feedback on older work or whenever the evidence changes."]
+      ["intake.stale_after_hours",12,"Recheck the target branch, current approvals and owner feedback on older work or whenever the evidence changes."]
     ]},
     "example": ["Resume a paused ticket from a second machine while a required dependency is still open.","After both machines refresh, the pause is gone and the remaining blocker still prevents a new start."],
     "recovery": ["The worker stopped after opening a pull request","Find the existing pull request and check its review status before starting any new work."]
