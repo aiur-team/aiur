@@ -9,6 +9,19 @@ ticket docs before they open. Generated 2026-07-06.
 
 ---
 
+## Component boundaries
+
+A useful component gives a caller one result through a documented interface.
+The factory assembles those interfaces. Each component retains ownership of
+its decisions and state. A caller should be able to use the component with
+its declared dependencies, without reaching into a running daemon.
+
+For a proposed split, name the smallest consumer, its inputs and the result
+it can verify. Try the packaged component in a clean project. If the consumer
+still needs a companion, document that dependency or revisit the boundary.
+See the [component library review](../research/2026-12-15-core-simplification-handoff/component-library.md#how-to-test-a-boundary)
+for the replacement and recovery checks. The module map below describes V0.
+
 ## Principles (the house style)
 
 Proven in-repo by the prewarm/attach simplification

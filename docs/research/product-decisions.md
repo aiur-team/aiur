@@ -7,6 +7,10 @@
 
 This repository records operator decisions for every machine, Executor and worker. **Rule for Executors and agents.** Read this file before planning or reviewing affected work. When Kevin gives direction or answers a product question, record the decision and reason here in the same session. List decisions newest first with date, reason and tickets. Keep engineering details in tickets and code.
 
+## 2026-12-23
+
+- **Keep research findable on main.** The [research index](README.md) links earlier proposals to current owners. Preserve the [component and handoff comparisons](2026-12-15-core-simplification-handoff/component-library.md) from #9050, #9057 and #9355. Keep the later, reviewed guidance where #9348, #9350 and #9353 overlap it. V1 implementation remains on its independent branch.
+
 ## 2026-12-22
 - **Share GitHub state during [parallel startup](2026-12-15-aiur-v1-component-review/implementation/launch/DISPATCH.md#parallel-starts).** Show agents reusing one refresh for matching reads and permissions to avoid duplicate requests. Edits invalidate the result. Claims and merges require a fresh read (#9065, #9066).
 - **Preview useful [skills](2026-12-15-aiur-v1-component-review/implementation/launch/SKILL-PREVIEW.md) early.** Keep the build order and Runner hold. Try a verifiable result before the code is ready. An agent can track spend and pause locally. Exclusive claims and shared spending guarantees still require enforcement (#9061, #9152).

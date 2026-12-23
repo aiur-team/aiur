@@ -14,6 +14,8 @@ ultimately aim to be faster than vanilla claude or vanilla codex". On
 factory machinery" (PR #9050, open). The research must make aiur cheaper to
 run, not add features.
 
+**December 23 follow-up.** The [component library review](component-library.md) maps the twelve proposed areas to their V1 owners. It also compares five ways work can enter or resume in the factory. The original handoff below records the evidence available on December 15.
+
 ## Read in this order
 
 1. This file.
