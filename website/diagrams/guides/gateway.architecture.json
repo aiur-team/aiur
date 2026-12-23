@@ -1,21 +1,23 @@
 {
   "schema_version": 1,
   "diagram_type": "architecture",
-  "meta": {"title": "A free session can still wait for a build", "locale": "en", "output": "gateway.architecture.html", "quality_profile": "showcase", "feedback_links": false},
+  "meta": {"title": "What can start here?", "locale": "en", "output": "gateway.architecture.html", "quality_profile": "showcase", "feedback_links": false},
   "layout": {"mode": "grid", "cellW": 245, "gapX": 150, "gapY": 124, "cols": 2},
   "components": [
-    {"id": "group-gateway", "type": "frontend", "label": "Gateway B", "sublabel": "Check machine identity", "icon": "gateway", "row": 0, "col": 0},
-    {"id": "project-runtime", "type": "database", "label": "Project Runtime", "sublabel": "Check for a local pause", "icon": "doc", "row": 0, "col": 1},
-    {"id": "host-capacity", "type": "backend", "label": "Host Capacity", "sublabel": "Headroom after reservations", "icon": "chart", "row": 1, "col": 0, "size": [222,82], "emphasis": true},
-    {"id": "sessions", "type": "backend", "label": "Sessions", "sublabel": "Review fits", "icon": "bot", "row": 2, "col": 0, "size": [222,82], "tag": "2"},
-    {"id": "builds", "type": "backend", "label": "Builds", "sublabel": "Wait for a slot", "icon": "waiting", "row": 2, "col": 1, "size": [222,82], "tag": "0"},
-    {"id": "host-actions", "type": "security", "label": "Host Actions", "sublabel": "Compile only with a fresh grant", "icon": "terminal", "row": 3, "col": 0, "size": [222,82]}
+    {"id": "group-gateway", "type": "frontend", "label": "Gateway", "sublabel": "Check each worker’s access", "icon": "gateway", "row": 0, "col": 0, "emphasis": true},
+    {"id": "project-runtime", "type": "backend", "label": "Project Runtime", "sublabel": "Pickup enabled", "icon": "doc", "row": 1, "col": 0, "size": [222,82]},
+    {"id": "cloud", "type": "backend", "label": "Cloud service", "sublabel": "Free slots unknown", "icon": "cloud", "row": 1, "col": 1, "size": [222,82]},
+    {"id": "host-capacity", "type": "backend", "label": "Host Capacity", "sublabel": "Two tools share one slot", "icon": "chart", "row": 2, "col": 0, "size": [222,82]},
+    {"id": "job", "type": "database", "label": "Queued job", "sublabel": "Keep the request ID", "icon": "queue", "row": 2, "col": 1, "size": [222,82]},
+    {"id": "host-actions", "type": "security", "label": "Host Actions", "sublabel": "Start one build", "icon": "terminal", "row": 3, "col": 0, "size": [222,82]},
+    {"id": "status", "type": "backend", "label": "Runner", "sublabel": "Check the original job", "icon": "search", "row": 3, "col": 1, "size": [222,82]}
   ],
   "connections": [
-    {"from": "group-gateway", "to": "host-capacity", "label": "Inspect"},
-    {"from": "project-runtime", "to": "host-capacity", "label": "Limit"},
-    {"from": "host-capacity", "to": "sessions", "label": "Admit"},
-    {"from": "host-capacity", "to": "builds", "label": "Defer", "variant": "dashed"},
-    {"from": "builds", "to": "host-actions", "label": "Recheck", "variant": "dashed"}
+    {"from": "group-gateway", "to": "project-runtime", "label": "Local"},
+    {"from": "group-gateway", "to": "cloud", "label": "Hosted"},
+    {"from": "project-runtime", "to": "host-capacity", "label": "Check limits"},
+    {"from": "cloud", "to": "job", "label": "With a permit"},
+    {"from": "host-capacity", "to": "host-actions", "label": "Grant"},
+    {"from": "job", "to": "status", "label": "Confirm start"}
   ]
 }

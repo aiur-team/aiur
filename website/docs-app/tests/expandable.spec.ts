@@ -111,7 +111,7 @@ test('typed signatures open in place on a phone and keep skill examples separate
   await expect(run.locator('.call-purpose')).toContainText('reserveAttempt')
   await expect(run.locator('.call-fields code:visible')).toHaveText([
     'prompt: string','key: string','workspace: string','attempt: string',
-    'attempt: string','cursor: number','session?: string'
+    'attempt: string','disposition: Queued | Started','requestRef?: string'
   ])
   await expect(run.locator('.field-help:visible')).toHaveCount(0)
   await expect(run.locator('.call-fields h3')).toHaveText(['Inputs', 'Returns'])
@@ -121,6 +121,8 @@ test('typed signatures open in place on a phone and keep skill examples separate
   await expect(run.getByText('Reuse for retries of this exact task')).toBeVisible()
   await expect(run.getByText('ID returned by reserveAttempt({key, intentDigest})')).toBeVisible()
   await expect(run.locator('pre')).toContainText('admissionRef?: string')
+  await expect(run.locator('pre')).toContainText('cursor: number, disposition: Queued | Started, session?: string, requestRef?: string')
+  await expect(run.locator('pre')).toContainText('ProvenNonStart')
   await expect(run.locator('pre')).toContainText('conflict | unsupported | uncertain')
   await expect(reference.locator('pre:visible')).toHaveCount(1)
   const mode = page.getByRole('group', { name: 'Reading mode' })
@@ -158,6 +160,7 @@ test('a function bookmark opens its complete proposed signature without expandin
   await expect(reference.locator('pre:visible')).toHaveCount(1)
   await expect(reference.locator('pre:visible')).toContainText('recoverAttempt(key: string, after: number)')
   await expect(reference.locator('pre:visible')).toContainText('outputDigest?: string')
+  await expect(reference.locator('pre:visible')).toContainText('Queued | Started | Terminal | ProvenNonStart')
   await expect(page.locator('details[open]')).toHaveCount(1)
   await expect(reference.locator('summary#signature-recoverAttempt')).toBeFocused()
 })

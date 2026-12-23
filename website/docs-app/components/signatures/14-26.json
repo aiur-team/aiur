@@ -150,11 +150,11 @@
     "calls": [
       {
         "name": "chooseRoute",
-        "summary": "Check whether a session can reach a recipient directly or through an approved bridge.",
+        "summary": "Verify that this worker can reach the recipient and get the required reply.",
         "inputs": [
+          ["binding","LaunchOption|ExistingSession","One proposed worker or an already running session"],
           ["target","string","Recipient or destination that the route must reach"],
           ["needs","('send'|'wake'|'launch'|'result'|'cancel'|'read'|'conditionalUpdate')[]","Actions the route needs to support together, such as sending and waking"],
-          ["requiredInput?","('text'|'image'|'audio')[]","Every kind of input the destination must accept"],
           ["prior","'none'|'unsupported'|'refused'|'accepted'|'unknown'","Earlier outcome used to stop on refusal or check a missing reply"]
         ],
         "outputs": [

@@ -125,7 +125,7 @@
           ["tickets", "Recheck the ready label, permissions and competing work", false],
           ["github", "Share authorized issue and PR reads across parallel workers", false],
           ["listeners", "Follow ticket comments, linked PRs and known dependencies from pickup", false],
-          ["gateway", "Check each machine’s identity, permissions and available capacity", false],
+          ["gateway", "Check each local or hosted worker’s access and limits", false],
           ["models", "Resolve the model, version, effort and eligible account in code", false],
           ["scheduler", "Prioritize open PRs and check landing capacity before starting more work", false],
           ["budget", "Reserve spend when workers share a strict cap", true],
@@ -143,21 +143,21 @@
           [2, 1, "Return placements and wait reasons"]
         ],
         "details": [
-          ["Trigger", "With automatic pickup enabled, a trusted to-do label wakes the listener. Recheck the current issue and dependency graph. Reconcile missed or repeated events."],
-          ["Placement", "Inspect capabilities and recent headroom. Prefer a GPU gateway for graphics. Require a verified GPU only for steps that actually need one."],
+          ["Trigger", "An authorized timer or event handler checks ready work, even when every worker is offline. Reconcile repeated events and recheck the dependency graph."],
+          ["Placement", "Match all required access and tools on one worker. A GPU on a different worker cannot satisfy a render. A cloud service may accept a job without reporting free slots."],
           ["Routing", "Resolve complexity defaults and authorized overrides per field. Pin the latest eligible stable version and rank accounts under providers.route_priority without an agent."],
           ["Before pickup", "Check claims, branches, open pull requests and completed work. Give eligible repairs first priority. After resolving overlap, bind ticket and PR watches at the claim cursor. Replay comments, checks and linked PRs from that position."],
-          ["Fast start", "Refresh a clean main checkout to the verified commit. Each worker gets a private writable worktree and sandbox. Reuse only compatible, verified caches. Recheck claim, funds, machine capacity and role before launch."],
-          ["Same gateway first", "Respect resource percentages and required tools, chat history, direct contact, events and review. Prefer local or native helpers when they preserve those requirements. Khala carries authorized handoffs across accounts or providers."],
+          ["Fast start", "Refresh a clean main checkout to the verified commit. Each worker gets a private writable worktree and sandbox. Reuse only compatible, verified caches. Recheck claim, funds, current limits and role before launch."],
+          ["Communication", "Check history, direct contact, events and review on the chosen route. Prefer a verified native team. Use an approved Khala channel for a cross-provider exchange. Save the decision once."],
           ["Agent discretion", "A worker may use a sub-agent for a new question within its authority. Give it only the relevant skills and limits. Reuse a fresh answer instead of duplicating work. A managed local session can reattach to its named tmux tab."],
           ["First turn", "Select the role recorded on the ticket. Compose the approved fleet, project, role and task context. Resolve mandatory skill references and check delivery before work. Other permitted guides stay in the manifest."],
           ["Shared reads", "Share one GitHub refresh within the same account, access, freshness and budget limits. Edits or permission changes invalidate it. Claims, reviews and merges require fresh evidence."],
-          ["Parallel pickup", "Start independent tickets concurrently on eligible gateways. A failed start holds only the affected ticket."]
+          ["Parallel pickup", "Offer related tickets together. Claim one writer per scope. Other workers can take unclaimed work. Reconcile a lost launch reply before retrying."]
         ],
         "commands": ["aiur gateway inspect", "aiur provider choose", "aiur scheduler plan", "aiur workspace prepare", "aiur agent run"],
         "recovery": ["The launch reply is lost", "Use the task key and last saved cursor to find the original attempt. Reconnect to its session or read the saved result. Hold an uncertain start."],
         "artifacts": [
-          {"kind": "capacity", "label": "Gateway snapshot", "columns": ["Gateway", "Capability", "Free sessions", "Free builds", "Sample age"], "rows": [["A", "GPU", "3", "2", "8 s"], ["B", "CPU", "2", "0", "4 s"]]},
+          {"kind": "capacity", "label": "Gateway snapshot", "columns": ["Gateway", "Capability", "Free sessions", "Free builds", "Sample age"], "rows": [["A", "GPU", "3", "2", "8 s"], ["B", "CPU", "2", "0", "4 s"], ["Cloud", "Review only", "Unknown", "Unknown", "6 s"]]},
           {"kind": "brief", "label": "Controls worker brief", "columns": ["Source", "Initial context"], "rows": [["Factory", "Coordinate through Aiur. Report progress and blockers."], ["Project", "Use the project’s test commands and shared input contract."], ["Role", "role:controls"], ["Limits", "20 min / 8 credits"], ["Required", "gm-input and its required references"], ["Ticket", "Implement Controls within the approved scope."], ["Listening", "Queue ticket and PR updates. Prioritize blockers."], ["On demand", "Other permitted skills in the directory"]]},
           {"kind": "fleet", "label": "Active workers", "columns": ["Ticket", "Agent", "Gateway", "Session"], "rows": [["Controls", "Agent A", "A", "controls-01"], ["Flight", "Agent B", "B", "flight-01"], ["Visual direction", "Agent C", "A", "visual-01"]]}
         ]

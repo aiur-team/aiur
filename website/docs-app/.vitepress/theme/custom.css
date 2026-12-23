@@ -34,6 +34,11 @@ html:has(.VPNav .reading-mode) .VPNavBar {
   backdrop-filter: none;
 }
 
+/* Measure the room left after the scrollbar and zoom on a compact nav. */
+@media (max-width: 767px) {
+  .VPNavBar:has(.reading-mode) { container: guide-nav / inline-size; }
+}
+
 html {
   background: var(--aiur-color-bg);
   transition: background-color 0.35s ease;

@@ -3,6 +3,27 @@ import { expect, test } from '@playwright/test'
 // Headless Chromium otherwise hides the classic scrollbar that shifts the header.
 test.use({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } })
 
+test('Gateway keeps both reading modes and the menu in view on narrow screens', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 780 })
+  await page.goto('./?group=gateway#component-detail')
+  await expect(page.locator('[data-diagram=gateway]')).toBeVisible()
+  await page.evaluate(() => document.fonts.ready)
+  for (const [width, zoom] of [[360, 1], [640, 2], [390, 1]]) {
+    await page.setViewportSize({ width, height: 780 })
+    await page.evaluate(z => { document.documentElement.style.zoom = String(z) }, zoom)
+    const nav = page.locator('.VPNavBar')
+    await expect(nav.getByRole('button', { name: 'Human' })).toBeVisible()
+    await expect(nav.getByRole('button', { name: 'Agent', exact: true })).toBeVisible()
+    await expect(nav.locator('.VPNavBarHamburger')).toBeVisible()
+    const overflow = await nav.evaluate(el => {
+      const end = el.getBoundingClientRect().right
+      const controls = el.querySelectorAll('.reading-mode button, .VPNavBarHamburger')
+      return Math.max(...Array.from(controls, c => c.getBoundingClientRect().right - end))
+    })
+    expect(overflow, `nav width ${width} at ${zoom}x`).toBeLessThanOrEqual(1)
+  }
+})
+
 test('pages without the reading switch keep the full width of the legacy navigation', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
   await page.goto('guide/quick-start')

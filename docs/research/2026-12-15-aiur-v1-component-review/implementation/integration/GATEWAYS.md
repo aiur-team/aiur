@@ -95,9 +95,11 @@ EOF
 
 ## Match work to gateways
 
+For a local machine or a hosted provider, use the [destination and option contract](DESTINATIONS.md). Keep host measurements specific to real hosts. The [100-ticket example](GATEWAY-STUDY.md#one-hundred-tickets) also covers a provider with no reported machine inventory.
+
 Use [one ready queue](../launch/PLANNING.md#graph-and-queue). A `to-do` signal makes work visible across authorized gateways. It never assigns a machine. Placement uses each step’s requirements, the gateway registry and current capacity.
 
-- **Inspect.** Gateway records machine identity, boot, verified capabilities, check time and allowed projects. Show [resource headroom and sample age](../launch/DISPATCH.md#gateway-snapshot) separately. GPU support requires an appropriate runtime and successful probe. Inspection never changes a cap.
+- **Inspect.** Gateway records the enrolled destination, local instance and boot or hosted connection revision, permitted projects and dated capabilities for each option. Show [resource headroom and sample age](../launch/DISPATCH.md#gateway-snapshot) separately. GPU support requires an appropriate runtime and successful probe. Inspection never changes a cap.
 - **Require.** Filter out hosts missing a step’s required hardware, access or fresh evidence before scoring. Never infer a hard requirement from `role:visual` alone. A concept sketch and a GPU render can belong to one ticket. Only the render needs the GPU lease.
 - **Prefer.** An executor may propose `scheduler.placement.studio.prefer_work: [graphics]` to direct a reviewed class of work to an enrolled gateway. Empty by default. Require authority, revision and a reason for a change. Arbitrary labels grant no access. The placement preview shows reasons and eligible alternatives.
 - **Select.** Choose work under existing priorities, shares, ready dependencies and starvation protection. Apply explicit host constraints and priority first. Within equal priority, a verified work match can favor a gateway before spare slots and project locality. With no match use the existing order. Use stable IDs for ties.

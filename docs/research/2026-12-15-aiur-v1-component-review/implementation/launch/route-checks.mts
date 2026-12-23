@@ -1,6 +1,8 @@
 // Research examples for the existing owner and its allowed test. These are
 // checks with supplied evidence, never an instruction to dispatch.
 const guides = {
+  destination: ['Gateway', 'integration/DESTINATIONS.md'],
+  studyGateway: ['Gateway replay', 'integration/GATEWAY-STUDY.md'],
   provider: ['Queue provider', 'integration/QUEUE-PROVIDERS.md'],
   landing: ['Landing', 'integration/LANDING.md'],
   handoff: ['Handoff', 'integration/LANDING.md'],
@@ -321,6 +323,30 @@ export const providerChecks: typeof routeChecks = {
   'V1-34-B': ['budget-speculative-checks', 'Try the last failing test first. Its pass cannot replace required checks. Stale history widens coverage.', 'provider', 'Early check limits'],
 }
 
+// Local and hosted work share handoffs. Use supplied fixtures, with no live calls.
+export const destinationChecks: typeof routeChecks = {
+  'V1-01-C':['recovery','Lose submission before the session is visible. Recover a queued request by the bound key. A later start can attach once. No speculative retry.','destination'],
+  'V1-03-A':['peer-claims','Two peers see T01. Grant one writer. A separate review scope permits no competing edit.','studyGateway','Peer claims'],
+  'V1-09-D':['who-starts-the-first-worker','Start with no workers or executor. A trusted catch-up and a duplicate event converge on one admission.','destination','Startup'],
+  'V1-13-A':['minimal-interface','Move a task from local to hosted. Hold the transfer before uploading code when the selected option cannot prove the required isolation.','destination'],
+  'V1-20-B':['minimal-interface','One option has a GPU. Another may write. Reject the combination. Verify the actual session and each direction independently.','destination','Check one option'],
+  'V1-25-B':['identity','Two gateways use one account. Admit only one request against its last permit. Hold uncertain spend.','destination','Shared allowance'],
+  'V1-28-C':['break-the-boundary','Two toolchains advertise two places each on one two-slot host. Reserve two total. Never charge an unrelated hosted job to that machine.','studyGateway'],
+  'V1-29-A':['allocate-ready-work','One destination prefers twenty tickets but can run two. Another eligible worker can take any unclaimed ticket within policy. A preview changes no ownership.','destination'],
+  'V1-30-A':['one-hundred-tickets','Match six of ten ready tickets. Permute inputs. Explain each exclusion. Count each shared limit once.','studyGateway','Replay 100 tickets'],
+  'V1-30-C':['automatic-allocation','A proves T04 never started. Prefer W if handoff savings are unproven. With five minutes saved and four to wait, W takes T09.','studyGateway'],
+  'V1-30-D':['recovery','Drain a gateway after selection. Withdraw unused offers. Retain unknown attempts. Recheck the claim and all limits on any new placement.','destination','Drain'],
+  'V1-37-C':['who-starts-the-first-worker','Restart pickup after all workers exit. Verify current project grants before a launch. No authority means preview only.','destination','Cold start'],
+  'V1-38-A':['identity','One connection starts ten ephemeral environments. Keep one enrolled identity. A reach-only session advertises no start. A hosted option needs no invented boot.','destination','Local and cloud'],
+  'V1-38-B':['minimal-interface','A job receipt grants no remote pause. Recheck the target revision and operation.','destination','Receiver authority'],
+  'V1-38-C':['recovery','Receive a delayed queued receipt after the connection changes. Reconcile the original request with its original authority. Never resubmit to a replacement.','destination'],
+  'V1-39-A':['recovery','R disappears during T02. Distinguish pending acceptance, lost contact and verified completion. Show why no other worker can take the fixture.','destination'],
+  'V1-49-A':['discuss-work-across-gateways','Resolve one approved group. A reviewer may join without a claim. Never mirror native conversations.','studyGateway','Reviewer access'],
+  'V1-50-D':['discuss-work-across-gateways','A fresh device lacks room history. Recover the authorized decision for T05. Never replay an uncertain native send over Khala.','studyGateway','History gap'],
+  'V1-63-B':['read-the-actual-artifact','HTTP 200 returns an application shell. Reject it as the requested file. Verify a real HTML export separately.','destination','Verify content'],
+  'V1-78-A':['automatic-allocation','Join a running group, advise within scope, then exit. The recorded decision survives. Workers continue without inheriting the temporary grant.','studyGateway'],
+}
+
 export function routeFixture(id: string, cases = Object.hasOwn(routeChecks, id) ? routeChecks : placementChecks) {
   if (!Object.hasOwn(cases, id)) return
   const [anchor, check, key = 'cloud', short] = cases[id]
@@ -329,5 +355,5 @@ export function routeFixture(id: string, cases = Object.hasOwn(routeChecks, id) 
 }
 
 export function routeFixtures(id: string) {
-  return [routeFixture(id), routeFixture(id, sessionChecks), ...walkthroughChecks.map(rows=>routeFixture(id, rows)), routeFixture(id, updateChecks), routeFixture(id, pickupChecks), routeFixture(id, commandChecks), routeFixture(id, monitorChecks), routeFixture(id, postMergeChecks), routeFixture(id, landingChecks), routeFixture(id, providerChecks)].filter(f => f !== undefined)
+  return [routeFixture(id), routeFixture(id, sessionChecks), ...walkthroughChecks.map(rows=>routeFixture(id, rows)), routeFixture(id, updateChecks), routeFixture(id, pickupChecks), routeFixture(id, commandChecks), routeFixture(id, monitorChecks), routeFixture(id, postMergeChecks), routeFixture(id, landingChecks), routeFixture(id, providerChecks), routeFixture(id, destinationChecks)].filter(f => f !== undefined)
 }

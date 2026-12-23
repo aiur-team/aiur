@@ -58,7 +58,7 @@ export const capabilityHints: Record<string, string> = {
   'capacity-history': 'Read machine slot history',
   'daily-digest': 'Read a daily summary',
 
-  'machine-gateway': 'Inspect a remote machine',
+  'machine-gateway': 'Inspect a machine or cloud connection',
   'machine-directory': 'List registered machines',
   'gateway-permissions': 'Check allowed actions',
   'gateway-control': 'Send an approved action',

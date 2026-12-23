@@ -30,6 +30,8 @@ Setup reads component defaults and overlays gateway and project choices. Preserv
 
 ## Automatic pickup
 
+With zero active workers, an authorized project timer or event handler [starts the first worker](../integration/DESTINATIONS.md#who-starts-the-first-worker). The [same allocation rules](../integration/DESTINATIONS.md#allocate-ready-work) apply to direct claims, grouped offers and executor suggestions. None of these hints reserves work. Draining a gateway withdraws its unclaimed offers.
+
 For coordinated work [measure landing capacity](../integration/LANDING.md#measure-capacity) before offering a new ticket. [Finish existing work](../integration/LANDING.md#dispatch-and-publish) first. Recheck the same decision at PR creation, even for a previously admitted worker. A shared intake pause covers cloud and manual paths too. A protected recovery operation still requires its own grant.
 
 | Signal | Deterministic response |
@@ -51,7 +53,7 @@ Smart allocation uses deterministic evidence about expiring allowances. If the p
 
 ## Parallel starts
 
-One scheduling pass can yield several independent placements. Bind each attempt to its repository, ticket, step, claim generation and gateway boot before starting it. Run each placement’s checks independently. A failed launch releases only its own confirmed unused reservations. Other starts and the remaining queue continue.
+One scheduling pass can yield several independent placements. Bind each attempt to its repository, ticket, step, claim generation and [specific option](../integration/DESTINATIONS.md#minimal-interface) before starting it. Bind the local boot or hosted connection revision. Record the request key before submission and keep provider acceptance separate from a confirmed start. Run each placement’s checks independently. A failed launch releases only its own confirmed unused reservations. Other starts and the remaining queue continue.
 
 Runner [assembles the brief](DELEGATION.md#worker-brief) from the assigned role and confirms [skill delivery](DELEGATION.md#skill-delivery) before work. Tie the returned session and chat to that ticket and attempt. Preserve previous attempts on resume. A late reply from a superseded generation cannot take over the active ticket. Authorized helpers stay under the same grant and cannot create another writer.
 
@@ -59,7 +61,9 @@ Runner [assembles the brief](DELEGATION.md#worker-brief) from the assigned role 
 
 ## Gateway snapshot
 
-A first inspection reports identity, boot, sample time, available session headroom and available heavy-command slots separately. Show how project reserves and existing leases affect the estimate. Never persist a suggested worker count from the report. Unknown or stale is not spare capacity. [Host Capacity](../integration/HOST-CAPACITY.md#the-smallest-change) checks the relevant resources again at each admission. [Scheduler](../components/BO-30.md) compares feasible placements and [optional work preferences](../integration/GATEWAYS.md#match-work-to-gateways). A worker’s next command independently obtains a lease for a scarce resource.
+Inspect an [enrolled destination](../integration/DESTINATIONS.md#identity) and match a single worker option. A cloud adapter may offer reach only, or provider-managed admission with no numeric headroom. Keep unknown slot counts unknown. Queue only with a bounded grant and a durable recovery path. Include admitted and uncertain work in the outstanding limit.
+
+A local inspection reports identity, boot, sample time, available session headroom and available heavy-command slots separately. Show how project reserves and existing leases affect the estimate. Never persist a suggested worker count from the report. Unknown or stale is not spare capacity. [Host Capacity](../integration/HOST-CAPACITY.md#the-smallest-change) checks the relevant resources again at each admission. [Scheduler](../components/BO-30.md) compares feasible placements and [optional work preferences](../integration/GATEWAYS.md#match-work-to-gateways). A worker’s next command independently obtains a lease for a scarce resource.
 
 For example, a gateway with room for a session but no compiler slot can host a review. A compile waits or moves to an eligible host. Later observations may reverse that preference. An old observation cannot reserve a slot, release a lease or override the owner’s limits.
 

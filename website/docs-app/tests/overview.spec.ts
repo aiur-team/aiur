@@ -281,7 +281,7 @@ test('pickup runs in code, with optional planning before the ready label', async
   await expect(cache.getByRole('img',{name:'In parallel across workers'})).toBeVisible()
   await expect(cache.getByRole('link',{name:'Code reference for access'})).toHaveAttribute('href', /github-access.*#signature-access$/)
   await expect(pickup.getByRole('link',{name:'Code reference for resolveModel'})).toHaveAttribute('href', /group-providers.*#signature-resolveModel$/)
-  await expect(pickup.locator('.action-title')).toContainText(['to-do label','Match the project','Recheck permission','Check active work','Inspect gateway capabilities','Resolve model','Rank eligible','Prefer a GPU','Claim each ticket','Follow each ticket','Share cached GitHub state','Recheck capacity','Reserve spend under a shared cap','Start workers in parallel','Link each verified session'])
+  await expect(pickup.locator('.action-title')).toContainText(['to-do label','Wake the project','Recheck permission','Check active work','Check local and cloud workers','Resolve model','Rank eligible','Match work to eligible workers','Claim each ticket','Follow each ticket','Share cached GitHub state','Reserve shared capacity once','Reserve spend under a shared cap','Start workers in parallel','Link each verified session'])
   await expect(pickup.locator(':scope > .activity-track > li > .activity [data-invoker=Agent]')).toHaveCount(0)
   await expect(pickup.locator('.action-title')).toContainText(['Claim each ticket','Follow each ticket and its linked PRs','Read the role assigned','Resolve required skills','Include active listeners','Build the first prompt','Start workers in parallel'])
   await expect(pickup.locator('[data-parallel] > [data-component=github]')).toContainText(['Share cached GitHub state across agents'])
@@ -293,6 +293,9 @@ test('pickup runs in code, with optional planning before the ready label', async
     await expect(pickup.getByRole('img',{name:'In parallel across '+key}).first()).toBeVisible()
   }
   await expect(pickup.locator('[data-artifact=capacity]')).toContainText('Free builds')
+  const cloud = pickup.locator('[data-artifact=capacity] tbody tr').filter({hasText:'Cloud'})
+  await expect(cloud.locator('td')).toHaveText(['Review only','Unknown','Unknown','6 s'])
+  await expect(pickup.locator('[data-artifact=fleet]')).not.toContainText('Cloud')
   await expect(pickup.locator('[data-artifact=fleet] tbody th')).toHaveText(['Controls','Flight','Visual direction'])
 })
 
