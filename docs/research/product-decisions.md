@@ -1,11 +1,13 @@
 # Product decisions
 
 ### Initiative effort shares
-
 - Initiatives have relative effort shares as well as queue positions. Ready work shares agent slots. Unused capacity flows to other ready work.
 - The scheduler assigns work to machines without per-machine percentages. Shares are separate from provider quotas, pressure thresholds and fast-lane caps. CPU cgroup weights follow slot shares (#8050, placement #8311).
 
 This repository records operator decisions for every machine, Executor and worker. **Rule for Executors and agents.** Read this file before planning or reviewing affected work. When Kevin gives direction or answers a product question, record the decision and reason here in the same session. List decisions newest first with date, reason and tickets. Keep engineering details in tickets and code.
+
+## 2026-12-23
+- **Keep research findable on main.** The [research index](README.md) links earlier proposals to current owners. Preserve the [component and handoff comparisons](2026-12-15-core-simplification-handoff/component-library.md) from #9050, #9057 and #9355. Keep the later, reviewed guidance where #9348, #9350 and #9353 overlap it. V1 implementation remains on its independent branch.
 
 ## 2026-12-22
 - **Share GitHub state during [parallel startup](2026-12-15-aiur-v1-component-review/implementation/launch/DISPATCH.md#parallel-starts).** Show agents reusing one refresh for matching reads and permissions to avoid duplicate requests. Edits invalidate the result. Claims and merges require a fresh read (#9065, #9066).
@@ -42,7 +44,6 @@ This repository records operator decisions for every machine, Executor and worke
 - **Keep formal verification independent of the language a project uses.** For #9212, #9208 and #9340, avoid expanding the required toolchain. [Compare an existing check with a stronger claim](2026-12-15-aiur-v1-component-review/implementation/integration/VERIFICATION.md#evidence-across-languages) before adopting a proof tool. Agent support alone does not establish that a new language saves work.
 
 ## 2026-12-19
-
 **Consider [loop and graph dependencies](2026-12-17-reuse-options/WORKFLOW-TOOLS.md) for actual implementation.** Revisit component boundaries when a dependency can remove work while preserving Aiur’s interfaces. Keep both choices open for review on #9062, #9130–33 and #9212.
 
 **Verify selected rules in Aiur and in the software it builds.** [Target consequential decisions](2026-12-15-aiur-v1-component-review/implementation/integration/ASSURANCE.md) where weak tests or misleading passes let failures accumulate. Proof scope and integration evidence stay distinct.
@@ -50,43 +51,33 @@ This repository records operator decisions for every machine, Executor and worke
 **Compute ticket impact once.** [Build Order](2026-12-15-aiur-v1-component-review/implementation/integration/IMPACT.md#one-stateless-calculation) owns one stateless calculation so every caller gets the same count from the same facts. Keep scheduling policy separate. Proposed amendment to #9212 and #9172–73.
 
 ## 2026-12-18
-
 **Protect work that unblocks other tickets.** For #9172–75 and #9166, weigh [dependency impact](2026-12-15-aiur-v1-component-review/implementation/integration/IMPACT.md) when deciding which competing operation to slow. Throttling a shared prerequisite can delay several deliveries.
 
 **Keep light work moving.** A burst of builds can hide spare capacity for other work. For #9164–9167 and #9203 [target the limiting operation](2026-12-15-aiur-v1-component-review/implementation/integration/HOST-CAPACITY.md), explain the wait and recover without manual cap changes. Protect the machine and measure verified delivery before tuning. Check the [earlier requests and V0 gaps](2026-12-15-aiur-v1-component-review/implementation/integration/GATEWAYS.md) before assuming a capability shipped.
 
 ### Keep Khala independent
-
 Keep Khala a separate product. Evaluate [channels, listener rules and embedded views](2026-12-15-aiur-v1-component-review/implementation/integration/KHALA.md) with #9247–9254. Allow for self-hosting alongside a possible paid managed service. No pricing or deployment decision yet.
 
 ## 2026-12-17
-
 ### Keep reusable provider packages
-
 Preserve [aiur-claude](2026-12-15-aiur-v1-component-review/implementation/launch/AIUR-CLAUDE.md) as its own installable component in the proposed monorepo. Share [provider facts](2026-12-15-aiur-v1-component-review/implementation/launch/PROVIDERS.md) across consumers without duplicating adapters. Separate #9064 execution from Khala access. Keep Google Neon on OpenRouter under parked #9354.
 
 ### Allow Bash components in V1
-
 Bash joins TypeScript and Rust for V1, including standalone components. Choose the simplest proven path behind each Aiur package. Revisit #9260 and #9303 using the [language study](2026-12-15-aiur-v1-component-review/studies/shell/selection.md). Keep both implementation options open and all work parked.
 
 ### Focus V1 on one component at a time
-
 Plan about 20% of weekly allocation for one primary Aiur component. Supply missing operations in their own packages. Prioritize Agent Runner #9061, Request #9116 and Message Delivery #9251 for the [creator review round](2026-12-15-aiur-v1-component-review/implementation/launch/PILOT.md#first-product-test). Keep implementation parked. This budget changes no scheduler settings.
 
 ### Keep the Aiur package when reusing a dependency
-
 Each component ships through its own [Aiur package wrapper](2026-12-15-aiur-v1-component-review/implementation/requirements.md#component-packages). Preserve features and interfaces. Keep both options open for individual review across all 78 components. See #9064 for the first independent consumer.
 
 ### Give each implementation agent one starting point
-
 Use the [first supervised handoff](2026-12-15-aiur-v1-component-review/implementation/launch/PILOT.md) to make the build order, trial boundaries and evidence clear before activation. Every existing packet needs an explicit dependency decision. Try the smallest relevant alternative once at its owner. Keep later agents on the proven path until evidence changes. Use a concrete negative example to expose the likely misreading without expanding the scope of the [285 mapped issues](2026-12-15-aiur-v1-component-review/implementation/README.md).
 
 ### Compare packages before rebuilding a component
-
 For each proposed component compare factory implementations, individual packages and the smallest in-house path. A temporary wrapper is an option when it ships an independently useful result sooner. Include integration, replacement costs and a test for when to keep or remove the dependency. See [the reuse study](2026-12-17-reuse-options/README.md). This comparison does not authorize a runtime rewrite or changes to the 285 parked issues.
 
 ### Explore voluntary contributions from personal agents
-
 Research a one-prompt way to offer unused capacity near reset to a chosen project. The donor controls the reserve and maximum share. Project owners select eligible work and required model classes. Explore owner approval for automatic [spec reviews of contributor PRs](2026-12-17-volunteer-agents/REVIEW.md). This is a design study. It authorizes no deployment, paid use or ticket activation.
 
 ## 2026-12-16

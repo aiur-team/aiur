@@ -4,6 +4,8 @@ Oversee a fleet of coding agents that coordinate via events.
 
 [V1 implementation plan and agent handoff](https://github.com/aiur-team/aiur/blob/v1/V1.md) covers proposed work on the independent `v1` branch. The installation instructions below are for the released CLI.
 
+The [research index](docs/research/README.md) connects earlier designs, incident reports and the decisions behind V1.
+
 ## Install
 
 ```bash
