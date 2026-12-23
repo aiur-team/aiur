@@ -9,7 +9,7 @@ The set is complete when every row says `done`. The row count is the number of r
 | Report | Agent and platform | Status |
 | --- | --- | --- |
 | `nuc.md` | Claude Code, home server, OGM coordinator | done |
-| `pc.md` | Claude Code, desktop PC, including any agents it runs | pending |
+| `pc.md` | Claude Code, desktop PC, including any agents it runs | done |
 | `claude-cloud.md` | Claude Code cloud session | done |
 
 ## Pushing
