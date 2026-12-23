@@ -75,7 +75,7 @@ Use one example in the linked ticket when its boundary changes. Each source show
 
 ### BO-11
 
-**[Merge Queue](../../components/BO-11.md) · Keep behavior fixed**. A request to ship faster cannot skip the protected queue or extend approval to a different head. The host submits a reviewed head, target and proof references. Aiur checks admission and distinguishes queue entry from landing.
+**[Merge Queue](../../components/BO-11.md) · Keep behavior fixed**. A request to ship faster cannot bypass a required queue or extend approval to another revision. Resolve one authorized queue or protected PR per target. Confirm each member independently of submission.
 
 **[Test V1-11-A](https://github.com/aiur-team/aiur/issues/9100)**. Replace reviewed head A with B before submission. Even an urgent release instruction yields zero admissions for B. [V0 evidence](https://github.com/aiur-team/aiur/blob/be7cbcfdd44cc6e2a078aaeb37035d4e89e77546/src/lib/aiur/pr_merge/queue.ex#L5-L26)
 
