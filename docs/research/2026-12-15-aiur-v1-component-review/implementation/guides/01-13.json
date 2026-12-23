@@ -57,7 +57,7 @@
     "features": [
       ["Prevent competing claims","Give one worker the claim when two machines ask for the same ticket."],
       ["Renew or transfer ownership","Extend a live claim or name the worker who will take over."],
-      ["Protect published results","Reject the previous owner at publication, even if the branch has not moved."]
+      ["Protect published results","Check the active owner and reserved place again before opening a PR. Reject a stale writer."]
     ],
     "diagram": {
       "input": ["user-group","Workers"],
@@ -183,9 +183,9 @@
   {
     "id": "BO-09",
     "features": [
-      ["Pick up ready tickets","Watch for the configured label. Recheck holds and ownership before an automatic or manual start."],
+      ["Start eligible work","Check holds, ownership and the target branch’s backlog before automatic or manual pickup."],
       ["Track pauses and blockers","Clear a pause while keeping any unmet dependencies visible."],
-      ["Pick up unfinished work","Check the run, branch and pull request. Resume only unfinished steps after a safe transfer."]
+      ["Keep a PR owner until landing","Recover the branch, reviews and next action when a worker stops. Transfer only after a safe handoff."]
     ],
     "diagram": {
       "input": ["clipboard-document-list","Ticket history"],
@@ -198,7 +198,9 @@
     "config": {"section": "tickets", "entries": [
       ["dispatch","automatic","Pick up ready work within the project grant. Use manual to wait for an explicit start."],
       ["ready_label","to-do","Match this GitHub label on an open issue. Recheck trusted readiness and all holds before pickup."],
-      ["retry_limit",0,"Disable automatic retries after a failed attempt."]
+      ["retry_limit",0,"Disable automatic retries after a failed attempt."],
+      ["intake.mode","observe","Preview pressure per target. Use pace only after comparing delivery time and recovery. Existing holds still apply."],
+      ["intake.stale_after_hours",12,"Recheck main, current approvals and owner feedback on older work or whenever the evidence changes."]
     ]},
     "example": ["Resume a paused ticket from a second machine while a required dependency is still open.","After both machines refresh, the pause is gone and the remaining blocker still prevents a new start."],
     "recovery": ["The worker stopped after opening a pull request","Find the existing pull request and check its review status before starting any new work."]
@@ -207,7 +209,7 @@
     "id": "BO-10",
     "features": [
       ["Match evidence to the change","Check which commit, pull request and files each report covers."],
-      ["Check the latest test attempt","A rerun from the same source can put a passing test back in progress."],
+      ["Check the latest test attempt","Keep the current attempt visible. A cancelled or running check cannot supply passing evidence."],
       ["Verify attached reports","Match the saved file, approved rule and checker settings to the trusted job."]
     ],
     "diagram": {
@@ -228,7 +230,7 @@
   {
     "id": "BO-11",
     "features": [
-      ["Queue the reviewed commit","Recheck approval on entry and require fresh checks for the combined change."],
+      ["Test compatible PRs together","Use the repository queue where available. Otherwise prepare a protected batch for review."],
       ["Narrow down failing batches","Plan tests on smaller groups after repeated failures on a healthy branch."],
       ["Confirm each merge","Trace the final commit on the target branch, even after a squash merge."]
     ],

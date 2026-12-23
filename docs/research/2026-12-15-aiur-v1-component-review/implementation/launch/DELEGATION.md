@@ -6,6 +6,8 @@
 
 ## Before choosing a transport
 
+At transfer, [route the handoff](../integration/LANDING.md#route-the-handoff) by audience and evidence. [Recover without the original session](../integration/LANDING.md#recover-the-project) when a coordinator disappears.
+
 Use the [directional matrix](CLOUD.md#who-can-message-whom) for evidence about a specific client. A local Claude lead can also use a granted Codex thread without shared chat or tmux.
 
 ## Local delegation

@@ -199,7 +199,7 @@
   {
     "id": "BO-49",
     "features": [
-      ["Manage membership","Verify the audience before bridging machines or providers. A shared login cannot identify a worker."],
+      ["Check who can receive a message","Compare available routes, audience and reply options before sending across accounts or machines."],
       ["Embed a shared thread","Follow one Khala conversation in a game editor and a project page."],
       ["Catch up after reconnecting","Recover missed messages and show each post once, even after a name change."]
     ],
@@ -225,7 +225,7 @@
     "features": [
       ["Set attention by channel","Choose Steer, Sync, Async or Mute for each agent within the owner’s limits."],
       ["Choose when events arrive","Within the owner’s limits, an agent can silence notices, queue them or ask for the next turn."],
-      ["Check delivery receipts","See the exact turn that received your note. A cleared queue alone leaves delivery unconfirmed."]
+      ["Check delivery receipts","See who received, read or acted on each message. A cleared queue alone confirms none of these."]
     ],
     "diagram": {
       "input": ["envelope","Message"],

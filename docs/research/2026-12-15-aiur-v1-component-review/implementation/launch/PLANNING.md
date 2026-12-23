@@ -67,6 +67,8 @@ Controls and Flight’s sample test can start together. Only wiring requires bot
 
 ## Pickup
 
+[Recheck stale work](../integration/LANDING.md#check-relevance) against main and owner feedback. For design work, [pin the approved revision](../integration/LANDING.md#preserve-decisions) before the worker starts. Verify it again before publication.
+
 [Ticket Handling](../components/BO-09.md#v1-09-d) calls Intake’s reusable [related-work search](../components/BO-08.md#v1-08-a) only at coordinated pickup. Compare current claims, branches, open PRs, completed work and intended edits across authorized gateways. Refresh the [worker’s brief](../integration/HANDOFFS.md#what-the-worker-sees-first) without repeating the interview or editing tickets. Routine status reads require no search. If a matching PR appeared since planning, check its owner and remaining work before starting. Incomplete coverage leaves the contested step unresolved.
 
 [Work Claims](../components/BO-03.md#interfaces) alone grants exclusive ownership. Acquire the overlapping write scopes together or none. If two machines race after identical searches, only the current holder can publish. Check scope, generation and expiry at the destination. A search result, queue position or ticket label cannot reserve work.

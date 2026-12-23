@@ -1,6 +1,8 @@
 // Research examples for the existing owner and its allowed test. These are
 // checks with supplied evidence, never an instruction to dispatch.
 const guides = {
+  landing: ['Landing', 'integration/LANDING.md'],
+  handoff: ['Handoff', 'integration/LANDING.md'],
   dispatch: ['Pickup', 'launch/DISPATCH.md'],
   cli: ['Command', 'integration/CLI-SURFACE.md'],
   cloud: ['Cloud fixture', 'launch/CLOUD.md'],
@@ -267,6 +269,43 @@ export const postMergeChecks: typeof routeChecks = {
   'V1-77-A':['check-a-live-release','Bind the observation to its approved acceptance test, build and target. Report missing evidence as unknown, distinct from an observed mismatch.','post'],
 }
 
+// Coordinated acceptance cases. Each owner tests its own decision with supplied facts.
+export const landingChecks: typeof routeChecks = {
+  'V1-03-A': ['dispatch-and-publish', 'Two hosts race for the last publication place. Reserve its write scope with it. Replaying a lost reply consumes no second place.', 'landing'],
+  'V1-03-C': ['dispatch-and-publish', 'Pause intake after a grant. Reject a stale PR creation at the destination. Preserve a separately authorized repair.', 'landing'],
+  'V1-09-A': ['decide-intake', 'Advise normal, finish first or stop intake per target. Count a draft and its reservation once. A quiet sample alone cannot clear a stop.', 'landing', 'Pressure and recovery thresholds'],
+  'V1-09-B': ['keep-an-owner', 'Kill the writer of a red PR. Recover the head, holds and next action. Reconcile uncertain writes before handing off once. Fence the old generation.', 'landing'],
+  'V1-09-C': ['check-relevance', 'On stale pickup, verify the replacement and owner feedback. Hold researched work. Keep partial scope open and preserve the branch.', 'landing'],
+  'V1-10-A': ['land-a-batch', 'Reuse identical computation only with matching inputs, environment and trust. Changing a required producer prevents reuse.', 'landing', 'Evidence reuse'],
+  'V1-10-C': ['protect-queued-checks', 'A queued retry supersedes an old green. A cancellation satisfies nothing. Keep the expected head and producer attached.', 'landing'],
+  'V1-11-A': ['land-a-batch', 'Prefer the native queue. Without one, preview a single protected integration PR. A head check alone permits no automatic write.', 'landing', 'Protected batch fallback'],
+  'V1-11-B': ['land-a-batch', 'Move the base between validation and submission. Require rejection at the destination or prepare for human review. Never race two writers.', 'landing'],
+  'V1-11-C': ['land-a-batch', 'A combined squash must identify every member and match the tested tree. Keep an unmapped PR unresolved.', 'landing'],
+  'V1-11-D': ['land-a-batch', 'After a repeatable red, isolate one member and retest the survivors together. Lose the reply. Confirm each landing without resubmission.', 'landing', 'Isolate and retest a failed batch'],
+  'V1-12-C': ['check-relevance', 'Separate generated output from authored size. Verify one approved regeneration recipe in isolation. Split large edits or explain why.', 'landing'],
+  'V1-14-C': ['preserve-decisions', 'A private reversible preview may keep optional feedback open. Binding review still blocks. An elapsed deadline cannot approve a change.', 'landing', 'Reversible work and binding reviews'],
+  'V1-15-A': ['preserve-decisions', 'Bind each visual reply to its exact revision. Escalate an overdue decision once. A late rejection proposes one linked correction.', 'landing', 'Late feedback'],
+  'V1-17-A': ['respond-to-a-merge', 'Match a merged rename to both file names. Incomplete path coverage stays unknown. Ignore a duplicate observation.', 'landing'],
+  'V1-18-C': ['respond-to-a-merge', 'One hook and a sweep find the same merge. Notify each affected owner once within five minutes. An edited status wakes only newly actionable work.', 'landing', 'Overlap'],
+  'V1-19-B': ['protect-queued-checks', 'Record who cancels, why and the authorized successor first. Recover a lost response once. Never restart a stopped or superseded run.', 'landing'],
+  'V1-19-D': ['preserve-decisions', 'Change the approved design after dispatch. Stop the stale PR before opening it. Keep independent work running.', 'landing', 'Approved design revision'],
+  'V1-30-A': ['protect-queued-checks', 'Read job demand and available runners before dispatch. A free worker cannot authorize another saturated build.', 'landing'],
+  'V1-30-B': ['dispatch-and-publish', 'Within the eligible share, rank main repairs, blockers and the oldest actionable PR ahead of fresh work. Skip a human hold.', 'landing', 'Repair priority'],
+  'V1-30-D': ['dispatch-and-publish', 'Race four gateways for the last place. Keep one grant across retries. A pause blocks new PRs from already running workers.', 'landing', 'Race the last grant'],
+  'V1-33-A': ['measure-capacity', 'Record landings, arrivals, job-minutes and unfinished work per target. A falling fleet total can hide a growing queue.', 'landing', 'Measure landing and CI capacity'],
+  'V1-34-B': ['diagnose-failures', 'Give one explanation per failed job. Match a main fault, keep a separate candidate fault and flag missing diagnostics.', 'landing'],
+  'V1-34-C': ['diagnose-failures', 'Contrast a real race with a test defect. Escalate unresolved failures within one hour. Require equivalent protection and expiry for exceptions.', 'landing'],
+  'V1-35-A': ['measure-capacity', 'Group repeated pressure samples by target and cause. Name the next action and owner. A data gap never clears an episode.', 'landing'],
+  'V1-37-C': ['check-relevance', 'Main advances after warmup and before the first edit. Refresh a new checkout. Preserve existing edits on resume. Recheck scoped pauses.', 'landing'],
+  'V1-39-A': ['measure-capacity', 'Show oldest open and actionable ages separately. Distinguish free slots from eligible capacity. Hide private allowance outside its authorized audience.', 'landing', 'Queue pressure and worker capacity'],
+  'V1-49-A': ['route-the-handoff', 'List only routes proven for this direction, audience and required features. An unavailable private route cannot fall back to a public post.', 'handoff'],
+  'V1-50-A': ['route-the-handoff', 'Keep sent, delivered, read and acted separate for each recipient. A timeout leaves consumption unknown.', 'handoff'],
+  'V1-57-C': ['recover-the-project', 'A rollback receipt alone cannot prove recovery. Check the actual serving revision as an ordinary user from an independent session.', 'handoff'],
+  'V1-60-C': ['preserve-decisions', 'Lose one cross-account reply to a visual choice. Restore its exact image and notes without replaying the authorized action.', 'handoff'],
+  'V1-63-B': ['preserve-decisions', 'Resolve one approved revision across two accounts. An older export or newer unapproved draft cannot replace it.', 'landing'],
+  'V1-78-C': ['recover-the-project', 'Replace the coordinator with no prior chat. Verify rules reached the replacement and its child. Resume only after reconciling unresolved writes.', 'handoff'],
+}
+
 export function routeFixture(id: string, cases = Object.hasOwn(routeChecks, id) ? routeChecks : placementChecks) {
   if (!Object.hasOwn(cases, id)) return
   const [anchor, check, key = 'cloud', short] = cases[id]
@@ -275,5 +314,5 @@ export function routeFixture(id: string, cases = Object.hasOwn(routeChecks, id) 
 }
 
 export function routeFixtures(id: string) {
-  return [routeFixture(id), routeFixture(id, sessionChecks), ...walkthroughChecks.map(rows=>routeFixture(id, rows)), routeFixture(id, updateChecks), routeFixture(id, pickupChecks), routeFixture(id, commandChecks), routeFixture(id, monitorChecks), routeFixture(id, postMergeChecks)].filter(f => f !== undefined)
+  return [routeFixture(id), routeFixture(id, sessionChecks), ...walkthroughChecks.map(rows=>routeFixture(id, rows)), routeFixture(id, updateChecks), routeFixture(id, pickupChecks), routeFixture(id, commandChecks), routeFixture(id, monitorChecks), routeFixture(id, postMergeChecks), routeFixture(id, landingChecks)].filter(f => f !== undefined)
 }
