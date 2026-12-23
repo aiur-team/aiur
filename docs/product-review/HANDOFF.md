@@ -1,6 +1,8 @@
 # Aiur V1 product review handoff
 
-**Resume [Runner](README.md#runner) · In discussion · No sign-offs.** The reviewer is at [BO-01 #9061, spend grants](components/runner.md#review-34). Follow their next question. Keep replies brief. The [chronological conversation](components/runner.md) preserves the reasoning behind the findings below.
+**Current discussion · [OpenGameMaker merge research](components/merge.md).** The reviewer asked why branches repeatedly chase main at 6–15 PRs per hour and how Google and Anthropic cope. See the linked evidence, limits and proposed tests. First clarify which process requests branch refreshes. Public core rules showed no native queue requirement despite merge_group support in CI. BO-11 #9100–#9103 and integration/LANDING.md already cover much of the proposed response. Do not infer a particular service is active solely from source. No changes to the pipeline or sign-offs.
+
+**Runner remains open.** [Return to BO-01 #9061](components/runner.md#review-34) when ready. The reviewer has not moved to a formal Merge sign-off.
 
 ## Site-wide component naming
 
