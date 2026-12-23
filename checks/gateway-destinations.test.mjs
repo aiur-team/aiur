@@ -44,31 +44,52 @@ test('Unknown inventory permits only an explicitly bounded recoverable request',
 })
 
 // Small counterexample traces only. No calls to a receiver or claim service.
-test('A lost receipt, an expired lease and a drain cannot restart a queued job',()=>{
+test('Only a receipt for the admitted attempt and generation can return a permit',()=>{
   function inspect(log) {
-    let permit=false, state='ready', draining=false, starts=0, stale=0
-    for (const e of log){
-      if (e==='drain'){draining=true;continue}
-      if (e==='offer'){
-        if(!draining&&!permit&&state==='ready'){permit=true;starts++;state='unknown'}
+    let active=null,state='ready',draining=false,submissions=0,stale=0
+    for (const [e,key,generation] of log){
+      if(e==='drain'){draining=true;continue}
+      if(e==='offer'){
+        if(!draining&&!active&&state==='ready'){
+          active={key,generation}
+          submissions++
+          state='unknown'
+        }
         continue
       }
-      if (e==='unrelated receipt'){stale++;continue}
-      if (!permit)continue
-      if(e==='confirmed refusal'&&state==='unknown'){permit=false;state='ready'}
+      if(!active||active.key!==key||active.generation!==generation){stale++;continue}
+      if(e==='denied'&&state==='unknown'){active=null;state='refused'}
+      if(e==='retryable non-start'&&state==='unknown'){active=null;state='ready'}
       if(e==='queued'&&state==='unknown')state='queued'
       if(e==='bound start')state='started'
-      if(e==='verified exit'){state='done';permit=false}
+      if(e==='verified exit'){state='done';active=null}
     }
-    return {permit,state,starts,stale}
+    return {active,state,submissions,stale}
   }
-  const lost=['offer','timeout','empty lookup','lease expiry','offer']
-  assert.deepEqual(inspect(lost),{permit:true,state:'unknown',starts:1,stale:0})
-  assert.deepEqual(inspect([...lost,'confirmed refusal','offer']),{permit:true,state:'unknown',starts:2,stale:0})
-  const late=[...lost,'drain','queued','unrelated receipt','offer']
-  assert.deepEqual(inspect(late),{permit:true,state:'queued',starts:1,stale:1})
-  assert.deepEqual(inspect([...late,'bound start','queued','verified exit','offer']),
-    {permit:false,state:'done',starts:1,stale:1})
+  const a={key:'A',generation:1},b={key:'B',generation:2}
+  const lost=[['offer','A',1],['timeout','A',1],['empty lookup','A',1],['lease expiry','A',1],['offer','B',2]]
+  assert.deepEqual(inspect(lost),{active:a,state:'unknown',submissions:1,stale:0})
+  assert.deepEqual(inspect([...lost,['denied','A',1],['offer','B',2]]),
+    {active:null,state:'refused',submissions:1,stale:0})
+  const throttle=['retryable non-start','A',1]
+  assert.deepEqual(inspect([...lost,throttle,['offer','B',2],throttle,
+    ['verified exit','B',1],['retryable non-start','A',2],['offer','C',3]]),
+    {active:b,state:'unknown',submissions:2,stale:3})
+  const late=[...lost,['drain'],['queued','A',1],['verified exit','B',2],['offer','B',2]]
+  assert.deepEqual(inspect(late),{active:a,state:'queued',submissions:1,stale:1})
+  assert.deepEqual(inspect([...late,['bound start','A',1],['queued','A',1],['verified exit','A',1],['offer','B',2]]),
+    {active:null,state:'done',submissions:1,stale:1})
+})
+
+test('Two pollers on one option need separate authenticated holder identities',()=>{
+  const first={claimant:'alice/dispatch-1',gateway:'W',boot:'b',option:'claude',generation:4}
+  const second={...first,claimant:'alice/dispatch-2'}
+  const matches=(writer,current)=>Object.keys(current).every(k=>writer[k]===current[k])
+  assert(matches(first,first))
+  assert(!matches(second,first))
+  assert(!matches(first,{...first,generation:5}))
+  const spec=read('components/BO-03.md')
+  assert.match(spec,/authenticated claimant.*dispatch/i)
 })
 
 test('A shared file link cannot supply missing evidence or transfer approval to a pasted copy',()=>{
@@ -118,6 +139,9 @@ test('Published synthetic costs include the failed call, lost claims and eligibl
   ]){
     const r=replay(mode,params)
     assert.deepEqual([r.firstWave,r.elapsed,r.eligibleIdle,r.waitP90],[first,end,idle,39])
+    const started=id=>r.starts.find(s=>s.ticket===id).at
+    assert.equal(r.decisionAt,Math.max(4,started(3)+1,started(4)+1)+1)
+    assert(r.starts.filter(s=>[3,4,5].includes(s.ticket)).every(s=>s.verified>=r.decisionAt))
     assert.equal(r.attempts.length,101)
     assert.equal(new Set(r.starts.map(s=>s.ticket)).size,100)
     assert.equal(r.verified,100)

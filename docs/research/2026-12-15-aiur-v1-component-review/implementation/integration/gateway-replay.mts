@@ -55,10 +55,15 @@ export function replay(mode:Mode, {faults=true, savedMinutes=0, routes=options,
   assert.equal(byId.size,routes.length)
   let retryAt=0, lostR=false, eligibleIdle=0, firstWave=0, collisions=0
   const rejected=new Set<number>()
+  let decisionAt:number|undefined
   for(let now=0;now<1000;now++){
     if(faults && now===3)lostR=true
     if(now===10)lostR=false
+    // CLI work can begin independently. All three outputs require the decision.
+    // T03 asks from minute 4, once T04 has started. A scoped reply takes one tick.
+    if(decisionAt===undefined && now>=4 && active.has(3)&&active.has(4))decisionAt=now+1
     for(const [id,start] of active){
+      if(id>=3&&id<=5 && (decisionAt===undefined||now<decisionAt))continue
       if(start.verified>now || (start.target==='R'&&lostR))continue
       start.verified=now
       assert(!verified.has(id))
@@ -73,7 +78,7 @@ export function replay(mode:Mode, {faults=true, savedMinutes=0, routes=options,
     if(verified.size===count){
       assert.equal(starts.length,count)
       const delays=readyWait.toSorted((a,b)=>a-b)
-      return {firstWave,elapsed:now,eligibleIdle,waitP90:delays[Math.ceil(.9*count)-1],
+      return {firstWave,decisionAt,elapsed:now,eligibleIdle,waitP90:delays[Math.ceil(.9*count)-1],
         starts,attempts,collisions,verified:verified.size}
     }
     const canRun=(t:Ticket,r:Option)=>t.ready<=now&&fits(r,t.needs,free)&&
