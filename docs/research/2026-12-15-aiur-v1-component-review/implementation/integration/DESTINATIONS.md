@@ -25,19 +25,21 @@ Start with **one per workstation and one per independently managed cloud connect
 Keep [inspectGateway](../components/BO-38.md#interfaces), [place](../components/BO-30.md#interfaces), [claim](../components/BO-03.md#interfaces) and [Runner](../components/BO-01.md#interfaces). No new registry or lifecycle service. Example projections omit credentials, payloads and fields irrelevant to this operation.
 
 ```text
-inspectGateway(gateway, project, need, scope)
-  → id, revision, binding, observedAt, validUntil, drain, options[]
+inspectGateway({gateway, project, select?, need?}, auth)
+  → binding, revision, drain, options[]
 binding
   local  → host, instance, boot
   hosted → service, tenantRef, projectRef, connectionRevision
 option
-  → id, permitted operations with versions, evidence[], limits[], admission
-  → existing session reference only for an existing worker
-place(snapshot, tasks, offers) → ranked choices and exclusions
-claim(work, scopes, holder, expectedGeneration) → generation or conflict
-reserveAttempt(key, digest, coordinated) → attempt
-run(bound input) → retryable non-start | denied | queued | started | uncertain
-recoverAttempt(key, after) → disposition, cursor, result or unresolved
+  → optionId, permitted operations with versions, evidence[], limits[], admission
+  → sampleId, observedMs, validUntilMs, freeSlots or unknown, fit
+  → session reference only for an existing worker
+place({revision, atMs, tasks, offers, weights, slotMs}) → choice or hold, exclusions
+claim({repoId, workKey, scopes, holder, op, expectedGeneration, ttlMs, action})
+  → generation and expiry, lost or conflict
+reserveAttempt({key, intentDigest, coordinated?}) → attempt or conflict
+run(bound input) → proven non-start (retryable or denied), queued, started or uncertain
+recoverAttempt(key, after) → disposition and events, result when available or uncertain
 ```
 
 | Sample | W, local workstation | A, hosted project |
