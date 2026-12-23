@@ -33,6 +33,18 @@ The skill links describe the planned actions. No installed slash command is assu
 
 The five units span three owners. If only skill lookup is painful, pick that pair directly. If a missing role file is the problem, #9215 alone may suffice. No need to implement unrelated contracts, skills or the rest of any owner. The complete integration proofs for all three tools require 16 tickets including Shared Contracts.
 
+## If the next worker repeats setup
+
+**23 December coordination review.** [Three audits](../../../2026-12-23-coordination-overhead/SYNTHESIS.md) found different agents rebuilding the same waits and losing them when their sessions ended. Keep direct delivery first. Move the 18 [event, wait and alert tickets](ORDER.md#connect-dependent-work) from positions 130–147 to 98–115, immediately after reusable guidance. The 32 [observation and account tickets](ORDER.md#see-actual-work) move from 98–129 to 116–147. [Inbox and Executor](ORDER.md#see-actual-work) stay at 148–154. No additional owner switches or graph edges. Keep the first 97 positions, the eight-ticket pilot, live assignments and holds.
+
+| First observed failure | Smallest response within an authorized scope |
+| --- | --- |
+| Another agent writes the same listener, check or test launcher | Start with the [existing operation](../integration/HANDOFFS.md#before-writing-a-helper). Fix one missing route at #9220 or the owner's binding. Use #9221 only for an explicit workflow review. |
+| A job waits on a dead list, old retry or missing queue entry | Use #9092 → #9093 for current eligibility. Try #9096 → #9098 and #9188 → #9189 for the latest attempt. #9100 → #9102 checks landing. Keep the full #9103 consumer behind its recorded inputs. |
+| An authorized wait must survive a lost caller | Start from #9124 → #9125 for catch-up, #9127 → #9128 for coalescing or #9130 → #9131 for a saved step. Choose the missing operation. Exercise the corresponding consumer before claiming integration. |
+
+These are entry points. Use `node docs/v1.mts order <issue>` for **all** hard prerequisites. Before the first shared run use the existing reader, authorization and capacity checks or stay supervised. Keep basic usage evidence and strict spend protection from the first attempt even when the wider reporting packages move later. Stop at the smallest verified result.
+
 ## Why a topological sort is insufficient
 
 For one hypothetical writer, remove a ticket only once all recorded prerequisites precede it. Count a switch when adjacent tickets have different component owners. All rows have equal weight for this comparison. Positions measure ordering alone. They predict neither hours, model cost nor success.

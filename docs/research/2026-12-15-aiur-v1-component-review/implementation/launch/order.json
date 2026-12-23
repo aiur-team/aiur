@@ -11,7 +11,7 @@
   {
     "name": "Reuse the plan and role",
     "benefit": "Make later edits and skill selection repeatable. Check this saved order, pin one required skill and find the single guide that answers the request.",
-    "when": "Use the checked plan and role cards from day one. Defer the five package slices while the files suffice. Pull forward only the operation whose absence caused rework.",
+    "when": "Use the plan and role cards immediately. Look up an approved operation before writing a helper. Pull forward only a missing lookup or binding when the files fail.",
     "tickets": [
       "V1-40-A", "V1-40-B",
       "V1-41-A",
@@ -62,7 +62,7 @@
   {
     "name": "Protect the base",
     "benefit": "Bound GitHub reads, pin failures to the right attempt and head, then enforce review and admission at the actual queue.",
-    "when": "Use existing required checks now. Move a failing-base diagnosis ahead of new features when that failure already holds up delivery.",
+    "when": "Keep required checks. Prioritize a stale retry or missing queue entry blocking delivery. Use read-only evidence before considering any retry.",
     "tickets": [
       "V1-06-A", "V1-06-B", "V1-06-C",
       "V1-10-A", "V1-10-B", "V1-10-C", "V1-10-D",
@@ -99,8 +99,20 @@
     ]
   },
   {
+    "name": "Connect dependent work",
+    "benefit": "Recover a missed event, resume one step and flag a missed deadline without a polling turn. Reuse one watch for the same result.",
+    "when": "Bring forward just the missing operation when a real wait outlives its caller. Keep a working native listener. No unattended run follows from this plan.",
+    "tickets": [
+      "V1-16-A", "V1-16-B", "V1-16-C", "V1-16-D",
+      "V1-17-A", "V1-17-B", "V1-17-C",
+      "V1-18-A", "V1-18-B", "V1-18-C",
+      "V1-19-A", "V1-19-B", "V1-19-C", "V1-19-D",
+      "V1-35-A", "V1-35-B", "V1-35-C", "V1-35-D"
+    ]
+  },
+  {
     "name": "See actual work",
-    "benefit": "Make attempt, usage and delay visible. Separate spend, provider quota and routing before allowing wider delegation.",
+    "benefit": "Make attempt, usage and delay visible. Separate spend, provider quota and routing before wider delegation. Then recover open cases and handoffs without an Executor.",
     "when": "Record a small local evidence trail immediately. Require trustworthy scoped measurements before expanding the spend or making comparisons.",
     "tickets": [
       "V1-31-A", "V1-31-B", "V1-31-C", "V1-31-D",
@@ -110,19 +122,7 @@
       "V1-22-A", "V1-22-B", "V1-22-C", "V1-22-D",
       "V1-25-A", "V1-25-B", "V1-25-C", "V1-25-D",
       "V1-23-A", "V1-23-B", "V1-23-C", "V1-23-D",
-      "V1-24-A", "V1-24-B", "V1-24-C", "V1-24-D"
-    ]
-  },
-  {
-    "name": "Connect dependent work",
-    "benefit": "Deliver facts to the right waiter, replay delayed steps and surface unresolved problems. Optional coordination follows direct delegation.",
-    "when": "Use a short checklist until a real handoff can outlive its caller. Skip unattended execution unless separately requested.",
-    "tickets": [
-      "V1-16-A", "V1-16-B", "V1-16-C", "V1-16-D",
-      "V1-17-A", "V1-17-B", "V1-17-C",
-      "V1-18-A", "V1-18-B", "V1-18-C",
-      "V1-19-A", "V1-19-B", "V1-19-C", "V1-19-D",
-      "V1-35-A", "V1-35-B", "V1-35-C", "V1-35-D",
+      "V1-24-A", "V1-24-B", "V1-24-C", "V1-24-D",
       "V1-36-A", "V1-36-B", "V1-36-C", "V1-36-D",
       "V1-78-A", "V1-78-B", "V1-78-C"
     ]

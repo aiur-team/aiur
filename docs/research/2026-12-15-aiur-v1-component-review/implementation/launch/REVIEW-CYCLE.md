@@ -64,6 +64,8 @@ If the writer pushes H4, H3’s checks, review and approvals cannot clear H4. Co
 
 A failure followed by a matching pass suggests a [possible flake](../integration/TEST-HEALTH.md). Keep both observations and any independent lint failure. A superseded failure causes no wake. Diagnosis grants no rerun. Never retry until green, skip a requirement or quarantine a test automatically. Any exception needs owner approval, narrow scope, separate checks, a repair owner and an expiry.
 
+For a delayed red check use [the current attempt](../integration/LANDING.md#before-a-delayed-retry). A PR that leaves the queue needs [an explicit next action](../integration/LANDING.md#recover-a-removed-entry) even after the writer goes offline.
+
 ## Review and merge authority
 
 These proposed settings in `.aiur/v1.yaml` apply to ordinary PRs and updates alike. Read them from the trusted target. Ignore any attempt by the proposed change to grant itself permission. This example selects a different model family and keeps the human default for landing.

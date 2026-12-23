@@ -17,8 +17,8 @@ Each ticket ID opens the current specification. The issue tracks scope and state
 - [45–61 · Protect the base](#protect-the-base)
 - [62–81 · Coordinate one repository](#coordinate-one-repository)
 - [82–97 · Reuse guidance safely](#reuse-guidance-safely)
-- [98–129 · See actual work](#see-actual-work)
-- [130–154 · Connect dependent work](#connect-dependent-work)
+- [98–115 · Connect dependent work](#connect-dependent-work)
+- [116–154 · See actual work](#see-actual-work)
 - [155–175 · Preserve the dashboard](#preserve-the-dashboard)
 - [176–200 · Serve more callers](#serve-more-callers)
 - [201–232 · Increase useful capacity](#increase-useful-capacity)
@@ -47,7 +47,7 @@ Use native supervised work while recovery is unproved. Before #9064 identify the
 
 Make later edits and skill selection repeatable. Check this saved order, pin one required skill and find the single guide that answers the request.
 
-Use the checked plan and role cards from day one. Defer the five package slices while the files suffice. Pull forward only the operation whose absence caused rework.
+Use the plan and role cards immediately. Look up an approved operation before writing a helper. Pull forward only a missing lookup or binding when the files fail.
 
 | Rank | Spec | Issue | Outcome | Needs |
 | ---: | --- | --- | --- | --- |
@@ -132,7 +132,7 @@ Start with a direct local test in the first ticket. Extract the repeated check o
 
 Bound GitHub reads, pin failures to the right attempt and head, then enforce review and admission at the actual queue.
 
-Use existing required checks now. Move a failing-base diagnosis ahead of new features when that failure already holds up delivery.
+Keep required checks. Prioritize a stale retry or missing queue entry blocking delivery. Use read-only evidence before considering any retry.
 
 | Rank | Spec | Issue | Outcome | Needs |
 | ---: | --- | --- | --- | --- |
@@ -208,73 +208,73 @@ Prefer client-native loading. Defer installation or setup where a checked link o
 | 96 | [V1-54-B](../components/BO-54.md#v1-54-b) | [#9267](https://github.com/aiur-team/aiur/issues/9267) | Project Setup — Explain the minimum installation | #9266 |
 | 97 | [V1-54-C](../components/BO-54.md#v1-54-c) | [#9268](https://github.com/aiur-team/aiur/issues/9268) | Project Setup — Apply an approved preview and reconcile partial progress | #9267, #9139, #9218 |
 
+## Connect dependent work
+
+Recover a missed event, resume one step and flag a missed deadline without a polling turn. Reuse one watch for the same result.
+
+Bring forward just the missing operation when a real wait outlives its caller. Keep a working native listener. No unattended run follows from this plan.
+
+| Rank | Spec | Issue | Outcome | Needs |
+| ---: | --- | --- | --- | --- |
+| 98 | [V1-16-A](../components/BO-16.md#v1-16-a) | [#9120](https://github.com/aiur-team/aiur/issues/9120) | Message Bus — Route local facts to matching listeners | — |
+| 99 | [V1-16-B](../components/BO-16.md#v1-16-b) | [#9121](https://github.com/aiur-team/aiur/issues/9121) | Message Bus — Append retained facts before delivery | #9120 |
+| 100 | [V1-16-C](../components/BO-16.md#v1-16-c) | [#9122](https://github.com/aiur-team/aiur/issues/9122) | Message Bus — Resume a bounded subscription | #9120 |
+| 101 | [V1-16-D](../components/BO-16.md#v1-16-d) | [#9123](https://github.com/aiur-team/aiur/issues/9123) | Message Bus — Replay into a disconnected work view | #9121, #9122, #9076 |
+| 102 | [V1-17-A](../components/BO-17.md#v1-17-a) | [#9124](https://github.com/aiur-team/aiur/issues/9124) | Repository Events — Normalize two observations of one change | — |
+| 103 | [V1-17-B](../components/BO-17.md#v1-17-b) | [#9125](https://github.com/aiur-team/aiur/issues/9125) | Repository Events — Advance only complete catch-up windows | #9124 |
+| 104 | [V1-17-C](../components/BO-17.md#v1-17-c) | [#9126](https://github.com/aiur-team/aiur/issues/9126) | Repository Events — Reconcile repository changes into a tracker view | #9125, #9068, #9123 |
+| 105 | [V1-18-A](../components/BO-18.md#v1-18-a) | [#9127](https://github.com/aiur-team/aiur/issues/9127) | Triggers — Preview a timer or event without dispatch | — |
+| 106 | [V1-18-B](../components/BO-18.md#v1-18-b) | [#9128](https://github.com/aiur-team/aiur/issues/9128) | Triggers — Coalesce delayed wakeups | #9127 |
+| 107 | [V1-18-C](../components/BO-18.md#v1-18-c) | [#9129](https://github.com/aiur-team/aiur/issues/9129) | Triggers — Race a listener against a coordinator | #9128 |
+| 108 | [V1-19-A](../components/BO-19.md#v1-19-a) | [#9130](https://github.com/aiur-team/aiur/issues/9130) | Workflow Engine — Preview a versioned workflow | — |
+| 109 | [V1-19-B](../components/BO-19.md#v1-19-b) | [#9131](https://github.com/aiur-team/aiur/issues/9131) | Workflow Engine — Resume only incomplete steps | #9130 |
+| 110 | [V1-19-C](../components/BO-19.md#v1-19-c) | [#9132](https://github.com/aiur-team/aiur/issues/9132) | Workflow Engine — Publish an independent evidence checkpoint | #9130 |
+| 111 | [V1-19-D](../components/BO-19.md#v1-19-d) | [#9133](https://github.com/aiur-team/aiur/issues/9133) | Workflow Engine — Recover a gated design handoff | #9131, #9132, #9064, #9076 |
+| 112 | [V1-35-A](../components/BO-35.md#v1-35-a) | [#9191](https://github.com/aiur-team/aiur/issues/9191) | Incident Alerts — Group repeated observations | — |
+| 113 | [V1-35-B](../components/BO-35.md#v1-35-b) | [#9192](https://github.com/aiur-team/aiur/issues/9192) | Incident Alerts — Verify recovery and recurrence | #9191 |
+| 114 | [V1-35-C](../components/BO-35.md#v1-35-c) | [#9193](https://github.com/aiur-team/aiur/issues/9193) | Incident Alerts — Persist a notice with the transition | #9191 |
+| 115 | [V1-35-D](../components/BO-35.md#v1-35-d) | [#9194](https://github.com/aiur-team/aiur/issues/9194) | Incident Alerts — Replay a disconnected listener | #9192, #9193, #9123 |
+
 ## See actual work
 
-Make attempt, usage and delay visible. Separate spend, provider quota and routing before allowing wider delegation.
+Make attempt, usage and delay visible. Separate spend, provider quota and routing before wider delegation. Then recover open cases and handoffs without an Executor.
 
 Record a small local evidence trail immediately. Require trustworthy scoped measurements before expanding the spend or making comparisons.
 
 | Rank | Spec | Issue | Outcome | Needs |
 | ---: | --- | --- | --- | --- |
-| 98 | [V1-31-A](../components/BO-31.md#v1-31-a) | [#9176](https://github.com/aiur-team/aiur/issues/9176) | Run Telemetry — Normalize one observation | — |
-| 99 | [V1-31-B](../components/BO-31.md#v1-31-b) | [#9177](https://github.com/aiur-team/aiur/issues/9177) | Run Telemetry — Resume bounded imports | #9176 |
-| 100 | [V1-31-C](../components/BO-31.md#v1-31-c) | [#9178](https://github.com/aiur-team/aiur/issues/9178) | Run Telemetry — Report live capture loss | #9176 |
-| 101 | [V1-31-D](../components/BO-31.md#v1-31-d) | [#9179](https://github.com/aiur-team/aiur/issues/9179) | Run Telemetry — Recover an interrupted run history | #9177, #9178, #9064 |
-| 102 | [V1-32-A](../components/BO-32.md#v1-32-a) | [#9180](https://github.com/aiur-team/aiur/issues/9180) | Run Snapshots — Replay a bounded attempt | — |
-| 103 | [V1-32-B](../components/BO-32.md#v1-32-b) | [#9181](https://github.com/aiur-team/aiur/issues/9181) | Run Snapshots — Qualify terminal evidence | #9180 |
-| 104 | [V1-32-C](../components/BO-32.md#v1-32-c) | [#9182](https://github.com/aiur-team/aiur/issues/9182) | Run Snapshots — Fence restored checkpoints | #9180 |
-| 105 | [V1-32-D](../components/BO-32.md#v1-32-d) | [#9183](https://github.com/aiur-team/aiur/issues/9183) | Run Snapshots — Compare status clients after reconnect | #9181, #9182, #9179 |
-| 106 | [V1-51-A](../components/BO-51.md#v1-51-a) | [#9255](https://github.com/aiur-team/aiur/issues/9255) | Agent Transcripts — Page an authorized saved session | — |
-| 107 | [V1-51-B](../components/BO-51.md#v1-51-b) | [#9256](https://github.com/aiur-team/aiur/issues/9256) | Agent Transcripts — Resolve exact and approximate anchors | #9255 |
-| 108 | [V1-51-C](../components/BO-51.md#v1-51-c) | [#9257](https://github.com/aiur-team/aiur/issues/9257) | Agent Transcripts — Keep session availability independent | #9255 |
-| 109 | [V1-51-D](../components/BO-51.md#v1-51-d) | [#9258](https://github.com/aiur-team/aiur/issues/9258) | Agent Transcripts — Trace a decision through an offline viewer | #9256, #9257, #9179 |
-| 110 | [V1-33-A](../components/BO-33.md#v1-33-a) | [#9184](https://github.com/aiur-team/aiur/issues/9184) | Analytics — Freeze a scoped delivery cohort | — |
-| 111 | [V1-33-B](../components/BO-33.md#v1-33-b) | [#9185](https://github.com/aiur-team/aiur/issues/9185) | Analytics — Measure quiet work without double counting | #9184 |
-| 112 | [V1-33-C](../components/BO-33.md#v1-33-c) | [#9186](https://github.com/aiur-team/aiur/issues/9186) | Analytics — Attribute unused capacity | #9184 |
-| 113 | [V1-33-D](../components/BO-33.md#v1-33-d) | [#9187](https://github.com/aiur-team/aiur/issues/9187) | Analytics — Serve one reproducible digest | #9185, #9186, #9179, #9087 |
-| 114 | [V1-22-A](../components/BO-22.md#v1-22-a) | [#9140](https://github.com/aiur-team/aiur/issues/9140) | Usage Ledger — Read a ticket from a scoped ledger snapshot | — |
-| 115 | [V1-22-B](../components/BO-22.md#v1-22-b) | [#9141](https://github.com/aiur-team/aiur/issues/9141) | Usage Ledger — Replay corrected measurements | #9140 |
-| 116 | [V1-22-C](../components/BO-22.md#v1-22-c) | [#9142](https://github.com/aiur-team/aiur/issues/9142) | Usage Ledger — Price covered categories | #9140 |
-| 117 | [V1-22-D](../components/BO-22.md#v1-22-d) | [#9143](https://github.com/aiur-team/aiur/issues/9143) | Usage Ledger — Compare ticket consumers after replay | #9141, #9142, #9076 |
-| 118 | [V1-25-A](../components/BO-25.md#v1-25-a) | [#9152](https://github.com/aiur-team/aiur/issues/9152) | Spend Limits — Quote a run against overlapping limits | — |
-| 119 | [V1-25-B](../components/BO-25.md#v1-25-b) | [#9153](https://github.com/aiur-team/aiur/issues/9153) | Spend Limits — Reserve the last units atomically | #9152 |
-| 120 | [V1-25-C](../components/BO-25.md#v1-25-c) | [#9154](https://github.com/aiur-team/aiur/issues/9154) | Spend Limits — Settle measured usage once | #9152 |
-| 121 | [V1-25-D](../components/BO-25.md#v1-25-d) | [#9155](https://github.com/aiur-team/aiur/issues/9155) | Spend Limits — Reconcile competing unticketed launches | #9153, #9154, #9143 |
-| 122 | [V1-23-A](../components/BO-23.md#v1-23-a) | [#9144](https://github.com/aiur-team/aiur/issues/9144) | Quota Monitor — Read the binding quota window | — |
-| 123 | [V1-23-B](../components/BO-23.md#v1-23-b) | [#9145](https://github.com/aiur-team/aiur/issues/9145) | Quota Monitor — Deduplicate account observations across hosts | #9144 |
-| 124 | [V1-23-C](../components/BO-23.md#v1-23-c) | [#9146](https://github.com/aiur-team/aiur/issues/9146) | Quota Monitor — Estimate depletion under stated load | #9144 |
-| 125 | [V1-23-D](../components/BO-23.md#v1-23-d) | [#9147](https://github.com/aiur-team/aiur/issues/9147) | Quota Monitor — Compare an operator and an agent read | #9145, #9146 |
-| 126 | [V1-24-A](../components/BO-24.md#v1-24-a) | [#9148](https://github.com/aiur-team/aiur/issues/9148) | Provider Selection — Explain eligible provider choices | — |
-| 127 | [V1-24-B](../components/BO-24.md#v1-24-b) | [#9149](https://github.com/aiur-team/aiur/issues/9149) | Provider Selection — Classify failures without changing quota | #9148 |
-| 128 | [V1-24-C](../components/BO-24.md#v1-24-c) | [#9150](https://github.com/aiur-team/aiur/issues/9150) | Provider Selection — Bound optional effort increases | #9148 |
-| 129 | [V1-24-D](../components/BO-24.md#v1-24-d) | [#9151](https://github.com/aiur-team/aiur/issues/9151) | Provider Selection — Recheck a competing boost at dispatch | #9149, #9150, #9147, #9155 |
-
-## Connect dependent work
-
-Deliver facts to the right waiter, replay delayed steps and surface unresolved problems. Optional coordination follows direct delegation.
-
-Use a short checklist until a real handoff can outlive its caller. Skip unattended execution unless separately requested.
-
-| Rank | Spec | Issue | Outcome | Needs |
-| ---: | --- | --- | --- | --- |
-| 130 | [V1-16-A](../components/BO-16.md#v1-16-a) | [#9120](https://github.com/aiur-team/aiur/issues/9120) | Message Bus — Route local facts to matching listeners | — |
-| 131 | [V1-16-B](../components/BO-16.md#v1-16-b) | [#9121](https://github.com/aiur-team/aiur/issues/9121) | Message Bus — Append retained facts before delivery | #9120 |
-| 132 | [V1-16-C](../components/BO-16.md#v1-16-c) | [#9122](https://github.com/aiur-team/aiur/issues/9122) | Message Bus — Resume a bounded subscription | #9120 |
-| 133 | [V1-16-D](../components/BO-16.md#v1-16-d) | [#9123](https://github.com/aiur-team/aiur/issues/9123) | Message Bus — Replay into a disconnected work view | #9121, #9122, #9076 |
-| 134 | [V1-17-A](../components/BO-17.md#v1-17-a) | [#9124](https://github.com/aiur-team/aiur/issues/9124) | Repository Events — Normalize two observations of one change | — |
-| 135 | [V1-17-B](../components/BO-17.md#v1-17-b) | [#9125](https://github.com/aiur-team/aiur/issues/9125) | Repository Events — Advance only complete catch-up windows | #9124 |
-| 136 | [V1-17-C](../components/BO-17.md#v1-17-c) | [#9126](https://github.com/aiur-team/aiur/issues/9126) | Repository Events — Reconcile repository changes into a tracker view | #9125, #9068, #9123 |
-| 137 | [V1-18-A](../components/BO-18.md#v1-18-a) | [#9127](https://github.com/aiur-team/aiur/issues/9127) | Triggers — Preview a timer or event without dispatch | — |
-| 138 | [V1-18-B](../components/BO-18.md#v1-18-b) | [#9128](https://github.com/aiur-team/aiur/issues/9128) | Triggers — Coalesce delayed wakeups | #9127 |
-| 139 | [V1-18-C](../components/BO-18.md#v1-18-c) | [#9129](https://github.com/aiur-team/aiur/issues/9129) | Triggers — Race a listener against a coordinator | #9128 |
-| 140 | [V1-19-A](../components/BO-19.md#v1-19-a) | [#9130](https://github.com/aiur-team/aiur/issues/9130) | Workflow Engine — Preview a versioned workflow | — |
-| 141 | [V1-19-B](../components/BO-19.md#v1-19-b) | [#9131](https://github.com/aiur-team/aiur/issues/9131) | Workflow Engine — Resume only incomplete steps | #9130 |
-| 142 | [V1-19-C](../components/BO-19.md#v1-19-c) | [#9132](https://github.com/aiur-team/aiur/issues/9132) | Workflow Engine — Publish an independent evidence checkpoint | #9130 |
-| 143 | [V1-19-D](../components/BO-19.md#v1-19-d) | [#9133](https://github.com/aiur-team/aiur/issues/9133) | Workflow Engine — Recover a gated design handoff | #9131, #9132, #9064, #9076 |
-| 144 | [V1-35-A](../components/BO-35.md#v1-35-a) | [#9191](https://github.com/aiur-team/aiur/issues/9191) | Incident Alerts — Group repeated observations | — |
-| 145 | [V1-35-B](../components/BO-35.md#v1-35-b) | [#9192](https://github.com/aiur-team/aiur/issues/9192) | Incident Alerts — Verify recovery and recurrence | #9191 |
-| 146 | [V1-35-C](../components/BO-35.md#v1-35-c) | [#9193](https://github.com/aiur-team/aiur/issues/9193) | Incident Alerts — Persist a notice with the transition | #9191 |
-| 147 | [V1-35-D](../components/BO-35.md#v1-35-d) | [#9194](https://github.com/aiur-team/aiur/issues/9194) | Incident Alerts — Replay a disconnected listener | #9192, #9193, #9123 |
+| 116 | [V1-31-A](../components/BO-31.md#v1-31-a) | [#9176](https://github.com/aiur-team/aiur/issues/9176) | Run Telemetry — Normalize one observation | — |
+| 117 | [V1-31-B](../components/BO-31.md#v1-31-b) | [#9177](https://github.com/aiur-team/aiur/issues/9177) | Run Telemetry — Resume bounded imports | #9176 |
+| 118 | [V1-31-C](../components/BO-31.md#v1-31-c) | [#9178](https://github.com/aiur-team/aiur/issues/9178) | Run Telemetry — Report live capture loss | #9176 |
+| 119 | [V1-31-D](../components/BO-31.md#v1-31-d) | [#9179](https://github.com/aiur-team/aiur/issues/9179) | Run Telemetry — Recover an interrupted run history | #9177, #9178, #9064 |
+| 120 | [V1-32-A](../components/BO-32.md#v1-32-a) | [#9180](https://github.com/aiur-team/aiur/issues/9180) | Run Snapshots — Replay a bounded attempt | — |
+| 121 | [V1-32-B](../components/BO-32.md#v1-32-b) | [#9181](https://github.com/aiur-team/aiur/issues/9181) | Run Snapshots — Qualify terminal evidence | #9180 |
+| 122 | [V1-32-C](../components/BO-32.md#v1-32-c) | [#9182](https://github.com/aiur-team/aiur/issues/9182) | Run Snapshots — Fence restored checkpoints | #9180 |
+| 123 | [V1-32-D](../components/BO-32.md#v1-32-d) | [#9183](https://github.com/aiur-team/aiur/issues/9183) | Run Snapshots — Compare status clients after reconnect | #9181, #9182, #9179 |
+| 124 | [V1-51-A](../components/BO-51.md#v1-51-a) | [#9255](https://github.com/aiur-team/aiur/issues/9255) | Agent Transcripts — Page an authorized saved session | — |
+| 125 | [V1-51-B](../components/BO-51.md#v1-51-b) | [#9256](https://github.com/aiur-team/aiur/issues/9256) | Agent Transcripts — Resolve exact and approximate anchors | #9255 |
+| 126 | [V1-51-C](../components/BO-51.md#v1-51-c) | [#9257](https://github.com/aiur-team/aiur/issues/9257) | Agent Transcripts — Keep session availability independent | #9255 |
+| 127 | [V1-51-D](../components/BO-51.md#v1-51-d) | [#9258](https://github.com/aiur-team/aiur/issues/9258) | Agent Transcripts — Trace a decision through an offline viewer | #9256, #9257, #9179 |
+| 128 | [V1-33-A](../components/BO-33.md#v1-33-a) | [#9184](https://github.com/aiur-team/aiur/issues/9184) | Analytics — Freeze a scoped delivery cohort | — |
+| 129 | [V1-33-B](../components/BO-33.md#v1-33-b) | [#9185](https://github.com/aiur-team/aiur/issues/9185) | Analytics — Measure quiet work without double counting | #9184 |
+| 130 | [V1-33-C](../components/BO-33.md#v1-33-c) | [#9186](https://github.com/aiur-team/aiur/issues/9186) | Analytics — Attribute unused capacity | #9184 |
+| 131 | [V1-33-D](../components/BO-33.md#v1-33-d) | [#9187](https://github.com/aiur-team/aiur/issues/9187) | Analytics — Serve one reproducible digest | #9185, #9186, #9179, #9087 |
+| 132 | [V1-22-A](../components/BO-22.md#v1-22-a) | [#9140](https://github.com/aiur-team/aiur/issues/9140) | Usage Ledger — Read a ticket from a scoped ledger snapshot | — |
+| 133 | [V1-22-B](../components/BO-22.md#v1-22-b) | [#9141](https://github.com/aiur-team/aiur/issues/9141) | Usage Ledger — Replay corrected measurements | #9140 |
+| 134 | [V1-22-C](../components/BO-22.md#v1-22-c) | [#9142](https://github.com/aiur-team/aiur/issues/9142) | Usage Ledger — Price covered categories | #9140 |
+| 135 | [V1-22-D](../components/BO-22.md#v1-22-d) | [#9143](https://github.com/aiur-team/aiur/issues/9143) | Usage Ledger — Compare ticket consumers after replay | #9141, #9142, #9076 |
+| 136 | [V1-25-A](../components/BO-25.md#v1-25-a) | [#9152](https://github.com/aiur-team/aiur/issues/9152) | Spend Limits — Quote a run against overlapping limits | — |
+| 137 | [V1-25-B](../components/BO-25.md#v1-25-b) | [#9153](https://github.com/aiur-team/aiur/issues/9153) | Spend Limits — Reserve the last units atomically | #9152 |
+| 138 | [V1-25-C](../components/BO-25.md#v1-25-c) | [#9154](https://github.com/aiur-team/aiur/issues/9154) | Spend Limits — Settle measured usage once | #9152 |
+| 139 | [V1-25-D](../components/BO-25.md#v1-25-d) | [#9155](https://github.com/aiur-team/aiur/issues/9155) | Spend Limits — Reconcile competing unticketed launches | #9153, #9154, #9143 |
+| 140 | [V1-23-A](../components/BO-23.md#v1-23-a) | [#9144](https://github.com/aiur-team/aiur/issues/9144) | Quota Monitor — Read the binding quota window | — |
+| 141 | [V1-23-B](../components/BO-23.md#v1-23-b) | [#9145](https://github.com/aiur-team/aiur/issues/9145) | Quota Monitor — Deduplicate account observations across hosts | #9144 |
+| 142 | [V1-23-C](../components/BO-23.md#v1-23-c) | [#9146](https://github.com/aiur-team/aiur/issues/9146) | Quota Monitor — Estimate depletion under stated load | #9144 |
+| 143 | [V1-23-D](../components/BO-23.md#v1-23-d) | [#9147](https://github.com/aiur-team/aiur/issues/9147) | Quota Monitor — Compare an operator and an agent read | #9145, #9146 |
+| 144 | [V1-24-A](../components/BO-24.md#v1-24-a) | [#9148](https://github.com/aiur-team/aiur/issues/9148) | Provider Selection — Explain eligible provider choices | — |
+| 145 | [V1-24-B](../components/BO-24.md#v1-24-b) | [#9149](https://github.com/aiur-team/aiur/issues/9149) | Provider Selection — Classify failures without changing quota | #9148 |
+| 146 | [V1-24-C](../components/BO-24.md#v1-24-c) | [#9150](https://github.com/aiur-team/aiur/issues/9150) | Provider Selection — Bound optional effort increases | #9148 |
+| 147 | [V1-24-D](../components/BO-24.md#v1-24-d) | [#9151](https://github.com/aiur-team/aiur/issues/9151) | Provider Selection — Recheck a competing boost at dispatch | #9149, #9150, #9147, #9155 |
 | 148 | [V1-36-A](../components/BO-36.md#v1-36-a) | [#9195](https://github.com/aiur-team/aiur/issues/9195) | Attention Inbox — Project unresolved source references | — |
 | 149 | [V1-36-B](../components/BO-36.md#v1-36-b) | [#9196](https://github.com/aiur-team/aiur/issues/9196) | Attention Inbox — Route one case to one handler | #9195 |
 | 150 | [V1-36-C](../components/BO-36.md#v1-36-c) | [#9197](https://github.com/aiur-team/aiur/issues/9197) | Attention Inbox — Preview unread items without side effects | #9195 |

@@ -83,6 +83,14 @@ A single answer never becomes a project rule by accident. For coordinated work, 
 | [Configuration](../components/BO-21.md) | Explain the source and limits of a typed setting. Changing a style note leaves the effective limits unchanged. |
 | [Analytics](../components/BO-33.md) and [Optimize](../components/BO-62.md) | At a normal review compare waiting time saved with verified delivery and corrections. Offer an optional trial or abstain. Preserve every other scope. |
 
+## Project an answer
+
+An authorized host projects the [Request receipt](../components/BO-15.md#v1-15-b) into the existing work view even if the reviewer relay, worker and Executor are offline. Use the exact project, Request revision and decision reference. In a ticket show only an authorized reference. Publishing to an external tracker is a separate guarded write. Private answers stay in their source. Ticket-free requests stay ticket-free.
+
+[Attention Inbox](../components/BO-36.md#v1-36-d) removes only the matching resolved revision from the open view and retains the decision history at the source. Compact resolved presentation entries first under pressure. When the source or transfer is unavailable, show the gap and keep the delivery obligation pending. Missing list membership cannot resolve or recreate a question. A conflicting or ambiguous note goes to the decision owner.
+
+**Test with no model running.** Give the healthy host 25 structured answers and a full 512-entry view. Within a minute of each receipt the linked work view should reflect it once, with zero model calls. Lose a reply, restart and rebuild after four decisions. No duplicate answers, resurrected cards or lost open entries. A delayed old Command cannot retire a newer request. Measure projection separately from [the original worker's two-minute consumption check](../launch/PILOT.md#first-product-test). Neither clock grants approval.
+
 ## Smallest ways to disprove the recommendation
 
 1. Replay one label change, one preview and one protected release with the user offline. Fail if either safe delivery waits, the release proceeds or a second host disagrees about the blocker.
