@@ -160,7 +160,7 @@
       {
         "by": "BO-38",
         "title": "Choose the workstation",
-        "action": "From the laptop, identify the workstation and running instance. The workstation checks permission for each call.",
+        "action": "From the laptop, choose one worker with access to this build and the capture tool. Recheck the workstation, boot and permissions on each call.",
         "aside": [
           "Two instances match",
           "Select the exact target and check its current permissions before sending anything."
@@ -190,7 +190,7 @@
         ]
       }
     ],
-    "record": "Gateway records delivery. Only the workstation’s job record can confirm that the screenshot was produced."
+    "record": "A receipt confirms delivery. Check the actual image and build revision before sharing the preview."
   },
   {
     "name": "Fleet",

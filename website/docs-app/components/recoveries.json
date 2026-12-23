@@ -55,12 +55,12 @@
   "launch": [
     {
       "after": "start",
-      "trigger": "Gateway B loses the connection just after starting a worker.",
+      "trigger": "A gateway disconnects before confirming the launch.",
       "actions": [
-        {"component": "runner", "owner": "BO-01", "actor": "System", "kind": "Code", "title": "Find the original run by task key", "detail": "Recover the saved attempt ID. Replay progress from the last event position and check for a result before retrying.", "via": "recoverAttempt"},
+        {"component": "runner", "owner": "BO-01", "actor": "System", "kind": "Code", "title": "Find the original run by task key", "detail": "Look up the saved attempt and any provider request. Keep the slot reserved while the outcome is unknown. An empty lookup alone cannot justify a second start.", "via": "recoverAttempt"},
         {"component": "terminal", "owner": "BO-65", "actor": "Executor", "kind": "Skill", "title": "Find the original tab if the worker is still running", "detail": "On a terminal-backed gateway, match the named session to this exact run before attaching.", "via": "/aiur-run session"}
       ],
-      "outcome": "Continue the existing run or use its saved result. An unknown start stays on hold."
+      "outcome": "Resume a confirmed run. A queued or uncertain job keeps its reservation."
     },
     {
       "after": "capacity",
@@ -68,7 +68,7 @@
       "trigger": "Another project takes the last available session before launch.",
       "actions": [
         {"component": "gateway", "owner": "BO-28", "actor": "System", "kind": "Code", "title": "Hold the start when capacity is unavailable", "detail": "The earlier inspection was a snapshot. A fresh capacity check refuses the slot, so release provisional reservations before replanning.", "via": "admit"},
-        {"component": "scheduler", "owner": "BO-30", "actor": "System", "kind": "CLI", "title": "Recheck eligible gateways automatically", "detail": "Respect project allocation, account limits, required tools and existing claims on every candidate.", "via": "aiur scheduler plan"}
+        {"component": "scheduler", "owner": "BO-30", "actor": "System", "kind": "CLI", "title": "Recheck eligible gateways automatically", "detail": "Only move the ticket after a confirmed non-start. Recheck permissions, tools and limits. A denied operation stays denied.", "via": "aiur scheduler plan"}
       ],
       "outcome": "Retry admission on an eligible gateway or leave the ticket queued."
     },

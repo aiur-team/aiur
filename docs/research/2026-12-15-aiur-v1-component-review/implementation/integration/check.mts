@@ -71,6 +71,7 @@ save('README.md',[
   '# Ticket and incident review','',
   '**16 December 2026** · [Implementation index](../README.md) · [Small change rule](../LEAN.md) · [Architecture](../decisions.md)','',
   '[What does one component need?](INDEPENDENT.md) Distinguish the inputs for a single useful task from the dependencies of its full integration test.','',
+  '[Local and hosted gateways](DESTINATIONS.md) · [100 tickets with and without an executor](GATEWAY-STUDY.md) · [Provider evidence](GATEWAY-STUDY.md#provider-evidence)','',
   'Start with the assigned issue. Use one test in its own scope and fake the missing peers. This review changes the acceptance criteria for coordinated work. It adds no services, tickets, dispatch gates, build prerequisites or runtime code. Native behavior that passes still wins.','',
   '[Khala and Aiur](KHALA.md) · [Recorded listener and mapper comparison](khala-results.json) · [Reproduce](KHALA.md#reproduce-the-review)','',
   '[Finish open changes](LANDING.md) covers capacity, PR ownership, queue pressure and safe landing with or without a native queue. The [overlap cases](OGM-FLOW.md) still apply.','',

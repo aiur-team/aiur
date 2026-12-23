@@ -5,7 +5,7 @@ import {execFileSync} from 'node:child_process'
 import {readFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {throughFreshness as clarify, senderReview, reviewed, revision} from '../integration/acceptance.mts'
-import {routeChecks, placementChecks, sessionChecks, walkthroughChecks, updateChecks, landingChecks, providerChecks, routeFixture} from '../launch/route-checks.mts'
+import {routeChecks, placementChecks, sessionChecks, walkthroughChecks, updateChecks, landingChecks, providerChecks, destinationChecks, routeFixture} from '../launch/route-checks.mts'
 import {deferredNotice} from '../launch/order.mts'
 import {harnessChecks, loadExamples} from '../launch/examples.mts'
 import {byId, graph, read, root, sources, visualGate, nativeFirst, filedReuse} from './graph.mts'
@@ -273,7 +273,9 @@ function addChecks(prior: typeof beforeLanding, cases: typeof routeChecks){
 export const beforeProviders=addChecks(beforeLanding,landingChecks)
 assert.equal(links.beforeProviders,createHash('sha256').update(JSON.stringify(beforeProviders)).digest('hex'))
 
-export const linked=addChecks(beforeProviders,providerChecks)
+export const beforeDestinations=addChecks(beforeProviders,providerChecks)
+assert.equal(links.beforeDestinations,createHash('sha256').update(JSON.stringify(beforeDestinations)).digest('hex'))
+export const linked=addChecks(beforeDestinations,destinationChecks)
 const linkHash=createHash('sha256').update(JSON.stringify(linked)).digest('hex')
 assert.equal(links.previous,reviewHash)
 assert.equal(links.branch,'v1')

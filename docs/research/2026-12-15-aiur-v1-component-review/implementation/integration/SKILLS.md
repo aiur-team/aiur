@@ -268,7 +268,7 @@ Choose a metric and compare an app or factory change · [BO-05](../components/BO
 Estimate effects and uncertainty for two independent groups · [BO-61](../components/BO-61.md#design) · [comparison](../../studies/skills.md#rule-comparison)
 
 ### /aiur-gateway machine
-Inspect a machine identity, reachability and grants · [BO-38](../components/BO-38.md#design) · [target](../../studies/skills.md#rule-target)<br>Multiple projects use that machine → [/aiur-project-runtime](#aiur-project-runtime)<br>A gateway can restart before saving a remote receipt → [/aiur-component-test formal](#aiur-component-test-formal)
+Inspect a local or cloud destination and each worker option · [BO-38](../components/BO-38.md#design) · [target](../../studies/skills.md#rule-target)<br>Multiple projects use that machine → [/aiur-project-runtime](#aiur-project-runtime)<br>A gateway can restart before saving a remote receipt → [/aiur-component-test formal](#aiur-component-test-formal)
 
 ### /aiur-gateway action
 Review an approved action on a particular host · [BO-64](../components/BO-64.md#design) · [target](../../studies/skills.md#rule-target)<br>The machine or grant is uncertain → [/aiur-gateway machine](#aiur-gateway-machine)
@@ -301,7 +301,7 @@ Inspect one measured run or host observation · [BO-31](../components/BO-31.md#d
 Inspect a saved view at a known cutoff · [BO-32](../components/BO-32.md#design) · [observation](../../studies/skills.md#rule-observation)<br>A missing interval changes the answer → [/aiur-monitor telemetry](#aiur-monitor-telemetry)
 
 ### /aiur-monitor fleet
-Compare fleet observations across machines · [BO-39](../components/BO-39.md#design) · [observation](../../studies/skills.md#rule-observation)<br>A particular target appears disconnected → [/aiur-gateway machine](#aiur-gateway-machine)<br>A Rust classifier must distinguish ties, release and absence → [/aiur-component-test formal](#aiur-component-test-formal)
+Compare local and cloud worker observations · [BO-39](../components/BO-39.md#design) · [observation](../../studies/skills.md#rule-observation)<br>A particular target appears disconnected → [/aiur-gateway machine](#aiur-gateway-machine)<br>A Rust classifier must distinguish ties, release and absence → [/aiur-component-test formal](#aiur-component-test-formal)
 
 ### /aiur-monitor alerts
 Group symptoms into one incident · [BO-35](../components/BO-35.md#design) · [observation](../../studies/skills.md#rule-observation)<br>The observation window has gaps → [/aiur-monitor telemetry](#aiur-monitor-telemetry)

@@ -69,9 +69,9 @@ button:focus-visible {
   button { padding-inline: 4px; }
 }
 
-@media (max-width: 359px) {
+@container guide-nav (max-width: 359px) {
   .reading-mode { grid-template-columns: 1fr; }
-  button { min-height: 26px; }
+  button { min-height: 26px; padding-inline: 4px; }
 }
 
 @media (prefers-reduced-motion: no-preference) {

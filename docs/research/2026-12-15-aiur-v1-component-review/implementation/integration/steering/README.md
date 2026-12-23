@@ -237,7 +237,7 @@ Use one example in the linked ticket when its boundary changes. Each source show
 
 ### BO-38
 
-**[Machine Gateway](../../components/BO-38.md) · Keep behavior fixed**. A preference to finish on the studio machine grants no remote control. The host selects a gateway, instance and project. The receiver checks the operation, current boot and grant before allowing an effect.
+**[Machine Gateway](../../components/BO-38.md) · Keep behavior fixed**. A preference to finish on the studio machine grants no remote control. Choose a destination, option and project. Recheck operation, grant and local boot or hosted binding before any effect.
 
 **[Test V1-38-B](https://github.com/aiur-team/aiur/issues/9204)**. Revoke a grant between previewing and sending a pause. The target refuses even when its project guide recommends a pause. [V0 evidence](https://github.com/aiur-team/aiur/blob/be7cbcfdd44cc6e2a078aaeb37035d4e89e77546/src/lib/aiur_web/controllers/control_controller.ex#L94-L101)
 

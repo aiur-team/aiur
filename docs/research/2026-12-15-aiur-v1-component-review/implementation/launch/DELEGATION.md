@@ -22,6 +22,8 @@ Give each subagent a distinct result, the [current role and guides](#changing-ro
 
 ## Choose a worker
 
+Check [one specific worker](../integration/DESTINATIONS.md#minimal-interface) against the entire brief. A local or hosted assignment, an executor suggestion and a peer claim use the same checks. A tool listing or share link cannot prove [artifact access](../integration/DESTINATIONS.md#read-the-actual-artifact).
+
 **What will the caller need after launch?** A helper that reports to its lead can be ideal for a short investigation. Assigning it a creator’s ticket may break the creator’s ability to reach the worker.
 
 1. **Read the assignment.** Confirm delegation is permitted. Preserve the project, role, exact work, publisher, isolation, account, [funding](CLOUD.md#subscription-only) and limits. Include nested work. A closed scope stays closed.

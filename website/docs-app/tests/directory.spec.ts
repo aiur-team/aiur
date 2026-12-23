@@ -160,7 +160,8 @@ test('architecture sits beside the brief or above references, with a motion-free
   await page.emulateMedia({reducedMotion:'reduce'})
   for (const [path, slug] of [
     ['./?group=runner#component-detail','runner'], ['components/fleet-view','fleet'],
-    ['./?group=release#component-detail','release'], ['./?group=github#component-detail','github']
+    ['./?group=release#component-detail','release'], ['./?group=github#component-detail','github'],
+    ['./?group=gateway#component-detail','gateway']
   ]) {
     await page.goto(path)
     const map = page.locator('[data-diagram='+slug+']')
@@ -187,6 +188,13 @@ test('architecture sits beside the brief or above references, with a motion-free
         .evaluateAll(heads=>heads.map(h=>h.getBoundingClientRect().y))
       expect(tops).toHaveLength(4)
       expect(Math.max(...tops)-Math.min(...tops)).toBeLessThan(3)
+    }
+    if (slug==='gateway') {
+      await expect(map.locator('[data-point=host-capacity]')).toContainText('Two tools share one slot')
+      await expect(map.locator('[data-point=cloud]')).toContainText('Free slots unknown')
+      await expect(map.locator('[data-point=job]')).toContainText('Keep the request ID')
+      await expect(map.locator('[data-point=status]')).toContainText('Check the original job')
+      await expect(map.locator('figcaption a')).toHaveAttribute('href','/docs/v1/overview#launch')
     }
     if (slug==='github') {
       await expect(map.locator('[data-point=shared]')).toContainText('Shared cache')

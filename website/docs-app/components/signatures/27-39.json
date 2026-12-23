@@ -63,17 +63,17 @@
     "calls": [
       {
         "name": "place",
-        "summary": "Preview which task fits which machine before reserving resources or starting work.",
+        "summary": "Rank eligible workers without reserving a slot. Other gateways can take unclaimed work.",
         "inputs": [
           ["tasks","Task[]","Candidate tasks with their urgency, requirements and eligibility"],
-          ["hosts","(Host & {budget:string, boot:string, sampleId:string})[]","Machines to compare, including the capacity reading behind each offer"],
+          ["offers","(Offer & {gateway:string, binding:LocalBinding|HostedBinding, optionId:string, limits:string[], sampleId:string})[]","Current worker options, evidence and the limits each shares"],
           ["weights","Record<string,number>","Relative shares of machine time for equally urgent work"],
           ["slotMs","Record<string,string>","Measured slot time per project, in milliseconds"]
         ],
         "outputs": [
           ["work","string","Task selected for the proposed placement"],
-          ["host","string","Machine that fits the selected task"],
-          ["excluded","Reason[]","Why other task and machine pairs were ruled out"]
+          ["gateway","string","Preferred destination for this task"],
+          ["optionId","string","The single worker option that meets all requirements"]
         ]
       }
     ]
@@ -234,26 +234,26 @@
     "calls": [
       {
         "name": "inspectGateway",
-        "summary": "Check what a remote machine allows and whether a specific job fits its current limits.",
+        "summary": "Check a local machine or a cloud connection. A worker may allow inspection alone.",
         "inputs": [
-          ["gateway","string","Registered machine to verify before using its report"],
-          ["instance","string","Which Aiur instance to inspect on that machine"],
-          ["project","string","Project whose permissions and capacity apply"],
-          ["need?","OperationNeed","Requirements for the proposed step, needed for a definite fit answer"]
+          ["gateway","string","Stable name for the enrolled destination"],
+          ["project","string","Project whose permissions apply"],
+          ["select?","LocalInstance|HostedConnection","Limit the search to this instance or cloud connection"],
+          ["need?","OperationNeed","Required action, tools and access for this ticket"]
         ],
         "outputs": [
-          ["operations","{id:string, major:number, effect:string}[]","Permitted operations, their versions and the effects they can have"],
-          ["freeSlots","number|null","Reported free sessions, or null if the count is unknown"],
-          ["fit","'yes'|'no'|'unknown'","Whether the step fits this reading, without reserving capacity"]
+          ["binding","LocalBinding|HostedBinding","Exact destination to recheck before acting"],
+          ["drain","boolean","Whether the destination is declining new work"],
+          ["options","Offer[]","Permissions, limits and freshness for each worker or launch option"]
         ]
       },
       {
         "name": "send",
-        "summary": "Send an authorized action to the intended machine and keep its receipt for recovery.",
+        "summary": "Send one authorized operation. Recover a lost reply at its original destination.",
         "inputs": [
-          ["boot","string","Boot identifier used to reject the action after a restart"],
+          ["binding","LocalBinding|HostedBinding","Pin the chosen local or hosted destination"],
+          ["optionId","string","Selected worker or launch option"],
           ["op","K","Selected operation the receiving machine must still authorize"],
-          ["payload","Input<K>","Arguments required by the selected operation"],
           ["key","string","Identifier for this action when checking a missing reply"]
         ],
         "outputs": [

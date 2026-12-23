@@ -4,7 +4,7 @@
     "calls": [
       {
         "name": "run",
-        "summary": "Call reserveAttempt first. If the launch reply is lost, look up the run with recoverAttempt.",
+        "summary": "Call reserveAttempt first. A queued cloud job is still waiting for a worker.",
         "inputs": [
           ["prompt","string","Task for the agent"],
           ["key","string","Reuse for retries of this exact task"],
@@ -13,20 +13,20 @@
         ],
         "outputs": [
           ["attempt","string","Identity of the reserved run"],
-          ["cursor","number","Position to resume from"],
-          ["session?","string","Provider session when known"]
+          ["disposition","Queued|Started","Whether the provider queued the job or confirmed a start"],
+          ["requestRef?","string","Provider request to reconcile if the reply is lost"]
         ]
       },
       {
         "name": "recoverAttempt",
-        "summary": "Catch up on progress and check the outcome without starting another worker.",
+        "summary": "Resume from a saved position. Keep an uncertain launch on hold until its status is known.",
         "inputs": [
           ["key","string","Original task key"],
           ["after","number","Last event position already processed"]
         ],
         "outputs": [
           ["events","Event[]","Later events in order"],
-          ["exit?","number","Exit code once the worker stops"],
+          ["disposition","Queued|Started|Terminal|ProvenNonStart","Current status of this exact attempt"],
           ["outputDigest?","string","Fingerprint of the work produced"]
         ]
       }
@@ -57,12 +57,12 @@
     "calls": [
       {
         "name": "claim",
-        "summary": "Reserve overlapping work together or leave every scope untouched.",
+        "summary": "Reserve the write scopes together. Only the current holder can renew its claim.",
         "inputs": [
           ["workKey","string","Work item inside the repository"],
           ["scopes","string[]","All areas that must be available together"],
-          ["expectedGeneration","string","Ownership version the caller last saw"],
-          ["action","'acquire'|'renew'|'release'|'transfer'","Requested change to ownership"]
+          ["holder","string","Verified claimant identity, distinct even on a shared machine"],
+          ["expectedGeneration","string","Ownership version the caller last saw"]
         ],
         "outputs": [
           ["generation","string","Ownership version required for later writes"],
@@ -250,27 +250,29 @@
     "calls": [
       {
         "name": "prepare",
-        "summary": "Check which limits the host can enforce before starting a worker.",
+        "summary": "Check the required controls before uploading work or launching a worker.",
         "inputs": [
-          ["workspaceRef","string","Workspace for this worker"],
+          ["target","LocalBinding|HostedBinding","Host and boot, or provider, tenant and project"],
           ["access","'read'|'workspace'","Requested file access"],
-          ["network","'none'|'approved'","Network policy the host must enforce"]
+          ["network","'none'|'approved'","Network policy the host must enforce"],
+          ["profileHash","string","Required limits, including CPU and memory on a local machine"]
         ],
         "outputs": [
           ["binding","string","Handle for the isolated worker environment"],
-          ["effectiveHash","string","Fingerprint of the limits the host agreed to enforce"],
+          ["effectiveHash","string","Fingerprint of the controls this worker can enforce"],
           ["expiresAtMs","number","When this binding expires"]
         ]
       },
       {
         "name": "finish",
-        "summary": "Check that the worker and its children stopped before releasing capacity.",
+        "summary": "Check cleanup on the original target. A cloud receipt cannot release a local slot.",
         "inputs": [
           ["binding","string","Handle returned by prepare"]
         ],
         "outputs": [
-          ["treeEmpty","boolean","Whether all worker processes have ended"],
-          ["released","boolean","Whether the host released the resources"]
+          ["treeEmpty","boolean","Local confirmation that all worker processes ended"],
+          ["released","boolean","Whether the host returned its reservation"],
+          ["providerReceipt","string","Evidence returned by a hosted job instead of a local process check"]
         ]
       }
     ]
