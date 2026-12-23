@@ -185,14 +185,14 @@
     { "choice": "Who merges the change?", "paths": [
       { "label": "Human review and merge", "actions": [
         {"component": "review", "owner": "BO-14", "actor": "Owner", "kind": "Human", "title": "Inspect the final changes and approve", "detail": "The project requires an authorized person to approve this exact revision. A push invalidates the prior decision."},
-        {"component": "merge", "owner": "BO-11", "actor": "Owner", "kind": "CLI", "title": "Submit the approved PR to the queue", "detail": "The owner submits the reviewed change through the configured queue. The queue checks the branch rules and current revision again.", "via": "aiur merge enqueue"}
+        {"component": "merge", "owner": "BO-11", "actor": "Owner", "kind": "CLI", "title": "Submit the approved change once", "detail": "Use the active queue. On a personal repo with no queue, inspect the protected PR plan and merge through the host after required checks.", "via": "aiur merge enqueue"}
       ] },
       { "label": "Automatic merge", "actions": [
         {"component": "review", "owner": "BO-14", "actor": "System", "kind": "Code", "title": "Recheck permission for automatic merge", "detail": "Recheck project and branch policy. A protected path can still require a person. The author needs separate permission and can never count as an independent reviewer.", "via": "evaluateReview"},
-        {"component": "merge", "owner": "BO-11", "actor": "System", "kind": "Code", "title": "Queue the change when all gates pass", "detail": "Use the native queue or one protected integration PR. Require a human when the host cannot reject a stale write. Approval rules still apply.", "via": "enqueueReviewed"}
+        {"component": "merge", "owner": "BO-11", "actor": "System", "kind": "Code", "title": "Submit through the verified queue", "detail": "Follow the queue’s checks on the current group. If the host cannot enforce approvals through landing, leave the merge to the owner.", "via": "enqueueReviewed"}
       ] }
     ], "join": "Both paths honor the project’s review rules.", "checkpoint": "merge" },
-    {"component": "merge", "owner": "BO-11", "actor": "System", "kind": "Code", "title": "Confirm each change on main", "detail": "Verify the tree and each member, even after a squash. Repo Events alerts affected owners once. Only an authorized owner refreshes a branch at the front, after holds clear.", "via": "confirmLanding"}
+    {"component": "merge", "owner": "BO-11", "actor": "System", "kind": "Code", "title": "Confirm each change on main", "detail": "Match every approved change to the tested tree, even after a squash. Notify affected owners. Keep reviewed heads stable while the queue updates its test group.", "via": "confirmLanding"}
   ],
   "verify": [
     {"component": "review", "owner": "BO-06", "actor": "System", "kind": "CLI", "title": "Check CI on the latest main commit", "detail": "Check the actual target tip and the latest attempt from each required producer. Do not start repairs from late or missing results.", "via": "aiur branch health", "checkpoint": "main"},

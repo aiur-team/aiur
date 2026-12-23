@@ -95,12 +95,12 @@
   },
   {
     "name": "Merge",
-    "task": "Land a reviewed fix without putting it in the queue twice",
+    "task": "Land approved changes through one protected path",
     "steps": [
       {
         "by": "BO-11",
         "title": "Recheck the reviewed change",
-        "action": "Check the approved commit, current target and repository rules before joining the queue.",
+        "action": "Verify the approved commits, target and repository rules. Find out which service controls landing.",
         "aside": [
           "Someone pushed a new commit",
           "Leave the new version out until it has fresh checks and approval."
@@ -108,17 +108,17 @@
       },
       {
         "by": "BO-11",
-        "title": "Find the queue entry",
-        "action": "Submit the reviewed version once to the repository queue and keep the entry it returns.",
+        "title": "Choose one path",
+        "action": "Use the active queue. If no queue is active, prepare a protected PR for the owner to review and merge.",
         "aside": [
           "The reply never arrives",
-          "Look for the original entry and check main. If the result is unclear, hold off on another submission."
+          "Check the original request and target history. Hold the change while the result is unknown."
         ]
       },
       {
         "by": "BO-11",
         "title": "Check the combined changes",
-        "action": "Require fresh checks for the group of changes that would land together.",
+        "action": "Require checks on the current test group or integration PR. Recheck authority before landing.",
         "aside": [
           "The group keeps failing",
           "On a healthy base, propose testing each half separately. If both pass, leave the interaction unresolved."
@@ -127,10 +127,10 @@
       {
         "by": "BO-11",
         "title": "Confirm the merge",
-        "action": "Match the pull request to the resulting commit and verify that main contains it, even after a squash merge."
+        "action": "Match each reviewed change to the target commit, directly or through the verified integration PR."
       }
     ],
-    "record": "The repository owns the queue and branch history. Leaving the queue alone cannot prove that the fix landed."
+    "record": "An entry proves admission. The tested tree and branch history show what landed."
   },
   {
     "name": "Release",

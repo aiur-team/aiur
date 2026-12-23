@@ -201,21 +201,21 @@
   },
   {
     "id": "BO-11",
-    "value": "Land approved changes in order while keeping a failed batch from stalling unrelated work.",
-    "detail": "Submit a reviewed commit to GitHub’s protected queue. If the reply is lost, look up the original entry before considering another submission. If the repository squashes the change, verify that its new commit reached the target branch.",
-    "why": "The protected queue controls order and landing. If a batch repeatedly fails on a healthy base, an agent can suggest testing smaller groups. Code limits those tests to approved probes and requires the remaining changes to pass together.",
-    "dashboard": "Compare the reviewed commit, queue entry and target branch. An entry that disappeared without a matching commit on the target still needs investigation.",
-    "data": "Merge Queue keeps the target, reviewed commit, admission evidence, entry and landing receipt. Review Policy decides eligibility and Ticket Handling decides closure.",
-    "metric": "Measure elapsed time from eligibility to confirmed landing, including waits before enqueue. Report unfinished entries and runner minutes alongside the 90th percentile.",
+    "value": "Use the repository’s queue or a protected pull request to land reviewed changes.",
+    "detail": "On a personal repo without a queue, prepare one protected PR for the owner to merge. With GitHub’s queue enabled, follow each new test group without submitting the change twice.",
+    "why": "One path controls landing. If the host cannot enforce current approvals and branch rules, leave the merge to the owner. Test a failing batch in smaller groups only on a healthy base.",
+    "dashboard": "See the selected path, checks in progress and changes confirmed on the target. A missing reply stays visible until resolved.",
+    "data": "Keep the reviewed heads, tested tree and target commit together. An integration PR can link a squash to multiple changes. Tickets tracks which work is complete.",
+    "metric": "Compare wait time before checks, time to merge and runner minutes lost to superseded builds. Keep unfinished PRs visible.",
     "actors": [
       "Release owner",
       "Merge Queue",
-      "GitHub queue"
+      "Repository"
     ],
     "messages": [
-      "Submit reviewed commit",
-      "Enqueue once on main",
-      "Confirm exact target commit",
+      "Submit reviewed changes",
+      "Use one protected path",
+      "Verify each change on target",
       "Return the landing receipt"
     ]
   },

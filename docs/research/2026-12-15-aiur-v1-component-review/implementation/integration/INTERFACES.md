@@ -183,7 +183,7 @@ The owner links to the design and the packet to the nearest implementation examp
 
 | Capability and owner | Route and effect | Discovery skill | MCP | Packet and rationale |
 | --- | --- | --- | --- | --- |
-| `merge-queue` [BO-11](../components/BO-11.md) | operation · `merge.enqueue` · change · `aiur merge enqueue` | `/aiur-pr-review queue` | bound | [V1-11-B](../tickets/V1-11-B.md) Enqueue a reviewed revision once after fresh admission. Require independent landing proof. |
+| `merge-queue` [BO-11](../components/BO-11.md) | operation · `merge.enqueue` · change · `aiur merge enqueue` | `/aiur-pr-review queue` | bound | [V1-11-B](../tickets/V1-11-B.md) Submit once to the selected queue after fresh admission. Return a protected PR plan when no queue exists. Require independent landing proof. |
 | `dependency-checks` [BO-12](../components/BO-12.md) | operation · `code.edges` · preview · `aiur code edges` | `/aiur-simplify` | later | [V1-12-B](../tickets/V1-12-B.md) Check forbidden imports and cycles on a supplied graph. Report incomplete coverage. |
 | `duplication-and-growth` [BO-12](../components/BO-12.md) | operation · `code.delta` · preview · `aiur code delta` | `/aiur-simplify` | later | [V1-12-C](../tickets/V1-12-C.md) Compare ownership and source changes against a pinned base. Separate generated and moved code. |
 | `agent-sandbox` [BO-13](../components/BO-13.md) | export · `bindWorker` · execute | `/aiur-agent-run sandbox` | owner | [V1-13-B](../tickets/V1-13-B.md) Use a native binding tied to a host grant. Return unsupported when enforcement cannot cover the worker tree. |

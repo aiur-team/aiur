@@ -13,6 +13,7 @@ For a build, start with the [current V1 plan](https://github.com/aiur-team/aiur/
 | When does an agent need a decision? | [Request choices][request], [project guidance][steering], [delivery evidence][evidence] and [embedded products][embedded] |
 | What reaches a new or resumed worker? | [Role and skill delivery][roles], [parallel startup][startup] and [workspace recovery][retention] |
 | How does a request reach a verified result? | [Three example routes][example], [component handoffs][handoff], [review policy][review] and [verification][checks] |
+| How do personal and organization repos land changes? | [Queue or protected PR](2026-12-15-aiur-v1-component-review/implementation/integration/QUEUE-PROVIDERS.md), [Zuul, SubmitQueue and measured tradeoffs](2026-12-15-aiur-v1-component-review/implementation/integration/QUEUE-RESEARCH.md) |
 | When should a free worker help an open PR? | [Overlapping work][overlap], [landing capacity and ownership][landing] and [failed batches][bisect] |
 | How can contributors help safely? | [Volunteer research](2026-12-17-volunteer-agents/README.md) and [project and contributor controls](../spec/volunteer-agents.md) |
 

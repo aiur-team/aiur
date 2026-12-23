@@ -172,11 +172,11 @@
     {
       "after": "merge",
       "title": "The merge reply is lost",
-      "trigger": "The queue accepts H3 but the connection drops before a landing is confirmed.",
+      "trigger": "The connection drops after submission. The change may already be queued.",
       "actions": [
-        {"component": "merge", "owner": "BO-11", "actor": "System", "kind": "Code", "title": "Look up the original merge before retrying", "detail": "Read back the original submission and identify the actual landing commit before reporting success.", "via": "confirmLanding"}
+        {"component": "merge", "owner": "BO-11", "actor": "System", "kind": "Code", "title": "Find the original submission", "detail": "Check the original request and branch history. Never switch queues or submit again while the result is unknown.", "via": "confirmLanding"}
       ],
-      "outcome": "Leave release on hold while the entry is pending. Continue only after landing is verified."
+      "outcome": "Release only changes confirmed on the target branch."
     }
   ],
   "verify": [
