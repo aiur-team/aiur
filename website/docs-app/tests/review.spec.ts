@@ -192,13 +192,16 @@ test('the old machine example leads to inspection and a read-only fleet view', a
   await page.goto('components/group-gateway#one-machine-two-projects')
   const example = page.locator('.guide-example')
   await expect(example).toBeVisible()
-  await expect(example.locator('dd').last()).toContainText('too little memory')
+  await expect(example.locator('dd')).toContainText([
+    'A workstation can run two workers. A cloud service accepts jobs without reporting free slots.',
+    'A pending cloud job keeps its permit until its status is known.'
+  ])
   await page.getByRole('group',{name:'Reading mode'}).getByRole('button',{name:'Agent'}).click()
   const routes = page.locator('[data-section="interfaces"]')
   await expect(routes.getByRole('link',{name:'aiur gateway inspect',exact:true})).toHaveAttribute('href','/docs/components/cli?view=agent#command-gateway-inspect')
   const inspect = routes.locator('.agent-notes .guide-fields > div').filter({hasText:'gateway.inspect'})
   await expect(inspect.locator('dd')).toHaveText('Read with aiur gateway inspect')
-  await expect(page.locator('[data-section="recovery"]')).toContainText('receipt at the original machine')
+  await expect(page.locator('[data-section="recovery"]')).toContainText('Keep the permit and check the original job')
   await page.locator('.build-links').getByRole('link',{name:'Fleet',exact:true}).click()
   await expect(page).toHaveURL(/\?group=fleet&view=agent#component-detail$/)
   await expect(page.locator('#brief-title')).toHaveText('Fleet')
