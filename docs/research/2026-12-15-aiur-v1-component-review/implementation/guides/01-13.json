@@ -230,9 +230,9 @@
   {
     "id": "BO-11",
     "features": [
-      ["Test compatible PRs together","Use the repository queue where available. Otherwise prepare a protected batch for review."],
-      ["Narrow down failing batches","Plan tests on smaller groups after repeated failures on a healthy branch."],
-      ["Confirm each merge","Trace the final commit on the target branch, even after a squash merge."]
+      ["Test approved changes together","Use the active queue or prepare a protected PR, including on personal repositories."],
+      ["Isolate failing changes","Test smaller groups on a healthy base. Recheck the survivors together."],
+      ["Confirm each merge","Match each reviewed change to the target commit, even after a squash or partial merge."]
     ],
     "diagram": {
       "input": ["document-check","Approved PR"],
@@ -243,13 +243,15 @@
     "judgment": [],
     "rules": ["Recheck external PR approvals","Limit probes to approved tests","Confirm the commit on the target"],
     "config": {"section": "merge_queue", "entries": [
+      ["provider","auto","Detect the active queue or protected PR path. Choose observe for read-only advice."],
       ["merge_method","squash","Request a squash merge where branch rules allow it."],
-      ["batch_size",2,"Consider up to two compatible changes together for testing."],
+      ["batch_size",2,"Group compatible changes only when the host permits shared checks."],
+      ["max_speculative_builds",0,"Limit extra Aiur test builds. Leave the host queue settings intact."],
       ["mode","human","Choose human, after_approval or automatic. Branch rules and required reviews always apply."],
       ["allow_author_merge",false,"Keep the writing agent from merging or queuing its own PR. Enabling this never permits self-approval."]
     ]},
-    "example": ["Queue a reviewed fix and let the repository squash it into main.","The queue links the pull request to its new commit and confirms that main contains it."],
-    "recovery": ["The queue never confirmed the submission","Look for the original entry and check the target branch before trying to enqueue again."]
+    "example": ["Two approved fixes target a personal repository without a queue.","Test one protected PR, ask the owner to merge and confirm both changes on main."],
+    "recovery": ["The queue never confirmed the submission","Check the original request and target history. Leave an uncertain submission on hold."]
   },
   {
     "id": "BO-12",

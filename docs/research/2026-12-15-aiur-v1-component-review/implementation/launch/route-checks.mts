@@ -1,6 +1,7 @@
 // Research examples for the existing owner and its allowed test. These are
 // checks with supplied evidence, never an instruction to dispatch.
 const guides = {
+  provider: ['Queue provider', 'integration/QUEUE-PROVIDERS.md'],
   landing: ['Landing', 'integration/LANDING.md'],
   handoff: ['Handoff', 'integration/LANDING.md'],
   dispatch: ['Pickup', 'launch/DISPATCH.md'],
@@ -306,6 +307,20 @@ export const landingChecks: typeof routeChecks = {
   'V1-78-C': ['recover-the-project', 'Replace the coordinator with no prior chat. Verify rules reached the replacement and its child. Resume only after reconciling unresolved writes.', 'handoff'],
 }
 
+// These read-only cases exercise the same landing decision under different hosts.
+export const providerChecks: typeof routeChecks = {
+  'V1-10-C': ['verify-the-candidate', 'A green PR workflow shares a name with a missing merge-group check. Require the trusted source, event, attempt and actual group SHA.', 'provider'],
+  'V1-11-A': ['choose-the-path', 'Compare a required GitHub queue, a personal repo with protected PRs and two competing writers. Explain the permitted path. An incomplete inventory grants no write.', 'provider', 'Provider selection'],
+  'V1-11-B': ['submit-once', 'Advance the base to an intermediate ancestor of the unchanged head. A head match alone cannot authorize landing. Lose the submission reply. Never switch writers.', 'provider', 'Base race and lost reply'],
+  'V1-11-C': ['confirm-every-member', 'An external queue lands A before B fails. Require independent proof for A. Hold both when only the combined tree was tested. Never resubmit A.', 'provider'],
+  'V1-11-D': ['recover-and-switch', 'Enable a native queue while a protected PR is unresolved. Restart on another machine. Reconcile and fence the prior writer before switching. Reject late admission under its old generation.', 'provider', 'Provider handover'],
+  'V1-14-C': ['verify-the-candidate', 'Retarget the PR or withdraw approval after admission. If the destination cannot enforce current authority through landing, allow only an authorized preview.', 'provider'],
+  'V1-17-A': ['budget-speculative-checks', 'A webhook and refresh report the same group attempt. Record one event. Keep a rerun and a replacement group distinct even when their labels match.', 'provider'],
+  'V1-30-A': ['budget-speculative-checks', 'Two queues share 18 available runners. Six three-job validations leave no speculative capacity. Preserve the separate repair reserve.', 'provider', 'Shared runner limit'],
+  'V1-33-A': ['budget-speculative-checks', 'An invalidated prefix rebuilds under a new attempt. Count each cost once, retain cancellation lag and divide by confirmed members.', 'provider', 'Invalidations'],
+  'V1-34-B': ['budget-speculative-checks', 'Try the last failing test first. Its pass cannot replace required checks. Stale history widens coverage.', 'provider', 'Early check limits'],
+}
+
 export function routeFixture(id: string, cases = Object.hasOwn(routeChecks, id) ? routeChecks : placementChecks) {
   if (!Object.hasOwn(cases, id)) return
   const [anchor, check, key = 'cloud', short] = cases[id]
@@ -314,5 +329,5 @@ export function routeFixture(id: string, cases = Object.hasOwn(routeChecks, id) 
 }
 
 export function routeFixtures(id: string) {
-  return [routeFixture(id), routeFixture(id, sessionChecks), ...walkthroughChecks.map(rows=>routeFixture(id, rows)), routeFixture(id, updateChecks), routeFixture(id, pickupChecks), routeFixture(id, commandChecks), routeFixture(id, monitorChecks), routeFixture(id, postMergeChecks), routeFixture(id, landingChecks)].filter(f => f !== undefined)
+  return [routeFixture(id), routeFixture(id, sessionChecks), ...walkthroughChecks.map(rows=>routeFixture(id, rows)), routeFixture(id, updateChecks), routeFixture(id, pickupChecks), routeFixture(id, commandChecks), routeFixture(id, monitorChecks), routeFixture(id, postMergeChecks), routeFixture(id, landingChecks), routeFixture(id, providerChecks)].filter(f => f !== undefined)
 }

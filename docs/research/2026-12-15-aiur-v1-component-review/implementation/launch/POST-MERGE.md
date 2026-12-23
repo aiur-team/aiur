@@ -2,7 +2,7 @@
 
 ## Verify after merge
 
-**Proposed V1 contract.** [Merge Queue](../components/BO-11.md#v1-11-c) reports the landed revision on the target branch, including a squash commit. A merge does not prove that a deployment exists or that the change works in production. Follow the branch and the deployment independently. Verification can run without continuous deployment.
+**Proposed V1 contract.** [Merge Queue](../components/BO-11.md#v1-11-c) reports the landed revision on the target branch, including a squash commit. After a partial landing, advance only [independently confirmed members](../integration/QUEUE-PROVIDERS.md#confirm-every-member). Continue monitoring the actual target even when a member is unresolved. A merge alone cannot prove deployment or production behavior. Follow the branch and the deployment independently. Verification can run without continuous deployment.
 
 | Evidence | What it proves | Who acts |
 | --- | --- | --- |

@@ -163,7 +163,7 @@ test('Queued and green work stays undisturbed and cancellation has an accountabl
 
 test('Landing amendments preserve every filed scope, grant and prerequisite', async () => {
   const {landingChecks, routeFixture, routeFixtures} = await import('../'+plan+'launch/route-checks.mts')
-  const {beforeLanding, linked} = await import('../'+plan+'tools/receipt.mts')
+  const {beforeLanding, beforeProviders:linked} = await import('../'+plan+'tools/receipt.mts')
   const {tickets} = JSON.parse(read('graph.json'))
   const touched = []
   for (const [i,row] of linked.entries()) {
