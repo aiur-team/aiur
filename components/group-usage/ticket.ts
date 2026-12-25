@@ -7,6 +7,7 @@ export type Repository = {
   id: string
   index: ReadonlyMap<string, string> | null
   cells: ReadonlyMap<string, Cell>
+  compacted: boolean // True once any older usage was retired, even in part.
 }
 
 // The host binds this port to the authenticated caller. Resolve metadata
@@ -24,11 +25,13 @@ function ticket({ owner, repository, identifier, snapshot }: Query, ledger: Ledg
 
     const index = repo.index
     if (index === null) return 'compacted'
+    // After a partial compaction, a missing ticket may still have older usage.
+    const missing = repo.compacted === false ? 'noRecord' : 'compacted'
     const id = index.get(identifier)
-    if (id === undefined) return 'noRecord'
+    if (id === undefined) return missing
     if (!id) return 'unavailable'
     const cell = repo.cells.get(id)
-    if (cell === undefined) return 'noRecord'
+    if (cell === undefined) return missing
 
     const { input, output, gaps } = cell
     if (![input, output].every(n => Number.isSafeInteger(n) && n >= 0)) return 'unavailable'

@@ -8,9 +8,10 @@ function sample(input: number, gaps: string[] = []): Repository {
     id: 'A',
     index: new Map([['5698', 'ticket-a']]),
     cells: new Map([['ticket-a', { input, output: 30, gaps }]]),
+    compacted: false,
   }
 }
-const other: Repository = { id: 'B', index: new Map([['5698', 'ticket-b']]), cells: new Map() }
+const other: Repository = { id: 'B', index: new Map([['5698', 'ticket-b']]), cells: new Map(), compacted: false }
 function ledger(a = sample(120), b = other): Ledger {
   return {
     resolve(owner, repository, snapshot) {
@@ -27,7 +28,7 @@ function ledger(a = sample(120), b = other): Ledger {
 test('same ticket number, separate repository grants and retained identities', () => {
   const lookup = { ...query, repository: 'other' }
   const denied = ledger(sample(120), {
-    id: 'B',
+    id: 'B', compacted: false,
     get index(): never { assert.fail('read forbidden index') },
     get cells(): never { assert.fail('read forbidden cells') },
   })
@@ -36,6 +37,15 @@ test('same ticket number, separate repository grants and retained identities', (
   assert.equal(usage.ticket(lookup, permitted), 'noRecord')
   const compacted = { ...other, index: null, get cells(): never { assert.fail('read orphan cells') } }
   assert.equal(usage.ticket(lookup, { ...ledger(sample(120), compacted), permits: () => true }), 'compacted')
+})
+
+test('partial compaction never reports a missing ticket as no usage', () => {
+  const read = (repo: Repository) =>
+    usage.ticket({ ...query, repository: 'other' }, { ...ledger(sample(120), repo), permits: () => true })
+  const index = new Map([['9000', 'ticket-c']])
+  assert.equal(read({ ...other, index }), 'noRecord')
+  assert.equal(read({ ...other, index, compacted: true }), 'compacted')
+  assert.equal(read({ ...other, compacted: true }), 'compacted')
 })
 
 test('S1 retains its original totals after S2 and a missing snapshot never falls forward', () => {
