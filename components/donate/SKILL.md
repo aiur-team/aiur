@@ -65,7 +65,7 @@ node docs/v1.mts role code
 
 - Read `AGENTS.md`, `V1.md`, the exact unit, the component rule and one cited reuse example. Work on the named caller in [exactly the listed files](README.md#approved-files). Use offline examples, recorded responses or disposable fixtures. Never launch real workers or perform live project actions. No dependencies, installs, services, extra agents or unrelated edits.
 - Refresh the private snapshot and run `node "$helper" verify "$issue" < ~/usage.json` before edits, tests and commit. Stop on expiry, changed authority, conflicting work or uncertain cost. The helper cannot interrupt your client.
-- Test the caller and a failure or recovery case. Follow the brief’s verification guidance. Report what ran and what remains unknown. A passing test alone is no formal proof.
+- Test the caller and a failure or recovery case. Follow the brief’s verification guidance. Prepare the [six lines](../../CONTRIBUTING.md#show-what-the-change-establishes) and name the evidence kind. Put a check owned by another ticket under Gap and leave it there. A passing test alone is no formal proof.
 
 ## Offer a draft and respond
 
