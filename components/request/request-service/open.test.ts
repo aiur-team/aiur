@@ -60,6 +60,47 @@ test('R-15 retries once, binds the entire decision and rejects revision gaps', (
   assert.equal(required.command, undefined)
 })
 
+test('a retry over JSON recovers the receipt when optional fields were undefined', () => {
+  const { client, projects } = fixture()
+  const a = client('P')
+  const input = { ...art, provisionalOption: undefined, responder: { user: 'owner', executor: undefined } }
+  const receipt = request.open(a, input)
+  assert.equal(typeof receipt, 'object')
+  assert.deepEqual(request.open(a, JSON.parse(JSON.stringify(input))), receipt)
+  // A host may also store the history as JSON.
+  const entry = projects.get('P')!.history.get('art')![0]
+  entry.input = JSON.parse(JSON.stringify(entry.input))
+  assert.deepEqual(request.open(a, input), receipt)
+  assert.equal(projects.get('P')!.notifications.size, 1)
+})
+
+test('unknown fields are not stored or shown to readers', () => {
+  const { client } = fixture()
+  const a = client('P')
+  const extra = { ...art, submission: 'matched', responder: { ...art.responder, note: 'x' },
+    requiredEffect: { ...art.requiredEffect!, note: 'x' } }
+  assert.equal(typeof request.open(a, extra), 'object')
+  const shown = request.read(a, 'art')
+  assert.ok(typeof shown === 'object')
+  assert.equal('submission' in shown, false)
+  assert.deepEqual(shown.responder, art.responder)
+  assert.deepEqual(shown.requiredEffect, art.requiredEffect)
+})
+
+test('malformed input is invalid and never throws or opens a Request', () => {
+  const { client, projects } = fixture()
+  const a = client('P')
+  const bad: unknown[] = [null, undefined, 'text', {}]
+  for (const responder of [undefined, null, 'owner', {}, { user: 'owner', executor: null }]) {
+    bad.push({ ...layout, responder })
+  }
+  for (const requiredEffect of [undefined, null, 'step', {}]) bad.push({ ...art, requiredEffect })
+  bad.push({ ...layout, requiredEffect: null }, { ...layout, options: null },
+    { ...layout, provisionalOption: null }, { ...art, provisionalOption: null })
+  for (const input of bad) assert.equal(request.open(a, input as Question), 'invalid')
+  assert.equal(projects.get('P')!.history.size, 0)
+})
+
 test('a fresh reader discovers only current unresolved P revisions after host loss', () => {
   const { client, projects } = fixture()
   {
@@ -76,7 +117,7 @@ test('a fresh reader discovers only current unresolved P revisions after host lo
   }
   const b = client('P', false)
   assert.equal(request.read(b, 'private'), 'unavailable')
-  const page = request.list(b, { limit: 1 })
+  const page = request.list(b, { unresolved: true, limit: 1 })
   assert.ok(typeof page === 'object' && page.next)
   const tail = request.list(b, { limit: 1, cursor: page.next })
   assert.ok(typeof tail === 'object')

@@ -37,7 +37,25 @@ function text(value: unknown): value is string {
   return typeof value === 'string' && value.trim().length > 0
 }
 
-function open(authority: Authority, input: Question) {
+// Keep known fields only. A field set to undefined equals a missing field.
+function pick<T>(value: T, keys: readonly string[]): T {
+  if (typeof value !== 'object' || value === null) return value
+  return Object.fromEntries(keys.map(key => [key, (value as Record<string, unknown>)[key]])
+    .filter(([, item]) => item !== undefined)) as T
+}
+
+function bound(input: Question) {
+  const question = pick(input ?? {}, ['request_id', 'key', 'revision', 'question', 'options',
+    'evidenceHash', 'responder', 'blocking', 'provisionalOption', 'requiredEffect'])
+  if (question.responder) question.responder = pick(question.responder, ['user', 'executor'])
+  if (question.requiredEffect) {
+    question.requiredEffect = pick(question.requiredEffect, ['step', 'reason'])
+  }
+  return question
+}
+
+function open(authority: Authority, raw: Question) {
+  const input = bound(raw)
   return authority.transact('request:open', (project, actor, now) => {
     const { request_id, revision, key, options, requiredEffect, provisionalOption } = input
     if (!text(actor) || !text(request_id) || !text(key) || !Number.isSafeInteger(revision) ||
@@ -83,7 +101,9 @@ function read(authority: Authority, id: string, revision?: number) {
   })
 }
 
-function list(authority: Authority, { limit, cursor }: { limit: number, cursor?: string }) {
+function list(authority: Authority, { limit, cursor }: {
+  unresolved?: true, limit: number, cursor?: string
+}) {
   return authority.transact('request:read', project => {
     if (!Number.isSafeInteger(limit) || limit < 1) return 'invalid'
     const items: { request_id: string, revision: number, createdMs: number }[] = []
