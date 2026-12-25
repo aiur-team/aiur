@@ -40,7 +40,7 @@ test('the first six scopes are independent and only change the contribution gate
 
 test('first-quarter scope preserves history, callers, gates and all prerequisites', async () => {
   const plan = '../docs/research/2026-12-15-aiur-v1-component-review/implementation/'
-  const {beforeQuarter,linked} = await import(plan+'tools/receipt.mts')
+  const {beforeQuarter,beforeSingleFile,linked} = await import(plan+'tools/receipt.mts')
   const {graph,read} = await import(plan+'tools/graph.mts')
   const tasks = offers()
   const ids = read('launch/order.json').flatMap(block=>block.tickets)
@@ -72,7 +72,10 @@ test('first-quarter scope preserves history, callers, gates and all prerequisite
     assert.ok(row.labels.includes('donate:open') && row.labels.filter(l=>l.startsWith('priority:')).length===1)
     if(prior.includes(row.number)) continue
     assert.deepEqual(row.labels,old.labels.filter(l=>!['human:todo','needs-triage'].includes(l)).concat('donate:open').sort())
-    assert.equal(row.body.replace('> [Donate](https://github.com/aiur-team/aiur/blob/v1/components/donate/SKILL.md) only. Check prerequisites. Draft fork PR. Human owner decides.',
+    const approved=beforeSingleFile[i]
+    assert.deepEqual(row,single ? {...approved,body:approved.body.replace(' and its colocated test.','. No additional files.')} : approved)
+    if(single) assert.doesNotMatch(row.body,/and its colocated test/)
+    assert.equal(approved.body.replace('> [Donate](https://github.com/aiur-team/aiur/blob/v1/components/donate/SKILL.md) only. Check prerequisites. Draft fork PR. Human owner decides.',
       '> Parked for research. Requires V1 activation and a named caller.'),old.body)
   }
 })
