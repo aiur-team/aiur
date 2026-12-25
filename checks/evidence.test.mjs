@@ -13,12 +13,14 @@ const lines = [...section('Show what the change establishes').matchAll(/^\| (\w+
   .map(m => m[1]).filter(name => name !== 'Line')
 
 test('writers and reviewers all reach the one evidence list', () => {
-  for (const heading of ['Show what the change establishes', 'Keep the record current', 'Review the claim']) assert(guide.includes('## ' + heading + '\n'))
-  const role = name => execFileSync(process.execPath, [join(root, 'docs/v1.mts'), 'role', name], { encoding: 'utf8' })
+  for (const heading of ['Before coding', 'Show what the change establishes', 'Keep the record current', 'Review the claim']) assert(guide.includes('## ' + heading + '\n'))
+  const cli = (...args) => execFileSync(process.execPath, [join(root, 'docs/v1.mts'), ...args], { encoding: 'utf8' })
+  const role = name => cli('role', name), start = 'CONTRIBUTING.md#before-coding'
   const writer = 'CONTRIBUTING.md#show-what-the-change-establishes', reviewer = 'CONTRIBUTING.md#review-the-claim'
   for (const [text, link] of [[read('AGENTS.md'), writer], [read('components/donate/SKILL.md'), writer],
     [read('components/donate/PR.md'), writer], [role('code'), writer], [role('review'), reviewer], [read('SECURITY.md'), reviewer], [read('README.md'), 'CONTRIBUTING.md'],
-    [read('components/donate/SKILL.md'), 'CONTRIBUTING.md#keep-the-record-current']])
+    [read('components/donate/SKILL.md'), 'CONTRIBUTING.md#keep-the-record-current'],
+    [read('AGENTS.md'), start], [role('code'), start], [cli('9061'), start], [cli('9061'), 'role review']])
     assert(text.includes(link), link)
 })
 

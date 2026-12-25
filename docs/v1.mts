@@ -232,7 +232,7 @@ function brief(t:Ticket) {
     (donate.has(t.tracker) ? 'Donate only with a current offer on branch v1. No activation here. See components/donate/SKILL.md.\n'+donate.get(t.tracker) : intro)+'\n'+placeOf(t.id).summary+' · node docs/v1.mts order '+t.tracker+
       '\n'+(donate.has(t.tracker) ? 'Require the live donate:open label and GitHub account. '+donationNotice+' Draft fork PR only. Agents review. Human owner decides.'+t.gates.slice(1).map(g=>' '+g).join('') : t.gates.join(' '))+'\nAfter · '+needs(t),
     section('Outcome')+'\n'+scope+'\n'+(donate.has(t.tracker) ? test.replace('Optional test','Required Donate test') : test),
-    'Before writing · node docs/v1.mts reuse '+t.tracker+' · inspect the closest V0 source or test. Preserve useful behavior without importing the old runtime.',
+    'Before writing · node docs/v1.mts reuse '+t.tracker+' · inspect the closest V0 source or test. Preserve useful behavior without importing the old runtime.\nName the rule, inputs and assumptions first · CONTRIBUTING.md#before-coding · reviewers use node docs/v1.mts role review',
     rehearsal(t),
     harnessChecks[id] ? 'Trust boundary · '+harnessChecks[id]+' See node docs/v1.mts harness' : '',
     ...routeFixtures(id).map(f=>f.label+' · '+f.check+' See '+dir+'/'+f.href),

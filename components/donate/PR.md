@@ -11,7 +11,7 @@ Submitted via Aiur Donate. **Draft for independent review. The human owner decid
 | Permitted | Smallest input that must work, and its result |
 | Violation | Smallest input or order that would break the rule, and what happens instead |
 | Effect | What a caller can observe. Say what was simulated |
-| Evidence | Kind (`fixture`, `live`, `model`, `bounded` or `theorem`), commands and results. Which test fails without the change |
+| Evidence | Kind (`fixture`, `live`, `model`, `bounded` or `theorem`), commands and results. Negative control seen to fail, or “unrun” |
 | Gap | What is not shown, the ticket that owns it, assumptions and rollback |
 
 [How to fill these in](https://github.com/aiur-team/aiur/blob/v1/CONTRIBUTING.md#show-what-the-change-establishes).

@@ -14,7 +14,7 @@ Answer the one question that could change the next action. Read the matching spe
 
 ## code
 
-Read the scoped ticket and `node docs/v1.mts reuse <issue>`. Check for another implementation or active owner. Reuse the smallest suitable path. Check the remaining allowance. Keep decisions separate from effects. Begin with one failing example for this caller. Cover recovery or invalid input too. Preserve working UI controls. Where the project requires design approval, use the export for the approved revision. Keep unrelated cleanups out. When authorized, publish coherent progress to the assigned work branch at milestones and before planned pauses. Flag unpublished work. Return the changed paths, exact revision, check results and remaining uncertainty. State the [six lines](https://github.com/aiur-team/aiur/blob/v1/CONTRIBUTING.md#show-what-the-change-establishes).
+Read the scoped ticket and `node docs/v1.mts reuse <issue>`. Check for another implementation or active owner. Reuse the smallest suitable path. Check the remaining allowance. Name the rule and [keep decisions separate from effects](https://github.com/aiur-team/aiur/blob/v1/CONTRIBUTING.md#before-coding). Begin with one failing example for this caller. Cover recovery or invalid input too. Preserve working UI controls. Where the project requires design approval, use the export for the approved revision. Keep unrelated cleanups out. When authorized, publish coherent progress to the assigned work branch at milestones and before planned pauses. Flag unpublished work. Return the changed paths, exact revision, check results and remaining uncertainty. State the [six lines](https://github.com/aiur-team/aiur/blob/v1/CONTRIBUTING.md#show-what-the-change-establishes).
 
 ## review
 
