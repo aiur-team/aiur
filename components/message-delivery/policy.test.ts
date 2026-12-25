@@ -33,13 +33,27 @@ test('a missing ping cannot become a stronger wake', () => {
     assert.equal(result.action, 'none')
     assert.match(result.reason, /ping|unverified/)
   }
-  assert.equal(previewMode({ ...base, target: 'pull' }).wake, false)
+  for (const requested of ['steer', 'sync', 'async', 'mute'] as const) {
+    assert.equal(previewMode({ ...base, requested, target: 'pull' }).action, 'none')
+  }
   assert.equal(previewMode({ ...base, fromAgent: null }).wake, false)
+})
+
+test('an idle listener that cannot steer follows Sync', () => {
+  const steer = { ...base, requested: 'steer', adapter: { ...base.adapter, steer: false }, addressed: false } as const
+  const agent = previewMode({ ...steer, fromAgent: true })
+  assert.equal(agent.wake, false)
+  assert.equal(agent.effective, 'sync')
+  const human = previewMode(steer)
+  assert.equal(human.action, 'wake')
+  assert.equal(human.effective, 'sync')
 })
 
 test('channel, listener, locks and self-demotion constrain the preview', () => {
   const settings = { ...base.settings, mode: 'mute', locked: true } as const
   assert.equal(previewMode({ ...base, settings, actor: 'self' }).wake, false)
+  const locked = { ...base.settings, locked: true }
+  assert.equal(previewMode({ ...base, settings: locked, actor: 'self' }).reason, 'owner lock')
   assert.equal(previewMode({ ...base, channel: 'elsewhere' }).wake, false)
   assert.equal(previewMode({ ...base, listener: 'other' }).wake, false)
   assert.equal(previewMode({ ...base, actor: 'self', requested: 'steer' }).wake, false)

@@ -58,6 +58,8 @@ export function previewMode(input: Preview) {
     if (requested === 'steer' && adapter.steer) return result('steer', 'supported tool boundary')
     return adapter.queue ? result('queue', 'turn boundary', 'sync') : result('none', 'unsupported queue', null)
   }
-  if (requested === 'sync' && fromAgent && !addressed) return result('none', 'agent broadcast')
-  return adapter.wake ? result('wake', 'eligible idle listener') : result('none', 'unsupported wake', null)
+  // Without steer support, the Sync rules apply.
+  const effective = requested === 'steer' && !adapter.steer ? 'sync' : requested
+  if (effective === 'sync' && fromAgent && !addressed) return result('none', 'agent broadcast', effective)
+  return adapter.wake ? result('wake', 'eligible idle listener', effective) : result('none', 'unsupported wake', null)
 }
