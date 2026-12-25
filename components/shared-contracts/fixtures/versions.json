@@ -1,0 +1,183 @@
+{
+  "name": "revisionRoundTrip",
+  "use": [
+    "Give each decoder the exact UTF-8 bytes of wire. Do not parse and re-encode it first.",
+    "Check major before reading result or error.",
+    "Compare only the fields in expect. A reader may drop or keep unknown optional fields.",
+    "For a success, the decoded revision must equal expect.result.revision and its UTF-8 bytes must equal revisionUtf8Hex.",
+    "A reject case returns neither a result nor a declared error."
+  ],
+  "supportedMajor": 1,
+  "declaration": {
+    "owner": "shared-contracts",
+    "operation": "fixture.revision",
+    "major": 1,
+    "effect": "read",
+    "inputSchema": {
+      "type": "object"
+    },
+    "resultSchema": {
+      "type": "object",
+      "properties": {
+        "revision": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "revision"
+      ]
+    },
+    "errorCodes": [
+      "denied"
+    ],
+    "examples": [
+      {
+        "input": {},
+        "result": {
+          "revision": "9007199254740993"
+        }
+      },
+      {
+        "input": {},
+        "result": {
+          "revision": "9007199254740993",
+          "note": "added later"
+        }
+      },
+      {
+        "input": {},
+        "error": "denied"
+      }
+    ]
+  },
+  "cases": [
+    {
+      "name": "old success",
+      "why": "The first v1 shape.",
+      "wire": "{\"major\":1,\"result\":{\"revision\":\"9007199254740993\"}}",
+      "expect": {
+        "result": {
+          "revision": "9007199254740993"
+        },
+        "revisionUtf8Hex": "39303037313939323534373430393933"
+      }
+    },
+    {
+      "name": "additive success",
+      "why": "An older reader ignores an optional field it does not know.",
+      "wire": "{\"major\":1,\"result\":{\"revision\":\"9007199254740993\",\"note\":\"added later\"}}",
+      "expect": {
+        "result": {
+          "revision": "9007199254740993"
+        },
+        "revisionUtf8Hex": "39303037313939323534373430393933"
+      }
+    },
+    {
+      "name": "leading zeros",
+      "why": "A revision is text. Never parse, trim or normalize it.",
+      "wire": "{\"major\":1,\"result\":{\"revision\":\"009007199254740993\"}}",
+      "expect": {
+        "result": {
+          "revision": "009007199254740993"
+        },
+        "revisionUtf8Hex": "303039303037313939323534373430393933"
+      }
+    },
+    {
+      "name": "non-ASCII revision",
+      "why": "Compare decoded UTF-8 bytes, including after a JSON escape.",
+      "wire": "{\"major\":1,\"result\":{\"revision\":\"r\\u00e9v-1\"}}",
+      "expect": {
+        "result": {
+          "revision": "rév-1"
+        },
+        "revisionUtf8Hex": "72c3a9762d31"
+      }
+    },
+    {
+      "name": "typed error",
+      "why": "A declared error is an outcome, not a decode failure.",
+      "wire": "{\"major\":1,\"error\":{\"code\":\"denied\"}}",
+      "expect": {
+        "error": {
+          "code": "denied"
+        }
+      }
+    },
+    {
+      "name": "additive error reason",
+      "why": "An optional reason keeps the original classification.",
+      "wire": "{\"major\":1,\"error\":{\"code\":\"denied\",\"reason\":\"grant expired\"}}",
+      "expect": {
+        "error": {
+          "code": "denied"
+        }
+      }
+    },
+    {
+      "name": "incompatible error shape",
+      "why": "A required field that changed type is rejected without a crash.",
+      "wire": "{\"major\":1,\"error\":{\"code\":{\"kind\":\"denied\"}}}",
+      "expect": {
+        "reject": "invalid"
+      }
+    },
+    {
+      "name": "unsupported major",
+      "why": "The result looks valid but its major is not supported.",
+      "wire": "{\"major\":99,\"result\":{\"revision\":\"9007199254740993\"}}",
+      "expect": {
+        "reject": "unsupportedMajor"
+      }
+    },
+    {
+      "name": "unsupported major with a new shape",
+      "why": "Check the major before the result. This is not an invalid v1 result.",
+      "wire": "{\"major\":99,\"result\":[7]}",
+      "expect": {
+        "reject": "unsupportedMajor"
+      }
+    },
+    {
+      "name": "numeric revision",
+      "why": "A reader using 64-bit floats would round this to 9007199254740992.",
+      "wire": "{\"major\":1,\"result\":{\"revision\":9007199254740993}}",
+      "expect": {
+        "reject": "invalid"
+      }
+    },
+    {
+      "name": "missing revision",
+      "why": "A required field has no default.",
+      "wire": "{\"major\":1,\"result\":{\"note\":\"no revision\"}}",
+      "expect": {
+        "reject": "invalid"
+      }
+    },
+    {
+      "name": "result and error",
+      "why": "A message carries exactly one outcome.",
+      "wire": "{\"major\":1,\"result\":{\"revision\":\"9007199254740993\"},\"error\":{\"code\":\"denied\"}}",
+      "expect": {
+        "reject": "invalid"
+      }
+    },
+    {
+      "name": "no outcome",
+      "why": "An empty message is not a success.",
+      "wire": "{\"major\":1}",
+      "expect": {
+        "reject": "invalid"
+      }
+    },
+    {
+      "name": "text major",
+      "why": "The major is an integer. Do not coerce it.",
+      "wire": "{\"major\":\"1\",\"result\":{\"revision\":\"9007199254740993\"}}",
+      "expect": {
+        "reject": "invalid"
+      }
+    }
+  ]
+}
