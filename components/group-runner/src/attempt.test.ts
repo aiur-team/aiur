@@ -48,6 +48,10 @@ test('two coordinated callers share a reservation and only one simulated admissi
     return reserveAttempt(request, db, bind)
   }))
   assert.deepEqual(calls, [{ ...original, admitted: true }, { ...original, admitted: false }])
+  // The first reply is lost, then the grant is revoked. The admission still stands.
+  const revoked = { ...bind, grant: { ...grant, spend: false } }
+  assert.deepEqual(reserveAttempt(request, db, revoked), { ...original, admitted: false })
+  assert.equal(reserveAttempt(request, db, { ...revoked, payload: { ...payload, deadlineMs: 900 } }), 'conflict')
   // Independent fake provider evidence, separate from admission.
   const started = new Set<string>()
   function confirm(receipt: { attempt: string, status: 'queued' | 'started' }) {
@@ -62,4 +66,23 @@ test('two coordinated callers share a reservation and only one simulated admissi
   const other = { ...request, key: 'other', coordinated: { ...coordinated, work: 'second' } }
   assert.equal(reserveAttempt(other, db, bind), 'conflict')
   assert.equal(typeof reserveAttempt(other, db), 'object')
+})
+
+test('a caller that wins between the lookup and the update leaves one admission', t => {
+  const db = new DatabaseSync(':memory:')
+  t.after(() => db.close())
+  const original = reserveAttempt(intent, db)
+  assert.ok(typeof original !== 'string')
+  const bind = { ...original, payload }
+  const wins: unknown[] = []
+  const slow = {
+    isTransaction: false,
+    exec: (sql: string) => db.exec(sql),
+    prepare(sql: string) {
+      if (sql.startsWith('UPDATE')) wins.push(reserveAttempt(intent, db, bind))
+      return db.prepare(sql)
+    },
+  } as unknown as DatabaseSync
+  assert.deepEqual(reserveAttempt(intent, slow, bind), { ...original, admitted: false })
+  assert.deepEqual(wins, [{ ...original, admitted: true }])
 })

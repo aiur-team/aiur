@@ -41,6 +41,9 @@ export function reserveAttempt(intent: Intent, db: DatabaseSync, binding?: Bindi
   if (!inputHash || !revision || !limitRef || !Number.isSafeInteger(deadlineMs) || deadlineMs <= 0) {
     return 'denied'
   }
+  // A lost reply must find the saved admission, even if a grant changed since.
+  const digest = JSON.stringify([inputHash, revision, deadlineMs, limitRef])
+  if (row.binding !== null) return row.binding === digest ? { attempt, admitted: false } : 'conflict'
   if (coordinated && (!grant || grant.attempt !== attempt || grant.work !== coordinated.work ||
       grant.generation !== coordinated.generation || grant.child !== coordinated.child ||
       grant.owned !== true || grant.holdsClear !== true || grant.host !== true || grant.spend !== true)) {
@@ -49,7 +52,6 @@ export function reserveAttempt(intent: Intent, db: DatabaseSync, binding?: Bindi
 
   // Only the first conditional update can win. A lost reply permits lookup,
   // never another admission, even when the entire payload is identical.
-  const digest = JSON.stringify([inputHash, revision, deadlineMs, limitRef])
   const result = db.prepare('UPDATE attempts SET binding=? WHERE attempt=? AND binding IS NULL')
     .run(digest, attempt)
   if (result.changes === 1) return { attempt, admitted: true }
