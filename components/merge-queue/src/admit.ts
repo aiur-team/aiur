@@ -1,16 +1,18 @@
 type Target = { repo: string, branch: string, base: string, policyRev: string }
 type Member = { pr: number, head: string }
 type Revision = Target & Member
+type Check = { name: string, producer: string }
 type Candidate = Member & {
   author: string, internal: boolean, draft: boolean
   review: Revision & { approved: boolean, independentHuman: boolean }
-  checks: readonly (Revision & { name: string, result: string })[]
+  checks: readonly (Revision & Check & { result: string })[]
+  carried: readonly number[] | null // other open PRs whose commits this head contains
 }
 
 // Trusted adapter supplies one refreshed target snapshot, all actor principals,
 // BO-14 decisions and BO-10 latest checks. Null means unknown, never an empty list.
 export type Admission = Target & {
-  current: boolean, protected: boolean, required: readonly string[] | null
+  current: boolean, protected: boolean, required: readonly Check[] | null
   writers: readonly ('native' | 'external')[] | null, enforced: boolean
   actor: string, principals: readonly string[], allowAuthorMerge: boolean
   members: readonly Candidate[]
@@ -24,16 +26,19 @@ function blocked(reason: string) {
 export function admitLanding(input: Admission) {
   const { repo, branch, base, policyRev, members, writers, required, actor } = input
   if (input.current !== true || input.protected !== true || !required || !writers ||
-      ![repo, branch, base, policyRev, actor, ...required].every(s => s?.trim()))
+      ![repo, branch, base, policyRev, actor, ...required.flatMap(r => [r?.name, r?.producer])].every(s => s?.trim()))
     return blocked('Need current target protection, writer inventory and evidence')
   if (writers.length > 1 || writers.length === 1 && !['native', 'external'].includes(writers[0]))
     return blocked('Cannot identify a single queue writer')
+  if (writers[0] === 'external')
+    return blocked('An external queue owns landing. Observe only')
   if (writers.length && input.enforced !== true)
     return blocked('Queue cannot enforce the target rules through landing')
   if (!members.length || new Set(members.map(m => m.pr)).size !== members.length)
     return blocked('Need distinct ordered pull requests')
 
-  for (const { pr, head, review, checks, draft, internal, author } of members) {
+  const earlier = new Set<number>()
+  for (const { pr, head, review, checks, carried, draft, internal, author } of members) {
     if (!Number.isSafeInteger(pr) || pr < 1 || !head?.trim() || !author?.trim() || !review)
       return blocked('Missing candidate identity or review')
     const matches = (r: Revision) => r.repo === repo && r.branch === branch &&
@@ -44,8 +49,11 @@ export function admitLanding(input: Admission) {
       return blocked('Independent human decision required for PR ' + pr)
     if (input.allowAuthorMerge !== true && (actor === author || input.principals.includes(author)))
       return blocked('Author or delegate cannot submit PR ' + pr)
-    for (const name of required) {
-      const receipts = checks.filter(c => c.name === name)
+    if (!carried || carried.some(parent => !earlier.has(parent)))
+      return blocked('Unknown or unselected parent work in PR ' + pr)
+    earlier.add(pr)
+    for (const { name, producer } of required) {
+      const receipts = checks.filter(c => c.name === name && c.producer === producer)
       if (receipts.length !== 1 || !matches(receipts[0]) || receipts[0].result !== 'success')
         return blocked('Need one current successful ' + name + ' receipt for PR ' + pr)
     }
@@ -53,4 +61,25 @@ export function admitLanding(input: Admission) {
 
   return { kind: 'preview', path: writers[0] ?? 'protected PR for human review',
     repo, branch, base, policyRev, members: members.map(({ pr, head }) => ({ pr, head })) } as const
+}
+
+// Plan ordered halves to test against the frozen base. This runs nothing and clears nothing.
+// `failed` lists groups that repeated the same failure on unchanged inputs.
+// `budget` caps all probes in the returned plan.
+export function planProbes(frozen: ReturnType<typeof admitLanding>, now: ReturnType<typeof admitLanding>,
+  failed: readonly (readonly Member[])[], budget: number, baseHealthy: boolean) {
+  const probes: (readonly Member[])[] = []
+  if (baseHealthy !== true || now.kind !== 'preview' || JSON.stringify(now) !== JSON.stringify(frozen)) return probes
+  const key = (group: readonly Member[]) => JSON.stringify(group.map(m => [m.pr, m.head]))
+  const reproduced = new Set(failed.map(key))
+  const groups: (readonly Member[])[] = [now.members]
+  for (const group of groups) {
+    if (group.length < 2 || !(budget >= 2) || !reproduced.has(key(group))) continue
+    const mid = Math.floor(group.length / 2)
+    const halves = [group.slice(0, mid), group.slice(mid)]
+    budget -= 2
+    probes.push(...halves)
+    groups.push(...halves)
+  }
+  return probes
 }

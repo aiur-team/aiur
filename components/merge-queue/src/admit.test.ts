@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { admitLanding, type Admission } from './admit.ts'
+import { admitLanding, planProbes, type Admission } from './admit.ts'
 
 // Simulated target inventory, independent review decisions and latest check receipts.
 const target = { repo: 'example/project', branch: 'main', base: 'H', policyRev: 'p1' }
@@ -8,12 +8,12 @@ function candidate(pr: number, head: string) {
   const revision = { ...target, pr, head }
   return { pr, head, draft: false, internal: true, author: 'writer',
     review: { ...revision, approved: true, independentHuman: true },
-    checks: [{ ...revision, name: 'build', result: 'success' }] }
+    checks: [{ ...revision, name: 'build', producer: 'ci', result: 'success' }], carried: [] as number[] }
 }
 const a = candidate(4, 'A')
 const b = candidate(2, 'B')
 const input: Admission = {
-  ...target, members: [a, b], current: true, protected: true, required: ['build'],
+  ...target, members: [a, b], current: true, protected: true, required: [{ name: 'build', producer: 'ci' }],
   writers: ['native'], enforced: true, actor: 'operator', principals: ['team'],
   allowAuthorMerge: false,
 }
@@ -31,13 +31,15 @@ test('a replaced head invalidates the whole ordered preview, even with green che
 test('a matching head alone cannot clear missing protection or incomplete evidence', () => {
   const check = a.checks[0]
   for (const checks of [[], [check, check], [{ ...check, result: 'cancelled' }],
-    [{ ...check, head: 'old' }], [{ ...check, pr: b.pr }], [{ ...check, base: 'old' }]]) {
+    [{ ...check, head: 'old' }], [{ ...check, pr: b.pr }], [{ ...check, base: 'old' }],
+    [{ ...check, producer: 'other' }]]) {
     assert.equal(preview({ members: [{ ...a, checks }, b] }).kind, 'blocked')
   }
   for (const change of [{ protected: false }, { current: false }, { required: null },
-    { writers: null }, { writers: ['native', 'external'] }, { enforced: false },
+    { writers: null }, { writers: ['native', 'external'] }, { writers: ['external'] }, { enforced: false },
     { members: [] }, { members: [a, a] }] as const)
     assert.equal(preview(change).kind, 'blocked')
+  assert.equal(preview({ members: [{ ...a, checks: [{ ...check, producer: 'other', result: 'failure' }, check] }, b] }).kind, 'preview')
   const personal = preview({ writers: [] })
   assert.equal(personal.kind, 'preview')
   assert.equal(personal.path, 'protected PR for human review')
@@ -52,35 +54,35 @@ test('review changes, outside drafts, authors and their delegates cannot slip th
   assert.equal(preview({ principals: ['writer'] }).kind, 'blocked')
 })
 
-test('simulated diagnosis consumes only a complete, unchanged ordered preview', () => {
-  // The peer supplies separate admission and repeated failure evidence.
-  // Passing probes never turn this preview into a landing decision.
+test('unselected or unknown parent work blocks a stacked pull request', () => {
+  const stacked = (carried: number[] | null) => ({ ...b, carried })
+  for (const members of [[a, stacked([3])], [a, stacked(null)], [stacked([a.pr]), a]])
+    assert.equal(preview({ members }).kind, 'blocked')
+  assert.equal(preview({ members: [a, stacked([a.pr])] }).kind, 'preview')
+})
+
+test('a repeated batch failure splits only a complete, unchanged ordered preview', () => {
   const batch = [a, b, candidate(5, 'C'), candidate(6, 'D'), candidate(7, 'E')]
-  function probes(expected: string, members: typeof batch, budget: number,
-    reproduced: string[], healthy = true) {
-    const plan = preview({ members })
-    const pending: string[] = []
-    if (plan.kind !== 'preview' || plan.base !== 'H' || !healthy ||
-        plan.members.map(m => m.head).join('') !== expected) return pending
-    function split(group: string) {
-      if (group.length < 2 || budget < 2 || !reproduced.includes(group)) return
-      const mid = Math.floor(group.length / 2)
-      const halves = [group.slice(0, mid), group.slice(mid)]
-      pending.push(...halves)
-      budget -= 2
-      halves.forEach(split)
-    }
-    split(expected)
-    return pending
-  }
   const four = batch.slice(0, 4)
-  assert.deepEqual(probes('ABCDE', batch, 2, ['ABCDE']), ['AB', 'CDE'])
-  assert.deepEqual(probes('ABCD', four, 6, ['ABCD', 'AB', 'CD']), ['AB', 'CD', 'A', 'B', 'C', 'D'])
-  assert.deepEqual(probes('ABCD', four, 6, ['ABCD']), ['AB', 'CD'])
-  assert.deepEqual(probes('ABCD', four, 1, ['ABCD']), [])
-  assert.deepEqual(probes('ABCD', four, 2, ['ABCD'], false), [])
-  assert.deepEqual(probes('ABCDE', four, 2, ['ABCDE']), [])
-  assert.deepEqual(probes('ABCD', four, 2, []), [])
-  assert.deepEqual(probes('ABCD', [{ ...a, checks: [] }, ...four.slice(1)], 2, ['ABCD']), [])
-  assert.deepEqual(probes('ABCD', [{ ...a, head: 'X' }, ...four.slice(1)], 2, ['ABCD']), [])
+  function probes(members: typeof batch, budget: number, failed: string[],
+    change: Partial<Admission> = {}, healthy = true) {
+    const groups = failed.map(heads => batch.filter(m => heads.includes(m.head)))
+    return planProbes(preview({ members }), preview({ members, ...change }), groups, budget, healthy)
+      .map(group => group.map(m => m.head).join(''))
+  }
+  assert.deepEqual(probes(batch, 2, ['ABCDE']), ['AB', 'CDE'])
+  assert.deepEqual(probes(four, 6, ['ABCD', 'AB', 'CD']), ['AB', 'CD', 'A', 'B', 'C', 'D'])
+  assert.deepEqual(probes(four, 5, ['ABCD', 'CD']), ['AB', 'CD', 'C', 'D'])
+  assert.deepEqual(probes(four, 6, ['ABCD']), ['AB', 'CD'])
+  assert.deepEqual(probes(four, 1, ['ABCD']), [])
+  assert.deepEqual(probes(four, NaN, ['ABCD']), [])
+  assert.deepEqual(probes(four, 2, []), [])
+  assert.deepEqual(probes(four, 2, ['ABCD'], {}, false), [])
+  const fresh = four.map(m => ({ ...m, review: { ...m.review, base: 'H2' },
+    checks: m.checks.map(c => ({ ...c, base: 'H2' })) }))
+  assert.equal(preview({ members: fresh, base: 'H2' }).kind, 'preview')
+  for (const change of [{ members: fresh, base: 'H2' }, { members: batch }, { members: four.slice(1) },
+    { members: [b, a, ...four.slice(2)] }, { members: [candidate(4, 'X'), ...four.slice(1)] },
+    { members: [{ ...a, checks: [] }, ...four.slice(1)] }])
+    assert.deepEqual(probes(four, 2, ['ABCD'], change), [])
 })
