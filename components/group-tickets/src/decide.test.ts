@@ -116,3 +116,35 @@ test('checks wait for the current writer and do not start another attempt', () =
   assert.equal(project({ ...active, prs: [ready] }).action, 'requestReview')
   assert.equal(project({ ...active, prs: [ready], owner: 'other' }).action, 'none')
 })
+
+test('a new ticket revision keeps the key of the same operation', () => {
+  const pr = { id: 'PR1', head: 'h', base: 'b', state: 'readyForReview' } as const
+  const finding = { revision: 'f1', head: 'h', base: 'b', actionable: true, handled: false }
+  for (const [action, changes] of [['start', {}], ['requestReview', { ...active, prs: [pr] }],
+    ['repair', { ...active, prs: [{ ...pr, finding }] }]] as const) {
+    const evidence = { ...ticket.evidence, ...changes }
+    const first = decide({ ...ticket, evidence })
+    assert.equal(first.action, action)
+    assert.ok(first.key)
+    assert.equal(decide({ ...ticket, revision: 'r2', evidence }).key, first.key)
+  }
+})
+
+test('an open finding on the current head prevents another review request', () => {
+  const finding = { revision: 'f1', head: 'h', base: 'b', actionable: true, handled: false }
+  const pr = { id: 'PR1', head: 'h', base: 'b', state: 'readyForReview', finding } as const
+  assert.equal(project({ ...active, attempt: 'running', prs: [pr] }).action, 'none')
+  assert.equal(project({ ...active, prs: [{ ...pr, base: 'b2' }] }).action, 'none')
+  assert.equal(project({ ...active, prs: [{ ...pr, head: 'h2' }] }).action, 'requestReview')
+  assert.equal(project({ ...active, prs: [{ ...pr, finding: { ...finding, handled: true } }] }).action, 'requestReview')
+})
+
+test('time ends a timed wait but no manual hold', () => {
+  const evidence = { ...ticket.evidence, steps: [{ id: 'build', deferred: 'retry later', deferredUntilMs: 100 }] }
+  assert.equal(decide({ ...ticket, atMs: 99, evidence }).action, 'none')
+  assert.equal(decide({ ...ticket, atMs: 100, evidence }).action, 'start')
+  const held = decide({ ...ticket, atMs: 100, evidence: { ...evidence, labels: ['aiur:paused', 'aiur:blocked'] } })
+  assert.equal(held.action, 'none')
+  assert.deepEqual(held.pauses, [{ reason: 'aiur:paused' }])
+  assert.deepEqual(held.blockers, [{ reason: 'aiur:blocked' }])
+})

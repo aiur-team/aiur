@@ -2,6 +2,7 @@ type Step = {
   id: string
   paused?: string
   deferred?: string
+  deferredUntilMs?: number
   prerequisites?: readonly { id: string, delivered: boolean | null }[]
   requests?: readonly { id: string, required: boolean, answered: boolean }[]
 }
@@ -59,9 +60,10 @@ type Cause = { step?: string, reason: string }
 type Action = 'start' | 'attach' | 'requestReview' | 'repair' | 'close' | 'none'
 
 // Evidence belongs to this exact ticket revision and generation. The caller
-// must recheck the decision at the effect boundary. Time never releases a hold.
+// must recheck the decision at the effect boundary. Time ends only a
+// timed wait, never another hold.
 export function decide(snapshot: Snapshot) {
-  const { ref, revision, generation, scope, evidence: e } = snapshot
+  const { ref, generation, scope, atMs, evidence: e } = snapshot
   const phase = e.closed ? 'closed' : e.confirmedLaunch ? 'in_progress' : 'open'
   const pauses: Cause[] = []
   const blockers: Cause[] = []
@@ -77,7 +79,8 @@ export function decide(snapshot: Snapshot) {
   for (const step of e.steps) {
     const before = pauses.length + blockers.length
     if (step.paused) pauses.push({ step: step.id, reason: step.paused })
-    if (step.deferred) blockers.push({ step: step.id, reason: step.deferred })
+    const expired = step.deferredUntilMs !== undefined && atMs >= step.deferredUntilMs
+    if (step.deferred && !expired) blockers.push({ step: step.id, reason: step.deferred })
     for (const dep of step.prerequisites ?? []) {
       if (dep.delivered !== true) blockers.push({ step: step.id, reason: 'prerequisite:' + dep.id })
       if (dep.delivered === null) gaps.push('prerequisite:' + dep.id)
@@ -99,7 +102,8 @@ export function decide(snapshot: Snapshot) {
       coverage: { complete: !gaps.length, gaps },
       eligible: e.closed || held || !e.granted || e.owner === 'other' ? false
         : gaps.length ? null : action !== 'none',
-      key: action === 'none' ? undefined : JSON.stringify([scope, ref, revision, generation, action, ...identity]),
+      // A label or comment changes the ticket revision, but it is still the same operation.
+      key: action === 'none' ? undefined : JSON.stringify([scope, ref, generation, action, ...identity]),
       intake: e.intake && advice(e.intake) }
   }
 
@@ -117,7 +121,9 @@ export function decide(snapshot: Snapshot) {
         return result('repair', 'current finding', pr.id, pr.base, pr.head, f.revision)
       }
     }
-    const ready = pending.find(pr => pr.state === 'readyForReview')
+    // An open finding on this head needs a fix first, even if only the base moved.
+    const ready = pending.find(pr => pr.state === 'readyForReview' &&
+      !(pr.finding?.actionable && !pr.finding.handled && pr.finding.head === pr.head))
     return ready ? result('requestReview', 'checks passed', ready.id, ready.base, ready.head)
       : result('none', 'await checks or review')
   }
