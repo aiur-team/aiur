@@ -1,0 +1,58 @@
+import { createHash } from 'node:crypto'
+
+export type Observation = {
+  scope: { project: string, run: string, attempt: string }
+  source?: string // Original producer, never the mirror's delivery ID.
+  epoch: string
+  seq: number
+  revision: number
+  occurredMs?: number | null
+  kind: string
+  bytes: Uint8Array
+  dataRef: string
+  carriedFromSeq?: number
+}
+
+type RecordEntry = Readonly<{
+  revision: number
+  occurredMs: number | null
+  kind: string
+  digest: string
+  dataRef: string
+  carriedFromSeq: number | null
+}>
+
+export type Store = Map<string, readonly RecordEntry[]>
+
+function counter(value: number) {
+  return Number.isSafeInteger(value) && value >= 0
+}
+
+// One synchronous writer. The store keeps revision history per original event.
+// A mirror may relocate the data, so compare the bytes and semantic metadata.
+export function observe(event: Observation, store: Pick<Store, 'get' | 'set'>) {
+  const { scope, source, epoch, seq, revision, kind, bytes, dataRef } = event
+  const origin = [scope?.project, scope?.run, scope?.attempt, source, epoch]
+  const occurredMs = event.occurredMs ?? null
+  const carriedFromSeq = event.carriedFromSeq ?? null
+  if (![...origin, kind, dataRef].every(s => typeof s === 'string' && s.trim()) ||
+      !counter(seq) || !counter(revision) || !(bytes instanceof Uint8Array) ||
+      (occurredMs !== null && !Number.isSafeInteger(occurredMs)) ||
+      (carriedFromSeq !== null && !counter(carriedFromSeq))) return 'unattributed'
+
+  const key = JSON.stringify([...origin, seq])
+  const metadata = JSON.stringify([kind, occurredMs, carriedFromSeq])
+  const digest = createHash('sha256').update(metadata).update(bytes).digest('hex')
+  try {
+    const history = store.get(key) ?? []
+    const prior = history.find(entry => entry.revision === revision)
+    if (prior) return prior.digest === digest ? 'duplicate' : 'conflict'
+    const latest = history.at(-1)
+    if (latest && revision < latest.revision) return 'conflict'
+
+    store.set(key, [...history, { revision, occurredMs, kind, digest, dataRef, carriedFromSeq }])
+    return latest ? 'superseded' : 'inserted'
+  } catch {
+    return 'unavailable'
+  }
+}
