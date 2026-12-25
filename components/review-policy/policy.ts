@@ -33,6 +33,7 @@ export function evaluateReview(input: ReviewInput) {
   if (!repository?.trim() || !head?.trim() || !policyRev?.trim() ||
       !Number.isSafeInteger(pr) || pr < 1 || policy.repository !== repository ||
       policy.revision !== policyRev || !['required', 'off'].includes(policy.mode) ||
+      policy.tickets.some(rule => !['required', 'off'].includes(rule.mode)) ||
       typeof policy.humanOnly !== 'boolean' || coverage?.reviews !== true ||
       coverage.threads !== true || coverage.findings !== true) {
     return { kind: 'incompleteEvidence' } as const
@@ -40,10 +41,11 @@ export function evaluateReview(input: ReviewInput) {
 
   const linked = new Set(input.linked.filter(link => link.repository === repository)
     .map(link => link.ticket))
-  const applicable = policy.tickets.filter(rule => rule.pr === undefined || rule.pr === pr)
-  const required = applicable.filter(rule => rule.mode === 'required' &&
-    (rule.ticket === ticket || linked.has(rule.ticket))).map(rule => rule.ticket).sort()
-  const exception = ticket?.trim() && applicable.some(rule =>
+  // A linked ticket can only add review, so its required rule counts on any PR.
+  const required = policy.tickets.filter(rule => rule.mode === 'required' &&
+    (linked.has(rule.ticket) || (rule.ticket === ticket && (rule.pr === undefined || rule.pr === pr))))
+    .map(rule => rule.ticket).sort()
+  const exception = ticket?.trim() && policy.tickets.some(rule =>
     rule.mode === 'off' && rule.ticket === ticket && rule.pr === pr)
 
   let mode = policy.mode

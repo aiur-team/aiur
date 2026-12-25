@@ -10,6 +10,7 @@ const policy = {
     { ticket: '42', pr: 17, mode: 'off' },
     { ticket: '50', mode: 'off' },
     { ticket: '51', mode: 'required' },
+    { ticket: '52', pr: 18, mode: 'required' },
   ],
 } as const
 const input: ReviewInput = {
@@ -31,6 +32,8 @@ test('only an independently assigned ticket with the exact PR can relax the defa
     [17, undefined, [link('42')], 'required', 'A repository'],
     [17, '50', [], 'required', 'A repository'],
     [17, '42', [link('50'), link('51')], 'required', 'A ticket #51'],
+    [17, '42', [link('52')], 'required', 'A ticket #52'],
+    [17, '52', [], 'required', 'A repository'],
   ] as const
   for (const [pr, ticket, linked, mode, source] of cases) {
     const result = explain({ pr, ticket, linked })
@@ -38,7 +41,7 @@ test('only an independently assigned ticket with the exact PR can relax the defa
     assert.equal(result.source, source)
     assert.deepEqual(explain({ pr, ticket, linked: [...linked].reverse() }), result)
   }
-  const foreign = explain({ repository: 'B', policy: { ...policy, repository: 'B', tickets: [] },
+  const foreign = explain({ repository: 'B', policy: { ...policy, repository: 'B', tickets: [{ ticket: '42', mode: 'required' }] },
     ticket: undefined, linked: [link('42', 'A')] })
   assert.equal(foreign.source, 'B repository')
   assert.equal(foreign.requiresHuman, true)
@@ -74,6 +77,7 @@ test('donors, forks and uncertain authors need independent owner approval on thi
 
 test('unknown coverage or a mismatched target policy cannot grant an exception', () => {
   for (const change of [{ repository: 'B' }, { policyRev: 'r2' },
+    { policy: { ...policy, tickets: [...policy.tickets, { ticket: '53', mode: 'Required' as never }] } },
     { coverage: { ...input.coverage, reviews: false } }]) {
     assert.equal(evaluateReview({ ...input, ...change }).kind, 'incompleteEvidence')
   }
