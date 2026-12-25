@@ -12,11 +12,15 @@ type Scope = {
 type Route = {
   view: string, path: string[], filter: string, scrollTop: number, focus: string
 }
+type ScopedSnapshotReader = (section: string) =>
+  | { state: 'ready' | 'empty', value: unknown, validatedAtMs: number }
+  | { state: 'unavailable', reason: string }
 type Contribution = {
   id: string, version: string, slot: 'page' | 'panel' | 'action',
   mount(context: {
     root: HTMLElement, scope: Scope, route: Route, generation: number,
-    signal: AbortSignal, read: ScopedSnapshotReader, navigate(route: Route): void
+    signal: AbortSignal, read: ScopedSnapshotReader, navigate(route: Route): void,
+    save(route: Route): void
   }): () => void
 }
 declare function mountDashboard(input: {
@@ -44,7 +48,7 @@ On `replaceScope`, retire all old mounts, clear restricted content, history and 
 
 Preserve the [V0 dashboard shell and Build controls](../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/V0-REUSE.md#dashboard). Both `/` and `/build` open Build. Keep the top bar, health notices, usage strip, settings, recovery and toolbar. Preserve the desktop rail at 188 px expanded and 60 px collapsed. Through 960 px use bottom navigation and keep wide reviews inside the board scroller. Keep Timeline first, lazy Build Order, List, Gantt and Kanban. Preserve filters across drill-down.
 
-Use the same history for keyboard activation, taps and browser Back. Push one entry per selection. On Back, pop once without pushing a replacement, render the saved view, restore scroll and return focus without scrolling. If the target disappeared, focus the nearest surviving heading and explain the change.
+Use the same history for keyboard activation, taps and browser Back. Push one entry per selection. A contribution calls `save` with its current filter, scroll and focus when they change and before it navigates. `save` replaces the current entry and never pushes. Ignore it from a retired generation. On Back, pop once without pushing a replacement, render the saved view, restore scroll and return focus without scrolling. If the target disappeared, focus the nearest surviving heading and explain the change.
 
 ## Saved replay · simulated peers
 
@@ -59,6 +63,11 @@ The following JSON is a local fixture. Each entry inherits the enclosing scope a
     {"view":"Build Order","path":["E"],"filter":"open","scrollTop":80,"focus":"feature-F"},
     {"view":"Build Order","path":["E","F"],"filter":"open","scrollTop":240,"focus":"blocker-X"},
     {"view":"Build Order","path":["E","F","external/X"],"filter":"open","scrollTop":0,"focus":"summary-X"}
+  ],
+  "sections":[
+    {"id":"board","state":"ready","value":"snapshot-12","validatedAtMs":1000},
+    {"id":"history","state":"empty","value":[],"validatedAtMs":1000},
+    {"id":"images","state":"unavailable","reason":"not in snapshot"}
   ],
   "initiatives":[
     {"id":"art","machineWeight":3,"accountAlias":"primary","weeklyRemainingPercent":62},
