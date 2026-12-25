@@ -31,6 +31,10 @@ For a guide or design, the rule is the decision a reader must reach. Evidence is
 - **Leave later work with its owner.** If another ticket owns the check, name it under Gap. Do not add its files, a proof tool or a second implementation.
 - **Extra checks stay optional** unless the project already requires one for this rule. [When to go further](docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/ASSURANCE.md), [the choice for each component](docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/METHODS.md) and [the procedure](docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/VERIFICATION.md#one-procedure-for-any-repository).
 
+## Keep the record current
+
+Evidence belongs to one revision. After a new commit, update the six lines or post a follow-up comment on the same pull request with the full new head and fresh results. The newest record that names the current head counts, once a reviewer has checked that head. A description or comment about an older head is history, not evidence.
+
 ## Review the claim
 
-Check each line against the diff. Name the kind from what actually ran, not from the author’s word for it. Try the violation yourself on paper or in an approved isolated run. Report each required property as shown, refuted or unresolved. Tests written by the author of the change support a claim. They do not settle a disputed rule.
+Check each line against the diff. Name the kind from what actually ran, not from the author’s word for it. An example in a document is not a run. For code with effects, such as writing a file, calling a provider or starting a process, look for a test that caused and observed that effect. Check that the suite named in the evidence actually selects the new test. Try the violation yourself on paper or in an approved isolated run. Report each required property as shown, refuted or unresolved. Tests written by the author of the change support a claim. They do not settle a disputed rule.

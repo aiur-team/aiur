@@ -13,11 +13,12 @@ const lines = [...section('Show what the change establishes').matchAll(/^\| (\w+
   .map(m => m[1]).filter(name => name !== 'Line')
 
 test('writers and reviewers all reach the one evidence list', () => {
-  for (const heading of ['Show what the change establishes', 'Review the claim']) assert(guide.includes('## ' + heading + '\n'))
+  for (const heading of ['Show what the change establishes', 'Keep the record current', 'Review the claim']) assert(guide.includes('## ' + heading + '\n'))
   const role = name => execFileSync(process.execPath, [join(root, 'docs/v1.mts'), 'role', name], { encoding: 'utf8' })
   const writer = 'CONTRIBUTING.md#show-what-the-change-establishes', reviewer = 'CONTRIBUTING.md#review-the-claim'
   for (const [text, link] of [[read('AGENTS.md'), writer], [read('components/donate/SKILL.md'), writer],
-    [read('components/donate/PR.md'), writer], [role('code'), writer], [role('review'), reviewer], [read('SECURITY.md'), reviewer]])
+    [read('components/donate/PR.md'), writer], [role('code'), writer], [role('review'), reviewer], [read('SECURITY.md'), reviewer], [read('README.md'), 'CONTRIBUTING.md'],
+    [read('components/donate/SKILL.md'), 'CONTRIBUTING.md#keep-the-record-current']])
     assert(text.includes(link), link)
 })
 
