@@ -154,7 +154,7 @@ test('Published synthetic costs include the failed call, lost claims and eligibl
 
 test('The gateway checks change only the twenty scoped examples and keep the filing intact',async()=>{
   const {destinationChecks,routeFixture,routeFixtures}=await import('../'+plan+'launch/route-checks.mts')
-  const {beforeDestinations,linked}=await import('../'+plan+'tools/receipt.mts')
+  const {beforeDestinations,beforeQuarter:linked}=await import('../'+plan+'tools/receipt.mts')
   const {tickets}=JSON.parse(read('graph.json'))
   const changed=[]
   for(const [i,row] of linked.entries()){

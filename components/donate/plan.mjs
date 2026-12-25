@@ -1,3 +1,4 @@
+import { allowedPaths } from '../../docs/research/2026-12-15-aiur-v1-component-review/implementation/tools/allowed-paths.mjs'
 import { recentStarts } from './notice.mjs'
 import { readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
@@ -27,10 +28,10 @@ export function offers(project = policy) {
     const t = tickets.find(t => issues[t.id] === issue)
     const path = t?.owner_paths[0]
     requireThat(t && order.includes(t.id) && caller?.trim() && t.owner_paths.length === 1 &&
-      /^components\/[a-z0-9-]+\/(?:[\w-]+\/)*[\w-]+\.(?:mts|ts|js|mjs)$/.test(path),
-      'Owner must choose one reviewed source file and a caller.')
+      /^components\/[a-z0-9-]+\/(?:[\w-]+\/)*[\w-]+(?:\.(?:test|spec))?\.(?:mts|ts|js|mjs|md|json)$/.test(path),
+      'Owner must choose one reviewed path and a caller.')
     return { issue, caller, title:t.title, id:t.id, rank:order.indexOf(t.id)+1,
-      needs:t.depends_on.map(id => issues[id]), files:[path, path.replace(/\.(\w+)$/, '.test.$1')] }
+      needs:t.depends_on.map(id => issues[id]), files:[...allowedPaths(t)] }
   }).sort((a,b) => a.rank - b.rank)
 }
 
@@ -56,11 +57,12 @@ async function pending(get, currentPR) {
 }
 
 async function unblocked(task, get, project) {
+  // A long gated queue must not cost a live lookup per unaccepted prerequisite.
+  if (!task.needs.every(n => Number.isSafeInteger(project.accepted?.[n]) && project.accepted[n] > 0)) return false
   const blocked = await get('issues/' + task.issue + '/dependencies/blocked_by?per_page=100')
   if (!Array.isArray(blocked) || blocked.length >= 100 || !blocked.every(b => b.state === 'closed')) return false
   for (const n of task.needs) {
     const proof = project.accepted[n]
-    if (!Number.isSafeInteger(proof) || proof <= 0) return false
     const [pr, prior] = await Promise.all([get('pulls/' + proof),get('issues/' + n)])
     if (!pr.merged || pr.base.ref !== 'v1' || prior.state !== 'closed' || prior.state_reason !== 'completed') return false
   }

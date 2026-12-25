@@ -191,7 +191,7 @@ async function main([action = 'list', value, consent, publicNotice, ...extra]) {
     'Share exactly one commit on the verified revision. Do not include earlier work.')
   requireThat(!git('status','--porcelain') && task.files.every(f => names.includes(f)) &&
     git('diff','--raw','--no-renames',base,'HEAD').split('\n').every(line => /^:\d{6} 100644 [a-f0-9]+ [a-f0-9]+ [AM]\t/.test(line)),
-    'Commit only the approved source and its regular test. Review both files before sharing.')
+    'Commit exactly the listed regular files. Review the complete diff before sharing.')
   console.log('Check the setup authorization for this exact head:',git('rev-parse','HEAD'),'on',branch,'for',repo,'base v1.')
   if (revision) console.log('Update only the same fork PR #'+revision.pr+'. Request fresh review. No force push.')
   else console.log('Draft only. Use components/donate/PR.md with Refs #'+task.issue+' and local model '+current.model+'.')

@@ -21,7 +21,7 @@ test('one donor, one branch and one reviewable commit, with no service writes', 
     reset:new Date(Date.now()+36*3600000).toISOString(), remainingPercent:75,donatedPercent:0,otherWindows:[]}
   let input = JSON.stringify(reading)
   for (const f of [...['project.json','donate.mjs','models.mjs','plan.mjs','session.mjs','preview.mjs','notice.mjs','allowance.mjs','feedback.mjs'].map(s=>'components/donate/'+s),
-    ...['graph.json','tracker.json','launch/order.json','launch/donate-scopes.json'].map(s=>plan+s)]) {
+    ...['graph.json','tracker.json','tools/allowed-paths.mjs','launch/order.json','launch/donate-scopes.json'].map(s=>plan+s)]) {
     mkdirSync(dirname(join(cwd,f)), {recursive:true})
     copyFileSync(join(root,f),join(cwd,f))
   }
@@ -139,6 +139,24 @@ test('one donor, one branch and one reviewable commit, with no service writes', 
   write(join(home,'comments.json'),'[]')
   assert.match(run(true,'start',issue,'--spare-only'),/No public note/)
   assert.deepEqual(comments(),[])
+  run(true,'stop')
+
+  // A single guide is the whole assignment. Prove the CLI won't allow an extra file.
+  const guide=offers().find(t=>!t.needs.length && t.files[0].endsWith('/SKILL.md'))
+  env.ISSUE=String(guide.issue)
+  env.TITLE=guide.title
+  git('switch','-c','donate/'+env.ISSUE,env.BASE)
+  run(true,'start',env.ISSUE,'--spare-only')
+  const [file]=guide.files
+  write(join(cwd,file),'Fixture only')
+  write(join(cwd,file+'.test.ts'),'unapproved')
+  assert.match(run(false,'verify',env.ISSUE), /Out-of-scope/)
+  rmSync(join(cwd,file+'.test.ts'))
+  run(true,'verify',env.ISSUE)
+  git('add','--',file)
+  git('commit','-m','single file')
+  assert.match(run(true,'ready',env.ISSUE), /Draft only/)
+  run(true,'stop')
 })
 
 test('setup can authorize recurring work, draft PRs and scoped revisions without repeated prompts', () => {

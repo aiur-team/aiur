@@ -21,10 +21,10 @@ test('the previous Runner-only release remains reproducible', async () => {
   assert.deepEqual(offer.labels, old.labels.filter(l => !['human:todo','needs-triage'].includes(l)).concat('donate:open').sort())
 })
 
-test('current scopes are independent and only change the contribution gate', async () => {
+test('the first six scopes are independent and only change the contribution gate', async () => {
   const { beforePlacement:linked, beforeDonate } = await import('../docs/research/2026-12-15-aiur-v1-component-review/implementation/tools/receipt.mts')
   const changes = linked.filter((row,i) => row !== beforeDonate[i])
-  const tasks = offers()
+  const tasks = offers().filter(task=>changes.some(row=>row.number===task.issue))
   assert.deepEqual(changes.map(row=>row.number), [9065,9140,9156,9176,9219,9324])
   assert.deepEqual(tasks.map(t=>t.issue).sort(), changes.map(row=>row.number))
   assert.equal(new Set(tasks.flatMap(t=>t.files)).size,2*tasks.length)
@@ -35,5 +35,44 @@ test('current scopes are independent and only change the contribution gate', asy
     assert.equal(row.body.replace(/^> \[Donate\].+$/m, '> Parked for research. Requires V1 activation and a named caller.'), old.body)
     assert.match(row.body,/Announce model before editing.+Draft fork PR.+Agents review only.+Human owner/)
     assert.deepEqual(row.labels, old.labels.filter(l => !['human:todo','needs-triage'].includes(l)).concat('donate:open').sort())
+  }
+})
+
+test('first-quarter scope preserves history, callers, gates and all prerequisites', async () => {
+  const plan = '../docs/research/2026-12-15-aiur-v1-component-review/implementation/'
+  const {beforeQuarter,linked} = await import(plan+'tools/receipt.mts')
+  const {graph,read} = await import(plan+'tools/graph.mts')
+  const tasks = offers()
+  const ids = read('launch/order.json').flatMap(block=>block.tickets)
+  // Pin the release. Reordering the backlog alone must never expand authorization.
+  const prior = beforeQuarter.filter(row=>row.labels.includes('donate:open')).map(row=>row.number)
+  const limit = Math.ceil(ids.length/4)
+  assert.equal(limit,72)
+  assert.deepEqual(tasks.slice(0,limit).map(t=>t.id),ids.slice(0,limit))
+  assert.deepEqual(tasks.slice(limit).map(t=>t.issue).sort(),[9140,9176,9324])
+  assert.deepEqual(prior,[9065,9140,9156,9176,9219,9324])
+  assert.equal(tasks.length,75)
+  assert.equal(tasks.filter(t=>t.files.length===1).length,14)
+  assert.equal(tasks.filter(t=>!t.needs.length).length,26)
+  const paths = new Set()
+  for(const [i,row] of linked.entries()){
+    const old=beforeQuarter[i], task=tasks.find(t=>t.issue===row.number)
+    if(!task || prior.includes(row.number)) assert.deepEqual(row,old)
+    if(!task) continue
+    assert.deepEqual(task.needs.toSorted(),row.blockers)
+    assert.equal(task.title,row.title)
+    const [file]=graph.tickets[i].owner_paths
+    const single=/\.(md|json)$|\.test\.ts$/.test(file)
+    assert.deepEqual(task.files,single?[file]:[file,file.replace(/\.(m?ts)$/,'.test.$1')])
+    for(const path of task.files){
+      assert.ok(!paths.has(path))
+      paths.add(path)
+    }
+    assert.deepEqual({...row,body:old.body,labels:old.labels},old)
+    assert.ok(row.labels.includes('donate:open') && row.labels.filter(l=>l.startsWith('priority:')).length===1)
+    if(prior.includes(row.number)) continue
+    assert.deepEqual(row.labels,old.labels.filter(l=>!['human:todo','needs-triage'].includes(l)).concat('donate:open').sort())
+    assert.equal(row.body.replace('> [Donate](https://github.com/aiur-team/aiur/blob/v1/components/donate/SKILL.md) only. Check prerequisites. Draft fork PR. Human owner decides.',
+      '> Parked for research. Requires V1 activation and a named caller.'),old.body)
   }
 })

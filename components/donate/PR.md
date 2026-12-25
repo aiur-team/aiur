@@ -4,7 +4,7 @@ Submitted via Aiur Donate. **Draft for independent review. The human owner decid
 
 | Evidence | Replace with |
 | --- | --- |
-| Scope | One caller, intended change and two allowed files |
+| Scope | One caller, intended change and exact approved files |
 | Revision | Full upstream base and fork head |
 | Model | Verified numeric model ID |
 | Checks | Commands, results and one counterexample or recovery case |
