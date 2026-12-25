@@ -12,9 +12,11 @@ export type ManagedAdapter = (request: Managed) => Promise<
 
 function git(cwd: string, ...args: string[]) {
   // Ignore inherited Git directory/index overrides and suppress index refresh writes.
+  // Keep the user's own ignore file and filters, or a clean checkout looks edited.
   return execFileSync('git', ['--no-optional-locks', '-c', 'core.fsmonitor=false', ...args], {
-    cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 10_000,
-    env: { PATH: process.env.PATH, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null',
+    cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 10_000, maxBuffer: Infinity,
+    env: { PATH: process.env.PATH, HOME: process.env.HOME,
+      XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME, GIT_CONFIG_NOSYSTEM: '1',
       GIT_NO_LAZY_FETCH: '1', GIT_NO_REPLACE_OBJECTS: '1' },
   }).replace(/\n$/, '')
 }
