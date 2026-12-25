@@ -1,7 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { offers, eligible, expiry, nextOffer } from './plan.mjs'
-import policy from './project.json' with { type: 'json' }
+import { offers, eligible, expiry, nextOffer, policy } from './plan.mjs'
 
 const user = { id:57 }
 const [task] = offers({work:[{issue:9061,caller:'local'}]})
