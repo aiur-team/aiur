@@ -8,7 +8,7 @@ import {throughFreshness as clarify, senderReview, reviewed, revision} from '../
 import {routeChecks, placementChecks, sessionChecks, walkthroughChecks, updateChecks, landingChecks, providerChecks, destinationChecks, routeFixture} from '../launch/route-checks.mts'
 import {deferredNotice} from '../launch/order.mts'
 import {harnessChecks, loadExamples} from '../launch/examples.mts'
-import {byId, graph, read, root, sources, visualGate, nativeFirst, filedReuse} from './graph.mts'
+import {allowedPaths, byId, graph, read, root, sources, visualGate, nativeFirst, filedReuse} from './graph.mts'
 
 import {donationNotice} from './briefs.mts'
 
@@ -280,7 +280,7 @@ assert.equal(links.beforeQuarter,createHash('sha256').update(JSON.stringify(befo
 
 // Preserve the whole prior receipt. Only the contribution gate and its labels change.
 const scopes=new Set<number>(read('launch/donate-scopes.json').map((x:{issue:number})=>x.issue))
-export const linked=beforeQuarter.map(row=>{
+export const beforeSingleFile=beforeQuarter.map(row=>{
   if(!scopes.has(row.number) || initialOffers.has(row.number))return row
   const body=row.body.replace("> Parked for research. Requires V1 activation and a named caller.",
     "> [Donate](https://github.com/aiur-team/aiur/blob/v1/components/donate/SKILL.md) only. Check prerequisites. Draft fork PR. Human owner decides.")
@@ -288,6 +288,17 @@ export const linked=beforeQuarter.map(row=>{
   checkLength(row.number,body)
   const labels=row.labels.filter(l=>!['human:todo','needs-triage'].includes(l)).concat('donate:open').sort()
   return {...row,body,labels}
+})
+assert.equal(links.beforeSingleFile,createHash('sha256').update(JSON.stringify(beforeSingleFile)).digest('hex'))
+
+// The filing template mentions a companion test even for single-file tasks.
+// Match the launch graph and donor helper without changing the actual checks.
+export const linked=beforeSingleFile.map((row,i)=>{
+  if(!scopes.has(row.number) || allowedPaths(graph.tickets[i]).size!==1)return row
+  const body=row.body.replace(' and its colocated test.', '. No additional files.')
+  assert.notEqual(body,row.body)
+  checkLength(row.number,body)
+  return {...row,body}
 })
 const linkHash=createHash('sha256').update(JSON.stringify(linked)).digest('hex')
 assert.equal(links.previous,reviewHash)
