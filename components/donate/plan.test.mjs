@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { offers, eligible, expiry, nextOffer } from './plan.mjs'
+import policy from './project.json' with { type: 'json' }
 
 const user = { id:57 }
 const [task] = offers({work:[{issue:9061,caller:'local'}]})
@@ -101,7 +102,7 @@ test('next skips unaccepted prerequisites locally and still checks live blockers
     if(path.startsWith('pulls?')) return [{head:{ref:'donate/'+viable[0].issue}}]
     calls.push(path)
     return calls.length===1 ? [{state:'open'}] : []
-  })
+  },{...policy,accepted:{}})
   assert.equal(result.task.issue,viable[2].issue)
   assert.deepEqual(calls,viable.slice(1,3).map(t=>'issues/'+t.issue+'/dependencies/blocked_by?per_page=100'))
 })
