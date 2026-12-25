@@ -180,7 +180,7 @@ test('the factory walkthrough reaches parked issues, component rules and offline
 })
 
 test('a contribution brief inherits the start note preference from setup', async () => {
-  const { linked } = await import('../' + plan + 'tools/receipt.mts')
+  const { beforeQuarter:linked } = await import('../' + plan + 'tools/receipt.mts')
   const active = linked.filter(r => r.labels.includes('donate:open'))
   assert.deepEqual(active.map(r => r.number), [9065, 9140, 9156, 9176, 9219, 9324])
   const note = 'If enabled at setup, post only the model ID before editing.'

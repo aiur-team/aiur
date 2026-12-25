@@ -175,10 +175,10 @@ export const firstDonate=beforeDonate.map(row=>{
 })
 assert.equal(links.firstDonate,createHash('sha256').update(JSON.stringify(firstDonate)).digest('hex'))
 
-// Keep the design snapshot stable. GitHub owns availability and priority within it.
-const scopes=new Set<number>(read('launch/donate-scopes.json').map((x:{issue:number})=>x.issue))
+// The original six form a historical receipt, independent of later owner offers.
+const initialOffers=new Set([9065,9140,9156,9176,9219,9324])
 export const beforePlacement=beforeDonate.map(row=>{
-  if(!scopes.has(row.number))return row
+  if(!initialOffers.has(row.number))return row
   const body=row.body.replace("> Parked for research. Requires V1 activation and a named caller.",
     "> [Donate](https://github.com/aiur-team/aiur/blob/v1/components/donate/SKILL.md) only. GitHub account required. Announce model before editing. Draft fork PR to `v1`. Agents review only. Human owner decides on this exact head.")
   assert.notEqual(body,row.body)
@@ -222,7 +222,7 @@ assert.equal(links.beforeStartNotes,createHash('sha256').update(JSON.stringify(b
 
 // Keep every previous handoff reproducible. Only the public note preference changes.
 export const beforeUpdates=beforeStartNotes.map(row=>{
-  if(!scopes.has(row.number))return row
+  if(!initialOffers.has(row.number))return row
   const body=row.body.replace('Announce model before editing.',donationNotice)
   assert.notEqual(body,row.body)
   checkLength(row.number,body)
@@ -252,7 +252,7 @@ function addChecks(prior: typeof beforeLanding, cases: typeof routeChecks){
   const amended=prior.map((row,i)=>{
     const fixture=routeFixture(graph.tickets[i].id,cases)
     if(!fixture)return row
-    assert(row.body.includes('Parked for research') && !scopes.has(row.number))
+    assert(row.body.includes('Parked for research') && !initialOffers.has(row.number))
     let body=withFixture(row.body,fixture)
     const compact=body.replace(/\]\(https:\/\/[^)]+\)/g,']()')
     if(compact.split(/\s+/).length>350 || compact.length>3000){
@@ -275,7 +275,20 @@ assert.equal(links.beforeProviders,createHash('sha256').update(JSON.stringify(be
 
 export const beforeDestinations=addChecks(beforeProviders,providerChecks)
 assert.equal(links.beforeDestinations,createHash('sha256').update(JSON.stringify(beforeDestinations)).digest('hex'))
-export const linked=addChecks(beforeDestinations,destinationChecks)
+export const beforeQuarter=addChecks(beforeDestinations,destinationChecks)
+assert.equal(links.beforeQuarter,createHash('sha256').update(JSON.stringify(beforeQuarter)).digest('hex'))
+
+// Preserve the whole prior receipt. Only the contribution gate and its labels change.
+const scopes=new Set<number>(read('launch/donate-scopes.json').map((x:{issue:number})=>x.issue))
+export const linked=beforeQuarter.map(row=>{
+  if(!scopes.has(row.number) || initialOffers.has(row.number))return row
+  const body=row.body.replace("> Parked for research. Requires V1 activation and a named caller.",
+    "> [Donate](https://github.com/aiur-team/aiur/blob/v1/components/donate/SKILL.md) only. Check prerequisites. Draft fork PR. Human owner decides.")
+  assert.notEqual(body,row.body)
+  checkLength(row.number,body)
+  const labels=row.labels.filter(l=>!['human:todo','needs-triage'].includes(l)).concat('donate:open').sort()
+  return {...row,body,labels}
+})
 const linkHash=createHash('sha256').update(JSON.stringify(linked)).digest('hex')
 assert.equal(links.previous,reviewHash)
 assert.equal(links.branch,'v1')

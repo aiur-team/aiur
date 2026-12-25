@@ -62,7 +62,7 @@ test('approval stops at 15 minutes or ten minutes before reset, whichever is soo
 })
 
 test('live labels rank eligible offers, recent comments nudge selection and overlapping work is skipped', async () => {
-  const [first,second] = offers()
+  const [first,second] = offers().filter(t => t.needs.length === 0)
   const open = (t,priority) => ({...item, number:t.issue,title:t.title, assignees:[],
     labels:[{name:'donate:open'},{name:'priority:'+priority}]})
   const a = open(first,3), b = open(second,1)
@@ -72,10 +72,10 @@ test('live labels rank eligible offers, recent comments nudge selection and over
     if (path.includes('/dependencies/blocked_by?')) return blocked
     throw Error('Unexpected request')
   })
-  assert.equal((await query([item,a,b])).task.issue,second.issue)
+  assert.equal((await query([a,b])).task.issue,second.issue)
   assert.equal((await query([b,open(first,1)])).task.issue,first.issue)
   assert.equal((await query([a,b],[{head:{ref:'donate/'+b.number}}])).task.issue,first.issue)
-  assert.equal(await query([item]),undefined)
+  assert.equal(await query([{...item,number:999999}]),undefined)
   assert.equal(await query([a,b],[],[{state:'open'}]),undefined)
   assert.equal(await query([{...a,assignees:[{id:9}]}]),undefined)
   assert.equal(await query([open(first,0)]),undefined)
@@ -89,4 +89,39 @@ test('live labels rank eligible offers, recent comments nudge selection and over
   })
   assert.equal((await current([a,b])).task.issue,a.number)
   assert.equal((await current([b])).recent,true)
+})
+
+test('next skips unaccepted prerequisites locally and still checks live blockers on ready work', async () => {
+  const tasks=offers()
+  const rows=tasks.map(t=>({...item,number:t.issue,title:t.title,comments:0}))
+  const viable=tasks.filter(t=>!t.needs.length)
+  const calls=[]
+  const result=await nextOffer(user,async path=>{
+    if(path.startsWith('issues?')) return rows
+    if(path.startsWith('pulls?')) return [{head:{ref:'donate/'+viable[0].issue}}]
+    calls.push(path)
+    return calls.length===1 ? [{state:'open'}] : []
+  })
+  assert.equal(result.task.issue,viable[2].issue)
+  assert.deepEqual(calls,viable.slice(1,3).map(t=>'issues/'+t.issue+'/dependencies/blocked_by?per_page=100'))
+})
+
+test('all prerequisites require an accepted merge on v1 and completed issues', async () => {
+  const task=offers().find(t=>t.needs.length===2)
+  const [one,two]=task.needs
+  const project={accepted:{[one]:1,[two]:2}}
+  const get=(patch={})=>async path=>{
+    if(path==='issues/'+task.issue) return {...item,number:task.issue,title:task.title}
+    if(path==='issues/'+one || path==='issues/'+two)
+      return {state:'closed',state_reason:patch.reason ?? 'completed'}
+    if(path==='pulls/1' || path==='pulls/2')
+      return {base:{ref:patch.base ?? 'v1'},merged:path==='pulls/1' || !patch.draft}
+    if(path.includes('blocked_by?')) return patch.blocked ? [{state:'open'}] : []
+    if(path.startsWith('pulls?')) return []
+    throw Error('Unexpected request')
+  }
+  for(const patch of [{draft:true},{reason:'not_planned'},{base:'main'},{blocked:true}])
+    await assert.rejects(eligible(task,user,get(patch),project),/prerequisite/)
+  await assert.rejects(eligible(task,user,get(),{accepted:{[one]:1}}),/prerequisite/)
+  assert.ok(await eligible(task,user,get(),project))
 })
