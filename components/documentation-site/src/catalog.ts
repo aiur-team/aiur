@@ -58,7 +58,7 @@ function resolveSteps(guides: readonly Walkthrough[], groups: Set<string>, rows:
       problems.push({ code: 'missing_example', target: 'walkthrough' })
       continue
     }
-    indexed.set(group, indexed.has(group) ? null : steps)
+    indexed.set(group, indexed.has(group) ? null : steps ?? [])
   }
   const result = []
   for (const group of [...new Set([...groups, ...indexed.keys()])].sort()) {
@@ -88,13 +88,15 @@ function resolveSteps(guides: readonly Walkthrough[], groups: Set<string>, rows:
  * Project one release snapshot into immutable page, search and agent records for a static build.
  * @param input - Public identities and checked example text. Other research fields stay private.
  * @returns Reject publication on any problem. Unrelated records remain discoverable, while
- * unverified live claims and incomplete walkthroughs are absent. Proposals have no runnable example.
+ * unverified live claims and incomplete walkthroughs are absent. A proposal's version and
+ * digest are unverified declaration fields. Proposals have no runnable example.
  */
 export function publicCatalog(input: CatalogInput) {
   const declarations = [...input.declarations], evidence = [...input.evidence], guides = [...input.walkthroughs ?? []]
   const proofs = examples(evidence)
   const entries = new Map<string, Declaration[]>()
   const problems: Problem[] = [], groups = new Set<string>()
+  if (!declarations.length) problems.push({ code: 'missing_example', target: 'catalog' })
   for (const entry of declarations) {
     const release = identity(entry)
     const { group, component, claim } = entry ?? {}

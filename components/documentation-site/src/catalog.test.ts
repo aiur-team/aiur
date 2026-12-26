@@ -275,3 +275,13 @@ test('Bounded: 4,624 combinations of two release proofs, operation claims and ex
   assert.equal(cases, 4624)
   assert.ok(successes > 0)
 })
+
+test('stop an empty public build and distinguish a missing guide body from duplicate guides', () => {
+  const empty = publicCatalog({ declarations: [], evidence: [], walkthroughs: [] })
+  assert.deepEqual(empty.problems, [{ code: 'missing_example', target: 'catalog' }])
+  const broken = { group: 'request', steps: null } as unknown as CatalogInput['walkthroughs'][number]
+  const result = publicCatalog({ declarations: [released], evidence: [proof], walkthroughs: [broken] })
+  assert.deepEqual(result.problems, [{ code: 'missing_example', target: 'request' }])
+  assert.deepEqual(result.walkthroughs, [])
+  assert.equal(result.pages.length, 1)
+})
