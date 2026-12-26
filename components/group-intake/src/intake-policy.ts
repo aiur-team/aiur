@@ -1,10 +1,12 @@
 import { createHash } from 'node:crypto'
 
-// A claim is null when a reader confirmed nobody holds the ticket. Leave it
-// unknown if that read failed.
+/** A confirmed holder, null for a verified vacancy or unknown if the lookup failed. */
 export type Claim = { holder: string, generation: string } | null | 'unknown'
+/** The project, revision and claim state seen when reviewing a work item. */
 export type Observed = { project: string, ref: string, revision: string, claim?: Claim }
+/** Work searched for overlaps and whether the result covers the entire requested scope. */
 export type Lookup<T extends Observed = Observed> = { scope: readonly string[], complete: boolean, candidates: readonly T[] }
+/** The intended change to one project and the needs it should address. */
 export type Proposal = {
   project: string // the only place this proposal can write
   action: 'create' | 'extend' | 'split' | 'consolidate'
@@ -12,13 +14,16 @@ export type Proposal = {
   target?: string
   reason?: string // why the work is distinct from a reviewed match
 }
+/** A reviewer’s overlap findings bound to the exact proposal and actor. */
 export type Review = {
   proposalDigest: string
   actor: string
   // overlap lists the needs a reviewer found already covered by that ticket.
   lookup: Lookup<Observed & { overlap: readonly string[] }>
 }
+/** Evidence that the candidate, ownership, proposal or actor changed after review. */
 export type Change = { ref: string, project: string, what: 'added' | 'removed' | 'revision' | 'claim' } | { what: 'proposal' | 'actor' }
+/** Whether the reviewed proposal still applies or needs fresh evidence, clarification or correction. */
 export type Verdict =
   // Still a preview. The tracker must enforce expectedRevision during the edit.
   | { kind: 'current', action: Proposal['action'], project: string, target?: { ref: string, expectedRevision: string, claim: Claim } }
@@ -30,11 +35,15 @@ export type Verdict =
 const text = (value: unknown) => typeof value === 'string' && value.trim() !== ''
 const key = ({ project, ref }: { project: string, ref: string }) => JSON.stringify([project, ref])
 
+/** Identify the reviewed proposal independently of need order. The actor and tracker state are checked separately. */
 export function proposalDigest({ project, action, needs, target, reason }: Proposal) {
   return createHash('sha256').update(JSON.stringify([project, action, [...needs].sort(), target ?? null, reason ?? null])).digest('hex')
 }
 
-// Compare what was reviewed with a fresh lookup. This reads and writes nothing.
+/**
+ * Compare the proposal, actor, ticket revisions and claim generations with fresh lookup results.
+ * A current preview grants no write. The tracker must still enforce the target revision during the edit.
+ */
 export function validateProposal({ proposal, actor, review, fresh }: {
   proposal: Proposal, actor: string, review: Review, fresh: Lookup
 }): Verdict {

@@ -1,8 +1,10 @@
 type Mode = 'required' | 'off'
 type Rule = { ticket: string, pr?: number, mode: Mode }
 
-// The caller supplies the target's trusted policy and verified identities.
-// Only linked references come from editable PR text.
+/**
+ * Trusted target policy, identities and evidence for one PR revision. Only linked references come from
+ * editable PR text.
+ */
 export type ReviewInput = {
   repository: string
   pr: number
@@ -27,7 +29,10 @@ export type ReviewInput = {
   handoffHead?: string
 }
 
-// Explain only the review setting and its proofs. This preview never grants landing.
+/**
+ * Explain which review policy applies and which approvals are missing for this head. The result grants no
+ * merge authority.
+ */
 export function evaluateReview(input: ReviewInput) {
   const { repository, pr, head, policyRev, policy, coverage, ticket } = input
   if (!repository?.trim() || !head?.trim() || !policyRev?.trim() ||

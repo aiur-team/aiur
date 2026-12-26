@@ -1,14 +1,16 @@
 import { createHash } from 'node:crypto'
 import { windowStart, type Period } from './plan.ts'
 
+/** One named snapshot. A null item list means its coverage is incomplete. */
 export type Source = {
   name: string
   // Everything the source holds now, with who wrote it. null when the source is
   // missing, or when part of it could not be read.
   items: readonly { id: string, digest: string, by: string }[] | null
 }
-// Saved by the caller together with the reserved action, never before it.
+/** Evidence the caller saves with a successful reservation for this window. */
 export type Checkpoint = { windowUtcMs: number, evidence: string }
+/** Inputs for one wakeup, including held work and authors whose own writes should be ignored. */
 export type Wake = {
   enabled: boolean
   // Without a period, every change is due and all of them share window zero.
@@ -24,8 +26,10 @@ export type Wake = {
 
 const text = (value: unknown) => typeof value === 'string' && value.trim() !== '' && value.isWellFormed()
 
-// Preview only. Late wakeups give the newest window, never one action for each
-// missed window. Pass the result to planAction, whose target reserves the work.
+/**
+ * Check only the latest window after a late wakeup.
+ * @returns A reason to wait, missing source names or fresh evidence for the reservation owner.
+ */
 export function dueWindow({ enabled, period, nowMs, sources, ignoreBy, checkpoint, held = false }: Wake) {
   if (enabled !== true) return 'ignored'
   const saved = checkpoint && { ...checkpoint }, seen = new Map<string, [string, string][] | null>()

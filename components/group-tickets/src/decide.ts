@@ -23,6 +23,7 @@ type Intake = {
   baseIncident: boolean, overdue: boolean, arrivalsAheadTwice: boolean
 }
 
+/** Evidence for one ticket generation and revision, including holds and any target-wide pressure. */
 export type Snapshot = {
   ref: string, revision: string, generation: string, scope: string, atMs: number
   evidence: {
@@ -59,9 +60,11 @@ function advice(s: Intake) {
 type Cause = { step?: string, reason: string }
 type Action = 'start' | 'attach' | 'requestReview' | 'repair' | 'close' | 'none'
 
-// Evidence belongs to this exact ticket revision and generation. The caller
-// must recheck the decision at the effect boundary. Time ends only a
-// timed wait, never another hold.
+/**
+ * Preview the next ticket action without claiming work or changing the tracker.
+ * @param snapshot - Use a single revision. Time can clear only a timed deferral.
+ * @returns An action, its reason and any gaps. Recheck authority before acting.
+ */
 export function decide(snapshot: Snapshot) {
   const { ref, generation, scope, atMs, evidence: e } = snapshot
   const phase = e.closed ? 'closed' : e.confirmedLaunch ? 'in_progress' : 'open'

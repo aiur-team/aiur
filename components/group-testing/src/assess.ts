@@ -1,11 +1,13 @@
 import { isDeepStrictEqual } from 'node:util'
 
+/** One required operation and environment. Formal checks also bind an approved rule and scope. */
 export type CaseId = {
   operation: string
   environment: string
   kind: 'fixture' | 'live' | 'model' | 'bounded' | 'theorem'
   checkRef?: string
 }
+/** A producer’s report for one attempt. Repeated deliveries retain their observation ID. */
 export type Observation = {
   observationId: string
   id: CaseId
@@ -46,8 +48,10 @@ function verdict(rows: Observation[]) {
   return 'passed'
 }
 
-// The reviewer supplies the approved scope and authenticated captures.
-// Discovery never determines which cases are required.
+/**
+ * Classify the approved cases at one digest using authenticated observations.
+ * @returns Case results and history, or `invalid_evidence` for invalid scope, identifiers or conflicting copies.
+ */
 export function assess({ digest, required, observations }: {
   digest: string, required: readonly CaseId[], observations: readonly Observation[]
 }) {

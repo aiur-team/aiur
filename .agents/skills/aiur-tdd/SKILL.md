@@ -10,7 +10,7 @@ Use the [approved example](../../../CONTRIBUTING.md#before-coding). The issue fi
 
 1. Pick one observable behavior. For a proposed improvement, [capture a baseline](../../../CONTRIBUTING.md#measure-a-change) before changing the code. State what the test cannot see. Derive the answer from the contract, a worked calculation or a reviewed fixture.
 2. Run one failing test through the public operation. Check why it failed. Missing dependencies or broken setup give no evidence for the rule.
-3. Implement the smallest change that passes. Repeat for a violation, interrupted operation or replay. Refactor with the tests green.
+3. Implement the smallest change that passes. Repeat for a violation, interrupted operation or replay. Refactor against the [source standards](../../../CONTRIBUTING.md#source-standards). Keep the test and its negative control easy to compare. Confirm every scenario still runs.
 4. Control only the external boundary. For a write, inspect what the caller or destination actually receives. A mocked success cannot establish a real effect.
 5. Use the [feature catalog](../../../TESTING.md) to exercise the consumer. Run the selected test explicitly and the repository suite separately. [Record evidence](../../../CONTRIBUTING.md#show-what-the-change-establishes) at the exact revision. If a check cannot run, keep that gap visible.
 

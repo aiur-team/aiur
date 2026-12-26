@@ -16,7 +16,10 @@ async function page(get, path) {
   return rows
 }
 
-// A read-only snapshot for a donor. No text, handles or instructions from the PR.
+/**
+ * Read owner review state for the donor’s draft at the expected head and base.
+ * @returns Owner feedback references and advisory counts, with all comment text omitted.
+ */
 export async function feedback(task, user, get, prNumber, head, base) {
   requireThat(positive(task?.issue) && positive(user?.id) && positive(prNumber) && sha(head) && sha(base) &&
     head !== base, 'Check the issue, donor account and PR revision.')

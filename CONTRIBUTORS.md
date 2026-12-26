@@ -2,6 +2,8 @@
 
 Start on the trusted `v1` branch. Follow [the contribution rules](CONTRIBUTING.md) and [incoming PR policy](SECURITY.md). The files below work as plain Markdown. Use the one for your current step. No installation, hooks or account required to read them.
 
+Read the [source standards](CONTRIBUTING.md#source-standards) before planning, writing or reviewing code. If you are [calling a component](CONTRIBUTING.md#use-a-component-from-an-agent), start with its contract and the host project's instructions.
+
 | Step | Local skill | Result |
 | --- | --- | --- |
 | Plan | [Ponytail](.agents/skills/aiur-ponytail/SKILL.md) | Identify the caller, existing owner and smallest missing behavior. |

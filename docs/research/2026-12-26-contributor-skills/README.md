@@ -17,6 +17,14 @@ The GitHub snapshot put [Matt Pocock’s library](https://github.com/mattpocock/
 | Bash | [Small command wrappers](../../../.agents/skills/aiur-bash/SKILL.md), quoted arguments, syntax and failure checks. | No shell policies for scheduling or shared state. |
 | Rust | [Safe APIs and cross-language fixtures](../../../.agents/skills/aiur-rust/SKILL.md) at the actual binding. | Load a specialist unsafe-code guide only for a real unsafe boundary. |
 
+## Source standards
+
+The [Actions SDK](https://actions.optimism.io/) keeps its [engineering principles](https://github.com/ethereum-optimism/actions/blob/7044907b13328c98269a3415fe8700967e797112/CONTRIBUTING.md#engineering-principles) in the contributor guide. We adopted its approach to narrow functions, provider boundaries, extraction at the second real use and caller-facing documentation. The [agent instructions](https://github.com/ethereum-optimism/actions/blob/7044907b13328c98269a3415fe8700967e797112/AGENTS.md) mirror those principles. Aiur links each role to [one local standard](../../../CONTRIBUTING.md#source-standards) instead. Aiur owns its size limits. The SDK’s class hierarchy, blockchain tooling and release process stay upstream.
+
+This fits Ponytail's check for existing owners, Compound Engineering's handoff from plan to verified work, and the separation of behavior and standards in the local review skill. Keep an executable model, its examples and broken variants together when that makes the comparison easier to inspect. A downstream agent follows [the host project’s guidance](../../../CONTRIBUTING.md#use-a-component-from-an-agent).
+
+Reviewed at the linked revisions. [Optimism](https://github.com/ethereum-optimism/actions/blob/7044907b13328c98269a3415fe8700967e797112/LICENSE) and [Every](https://github.com/EveryInc/compound-engineering-plugin/blob/b48030f6d0ca89090377649ef20b0195d43a14a5/LICENSE) use MIT. Their guides are references only. Existing adaptations retain the [Ponytail](../../../.agents/skills/aiur-ponytail/LICENSE) and [Matt Pocock](../../../.agents/skills/LICENSE.mattpocock) notices.
+
 ## Worked example
 
 [Runner recovery](https://github.com/aiur-team/aiur/issues/9063) has a caller and a counterexample already. The writer reads the original receipt, replays event 5 once and considers an unknown owner. The reviewer separately checks whether a second launch is possible and whether the contribution stays inside its two allowed files. A successful replay cannot establish provider deduplication.

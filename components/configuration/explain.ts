@@ -3,15 +3,20 @@ import type { resolveSettings } from './resolve.ts'
 type Settings = Extract<ReturnType<typeof resolveSettings>, { error: undefined }>
 type Level = number | string
 
-// A hard limit from outside the preference layers. by names who set it, such as
-// machine. Give order, lowest first, when the values are words such as low or high.
+/**
+ * An external constraint with the authority and revision that set it. Supply named levels in ascending
+ * order.
+ */
 export type Bound = { key: string, by: string, revision: string, min?: Level, max?: Level, order?: readonly string[] }
+/** The lower or upper limit that constrained a preference. Sensitive values can be omitted. */
 export type Limit = { kind: 'min' | 'max', by: string, revision: string, value?: Level }
 
 const covers = (path: string, key: string) => path === key || key.startsWith(path + '.')
 
-// Explain one setting. A value outside a limit is refused, never adjusted.
-// sensitive lists paths whose value must not appear, at or inside a setting.
+/**
+ * Explain which layer supplied a setting and check the tightest applicable limits.
+ * Refuse out-of-bounds values without adjusting them. A sensitive path hides the whole enclosing value.
+ */
 export function explainSetting({ key, settings, bounds, sensitive }:
   { key: string, settings: Settings, bounds: readonly Bound[], sensitive: readonly string[] }) {
   const keys = settings.source.map(origin => origin.key), used = new Set(keys.map(name => name.split('.')[0]))

@@ -5,14 +5,17 @@ import { basename, dirname, join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { prepare } from './prepare.ts'
 
-// One authorized receipt per call, within a single trusted host and repository.
-// The host owns durable records, an exclusive writer fence and fresh observations.
-// An unavailable or incomplete source never supplies a positive fact.
+/** Evidence tying one checkout to the attempt that owns it and its saved output. */
 export type Receipt = {
   ownershipRef: string, attempt: string, outputReceipt: string
 }
+/** Inspect or apply cleanup against one authorized receipt and revision. */
 export type Request = Receipt & { revision: string, mode: 'report' | 'apply' }
 
+/**
+ * Evidence for retaining or cleaning up a checkout. An incomplete or unavailable source can never
+ * confirm a condition that would permit deletion.
+ */
 export type RecordView = Receipt & {
   mode: 'managed' | 'borrowed', path: string, head: string,
   registration: string, identity: string, bytes: number,
@@ -24,18 +27,21 @@ export type RecordView = Receipt & {
   outputsVerified: boolean, recovered: Readonly<Record<string,string>>, durableHead: string
 }
 
+/** The host’s current worktrees, cleanup policy and retention limits at one revision. */
 export type Snapshot = {
   repo: string, workRoot: string, trashRoot: string, now: number, revision: string,
   mode: 'off' | 'report' | 'apply', idleHours?: number, trashDays?: number, trashBytes?: number,
   records: readonly RecordView[]
 }
 
+/** Stage or purge one verified checkout with its identity and revision pinned. */
 export type Action = Receipt & {
   revision: string, repo: string,
   action: 'stage' | 'purge', path: string, destination?: string, identity: string,
   registration: string, head: string, bytes: number
 }
 
+/** Hold one exclusive writer lock while recording intent, observing the worktree and settling cleanup. */
 export type Host = {
   exclusive(visit: (lock: {
     observe(): Snapshot, begin(action: Action): boolean, finish(action: Action, outcome: 'applied' | 'cancelled'): void
@@ -205,8 +211,10 @@ function apply(plan: Action, record: RecordView) {
     !rows(plan.repo).some(row => row[0] === 'worktree ' + plan.path)
 }
 
-// Host records intent outside the worktree and reconciles unresolved actions
-// before granting another fence. Never retry an uncertain Git effect here.
+/**
+ * Inspect or perform a permitted cleanup. Leave ambiguous Git effects for the host to reconcile before
+ * retrying.
+ */
 export function cleanup(request: Request, host: Host): Result {
   const req = { ...request }
   let result: Result = { kind: 'preserved', reason: 'no exclusive observation' }

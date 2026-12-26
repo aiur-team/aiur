@@ -1,8 +1,7 @@
 import type { Observation } from '../../group-telemetry/src/observe.ts'
 
 type Scope = Observation['scope']
-// One saved runner event. `position` is its place in the shared journal, and
-// `seq` its place in its own source, starting at 1 (or 0).
+/** A saved event with a shared journal position and a sequence local to its producer. */
 export type RunEvent = {
   scope: Scope, source: string, epoch: string, seq: number, revision: number, position: number
   occurredMs: number | null
@@ -11,6 +10,7 @@ export type RunEvent = {
   reason?: string // for 'wait'
   percent?: number | null, step?: string // for 'progress'
 }
+/** Read one run attempt through a fixed journal position with a stated freshness limit. */
 export type Request = Scope & {
   through: number, asOfMs: number, maxAgeMs: number, events: readonly RunEvent[]
   // The source said it sent nothing after `throughSeq` for this attempt.
@@ -18,6 +18,10 @@ export type Request = Scope & {
   terminal: { scope: Scope, position: number, exit: number | null } | null
 }
 type Freshness = 'fresh' | 'stale' | 'unknown'
+/**
+ * Run state, waits, progress, exit and evidence gaps at the requested position. Exit alone cannot establish
+ * verification.
+ */
 export type Snapshot = {
   position: number, phase: 'running' | 'waiting' | null, waitReasons: string[]
   progress: { percent: number | null, step: string, source: string, observedMs: number | null, ageMs: number | null, freshness: Freshness } | null
@@ -30,7 +34,7 @@ const counter = (value: unknown) => Number.isSafeInteger(value) && Number(value)
 const text = (value: unknown): value is string => typeof value === 'string' && value.trim() !== ''
 const moves = (event: RunEvent) => ['start', 'wait', 'resume'].includes(event.kind)
 
-// Pure, so a terminal and a browser get the same answer from the same input.
+/** Reconstruct the visible run state from saved events and reject a mismatched scope or journal position. */
 export function snapshot(request: Request): Snapshot | 'wrong-scope' | 'bad-position' {
   const { project, run, attempt, through, asOfMs, maxAgeMs, terminal, ends = [] } = request
   const mine = (scope: Scope) => scope.project === project && scope.run === run && scope.attempt === attempt

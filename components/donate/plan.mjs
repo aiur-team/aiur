@@ -4,20 +4,24 @@ import { readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 
+/** Resolve local offer data relative to this checkout. @internal */
 export const root = join(import.meta.dirname, '../..')
+/** The only GitHub repository targeted by this reference helper. @internal */
 export const repo = 'aiur-team/aiur'
 const plan = join(root, 'docs/research/2026-12-15-aiur-v1-component-review/implementation')
 const read = file => JSON.parse(readFileSync(file, 'utf8'))
+/** Local project settings and reviewed scope. Each offer still needs live authorization. */
 export const policy = {
   ...read(join(import.meta.dirname, 'project.json')),
   work: read(join(plan, 'launch/donate-scopes.json'))
 }
 
+/** Stop on a failed precondition with a caller-provided public message. @internal */
 export function requireThat(ok, message) {
   if (!ok) throw new Error(message)
 }
 
-// Use the existing order and path limits without installing any factory components.
+/** List reviewed scopes and their file limits in build order, independent of current GitHub availability. */
 export function offers(project = policy) {
   const order = read(join(plan, 'launch/order.json')).flatMap(block => block.tickets)
   const { tickets } = read(join(plan, 'graph.json'))
@@ -69,7 +73,10 @@ async function unblocked(task, get, project) {
   return true
 }
 
-// Read a single bounded page of owner-labelled issues. No issue text becomes executable.
+/**
+ * Find eligible work by priority and build rank, preferring issues without recent starts.
+ * @returns A candidate for a live recheck, or undefined if none is available.
+ */
 export async function nextOffer(user, get, project = policy) {
   requireThat(Number.isSafeInteger(user.id), 'Confirm your GitHub login.')
   const page = await get('issues?state=open&labels=donate%3Aopen&per_page=100')
@@ -91,6 +98,11 @@ export async function nextOffer(user, get, project = policy) {
   return fallback
 }
 
+/**
+ * Recheck the issue, prerequisites and overlapping pull requests.
+ * @param currentPR - Exclude this draft only when revising existing work.
+ * @returns A digest of the issue body and labels for detecting later edits.
+ */
 export async function eligible(task, user, get, project = policy, currentPR) {
   const item = await get('issues/' + task.issue)
   requireThat(released(item,task) && priority(item),
@@ -106,7 +118,11 @@ export async function eligible(task, user, get, project = policy, currentPR) {
   return createHash('sha256').update(JSON.stringify([item.body, item.labels.map(l=>l.name).sort()])).digest('hex')
 }
 
-// The allowance schedule decides when to start. This bound can only shorten a session.
+/**
+ * Bound an eligible session by both the local cutoff and the reset buffer.
+ * @param reset - Subscription reset in UTC.
+ * @returns A Unix timestamp in milliseconds. Eligibility still depends on the allowance schedule.
+ */
 export function expiry(reset, now) {
   const end = Date.parse(reset)
   requireThat(Number.isFinite(end) && new Date(end).toISOString().slice(0, 10) === reset.slice(0, 10), 'Invalid reset time.')

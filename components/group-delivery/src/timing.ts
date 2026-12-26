@@ -30,6 +30,10 @@ function series(runs: Run[], subject: string) {
   return { revision, signature, timings }
 }
 
+/**
+ * Serialize a timing target and bind it to recent, comparable baseline runs.
+ * Keep the exact returned text and original logs for later comparison.
+ */
 export function freezeGoal(before: Run[], { subject, percent, createdMs, untilMs }: Target) {
   if (!Number.isFinite(percent) || percent <= 0 || percent >= 100 ||
       !Number.isSafeInteger(createdMs) || !Number.isSafeInteger(untilMs) || untilMs <= createdMs ||
@@ -41,6 +45,11 @@ export function freezeGoal(before: Run[], { subject, percent, createdMs, untilMs
     baseline, sources: before.map(run => run.evidenceDigest) }, null, 2) + '\n'
 }
 
+/**
+ * Compare observed timings against the saved target and original baseline.
+ * Return `inconclusive` for changed evidence, reduced coverage or a range spanning the target.
+ * The comparison describes these runs only and does not establish causation.
+ */
 export function checkGoal(text: string, before: Run[], after: Run[]) {
   const runs = { before: before.length, after: after.length }
   const inconclusive = (reason: string) => ({ outcome: 'inconclusive', runs, reason, minimumReductionPct: null } as const)

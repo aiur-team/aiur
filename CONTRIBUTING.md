@@ -4,6 +4,36 @@ Start with [AGENTS.md](AGENTS.md) and one scoped brief, for example `node docs/v
 
 Use the [repo skills](CONTRIBUTORS.md) for planning, test-first work and review. Select the matching language guide. Use these files from trusted V1 even when your client has no skill discovery.
 
+## Source standards
+
+These rules cover everyone writing or reviewing Aiur V1. Follow them for fixes, tools, tests and executable models too.
+
+- **One job per function.** Name the decision or effect. Keep related work together. Prefer explicit inputs, early returns and a short path through the ordinary case. Extract a helper when it gives a separate decision a useful name and makes the caller easier to follow.
+- **One owner per rule.** Find the existing operation, type or fixture first. When callers must agree on the same rule, reuse its owner. Keep an abstraction only if it simplifies the callers. Keep provider details in adapters. Similar syntax alone is a poor reason to couple two decisions. Keep the expected answer in a test independent of the code it checks.
+- **Keep related logic readable.** Aim for fewer than 250 lines per production file. At 300, check whether a split would reduce the number of things a reader has to track. Production files have no hard cap. For example, keep a 500-line component together if splitting it would scatter one flow across mutually dependent files. Tests and executable decision models have a single limit of 1,000 lines, with no shorter target.
+
+The test limit counts imports, comments and blank lines. When splitting, use a real boundary and preserve public imports, test discovery and coverage. Never pack statements, hide logic in strings or data, or drop checks to fit.
+
+### Document the caller’s contract
+
+Describe what the caller can rely on and update it with the behavior. Include units, effects, refusal or uncertainty when they change what a caller should do. Keep signatures in the code.
+
+| Surface | Write |
+| --- | --- |
+| TypeScript and JavaScript | Put a concise `/** … */` above public methods and every directly named exported function, constant, type and interface in component source, including `.mts` and `.mjs`. Use `@param name - …` and `@returns …` for non-obvious inputs and results. Mark helpers kept out of public API docs with `@internal`. |
+| Rust | Put `///` above public items. |
+| Bash | Put `##` above public commands and functions. |
+
+Maintainers run the [Source API check](docs/api.md#maintainer) before publishing. It checks named exports and skips fixtures, demos, examples, tests and tools. Review method comments by hand.
+
+Keep inline comments rare. State a reason a reader cannot infer, or give a short example for a tricky regex, such as `// Accept ticket-42, reject ticket-042.`
+
+### Use a component from an agent
+
+Use the [approved operation](docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/HANDOFFS.md#before-writing-a-helper) through its smallest supported interface. Check its inputs, authority, result and recovery path. A skill can explain a decision. Its owner enforces it. For a lost launch reply, ask Runner for the original receipt before considering a retry. Pass the reference to the next agent.
+
+In another repository, follow [that project’s guidance](docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/STEERING.md#use-it-in-one-checkout-today) for its own code. Keep Aiur’s API contract at the integration boundary.
+
 ## Before coding
 
 For a consequential decision, use [Verify](components/verify/SKILL.md) to choose a check, record its limits and replay a failing example. Keep the owner’s required tests in place.
@@ -103,5 +133,7 @@ Evidence belongs to one revision. After a new commit, update the six lines or po
 A record that names the current head is still only a claim. Before it counts, a reviewer checks the head and base, where the branch comes from, who or what produced the result, which tests were planned and selected, and that this is the latest attempt. If one of these is unknown, the property stays unresolved.
 
 ## Review the claim
+
+Check the [source standards](#source-standards) separately from the feature. Identify the affected caller and a concrete correction for any violation.
 
 Check each line against the diff. Name the kind from what actually ran, not from the author’s word for it. An example in a document is not a run. For code with effects, such as writing a file, calling a provider or starting a process, look for a test that caused and observed that effect. Check that the suite named in the evidence actually selects the new test. Try the violation yourself on paper or in an approved isolated run. Report each required property as shown, refuted or unresolved. Tests written by the author of the change support a claim. They do not settle a disputed rule.

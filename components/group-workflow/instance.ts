@@ -1,7 +1,6 @@
 import { advance, type Step } from './graph.ts'
 
-// Each entry is one attempt, saved before it starts. A new entry is also the
-// charge for a retry, so the two can never be saved apart.
+/** A key and deadline saved before launch. Recording a successor also spends one retry. */
 export type Attempt = {
   key: string, deadlineMs: number
   verified?: boolean
@@ -10,6 +9,7 @@ export type Attempt = {
   // Set when the step ends without another attempt.
   ended?: 'notRetryable' | 'noRetries' | 'sameFailure'
 }
+/** Versioned attempts for a single approved workflow definition. */
 export type Run = {
   id: string, version: number
   // The digest of the approved workflow, from advance.
@@ -18,7 +18,7 @@ export type Run = {
   // Set when a person or a newer run ended this one.
   stopped?: boolean
 }
-// key names the attempt that this answer is about.
+/** Runner evidence for the exact saved attempt. Unknown outcomes keep the original key. */
 export type Outcome = { key: string } & (
   | { state: 'verified' }
   // Still working, or waiting for something that is not there yet.
@@ -27,20 +27,25 @@ export type Outcome = { key: string } & (
   // The runner is certain that this key never started.
   | { state: 'notStarted' }
   | { state: 'unknown' })
+/** The shared store, runner and current authorization checks used during recovery. */
 export type Ports = {
+  /** Read the current saved version of this run. */
   load(): Promise<Run>
-  // Save next only while the stored version is still expected.
+  /** Save only if the stored version matches the expected version. */
   commit(next: Run, expected: number): Promise<boolean>
-  // Ask the runner that owns this attempt. It must check the proof itself.
+  /** Check the original attempt and its proof with the owning runner. */
   lookup(key: string): Promise<Outcome>
-  // Current permission, holds, budget and capacity for this step.
+  /** Check current permission, holds, budget and capacity for this step. */
   mayStart(step: string): Promise<boolean>
 }
 
 const text = (value: unknown) => typeof value === 'string' && value.trim() !== '' && value.isWellFormed()
 
-// Continue one step after a restart, on any host. This starts nothing. The
-// runner must start a key at most once, however often it is asked.
+/**
+ * Reconcile one step with the saved run and persist any authorized successor.
+ * @param ports - Share the same versioned store and authoritative runner across hosts.
+ * @returns A step status. A start offers a key that Runner must launch at most once.
+ */
 export async function resumeStep(input: { steps: readonly Step[], step: string, available: ReadonlySet<string>, deadlineMs: number, nowMs: number }, ports: Ports) {
   const { steps, step, available, deadlineMs, nowMs } = structuredClone(input)
   const run = structuredClone(await ports.load()), { definition, attempts } = run

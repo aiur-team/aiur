@@ -1,0 +1,111 @@
+import assert from 'node:assert/strict'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { test } from 'node:test'
+import { catalog, serialize } from './api-docs.mts'
+import { inspect } from './api-docs/inspect.mts'
+
+const file = 'components/demo/src/start.ts'
+
+test('Only caller-facing declarations are published. No code or import runs.', () => {
+  const input = `import './throw-on-load.ts'
+throw Error('fixture executed')
+/** Start one worker.
+ * @param key - Existing reservation.
+ * @returns Accepted operation.
+ */
+export async function start(key: string, timeout = secrets()): Promise<Result> {
+  throw Error('body leaked')
+}
+/** @internal */
+export function helper() {}
+/** The recorded outcome. */
+export type Result = 'started' | 'waiting'`
+  const { entries, errors } = inspect(file, input)
+  assert.deepEqual(errors, [])
+  assert.deepEqual(entries.map(row => [row.name, row.kind, row.line]), [['start', 'function', 7], ['Result', 'type', 13]])
+  assert.equal(entries[0].summary, 'Start one worker.')
+  assert.deepEqual(entries[0].parameters, [['key', 'Existing reservation.']])
+  assert.equal(entries[0].returns, 'Accepted operation.')
+  assert.match(entries[0].signature, /start\(key: string, timeout\?\): Promise<Result>/)
+  assert.doesNotMatch(JSON.stringify(entries), /helper|secrets|fixture executed|body leaked/)
+})
+
+test('Missing documentation, invalid syntax and unsupported exports stop publication', () => {
+  for (const source of ['export const data = 42', '// Read.\nexport function get() {}',
+    '/** @param value - Read. */\nexport function get(value: number) {}',
+    'export * from "./other.js"', 'export { alias }', '/** Wrong. */ export const =']) {
+    const { errors } = inspect(file, source)
+    assert.ok(errors.length, source)
+    assert.ok(errors[0].startsWith(file + ':'), source)
+  }
+})
+
+test('Documented failures keep their order, optional error types and conditions', () => {
+  const { entries, errors } = inspect(file, `/** Test a trusted decision.
+ * @throws If the declared domain, examples or control are invalid.
+ * @throws {RangeError} - Outside the configured limit.
+ * @exception {TypeError}
+ */
+export function checkTable<T>(table: Table<T>, run: (input: T) => string): Capture {
+  throw Error('implementation detail')
+}`)
+  assert.deepEqual(errors, [])
+  assert.equal(entries[0].signature, 'function checkTable<T>(table: Table<T>, run: (input: T) => string): Capture')
+  assert.deepEqual(entries[0].throws, [
+    'If the declared domain, examples or control are invalid.',
+    'RangeError — Outside the configured limit.',
+    'TypeError',
+  ])
+  assert.doesNotMatch(JSON.stringify(entries), /implementation detail/)
+})
+
+test('Type positions cannot smuggle a body or a default value into the reference', () => {
+  for (const declaration of [
+    'export interface Registry { [(() => { return secret() })()]: string }',
+    'export type Reader = (key = secret()) => void',
+    'export function read(input: { [secret()]: number }) {}',
+    'export const value: { [secret()]: number } = data',
+  ]) {
+    const result = inspect(file, '/** Public. */ ' + declaration)
+    assert.equal(result.entries.length, 0, declaration)
+    assert.equal(result.errors.length, 1)
+    assert.doesNotMatch(result.errors[0], /secret/)
+  }
+})
+
+test('No initializer appears in the signature, including destructuring defaults', () => {
+  const { entries, errors } = inspect(file, `/** Read the current state. */
+export function read({ user = secret(), limits: [max = privateValue()] } = {}) {}`)
+  assert.deepEqual(errors, [])
+  assert.match(entries[0].signature, /user.*max/)
+  assert.doesNotMatch(entries[0].signature, /secret|privateValue/)
+  assert.ok(inspect(file, '/** Members. */ export interface X { /** @internal */ hidden: string }').errors.length)
+})
+
+test('The same checked tree yields the same bytes and rejects stale or incomplete publication', () => {
+  const root = mkdtempSync(join(tmpdir(), 'aiur-api-'))
+  try {
+    const dir = join(root, 'components/demo')
+    mkdirSync(dir, { recursive: true })
+    const path = join(dir, 'input.ts')
+    writeFileSync(join(root, 'tsconfig.json'), '{"extends":"./untrusted.cjs"}')
+    writeFileSync(join(root, 'untrusted.cjs'), "throw Error('config loaded')")
+    writeFileSync(path, '/** Parse a key. */\nexport const parse = secret()')
+    mkdirSync(join(dir, '__tests__'))
+    for (const helper of ['invalid.spec.ts', '__tests__/fixture.ts', 'test_helper.ts', 'start.tests.ts', 'start-test.mjs'])
+      writeFileSync(join(dir, helper), 'broken syntax () (')
+    const first = serialize(catalog(root))
+    assert.equal(first, serialize(catalog(root)))
+    assert.doesNotMatch(first, /secret/)
+    writeFileSync(path, '/** Parse a key. */\nexport const parse = next()')
+    assert.notEqual(first, serialize(catalog(root)))
+    writeFileSync(path, 'export const parse = next()')
+    assert.throws(() => serialize(catalog(root)), /incomplete/)
+    symlinkSync(path, join(dir, 'other.ts'))
+    assert.throws(() => catalog(root), /linked API source/)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})

@@ -6,8 +6,7 @@ type Observation = Requirement & {
   result: string
 }
 
-// The reader attests repository scope, policy and pagination for this snapshot.
-// A null policy is unreadable. An explicit empty list has no required checks.
+/** One verified repository tip and policy read. Null requirements mean unknown policy. An empty list means no required checks. */
 export type Snapshot = {
   repo: string
   branch: string
@@ -58,6 +57,10 @@ function resolve(rows: Observation[]): Verdict {
   }
 }
 
+/**
+ * Assess required checks against the exact branch tip, producer and latest identifiable attempt.
+ * @returns A verdict with reasons. Incomplete evidence or ambiguous attempt order cannot pass.
+ */
 export function health(snapshot: Snapshot) {
   const { repo, branch, tip, policyRev, observedAtMs, required } = snapshot
   const scope = { repo, branch, tip, policyRev, observedAtMs }

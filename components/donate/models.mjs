@@ -3,6 +3,7 @@ const families = ['astra', 'fable', 'opus']
 const astra = /^gpt-([1-9]\d{0,3})(?:\.(0|[1-9]\d{0,3}))?-astra$/
 const claude = /^claude-(fable|opus)-[1-9]\d{0,3}(?:-(?:0|[1-9]\d{0,3}))?$/
 
+/** Return the official release catalog URL for a supported family. */
 export function providerURL(family) {
   if (!families.includes(family)) throw Error('Choose Astra, Fable or Opus.')
   return family === 'astra' ? 'https://developers.openai.com/codex/models.md'
@@ -34,6 +35,7 @@ function astraRelease(markdown) {
   return versions.get(Math.max(...versions.keys()))
 }
 
+/** Select the current release ID from the supplied catalog or reject missing or ambiguous evidence. */
 export function discover(family, markdown) {
   providerURL(family)
   requireCatalog(typeof markdown === 'string')
@@ -52,10 +54,15 @@ export function discover(family, markdown) {
   return matches[0]
 }
 
+/** Recognize the family of a versioned model ID. This check alone cannot establish freshness. */
 export function familyOf(model) {
   return typeof model === 'string' && (astra.test(model) ? 'astra' : model.match(claude)?.[1])
 }
 
+/**
+ * Require an approved family and an exact match with its current catalog release.
+ * @param readText - Fetch public release metadata without sending account credentials.
+ */
 export async function enforceModel(model, allowed, readText) {
   const family = familyOf(model)
   if (!family) throw Error('Switch to the current Codex Astra, Claude Fable or Claude Opus in your own app. Recheck before working.')

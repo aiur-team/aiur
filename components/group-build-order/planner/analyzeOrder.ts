@@ -1,15 +1,20 @@
 import type { readOrder } from './readOrder.ts'
 
 type Saved = Extract<ReturnType<typeof readOrder>, { ok: true }>['value']
+/** The tickets, gates and dependency edges for one saved revision. */
 export type Order = Pick<Saved, 'revision' | 'edges'> & { tickets: readonly { id: string }[], gates: readonly { key: string }[] }
-// Results already verified at the same revision. Anything not listed still holds its dependents.
+/** Checks and gates confirmed at this revision. Unlisted prerequisites remain outstanding. */
 export type Verified = { revision: string, checks: readonly string[], gates: readonly string[] }
+/** A check or gate that prevents a ticket from starting. */
 export type Hold = { ticket: string, on: string, kind: 'check' | 'gate' }
 
 const lexical = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0
 const sorted = (values: Iterable<string>) => [...values].sort(lexical)
 
-// Describe the shape of a plan. A wave position never means a ticket is ready or allowed to start.
+/**
+ * Compute dependency waves, a critical path, serialization conflicts and unmet checks or gates.
+ * Verified results must match the plan revision. A wave position never grants permission to start.
+ */
 export function analyzeOrder({ revision, tickets, gates, edges }: Order, verified?: Verified) {
   const invalid = (path: string, message: string) => ({ ok: false, path, message }) as const
   if (verified && verified.revision !== revision) return invalid('verified.revision', 'Stale revision')

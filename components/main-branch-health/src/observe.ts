@@ -2,20 +2,23 @@ import type { Snapshot } from './health.ts'
 
 type Kind = 'check' | 'status'
 type Row = Snapshot['observations'][number]
+/** Required checks and their trusted producers for one policy revision. */
 export type Policy = { revision: string, required: NonNullable<Snapshot['required']> }
+/** One page of check or status attempts, with an optional cursor and provider total. */
 export type Page = {
   rows: readonly Row[]
   next?: string
   // The provider's own count of attempts in this listing, when it gives one.
   total?: number
 }
-// Live reads through the caller's own access and budget. Reject or return null if a read fails.
+/** Read the branch, policy and check pages under the caller’s access and budget. Reject or return null on failure. */
 export interface Reader {
   tip(repo: string, branch: string): Promise<string | null>
   policy(repo: string, branch: string): Promise<Policy | null>
   page(kind: Kind, repo: string, sha: string, cursor?: string): Promise<Page | null>
   now(): number
 }
+/** A snapshot with any gaps, a changed tip, unavailable evidence or an unknown policy. */
 export type Observed =
   // Pass snapshot to health(). gaps names the pages that keep it from being complete.
   | { kind: 'observed', snapshot: Snapshot, gaps: string[] }
@@ -54,7 +57,7 @@ async function collect(reader: Reader, kind: Kind, repo: string, sha: string) {
   return { rows, gap: kind + ' page limit' }
 }
 
-// Read one commit under one policy. Pass tip to require the commit the caller already has.
+/** Collect check evidence under one stable policy and branch tip. Supply the expected tip to detect a newer commit. */
 export async function observeTip({ repo, branch, tip }: { repo: string, branch: string, tip?: string }, reader: Reader): Promise<Observed> {
   const readTip = () => attempt(() => reader.tip(repo, branch))
   const readPolicy = () => attempt(() => reader.policy(repo, branch))

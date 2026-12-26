@@ -4,14 +4,17 @@ const layers = ['default', 'profile', 'project', 'run'] as const
 type LayerName = typeof layers[number]
 type Values = Record<string, unknown>
 
-// Each package supplies its own options. Keys are dotted, such as retention.idle_hours.
-// last names the final layer that may set a value, for example project for a
-// merge rule that no run may change.
+/**
+ * Package settings keyed by dotted name. Each field declares its default, validator and last permitted
+ * override layer.
+ */
 export type Owner = {
   id: string, revision: string
   fields: Record<string, { default: unknown, valid: (value: unknown) => boolean, last?: LayerName }>
 }
+/** Values supplied together at a single configuration revision. */
 export type Layer = { revision: string, values: Values }
+/** Package defaults, profile and project settings plus any time-limited override for the active run. */
 export type Input = {
   project: string
   // Only the packages in use. Settings of any other package stay unread.
@@ -25,6 +28,7 @@ export type Input = {
   // passes none. This function sees no user and cannot check that choice.
   run?: Layer & { id: string, project: string, expiresMs: number }
 }
+/** The winning setting and the revisions it replaced, in resolution order. */
 export type Origin = { key: string, layer: LayerName, revision: string, replaced: { layer: LayerName, revision: string }[] }
 type Refusal = { error: 'duplicateOwner' | 'invalidSchema' | 'invalidKey' | 'invalidValue' | 'lockedKey', key: string, layer: LayerName }
 
@@ -51,8 +55,11 @@ function copy(value: unknown) {
 const stable = (value: unknown) => JSON.stringify(value, (_, item) =>
   plain(item) ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => a < b ? -1 : 1)) : item)
 
-// The stored layers are never changed. A refusal names the key, never its value,
-// and the caller keeps the settings it already applied.
+/**
+ * Resolve enabled package defaults, profile, project and any matching unexpired run settings.
+ * Return the effective revision and per-key origins without changing the stored layers.
+ * A refusal names the key and layer. Keep the previous settings in use.
+ */
 export function resolveSettings({ project, owners, profile, projectValues, activeRun, run, nowMs }: Input) {
   const runApplied = run !== undefined && run.id === activeRun && run.project === project && nowMs < run.expiresMs
   const sources: [LayerName, Layer][] = [['profile', profile], ['project', projectValues], ...(runApplied ? [['run', run] as [LayerName, Layer]] : [])]

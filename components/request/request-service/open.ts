@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 
+/** A revisioned choice with evidence, authorized responders and either a blocked step or a provisional option. */
 export type Question = {
   request_id: string
   key: string
@@ -19,6 +20,7 @@ type Entry = {
   actor: string, input: Question, createdMs: number, optionsHash: string, receipt: Receipt
   command?: { command_id: string, choice: string, responder: string, receipt: string }
 }
+/** One project’s request history, retry receipts, notification intents and known coverage gaps. */
 export type Project = {
   history: Map<string, Entry[]>
   receipts: Map<string, Receipt>
@@ -26,8 +28,7 @@ export type Project = {
   gaps: string[]
 }
 
-// A trusted host binds one project, authenticates the actor on every call
-// and commits the revision and notification intent together before delivery.
+/** Authenticate each call for one project and commit the revision and notification intent together before delivery. */
 export interface Authority {
   transact<T>(permission: 'request:open' | 'request:read',
     decide: (project: Project, actor: string, now: number) => T): T | 'forbidden' | 'unavailable'
@@ -123,4 +124,5 @@ function list(authority: Authority, { limit, cursor }: {
   })
 }
 
+/** Open a request revision, read a decision or list unresolved requests with coverage gaps. */
 export const request = { open, read, list }

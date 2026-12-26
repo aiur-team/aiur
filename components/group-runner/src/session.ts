@@ -1,8 +1,10 @@
 import { createHash, randomUUID } from 'node:crypto'
 
+/** Instructions paired with the SHA-256 digest of their exact text. */
 export type Guide = { digest: string, body: string }
-// Fixed when the attempt was admitted. A later catalog or role change cannot retarget it.
+/** The route, account, model and role fixed when the attempt was admitted. */
 export type Binding = { attempt: string, route: string, account: string, model: string, role: string }
+/** One step’s checkout, instructions, permitted tools, limits and progress cadence. */
 export type Run = {
   binding: Binding
   step: string
@@ -16,14 +18,16 @@ export type Run = {
   hosted: boolean
   progressIntervalMs: number
 }
-// Reported by the session itself after the restriction was applied.
+/** Restrictions and checkout reported by the provider after it limits the session. */
 export type Effective = {
   session: string, role: string, model: string, revision: string
   tools: readonly string[], callsPerTurn?: number, uploadApproved?: boolean
 }
+/** One prompt with the remaining time, spending context and any due progress request. */
 export type TurnInput = {
   prompt: string, remainingMs: number, spendCap: string, spent: string | 'unknown', progressRequest?: string
 }
+/** Adapter that enforces current permissions when opening, restricting and using a worker session. */
 export interface Provider {
   // The adapter must enforce current authority at each effect, including opening an empty session.
   open(binding: Binding): Promise<string>
@@ -34,16 +38,23 @@ export interface Provider {
   deliver(session: string, step: string, guide: Guide): Promise<void>
   turn(session: string, input: TurnInput): Promise<{ output: string, spent?: string }>
 }
+/** Durable attempt state used to retire old handles and avoid resending a turn with an unknown outcome. */
 export type Saved = { binding: Binding, handle?: string, retired?: boolean, session?: string, delivered: string[], turns: number, turnOpen: boolean, spent?: string }
-// Durable and exclusive for each attempt. Publish save only when decide returns.
+/** Serialize changes per attempt and commit the saved state only after the decision returns. */
 export interface Store {
   transact<T>(attempt: string, decide: (saved: Saved | undefined) => { result: T, save?: Saved }): T
 }
+/** Estimate for one progress request. A null percentage means the worker cannot yet estimate completion. */
 export type Progress = { attempt: string, request: string, percent: number | null, step: string }
 
 const sha = (body: string) => createHash('sha256').update(body).digest('hex')
 const count = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0
 
+/**
+ * Open or resume a worker and verify its permissions and required instructions before accepting prompts.
+ * @param clock - Current time in milliseconds on the same clock as the deadline.
+ * @returns A session handle when ready, or a pending, unsupported, conflicting or uncertain result.
+ */
 export async function openSession(run: Run, provider: Provider, store: Store, clock: () => number) {
   const { binding, step, limits, tools } = run, { attempt } = binding
   const unsupported = (unmet: string[]) => ({ kind: 'unsupported', unmet }) as const

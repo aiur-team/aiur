@@ -21,7 +21,11 @@ function utc(value) {
   return ms
 }
 
-// A snapshot for a donor to review. No metering, reservation or permission to spend.
+/**
+ * Estimate spare allowance across every supplied subscription window without reserving or spending it.
+ * @param now - Current Unix time in milliseconds.
+ * @returns An advisory snapshot. A null stop time means wait for another reading.
+ */
 export function allowance(input, now = Date.now()) {
   checkFields(input, [...windowKeys, 'observedAt', 'paidFallback', 'otherWindows', 'reservePercent', 'maximumPercent', 'steps'])
   const {observedAt, paidFallback, otherWindows, reservePercent=0, maximumPercent=30, steps=defaults} = input

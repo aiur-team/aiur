@@ -2,24 +2,30 @@ import type { Page, read } from './tracker.ts'
 
 type Request = Parameters<typeof read>[0]
 type Reply = { status: number, etag?: string, link?: string, body: unknown }
+/** Latest launch evidence for one issue incarnation, with the observation time in milliseconds. */
 export type Launch = { incarnation: string, status: 'confirmed' | 'uncertain', atMs: number }
+/** A GitHub event whose ID identifies a label change or issue lifecycle transition. */
 export type HistoryItem = { id: string, event: string, at?: string, actorId?: number, label?: string }
+/** Caller-selected repository, read budget and optional authority for conditional edits. */
 export type GitHubBinding = {
   host: string
   repo: string // owner/name, chosen by the caller and never inferred from a checkout
-  // An authorized GET through the caller's own budget. It can replay a saved response.
+  /** Read through the caller’s authorized budget or replay a saved response. */
   get(path: string): Promise<Reply>
-  // The latest launch recorded by the shared claim authority, or null if there is none.
+  /** Read the latest launch from the claim authority, or null if absent. */
   launch?(ticket: { host: string, repo: string, number: string }): Promise<Launch | null>
   pickup?: { label: string, publicOffer: string, trusted(actorId: number): boolean }
   // Supply this only if the destination checks the expected label event during the edit.
   // GitHub's own label endpoint does not.
   guarded?: {
     controls: readonly string[]
+    /** Check the caller’s permission for this specific control. */
     authorized(label: string): boolean
+    /** Require the expected label event at the destination before applying the edit. */
     removeLabel(edit: { path: string, label: string, expectedRevision: string }): Promise<{ receipt: string, revision: string } | 'stale'>
   }
 }
+/** Only a changed result confirms a label edit. Reconcile uncertain writes before retrying. */
 export type ChangeResult = { kind: 'changed', receipt: string, revision: string } | { kind: 'unsupported' | 'stale' | 'uncertain' }
 
 const pageSize = 100, maxPages = 10
@@ -28,6 +34,10 @@ const object = (value: unknown): Record<string, any> | undefined =>
 const text = (value: unknown) => typeof value === 'string' && value.trim() ? value : undefined
 const same = (a: string | undefined, b: string) => a?.toLowerCase() === b.toLowerCase()
 
+/**
+ * Bind issue reads and guarded control-label removal to one GitHub repository.
+ * @returns An adapter whose lost-response protection lasts for this instance only.
+ */
 export function githubTracker(binding: GitHubBinding) {
   const { host, repo, get, launch, pickup, guarded } = binding
   if (!host || !/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new TypeError('Invalid GitHub repository')
@@ -53,7 +63,7 @@ export function githubTracker(binding: GitHubBinding) {
   const lastLabel = (items: HistoryItem[], label: string) =>
     items.findLast(item => (item.event === 'labeled' || item.event === 'unlabeled') && same(item.label, label))
 
-  // Pass this to read() from tracker.ts. A null page never means the ticket is closed.
+  /** Read one issue with bounded history. A null page leaves the issue state unknown. */
   async function fetchPage(request: Request): Promise<Page | null> {
     const { provider, instance, project, nativeId } = request
     if (provider !== 'github' || instance !== host || project !== repo || !/^[1-9]\d*$/.test(nativeId) ||
@@ -102,7 +112,10 @@ export function githubTracker(binding: GitHubBinding) {
     }
   }
 
-  // expectedRevision is the ID of the labeled event the caller saw in history.
+  /**
+   * Request removal only for the observed application of the control label.
+   * @param edit - expectedRevision is the label event ID, distinct from the issue ETag.
+   */
   async function removeControl(edit: { nativeId: string, label: string, expectedRevision: string }): Promise<ChangeResult> {
     const { nativeId, label, expectedRevision } = edit
     if (!guarded || !guarded.controls.includes(label) || !guarded.authorized(label) || !/^[1-9]\d*$/.test(nativeId)) return { kind: 'unsupported' }

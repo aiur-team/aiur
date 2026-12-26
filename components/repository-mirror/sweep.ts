@@ -2,15 +2,18 @@ import type { DatabaseSync } from 'node:sqlite'
 import { observe, type Observation } from './observe.ts'
 
 type Scope = Pick<Observation, 'repoId' | 'scope' | 'visibility'>
-// The adapter lists changes since the cursor, oldest change first, so an edit
-// moves to the end and `next` stays a safe place to resume. `until` is where
-// the following window starts. Take it before the first page is read.
+/**
+ * Return the oldest change first so edits move to the end and the next page stays safe to resume.
+ * Fix the next window’s starting point before the first read.
+ */
 export type Page = { items: Observation[] | 'unchanged', next: string | null, until: string }
+/** The authorized page reader and refresh operations used to reconcile saved repository state. */
 export type Ports = {
-  // Both reads go through the shared budget. 'deferred' means it refused.
+  /** Read a page within the shared budget, or return `deferred` when denied. */
   read(at: { since: string | null, page: string | null }): Promise<Page | 'deferred'>
+  /** Spend the same budget to resolve one disputed revision from the source. */
   reread(item: Observation): Promise<Observation | 'deferred'>
-  // Return true once the change is safely held. It can arrive again by eventId.
+  /** Acknowledge only after storing the change. Retries reuse the event ID. */
   deliver(eventId: string, change: Observation): Promise<boolean>
 }
 
@@ -69,15 +72,19 @@ function save(db: DatabaseSync, input: Observation, fresh: boolean) {
   return 'emit'
 }
 
-// A verified webhook uses the same store. After 'refresh', no sweep of this scope
-// is complete until a fresh read has settled it.
+/**
+ * Save a verified webhook in the sweep journal. A `refresh` blocks completion for its scope
+ * until a fresh read resolves the disagreement.
+ */
 export function record(db: DatabaseSync, input: Observation) {
   return transaction(db, () => save(db, input, false))
 }
 
-// Reads at most `reads` times. The cursor moves only after every page of the
-// window is saved and every disagreement in this scope is settled. Starting a
-// sweep retires the previous one for this scope.
+/**
+ * Take over this scope and use at most `reads` page or reconciliation requests.
+ * Advance only after the whole window is saved and its disputes are settled.
+ * Unacknowledged changes remain available for delivery even after the cursor advances.
+ */
 export async function checkpointSweep(input: Scope, db: DatabaseSync, ports: Ports, reads: number):
   Promise<{ state: 'complete' | 'incomplete' | 'deferred' | 'superseded', cursor: string | null, undelivered: number }> {
   // Copy the scope once. SQLite replaces broken Unicode, which could mix two scopes.

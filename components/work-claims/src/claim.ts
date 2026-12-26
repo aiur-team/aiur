@@ -1,5 +1,7 @@
-// The caller authenticates the holder and supplies canonical resource IDs.
-// Include shared files and any limited publication slot in the same scope set.
+/**
+ * Acquire or release a set of scopes for an authenticated holder. Supply canonical resource IDs for all shared
+ * files and publishing slots so two names for the same resource cannot bypass the claim.
+ */
 export type Claim = {
   repoId: string
   workKey: string
@@ -15,17 +17,24 @@ export type Claim = {
 type Grant = { generation: string, expiresAtMs: number }
 type Result = Grant | 'lost' | 'conflict'
 type Lease = Grant & { holder: string, scopes: string[], children: Map<string, string[]> }
+/** Current leases and replay receipts held together for one repository. */
 export type RepositoryState = {
   leases: Map<string, Lease>
   receipts: Map<string, { input: string, result: Result }>
 }
 
-// Serialize decisions across the entire repository, including different tickets.
-// Supply authority time after lock acquisition. Publish receipts with leases.
+/**
+ * Serialize work across tickets in one repository, sample time after locking and commit leases with their
+ * receipts.
+ */
 export interface ConditionalStore {
   transact(repoId: string, decide: (state: RepositoryState, now: number) => Result): Result
 }
 
+/**
+ * Acquire or release the requested resources atomically, returning the original result for a matching
+ * replay.
+ */
 export function claim(request: Claim, store: ConditionalStore): Result {
   const { repoId, workKey, holder, op, expectedGeneration, ttlMs, action, child } = request
   const scopes = [...new Set(request.scopes)].sort()

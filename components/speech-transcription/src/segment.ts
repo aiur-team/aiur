@@ -1,4 +1,5 @@
 type Segment = Readonly<{ segment: string, text: string }>
+/** Committed speech and the current revisable preview for one recognition session. */
 export type Transcript = Readonly<{
   session: string
   next: number
@@ -6,14 +7,17 @@ export type Transcript = Readonly<{
   preview: Segment | null
 }>
 
-// The recognizer adapter maps revisable "final" words to preview. Only
-// an authoritative commit may append to the caller's editable draft.
+/**
+ * An ordered preview or authoritative commit. Revisable words stay in preview even if the provider calls
+ * them final.
+ */
 export type TranscriptEvent = Segment & {
   session: string
   seq: number
   kind: 'preview' | 'commit'
 }
 
+/** Apply one ordered segment. Return newly committed text once or identify a stale session, conflict or gap. */
 export function applySegment(state: Transcript, event: TranscriptEvent):
   { state: Transcript, appended?: string } | 'stale' | 'conflict' | 'gap' {
   if (event.session !== state.session) return 'stale'

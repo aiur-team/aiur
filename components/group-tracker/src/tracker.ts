@@ -5,7 +5,7 @@ type Evidence<T> = {
   coverage: 'complete' | 'partial' | 'stale' | 'unavailable' | 'unknown'
 }
 
-// Adapters omit unreadable evidence and supply generation only with native proof.
+/** One tracker revision with explicit coverage. Omit the generation unless the provider can establish it. */
 export type Page = Target & {
   revision: string
   state: string
@@ -23,7 +23,10 @@ function reference({ provider, instance, project, nativeId }: Target) {
   return parts.every(part => typeof part === 'string' && part.trim()) ? JSON.stringify(parts) : undefined
 }
 
-// The cursor prevents accidental page mixing. The adapter still authorizes every read.
+/**
+ * Read a revision-bound page and distinguish inaccessible tickets from unmapped states.
+ * @param fetchPage - Authorize each read independently, even when the cursor matches.
+ */
 export async function read(request: Request, fetchPage: (request: Request) => Promise<Page | null>) {
   const inaccessible = { kind: 'inaccessible' } as const
   const { cursor, ...target } = request

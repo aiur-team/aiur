@@ -3,9 +3,10 @@ import { createHash } from 'node:crypto'
 const kinds = ['comment', 'review', 'check', 'pullRequest', 'issue', 'branch'] as const
 const verdicts = ['APPROVED', 'CHANGES_REQUESTED', 'COMMENTED', 'DISMISSED', 'PENDING'] as const
 
-// The adapter authenticates the delivery and maps both sources to this record.
-// Use the numeric repository ID as text, since a repository can be renamed. A
-// check's objectId names one attempt, so a rerun has its own.
+/**
+ * Normalize an authenticated webhook or poll. Set repoId to the numeric ID as text so renames keep
+ * the same identity. Each check attempt needs a distinct objectId.
+ */
 export type Observation = {
   repoId: string, scope: string, visibility: string
   kind: typeof kinds[number], objectId: string
@@ -36,8 +37,10 @@ function verdict({ review }: Observation) {
   return verdicts.find(known => known === review?.toUpperCase()) ?? 'UNKNOWN'
 }
 
-// latest returns the last accepted observation of one object. Store the input
-// on emit. After refresh, reread the object and store that reading instead.
+/**
+ * Classify a verified webhook or sweep against the last accepted revision of the same object.
+ * On `emit`, store this input. On `refresh`, reread the object before accepting a revision.
+ */
 export function observe(input: Observation, latest: (object: string) => Observation | null | 'unavailable') {
   const { repoId, scope, visibility, kind, objectId, version, normalizedHash, head } = input
   const branch = kind === 'branch', deleted = input.deleted === true
@@ -73,6 +76,7 @@ export function observe(input: Observation, latest: (object: string) => Observat
   return result(same ? 'duplicate' : 'refresh')
 }
 
+/** A changed head and the repository facts needed to identify affected pull requests. */
 export type Changed = {
   repoId: string, head: string
   files: { path: string, previousPath?: string }[]
@@ -80,7 +84,10 @@ export type Changed = {
   complete: boolean
 }
 
-// A shared path is a risk to recheck. It neither proves a conflict nor grants a write.
+/**
+ * Find open heads touching either side of a merged rename in this repository.
+ * An incomplete list can leave overlap unknown. A match warrants a recheck, never a write.
+ */
 export function affectedHeads(merged: Changed, open: Changed[]) {
   const names = ({ files }: Changed) => files.flatMap(file => file.previousPath ? [file.path, file.previousPath] : [file.path])
   const changed = new Set(names(merged)), affected: string[] = [], unknown: string[] = []

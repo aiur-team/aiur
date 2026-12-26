@@ -1,3 +1,4 @@
+/** A failure observation with its affected resource, evidence and proposed response. */
 export type Signal = {
   kind: 'failure'
   project: string
@@ -12,14 +13,17 @@ export type Signal = {
   owner: string, nextAction: string
   evidenceRef: string
 }
+/** An incident’s active state, affected runs, responsible owner and progress through each event stream. */
 export type Episode = {
   id: string, active: boolean, runs: Set<string>, owner: string, nextAction: string
   // The first and latest sequence of each stream. A verified recovery sets
   // active to false and moves latest to its own sequence.
   positions: Map<string, { first: number, latest: number }>
 }
-// The caller saves both maps together, in one transaction. An event is only
-// recognized as a repeat while seen keeps it.
+/**
+ * Episode history and deduplication records saved together. Replays are recognized while their IDs are
+ * retained.
+ */
 export type Incidents = {
   episodes: Map<string, Episode[]>
   seen: Map<string, { content: string, episode: Episode }>
@@ -27,6 +31,10 @@ export type Incidents = {
 
 const text = (value: unknown) => typeof value === 'string' && value.trim() !== '' && value.isWellFormed()
 
+/**
+ * Group a failure by project, resource and cause, returning a notice key only for a new episode.
+ * Commit both maps together. Late failures covered by recovery cannot reopen an episode.
+ */
 export function recordSignal(signal: Signal, { episodes, seen }: Incidents) {
   const { kind, project, resource, code, origin, topic, streamGeneration, sequence, eventId, run, owner, nextAction, evidenceRef } = signal
   // Missing data or a claimed recovery never opens or clears an episode here.

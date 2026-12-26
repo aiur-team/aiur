@@ -1,22 +1,25 @@
-// Names one worker tree on one boot and the capacity grant it occupies.
+/** Identify a worker tree and its capacity grant on one host boot. */
 export type Tree = { host: string, boot: string, grant: string, binding: string }
+/** Current process count and whether new members can still join the tree. */
 export type TreeState = Tree & {
   members: number // every live process in the tree, not just the parent
   sealed: boolean // the host prevents any new process from joining
 }
+/** Stop the worker tree and independently check for surviving processes. */
 export interface Host {
-  // Ask the host to end this tree and admit no new children. Safe to repeat.
+  /** Request shutdown and block new children. Repeated requests must be safe. */
   stop(tree: Tree): Promise<void>
-  // Read the tree from the host itself. Return null if it cannot be read.
+  /** Read the host’s process count and seal, or return `null` if unavailable. */
   observe(tree: Tree): Promise<TreeState | null>
 }
+/** Look up and release capacity by the exact grant and worker tree. */
 export interface Capacity {
-  // Return the saved release for this exact tree, or null if the owner confirms there is none.
+  /** Read the release for this exact tree. Return `null` only on confirmed absence. */
   released(tree: Tree): Promise<Tree | null>
-  // Release the grant once for this exact tree and return the saved release.
-  // Repeating the same tree must return the same release without freeing anything else.
+  /** Release the exact grant once and return the same receipt on retry. */
   release(tree: Tree): Promise<Tree>
 }
+/** Evidence that a tree is empty and its capacity released, or a reason to keep the slot reserved. */
 export type Cleanup =
   | { kind: 'observed', host: string, boot: string, binding: string, treeEmpty: boolean, released: boolean }
   // The slot stays reserved. Nobody may reuse it on this answer.
@@ -25,7 +28,10 @@ export type Cleanup =
 const parts = ['host', 'boot', 'grant', 'binding'] as const
 const same = (a: Tree, b: Tree | null) => parts.every(part => a[part] === b?.[part])
 
-// End one worker tree and free its slot. Call it again with the same tree until released is true.
+/**
+ * Stop one worker tree and release its grant only after confirming the tree is sealed and empty.
+ * Retry with the same identity until release is confirmed. A stop reply alone cannot free capacity.
+ */
 export async function finish({ host, boot, grant, binding }: Tree, native: Host, capacity: Capacity): Promise<Cleanup> {
   const tree = { host, boot, grant, binding }
   const unknown = { kind: 'cleanupUnknown', binding } as const

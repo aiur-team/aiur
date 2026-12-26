@@ -1,3 +1,4 @@
+/** One versioned operation with its supported hosts, effects, guide and example. */
 export type Entry = {
   operation: string
   major: number
@@ -19,8 +20,10 @@ type Request = {
   routes?: readonly { name: string, target: string }[]
 }
 
-// An empty query lists the directory. Routes have one owner and may only
-// name a declared operation. Shared aliases are search hints, never commands.
+/**
+ * Look up a guide and report availability for this host and installed major version.
+ * An empty query lists the directory. Routes name one operation, while shared aliases can return several candidates.
+ */
 export function findGuide({ query, operation, host, installed = {}, catalog, routes = [] }: Request) {
   const ids = new Map<string, Entry>()
   const commands = new Set<string>()

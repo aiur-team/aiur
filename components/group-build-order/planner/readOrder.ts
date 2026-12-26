@@ -54,7 +54,11 @@ function checkCycles(links: Links) {
   }
 }
 
-// Read decoded JSON. Preserve only planning facts, never permissions or computed waves.
+/**
+ * Read a decoded build plan, resolve ticket references and propagate inherited roles.
+ * Reject invalid edges and report dependency or containment cycles with their closing path.
+ * Only planning data survives. Permissions and computed waves are excluded.
+ */
 export function readOrder(input: unknown) {
   try {
     const raw = record(input, '$')

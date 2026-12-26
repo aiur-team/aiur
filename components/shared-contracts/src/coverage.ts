@@ -1,8 +1,10 @@
 import { validateOperation, type Selection } from './declaration.ts'
 
-// An example that actually ran. Without an error it exercised the success result.
+/** A completed example and the result it exercised. Omit the error for a success. */
 export type Exercised = { id: string, operation: string, major: number, error?: string }
+/** A successful result or named error for one major version of an operation. */
 export type Outcome = { operation: string, major: number, error?: string }
+/** Stale examples and declared outcomes still missing a completed example. */
 export type Coverage = {
   // Examples whose operation, major or error code is no longer declared.
   stale: (Exercised & { missing: 'operation' | 'error' })[]
@@ -12,8 +14,7 @@ export type Coverage = {
 
 const key = (operation: string, major: number, error?: string) => JSON.stringify([operation, major, error])
 
-// Compare declaration data with example records. Nothing is imported or called.
-// The caller lists only examples that ran, never ones that were skipped.
+/** Compare declarations with examples that actually ran, without loading the implementing packages. */
 export function checkExamples(declarations: readonly unknown[], exercised: readonly Exercised[]):
   Coverage | { invalid: string } {
   if (!declarations.length) return { invalid: 'declarations' }
