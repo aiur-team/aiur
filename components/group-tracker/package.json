@@ -1,0 +1,18 @@
+{
+  "name": "@aiur/group-tracker",
+  "version": "0.0.0-local",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "files": [
+    "dist/tracker.js", "dist/tracker.d.ts",
+    "dist/github.js", "dist/github.d.ts",
+    "dist/linear.js", "dist/linear.d.ts",
+    "NOTICE"
+  ],
+  "exports": {
+    "./tracker": { "types": "./dist/tracker.d.ts", "import": "./dist/tracker.js" },
+    "./github": { "types": "./dist/github.d.ts", "import": "./dist/github.js" },
+    "./linear": { "types": "./dist/linear.d.ts", "import": "./dist/linear.js" }
+  }
+}

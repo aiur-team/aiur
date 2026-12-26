@@ -1,6 +1,7 @@
 import { files } from '../../docs/formal/catalog.mts'
 import { sources } from '../api-docs.mts'
 import { affected, componentCase, packageRoot } from './consumers.mts'
+import { packagesFor, ownerRoot } from './packages.mts'
 import { modelsFor } from './proofs.mts'
 import { design } from './inputs.mts'
 import type { Tree } from './revisions.mts'
@@ -8,7 +9,7 @@ import type { Tree } from './revisions.mts'
 const repository = /^checks\/[^/]+\.test\.mjs$/
 const component = /^components\/[a-z][a-z0-9-]*\//
 const testLike = /\.test\.[cm]?[jt]sx?$/
-const typed = /^(?:components|docs\/formal|scripts\/(?:ci|api-docs))\/.*\.m?ts$|^scripts\/[^/]+\.mts$/
+const typed = /^(?:components|docs\/formal|scripts\/(?:ci|api-docs|packages))\/.*\.m?ts$|^scripts\/[^/]+\.mts$/
 const script = /\.(?:sh|bash)$/
 const sorted = (values: Iterable<string>) => [...new Set(values)].sort()
 
@@ -19,8 +20,8 @@ function broadReason(path: string) {
     if (!/\.(?:m?[jt]s|bash|sh|md|json|css)$/.test(path)) return 'unknown component input ' + path
     return
   }
-  if (/^(?:docs\/|\.agents\/skills\/|scripts\/api-docs|scripts\/review-pr\.mjs|\.gitignore$|\.github\/CODEOWNERS$)/.test(path)) return
-  if (/^(?:[A-Z]+(?:\.md)?|checks\/(?:[^/]+\.test|run-formal|verify-models)\.mjs)$/.test(path)) return
+  if (/^(?:docs\/|\.agents\/skills\/|scripts\/packages\/|scripts\/api-docs|scripts\/review-pr\.mjs|\.gitignore$|\.github\/CODEOWNERS$)/.test(path)) return
+  if (/^(?:[A-Z][A-Z0-9]*(?:\.md)?|checks\/(?:[^/]+\.test|run-formal|verify-models)\.mjs)$/.test(path)) return
   return 'unclassified input ' + path
 }
 
@@ -51,11 +52,11 @@ function selectConsumers(before: Tree, head: Tree, changed: string[], reasons: s
   const impact = new Set([...affected(before, changed), ...affected(head, changed)])
   for (const path of changed) {
     if (!component.test(path)) continue
-    const root = packageRoot(path)
-    const metadata = path.endsWith('/package.json')
+    if (path.endsWith('/package.json')) continue
+    const root = ownerRoot(head, path) ?? ownerRoot(before, path) ?? packageRoot(path)
     const retired = componentCase.test(path) && !head.has(path)
-    if (!metadata && !retired && (testLike.test(path) || path.endsWith('.md'))) continue
-    if (!metadata && !retired && [...affected(before, [path]), ...affected(head, [path])]
+    if (!retired && (testLike.test(path) || path.endsWith('.md'))) continue
+    if (!retired && [...affected(before, [path]), ...affected(head, [path])]
       .some(p => componentCase.test(p) && head.has(p))) continue
     reasons.push('inspect owner of ' + path)
     for (const file of head.keys()) if (file.startsWith(root)) impact.add(file)
@@ -99,9 +100,10 @@ export function plan(before: Tree | undefined, head: Tree, changes?: string[]) {
   const bash = sorted([...runs].filter(path => script.test(path)))
   const apiTools = !!full || diff.some(path => path.startsWith('scripts/api-docs'))
   const api = sources(process.cwd()).filter(path => apiTools || runs.has(path))
-  if (!full && !tests.length && !types.length && !models.length && !repo.size && !bash.length && !api.length && !apiTools) {
+  const packages = packagesFor(head, impact, api, !!full)
+  if (!full && !packages.length && !tests.length && !types.length && !models.length && !repo.size && !bash.length && !api.length && !apiTools) {
     repo.add('checks/links.test.mjs')
     reasons.push(diff.length ? 'no executable owner for these inputs' : 'identical trees')
   }
-  return { full, reasons, checks: sorted(repo), types, tests, models, api, apiTools, bash }
+  return { full, reasons, checks: sorted(repo), types, tests, models, api, apiTools, bash, packages }
 }

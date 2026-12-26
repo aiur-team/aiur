@@ -1,0 +1,16 @@
+{
+  "name": "@aiur/configuration",
+  "version": "0.0.0-local",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "files": [
+    "dist/resolve.js", "dist/resolve.d.ts",
+    "dist/explain.js", "dist/explain.d.ts",
+    "NOTICE"
+  ],
+  "exports": {
+    "./resolve": { "types": "./dist/resolve.d.ts", "import": "./dist/resolve.js" },
+    "./explain": { "types": "./dist/explain.d.ts", "import": "./dist/explain.js" }
+  }
+}

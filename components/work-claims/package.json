@@ -1,0 +1,16 @@
+{
+  "name": "@aiur/work-claims",
+  "version": "0.0.0-local",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "files": [
+    "dist/claim.js", "dist/claim.d.ts",
+    "dist/transfer.js", "dist/transfer.d.ts",
+    "NOTICE"
+  ],
+  "exports": {
+    "./claim": { "types": "./dist/claim.d.ts", "import": "./dist/claim.js" },
+    "./transfer": { "types": "./dist/transfer.d.ts", "import": "./dist/transfer.js" }
+  }
+}

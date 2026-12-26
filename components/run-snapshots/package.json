@@ -1,0 +1,15 @@
+{
+  "name": "@aiur/run-snapshots",
+  "version": "0.0.0-local",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "files": [
+    "dist/snapshot.js", "dist/snapshot.d.ts",
+    "NOTICE"
+  ],
+  "exports": {
+    "./snapshot": { "types": "./dist/snapshot.d.ts", "import": "./dist/snapshot.js" }
+  },
+  "dependencies": { "@aiur/group-telemetry": "0.0.0-local" }
+}

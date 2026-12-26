@@ -40,7 +40,7 @@ The proposed [Aiur factory package](../../../spec/aiur.md) offers one optional e
 
 ### Catalog and distribution
 
-Use [47 public components](integration/GROUPS.md) for discovery across the homepage, documentation and handoff. Keep each member’s stable slug, specification, ticket scope, permissions and recovery behavior. Group membership creates no build edge. [Aiur](integration/GROUPS.md#aiur), [Donate](integration/GROUPS.md#donate) and [Updates](integration/GROUPS.md#updates) use tools across groups without taking ownership of them. The archive retains all 78 designs. The two deferred device apps stay off public surfaces.
+Use [48 public components](integration/GROUPS.md) for discovery across the homepage, documentation and handoff. Keep each member’s stable slug, specification, ticket scope, permissions and recovery behavior. Group membership creates no build edge. [Aiur](integration/GROUPS.md#aiur), [Donate](integration/GROUPS.md#donate), [Updates](integration/GROUPS.md#updates) and [Verify](integration/GROUPS.md#verify) use tools across groups without taking ownership of them. The archive retains all 78 designs. The two deferred device apps stay off public surfaces.
 
 - **Present the job once.** Use one outcome, three short features and one diagram that covers the members together. Keep tool details in expandable references. Existing bookmarks still identify the right reference. Label providers by operation. A voice chat provider need not support narration.
 - **Select the smallest useful operation.** The [independence review](integration/INDEPENDENT.md) includes previews and saved inputs. A first job using one Aiur tool demonstrates a useful boundary. It does not justify publishing a package by itself.

@@ -1,0 +1,112 @@
+import assert from 'node:assert/strict'
+import { lstatSync, readFileSync, readdirSync, realpathSync } from 'node:fs'
+import { basename, join, relative, resolve } from 'node:path'
+import { sources } from '../api-docs.mts'
+
+export type Manifest = {
+  name: string, version: string, private: boolean, files: string[],
+  exports: Record<string, string | { types: string, import: string }>,
+  dependencies?: Record<string, string>,
+  peerDependencies?: Record<string, string>,
+  peerDependenciesMeta?: Record<string, { optional: boolean }>,
+}
+export type Owner = { slug: string, dir: string, manifest: Manifest, inputs: Map<string,string> }
+export const root = resolve(import.meta.dirname, '../..')
+export const components = join(root, 'components')
+
+function readOwner(dir: string, code: string[]): Owner {
+  const slug = basename(dir)
+  assert.match(slug, /^[a-z][a-z0-9-]*$/)
+  const raw = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'))
+  assert(raw.private === true && raw.type === 'module' && raw.license === 'Apache-2.0', slug)
+  const keys = ['name','version','private','license','type','files','exports','dependencies','peerDependencies','peerDependenciesMeta']
+  assert(Object.keys(raw).every(key => keys.includes(key)), 'Unsupported manifest field in ' + slug)
+  assert.deepEqual(Object.keys(raw.peerDependenciesMeta ?? {}).sort(), Object.keys(raw.peerDependencies ?? {}).sort())
+  const manifest: Manifest = raw
+  assert.equal(manifest.name, '@aiur/' + slug)
+  assert.equal(manifest.version, '0.0.0-local')
+  assert.equal(new Set(manifest.files).size, manifest.files.length)
+  assert.ok(manifest.files.includes('NOTICE'))
+  const inputs = new Map<string,string>()
+  for (const path of code) {
+    const name = basename(path)
+    assert.match(name, /^[\w-]+\.ts$/)
+    assert(!inputs.has(name), 'Ambiguous local source ' + name)
+    inputs.set(name, path)
+  }
+  for (const file of manifest.files) {
+    if (file === 'NOTICE') continue
+    assert.match(file, /^dist\/[\w-]+\.(?:js|d\.ts|css)$/)
+    const name = file.slice(5)
+    if (name.endsWith('.css')) inputs.set(name, join(dir, 'src', name))
+    else assert(inputs.has(name.replace(/\.(js|d\.ts)$/, '.ts')), 'No source for ' + slug + '/' + file)
+  }
+  for (const [key, entry] of Object.entries(manifest.exports)) {
+    assert.match(key, /^\.\/[\w-]+(?:\.css)?$/)
+    if (typeof entry === 'string') {
+      assert(key.endsWith('.css') && entry === './dist/' + key.slice(2), 'Only styles can omit declarations')
+    } else {
+      assert.deepEqual(Object.keys(entry), ['types', 'import'])
+      assert(!key.endsWith('.css') && entry.import.endsWith('.js'))
+      assert.equal(entry.types, entry.import.replace(/\.js$/, '.d.ts'), 'Mismatched types for ' + key)
+    }
+    const targets = typeof entry === 'string' ? [entry] : [entry.types, entry.import]
+    for (const target of targets) {
+      assert(target.startsWith('./dist/') && manifest.files.includes(target.slice(2)), 'Undelivered export ' + target)
+    }
+  }
+  assert(inputs.size && Object.keys(manifest.exports).length, 'Empty package ' + slug)
+  for (const [name,path] of inputs) {
+    assert.ok(lstatSync(path).isFile() && path === realpathSync(path))
+    assert(manifest.files.includes('dist/' + name.replace(/\.ts$/, '.js')), 'Unpacked source ' + path)
+  }
+  return { slug, dir, manifest, inputs }
+}
+
+/** Only an explicit package manifest establishes a distributable owner. */
+export function inventory(args: string[]) {
+  const dirs = new Map<string,string>()
+  const owners = new Map<string,Owner>()
+  const code = sources(root).filter(path => path.endsWith('.ts')).map(path => join(root, path))
+  for (const file of readdirSync(components, { recursive: true }) as string[]) {
+    if (basename(file) !== 'package.json' || file.split(/[\\/]/).some(part => part === 'node_modules')) continue
+    const dir = resolve(components, file, '..')
+    const slug = basename(dir)
+    assert(!dirs.has(slug), 'Duplicate package ' + slug)
+    dirs.set(slug, dir)
+  }
+  const all = args.length === 1 && args[0] === '--all'
+  const names = new Set(all ? dirs.keys() : args)
+  assert(names.size && !names.has('--all') && (all || names.size === args.length), 'Specify distinct package slugs or --all')
+  for (const slug of names) {
+    const dir = dirs.get(slug)
+    assert(dir, 'Unknown local package ' + slug)
+    assert(realpathSync(dir) === dir && lstatSync(join(dir, 'package.json')).isFile())
+    const owner = readOwner(dir, code.filter(path => !relative(dir, path).startsWith('..')))
+    owners.set(slug, owner)
+    const { dependencies, peerDependencies } = owner.manifest
+    for (const id of Object.keys({ ...dependencies, ...peerDependencies })) names.add(id.slice('@aiur/'.length))
+  }
+  for (const { manifest: pkg } of owners.values()) {
+    for (const [name,version] of Object.entries({ ...pkg.dependencies, ...pkg.peerDependencies })) {
+      const target = owners.get(name.slice('@aiur/'.length))?.manifest
+      assert(target && name === target.name && version === target.version, 'Unknown dependency ' + name)
+      if (pkg.peerDependencies?.[name]) assert(pkg.peerDependenciesMeta?.[name]?.optional === true && !pkg.dependencies?.[name])
+    }
+  }
+  return owners
+}
+
+/** Resolve the local build set. Peers are included only to exercise their consuming entries. */
+export function select(owners: Map<string,Owner>, args: string[], withPeers = false) {
+  const names = new Set(args.length === 1 && args[0] === '--all' ? owners.keys() : args)
+  const result: Owner[] = []
+  for (const name of names) {
+    const owner = owners.get(name)
+    assert(owner, 'Unknown local package ' + name)
+    result.push(owner)
+    const { dependencies, peerDependencies } = owner.manifest
+    for (const peer of Object.keys({ ...dependencies, ...withPeers && peerDependencies })) names.add(peer.slice('@aiur/'.length))
+  }
+  return result
+}

@@ -1,0 +1,16 @@
+{
+  "name": "@aiur/request-service",
+  "version": "0.0.0-local",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "files": [
+    "dist/open.js", "dist/open.d.ts",
+    "dist/respond.js", "dist/respond.d.ts",
+    "NOTICE"
+  ],
+  "exports": {
+    "./open": { "types": "./dist/open.d.ts", "import": "./dist/open.js" },
+    "./respond": { "types": "./dist/respond.d.ts", "import": "./dist/respond.js" }
+  }
+}

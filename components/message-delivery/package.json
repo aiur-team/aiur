@@ -1,0 +1,16 @@
+{
+  "name": "@aiur/message-delivery",
+  "version": "0.0.0-local",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "files": [
+    "dist/policy.js", "dist/policy.d.ts",
+    "dist/settings.js", "dist/settings.d.ts",
+    "NOTICE"
+  ],
+  "exports": {
+    "./policy": { "types": "./dist/policy.d.ts", "import": "./dist/policy.js" },
+    "./settings": { "types": "./dist/settings.d.ts", "import": "./dist/settings.js" }
+  }
+}

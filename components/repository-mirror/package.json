@@ -1,0 +1,16 @@
+{
+  "name": "@aiur/repository-mirror",
+  "version": "0.0.0-local",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "files": [
+    "dist/observe.js", "dist/observe.d.ts",
+    "dist/sweep.js", "dist/sweep.d.ts",
+    "NOTICE"
+  ],
+  "exports": {
+    "./observe": { "types": "./dist/observe.d.ts", "import": "./dist/observe.js" },
+    "./sweep": { "types": "./dist/sweep.d.ts", "import": "./dist/sweep.js" }
+  }
+}

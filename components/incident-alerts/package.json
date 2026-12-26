@@ -1,0 +1,14 @@
+{
+  "name": "@aiur/incident-alerts",
+  "version": "0.0.0-local",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "files": [
+    "dist/signal.js", "dist/signal.d.ts",
+    "NOTICE"
+  ],
+  "exports": {
+    "./signal": { "types": "./dist/signal.d.ts", "import": "./dist/signal.js" }
+  }
+}

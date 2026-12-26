@@ -1,0 +1,16 @@
+{
+  "name": "@aiur/shared-contracts",
+  "version": "0.0.0-local",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "files": [
+    "dist/declaration.js", "dist/declaration.d.ts",
+    "dist/coverage.js", "dist/coverage.d.ts",
+    "NOTICE"
+  ],
+  "exports": {
+    "./declaration": { "types": "./dist/declaration.d.ts", "import": "./dist/declaration.js" },
+    "./coverage": { "types": "./dist/coverage.d.ts", "import": "./dist/coverage.js" }
+  }
+}

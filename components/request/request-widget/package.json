@@ -1,0 +1,14 @@
+{
+  "name": "@aiur/request-widget",
+  "version": "0.0.0-local",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "files": [
+    "dist/card.js", "dist/card.d.ts",
+    "NOTICE"
+  ],
+  "exports": {
+    "./card": { "types": "./dist/card.d.ts", "import": "./dist/card.js" }
+  }
+}

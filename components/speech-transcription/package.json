@@ -1,0 +1,14 @@
+{
+  "name": "@aiur/speech-transcription",
+  "version": "0.0.0-local",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "files": [
+    "dist/segment.js", "dist/segment.d.ts",
+    "NOTICE"
+  ],
+  "exports": {
+    "./segment": { "types": "./dist/segment.d.ts", "import": "./dist/segment.js" }
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "name": "@aiur/group-workflow",
+  "version": "0.0.0-local",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "files": [
+    "dist/graph.js", "dist/graph.d.ts",
+    "dist/instance.js", "dist/instance.d.ts",
+    "NOTICE"
+  ],
+  "exports": {
+    "./graph": { "types": "./dist/graph.d.ts", "import": "./dist/graph.js" },
+    "./instance": { "types": "./dist/instance.d.ts", "import": "./dist/instance.js" }
+  }
+}

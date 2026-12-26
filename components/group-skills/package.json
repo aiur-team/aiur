@@ -1,0 +1,18 @@
+{
+  "name": "@aiur/group-skills",
+  "version": "0.0.0-local",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "files": [
+    "dist/manifest.js", "dist/manifest.d.ts",
+    "dist/diff.js", "dist/diff.d.ts",
+    "dist/apply.js", "dist/apply.d.ts",
+    "NOTICE"
+  ],
+  "exports": {
+    "./manifest": { "types": "./dist/manifest.d.ts", "import": "./dist/manifest.js" },
+    "./diff": { "types": "./dist/diff.d.ts", "import": "./dist/diff.js" },
+    "./apply": { "types": "./dist/apply.d.ts", "import": "./dist/apply.js" }
+  }
+}

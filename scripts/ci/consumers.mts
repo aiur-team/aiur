@@ -1,6 +1,7 @@
 import { posix } from 'node:path'
 import { ts } from '../api-docs/inspect.mts'
 import type { Tree } from './revisions.mts'
+import { addManifestReads } from './packages.mts'
 import { addFileReads } from './inputs.mts'
 
 export const componentCase = /^components\/.+\.test\.m?[jt]s$/
@@ -57,7 +58,10 @@ function graph(tree: Tree) {
     edges.get(input)!.add(consumer)
   }
   for (const [path, entry] of tree) {
-    if (componentSource.test(path)) linkSource(tree, path, entry.code, edge)
+    if (componentSource.test(path)) {
+      linkSource(tree, path, entry.code, edge)
+      addManifestReads(tree, path, edge)
+    }
     addFileReads(path, edge)
   }
   cache.set(tree, edges)

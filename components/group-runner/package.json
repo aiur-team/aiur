@@ -1,0 +1,30 @@
+{
+  "name": "@aiur/group-runner",
+  "version": "0.0.0-local",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "files": [
+    "dist/attempt.js", "dist/attempt.d.ts",
+    "dist/public-session.js", "dist/public-session.d.ts",
+    "dist/session.js", "dist/session.d.ts",
+    "dist/recovery.js", "dist/recovery.d.ts",
+    "dist/identity.js", "dist/identity.d.ts",
+    "dist/profile.js", "dist/profile.d.ts",
+    "NOTICE"
+  ],
+  "exports": {
+    "./profile": { "types": "./dist/profile.d.ts", "import": "./dist/profile.js" },
+    "./attempt": { "types": "./dist/attempt.d.ts", "import": "./dist/attempt.js" },
+    "./session": { "types": "./dist/public-session.d.ts", "import": "./dist/public-session.js" },
+    "./recovery": { "types": "./dist/recovery.d.ts", "import": "./dist/recovery.js" }
+  },
+  "peerDependencies": {
+    "@aiur/group-discovery": "0.0.0-local",
+    "@aiur/group-skills": "0.0.0-local"
+  },
+  "peerDependenciesMeta": {
+    "@aiur/group-discovery": { "optional": true },
+    "@aiur/group-skills": { "optional": true }
+  }
+}

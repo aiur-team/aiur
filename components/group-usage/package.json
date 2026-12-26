@@ -1,0 +1,14 @@
+{
+  "name": "@aiur/group-usage",
+  "version": "0.0.0-local",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "files": [
+    "dist/ticket.js", "dist/ticket.d.ts",
+    "NOTICE"
+  ],
+  "exports": {
+    "./ticket": { "types": "./dist/ticket.d.ts", "import": "./dist/ticket.js" }
+  }
+}

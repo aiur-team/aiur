@@ -35,6 +35,7 @@ node scripts/ci/run.mts --base "$base"
 | --- | --- |
 | One test | That case file and its type imports |
 | Component source | Affected callers and system tests across owners, public declarations, types, owner model and relevant handoffs |
+| Library or manifest | Pack affected libraries and exercise installed callers. Shared packaging tools check every package. |
 | Model or helper | That model, its types, the inventory and any test that reads the changed file |
 | Documentation | Links, relevant project checks and readers of the changed guide |
 | Shared CI, unknown scope or unavailable base | All checks. Request this explicitly with `node scripts/ci/run.mts --all`. |
@@ -72,9 +73,35 @@ Declare files read by subprocesses, computed imports, directory scans and fixtur
 
 ## Check a package
 
-For delivery, run the [owner’s smallest job](docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/INDEPENDENT.md) on a trusted pack outside the checkout. Supply only the declared inputs. Repeat with optional peers installed and removed. Include a broken peer. Help and unrelated work must remain usable.
+Each implemented TypeScript library owns its `package.json`. Public component names group related capabilities. Install boundaries follow the caller. For example, [Request's service](components/request/request-service/package.json) and [its widget](components/request/request-widget/package.json) ship separately. Private `@aiur/*` names at `0.0.0-local` are for offline testing. They do not imply a registry release. Keep standalone guides, design files and repository scripts on their own delivery paths.
 
-Compare the [installation, types, emitted files and actual effects](docs/research/2026-12-26-component-packaging/README.md#what-a-clean-consumer-must-establish) separately. Start with `node --test components/group-testing/test/consumer.test.ts` for the offline fixture. Replace its synthetic package and checks with the owner’s real entry and expected behavior before citing release evidence. Keep unrelated tools out of the install. Missing required checks stay unverified.
+Use Node 24, its npm and the [isolated check tools](#check-the-changed-components) above. The packer writes JavaScript, public declarations, selected styles and attribution into a new directory. Use the tarball for installation. The source folder has no prebuilt output.
+
+```bash
+node scripts/packages/check.mts verify
+node scripts/packages/check.mts group-runner work-claims
+out=$(mktemp -d)
+node scripts/packages/pack.mts "$out" verify
+caller=$(mktemp -d)
+(
+  cd "$caller" || exit 1
+  printf '%s\n' '{"private":true,"type":"module"}' > package.json
+  npm install --offline --ignore-scripts --no-fund --no-audit "$out"/*.tgz
+  node --input-type=module -e "import { readProofs } from '@aiur/verify/page'; console.log(typeof readProofs)"
+)
+```
+
+| Job | Required install |
+| --- | --- |
+| Read a saved proof | `verify` alone. Import `@aiur/verify/page.css` separately for styling. |
+| Check evidence or run a decision table | Pack `verify group-testing` together. Missing Tests disables evaluation. A damaged install is a different fault. |
+| Open a Runner session | `group-runner` alone. Add `group-discovery group-skills` for profile loading. |
+| Measure delivery | `group-delivery` alone. Add `group-telemetry` for check observations. |
+| Read a run snapshot | Packing `run-snapshots` includes Telemetry because the declaration uses its scope type. Install both tarballs. |
+
+Run `node scripts/packages/check.mts --all` to audit all libraries. It installs each package in a fresh npm project, checks the exact files and lock, then imports the public entries and checks their declarations. The Verify reader and evaluator also run against the same tarballs in pnpm and Yarn Classic, with working, missing and damaged peers. [Named caller tests](scripts/packages/cases) cover access, stale evidence, reconnect and admission. They do not demonstrate live provider access or browser rendering.
+
+Keep the [synthetic fixture](components/group-testing/test/consumer.test.ts) for the test harness itself. For delivery, exercise the [owner’s smallest job](docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/INDEPENDENT.md) and report [installation, types, emitted files and effects](docs/research/2026-12-26-component-packaging/README.md#what-a-clean-consumer-must-establish) separately.
 
 ## Add a case
 

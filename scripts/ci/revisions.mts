@@ -14,7 +14,7 @@ export function snapshot(ref: string): Tree {
     if (!match || row.includes('\uFFFD')) throw Error('Expected ordinary tracked files with UTF-8 names')
     const [, mode, id, path] = match
     result.set(path, { oid: mode + ':' + id, code: '' })
-    if (/^components\/.*(?:\.[cm]?[tj]sx?|\/package\.json)$|^docs\/formal\/flows\/.*\.mts$/.test(path))
+    if (/^components\/.*(?:\.[cm]?[tj]sx?|\/package\.json)$|^scripts\/packages\/cases\/.*\.mjs$|^docs\/formal\/flows\/.*\.mts$/.test(path))
       sources.push(path)
   }
   if (!sources.length) return result
