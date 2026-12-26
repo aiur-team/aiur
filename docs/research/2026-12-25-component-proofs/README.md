@@ -7,8 +7,8 @@
 | Component and rule | Lean or TLC | Real code compared | Differences |
 | --- | --- | ---: | ---: |
 | **Review Policy** `evaluateReview` · an added link never removes the need for a human | `theorem` · any number of links and rules | 791,280 | 0 |
-| **Component Tests** `assess` · passed needs an exact, latest, successful observation | `theorem` · any number of observations | 694,333 | 0 |
-| **Agent Runner** `reserveAttempt` · at most one admission, and a lost reply finds it | `model` · 5,200 states, 3 callers, 2 calls each | 11,556 | 0 |
+| **Component Tests** `assess` · after the input checks, passed needs an exact, latest, successful observation | `theorem` · any number of observations | 694,333 | 0 |
+| **Agent Runner** `reserveAttempt` · at most one admission, and a retry that returns finds it | `model` · 5,200 states, 3 callers, 2 calls each | 11,556 | 0 |
 | **Work Claims** `claim` · live leases never share a file | `model` · 92,608 states, 10 requests, times 0 to 2 | 926,080 | 0 |
 
 The comparisons are `fixture` evidence. They are many examples, not all inputs.
@@ -24,14 +24,16 @@ The comparisons are `fixture` evidence. They are many examples, not all inputs.
 *Permitted:* ticket 42 on PR 17 may use self-review. *Refused:* the same ticket on PR 18, or a pasted link to ticket 42.
 
 **Component Tests** (#9340) · [AssessRows.lean](AssessRows.lean) and the earlier [EvidenceScope.lean](../2026-12-17-reuse-options/probes/EvidenceScope.lean), rechecked.
-- `passed_is_exact_and_latest`: digest, case, kind and checker all match, the result is a pass with evidence, and it comes after every rival.
-- `unrelated_ignored` and `exact_success_passes`: other evidence changes nothing, and one exact success is accepted.
+- `passed_is_exact_and_latest`: digest, case, kind and checker all match, the result is a pass with evidence, and it comes after every other row.
+- `unrelated_ignored` and `exact_success_passes`: evidence for another scope changes nothing, and one exact success is accepted.
 
-*Permitted:* a failure followed by a later pass. *Refused:* another checker, kind, digest or environment, a pass followed by an unfinished rerun, and two rows with unknown or equal order. Two different rows with one identity return `invalid_evidence`.
+The theorems start **after** the input checks. They assume well-formed rows, a `checkRef` for formal cases, exact repeats removed, producers authenticated for that checker, and one row per observation ID. Without unique IDs the Lean rule accepts a pass and a contradicting failure under one ID, and the file shows that example. The real function returns `invalid_evidence` there. Only the comparison covers that check, not the proof.
+
+*Permitted:* a failure followed by a later pass. *Refused:* another checker, kind, digest or environment, a pass followed by an unfinished rerun, and two rows with unknown or equal order.
 
 **Agent Runner** (#9061) · [AttemptAdmission.tla](AttemptAdmission.tla). Another caller may run between the read and the write, and any reply may be lost. The comparison runs the real SQLite statements with up to three connections and lets another caller run before each statement.
 
-*Permitted:* one admission is reachable. *Refused:* a second admission, a second payload, and "denied" for a caller that already won.
+*Permitted:* one admission is reachable. *Refused:* a second admission, a second payload, and "denied" for a caller that already won. The lost-reply rule holds only when a retry returns. It does not promise that one does.
 
 This is about the **saved admission only**. Whether a provider starts one worker belongs to #9063. The earlier [RunnerRecovery.tla](../2026-12-17-reuse-options/probes/RunnerRecovery.tla) gives the same five results again: a retry after "not found" can start two workers.
 
@@ -51,7 +53,7 @@ Yes. Each was run against deliberate mistakes:
 ## Findings
 
 1. **Work Claims needs a clock that never steps back.** Reproduced on the real function: ticket 1 is released at time 1, ticket 2 takes the same file, then the store reports time 0. Both leases are live, and the old holder can hand out a child claim. `ConditionalStore` asks for "authority time" but does not say this. *Owner:* #9071. Smallest fix: state it in the interface, and refuse a time earlier than the last one saved.
-2. **A grant can be revoked between the check and the admission.** TLC shows it in four states. `reserveAttempt` trusts the grant evidence it is given, so evidence that is already old is accepted. *Owner:* the caller at #9063 and #9064, which must check again when the worker starts.
+2. **A grant can be revoked between the check and the admission.** TLC shows it in four states. `reserveAttempt` trusts the grant evidence it is given, so evidence that is already old is accepted. *Owner:* the provider handoff in #9062 and #9064, which must check again when the worker starts. Recovery in #9063 only reads.
 3. **A link can replace one missing proof with another.** A PR in self-review mode without self-review is unfinished. If a human already approved it, adding a link to a ticket that requires a human makes it finished. Lean proves this can happen only with that approval, and BO-14 accepts a human approval in place of self-review. It needs a decision only if self-review should be required as well. *Owner:* #9113.
 4. **`assess` never compares the producer.** The requirement has no producer field, so a pass from any named producer counts. The earlier Lean model does require it. The caller must filter producers first. *Owner:* #9340 and PR Check #9098.
 

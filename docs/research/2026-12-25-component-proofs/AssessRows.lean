@@ -1,5 +1,7 @@
 -- BO-77 / V1-77-A. When may assess call one required case passed?
--- The caller authenticates captures and establishes attempt order. Numbers stand for exact values.
+-- This is assess.ts after its input checks. Those reject a formal case without a checkRef, drop exact
+-- repeats and return invalid_evidence for two different rows with one ID. The caller authenticates
+-- captures, accepts only approved producers and establishes attempt order. Numbers stand for exact values.
 namespace AssessRows
 
 inductive Result where
@@ -52,11 +54,14 @@ def judge (rows : List Row) : Verdict :=
 def assess (need : Scope) (all : List Row) : Verdict :=
   judge (all.filter fun r => decide (r.scope = need))
 
--- Passed means: one row for exactly this scope passed, with evidence, after all its rivals.
+-- What the input checks leave behind: one ID never names two different rows.
+def UniqueIds (rows : List Row) : Prop := ∀ r ∈ rows, ∀ s ∈ rows, s.id = r.id → s = r
+
+-- Passed means: one row for exactly this scope passed, with evidence, after every other row.
 theorem passed_is_exact_and_latest (need : Scope) (all : List Row)
-    (h : assess need all = .passed) :
+    (unique : UniqueIds all) (h : assess need all = .passed) :
     ∃ r ∈ all, r.scope = need ∧ r.result = .pass ∧ r.evidence ≠ 0 ∧
-      ∀ s ∈ all, s.scope = need → s.id = r.id ∨ before s r = true := by
+      ∀ s ∈ all, s.scope = need → s = r ∨ before s r = true := by
   unfold assess judge at h
   split at h
   · cases h
@@ -74,9 +79,9 @@ theorem passed_is_exact_and_latest (need : Scope) (all : List Row)
         · cases h
         · cases h
         · rename_i res
-          exact ⟨r, mem.1, mem.2, res, ev, fun s ms hs => top s ⟨ms, hs⟩⟩
+          exact ⟨r, mem.1, mem.2, res, ev, fun s ms hs => (top s ⟨ms, hs⟩).imp_left (unique r mem.1 s ms)⟩
 
--- Evidence for another digest, case, kind or checker changes nothing.
+-- After the input checks, evidence for another digest, case, kind or checker changes nothing.
 theorem unrelated_ignored (need : Scope) (all extra : List Row)
     (h : ∀ r ∈ extra, r.scope ≠ need) : assess need (all ++ extra) = assess need all := by
   have none : extra.filter (fun r => decide (r.scope = need)) = [] := by
@@ -98,6 +103,8 @@ example : assess ok.scope [ok, { later with result := .fail }] = .failed := by d
 example : assess ok.scope [{ ok with result := .fail }, later] = .passed := by decide
 example : assess ok.scope [ok, { later with order := none }] = .unverified := by decide
 example : assess ok.scope [ok, { later with order := some 1 }] = .unverified := by decide
+-- Without unique IDs the rule alone would accept a contradiction. assess.ts refuses it before this point.
+example : assess ok.scope [ok, { ok with result := .fail, evidence := 8 }] = .passed := by decide
 
 -- One digit per case for the comparison with assess.ts. Same nesting order as compare.mts.
 private def digit : Verdict → String

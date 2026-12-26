@@ -55,7 +55,8 @@ Next == Revoke \/ \E c \in Callers : Read(c) \/ Write(c) \/ Reply(c) \/ Lose(c)
 
 AtMostOneAdmission == wins <= 1
 OnePayload == Cardinality(bound) <= 1
-\* After its own admission a caller is never told "denied" or "conflict".
+\* If a retry returns after its own admission, it is never told "denied" or "conflict".
+\* This does not say that a retry returns.
 LostReplyIsRecovered == \A c \in Callers : won[c] /\ pc[c] = "out" => out[c] \in {"won", "again"}
 \* Negative controls. The guarded model must break both.
 NothingAdmitted == wins = 0
