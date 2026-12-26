@@ -58,7 +58,12 @@ export function validateProposal({ proposal, actor, review, fresh }: {
     if (!lookup.scope.includes(project)) missing.add(name + ' scope ' + project)
     const found = new Map<string, T>()
     for (const candidate of lookup.candidates) {
-      const { ref, revision, claim } = candidate
+      const { project, ref, revision, claim } = candidate
+      // Name only the gap. The caller did not ask for this project.
+      if (!text(project) || !lookup.scope.includes(project)) {
+        missing.add(name + ' ticket outside scope')
+        continue
+      }
       if (!text(ref) || !text(revision) || found.has(key(candidate))) missing.add(name + ' ticket ' + ref)
       if (claim !== null && !(typeof claim === 'object' && text(claim.holder) && text(claim.generation))) missing.add(name + ' owner of ' + ref)
       found.set(key(candidate), candidate)
