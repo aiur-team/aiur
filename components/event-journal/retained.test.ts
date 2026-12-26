@@ -145,6 +145,8 @@ test('processes racing to relay the same facts save and announce each one once',
     console.log(JSON.stringify({ heard, results }))`
   // Hold the write lock until every relay is running, so they queue for it.
   publisher(holder).send({ topic: 'review.ready' })
+  // A relay that checks the lock can briefly block this commit, so wait for it.
+  holder.exec('PRAGMA busy_timeout = 20000')
   holder.exec('BEGIN IMMEDIATE')
   const running = Array.from({ length: relays }, () =>
     promisify(execFile)(process.execPath, ['--input-type=module', '-e', relay]))
