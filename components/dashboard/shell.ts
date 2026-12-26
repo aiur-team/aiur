@@ -154,12 +154,13 @@ export function mountDashboard(input: DashboardInput) {
       group.addEventListener('keydown', event => { if (event.key === 'Escape') close() }, { signal })
     }
     const dates = new Map<string, string>(), times = new Map<string, number>()
+    const readable = () => alive() && selected(scope, selection, route) && alive()
     const read: ScopedSnapshotReader = section => {
       const missing = { state: 'unavailable', reason: 'Not in snapshot' } as const
-      if (!alive()) return missing
+      if (!readable()) return missing
       let result: ReturnType<ScopedSnapshotReader> = missing
       try { result = selection.read?.(section) ?? missing } catch { /* No upstream fallback. */ }
-      if (!alive()) return missing
+      if (!readable()) return missing
       const now = selection.now?.() ?? Date.now()
       if (result.state !== 'unavailable' && (!Number.isSafeInteger(result.validatedAtMs) ||
           result.validatedAtMs < 0 || result.validatedAtMs > now)) result = missing
@@ -167,7 +168,7 @@ export function mountDashboard(input: DashboardInput) {
       else times.set(section, result.validatedAtMs)
       status.title = [...times].map(([name, time]) => name + ' · ' + new Date(time).toUTCString()).join('\n')
       const label = result.state === 'unavailable' ? 'Unknown · ' + result.reason
-        : (result.state === 'empty' ? 'Empty · ' : '') + Math.floor((now - result.validatedAtMs) / 1000) + 's ago'
+        : (result.state === 'empty' ? 'Empty · ' : '') + Math.floor((now - result.validatedAtMs) / 1000) + 's old at load'
       dates.set(section, section + ' · ' + label)
       status.textContent = [...dates.values()].join('  ·  ')
       return result
@@ -211,7 +212,8 @@ export function mountDashboard(input: DashboardInput) {
     const header = node('header', '', 'aiur-shell__topbar')
     const settings = node('details', '', 'ad-group')
     const home = () => visit({ view: '/build', path: [], filter: '', scrollTop: 0, focus: '' }, 'navigate')
-    settings.append(node('summary', 'Settings'), button('Home', home), button('Reload', draw))
+    const reload = () => selected(scope, selection, route) ? draw() : retire()
+    settings.append(node('summary', 'Settings'), button('Home', home), button('Reload', reload))
     const health = node('span', selection.current ? 'Current' : 'Saved · read only')
     health.setAttribute('role', 'status')
     header.append(node('strong', 'Aiur', 'aiur-shell__wordmark'), node('span', scope.project + ' · ' + scope.repository),

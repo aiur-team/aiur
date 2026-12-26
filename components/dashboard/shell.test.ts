@@ -158,7 +158,7 @@ test('a scoped Verify page renders its actual empty, unavailable and dated state
     } })
   assert.ok(viewer !== 'invalidRoute')
   assert.ok(host.find('No checks recorded yet.'))
-  assert.ok(host.find('verify · Empty · 60s ago'))
+  assert.ok(host.find('verify · Empty · 60s old at load'))
   viewer.replaceScope({ ...scope, grantRevision:'g2' }, { route:page, slots })
   assert.ok(host.find('Verification results unavailable.'))
   assert.equal(host.find('No checks recorded yet.'),undefined)
@@ -234,13 +234,13 @@ test('simulated B uses shared local observations after A is gone, including dela
     })
     assert.equal(actions,viewers)
     for (const {host,viewer} of boards) {
-      assert.ok(host.find('board · 1s ago'))
+      assert.ok(host.find('board · 1s old at load'))
       host.find('Reload')!.click()
       viewer.replaceScope(scope, { route, slots, read, current:false, now:()=>62000 })
-      assert.ok(host.find('board · 61s ago'))
+      assert.ok(host.find('board · 61s old at load'))
       assert.ok(host.find('settings · Unknown · missing source'))
       for (let i=0;i<20;i++) host.find(record.value)!.dispatchEvent(new Event('scroll'))
-      assert.ok(host.find('board · 61s ago  ·  history · Empty · 61s ago'))
+      assert.ok(host.find('board · 61s old at load  ·  history · Empty · 61s old at load'))
     }
     assert.equal(actions,0)
     assert.equal(listeners,viewers)
@@ -310,4 +310,28 @@ test('reload expires the entire frame before running the first cleanup. Closing 
   assert.deepEqual(retained,[false,false])
   viewer.dispose()
   assert.deepEqual(retained,[false,false,false,false])
+})
+
+test('losing the selected path stops reads and reload retires the page without remounting', () => {
+  const host = new Item()
+  let grant = true, mounts = 0, reads = 0
+  let captured: SlotContext | undefined
+  const viewer = mountDashboard({
+    root: rootOf(host), scope, route: { ...route, path: ['42'] }, allows: () => grant,
+    slots: [{ ...graph, mount(context) {
+      mounts++
+      captured = context
+      context.root.textContent = 'private details'
+      return () => {}
+    } }],
+    read() { reads++; return { state:'ready', value:'sensitive', validatedAtMs: 42 } },
+  })
+  assert.ok(viewer !== 'invalidRoute' && captured)
+  assert.equal(captured.read('ticket').state, 'ready')
+  grant = false
+  const denied = captured.read('ticket')
+  host.find('Reload')!.click()
+  assert.deepEqual([mounts, reads, denied.state, captured.signal.aborted, !!host.find('private details')],
+    [1, 1, 'unavailable', true, false])
+  viewer.dispose()
 })
