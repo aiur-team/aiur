@@ -1,0 +1,277 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import './BO-09/controls.test.mts'
+import './BO-09/next-action.test.mts'
+import { applyControl, brokenControl, free, type Control, type Holds, type Key, type WeakerControl } from './BO-09/controls.mts'
+import { decide, plain } from './BO-09/next-action.mts'
+export { applyControl } from './BO-09/controls.mts'
+export { decide } from './BO-09/next-action.mts'
+
+// Sources: docs/research/2026-12-15-aiur-v1-component-review/implementation/components/BO-09.md, integration/reviews/01-13.md (V1-09-A to D),
+// integration/HANDOFFS.md, docs/research/2026-12-17-reuse-options/probes/TicketPause.tla.ts, components/group-tickets/src/decide.ts.
+// Domain of the next action: open, closed or unknown, launched or not, 6 attempt states, 4 owners, 3 sets of labels, 10 lists of up to two steps
+// from 7 kinds, 7 pull requests, and one of 12 other facts changed or none.
+// A held ticket is combined only with a gap in the facts.
+// Domain of the holds: ticket T with two pauses, a resume for each, one block and one unblock, each arriving at any time and any number of times,
+// a key used for another control or by another person, two dispatchers, one start request, an ended lease, an ended grant, a cancellation
+// and a reopening, every order.
+// Domain of the controls alone: also a second block with its own unblock, and the first key on ticket U.
+// Domain of the end: one pause and one block with their releases, generations 1 and 2, pull requests a and b for the first and c for the second, one saved proof for each, every order.
+export const contract = {
+  owner: 'BO-09',
+  scope: 'What may happen next to one ticket, which holds stop it, and when it is finished and delivered.',
+  assumptions: [
+    'The tracker decides each control, each start admission and each close in one step, and knows the present generation of the ticket.',
+    'The runner checks the grant and the holds again when a start request arrives, and can prove a start or a refusal.',
+    'The facts of one decision belong to one revision and one generation of one ticket.',
+  ],
+  invariants: [
+    'A resume clears only the pause that it names. It never clears a newer pause, a block, or a hold of another kind.',
+    'Every hold is shown with its own cause. Time ends only a timed wait. Work that is not affected can continue.',
+    'A control with the same key on the same ticket applies once and returns its first receipt. Another control, person or ticket never gets that receipt.',
+    'A worker starts only for an open ticket that was never launched, with no hold and a live grant, also when the request arrives late. A finished worker still counts.',
+    'A held ticket is not closed as delivered. A person with the grant may still cancel it.',
+    'An uncertain start blocks every other start. An ended lease proves nothing about the worker.',
+    'An existing pull request is continued, not started again. A finding on an old head asks for no repair.',
+    'Delivered means that each linked pull request of this generation landed, or that a verified check found nothing to change. A cancelled ticket is closed and not delivered, and releases nobody.',
+    'Missing facts stop effects, and they never hide a known hold.',
+  ],
+  progress:
+    'If no hold is on, the grant is live and nothing was launched, one look and one request start one worker. After all pull requests land, one proof, one close and one read back confirm it.',
+  exclusions: [
+    'Intake advice (normal, finish or stop). It needs measured landing history of a target, so its check is a replay of recorded samples.',
+    'A start request that vanished without proof. It stays uncertain until a person or the runner settles it.',
+    'A new launch after a reopening, and stopping a worker when its ticket closes. This file follows the one launch of generation 1.',
+    'Retry after a failed attempt. The default allows none, and this specification has none.',
+    'Which finding deserves a repair, and transfer of the lease itself (BO-03).',
+  ],
+  tickets: {
+    'V1-09-A': 'decide: phase, every pause and blocker, runnable steps and one next action. An unknown prerequisite never permits a start.',
+    'V1-09-B': 'step with control and recover: a late resume for pause 1 cannot clear pause 2. decide: an open pull request asks for review, not for a new worker.',
+    'V1-09-C': 'step with prove, close, cancel and reopen: a proof for generation 1 cannot close generation 2.',
+    'V1-09-D': 'step with see, start, accept and recover for two dispatchers, and close with a lost reply and readback. A real second machine still needs a live check.',
+  },
+} as const
+
+// The shared record of ticket T.
+type Launch = { at: 'none' | 'travelling' | 'lost' | 'refused' | 'running' | 'finished', known: 'none' | 'uncertain' | 'running' | 'finished', starts: number }
+type Merged = 'none' | 'open' | 'merged'
+export type State = Holds & {
+  leaseOver: boolean, saw: { A: boolean, B: boolean }, launch: Launch
+  generation: 1 | 2, pulls: { a: Merged, b: Merged, c: Merged }, proof: 0 | 1 | 2
+  end: 'open' | 'delivered' | 'cancelled', told: 'open' | 'uncertain' | 'delivered' | 'cancelled', closes: number, released: boolean }
+type Who = 'A' | 'B'
+export type Action = Control | { do: 'reuse key', key: 'p1', as: 'unblock' | 'other person' } | { do: 'see' | 'start' | 'recover', who: Who } |
+  { do: 'accept' | 'lose' | 'finish' | 'lease ends' | 'revoke' } |
+  { do: 'open' | 'land', pull: 'a' | 'b' | 'c' } | { do: 'prove', listing: boolean } | { do: 'close', conditional: boolean } |
+  { do: 'cancel', generation: 1 | 2 } | { do: 'reopen' | 'read back' | 'release' }
+export type WeakerStep = WeakerControl | 'key without the control' | 'key without the person' |
+  'trust the first look' | 'start after a pause' | 'a new lease may start' |
+  'close on an old proof' | 'trust the saved list' | 'an unreadable list is empty' | 'close without a condition' | 'a cancel releases' | 'close again when unsure' |
+  'close without a grant' | 'cancel any generation' | 'close a held ticket' | 'a finished worker is forgotten' | 'start on a closed ticket' | 'start for an old generation'
+const nothing: Launch = { at: 'none', known: 'none', starts: 0 }
+export const start: State = { ...free, leaseOver: false, saw: { A: false, B: false },
+  launch: nothing, generation: 1, pulls: { a: 'none', b: 'none', c: 'none' }, proof: 0, end: 'open', told: 'open', closes: 0, released: false }
+
+/** One control, one move of a dispatcher, the runner or the tracker. undefined: this cannot happen now. */
+export function step(s: State, a: Action, weaker?: WeakerStep): { state: State, answer: string } | undefined {
+  const to = (answer: string, change: Partial<State> = {}) => ({ answer, state: { ...s, ...change } })
+  const held = s.pause.on || s.block.on || !s.granted || (s.end !== 'open' && weaker !== 'start on a closed ticket') ||
+    (s.generation !== 1 && weaker !== 'start for an old generation')
+  const mine = (s.generation === 1 ? [s.pulls.a, s.pulls.b] : [s.pulls.c]).filter(state => state !== 'none')
+  switch (a.do) {
+    case 'control': {
+      const { answer, change } = applyControl(s, a, weaker as WeakerControl)
+      return to(answer, change)
+    }
+    // The key of a pause, now sent with an unblock or by another person.
+    case 'reuse key': return !s.receipts[a.key] ? undefined : weaker === 'key without the control' && a.as === 'unblock' ? to('unblocked')
+      : weaker === 'key without the person' && a.as === 'other person' ? to(s.receipts[a.key]) : to('conflict')
+    case 'see': {
+      if (s.generation !== 1) return
+      const next = decide({ ...plain, granted: s.granted, closed: s.end !== 'open',
+        attempt: s.launch.known === 'none' ? 'none' : s.launch.known === 'running' ? 'running' : s.launch.known === 'finished' ? 'stopped' : 'unknown',
+        launched: s.launch.known === 'running' || s.launch.known === 'finished',
+        labels: [...(s.pause.on ? ['aiur:paused'] : []), ...(s.block.on ? ['aiur:blocked'] : [])] })
+      return to(next.action, { saw: { ...s.saw, [a.who]: next.action === 'start' } })
+    }
+    case 'start': {
+      if (!s.saw[a.who]) return
+      const saw = { ...s.saw, [a.who]: false }
+      if (held && weaker !== 'trust the first look') return to('held', { saw })
+      if (s.launch.known !== 'none' && !(weaker === 'a new lease may start' && s.leaseOver)) return to(s.launch.known, { saw })
+      return to('sent', { saw, launch: { ...s.launch, at: 'travelling', known: 'uncertain' } })
+    }
+    case 'accept':
+      if (s.launch.at !== 'travelling') return
+      if (held && weaker !== 'start after a pause' && weaker !== 'trust the first look') return to('done', { launch: { ...s.launch, at: 'refused' } })
+      return to('done', { launch: { ...s.launch, at: 'running', starts: s.launch.starts + 1 } })
+    case 'finish': return s.launch.at === 'running' ? to('done', { launch: { ...s.launch, at: 'finished' } }) : undefined
+    case 'lose': return s.launch.at === 'travelling' ? to('silence', { launch: { ...s.launch, at: 'lost' } }) : undefined
+    case 'recover': {
+      if (s.launch.known !== 'uncertain' && s.launch.known !== 'running') return
+      if (s.launch.at === 'finished') return to('finished', { launch: { ...s.launch, known: weaker === 'a finished worker is forgotten' ? 'none' : 'finished' } })
+      if (s.launch.at === 'running') return to('attach', { launch: { ...s.launch, known: 'running' } })
+      return s.launch.at === 'refused' ? to('not started', { launch: { ...s.launch, known: 'none' } }) : to('uncertain')
+    }
+    case 'lease ends': return s.leaseOver || s.launch.known !== 'uncertain' ? undefined : to('done', { leaseOver: true })
+    case 'revoke': return s.granted ? to('done', { granted: false }) : undefined
+    case 'open': return s.end === 'open' && s.pulls[a.pull] === 'none' && (a.pull === 'c') === (s.generation === 2) ? to('done', { pulls: { ...s.pulls, [a.pull]: 'open' } }) : undefined
+    case 'land': return s.pulls[a.pull] === 'open' ? to('done', { pulls: { ...s.pulls, [a.pull]: 'merged' } }) : undefined
+    case 'prove': {
+      const listed = !a.listing && weaker === 'an unreadable list is empty' ? mine.filter(state => state === 'merged') : mine
+      return (a.listing || weaker === 'an unreadable list is empty') && listed.length && listed.every(state => state === 'merged') ? to('proven', { proof: s.generation }) : to('no proof')
+    }
+    case 'close': {
+      if (!s.proof) return
+      if (s.end !== 'open' && !(weaker === 'close again when unsure' && s.told === 'uncertain')) return to('already closed')
+      if ((!s.granted && weaker !== 'close without a grant') || (!a.conditional && weaker !== 'close without a condition')) return to('unsupported')
+      if ((s.pause.on || s.block.on) && weaker !== 'close a held ticket') return to('held')
+      if (s.proof !== s.generation && weaker !== 'close on an old proof' && weaker !== 'close without a condition') return to('stale')
+      // A pull request can be linked after the proof was saved.
+      if (!mine.every(state => state === 'merged') && !['trust the saved list', 'an unreadable list is empty', 'close without a condition'].includes(weaker!)) return to('stale')
+      return to('silence', { end: 'delivered', told: 'uncertain', closes: s.closes + 1 })
+    }
+    case 'cancel': return s.end !== 'open' || !s.granted || (a.generation !== s.generation && weaker !== 'cancel any generation') ? to('stale')
+      : to('silence', { end: 'cancelled', told: 'uncertain', closes: s.closes + 1 })
+    case 'read back': return s.told === 'uncertain' ? to(s.end, { told: s.end }) : undefined
+    case 'release': return s.told === 'delivered' || (weaker === 'a cancel releases' && s.told === 'cancelled') ? to('released', { released: true }) : to('waits')
+    case 'reopen': return s.end !== 'open' && s.generation === 1 ? to('done', { generation: 2, end: 'open', told: 'open', closes: 0, released: false }) : undefined
+  }
+}
+
+// Written from the promises, on holds, workers and pull requests as they really are. It never calls step or decide.
+function broken(before: State, a: Action, after: State, answer: string) {
+  const hold = brokenControl(before, a, after)
+  if (hold) return hold
+  if (a.do === 'reuse key' && answer !== 'conflict') return 'false receipt'
+  if (after.launch.starts > 1) return 'two workers'
+  if (after.launch.starts > before.launch.starts && (before.pause.on || before.block.on || !before.granted)) return 'started while held'
+  if (after.launch.starts > before.launch.starts && (before.end !== 'open' || before.generation !== 1)) return 'started for a ticket that ended'
+  if (after.closes > 1) return 'closed twice'
+  if (after.end !== before.end && after.end !== 'open') {
+    if (!before.granted) return 'closed without a grant'
+    if (a.do === 'cancel' && a.generation !== before.generation) return 'newer ticket cancelled'
+    const linked = before.generation === 1 ? [before.pulls.a, before.pulls.b] : [before.pulls.c]
+    if (after.end === 'delivered' && (before.pause.on || before.block.on)) return 'closed while held'
+    if (after.end === 'delivered' && (linked.includes('open') || !linked.includes('merged'))) return 'false delivery'
+  }
+  if (after.released && !before.released && before.end !== 'delivered') return 'released without delivery'
+}
+
+const control = (...keys: Key[]): Action[] => keys.map(key => ({ do: 'control', key, ticket: 'T' }))
+const groups: Record<'holds' | 'end', Action[]> = {
+  holds: [...control('p1', 'p2', 'r1', 'r2', 'b1', 'u1'), { do: 'reuse key', key: 'p1', as: 'unblock' }, { do: 'reuse key', key: 'p1', as: 'other person' },
+    ...(['A', 'B'] as const).flatMap(who => (['see', 'start', 'recover'] as const).map(name => ({ do: name, who }))),
+    ...(['accept', 'lose', 'finish', 'lease ends', 'revoke', 'reopen'] as const).map(name => ({ do: name })), { do: 'cancel', generation: 1 }],
+  end: [...control('p1', 'r1', 'b1', 'u1'), ...(['a', 'b', 'c'] as const).flatMap(pull => (['open', 'land'] as const).map(name => ({ do: name, pull }))),
+    ...[true, false].flatMap((yes): Action[] => [{ do: 'prove', listing: yes }, { do: 'close', conditional: yes }]),
+    { do: 'cancel', generation: 1 }, { do: 'cancel', generation: 2 }, ...(['reopen', 'read back', 'release', 'revoke'] as const).map(name => ({ do: name }))],
+}
+function explore(group: keyof typeof groups, weaker?: WeakerStep, stopAt?: string) {
+  const key = ({ receipts, ...rest }: State) => JSON.stringify([rest, Object.entries(receipts).sort().join()])
+  const seen = new Set([key(start)]), queue = [start], answers = new Set<string>(), found = new Set<string>()
+  let steps = 0
+  for (const before of queue) for (const action of groups[group]) {
+    const next = step(before, action, weaker)
+    if (!next) continue
+    steps++
+    answers.add(action.do + ' ' + next.answer)
+    const fault = broken(before, action, next.state, next.answer), name = key(next.state)
+    if (fault) found.add(fault)
+    if (fault && fault === stopAt) return { states: seen.size, steps, answers, found, all: queue }
+    else if (!fault && !seen.has(name)) { seen.add(name); queue.push(next.state) }
+  }
+  return { states: seen.size, steps, answers, found, all: queue }
+}
+const everything = { holds: explore('holds'), end: explore('end') }
+function run(path: Action[], weaker?: WeakerStep) {
+  let state = start
+  const answers = path.map(action => {
+    const next = step(state, action, weaker)
+    assert.ok(next, JSON.stringify(action))
+    state = next.state
+    return next.answer
+  })
+  return { state, answers }
+}
+const by = (who: Who, ...names: ('see' | 'start' | 'recover')[]): Action[] => names.map(name => ({ do: name, who }))
+const landed: Action[] = [{ do: 'open', pull: 'a' }, { do: 'open', pull: 'b' }, { do: 'land', pull: 'a' }, { do: 'land', pull: 'b' }]
+const prove: Action = { do: 'prove', listing: true }, close: Action = { do: 'close', conditional: true }
+
+test('BO-09 allowed: one close after both pull requests land, and then the release', () => {
+  assert.deepEqual(run([...landed, prove, close, { do: 'read back' }, { do: 'release' }]).answers.slice(-4), ['proven', 'silence', 'delivered', 'released'])
+})
+
+test('BO-09 refused: a hold after the proof, an old proof, a cancelled ticket and an unreadable list', () => {
+  // The hold came after the proof and before the close.
+  assert.equal(run([...landed, prove, ...control('p1'), close]).answers.at(-1), 'held')
+  assert.equal(run([...landed, prove, close, { do: 'reopen' }, close]).answers.at(-1), 'stale')
+  assert.deepEqual(run([...landed, { do: 'prove', listing: false }, { do: 'cancel', generation: 1 }, { do: 'read back' }, { do: 'release' }]).answers.slice(-4),
+    ['no proof', 'silence', 'cancelled', 'waits'])
+})
+
+test('BO-09 recovery: a lost start reply and a lost close reply are each found once', () => {
+  const race = run([...by('A', 'see'), ...by('B', 'see'), ...by('A', 'start'), ...by('B', 'start', 'recover'), { do: 'lease ends' }, ...by('B', 'see'), { do: 'accept' }, ...by('B', 'recover', 'see')])
+  assert.deepEqual([race.answers.slice(2), race.state.launch.starts], [['sent', 'uncertain', 'uncertain', 'done', 'none', 'done', 'attach', 'none'], 1])
+  assert.deepEqual(run([...by('A', 'see'), ...control('p1'), ...by('A', 'start')]).answers.at(-1), 'held')
+  assert.equal(run([...by('A', 'see', 'start'), ...control('p1'), { do: 'accept' }]).state.launch.starts, 0)
+  // The worker started and finished before anybody saw it. It still counts.
+  const over = run([...by('A', 'see'), ...by('B', 'see'), ...by('A', 'start'), { do: 'accept' }, { do: 'finish' }, ...by('A', 'recover'), ...by('B', 'start', 'see')])
+  assert.deepEqual(over.answers.slice(-3), ['finished', 'finished', 'none'])
+  const again = run([...landed, prove, close, close, { do: 'read back' }])
+  assert.deepEqual([again.answers.slice(-2), again.state.closes], [['already closed', 'delivered'], 1])
+})
+
+test('BO-09 bounded: every order of controls, starts and ends', () => {
+  const { holds, end } = everything
+  assert.deepEqual([...holds.found, ...end.found], [])
+  assert.deepEqual([holds.states, holds.steps, end.states, end.steps], [13_908, 187_751, 4_158, 49_509])
+  for (const outcome of ['control resumed', 'control stale', 'control unblocked', 'control denied', 'reuse key conflict', 'see start', 'see none', 'start sent', 'start held', 'start uncertain',
+    'recover attach', 'recover uncertain', 'recover not started', 'recover finished']) assert.ok(holds.answers.has(outcome), outcome)
+  for (const outcome of ['prove proven', 'prove no proof', 'close silence', 'close stale', 'close held', 'close unsupported', 'close already closed', 'cancel silence',
+    'read back delivered', 'read back cancelled', 'release released',
+    'release waits'])
+    assert.ok(end.answers.has(outcome), outcome)
+})
+
+test('BO-09 progress: a free ticket starts one worker, and a landed ticket closes once', () => {
+  let starts = 0, ends = 0
+  for (const from of everything.holds.all) {
+    if (from.pause.on || from.block.on || !from.granted || from.end !== 'open' || from.generation !== 1 || from.launch.known !== 'none') continue
+    starts++
+    let state = from
+    const answers = [...by('A', 'see', 'start'), { do: 'accept' } as Action, ...by('B', 'recover')].map(action => {
+      const next = step(state, action)!
+      state = next.state
+      return next.answer
+    })
+    assert.deepEqual([answers, state.launch.starts], [['start', 'sent', 'done', 'attach'], 1])
+  }
+  for (const from of everything.end.all) {
+    const linked = (from.generation === 1 ? [from.pulls.a, from.pulls.b] : [from.pulls.c]).filter(state => state !== 'none')
+    if (from.pause.on || from.block.on || !from.granted || from.end !== 'open' || !linked.length || linked.includes('open')) continue
+    ends++
+    let state = from
+    for (const action of [prove, close, { do: 'read back' }] as Action[]) state = step(state, action)!.state
+    assert.deepEqual([state.told, state.closes], ['delivered', 1])
+  }
+  assert.deepEqual([starts, ends], [160, 116])
+})
+
+test('BO-09 negative control: each weaker rule breaks its promise', () => {
+  const expected: Record<Exclude<WeakerStep, WeakerControl>, string> = {
+    'key without the control': 'false receipt', 'key without the person': 'false receipt', 'trust the first look': 'started while held',
+    'start after a pause': 'started while held', 'a new lease may start': 'two workers', 'a finished worker is forgotten': 'two workers',
+    'close on an old proof': 'false delivery', 'trust the saved list': 'false delivery', 'an unreadable list is empty': 'false delivery', 'close without a condition': 'false delivery',
+    'a cancel releases': 'released without delivery',
+    'close again when unsure': 'closed twice', 'close without a grant': 'closed without a grant', 'cancel any generation': 'newer ticket cancelled', 'close a held ticket': 'closed while held',
+    'start on a closed ticket': 'started for a ticket that ended', 'start for an old generation': 'started for a ticket that ended' }
+  for (const [weaker, fault] of Object.entries(expected)) {
+    const group = /^close|proof|list|cancel/.test(weaker) ? 'end' : 'holds'
+    assert.ok(explore(group, weaker as WeakerStep, fault).found.has(fault), weaker)
+  }
+  // The visible harm: a second person paused the ticket, and the late resume of the first pause started a worker.
+  const late = run([...control('p1', 'p2', 'r1'), ...by('A', 'see', 'start'), { do: 'accept' }], 'resume any pause')
+  assert.deepEqual([late.state.pause, late.state.launch.starts], [{ revision: 2, on: false }, 1])
+})
