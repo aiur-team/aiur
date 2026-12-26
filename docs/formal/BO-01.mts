@@ -7,18 +7,21 @@ import test from 'node:test'
 // twelve ways to end, three kinds of reader, and every order of these actions. Events: lists of up to three from two IDs, three cursors, two values.
 export const contract = {
   owner: 'BO-01',
-  scope: 'One reserved attempt, from its launch request to a verified result. Several callers may launch, recover and read it.',
+  scope: 'One reserved attempt, from its launch request to a verified result. Several callers may launch, recover and read it. A separate decision checks a session refresh (#9615).',
   assumptions: [
     'Reservation, payload binding and turn records are durable, and each is saved in one step.',
     'The provider checks the current grant and the deadline in the same step that starts the worker, and again for each guide and turn.',
     'A positive lookup, a refusal or an exit comes from the provider for this exact attempt. An empty lookup proves nothing.',
     'The session itself reports its effective tools after they were restricted.',
+    'Refresh starts with a ready handle. Binding validity and preflight are inputs. Provider receipts truthfully identify current possession in this scope.',
   ],
   invariants: [
     'At most one worker starts for an attempt, whatever happens to a reply.',
     'No worker starts, no guide is delivered and no turn begins without a current grant or after the deadline.',
     'The intent and the payload never change after they are bound.',
     'Guides reach a session only while its confirmed tools are exactly the permitted ones, and a turn also needs every guide.',
+    'Only a valid matching binding retires the old handle, even on failed preflight. A turn already in flight can still settle once.',
+    'Before the next turn, every required digest needs a receipt for this attempt, session, step and checkout revision.',
     'One turn at a time, within the turn limit and the deadline. A progress interval never starts a turn.',
     'A reader reports a non-start only after a refusal, and learns private results only with result access.',
     'Exit zero alone verifies nothing. A verified result has the requested output and an unchanged subject.',
@@ -28,10 +31,11 @@ export const contract = {
     'How a real provider stores, finds or refuses a request (live check of the selected adapter).',
     'Cleanup of the worker process (BO-13), spend (BO-25), role content (BO-41) and delivery evidence (BO-10).',
     'Whether the output is good. The caller names the expected output.',
+    'Refresh checks one decision at a time, apart from launch. It omits overlapping refreshes, provider I/O, byte validation and actual spend amounts.',
   ],
   tickets: {
     'V1-01-A': 'reserve and launch: repeating either with the same input sends nothing. A changed intent or payload conflicts.',
-    'V1-01-B': 'confirm, guide and turn: no guide before exact tools, no turn before both guides, one progress question per ordinary turn.',
+    'V1-01-B': 'confirm, guide and turn: no guide before exact tools, no turn before both guides, one progress question per ordinary turn. Refresh checks handle retirement and scoped receipts at readiness and at prompt time.',
     'V1-01-C': 'recover and eventsAfter: recovery only reads. It reports uncertain unless the provider has positive evidence, and never repeats an event.',
     'V1-01-D': 'accept: a result is verified only with a confirmed exit zero, the requested output and an unchanged subject.',
   },
@@ -254,4 +258,122 @@ test('BO-01 bounded: every list of up to three events is replayed once or refuse
   assert.deepEqual([count, replayed], [7_540, 436])
   const four = { cursor: 4, id: 'd', percent: 10 }, five = { cursor: 5, id: 'e', percent: 20 }
   assert.deepEqual(eventsAfter([four, five, five], 4), [five])
+})
+
+// #9615. Keep the two guide digests unchanged across R1 → R2. A successful preflight
+// includes the provider's checkout and permission checks. It cannot confirm delivery.
+type Receipt = { attempt?: string, session: string, step: string, revision?: string, digest: string }
+const first = { attempt: 'A', session: 'S', step: 'code', revision: 'R2', digest: 'H1' }
+const second = { ...first, digest: 'H2' }
+type Handle = 'old' | 'fresh'
+type Session = { current: Handle | null, inFlight: Handle | null, settled: number }
+const original: Session = { current: 'old', inFlight: null, settled: 0 }
+type Binding = 'same' | 'conflict' | 'invalid'
+type RefreshFault = keyof Receipt | 'keep on failed preflight' | 'retire any binding' | 'forget outstanding work'
+
+const loaded: Record<Handle, Receipt[]> = {
+  old: [first, second].map(row => ({ ...row, revision: 'R1' })), fresh: [first, second],
+}
+
+function hasGuides(handle: Handle, rows: readonly Receipt[], weaker?: RefreshFault) {
+  const fields = ['attempt', 'session', 'step', 'revision', 'digest'] as const
+  return loaded[handle].every(guide => rows.some(row =>
+    fields.every(field => field === weaker || row[field] === guide[field])))
+}
+
+function refresh(s: Session, binding: Binding, preflight: boolean, rows: readonly Receipt[], weaker?: RefreshFault): Session {
+  if (binding !== 'same') return weaker === 'retire any binding' ? { ...s, current: null } : s
+  if (!preflight && weaker === 'keep on failed preflight') return s
+  const retired = { ...s, current: null, inFlight: weaker === 'forget outstanding work' ? null : s.inFlight }
+  if (!preflight || s.inFlight) return retired
+  return hasGuides('fresh', rows, weaker) ? { ...retired, current: 'fresh' } : retired
+}
+
+function prompt(s: Session, by: Handle, rows: readonly Receipt[], weaker?: 'trust readiness'): Session {
+  if (s.current !== by || s.inFlight) return s
+  return weaker === 'trust readiness' || hasGuides(by, rows) ? { ...s, inFlight: by } : s
+}
+
+function reply(s: Session, by: Handle): Session {
+  return s.inFlight === by ? { ...s, inFlight: null, settled: s.settled + 1 } : s
+}
+
+test('BO-01 refresh: old receipts cannot unlock a new checkout, but replaying its own receipts can', () => {
+  const prior = loaded.old
+  const pending = refresh(original, 'same', true, prior)
+  assert.equal(prompt(pending, 'old', loaded.old).inFlight, null)
+  assert.equal(prompt(pending, 'fresh', loaded.fresh).inFlight, null)
+  const resumed = refresh(pending, 'same', true, [...prior, second, first])
+  assert.equal(prompt(resumed, 'old', loaded.old).inFlight, null)
+  assert.equal(reply(prompt(resumed, 'fresh', loaded.fresh), 'fresh').settled, 1)
+})
+
+test('BO-01 refresh: failed preflight retires the sender but its outstanding turn settles once', () => {
+  const retired = refresh(prompt(original, 'old', loaded.old), 'same', false, [])
+  assert.deepEqual(retired, { current: null, inFlight: 'old', settled: 0 })
+  assert.deepEqual(reply(retired, 'fresh'), retired)
+  const done = reply(retired, 'old')
+  assert.deepEqual(done, { current: null, inFlight: null, settled: 1 })
+  assert.deepEqual(reply(done, 'old'), done)
+  assert.deepEqual(prompt(done, 'old', loaded.old), done)
+  const resumed = refresh(done, 'same', true, [first, second])
+  assert.equal(reply(prompt(resumed, 'fresh', loaded.fresh), 'fresh').settled, 2)
+})
+
+// Every ordered list of zero to two rows from 17 named examples. Only the
+// first two are witnesses, so the judge never needs to implement field matching.
+const samples: Receipt[] = [
+  first, second, { ...second, digest: 'H3' },
+  ...[first, second].flatMap(row => {
+    const { attempt, revision, ...legacy } = row
+    return [
+      { ...row, session: 'T' }, { ...row, step: 'plan' }, { ...row, attempt: 'B' }, { ...row, revision: 'R1' },
+      { ...legacy, attempt }, { ...legacy, revision }, legacy,
+    ]
+  }),
+]
+const lists: Receipt[][] = [[], ...samples.map(a => [a]), ...samples.flatMap(a => samples.map(b => [a, b]))]
+
+test('BO-01 prompt: recheck possession after readiness for each of the 307 possible receipt lists', () => {
+  const ready = refresh(original, 'same', true, loaded.fresh)
+  let started = 0
+  for (const rows of lists) {
+    const allowed = rows.includes(first) && rows.includes(second)
+    const launched = prompt(ready, 'fresh', rows).inFlight
+    assert.equal(launched, allowed ? 'fresh' : null)
+    if (launched) started++
+  }
+  assert.equal(started, 2)
+  assert.equal(prompt(ready, 'fresh', [first], 'trust readiness').inFlight, 'fresh')
+  assert.equal(prompt(ready, 'fresh', [first]).inFlight, null)
+})
+
+function inspectRefresh(weaker?: RefreshFault) {
+  const faults = new Set<string>()
+  let cases = 0
+  for (const binding of ['same', 'conflict', 'invalid'] as const) for (const preflight of [false, true]) {
+    for (const busy of [false, true]) for (const rows of lists) {
+      cases++
+      const before = busy ? prompt(original, 'old', loaded.old) : original
+      const after = refresh(before, binding, preflight, rows, weaker)
+      const settled = reply(reply(after, 'old'), 'old')
+      if (after.inFlight !== before.inFlight || settled.inFlight || settled.settled !== Number(busy)) faults.add('lost accounting')
+      if (prompt(settled, 'old', loaded.old).inFlight !== (binding === 'same' ? null : 'old')) faults.add(binding === 'same' ? 'stale turn' : 'eviction')
+      const allowed = binding === 'same' && preflight && !busy && rows.includes(first) && rows.includes(second)
+      if (prompt(settled, 'fresh', loaded.fresh).inFlight !== (allowed ? 'fresh' : null)) faults.add(allowed ? 'blocked replay' : 'unconfirmed turn')
+    }
+  }
+  return { cases, faults: [...faults] }
+}
+
+test('BO-01 bounded refresh: three bindings, two preflight outcomes, idle or busy and 307 receipt lists', () => {
+  assert.deepEqual(inspectRefresh(), { cases: 3_684, faults: [] })
+})
+
+test('BO-01 refresh negative controls: losing one receipt field, a handle or a live turn is observable', () => {
+  for (const field of ['attempt', 'session', 'step', 'revision', 'digest'] as const)
+    assert.deepEqual(inspectRefresh(field).faults, ['unconfirmed turn'], field)
+  assert.deepEqual(inspectRefresh('keep on failed preflight').faults, ['stale turn'])
+  assert.deepEqual(inspectRefresh('retire any binding').faults, ['eviction'])
+  assert.deepEqual(inspectRefresh('forget outstanding work').faults, ['lost accounting'])
 })

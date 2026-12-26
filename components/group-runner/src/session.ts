@@ -1,8 +1,10 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { sameBinding } from './identity.ts'
+import { bindingFields, sameBinding } from './identity.ts'
 
 /** Instructions paired with the SHA-256 digest of their exact text. */
 export type Guide = { digest: string, body: string }
+/** Provider confirmation of a guide for one session and step. Echo the opaque scope received at delivery. */
+export type GuideReceipt = { session: string, step: string, digest: string, scope: string }
 /** The route, account, model and role fixed when the attempt was admitted. */
 export type Binding = { attempt: string, route: string, account: string, model: string, role: string }
 /**
@@ -39,8 +41,11 @@ export interface Provider {
   // Find the session already created for this attempt, without creating one.
   find(attempt: string): Promise<string | null>
   restrict(session: string, rules: { tools: readonly string[], callsPerTurn: number }): Promise<Effective>
-  receipts(session: string): Promise<readonly { session: string, step: string, digest: string }[]>
-  deliver(session: string, step: string, guide: Guide): Promise<void>
+  /** Report current possession. A query cannot renew old evidence or change its scope. */
+  receipts(session: string, query: { step: string, scope: string }): Promise<readonly GuideReceipt[]>
+  /** Preserve the scope of this binding and revision on the worker's acknowledgment. */
+  deliver(session: string, step: string, guide: Guide, scope: string): Promise<void>
+  /** Enforce the current grant and instruction residency atomically with the prompt. */
   turn(session: string, input: TurnInput): Promise<{ output: string, spent?: string }>
 }
 /** Durable attempt state used to retire old handles and avoid resending a turn with an unknown outcome. */
@@ -54,42 +59,44 @@ export type Progress = { attempt: string, request: string, percent: number | nul
 
 const sha = (body: string) => createHash('sha256').update(body).digest('hex')
 const count = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0
+const present = (value: unknown) => typeof value === 'string' && value.trim().length > 0
+const identified = (binding: Binding) => bindingFields.every(field => present(binding[field]))
+
+/** @internal A trusted caller rejecting a refresh can retire only its exact binding. Active turns settle normally. */
+export function retireSession(binding: Binding, store: Store): void {
+  if (!identified(binding)) return
+  store.transact(binding.attempt, saved => {
+    const result = undefined
+    if (!saved || !sameBinding(saved.binding, binding)) return { result }
+    return { result, save: { ...saved, retired: true } }
+  })
+}
 
 function copyBinding({ attempt, route, account, model, role }: Binding): Binding {
   return { attempt, route, account, model, role }
 }
 
-function snapshotRun(input: Run): Run {
-  const { binding, step, revision, required, optional, maxGuideBytes, tools, limits, hosted, progressIntervalMs } = input
+function snapshotRun(input: Run, binding: Binding): Run {
+  const { step, revision, required, optional, maxGuideBytes, tools, limits, hosted, progressIntervalMs } = input
   const { turns, callsPerTurn, deadlineMs, spendCap } = limits
   return {
-    binding: copyBinding(binding), step, revision, maxGuideBytes, hosted, progressIntervalMs,
+    binding, step, revision, maxGuideBytes, hosted, progressIntervalMs,
     limits: { turns, callsPerTurn, deadlineMs, spendCap },
     tools: { required: [...tools.required], permitted: [...tools.permitted] },
-    required: required.map(({ digest, body }) => ({ digest, body })),
-    optional: optional.map(({ id, digest, about, load }) => ({
+    required: [...required].map(({ digest, body }) => ({ digest, body })),
+    optional: [...optional].map(({ id, digest, about, load }) => ({
       id, digest, about, load: async () => load.call({ id, digest, about, load }),
     })),
   }
 }
 
-/**
- * Open or resume a worker and verify its permissions and required instructions before accepting prompts.
- * @param input - Settings for this handle, captured at entry. The provider still checks live authority at each effect.
- * @param clock - Current time in milliseconds on the same clock as the deadline.
- * @returns A session handle when ready, or a pending, unsupported, conflicting or uncertain result.
- */
-export async function openSession(input: Run, provider: Provider, store: Store, clock: () => number) {
-  const run = snapshotRun(input)
-  const { binding, step, limits, tools, maxGuideBytes } = run, { attempt } = binding
-  const unsupported = (unmet: string[]) => ({ kind: 'unsupported', unmet }) as const
-  const uncertain = { kind: 'uncertain' } as const
+function preflight(run: Run, now: number) {
+  const { step, limits, tools, maxGuideBytes } = run
   const guides = new Map<string, Guide>()
-
   const invalid: string[] = []
-  if (!Object.values(binding).every(value => value.trim()) || !step || !run.revision || !limits.spendCap) invalid.push('binding')
+  if (![step, run.revision, limits.spendCap].every(present)) invalid.push('binding')
   if (!count(limits.turns) || !count(limits.callsPerTurn) || !count(limits.deadlineMs) || !count(run.progressIntervalMs)) invalid.push('limits')
-  if (limits.deadlineMs <= clock()) invalid.push('deadline')
+  if (limits.deadlineMs <= now) invalid.push('deadline')
   for (const guide of run.required) {
     if (sha(guide.body) !== guide.digest) invalid.push('guide ' + guide.digest)
     guides.set(guide.digest, guide)
@@ -97,7 +104,40 @@ export async function openSession(input: Run, provider: Provider, store: Store, 
   const preloadBytes = [...guides.values()].reduce((bytes, { body }) => bytes + Buffer.byteLength(body), 0)
   if (!count(maxGuideBytes) || preloadBytes > maxGuideBytes) invalid.push('guide size')
   for (const tool of tools.required) if (!tools.permitted.includes(tool)) invalid.push('tool ' + tool)
-  if (invalid.length) return unsupported(invalid)
+  return { run, guides, invalid }
+}
+
+/**
+ * Open or resume a worker and verify its permissions and required instructions before accepting prompts.
+ * A matching refresh retires the previous handle even if local validation fails. A pending turn can still settle its cost.
+ * @param input - Settings for this handle, captured at entry. The provider still checks live authority at each effect.
+ * @param clock - Current time in milliseconds on the same clock as the deadline.
+ * @returns A session handle when ready, or a pending, unsupported, conflicting or uncertain result.
+ */
+export async function openSession(input: Run, provider: Provider, store: Store, clock: () => number) {
+  const unsupported = (unmet: string[]) => ({ kind: 'unsupported', unmet }) as const
+  const uncertain = { kind: 'uncertain' } as const
+  let binding: Binding
+  try {
+    binding = copyBinding(input.binding)
+  } catch {
+    return unsupported(['binding'])
+  }
+  if (!identified(binding)) return unsupported(['binding'])
+  let settings: ReturnType<typeof preflight>
+  try {
+    settings = preflight(snapshotRun(input, binding), clock())
+  } catch {
+    retireSession(binding, store)
+    return unsupported(['instructions'])
+  }
+  const { run, invalid, guides } = settings
+  const { step, tools, limits } = run, { attempt } = binding
+
+  if (invalid.length) {
+    retireSession(binding, store)
+    return unsupported(invalid)
+  }
 
   // A resume retires the previous handle before any asynchronous permission check.
   const handle = randomUUID()
@@ -109,7 +149,7 @@ export async function openSession(input: Run, provider: Provider, store: Store, 
     // The outstanding turn may finish accounting. No further prompts may follow on that handle.
     if (saved?.turnOpen) return { result: uncertain, save: { ...saved, retired: true } }
     const prior = saved ?? { binding, delivered: [], turns: 0, turnOpen: false }
-    return { result: { kind: 'opening', isNew: !saved, session: saved?.session }, save: { ...prior, handle, retired: false } }
+    return { result: { kind: 'opening', isNew: !saved, session: saved?.session }, save: { ...prior, handle, retired: false, delivered: [] } }
   })
   if (start.kind !== 'opening') return start
   const session = start.session ??
@@ -134,47 +174,79 @@ export async function openSession(input: Run, provider: Provider, store: Store, 
   if (run.hosted && effective.uploadApproved !== true) unmet.push('upload')
   if (unmet.length) return unsupported(unmet)
 
-  // Only this session's own receipts for this step count. Another session's prove nothing.
+  // A provider can reuse a session ID across attempts and checkouts.
+  const scope = sha(JSON.stringify([...bindingFields.map(field => binding[field]), run.revision]))
   async function confirmed() {
-    const rows = await provider.receipts(session!).catch(() => [])
-    return new Set(rows.filter(row => row.session === session && row.step === step).map(row => row.digest))
+    if (!guides.size) return new Set<string>()
+    const rows = await provider.receipts(session!, { step, scope }).catch(() => [])
+    return new Set(rows.filter(row => row.session === session && row.step === step && row.scope === scope).map(row => row.digest))
   }
   const before = await confirmed()
   for (const guide of guides.values()) if (!before.has(guide.digest)) {
     if (!current()) return uncertain
     if (clock() >= limits.deadlineMs) return unsupported(['deadline'])
-    await provider.deliver(session, step, { ...guide }).catch(() => {})
+    await provider.deliver(session, step, { ...guide }, scope).catch(() => {})
   }
   const after = await confirmed(), missing = [...guides.keys()].filter(digest => !after.has(digest))
   if (missing.length) return { kind: 'pending', session, missing } as const
   if (clock() >= limits.deadlineMs) return unsupported(['deadline'])
   if (!current({ delivered: [...guides.keys()] })) return uncertain
 
-  const canLoad = () => clock() < limits.deadlineMs && store.transact(attempt, saved => ({
+  let checking = false, delivering = false
+  const canLoad = () => !checking && !delivering && clock() < limits.deadlineMs && store.transact(attempt, saved => ({
     result: saved?.handle === handle && !saved.retired && !saved.turnOpen,
   }))
 
+  // A receipt read can cross a refresh. Count a turn only after the final check.
+  function claimTurn(reserve: boolean) {
+    return store.transact<Saved | 'busy' | 'turns' | 'stale'>(attempt, saved => {
+      if (saved?.handle !== handle || saved.retired) return { result: 'stale' }
+      if (saved.turnOpen) return { result: 'busy' as const }
+      if (saved.turns >= limits.turns) return { result: 'turns' as const }
+      if (!reserve) return { result: saved }
+      return { result: saved, save: { ...saved, turns: saved.turns + 1, turnOpen: true } }
+    })
+  }
+
+  const optional = run.optional.filter(({ digest }) => !guides.has(digest))
   let nextRequestMs = clock() + run.progressIntervalMs, request: string | undefined, estimate: (Progress & { atMs: number }) | undefined
   return {
     kind: 'ready', session,
-    // Descriptions only. Skipping one, or failing to load it, never stops the work.
-    optional: run.optional.filter(({ digest }) => !guides.has(digest)).map(({ id, about }) => ({ id, about })),
+    optional: optional.map(({ id, about }) => ({ id, about })),
+    /** False also means a check, delivery or turn is in progress. Optional reads may be retried. */
     async loadOptional(id: string) {
       if (!canLoad()) return false
-      const guide = run.optional.find(row => row.id === id), body = await guide?.load().catch(() => undefined)
+      const guide = optional.find(row => row.id === id), body = await guide?.load().catch(() => undefined)
       if (!guide || body === undefined || sha(body) !== guide.digest) return false
       if (!canLoad()) return false
-      return provider.deliver(session, step, { digest: guide.digest, body }).then(() => true, () => false)
+      delivering = true
+      try {
+        await provider.deliver(session, step, { digest: guide.digest, body }, scope)
+        return true
+      } catch {
+        return false
+      } finally {
+        delivering = false
+      }
     },
     async turn(prompt: string) {
+      if (clock() >= limits.deadlineMs) return { kind: 'stopped', reason: 'deadline' } as const
+      if (checking || delivering) return { kind: 'stopped', reason: 'busy' } as const
+      if (guides.size) {
+        const blocked = claimTurn(false)
+        if (typeof blocked === 'string') return { kind: 'stopped', reason: blocked } as const
+        checking = true
+        try {
+          const receipts = await confirmed()
+          for (const digest of guides.keys()) if (!receipts.has(digest))
+            return { kind: 'stopped', reason: 'instructions' } as const
+        } finally {
+          checking = false
+        }
+      }
       const now = clock()
       if (now >= limits.deadlineMs) return { kind: 'stopped', reason: 'deadline' } as const
-      const claim = store.transact<Saved | 'busy' | 'turns' | 'stale'>(attempt, saved => {
-        if (saved?.handle !== handle || saved.retired) return { result: 'stale' }
-        if (saved.turnOpen) return { result: 'busy' as const }
-        if (saved.turns >= limits.turns) return { result: 'turns' as const }
-        return { result: saved, save: { ...saved, turns: saved.turns + 1, turnOpen: true } }
-      })
+      const claim = claimTurn(true)
       if (typeof claim === 'string') return { kind: 'stopped', reason: claim } as const
       // Missed intervals leave one request, carried by a turn that was happening anyway.
       request = undefined

@@ -324,7 +324,7 @@ test('the real session stays busy on a lost turn even when its receipt becomes r
   assert.deepEqual(row, outstanding, 'a conflicting caller cannot retire or edit a pending turn')
   run.binding = { ...record.binding }
   assert.deepEqual(await malformed(), { kind: 'unsupported', unmet: ['guide size'] })
-  assert.deepEqual(row, outstanding)
+  assert.deepEqual(row, { ...outstanding, retired: true }, 'retire the sender without clearing an unknown turn')
   assert.equal(await recoverAttempt('K', 0, { ...source, lookup: async () => undefined }), 'uncertain')
   assert.notEqual(await recoverAttempt('K', 0, source), 'uncertain')
   assert.deepEqual(await start(), { kind: 'uncertain' })
