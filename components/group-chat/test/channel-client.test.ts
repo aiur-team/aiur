@@ -4,13 +4,14 @@ import test from 'node:test'
 import { isDeepStrictEqual } from 'node:util'
 
 type Scope = { origin: string, account: string, channel: string, thread: string, generation: number }
-type Post = { scope: Scope, key: string, body: string, approvedAudience: string[] }
+type Member = [account: string, generation: number]
+type Post = { scope: Scope, key: string, body: string, approvedAudience: Member[] }
 type Receipt = { post: Post, messageId: string }
 type Attempt = { post: Post, messageId?: string }
 type Journal = Map<string, Attempt>
 type Message = { messageId: string, sender: string, name: string, body: string }
 type Access = {
-  scope: Scope, audience: string[], history: Message[]
+  scope: Scope, audience: Member[], history: Message[]
   post: boolean, reply: boolean, atomicAudience: boolean, restrictedHistory: boolean
   historicalReceipt?: Scope
 }
@@ -21,38 +22,51 @@ type Client = {
 }
 
 const sender = { origin: 'https://khala.invalid', account: 'A', channel: 'design', thread: 'T', generation: 1 }
-const k1: Post = { scope: sender, key: 'k1', body: 'Preview ready', approvedAudience: ['A', 'B'] }
+const k1: Post = { scope: sender, key: 'k1', body: 'Preview ready', approvedAudience: [['A', 1], ['B', 1]] }
 
 function hostedRoom() {
   const names = new Map([['A', 'Builder'], ['B', 'Reviewer']])
+  const generations = new Map([['A', 1], ['B', 1]])
+  const generation = (id: string) => generations.get(id) ?? 0
+  const audience = (): Member[] => [...names.keys()].map(id => [id, generation(id)])
   const published: Receipt[] = []
   const calls: string[] = []
   const service = {
     names, published, calls, loseReply: false,
+    leave(id: string) {
+      names.delete(id)
+    },
+    join(id: string, name: string) {
+      if (!names.has(id)) generations.set(id, generation(id) + 1)
+      names.set(id, name)
+    },
     allow: { post: true, reply: true, atomicAudience: true, restrictedHistory: true },
   }
 
   function connect(account: string): Client {
-    const scope = { ...sender, account }
+    const scope = { ...sender, account, generation: generation(account) }
+    const authorized = () => names.has(account) && scope.generation === generation(account)
     return {
       openChannel() {
-        if (!names.has(account)) return
-        const history = published.filter(({ post }) => post.approvedAudience.includes(account))
+        if (!authorized()) return
+        const history = published.filter(({ post }) => post.approvedAudience.some(
+          ([id, granted]) => id === account && granted === scope.generation))
           .map(({ post, messageId }) => ({ messageId, sender: post.scope.account,
-            name: names.get(post.scope.account)!, body: post.body }))
-        return { scope, audience: [...names.keys()], history, ...service.allow }
+            name: names.get(post.scope.account) ?? 'Former member', body: post.body }))
+        return { scope, audience: audience(), history, ...service.allow }
       },
       send(post) {
         calls.push('send ' + post.key)
-        if (!isDeepStrictEqual(post.scope, scope) || !service.allow.post || !service.allow.reply ||
+        if (!authorized() || !isDeepStrictEqual(post.scope, scope) || !service.allow.post || !service.allow.reply ||
             !service.allow.atomicAudience || !service.allow.restrictedHistory ||
-            !isDeepStrictEqual(new Set(post.approvedAudience), new Set(names.keys()))) return 'denied'
+            !isDeepStrictEqual(new Set(post.approvedAudience), new Set(audience()))) return 'denied'
         const receipt = { post: structuredClone(post), messageId: 'm' + (published.length + 1) }
         published.push(receipt)
         if (!service.loseReply) return receipt
       },
       lookup(original) {
         calls.push('lookup ' + original.key)
+        if (!authorized() || !isDeepStrictEqual(original.scope, scope)) return
         return published.find(({ post }) => post.scope.account === account && isDeepStrictEqual(post, original))
       },
     }
@@ -175,10 +189,10 @@ test('The destination checks the approved IDs at publication, even after a succe
     const { service, codex } = hostedRoom()
     const preview = codex.openChannel()!
     const approved = { ...k1, approvedAudience: preview.audience }
-    assert.deepEqual(preview.audience, ['A', 'B'])
+    assert.deepEqual(preview.audience, [['A', 1], ['B', 1]])
     const racing = exerciseChannelClient({ ...codex, send(post) {
-      if (replace) service.names.delete('B')
-      service.names.set('C', 'Reviewer')
+      if (replace) service.leave('B')
+      service.join('C', 'Reviewer')
       return codex.send(post)
     } })
     assert.equal(racing.send(approved), 'denied')
@@ -197,12 +211,32 @@ test('A later reader cannot recover the fixed post. Losing approval clears the o
   assert.equal(a.send(k1), 'denied')
   service.allow.post = true
   assert.deepEqual(a.send(k1), { status: 'accepted', messageId: 'm1' })
-  service.names.set('C', 'Reviewer')
+  service.join('C', 'Reviewer')
   assert.deepEqual(b.replay().map(m => m.messageId), ['m1'])
   assert.deepEqual(exerciseChannelClient(connect('C')).replay(), [])
-  service.names.delete('B')
+  service.leave('B')
+  assert.deepEqual(b.replay(), [])
+  service.join('B', 'New Reviewer')
+  assert.deepEqual(exerciseChannelClient(connect('B')).replay(), [])
   assert.deepEqual(b.replay(), [])
   assert.deepEqual(service.calls, ['send k1'])
+})
+
+test('Even the same ID needs fresh audience approval after leaving and rejoining', () => {
+  const { service, codex, claude, connect } = hostedRoom()
+  const racing = exerciseChannelClient({ ...codex, send(post) {
+    service.leave('B')
+    service.join('B', 'Reviewer')
+    return codex.send(post)
+  } })
+  assert.equal(racing.send(k1), 'denied')
+  assert.deepEqual(service.published, [])
+  assert.equal(claude.openChannel(), undefined)
+  const a = exerciseChannelClient(codex)
+  assert.equal(a.send(k1), 'denied')
+  const approved = { ...k1, approvedAudience: codex.openChannel()!.audience }
+  assert.deepEqual(a.send(approved), { status: 'accepted', messageId: 'm1' })
+  assert.deepEqual(exerciseChannelClient(connect('B')).replay().map(m => m.messageId), ['m1'])
 })
 
 test('Changing any part of the original intent cannot settle or repeat a lost post', () => {
@@ -211,7 +245,7 @@ test('Changing any part of the original intent cannot settle or repeat a lost po
   service.loseReply = true
   assert.equal(exerciseChannelClient(codex, journal).send(k1), 'uncertain')
   for (const post of [
-    { ...k1, key: 'other' }, { ...k1, body: 'Other' }, { ...k1, approvedAudience: ['A', 'C'] },
+    { ...k1, key: 'other' }, { ...k1, body: 'Other' }, { ...k1, approvedAudience: [['A', 1], ['C', 1]] },
     ...[{ origin: 'https://other.invalid' }, { account: 'B' }, { channel: 'other' },
       { thread: 'U' }, { generation: 2 }].map(change => ({ ...k1, scope: { ...sender, ...change } })),
   ]) {
