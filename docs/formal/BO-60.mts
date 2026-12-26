@@ -1,5 +1,5 @@
 // Chat. components/BO-60.md#interfaces and #v1-60-a…c, BO-49.md#interfaces,
-// integration/reviews/53-65.md and INTAKE.md#receive. V0 be8676b3
+// BO-50.md#v1-50-d, integration/reviews/53-65.md and INTAKE.md#receive. V0 be8676b3
 // packages/aiur-conversation/src/composer-controller.mjs compares text on
 // resolution. Retyping the same words is a different draft revision.
 import assert from 'node:assert/strict'
@@ -11,11 +11,13 @@ export const contract = {
   assumptions: [
     'The host issues distinct immutable draft versions. A thread binds one exact attempt. Changing text or image requires a new version. Live grants are authenticated at use.',
     'The chat owner binds a terminal receipt to the submitted payload. Only an accepted message ID proves publication. Only Delivery can attest consumption by the intended worker.',
+    'If consumption arrives first, Delivery must replay its matching proof after Chat confirms publication. Without replay the read stays unconfirmed. A receipt alone never accepts a task.',
     'A recorder handle reports ready once. A slot change or edit cancels its provisional input before rebinding. The Request owner supplies the current authorized revision separately.',
   ],
   invariants: [
     'Clear only the exact confirmed draft. An unanswered submission keeps its original key and never retries automatically. Worker transfer cannot redirect it.',
-    'A cancelled recording contributes no text. A late handle is released. Removed uploads cannot return to the message.',
+    'A second draft can be edited while the first outcome is unknown. Sending explains the wait and preserves both keys.',
+    'A cancelled recording adds no text. Stopping during startup cancels it and releases any late handle. Removed uploads cannot return to the message.',
     'Only the current scope may display Request metadata. Neither spoken approval, a screenshot nor a message receipt authorizes a Command. Only explicit current confirmation can reach the Request slot.',
   ],
   progress: 'An authoritative answer settles its matching submission after a reconnect. A refused draft can be edited and submitted as a fresh version. No receipt leaves the original outcome uncertain.',
@@ -45,7 +47,10 @@ type Event =
   | { type: 'receipt', key: Key, outcome: 'accepted' | 'unknown' | 'refused', message?: 'm' }
   | { type: 'consumed', key: Key, message: 'm' | 'other' }
   | { type: 'confirm', clicked: Question, current: Question | null }
-type Output = { state: State, message?: Draft, lookup?: Key, requestSlot?: Question, denied?: 'missing' | 'refused' }
+type Output = {
+  state: State, message?: Draft, lookup?: Key, requestSlot?: Question,
+  denied?: 'missing' | 'refused', waiting?: 'awaiting first receipt'
+}
 const scope: Scope = { account: 'A', project: 'P', thread: 't', attempt: 1 }
 const original: Key = { ...scope, id: 1, version: 1, image: 'shot/1' }
 const left: Draft = { key: original, text: 'approved' }
@@ -94,6 +99,35 @@ test('denied target or missing input, refusal, fresh edit and explicit send', ()
   assert.deepEqual(retry.message, draft)
   assert.equal(step(retry.state, accepted).state, retry.state)
   assert.equal(step(retry.state, { ...accepted, key: draft.key }).state.left.draft, undefined)
+})
+
+test('early consumption stays pending until Chat confirms and Delivery replays the same proof', () => {
+  const consumed = { type: 'consumed', key: original, message: 'm' } as const
+  const pending = run(initial, submit)
+  const early = step(pending, consumed)
+  assert.deepEqual(early, { state: pending })
+  const posted = run(structuredClone(early.state), accepted)
+  assert.equal(posted.left.send?.status, 'accepted')
+  assert.equal(step(posted, { ...consumed, message: 'other' }).state, posted)
+  const read = step(posted, consumed)
+  assert.equal(read.state.left.send?.status, 'consumed')
+  assert.deepEqual(step(read.state, consumed), { state: read.state })
+})
+
+test('a second draft explains the wait and never displaces the unresolved send', () => {
+  const second: Draft = { key: { ...original, id: 2 }, text: 'When?' }
+  const pending = run(initial, submit, { type: 'edit', draft: second })
+  const send = { type: 'send', permitted: second.key } as const
+  assert.deepEqual(step(pending, send), { state: pending, waiting: 'awaiting first receipt' })
+  assert.deepEqual(step(pending, { ...send, permitted: null }), { state: pending, denied: 'refused' })
+  assert.equal(step(pending, { ...lookup, permitted: second.key }).lookup, undefined)
+  assert.deepEqual(step(pending, lookup).lookup, original)
+  for (const outcome of ['accepted', 'refused'] as const) {
+    const out = step(pending, { ...accepted, outcome })
+    assert.equal(out.message, undefined)
+    assert.deepEqual(out.state.left.draft, second)
+    assert.deepEqual(step(out.state, send).message, second)
+  }
 })
 
 test('the editor can send approval text but only a distinct current confirmation reaches Request', () => {
@@ -166,7 +200,8 @@ export function step(s: State, e: Event): Output {
     ? { state: s, lookup: send.key } : same
   if (!draft || !draft.text && !draft.key.image) return { ...same, denied: 'missing' }
   if (!e.permitted || !matches(draft.key, e.permitted)) return { ...same, denied: 'refused' }
-  if (send && (send.status === 'unknown' || matches(send.key, draft.key))) return same
+  if (send?.status === 'unknown') return { ...same, waiting: 'awaiting first receipt' }
+  if (send && matches(send.key, draft.key)) return same
   return { ...update(s.active, { send: { key: draft.key, status: 'unknown' } }), message: draft }
 }
 
@@ -183,6 +218,47 @@ test('a Request projection follows its account, project, thread and worker acros
       assert.equal(action.requestSlot, valid ? question : undefined)
     }
   }
+})
+
+function checkConfirmation(reduce: typeof step) {
+  const explicit = { type: 'confirm', clicked: q3, current: q3 } as const
+  assert.deepEqual(reduce(initial, explicit).requestSlot, q3)
+  for (const field of ['clicked', 'current'] as const)
+    for (const changed of [{ account: 'B' }, { project: 'Q' }, { thread: 'u' }, { attempt: 2 },
+      { request: 'other' }, { revision: 4 }] as const) {
+      const event = { ...explicit, [field]: { ...q3, ...changed } }
+      assert.deepEqual(reduce(initial, event), { state: initial }, 'wrong ' + field)
+    }
+}
+
+test('check the clicked preview and current Request scope independently', () => {
+  checkConfirmation(step)
+  for (const field of ['clicked', 'current'] as const) {
+    assert.throws(() => checkConfirmation((s, e) => step(s, e.type === 'confirm'
+      ? { ...e, [field]: q3 } : e)), new RegExp('wrong ' + field))
+  }
+})
+
+function checkEditing(reduce: typeof step) {
+  const edit = (key: Key) => ({ type: 'edit', draft: { key, text: 'Why?' } } as const)
+  const revised = { ...original, version: 2 } as const
+  const next = { ...original, id: 2 } as const
+  const later = reduce(initial, edit(revised)).state
+  assert.deepEqual(later.left.draft?.key, revised)
+  const newDraft = reduce(later, edit(next)).state
+  assert.deepEqual(newDraft.left.draft?.key, next)
+  for (const from of [{ ...revised, thread: 'u' }, { ...revised, account: 'B' },
+    { ...revised, project: 'Q' }, { ...revised, attempt: 2 }] as const)
+    assert.deepEqual(reduce(initial, edit(from)), { state: initial }, 'cross-scope edit')
+  assert.deepEqual(reduce(newDraft, edit(revised)), { state: newDraft }, 'older draft')
+  assert.deepEqual(reduce(later, edit(original)), { state: later }, 'older version')
+  assert.deepEqual(reduce(initial, edit(original)), { state: initial }, 'same version')
+}
+
+test('only a fresh draft or version in the active thread can replace text', () => {
+  checkEditing(step)
+  assert.throws(() => checkEditing((s, e) => step(s, e.type === 'edit'
+    ? { ...e, draft: { ...e.draft, key: { ...e.draft.key, thread: 't' } } } : e)), /cross-scope edit/)
 })
 
 // Perturb each binding independently. The two drafts deliberately have
@@ -234,8 +310,19 @@ type Media = Readonly<{
 }>
 const opening: Media = { handle: 1, mounted: true, mic: 'starting', muted: false,
   partial: false, text: 'When?', file: 'pending' }
-const races = ['mute', 'ready', 'remove', 'uploaded', 'cancel', 'unmount'] as const
-type Input = typeof races[number] | 'partial' | 'finish'
+const races = ['mute', 'ready', 'remove', 'uploaded', 'cancel', 'finish', 'unmount'] as const
+type Input = typeof races[number] | 'partial'
+
+test('stop during microphone startup releases the late handle and preserves the draft', () => {
+  const stopped = media(opening, 'finish')
+  assert.equal(stopped.state.mic, 'cancelled')
+  assert.equal(stopped.release, undefined)
+  const late = media(stopped.state, 'ready')
+  assert.deepEqual(late, { state: stopped.state, release: 1 })
+  for (const input of ['partial', 'finish', 'cancel'] as const)
+    assert.deepEqual(media(late.state, input), { state: late.state })
+  assert.deepEqual(compose(media(late.state, 'uploaded').state), { key: original, text: 'When?' })
+})
 
 test('old recording and removed upload cannot reach a new version', () => {
   const old = media(opening, 'ready').state
@@ -265,7 +352,7 @@ function media(s: Media, input: Input, handle = s.handle): { state: Media, relea
   const active = s.mic === 'recording'
   if (input === 'ready') return s.mic === 'starting'
     ? { state: { ...s, mic: 'recording' } } : { state: s, release: handle }
-  if (input === 'cancel' || input === 'unmount') {
+  if (input === 'cancel' || input === 'unmount' || (input === 'finish' && s.mic === 'starting')) {
     const state: Media = { ...s, mic: s.mic === 'ended' ? 'ended' : 'cancelled', partial: false,
       mounted: input !== 'unmount', file: input === 'unmount' ? 'removed' : s.file }
     return active ? { state, release: handle } : { state }
@@ -294,19 +381,21 @@ function permutations(transition: typeof media) {
       for (const next of races) if (!prefix.includes(next)) visit([...prefix, next])
       return
     }
-    let state = opening, released = 0
+    let state = opening, released = 0, dictated = false
     const seen = new Set<Input>()
     for (const input of prefix) {
       const out = transition(state, input)
       state = out.state
       released += Number(out.release === 1)
+      if (input === 'finish') dictated = seen.has('ready') && !seen.has('mute') && !seen.has('cancel') && !seen.has('unmount')
       seen.add(input)
-      const stopped = seen.has('cancel') || seen.has('unmount')
+      const stopped = seen.has('cancel') || seen.has('unmount') || seen.has('finish')
+      if (stopped) assert.ok(state.mic === 'ended' || state.mic === 'cancelled', 'mic still active')
       assert.equal(released, Number(seen.has('ready') && stopped), 'leaked track')
       if (seen.has('ready') && !stopped) assert.equal(state.muted, seen.has('mute'), 'lost mute')
       if (stopped) assert.equal(transition(state, 'partial').state.partial, false, 'late audio')
       if (seen.has('remove') || seen.has('unmount')) assert.equal(state.file, 'removed', 'resurrected upload')
-      assert.equal(state.text, 'When?')
+      assert.equal(state.text, dictated ? 'approved' : 'When?')
     }
     assert.equal(compose(state), null)
     cases++
@@ -315,8 +404,10 @@ function permutations(transition: typeof media) {
   return cases
 }
 
-test('every ordering of mute, recorder startup, attachment removal, completion, cancellation and teardown', () => {
-  assert.equal(permutations(media), 720)
+test('every ordering of mute, startup, attachment removal, upload, cancel, finish and teardown', () => {
+  assert.equal(permutations(media), 5040)
+  assert.throws(() => permutations((s, input) =>
+    input === 'finish' && s.mic === 'starting' ? { state: s } : media(s, input)), /mic still active/)
   assert.throws(() => permutations((s, input) =>
     !s.mounted ? { state: s } : media(s, input)), /leaked track/)
   assert.throws(() => permutations((s, input) =>

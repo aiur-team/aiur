@@ -14,7 +14,7 @@ export const contract = {
     'Board and detail permissions differ. The host signals loss before further display and rechecks a separately granted reply target at the effect. The original row is still focusable unless marked removed.',
   ],
   invariants: [
-    'Only the current request may replace detail. An earlier page can extend its own source once and cannot replace the head or fill a gap in another source.',
+    'Only the current request may replace detail. An earlier page can extend its own source once. Missing, stale or unavailable history leaves a gap in that source alone. Denial clears the dialog.',
     'Older claims, attempts and review history confer no control. A transferred reply stays bound to the original worker.',
     'Revocation clears all content and actions. Missing coverage, media or time remains explicit. Viewer events cannot request a GitHub read or start an agent.',
   ],
@@ -103,6 +103,38 @@ test('two history sources may not replace a current head or erase a gap', () => 
   assert.deepEqual(denied.state, { scope: B, status: 'denied' })
 })
 
+function checkMissingHistory(reduce: typeof step) {
+  const current = { ...B, head: 9 } as const
+  for (const source of ['chat', 'review'] as const) {
+    const other = source === 'chat' ? 'review' : 'chat'
+    const waiting = run(load(current), result(current), { type: 'earlier', source: other },
+      result(current, other), { type: 'earlier', source })
+    assert.equal(waiting.card?.revision, 9)
+    assert.equal(waiting.history?.[other], 'page 5')
+    const request = waiting.pending!
+    for (const reason of ['missing', 'stale', 'unavailable', 'denied'] as const) {
+      const failed = { type: 'failure', request, reason } as const
+      assert.deepEqual(reduce(waiting, { ...failed, request: { ...B, source } }), { state: waiting })
+      const out = reduce(waiting, failed)
+      if (reason === 'denied') {
+        assert.deepEqual(out, { state: { scope: current, status: 'denied' } }, 'denial retained content')
+      } else {
+        const history = { [other]: 'page 5', [source]: 'gap' }
+        assert.deepEqual(out, { state: { ...waiting, pending: undefined, history } }, 'history failure replaced detail')
+      }
+      assert.deepEqual(reduce(out.state, result(current, source)), { state: out.state })
+    }
+  }
+}
+
+test('failure of an earlier page preserves the head and sibling history unless access is denied', () => {
+  checkMissingHistory(step)
+  assert.throws(() => checkMissingHistory((s, e) => step(s, e.type === 'failure' && e.reason === 'missing'
+    ? { ...e, reason: 'denied' } : e)), /history failure replaced detail/)
+  assert.throws(() => checkMissingHistory((s, e) => step(s, e.type === 'failure' && e.reason === 'denied'
+    ? { ...e, reason: 'stale' } : e)), /denial retained content/)
+})
+
 test('ten notifications cost one held read, including a cold miss or a stale response', () => {
   for (const reason of ['missing', 'unavailable', 'denied', 'stale'] as const) {
     const opened = step(undefined, load(A))
@@ -142,6 +174,32 @@ test('expire during earlier read, keep draft target through transfer and restore
   assert.equal(step(expired, { type: 'reply', draft: grant, grant }).delegate, undefined)
   assert.equal(step(expired, { type: 'escape', row: true }).focus, B.key)
   assert.equal(step(expired, { type: 'escape', row: false }).focus, 'board')
+})
+
+function checkReplies(reduce: typeof step) {
+  const current: Scope = { ...B, head: 9 }
+  const ready = run(load(current), result(current))
+  const target: Target = { ...current, worker: 'second' }
+  const reply = { type: 'reply', grant: { ...target }, draft: { ...target } } as const
+  assert.deepEqual(reduce(ready, reply).delegate, target)
+  for (const old of [{ head: 8 }, { epoch: 1 }, { key: A.key }, { worker: 'first' }] as const)
+    for (const part of ['draft', 'grant'] as const) {
+      const event = { ...reply, [part]: { ...target, ...old } }
+      assert.deepEqual(reduce(ready, event), { state: ready }, 'stale ' + part)
+    }
+  const waiting = step(ready, { type: 'earlier', source: 'chat' }).state
+  assert.deepEqual(reduce(waiting, { type: 'expire', epoch: 1 }), { state: waiting }, 'expired a newer selection')
+  assert.deepEqual(reduce(waiting, { type: 'expire', epoch: 2 }).state, { scope: current, status: 'denied' })
+}
+
+test('each reply input must target the live worker, ticket, epoch and head independently', () => {
+  checkReplies(step)
+  assert.throws(() => checkReplies((s, e) => step(s, e.type === 'reply'
+    ? { ...e, draft: { ...e.draft, head: 9 } } : e)), /stale draft/)
+  assert.throws(() => checkReplies((s, e) => step(s, e.type === 'reply' && e.grant
+    ? { ...e, grant: { ...e.grant, epoch: 2 } } : e)), /stale grant/)
+  assert.throws(() => checkReplies((s, e) => step(s, e.type === 'expire'
+    ? { ...e, epoch: 2 } : e)), /expired a newer selection/)
 })
 
 type Claim = { key: Key, worker: Worker, valid: boolean, checked?: 9 }
@@ -199,7 +257,7 @@ export function step(s: State | undefined, e: Event): Output {
   if (e.type !== 'result' && e.type !== 'failure') return same
   if (!pending || !bound(e.request, pending) || pending.source !== e.request.source) return same
   if (e.type === 'failure') {
-    if (pending.source !== 'detail' && e.reason === 'unavailable')
+    if (pending.source !== 'detail' && e.reason !== 'denied')
       return { state: { ...s, pending: undefined, history: { ...s.history, [pending.source]: 'gap' } } }
     return { state: { scope, status: e.reason } }
   }

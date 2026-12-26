@@ -7,9 +7,10 @@ import test from 'node:test'
 
 export const contract = {
   owner: 'BO-58',
-  scope: 'Read-only activity views over two scoped snapshots, one revocation and renewal, two mounts and one ticket reopening.',
+  scope: 'Read-only activity views over two repositories, two mounts and one reopening. Check page and callback identities for two grant generations and trace three revocations in sequence.',
   assumptions: [
     'The host authenticates membership changes and supplies the actual source, mount and grant of each page. Each page replaces one complete repository slice.',
+    'Ordered grant numbers stand for distinct host grants. The board must remember revocation across disposal.',
     'A remains accessible. B can lose access. No cross-project titles or raw edges enter a restricted projection. A newer snapshot revision supersedes the prior one.',
     'Ticket Handling supplies lifecycle and causes. Only B has a graph here. Build Order supplies the safe blocker flag, revision and any authorized impact. One keyboard action has one host event.',
   ],
@@ -32,7 +33,7 @@ export const contract = {
 } as const
 
 type Repo = 'A' | 'B'
-type Grant = 1 | 2
+type Grant = number
 type Mount = 1 | 2
 type Rev = 1 | 2 | 3
 type Key = 'A/ticket/7/1' | 'A/job/7/1' | 'B/ticket/7/1' | 'B/ticket/7/2'
@@ -57,7 +58,7 @@ function rows(project: Repo, revision: Rev): Row[] {
 type Frame = { mount: Mount, project: Repo, grant: Grant, revision: Rev }
 type Capture = { key: Key, grant: Grant, view: View, filter: Filter }
 type State = Readonly<{
-  mount: 0 | Mount | 'gone', grantB: 0 | Grant, A: 0 | Rev, B: 0 | Rev
+  mount: 0 | Mount | 'gone', grantB: Grant | null, revokedB: number, A: 0 | Rev, B: 0 | Rev
   selected: Key | null, view: View, filter: Filter, zoom: 1 | 2
 }>
 type Event =
@@ -68,7 +69,7 @@ type Event =
   | { type: 'view', view: View }
   | { type: 'filter', filter: Filter }
 type Output = { state: State, detail?: Key, graph?: boolean }
-const initial: State = { mount: 1, grantB: 1, A: 0, B: 0, selected: null, view: 'list', filter: 'all', zoom: 1 }
+const initial: State = { mount: 1, grantB: 1, revokedB: 0, A: 0, B: 0, selected: null, view: 'list', filter: 'all', zoom: 1 }
 const A = { type: 'page', mount: 1, project: 'A', revision: 1, grant: 1 } as const
 const B = { ...A, project: 'B' } as const
 const enter = { ...B, type: 'enter', key: b } as const
@@ -144,6 +145,79 @@ test('a late selection, page or callback cannot cross a grant, mount, project or
   assert.deepEqual(step(remounted, { ...A, type: 'enter', mount: 2, key: a }).detail, a)
 })
 
+function checkRevocation(reduce: typeof step) {
+  let state = run(A)
+  for (const grant of [1, 2, 3] as const) {
+    const mount: Mount = grant === 3 ? 2 : 1
+    const page = { ...B, grant, mount }
+    state = reduce(state, { ...A, mount }).state
+    const loaded = reduce(state, page).state
+    const selected = reduce(loaded, { ...enter, grant, mount }).state
+    const opened = reduce(selected, graph).state
+    const active = reduce(opened, { ...enter, type: 'zoom', grant, mount }).state
+    assert.equal(active.zoom, 2)
+    assert.deepEqual(ids(active), [a, job, b], 'fresh row missing')
+    const saved = capture(active)!
+    assert.equal(saved.key, b)
+    const denied = reduce(active, { type: 'revoke B' }).state
+    assert.deepEqual(ids(denied), [a, job], 'revoked row visible')
+    assert.deepEqual([denied.B, denied.selected, denied.view, denied.zoom], [0, null, 'list', 1])
+    assert.deepEqual(reduce(denied, { type: 'revoke B' }), { state: denied })
+    const disposed = grant === 2 ? reduce(denied, { type: 'dispose' }).state : denied
+    const fresh = reduce(disposed, { type: 'renew B' }).state
+    state = grant === 2 ? reduce(fresh, { type: 'remount' }).state : fresh
+    // Even a stale response replayed through the current mount lacks a live grant.
+    const current: Mount = grant === 1 ? 1 : 2
+    assert.deepEqual(reduce(state, { ...page, mount: current }), { state }, 'revived grant')
+    assert.deepEqual(reduce(state, { type: 'restore', saved }), { state })
+  }
+  const exhausted: State = { ...initial, grantB: null, revokedB: Number.MAX_SAFE_INTEGER }
+  assert.deepEqual(reduce(exhausted, { type: 'renew B' }), { state: exhausted })
+}
+
+test('repeated revocation clears a renewed grant and never recycles its authority', () => {
+  checkRevocation(step)
+  assert.throws(() => checkRevocation((s, e) => e.type === 'revoke B' && s.grantB === 2
+    ? { state: s } : step(s, e)), /revoked row visible/)
+})
+
+function checkRestore(reduce: typeof step) {
+  const saved = capture(run(A, B, enter, { type: 'filter', filter: 'epic E' }, graph))!
+  const restore = { type: 'restore', saved } as const
+  const live = run(A, B, { ...A, type: 'enter', key: a })
+  const removed = step(live, { ...B, revision: 3 }).state
+  assert.deepEqual(reduce(removed, restore), { state: removed }, 'missing selection changed view')
+  const opened = reduce(live, restore)
+  assert.equal(opened.graph, true, 'missing graph request')
+  assert.deepEqual([opened.state.view, opened.state.filter, opened.state.selected], ['graph', 'epic E', b])
+  assert.deepEqual(reduce(opened.state, restore), { state: opened.state }, 'duplicate graph request')
+  for (const view of ['list', 'kanban', 'timeline'] as const) {
+    const ordinary = { ...restore, saved: { ...saved, view } }
+    for (const board of [live, opened.state]) {
+      const out = reduce(board, ordinary)
+      assert.equal(out.graph, undefined, 'ordinary restore requested graph')
+      assert.deepEqual([out.state.view, out.state.filter, out.state.selected], [view, 'epic E', b])
+    }
+  }
+  const closed = step(opened.state, { type: 'dispose' }).state
+  const gone = step(step(closed, { type: 'remount' }).state, { type: 'dispose' }).state
+  for (const state of [closed, gone]) {
+    for (const event of [restore, { type: 'view', view: 'kanban' }, { type: 'filter', filter: 'paused' }] as const)
+      assert.deepEqual(reduce(state, event), { state }, 'navigation after dispose')
+  }
+}
+
+test('restore a visible selection once, ignoring removed rows and disposed boards', () => {
+  checkRestore(step)
+  assert.throws(() => checkRestore((s, e) => e.type === 'restore' ? { state: step(s, e).state } : step(s, e)),
+    /missing graph request/)
+  assert.throws(() => checkRestore((s, e) => {
+    const result = step(s, e)
+    return e.type === 'restore' && result.state.selected === e.saved.key && s.view !== 'graph'
+      ? { ...result, graph: true } : result
+  }), /ordinary restore requested graph/)
+})
+
 function matches(row: Row, filter: Filter) {
   const f = row.facts
   if (filter === 'blocked') return !!f && (f.manual || f.request || f.edge === 'outside')
@@ -179,8 +253,11 @@ export function step(s: State, event: Event): Output {
     if (!next.B && next.view === 'graph') next.view = 'list'
     return { state: next }
   }
-  if (event.type === 'revoke B') return s.grantB === 1 ? keep({ grantB: 0, B: 0, zoom: 1 }) : same
-  if (event.type === 'renew B') return !s.grantB ? keep({ grantB: 2 }) : same
+  if (event.type === 'revoke B') return s.grantB === null ? same : keep({ revokedB: s.grantB, grantB: null, B: 0, zoom: 1 })
+  if (event.type === 'renew B') {
+    const next = s.revokedB + 1
+    return s.grantB === null && Number.isSafeInteger(next) ? keep({ grantB: next }) : same
+  }
   if (event.type === 'remount') return s.mount === 0 ? keep({ mount: 2 }) : same
   if (s.mount === 0 || s.mount === 'gone') return same
   if ('mount' in event) {
@@ -194,7 +271,7 @@ export function step(s: State, event: Event): Output {
     return { ...keep({ selected: event.key }), detail: event.key }
   }
   switch (event.type) {
-    case 'dispose': return { state: { ...initial, grantB: s.grantB, mount: s.mount === 1 ? 0 : 'gone' } }
+    case 'dispose': return { state: { ...initial, grantB: s.grantB, revokedB: s.revokedB, mount: s.mount === 1 ? 0 : 'gone' } }
     case 'remove graph': return s.view === 'graph' ? keep({ view: 'list' }) : same
     case 'filter': return keep({ filter: event.filter })
     case 'view':
@@ -228,11 +305,11 @@ test('hold filters preserve incomplete evidence independently of known causes', 
 // prior B page and every delayed callback. Check both data and activations.
 function challenge(reduce: typeof step) {
   let count = 0
-  for (const mount of [1, 2] as const) for (const grantB of [0, 1, 2] as const)
+  for (const mount of [1, 2] as const) for (const grantB of [null, 1, 2] as const)
     for (const before of [0, 1, 2, 3] as const) {
       if (!grantB && before) continue
       const selected = before === 3 ? reopened : before ? b : a
-      const s: State = { ...initial, mount, grantB, A: 1, B: before, selected }
+      const s: State = { ...initial, mount, grantB, revokedB: grantB === 1 ? 0 : 1, A: 1, B: before, selected }
       for (const source of [1, 2] as const) for (const grant of [1, 2] as const)
         for (const revision of [1, 2, 3] as const) {
           const frame = { ...B, mount: source, grant, revision }
