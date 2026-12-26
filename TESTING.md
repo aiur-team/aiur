@@ -38,9 +38,11 @@ node scripts/ci/run.mts --base "$base"
 | Library or manifest | Pack affected libraries and exercise installed callers. Shared packaging tools check every package. |
 | Model or helper | That model, its types, the inventory and any test that reads the changed file |
 | Documentation | Links, relevant project checks and readers of the changed guide |
-| Shared CI, unknown scope or unavailable base | All checks. Request this explicitly with `node scripts/ci/run.mts --all`. |
+| [API index](docs/api.md) | Check the saved output when the index or its generator changes. An index-only edit runs the generator and selector checks. A generator test alone builds no packages. |
+| Shared CI or unknown scope | All test suites. Check the saved API index only if it or its generator changed. |
+| Missing base or explicit `node scripts/ci/run.mts --all` | All test suites and the saved API index. |
 
-The selector checks its declared readers and fixtures on every run. If a test moves, update its paths and restore any affected coverage in the same change. Removing a repository check runs a full audit. Keep at least one test with a component that already has tests. A narrow result covers the selected changes only. Repair a failing base or audit it explicitly before relying on the whole branch.
+The selector checks its declared readers and fixtures on every run. If a test moves, update its paths and restore any affected coverage in the same change. Removing a repository check runs all suites. Keep at least one test with a component that already has tests. A narrow result covers the selected changes only. Repair a failing base or audit it explicitly before relying on the whole branch.
 
 The workflow compares the tested PR merge to its first parent. A merge group uses its base. A push uses the previous branch tip. It checks both revisions for removed and moved inputs. The log lists the changed files and selection. A focused run cannot establish a full-suite timing result.
 

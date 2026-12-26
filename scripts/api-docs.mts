@@ -77,7 +77,7 @@ function run(mode = '--check') {
   }
   const path = 'docs/api.json', data = serialize(result)
   if (mode === '--write') writeFileSync(path, data)
-  else if (readFileSync(path, 'utf8') !== data) throw Error('Stale API reference. Run node scripts/api-docs.mts --write.')
+  else if (!readFileSync(path).equals(Buffer.from(data))) throw Error('Stale API reference. Run node scripts/api-docs.mts --write.')
 }
 
 if (import.meta.main) run(process.argv[2])

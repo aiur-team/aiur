@@ -1,5 +1,6 @@
 import { posix } from 'node:path'
 import { caseImports, localPeers, scenarios, type Manifest } from '../packages/index.mts'
+import { apiGenerator } from './inputs.mts'
 import type { Tree } from './revisions.mts'
 
 const manifest = /^components\/.+\/package\.json$/
@@ -83,7 +84,7 @@ export function packagesFor(tree: Tree, impact: Set<string>, api: string[], all:
       if (posix.basename(route.import, '.js') === posix.basename(file, '.ts')) targets.add(pkg.name + key.slice(1))
     }
   }
-  const common = (path: string) => /^(?:LICENSE|NOTICE)$|^scripts\/(?:api-docs|packages\/)/.test(path)
+  const common = (path: string) => /^(?:LICENSE|NOTICE)$|^scripts\/packages\//.test(path) || apiGenerator(path)
   if (all || [...impact].some(path => common(path) && (!cases.test(path) || !tree.has(path)))) {
     for (const path of tree.keys()) if (manifest.test(path)) names.add(posix.basename(posix.dirname(path)))
   }

@@ -9,6 +9,11 @@ const catalog = [
   design + 'additions/login-profiles/component.json',
 ]
 
+/** The index and package build both depend on the generator's source selection. */
+export function apiGenerator(path: string) {
+  return path === 'scripts/api-docs.mts' || path.startsWith('scripts/api-docs/')
+}
+
 const packet = ['docs/v1.mts', 'components/verify/SKILL.md', '.agents/skills/aiur-verify/SKILL.md']
 const fixtures: Record<string, string[]> = {
   'group-runner/test/profile.test.mts': packet,
