@@ -4,8 +4,8 @@ import test from 'node:test'
 // Configuration Optimizer. A model of its decisions, not a check of shipped code.
 // Sources: components/BO-62.md, reviews V1-62-A to V1-62-C and the V1-62-B row
 // of methods.json.
-// Domains: 186,624 pairs of groups; 1,152 proposals; 8,232 waits of one job
-// beside one free worker; all 499 reachable states of one trial on one of two
+// Domains: 331,776 pairs of groups; 1,152 proposals; 8,232 waits of one job
+// beside one free worker; all 705 reachable states of one trial on one of two
 // hosts, where the owner edits up to twice and replies can be lost.
 export const contract = {
   owner: 'BO-62',
@@ -17,10 +17,11 @@ export const contract = {
     'The person sees the exact proposal and revision that they approve (BO-15).',
   ],
   invariants: [
-    'Two groups are comparable only if they differ in the number of workers and nothing else, each fact is known, and their times on the shared host do not overlap.',
+    'Two groups are comparable only if their worker counts differ and nothing else does, each fact is known, and their times on the shared host do not overlap.',
     'A proposal needs a supported verdict, full coverage, a baseline of the current revision and a value inside the owner’s bounds. Otherwise there is no settings change to show.',
     'A free worker is a missed chance only while the job was eligible and not held. An unknown start stays unknown.',
     'Nothing is written without an approval of the current revision. One approval starts at most one trial, on one host.',
+    'An answer counts only for the question and revision that it was given to. A late answer to an older question changes nothing.',
     'One question is open at a time for one revision. After a refusal the same change is not asked for again.',
     'A trial is measured only after its value was seen in place at its own revision.',
     'The end of a trial restores the old value only if nobody changed the setting since. A newer edit stays.',
@@ -41,11 +42,13 @@ export const contract = {
 } as const
 
 export type Group = {
-  workload: 'A' | 'B' | 'A and B', version: 1 | 2, cache: 'warm' | 'cold' | 'unknown', host: 'A' | 'B', sessions: 1 | 2
+  workload: 'A' | 'B' | 'A and B', version: 1 | 2, cache: 'warm' | 'cold' | 'unknown', host: 'A' | 'B', sessions: 1 | 2, workers: 3 | 4
   otherLoad: 'none' | 'unknown', time: readonly [number, number]
 }
 export function differences(a: Group, b: Group): string[] {
   const found = (['workload', 'version', 'cache', 'host', 'sessions'] as const).filter(field => a[field] !== b[field]) as string[]
+  // Without two worker counts there is nothing to compare.
+  if (a.workers === b.workers) found.push('same workers')
   if ([a, b].some(group => group.cache === 'unknown' || group.otherLoad === 'unknown')) found.push('unknown')
   // Separate tasks still compete when they run on one host at one time.
   if (a.host === b.host && a.time[0] < b.time[1] && b.time[0] < a.time[1]) found.push('shared host')
@@ -78,17 +81,21 @@ type Setting = { value: number, revision: number }
 export type World = {
   a: number, b: Setting, edits: number, baseline: number
   request: 'none' | 'open' | 'approved' | 'declined', shown: number
+  // The question that a newer one replaced. Its answer can still come.
+  older: number | null
   trial: 'none' | 'running' | 'ended', placed: number
   reply: 'none' | 'lost' | 'known', measured: boolean
   adoption: number | null, adopted: boolean
 }
-export type Event = 'ask' | 'approve' | 'decline' | 'edit to 2' | 'edit to 4' | 'new baseline' | 'apply' | 'apply, reply lost' | 'look up' | 'measure' | 'end' | 'approve adoption' | 'adopt'
-const events: Event[] = ['ask', 'approve', 'decline', 'edit to 2', 'edit to 4', 'new baseline', 'apply', 'apply, reply lost', 'look up', 'measure', 'end', 'approve adoption', 'adopt']
-export const start: World = { a: 4, b: { value: 4, revision: 0 }, edits: 0, baseline: 0, request: 'none', shown: 0, trial: 'none', placed: 0, reply: 'none', measured: false, adoption: null, adopted: false }
+export type Event = 'ask' | 'approve' | 'decline' | 'late yes' | 'late no' | 'edit to 2' | 'edit to 4' | 'new baseline' | 'apply' | 'apply, reply lost' | 'look up' | 'measure' | 'end' | 'approve adoption' | 'adopt'
+const events: Event[] = ['ask', 'approve', 'decline', 'late yes', 'late no', 'edit to 2', 'edit to 4', 'new baseline', 'apply', 'apply, reply lost', 'look up', 'measure', 'end', 'approve adoption', 'adopt']
+export const start: World = { a: 4, b: { value: 4, revision: 0 }, edits: 0, baseline: 0, request: 'none', shown: 0, older: null, trial: 'none', placed: 0, reply: 'none', measured: false, adoption: null, adopted: false }
 
 export const rules = {
   // A stale approval permits a new question. A refusal does not.
   mayAsk: ({ b, baseline, request, shown, trial }: World) => b.value === 4 && baseline === b.revision && trial === 'none' && (request === 'none' || (request !== 'declined' && shown !== b.revision)),
+  // `to` is the revision in the question that was answered.
+  mayAnswer: ({ request, shown }: World, to: number) => request === 'open' && shown === to,
   mayApply: ({ b, request, shown, trial }: World) => request === 'approved' && shown === b.revision && trial === 'none',
   mayMeasure: ({ b, reply, placed }: World) => reply === 'known' && b.revision === placed,
   mayRestore: ({ b, placed }: World) => b.revision === placed,
@@ -100,9 +107,11 @@ export type Rules = typeof rules
 const write = (world: World, value: number): World => ({ ...world, b: { value, revision: world.b.revision + 1 } })
 export function step(world: World, event: Event, allow: Rules = rules): World {
   switch (event) {
-    case 'ask': return allow.mayAsk(world) ? { ...world, request: 'open', shown: world.b.revision } : world
-    case 'approve': return world.request === 'open' ? { ...world, request: 'approved' } : world
-    case 'decline': return world.request === 'open' ? { ...world, request: 'declined' } : world
+    case 'ask': return allow.mayAsk(world) ? { ...world, request: 'open', shown: world.b.revision, older: world.request === 'open' ? world.shown : world.older } : world
+    case 'approve': case 'decline': case 'late yes': case 'late no': {
+      const to = event.startsWith('late') ? world.older : world.shown
+      return to !== null && allow.mayAnswer(world, to) ? { ...world, request: event === 'approve' || event === 'late yes' ? 'approved' : 'declined' } : world
+    }
     case 'edit to 2': case 'edit to 4': return world.edits < 2 ? { ...write(world, event === 'edit to 2' ? 2 : 4), edits: world.edits + 1 } : world
     case 'new baseline': return { ...world, baseline: world.b.revision }
     case 'apply': case 'apply, reply lost': {
@@ -119,11 +128,11 @@ export function step(world: World, event: Event, allow: Rules = rules): World {
 }
 const run = (list: readonly Event[]) => list.reduce((world, event) => step(world, event), start)
 
-const quiet: Group = { workload: 'A', version: 1, cache: 'warm', host: 'B', sessions: 1, otherLoad: 'none', time: [0, 2] }
+const quiet: Group = { workload: 'A', version: 1, cache: 'warm', host: 'B', sessions: 1, workers: 4, otherLoad: 'none', time: [0, 2] }
 const good: Case = { verdict: 'supported', coverage: true, comparable: true, baseline: true, now: 4, candidate: 3, floor: 2, ceiling: 6 }
 
 test('allowed: comparable windows support one change, which is tried, measured, ended and adopted', () => {
-  assert.deepEqual(differences(quiet, { ...quiet, time: [2, 4] }), [])
+  assert.deepEqual(differences(quiet, { ...quiet, workers: 3, time: [2, 4] }), [])
   assert.deepEqual(propose(good), { result: 'propose', before: 4, candidate: 3, rollback: 4 })
   const tried = run(['ask', 'approve', 'apply', 'measure', 'end'])
   assert.deepEqual([tried.a, tried.b.value, tried.measured, tried.adopted], [4, 4, true, false])
@@ -132,11 +141,12 @@ test('allowed: comparable windows support one change, which is tried, measured, 
 })
 
 test('refused: another repository, one warm cache, one shared host, a value below the floor, and a refusal', () => {
-  const later: Group = { ...quiet, time: [2, 4] }
+  const later: Group = { ...quiet, workers: 3, time: [2, 4] }
   assert.deepEqual(differences(quiet, { ...later, workload: 'B' }), ['workload'])
   assert.deepEqual(differences(quiet, { ...later, cache: 'cold' }), ['cache'])
-  assert.deepEqual(differences(quiet, { ...quiet, time: [1, 3] }), ['shared host'])
-  assert.deepEqual(differences(quiet, { ...quiet, host: 'A' }), ['host'])
+  assert.deepEqual(differences(quiet, { ...later, workers: 4 }), ['same workers'])
+  assert.deepEqual(differences(quiet, { ...later, time: [1, 3] }), ['shared host'])
+  assert.deepEqual(differences(quiet, { ...later, time: [0, 2], host: 'A' }), ['host'])
   assert.deepEqual(propose({ ...good, candidate: 1 }), { result: 'invalid' })
   assert.deepEqual(propose({ ...good, verdict: 'descriptive' }), { result: 'abstain', reason: 'no supported difference' })
   const declined = run(['ask', 'decline'])
@@ -150,6 +160,9 @@ test('recovery: a lost reply is looked up, and a newer edit survives the end of 
   assert.equal(step(step(lost, 'look up'), 'measure').measured, true)
   assert.equal(step(step(lost, 'edit to 2'), 'end').b.value, 2)
   assert.equal(step(lost, 'end').b.value, 4)
+  // A second question is open when the first answer comes. It stays open.
+  const second = run(['ask', 'edit to 2', 'edit to 4', 'new baseline', 'ask'])
+  assert.deepEqual([second.request, step(second, 'late yes'), step(second, 'late no'), step(second, 'approve').request], ['open', second, second, 'approved'])
   // The approval was for the old revision, although the value is the same again.
   const stale = run(['ask', 'approve', 'edit to 2', 'edit to 4'])
   assert.deepEqual([step(stale, 'apply'), step(stale, 'ask')], [stale, stale])
@@ -159,17 +172,18 @@ test('recovery: a lost reply is looked up, and a newer edit survives the end of 
 const flags = [false, true]
 function checkGroups(rule: typeof differences) {
   const groups: Group[] = []
-  for (const workload of ['A', 'B', 'A and B'] as const) for (const version of [1, 2] as const) for (const cache of ['warm', 'cold', 'unknown'] as const) for (const host of ['A', 'B'] as const)
-    for (const sessions of [1, 2] as const) for (const otherLoad of ['none', 'unknown'] as const) for (const time of [[0, 2], [1, 3], [2, 4]] as const) groups.push({ workload, version, cache, host, sessions, otherLoad, time })
+  for (const workers of [3, 4] as const) for (const workload of ['A', 'A and B'] as const) for (const version of [1, 2] as const) for (const cache of ['warm', 'cold', 'unknown'] as const) for (const host of ['A', 'B'] as const)
+    for (const sessions of [1, 2] as const) for (const otherLoad of ['none', 'unknown'] as const) for (const time of [[0, 2], [1, 3], [2, 4]] as const) groups.push({ workload, version, cache, host, sessions, workers, otherLoad, time })
   // Without their times, comparable groups read the same and leave nothing open.
-  const read = groups.map(({ time, ...rest }) => ({ text: JSON.stringify(rest), hours: [0, 1, 2, 3].filter(hour => time[0] <= hour && hour < time[1]) }))
+  const read = groups.map(({ time, workers, ...rest }) => ({ workers, text: JSON.stringify(rest), hours: [0, 1, 2, 3].filter(hour => time[0] <= hour && hour < time[1]) }))
   let pairs = 0
   for (const [i, a] of groups.entries()) for (const [j, b] of groups.entries()) {
     const found = rule(a, b), same = read[i].text === read[j].text && !read[i].text.includes('unknown'), together = read[i].hours.some(hour => read[j].hours.includes(hour))
     if (found.length === 0) {
       assert.ok(same, 'compared different work')
       assert.ok(!together, 'compared groups that shared a host')
-    } else assert.ok(!same || together, 'refused a fair comparison')
+      assert.notEqual(read[i].workers, read[j].workers, 'compared equal worker counts')
+    } else assert.ok(!same || together || read[i].workers === read[j].workers, 'refused a fair comparison')
     pairs++
   }
   return pairs
@@ -208,21 +222,24 @@ function checkWaits(rule: typeof missed) {
 
 // Judged by what really happened to the settings, with the last value that the owner chose.
 function explore(allow: Rules) {
-  const queue = [{ world: start, chosen: 4, trials: 0 }], seen = new Set([JSON.stringify(queue[0])])
+  const queue = [{ world: start, chosen: 4, trials: 0, agreed: null as number | null }], seen = new Set([JSON.stringify(queue[0])])
   let adopted = 0
-  for (const { world, chosen, trials } of queue) for (const event of events) {
+  for (const { world, chosen, trials, agreed } of queue) for (const event of events) {
     const next = step(world, event, allow), edit = event.startsWith('edit') && next !== world, wrote = next.b.revision !== world.b.revision
     const applied = event.startsWith('apply') && wrote, adopts = event === 'adopt' && wrote
-    const now = { world: next, chosen: edit ? next.b.value : adopts ? 3 : chosen, trials: trials + Number(applied) }
+    const now = { world: next, chosen: edit ? next.b.value : adopts ? 3 : chosen, trials: trials + Number(applied),
+      // The last revision that the person really said yes to.
+      agreed: event === 'approve' && world.request === 'open' ? world.shown : event === 'late yes' && world.older !== null && next !== world ? world.older : agreed }
     assert.equal(next.a, 4, 'changed another host')
     if (event === 'ask' && next !== world) {
       assert.notEqual(world.request, 'declined', 'asked again after a refusal')
       assert.ok(world.request === 'none' || world.shown !== world.b.revision, 'asked twice for one change')
       assert.ok(world.b.value === 4 && world.baseline === world.b.revision, 'asked with an old baseline')
     }
+    if (event.startsWith('late') && world.shown !== world.older) assert.equal(next, world, 'an old answer settled a new question')
     if (applied) {
       assert.equal(world.request, 'approved', 'wrote without approval')
-      assert.equal(world.shown, world.b.revision, 'used an old approval')
+      assert.equal(agreed, world.b.revision, 'used an old approval')
       assert.ok(now.trials <= 1, 'started a second trial')
     }
     if (next.measured && !world.measured) assert.ok(world.reply === 'known' && world.trial === 'running' && world.b.revision === world.placed, 'measured something else')
@@ -237,17 +254,18 @@ function explore(allow: Rules) {
   return seen.size
 }
 
-test('exhaustive: 186,624 pairs of groups, and all proposals and waits', () => {
-  assert.equal(checkGroups(differences), 432 ** 2)
+test('exhaustive: 331,776 pairs of groups, and all proposals and waits', () => {
+  assert.equal(checkGroups(differences), 576 ** 2)
   assert.deepEqual([checkProposals(propose), checkWaits(missed)], [1152, 8232])
 })
-test('exhaustive: none of 499 reachable states writes without approval or loses an edit', () => assert.equal(explore(rules), 499))
+test('exhaustive: none of 705 reachable states writes without approval or loses an edit', () => assert.equal(explore(rules), 705))
 
 test('negative control: each check catches a real weaker rule, for the expected reason', () => {
   const fails = (run: () => unknown, message: RegExp) => assert.throws(run, { name: 'AssertionError', message })
   // Forgetting one difference at a time.
   for (const name of ['workload', 'version', 'cache', 'host', 'sessions', 'unknown']) fails(() => checkGroups((a, b) => differences(a, b).filter(found => found !== name)), /compared different work/)
   fails(() => checkGroups((a, b) => differences(a, b).filter(found => found !== 'shared host')), /compared groups that shared a host/)
+  fails(() => checkGroups((a, b) => differences(a, b).filter(found => found !== 'same workers')), /compared equal worker counts/)
   fails(() => checkGroups((a, b) => a.time[0] === b.time[1] ? ['shared host'] : differences(a, b)), /refused a fair comparison/)
   for (const change of [{ verdict: 'supported' }, { coverage: true }, { comparable: true }, { baseline: true }] as const) fails(() => checkProposals(item => propose({ ...item, ...change })), /proposed without evidence/)
   fails(() => checkProposals(item => propose({ ...item, floor: 0 })), /ignored the bounds of the owner/)
@@ -260,6 +278,7 @@ test('negative control: each check catches a real weaker rule, for the expected 
     [{ mayAsk: world => rules.mayAsk({ ...world, request: world.request === 'declined' ? 'none' : world.request }) }, /asked again after a refusal/],
     [{ mayAsk: world => rules.mayAsk({ ...world, request: world.request === 'declined' ? 'declined' : 'none' }) }, /asked twice for one change/],
     [{ mayAsk: world => rules.mayAsk({ ...world, baseline: world.b.revision }) }, /asked with an old baseline/],
+    [{ mayAnswer: world => world.request === 'open' }, /an old answer settled a new question/],
     [{ mayApply: world => rules.mayApply({ ...world, request: 'approved' }) }, /wrote without approval/],
     [{ mayApply: world => rules.mayApply({ ...world, shown: world.b.value === 4 ? world.b.revision : world.shown }) }, /used an old approval/],
     [{ mayApply: world => rules.mayApply({ ...world, trial: world.trial === 'ended' ? 'none' : world.trial, shown: world.trial === 'ended' ? world.b.revision : world.shown }) }, /used an old approval/],
@@ -273,7 +292,7 @@ test('negative control: each check catches a real weaker rule, for the expected 
   ]
   for (const [change, reason] of weaker) fails(() => explore({ ...rules, ...change }), reason)
   // The unchanged rules pass in the same kind of wrapper.
-  assert.equal(checkGroups((a, b) => [...differences({ ...a }, { ...b })]), 186624)
+  assert.equal(checkGroups((a, b) => [...differences({ ...a }, { ...b })]), 331776)
   assert.deepEqual([checkProposals(item => ({ ...propose({ ...item }) })), checkWaits(wait => missed({ ...wait }))], [1152, 8232])
-  assert.equal(explore({ ...rules, mayAsk: world => rules.mayAsk({ ...world }), mayApply: world => rules.mayApply({ ...world }), mayMeasure: world => rules.mayMeasure({ ...world }), mayRestore: world => rules.mayRestore({ ...world }), mayAdopt: world => rules.mayAdopt({ ...world }) }), 499)
+  assert.equal(explore({ ...rules, mayAsk: world => rules.mayAsk({ ...world }), mayAnswer: (world, to) => rules.mayAnswer({ ...world }, to), mayApply: world => rules.mayApply({ ...world }), mayMeasure: world => rules.mayMeasure({ ...world }), mayRestore: world => rules.mayRestore({ ...world }), mayAdopt: world => rules.mayAdopt({ ...world }) }), 705)
 })

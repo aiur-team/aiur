@@ -4,7 +4,8 @@ import test from 'node:test'
 // Documentation Site. A model of its decisions, not a check of shipped code.
 // Sources: components/BO-56.md, reviews V1-56-A to V1-56-D and the V1-56-A row
 // of methods.json.
-// Domains: 4,624 catalogs of two operations with up to two proofs; 24 orders of
+// Domains: 4,624 catalogs of two operations and one of the same name in another
+// package, with up to two proofs; 24 orders of
 // one late release and three outputs; 6,859 lists of up to three aliases over
 // two old links, three pages and one missing page; 145 looks at production;
 // 256 trials in two embed hosts.
@@ -18,6 +19,7 @@ export const contract = {
   ],
   invariants: [
     'An example is installable only with a proof for the same package, version, digest and operation. A proof for a sibling proves nothing.',
+    'Every row names package, version, digest and operation, so equal names in two packages stay apart.',
     'A live claim without that proof is rejected and shown nowhere. Other examples stay.',
     'Page, search and agent index come from one frozen input and always agree. Private research notes appear in none.',
     'An old link leads to one existing page and anchor of the same product. A cycle, two targets, a missing page or a link over a current page stops the build.',
@@ -40,18 +42,19 @@ export const contract = {
 
 export type Proof = { package: string, version: number, digest: string, operation: string }
 export type Entry = Proof & { claim: 'live' | 'proposed', example: boolean, note: string }
-export type Row = { operation: string, state: 'installable' | 'proposed' }
+// A row keeps the whole identity, because two packages can use one name.
+export type Row = Proof & { state: 'installable' | 'proposed' }
 export type Site = { page: Row[], search: Row[], agent: Row[], problems: string[] }
 const proves = (proof: Proof, entry: Entry) => proof.package === entry.package && proof.version === entry.version && proof.digest === entry.digest && proof.operation === entry.operation
 
 export function catalog(entries: readonly Entry[], proofs: readonly Proof[], matches = proves): Site {
   const rows: Row[] = [], problems: string[] = []
   for (const entry of entries) {
-    const { operation } = entry
-    if (entry.claim === 'proposed') rows.push({ operation, state: 'proposed' })
-    else if (!proofs.some(proof => matches(proof, entry))) problems.push(`unsupported claim: ${operation}`)
-    else if (!entry.example) problems.push(`missing example: ${operation}`)
-    else rows.push({ operation, state: 'installable' })
+    const { package: name, version, digest, operation } = entry, identity = { package: name, version, digest, operation }
+    if (entry.claim === 'proposed') rows.push({ ...identity, state: 'proposed' })
+    else if (!proofs.some(proof => matches(proof, entry))) problems.push(`unsupported claim: ${name} ${operation}`)
+    else if (!entry.example) problems.push(`missing example: ${name} ${operation}`)
+    else rows.push({ ...identity, state: 'installable' })
   }
   return { page: rows, search: rows, agent: rows, problems }
 }
@@ -111,7 +114,7 @@ export function embed(trial: Trial) {
 export const embeds = (artifact: Trial, site: Trial) => ({ artifact: embed(artifact), site: embed(site) })
 
 test('allowed: a proven read is installable everywhere and an old usage link finds it', () => {
-  const site = catalog([read, write], [proof]), rows = [{ operation: 'read', state: 'installable' }, { operation: 'write', state: 'proposed' }]
+  const site = catalog([read, write], [proof]), rows = [{ ...proof, state: 'installable' }, { ...proof, operation: 'write', state: 'proposed' }]
   assert.deepEqual(site, { page: rows, search: rows, agent: rows, problems: [] })
   assert.deepEqual(routes([{ from: 'khala#old', to: 'khala#older' }, { from: 'khala#older', to: 'khala#read' }]), new Map([['khala#old', 'khala#read'], ['khala#older', 'khala#read']]))
   assert.equal(published({ from: 'production', status: 200, ...built }), 'verified')
@@ -119,9 +122,9 @@ test('allowed: a proven read is installable everywhere and an old usage link fin
 
 test('refused: a sibling proof, another digest, a reverse alias and a stale page with status 200', () => {
   const both = catalog([read, { ...write, claim: 'live' }], [proof])
-  assert.deepEqual([both.page.map(row => row.operation), both.problems], [['read'], ['unsupported claim: write']])
-  assert.deepEqual(catalog([read], [{ ...proof, digest: 'e' }]).problems, ['unsupported claim: read'])
-  assert.deepEqual(catalog([{ ...read, example: false }], [proof]).problems, ['missing example: read'])
+  assert.deepEqual([both.page.map(row => row.operation), both.problems], [['read'], ['unsupported claim: k write']])
+  assert.deepEqual(catalog([read], [{ ...proof, digest: 'e' }]).problems, ['unsupported claim: k read'])
+  assert.deepEqual(catalog([{ ...read, example: false }], [proof]).problems, ['missing example: k read'])
   assert.equal(routes([{ from: 'khala#old', to: 'khala#older' }, { from: 'khala#older', to: 'khala#old' }]), 'cycle')
   assert.equal(routes([{ from: 'khala#old', to: 'khala#read' }, { from: 'khala#old', to: 'khala#write' }]), 'two targets')
   assert.equal(routes([{ from: 'khala#old', to: 'aiur#read' }]), 'other product')
@@ -151,15 +154,17 @@ function checkCatalog(rule: typeof catalog) {
   const kinds = (['live', 'proposed'] as const).flatMap(claim => flags.map(example => ({ claim, example })))
   let sets = 0
   for (const held of choices(proofs, 2)) for (const kind of choices(kinds, 2)) {
-    const kept = held.filter(item => item !== null), site = rule([{ ...read, ...kind[0] }, { ...write, ...kind[1] }], kept)
+    const kept = held.filter(item => item !== null), entries = [{ ...read, ...kind[0] }, { ...write, ...kind[1] }, { ...read, package: 'q' }], site = rule(entries, kept)
     // The right proof has the same text as the released operation.
-    const proven = (operation: string) => kept.map(item => JSON.stringify(item)).includes(JSON.stringify({ ...proof, operation }))
-    for (const surface of [site.page, site.search, site.agent]) for (const [index, operation] of ['read', 'write'].entries()) {
-      const { claim, example } = kind[index], state = surface.find(row => row.operation === operation)?.state ?? null
-      if (state === 'installable') assert.ok(proven(operation), 'installable without its own proof')
-      assert.equal(state, claim === 'proposed' ? 'proposed' : proven(operation) && example ? 'installable' : null, 'a surface shows the wrong state')
+    const proven = ({ package: name, operation }: Entry) => kept.map(item => JSON.stringify(item)).includes(JSON.stringify({ ...proof, package: name, operation }))
+    for (const surface of [site.page, site.search, site.agent]) for (const entry of entries) {
+      const { claim, example } = entry, rows = surface.filter(row => row.package === entry.package && row.operation === entry.operation), state = rows[0]?.state ?? null
+      assert.ok(surface.every(row => row.package && row.version === 1 && row.digest === 'd'), 'two packages look the same')
+      assert.ok(rows.length <= 1, 'shown twice')
+      if (state === 'installable') assert.ok(proven(entry), 'installable without its own proof')
+      assert.equal(state, claim === 'proposed' ? 'proposed' : proven(entry) && example ? 'installable' : null, 'a surface shows the wrong state')
     }
-    assert.equal(site.problems.length, kind.filter(({ claim, example }, index) => claim === 'live' && !(proven(['read', 'write'][index]) && example)).length, 'a rejected claim was not reported')
+    assert.equal(site.problems.length, entries.filter(entry => entry.claim === 'live' && !(proven(entry) && entry.example)).length, 'a rejected claim was not reported')
     assert.doesNotMatch(JSON.stringify(site), /private/, 'a private note was published')
     sets++
   }
@@ -244,9 +249,11 @@ test('negative control: each check catches a real weaker rule, for the expected 
   // Proofs that forget one field.
   for (const field of ['package', 'version', 'digest', 'operation'] as const) fails(() => checkCatalog((entries, proofs) => catalog(entries, proofs, (item, entry) => proves({ ...item, [field]: entry[field] }, entry))), /installable without its own proof/)
   // Search that shows a rejected claim, a silent rejection, and a leaked note.
-  fails(() => checkCatalog((entries, proofs) => ({ ...catalog(entries, proofs), search: entries.map(({ operation, claim }) => ({ operation, state: claim === 'live' ? 'installable' : 'proposed' })) })), /installable without its own proof/)
+  fails(() => checkCatalog((entries, proofs) => ({ ...catalog(entries, proofs), search: entries.map(({ claim, example: _example, note: _note, ...identity }) => ({ ...identity, state: claim === 'live' ? 'installable' : 'proposed' })) })), /installable without its own proof/)
   fails(() => checkCatalog((entries, proofs) => ({ ...catalog(entries, proofs), problems: [] })), /a rejected claim was not reported/)
   fails(() => checkCatalog((entries, proofs) => ({ ...catalog(entries, proofs), page: catalog(entries, proofs).page.map(row => ({ ...row, note: 'private' })) })), /a private note was published/)
+  // Showing the operation without its package.
+  fails(() => checkCatalog((entries, proofs) => ({ ...catalog(entries, proofs), agent: catalog(entries, proofs).agent.map(row => ({ ...row, package: '' })) })), /two packages look the same/)
   fails(() => checkBuild(order => build(order, false)), /the surfaces disagree/)
   // Taking the last of two targets, and following only one link.
   fails(() => checkRoutes(aliases => routes([...new Map(aliases.map(alias => [alias.from, alias])).values()])), /accepted a bad link/)
