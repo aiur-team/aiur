@@ -34,7 +34,7 @@ node scripts/api-docs.mts --write
 node scripts/api-docs.mts --check
 ```
 
-CI compares a changed index byte for byte with the generator’s output. A full audit or missing comparison base also checks the index. A source-only change checks the affected declarations and can leave the index stale until a maintainer refreshes it. The website pin check rejects a stale snapshot. Run all four commands before changing the pin.
+CI checks the exact bytes whenever the index or its generator changes, during an explicit audit and when the comparison base is unavailable. A source-only change checks the affected declarations and can leave the index stale until a maintainer refreshes it. The website pin check rejects a snapshot built from different component sources. Run all four commands before changing the pin.
 
 Review the comments and generated `docs/api.json` before publishing. The main website pins this file alongside the rest of V1. Its publication check compares source paths and Git blob IDs with the same revision, so line links cannot silently move to a different version of a file. A changed input requires regeneration, including a change to a function body.
 

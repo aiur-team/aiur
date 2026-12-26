@@ -3,9 +3,10 @@ import { sources } from '../api-docs.mts'
 import { affected, componentCase, packageRoot } from './consumers.mts'
 import { packagesFor, ownerRoot } from './packages.mts'
 import { modelsFor } from './proofs.mts'
-import { design } from './inputs.mts'
+import { apiGenerator, design } from './inputs.mts'
 import type { Tree } from './revisions.mts'
 
+const generatorTest = 'scripts/api-docs.test.mts'
 const repository = /^checks\/[^/]+\.test\.mjs$/
 const component = /^components\/[a-z][a-z0-9-]*\//
 const testLike = /\.test\.[cm]?[jt]sx?$/
@@ -20,7 +21,8 @@ function broadReason(path: string) {
     if (!/\.(?:m?[jt]s|bash|sh|md|json|css)$/.test(path)) return 'unknown component input ' + path
     return
   }
-  if (/^(?:docs\/|\.agents\/skills\/|scripts\/packages\/|scripts\/api-docs|scripts\/review-pr\.mjs|\.gitignore$|\.github\/CODEOWNERS$)/.test(path)) return
+  if (apiGenerator(path) || path === generatorTest) return
+  if (/^(?:docs\/|\.agents\/skills\/|scripts\/packages\/|scripts\/review-pr\.mjs|\.gitignore$|\.github\/CODEOWNERS$)/.test(path)) return
   if (/^(?:[A-Z][A-Z0-9]*(?:\.md)?|checks\/(?:[^/]+\.test|run-formal|verify-models)\.mjs)$/.test(path)) return
   return 'unclassified input ' + path
 }
@@ -78,7 +80,8 @@ export function plan(before: Tree | undefined, head: Tree, changes?: string[]) {
       throw Error('Review removal of the last test under ' + root)
   }
   const audit = !before || !changes
-  const apiIndex = audit || diff.includes('docs/api.json')
+  const generatorChanged = diff.some(apiGenerator)
+  const apiIndex = audit || generatorChanged || diff.includes('docs/api.json')
   const full = audit ? 'audit or unavailable base' : removal ?? diff.map(broadReason).find(Boolean)
   const reasons = full ? [full] : ['changed files, their callers and declared inputs']
   const impact = full ? new Set(paths) : selectConsumers(before!, head, diff, reasons)
@@ -100,18 +103,18 @@ export function plan(before: Tree | undefined, head: Tree, changes?: string[]) {
   }
   const tests = sorted([...runs].filter(file => componentCase.test(file) &&
     !(repo.has('checks/donate.test.mjs') && file.endsWith('.mjs'))))
-  if (diff.some(path => /^scripts\/(?:api-docs|packages\/.*\.mts$)/.test(path)))
+  if (generatorChanged || diff.some(path => /^scripts\/packages\/.*\.mts$/.test(path)))
     for (const path of paths) if (path.startsWith('scripts/') && path.endsWith('.mts')) runs.add(path)
   const types = sorted([...runs].filter(path => typed.test(path)))
   const bash = sorted([...runs].filter(path => script.test(path)))
-  const apiTools = !!full || diff.some(path => path.startsWith('scripts/api-docs'))
+  const apiTools = !!full || generatorChanged
   const api = sources(process.cwd()).filter(path => apiTools || runs.has(path))
   const { packages, unpacked } = packagesFor(head, impact, api, !!full, before)
   if (!full && !packages.length && !tests.length && !types.length && !models.length && !repo.size && !bash.length && !api.length && !apiTools && !apiIndex) {
     repo.add('checks/links.test.mjs')
     reasons.push(diff.length ? 'no executable owner for these inputs' : 'identical trees')
   }
-  if (apiTools || apiIndex) repo.add('scripts/api-docs.test.mts')
+  if (apiTools || apiIndex || diff.includes(generatorTest)) repo.add(generatorTest)
   repo.add('scripts/ci/plan.test.mts')
   return { full, reasons, checks: sorted(repo), types, tests, models, api, apiTools, apiIndex, bash, packages, unpacked }
 }
