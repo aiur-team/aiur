@@ -20,6 +20,16 @@ Give each subagent a distinct result, the [current role and guides](#changing-ro
 
 **Replay.** Give the lead permission to delegate. Supply a fresh answer before one helper starts. Race a listener for the remaining assignment and disconnect the lead. Expect one attempt, the original wait and review requirements, and no duplicate start on reconnect.
 
+### Hand off one check
+
+Use the trusted base. Send the [role brief](ROLES.md) and identify both the change under review and the original implementation ticket or packet. The original selects the spec. A follow-up or umbrella issue explains why the work is needed. Name the disputed behavior without handing the reviewer a conclusion. Include permissions, approved evidence, scope and where to reply. For incoming PRs supply the exact triage revision and restrictions. Repeat triage when it moves.
+
+1. **Worker** confirms the base, active role, required skills and tools. Report a missing guide before relying on it. Read the local [skill index](https://github.com/aiur-team/aiur/blob/v1/CONTRIBUTORS.md) for the current action. Use the [Verify guide](https://github.com/aiur-team/aiur/blob/v1/components/verify/SKILL.md) when a rule needs a stronger check.
+2. **Worker** returns the guide paths used, target revision, assertion, smallest distinguishing input, observed result and scope limits. Keep a model outcome separate from product behavior. For read-only review return the path, lines and reasoning. Never run an untrusted revision.
+3. **Lead** compares the reported route with the approved guides. Check actual delivery where receipts exist. Independently replay a distinguishing case on the same trusted revision when allowed. Otherwise record the inspection and unresolved check. Route mismatches to the owner of the decision, skill or tool. Try the corrected route with a fresh worker.
+
+[Observed handoffs and limits](https://github.com/aiur-team/aiur/blob/v1/docs/research/2026-12-26-worker-handoffs/README.md).
+
 ## Choose a worker
 
 Check [one specific worker](../integration/DESTINATIONS.md#minimal-interface) against the entire brief. A local or hosted assignment, an executor suggestion and a peer claim use the same checks. A tool listing or share link cannot prove [artifact access](../integration/DESTINATIONS.md#read-the-actual-artifact).

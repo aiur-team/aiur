@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { graph, root } from '../docs/research/2026-12-15-aiur-v1-component-review/implementation/tools/graph.mts'
 import { blocks, pilot, place, ranked, readOrder, renderOrder } from '../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/order.mts'
 
@@ -116,5 +117,16 @@ test('Phone and Watch keep their filed positions but stay deferred until individ
       assert.match(text.slice(0,600), hold)
       assert.doesNotMatch(text, /Suggested \d+\/285/)
     }
+  }
+})
+
+test('a parent issue cannot silently select a planning packet', () => {
+  for (const args of [['9553'], ['order','#9553'], ['reuse','9553'], ['review','9553']]) {
+    const result = spawnSync(process.execPath, ['docs/v1.mts', ...args], {cwd: join(import.meta.dirname, '..'), encoding: 'utf8'})
+    assert.equal(result.status, 2)
+    assert.equal(result.stdout, '')
+    assert.match(result.stderr, /implementation ticket/i)
+    assert.match(result.stderr, /node docs\/v1\.mts order/)
+    assert.doesNotMatch(result.stderr, /file:|\n\s+at /)
   }
 })

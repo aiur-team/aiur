@@ -68,3 +68,22 @@ test('a static brief distinguishes owner-directed work and live donor authorizat
   assert.match(brief, /live donate:open label.*Draft fork PR only.*Human owner/)
   assert.match(brief, /CONTRIBUTORS.md/)
 })
+
+test('a delegated verification routes from the original ticket to trusted skills and real evidence', () => {
+  const cli = (...args) => execFileSync(process.execPath, [join(root, 'docs/v1.mts'), ...args], {encoding: 'utf8'})
+  const lead = cli('role', 'lead')
+  assert.match(lead, /implementation ticket/i)
+  assert.match(lead, /exact trusted revision, run the relevant check and replay/i)
+  assert.match(cli('role', 'review'), /SECURITY\.md\) everywhere/)
+  assert.match(lead, /Verify delivery before acting/)
+  for (const name of ['code', 'review']) {
+    const brief = cli('role', name)
+    assert(brief.includes('.agents/skills/aiur-verify/SKILL.md'))
+    assert.match(brief, /implementation ticket/i)
+  }
+  const verify = read('components/verify/SKILL.md')
+  assert(verify.includes('docs/formal/'))
+  assert(verify.includes('TESTING.md'))
+  assert.match(cli('9252'), /V1-50-B #9252 .*Message Delivery/)
+  assert.equal(cli('9252'), cli('V1-50-B'))
+})
