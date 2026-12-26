@@ -148,3 +148,80 @@ test('time ends a timed wait but no manual hold', () => {
   assert.deepEqual(held.pauses, [{ reason: 'aiur:paused' }])
   assert.deepEqual(held.blockers, [{ reason: 'aiur:blocked' }])
 })
+
+const finding = { revision: 'f1', head: 'h', base: 'b', actionable: true, handled: false }
+const pull = { id: 'PR1', head: 'h', base: 'b', state: 'review' } as const
+const paused = { id: 'export', paused: 'owner wants to look first' }, free = { id: 'docs' }
+
+test('an unknown prerequisite, a time, a question or a device holds only its own step', () => {
+  const waits: Omit<Snapshot['evidence']['steps'][number], 'id'>[] = [
+    { prerequisites: [{ id: 'native', delivered: null }] }, { deferred: 'later', deferredUntilMs: 99 },
+    { requests: [{ id: 'q', required: true, answered: false }] }, { deferred: 'waiting for device' }]
+  for (const wait of waits) {
+    const held = { id: 'integration', ...wait }
+    const both = project({ steps: [held, free] })
+    assert.deepEqual([both.action, both.runnable, both.eligible], ['start', ['docs'], true])
+    assert.deepEqual(both.blockers.map(cause => cause.step), ['integration'])
+    assert.equal(project({ ...active, steps: [held, free] }).action, 'attach')
+    // Alone it never starts, and an open pull request still gets its review or repair.
+    const alone = project({ steps: [held] })
+    assert.deepEqual([alone.action, alone.reason], ['none', 'all remaining steps held'])
+    assert.equal(project({ ...active, steps: [held], prs: [{ ...pull, state: 'readyForReview' }] }).action, 'requestReview')
+    assert.equal(project({ ...active, steps: [held], prs: [{ ...pull, finding }] }).action, 'repair')
+  }
+  const unknown = project({ steps: [{ id: 'integration', ...waits[0] }, free] })
+  assert.deepEqual(unknown.coverage, { complete: false, gaps: ['prerequisite:native'] })
+  // Evidence that is missing for the whole ticket still stops every step and every pull request.
+  for (const change of [{ complete: false }, { owner: 'unknown' }, { attempt: 'unknown' }, { children: [null] }] as const) {
+    assert.equal(project({ steps: [free], ...change }).reason, 'reconcile missing evidence')
+    assert.equal(project({ ...active, steps: [free], prs: [{ ...pull, finding }], ...change }).action, 'none')
+  }
+})
+
+test('a repair needs a listed step that no person paused, while any step is paused', () => {
+  const fix = (steps: Snapshot['evidence']['steps'], step?: string) =>
+    project({ ...active, steps, prs: [{ ...pull, finding: { ...finding, step } }] })
+  for (const step of ['export', undefined, 'dosc', '']) {
+    for (const steps of [[paused], [paused, free], [free, paused]]) {
+      const view = fix(steps, step)
+      assert.deepEqual([view.action, view.reason, view.key], ['none', 'repair waits for a paused step', undefined])
+      assert.deepEqual(view.pauses, [{ step: 'export', reason: paused.paused }])
+    }
+  }
+  assert.equal(fix([paused, free], 'docs').action, 'repair')
+  // Without a pause there is nothing to prove. Two entries of one step count as paused if one is.
+  for (const step of ['docs', undefined, 'dosc']) assert.equal(fix([free], step).action, 'repair')
+  assert.equal(fix([paused, { id: 'export' }], 'export').action, 'none')
+  // A step without a name identifies nothing, even when the finding is blank in the same way.
+  for (const blank of ['', ' ']) {
+    assert.equal(fix([paused, { id: blank }], blank).reason, 'repair waits for a paused step')
+    assert.equal(fix([paused, { id: blank }, free], 'docs').action, 'repair')
+  }
+  // The proof replaces no other check.
+  const stale = [{ head: 'old' }, { base: 'old' }, { handled: true }, { actionable: false }]
+  for (const change of stale) {
+    const prs = [{ ...pull, finding: { ...finding, step: 'docs', ...change } }]
+    assert.equal(project({ ...active, steps: [paused, free], prs }).action, 'none')
+  }
+  for (const change of [{ owner: 'other' }, { granted: false }, { labels: ['aiur:paused'] }, { attempt: 'running' }] as const) {
+    const prs = [{ ...pull, finding: { ...finding, step: 'docs' } }]
+    assert.equal(project({ ...active, steps: [paused, free], prs, ...change }).action, 'none')
+  }
+})
+
+test('a withheld repair does not hide an independent repair or a review by a person', () => {
+  const mine = { ...pull, finding: { ...finding, step: 'export' } }
+  const other = { ...pull, id: 'PR2', finding: { ...finding, revision: 'f2', step: 'docs' } }
+  const ready = { ...pull, id: 'PR3', state: 'readyForReview' } as const
+  for (const prs of [[mine, other], [other, mine]]) {
+    const view = project({ ...active, steps: [paused, free], prs })
+    assert.deepEqual([view.action, JSON.parse(view.key!).slice(3)], ['repair', ['repair', 'PR2', 'b', 'h', 'f2']])
+  }
+  // A review changes no code, so it is allowed even when only the paused step is left.
+  for (const steps of [[paused], [paused, free]]) for (const prs of [[ready], [mine, ready]]) {
+    const view = project({ ...active, steps, prs })
+    assert.deepEqual([view.action, JSON.parse(view.key!)[4]], ['requestReview', 'PR3'])
+  }
+  // The withheld finding is still open, so nobody is asked to review its own head.
+  assert.equal(project({ ...active, steps: [paused], prs: [{ ...mine, state: 'readyForReview' }] }).action, 'none')
+})
