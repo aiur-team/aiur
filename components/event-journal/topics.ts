@@ -17,8 +17,9 @@ export type Stream = {
 function named<K extends keyof Fact>(from: Pick<Fact, K>, ...keys: K[]) {
   const copy = {} as Pick<Fact, K>
   for (const key of keys) {
-    if (typeof from[key] !== 'string' || !from[key].trim()) throw new TypeError('missing ' + key)
-    copy[key] = from[key]
+    const value = from[key]
+    if (typeof value !== 'string' || !value.trim()) throw new TypeError('missing ' + key)
+    copy[key] = value
   }
   return Object.freeze(copy)
 }
@@ -32,28 +33,30 @@ export function subscribe(stream: Stream, filter: Filter, listener: Listener) {
 }
 
 export function publish(stream: Stream, input: Fact & { retain: boolean }) {
-  const fact = named(input, 'project', 'origin', 'topic', 'eventId', 'digest', 'ref')
-  if (typeof input.retain !== 'boolean') throw new TypeError('missing retain')
+  // Read each value once, so the checked value is the one used.
+  const fact = named(input, 'project', 'origin', 'topic', 'eventId', 'digest', 'ref'), { retain } = input
+  if (typeof retain !== 'boolean') throw new TypeError('missing retain')
 
   // A live callback keeps no history, so it cannot say whether this is a repeat.
   let position: Stored | { streamGeneration: null, sequence: null, duplicate: null } =
     { streamGeneration: null, sequence: null, duplicate: null }
-  if (input.retain) {
+  if (retain) {
     // Never deliver a fact live when the publisher asked to keep it.
     const stored = stream.append ? stream.append(fact) : 'unavailable'
     if (stored === 'conflict' || stored === 'unavailable') return stored
     position = stored
   }
 
-  const failures: unknown[] = []
+  // Count failures only. A listener's error can carry private data.
+  let failed = 0
   if (!position.duplicate) {
     for (const binding of [...stream.bindings]) {
       const { project, origin, topic } = binding.filter
       if (project !== fact.project || origin !== fact.origin || topic !== fact.topic) continue
       // An earlier listener may have retired this one.
       if (!stream.bindings.has(binding)) continue
-      try { binding.listener(fact) } catch (error) { failures.push(error) }
+      try { binding.listener(fact) } catch { failed++ }
     }
   }
-  return { ...position, failures }
+  return { ...position, failed }
 }
