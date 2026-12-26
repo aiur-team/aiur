@@ -15,7 +15,7 @@ export const contract = {
   ],
   invariants: [
     'Only an eligible, current listener can wake. Chat and event settings remain separate. Self-reduction requires opt-in within the owner floor. Restoration announces newly held items once.',
-    'At most one dispatch per direction across attempts and logins. An obsolete preview cannot consume an eligible retry. A timeout, sibling or second route cannot redirect it. Only authorized readers see status.',
+    'At most one dispatch per direction across attempts and logins. An obsolete preview or a missing adapter cannot consume an eligible retry. Only a fresh, authorized dispatch can use a recovered capability. An intentional hold stays quiet. A timeout, sibling or second route cannot redirect it. Only authorized readers see status.',
     'An endpoint receipt cannot imply consumption. Only the matching turn can support a separate acceptance. Late evidence preserves a missed read deadline.',
   ],
   progress: 'An eligible dispatch can be reconciled by key after a restart. Without matching evidence it stays unresolved. Report an overdue direction once.',
@@ -177,9 +177,7 @@ export function step(receipt: Receipt, action: Action, current: Authority): Tran
       return { receipt: { ...receipt, phase: 'held' }, effect: 'none' }
     }
     if (current.revision !== action.expectedRevision) return unchanged
-    if (policy === 'unsupported') {
-      return { receipt: { ...receipt, phase: 'held' }, effect: 'none' }
-    }
+    if (policy === 'unsupported') return unchanged
     if (policy === 'ping') return { receipt: { ...receipt, phase: 'ping-unknown' }, effect: 'ping' }
     return { receipt: { ...receipt, phase: 'unknown' }, effect: 'dispatch' }
   }
@@ -585,4 +583,45 @@ test('BO-50 · first dispatch needs fresh authority. A replacement cannot claim 
   const latestOnly: Apply = (j, k, a, g, l) => record(j, k, a, { ...g, origin: g.target }, l)
   assert.throws(() => admissionOracle(trustRead), /reconciliation dispatched the first body/)
   assert.throws(() => admissionOracle(latestOnly), /original attempt was forgotten/)
+})
+
+test('BO-50 · a first decision cannot invent or repair a direction with incomplete authority', () => {
+  const orphan: Journal = { ...empty, receipts: new Map([[recipientKey(intended), original]]) }
+  for (const [journal, action, current] of [
+    [empty, { ...send, key: sibling }, authority],
+    [empty, read, authority],
+    [empty, send, { ...authority, allowed: false }],
+    [empty, send, { ...authority, origin: sibling }],
+    [orphan, send, authority],
+  ] as const) {
+    const result = record(journal, intended, action, current, 'authoritative')
+    assert.equal(result.effect, 'none')
+    assert.equal(result.journal, journal)
+  }
+})
+
+test('BO-50 · an unavailable adapter can recover only on a fresh decision for the original target', () => {
+  const missing = { ...authority, preview: { ...message, adapter: { ...supported, wake: false } } }
+  const pending = record(empty, intended, send, missing, 'authoritative')
+  assert.equal(pending.effect, 'none')
+  assert.equal(recover(pending.journal.receipts, intended, true), 'ready')
+  const refresh = { ...authority, revision: 2 }
+  const retry = { ...send, expectedRevision: 2 }
+  assert.equal(record(pending.journal, intended, send, refresh, 'authoritative').effect, 'none')
+  assert.equal(record(pending.journal, intended, retry, refresh, 'reconcile').effect, 'none')
+  const issued = record(pending.journal, intended, retry, refresh, 'authoritative')
+  assert.equal(issued.effect, 'dispatch')
+  assert.equal(record(issued.journal, intended, retry, refresh, 'authoritative').effect, 'none')
+  const held = record(pending.journal, intended, retry, { ...refresh, hold: true }, 'authoritative')
+  assert.equal(record(held.journal, intended, retry, refresh, 'authoritative').effect, 'none')
+})
+
+test('BO-50 · an unchanged setting is inert, restoring from mute announces the new count once', () => {
+  const muted: Settings = { mode: 'mute', selfMinimum: 'mute', locked: false, revision: 1, held: 4, announced: 1 }
+  const channels = { C: muted, D: muted }
+  assert.equal(change(channels, 'C', 'mute', 'self', 1).channels, channels)
+  const restore = change(channels, 'C', 'sync', 'owner', 1)
+  assert.equal(restore.notice, 3)
+  assert.equal(restore.channels.C.announced, 4)
+  assert.equal(change(restore.channels, 'C', 'sync', 'owner', 2).notice, null)
 })
