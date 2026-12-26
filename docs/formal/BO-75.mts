@@ -15,7 +15,7 @@ export const contract = {
     'The Request fixture serializes one revision of R in P1 on account one, with a user and delegated executor. A matched receipt covers the submitted key and choice. Voice binds the full draft locally. A conflict is definitive for that operation.',
   ],
   invariants: [
-    'A gesture for old words, a different target or evidence, a provider event or a permission mismatch cannot submit. A stopped generation cannot resume audio.',
+    'Only an exact client confirmation can submit. Discard retires the draft but cannot erase a pending decision. A stopped generation cannot resume audio.',
     'Freeze the confirmed tuple through reply loss. Only the original authorized scope may reconcile or see the receipt. No replay submits a second Command.',
     'One accepted Command per Request revision. An authorized retry retrieves the same receipt. Preserve the losing draft without claiming execution. Typed and spoken corrections share one transcript reference.',
   ],
@@ -332,4 +332,34 @@ test('V1-75-B · a mutable transport receives no alias to the saved confirmation
     return out.sent && out.state.intent ? { ...out, sent: { ...out.state.intent } } : out
   }
   assert.throws(() => intentOracle(shallow), /transport rewrote the frozen submission/)
+})
+
+function discardOracle(reduce: typeof step) {
+  for (const original of [first, stopped.state, current]) {
+    const discard = { kind: 'discard', actor: user, draft: original.draft } as const
+    assert.equal(reduce(original, { ...discard, actor: { ...user, permitted: false } }).state, original)
+    const out = reduce(original, discard)
+    assert.equal(out.effect, original.audio ? 'stop' : 'none')
+    assert.equal(view(out.state, user), null, 'discard left a readable turn')
+    assert.equal(out.state.audio, false)
+    for (const service of [true, false]) for (const draft of [original.draft, original.draft === a ? b : a]) {
+      const late = reduce(out.state, { ...confirm, service, draft })
+      assert.deepEqual(late, { state: out.state, effect: 'stale' }, 'a delayed confirmation revived a discarded turn')
+    }
+    assert.equal(reduce(out.state, { kind: 'correct', from: a, to: b, actor: user }).effect, 'stale')
+  }
+  const pending = reduce(current, confirm).state
+  const late = reduce(pending, { kind: 'discard', actor: user, draft: b })
+  assert.deepEqual(late, { state: pending, effect: 'stale' }, 'discard erased an outstanding submission')
+  assert.equal(reduce(late.state, read(accepted)).state.receipt, 'C9')
+}
+
+test('V1-75-A/B/C · discard retires unsubmitted edits. A sent decision still needs its own receipt.', () => {
+  discardOracle(step)
+  const revive: typeof step = (s, e) =>
+    step(s.phase === 'discarded' && e.kind === 'confirm' ? { ...s, phase: 'editing' } : s, e)
+  const forgetSubmission: typeof step = (s, e) =>
+    step(s.phase === 'pending' && e.kind === 'discard' ? { ...s, phase: 'editing' } : s, e)
+  assert.throws(() => discardOracle(revive), /a delayed confirmation revived/)
+  assert.throws(() => discardOracle(forgetSubmission), /discard erased an outstanding submission/)
 })

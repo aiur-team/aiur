@@ -8,7 +8,7 @@ export const contract = {
   owner: 'BO-73',
   scope: 'One selected output, utterances A then B, a 12-byte stream budget, a 10-tick deadline and a 2-tick local stop bound.',
   assumptions: [
-    'The caller chooses the sink, passes approved nonempty wording and allocates increasing IDs. The fixture requires at least one complete sample for narration. Source and local callbacks carry the actual utterance ID.',
+    'A new utterance has a higher ID. Replayed starts and callbacks carry their original ID. Nonempty narration requires a complete sample. The first authoritative upstream terminal signal is definitive.',
     'A monotone host schedules deadline and stop timers in silence. A local drain or reset is a verified terminal witness for that generation. A transient empty buffer supplies neither signal.',
     'The file port stages declared mono PCM16 frames at 16 kHz. Successful publication means finalized lengths and an atomic replacement. A failed replacement leaves the previous file intact.',
   ],
@@ -20,7 +20,7 @@ export const contract = {
   progress: 'A silent source reaches limit, and an unresponsive local stop fails within its bound. A subsequent verified reset permits B even if upstream cancellation remains unknown.',
   exclusions: [
     'A bounded port model. WAV encoding, filesystem cleanup, local silence, upstream billing, timer delivery and audible output need instrumented consumer checks.',
-    'Two utterances, one active at a time. Chunks are aligned PCM16 frames or a malformed odd frame. No concurrent writer to the file.',
+    'Two utterances, one active at a time. A final result freezes the upstream evidence available at local retirement. No later lookup or concurrent file writer.',
   ],
   tickets: {
     'V1-73-A': 'Pass approved text unchanged and enforce byte, voice and time limits before forwarding.',
@@ -61,8 +61,8 @@ function abort(s: State, now: number, result: 'limit' | 'failed' | 'pending'): O
 export function step(s: State, e: Event): Output {
   const no = (state = s): Output => ({ state, effect: 'none' })
   if (e.kind === 'start') {
-    if (!e.supported) return { state: s, effect: 'unsupported' }
     if (s.phase !== 'idle' || e.id <= s.id) return no()
+    if (!e.supported) return { state: s, effect: 'unsupported' }
     return {
       state: { ...empty(s.sink), file: s.file, phase: 'open', id: e.id, deadline: e.now + 10, result: 'pending' },
       effect: 'source', text: e.text,
@@ -101,6 +101,7 @@ export function step(s: State, e: Event): Output {
   }
   if (e.kind === 'sample' && s.buffered > 0) return { effect: 'audible', state: { ...s, buffered: s.buffered - 2 } }
   if (s.phase === 'stopping' || s.phase === 'blocked') {
+    if (e.kind === 'sourceEnd' && s.upstream === 'unknown') return no({ ...s, upstream: 'ended' })
     if (e.kind === 'cancelAck' && s.upstream === 'unknown') return no({ ...s, upstream: 'cancelled' })
     if (e.kind === 'refused') return no({ ...s, phase: 'blocked', result: 'failed' })
   }
@@ -265,4 +266,46 @@ test('V1-73-A/B · an empty source cannot deliver non-empty narration', () => {
   const headerOnly: typeof step = (s, e) => e.kind === 'sourceEnd' && s.bytes === 0 && e.now < s.deadline
     ? { state: { ...s, upstream: 'ended', phase: 'finishing' }, effect: 'none' } : step(s, e)
   assert.throws(() => emptyAudioOracle(headerOnly), /zero samples replaced the prior narration/)
+})
+
+function restartOracle(reduce: typeof step) {
+  for (const sink of ['file', 'speaker'] as const) {
+    const played = reduce(begin(sink), chunk(1, 2, 1)).state
+    const ended = reduce(played, { kind: 'sourceEnd', id: 1, now: 2 }).state
+    const done = reduce(ended, { kind: sink === 'file' ? 'publish' : 'drain', id: 1, now: 3 }).state
+    assert.equal(done.result, 'complete')
+    for (const supported of [true, false]) {
+      const replay = reduce(done, { ...start(1, 4), supported })
+      assert.deepEqual(replay, { state: done, effect: 'none' }, 'replayed a retired utterance')
+    }
+    assert.equal(reduce(done, start(2, 4)).effect, 'source')
+  }
+}
+
+test('V1-73-A/C · repeating an ID after completion is inert even if availability changed', () => {
+  restartOracle(step)
+  const reuse: typeof step = (s, e) =>
+    step(e.kind === 'start' && s.phase === 'idle' && e.id === s.id ? { ...s, id: 0 } : s, e)
+  assert.throws(() => restartOracle(reuse), /replayed a retired utterance/)
+})
+
+function endOracle(reduce: typeof step) {
+  for (const now of [2, 3, 4]) {
+    const ended = reduce(stopBuffered(), { id: 1, kind: 'sourceEnd', now })
+    assert.equal(ended.state.upstream, 'ended', 'stop erased the upstream end witness')
+    const timedOut = now >= 3
+    assert.deepEqual([ended.effect, ended.state.buffered, ended.state.phase],
+      ['none', 4, timedOut ? 'blocked' : 'stopping'])
+    assert.equal(reduce(ended.state, start(2, now)).effect, 'none')
+    const quiet = reduce(ended.state, { id: 1, kind: 'drain', now }).state
+    assert.deepEqual([quiet.result, quiet.upstream], [timedOut ? 'failed' : 'cancelled', 'ended'])
+    assert.equal(reduce(quiet, start(2, now)).effect, 'source')
+  }
+}
+
+test('V1-73-C · source completion during stop never certifies silence or repairs a missed stop bound', () => {
+  endOracle(step)
+  const ignoreEnd: typeof step = (s, e) => e.kind === 'sourceEnd' && s.phase === 'stopping'
+    ? step(s, { ...e, kind: 'tick' }) : step(s, e)
+  assert.throws(() => endOracle(ignoreEnd), /stop erased the upstream end witness/)
 })

@@ -8,7 +8,7 @@ export const contract = {
   owner: 'BO-76',
   scope: 'A simulated two-key panel, two connection generations and two projects. Compare displayed, pressed, released and current bindings before delegating to a fixture.',
   assumptions: [
-    'A trusted sidecar reports confirmed redraws, disconnections and a monotone press ID per key. An unreliable frame identity cannot enable writes.',
+    'A trusted sidecar reports confirmed redraws and disconnections. Fresh press IDs increase per key within each connection. Replays retain their original ID.',
     'The host resolves the installed declaration, authenticated account and current policy at release. The operation owner independently rechecks rights and expected revision at commit.',
     'An owner receipt binds the submitted press to its complete target. A retained pending record survives reconnects and can be looked up without repeating the operation.',
     'Within one actor, instance and project, a newer expected revision of the same operation, major and effect cannot resolve an older uncertain write. Reconcile that press before permitting another attempt.',
@@ -16,12 +16,12 @@ export const contract = {
   invariants: [
     'Blank on reconnect. A release needs its own key-down, the displayed frame and the same current binding including operation major, effect and revision.',
     'Confirmation routes to review only. A refusal replaces old success on that key without calling an owner. Unknown delivery remains pending across redraw on its own target. An unrelated receipt cannot confirm it.',
-    'Removing a key preserves its neighbor. Emulator success alone can never qualify a physical device.',
+    'Concurrent keys for the same decision delegate once, even if confirmation beats the second release. Unrelated keys remain usable. Emulator success cannot qualify hardware.',
   ],
   progress: 'A fresh press can follow a verified redraw. An uncertain press needs matching authoritative read-back. A failed trial leaves the native shortcut available.',
   exclusions: [
     'The operation fixture makes no real writes. Device I/O, actual key attribution, permission enforcement, owner durability, archive integrity and physical performance remain unverified.',
-    'One panel with serialized input per key, generations 7–8 and two press IDs per key. A trial decision recommends review and cannot itself enable hardware.',
+    'Serialized panel events, generations 7–8 and two press IDs per key. A trial decision recommends review and cannot itself enable hardware.',
   ],
   tickets: {
     'V1-76-A': 'Resolve only the exact installed declaration and displayed project. Route sensitive actions to review.',
@@ -49,7 +49,7 @@ type Event =
   | { kind: 'remove', key: Key }
   | { kind: 'down', press: Press }
   | { kind: 'release', press: Press, current: Binding | null, policy: 'allow' | 'review' | 'unavailable', reliable: boolean }
-  | { kind: 'readBack', press: Press, outcome: OwnerStatus, authorized: boolean }
+  | { kind: 'readBack', press: Press, outcome: 'confirmed' | 'refused' | 'lookupFailed' | 'pending', authorized: boolean }
 type Result = { state: State, effect: 'none' | 'review' | 'delegate' | 'unavailable' | 'stale' | 'pending', intent?: Press }
 
 function same(a: Binding, b: Binding): boolean {
@@ -60,11 +60,13 @@ function same(a: Binding, b: Binding): boolean {
 function matches(a: Press, b: Press): boolean {
   return a.id === b.id && same(a.shown, b.shown)
 }
-// A second key or fresh display cannot replay the same unresolved decision.
+// Another key, fresh frame or newer revision cannot settle this decision.
+function sameDecision(a: Binding, b: Binding) {
+  return a.actor === b.actor && a.instance === b.instance && a.project === b.project &&
+    a.operation === b.operation && a.major === b.major && a.effect === b.effect
+}
 function unsettled(s: State, b: Binding): boolean {
-  return s.history.some(r => r.status === 'pending' && r.shown.actor === b.actor && r.shown.instance === b.instance &&
-    r.shown.project === b.project && r.shown.operation === b.operation && r.shown.major === b.major &&
-    r.shown.effect === b.effect)
+  return s.history.some(r => r.status === 'pending' && sameDecision(r.shown, b))
 }
 function status(s: State, key: Key) {
   const b = s.displayed.find(row => row.key === key)
@@ -87,16 +89,18 @@ export function step(s: State, e: Event): Result {
     return { state: { ...s, displayed, held: s.held.filter(x => x.shown.key !== key) }, effect: 'none' }
   }
   if (e.kind === 'readBack') {
-    if (!e.authorized || e.outcome === 'pending') return keep('none')
-    const history = s.history.map(r => r.status === 'pending' && matches(r, e.press) ? { ...r, status: e.outcome } : r)
+    if (!e.authorized || (e.outcome !== 'refused' && e.outcome !== 'confirmed')) return keep('none')
+    const status: OwnerStatus = e.outcome === 'refused' ? 'unavailable' : 'confirmed'
+    const history = s.history.map(r => r.status === 'pending' && matches(r, e.press) ? { ...r, status } : r)
     return { state: { ...s, history }, effect: 'none' }
   }
   const { key } = e.press.shown
   const b = s.displayed.find(row => row.key === key)
   if (!b || !same(b, e.press.shown)) return keep('stale')
   if (e.kind === 'down') {
-    if (s.last[key] >= e.press.id || s.held.some(x => x.shown.key === key)) return keep('stale')
+    if (s.last[key] >= e.press.id) return keep('stale')
     const last = { ...s.last, [key]: e.press.id }
+    if (s.held.some(x => x.shown.key === key)) return { state: { ...s, last }, effect: 'stale' }
     if (unsettled(s, b)) return { state: { ...s, last }, effect: 'pending' }
     return { state: { ...s, last, held: [...s.held, { id: e.press.id, shown: b }] }, effect: 'none' }
   }
@@ -110,7 +114,8 @@ export function step(s: State, e: Event): Result {
     return { state: record('unavailable'), effect: 'unavailable' }
   if (e.policy === 'review') return { state: record('review'), effect: 'review' }
   if (unsettled(s, b)) return { state: released, effect: 'pending' }
-  return { state: record('pending'), effect: 'delegate', intent: { ...captured, shown: { ...captured.shown } } }
+  const held = released.held.filter(other => !sameDecision(other.shown, b))
+  return { state: { ...record('pending'), held }, effect: 'delegate', intent: { ...captured, shown: { ...captured.shown } } }
 }
 
 type Trial = {
@@ -190,8 +195,8 @@ test('V1-76-B · disconnect, redraw, delayed release and a lost reply. A key-onl
       assert.equal(status(step(call.state, wrong).state, 3), 'pending')
     const confirmed = step(call.state, ack).state
     assert.equal(status(confirmed, 3), 'confirmed')
-    assert.deepEqual(step(confirmed, { ...ack, outcome: 'unavailable' }).state, confirmed)
-    assert.equal(status(step(call.state, { ...ack, outcome: 'unavailable' }).state, 3), 'unavailable')
+    assert.deepEqual(step(confirmed, { ...ack, outcome: 'refused' }).state, confirmed)
+    assert.equal(status(step(call.state, { ...ack, outcome: 'refused' }).state, 3), 'unavailable')
   }
 })
 
@@ -356,4 +361,92 @@ test('V1-76-B · delegation cannot change the saved target through a nested refe
     return out.intent && saved ? { ...out, intent: { ...out.intent, shown: saved.shown } } : out
   }
   assert.throws(() => pressOracle(shallow), /recipient rewrote the saved press/)
+})
+
+function readBackOracle(advance: typeof step) {
+  const old = press(pause)
+  const pending = advance(down(panel, old), release(old)).state
+  const receipt = { kind: 'readBack', press: old, outcome: 'confirmed', authorized: true } as const
+  for (const outcome of ['lookupFailed', 'pending'] as const) {
+    const failed = advance(pending, { ...receipt, outcome })
+    assert.equal(status(failed.state, 3), 'pending', 'a failed lookup resolved the write')
+    const retry = press(pause, 2)
+    const blocked = advance(failed.state, { kind: 'down', press: retry })
+    assert.equal(blocked.effect, 'pending')
+    assert.equal(advance(blocked.state, release(retry)).intent, undefined)
+    const ack = advance(blocked.state, receipt)
+    assert.equal(status(ack.state, 3), 'confirmed', 'late confirmation was lost')
+    const denied = advance(failed.state, { ...receipt, outcome: 'refused' })
+    assert.equal(status(denied.state, 3), 'unavailable', 'a witnessed refusal stayed pending')
+    assert.equal(status(advance(denied.state, receipt).state, 3), 'unavailable')
+  }
+}
+
+test('V1-76-B · lookup failure is inconclusive. Only an authorized matching decision resolves the press.', () => {
+  readBackOracle(step)
+  const failClosed: typeof step = (s, e) =>
+    step(s, e.kind === 'readBack' && e.outcome === 'lookupFailed' ? { ...e, outcome: 'refused' } : e)
+  const neverSettle: typeof step = (s, e) =>
+    step(s, e.kind === 'readBack' && e.outcome === 'refused' ? { ...e, outcome: 'pending' } : e)
+  assert.throws(() => readBackOracle(failClosed), /a failed lookup resolved/)
+  assert.throws(() => readBackOracle(neverSettle), /a witnessed refusal stayed pending/)
+})
+
+function replayOracle(advance: typeof step) {
+  const p = press(pause)
+  const held = advance(panel, { kind: 'down', press: p }).state
+  for (const next of [p, press(pause, 2)]) {
+    const duplicate = advance(held, { kind: 'down', press: next })
+    assert.equal(duplicate.effect, 'stale', 'a second key-down replaced a held press')
+    const sent = advance(duplicate.state, release(p))
+    assert.deepEqual(sent.intent, p)
+    const ack = advance(sent.state, { kind: 'readBack', press: p, outcome: 'confirmed', authorized: true })
+    const replay = advance(ack.state, { kind: 'down', press: next })
+    assert.equal(replay.effect, 'stale', 'a consumed press was rearmed')
+    assert.equal(advance(replay.state, release(next)).intent, undefined)
+  }
+}
+
+test('V1-76-B · duplicate and overlapping key-downs cannot be replayed after confirmation', () => {
+  replayOracle(step)
+  const forgetHeld: typeof step = (s, e) =>
+    step(e.kind === 'down' && e.press.id > s.last[e.press.shown.key] ? { ...s, held: [] } : s, e)
+  const resetSerial: typeof step = (s, e) => {
+    const out = step(s, e)
+    return e.kind === 'readBack' ? { ...out, state: { ...out.state, last: empty.last } } : out
+  }
+  assert.throws(() => replayOracle(forgetHeld), /a second key-down replaced/)
+  assert.throws(() => replayOracle(resetSerial), /a consumed press was rearmed/)
+})
+
+function siblingOracle(advance: typeof step) {
+  const left = press({ ...pause, key: 2 })
+  const right = press(pause)
+  const pair = paint(panel, left.shown)
+  for (const first of [left, right]) for (const winner of [left, right]) for (const earlyAck of [false, true]) {
+    const held = down(down(pair, first), first === left ? right : left)
+    const sent = advance(held, release(winner))
+    assert.deepEqual(sent.intent, winner)
+    const later = winner === left ? right : left
+    const receipt = { kind: 'readBack', press: winner, outcome: 'confirmed', authorized: true } as const
+    const ready = earlyAck ? advance(sent.state, receipt).state : sent.state
+    const second = advance(ready, release(later))
+    assert.equal(second.intent, undefined, 'two held keys issued the same write')
+    const settled = earlyAck ? second.state : advance(second.state, receipt).state
+    const fresh = press(later.shown, 2)
+    assert.deepEqual(advance(down(settled, fresh), release(fresh)).intent, fresh)
+  }
+  const independent = down(down(panel, right), press(a))
+  assert.deepEqual(advance(advance(independent, release(right)).state, release(press(a))).intent, press(a))
+}
+
+test('V1-76-A/B · two keys for one decision delegate once in all eight release and receipt orders', () => {
+  siblingOracle(step)
+  const keepSiblings: typeof step = (s, e) => {
+    const out = step(s, e)
+    if (!out.intent) return out
+    const held = s.held.filter(p => p.shown.key !== out.intent!.shown.key)
+    return { ...out, state: { ...out.state, held } }
+  }
+  assert.throws(() => siblingOracle(keepSiblings), /two held keys issued/)
 })

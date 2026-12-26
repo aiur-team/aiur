@@ -15,7 +15,7 @@ export const contract = {
   invariants: [
     'Only a supported, consented operation opens a port. Neither an idle selection change nor a grant revoked before binding can replace the signed request. Late frames and lost replies never redirect or resubmit.',
     'No revisable final becomes a commit. Failed responses produce no audio. An interrupted turn stays retired and only a capable port gets a truncation offset.',
-    'Quota is dated, account-specific and unit-aware. No cross-account fallback, polling, per-run attribution or inference of free capacity on timeout.',
+    'Keep fractional minutes distinct from whole characters. Only comparable units can imply a remaining balance. Never infer a charge from account usage.',
   ],
   progress: 'Recover an uncertain submission by checking the original session externally. A loss or revocation cannot block fresh authorized native speech.',
   exclusions: [
@@ -81,13 +81,14 @@ function bind(s: State, grant: Binding): Result {
 }
 
 function observe(route: Route, reading: Reading, observed: number): Observation {
-  const valid = (value: number | null) => value !== null && Number.isSafeInteger(value) && value >= 0 ? value : null
-  const used = valid(reading.used)
-  const limit = valid(reading.limit)
+  const whole = (n: number | null) => n !== null && Number.isSafeInteger(n) && n >= 0 ? n : null
   const compatible = reading.unit === 'characters'
+  const quantity = compatible ? whole : (n: number | null) => n !== null && Number.isFinite(n) && n >= 0 ? n : null
+  const used = quantity(reading.used)
+  const limit = quantity(reading.limit)
   const known = compatible && used !== null && limit !== null
   return {
-    route: { ...route }, observed, reading: { ...reading, used, limit, reset: valid(reading.reset) }, compatible, stale: false,
+    route: { ...route }, observed, reading: { ...reading, used, limit, reset: whole(reading.reset) }, compatible, stale: false,
     remaining: known ? Math.max(0, limit - used) : null, percent: known && limit > 0 ? 100 * used / limit : null,
   }
 }
@@ -334,4 +335,41 @@ test('V1-74-B/C/D · downstream consumers cannot rebind the saved session throug
   }
   assert.throws(() => handoffOracle(shareBinding), /downstream changed the authorized account/)
   assert.throws(() => handoffOracle(shareReading), /reader changed the observed account/)
+})
+
+function unitOracle(read: typeof step) {
+  const values: readonly [number | null, number | null, number | null][] = [
+    [null, null, null], [0, 0, 0], [2, 2, 2], [0.125, 0.125, null], [3.5, 3.5, null],
+    [-0.25, null, null], [NaN, null, null], [Infinity, null, null], [-Infinity, null, null],
+    [2 ** 53, 2 ** 53, null],
+  ]
+  for (const unit of ['minutes', 'characters'] as const) {
+    const column = unit === 'minutes' ? 1 : 2
+    for (const used of values) for (const limit of values) {
+      const reading = { unit, used: used[0], limit: limit[0], reset: 1.5 }
+      const result = read(active(quota), { kind: 'quota', route: quota, at: 10, reading })
+      const observed = result.observation!
+      assert.deepEqual(observed.reading, { unit, used: used[column], limit: limit[column], reset: null },
+        'unit-specific precision was lost')
+      if (unit === 'minutes') assert.deepEqual([observed.compatible, observed.remaining, observed.percent],
+        [false, null, null], 'duration implied character allowance')
+    }
+  }
+}
+
+test('V1-74-C · 200 usage and limit pairs retain finite fractional minutes and exact whole characters', () => {
+  unitOracle(step)
+  const integerOnly: typeof step = (s, e) => {
+    if (e.kind !== 'quota' || e.reading.unit !== 'minutes') return step(s, e)
+    const used = Number.isSafeInteger(e.reading.used) ? e.reading.used : null
+    return step(s, { ...e, reading: { ...e.reading, used } })
+  }
+  const fractionalCounts: typeof step = (s, e) => {
+    const out = step(s, e)
+    if (e.kind === 'quota' && out.observation && e.reading.unit === 'characters' &&
+        e.reading.used !== null && Number.isFinite(e.reading.used) && e.reading.used >= 0)
+      out.observation.reading.used = e.reading.used
+    return out
+  }
+  for (const weaker of [integerOnly, fractionalCounts]) assert.throws(() => unitOracle(weaker), /unit-specific precision/)
 })

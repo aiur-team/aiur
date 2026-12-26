@@ -1,6 +1,6 @@
 // docs/research/2026-12-15-aiur-v1-component-review/implementation/
 // components/BO-72.md:48–64,112–115,126–185,197 and integration/reviews/66-78.md (V1-72).
-// Compare components/speech-transcription/src/segment.ts:17–48. #9325–26 add lifecycle and composer obligations.
+// components/speech-transcription/src/segment.ts:35–47 at db70aa1e still accepts a commit past a different preview.
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
@@ -8,13 +8,13 @@ export const contract = {
   owner: 'BO-72',
   scope: 'Ordered words, one last flush and a manual edit in two independent recording and thread pairs.',
   assumptions: [
-    'BO-74 supplies typed, normalized frames with stable segment IDs. A revisable final is a preview. The stream starts at 1.',
+    'BO-74 supplies typed frames from sequence 1. Segment IDs are opaque. A revisable final is a preview. Only one segment may be unsettled.',
     'The host supplies monotone milliseconds and delivers a timer at the configured bound, even in silence. A fresh recording ID is never reused.',
     'Append records a recognition result. BO-60 owns the editable draft. A whole-draft manual correction takes precedence over further recognition until the next recording.',
   ],
   invariants: [
     'Append once per recording and segment. A duplicate can advance the cursor but cannot consume another preview. No flush settles an unconsumed position, including a rejected conflict.',
-    'Stopping twice cannot extend the deadline or request another flush. Revocation and identity loss retire recognition immediately.',
+    'A new segment cannot overtake the open preview. Repeated stop cannot extend the deadline. Denial remains visible even after timeout or lost identity.',
     'No recognition event sends text or overwrites a manual correction. Frames and timers for another recording have no authority.',
   ],
   progress: 'Replay the missing prefix in order or retain unsettled words for review. A timer retires a pending flush by 2000 ms in the example.',
@@ -51,6 +51,7 @@ function draft(s: State): string {
 export function step(s: State, e: Event): Outcome {
   const keep = (result: Outcome['result'], state = s): Outcome => ({ state, effect: 'none', result })
   if (s.session !== e.session) return keep('stale')
+  if (e.kind === 'revoke') return s.status === 'denied' ? keep('stale') : keep('ok', { ...s, status: 'denied' })
   const waiting = s.preview !== null || s.next <= s.missingThrough
   if (s.status === 'open' && s.deadline !== null && e.now >= s.deadline) {
     s = { ...s, status: 'review' }
@@ -59,7 +60,6 @@ export function step(s: State, e: Event): Outcome {
   if (s.status !== 'open') return keep('stale')
   switch (e.kind) {
     case 'tick': return keep('ok')
-    case 'revoke': return keep('ok', { ...s, status: 'denied' })
     case 'lostIdentity': return keep('ok', { ...s, status: 'review' })
     case 'stop': return s.deadline === null
       ? { state: { ...s, deadline: e.now + 2000 }, effect: 'flush', result: 'ok' }
@@ -75,11 +75,11 @@ export function step(s: State, e: Event): Outcome {
       if (e.seq < s.next) return keep('stale')
       const advanced = { ...s, next: s.next + 1 }
       if (prior) return e.kind === 'commit' ? keep('ok', advanced) : reject('conflict')
+      if (s.preview && s.preview.id !== e.id) return reject('conflict')
       const part = { id: e.id, text: e.text }
-      if (e.kind === 'preview') return s.preview && s.preview.id !== e.id
-        ? reject('conflict') : keep('ok', { ...advanced, preview: part })
+      if (e.kind === 'preview') return keep('ok', { ...advanced, preview: part })
       return {
-        state: { ...advanced, committed: [...s.committed, part], preview: s.preview?.id === e.id ? null : s.preview },
+        state: { ...advanced, committed: [...s.committed, part], preview: null },
         effect: 'append', result: 'ok',
       }
     }
@@ -232,4 +232,57 @@ test('V1-72-A/B/C · reject a changed commit at the next position. Flush settles
   }
   assert.throws(() => continuityOracle(skipConflict), /flush skipped an unresolved position/)
   assert.throws(() => continuityOracle(eraseEdit), /recognition replaced typed text/)
+})
+
+function revocationOracle(reduce: typeof step) {
+  const spoken = reduce(open('A'), frame(1, 'preview', 1, 'Oak')).state
+  const stopped = reduce(spoken, { session: 'A', kind: 'stop', now: 0 }).state
+  for (const kind of ['tick', 'lostIdentity'] as const) for (const now of [1, 2000, 2001]) {
+    const revoke = { session: 'A', kind: 'revoke', now } as const
+    const retirement = { session: 'A', kind, now } as const
+    for (const events of [[revoke, retirement], [retirement, revoke]]) {
+      const after = events.reduce((s, event) => reduce(s, event).state, stopped)
+      assert.equal(after.status, 'denied', 'retirement masked permission loss')
+      assert.equal(reduce(after, frame(2, 'commit', 1, 'Elm', 'A', now)).effect, 'none')
+      assert.equal(draft(after), 'Oak')
+      const edited = reduce(after, { session: 'A', kind: 'edit', text: 'typing', now }).state
+      assert.deepEqual([draft(edited), edited.status], ['typing', 'denied'])
+    }
+    assert.equal(reduce(stopped, { ...revoke, session: 'B' }).state, stopped)
+  }
+}
+
+test('V1-72-B/C · revocation wins in either order with identity loss or the deadline', () => {
+  revocationOracle(step)
+  const firstWins: typeof step = (s, e) => e.kind === 'revoke' && s.status === 'review'
+    ? { state: s, result: 'stale', effect: 'none' } : step(s, e)
+  const timeoutFirst: typeof step = (s, e) => e.kind === 'revoke' && s.deadline === e.now
+    ? step(s, { ...e, kind: 'tick' }) : step(s, e)
+  for (const weaker of [firstWins, timeoutFirst])
+    assert.throws(() => revocationOracle(weaker), /retirement masked permission loss/)
+})
+
+function orderedOracle(reduce: typeof step) {
+  for (const id of [1, 2] as const) {
+    const next = id === 1 ? 2 : 1
+    const spoken = reduce(open('A'), frame(1, 'preview', id, 'Oak')).state
+    const crossed = reduce(spoken, frame(2, 'commit', next, 'Elm'))
+    assert.deepEqual([crossed.result, crossed.effect, crossed.state.next, draft(crossed.state)],
+      ['conflict', 'none', 2, 'Oak'], 'another segment overtook the unresolved preview')
+    const late = reduce(crossed.state, frame(3, 'commit', id, 'Oak'))
+    assert.deepEqual([late.result, late.effect, draft(late.state)], ['gap', 'none', 'Oak'])
+    const replay = reduce(late.state, frame(2, 'commit', id, 'Oak'))
+    const done = reduce(replay.state, frame(3, 'commit', next, 'Elm'))
+    assert.deepEqual([replay.effect, done.effect, draft(done.state)], ['append', 'append', 'Oak Elm'])
+  }
+}
+
+test('V1-72-A · preserve preview order, then replay the corrected prefix even for opaque IDs', () => {
+  orderedOracle(step)
+  const commitThrough: typeof step = (s, e) => {
+    if (e.kind !== 'commit' || !s.preview || s.preview.id === e.id) return step(s, e)
+    const out = step({ ...s, preview: null }, e)
+    return { ...out, state: { ...out.state, preview: s.preview } }
+  }
+  assert.throws(() => orderedOracle(commitThrough), /another segment overtook/)
 })
