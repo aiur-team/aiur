@@ -1,0 +1,141 @@
+import { createHash } from 'node:crypto'
+
+export type Guide = { digest: string, body: string }
+// Fixed when the attempt was admitted. A later catalog or role change cannot retarget it.
+export type Binding = { attempt: string, route: string, account: string, model: string, role: string }
+export type Run = {
+  binding: Binding
+  step: string
+  revision: string
+  // The brief and every guide this step needs. A changed brief has a new digest, so it is sent again.
+  required: readonly Guide[]
+  optional: readonly { id: string, digest: string, about: string, load(): Promise<string> }[]
+  maxGuideBytes: number
+  tools: { required: readonly string[], permitted: readonly string[] }
+  limits: { turns: number, callsPerTurn: number, deadlineMs: number, spendCap: string }
+  hosted: boolean
+  progressIntervalMs: number
+}
+// Reported by the session itself after the restriction was applied.
+export type Effective = {
+  session: string, role: string, model: string, revision: string
+  tools: readonly string[], callsPerTurn?: number, uploadApproved?: boolean
+}
+export type TurnInput = {
+  prompt: string, remainingMs: number, spendCap: string, spent: string | 'unknown', progressRequest?: string
+}
+export interface Provider {
+  // Create an empty session. No task content is passed here.
+  open(binding: Binding): Promise<string>
+  // Find the session already created for this attempt, without creating one.
+  find(attempt: string): Promise<string | null>
+  restrict(session: string, rules: { tools: readonly string[], callsPerTurn: number }): Promise<Effective>
+  receipts(session: string): Promise<readonly { session: string, step: string, digest: string }[]>
+  deliver(session: string, step: string, guide: Guide): Promise<void>
+  turn(session: string, input: TurnInput): Promise<{ output: string, spent?: string }>
+}
+export type Saved = { binding: Binding, session?: string, delivered: string[], turns: number, turnOpen: boolean, spent?: string }
+// Durable and exclusive for each attempt. Publish save only when decide returns.
+export interface Store {
+  transact<T>(attempt: string, decide: (saved: Saved | undefined) => { result: T, save?: Saved }): T
+}
+export type Progress = { attempt: string, request: string, percent: number | null, step: string }
+
+const sha = (body: string) => createHash('sha256').update(body).digest('hex')
+const count = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0
+
+export async function openSession(run: Run, provider: Provider, store: Store, clock: () => number) {
+  const { binding, step, limits, tools } = run, { attempt } = binding
+  const unsupported = (unmet: string[]) => ({ kind: 'unsupported', unmet }) as const
+  const uncertain = { kind: 'uncertain' } as const
+  const guides = new Map(run.required.map(guide => [guide.digest, guide]))
+
+  const invalid: string[] = []
+  if (!Object.values(binding).every(value => value.trim()) || !step || !run.revision || !limits.spendCap) invalid.push('binding')
+  if (!count(limits.turns) || !count(limits.callsPerTurn) || !count(limits.deadlineMs) || !count(run.progressIntervalMs)) invalid.push('limits')
+  if (limits.deadlineMs <= clock()) invalid.push('deadline')
+  for (const { digest, body } of run.required) if (sha(body) !== digest) invalid.push('guide ' + digest)
+  if ([...guides.values()].reduce((bytes, { body }) => bytes + Buffer.byteLength(body), 0) > run.maxGuideBytes) invalid.push('guide size')
+  for (const tool of tools.required) if (!tools.permitted.includes(tool)) invalid.push('tool ' + tool)
+  if (invalid.length) return unsupported(invalid)
+
+  // Save the binding before creating anything. A lost reply can then only be looked up.
+  const start = store.transact(attempt, saved => saved ? { result: { saved, isNew: false } }
+    : { result: { saved: undefined, isNew: true }, save: { binding, delivered: [], turns: 0, turnOpen: false } })
+  const fields = ['attempt', 'route', 'account', 'model', 'role'] as const
+  if (start.saved && fields.some(field => start.saved!.binding[field] !== binding[field])) return { kind: 'conflict', original: start.saved.binding } as const
+  if (start.saved?.turnOpen) return uncertain
+  const session = start.saved?.session ??
+    await (start.isNew ? provider.open(binding) : provider.find(attempt)).catch(() => null)
+  if (!session) return uncertain
+  const update = (change: (saved: Saved) => Partial<Saved>) => store.transact(attempt, saved => ({ result: undefined, save: { ...saved!, ...change(saved!) } }))
+  update(() => ({ session }))
+
+  // Prove the session is limited before it sees the brief, on every open and resume.
+  const effective = await provider.restrict(session, { tools: tools.permitted, callsPerTurn: limits.callsPerTurn }).catch(() => null)
+  if (!effective || effective.session !== session) return unsupported(['permissions'])
+  const unmet = [
+    ...tools.required.filter(tool => !effective.tools.includes(tool)).map(tool => 'missing tool ' + tool),
+    ...effective.tools.filter(tool => !tools.permitted.includes(tool)).map(tool => 'extra tool ' + tool),
+  ]
+  if (!count(effective.callsPerTurn) || effective.callsPerTurn > limits.callsPerTurn) unmet.push('call limit')
+  for (const field of ['role', 'model'] as const) if (effective[field] !== binding[field]) unmet.push(field)
+  if (effective.revision !== run.revision) unmet.push('checkout')
+  if (run.hosted && effective.uploadApproved !== true) unmet.push('upload')
+  if (unmet.length) return unsupported(unmet)
+
+  // Only this session's own receipts for this step count. Another session's prove nothing.
+  async function confirmed() {
+    const rows = await provider.receipts(session!).catch(() => [])
+    return new Set(rows.filter(row => row.session === session && row.step === step).map(row => row.digest))
+  }
+  const before = await confirmed()
+  for (const guide of guides.values()) if (!before.has(guide.digest)) await provider.deliver(session, step, guide).catch(() => {})
+  const after = await confirmed(), missing = [...guides.keys()].filter(digest => !after.has(digest))
+  if (missing.length) return { kind: 'pending', session, missing } as const
+  update(() => ({ delivered: [...guides.keys()] }))
+
+  let nextRequestMs = clock() + run.progressIntervalMs, request: string | undefined, estimate: (Progress & { atMs: number }) | undefined
+  return {
+    kind: 'ready', session,
+    // Descriptions only. Skipping one, or failing to load it, never stops the work.
+    optional: run.optional.filter(({ digest }) => !guides.has(digest)).map(({ id, about }) => ({ id, about })),
+    async loadOptional(id: string) {
+      const guide = run.optional.find(row => row.id === id), body = await guide?.load().catch(() => undefined)
+      if (!guide || body === undefined || sha(body) !== guide.digest) return false
+      return provider.deliver(session, step, { digest: guide.digest, body }).then(() => true, () => false)
+    },
+    async turn(prompt: string) {
+      const now = clock()
+      if (now >= limits.deadlineMs) return { kind: 'stopped', reason: 'deadline' } as const
+      const claim = store.transact(attempt, saved => {
+        if (saved!.turnOpen) return { result: 'busy' as const }
+        if (saved!.turns >= limits.turns) return { result: 'turns' as const }
+        return { result: saved!, save: { ...saved!, turns: saved!.turns + 1, turnOpen: true } }
+      })
+      if (typeof claim === 'string') return { kind: 'stopped', reason: claim } as const
+      // Missed intervals leave one request, carried by a turn that was happening anyway.
+      request = undefined
+      if (run.progressIntervalMs > 0 && now >= nextRequestMs) {
+        request = attempt + '/' + (claim.turns + 1)
+        nextRequestMs = now + run.progressIntervalMs
+      }
+      const input = { prompt, remainingMs: limits.deadlineMs - now, spendCap: limits.spendCap, spent: claim.spent ?? 'unknown', ...(request && { progressRequest: request }) }
+      const reply = await provider.turn(session, input).catch(() => null)
+      // The turn may have run. Leave it open so nobody sends it again.
+      if (!reply) return uncertain
+      update(() => ({ turnOpen: false, spent: reply.spent }))
+      return { kind: 'done', output: reply.output } as const
+    },
+    // An estimate is display only. It never adds time, turns or money.
+    report(progress: Progress) {
+      const { percent } = progress
+      if (progress.attempt !== attempt || !request || progress.request !== request || !progress.step.trim() ||
+          (percent !== null && !(count(percent) && percent <= 100))) return false
+      if (estimate?.request === request) return estimate.percent === percent && estimate.step === progress.step
+      estimate = { ...progress, atMs: clock() }
+      return true
+    },
+    progress: () => estimate,
+  } as const
+}
