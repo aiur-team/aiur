@@ -69,7 +69,9 @@ function status(frame: Frame, page: Snapshot | undefined, { asOfMs, maxAgeMs }: 
     if (ageMs > maxAgeMs) reasons.push('stale sample')
   }
   if (page && page.coverage !== 'complete') reasons.push('partial coverage')
-  for (const section of page?.unavailable ?? []) reasons.push(section + ' unavailable')
+  if (page) for (const section of ['tickets', 'jobs', 'graph', 'attempts'] as const) {
+    if (!Array.isArray(page[section]) || page.unavailable?.includes(section)) reasons.push(section + ' unavailable')
+  }
   const freshness: 'stale' | 'unknown' | 'fresh' =
     ageMs !== null && ageMs > maxAgeMs ? 'stale' : reasons.length ? 'unknown' : 'fresh'
   return { repository: frame.repository, revision: frame.revision, ageMs, freshness, reasons }
@@ -121,7 +123,7 @@ function assemble(page: Snapshot, fresh: boolean) {
     const dependency = ticket ? edge?.dependency ?? 'incomplete' : null
     const pauses = causes(ticket?.pauses ?? []), blockers = causes(ticket?.blockers ?? [])
     const knownBlock = blockers.length > 0 || dependency === 'unmet' || dependency === 'outside'
-    const blocked = !knownBlock && dependency === 'incomplete' ? null : knownBlock
+    const blocked = ticket && !knownBlock && (!fresh || dependency === 'incomplete') ? null : knownBlock
     const impact = edge?.impact
     const showImpact = fresh && impact?.authorized === true && impact.revision === page.revision &&
       Number.isSafeInteger(impact.count) && impact.count >= 0 && dependency !== 'incomplete'
@@ -188,7 +190,7 @@ function reduce(rows: Row[], state: State, action?: Action): State {
  * Project authorized work and round-trip the Dashboard's selection without tracker reads.
  * @param input - The host supplies each current grant generation and revision separately from
  * its authorized owner snapshots. Use nonsecret grant IDs, safe causes and one dependency
- * summary per ticket. Source sample time, observation cutoff and age limit use milliseconds.
+ * summary per ticket. Supply empty arrays for known empty sections. Source sample time, observation cutoff and age limit use milliseconds.
  * @returns Visible rows, source freshness and serializable state. A null blocked flag means
  * unknown dependency evidence. Restore a link via the restore action to keep the current view
  * on failure. Only fresh, complete sources set complete. Rows never authorize work.
@@ -219,5 +221,5 @@ export function projectActivity(input: Input) {
   const next = reduce(all, { view, selected, scope }, input.action)
   const rows = all.filter(row => matches(row, next.scope)).map(row => ({ ...row, selected: row.identity === next.selected }))
   const state = { view: next.view, scope: { ...next.scope }, selected: next.selected && { ...next.selected } }
-  return { rows, sources, state, complete: sources.every(source => source.freshness === 'fresh') }
+  return { rows, sources, state, complete: sources.length > 0 && sources.every(source => source.freshness === 'fresh') }
 }

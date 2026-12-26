@@ -12,7 +12,7 @@ const b = {
   pauses: [{ reason: 'aiur:paused' }],
   blockers: [{ reason: 'aiur:blocked' }, { reason: 'request:Q', step: 'ship' }],
 } as const
-const source = { observedMs: 90, coverage: 'complete' } as const
+const source = { observedMs: 90, coverage: 'complete', jobs: [], graph: [], attempts: [] } as const
 const north = { ...A, ...source, tickets: [a], jobs: [job] } as const
 const south = { ...B, ...source, tickets: [b] } as const
 const input = { access: [A, B], snapshots: [north, south], asOfMs: 100, maxAgeMs: 20 } as const
@@ -338,5 +338,28 @@ test('ambiguous or unsupported graph evidence preserves uncertainty and hides im
     const data = { ...board, access: [B], snapshots: [{ ...clean, graph }] } as unknown as Input
     const [row] = projectActivity(data).rows
     assert.deepEqual([row.dependency, row.blocked, row.impact], ['incomplete', null, undefined])
+  }
+})
+
+test('an expired clear graph cannot imply an unblocked ticket, but known holds remain', () => {
+  for (const change of [{ observedMs: 10 }, { observedMs: null }, { coverage: 'partial' as const }]) {
+    for (const dependency of ['clear', 'unmet'] as const) {
+      const snapshot = { ...north, ...change, graph: [{ ...A, ...seven, dependency }] }
+      const result = projectActivity({ ...input, snapshots: [snapshot] })
+      assert.equal(result.rows[0].blocked, dependency === 'unmet' ? true : null)
+    }
+  }
+})
+
+test('no grants or omitted sources cannot describe a complete build', () => {
+  assert.equal(projectActivity({ ...input, access: [] }).complete, false)
+  const observed = { ...active, jobs: [] }
+  const read = (snapshot: Input['snapshots'][number]) =>
+    projectActivity({ ...input, access: [B], snapshots: [snapshot] })
+  assert.equal(read(observed).complete, true)
+  for (const section of ['graph', 'jobs', 'attempts'] as const) {
+    const result = read({ ...observed, [section]: undefined })
+    assert.equal(result.complete, false)
+    assert.deepEqual(result.sources[0].reasons, [section + ' unavailable'])
   }
 })
