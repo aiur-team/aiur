@@ -8,6 +8,7 @@ import { run } from 'node:test'
 // Discover without importing anything. The repository checks already run
 // Donate's .mjs tests. Do not follow links into a checkout or dependencies.
 const unselected: string[] = []
+const donate: string[] = []
 function discover(dir: string): string[] {
   if (!lstatSync(dir).isDirectory()) throw Error('Expected a regular components directory')
   return readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
@@ -17,18 +18,50 @@ function discover(dir: string): string[] {
     if (/\.test\.[cm]?[jt]sx?$/.test(entry.name)) {
       const registered = entry.isFile() && dir === 'components/donate' && entry.name.endsWith('.mjs') &&
         readFileSync('checks/donate.test.mjs', 'utf8').split('\n').includes("import '../" + path + "'")
-      if (!registered) unselected.push(path)
+      if (registered) donate.push(path)
+      else unselected.push(path)
     }
     return []
   })
 }
 
 const args = process.argv.slice(2)
-const list = args.length === 1 && args[0] === '--list'
-if (!list && args.length && (args[0] !== '--against' || args.length !== 2 || !args[1]))
-  throw Error('Usage: node scripts/test-components.mts [--list | --against GOAL.json]')
-const files = discover('components').sort()
+const catalog = args.length === 1 && args[0] === '--catalog'
+const list = args[0] === '--list'
+if (list) args.shift()
+const focus = args[0] === '--for' ? args[1] : undefined
+const against = args[0] === '--against' ? args[1] : undefined
+if (!catalog && args.length && (args.length !== 2 || !(focus && /^[a-z][a-z0-9-]*$/.test(focus) || against && !list)))
+  throw Error('Usage: node scripts/test-components.mts --catalog or [--list] [--for SLUG] or --against GOAL.json')
+
+// The owning directory and its direct feature consumers form a focused run.
+// Read import declarations as text. Neither listing nor selection loads code.
+const all = discover('components').sort()
+const suites = new Map<string, string[]>()
+if (catalog || focus) {
+  for (const file of [...all, ...donate].sort()) {
+    const slugs = new Set([file.split('/')[1]])
+    if (/^components\/[^/]+\/features\.test\.mts$/.test(file)) {
+      const imports = readFileSync(file, 'utf8').matchAll(/^import\s+[^;'"\x60]+?\s+from\s+['"]\.\.\/([^/]+)\//gm)
+      for (const match of imports) slugs.add(match[1])
+    }
+    for (const slug of slugs) {
+      if (!suites.has(slug)) suites.set(slug, [])
+      suites.get(slug)!.push(file)
+    }
+  }
+}
+const files = focus ? suites.get(focus) ?? [] : all
 if (unselected.length) throw Error('Unselected component tests: ' + JSON.stringify(unselected))
+if (catalog) {
+  for (const slug of [...suites.keys()].sort()) {
+    const cases = suites.get(slug)!
+    const features = cases.filter(path => path.endsWith('/features.test.mts') || slug === 'donate')
+    const examples = features.map(path => path.slice('components/'.length)).join('  ')
+    console.log(slug.padEnd(23), cases.length, cases.length === 1 ? 'file ' : 'files', examples || 'Unit tests only')
+  }
+  process.exit(0)
+}
 if (!files.length) throw Error('No component tests selected')
 if (list) {
   for (const file of files) console.log('selected', JSON.stringify(file))
@@ -60,16 +93,16 @@ function revision() {
 
 const fingerprint = (file: string) => createHash('sha256').update(readFileSync(file)).digest('hex')
 // Bind an explicit candidate run to the exact plan bytes before starting.
-if (args[1]) {
-  const file = lstatSync(args[1])
+if (against) {
+  const file = lstatSync(against)
   if (!file.isFile() || !file.size || file.size > 65536) throw Error('Expected a saved timing goal')
 }
-const goal = args[1] ? fingerprint(args[1]) : null
+const goal = against ? fingerprint(against) : null
 const runner = fingerprint(import.meta.filename)
 const workload = createHash('sha256').update(runner)
 for (const file of files) {
   const entry = JSON.stringify([file, fingerprint(file)])
-  console.log('selected', entry)
+  console.log(focus ? 'focused-file' : 'selected', entry)
   workload.update(entry)
 }
 const state = process.env.AIUR_CHECK_CACHE
@@ -78,14 +111,18 @@ const settings = { concurrency: 4, timeout: 90_000 }
 const start = { format: 1, runner, goal, ...revision(), run: randomUUID(), files: files.length, workload: workload.digest('hex'),
   runtime: { node: process.version, platform: process.platform, arch: process.arch, parallelism: availableParallelism(), cache, ...settings },
   startedMs: Date.now() }
-console.log('baseline', JSON.stringify(start))
+// Partial selections cannot be mistaken for complete comparison evidence.
+if (!focus) console.log('baseline', JSON.stringify(start))
 
 const missing = new Set(files)
 let passed = 0, failed = 0, skipped = 0, cancelled = 0, todo = 0, optionalSkips = 0
 let finished = false, durationMs: number | null = null
 const stream = run({ files, isolation: 'process', ...settings })
 stream.on('test:pass', ({ file, name, skip, todo }) => {
-  if (!skip && !todo) return
+  if (!skip && !todo) {
+    if (focus && file && name !== file) console.log('passed', JSON.stringify(name))
+    return
+  }
   const path = file && relative('.', file).split(sep).join('/')
   if (path && !todo && optional(path, name, skip)) optionalSkips++
   console.log('unverified', JSON.stringify({ path, name, skip, todo }))
@@ -110,14 +147,14 @@ stream.on('test:summary', ({ file, counts, success, duration_ms }) => {
   skipped += counts.skipped
   cancelled += counts.cancelled
   todo += counts.todo
-  console.log('result', JSON.stringify({ path, ...counts, observedMs: Date.now(), durationMs: duration_ms }))
+  if (!focus) console.log('result', JSON.stringify({ path, ...counts, observedMs: Date.now(), durationMs: duration_ms }))
 })
 process.exitCode = 1
 stream.on('end', () => {
   const success = finished && passed > 0 && !failed && !cancelled && !todo && skipped === optionalSkips && !missing.size
   const endedMs = Date.now()
   const after = revision()
-  console.log('components', JSON.stringify({ files: files.length, passed, failed, skipped, cancelled, todo,
+  console.log(focus ? 'focused' : 'components', JSON.stringify({ files: files.length, passed, failed, skipped, cancelled, todo,
     optionalSkips, missing: [...missing], durationMs, run: start.run, success, endedMs,
     clean: start.clean && after.clean && start.revision === after.revision }))
   if (success) process.exitCode = 0

@@ -10,7 +10,7 @@ For incoming work start with [SECURITY.md](../../../SECURITY.md) from trusted V1
 
 Pin the base, head, expected files and brief. Recheck after a revision changes. Separate the findings even when one reviewer does both passes.
 
-- **Contract.** Trace the real caller. Which promised input, refusal or recovery is missing? Try one different ordering or wrong identity. Could the test pass with the wrong result? Does a cited proof refer to this rule, under these assumptions?
+- **Contract.** Read the [feature scenario](../../../TESTING.md) as text. Trace the real caller and downstream evidence. Which promised input, refusal or recovery is missing? Try one different ordering or wrong identity. Could the test pass with the wrong result? Does a cited proof refer to this rule, under these assumptions?
 - **Standards.** Check scope, the relevant language guide, ownership, new dependencies and data exposed by the change. Look for duplicated policy, a missing authority check or an unnecessary abstraction. Separate a correctness issue from a preference.
 
 For a performance claim, [check both runs](../../../CONTRIBUTING.md#measure-a-change) against the original goal, coverage, failures and cutoff. Treat a changed workload or reduced coverage as inconclusive.
