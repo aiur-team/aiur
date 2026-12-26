@@ -9,24 +9,30 @@ export type Change = { listener: string, expectedRevision: number } & (
   | { channel: string, requested: Mode, run?: undefined, watch?: undefined }
   | { run: string, watch?: string, requested: Attention, channel?: undefined })
 
-/** Saved listener preference with its revision and any pending count-only notice. */
+/** Saved listener preference and count-only notice. Retain the announced position after clearing the notice. */
 export type Setting = {
   mode: Mode | Attention, revision: number
-  // Delivery sends this once and clears it. It says how many were held, never what.
+  announced?: number
   notice: { revision: number, held: number } | null
 }
 
-/** One listener’s current and inherited preferences, pending count and owner restrictions. */
+/**
+ * Read the owner's current permissions and counters for this listener scope in one transaction.
+ * Use selfMinimum for chat and limit for events. Keep held cumulative and pending equal to its unread suffix.
+ * On upgrade seed announced from prior receipts before enabling later notices. Never reset held on read.
+ */
 export type Current = {
   setting?: Setting
   // The mode and revision of the run, for a watch that has no setting yet.
   inherited?: Pick<Setting, 'mode' | 'revision'>
-  // Held for this channel, run or watch alone. The authority keeps the only count.
+  // The unread suffix of this scope's held items and its cumulative unique holds.
   pending: number
+  held?: number
   // The owner's rules now. For a watch they include the rules of its run, even
   // after the watch has its own setting.
   locked: boolean
-  // The highest event attention that the owner lets this agent choose.
+  // Owner opt-ins are independent. Chat has a floor. Events have a ceiling.
+  selfMinimum?: Mode
   limit?: Attention
 }
 
@@ -43,26 +49,46 @@ type Result = 'denied' | 'unavailable' | {
 
 const quiet = (mode: string) => mode === 'mute' || mode === 'async' || mode === 'off'
 
-function chatRefusal(channel: string, listener: string, requested: Mode, mode: Mode, revision: number, locked: boolean, self: boolean) {
+function chatRefusal(channel: string, listener: string, requested: Mode, mode: Mode, revision: number,
+  { locked, selfMinimum }: Current, self: boolean) {
   // Ask the shared listener policy. No adapter is needed to check the permission.
   const preview = previewMode({ channel, listener, requested, actor: self ? 'self' : 'owner', target: 'pull',
-    settings: { channel, listener, mode, locked, revision },
+    settings: { channel, listener, mode, locked, revision, selfMinimum },
     adapter: { verified: false, ping: false, wake: false, queue: false, steer: false }, addressed: false, fromAgent: null })
   return preview.effective !== null && preview.effective === requested ? null : preview.reason
 }
 
-function eventRefusal(requested: Attention, mode: Attention, { locked, limit = mode }: Current, self: boolean) {
+function eventRefusal(requested: Attention, mode: Attention, { locked, limit }: Current, self: boolean) {
   const level = attentions.indexOf(requested)
   if (level < 0 || !attentions.includes(mode)) return 'unknown mode'
   if (!self || requested === mode) return null
-  if (locked) return 'owner lock'
-  // Without a stated limit the agent can only lower its attention.
+  if (locked !== false) return 'owner lock'
+  if (!limit || !attentions.includes(limit)) return 'self adjustment disabled'
   return level > attentions.indexOf(limit) ? 'above owner limit' : null
+}
+
+function updated(current: Current, previous: Setting['mode'], mode: Setting['mode'], revision: number): Setting | undefined {
+  const { setting, pending, held } = current
+  const position = setting?.announced ?? setting?.notice?.held
+  const next: Setting = { mode, revision, notice: null }
+  if (position !== undefined) next.announced = position
+  if (quiet(mode)) return next
+  if (!quiet(previous)) return { ...next, notice: setting?.notice ?? null }
+
+  // A legacy pending-only read supports one initial notice. It cannot prove a later arrival.
+  const prior = position ?? 0
+  const through = held === undefined ? position ?? pending : held
+  if (![pending, prior, through].every(n => Number.isSafeInteger(n) && n >= 0) ||
+      through < prior || (held !== undefined && through < pending)) return
+  const fresh = Math.min(pending, through - prior)
+  if (held !== undefined || through > 0) next.announced = through
+  if (fresh > 0) next.notice = { revision, held: fresh }
+  return next
 }
 
 /**
  * Update one listener preference if the revision and owner policy permit it.
- * @returns The effective mode and any held-count notice, or a refusal for invalid, unauthorized or unavailable scope.
+ * @returns The effective mode and any new notice or a refusal. A pending count alone supports only the first notice.
  */
 export function changeMode(change: Change, authority: Authority) {
   // Read each value once, so the value that was checked is the value saved.
@@ -80,20 +106,18 @@ export function changeMode(change: Change, authority: Authority) {
 
     const { mode, revision } = from, { pending } = current
     const reason = expectedRevision !== revision ? 'stale revision' : channel !== undefined ?
-      chatRefusal(channel, listener, requested as Mode, mode as Mode, revision, current.locked, self) :
+      chatRefusal(channel, listener, requested as Mode, mode as Mode, revision, current, self) :
       eventRefusal(requested as Attention, mode as Attention, current, self)
     if (reason || requested === mode) {
       return { result: { changed: false, requested, effective: mode, previous: mode, reason: reason ?? 'unchanged',
         revision, pending, notice: null } }
     }
-    // Leaving a quiet mode announces the held count once and replays nothing.
-    // Entering one drops an announcement that was not sent yet.
-    const next = revision + 1
-    const notice = quiet(requested) ? null : quiet(mode) ? { revision: next, held: pending } : current.setting?.notice ?? null
+    const save = updated(current, mode, requested, revision + 1)
+    if (!save) return { result: 'unavailable' }
     return {
-      save: { mode: requested, revision: next, notice },
-      result: { changed: true, requested, effective: requested, previous: mode, reason: 'changed', revision: next, pending,
-        notice: notice && { ...notice } },
+      save,
+      result: { changed: true, requested, effective: requested, previous: mode, reason: 'changed', revision: save.revision,
+        pending, notice: save.notice?.revision === save.revision ? { ...save.notice } : null },
     }
   })
 }

@@ -4,6 +4,7 @@ import test from 'node:test'
 import { request, type Project } from '../request/request-service/open.ts'
 import { request as responses } from '../request/request-service/respond.ts'
 import { previewMode, type Preview } from './policy.ts'
+import { changeMode, type Authority, type Setting } from './settings.ts'
 
 test('Notify the blocked worker at a safe boundary, queue background events and honor muted listeners', () => {
   const project: Project = { history: new Map(), receipts: new Map(), notifications: new Map(), gaps: [] }
@@ -18,6 +19,25 @@ test('Notify the blocked worker at a safe boundary, queue background events and 
   assert.ok(typeof answer === 'object')
   const event = project.notifications.get(answer.receipt)
   assert.ok(event)
+  const held = new Set([event.receipt])
+  let setting: Setting = { mode: 'off', revision: 1, notice: null }
+  const authority: Authority = { transact(scope, apply) {
+    assert.equal(scope, JSON.stringify(['worker', 'watch', 'build', event.request_id]))
+    const { result, save } = apply({ setting, pending: held.size, held: held.size, locked: false, limit: 'immediate' },
+      { role: 'agent', id: 'worker' })
+    if (save) setting = save
+    return result
+  } }
+  const change = (requested: 'immediate' | 'off') => changeMode({
+    listener: 'worker', run: 'build', watch: event.request_id, requested, expectedRevision: setting.revision,
+  }, authority)
+  change('immediate')
+  assert.deepEqual(setting.notice, { revision: 2, held: 1 })
+  setting = { ...setting, notice: null }
+  change('off')
+  change('immediate')
+  assert.equal(setting.notice, null)
+  assert.equal(project.notifications.get(answer.receipt), event)
   const input: Preview = {
     settings: { channel: 'mock', listener: 'worker', mode: 'sync', locked: false, revision: 1 },
     channel: event.request_id, listener: 'worker', actor: 'self', requested: 'sync', target: 'active',

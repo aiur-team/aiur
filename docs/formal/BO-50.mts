@@ -8,6 +8,7 @@ export const contract = {
   scope: 'Two callers race to notify one assigned worker. Track one message through a settings change, lost acknowledgement, sibling replacement and explicit acceptance.',
   assumptions: [
     'The authority authenticates the actor, resolves actual capabilities and serializes settings and recipient intent at the effect. The shared record outlives the sender.',
+    'The channel authority counts distinct held arrivals and supplies a monotone read position. Unread holds are the suffix after that position. The owner supplies opt-in, floor and lock independently of the worker.',
     'Current send permission gates dispatch. Queue, deadline and turn facts come from trusted internal observers even if the sender can no longer send or read. Missed is an internal record, not a public alert.',
     'Source, channel, immutable message version ID and recipient identify a direction within one authenticated origin. The owner queues an immutable original target before dispatch. Its account, session, attempt, digest and route are separate from the current assignment. The authority serializes the direction index and its receipt together.',
     'Only a complete authoritative lookup can establish first issuance. Missing receipt or uncertain lookup cannot. Trusted replies identify the actual consuming turn. Out-of-order acceptance needs replay after the matching turn.',
@@ -21,7 +22,7 @@ export const contract = {
   progress: 'An eligible dispatch can be reconciled by key after a restart. Without matching evidence it stays unresolved. Report an overdue direction once.',
   exclusions: [
     'The race explores one direction. Recovery varies the target and tests a second direction. Manual reads, concurrent storage, provider identity, real turn delivery, separate task completion and public alerts need boundary tests.',
-    'V1-50-B requires owner opt-in for self-adjustment. This is a design obligation. The current settings helper alone cannot establish that consent.',
+    'A real owner grant, a durable notice and a complete hold history require the backing authority. Pending-only stores cannot distinguish replacements after a first restoration.',
   ],
   tickets: {
     'V1-50-A': 'Compare the pinned wake cases with verified primitives and explain unsupported attention without escalation.',
@@ -94,6 +95,7 @@ type Channel = 'C' | 'D'
 // cursor. It cannot remove unread messages or prove consumption.
 type Settings = {
   mode: Mode, locked: boolean, revision: number, held: number, announced: number
+  readThrough?: number
   selfMinimum?: Mode
 }
 type Channels = Record<Channel, Settings>
@@ -104,13 +106,28 @@ function change(channels: Channels, channel: Channel, mode: Mode, actor: 'owner'
       modes.indexOf(mode) < modes.indexOf(prev.selfMinimum) || modes.indexOf(mode) > modes.indexOf(prev.mode)))
   if (refuse || prev.mode === mode) return { channels, notice: null }
   const restored = modes.indexOf(prev.mode) < 2 && modes.indexOf(mode) >= 2
+  const unseen = prev.held - Math.max(prev.readThrough ?? 0, prev.announced)
   return {
     channels: { ...channels, [channel]: {
       ...prev, mode, revision: revision + 1, announced: restored ? prev.held : prev.announced,
     } },
-    notice: restored && prev.held > prev.announced ? prev.held - prev.announced : null,
+    notice: restored && unseen > 0 ? unseen : null,
   }
 }
+
+test('BO-50 · restoration skips already-read and previously announced holds independently', () => {
+  for (let held = 0; held <= 5; held++) {
+    const ids = Array.from({ length: held }, (_, i) => i + 1)
+    for (let readThrough = 0; readThrough <= held; readThrough++) for (let announced = 0; announced <= held; announced++) {
+      const item: Settings = { mode: 'async', locked: false, revision: 1, held, announced, readThrough }
+      const result = change({ C: item, D: item }, 'C', 'sync', 'owner', 1)
+      const unseen = ids.filter(id => id > announced && id > readThrough)
+      assert.equal(result.notice, unseen.length || null)
+      assert.equal(result.channels.C.announced, held)
+      assert.equal(result.channels.C.readThrough, readThrough)
+    }
+  }
+})
 
 test('BO-50 · a stale or locked channel cannot restore attention or disturb a sibling channel', () => {
   const start: Settings = { mode: 'sync', revision: 1, locked: false, held: 3, announced: 0, selfMinimum: 'async' }
