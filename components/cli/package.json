@@ -1,0 +1,14 @@
+{
+  "name": "@aiur/cli",
+  "version": "0.0.0-local",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "files": [
+    "dist/commands.js", "dist/commands.d.ts",
+    "NOTICE"
+  ],
+  "exports": {
+    "./commands": { "types": "./dist/commands.d.ts", "import": "./dist/commands.js" }
+  }
+}
