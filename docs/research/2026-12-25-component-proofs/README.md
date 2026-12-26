@@ -37,7 +37,7 @@ The theorems start **after** the input checks. They assume well-formed rows, a `
 
 This is about the **saved admission only**. Whether a provider starts one worker belongs to #9063. The earlier [RunnerRecovery.tla](../2026-12-17-reuse-options/probes/RunnerRecovery.tla) gives the same five results again: a retry after "not found" can start two workers.
 
-**Work Claims** (#9069) · [ClaimGrants.tla](ClaimGrants.tla). Every state TLC reached was loaded into the real function, and each of the ten requests was sent to it.
+**Work Claims** (#9069) · [ClaimGrants.tla](ClaimGrants.tla). All 92,608 states TLC reached were loaded into the real function, and each of the ten requests was sent to it. The comparison stops if a state is missing, and a first request must leave a saved receipt, also when it lost.
 
 *Permitted:* a second owner at the next generation, and unrelated work side by side. *Refused:* overlapping files, two winners for one generation, overlapping children, and a repeat that changes anything.
 
@@ -46,7 +46,7 @@ Writes after a transfer or expiry belong to #9071 and are not covered.
 ## Can the checks fail?
 
 Yes. Each was run against deliberate mistakes:
-- **Real code:** 13 copies with one mistake each ([broken.sh](broken.sh)). The comparison found every one.
+- **Real code:** 14 copies with one mistake each ([broken.sh](broken.sh)). The comparison found every one.
 - **Proofs:** 7 weakened rules ([proofs.sh](proofs.sh)). Lean rejected every one. A rejected proof alone is no counterexample. The broken copies of the code supply those.
 - **Models:** 9 broken or deliberately too strong rules, and 3 for the earlier probe ([models.sh](models.sh)). TLC returned a trace for every one.
 

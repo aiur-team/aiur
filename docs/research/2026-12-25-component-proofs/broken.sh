@@ -21,5 +21,6 @@ broken attempts-grant-first $attempt 'if (row.binding !== null) return' "if (gra
   if (row.binding !== null) return"
 broken claims-overlap $claim '(lease === current || overlaps(lease.scopes))' 'lease === current'
 broken claims-replay $claim "if (prior) return prior.input === input ? structuredClone(prior.result) : 'conflict'" ''
+broken claims-lost-receipt $claim 'receipts.set(op, { input' "if (result !== 'lost' || !receipts.size) receipts.set(op, { input"
 broken claims-expiry $claim 'if (now < lease.expiresAtMs &&' 'if (now <= lease.expiresAtMs &&'
 ls "$out"

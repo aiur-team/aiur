@@ -116,10 +116,12 @@ async function claims() {
       const state = build(s), before = plain(state)
       const result = claim(request, { transact: (_: string, decide: Function) => decide(state, s.now) })
       const to = s.receipts[i][0] ? (plain(state) === before ? s : undefined) : states.get(allowed.get(plain(state)) ?? '')
-      same(to ? result : 'state the model does not reach', to ? answer(to.receipts[i]) : 'a modeled state', () => ({ state: s, request }))
+      // The request itself must have saved a receipt. A replay of another request also leaves the state as it was.
+      const saved = to?.receipts[i][0] ? to.receipts[i] : undefined
+      same(saved ? result : 'state the model does not reach', saved ? answer(saved) : 'a modeled state', () => ({ state: s, request }))
     })
   }
-  assert.ok(states.size > 1000, 'no states were read')
+  assert.equal(states.size, 92_608, 'not the complete ClaimGrants graph')
   console.log(states.size + ' states')
 }
 
