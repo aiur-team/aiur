@@ -13,13 +13,7 @@ for file in "$here/ReviewLinks.lean" "$here/AssessRows.lean" "$evidence"; do
 done
 
 weaken() { # name file theorem-or-text old new
-  python3 - "$2" "$out/$1.lean" "$4" "$5" <<'PY'
-import sys
-source, target, old, new = sys.argv[1:]
-text = open(source).read()
-assert text.count(old) == 1, (old, text.count(old))
-open(target, 'w').write(text.replace(old, new))
-PY
+  node "$here/replace.mts" "$2" "$out/$1.lean" "$4" "$5"
   if "$lean" -DwarningAsError=true "$out/$1.lean" > "$out/$1.log" 2>&1; then echo "$1 was accepted"; exit 1; fi
   grep -qE "$3" "$out/$1.log" || { cat "$out/$1.log"; exit 1; }
   echo "rejected $1"

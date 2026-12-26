@@ -2,15 +2,10 @@
 # broken.sh COMPONENTS OUT : copies of the components, each with one deliberate mistake.
 set -euo pipefail
 from=$1 out=$2
+here=$(dirname "$(realpath "$0")")
 broken() { # name file old new
   mkdir -p "$out/$1/$(dirname "$2")"
-  python3 - "$from/$2" "$out/$1/$2" "$3" "$4" <<'PY'
-import sys
-source, target, old, new = sys.argv[1:]
-text = open(source).read()
-assert text.count(old) == 1, (source, old, text.count(old))
-open(target, 'w').write(text.replace(old, new))
-PY
+  node "$here/replace.mts" "$from/$2" "$out/$1/$2" "$3" "$4"
 }
 policy=review-policy/policy.ts assess=group-testing/src/assess.ts attempt=group-runner/src/attempt.ts claim=work-claims/src/claim.ts
 broken review-any-pr $policy "rule.mode === 'off' && rule.ticket === ticket && rule.pr === pr" "rule.mode === 'off' && rule.ticket === ticket"
