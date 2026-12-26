@@ -11,7 +11,8 @@ type Pull = {
   head: string
   base: string
   state: 'checks' | 'review' | 'readyForReview' | 'merged'
-  // step names the step that must change. Leave it out when that is not known.
+  // step names the step that must change, as the owner of the ticket record says. It can unlock a repair
+  // beside a pause, so never take it from the text of a comment. Leave it out when it is not known.
   finding?: { revision: string, head: string, base: string, actionable: boolean, handled: boolean, step?: string }
 }
 
