@@ -54,6 +54,8 @@ Use the existing ticket ownership record as the first candidate for a small, con
 
 - Serialize by repository. Sample the authority clock under the lock. Persist the latest valid millisecond reading with leases and receipts even on a refusal or replay. A missing, unsafe or earlier reading cannot grant work. Exact retries can still return history.
 - Require the same holder, generation, child and covered scopes. Both the parent and the original child grant must still be live. Renewing the parent never extends a child. Transfer starts a new generation. Expiry alone cannot prove that a child stopped or free its scope for another child.
+- A store must supply milliseconds and return its decision synchronously. A future reading, including one in the wrong unit, can block that repository. Pause its writers. Only the operator may repair the clock after reconciling all leases, grants and receipts with their destinations. Never lower the clock automatically.
+- After confirmed cleanup, release or transfer the parent before granting the same child scope in a new generation. The old generation cannot reuse it.
 - Restore the clock and child evidence on restart. Initialize a missing clock only for an empty store. Reconcile older records with the authority before admitting more work. Never infer a child deadline from today's parent or treat a previous success as permission to write.
 
 ### Reading the operation sketches

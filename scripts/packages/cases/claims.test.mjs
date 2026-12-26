@@ -28,9 +28,17 @@ test('Runner requires a child grant from Work Claims and separate spend permissi
     return reserveAttempt(intent, db, { attempt, payload, grant })
   }
   const child = { ...request, expectedGeneration: lease.generation, child: coordinated.child, op: 'child', ttlMs: 1 }
+  // A JavaScript adapter can return a promise, a placeholder or a receipt without running the decision.
+  for (const transact of [async () => 'lost', () => ({}), () => lease, () => null])
+    assert.equal(ownsChild(child, { transact }), false)
   assert.equal(claim({ ...child, holder: 'rival', op: 'steal' }, store), 'lost')
   assert.equal(admit(true), 'denied')
   assert.deepEqual(claim(child, store), { generation: '1', expiresAtMs: 101 })
+  assert.equal(ownsChild({ ...child, holder: 'rival' }, store), false)
+  assert.equal(ownsChild(child, { transact: async (...args) => store.transact(...args) }), false)
+  for (const patch of [{ generation: '2' }, { expiresAtMs: 200 }])
+    assert.equal(ownsChild(child, { transact: (...args) => ({ ...store.transact(...args), ...patch }) }), false)
+  assert.equal(ownsChild(child, { transact: (...args) => structuredClone(store.transact(...args)) }), true)
   assert.equal(admit(false), 'denied')
   assert.deepEqual(admit(true), { attempt, admitted: true })
   assert.deepEqual(admit(false), { attempt, admitted: false })

@@ -103,6 +103,21 @@ test('renewal keeps child grants and transfer drops them with the old generation
   assert.deepEqual(f.acquire('5', 'fresh', { holder: 'B', child: 'two', scopes: ['src/a'] }), { generation: '5', expiresAtMs: 10 })
 })
 
+test('a recovered child needs its holder and cannot reuse a scope until a new generation', () => {
+  const f = fixture()
+  const child = { ...lease, expectedGeneration: '4', child: 'a', scopes: ['src/a'], ttlMs: 2 }
+  assert.deepEqual(f.acquire('4', 'first', child), { generation: '4', expiresAtMs: 2 })
+  assert.equal(ownsChild({ ...child, holder: 'B' }, f.store), false)
+  f.at(2)
+  assert.equal(f.acquire('4', 'overlap', { ...child, child: 'b' }), 'lost')
+  assert.deepEqual(f.acquire('4', 'release', { action: 'release' }), { generation: '4', expiresAtMs: 2 })
+  assert.deepEqual(f.acquire('4', 'next'), { generation: '5', expiresAtMs: 12 })
+  const next = { ...child, expectedGeneration: '5' }
+  assert.deepEqual(f.acquire('5', 'new-child', next), { generation: '5', expiresAtMs: 4 })
+  assert.equal(ownsChild(child, f.store), false)
+  assert.equal(ownsChild(next, f.store), true)
+})
+
 test('an overlong child request stays capped by the original parent expiry after renewal', () => {
   const f = fixture()
   const child = { ...lease, op: 'long', action: 'acquire', expectedGeneration: '4',

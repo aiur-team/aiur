@@ -31,7 +31,8 @@ export const contract = {
   progress: 'If the store is reachable and its clock moves, a lost holder blocks others only until its lease ends. Then one claimant gets the next generation and can write.',
   exclusions: [
     'Time that passes without a store sample. A record-only recovery outside a transaction supplies no time. The model treats the store snapshot as durable and does not check a real restart.',
-    'The child table covers only the listed histories. It omits clock regressions, Runner deduplication, launches, actual cleanup and child writes. Destination enforcement remains a separate check (#9071).',
+    'The child table covers only the listed histories. It omits clock regressions, child receipt replay, Runner deduplication, launches, actual cleanup and child writes. Destination enforcement remains a separate check (#9071).',
+    'The adapter guarantees milliseconds. No safe automatic repair for a future reading or a bad unit is modeled. The operation combines several refusals under conflict.',
     'Whether a real destination can check the lease inside its own write (live check for each destination).',
     'GitHub pushes and landing, which need an authorized single publisher (BO-11).',
     'Which tasks overlap (BO-08) and what a ticket does next (BO-09).',

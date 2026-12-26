@@ -48,7 +48,9 @@ export type ChildJob = Pick<Claim, 'repoId' | 'workKey' | 'holder' | 'expectedGe
  */
 export function ownsChild(job: ChildJob, store: ConditionalStore): boolean {
   const { repoId, workKey, holder, expectedGeneration, child, scopes } = job
+  let confirmedUntil: number | undefined
   const entitlement = store.transact(repoId, (state, now) => {
+    confirmedUntil = undefined
     if (!observeTime(state, now)) return 'lost'
     const lease = state.leases.get(workKey)
     if (!lease || lease.holder !== holder || lease.generation !== expectedGeneration ||
@@ -58,9 +60,12 @@ export function ownsChild(job: ChildJob, store: ConditionalStore): boolean {
         now >= grant.expiresAtMs || grant.expiresAtMs > lease.expiresAtMs ||
         !Array.isArray(grant.scopes) || !Array.isArray(lease.scopes) || !Array.isArray(scopes) || !scopes.length ||
         ![...scopes].every(scope => typeof scope === 'string' && scope && lease.scopes.includes(scope) && grant.scopes.includes(scope))) return 'lost'
+    confirmedUntil = grant.expiresAtMs
     return { generation: grant.generation, expiresAtMs: grant.expiresAtMs }
   })
-  return entitlement !== null && typeof entitlement === 'object'
+  // Require the store's synchronous reply to match the decision it just ran.
+  return confirmedUntil !== undefined && entitlement !== null && typeof entitlement === 'object' &&
+    !('then' in entitlement) && entitlement.generation === expectedGeneration && entitlement.expiresAtMs === confirmedUntil
 }
 
 /**
