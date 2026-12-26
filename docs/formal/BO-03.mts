@@ -11,7 +11,7 @@ export const contract = {
   assumptions: [
     'One store decides each grant, change and write in one step, and holds its clock while it decides.',
     'The caller proved who the holder is, and named every file and shared place that the task writes.',
-    'The store remembers the latest time it used. The merged code does not check this yet (finding 1 of 25 December, #9071).',
+    'The store saves the latest time that any decision read, also when it refuses. The merged code does not do this yet (finding 1 of 25 December, #9071).',
     'An effect and its receipt are saved together, or the destination is not supported.',
   ],
   invariants: [
@@ -19,12 +19,13 @@ export const contract = {
     'Each new holder gets a new generation. An old generation never becomes valid again.',
     'A write lands only for the current holder and generation, strictly before the lease ends, on the store clock.',
     'An earlier check or a waiting request never permits a late write. A clock that stepped back never undoes what the store already did.',
+    'A refusal counts as a decision. After one refusal for an ended lease, a clock that steps back cannot make that lease live again.',
     'One operation writes at most once. Its receipt is shown only for the same task, holder and content.',
     'Child grants inside one lease never share a file, and end with their generation.',
   ],
   progress: 'If the store is reachable and its clock moves, a lost holder blocks others only until its lease ends. Then one claimant gets the next generation and can write.',
   exclusions: [
-    'A store clock that runs behind while nobody uses the store. It can extend an old lease until the next call, but never beside a new owner.',
+    'A store clock that runs behind while no decision reads it. It can extend an old lease until the next call, but never beside a new owner. A repeated answer from history reads no clock.',
     'Writes by a child. A renewal of the parent does not extend a child grant, and a child write would need its own live grant.',
     'Whether a real destination can check the lease inside its own write (live check for each destination).',
     'GitHub pushes and landing, which need an authorized single publisher (BO-11).',
@@ -46,7 +47,8 @@ type Lease = { generation: number, holder: Holder, until: number, children: read
 export type State = {
   // Real time, and whether the store clock now shows one second less.
   time: number, slipped: boolean
-  used: number, leases: Partial<Record<Task, Lease>>, grants: Readonly<Record<string, number>>
+  // The highest time that the store saved, and for the judge only the highest time that any decision read.
+  used: number, read: number, leases: Partial<Record<Task, Lease>>, grants: Readonly<Record<string, number>>
   receipt: string | null, writes: readonly string[]
   // What a worker once read. It gives no permission.
   checked: string | null
@@ -58,15 +60,17 @@ export type Action =
   | { do: 'commit', at: Named, content: string, destination: 'atomic' | 'read only' }
   | { do: 'recover', task: Task, holder: Holder, content: string, reachable: boolean }
 export type Weaker = 'trust an earlier check' | 'trust any clock' | 'ignore the generation' | 'the last second counts' | 'save the receipt later' |
-  'receipt for any content' | 'receipt for any task' | 'ignore shared files' | 'renew after the end' | 'children may overlap' | 'children survive a transfer'
-export const start: State = { time: 0, slipped: false, used: 0, leases: {}, grants: {}, receipt: null, writes: [], checked: null }
+  'receipt for any content' | 'receipt for any task' | 'ignore shared files' | 'renew after the end' | 'children may overlap' | 'children survive a transfer' | 'a refusal forgets the time'
+export const start: State = { time: 0, slipped: false, used: 0, read: 0, leases: {}, grants: {}, receipt: null, writes: [], checked: null }
 const lastTime = 3, seconds = 2, lastGeneration = 2
 const receiptFor = (task: Task, holder: Holder, content: string) => [task, holder, content].join('/')
 const id = ({ task, holder, generation }: Named) => [task, holder, generation].join('/')
 
 export function step(s: State, a: Action, weaker?: Weaker): { state: State, answer: string } | undefined {
   const now = s.time - (s.slipped ? 1 : 0)
-  const to = (answer: string, change: Partial<State> = {}) => ({ answer, state: { ...s, ...change } })
+  let read = s.read
+  // An answer that changes nothing returns the same state, so the search does not compare it again.
+  const to = (answer: string, change: Partial<State> = {}) => ({ answer, state: read === s.read && Object.entries(change).every(([field, value]) => s[field as keyof State] === value) ? s : { ...s, read, ...change } })
   if (a.do === 'wait' || a.do === 'slip') {
     if (a.do === 'wait') return s.time < lastTime ? to('done', { time: s.time + 1, slipped: false }) : undefined
     return s.time > 0 && !s.slipped ? to('done', { slipped: true }) : undefined
@@ -89,32 +93,35 @@ export function step(s: State, a: Action, weaker?: Weaker): { state: State, answ
       return to(same ? 'receipt' : 'conflict')
     }
   }
+  read = Math.max(s.read, now)
   if (now < s.used && weaker !== 'trust any clock') return to('clock went back')
+  // The time is saved with the refusal.
+  const lost = () => to('lost', weaker === 'a refusal forgets the time' ? {} : { used: Math.max(s.used, now) })
   const save = (answer: string, next: Lease, change: Partial<State> = {}) => to(answer, { ...change, used: now, leases: { ...s.leases, [task]: next } })
   switch (a.do) {
     case 'acquire': {
-      if ((lease?.generation ?? 0) !== generation || (lease && live(lease))) return to('lost')
+      if ((lease?.generation ?? 0) !== generation || (lease && live(lease))) return lost()
       const taken = Object.entries(s.leases).some(([name, item]) => name !== task && live(item) && files[name as Task].some(file => (files[task] as readonly string[]).includes(file)))
-      if (taken && weaker !== 'ignore shared files') return to('lost')
+      if (taken && weaker !== 'ignore shared files') return lost()
       if (generation === lastGeneration) return
       return save('granted ' + (generation + 1), { generation: generation + 1, holder, until: now + seconds, children: [] }, { grants: { ...s.grants, [id(a.at)]: generation + 1 } })
     }
     case 'renew':
-      if (!mine && !(weaker === 'renew after the end' && lease?.holder === holder && lease.generation === generation)) return to('lost')
+      if (!mine && !(weaker === 'renew after the end' && lease?.holder === holder && lease.generation === generation)) return lost()
       return save('renewed', { ...lease!, until: Math.max(lease!.until, now + seconds) })
-    case 'release': return mine ? save('released', { ...lease, until: now }) : to('lost')
+    case 'release': return mine ? save('released', { ...lease, until: now }) : lost()
     case 'transfer':
-      if (!mine || a.next === holder) return to('lost')
+      if (!mine || a.next === holder) return lost()
       if (generation === lastGeneration) return
       return save('granted ' + (generation + 1), { generation: generation + 1, holder: a.next, until: now + seconds, children: weaker === 'children survive a transfer' ? lease.children : [] })
     case 'child':
-      if (!mine || !(files[task] as readonly string[]).includes(a.file) || lease.children.some(child => child.name === a.name || (child.file === a.file && weaker !== 'children may overlap'))) return to('lost')
+      if (!mine || !(files[task] as readonly string[]).includes(a.file) || lease.children.some(child => child.name === a.name || (child.file === a.file && weaker !== 'children may overlap'))) return lost()
       return save('child', { ...lease, children: [...lease.children, { name: a.name, file: a.file }] })
-    case 'check': return mine ? to('valid now', { used: now, checked: id(a.at) }) : to('lost')
+    case 'check': return mine ? to('valid now', { used: now, checked: id(a.at) }) : lost()
     case 'commit': {
       const permitted = mine || (weaker === 'trust an earlier check' && s.checked === id(a.at)) || (weaker === 'ignore the generation' && lease?.holder === holder && live(lease)) ||
         (weaker === 'the last second counts' && lease?.holder === holder && lease.generation === generation && now === lease.until)
-      if (!permitted) return to('lost')
+      if (!permitted) return lost()
       return to('written', { used: now, writes: [...s.writes, task + ' ' + a.content], receipt: weaker === 'save the receipt later' && !s.writes.length ? null : receiptFor(task, holder, a.content) })
     }
   }
@@ -133,12 +140,12 @@ const actions: Action[] = [{ do: 'wait' }, { do: 'slip' },
 ]
 
 // Written from the promises. Sharing is judged on real time, a late change on the latest time that
-// the store has shown or used. It never calls step.
+// any decision has read or that the store shows now. It never calls step.
 function broken(before: State, a: Action, after: State, answer: string) {
   const alive = Object.entries(after.leases).filter(([, lease]) => after.time < lease.until).flatMap(([task]) => files[task as Task] as readonly string[])
   if (new Set(alive).size < alive.length) return 'shared file'
   if (after.writes.length > 1) return 'written twice'
-  const latest = Math.max(before.used, before.slipped ? before.time - 1 : before.time)
+  const latest = Math.max(before.read, before.slipped ? before.time - 1 : before.time)
   for (const task of ['t1', 't2'] as const) {
     const old = before.leases[task], now = after.leases[task]
     if (!now) { if (old) return 'lease vanished'; continue }
@@ -171,10 +178,12 @@ function explore(group: keyof typeof groups, weaker?: Weaker, stopAt?: string) {
     if (!next) continue
     steps++
     answers.add(action.do + ' ' + next.answer)
-    const fault = broken(before, action, next.state, next.answer), key = JSON.stringify(next.state)
+    const fault = broken(before, action, next.state, next.answer)
     if (fault) found.add(fault)
     if (fault && fault === stopAt) return { states: seen.size, steps, answers, found }
-    else if (!seen.has(key)) { seen.add(key); queue.push(next.state) }
+    if (next.state === before) continue
+    const key = JSON.stringify(next.state)
+    if (!seen.has(key)) { seen.add(key); queue.push(next.state) }
   }
   return { states: seen.size, steps, answers, found }
 }
@@ -222,7 +231,7 @@ test('BO-03 recovery: a lost reply returns the first receipt after a new owner, 
 test('BO-03 bounded: every reachable state of two tasks, two holders, two generations and four times', () => {
   const { states, steps, answers, found } = explore('writes'), children = explore('children')
   assert.deepEqual([...found, ...children.found], [])
-  assert.deepEqual([states, steps, children.states, children.steps], [34_005, 2_312_878, 6_624, 306_953])
+  assert.deepEqual([states, steps, children.states, children.steps], [50_049, 3_400_744, 9_574, 442_587])
   for (const outcome of ['child child', 'child lost']) assert.ok(children.answers.has(outcome), outcome)
   for (const outcome of ['acquire granted 1', 'acquire granted 2', 'acquire lost', 'acquire clock went back', 'renew renewed', 'renew lost', 'release released', 'transfer granted 2',
     'commit written', 'commit lost', 'commit receipt', 'commit conflict', 'commit unsupported', 'commit clock went back', 'recover receipt', 'recover conflict', 'recover uncertain']) assert.ok(answers.has(outcome), outcome)
@@ -232,12 +241,19 @@ test('BO-03 negative control: each weaker rule breaks its promise', () => {
   const expected: Record<Weaker, string> = {
     'trust an earlier check': 'late write', 'trust any clock': 'late write', 'ignore the generation': 'late write', 'the last second counts': 'late write', 'save the receipt later': 'written twice',
     'receipt for any content': 'false receipt', 'receipt for any task': 'false receipt', 'ignore shared files': 'shared file', 'renew after the end': 'late renewal', 'children may overlap': 'children share a file', 'children survive a transfer': 'old child kept',
+    'a refusal forgets the time': 'late write',
   }
   for (const [weaker, fault] of Object.entries(expected)) assert.ok(explore(weaker.startsWith('children') ? 'children' : 'writes', weaker as Weaker, fault).found.has(fault), weaker)
   // Finding 1 of 25 December: h1 released, h2 took the file, then the clock went back.
   const slip: Action[] = [claim, { do: 'wait' }, { do: 'release', at: at('h1', 1) }, { do: 'acquire', at: at('h2', 0, 't2') }, { do: 'slip' }, write('h1', 1)]
   assert.deepEqual([run(slip).answers.at(-1), run(slip, 'trust any clock').answers.at(-1)], ['clock went back', 'written'])
-  // The limit of that rule: nobody used the store at second 2, so it cannot know that its clock is wrong.
+  // A refusal at second 2 is a decision too. The clock steps back, and the ended lease stays ended for each kind of request.
+  for (const last of [write('h1', 1), { do: 'check', at: at('h1', 1) }, { do: 'renew', at: at('h1', 1) }, { do: 'transfer', at: at('h1', 1), next: 'h2' }, { do: 'child', at: at('h1', 1), name: 'c1', file: 'app' }, { do: 'release', at: at('h1', 1) }] as Action[]) {
+    const back: Action[] = [claim, { do: 'wait' }, { do: 'wait' }, last, { do: 'slip' }, last]
+    assert.deepEqual([run(back).answers.slice(3), run(back).state.used], [['lost', 'done', 'clock went back'], 2])
+    assert.notEqual(run(back, 'a refusal forgets the time').answers.at(-1), 'clock went back')
+  }
+  // The limit of that rule: no decision read the clock at second 2, so the store cannot know that it is wrong.
   const unused: Action[] = [claim, { do: 'wait' }, { do: 'wait' }, { do: 'slip' }, write('h1', 1)]
   assert.equal(run(unused).answers.at(-1), 'written')
   assert.deepEqual(run([...unused.slice(0, 3), { do: 'acquire', at: at('h2', 1) }, { do: 'slip' }, write('h1', 1)]).answers.at(-1), 'clock went back')
