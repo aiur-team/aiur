@@ -81,6 +81,20 @@ test('a missed recovery followed by another failure cannot close both outages on
   assert.equal(state.episodes.get(incident)![0].active, true)
 })
 
+test('a recovery seen before the outage survives a restart and cannot clear a later failure', () => {
+  const first = fail(empty(), 1)
+  const state = empty()
+  assert.equal(applyRecovery(up(first.episode, 3), state, monitor(1, 3)), 'gap')
+  assert.equal(state.episodes.size, 0)
+  const disk = structuredClone(state)
+  fail(disk, 1)
+  fail(disk, 4)
+  assert.equal(applyRecovery(up(first.episode, 5), disk, monitor(1, 5)), 'gap')
+  assert.equal(disk.episodes.get(first.incident)![0].active, true)
+  fail(state, 1)
+  assert.equal(accept(state, up(first.episode, 3), monitor(1, 3)).active, false)
+})
+
 test('only the named episode in the same project, resource, cause and stream can clear', () => {
   const state = empty(), { episode } = fail(state, 6), back = up(episode, 7)
   fail(state, 6, { project: 'other' })
@@ -99,7 +113,9 @@ test('only the named episode in the same project, resource, cause and stream can
     assert.equal(applyRecovery({ ...back, ...change }, state, monitor(6, 7)), 'gap')
   }
   assert.equal(applyRecovery({ ...back, sequence: 6 }, state, monitor(6, 7)), 'stale')
-  assert.deepEqual(state, snapshot)
+  const key = JSON.stringify([JSON.stringify(['garden', 'runner-pool', 'queueFull']),
+    JSON.stringify(['ci', 'jobs', 'g1']), 'missing'])
+  assert.deepEqual(state, { ...snapshot, firstRecovery: new Map([[key, 7]]) })
   accept(state, back)
   assert.deepEqual([...state.episodes.values()].map(list => list[0].active), [false, true, true, true])
 })

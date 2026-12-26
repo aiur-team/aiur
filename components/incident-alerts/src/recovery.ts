@@ -17,7 +17,6 @@ export type Recovery = Scope & Observation & { code: string | null, episode: str
 export type Monitor = Scope & { authorized: boolean, from: number, through: number }
 
 type History = Episode & {
-  firstRecovery?: number
   recovery?: Observation & { lastFailure: number }
   verification?: Revision & { deployment: Revision }
 }
@@ -27,6 +26,8 @@ export type RecoveryState = {
   episodes: Map<string, History[]>
   seen: Incidents['seen']
   deployments: Map<string, Revision>
+  /** Earliest recovery for unresolved gaps, including observations received before the opening. */
+  firstRecovery?: Map<string, number>
 }
 
 const named = (v: unknown) => typeof v === 'string' && v.trim() !== '' && v.isWellFormed()
@@ -62,24 +63,33 @@ export function applyRecovery(event: Recovery, state: RecoveryState, monitor: Mo
   const known = state.seen.get(id)
   if (known && known.content !== content) return 'conflict'
   const target = state.episodes.get(incident)?.find(item => item.id === episode)
-  if (!target) return 'gap'
+  const { from, through } = monitor
+  const interval = position(from) && position(through) && from <= through
+  const key = JSON.stringify([incident, stream, episode])
+  const earliest = Math.min(sequence, state.firstRecovery?.get(key) ?? sequence)
+  function gap() {
+    if (kind === 'recovered' && interval) {
+      state.firstRecovery ??= new Map()
+      state.firstRecovery.set(key, earliest)
+    }
+    return 'gap' as const
+  }
+  if (!target) return state.seen.has(episode) ? 'gap' : gap()
   const view = (duplicate: boolean) => ({
     incident, episode, affectedRuns: target.runs.size, active: target.active, verifiedFix: !!target.verification,
     duplicate, noticeKey: !duplicate && kind === 'recovered' ? JSON.stringify(['recovered', episode]) : null,
   })
   if (known) return view(true)
   const line = target.positions.get(stream)
-  if (!line || target.positions.size !== 1) return 'gap'
-  const { from, through } = monitor
-  if (!position(from) || !position(through) || from > through) return 'gap'
+  if (!line || target.positions.size !== 1 || !interval) return 'gap'
   if (kind === 'recovered') {
     if (!target.active || sequence <= line.first) return 'stale'
-    target.firstRecovery = Math.min(target.firstRecovery ?? sequence, sequence)
-    if (target.firstRecovery <= line.latest) return 'gap'
+    if (earliest <= line.latest) return gap()
   }
-  if (from > line.first || through < sequence) return 'gap'
+  if (from > line.first || through < sequence) return gap()
   const fact = { eventId, evidenceRef, sequence }
   if (kind === 'recovered') {
+    state.firstRecovery?.delete(key)
     target.recovery = { ...fact, lastFailure: line.latest }
     line.latest = sequence
     target.active = false

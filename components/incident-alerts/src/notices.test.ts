@@ -196,7 +196,24 @@ test('check observer and sender permissions separately. Revocation after claimin
   delivery.allowed = () => disk.read().notices.get(noticeKey)?.status === 'saved'
   assert.equal(await commitNotice({ noticeKey }, disk, delivery), 'denied')
   assert.equal(sent.length, 0)
+  assert.equal(disk.read().notices.get(noticeKey)?.status, 'saved')
+  delivery.allowed = () => true
+  const retry = await commitNotice({ noticeKey }, disk, delivery)
+  assert.ok(typeof retry === 'object' && retry.status === 'confirmed')
+  assert.equal(sent.length, 1)
+})
+
+test('a denied lookup cannot release a pending send for another attempt', async t => {
+  const disk = fixture(t), { delivery, sent } = provider()
+  const { noticeKey } = await opening(disk)
+  delivery.send = async notice => { sent.push(notice); return null }
+  await commitNotice({ noticeKey }, disk, delivery)
+  let allowed = true
+  assert.equal(await commitNotice({ noticeKey }, disk, { ...delivery,
+    allowed() { const prior = allowed; allowed = false; return prior } }), 'denied')
   assert.equal(disk.read().notices.get(noticeKey)?.status, 'pending')
+  await commitNotice({ noticeKey }, disk, delivery)
+  assert.equal(sent.length, 1)
 })
 
 test('replayed observations, deployments and independent checks never add a notice', async t => {

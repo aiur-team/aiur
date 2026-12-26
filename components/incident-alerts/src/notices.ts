@@ -71,7 +71,14 @@ async function deliver(key: string, store: NoticeStore, delivery: Delivery) {
     return { send, notice }
   })
   if (action === 'denied' || !('send' in action)) return action
-  if (delivery.allowed(action.notice) !== true) return 'denied'
+  if (delivery.allowed(action.notice) !== true) {
+    // Only the sender that has not yet called the destination can release this claim.
+    if (action.send) store.transact(state => {
+      const intent = stored(state, key)
+      if (intent.status === 'pending') intent.status = 'saved'
+    })
+    return 'denied'
+  }
   let receipt: string | null = null
   try {
     const reply = action.send ? await delivery.send(action.notice) : await delivery.lookup?.(action.notice)
