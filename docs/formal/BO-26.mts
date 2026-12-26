@@ -5,7 +5,7 @@ import test from 'node:test'
 // integration/methods.json (V1-26-C), docs/research/2026-12-17-reuse-options/probes/14-26.mjs. Merged code: components/workspace-manager/prepare.ts and cleanup.ts with their
 // tests. Managed setup, restore and the settlement after a crash are not merged yet.
 // Domain: prepare: two modes, two repositories, two commits, clean, edited or unread, five states of the path, present or missing commit, three seeds, three other roots.
-// Cleanup: one checkout of attempt 1, a newcomer at its path, one kind of work that may exist only there, one helper, one hold, one rest period, one removal by hand, two policy
+// Cleanup: one checkout of attempt 1, a newcomer at its path, one kind of work that may exist only there, an attempt that ends and is reopened, one helper, one hold, one rest period, one removal by hand, two policy
 // modes in three revisions, a crash before or after each move, purge and restore, four facts that may be unreadable, and every order of these actions.
 export const contract = {
   owner: 'BO-26',
@@ -13,18 +13,19 @@ export const contract = {
   assumptions: [
     'One host lock covers the check and the move or removal. Git and the file system do each of these fully or not at all.',
     'Each checkout has a fresh identity, stored outside the folder and in its Git registration. A path or a commit is no identity.',
+    'The owner of the attempt says that it ended. An exit or a quiet folder does not say that.',
     'BO-13 reports whether a process still uses the folder. The output owner compares the bytes of a saved copy.',
     'Paths are resolved to their real location before they are compared.',
   ],
   invariants: [
     'A new setup and a borrowed folder start in the right repository, at the full requested commit, without edits or new files. A resumed checkout reports the commit it has now.',
     'Two attempts never get the same folder or one inside the other.',
-    'A borrowed folder, an unfinished checkout or the folder of another attempt is never moved or removed.',
+    'A borrowed folder, an unfinished checkout, the checkout of an attempt that did not end or the folder of another attempt is never moved or removed.',
     'Nothing goes to the trash or is removed while a helper lives, a hold exists, the rest period runs or the policy only reports.',
-    'Work that exists only in the folder is never moved to the trash or removed. An ignored file, an unpushed commit, work after the last save and work in the trash count too.',
+    'Work that exists only in the folder is never moved to the trash or removed. An ignored file, an unpushed commit, work after the last save and work in the trash count too. A changed file under version control is held even with a copy. It must be committed first.',
     'A move frees no space. After a crash both places are inspected, and only a matching identity settles the record.',
   ],
-  progress: 'A finished checkout that is still in its place or in the trash can be purged from every reachable state, once the helper stops, the work is saved, '
+  progress: 'A finished checkout that is still in its place or in the trash can be purged from every reachable state, once the attempt ended, the helper stopped, edits are committed, the work is saved, '
     + 'the hold ends, the policy applies and both rest periods pass.',
   exclusions: [
     'Changes by a process that ignores the host lock (live check on the real file system).',
@@ -119,26 +120,33 @@ export type State = {
   path: Folder | null, trash: Folder | null, purged: boolean
   // The record of attempt 1, outside the folder.
   record: 'setting up' | 'ready' | 'moving' | 'staged' | 'purging' | 'purged' | 'unclear'
+  // The owner of the attempt says so. A reopened ticket takes it back.
+  ended: boolean
   held: boolean, rested: boolean, // Revision 1 only reports. Revisions 0 and 2 may apply.
   policy: 0 | 1 | 2
 }
-type Fact = 'identity' | 'helper' | 'work' | 'hold'
-const names = ['finish setup', 'helper starts', 'helper stops', 'save', 'copy lost', 'hold', 'end hold', 'wait', 'next policy', 'removed by hand', 'restore', 'reconcile'] as const
+type Fact = 'identity' | 'attempt' | 'helper' | 'work' | 'hold'
+const names = ['finish setup', 'attempt ends', 'ticket reopens', 'commit', 'helper starts', 'helper stops', 'save', 'copy lost', 'hold', 'end hold', 'wait', 'next policy', 'removed by hand',
+  'restore', 'reconcile'] as const
 export type Action = { do: typeof names[number], crash?: 'before' | 'after' }
   | { do: 'work', kind: Exclude<Work, 'nothing'> } | { do: 'newcomer', of: 'attempt 2' | 'a person' } | { do: 'cleanup' | 'purge', policy: 0 | 1 | 2, unread?: Fact, crash?: 'before' | 'after' }
-type Check = 'identity' | 'unfinished setup' | 'helper' | 'edit' | 'ignored output' | 'unpushed commit' | 'hold' | 'rest' | 'mode' | 'policy' | 'unread fact'
-export type Weaker = `skip ${Check}` | `purge without checking ${'helper' | 'work' | 'hold' | 'rest' | 'mode'}` | 'reconcile by path' | 'a crash means done' | 'restore over a newcomer'
-  | 'restore a folder in use' | 'trust an old receipt'
+type Check = 'identity' | 'unfinished setup' | 'running attempt' | 'helper' | 'edit' | 'ignored output' | 'unpushed commit' | 'hold' | 'rest' | 'mode' | 'policy' | 'unread fact'
+export type Weaker = `skip ${Check}` | `purge without checking ${'running attempt' | 'helper' | 'work' | 'hold' | 'rest' | 'mode'}` | 'reconcile by path' | 'a crash means done' | 'restore over a newcomer'
+  | 'restore a folder in use' | 'trust an old receipt' | 'a saved edit is clean'
 /** The state before the first action. */
-export const start: State = { path: { of: 'attempt 1', finished: false, helper: false, work: 'nothing', saved: false, receipt: false }, trash: null, purged: false, record: 'setting up', held: false,
+export const start: State = { path: { of: 'attempt 1', finished: false, helper: false, work: 'nothing', saved: false, receipt: false }, trash: null, purged: false, record: 'setting up',
+  ended: false, held: false,
   rested: false, policy: 0 }
 
 /** Every reason to keep the folder. The report and the real cleanup use the same list. */
 export function reasons(s: State, a: { do: 'cleanup' | 'purge', policy: number, unread?: Fact }, weaker?: Weaker): Check[] {
   const folder = a.do === 'cleanup' ? s.path : s.trash
-  const unsaved = folder && !(weaker === 'trust an old receipt' ? folder.receipt : folder.saved) && folder.work !== 'nothing' ? folder.work : null
+  // A copy of a changed file does not make the checkout clean, and Git refuses to remove it.
+  const unsaved = folder?.work === 'edit' && weaker !== 'a saved edit is clean' ? 'edit' : folder && !(weaker === 'trust an old receipt' ? folder.receipt
+    : folder.saved) && folder.work !== 'nothing' ? folder.work : null
   const all: [Check, boolean][] = [
-    ['identity', folder?.of !== 'attempt 1'], ['unfinished setup', !folder?.finished], ['helper', !!folder?.helper], ...(unsaved ? [[unsaved, true] as [Check, boolean]] : []),
+    ['identity', folder?.of !== 'attempt 1'], ['unfinished setup', !folder?.finished], ['running attempt', !s.ended], ['helper', !!folder?.helper], ...(unsaved ? [[unsaved, true] as [Check,
+      boolean]] : []),
     ['hold', s.held], ['rest', !s.rested], ['mode', s.policy === 1], ['policy', a.policy !== s.policy], ['unread fact', !!a.unread],
   ]
   return all.filter(([name, wrong]) => wrong && weaker !== 'skip ' + name && !(a.do === 'purge' && weaker === 'purge without checking ' + (name === unsaved ? 'work' : name))).map(([name]) => name)
@@ -161,9 +169,16 @@ export function step(s: State, a: Action, weaker?: Weaker): { state: State, answ
       const where = mine?.helper ? 'path' : s.trash?.helper ? 'trash' : null
       return where ? to('done', { [where]: { ...s[where]!, helper: false }, rested: false }) : undefined
     }
+    case 'attempt ends': return s.ended ? undefined : to('done', { ended: true })
+    case 'ticket reopens': return s.ended ? to('done', { ended: false }) : undefined
+    // The edit becomes a commit that exists only here.
+    case 'commit': {
+      const where = mine?.work === 'edit' ? 'path' : s.trash?.work === 'edit' ? 'trash' : null
+      return where ? to('done', { [where]: { ...s[where]!, work: 'unpushed commit', saved: false } }) : undefined
+    }
     // Interrupted setup can leave files too. New work after a save is not in the saved copy.
-    case 'work': return mine && (mine.work === 'nothing' || mine.saved) && (mine.helper || !mine.finished) ? edit({ work: a.kind, saved: false }, { rested: false })
-      : s.trash?.helper && (s.trash.work === 'nothing' || s.trash.saved) ? to('done', { trash: { ...s.trash, work: a.kind, saved: false }, rested: false }) : undefined
+    case 'work': return mine && (mine.work === 'nothing' || (mine.saved && mine.work !== 'edit')) && (mine.helper || !mine.finished) ? edit({ work: a.kind, saved: false }, { rested: false })
+      : s.trash?.helper && (s.trash.work === 'nothing' || (s.trash.saved && s.trash.work !== 'edit')) ? to('done', { trash: { ...s.trash, work: a.kind, saved: false }, rested: false }) : undefined
     // Work that a person did in the trash is saved from there.
     case 'save': {
       const where = mine && mine.work !== 'nothing' && !mine.saved ? 'path' : s.trash && s.trash.work !== 'nothing' && !s.trash.saved ? 'trash' : null
@@ -225,6 +240,8 @@ function broken(before: State, a: Action, after: State, freed: boolean) {
   if (moved.of !== 'attempt 1') return 'took the folder of somebody else'
   if (!moved.finished) return 'took an unfinished folder'
   if (moved.helper) return 'took a folder in use'
+  if (!before.ended) return 'took the folder of a running attempt'
+  if (moved.work === 'edit' && moved.saved) return 'took a changed checkout'
   if (moved.work !== 'nothing' && !moved.saved) return 'lost ' + moved.work
   if (before.held) return 'ignored a hold'
   if (!before.rested) return 'too early'
@@ -232,7 +249,7 @@ function broken(before: State, a: Action, after: State, freed: boolean) {
   if ('policy' in a && a.policy !== before.policy) return 'used an old policy'
   if ('unread' in a && a.unread) return 'acted without ' + a.unread
 }
-const facts: Fact[] = ['identity', 'helper', 'work', 'hold']
+const facts: Fact[] = ['identity', 'attempt', 'helper', 'work', 'hold']
 const actions: Action[] = [
   ...names.map(name => ({ do: name })), { do: 'restore', crash: 'before' }, { do: 'restore', crash: 'after' },
   ...(['edit', 'ignored output', 'unpushed commit'] as const).map(kind => ({ do: 'work' as const, kind })), ...(['attempt 2', 'a person'] as const).map(of => ({ do: 'newcomer' as const, of })),
@@ -274,8 +291,8 @@ const host: Host = { at: null, roots: {}, commits: [A], seed: 'none' }
 test('BO-26 allowed: a clean borrowed folder, two sibling writers, and an empty checkout that is staged and purged', () => {
   assert.deepEqual(prepare({ ...wanted, mode: 'borrowed' }, { ...host, at: { repo: 'game', head: A, edited: false } }), { path: wanted.path, head: A, setup: 'none', owner: null })
   assert.deepEqual(prepare(wanted, { ...host, roots: { '/work/one/in side 2': '2' }, seed: 'broken' }), { path: wanted.path, head: A, setup: 'cold', owner: '1' })
-  const { answers, state } = run([...simple('finish setup', 'wait'), cleanup, ...simple('wait'), purge])
-  assert.deepEqual([answers.slice(2), state.path, state.trash], [['staged', 'done', 'purged'], null, null])
+  const { answers, state } = run([...simple('finish setup', 'attempt ends', 'wait'), cleanup, ...simple('wait'), purge])
+  assert.deepEqual([answers.slice(3), state.path, state.trash], [['staged', 'done', 'purged'], null, null])
 })
 
 test('BO-26 refused: a lookalike commit, a nested root, a live helper, an ignored output and a report', () => {
@@ -289,37 +306,46 @@ test('BO-26 refused: a lookalike commit, a nested root, a live helper, an ignore
   assert.deepEqual([prepare(wanted, { ...host, roots: { '/work/one': '2' } }), prepare(wanted, { ...host, commits: [B] })], ['occupied', 'missing commit'])
   for (const wrong of [{ revision: 'aaaaaaa' }, { path: 'work' }, { path: '/work/../x' }, { attempt: '' }, { repo: '' }, { path: '/work//x' }, { path: '/work/./x' },
     { mode: 'other' as 'managed' }]) assert.equal(prepare({ ...wanted, ...wrong }, host), 'invalid')
-  const helper: Action[] = [...simple('finish setup', 'helper starts'), { do: 'work', kind: 'ignored output' }, ...simple('wait'), cleanup, ...simple('helper stops', 'wait'), cleanup,
+  const helper: Action[] = [...simple('finish setup', 'attempt ends', 'helper starts'), { do: 'work', kind: 'ignored output' }, ...simple('wait'), cleanup, ...simple('helper stops', 'wait'), cleanup,
     ...simple('save'), cleanup]
   assert.deepEqual(run(helper).answers.filter(answer => answer !== 'done'), ['preserved: helper', 'preserved: ignored output', 'staged'])
-  assert.deepEqual(run([...simple('finish setup', 'wait', 'next policy'), { do: 'cleanup', policy: 1 }, cleanup]).answers.slice(-2), ['preserved: mode', 'preserved: mode'])
+  assert.deepEqual(run([...simple('finish setup', 'attempt ends', 'wait', 'next policy'), { do: 'cleanup', policy: 1 }, cleanup]).answers.slice(-2), ['preserved: mode', 'preserved: mode'])
 })
 
 test('BO-26 recovery: an interrupted setup stays, and a lost reply after the move is settled from both places', () => {
   assert.equal(prepare(wanted, { ...host, at: { repo: 'game', head: A, edited: false, record: { attempt: '1', stage: 'setting up' } } }), 'interrupted')
   assert.equal(run([...simple('wait'), cleanup]).answers.at(-1), 'preserved: unfinished setup')
-  const lost = [...simple('finish setup', 'wait'), { do: 'cleanup', policy: 0, crash: 'after' } as Action, { do: 'newcomer', of: 'attempt 2' } as Action, cleanup,
+  const lost = [...simple('finish setup', 'attempt ends', 'wait'), { do: 'cleanup', policy: 0, crash: 'after' } as Action, { do: 'newcomer', of: 'attempt 2' } as Action, cleanup,
     ...simple('reconcile', 'wait', 'restore')]
   const { answers, state } = run(lost)
-  assert.deepEqual([answers.slice(4), state.path?.of, state.trash?.of], [['no change', 'staged', 'done', 'occupied'], 'attempt 2', 'attempt 1'])
-  assert.deepEqual(run([...simple('finish setup', 'wait'), { do: 'cleanup', policy: 0, crash: 'before' }, ...simple('reconcile'), cleanup]).answers.slice(-3), ['unknown', 'ready', 'staged'])
+  assert.deepEqual([answers.slice(5), state.path?.of, state.trash?.of], [['no change', 'staged', 'done', 'occupied'], 'attempt 2', 'attempt 1'])
+  assert.deepEqual(run([...simple('finish setup', 'attempt ends', 'wait'), { do: 'cleanup', policy: 0, crash: 'before' }, ...simple('reconcile'), cleanup]).answers.slice(-3), ['unknown',
+    'ready', 'staged'])
   // The render was saved, then the helper made another one. The old receipt does not cover it.
-  const again: Action[] = [...simple('finish setup', 'helper starts'), { do: 'work', kind: 'ignored output' }, ...simple('save'), { do: 'work', kind: 'ignored output' },
+  const again: Action[] = [...simple('finish setup', 'attempt ends', 'helper starts'), { do: 'work', kind: 'ignored output' }, ...simple('save'), { do: 'work', kind: 'ignored output' },
     ...simple('helper stops', 'wait'), cleanup]
   assert.deepEqual([run(again).answers.at(-1), run(again, 'trust an old receipt').answers.at(-1)], ['preserved: ignored output', 'staged'])
   // A crash in a restore: before the move the folder is in the trash, after it the folder is back.
-  const restore = (crash: 'before' | 'after') => run([...simple('finish setup', 'wait'), cleanup, { do: 'restore', crash }, ...simple('reconcile')])
+  const restore = (crash: 'before' | 'after') => run([...simple('finish setup', 'attempt ends', 'wait'), cleanup, { do: 'restore', crash }, ...simple('reconcile')])
   assert.deepEqual([restore('before').answers.at(-1), restore('after').answers.at(-1)], ['staged', 'ready'])
   // A person opens the folder in the trash and edits a file there. The edit is not lost.
-  const late: Action[] = [...simple('finish setup', 'wait'), cleanup, ...simple('helper starts'), { do: 'work', kind: 'edit' }, ...simple('helper stops', 'wait'), purge]
-  assert.deepEqual([run(late).answers.at(-1), run([...late, ...simple('save'), purge]).answers.at(-1), run(late, 'purge without checking work').answers.at(-1)], ['preserved: edit', 'purged', 'purged'])
+  const late: Action[] = [...simple('finish setup', 'attempt ends', 'wait'), cleanup, ...simple('helper starts'), { do: 'work', kind: 'edit' }, ...simple('helper stops', 'wait'), purge]
+  assert.deepEqual([run(late).answers.at(-1), run([...late, ...simple('save'), purge]).answers.at(-1), run([...late, ...simple('commit', 'save'), purge]).answers.at(-1), run(late,
+    'purge without checking work').answers.at(-1)], ['preserved: edit', 'preserved: edit', 'purged', 'purged'])
+  // A copy of the edit was saved. The checkout is still changed, so it stays until the edit is a saved commit.
+  const dirty: Action[] = [{ do: 'work', kind: 'edit' }, ...simple('finish setup', 'attempt ends', 'save', 'wait'), cleanup]
+  assert.deepEqual([run(dirty).answers.at(-1), run(dirty, 'a saved edit is clean').answers.at(-1), run([...dirty, ...simple('commit'), cleanup, ...simple('save'), cleanup]).answers.slice(-3)],
+    ['preserved: edit', 'staged', ['preserved: unpushed commit', 'done', 'staged']])
+  // Everything is quiet, but nobody said that the attempt ended. A reopened ticket also stops the purge.
+  assert.equal(run([...simple('finish setup', 'wait'), cleanup]).answers.at(-1), 'preserved: running attempt')
+  assert.equal(run([...simple('finish setup', 'attempt ends', 'wait'), cleanup, ...simple('wait', 'ticket reopens'), purge]).answers.at(-1), 'preserved: running attempt')
   // The policy changes between two effects. A request with the first revision does nothing.
-  assert.deepEqual(run([...simple('finish setup', 'wait'), cleanup, ...simple('wait', 'next policy'), { do: 'purge', policy: 1 }, ...simple('next policy'), purge, { do: 'purge',
+  assert.deepEqual(run([...simple('finish setup', 'attempt ends', 'wait'), cleanup, ...simple('wait', 'next policy'), { do: 'purge', policy: 1 }, ...simple('next policy'), purge, { do: 'purge',
     policy: 2 }]).answers.filter(answer => answer !== 'done'),
     ['staged', 'preserved: mode', 'preserved: policy', 'purged'])
   // The saved copy disappeared during the grace period, so the trash is again the only copy.
-  const copy: Action[] = [{ do: 'work', kind: 'edit' }, ...simple('finish setup', 'save', 'wait'), cleanup, ...simple('copy lost', 'wait'), purge, ...simple('restore')]
-  assert.deepEqual(run(copy).answers.slice(-2), ['preserved: edit', 'restored'])
+  const copy: Action[] = [{ do: 'work', kind: 'ignored output' }, ...simple('finish setup', 'attempt ends', 'save', 'wait'), cleanup, ...simple('copy lost', 'wait'), purge, ...simple('restore')]
+  assert.deepEqual(run(copy).answers.slice(-2), ['preserved: ignored output', 'restored'])
 })
 
 test('BO-26 bounded: every request for a folder', () => {
@@ -337,7 +363,7 @@ test('BO-26 bounded: every request for a folder', () => {
 test('BO-26 bounded: every reachable state of one checkout, its trash and a newcomer', () => {
   const { states, steps, answers, found } = explore()
   assert.deepEqual(found, [])
-  assert.deepEqual([states, steps], [1_830, 92_300])
+  assert.deepEqual([states, steps], [3_588, 206_740])
   for (const outcome of ['cleanup staged', 'cleanup unknown', 'cleanup preserved: helper', 'cleanup preserved: unpushed commit', 'cleanup preserved: hold', 'cleanup preserved: rest',
     'cleanup preserved: unread fact', 'cleanup preserved: unfinished setup',
     'purge purged', 'purge unknown', 'purge preserved: edit', 'purge preserved: mode', 'restore restored', 'restore occupied', 'restore in use', 'cleanup preserved: identity',
@@ -351,7 +377,7 @@ test('BO-26 bounded: every finished checkout that is still in its place can be r
     let state = from
     const act = (action: Action) => { state = step(state, action)?.state ?? state }
     while (state.policy < 2) act({ do: 'next policy' })
-    for (const name of ['reconcile', 'helper stops', 'helper stops', 'save', 'save', 'end hold', 'wait'] as const) act({ do: name })
+    for (const name of ['reconcile', 'attempt ends', 'helper stops', 'helper stops', 'commit', 'commit', 'save', 'save', 'end hold', 'wait'] as const) act({ do: name })
     act({ do: 'cleanup', policy: 2 })
     act({ do: 'wait' })
     act({ do: 'purge', policy: 2 })
@@ -361,7 +387,7 @@ test('BO-26 bounded: every finished checkout that is still in its place can be r
     if (expected) retired++
     else kept++
   }
-  assert.deepEqual([retired, kept], [1602, 228])
+  assert.deepEqual([retired, kept], [3132, 456])
 })
 
 test('BO-26 negative control: each weaker rule breaks its promise', () => {
@@ -374,7 +400,9 @@ test('BO-26 negative control: each weaker rule breaks its promise', () => {
   const all = [...prepares()]
   for (const [weaker, fault] of Object.entries(folders)) assert.ok(all.some(([request, at]) => wrongPrepare(request, at, prepare(request, at, weaker as WeakerPrepare)) === fault), weaker)
   const expected: Record<Weaker, string> = {
-    'skip identity': 'took the folder of somebody else', 'skip unfinished setup': 'took an unfinished folder', 'skip helper': 'took a folder in use', 'skip edit': 'lost edit',
+    'skip identity': 'took the folder of somebody else', 'skip unfinished setup': 'took an unfinished folder', 'skip running attempt': 'took the folder of a running attempt',
+    'purge without checking running attempt': 'took the folder of a running attempt',
+      'a saved edit is clean': 'took a changed checkout', 'skip helper': 'took a folder in use', 'skip edit': 'lost edit',
       'skip ignored output': 'lost ignored output', 'skip unpushed commit': 'lost unpushed commit',
     'skip hold': 'ignored a hold', 'skip rest': 'too early', 'skip mode': 'changed files in report mode', 'skip policy': 'used an old policy', 'skip unread fact': 'acted without work',
     'purge without checking helper': 'took a folder in use', 'purge without checking work': 'lost edit', 'purge without checking hold': 'ignored a hold',
@@ -384,7 +412,7 @@ test('BO-26 negative control: each weaker rule breaks its promise', () => {
   }
   for (const [weaker, fault] of Object.entries(expected)) assert.ok(explore(weaker as Weaker, fault).found.includes(fault), weaker)
   // Git status is clean, but the render is ignored by Git and exists nowhere else.
-  const render: Action[] = [...simple('finish setup', 'helper starts'), { do: 'work', kind: 'ignored output' }, ...simple('helper stops', 'wait'), cleanup, ...simple('wait'), purge]
+  const render: Action[] = [...simple('finish setup', 'attempt ends', 'helper starts'), { do: 'work', kind: 'ignored output' }, ...simple('helper stops', 'wait'), cleanup, ...simple('wait'), purge]
   assert.equal(run(render.slice(0, -2)).answers.at(-1), 'preserved: ignored output')
   assert.deepEqual([run(render, 'skip ignored output').answers.slice(-3), run(render, 'skip ignored output').state.trash], [['staged', 'done', 'purged'], null])
 })

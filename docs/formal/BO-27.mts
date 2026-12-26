@@ -3,7 +3,7 @@ import test from 'node:test'
 
 // Sources: docs/research/2026-12-15-aiur-v1-component-review/implementation/components/BO-27.md, integration/reviews/27-39.md, integration/methods.json (V1-27-B),
 // integration/LANDING.md. No code of this owner is merged yet.
-// Domain: publish: two seed keys, two builders for the first and one for the second, one host slot that another worker can take, an approval that ends and returns, one deadline,
+// Domain: publish: two seed keys, two builders for the first and one for the second, one host slot that another worker can take, an approval that ends and returns, a deadline for each caller,
 // one change of the inputs, two results of a setup, a helper that outlives its launcher, one death for each builder, also just before or after the rename, one damaged file, and every order
 // of these actions.
 // Restore: a checkout with two own files, one of them in a folder, and every list of up to two files from seventeen kinds, with a right or wrong key, a right or wrong manifest, and open or closed at the start and at the write. Keys: each of nine
@@ -21,7 +21,7 @@ export const contract = {
     'A key changes with every build input and never with the order of the lockfiles. A missing input gives no key.',
     'A seed becomes visible only when it is whole, verified, and built from the inputs of its key.',
     'One builder for each key, and never more setups on the host than it has slots. A slow builder and a helper without its launcher keep the lock and the slot.',
-    'Nothing is built, shown, used or written while the approval is missing or after the deadline. The check comes again right before each of these effects.',
+    'Nothing is built, shown, used or written while the approval is missing or after the deadline of its own caller. A caller that runs out of time changes nothing for the others. The check comes again right before each of these effects.',
     'A checkout gets only declared, regular files inside its own folder, never over a file or a folder name that is already there, and the copied bytes are the ones that were verified. Otherwise it stays as it was. The answer names each part that is left out.',
     'A change in one checkout never reaches the seed or another checkout.',
   ],
@@ -101,16 +101,16 @@ export function restoreSeed(inputs: Inputs, seed: Seed | null, manifest: string,
 const wants = [0, 0, 1] as const
 type Builder = 'idle' | 'locked' | 'ready' | 'building' | 'built' | 'done' | 'cold' | 'helper left' | 'dead'
 type Place = { lock: number | null, staged: null | 'part' | 'whole' | 'wrong', from: 0 | 1, seed: null | 'good' | 'part' | 'wrong' | 'old inputs' | 'damaged', shown: number }
-export type State = { builders: readonly Builder[], places: readonly [Place, Place], slot: null | number | 'worker', approved: boolean, late: boolean, inputs: 0 | 1 }
-export type Action = { do: 'ask' | 'take slot' | 'build' | 'publish' | 'dies' | 'helper ends' | 'clear', by: number, crash?: 'before' | 'after' } | { do: 'finish', by: number,
+export type State = { builders: readonly Builder[], places: readonly [Place, Place], slot: null | number | 'worker', approved: boolean, late: readonly boolean[], inputs: 0 | 1 }
+export type Action = { do: 'ask' | 'take slot' | 'build' | 'publish' | 'dies' | 'helper ends' | 'clear' | 'time ends', by: number, crash?: 'before' | 'after' } | { do: 'finish', by: number,
   result: 'whole' | 'wrong' }
-  | { do: 'worker takes slot' | 'worker leaves' | 'approval ends' | 'approval returns' | 'time ends' | 'inputs change' | 'damage' }
+  | { do: 'worker takes slot' | 'worker leaves' | 'approval ends' | 'approval returns' | 'inputs change' | 'damage' }
 type Gate = 'approval' | 'deadline' | 'inputs' | 'verification' | 'whole folder'
 export type Weaker = 'no lock' | 'break an old lock' | 'build without a slot' | `publish without ${Gate}` | `${'build' | 'use'} without ${'approval' | 'deadline'}` | 'any seed is a hit'
-  | 'clear without proof' | 'clear when the launcher died'
+  | 'one deadline for all' | 'a late waiter breaks the lock' | 'clear without proof' | 'clear when the launcher died'
 const empty: Place = { lock: null, staged: null, from: 0, seed: null, shown: 0 }
 /** The state before the first action. */
-export const start: State = { builders: ['idle', 'idle', 'idle'], places: [empty, empty], slot: null, approved: true, late: false, inputs: 0 }
+export const start: State = { builders: ['idle', 'idle', 'idle'], places: [empty, empty], slot: null, approved: true, late: [false, false, false], inputs: 0 }
 
 /** One action. Undefined means that it cannot happen in this state. */
 export function step(s: State, a: Action, weaker?: Weaker): { state: State, answer: string } | undefined {
@@ -120,7 +120,6 @@ export function step(s: State, a: Action, weaker?: Weaker): { state: State, answ
       case 'worker leaves': return s.slot === 'worker' ? { answer: 'done', state: { ...s, slot: null } } : undefined
       case 'approval ends': return s.approved ? { answer: 'done', state: { ...s, approved: false } } : undefined
       case 'approval returns': return s.approved ? undefined : { answer: 'done', state: { ...s, approved: true } }
-      case 'time ends': return s.late ? undefined : { answer: 'done', state: { ...s, late: true } }
       // The compiler of the host is replaced. Key 0 no longer describes it.
       case 'inputs change': return s.inputs ? undefined : { answer: 'done', state: { ...s, inputs: 1 } }
       case 'damage': return s.places[0].seed === 'good' ? { answer: 'done', state: { ...s, places: [{ ...s.places[0], seed: 'damaged' }, s.places[1]] } } : undefined
@@ -132,12 +131,14 @@ export function step(s: State, a: Action, weaker?: Weaker): { state: State, answ
   } })
   // Giving up drops the private folder, the lock and the slot. Nothing was visible.
   const giveUp = (why: string) => to('cold: ' + why, 'cold', { staged: null, ...(place.lock === by && { lock: null }) }, { slot: s.slot === by ? null : s.slot })
-  const ended = (effect: 'publish' | 'build' | 'use') => !s.approved && weaker !== `${effect} without approval` ? 'approval' : s.late && weaker !== `${effect} without deadline` ? 'timeout' : null
+  const ended = (effect: 'publish' | 'build' | 'use') => !s.approved && weaker !== `${effect} without approval` ? 'approval' : (weaker === 'one deadline for all' ? s.late.includes(true)
+    : s.late[by]) && weaker !== `${effect} without deadline` ? 'timeout' : null
   switch (a.do) {
+    case 'time ends': return s.late[by] ? undefined : to('done', me, undefined, { late: s.late.map((late, i) => late || i === by) })
     case 'ask': {
       if (me !== 'idle') return
       const why = ended(place.seed ? 'use' : 'build')
-      if (why) return to('cold: ' + why, 'cold')
+      if (why) return to('cold: ' + why, 'cold', weaker === 'a late waiter breaks the lock' && why === 'timeout' ? { lock: null, staged: null } : undefined)
       if (s.inputs && !key) return to('cold: no seed for these inputs', 'cold')
       if (place.seed === 'good' || (place.seed && weaker === 'any seed is a hit')) return to('hit ' + place.seed, 'done')
       if (place.seed) return to('cold: invalid', 'cold')
@@ -183,23 +184,25 @@ function broken(before: State, a: Action, after: State, answer: string) {
   if (running.length + (after.slot === 'worker' ? 1 : 0) > 1) return 'more work than the host has slots'
   for (const n of [0, 1] as const) {
     const was = before.places[n], now = after.places[n]
+    if (was.lock !== null && now.lock === null && 'by' in a && a.by !== was.lock) return 'removed the lock of another builder'
     if (now.shown > 1) return 'published twice'
     if (now.shown === was.shown) continue
     if (now.seed === 'part') return 'showed an unfinished folder'
     if (now.seed === 'wrong') return 'showed unverified files'
     if (now.seed === 'old inputs' || (!n && before.inputs)) return 'showed files of other inputs'
     if (!before.approved) return 'published without approval'
-    if (before.late) return 'published too late'
+    if (!('by' in a) || before.late[a.by]) return 'published too late'
   }
   if (a.do === 'build' && answer === 'building' && !before.approved) return 'built without approval'
-  if (a.do === 'build' && answer === 'building' && before.late) return 'built too late'
+  if ('by' in a && answer === 'cold: timeout' && !before.late[a.by]) return 'stopped by the time of another caller'
+  if (a.do === 'build' && answer === 'building' && before.late[a.by]) return 'built too late'
   if (answer.startsWith('hit') && a.do === 'ask' && before.places[wants[a.by]].seed !== 'good') return 'hit on a bad seed'
   if (answer.startsWith('hit') && !before.approved) return 'used without approval'
-  if (answer.startsWith('hit') && before.late) return 'used too late'
+  if (answer.startsWith('hit') && a.do === 'ask' && before.late[a.by]) return 'used too late'
 }
-const actions: Action[] = [...(['worker takes slot', 'worker leaves', 'approval ends', 'approval returns', 'time ends', 'inputs change', 'damage'] as const).map(name => ({ do: name })),
+const actions: Action[] = [...(['worker takes slot', 'worker leaves', 'approval ends', 'approval returns', 'inputs change', 'damage'] as const).map(name => ({ do: name })),
   ...[0, 1, 2].flatMap((by): Action[] => [
-  ...(['ask', 'take slot', 'build', 'publish', 'dies', 'helper ends', 'clear'] as const).map(name => ({ do: name, by })), { do: 'publish', by, crash: 'before' }, { do: 'publish', by,
+  ...(['ask', 'take slot', 'build', 'publish', 'dies', 'helper ends', 'clear', 'time ends'] as const).map(name => ({ do: name, by })), { do: 'publish', by, crash: 'before' }, { do: 'publish', by,
     crash: 'after' },
     { do: 'finish', by, result: 'whole' },
     { do: 'finish', by, result: 'wrong' },
@@ -234,7 +237,7 @@ function run(path: Action[], weaker?: Weaker) {
   })
   return { state, answers }
 }
-const act = (by: number, ...list: ('ask' | 'take slot' | 'build' | 'publish' | 'dies' | 'helper ends' | 'clear')[]): Action[] => list.map(name => ({ do: name, by }))
+const act = (by: number, ...list: ('ask' | 'take slot' | 'build' | 'publish' | 'dies' | 'helper ends' | 'clear' | 'time ends')[]): Action[] => list.map(name => ({ do: name, by }))
 const whole = (by = 0): Action => ({ do: 'finish', by, result: 'whole' })
 const inputs: Inputs = { project: 'game', revision: 'A', locks: [{ name: 'pnpm-lock', digest: 'l1' }, { name: 'mix.lock', digest: 'l2' }], recipe: 'install', toolchain: 'node abi 137',
   platform: 'linux', arch: 'x64', env: 'e1' }
@@ -290,6 +293,12 @@ test('BO-27 recovery: a builder that dies before the rename shows nothing and bl
   // The launcher died, but its helper still writes. The next builder waits for the end of the helper.
   assert.deepEqual(run([...act(0, 'ask', 'take slot', 'build', 'dies', 'clear'), ...act(1, 'ask'), ...act(0, 'helper ends', 'clear'), ...act(1, 'ask')]).answers.slice(-5), ['still alive',
     'busy', 'done', 'cleared', 'locked'])
+  // b2 waits for the seed of b1 and runs out of time. It goes on with a normal setup, and b1 still publishes.
+  const waits = [...act(0, 'ask', 'take slot', 'build'), ...act(1, 'ask', 'time ends', 'ask'), whole(), ...act(0, 'publish')]
+  assert.deepEqual([run(waits).answers.slice(3), run(waits, 'one deadline for all').answers.at(-1)], [['busy', 'done', 'cold: timeout', 'built', 'published'], 'cold: timeout'])
+  // The other way round: b1 runs out of time and gives up. b2 still has time and builds.
+  assert.deepEqual(run([...act(0, 'ask', 'take slot', 'build'), whole(), ...act(1, 'ask'), ...act(0, 'time ends', 'publish'), ...act(1, 'ask', 'take slot', 'build'), whole(1), ...act(1, 'publish')])
+    .answers.slice(4), ['busy', 'done', 'cold: timeout', 'locked', 'slot', 'building', 'built', 'published'])
   // The approval ends after the setup and before the rename.
   assert.deepEqual([run([...act(0, 'ask', 'take slot', 'build'), whole(), { do: 'approval ends' }, ...act(0, 'publish')]).answers.at(-1)], ['cold: approval'])
   // A slow builder is not a dead builder.
@@ -328,7 +337,8 @@ function restores(weaker?: WeakerRestore) {
   for (let i = -1; i < 17; i++) for (let j = -1; j < 17; j++) for (const keyFits of [true, false]) for (const manifestFits of [true, false]) for (const atStart of [true,
     false]) for (const atWrite of [true, false]) {
     if (i < 0 && j >= 0) continue
-    const entries = [i, j].filter(n => n >= 0).map(n => kinds()[n]), seed = seedOf(entries, keyFits ? undefined : 'other'), checkout: Record<string, Cell> = { mine: { bytes: 'work' }, 'own/x': { bytes: 'work' } }
+    const entries = [i, j].filter(n => n >= 0).map(n => kinds()[n]), seed = seedOf(entries, keyFits ? undefined : 'other'), checkout: Record<string, Cell> = { mine: { bytes: 'work' },
+      'own/x': { bytes: 'work' } }
     const result = restoreSeed(inputs, seed, manifestFits ? seed.manifest : 'other', checkout, { atStart, atWrite }, weaker), name = 'skipped' in result ? 'restored' : result.cold
     counts[name] = (counts[name] ?? 0) + 1
     // Look only at the folder afterwards, and at the seed after an edit.
@@ -363,7 +373,8 @@ test('BO-27 bounded: every small seed that a checkout can meet', () => {
     'any key': 'files of another build', 'any manifest': 'files of another build', 'follow links': 'followed a link', 'any path': 'file outside the checkout', 'trust the bytes': 'wrong bytes',
       'verify before the copy': 'wrong bytes',
     'share the files': 'edit reached the seed', 'write while checking': 'half a restore', 'skip a missing file': 'missing file', 'copy bound folders': 'folder with foreign paths',
-      'do not ask at the start': 'started when it was closed', 'do not ask before the write': 'wrote when it was closed', 'overwrite own files': 'own work changed', 'look only inside the seed': 'one name is a file and a folder', 'hide what is left out': 'missing part not named', 'names can reach the prototype': 'missing file',
+      'do not ask at the start': 'started when it was closed', 'do not ask before the write': 'wrote when it was closed', 'overwrite own files': 'own work changed',
+      'look only inside the seed': 'one name is a file and a folder', 'hide what is left out': 'missing part not named', 'names can reach the prototype': 'missing file',
         'one name for a file and a folder': 'one name is a file and a folder',
   }
   for (const [weaker, fault] of Object.entries(expected)) assert.ok(restores(weaker as WeakerRestore).faults.includes(fault), weaker)
@@ -372,7 +383,7 @@ test('BO-27 bounded: every small seed that a checkout can meet', () => {
 test('BO-27 bounded: every reachable state of three builders, two keys and one slot', () => {
   const { states, steps, answers, found } = all()
   assert.deepEqual(found, [])
-  assert.deepEqual([states, steps], [10_240, 54_616])
+  assert.deepEqual([states, steps], [40_960, 259_424])
   for (const outcome of ['ask locked', 'ask busy', 'ask hit good', 'ask cold: invalid', 'ask cold: timeout', 'take slot cold: busy', 'build cold: approval', 'publish published',
     'publish unknown', 'publish cold: invalid', 'publish cold: inputs changed',
     'publish cold: timeout', 'clear cleared', 'clear still alive']) assert.ok(answers.has(outcome), outcome)
@@ -391,17 +402,18 @@ test('BO-27 bounded: from every reachable state each caller comes to an end', ()
     assert.deepEqual([state.slot, state.places[0].lock, state.places[1].lock], [null, null, null], JSON.stringify(from))
     count++
   }
-  assert.deepEqual([count, [...ends].sort()], [10_240, ['cold', 'done']])
+  assert.deepEqual([count, [...ends].sort()], [40_960, ['cold', 'done']])
 })
 
 test('BO-27 negative control: each weaker builder breaks its promise', () => {
   const expected: Record<Weaker, string> = {
-    'no lock': 'published twice', 'break an old lock': 'published twice', 'use without approval': 'used without approval', 'use without deadline': 'used too late',
+    'no lock': 'published twice', 'break an old lock': 'removed the lock of another builder', 'use without approval': 'used without approval', 'use without deadline': 'used too late',
       'build without a slot': 'more work than the host has slots',
       'publish without approval': 'published without approval', 'publish without deadline': 'published too late',
     'publish without inputs': 'showed files of other inputs', 'publish without verification': 'showed unverified files', 'publish without whole folder': 'showed an unfinished folder',
       'build without approval': 'built without approval',
-    'build without deadline': 'built too late', 'any seed is a hit': 'hit on a bad seed', 'clear without proof': 'two builders for one key',
+    'build without deadline': 'built too late', 'any seed is a hit': 'hit on a bad seed', 'one deadline for all': 'stopped by the time of another caller',
+    'a late waiter breaks the lock': 'removed the lock of another builder', 'clear without proof': 'two builders for one key',
       'clear when the launcher died': 'two builders for one key',
   }
   for (const [weaker, fault] of Object.entries(expected)) assert.ok(explore(weaker as Weaker, fault).found.includes(fault), weaker)

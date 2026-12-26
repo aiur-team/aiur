@@ -72,10 +72,11 @@ export function fit(slotsLeft: Reading, needs: readonly Need[], weaker?: WeakerF
 }
 
 // s1 and s2 are sessions. b1 runs inside s1 and b2 inside s2.
-export type Id = 0 | 1 | 2 | 3
-const parentOf = [null, null, 0, 1] as const
+export type Id = number
 // Memory in halves of a GiB.
-const need = 2, kept = 2, usable = 6
+const need = 2, kept = 2
+export type Host = { parents: readonly (Id | null)[], usable: number }
+const small: Host = { parents: [null, null, 0, 1], usable: 6 }
 type Job = {
   grant: 'none' | 'open' | 'released', count: number, boot: 0 | 1
   tree: 'none' | 'running' | 'helper only' | 'gone', starts: number
@@ -90,8 +91,9 @@ export type State = {
 type Odd = 'other name' | 'more memory' | 'old boot' | 'wrong parent' | 'store is busy'
 export type Action = { do: 'admit', job: Id, odd?: Odd } | { do: 'count', job: Id, readable: boolean } | { do: 'release' | 'settle' | 'launch' | 'parent exits' | 'tree ends' | 'recover', job: Id }
   | { do: 'sample' | 'sample at half use' | 'sample gets old' | 'sample is lost' | 'reboot' | 'approval ends' | 'approval returns' | 'deadline passes' }
-export type Weaker = 'names are machines' | 'an old sample counts' | 'a sample of another boot counts' | 'no sample needed' | 'forget what the sample did not see' | 'a seen worker does not grow' | 'a repeat grants again'
-  | 'a changed request is a repeat' |
+export type Weaker = 'names are machines' | 'an old sample counts' | 'a sample of another boot counts' | 'no sample needed' | 'forget what the sample did not see'
+  | 'a seen worker does not grow' | 'a repeat grants again'
+  | 'a changed request is a repeat' | 'a repeat may name another parent' |
   'a step needs no parent' | 'a step fits any parent' | 'a step counts as a worker' | `${'admit' | 'launch'} after the ${'approval' | 'deadline'}` | 'launch after a reboot' | 'launch again'
     | 'the parent is enough' | 'unread means empty' | 'count any grant' | 'start after the count' | 'release without a count' | 'settle in the same boot' | 'a restart frees at once' |
   'release the whole project' | 'grant while busy' | 'grant for an old boot'
@@ -101,12 +103,13 @@ export const start: State = { boot: 0, over: null, jobs: [nobody, nobody, nobody
 const alive = (job: Job) => job.tree === 'running' || job.tree === 'helper only'
 
 /** One action. Undefined means that it cannot happen in this state. */
-export function step(s: State, a: Action, slots: number, weaker?: Weaker): { state: State, answer: string } | undefined {
+export function step(s: State, a: Action, slots: number, weaker?: Weaker, host = small): { state: State, answer: string } | undefined {
   const all = (change: Partial<State>) => ({ answer: 'done', state: { ...s, ...change } })
+  const parentOf = host.parents
   if (!('job' in a)) {
     switch (a.do) {
       case 'sample': case 'sample at half use': {
-        const saw = ([0, 1, 2, 3] as const).filter(i => alive(s.jobs[i]))
+        const saw = s.jobs.flatMap((job, i) => alive(job) ? [i] : [])
         return a.do === 'sample' || saw.length ? all({ sample: { saw, half: a.do !== 'sample', boot: s.boot, old: false } }) : undefined
       }
       case 'sample gets old': return s.sample && !s.sample.old ? all({ sample: { ...s.sample, old: true } }) : undefined
@@ -130,6 +133,8 @@ export function step(s: State, a: Action, slots: number, weaker?: Weaker): { sta
       if (job.grant !== 'none') {
         if (weaker === 'a repeat grants again' && job.count < 2) return to('granted', { count: job.count + 1 })
         if (a.odd === 'more memory' && weaker !== 'a changed request is a repeat') return to('conflict')
+        // A repeat keeps every rule about who asks, also the session that it names.
+        if (a.odd === 'wrong parent' && weaker !== 'a repeat may name another parent') return to('conflict')
         if (a.odd === 'old boot' || job.boot !== s.boot) return to('old boot')
         return to(job.grant === 'open' ? 'same grant' : 'ended before')
       }
@@ -152,7 +157,7 @@ export function step(s: State, a: Action, slots: number, weaker?: Weaker): { sta
       const workers = s.jobs.filter((other, i) => known(i) && open(other) && (parentOf[i] === null || weaker === 'a step counts as a worker')).length
       const seen = sample ? sample.saw.filter(known).reduce<number>((sum, i) => sum + used(i), 0) : 0
       const result = fit(parent === null || weaker === 'a step counts as a worker' ? slots - workers : 'no limit',
-        [{ resource: 'memory', amount: a.odd === 'more memory' ? 2 * need : need, readings: [usable + kept - seen, 'no limit'], unseen: promised, protected: kept }])
+        [{ resource: 'memory', amount: a.odd === 'more memory' ? 2 * need : need, readings: [host.usable + kept - seen, 'no limit'], unseen: promised, protected: kept }])
       if ('hold' in result) return to(result.hold)
       // Only the usual amount is granted in this domain, so that the state stays small.
       return a.odd === 'more memory' ? to('would fit') : to('granted', { grant: 'open', count: 1, boot: a.odd === 'old boot' ? 0 : s.boot })
@@ -223,7 +228,7 @@ function broken(before: State, a: Action, after: State, answer: string, slots: n
     if (now.proof && !was.proof && (was.grant !== 'open' || was.boot !== before.boot)) return 'count of another grant'
     if (now.proof && !was.proof && (was.tree === 'running' || was.tree === 'helper only')) return 'counted a living tree as empty'
   }
-  if (a.do === 'admit' && a.odd === 'more memory' && answer === 'same grant') return 'receipt for another request'
+  if (a.do === 'admit' && (a.odd === 'more memory' || a.odd === 'wrong parent') && answer === 'same grant') return 'receipt for another request'
   // Two sessions and their builds are allowed by the text, so a build must never wait for a worker slot.
   if (a.do === 'admit' && a.job > 1 && answer === 'full') return 'step waits for a worker slot'
 }
@@ -319,14 +324,17 @@ test('BO-28 recovery: a lost reply takes one place, and a helper keeps it after 
 })
 
 test('BO-28 bounded: sixteen dispatches share four slots through two names', () => {
-  let left = 4
-  const open = new Set<number>(), ask = (i: number) => { if (open.has(i)) return true; if ('hold' in fit(left, [memory(1, 99, open.size)])) return false; left--; open.add(i); return true }
-  // One release by the owner of dispatch 3 makes room for one more.
-  const granted = Array.from({ length: 16 }, (_, i) => ask(i)).filter(Boolean).length
-  assert.deepEqual([granted, ask(2), left], [4, true, 0])
-  open.delete(3)
-  left++
-  assert.deepEqual([ask(9), ask(10), [...open]], [true, false, [0, 1, 2, 9]])
+  // The real decision on a machine with room for all. Each second dispatch uses the other name of the machine.
+  const host: Host = { parents: Array(16).fill(null), usable: 99 }, every = [...Array(16).keys()], ask = (i: number) => admit(i, i % 2 ? 'other name' : undefined)
+  const play = (path: Action[], weaker?: Weaker) => {
+    let state: State = { ...start, jobs: every.map(() => nobody) }
+    return path.map(action => { const next = step(state, action, 4, weaker, host)!; state = next.state; return next.answer })
+  }
+  const first = play([sample, ...every.map(ask), ...every.map(ask)]).slice(1), four = Array(4).fill('granted'), full = Array(12).fill('full')
+  assert.deepEqual(first, [...four, ...full, ...four.map(() => 'same grant'), ...full])
+  assert.equal(play([sample, ...every.map(ask)], 'names are machines').filter(answer => answer === 'granted').length, 8)
+  // Dispatch 3 ends. Its place goes to one more.
+  assert.deepEqual(play([sample, ...every.map(ask), ...act(3, 'launch', 'tree ends'), count(3), ...act(3, 'release'), ask(9), ask(10), ask(2)]).slice(-4), ['released', 'granted', 'full', 'same grant'])
 })
 
 function headrooms(weaker?: WeakerFit) {
@@ -383,10 +391,12 @@ test('BO-28 bounded: every reachable state of two sessions and their builds', ()
 
 test('BO-28 negative control: each weaker machine breaks its promise', () => {
   const expected: Record<Weaker, string> = {
-    'names are machines': 'more workers than slots', 'forget what the sample did not see': 'more memory than there is', 'a seen worker does not grow': 'more memory than there is', 'an old sample counts': 'granted on an old reading',
+    'names are machines': 'more workers than slots', 'forget what the sample did not see': 'more memory than there is', 'a seen worker does not grow': 'more memory than there is',
+    'an old sample counts': 'granted on an old reading',
       'a sample of another boot counts': 'granted on a reading of another boot',
       'no sample needed': 'granted without a reading',
-    'a repeat grants again': 'two grants for one dispatch', 'a changed request is a repeat': 'receipt for another request', 'a step needs no parent': 'step without its session',
+    'a repeat grants again': 'two grants for one dispatch', 'a changed request is a repeat': 'receipt for another request', 'a repeat may name another parent': 'receipt for another request',
+    'a step needs no parent': 'step without its session',
       'a step fits any parent': 'step without its session',
     'a step counts as a worker': 'step waits for a worker slot', 'admit after the approval': 'granted after the end', 'admit after the deadline': 'granted after the end',
       'launch after the approval': 'started after the end: approval',
@@ -396,7 +406,11 @@ test('BO-28 negative control: each weaker machine breaks its promise', () => {
         'a restart frees at once': 'more workers than slots',
     'release the whole project': 'released another grant', 'grant while busy': 'granted outside the store', 'grant for an old boot': 'granted for another boot',
   }
-  for (const [weaker, fault] of Object.entries(expected)) assert.ok(explore(['forget what the sample did not see', 'a seen worker does not grow'].includes(weaker) ? 2 : 1, weaker as Weaker, fault).found.includes(fault), weaker)
+  for (const [weaker, fault] of Object.entries(expected)) assert.ok(explore(['forget what the sample did not see', 'a seen worker does not grow'].includes(weaker) ? 2 : 1, weaker as Weaker,
+    fault).found.includes(fault), weaker)
+  // b1 has its grant inside s1. The same key inside s2 is another request.
+  const moved = [sample, admit(0), ...act(0, 'launch'), admit(2), admit(2, 'wrong parent'), admit(2)]
+  assert.deepEqual([run(1, moved).answers.slice(-3), run(1, moved, 'a repeat may name another parent').answers.at(-2)], [['granted', 'conflict', 'same grant'], 'same grant'])
   // Three workers reserved all the memory and use half of it. The other half is still theirs.
   const half = [sample, admit(0), admit(1), ...act(0, 'launch'), ...act(1, 'launch'), admit(2), ...act(2, 'launch'), { do: 'sample at half use' } as Action, admit(3)]
   assert.deepEqual([run(2, half).answers.at(-1), run(2, half, 'a seen worker does not grow').answers.at(-1)], ['pressure', 'granted'])
