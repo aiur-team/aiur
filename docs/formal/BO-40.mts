@@ -1,0 +1,233 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+
+// Build Order. A model of its decisions, not a check of the shipped code.
+export const contract = {
+  owner: 'BO-40',
+  scope: 'Which plans are valid, the order their hard links force, what a scoped reader may see, and which saved plan a viewer shows.',
+  assumptions: [
+    'The planner supplies every ticket and link of one revision. A missing link is not detected.',
+    'The authority lists what a reader may see, and lists verified results for the same revision.',
+    'Impact counts need complete groups of steps. Extending #9212 to them needs a separate scope amendment.',
+  ],
+  invariants: [
+    'Every ticket sits in the earliest wave that puts all its hard prerequisites in earlier waves.',
+    'No waves exist when hard links form a cycle. The reported cycle uses only links that exist.',
+    'Suggested order never changes a wave or creates a cycle.',
+    'A reader who cannot see an unmet prerequisite learns that something holds the ticket, and nothing about what.',
+    'The impact of one milestone equals the number of tickets that become ready, each counted once.',
+    'A viewer never replaces a newer revision with an older one, and never shows a format it does not support.',
+  ],
+  progress: 'A finite plan without a hard cycle always gets a complete set of waves.',
+  exclusions: [
+    'Whether the planner chose the right links or split the work well. A person judges that.',
+    'Whether a ticket may start. A wave position is not eligibility (BO-09, BO-30).',
+    'Drawing, keyboard use, layout at 390px and real package loading. Those need the packed viewer.',
+  ],
+  tickets: {
+    'V1-40-A': 'endpoint: a link names exactly one known item, or the plan is refused at that link.',
+    'V1-40-B': 'order and impact: earliest waves, a real cycle, no effect from suggestions, one credit per ticket.',
+    'V1-40-C': 'project: an unmet hidden prerequisite stays visible as an unnamed hold.',
+    'V1-40-D': 'view: the newest supported revision stays, a removed selection clears, and nothing is written.',
+  },
+} as const
+
+export type Item = { repo: string, id: string }
+export type Link = { from: string, to: string, hard: boolean }
+
+// A bare ID is accepted only when one repository uses it.
+export function endpoint(name: string, items: readonly Item[]) {
+  const found = items.filter(({ repo, id }) => name === id || name === repo + '/' + id)
+  return found.length === 1 ? found[0] : found.length ? 'ambiguous' : 'unknown'
+}
+
+// The wave of a ticket is the length of the longest hard chain below it.
+export function order(tickets: readonly string[], links: readonly Link[]): { waves: Map<string, number> } | { cycle: string[] } {
+  const needs = (id: string) => links.filter(link => link.hard && link.from === id).map(link => link.to).sort()
+  const waves = new Map<string, number>()
+  function walk(id: string, trail: string[]): number | string[] {
+    if (trail.includes(id)) return [...trail.slice(trail.indexOf(id)), id]
+    let depth = 0
+    for (const need of needs(id)) {
+      const below = walk(need, [...trail, id])
+      if (typeof below !== 'number') return below
+      depth = Math.max(depth, below + 1)
+    }
+    return depth
+  }
+  for (const id of tickets) {
+    const result = walk(id, [])
+    if (typeof result !== 'number') return { cycle: result }
+    waves.set(id, result)
+  }
+  return { waves }
+}
+
+export type Hold = { ticket: string, on: string | null }
+export function project(links: readonly Link[], readable: ReadonlySet<string>, verified: ReadonlySet<string>): Hold[] {
+  const holds: Hold[] = []
+  for (const { from, to, hard } of links) {
+    if (!hard || !readable.has(from) || verified.has(to)) continue
+    const on = readable.has(to) ? to : null
+    // One unnamed hold per ticket. A count would describe what is hidden.
+    if (!holds.some(hold => hold.ticket === from && hold.on === on)) holds.push({ ticket: from, on })
+  }
+  return holds
+}
+
+// A ticket can offer several steps. Each step lists the milestones it waits for.
+export type Steps = readonly (readonly string[])[]
+const ready = (steps: Steps, done: ReadonlySet<string>) => steps.some(step => step.every(milestone => done.has(milestone)))
+export function impact(tickets: readonly Steps[], done: ReadonlySet<string>, milestone: string) {
+  return tickets.filter(steps => !ready(steps, done) &&
+    steps.some(step => step.every(needed => needed === milestone || done.has(needed)))).length
+}
+
+export type View = { revision: number, tickets: readonly string[], selected: string | null, notice: 'none' | 'unsupported', writes: number }
+export type ViewEvent = { type: 'plan', revision: number, major: number, tickets: readonly string[] } | { type: 'select', ticket: string }
+export function view(state: View, event: ViewEvent): View {
+  if (event.type === 'select') return state.tickets.includes(event.ticket) ? { ...state, selected: event.ticket } : state
+  if (event.major !== 1) return { ...state, notice: 'unsupported' }
+  if (event.revision <= state.revision) return state
+  const selected = state.selected && event.tickets.includes(state.selected) ? state.selected : null
+  return { ...state, revision: event.revision, tickets: event.tickets, selected, notice: 'none' }
+}
+
+const ids = ['A', 'B', 'C'], pairs = ids.flatMap(from => ids.filter(to => to !== from).map(to => [from, to] as const))
+function* choices<T>(options: readonly T[], length: number): Generator<T[]> {
+  if (!length) { yield []; return }
+  for (const rest of choices(options, length - 1)) for (const option of options) yield [...rest, option]
+}
+const subsets = <T,>(items: readonly T[]) => [...choices([false, true], items.length)].map(keep => items.filter((_, index) => keep[index]))
+const link = (from: string, to: string, hard = true): Link => ({ from, to, hard })
+
+test('allowed: a suggestion adds no wave and a shared prerequisite adds one', () => {
+  assert.deepEqual(order(['A', 'B', 'C', 'D'], [link('B', 'A', false), link('D', 'A')]),
+    { waves: new Map([['A', 0], ['B', 0], ['C', 0], ['D', 1]]) })
+  // D waits on B and C, which both wait on A.
+  assert.deepEqual(order(['A', 'B', 'C', 'D'], [link('D', 'C'), link('C', 'A'), link('D', 'B'), link('B', 'A')]),
+    { waves: new Map([['A', 0], ['B', 1], ['C', 1], ['D', 2]]) })
+})
+
+test('refused: a two-way hard link is a cycle, and an unclear name is not guessed', () => {
+  assert.deepEqual(order(['A', 'D'], [link('D', 'A'), link('A', 'D')]), { cycle: ['A', 'D', 'A'] })
+  const items = [{ repo: 'repo-a', id: '42' }, { repo: 'repo-b', id: '42' }, { repo: 'plan', id: '7' }]
+  assert.deepEqual(endpoint('repo-b/42', items), items[1])
+  assert.deepEqual(endpoint('7', items), items[2])
+  assert.deepEqual([endpoint('42', items), endpoint('8', items)], ['ambiguous', 'unknown'])
+})
+
+test('recovery: removing the wrong link gives a full order, and a verified result lifts its hold', () => {
+  const links = [link('B', 'A'), link('A', 'B')]
+  assert.ok('cycle' in order(['A', 'B'], links))
+  assert.deepEqual(order(['A', 'B'], links.slice(0, 1)), { waves: new Map([['A', 0], ['B', 1]]) })
+  assert.deepEqual(project([link('B', 'A')], new Set(['B']), new Set()), [{ ticket: 'B', on: null }])
+  assert.deepEqual(project([link('B', 'A')], new Set(['B']), new Set(['A'])), [])
+})
+
+// Compare with every way to place three tickets in three waves.
+function checkOrder(decide: typeof order) {
+  let plans = 0
+  for (const kinds of choices(['none', 'hard', 'soft'], pairs.length)) {
+    const links = pairs.flatMap(([from, to], index) => kinds[index] === 'none' ? [] : [link(from, to, kinds[index] === 'hard')])
+    const hard = links.filter(({ hard }) => hard)
+    const valid = [...choices([0, 1, 2], 3)].filter(place => hard.every(({ from, to }) => place[ids.indexOf(to)] < place[ids.indexOf(from)]))
+    const result = decide(ids, links)
+    if ('cycle' in result) {
+      assert.equal(valid.length, 0)
+      assert.ok(result.cycle.length > 2 && result.cycle[0] === result.cycle.at(-1))
+      for (let at = 1; at < result.cycle.length; at++) {
+        assert.ok(hard.some(({ from, to }) => from === result.cycle[at - 1] && to === result.cycle[at]))
+      }
+    } else {
+      const place = ids.map(id => result.waves.get(id)!)
+      assert.ok(valid.some(other => other.join() === place.join()))
+      // No valid placement puts any ticket earlier.
+      for (const other of valid) assert.ok(other.every((wave, index) => wave >= place[index]))
+    }
+    plans++
+  }
+  return plans
+}
+
+test('exhaustive: all 729 plans of three tickets with hard, suggested or no links', () => {
+  assert.equal(checkOrder(order), 3 ** 6)
+})
+
+function checkProjection(decide: typeof project) {
+  let views = 0
+  for (const hard of subsets(pairs)) for (const readable of subsets(ids)) for (const verified of subsets(ids)) {
+    const links = hard.map(([from, to]) => link(from, to)), holds = decide(links, new Set(readable), new Set(verified))
+    const hidden = ids.filter(id => !readable.includes(id))
+    for (const name of hidden) assert.ok(!JSON.stringify(holds).includes('"' + name + '"'))
+    for (const ticket of readable) {
+      const unmet = hard.filter(([from, to]) => from === ticket && !verified.includes(to)).map(([, to]) => to)
+      const shown = holds.filter(hold => hold.ticket === ticket)
+      // Held if and only if something is unmet. Hidden causes leave one unnamed hold.
+      assert.equal(shown.length > 0, unmet.length > 0)
+      assert.deepEqual(shown.flatMap(({ on }) => on ?? []).sort(), unmet.filter(to => readable.includes(to)).sort())
+      assert.equal(shown.filter(({ on }) => on === null).length, Number(unmet.some(to => hidden.includes(to))))
+    }
+    views++
+  }
+  return views
+}
+
+test('exhaustive: all 4,096 combinations of hard links, readable tickets and verified results', () => {
+  assert.equal(checkProjection(project), 2 ** 6 * 2 ** 3 * 2 ** 3)
+})
+
+function checkImpact(decide: typeof impact) {
+  // Two tickets, each with any set of the steps "H", "T" and "H and T".
+  const groups = subsets([['H'], ['T'], ['H', 'T']])
+  let cases = 0
+  for (const first of groups) for (const second of groups) for (const done of subsets(['H', 'T'])) for (const milestone of ['H', 'T']) {
+    const count = (satisfied: string[]) => [first, second].filter(steps => ready(steps, new Set(satisfied))).length
+    assert.equal(decide([first, second], new Set(done), milestone), count([...done, milestone]) - count(done))
+    cases++
+  }
+  return cases
+}
+
+test('exhaustive: all 512 impact cases match a full recount', () => {
+  assert.equal(checkImpact(impact), 8 * 8 * 4 * 2)
+})
+
+function checkViews(step: typeof view) {
+  const events: ViewEvent[] = [...[7, 8, 9].map(revision => ({ type: 'plan' as const, revision, major: 1, tickets: revision === 9 ? ['A'] : ['A', 'D'] })),
+    { type: 'plan', revision: 10, major: 2, tickets: ['A', 'D'] }, { type: 'select', ticket: 'A' }, { type: 'select', ticket: 'D' }]
+  let histories = 0
+  for (const history of choices(events, 5)) {
+    let state: View = { revision: 0, tickets: [], selected: null, notice: 'none', writes: 0 }, newest = 0
+    for (const event of history) {
+      const before = state
+      state = step(state, event)
+      if (event.type === 'plan' && event.major === 1) newest = Math.max(newest, event.revision)
+      assert.equal(state.revision, newest)
+      assert.ok(state.selected === null || state.tickets.includes(state.selected))
+      assert.equal(state.tickets.includes('D'), newest === 7 || newest === 8)
+      if (event.type === 'plan' && event.major !== 1) assert.deepEqual({ ...state, notice: 'none' }, { ...before, notice: 'none' })
+      assert.equal(state.writes, 0)
+    }
+    histories++
+  }
+  return histories
+}
+
+test('exhaustive: all 7,776 five-step viewer histories', () => {
+  assert.equal(checkViews(view), 6 ** 5)
+})
+
+test('negative control: each check catches a real weaker rule', () => {
+  const caught = (run: () => unknown) => assert.throws(run, assert.AssertionError)
+  // Suggestions treated as requirements.
+  caught(() => checkOrder((tickets, links) => order(tickets, links.map(item => ({ ...item, hard: true })))))
+  // Filtering out hidden links before looking for holds.
+  caught(() => checkProjection((links, readable, verified) => project(links.filter(({ to }) => readable.has(to)), readable, verified)))
+  // One credit per step, and credit for a ticket that could already run.
+  caught(() => checkImpact((tickets, done, milestone) =>
+    tickets.filter(steps => !ready(steps, done)).flatMap(steps => steps.filter(step => step.every(item => item === milestone || done.has(item)))).length))
+  caught(() => checkImpact((tickets, done, milestone) => tickets.filter(steps => ready(steps, new Set([...done, milestone]))).length))
+  // Showing whichever plan arrives last.
+  caught(() => checkViews((state, event) => event.type === 'plan' && event.major === 1 ? view({ ...state, revision: 0 }, event) : view(state, event)))
+})
