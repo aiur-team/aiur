@@ -1,44 +1,107 @@
 <script setup lang="ts">
-import { onMounted, onBeforeUnmount, ref } from 'vue'
+import { defineAsyncComponent, h, onMounted, onBeforeUnmount, ref } from 'vue'
 import { withBase } from 'vitepress'
 import GuideHeading from './GuideHeading.vue'
 import { useReadingMode } from './reading-mode'
 
+const VerifyDashboard = defineAsyncComponent({
+  loader: () => import('./VerifyDashboard.vue'),
+  errorComponent: () => h('p', { role: 'alert' }, 'Saved examples unavailable. Reload to try again.'),
+})
 const { agent } = useReadingMode()
+let pagePath = ''
+const verification = ref('')
+const lastBoard = ref('#build-order')
+const lastVerify = ref('#verify')
+const isVerify = (hash: string) => /^#verify(?:\?|$)/.test(hash)
 const board = ref<HTMLIFrameElement>()
 const src = ref('')
 const valid = (hash: string) => /^#(dag|list|build)(\?|$)/.test(hash) && hash.length <= 1800
 
+// Keep only one dashboard slot mounted. Each view restores its own selection.
+function navigate() {
+  if (location.pathname !== pagePath) return
+  const hash = location.hash
+  if (isVerify(hash)) {
+    lastVerify.value = verification.value = hash
+    return
+  }
+  verification.value = ''
+  const route = valid(hash) ? hash : ''
+  lastBoard.value = route || '#build-order'
+  src.value = withBase('/build/index.html') + route
+}
+
+function saveProof(hash: string) {
+  if (location.pathname !== pagePath || !verification.value || !isVerify(location.hash)) return
+  // A saved choice updates the link without remounting or losing keyboard focus.
+  lastVerify.value = hash
+  if (location.hash !== hash) history.replaceState(history.state, '', hash)
+}
+
 function remember(event: MessageEvent) {
+  if (location.pathname !== pagePath || verification.value || isVerify(location.hash)) return
   if (!board.value || event.source !== board.value.contentWindow || event.origin !== location.origin) return
   const value = event.data
   if (value?.type !== 'aiur-build-view' || typeof value.hash !== 'string' || !valid(value.hash)) return
+  lastBoard.value = value.hash
   if (location.hash !== value.hash) history.replaceState(history.state, '', value.hash)
 }
 
 onMounted(() => {
+  pagePath = location.pathname
   window.addEventListener('message', remember)
-  src.value = withBase('/build/index.html') + (valid(location.hash) ? location.hash : '')
+  window.addEventListener('hashchange', navigate)
+  window.addEventListener('popstate', navigate)
+  navigate()
 })
-onBeforeUnmount(() => window.removeEventListener('message', remember))
+onBeforeUnmount(() => {
+  window.removeEventListener('message', remember)
+  window.removeEventListener('hashchange', navigate)
+  window.removeEventListener('popstate', navigate)
+})
 </script>
 
 <template>
   <main class="guide-page build-example vp-raw">
-    <GuideHeading id="build-order" title="Build Order" status="Dashboard example">
-      <p>Follow Aiur V1 from the first ticket to the final check. Select a ticket to see its PRs and dependencies.</p>
-    </GuideHeading>
-    <p v-if="agent" class="agent-notes">
+    <div class="dashboard-header">
+      <GuideHeading id="build-order" :title="verification ? 'Verify' : 'Build Order'" status="Dashboard example">
+        <p v-if="verification">Explore a saved check. Compare the rule with a weaker version and see where it breaks.</p>
+        <p v-else>Follow Aiur V1 from the first ticket to the final check. Select a ticket to see its PRs and dependencies.</p>
+      </GuideHeading>
+      <nav aria-label="Dashboard views">
+        <a :href="lastBoard" :aria-current="!verification ? 'page' : undefined">Build Order</a>
+        <a id="verify" :href="lastVerify" :aria-current="verification ? 'page' : undefined">Verify</a>
+      </nav>
+    </div>
+    <p v-if="agent && verification" class="agent-notes">
+      Check the current PR attempt separately. These examples describe earlier revisions.
+    </p>
+    <p v-else-if="agent" class="agent-notes">
       Read the <a :href="withBase('/build/snapshot.json')" target="_blank" rel="noopener">saved graph and status snapshot</a>.
       Check the issue and current PR before acting. An open ticket grants no permission to start or merge.
     </p>
-    <iframe v-if="src" ref="board" title="Aiur V1 build dashboard" :src="src" />
+    <VerifyDashboard v-if="verification" :key="verification" :fragment="verification" @save="saveProof" />
+    <iframe v-else-if="src" ref="board" title="Aiur V1 build dashboard" :src="src" />
     <noscript>JavaScript is required for the dashboard. <a href="https://github.com/aiur-team/aiur/tree/v1">Read the V1 plan.</a></noscript>
   </main>
 </template>
 
 <style scoped>
 .build-example{max-width:1550px;padding:clamp(16px,2vw,30px) clamp(10px,2.25vw,38px) 20px}
+.dashboard-header{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}
+.dashboard-header nav{display:flex;flex:none;gap:3px;background:var(--vp-c-bg-soft);padding:4px;
+  border:1px solid var(--vp-c-divider);border-radius:12px}
+.dashboard-header a{display:grid;align-items:center;padding:0 14px;min-height:38px;font-size:.9rem;
+  font-weight:600;border-radius:8px;color:var(--vp-c-text-2);scroll-margin-top:120px}
+.dashboard-header a:hover{color:var(--vp-c-text-1)}
+.dashboard-header a[aria-current]{background:var(--vp-c-brand-soft);color:var(--vp-c-brand-1)}
+.dashboard-header a:focus-visible{outline:2px solid var(--vp-c-brand-1);outline-offset:2px}
+@media(max-width:720px){
+  .dashboard-header{flex-direction:column-reverse}
+  .dashboard-header nav{width:100%}
+  .dashboard-header a{flex:1;justify-content:center;min-height:44px}
+}
 .build-example iframe{display:block;width:100%;height:max(650px,calc(100dvh - 245px));border-radius:14px;
   border:1px solid var(--vp-c-divider);background:var(--vp-c-bg-soft)}
 .build-example :deep(.guide-heading>p){max-width:85ch}

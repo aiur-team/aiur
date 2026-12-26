@@ -168,11 +168,22 @@
     "name": "Tests",
     "category": "ship",
     "members": ["group-testing","group-code-health"],
-    "summary": "Check a rule in any project and catch broken integrations before release.",
+    "summary": "Try a fresh install, compare clients and catch broken integrations before release.",
     "choice": "list",
     "features": ["Try a fresh install","Compare results across clients","Flag duplicate code and imports"],
     "diagram": {"input":["cube","Package"],"center":"Tests","work":["code-bracket-square","Code checks"],"outputs":[["check-badge","Results"],["document-duplicate","Duplicates"],["link","Bad imports"]]},
     "boundary": "Portable consumer tests and static code checks can run independently on arbitrary projects."
+  },
+  {
+    "name": "Verify",
+    "category": "ship",
+    "members": [],
+    "summary": "Check a rule against every case in a defined range. Trace the first failure to its inputs.",
+    "choice": "composition",
+    "features": ["Pin the rule and its assumptions","Check a model or the actual code","Replay a failing input"],
+    "diagram": {"input":["document-text","Rule"],"center":"Verify","signal":["adjustments-horizontal","Bounds"],"recipient":["squares-2x2","Dashboard"],"work":["code-bracket-square","Check cases"],"outputs":[["check-badge","Evidence"],["arrow-path","Replay"]]},
+    "capability": {"id":"verify","icon":"shield-check","level":4,"skill":"/aiur-verify","cli":"aiur verify show","command":{"entry":"verify.show","effect":"read","help":"Show the rule, limits and counterexample for a saved check."},"interfaces":["Skill","CLI","Dashboard"],"uses":["group-testing","dashboard"],"spec":"docs/spec/verify.md","ticket":9544},
+    "boundary": "Verify explains one rule and its evidence. Tests compares that evidence with required cases. Review and Release decide whether to proceed."
   },
   {
     "name": "Merge",

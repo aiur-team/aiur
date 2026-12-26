@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {"title": "Can a worker start after its deadline?", "locale": "en", "output": "verify.architecture.html", "quality_profile": "showcase", "feedback_links": false},
+  "layout": {"mode": "grid", "cellW": 245, "gapX": 150, "gapY": 124, "cols": 2},
+  "components": [
+    {"id": "verify", "type": "security", "label": "Verify", "sublabel": "A job waits past its deadline", "icon": "security", "row": 0, "col": 0, "emphasis": true},
+    {"id": "current", "type": "backend", "label": "Revised model", "sublabel": "Checks again at start", "icon": "clock", "row": 1, "col": 0},
+    {"id": "control", "type": "backend", "label": "Weaker model", "sublabel": "Checks only at entry", "icon": "queue", "row": 1, "col": 1},
+    {"id": "refused", "type": "security", "label": "Start refused", "sublabel": "The rule holds here", "icon": "success", "row": 2, "col": 0},
+    {"id": "late", "type": "external", "label": "Late start", "sublabel": "The check catches it", "icon": "failure", "row": 2, "col": 1}
+  ],
+  "connections": [
+    {"from": "verify", "to": "current", "label": "Replay"},
+    {"from": "verify", "to": "control", "label": "Same input"},
+    {"from": "current", "to": "refused", "label": "Expired"},
+    {"from": "control", "to": "late", "label": "No recheck"}
+  ]
+}

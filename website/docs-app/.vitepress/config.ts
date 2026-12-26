@@ -25,7 +25,10 @@ function librarySearch(file: string) {
   }
   if (file.endsWith('/donate.md')) return [{titles:['Donate'], text:'Help build Aiur with spare tokens. Choose your allowance and open a draft pull request.'}]
   if (file.replaceAll('\\','/').endsWith('/v1/overview.md')) return overviewSearch(root)
-  if (file.endsWith('/v1/build-order.md')) return [{ titles: ['Build Order'], text: 'Dashboard example. Follow V1 tickets, pull requests, milestones, progress and the dependency graph (DAG).' }]
+  if (file.endsWith('/v1/build-order.md')) return [
+    { titles: ['Build Order'], text: 'Dashboard example. Follow V1 tickets, pull requests, milestones, progress and the dependency graph (DAG).' },
+    { titles: ['Build Order', 'Verify'], anchor: 'verify', text: 'Compare saved checks and counterexamples. Review assumptions and limits.' },
+  ]
   if (file.endsWith('/v1/legacy.md')) return [{titles:['Aiur V0'], text:'Original software factory, dashboard, setup and V0 operating guides'}]
   if (file.endsWith('/v1/quick-start.md')) return [{titles:['Getting started'], text:'Aiur V1 is coming soon, one component at a time'}]
   const slug = file.replaceAll('\\', '/').match(/\/components\/([^/]+)\.md$/)?.[1]

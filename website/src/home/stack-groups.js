@@ -8,11 +8,11 @@ export const work=[
  band('Understand','group-intake request research-spike voice-conversation'),
  band('Plan','group-tickets group-build-order group-workflow group-scheduler'),
  band('Build','group-runner workspace-manager agent-sandbox artifact-bridge'),
- band('Review','pr-evidence-check group-testing ci-diagnosis github-access'),
+ band('Review','pr-evidence-check group-testing verify ci-diagnosis'),
  band('Ship','merge-queue release-manager incident-alerts group-delivery')
 ];
 export const foundations=[
- band('Coordination','message-delivery event-journal group-telemetry executor-fallback'),
+ band('Coordination','message-delivery event-journal github-access group-telemetry executor-fallback'),
  band('Resources','group-gateway fleet-view device-pairing group-providers donate'),
  band('Optimization','group-usage spend-limits group-experiments configuration-optimizer'),
  band('Shared services','configuration updates group-discovery documentation-site shared-contracts')
@@ -66,6 +66,8 @@ export const examples=[
   'Check the latest revision and its test results before allowing a merge.'],
  ['group-testing','group-runner pr-evidence-check cli',
   'Run the affected tests and attach their results to the pull request for review.'],
+ ['verify','group-testing dashboard pr-evidence-check',
+  'Trace a failed rule to the input that broke it. Check which version ran before relying on the result.'],
  ['ci-diagnosis','github-access pr-evidence-check group-runner group-telemetry',
   'Find the failed check and give the agent the relevant log lines for a repair.'],
  ['github-access','pr-evidence-check merge-queue event-journal',

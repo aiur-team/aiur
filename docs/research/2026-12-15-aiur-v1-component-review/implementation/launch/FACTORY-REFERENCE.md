@@ -4,7 +4,7 @@ The [walkthrough](OVERVIEW.md) explains how the parts fit together. Its sequence
 
 ## Find the owner
 
-1. Pick the requested outcome. The [full example](journeys.json) shows 45 of the [47 components](../integration/GROUPS.md). [SDK](../integration/GROUPS.md#sdk) serves a typed client. [MCP](../integration/GROUPS.md#mcp) serves a tool host. Neither is needed for this game.
+1. Pick the requested outcome. The [full example](journeys.json) shows 46 of the [48 components](../integration/GROUPS.md). [SDK](../integration/GROUPS.md#sdk) serves a typed client. [MCP](../integration/GROUPS.md#mcp) serves a tool host. Neither is needed for this game.
 2. Look up the step by ID in `journeys.json`. Each `tools` entry gives the component, its job and whether it is optional in the example. Use `node docs/v1.mts groups workflows` for Workflows, then `node docs/v1.mts 9131` for the [resume rule](../components/BO-19.md#v1-19-b). Repeat only for the operation under review.
 3. Give the worker its [role brief](ROLES.md) and [required guides](DELEGATION.md#skill-delivery). For an open question, choose one [skill action](../integration/SKILLS.md#actions) and check its [status](../integration/SKILL-STATUS.md). Follow a related guide only if the gap remains. A proposed skill confers no access and its name cannot prove delivery to a session.
 

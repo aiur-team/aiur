@@ -1,6 +1,6 @@
 # Updates
 
-**V1 proposal** | [Integrate](../research/2026-12-15-aiur-v1-component-review/implementation/integration/GROUPS.md#updates) | [Design review #9419](https://github.com/aiur-team/aiur/issues/9419)
+**V1 proposal** | [Integrate](../research/2026-12-15-aiur-v1-component-review/implementation/integration/GROUPS.md#updates) | [Design review #9419](https://github.com/aiur-team/aiur/issues/9419) | [Reference model](https://github.com/aiur-team/aiur/blob/v1/docs/formal/Updates.mts)
 
 Track providers used by this project. Explain what changed, which users or integrations it affects and what to do next. A quiet check costs **zero model tokens**. A release is evidence to inspect. It grants no authority to use a feature, change a dependency or spend money.
 

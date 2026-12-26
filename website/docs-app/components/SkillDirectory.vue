@@ -49,7 +49,8 @@ async function readLocation() {
   const area = url.searchParams.get('category')
   category.value = categories.find(c => c.id === area || c.title === area)?.id ?? ''
   search.value = url.searchParams.get('q') ?? ''
-  const id = url.hash.slice(1)
+  // Keep bookmarks to the original Component Tests procedure working.
+  const id = url.hash === '#aiur-component-test-formal' ? 'aiur-verify' : url.hash.slice(1)
   if (!entries.some(s => s.id === id)) return
   // A bookmark or conditional link can leave the selected branch.
   if (!results.value.some(s => s.id === id)) filter('', '', true, id)

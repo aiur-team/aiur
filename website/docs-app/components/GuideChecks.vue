@@ -31,7 +31,7 @@ const hasFormal = computed(() => props.tools.some(t => t.checks.when))
         <dt>Other projects</dt>
         <dd>
           <a :href="withBase(data.formal.topic)">Plan a check for your own code</a>
-          <p>Proposed skill <code>{{ data.formal.name }}</code></p>
+          <p>Skill <code>{{ data.formal.name }}</code></p>
         </dd>
       </div>
     </dl>

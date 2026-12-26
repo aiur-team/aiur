@@ -4,15 +4,17 @@ import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { lstatSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { mirrorCheck } from './mirror-links.mjs'
+import { checkApiSource } from './api-source.mjs'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const record = new URL('../v1-source.json', import.meta.url)
 const review = 'docs/research/2026-12-15-aiur-v1-component-review'
 const library = review + '/library'
 const inputs = [
-  'V1.md', 'docs/v1.mts', 'docs/spec/volunteer-agents.md', 'docs/spec/updates.md', 'docs/spec/aiur.md',
+  'V1.md', 'docs/v1.mts', 'docs/spec/volunteer-agents.md', 'docs/spec/updates.md', 'docs/spec/aiur.md', 'docs/spec/verify.md',
   library + '/src/catalog.json', library + '/src/policies.json', library + '/src/home/trials.js',
-  library + '/src/factory-trial.js', library + '/src/home/factories.js'
+  library + '/src/factory-trial.js', library + '/src/home/factories.js', 'docs/api.json'
 ]
 
 function collect(dir) {
@@ -27,9 +29,13 @@ function collect(dir) {
 // Compare the complete publication directories, including newly added files.
 // Standalone proof harnesses and contributor research belong only on V1.
 const directories = [review, 'docs/research/2026-12-17-reuse-options', 'docs/research/2026-12-17-volunteer-agents', 'docs/research/2026-12-23-coordination-overhead']
+// Publish only the read-only Dashboard view and its saved examples.
+inputs.push('components/verify/src/page.ts', 'components/verify/src/view.ts',
+  'components/verify/src/page.css', 'components/verify/examples/public.json')
 const sharedPaths = [...inputs, ...directories]
 for (const dir of directories) collect(dir)
 inputs.sort()
+const checkLinks = mirrorCheck(inputs)
 
 function snapshot(revision, compare) {
   assert.match(revision, /^[0-9a-f]{40}$/)
@@ -37,6 +43,7 @@ function snapshot(revision, compare) {
   for (const path of inputs) {
     assert.ok(lstatSync(root + path).isFile(), 'Expected a regular file at ' + path)
     const data = readFileSync(root + path)
+    if (/\.(?:md|html|svg)$/.test(path)) checkLinks(path, data.toString('utf8'))
     hash.update(path + '\0' + data.length + '\0').update(data)
     if (compare) {
       // Git blob IDs include the type and byte length. Verify untracked files too.
@@ -58,7 +65,11 @@ if (process.argv.length === 3 && process.argv[2] === '--pin') {
     assert.match(meta, /^100644 blob [a-f0-9]{40}$/)
     tree.set(path, meta.split(' ')[2])
   }
-  writeFileSync(record, JSON.stringify(snapshot(revision, tree), null, 2) + '\n')
+  const next = snapshot(revision, tree)
+  const api = JSON.parse(readFileSync(root + 'docs/api.json', 'utf8'))
+  const lock = JSON.parse(readFileSync(root + 'website/package-lock.json', 'utf8'))
+  checkApiSource(git('ls-tree', '-rz', revision, '--', 'components'), api, lock.packages['node_modules/typescript'].version)
+  writeFileSync(record, JSON.stringify(next, null, 2) + '\n')
 } else {
   assert.equal(process.argv.length, 2, 'Expected no arguments or --pin')
 }

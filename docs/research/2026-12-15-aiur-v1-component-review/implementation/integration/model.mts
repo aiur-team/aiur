@@ -6,6 +6,7 @@ import {graph, plan, read, root} from '../tools/graph.mts'
 export const groups=['01-13','14-26','27-39','40-52','53-65','66-78']
 export const evidence='661faa30fdba78d8bb96a9dc9ceb3ee39ed0d276'
 export const repo='https://github.com/aiur-team/aiur'
+export const modelLink=(id:string)=>' · [Reference model]('+repo+'/blob/v1/docs/formal/'+id+'.mts)'
 export const dir=join(root,'integration')
 const set=(items:any[])=>new Set(items)
 export const tickets=new Map(graph.tickets.map(t=>[t.id,t] as const))

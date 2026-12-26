@@ -15,7 +15,7 @@ test('All skills publishes every active plan, procedure, guide and user-only dra
   await expect(nav.locator('.group-nav section button')).toHaveText(categoryOrder)
   const tree = page.locator('.skill-tree')
   await expect(tree.locator('.skill-row')).toHaveCount(103)
-  await expect(tree.locator('article')).toHaveCount(42)
+  await expect(tree.locator('article')).toHaveCount(43)
   const html = readFileSync(resolve('../dist/docs/v1/skills.html'), 'utf8')
   expect(html.match(/data-kind="(?:Outline|File|Guide|Procedure)"/g)).toHaveLength(103)
   expect(html).not.toMatch(/aiur-devices (phone|watch)|BO-(70|71)\.md/)
@@ -24,9 +24,10 @@ test('All skills publishes every active plan, procedure, guide and user-only dra
   const published = plan.tickets.filter((t: {id:string}) => !['BO-70','BO-71'].includes(t.id))
   expect(paths.filter(p => p.endsWith('#design')).sort()).toEqual(published.map((t: {id:string}) =>
     base + 'implementation/components/' + t.id + '.md#design').sort())
-  expect(paths.filter(p => p.endsWith('/SKILL.md'))).toHaveLength(7)
+  expect(paths.filter(p => p.endsWith('/SKILL.md'))).toHaveLength(8)
   expect(paths.filter(p => !p.startsWith(base))).toEqual([
-    'https://github.com/aiur-team/aiur/blob/v1/components/donate/SKILL.md', updatesBrief
+    'https://github.com/aiur-team/aiur/blob/v1/components/donate/SKILL.md',
+    'https://github.com/aiur-team/aiur/blob/v1/components/verify/SKILL.md', updatesBrief
   ])
   const missing = await tree.locator('a[href^="#"]').evaluateAll(links =>
     links.map(l => (l as HTMLAnchorElement).hash).filter(id => !document.getElementById(id.slice(1))))
@@ -52,11 +53,12 @@ test('skill filters follow the spectrum and conditional routes reopen across cat
   const start = tree.locator('#aiur-build-order')
   await start.locator('summary').focus()
   await page.keyboard.press('Enter')
-  const target = tree.locator('#aiur-component-test-formal')
-  await start.locator('.children a[href="#aiur-component-test-formal"]').click()
-  await expect(page).toHaveURL(/skills#aiur-component-test-formal$/)
+  const target = tree.locator('#aiur-verify')
+  await start.locator('.children a[href="#aiur-verify"]').click()
+  await expect(page).toHaveURL(/skills#aiur-verify$/)
   await expect(target.locator('details')).toHaveAttribute('open','')
   await expect(target.locator('summary')).toBeFocused()
+  await expect(target.locator('.source')).toHaveAttribute('href', 'https://github.com/aiur-team/aiur/blob/v1/components/verify/SKILL.md')
   await page.reload()
   await expect(target.locator('.detail')).toBeVisible()
   await page.goBack()

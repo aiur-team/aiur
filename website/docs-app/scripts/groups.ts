@@ -2,6 +2,7 @@ import { strict as assert } from 'node:assert'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { updatesGuide } from './updates.ts'
+import { verifyGuide } from './verify.ts'
 
 type Pair = [string, string]
 export type Diagram = {
@@ -17,13 +18,14 @@ type Card = {
 type Family = { id: string, title: string, art: string, example: string }
 export const donateInstructions = 'https://github.com/aiur-team/aiur/blob/v1/components/donate/SKILL.md'
 type Capability = {
-  id: 'aiur' | 'donate' | 'updates', icon: string, level: number, skill: string, cli: string,
+  id: 'aiur' | 'donate' | 'updates' | 'verify', icon: string, level: number, skill: string, cli: string,
   interfaces: string[], uses: string[], spec: string, ticket: number
 }
 const aliases = {
   aiur: ['software factory', 'full factory', 'aiur factory', 'factory profile'],
   donate: ['volunteer agents', 'volunteer-agents', 'unused tokens', 'aiur-donate'],
-  updates: ['provider updates', 'release watch', 'artist updates', 'package updates']
+  updates: ['provider updates', 'release watch', 'artist updates', 'package updates'],
+  verify: ['formal verification', 'proof review', 'counterexample', '/aiur-component-test formal']
 }
 type Listing = {
   name: string, category: string, members: string[], summary: string, features?: string[], diagram?: Diagram
@@ -63,6 +65,7 @@ export function publicGroups(root: string, listings: Listing[]) {
         // The factory points to Setup and CLI. Leave exact skill and command searches with their owners.
         aliases: capability.id === 'aiur' ? aliases.aiur : [...aliases[capability.id], 'aiur ' + slug, capability.skill, capability.cli],
         ...(capability.id === 'updates' && { guide: updatesGuide }),
+        ...(capability.id === 'verify' && { guide: verifyGuide }),
         ...(capability.id === 'donate' && {
           instructions: donateInstructions,
           limit: 'Set limits once. Recheck each window before work. The helper cannot enforce spending caps.'

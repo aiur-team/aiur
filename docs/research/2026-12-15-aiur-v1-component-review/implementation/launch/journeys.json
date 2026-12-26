@@ -280,6 +280,7 @@
           ["listeners", "Deliver findings to the writer and fixes to the reviewer", false],
           ["review", "Check the entire revision and decide who can merge", false],
           ["tests", "Reproduce findings and test each correction", false],
+          ["verify", "Trace a broken rule and replay its failing input on the fix", true],
           ["ci", "Check failures against the current revision", true],
           ["merge", "Confirm the approved change reached the target branch", false]
         ],

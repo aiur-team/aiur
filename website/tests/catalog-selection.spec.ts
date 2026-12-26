@@ -8,6 +8,7 @@ test('filters keep stack positions and only Aiur keeps its label when a card ope
   await page.goto('/#components')
   const stack = page.locator('#results #stackMap')
   const names = stack.locator('.mapChip > span:visible')
+  const shipping = ratings.filter(item => item.category === 'ship')
   const active = stack.locator('.mapChip:not([data-muted])')
   const merge = stack.getByRole('button', { name: 'Merge', exact: true })
   const positions = () => stack.locator('.mapChip').evaluateAll(chips => chips.map(chip => {
@@ -19,7 +20,7 @@ test('filters keep stack positions and only Aiur keeps its label when a card ope
   await page.evaluate(() => document.fonts.ready)
   const start = await positions()
   await page.locator('#mapLegend [data-legend=ship]').click()
-  await expect(active).toHaveCount(6)
+  await expect(active).toHaveCount(shipping.length)
   expect(await positions()).toEqual(start)
   for (const width of [320, 390, 820, 1024, 1280, 1440]) {
     await page.setViewportSize({width,height:820})
@@ -34,12 +35,12 @@ test('filters keep stack positions and only Aiur keeps its label when a card ope
     await page.locator('#close').click()
     await expect(merge).toBeFocused()
     await expect(names).toHaveCount(ratings.length)
-    await expect(active).toHaveCount(6)
+    await expect(active).toHaveCount(shipping.length)
   }
   await expect(page).toHaveURL(/category=ship#components$/)
   await page.reload()
   await expect(names).toHaveCount(ratings.length)
-  await expect(active).toHaveCount(6)
+  await expect(active).toHaveCount(shipping.length)
 })
 
 test('determinism picker shares the circle filter, category and URL', async ({ page }) => {
