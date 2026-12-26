@@ -4,8 +4,11 @@ import { realpathSync } from 'node:fs'
 // repo is a trusted local repository root. path selects the exact worktree.
 type Checkout = { repo: string, path: string, revision: string }
 type Verified = { path: string, head: string }
+/** A caller-owned checkout to inspect at a pinned commit without taking ownership. */
 export type Borrowed = Checkout & { mode: 'borrowed' }
+/** A request for a separate worktree owned by a single attempt. */
 export type Managed = Checkout & { mode: 'managed', attempt: string }
+/** Create the managed checkout and return its ownership receipt or a specific reason preparation failed. */
 export type ManagedAdapter = (request: Managed) => Promise<
   (Verified & { ownershipRef: string }) | 'occupied' | 'mismatch' | 'missingCommit' | 'interrupted'
 >
@@ -26,8 +29,10 @@ function identity(root: string) {
   return realpathSync(git(root, 'rev-parse', '--path-format=absolute', '--git-common-dir'))
 }
 
-// Read-only observation of a trusted local checkout. Recheck before editing.
-// Managed creation and its ownership receipt belong to the separate adapter.
+/**
+ * Check that a borrowed worktree belongs to the expected repository and is clean at the pinned commit.
+ * Recheck before editing.
+ */
 export function prepare(request: Borrowed): Verified | 'mismatch' {
   if (request.mode !== 'borrowed' || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(request.revision)) {
     return 'mismatch'

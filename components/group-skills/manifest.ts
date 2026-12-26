@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 
+/** One client-compatible skill or guide with its file digest, required dependencies and optional references. */
 export type Entry = {
   id: string
   action?: string
@@ -21,7 +22,7 @@ type Input = {
   maxBytes: number
 }
 
-// Only one side carries values, so a caller can check error or stage directly.
+/** Either the staged files and optional references or the first error and its location. */
 export type Plan =
   | { error: string, at: string, stage?: undefined, optional?: undefined }
   | { error?: undefined, stage: { path: string, sha256: string, owners: string[] }[], optional: string[] }
@@ -30,14 +31,18 @@ function failure(error: string, at: string): Plan {
   return { error, at }
 }
 
+/** Check path spelling and reserved device names without resolving links on disk. */
 export function portable(path: string) {
   return path.split('/').every(part =>
     /^[a-zA-Z0-9._-]+$/.test(part) && !part.endsWith('.') &&
     !/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i.test(part))
 }
 
-// The trusted manifest pins root bytes and dependency IDs. Aliases are display
-// labels only. No filesystem lookup or installation is part of this preview.
+/**
+ * Resolve selected skills and their required guides without changing any files.
+ * @param input - A trusted manifest, pinned file bytes and grants for one client. Aliases are labels only.
+ * @returns Each shared file once with all its owners, or the first blocking error.
+ */
 export function planSkills(input: Input): Plan {
   const entries = new Map<string, Entry>()
   const actions = new Map<string, Entry>()

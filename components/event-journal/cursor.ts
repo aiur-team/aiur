@@ -10,11 +10,11 @@ const most = 1000
 // SQLite replaces broken Unicode, which could turn one stream's name into another's.
 const named = (value: unknown) => typeof value === 'string' && value.trim() !== '' && value.isWellFormed()
 
-// Reads the journal that appendFact writes. `after` is the last position the
-// caller applied, or null to start at the first fact. After a gap, resume just
-// before `oldest`, but only once the caller has fetched the current state from
-// the source. Take the gap first, so a change during that fetch is still read.
-// `allowed` checks current access.
+/**
+ * Read a bounded page after the last applied sequence, checking access before and after the read.
+ * Pass `null` for the first page. On a gap, refresh from the source, then resume just before `oldest`
+ * in the reported generation so changes during the refresh are still visible.
+ */
 export function read(request: Filter & { after: Cursor | null, limit: number }, db: DatabaseSync | undefined,
   allowed: (stream: Filter) => boolean): Page | Gap | 'corrupt' | 'liveOnly' {
   // Copy everything once. Nothing the access check does can change this read.

@@ -4,17 +4,19 @@ type Mode = Preview['settings']['mode']
 type Attention = NonNullable<Preview['attention']>
 const attentions: readonly Attention[] = ['off', 'queued', 'immediate']
 
-// Chat and event notices are separate settings. A watch overrides its run.
+/** Change one channel’s chat mode or one run’s event attention at an expected revision. A watch can override its run. */
 export type Change = { listener: string, expectedRevision: number } & (
   | { channel: string, requested: Mode, run?: undefined, watch?: undefined }
   | { run: string, watch?: string, requested: Attention, channel?: undefined })
 
+/** Saved listener preference with its revision and any pending count-only notice. */
 export type Setting = {
   mode: Mode | Attention, revision: number
   // Delivery sends this once and clears it. It says how many were held, never what.
   notice: { revision: number, held: number } | null
 }
 
+/** One listener’s current and inherited preferences, pending count and owner restrictions. */
 export type Current = {
   setting?: Setting
   // The mode and revision of the run, for a watch that has no setting yet.
@@ -28,8 +30,7 @@ export type Current = {
   limit?: Attention
 }
 
-// The authority authenticates the actor, reads the current state and saves the
-// new setting in one transaction.
+/** Authenticate the caller, read the scoped preference and commit any change in one transaction. */
 export type Authority = {
   transact<T>(scope: string, apply: (current: Current, actor: { role: 'owner' | 'agent', id: string }) =>
     { result: T, save?: Setting }): T
@@ -59,6 +60,10 @@ function eventRefusal(requested: Attention, mode: Attention, { locked, limit = m
   return level > attentions.indexOf(limit) ? 'above owner limit' : null
 }
 
+/**
+ * Update one listener preference if the revision and owner policy permit it.
+ * @returns The effective mode and any held-count notice, or a refusal for invalid, unauthorized or unavailable scope.
+ */
 export function changeMode(change: Change, authority: Authority) {
   // Read each value once, so the value that was checked is the value saved.
   const { listener, channel, run, watch, requested, expectedRevision } = change

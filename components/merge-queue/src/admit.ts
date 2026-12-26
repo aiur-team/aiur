@@ -9,8 +9,7 @@ type Candidate = Member & {
   carried: readonly number[] | null // other open PRs whose commits this head contains
 }
 
-// Trusted adapter supplies one refreshed target snapshot, all actor principals,
-// BO-14 decisions and BO-10 latest checks. Null means unknown, never an empty list.
+/** One current target snapshot with the caller’s principals, queue writers, reviews and latest checks. Null lists mean unknown. */
 export type Admission = Target & {
   current: boolean, protected: boolean, required: readonly Check[] | null
   writers: readonly ('native' | 'external')[] | null, enforced: boolean
@@ -22,7 +21,10 @@ function blocked(reason: string) {
   return { kind: 'blocked', reason } as const
 }
 
-// A preview proves neither enqueue nor landing. Recheck at the destination.
+/**
+ * Preview whether an ordered PR batch has current approvals and checks.
+ * @returns A native queue or human review path, stale review evidence or a blocker. Recheck before landing.
+ */
 export function admitLanding(input: Admission) {
   const { repo, branch, base, policyRev, members, writers, required, actor } = input
   if (input.current !== true || input.protected !== true || !required || !writers ||
@@ -63,9 +65,12 @@ export function admitLanding(input: Admission) {
     repo, branch, base, policyRev, members: members.map(({ pr, head }) => ({ pr, head })) } as const
 }
 
-// Plan ordered halves to test against the frozen base. This runs nothing and clears nothing.
-// `failed` lists groups that repeated the same failure on unchanged inputs.
-// `budget` caps all probes in the returned plan.
+/**
+ * Plan smaller test batches while the approved base stays healthy and the batch stays unchanged.
+ * @param failed - Ordered groups that repeated the same failure on identical inputs.
+ * @param budget - Total probes allowed. Each split requires two.
+ * @returns Ordered halves to test. Planning runs no checks and clears no failures.
+ */
 export function planProbes(frozen: ReturnType<typeof admitLanding>, now: ReturnType<typeof admitLanding>,
   failed: readonly (readonly Member[])[], budget: number, baseHealthy: boolean) {
   const probes: (readonly Member[])[] = []

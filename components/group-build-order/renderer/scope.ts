@@ -1,19 +1,21 @@
 import type { analyzeOrder, Order } from '../planner/analyzeOrder.ts'
 
-// Waves and holds come from analyzeOrder over the whole plan, never from a filtered one.
+/** Titles and links paired with waves and holds computed over the complete plan. */
 export type AnnotatedOrder = {
   major: number
   order: Omit<Order, 'tickets'> & { tickets: readonly { id: string, title: string, url: string }[] }
   analysis: Extract<ReturnType<typeof analyzeOrder>, { ok: true }>
 }
-// The authority lists what this reader may see. Anything not listed is restricted.
+/** A feature selection and the exact tickets and gates the current reader may see. */
 export type ReadScope = {
   revision: string, feature: string, selected?: string
   readable: { tickets: readonly string[], gates: readonly string[] }
 }
 
-// Run this before the plan leaves the server. A browser filter would already
-// hold the restricted text. The view never says that a ticket is ready to start.
+/**
+ * Project one feature on the server using the reader’s current scope and full-plan wave numbers.
+ * Collapse hidden holds per ticket. A restricted or stale feature returns `staleScope`.
+ */
 export function projectScope({ major, order, analysis }: AnnotatedOrder, scope: ReadScope) {
   if (major !== 1) return 'unsupportedMajor'
   const readable = new Set(scope.readable.tickets), gates = new Set(scope.readable.gates)

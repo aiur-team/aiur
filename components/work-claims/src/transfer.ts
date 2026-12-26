@@ -1,12 +1,13 @@
 import { claim, type Claim, type ConditionalStore } from './claim.ts'
 
-// Name every scope of the lease. A partial renewal or handoff would split it.
-// Release and replacement after expiry stay with claim.
+/** Renew a live lease or transfer all its resources to a confirmed successor. */
 export type HolderChange = Omit<Claim, 'action' | 'child'> &
   ({ action: 'renew', nextHolder?: never } | { action: 'transfer', nextHolder: string })
 
-// The caller authenticates the holder and confirms the named successor.
-// Only the store's authority time decides expiry. Requests carry no clock.
+/**
+ * Renew or transfer the entire lease for the authenticated holder using the store’s current time and
+ * generation.
+ */
 export function changeHolder(request: HolderChange, store: ConditionalStore): ReturnType<typeof claim> {
   const { repoId, workKey, holder, op, expectedGeneration, ttlMs, action, nextHolder } = request
   const scopes = [...new Set(request.scopes)].sort()

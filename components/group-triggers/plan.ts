@@ -4,7 +4,9 @@ const lengths = { hourly: HOUR, daily: 24 * HOUR, weekly: 7 * 24 * HOUR }
 const starts = { hourly: 0, daily: 0, weekly: 4 * 24 * HOUR }
 const text = (value: unknown) => typeof value === 'string' && value.trim() !== '' && value.isWellFormed()
 
+/** UTC cadence. Weekly windows start at midnight on Monday. */
 export type Period = keyof typeof lengths
+/** One named trigger. A timer and an event can share a checkpoint period. */
 export type Rule = {
   name: string
   // Set for an event rule. A timer rule has none.
@@ -13,6 +15,7 @@ export type Rule = {
   // timer it shares a checkpoint with. Without one, windowUtcMs is taken as given.
   period?: Period
 }
+/** A delivery bound to a target revision, source identity and time window. */
 export type Signal = {
   // For a pull request, scope and subject name the project, repository, pull
   // request and ticket generation. revision names the workflow, round, base and head.
@@ -25,12 +28,15 @@ export type Signal = {
   exclusive?: boolean
 }
 
+/** Return the inclusive UTC window start in Unix milliseconds for the supplied instant. */
 export function windowStart(period: Period, atMs: number) {
   return Math.floor((atMs - starts[period]) / lengths[period]) * lengths[period] + starts[period]
 }
 
-// Preview only. The target checks authority and live state, and records its
-// reservation under operationKey, before anything starts.
+/**
+ * Preview one delivery without reserving work.
+ * @returns A refusal reason or distinct delivery and operation keys. The target must authorize and reserve the operation.
+ */
 export function planAction(signal: Signal) {
   // Read each value once, so the values that were checked are the values in the keys.
   const { scope, target, subject, revision, rule: { name, topic: listens, period }, enabled, topic, windowUtcMs, occurredMs, origin, signalId, exclusive } = signal

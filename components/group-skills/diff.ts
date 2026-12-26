@@ -2,11 +2,14 @@ import { createHash } from 'node:crypto'
 import { portable, type Plan } from './manifest.ts'
 
 type Staged = NonNullable<Plan['stage']>[number]
-// Written by the installer after it reads a file back. Only this proves ownership.
+/** Files the installer verified for one client. Matching bytes alone cannot establish ownership. */
 export type Receipt = { client: string, files: readonly Staged[] }
+/** One path’s observed file digest, absence, link or other file kind. */
 export type Observed = { sha256: string } | 'absent' | 'link' | 'other'
+/** Current path observations for one client. A missing entry means the path was never read. */
 export type Target = { client: string, files: ReadonlyMap<string, Observed> }
 
+/** A preview of files to write, release, keep or leave untouched, or the paths blocking the update. */
 export type Diff =
   | { error: 'otherClient' | 'invalidPath' | 'pathConflict' | 'notRead' | 'localEdit' | 'unownedPath', at: string[], stage?: undefined }
   | { error?: undefined, client: string, baseDigest: string
@@ -18,15 +21,13 @@ export type Diff =
       // Left alone and not owned: a user's link, edit or own copy.
       retain: string[] }
 
-// Any later change to one of these paths gives another digest.
+/** Fingerprint one client’s path observations independently of input order. */
 export function baseDigest(client: string, files: Iterable<readonly [string, Observed]>) {
   const rows = [...files].map(([path, state]) => [path, typeof state === 'object' ? state.sha256 : state])
   return createHash('sha256').update(JSON.stringify([client, rows.sort((a, b) => a[0] < b[0] ? -1 : 1)])).digest('hex')
 }
 
-// Compare desired, last installed and actual bytes for one client. This reads
-// no disk and changes nothing. desired is the stage of planSkills for every
-// skill that should remain, so a guide stays while one skill still needs it.
+/** Compare the complete desired set with the receipt and current files. Include every remaining skill to keep shared guides. */
 export function diffTarget({ client, desired, installed, target }:
   { client: string, desired: readonly Staged[], installed: Receipt | null, target: Target }): Diff {
   if (target.client !== client || (installed && installed.client !== client)) return { error: 'otherClient', at: [client] }

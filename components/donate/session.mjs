@@ -60,7 +60,10 @@ const overrides = [
   /^(?:CODEX|CLAUDE_CODE)_(?:SUBAGENT.*|AGENT_ID|AGENT_NAME|TEAM_NAME|PARENT_.*)$/i
 ]
 
-// Local evidence only. This cannot prove billing, account access or model use to another person.
+/**
+ * Identify the local client and recent model from a single primary session.
+ * @returns Private session evidence only. Check subscription access and billing separately.
+ */
 export async function session(env = process.env, now = Date.now()) {
   const codex = !!env.CODEX_THREAD_ID
   const sessionId = env.CODEX_THREAD_ID || env.CLAUDE_CODE_SESSION_ID

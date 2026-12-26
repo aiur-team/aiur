@@ -4,10 +4,12 @@ type Scope = readonly ['factory', project: string, target: string] |
   readonly ['product', product: string, project: string, version: string]
 type Sample = { id: string, version: number, unit: 'ms' | 'count' | 'flag' }
 type Boundary = 'requested' | 'created' | 'intermediate' | 'merged' | 'verified' | 'cancelled' | 'closed' | 'failed'
+/** One factory or product observation with separate occurrence and recording times. */
 export type Fact = {
   scope: Scope, source: string, subject: string, occurredMs: number, observedMs: number, correction?: string, event?: string
 } & ({ kind: Boundary } | ({ kind: 'sample', value: number | null } & Sample))
 
+/** Measurement window, metric versions and frozen evidence for a single authorized scope. */
 export type Query = {
   scope: Scope, fromMs: number, untilMs: number, evidenceDigest: string,
   definitions: readonly { id: string, version: number, unit?: Sample['unit'] }[], facts: readonly Fact[]
@@ -91,8 +93,11 @@ function samples(selected: Fact[], definition: Sample, gaps: string[], bad: Set<
   return [...values.values()]
 }
 
-// The caller binds permits to the current reader. Pass only source references
-// and values from the authorized export. No payload access or collection here.
+/**
+ * Measure a frozen, authorized factory or product export over a half-open time window.
+ * The caller binds `permits` to the current reader. Supply only scoped facts and source references.
+ * The report keeps missing observations, unfinished work and evidence gaps visible.
+ */
 export function measure(query: Query, permits: (scope: Scope) => boolean) {
   const { scope, fromMs, untilMs, evidenceDigest, definitions } = query
   try {

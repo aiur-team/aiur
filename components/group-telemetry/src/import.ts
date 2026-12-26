@@ -1,13 +1,14 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { observe, type Observation, type Store } from './observe.ts'
 
-// Each line is one JSON observation. `data` holds its content as text.
+/** One JSON observation with its payload encoded as text. */
 export type Line = Omit<Observation, 'bytes'> & { data: string }
+/** A readable trace identified by file and generation so replacement starts at a new cursor. */
 export type Trace = {
   file: string
   // Changes when the file is replaced, so an old position is never reused.
   fileEpoch: string
-  // Up to `most` bytes from `offset`, or none at the current end of the file.
+  /** Read up to `most` bytes at this offset, returning an empty page at the current end. */
   read(offset: number, most: number): Promise<Uint8Array>
 }
 
@@ -65,9 +66,10 @@ function add(line: Uint8Array, store: Pick<Store, 'get' | 'set'>) {
   return status
 }
 
-// Imports one page of at most `most` bytes. Its lines and the new offset are
-// saved together. A line without its end stays unread. 'oversized' means one
-// line does not fit, so nothing after it can be read until `most` grows.
+/**
+ * Import one page of complete JSON lines, committing observations, rejections and the offset together.
+ * An unterminated line stays unread. Increase `most` if a single line fills the page without a newline.
+ */
 export async function importTrace(trace: Trace, db: DatabaseSync, most: number) {
   const { file, fileEpoch } = trace
   for (const value of [file, fileEpoch]) {
@@ -108,8 +110,10 @@ export async function importTrace(trace: Trace, db: DatabaseSync, most: number) 
   })
 }
 
-// What one stream holds. Only its producer knows whether anything came before
-// `first` or after `last`, so neither end is reported as complete.
+/**
+ * Report distinct sequences and internal gaps for one stream, or `null` if none were observed.
+ * Only the producer can establish completeness outside the first and last known positions.
+ */
 export function coverage(stream: Pick<Observation, 'scope' | 'source' | 'epoch'>, db: DatabaseSync) {
   const { scope: { project, run, attempt }, source, epoch } = stream
   const rows = db.prepare(`SELECT seq, lead(seq) OVER (ORDER BY seq) AS next FROM

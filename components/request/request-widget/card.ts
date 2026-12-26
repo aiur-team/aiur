@@ -3,8 +3,7 @@ type MaybeAsync<T> = T | Promise<T>
 type Answer = { request_id: string, revision: number, choice: string, key: string }
 type Acknowledgement = Omit<Answer, 'key'> & { command_id: string, responder: string, receipt: string }
 
-// The host supplies an authorized current projection. Any change to the decision,
-// including its previews, needs a new evidence hash and Request revision.
+/** Authorized choices, evidence and previews. Any change to the decision requires a new evidence hash and revision. */
 export type Preview = {
   request_id: string, revision: number, evidenceHash: string, question: string
   responder: { user: string, executor?: string }
@@ -13,6 +12,7 @@ export type Preview = {
   previews: readonly { choice: string, description: string }[]
   command?: { command_id: string, choice: string, responder: string }
 }
+/** Authenticate each read and submission for one project and actor. Omit submission to offer a read-only preview. */
 export interface RequestClient {
   // Bind one project and actor. Authenticate each call, including readback.
   read(id: string): MaybeAsync<Preview | 'forbidden' | 'unavailable'>
@@ -46,8 +46,11 @@ function decision(q: Preview) {
     q.recommendation, q.tradeoff, q.previews.map(p => [p.choice, p.description])])
 }
 
-// Dispose the view on account or project change. Mounting another card in the
-// same container also retires the previous one, including pending reads.
+/**
+ * Show a request and recheck its revision and evidence before submitting a confirmed choice.
+ * @param root - A new card replaces any prior view. Dispose the card when the account or project changes.
+ * @returns A readiness promise, the latest submission for reconciliation and a disposal method.
+ */
 export function renderRequest(root: HTMLElement, id: string, client: RequestClient) {
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, text = '') => {
     const node = root.ownerDocument.createElement(tag)

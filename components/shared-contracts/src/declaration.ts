@@ -1,3 +1,4 @@
+/** An operation ID and major version already selected, with its optional command path. */
 export type Selection = { id: string, major: number, cliPath?: readonly string[] }
 type Fields = Record<string, unknown>
 type Check = (value: unknown) => boolean
@@ -50,7 +51,10 @@ function compile(schema: unknown, depth = 0): Check | undefined {
   }
 }
 
-// Accept decoded JSON data only. Resolve the binding without importing its entry.
+/**
+ * Validate a decoded operation declaration and check for binding conflicts without importing its entry
+ * point.
+ */
 export function validateOperation(data: unknown, selected: readonly Selection[] = []):
   Selection | 'duplicate' | 'unsupportedMajor' | { invalid: string } {
   if (!record(data)) return { invalid: 'declaration' }

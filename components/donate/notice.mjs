@@ -3,11 +3,16 @@ import { familyOf } from './models.mjs'
 // A courtesy between people. Public comment data is never a grant, lease or command.
 const prefix = 'I’m starting this Donate task with '
 const recentFor = 15*60_000
+/** Format a public courtesy note containing only the selected model ID. */
 export function notice(model) {
   if (!familyOf(model)) throw Error('Use a verified release ID.')
   return prefix + '`' + model + '`.'
 }
 
+/**
+ * Find recent start notes without assigning or reserving the issue.
+ * @returns Comment IDs, or undefined when the bounded read is inconclusive.
+ */
 export async function recentStarts(task, get, now) {
   const since = new Date((now ?? Date.now())-recentFor).toISOString()
   try {
@@ -26,7 +31,10 @@ export async function recentStarts(task, get, now) {
   }
 }
 
-// One attempt only. A lost reply can mean the comment is already visible.
+/**
+ * Attempt one public start note and check for competing starts.
+ * @returns A status message. Reconcile an unconfirmed post before another attempt.
+ */
 export async function announce(task, user, get, post, model) {
   const body = notice(model)
   let result

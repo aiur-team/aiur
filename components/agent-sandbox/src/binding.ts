@@ -1,7 +1,9 @@
 import { prepare, type Observation } from './profile.ts'
 
 type Prepared = Extract<ReturnType<typeof prepare>, { kind: 'bound' }>
+/** A single launch bound to a worker attempt, verified controls and expiry. */
 export type Workload = { binding: string, attempt: string, effectiveHash: string, expiresAtMs: number }
+/** Current host observations and the attempt entitled to spend this binding. */
 export type Live = {
   // Read from the machine now, never copied from the earlier preparation.
   observed: Observation | null
@@ -10,13 +12,14 @@ export type Live = {
   nowMs: number
   usedBy?: string
 }
+/** Serialize claims on a binding and start the worker under the verified controls. */
 export interface Host {
-  // Run decide while no other caller can use this binding. If it returns use,
-  // save that durably before resolving. If saving fails, reject.
+  /** Serialize decisions per binding. Persist any returned `use` before resolving and reject on save failure. */
   admit<T>(binding: string, decide: (live: Live) => { result: T, use?: Workload }): Promise<T>
-  // Start one isolated tree. The host must refuse if its controls no longer match effectiveHash.
+  /** Start one isolated tree only if the live controls still match the workload hash. */
   start(workload: Workload): Promise<{ worker: string }>
 }
+/** Launch result distinguishing an unused grant, a prior attempt and an uncertain start. */
 export type Bound =
   | { kind: 'started', worker: string, effectiveHash: string, expiresAtMs: number }
   | { kind: 'unsupported', fields: readonly string[] }
@@ -25,7 +28,10 @@ export type Bound =
   // uncertain means the start was sent and may have worked. unavailable means nothing was sent.
   | { kind: 'stale' | 'uncertain' | 'unavailable' }
 
-// Recheck the live machine, spend the binding, then start once. A refusal never tries weaker isolation.
+/**
+ * Recheck live controls and spend the binding before asking the host to launch.
+ * If startup is uncertain or this attempt already spent the binding, recover it without another launch.
+ */
 export async function bindWorker({ request, prepared, attempt }: {
   request: Parameters<typeof prepare>[0]
   prepared: Pick<Prepared, 'binding' | 'effectiveHash'>

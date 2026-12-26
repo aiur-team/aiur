@@ -1,15 +1,16 @@
 import { randomUUID } from 'node:crypto'
 import type { Project } from './open.ts'
 
+/** One choice tied to the revision the responder saw. Reuse the same key for an exact retry. */
 export type Response = { request_id: string, revision: number, choice: string, key: string }
+/** Recorded choice with the responder and receipt. It does not confirm that downstream work ran. */
 export type Command = {
   command_id: string, request_id: string, revision: number, choice: string, responder: string, receipt: string
 }
-// Resolved by the host from the authenticated caller, never from the submission.
+/** Identity and delegation established by the host from the authenticated caller. */
 export type Responder = { kind: 'user', id: string } | { kind: 'executor', id: string, delegated: boolean }
 
-// The same single writer that opens Requests. It reads the current delegation and
-// commits every change made by decide together, or none of them.
+/** Use the request writer to check current delegation and commit the response and notification together. */
 export interface ResponseAuthority {
   transact<T>(permission: 'request:respond',
     decide: (project: Project, responder: Responder) => T): T | 'forbidden' | 'unavailable'
@@ -53,4 +54,5 @@ function respond(authority: ResponseAuthority, input: Response) {
   })
 }
 
+/** Record one authorized choice for the current revision or recover its receipt on an exact retry. */
 export const request = { respond }

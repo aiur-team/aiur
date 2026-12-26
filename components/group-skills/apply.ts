@@ -3,8 +3,7 @@ import { diffTarget, type Diff, type Observed, type Receipt } from './diff.ts'
 type Preview = Extract<Diff, { error?: undefined }>
 type Move = { path: string, from: string | null, to: string | null }
 
-// One client's own installer. It must refuse a path that leaves its folder
-// through a linked parent. Only one update of a client may run at a time.
+/** One client’s file and receipt operations. Serialize updates and reject paths escaping through linked parents. */
 export type Installer = {
   client: string
   read(path: string): Promise<Observed>
@@ -22,6 +21,7 @@ export type Installer = {
   record(next: Receipt, before: Receipt | null): Promise<unknown>
 }
 
+/** An installation result that distinguishes refusal, recovery, missing receipts and verified success. */
 export type Applied =
   | { status: 'applied', receipt: Receipt }
   // Nothing moved.
@@ -52,8 +52,10 @@ async function undo(moves: readonly Move[], installer: Installer, certain: Reado
   return left.sort()
 }
 
-// After a crash, undo the saved preview. Once a receipt changed, that update or
-// a later one finished, so there is nothing to undo.
+/**
+ * Undo only changes attributable to an interrupted update while the previous receipt still matches.
+ * @returns Paths still needing inspection, or a refusal if the client or receipt changed.
+ */
 export async function restorePlan(input: { preview: Preview, before: Receipt | null }, installer: Installer) {
   const { preview, before } = structuredClone(input)
   if (preview.client !== installer.client) return 'otherClient'
@@ -61,7 +63,11 @@ export async function restorePlan(input: { preview: Preview, before: Receipt | n
   return { left: await undo(movesOf(preview), installer) }
 }
 
-// preview is the exact result the user approved. Save it before calling this.
+/**
+ * Recheck an approved preview, apply the changes and verify the resulting files and receipt.
+ * @param input - Save the exact approved preview and prior receipt before calling.
+ * @returns If the receipt cannot be confirmed, recover the saved plan before retrying.
+ */
 export async function applyPlan(input:
   { preview: Preview, desired: Parameters<typeof diffTarget>[0]['desired'] }, installer: Installer): Promise<Applied> {
   // A private copy, so a change by the caller cannot reach the receipt.

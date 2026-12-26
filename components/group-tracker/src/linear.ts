@@ -2,13 +2,14 @@ import type { Page, read } from './tracker.ts'
 
 type Request = Parameters<typeof read>[0]
 type Target = NonNullable<Page['prerequisites']>['items'][number]
+/** Scope Linear queries and lifecycle mappings to one organization and project. */
 export type LinearBinding = {
   organizationId: string
   projectId: string
   // Approved workflow state IDs. Two states can share a display name, so names are never matched.
   states: Readonly<Record<string, 'open' | 'in_progress' | 'closed'>>
   ready?: readonly string[]
-  // An authorized query through the caller's own budget. It can replay a saved response.
+  /** Supply an authorized response, including field-level GraphQL errors. */
   query(request: { query: string, variables: { id: string, after?: string } }): Promise<{ data?: unknown, errors?: readonly unknown[] }>
 }
 
@@ -16,6 +17,7 @@ const relations = `inverseRelations(first: 50, after: $after, includeArchived: t
       nodes { id type issue { id project { id } } }
       pageInfo { hasNextPage endCursor }
     }`
+/** Fetch a Linear issue with labels and the first page of incoming relations. */
 export const issueQuery = `query AiurIssue($id: String!, $after: String) {
   organization { id }
   issue(id: $id) {
@@ -26,6 +28,7 @@ export const issueQuery = `query AiurIssue($id: String!, $after: String) {
     ${relations}
   }
 }`
+/** Read further incoming relations with the issue revision needed to reject mixed pages. */
 export const relationQuery = `query AiurIssueRelations($id: String!, $after: String) {
   organization { id }
   issue(id: $id) {
@@ -39,6 +42,10 @@ const maxPages = 10
 const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 const text = (value: unknown) => typeof value === 'string' && value.trim() ? value : undefined
 
+/**
+ * Create a read-only tracker for stable Linear issue IDs.
+ * @returns A page reader that marks incomplete blocker evidence as partial.
+ */
 export function linearTracker(binding: LinearBinding) {
   const { organizationId, projectId, states, ready = [], query } = binding
   if (!text(organizationId) || !text(projectId)) throw new TypeError('Invalid Linear project')

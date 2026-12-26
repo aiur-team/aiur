@@ -1,5 +1,4 @@
-// One row per inspected file, including an empty match list for unowned files.
-// The caller supplies the matcher’s specificity (V0 uses literal prefix length).
+/** Candidate owners for one path, ranked by the caller’s matcher. An empty list identifies an unowned path. */
 export type Ownership = {
   path: string
   matches: readonly { owner: string, specificity: number }[]
@@ -34,8 +33,10 @@ function findings(rows: readonly Ownership[]) {
   return problems
 }
 
-// Only findings still present at the head can be inherited. A changed set
-// of tied owners needs review even when the path and violation kind match.
+/**
+ * Compare the strongest ownership matches at base and head. Block new unowned paths and new ties,
+ * including a change to the set of tied owners. Unchanged findings remain in the baseline.
+ */
 export function inspectOwners({ base, head }: {
   base: readonly Ownership[] | null, head: readonly Ownership[]
 }) {

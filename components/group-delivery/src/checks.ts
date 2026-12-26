@@ -19,8 +19,11 @@ const sha = (s: string) => createHash('sha256').update(s).digest('hex')
 const valid = (row: Counts) => fields.every(key => count(row[key]))
 const total = (row: Counts) => fields.reduce((n, key) => n + row[key], 0)
 
-// Read one operator-selected, trusted component log. Never treat test names,
-// stdout, checkout paths or error text as evidence or echo them to a caller.
+/**
+ * Read one trusted component test log into file timings, suite wall time and evidence gaps.
+ * Missing checks remain visible. Test names, failure text and arbitrary output provide no evidence.
+ * Malformed records and conflicting results are rejected.
+ */
 export function readChecks(log: string) {
   if (Buffer.byteLength(log) > 4 * 1024 * 1024) throw Error('Expected one component test step up to 4 MiB')
   const selected = new Map<string, { seq: number, fingerprint: string }>()

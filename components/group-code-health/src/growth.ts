@@ -1,10 +1,10 @@
 import { diff } from 'node:util'
 
-// One row per tracked file at a pinned revision, with its blob digest.
-// Leave text out for binary or unread files so they are never counted as lines.
+/** A tracked file at a pinned revision. Omit text when the file is binary or unreadable. */
 export type File = { path: string, digest: string, text?: string }
-// The digest an approved regeneration of the head sources produced, or null if it has not run.
+/** Expected digest from an approved regeneration, or null if it has yet to run. */
 export type Generated = { path: string, expected: string | null }
+/** Added, removed and moved lines, with generated files and uncounted paths reported separately. */
 export type Delta = {
   added: number, removed: number, moved: number
   files: string[]
@@ -119,8 +119,10 @@ function compare(base: readonly File[], head: readonly File[], generated: Readon
   return delta
 }
 
-// Compare the head with its parent and with the last accepted release, so small
-// additions cannot hide behind a base that resets at every review.
+/**
+ * Compare head with its parent and last release, separating moves, generated output and unread files.
+ * A missing parent stops comparison. A missing release leaves the parent comparison available.
+ */
 export function compareTrees({ parent, release, head, generated }: {
   parent: readonly File[] | null, release: readonly File[] | null
   head: readonly File[], generated: readonly Generated[]

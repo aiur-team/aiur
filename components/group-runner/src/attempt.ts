@@ -11,8 +11,12 @@ type Binding = {
   }
 }
 
-// One trusted database per project and authority. The owner supplies current
-// grant evidence at admission. Neither reservation nor admission proves start.
+/**
+ * Reserve an attempt by intent or bind its first admission.
+ * @param db - One trusted database per project and authority.
+ * @param binding - Exact reservation, input and current grants for admission.
+ * @returns Only a new admission permits a start. A receipt alone cannot confirm launch.
+ */
 export function reserveAttempt(intent: Intent, db: DatabaseSync, binding?: Binding):
   { attempt: string, admitted?: boolean } | 'conflict' | 'denied' {
   const { key, intentDigest, coordinated } = intent

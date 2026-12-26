@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 
+/** One source event for a run attempt, including its sequence, revision and original bytes. */
 export type Observation = {
   scope: { project: string, run: string, attempt: string }
   source?: string // Original producer, never the mirror's delivery ID.
@@ -22,14 +23,17 @@ type RecordEntry = Readonly<{
   carriedFromSeq: number | null
 }>
 
+/** Recorded observation revisions indexed by the original event identity. */
 export type Store = Map<string, readonly RecordEntry[]>
 
 function counter(value: number) {
   return Number.isSafeInteger(value) && value >= 0
 }
 
-// One synchronous writer. The store keeps revision history per original event.
-// A mirror may relocate the data, so compare the bytes and semantic metadata.
+/**
+ * Record one revision under its original event identity using a single synchronous writer.
+ * A mirror can move the data reference. Compare bytes and semantic metadata to distinguish duplicates from conflicts.
+ */
 export function observe(event: Observation, store: Pick<Store, 'get' | 'set'>) {
   const { scope, source, epoch, seq, revision, kind, bytes, dataRef } = event
   const origin = [scope?.project, scope?.run, scope?.attempt, source, epoch]

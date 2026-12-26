@@ -18,8 +18,10 @@ type Profile = {
 const controls = ['access', 'network', 'memoryBytes', 'cpuMillis', 'deadlineMs'] as const
 type Control = typeof controls[number]
 
-// Supplied by the trusted selected target, independently of the scheduler's request.
-// A discovery advertisement alone cannot supply a worker binding.
+/**
+ * Controls independently observed on the selected host. An advertised capability alone cannot authorize a
+ * launch.
+ */
 export type Observation = {
   target: Target
   binding: string
@@ -52,8 +54,10 @@ function valid(field: Control, value: unknown) {
   }
 }
 
-// Compare before transfer and again on the execution host. This function does
-// not create a grant, launch a worker or attest to cleanup.
+/**
+ * Match the requested controls to a fresh observation of the selected execution target.
+ * Repeat on the host before startup. A match neither grants capacity nor starts a worker.
+ */
 export function prepare(request: Profile & { target: Target }, observed: Observation | null, nowMs: number) {
   const stale = { kind: 'stale' } as const
   if (!observed?.effective || !present(observed.binding)) {

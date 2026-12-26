@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { allowance } from './allowance.mjs'
 import { requireThat } from './plan.mjs'
 
-// A donor supplies numbers, never account or billing credentials. No polling.
+/** Read one local usage snapshot from stdin and return the estimate and original limits for later checks. */
 export function preview() {
   requireThat(!process.stdin.isTTY, 'Provide fresh local usage on stdin. See components/donate/SKILL.md.')
   const raw = readFileSync(0,'utf8')
@@ -23,6 +23,11 @@ export function preview() {
   }
 }
 
+/**
+ * Require spare allowance in every window and respect previously protected balances.
+ * @param prior - Original limits when rechecking an active session.
+ * @returns The current estimate’s stop time in Unix milliseconds.
+ */
 export function checkPreview({result, limits}, prior) {
   requireThat(result.stopAt && Date.parse(result.stopAt)>Date.now() &&
     result.windows.every(w=>w.availablePercent>0),'No spare allowance in every window. Wait for a fresh check.')
@@ -37,7 +42,7 @@ export function checkPreview({result, limits}, prior) {
   return Date.parse(result.stopAt)
 }
 
-// Export a single display event. No calendar access, task scheduler or model call.
+/** Return a single iCalendar reminder as text. The caller decides whether to schedule it. */
 export function reminder({nextCheckAt}, now = Date.now()) {
   const time = ms => new Date(ms).toISOString().replace(/[-:]/g,'').replace(/\.\d{3}/,'')
   const next = Date.parse(nextCheckAt)

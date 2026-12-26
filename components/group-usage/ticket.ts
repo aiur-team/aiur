@@ -1,8 +1,7 @@
 type Query = { owner: string, repository: string, identifier: string, snapshot: string }
 type Cell = { input: number, output: number, gaps: readonly string[] }
 
-// Both maps belong to the same immutable repository snapshot. A retained
-// index maps human ticket identifiers to stable IDs, even after compaction.
+/** One immutable repository snapshot with an identifier index and any retained token totals. */
 export type Repository = {
   id: string
   index: ReadonlyMap<string, string> | null
@@ -10,13 +9,18 @@ export type Repository = {
   compacted: boolean // True once any older usage was retired, even in part.
 }
 
-// The host binds this port to the authenticated caller. Resolve metadata
-// only, without reading ticket identities or totals before authorization.
+/** Bind lookup and permission checks to the same authenticated caller. */
 export type Ledger = {
+  /** Resolve repository metadata without reading ticket identities or totals before authorization. */
   resolve(owner: string, repository: string, snapshot: string): Repository | undefined
+  /** Check read access on the resolved repository ID. */
   permits(repositoryId: string, action: 'usage:read'): boolean
 }
 
+/**
+ * Read ticket usage after checking the repository grant.
+ * @returns Token totals with coverage or the reason they cannot be reported. A missing record never implies zero.
+ */
 function ticket({ owner, repository, identifier, snapshot }: Query, ledger: Ledger) {
   try {
     const repo = ledger.resolve(owner, repository, snapshot)
@@ -46,4 +50,5 @@ function ticket({ owner, repository, identifier, snapshot }: Query, ledger: Ledg
   }
 }
 
+/** Read-only ticket usage queries scoped to a repository snapshot. */
 export const usage = { ticket }

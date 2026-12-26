@@ -1,20 +1,21 @@
-// Every offer gets the next position, including one that is dropped. Save the
-// position with the bytes, so a missing number shows the loss in the log too.
+/** Bytes and their original position in the stream. Gaps reveal samples dropped before storage. */
 export type Sample = { position: number, bytes: Uint8Array }
-// Resolve once the sample is safely stored. The same sample can come again.
+/** Resolve after storing the sample. A retry may present the same position again. */
 export type Sink = (sample: Sample) => Promise<unknown>
 
 type State = {
   limit: number, sink: Sink | null, waiting: Sample[], used: number, writing: boolean
   offered: number, dropped: number, flushed: number
 }
+/** Running counts of samples offered, dropped and flushed to the sink. */
 export type Capture = Readonly<Pick<State, 'offered' | 'dropped' | 'flushed'>>
 
 const states = new WeakMap<Capture, State>()
 
-// `limit` is the most bytes queued at once. The sink works on its own copy of
-// one sample, so up to that much more is in use during a write. Pass a null sink to turn capture off.
-// `flushed` is the last position up to which every accepted sample is stored.
+/**
+ * Create a byte-bounded queue with offer and drop counts plus the last flushed position. A null sink disables capture.
+ * The sink receives a separate copy of one sample, so a write can use up to `limit` additional bytes.
+ */
 export function openCapture(limit: number, sink: Sink | null): Capture {
   if (!Number.isSafeInteger(limit) || limit < 1) throw new TypeError('invalid limit')
   const state: State = { limit, sink, waiting: [], used: 0, writing: false, offered: 0, dropped: 0, flushed: 0 }
@@ -48,8 +49,10 @@ function write(state: State) {
   }, () => { state.writing = false })
 }
 
-// Returns at once and never throws because of the sink. 'accepted' means held
-// in memory. Only `flushed` says it was stored.
+/**
+ * Offer a copy without waiting for the sink. Acceptance means queued in memory.
+ * `flushed` tracks the last stored position. A failed write waits at the front until the next offer.
+ */
 export function offerSample(capture: Capture, bytes: Uint8Array):
   { status: 'accepted' | 'dropped', position: number } | { status: 'disabled' } {
   const state = states.get(capture)

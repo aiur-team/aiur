@@ -2,8 +2,7 @@ const modes = ['mute', 'async', 'sync', 'steer'] as const
 type Mode = typeof modes[number]
 type Action = 'none' | 'ping' | 'wake' | 'queue' | 'steer' | 'nextTurn'
 
-// The authority supplies actor, normalized addressing, current channel settings
-// and capability evidence for this listener. There is no transport in preview.
+/** Authenticated actor, normalized addressing, listener settings and verified delivery capabilities for one preview. */
 export type Preview = {
   settings: { channel: string, listener: string, mode: Mode, locked: boolean, revision: number }
   channel: string
@@ -18,6 +17,10 @@ export type Preview = {
   attention?: 'off' | 'queued' | 'immediate'
 }
 
+/**
+ * Choose a chat or event delivery action without sending anything.
+ * @returns The requested and effective modes, action, settings revision and reason.
+ */
 export function previewMode(input: Preview) {
   const { settings, actor, requested, adapter, target, addressed, fromAgent, attention } = input
   function result(action: Action, reason: string, effective: Mode | null = requested) {

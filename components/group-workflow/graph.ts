@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto'
 
-// family is the model family that really does the work, not the login it uses.
+/** Identity of the worker or reviewer. Family identifies the actual model family independently of login. */
 export type Assignee = { id: string, family?: string }
+/** One unit of work, review or human judgment bound to instructions and prerequisites. */
 export type Step = {
   id: string, kind: 'work' | 'review' | 'decision', by: Assignee
   needs: readonly string[]
@@ -13,15 +14,17 @@ export type Step = {
   // Set when project rules ask for another model family than the writer's.
   differentFamily?: boolean
 }
-// One verified result. The caller has already checked its proof with the owner.
+/** A completed step for this definition. The caller must first verify its evidence with the owner. */
 export type Receipt = { step: string, by: string, definition: string }
 type Failure = { error: 'invalidStep' | 'duplicateStep' | 'unknownStep' | 'cycle' | 'selfReview' | 'stale' | 'invalidReceipt', at: string[] }
 
 const text = (value: unknown) => typeof value === 'string' && value.trim() !== '' && value.isWellFormed()
 const unique = (names: readonly string[]) => [...new Set(names)].sort()
 
-// Preview only. Nothing is launched, and a ready step still needs current
-// permission and capacity. available lists who can take a step right now.
+/**
+ * Preview the workflow from approved steps, available assignees and checked receipts.
+ * @returns A validation error or a pinned definition with ready, waiting and held steps. Launch still needs permission and capacity.
+ */
 export function advance({ steps, available, receipts = [] }:
   { steps: readonly Step[], available: ReadonlySet<string>, receipts?: readonly Receipt[] }) {
   // One copy, so the values that were checked are the values in the definition.

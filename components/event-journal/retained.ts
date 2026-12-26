@@ -2,9 +2,11 @@ import { randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 import type { Fact, Stored } from './topics.ts'
 
-// Use as a Stream's append. The caller owns one trusted journal and its busy
-// timeout. Each stream keeps its newest `keep` facts, and a repeat is only
-// recognized while the original is kept. Sequences are never reused.
+/**
+ * Commit a fact and its sequence before delivery, retaining the newest `keep` facts per stream.
+ * Only retained IDs can be recognized as duplicates or conflicts. Sequences are never reused.
+ * Use a caller-owned journal with a busy timeout and no open transaction.
+ */
 export function appendFact(fact: Fact, db: DatabaseSync, keep: number):
   Stored | 'conflict' | 'unavailable' {
   if (!Number.isSafeInteger(keep) || keep < 1) throw new TypeError('invalid keep')

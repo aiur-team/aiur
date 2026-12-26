@@ -3,6 +3,7 @@ import { isAbsolute, resolve } from 'node:path'
 
 type Edit = { path: string, content: string }
 type Native = { name: string, version: string }
+/** One component revision’s proposed file edits, native packages and verification steps. */
 export type Contribution = {
   id: string, revision: string, edits: readonly Edit[], native: readonly Native[], verify: readonly string[]
 }
@@ -10,9 +11,7 @@ type FileState = { hash: string, managedHash?: string }
 type Installed = { version: string, pinned?: boolean, updater?: string, compatible: boolean }
 type Scope = 'project' | 'inherit'
 
-// A trusted host resolves the canonical root, verifies the selected contributions
-// and reads the files as regular files within it. null means observed absent.
-// Missing entries are unknown. The package manager owns version compatibility.
+/** Trusted project root, verified contributions, local file observations and package compatibility. Null means absent. Missing means unknown. */
 export type Inventory = {
   root: string, selected: readonly string[], scope?: Scope
   manifests: readonly Contribution[]
@@ -31,6 +30,11 @@ const named = (v: string) => typeof v === 'string' && v.trim() !== '' && v.isWel
 const local = (path: string) => path.split('/').every(part =>
   /^[\w.-]+$/.test(part) && !part.endsWith('.') && part.toLowerCase() !== '.git')
 
+/**
+ * Preview setup without writing files or installing packages.
+ * @param input - The host must resolve regular files within the project root and get compatibility from the package manager.
+ * @returns A plan, a conflict or a request to choose the configuration scope.
+ */
 export function previewSetup(input: Inventory) {
   const { root, baseDigest, selected } = input
   if (!isAbsolute(root) || resolve(root) !== root || !selected.length || !validHash(baseDigest)) return 'conflict'
@@ -95,4 +99,5 @@ export function previewSetup(input: Inventory) {
   return { ...plan, planDigest: hash(JSON.stringify(plan)) }
 }
 
+/** Proposed changes, deferred packages and checks bound to the selected revisions by a plan digest. */
 export type SetupPlan = Exclude<ReturnType<typeof previewSetup>, string>

@@ -6,6 +6,7 @@ type Event = {
   percent: number | null, step: string, observedMs: number
 }
 
+/** Evidence from the original worker owner for one attempt, turn and retained event window. */
 export type Receipt = {
   binding: Binding, generation?: string, session?: string, turn: number
   inputHash: string, revision: string, deadlineMs: number, limitRef: string
@@ -24,8 +25,7 @@ type Access = 'status' | 'result'
 type Recovered = { attempt: string, gap?: 'expired' | 'ahead', unconfirmedTurn?: number } & Pick<Receipt,
   'disposition' | 'events' | 'requestRef' | 'nonStart' | 'exit' | 'answerRef' | 'outputDigest' | 'outcome'>
 
-// Trusted, project-scoped adapters. Lookup is durable by attempt, never by latest session.
-// Cancellation must survive caller loss, but reading a receipt must never request it.
+/** Look up receipts by attempt. Cancellation survives caller loss and must never run during a read. */
 export type Recovery = {
   reservations: DatabaseSync, sessions: Store
   access(attempt: string, generation?: string): Access | undefined
@@ -78,6 +78,11 @@ function consistent(record: Receipt) {
     (exit !== undefined || stopped === true)
 }
 
+/**
+ * Read the original attempt without launching or cancelling a worker.
+ * @param after - Last consumed event cursor. Status-only readers receive no events.
+ * @returns A matching receipt, including any replay gap, or uncertain if the evidence cannot be verified.
+ */
 export async function recoverAttempt(key: string, after: number, source: Recovery): Promise<Recovered | 'uncertain'> {
   if (!text(key) || !count(after) || typeof source?.cancel !== 'function') return 'uncertain'
   try {
