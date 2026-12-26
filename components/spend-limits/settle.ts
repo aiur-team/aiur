@@ -117,6 +117,8 @@ function post(r: SettleRequest, db: DatabaseSync, source: SettlementSource): Set
  * @param source - Trusted terminal and usage readers, independent of the submitted references.
  * @returns Cumulative charge and verified release in the original unit, or a refusal. Corrections
  * debit only the increase. A decrease, overrun or disputed capacity pauses new reservations.
+ * Even a successful charge can set spend_policy.accepting to zero. Review blocked entries in
+ * spend_settlements for any excess beyond the zero balance before resuming admissions.
  */
 export function settle(request: SettleRequest, db: DatabaseSync | null, source: SettlementSource): SettleResult {
   if (!request) return 'uncertain'
