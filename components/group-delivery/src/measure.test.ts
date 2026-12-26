@@ -321,3 +321,63 @@ test('every creation claim counts at any cutoff, and a contested one starts no c
     assert.deepEqual([report.later, report.tickets[0].status], [[], 'unknown'])
   }
 })
+
+test('an end claimed inside and after the window is disputed, and claims only after it change nothing', () => {
+  const created = event('a', 'created', 0), requested = event('a', 'requested', 0)
+  for (const [kind, status] of [['merged', 'merged'], ['verified', 'verified'], ['cancelled', 'cancelled'], ['closed', 'unverified']] as const) {
+    const facts = [created, requested, event('a', kind, 60)]
+    const one = result(facts).tickets[0]
+    assert.equal(one.status, status)
+    // Whichever claim is true, this record does not say what happened before 100.
+    const report = result([...facts, event('a', kind, 110)]), [ticket] = report.tickets
+    assert.deepEqual(result([...facts, event('a', kind, 100)]).tickets, report.tickets)
+    assert.deepEqual([ticket.status, ticket.mergeMs, ticket.verificationMs, ticket.ageMs], ['unknown', null, null, null], kind)
+    assert.deepEqual([report.gaps.includes('a: ambiguous ' + kind), report.unfinished], [true, []])
+    // Both claims leave the window open. The boundary itself is after it.
+    const late = result([created, requested, event('a', kind, 100), event('a', kind, 110)])
+    assert.deepEqual([late.tickets[0].status, late.tickets[0].ageMs, late.gaps], ['open', 100, []], kind)
+  }
+  // A mirror of the same time is no second claim, and other ends keep their own evidence.
+  const mirror = { ...event('a', 'merged', 60), source: 'mirror' }
+  assert.equal(result([created, event('a', 'merged', 60), mirror]).rows[0].value, 60)
+  const proof = result([created, requested, event('a', 'verified', 50), event('a', 'closed', 60), event('a', 'closed', 110)])
+  assert.equal(proof.rows[1].value, 50)
+  // The request starts the other clock, so its dispute withholds only that duration.
+  const twice = result([created, requested, event('a', 'requested', 110), event('a', 'merged', 60), event('a', 'verified', 70)])
+  assert.deepEqual(twice.rows.map(row => row.value), [60, null])
+})
+
+test('a merge claimed before and after a window keeps its ticket in the count of that window', () => {
+  const facts = [event('a', 'created', 0), event('a', 'merged', 40), event('a', 'closed', 40)]
+  assert.deepEqual(result(facts, { fromMs: 50 }).tickets, [])
+  const report = result([...facts, event('a', 'merged', 110)], { fromMs: 50 })
+  assert.deepEqual(report.rows.map(row => [row.eligible, row.observed]), [[1, 0], [1, 0]])
+  assert.deepEqual(report.unfinished, [])
+})
+
+test('a dispute across the cutoff ignores order and copies, and leaves parts and other tickets alone', () => {
+  const claim = event('a', 'merged', 110)
+  const facts = [event('a', 'created', 0), event('a', 'intermediate', 20), event('a', 'merged', 60), claim,
+    event('b', 'created', 0), event('b', 'intermediate', 20), event('b', 'merged', 70), event('b', 'intermediate', 110),
+    event('b', 'failed', 30), event('b', 'failed', 110)]
+  const report = result(facts)
+  // Parts and failures are separate events, so one after the window disputes and counts nothing.
+  assert.deepEqual(report.tickets.map(({ subject, status, mergeMs }) => [subject, status, mergeMs]), [['a', 'unknown', null], ['b', 'merged', 70]])
+  assert.deepEqual([report.gaps, report.tickets[1].failures], [['a: ambiguous merged'], 1])
+  assert.deepEqual(result([...facts, { ...claim, observedMs: 130 }]).tickets, report.tickets)
+  const turned = result(facts.toReversed())
+  assert.deepEqual([turned.tickets.toReversed(), turned.gaps], [report.tickets, report.gaps])
+  // Once the window holds both claims the answer is still the same.
+  assert.equal(result(facts, { untilMs: 150 }).tickets[0].status, 'unknown')
+  assert.equal(measure({ ...base, facts: [...facts, { ...claim, scope: ['factory', 'other', 'v1'] }] }, allow), 'forbidden')
+})
+
+test('another valid end decides beside a disputed one, a proof before a merge and a merge before a close', () => {
+  const rows = [['merged', 'verified', 'verified'], ['closed', 'verified', 'verified'], ['verified', 'merged', 'merged'],
+    ['closed', 'merged', 'merged'], ['merged', 'closed', 'unverified'], ['merged', 'cancelled', 'cancelled']] as const
+  for (const [disputed, valid, status] of rows) {
+    const report = result([event('a', 'created', 0), event('a', disputed, 60), event('a', disputed, 110), event('a', valid, 70)])
+    assert.equal(report.tickets[0].status, status, disputed + ' beside ' + valid)
+    assert.ok(report.gaps.includes('a: ambiguous ' + disputed))
+  }
+})
