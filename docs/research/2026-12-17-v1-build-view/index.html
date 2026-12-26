@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Aiur V1 build view</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f3f1ec,#16171a);--surface:light-dark(#fff,#1e2025);--surface3:light-dark(#ebe8e1,#292d34);--fg:light-dark(#1e1c19,#edeef0);--muted:light-dark(#67625a,#969aa4);--line:light-dark(rgba(40,32,20,.10),rgba(221,226,235,.12));--line2:light-dark(rgba(40,32,20,.18),rgba(221,226,235,.20));--accent:light-dark(#2563d9,#2f86ff);--accent-ink:light-dark(#1d4fb3,#8fbcff);--good-ink:light-dark(#15803d,#74d47f);--good-soft:light-dark(rgba(31,157,77,.13),rgba(63,185,80,.14));--shadow:light-dark(0 1px 2px rgba(58,44,18,.10),0 1px 2px rgba(0,0,0,.35));--display:Bungee,"Space Grotesk",sans-serif;--body:"Space Grotesk",system-ui,-apple-system,"Segoe UI",sans-serif;--mono:"JetBrains Mono",ui-monospace,Menlo,monospace}
+*{box-sizing:border-box;min-width:0}
+body{font:16px/1.45 var(--body);background:var(--bg);color:var(--fg);margin:0;overflow-wrap:anywhere}
+.wrap{max-width:860px;margin:0 auto;padding-inline:max(4vw,16px)}
+header{padding-block:22px 6px}
+h1{font:400 clamp(28px,5vw,40px)/1.05 var(--display);margin:0}
+main{padding-block:14px 72px}
+a{color:var(--accent-ink)}
+a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);padding:14px;margin:0 0 14px}
+.ch{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pos{font:400 1.1rem/1 var(--display);color:var(--accent-ink)}
+.ct{font:600 1.05rem/1.25 var(--body);flex:1;margin:0}
+.pn{font:700 .72rem/1 var(--mono);color:var(--muted)}
+.track{height:10px;border-radius:999px;background:var(--surface3);overflow:hidden}
+.track i{display:block;height:100%;border-radius:999px;background:var(--accent)}
+.ch .track{width:64px;flex:none}
+.sum{display:flex;gap:8px;font-size:.88rem;margin-bottom:4px}
+.sum .pn{margin-left:auto}
+.stop{font-size:.9rem;margin:8px 0;color:var(--muted)}
+.tk{display:grid;grid-template-columns:4.2rem minmax(0,1fr) auto;gap:8px;align-items:center;padding:7px 0;border-top:1px solid var(--line);font-size:.9rem}
+.tk small{color:var(--muted);display:block;font-size:.76rem}
+.num{font:700 .78rem/1.3 var(--mono);text-decoration:none}
+.pill{font:600 .7rem/1 var(--mono);padding:5px 8px;border-radius:999px;background:var(--surface3);color:var(--muted);white-space:nowrap}
+.pill.closed{background:var(--good-soft);color:var(--good-ink)}
+</style>
+</head>
+<body>
+<header class="wrap"><h1>V1 Build</h1></header>
+<main class="wrap" id="build">Loading…</main>
+<script>
+// Public plan files only. Serve docs/research over HTTP so these resolve.
+const PLAN = '../2026-12-15-aiur-v1-component-review/implementation/'
+const GH = 'https://github.com/aiur-team/aiur/issues/'
+// Fill from GitHub before rendering: {9061: 'closed', 9116: 'open'}.
+// A missing issue stays unknown. Never show it as zero progress.
+const STATE = {}
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';')
+
+function progress(tickets) {
+  const known = tickets.every(t => STATE[t.tracker])
+  const done = tickets.filter(t => STATE[t.tracker] === 'closed').length
+  const label = known ? done + '/' + tickets.length + ' closed' : 'status not loaded'
+  return { label, bar: '<div class="track" role="img" aria-label="' + label + '">' +
+    (known ? '<i style="width:' + 100 * done / tickets.length + '%"></i>' : '') + '</div>' }
+}
+
+function buildHtml(order, graph) {
+  const byId = new Map(graph.tickets.map(t => [t.id, t]))
+  const all = progress(graph.tickets)
+  return '<div class="card"><div class="sum"><span>' + graph.tickets.length + ' tickets</span><span class="pn">' + all.label + '</span></div>' + all.bar + '</div>' +
+    order.map((group, i) => {
+      const tickets = group.tickets.map(id => byId.get(id)), p = progress(tickets)
+      return '<section class="card"><div class="ch"><span class="pos">' + (i + 1) + '</span><h2 class="ct">' + esc(group.name) + '</h2>' + p.bar + '<span class="pn">' + p.label + '</span></div>' +
+        '<p class="stop">' + esc(group.benefit) + '</p>' +
+        tickets.map(t => '<div class="tk"><a class="num" href="' + GH + t.tracker + '">#' + t.tracker + '</a><span>' + esc(t.title) +
+          '<small>' + esc(t.id) + ' · after ' + (t.depends_on.map(id => '#' + byId.get(id).tracker).join(', ') || 'nothing') + '</small></span>' +
+          '<span class="pill ' + (STATE[t.tracker] ?? '') + '">' + (STATE[t.tracker] ?? 'unknown') + '</span></div>').join('') + '</section>'
+    }).join('')
+}
+
+const load = async path => {
+  const response = await fetch(PLAN + path)
+  if (!response.ok) throw Error(path + ' returned ' + response.status)
+  return response.json()
+}
+const root = document.getElementById('build')
+Promise.all([load('launch/order.json'), load('graph.json')]).then(
+  ([order, graph]) => { root.innerHTML = buildHtml(order, graph) },
+  error => { root.textContent = 'Could not load the plan: ' + error.message })
+</script>
+</body>
+</html>
