@@ -25,7 +25,7 @@ onBeforeUnmount(() => window.removeEventListener('message', remember))
 
 <template>
   <main class="guide-page build-example vp-raw">
-    <GuideHeading id="build-order" title="Build order" status="Dashboard example">
+    <GuideHeading id="build-order" title="Build Order" status="Dashboard example">
       <p>Follow Aiur V1 from the first ticket to the final check. Select a ticket to see its PRs and dependencies.</p>
     </GuideHeading>
     <p v-if="agent" class="agent-notes">
