@@ -1,0 +1,267 @@
+// Web API Host. BO-46#interfaces and integration/reviews/40-52.md, V1-46-A…D.
+// V1-46-C in integration/METHODS.md, V1-16-C for journal generations.
+// V0 be8676b3 usage_accounts_api_controller.ex used an explicit projection and no-store.
+import assert from 'node:assert/strict'
+import test from 'node:test'
+
+export const contract = {
+  owner: 'BO-46',
+  scope: 'Map selected HTTP operations to project-scoped replies and retained events. Recheck authority at the final controlled write.',
+  assumptions: [
+    'The trusted host supplies the viewer. An immutable grant binds viewer, project, ticket, operation and permission revision.',
+    'Authorization is serialized with the last controlled write. The owner checks its own domain and supplies safe errors.',
+    'BO-16 supplies authentic ordered positions and opaque event IDs for one origin and topic per stream generation.',
+  ],
+  invariants: [
+    'Unselected or unauthorized requests never call the owner. A late denial reveals no result.',
+    'No snapshot or buffered frame crosses the boundary under an obsolete grant.',
+    'Each page receives contiguous owner IDs once. Disconnect releases its producer without a final flush.',
+  ],
+  progress: 'With a valid grant and retained cursor, the next frame can pass. A gap requires a fresh authorized snapshot.',
+  exclusions: [
+    'Bytes already handed off cannot be recalled. Network buffers, live grant fencing, producer cancellation and GitHub calls need adapter tests.',
+    'One read projection, one mutation and a one-frame buffer. No general HTTP parser or journal integrity proof.',
+  ],
+  tickets: {
+    'V1-46-A': 'Select exact method, version and path before loading a handler. Reject collisions.',
+    'V1-46-B': 'Preserve mutation identity, owner revision and safe errors. Return only allowed fields under current authority.',
+    'V1-46-C': 'Recheck each flush, bind reconnect to viewer and stream, cancel on disconnect and resync on gaps.',
+    'V1-46-D': 'Ten pages can use saved snapshots, replay once and unsubscribe without requesting a tracker refresh.',
+  },
+} as const
+
+type Grant = Readonly<{
+  viewer: 'Ada' | 'Bo'
+  repo: 'R' | 'S'
+  ticket: '42' | '43'
+  purpose: 'usage' | 'activity' | 'edit'
+  revision: 1 | 2
+}>
+type Route = readonly [methodVersionPath: string, purpose: Grant['purpose']]
+type Request = Omit<Grant, 'purpose' | 'revision' | 'viewer'> & { viewer: Grant['viewer'] | null, route: string, key?: string }
+type Owner = (source: 'saved' | 'action' | 'tracker', scope: Grant, key?: string) =>
+  { revision: string, count: number, internal: string } | { error: 'stale' }
+const usage: Route = ['GET v1 /usage', 'usage']
+const activity: Route = ['GET v1 /activity', 'activity']
+const edit: Route = ['POST v1 /priority', 'edit']
+const ada: Grant = { viewer: 'Ada', repo: 'R', ticket: '42', purpose: 'usage', revision: 1 }
+
+function mount(routes: readonly Route[]) {
+  const enabled = new Map(routes)
+  if (enabled.size !== routes.length) throw Error('duplicate route')
+  return enabled
+}
+
+function same(a: Grant, b: Grant) {
+  return a.viewer === b.viewer && a.repo === b.repo && a.ticket === b.ticket &&
+    a.purpose === b.purpose && a.revision === b.revision
+}
+
+const selected = mount([usage, activity])
+
+test('only selected operations may call their owner, and only for the granted project', () => {
+  assert.throws(() => mount([usage, [usage[0], 'activity']]), /duplicate route/)
+  const request: Request = { viewer: 'Ada', repo: 'R', ticket: '42', route: usage[0] }
+  const never = () => assert.fail('unexpected owner invocation')
+  for (const route of ['GET v1 /transcript', 'GET v2 /usage', 'POST v1 /usage', edit[0]]) {
+    assert.equal(decide(selected, { ...request, route }, ada, ada, never).status, 404)
+  }
+  assert.equal(decide(selected, { ...request, viewer: null }, ada, ada, never).status, 401)
+  assert.equal(decide(selected, { ...request, repo: 'S' }, ada, ada, never).status, 403)
+  const change = mount([edit]), authorized: Grant = { ...ada, purpose: 'edit' }
+  const write = { ...request, route: edit[0] }
+  assert.equal(decide(change, write, authorized, authorized, never).status, 400)
+  const stale = decide(change, { ...write, key: 'op-01' }, authorized, authorized, (source, actor, key) => {
+    assert.deepEqual([source, actor, key], ['action', authorized, 'op-01'])
+    return { error: 'stale' }
+  })
+  assert.deepEqual(stale, { status: 409, cache: 'no-store', error: 'stale' })
+})
+
+// 49 × 49 before/after grants. Only the first two match the request,
+// at distinct revisions. The expected positions follow from the product order.
+test('snapshot access before reading and after the owner replies', () => {
+  const grants: (Grant | null)[] = []
+  for (const viewer of ['Ada', 'Bo'] as const) for (const repo of ['R', 'S'] as const)
+    for (const ticket of ['42', '43'] as const) for (const purpose of ['usage', 'activity', 'edit'] as const)
+      for (const revision of [1, 2] as const) grants.push({ viewer, repo, ticket, purpose, revision })
+  grants.push(null)
+  for (const [i, before] of grants.entries()) for (const [j, after] of grants.entries()) {
+    let calls = 0
+    const result = decide(selected, { viewer: 'Ada', repo: 'R', ticket: '42', route: usage[0] }, before, after, () => {
+      calls++
+      return { count: 7, revision: 'r3', internal: 'private' }
+    })
+    // Both revisions can start a request. A different revision at send requires a fresh request.
+    assert.equal(calls, i < 2 ? 1 : 0)
+    assert.deepEqual(result, i < 2 && i === j
+      ? { status: 200, cache: 'no-store', count: 7, revision: 'r3' }
+      : { status: 403, cache: 'no-store' })
+  }
+})
+
+export function decide(routes: ReadonlyMap<string, Grant['purpose']>, req: Request, before: Grant | null,
+  atWrite: Grant | null, invoke: Owner) {
+  const cache = 'no-store'
+  const purpose = routes.get(req.route)
+  if (!purpose) return { status: 404, cache }
+  if (!req.viewer) return { status: 401, cache }
+  if (!before || before.viewer !== req.viewer || before.repo !== req.repo ||
+      before.ticket !== req.ticket || before.purpose !== purpose) return { status: 403, cache }
+  if (purpose === 'edit' && !req.key) return { status: 400, cache }
+  const record = invoke(purpose === 'edit' ? 'action' : 'saved', before, req.key)
+  if (!atWrite || !same(before, atWrite)) return { status: 403, cache }
+  if ('error' in record) return { status: 409, cache, error: record.error }
+  return { status: 200, cache, count: record.count, revision: record.revision }
+}
+
+
+// BO-16 checks the authentic journal and retained interval. The HTTP cursor
+// additionally binds effective visibility. One origin and topic per generation.
+type Cursor = { grant: Grant, journal: string, through: number }
+function resume(current: Grant, cursor: Cursor, journal: string, oldest: number, last: number) {
+  if (!same(current, cursor.grant)) return 403
+  if (!Number.isSafeInteger(cursor.through) || cursor.through < 0) return 400
+  if (!Number.isSafeInteger(oldest) || !Number.isSafeInteger(last) || oldest < 1 || last < oldest) return 409
+  return journal !== cursor.journal || cursor.through < oldest - 1 || cursor.through > last ? 409 : 200
+}
+
+// One controlled slot. The IDs come from the owner, never from the sequence.
+const ids = { 10: 'c', 11: 'a', 12: 'b', 15: 'k' } as const
+type Frame = keyof typeof ids
+const actions = [10, 11, 12, 15, 'allow reply', 'flush', 'disconnect', 'revoke', 'reissue'] as const
+type Action = typeof actions[number]
+type Page = Readonly<{
+  state: 'open' | 'closed' | 'denied' | 'resync'
+  subscribed: boolean
+  current: Grant | null
+  cursor: Cursor
+  buffered: Frame | null
+  answered: boolean
+  sent: readonly string[]
+}>
+
+function page(grant: Grant, through = 9): Page {
+  return { state: 'open', subscribed: true, current: grant, cursor: { grant, journal: 'j', through },
+    buffered: null, answered: false, sent: [] }
+}
+function stop(p: Page, state: 'closed' | 'denied' | 'resync'): Page {
+  return { ...p, state, subscribed: false, buffered: null, answered: false }
+}
+
+export function step(p: Page, action: Action, atWrite?: Grant | null): Page {
+  if (p.state !== 'open') return p
+  if (action === 'disconnect') return stop(p, 'closed')
+  // Explicit revocation interrupts a blocked producer. A new grant needs a new feed.
+  if (action === 'revoke' || action === 'reissue') return stop({ ...p, current: null }, 'denied')
+  if (action === 'allow reply') return p.buffered === null ? p : { ...p, answered: true }
+  if (!p.current || !same(p.cursor.grant, p.current)) return stop(p, 'denied')
+  if (action === 'flush') {
+    // The authority may already have changed before its notification arrives.
+    if (!atWrite || !same(p.cursor.grant, atWrite)) return stop({ ...p, current: null }, 'denied')
+    if (!p.answered || p.buffered === null) return p
+    return { ...p, sent: [...p.sent, ids[p.buffered]], cursor: { ...p.cursor, through: p.buffered },
+      buffered: null, answered: false }
+  }
+  if (action <= p.cursor.through || action === p.buffered) return p
+  if (p.buffered !== null || action !== p.cursor.through + 1) return stop(p, 'resync')
+  return { ...p, buffered: action }
+}
+
+const advance = (p: Page, ...events: Action[]) => events.reduce<Page>((s, e) => step(s, e, s.current), p)
+const feed: Grant = { ...ada, purpose: 'activity' }
+
+test('revocation overtakes an authorization reply while another viewer keeps reading', () => {
+  for (const viewer of ['Ada', 'Bo'] as const) {
+    const slow = advance(page({ ...feed, viewer }, 10), 11, 'allow reply', 'flush', 12)
+    const finish = viewer === 'Ada' ? step(slow, 'revoke') : slow
+    const next = advance(finish, 'allow reply', 'flush')
+    assert.deepEqual([next.sent, next.state, next.subscribed],
+      viewer === 'Ada' ? [['a'], 'denied', false] : [['a', 'b'], 'open', true])
+  }
+})
+
+test('revocation tears down a stalled reader even if it never flushes', () => {
+  const stalled = advance(page(feed), 10, 'allow reply')
+  assert.equal(step(stalled, 'flush').state, 'denied')
+  for (const event of ['revoke', 'reissue'] as const) {
+    const closed = step(stalled, event)
+    assert.deepEqual([closed.state, closed.subscribed, closed.buffered, closed.answered], ['denied', false, null, false])
+    assert.deepEqual(advance(closed, 'allow reply', 'flush').sent, [])
+  }
+})
+
+test('reconnect binds the viewer, query, journal and readable interval', () => {
+  const c = page(feed, 11).cursor
+  for (const change of [{ repo: 'S' }, { ticket: '43' }, { viewer: 'Bo' }, { purpose: 'usage' }, { revision: 2 }] as const) {
+    assert.equal(resume({ ...feed, ...change }, c, 'j', 12, 15), 403)
+  }
+  assert.equal(resume(feed, c, 'replacement', 1, 15), 409)
+  assert.equal(resume(feed, c, 'j', 15, 15), 409)
+  assert.equal(resume(feed, c, 'j', 1, 10), 409)
+  for (const through of [NaN, 11.5, -1]) assert.equal(resume(feed, { ...c, through }, 'j', 10, 15), 400)
+  const gap = advance(page(feed, 11), 15, 'allow reply', 'flush')
+  assert.deepEqual([gap.state, gap.cursor.through, gap.sent], ['resync', 11, []])
+  const fresh = advance(page(feed, 14), 15, 'allow reply', 'flush')
+  assert.deepEqual(fresh.sent, ['k'])
+  assert.equal(advance(page(feed), 10, 11).state, 'resync')
+})
+
+test('ten passive pages read saved snapshots, reconnect, deduplicate and close', () => {
+  const calls: string[] = []
+  const owner: Owner = source => {
+    calls.push(source)
+    return { revision: '9', count: 9, internal: 'private' }
+  }
+  const request: Request = { viewer: 'Ada', repo: 'R', ticket: '42', route: activity[0] }
+  let active = 0
+  for (let reader = 0; reader < 10; reader++) {
+    const snapshot = decide(selected, request, feed, feed, owner)
+    assert.equal(snapshot.revision, '9')
+    const first = advance(page(feed), 10, 'allow reply', 'flush', 'disconnect')
+    assert.equal(decide(selected, { ...request, route: edit[0] }, feed, feed, owner).status, 404)
+    assert.equal(resume(feed, first.cursor, 'j', 10, 11), 200)
+    const next = advance(page(feed, first.cursor.through), 10, 11, 'allow reply', 'flush', 'disconnect')
+    assert.deepEqual([...first.sent, ...next.sent], ['c', 'a'])
+    active += Number(first.subscribed) + Number(next.subscribed)
+  }
+  assert.equal(active, 0)
+  assert.deepEqual(calls, Array(10).fill('saved'))
+})
+
+// Independently compare the emitted prefix, the write boundary and outstanding
+// readers after every reachable event. Roles and journals are held fixed here.
+function explore(transition: typeof step) {
+  const first = page(feed)
+  const states = new Map([[JSON.stringify(first), first]])
+  const grants: (Grant | null)[] = [feed, null, { ...feed, revision: 2 }]
+  for (const before of states.values()) for (const action of actions)
+  for (const live of action === 'flush' ? grants : [before.current]) {
+    const after = transition(before, action, live)
+    const authorized = live === feed
+    const mustSend = before.state === 'open' && authorized && action === 'flush' &&
+      before.answered && before.buffered !== null
+    const n = before.sent.length + Number(mustSend)
+    assert.equal(after.sent.length, n, 'wrong output at the boundary')
+    assert.deepEqual(after.sent, ['c', 'a', 'b'].slice(0, n), 'non-contiguous owner IDs')
+    assert.equal(after.cursor.through, 9 + n)
+    if (after.state !== 'open' || ['disconnect', 'revoke', 'reissue'].includes(String(action)) ||
+        action === 'flush' && !authorized) {
+      assert.equal(after.subscribed, false, 'reader still active')
+      assert.equal(after.buffered, null)
+    } else assert.equal(after.subscribed, true)
+    states.set(JSON.stringify(after), after)
+  }
+  return states.size
+}
+
+test('every interleaving of four positions and five authorization or transport events', t => {
+  const states = explore(step)
+  t.diagnostic(`${states} reachable states × ${actions.length + 2} events including three possible grants at flush`)
+  assert.equal(states, 22)
+  assert.equal(explore((p, event, grant) => ({ ...step(p, event, grant) })), states)
+  const cached: typeof step = (p, event, grant) => step(p, event, p.answered ? p.current : grant)
+  assert.throws(() => explore(cached), /wrong output at the boundary/)
+  const leaked: typeof step = (p, event, grant) => event === 'disconnect' ? { ...step(p, event), subscribed: true } : step(p, event, grant)
+  assert.throws(() => explore(leaked), /reader still active/)
+})
