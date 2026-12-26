@@ -1,0 +1,16 @@
+{
+  "name": "@aiur/dashboard",
+  "version": "0.0.0-local",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "files": [
+    "dist/shell.js", "dist/shell.d.ts",
+    "dist/navigation.js", "dist/navigation.d.ts",
+    "NOTICE"
+  ],
+  "exports": {
+    "./shell": { "types": "./dist/shell.d.ts", "import": "./dist/shell.js" },
+    "./navigation": { "types": "./dist/navigation.d.ts", "import": "./dist/navigation.js" }
+  }
+}
