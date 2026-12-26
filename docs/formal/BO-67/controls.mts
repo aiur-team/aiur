@@ -25,6 +25,15 @@ test('negative control: each check catches a real weaker rule, for the expected 
     /bound a write/
   )
   fails(() => checkPlans((all, selected) => plan(all, selected.split('.').at(-1)!)), /bound something that is not there/)
+  // Keeping the object of the host instead of a copy.
+  fails(
+    () =>
+      checkPlans((all, selected) => {
+        const found = plan(all, selected)
+        return typeof found === 'object' ? { ...found, operation: all.find(item => same(found.operation, item))! } : found
+      }),
+    /the binding follows the object of the host/
+  )
   // Trusting the list, comparing only names, or only the version.
   fails(
     () =>

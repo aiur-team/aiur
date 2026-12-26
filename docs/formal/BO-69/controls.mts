@@ -66,7 +66,11 @@ test('negative control: each check catches a real weaker rule, for the expected 
       },
       /sent again without an answer/
     ],
-    [{ reserve: world => world.row === null }, /sent to a device that was removed/],
+    [{ reserve: world => world.row === null && !world.old }, /sent to a device that was removed/],
+    // Calling the provider for each copy, and for a copy that outlived its row.
+    [{ reserve: world => world.registered && !world.old }, /called the provider twice/],
+    [{ reserve: world => world.registered && world.row === null }, /took a copy that is too old|called the provider twice/],
+    [{ reserve: world => rules.reserve(world) && world.inFlight === 0 }, /lost both copies/],
     // Reading the receipt of the other device, and saying that admission is delivery.
     [{ look: world => ({ stage: world.other, sentAt: world.old ? 0 : day }) }, /claimed an answer that never came/],
     [
@@ -94,6 +98,6 @@ test('negative control: each check catches a real weaker rule, for the expected 
       look: world => rules.look({ ...world }),
       inspect: (registered, now, look) => inspect(registered, now, look)
     }),
-    32
+    64
   )
 })

@@ -32,6 +32,9 @@ test('negative control: each check catches a real weaker rule, for the expected 
       { interrupted: { used: true, pairing: true, receipt: false } },
       /stuck after an interruption|the parts were not written together/
     ],
+    // Naming a pairing although the commit was interrupted.
+    [{ told: outcome => outcome }, /promised a pairing that does not exist/],
+    [{ told: () => 'unknown' }, /hid an answer/],
     // Forgetting one check of the approval.
     [
       change((store, peer, request) => [store, store.approvals[request.approval]?.device ?? peer, request]),
@@ -94,6 +97,7 @@ test('negative control: each check catches a real weaker rule, for the expected 
   assert.equal(
     explore({
       interrupted: { ...rules.interrupted },
+      told: (outcome, course) => rules.told(outcome, course),
       ends: (pairings, number) => rules.ends([...pairings], number),
       enroll: (store, peer, request) => rules.enroll({ ...store }, peer, { ...request })
     }),

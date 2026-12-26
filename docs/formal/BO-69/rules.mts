@@ -37,6 +37,7 @@ export type World = {
   registered: boolean
   old: boolean
   intent: boolean // saved by the sender
+  inFlight: number // copies of the submission that have not reached the relay
   row: Stage | null
   other: Stage // what the relay stores for A and for B
   calls: number
@@ -46,6 +47,8 @@ export type World = {
 export type Event =
   | 'submit'
   | 'submit, reply lost'
+  | 'two submit at once'
+  | 'a copy arrives'
   | 'accepts'
   | 'accepts, not recorded'
   | 'rejects'
@@ -59,6 +62,7 @@ export const start: World = {
   registered: true,
   old: false,
   intent: false,
+  inFlight: 0,
   row: null,
   other: 'delivered',
   calls: 0,
@@ -69,7 +73,8 @@ export const start: World = {
 export const rules = {
   // The sender looks at its own record, never at a missing receipt.
   maySubmit: (world: World) => !world.intent,
-  reserve: (world: World) => world.registered && world.row === null,
+  // The relay reserves in one step. After a day the row may be gone, so an old copy is refused.
+  reserve: (world: World) => world.registered && world.row === null && !world.old,
   look: (world: World): Row | null | 'broken' => world.row && { stage: world.row, sentAt: world.old ? 0 : day },
   inspect
 }
@@ -78,14 +83,17 @@ export type Rules = typeof rules
 
 /** Applies one event to the world, with the rules under test. */
 export function step(world: World, event: Event, allow: Rules = rules): World {
+  const arrive = (now: World): World => (allow.reserve(now) ? { ...now, row: 'queued', calls: now.calls + 1 } : now)
   const open = world.row === 'queued' && world.truth === 'none' && world.calls === 1
   switch (event) {
     case 'submit':
-    case 'submit, reply lost': {
-      if (!allow.maySubmit(world)) return world
-      const saved = { ...world, intent: true }
-      return allow.reserve(world) ? { ...saved, row: 'queued', old: false, calls: world.calls + 1 } : saved
-    }
+    case 'submit, reply lost':
+      return allow.maySubmit(world) ? arrive({ ...world, intent: true }) : world
+    // Both processes read the same saved intent before either copy arrives.
+    case 'two submit at once':
+      return allow.maySubmit(world) ? { ...world, intent: true, inFlight: 2 } : world
+    case 'a copy arrives':
+      return world.inFlight ? arrive({ ...world, inFlight: world.inFlight - 1 }) : world
     case 'accepts':
       return open ? { ...world, row: 'delivered', truth: 'accepted' } : world
     case 'accepts, not recorded':
@@ -96,7 +104,7 @@ export function step(world: World, event: Event, allow: Rules = rules): World {
     case 'connection breaks':
       return open ? { ...world, row: 'error' } : world
     case 'a day passes':
-      return { ...world, old: true }
+      return world.intent ? { ...world, old: true } : world
     case 'row removed':
       return world.old ? { ...world, row: null } : world
     case 'registration ends':

@@ -69,9 +69,14 @@ export function explore(allow: Rules) {
       for (const operation of ['one', 'two', 'three'] as const)
         for (const name of ['first', 'second', 'child'] as const)
           for (const gateway of ['g', 'h'])
-            for (const interrupted of flags) {
-              const { store: after, outcome } = enroll(store, peer, { operation, approval: name, gateway }, interrupted, allow),
+            for (const course of ['answered', 'reply lost', 'interrupted'] as const) {
+              const request = { operation, approval: name, gateway },
+                { store: after, outcome: told } = enroll(store, peer, request, course, allow),
+                // What the store decided, whatever the caller learned.
+                outcome = allow.enroll(store, peer, request),
                 approval = approvals[name]
+
+              if (course === 'answered') assert.deepEqual(told, outcome, 'hid an answer')
               const right = approval && approval.device === peer && gateway === 'g',
                 own = receipts.find(item => item.operation === operation)
               if (!right) assert.deepEqual([after, outcome], [store, 'mismatch'], 'a wrong device or gateway got somewhere')
@@ -94,11 +99,16 @@ export function explore(allow: Rules) {
               }
               if (right && own?.approval === name && pairings.some(item => item.number === own.pairing && item.live))
                 assert.ok(typeof outcome === 'object', 'hid the original pairing')
+              if (typeof told === 'object')
+                assert.ok(
+                  after.pairings.some(item => item.number === told.pairing && item.live),
+                  'promised a pairing that does not exist'
+                )
               next.push(after)
               // The same request again, after an interruption or a lost reply.
               if (typeof outcome === 'object')
                 assert.ok(
-                  typeof enroll(after, peer, { operation, approval: name, gateway }, false, allow).outcome === 'object',
+                  typeof enroll(after, peer, request, 'answered', allow).outcome === 'object',
                   'stuck after an interruption'
                 )
             }

@@ -15,13 +15,15 @@ export const contract = {
   assumptions: [
     'The connection proves which device is speaking. The operator confirmed that device and this gateway.',
     'The store commits all parts of one change or none, and lets competing changes run one after another.',
-    'The gateway clock decides expiry.'
+    'The gateway clock decides expiry.',
+    'One device has one live pairing at a time. The operator accepts that a new pairing replaces the older one.'
   ],
   invariants: [
     'One approval makes at most one pairing, only for its own device, only on its own gateway and only before it expires.',
     'The used mark, the pairing and the receipt exist together or not at all.',
     'The same request from the same device gets its original pairing back, also after expiry. Anything else under that operation is refused.',
     'A wrong device or a wrong request does not use up the approval.',
+    'After an interrupted commit or a lost reply the caller hears "unknown", never the number of a pairing.',
     'A revoked pairing never works again. Its old receipt grants nothing.',
     'Revoking or replacing a pairing ends everything that depends on it, and nothing else.',
     'A pairing alone shows no project. Each project and instance needs its own current grant.'

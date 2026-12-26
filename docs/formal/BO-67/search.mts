@@ -23,6 +23,7 @@ export function checkPlans(rule: typeof plan) {
         assert.equal(meant.length, 1, 'guessed between operations')
         assert.equal(result.operation.effect, 'read', 'bound a write')
         assert.deepEqual(result, { tool: `${meant[0].owner}.${meant[0].name}`, operation: meant[0] }, 'bound something else')
+        assert.notEqual(result.operation, meant[0], 'the binding follows the object of the host')
       } else
         assert.equal(
           result,

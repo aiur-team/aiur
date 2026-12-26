@@ -6,6 +6,8 @@ import { provider, inspect, type Event, start, rules, type Rules, step } from '.
 const events: Event[] = [
   'submit',
   'submit, reply lost',
+  'two submit at once',
+  'a copy arrives',
   'accepts',
   'accepts, not recorded',
   'rejects',
@@ -64,8 +66,13 @@ export function explore(allow: Rules) {
         text = JSON.stringify(next)
       if (next.calls > world.calls) {
         assert.ok(world.registered, 'sent to a device that was removed')
-        assert.ok(!world.intent, 'sent again without an answer')
+        assert.ok(event === 'a copy arrives' || !world.intent, 'sent again without an answer')
+        assert.equal(world.calls, 0, 'called the provider twice')
+        assert.ok(!world.old, 'took a copy that is too old')
       }
+      if (event === 'a copy arrives' && world.inFlight && world.registered && !world.old)
+        assert.equal(next.calls, 1, 'lost both copies')
+      if (next.inFlight > world.inFlight) assert.ok(!world.intent, 'sent again without an answer')
       if (event.startsWith('submit') && world.registered && !world.intent)
         assert.equal(next.calls, 1, 'refused the first submission')
       if (!seen.has(text)) {
@@ -79,4 +86,4 @@ export function explore(allow: Rules) {
 
 test('exhaustive: looks at receipts of every stage and age', () => assert.equal(checkLooks(inspect), 288))
 
-test('exhaustive: one provider call for each key in every reachable state', () => assert.equal(explore(rules), 32))
+test('exhaustive: one provider call for each key in every reachable state', () => assert.equal(explore(rules), 64))

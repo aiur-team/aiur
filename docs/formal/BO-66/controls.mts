@@ -7,7 +7,10 @@ test('negative control: each check catches a real weaker rule, for the expected 
   const fails = (work: () => unknown, message: RegExp) => assert.throws(work, { name: 'AssertionError', message })
   fails(() => checkKeys((...parts) => parts.join('/')), /two alerts share a key/)
   fails(
-    () => checkKeys((project, recipient, device, pairing, rev) => keyOf(project, recipient, device, pairing, rev, 'alert')),
+    () =>
+      checkKeys((project, recipient, request, device, pairing, rev) =>
+        keyOf(project, recipient, request, device, pairing, rev, 'alert')
+      ),
     /two alerts share a key/
   )
   const weaker: [(seen: Facts) => Notice, RegExp][] = [
@@ -63,10 +66,25 @@ test('negative control: each check catches a real weaker rule, for the expected 
     [seen => (seen.event === 'closed' ? 'skip' : preview(seen)), /missed a withdrawal/]
   ]
   for (const [rule, reason] of weaker) fails(() => explore(rule), reason)
+  // Matching a receipt, or building a key, without the Request.
+  const sameRequest = (seen: Facts): Facts['receipts'] =>
+    seen.receipts === 'incomplete' ? seen.receipts : seen.receipts.map(receipt => ({ ...receipt, request: seen.request }))
+  fails(
+    () => explore(seen => preview({ ...seen, receipts: sameRequest(seen) }), 'two Requests'),
+    /missed an alert|withdrew nothing/
+  )
+  fails(
+    () => checkKeys((project, recipient, _request, ...rest) => keyOf(project, recipient, 'r', ...rest)),
+    /two alerts share a key/
+  )
+  assert.equal(
+    explore(seen => preview({ ...seen }), 'two Requests'),
+    512
+  )
   // The unchanged rules pass in the same kind of wrapper.
   assert.equal(
     checkKeys((...parts) => keyOf(...parts)),
-    1296
+    5184
   )
   assert.equal(
     explore(seen => preview({ ...seen })),

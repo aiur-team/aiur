@@ -20,7 +20,10 @@ export type Store = {
 
 export type Request = { operation: Operation; approval: Name; gateway: string }
 
-export type Outcome = { pairing: number; made: boolean } | 'mismatch' | 'expired' | 'used' | 'revoked'
+export type Outcome = { pairing: number; made: boolean } | 'mismatch' | 'expired' | 'used' | 'revoked' | 'unknown'
+
+/** How the commit and its reply went. */
+export type Course = 'answered' | 'reply lost' | 'interrupted'
 
 /** The decisions of the store and what they write. */
 export const rules = {
@@ -46,6 +49,8 @@ export const rules = {
   },
   // Which parts are written if the commit is interrupted.
   interrupted: { used: false, pairing: false, receipt: false },
+  // Only an answered commit may name its pairing. Otherwise the caller asks again.
+  told: (outcome: Outcome, course: Course): Outcome => (course === 'answered' ? outcome : 'unknown'),
   ends: (pairings: readonly Pairing[], number: number) =>
     pairings.filter(item => item.number === number || item.parent === number).map(item => item.number)
 }
@@ -60,19 +65,19 @@ export function enroll(
   store: Store,
   peer: Device,
   request: Request,
-  interrupted: boolean,
+  course: Course,
   allow: Rules = rules
 ): { store: Store; outcome: Outcome } {
   const outcome = allow.enroll(store, peer, request)
-  if (typeof outcome === 'string' || !outcome.made) return { store, outcome }
-  const write = interrupted ? allow.interrupted : { used: true, pairing: true, receipt: true },
+  if (typeof outcome === 'string' || !outcome.made) return { store, outcome: allow.told(outcome, course) }
+  const write = course === 'interrupted' ? allow.interrupted : { used: true, pairing: true, receipt: true },
     approval = store.approvals[request.approval]!
   // A new pairing takes the place of an older one of the same device.
   const older = store.pairings
     .filter(item => item.device === peer && item.live)
     .flatMap(item => allow.ends(store.pairings, item.number))
   return {
-    outcome,
+    outcome: allow.told(outcome, course),
     store: {
       ...store,
       approvals: write.used ? { ...store.approvals, [request.approval]: { ...approval, used: true } } : store.approvals,

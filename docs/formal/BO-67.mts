@@ -20,7 +20,8 @@ export const contract = {
     'A short name that two owners use is ambiguous, and nobody guesses. A write waits for confirmation rules of its owner.',
     'A call runs only if owner, name, version and effect are still the selected ones when the handler starts.',
     'The tool returns what a direct call returns at that moment: the same scenes, the same denial, the same input error.',
-    'A refused call starts no handler, and no call of a tool changes anything.'
+    'A call that is refused before dispatch (unknown tool, changed operation, invalid input) starts no handler. A denial comes from the handler itself, which then reads nothing.',
+    'The selection is a copy. A host that changes its own object later cannot change what was selected.'
   ],
   progress: 'A selected read that did not change answers every valid call of a member.',
   exclusions: [

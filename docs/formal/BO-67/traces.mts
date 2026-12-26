@@ -32,3 +32,16 @@ test('recovery: access that ended while a call waited gives a denial, and a new 
     scenes: ['forest', 'lake']
   })
 })
+
+test('refused: the host turns the selected object into a write in place', () => {
+  const live: { -readonly [Part in keyof Operation]: Operation[Part] } = { ...list },
+    chosen = plan([live], 'editor.listScenes')
+  assert.ok(typeof chosen === 'object')
+  live.effect = 'write'
+  assert.deepEqual(call(chosen, 'editor.listScenes', 'P', host, { ...host, operation: live }), { reply: 'changed', handlers: 0 })
+  // A binding that somehow holds a write starts nothing either.
+  const wrong = { ...chosen, operation: live }
+  assert.deepEqual(call(wrong, 'editor.listScenes', 'P', host, { ...host, operation: live }), { reply: 'changed', handlers: 0 })
+  // The app itself refuses this one, so its handler did start.
+  assert.deepEqual(call(binding, 'editor.listScenes', 'P', host, { ...host, member: false }), { reply: 'denied', handlers: 1 })
+})

@@ -5,7 +5,7 @@ import './BO-69/controls.mts'
 // Push Relay. A model of its decisions, not a check of shipped code.
 // Sources: components/BO-69.md, reviews V1-69-A to V1-69-C and the V1-69-C row
 // of methods.json.
-// Domains: 288 looks at a receipt; all 32 reachable states of one alert with two
+// Domains: 288 looks at a receipt; all 64 reachable states of one alert with two
 // senders, one key and two devices, where the provider accepts, rejects or is
 // lost, the finish is not recorded, a day passes, rows are removed and the
 // device registration ends.
@@ -23,6 +23,7 @@ export const contract = {
     'From 86,400 seconds on both answers are unknown, even if the row is still there. So is a receipt from the future.',
     'Without a current registration of this device by this sender nothing is looked up. Another device with the same key has its own receipt.',
     'A broken or unknown store is unavailable, not empty.',
+    'Two copies of one submission that are on their way at once still make one call. A copy older than a day is refused, because its row may be gone.',
     'One key calls the provider at most once. Looking, waiting, a lost answer or an expired receipt never submits it again.'
   ],
   progress: 'While the receipt is younger than a day, the sender can read every answer that was recorded.',

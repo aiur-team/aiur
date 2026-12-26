@@ -31,7 +31,7 @@ test('refused: an answered Request, an old revision, a device without subscripti
     assert.deepEqual(run([...before, deliver('phone', 'needed')]).sent, [])
   }
   assert.deepEqual(run([deliver('desk', 'needed'), { type: 'answered' }, deliver('phone', 'closed')]).sent, [
-    { device: 'desk', pairing: 1, rev: 1, withdrawn: false }
+    { request: 'r1', device: 'desk', pairing: 1, rev: 1, withdrawn: false }
   ])
   assert.equal(preview(facts(run([{ type: 'status lost' }]), 'phone', 'needed', 1)), 'refresh')
 })
@@ -47,4 +47,20 @@ test('recovery: a lost receipt holds until it is read, and a second pairing gets
   assert.ok(typeof old === 'object' && typeof fresh === 'object' && old.key !== fresh.key)
   assert.equal(step(again, { type: 'answered' }).sent.length, 1)
   assert.deepEqual(step(step(again, { type: 'answered' }), deliver('phone', 'closed')).sent, again.sent)
+})
+
+test('recovery: withdrawing one of two Requests leaves the other alert, also after the phone unsubscribed', () => {
+  const both = run([deliver('phone', 'needed'), deliver('phone', 'needed', 1, 'kept', 'r2')])
+  assert.deepEqual(
+    both.sent.map(receipt => receipt.request),
+    ['r1', 'r2']
+  )
+  const after: Event[] = [{ type: 'phone unsubscribes' }, { type: 'answered' }]
+  const quiet = after.reduce((world, event) => step(world, event), both),
+    one = step(quiet, deliver('phone', 'closed'))
+  assert.deepEqual(
+    one.sent.map(receipt => receipt.withdrawn),
+    [true, false]
+  )
+  assert.equal(step(one, deliver('phone', 'closed', 1, 'kept', 'r2')), one)
 })

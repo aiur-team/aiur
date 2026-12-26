@@ -11,7 +11,10 @@ export function plan(
   if (found.length === 0) return 'unknown'
   if (found.length > 1) return 'ambiguous'
   const [operation] = found
-  return operation.effect === 'read' ? { tool: operation.owner + '.' + operation.name, operation } : 'confirmation required'
+  // Keep a copy. The host may change its own object later.
+  return operation.effect === 'read'
+    ? { tool: operation.owner + '.' + operation.name, operation: { ...operation } }
+    : 'confirmation required'
 }
 
 /** What the host has at one moment. */
@@ -38,7 +41,7 @@ export function call(
   now: Host
 ): { reply: Reply; handlers: 0 | 1 } {
   if (tool !== binding.tool) return { reply: 'unknown tool', handlers: 0 }
-  if (!same(binding.operation, now.operation)) return { reply: 'changed', handlers: 0 }
+  if (binding.operation.effect !== 'read' || !same(binding.operation, now.operation)) return { reply: 'changed', handlers: 0 }
   if (project === null) return { reply: 'invalid input', handlers: 0 }
   return { reply: direct(now, project), handlers: 1 }
 }
