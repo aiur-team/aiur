@@ -2,10 +2,10 @@
 type Revision = { repo: string, branch: string, base: string, policyRev: string, pr: number, head: string }
 export type Member = { pr: number, head: string, author: string, internal: boolean, draft: boolean, carried: readonly number[] | null
   review: Revision & { approved: boolean, human: boolean }, checks: readonly (Revision & { name: string, producer: string, result: string })[] }
-export type Admission = { repo: string, branch: string, base: string, policyRev: string, protected: boolean | null
+export type Admission = { current: boolean, repo: string, branch: string, base: string, policyRev: string, protected: boolean | null
   required: readonly { name: string, producer: string }[] | null
   writers: readonly string[] | null, enforced: boolean, actor: string, delegates: readonly string[], authorMayMerge: boolean, members: readonly Member[] }
-export const rules = ['identity', 'protection', 'required checks', 'one writer', 'foreign writer', 'enforcement', 'members',
+export const rules = ['snapshot', 'identity', 'protection', 'required checks', 'check names', 'check listed twice', 'known writer', 'one writer', 'foreign writer', 'enforcement', 'members',
   'reviewed revision', 'approval', 'outside work', 'author', 'parents', 'receipts'] as const
 
 // The parts of a revision, of a receipt and of a review. Each one counts.
@@ -20,20 +20,25 @@ export function admit(input: Admission, ignore?: typeof rules[number] | typeof p
     is('policyRev', r.policyRev === policyRev) && is('pr', r.pr === m.pr) && is('head', r.head === m.head)
   const all = (rule: (m: Member, before: readonly number[]) => boolean) => members.every((m, i) => rule(m, members.slice(0, i).map(({ pr }) => pr)))
   const holds: Record<typeof rules[number], boolean> = {
-    'identity': [repo, branch, base, policyRev, input.actor, ...members.flatMap(m => [m.head, m.author])].every(text => text.trim()) && all(m => Number.isSafeInteger(m.pr) && m.pr > 0),
+    // One refreshed reading of the target. Absent flags are not a permission.
+    'snapshot': input.current === true,
+    'identity': [repo, branch, base, policyRev, input.actor, ...members.flatMap(m => [m.head, m.author])].every(text => text?.trim()) && all(m => Number.isSafeInteger(m.pr) && m.pr > 0),
     'protection': input.protected === true,
-    'required checks': required !== null,
-    'one writer': writers !== null && writers.length < 2,
+    'required checks': Boolean(required),
+    'check names': (required ?? []).every(r => r?.name?.trim() && r.producer?.trim()),
+    'check listed twice': new Set((required ?? []).map(r => JSON.stringify([r?.name, r?.producer]))).size === (required ?? []).length,
+    'known writer': (writers ?? []).every(writer => writer === 'native' || writer === 'external'),
+    'one writer': Boolean(writers) && writers!.length < 2,
     'foreign writer': !writers?.includes('external'),
-    'enforcement': !writers?.length || input.enforced,
+    'enforcement': !writers?.length || input.enforced === true,
     'members': members.length > 0 && new Set(members.map(m => m.pr)).size === members.length,
-    'reviewed revision': all(m => same(m.review, m)),
-    'approval': all(m => is('approved', m.review.approved) && is('human', m.review.human)),
-    'outside work': all(m => is('internal', m.internal) && is('draft', !m.draft)),
-    'author': input.authorMayMerge || all(m => m.author !== input.actor && !input.delegates.includes(m.author)),
-    'parents': all((m, before) => m.carried !== null && m.carried.every(pr => before.includes(pr))),
-    'receipts': all(m => (required ?? []).every(({ name, producer }) => {
-      const own = m.checks.filter(c => is('name', c.name === name) && is('producer', c.producer === producer))
+    'reviewed revision': all(m => Boolean(m.review) && same(m.review, m)),
+    'approval': all(m => is('approved', m.review?.approved === true) && is('human', m.review?.human === true)),
+    'outside work': all(m => is('internal', m.internal === true) && is('draft', m.draft === false)),
+    'author': input.authorMayMerge === true || all(m => m.author !== input.actor && !input.delegates.includes(m.author)),
+    'parents': all((m, before) => Boolean(m.carried) && m.carried!.every(pr => before.includes(pr))),
+    'receipts': all(m => (required ?? []).every(r => {
+      const own = (m.checks ?? []).filter(c => is('name', c.name === r?.name) && is('producer', c.producer === r?.producer))
       return own.length === 1 && same(own[0], m) && is('result', own[0].result === 'success')
     })),
   }

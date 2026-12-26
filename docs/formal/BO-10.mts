@@ -3,8 +3,8 @@ import test from 'node:test'
 
 // Sources: docs/research/2026-12-15-aiur-v1-component-review/implementation/components/BO-10.md, integration/methods.json (V1-10-C),
 // integration/reviews/01-13.md (V1-10-A to D), integration/HARNESS.md. This owner has no merged code yet.
-// Domain of one requirement: three requirements (a commit check, a PR check, a PR screenshot), every history of up to two runs from 21 kinds
-// (one right run and 20 that differ in one field or lack it), every such pair with a third run from the first 8 kinds, one receipt hidden or none, order known or not, two list orders.
+// Domain of one requirement: three requirements (a commit check, a PR check, a PR screenshot), every history of up to two runs from 25 kinds
+// (one right run and 24 that differ in one field or lack it), every such pair with a third run from the first 8 kinds, one receipt hidden or none, order known or not, two list orders.
 // Domain of one inspection: heads B and C, one push, a test run with a queued rerun, a screenshot taken for A and once again for B,
 // stored bytes that can change or vanish, five reads answered or lost, one saved old failure, and every order.
 export const contract = {
@@ -19,6 +19,7 @@ export const contract = {
     'Satisfied means, for the moment when its page was read: the newest run of this kind, name and producer on this head succeeded, under the approved checker.',
     'A PR proof also has the same repository, PR, scope and rules. A stored file also has bytes that match its digest.',
     'The newest run is chosen first and judged second. A newer run that is narrower, queued or cancelled never exposes an older success.',
+    'A run that does not say its PR, repository, commit or source could belong here. If it is the newest one, the answer is unknown. A run of another known PR changes nothing, and a commit check does not need a PR.',
     'A list with a gap, an unknown order or an unreadable file gives unknown. Changed bytes give invalid evidence.',
     'Old proof is called stale and absent proof is called missing. Each requirement is in exactly one list.',
     'A report names one head, and that head was still the head after the last receipt was read.',
@@ -47,7 +48,7 @@ export type Bytes = 'match' | 'changed' | 'unreadable'
 type List = 'satisfied' | 'missing' | 'stale' | 'failed' | 'unknown'
 export type Report = { head: string } & Record<List, string[]>
 export type Weaker = 'repo' | 'head' | 'pr' | 'scopeHash' | 'policyRev' | 'checkRef' | 'kind' | 'context' | 'producer' | 'result' | 'bytes' |
-  'any success wins' | 'checker before newest' | 'a gap is nothing' | 'guess the order'
+  'any success wins' | 'checker before newest' | 'a gap is nothing' | 'guess the order' | 'drop a run without its PR'
 const fields = ['attempt', 'order', 'repo', 'sha', 'pr', 'kind', 'context', 'producer', 'result', 'scopeHash', 'policyRev', 'checkRef', 'digest'] as const
 const nameOf = (r: Requirement) => [r.kind, r.context, r.producer].join('/')
 
@@ -63,16 +64,23 @@ export function verify(subject: Subject, required: readonly Requirement[], recei
   const single = receipts.filter((e, i) => !receipts.slice(0, i).some(other => fields.every(key => other[key] === e[key])))
   const place = (r: Requirement): List => {
     if (!complete && weaker !== 'a gap is nothing') return 'unknown'
-    const source = single.filter(e => (['kind', 'context', 'producer'] as const).every(key => e[key] === r[key] || weaker === key) &&
-      (e.repo === subject.repo || weaker === 'repo') && (r.scope === 'commit' || e.pr === subject.pr || weaker === 'pr'))
-    let own = source.filter(e => e.sha === subject.head || weaker === 'head')
-    if (!own.length) return source.length ? 'stale' : 'missing'
+    // Another known identity excludes a run. An absent one does not.
+    const known = (key: 'repo' | 'sha' | 'pr' | 'kind' | 'context' | 'producer', e: Receipt) => e[key] !== undefined && String(e[key]).trim() !== ''
+    const fits = (key: Parameters<typeof known>[0], wanted: string | number, e: Receipt) => weaker === (key === 'sha' ? 'head' : key) || e[key] === wanted ||
+      (!known(key, e) && weaker !== 'drop a run without its PR')
+    const names = ['repo', 'sha', 'kind', 'context', 'producer', ...(r.scope === 'pr' ? ['pr'] as const : [])] as const
+    const certain = (e: Receipt) => names.every(key => known(key, e) || weaker === (key === 'sha' ? 'head' : key))
+    const source = single.filter(e => (['kind', 'context', 'producer'] as const).every(key => fits(key, r[key], e)) && fits('repo', subject.repo, e) &&
+      (r.scope === 'commit' || fits('pr', subject.pr, e)))
+    let own = source.filter(e => fits('sha', subject.head, e))
+    if (!own.length) return source.some(certain) ? 'stale' : source.length ? 'unknown' : 'missing'
     if (weaker === 'any success wins') own = own.filter(e => e.result === 'success').concat(own).slice(0, 1)
     if (weaker === 'checker before newest' && own.some(e => e.checkRef === r.checkRef)) own = own.filter(e => e.checkRef === r.checkRef)
     const orders = new Set(own.map(e => e.order)), attempts = new Set(own.map(e => e.attempt))
     if (own.some(e => !e.attempt || (e.order !== undefined && !Number.isSafeInteger(e.order)))) return 'unknown'
     if (own.length > 1 && weaker !== 'guess the order' && (orders.has(undefined) || orders.size < own.length || attempts.size < own.length)) return 'unknown'
     const newest = own.reduce((a, b) => (b.order ?? 0) >= (a.order ?? 0) ? b : a)
+    if (!certain(newest)) return 'unknown'
     if (newest.result === 'queued' && weaker !== 'result') return 'unknown'
     if (newest.result !== 'success' && weaker !== 'result') return newest.result === 'failure' || newest.result === 'cancelled' ? 'failed' : 'unknown'
     if (r.scope === 'pr') for (const key of ['scopeHash', 'policyRev'] as const) {
@@ -95,26 +103,31 @@ const subject: Subject = { repo: 'r', pr: 17, head: 'B', scopeHash: 'h1', policy
 const requirements: Requirement[] = [{ kind: 'check', context: 'tests', producer: 'ci', scope: 'commit' },
   { kind: 'check', context: 'design', producer: 'ci', scope: 'pr', checkRef: 'k1' }, { kind: 'artifact', context: 'screenshot', producer: 'ci', scope: 'pr', checkRef: 'k1' }]
 // One right run, and runs that differ from it in one field.
-const kinds: Partial<Receipt>[] = [{}, { repo: 'fork' }, { sha: 'A' }, { pr: 18 }, { scopeHash: 'h0' }, { policyRev: 'p0' }, { checkRef: 'k0' }, { checkRef: undefined },
+const kinds: Partial<Receipt>[] = [{}, { pr: undefined }, { repo: 'fork' }, { sha: 'A' }, { pr: 18 }, { scopeHash: 'h0' }, { policyRev: 'p0' }, { checkRef: 'k0' }, { checkRef: undefined },
   { kind: 'check' }, { kind: 'artifact' }, { context: 'lint' }, { producer: 'upload' }, { result: 'failure' }, { result: 'cancelled' }, { result: 'queued' }, { digest: 'changed' }, { digest: 'lost' },
-  { pr: undefined }, { scopeHash: undefined }, { policyRev: undefined }, { digest: undefined }]
+  { repo: '' }, { sha: '' }, { context: '' }, { producer: ' ' }, { scopeHash: undefined }, { policyRev: undefined }, { digest: undefined }]
 const store = (digest: string): Bytes => digest === 'd1' ? 'match' : digest === 'changed' ? 'changed' : 'unreadable'
 const right = (r: Requirement): Omit<Receipt, 'attempt'> => ({ ...subjectFields, kind: r.kind, context: r.context, producer: r.producer, result: 'success', checkRef: 'k1', digest: 'd1' })
 const subjectFields = { repo: 'r', sha: 'B', pr: 17, scopeHash: 'h1', policyRev: 'p1' }
 
 // Written from the promises, on the runs that really happened in time order. It never calls verify.
 function brokenPlace(r: Requirement, history: readonly Omit<Receipt, 'attempt'>[], result: ReturnType<typeof verify>) {
-  const ofPr = history.filter(run => run.repo === 'r' && run.kind === r.kind && run.context === r.context && run.producer === r.producer && (r.scope === 'commit' || run.pr === 17))
-  const last = ofPr.filter(run => run.sha === 'B').at(-1)
+  // A run is ours, foreign, or it does not say. Only a run that says otherwise is out.
+  type Run = typeof history[number]
+  const says = (run: Run) => [[run.repo, 'r'], [run.kind, r.kind], [run.context, r.context], [run.producer, r.producer], ...(r.scope === 'pr' ? [[run.pr, 17]] : [])]
+  const silent = (value: unknown) => value === undefined || value === '' || value === ' '
+  const possible = history.filter(run => says(run).every(([value, ours]) => value === ours || silent(value)))
+  const ours = (run?: Run) => run !== undefined && says(run).every(([value, own]) => value === own) && !silent(run.sha)
+  const last = possible.filter(run => run.sha === 'B' || silent(run.sha)).at(-1)
   const approved = r.scope === 'commit' || (last?.scopeHash === 'h1' && last.policyRev === 'p1' && last.checkRef === 'k1')
-  const proven = last?.result === 'success' && approved && (r.kind === 'check' || last.digest === 'd1')
-  if (result === 'invalidEvidence') return r.kind === 'artifact' && last?.digest === 'changed' ? undefined : 'false alarm'
+  const proven = ours(last) && last?.result === 'success' && approved && (r.kind === 'check' || last.digest === 'd1')
+  if (result === 'invalidEvidence') return r.kind === 'artifact' && ours(last) && last?.digest === 'changed' ? undefined : 'false alarm'
   const lists = (['satisfied', 'missing', 'stale', 'failed', 'unknown'] as const).filter(list => result[list].length)
   if (lists.length !== 1 || result[lists[0]].join() !== nameOf(r)) return 'not in one list'
   if (lists[0] === 'satisfied' && !proven) return 'false proof'
-  if (lists[0] === 'missing' && ofPr.length) return 'false absence'
-  if (lists[0] === 'failed' && last?.result !== 'failure' && last?.result !== 'cancelled') return 'false failure'
-  if (lists[0] === 'stale' && last && approved) return 'false age'
+  if (lists[0] === 'missing' && possible.length) return 'false absence'
+  if (lists[0] === 'failed' && !(ours(last) && ['failure', 'cancelled'].includes(last!.result))) return 'false failure'
+  if (lists[0] === 'stale' && (last ? approved || !ours(last) : !possible.some(ours))) return 'false age'
 }
 
 function histories(weaker?: Weaker, stopAt?: string) {
@@ -256,6 +269,17 @@ test('BO-10 refused: a screenshot at A, a lint pass, a queued rerun, a lookalike
   assert.deepEqual((verify(subject, [design], [receipt(design), receipt(design, { attempt: 'two', order: 2, checkRef: 'k0' })], true, store) as Report).stale, ['check/design/ci'])
 })
 
+test('BO-10 refused: a newer run that does not say its PR hides an older success', () => {
+  const [tests, design] = requirements, of = (r: Requirement, change: Partial<Receipt>, weaker?: Weaker) =>
+    verify(subject, [r], [receipt(r), receipt(r, { attempt: 'two', order: 2, result: 'queued', ...change })], true, store, weaker) as Report
+  assert.deepEqual(of(design, { pr: undefined }).unknown, ['check/design/ci'])
+  assert.deepEqual(of(design, { pr: undefined }, 'drop a run without its PR').satisfied, ['check/design/ci'])
+  // An older run without a PR hides nothing. A run of PR 18 is known to be foreign. A commit check counts from every PR.
+  assert.deepEqual([of(design, { pr: undefined, order: 0 }).satisfied.length, of(design, { pr: 18 }).satisfied.length], [1, 1])
+  assert.deepEqual([of(tests, { pr: undefined }).unknown.length, of(tests, { pr: undefined, result: 'success' }).satisfied.length], [1, 1])
+  for (const change of [{ repo: '' }, { sha: '' }, { context: '' }, { producer: ' ' }]) assert.equal(of(tests, { ...change, result: 'success' }).unknown.length, 1)
+})
+
 test('BO-10 recovery: a lost page is unknown, changed bytes are invalid, a push drops the report and an old failure is superseded', () => {
   const ready = act('start', 'succeed', 'capture')
   assert.equal((run([...ready, inspect, lost, inspect, inspect, inspect]).state.report as Report).unknown.length, 2)
@@ -269,7 +293,7 @@ test('BO-10 recovery: a lost page is unknown, changed bytes are invalid, a push 
 test('BO-10 bounded: every history of up to three runs, for each requirement', () => {
   const { count, counts, found } = histories()
   assert.deepEqual([...found], [])
-  assert.deepEqual([count, counts], [185_736, { satisfied: 12_792, missing: 1_068, stale: 8_808, failed: 1_800, unknown: 160_928, invalidEvidence: 340 }])
+  assert.deepEqual([count, counts], [263_112, { satisfied: 16_052, missing: 796, stale: 10_756, failed: 1_880, unknown: 233_280, invalidEvidence: 348 }])
 })
 
 test('BO-10 progress: when nothing moves, five answers give the truth', () => {
@@ -291,6 +315,7 @@ test('BO-10 progress: when nothing moves, five answers give the truth', () => {
 test('BO-10 refused: a blank or absent part, a wrong number and an unknown result', () => {
   const [tests] = requirements, of = (change: Partial<Receipt>) => (verify(subject, [tests], [receipt(tests, change)], true, store) as Report)
   assert.equal(of({ order: undefined }).satisfied.length, 1)
+  assert.equal((verify({ ...subject, pr: 1 }, [tests], [receipt(tests)], true, store) as Report).satisfied.length, 1)
   for (const change of [{ attempt: '' }, { order: NaN }, { result: 'skipped' as never }]) assert.equal(of(change).unknown.length, 1)
   for (const change of [{ repo: '' }, { head: ' ' }, { scopeHash: '' }, { policyRev: '' }, { pr: 0 }, { pr: 1.5 }, { pr: NaN }])
     assert.equal(verify({ ...subject, ...change }, [tests], [], true, store), 'invalidEvidence')
@@ -306,7 +331,7 @@ test('BO-10 bounded: every reachable state of one inspection', () => {
 
 test('BO-10 negative control: a rule that ignores one field or one doubt accepts false proof', () => {
   const rules: Weaker[] = ['repo', 'head', 'pr', 'scopeHash', 'policyRev', 'checkRef', 'kind', 'context', 'producer', 'result', 'bytes',
-    'any success wins', 'checker before newest', 'a gap is nothing', 'guess the order']
+    'any success wins', 'checker before newest', 'a gap is nothing', 'guess the order', 'drop a run without its PR']
   for (const weaker of rules) assert.ok(histories(weaker, 'false proof').found.has('false proof'), weaker)
   const reads: Record<WeakerRead, string> = { 'keep the first head': 'report for a moved head', 'no answer means no change': 'report for a moved head',
     'a saved run is current': 'old failure called current', 'a receipt is the file': 'false proof' }

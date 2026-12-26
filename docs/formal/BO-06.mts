@@ -3,8 +3,8 @@ import test from 'node:test'
 
 // Sources: docs/research/2026-12-15-aiur-v1-component-review/implementation/components/BO-06.md, integration/reviews/01-13.md (V1-06-A to C),
 // integration/FRESHNESS.md, components/main-branch-health/src/health.ts and observe.ts.
-// Domain of one listing: 13 histories of up to two attempts of the required build, 4 states of the required tests, 5 lookalikes (none, other producer or
-// other kind, green or red), a green or no earlier commit, orders known or not, one row hidden or none, and every order of the rows. Without a lookalike
+// Domain of one listing: 21 histories of up to two attempts of the required build, 5 states of the required tests, 7 lookalikes (none, other producer, other
+// kind or a longer name, green or red), results that nobody knows such as the word constructor, a green or no earlier commit, orders known or not, one row hidden or none, and every order of the rows. Without a lookalike
 // or an earlier commit also: a copied row, a contradicting copy, and another attempt with the same order.
 // Domain of a read: commits A (green) and B, one push, one rule change that adds tests, a build, its queued rerun and one test run on B that starts when the rules need it and can only succeed,
 // each of six reads answered or lost, two rounds, two reads in a row, a reader that stops, one late green event for A, and every order.
@@ -22,6 +22,7 @@ export const contract = {
     'One verdict covers one commit and one set of rules. If either moved while pages were read, the mixed result is dropped.',
     'A result for an older commit is history. It never fills a gap of the current commit.',
     'Only a finished read changes the current verdict. A failed or stopped read removes it and keeps the last completed one as history.',
+    'A row counts only for a source that is equal in kind, name and producer. A result with an unknown word is unknown, never a pass.',
     'The order of the rows never changes the answer, and each unsatisfied check is named. Rows that contradict each other prove nothing.',
     'Rules that cannot be read are not an empty list. If the rules require nothing, the pass says so.',
   ],
@@ -42,29 +43,32 @@ export const contract = {
 } as const
 
 export type Row = { sha: string, source: string, attempt: string, order?: number, result: string }
-const meaning: Record<string, 'pass' | 'fail' | 'pending'> = { success: 'pass', failure: 'fail', cancelled: 'fail', queued: 'pending' }
+const meaning = { success: 'pass', failure: 'fail', error: 'fail', timed_out: 'fail', action_required: 'fail', startup_failure: 'fail', stale: 'fail', cancelled: 'fail',
+  pending: 'pending', queued: 'pending', in_progress: 'pending', waiting: 'pending', requested: 'pending' } as const
+// Only the words of this list have a meaning. An object also inherits words such as constructor.
+const meanings = new Map<string, Verdict>(Object.entries(meaning))
 export type Verdict = 'pass' | 'pending' | 'missing' | 'unknown' | 'fail'
 const worst: readonly Verdict[] = ['pass', 'pending', 'missing', 'unknown', 'fail']
 export type WeakerHealth = 'any success wins' | 'last row wins' | 'ignore the producer' | 'ignore the kind' | 'trust the first copy' |
-  'an earlier commit fills a gap' | 'hidden rows are absent' | 'guess the order'
+  'an earlier commit fills a gap' | 'a longer name matches' | 'an inherited word is a result' | 'hidden rows are absent' | 'guess the order'
 
-/** The verdict of one listing. A source is kind, name and producer together, such as check/build/ci. */
+/** The verdict of one listing. A source is kind, name and producer together, such as check/build/ci. A name with a slash is refused here. */
 export function health(tip: string, required: readonly string[] | null, rows: readonly Row[], complete: boolean,
   weaker?: WeakerHealth): { verdict: Verdict | 'policyUnknown', reasons: string[] } {
   if (!required ||
-    required.some(source => source.split('/').length !== 3 || source.split('/').some(part => !part.trim()))) return { verdict: 'policyUnknown', reasons: ['rules not readable'] }
+    required.some(source => !/^(check|status)\//.test(source) || source.split('/').length !== 3 || source.split('/').some(part => !part.trim()))) return { verdict: 'policyUnknown', reasons: ['rules not readable'] }
   if (!tip.trim()) return { verdict: 'unknown', reasons: ['tip not known'] }
   if (!complete && weaker !== 'hidden rows are absent') return { verdict: 'unknown', reasons: ['listing incomplete'] }
   if (!required.length) return { verdict: 'pass', reasons: ['no check is required'] }
-  const same = (a: string, b: string) => {
-    const [kind, name, producer] = a.split('/'), [kind2, name2, producer2] = b.split('/')
-    return name === name2 && (kind === kind2 || weaker === 'ignore the kind') && (producer === producer2 || weaker === 'ignore the producer')
-  }
+  const but = (part: number, source: string) => source.split('/').filter((_, i) => i !== part).join('/')
+  // The whole source is equal. A longer name is another source.
+  const same = (a: string, b: string) => a === b || (weaker === 'ignore the kind' && but(0, a) === but(0, b)) ||
+    (weaker === 'ignore the producer' && but(2, a) === but(2, b)) || (weaker === 'a longer name matches' && a.startsWith(b + '/'))
   const one = (source: string): Verdict => {
     const attempts = new Map<string, Row>()
     for (const row of rows) {
       if (!same(row.source, source) || (row.sha !== tip && weaker !== 'an earlier commit fills a gap')) continue
-      if (!row.attempt || (row.order !== undefined && !Number.isSafeInteger(row.order))) return 'unknown'
+      if (!row.attempt.trim() || (row.order !== undefined && !Number.isSafeInteger(row.order))) return 'unknown'
       const key = [row.sha, row.source, row.attempt].join(), copy = attempts.get(key)
       if (copy && weaker !== 'trust the first copy' && (copy.result !== row.result || copy.order !== row.order)) return 'unknown'
       if (!copy) attempts.set(key, row)
@@ -75,14 +79,15 @@ export function health(tip: string, required: readonly string[] | null, rows: re
     const ordered = own.every(row => row.order !== undefined) && new Set(own.map(row => row.order)).size === own.length
     if (own.length > 1 && !ordered && weaker !== 'guess the order' && weaker !== 'last row wins') return 'unknown'
     const newest = ordered && weaker !== 'last row wins' ? own.reduce((a, b) => b.order! > a.order! ? b : a) : own[own.length - 1]
-    return meaning[newest.result] ?? 'unknown'
+    if (weaker === 'an inherited word is a result') return (meaning as Record<string, Verdict>)[newest.result] ?? 'unknown'
+    return meanings.get(newest.result) ?? 'unknown'
   }
   const found = required.map(source => ({ source, is: one(source) }))
   return { verdict: found.reduce<Verdict>((a, { is }) => worst.indexOf(is) > worst.indexOf(a) ? is : a, 'pass'),
     reasons: found.filter(({ is }) => is !== 'pass').map(({ source, is }) => source + ' ' + is) }
 }
 
-// Attempts as letters, oldest first: q queued, s success, f failure. Empty means that no run exists.
+// Attempts as letters, oldest first: q queued, s success, f failure, u a word that nobody knows. Empty means that no run exists.
 type Runs = string
 type Sha = 'A' | 'B'
 type Seen = { sha: Sha, verdict: ReturnType<typeof health>['verdict'] }
@@ -99,7 +104,7 @@ export const start: State = { tip: 'A', rules: 1, build: '', tests: '', reads: 0
 const needs = (rules: number) => rules === 2 ? ['check/build/ci', 'check/tests/ci'] : ['check/build/ci']
 const runsOf = (s: State, sha: Sha, check: 'build' | 'tests') => sha === 'B' ? s[check] : check === 'build' ? 's' : ''
 const rowsOf = (sha: Sha, check: string, runs: Runs): Row[] => [...runs].map((letter, order) =>
-  ({ sha, source: 'check/' + check + '/ci', attempt: check + order, order, result: letter === 's' ? 'success' : letter === 'f' ? 'failure' : 'queued' }))
+  ({ sha, source: 'check/' + check + '/ci', attempt: check + order, order, result: letter === 's' ? 'success' : letter === 'f' ? 'failure' : letter === 'u' ? 'constructor' : 'queued' }))
 const newestFacts = (s: State, sha: Sha) => (['build', 'tests'] as const).map(check => 'check/' + check + '/ci ' + (runsOf(s, sha, check).at(-1) ?? 'none'))
 
 /** One move of the world, or the next single read of the reader. undefined: this cannot happen now. */
@@ -238,13 +243,13 @@ function permutations<T>(list: readonly T[]): T[][] {
   return list.length < 2 ? [[...list]] : list.flatMap((item, i) => permutations(list.filter((_, j) => j !== i)).map(rest => [item, ...rest]))
 }
 function listings(weaker?: WeakerHealth, stopAt?: string) {
-  const histories = ['', 'q', 's', 'f', ...[...'qsf'].flatMap(a => [...'qsf'].map(b => a + b))]
+  const histories = ['', ...'qsfu', ...[...'qsfu'].flatMap(a => [...'qsfu'].map(b => a + b))]
   const found = new Set<string>(), verdicts: Record<string, number> = {}
   let count = 0
-  const twins = [null, ...['check/build/fork', 'status/build/ci'].flatMap(source =>
+  const twins = [null, ...['check/build/fork', 'status/build/ci', 'check/build/ci/other'].flatMap(source =>
     (['success', 'failure'] as const).map(result => ({ source, result })))]
   const noises = [null, {}, { result: 'success' }, { attempt: 'other', result: 'success' }] as const
-  for (const build of histories) for (const tests of ['', 'q', 's', 'f'])
+  for (const build of histories) for (const tests of ['', ...'qsfu'])
     for (const twin of twins) for (const old of ['', 's']) for (const ordered of [true, false]) for (const noise of noises) {
     if (noise && (twin || old || !build)) continue
     const own = rowsOf('B', 'build', build), copy = noise && { ...own.at(-1)!, ...noise }
@@ -263,9 +268,9 @@ function listings(weaker?: WeakerHealth, stopAt?: string) {
       if (verdict === 'fail' && !ends.includes('f')) found.add('false failure')
       if (verdict === 'missing' && !ends.includes(undefined)) found.add('false absence')
       if (verdict === 'pending' && !ends.includes('q')) found.add('false pending')
-      const words: Record<string, string> = { q: 'pending', f: 'fail', none: 'missing' }
+      const words: Record<string, string> = { q: 'pending', f: 'fail', u: 'unknown', none: 'missing' }
       const open = ['build', 'tests'].flatMap((check, n) => ends[n] === 's' ? [] : ['check/' + check + '/ci ' + words[ends[n] ?? 'none']])
-      if (hidden === null && ordered && !contradiction && (verdict === 'unknown' || reasons.join() !== open.join())) found.add('silent')
+      if (hidden === null && ordered && !contradiction && ((verdict === 'unknown' && !ends.includes('u')) || reasons.join() !== open.join())) found.add('silent')
     }
   }
   return { count, verdicts, found: [...found].sort() }
@@ -274,7 +279,7 @@ function listings(weaker?: WeakerHealth, stopAt?: string) {
 test('BO-06 bounded: every listing, with one row hidden or none, in every row order', () => {
   const { count, verdicts, found } = listings()
   assert.deepEqual(found, [])
-  assert.deepEqual([count, verdicts], [84_702, { pass: 2_242, fail: 17_942, pending: 6_558, missing: 1_142, unknown: 56_818 }])
+  assert.deepEqual([count, verdicts], [275_470, { pass: 4_168, fail: 45_724, pending: 12_288, missing: 2_036, unknown: 211_254 }])
 })
 
 test('BO-06 bounded: every reachable state of two reads against a moving branch', () => {
@@ -302,16 +307,19 @@ test('BO-06 progress: when nothing moves, five answered reads tell the truth, or
 test('BO-06 refused: a blank or absent part, a wrong number and an unknown result never pass', () => {
   const row: Row = { sha: 'B', source: 'check/r/ci', attempt: '1', order: 1, result: 'success' }, one = (change: Partial<Row>) => health('B', ['check/r/ci'], [{ ...row, ...change }], true).verdict
   assert.deepEqual([one({}), one({ order: undefined })], ['pass', 'pass'])
-  for (const change of [{ attempt: '' }, { order: NaN }, { order: 1.5 }, { result: 'skipped' }, { result: 'neutral' }]) assert.equal(one(change), 'unknown')
+  for (const change of [{ attempt: '' }, { attempt: ' ' }, { order: NaN }, { order: 1.5 }, { result: 'skipped' }, { result: 'neutral' },
+    ...['constructor', 'toString', '__proto__', ''].map(result => ({ result }))]) assert.equal(one(change), 'unknown')
   assert.deepEqual([one({ sha: '' }), one({ source: 'check/r/' }), one({ result: 'cancelled' })], ['missing', 'missing', 'fail'])
+  // A fourth part makes another source, for the row and for the rule.
+  assert.deepEqual([one({ source: 'check/r/ci/other' }), health('B', ['check/r/ci/other'], [{ ...row, source: 'check/r/ci/other' }], true).verdict], ['missing', 'policyUnknown'])
   assert.equal(health(' ', ['check/r/ci'], [{ ...row, sha: ' ' }], true).verdict, 'unknown')
-  for (const source of ['check/r/', '/r/ci', 'check//ci', 'r']) assert.equal(health('B', [source], [{ ...row, source }], true).verdict, 'policyUnknown')
+  for (const source of ['other/r/ci', 'check/r/', '/r/ci', 'check//ci', 'r']) assert.equal(health('B', [source], [{ ...row, source }], true).verdict, 'policyUnknown')
 })
 
 test('BO-06 negative control: each weaker rule breaks its promise', () => {
   const reducer: Record<WeakerHealth, string> = { 'any success wins': 'false pass', 'last row wins': 'false pass', 'ignore the producer': 'false pass', 'ignore the kind': 'false pass',
     'trust the first copy': 'false pass',
-    'an earlier commit fills a gap': 'false pass', 'hidden rows are absent': 'false absence', 'guess the order': 'false pass' }
+    'a longer name matches': 'false pass', 'an inherited word is a result': 'false pass', 'an earlier commit fills a gap': 'false pass', 'hidden rows are absent': 'false absence', 'guess the order': 'false pass' }
   for (const [weaker, fault] of Object.entries(reducer)) assert.ok(listings(weaker as WeakerHealth, fault).found.includes(fault), weaker)
   const reader: Record<WeakerRead, string> = { 'skip the last tip read': 'verdict for a moved tip', 'skip the last rule read': 'false pass', 'a lost page is empty': 'false absence',
     'keep the old pass when a read fails': 'old result shown as current', 'an event is a verdict': 'shown without a read',
