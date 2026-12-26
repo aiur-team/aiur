@@ -121,7 +121,7 @@ export const walkthroughChecks: (typeof routeChecks)[] = [
     'V1-19-B': ["wait-for-a-commit", "Save one step wait. A commit missing the required export leaves it armed with retries intact. Recheck a later commit after restart.", "progress", "Keep waiting for the required export"],
     'V1-32-A': ["local-progress", "Replay a correction from 60% to 40%. A newer heartbeat cannot refresh the estimate. Even 100% leaves delivery unproved.", "progress"],
     'V1-50-A': ["event-attention", "Preview off, queued and immediate for a busy worker. Only immediate may request a turn at the next safe boundary. Keep chat separate.", "progress"],
-    'V1-50-B': ["event-attention", "An agent changes its own unlocked event preference. Reject a stale write, a sibling change and a change above the owner limit. Require a distinct safe revision. Persist holds across reads. Claim the current notice by scope and notice revision before sending. If the counter is exhausted, stop dispatch and recover under a fresh scope.", "progress"],
+    'V1-50-B': ["event-attention", "An agent changes its own unlocked event preference. Reject a stale write, a sibling change and a change above the owner limit.", "progress"],
   },
   {
     'V1-03-D': ["publish-each-finding-once", "Drop the response after posting a finding to a fake PR. A second host recovers the same comment receipt. Changed content under that key conflicts.", "cycle"],
@@ -354,6 +354,15 @@ export function routeFixture(id: string, cases = Object.hasOwn(routeChecks, id) 
   return { label, file, anchor, check, short, href: file + '#' + anchor }
 }
 
+// Keep new caller checks separate from the historical issue receipts.
+const callerChecks: typeof routeChecks = {
+  'V1-50-B': ['listener-recovery', 'Require a distinct safe revision. Persist holds across reads. Claim the stored notice by scope and notice revision before sending. At exhaustion, stop dispatch and recover under a fresh scope.', 'progress'],
+}
+
 export function routeFixtures(id: string) {
-  return [routeFixture(id), routeFixture(id, sessionChecks), ...walkthroughChecks.map(rows=>routeFixture(id, rows)), routeFixture(id, updateChecks), routeFixture(id, pickupChecks), routeFixture(id, commandChecks), routeFixture(id, monitorChecks), routeFixture(id, postMergeChecks), routeFixture(id, landingChecks), routeFixture(id, providerChecks), routeFixture(id, destinationChecks)].filter(f => f !== undefined)
+  const extra = [
+    sessionChecks, ...walkthroughChecks, updateChecks, pickupChecks, commandChecks, monitorChecks,
+    postMergeChecks, landingChecks, providerChecks, destinationChecks, callerChecks,
+  ]
+  return [routeFixture(id), ...extra.map(cases => routeFixture(id, cases))].filter(f => f !== undefined)
 }
