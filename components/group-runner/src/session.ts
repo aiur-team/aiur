@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
+import { sameBinding } from './identity.ts'
 
 /** Instructions paired with the SHA-256 digest of their exact text. */
 export type Guide = { digest: string, body: string }
@@ -103,8 +104,7 @@ export async function openSession(input: Run, provider: Provider, store: Store, 
   type Opening = { kind: 'opening', isNew: boolean, session?: string }
     | { kind: 'conflict', original: Binding } | typeof uncertain
   const start = store.transact<Opening>(attempt, saved => {
-    const fields = ['attempt', 'route', 'account', 'model', 'role'] as const
-    if (saved && fields.some(field => saved.binding[field] !== binding[field]))
+    if (saved && !sameBinding(saved.binding, binding))
       return { result: { kind: 'conflict', original: copyBinding(saved.binding) } }
     // The outstanding turn may finish accounting. No further prompts may follow on that handle.
     if (saved?.turnOpen) return { result: uncertain, save: { ...saved, retired: true } }

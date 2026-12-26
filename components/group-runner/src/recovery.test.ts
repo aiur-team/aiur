@@ -64,6 +64,29 @@ test('a cold reader resolves the original key and receives a downward correction
   assert.deepEqual(calls, [attempt, attempt])
 })
 
+test('the SQLite admission keeps its original bytes across client versions', t => {
+  const { source } = fixture(t)
+  const saved = source.reservations.prepare('SELECT binding FROM attempts WHERE key = ?').get('K')
+  assert.equal(saved?.binding, '["input","main-A",600000,"limit-1"]')
+})
+
+test('receipt, initial session and session after lookup must all agree', async t => {
+  const { source, session, record } = fixture(t)
+  const original = record.binding
+  for (const field of ['attempt', 'route', 'account', 'model', 'role'] as const) {
+    for (const receiptAlsoChanged of [false, true]) {
+      session.binding = { ...original }
+      const lookup = async () => {
+        session.binding = { ...original, [field]: 'changed' }
+        return { ...record, binding: receiptAlsoChanged ? session.binding : original }
+      }
+      assert.equal(await recoverAttempt('K', 0, { ...source, lookup }), 'uncertain', field)
+    }
+  }
+  session.binding = { ...original }
+  assert.notEqual(await recoverAttempt('K', 0, source), 'uncertain')
+})
+
 test('lost owner, empty lookup or old turn leaves the original pending, even with a matching handle', async t => {
   const { source, record, session } = fixture(t)
   for (const invalid of [{ stopped: true }, { exit: 0 }, { outcome: 'answer' }]) {

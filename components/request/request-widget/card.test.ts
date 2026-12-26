@@ -86,6 +86,28 @@ test('two previews and a note leave the Command journal untouched', async () => 
   assert.equal(e.root.text(), '')
 })
 
+test('a pending note retains later edits and cannot submit an answer', async () => {
+  const e = editor()
+  const sent = Promise.withResolvers<void>()
+  const card = e.mount({ ...e.client, note: async input => {
+    e.notes.push(input.text)
+    await sent.promise
+  } })
+  await card.ready
+  const field = e.root.find('textarea')[0], save = e.button('Send note')
+  field.value = 'Saving froze'
+  const pending = save.click()
+  field.value = 'On the settings page'
+  await save.click()
+  sent.resolve()
+  await pending
+  assert.deepEqual(e.notes, ['Saving froze'])
+  assert.equal(field.value, 'On the settings page')
+  assert.equal(save.disabled, false)
+  assert.equal(card.submission(), undefined)
+  assert.equal(e.read().command, undefined)
+})
+
 test('only an explicit confirmation writes one current choice, even if clicked twice', async () => {
   const e = editor()
   const card = e.mount()
@@ -105,6 +127,27 @@ test('only an explicit confirmation writes one current choice, even if clicked t
   assert.ok(e.root.text().includes('Recorded choice'))
   assert.equal(e.root.find('button').some(b => b.textContent === 'Confirm choice'), false)
   assert.equal(e.calls.length, 1)
+})
+
+test('only the receipt for the submitted choice and authorized responder settles the card', async () => {
+  for (const change of [{ request_id: 'other' }, { revision: 2 }, { choice: unsafe },
+    { responder: 'other' }, { command_id: ' ' }, { receipt: ' ' }]) {
+    const e = editor()
+    const card = e.mount({ ...e.client, async submit(answer) {
+      const reply = await e.client.submit!(answer)
+      assert.equal(typeof reply, 'object')
+      if (typeof reply === 'string') return reply
+      return { ...reply, ...change }
+    } })
+    await card.ready
+    await e.button('compact').click()
+    await e.button('Confirm choice').click()
+    assert.equal(e.read().command?.choice, 'compact')
+    assert.match(e.root.text(), /unconfirmed/i)
+    assert.deepEqual(card.submission(), e.calls[0])
+    await e.button('Confirm choice').click()
+    assert.equal(e.calls.length, 1)
+  }
 })
 
 test('a newer layout or replaced evidence holds only the decision and preserves independent feedback', async () => {

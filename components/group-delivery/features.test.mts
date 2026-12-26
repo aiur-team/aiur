@@ -38,6 +38,22 @@ test('Telemetry to Analytics keeps runner wall time separate from concurrent fil
   assert.doesNotMatch(JSON.stringify(replay), /private/)
 })
 
+test('report identity follows selection order and a bad summary invalidates only the comparison', () => {
+  const beforeResults = first.slice(0, -1)
+  const reversed = [...beforeResults, second, first.at(-1)!]
+  const report = readChecks([...reversed, line('components', end)].join('\n'))
+  assert.deepEqual(report, readChecks(lines.join('\n')))
+  assert.deepEqual(report.items.map(row => [row.path, row.source, row.durationMs]), [
+    [a, run + '/' + run + '/0', 35], [b, run + '/' + run + '/1', 45],
+  ])
+  const inconsistent = readChecks([...reversed, line('components', { ...end, passed: 1 })].join('\n'))
+  assert.equal(inconsistent.eligible, false)
+  assert.deepEqual(inconsistent.gaps, ['Failed or inconsistent summary'])
+  assert.equal(inconsistent.totals.passed, 2)
+  assert.deepEqual(inconsistent.items, report.items)
+  assert.notEqual(inconsistent.evidenceDigest, report.evidenceDigest)
+})
+
 test('An unfinished run keeps the selected denominator and partial results. Conflicting copies never count twice.', () => {
   const partial = readChecks(first.join('\n'))
   assert.equal(partial.durationMs, null)

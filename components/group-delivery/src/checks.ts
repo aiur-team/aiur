@@ -19,12 +19,7 @@ const sha = (s: string) => createHash('sha256').update(s).digest('hex')
 const valid = (row: Counts) => fields.every(key => count(row[key]))
 const total = (row: Counts) => fields.reduce((n, key) => n + row[key], 0)
 
-/**
- * Read one trusted component test log into file timings, suite wall time and evidence gaps.
- * Missing checks remain visible. Test names, failure text and arbitrary output provide no evidence.
- * Malformed records and conflicting results are rejected.
- */
-export function readChecks(log: string) {
+function parseChecks(log: string) {
   if (Buffer.byteLength(log) > 4 * 1024 * 1024) throw Error('Expected one component test step up to 4 MiB')
   const selected = new Map<string, { seq: number, fingerprint: string }>()
   const records = new Map<string, Result>()
@@ -91,6 +86,19 @@ export function readChecks(log: string) {
     }
   }
   if (!start) throw Error('Missing baseline')
+  return { job, start, selected, records, end }
+}
+
+/**
+ * Read one trusted component test log into file timings, suite wall time and evidence gaps.
+ * Missing checks remain visible. Test names, failure text and arbitrary output provide no evidence.
+ * Malformed records and conflicting results are rejected.
+ */
+export function readChecks(log: string) {
+  return summarizeChecks(parseChecks(log))
+}
+
+function summarizeChecks({ job, start, selected, records, end }: ReturnType<typeof parseChecks>) {
   const { runtime, revision, workload, run: capture, startedMs } = start
   const run = job?.run ?? capture, attempt = job?.attempt ?? capture
   const { node, arch, platform, timeout, concurrency, parallelism, cache } = runtime
