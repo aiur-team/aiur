@@ -170,8 +170,9 @@ try {
     const cwd = hasPeers ? install(work, pairedSet) : cold
     const keys = Object.keys(manifest.exports).filter(key => typeof manifest.exports[key] !== 'string')
     const entry = probe(cwd, pkg, keys)
-    if (['dashboard', 'request-widget', 'verify'].includes(slug)) browser.push(entry)
+    if (['dashboard', 'request-widget', 'ui-kit', 'verify'].includes(slug)) browser.push(entry)
     else typed.push(entry)
+    if (slug === 'ui-kit') typed.push(probe(cwd, pkg, ['./scope'], 'palette.mts'))
     if (slug === 'verify') {
       paired(cwd)
       typed.push(probe(cwd, pkg, ['./evidence', './table'], 'evaluate.mts'))
