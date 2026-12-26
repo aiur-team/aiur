@@ -1,0 +1,14 @@
+{
+  "name": "@aiur/ui-kit",
+  "version": "0.0.0-local",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "files": [
+    "dist/scope.js", "dist/scope.d.ts",
+    "NOTICE"
+  ],
+  "exports": {
+    "./scope": { "types": "./dist/scope.d.ts", "import": "./dist/scope.js" }
+  }
+}
