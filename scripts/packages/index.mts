@@ -3,6 +3,12 @@ import { lstatSync, readFileSync, readdirSync, realpathSync } from 'node:fs'
 import { basename, join, relative, resolve } from 'node:path'
 import { sources } from '../api-docs.mts'
 
+/** Named installed cases and the environments in which they must execute. */
+export const scenarios = {
+  reader: ['page', 'missing'], evaluator: ['evidence', 'page'], damaged: ['broken', 'page'],
+  runner: ['runner'], handoff: ['claims'],
+} as const
+
 export type Manifest = {
   name: string, version: string, private: boolean, files: string[],
   exports: Record<string, string | { types: string, import: string }>,

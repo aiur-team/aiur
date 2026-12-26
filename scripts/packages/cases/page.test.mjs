@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { registerHooks } from 'node:module'
 import test from 'node:test'
 
 test('Verify reads a saved report only for its grant, without loading a checker', async t => {
+  const style = new URL(import.meta.resolve('@aiur/verify/page.css'))
+  assert.ok(readFileSync(style, 'utf8').trim())
   const imports = []
   const hooks = registerHooks({ resolve(name, context, next) {
     imports.push(name)

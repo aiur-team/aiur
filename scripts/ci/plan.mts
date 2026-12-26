@@ -72,8 +72,10 @@ export function plan(before: Tree | undefined, head: Tree, changes?: string[]) {
   let removal: string | undefined
   for (const removed of diff.filter(path => before?.has(path) && !head.has(path))) {
     if (repository.test(removed)) removal = 'removed repository test ' + removed
-    if (componentCase.test(removed) && !paths.some(file => file.startsWith(packageRoot(removed)) && componentCase.test(file)))
-      throw Error('Review removal of the last test under ' + packageRoot(removed))
+    if (!componentCase.test(removed)) continue
+    const root = ownerRoot(before!, removed) ?? packageRoot(removed)
+    if (!paths.some(file => componentCase.test(file) && (ownerRoot(head, file) ?? packageRoot(file)) === root))
+      throw Error('Review removal of the last test under ' + root)
   }
   const full = !before || !changes ? 'audit or unavailable base' : removal ?? diff.map(broadReason).find(Boolean)
   const reasons = full ? [full] : ['changed files, their callers and declared inputs']

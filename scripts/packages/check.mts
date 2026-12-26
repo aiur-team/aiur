@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto'
 import { dirname, join, sep } from 'node:path'
 import { ts } from '../api-docs/inspect.mts'
 import { check, options } from './compile.mts'
-import { localPeers } from './index.mts'
+import { localPeers, scenarios } from './index.mts'
 import { npm, pack } from './pack.mts'
 
 type Bundle = ReturnType<typeof pack>[number]
@@ -48,7 +48,7 @@ function install(dir: string, bundles: Bundle[]) {
 }
 
 const exercised = new Set<string>()
-function use(cwd: string, cases: string[]) {
+function use(cwd: string, cases: readonly string[]) {
   if (!cases.length) return
   const files = cases.map(name => name + '.test.mjs')
   const names = files.map(file => {
@@ -116,11 +116,11 @@ function alternate(work: string, manager: 'pnpm' | 'yarn', reference: string, bu
 }
 
 function paired(cwd: string) {
-  use(cwd, ['evidence','page'])
+  use(cwd, scenarios.evaluator)
   const peer = join(cwd, 'node_modules/@aiur/group-testing/dist/assess.js')
   const backup = join(cwd, 'kept.js')
   renameSync(peer, backup)
-  try { use(cwd, ['broken','page']) } finally { renameSync(backup, peer) }
+  try { use(cwd, scenarios.damaged) } finally { renameSync(backup, peer) }
 }
 
 const names = process.argv.slice(2)
@@ -163,9 +163,9 @@ try {
       if (slug !== 'verify') typed.push(sample)
       if (slug === 'verify') {
         browser.push(sample)
-        use(cold, ['page', 'missing'])
+        use(cold, scenarios.reader)
       }
-      if (slug === 'group-runner') use(cold, ['runner'])
+      if (slug === 'group-runner') use(cold, scenarios.runner)
     }
     const cwd = hasPeers ? install(work, pairedSet) : cold
     const keys = Object.keys(manifest.exports).filter(key => typeof manifest.exports[key] !== 'string')
@@ -177,7 +177,7 @@ try {
       typed.push(probe(cwd, pkg, ['./evidence', './table'], 'evaluate.mts'))
       for (const manager of ['pnpm','yarn'] as const) {
         const alone = alternate(work, manager, cold, direct)
-        use(alone, ['page', 'missing'])
+        use(alone, scenarios.reader)
         browser.push(probe(alone, pkg, reader[slug]))
         const pair = alternate(work, manager, cwd, pairedSet)
         paired(pair)
@@ -188,7 +188,7 @@ try {
   }
   if (runner) {
     const cwd = install(work, [get('group-runner'), get('work-claims')])
-    use(cwd, ['claims'])
+    use(cwd, scenarios.handoff)
   }
   if (names.includes('--all')) {
     assert.deepEqual([...exercised].sort(), readdirSync(join(import.meta.dirname, 'cases')).sort())

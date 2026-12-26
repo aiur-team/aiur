@@ -184,6 +184,9 @@ test('pack the changed owner and installed callers without reaching into unrelat
   assert.deepEqual(select('scripts/packages/cases/claims.test.mjs').packages, ['group-runner','work-claims'])
   assert.deepEqual(select('components/work-claims/src/claim.ts').packages, ['group-runner','work-claims'])
   assert.deepEqual(select(runner('src/session.ts')).packages, ['group-runner'])
+  const entry = select(runner('src/public-session.ts'))
+  assert.deepEqual(entry.packages, ['group-runner'])
+  assert.deepEqual(entry.tests, [runner('examples/delegate.test.mts')])
   assert.deepEqual(select('scripts/packages/cases/page.test.mjs').packages, ['verify'])
 })
 
@@ -213,6 +216,32 @@ test('removing the manifest cannot drop the package check while its source stays
   const next = new Map(current)
   next.delete(file)
   assert.throws(() => plan(current, next, [file]), /Missing package manifest/)
+})
+
+test('a sibling service cannot replace the last test of the widget package', () => {
+  const file = owner('request','request-widget/card.test.ts')
+  const next = new Map(current)
+  next.delete(file)
+  assert.throws(() => plan(current, next, [file]), /last test under components\/request\/request-widget\//)
+})
+
+test('an unregistered installed caller cannot silently pass a targeted run', () => {
+  const file = 'scripts/packages/cases/extra.test.mjs'
+  const next = new Map(current)
+  next.set(file, { oid: 'added', code: "import '@aiur/verify/page'; throw Error('must run')" })
+  assert.throws(() => plan(current, next, [file]), /Register the installed case/)
+})
+
+test('changing an existing package cannot quietly withdraw or redirect a public entry', () => {
+  const service = owner('request','request-service/package.json')
+  for (const [path, key] of [[verify('package.json'),'./page.css'], [service,'./respond']]) {
+    const next = new Map(current)
+    const manifest = JSON.parse(current.get(path)!.code)
+    if (key === './respond') manifest.exports[key] = manifest.exports['./open']
+    else delete manifest.exports[key]
+    next.set(path, { oid: 'modified', code: JSON.stringify(manifest) })
+    assert.throws(() => plan(current, next, [path]), /Changed public entry/)
+  }
 })
 
 test('a new ticket can add a source before a maintainer packs it', () => {

@@ -99,6 +99,10 @@ caller=$(mktemp -d)
 | Measure delivery | `group-delivery` alone. Add `group-telemetry` for check observations. |
 | Read a run snapshot | Packing `run-snapshots` includes Telemetry because the declaration uses its scope type. Install both tarballs. |
 
+Keep the existing subpaths stable within a package version. Register each new installed caller under the scenario that actually runs it in [the package tools](scripts/packages/index.mts).
+
+For a nested package use `node scripts/packages/check.mts request-widget` for the installed entry or `node --test components/request/request-widget/card.test.ts` for its source. The broader `--for request` includes both the service and widget.
+
 Run `node scripts/packages/check.mts --all` to audit all libraries. It installs each package in a fresh npm project, checks the exact files and lock, then imports the public entries and checks their declarations. The Verify reader and evaluator also run against the same tarballs in pnpm and Yarn Classic, with working, missing and damaged peers. [Named caller tests](scripts/packages/cases) cover access, stale evidence, reconnect and admission. They do not demonstrate live provider access or browser rendering.
 
 Keep the [synthetic fixture](components/group-testing/test/consumer.test.ts) for the test harness itself. For delivery, exercise the [owner’s smallest job](docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/INDEPENDENT.md) and report [installation, types, emitted files and effects](docs/research/2026-12-26-component-packaging/README.md#what-a-clean-consumer-must-establish) separately.
@@ -107,7 +111,7 @@ Keep the [synthetic fixture](components/group-testing/test/consumer.test.ts) for
 
 - A new ticket can add code before it has an installable entry. The job lists it under `unpacked` and still runs the source, type, test and model checks. Keep the owner manifest with a maintainer when the ticket allows only source and test.
 - Removing a manifest or its files while the shipped source remains fails CI. An existing public entry cannot depend on a file missing from the pack. A full `node scripts/ci/run.mts --all` audit refuses outstanding packaging gaps.
-- TypeScript callers of the SQLite entries need `@types/node` 24. The four packages declare this optional type peer and a Node engine minimum. Other declarations are checked without those types.
+- TypeScript callers of the SQLite entries need `@types/node` 24. The four packages declare this optional type peer and a Node engine minimum. Other packages are checked without those types.
 - Use `--offline` and the complete set of local tarballs. Never look up a private placeholder on a registry. Confirm scope ownership and release names before publication.
 
 ## Add a case

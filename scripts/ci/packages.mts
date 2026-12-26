@@ -1,6 +1,6 @@
 import { posix } from 'node:path'
 import { ts } from '../api-docs/inspect.mts'
-import { localPeers, type Manifest } from '../packages/index.mts'
+import { localPeers, scenarios, type Manifest } from '../packages/index.mts'
 import type { Tree } from './revisions.mts'
 
 const manifest = /^components\/.+\/package\.json$/
@@ -20,9 +20,12 @@ export function addManifestReads(tree: Tree, file: string, edge: (input: string,
   if (dir) edge(dir + 'package.json', file)
 }
 
+const registered = new Set(Object.values(scenarios).flat().map(name => name + '.test.mjs'))
+
 function* consumers(tree: Tree, impact: Set<string>, targets: Set<string>) {
   for (const [file, entry] of tree) {
     if (!cases.test(file)) continue
+    if (!registered.has(posix.basename(file))) throw Error('Register the installed case ' + file)
     const imports = ts.preProcessFile(entry.code).importedFiles.map(i => i.fileName).filter(id => id.startsWith('@aiur/'))
     if (!imports.length) throw Error('Declare an installed entry in ' + file)
     if (!impact.has(file) && !imports.some(spec => targets.has(spec))) continue
@@ -39,6 +42,20 @@ function owner(tree: Tree, file: string) {
   if (manifest.test(file) || pkg.files.includes(output)) return pkg
 }
 
+// A consumer may import a subpath that no other package inside this repository uses.
+function checkPublicEntries(before: Tree, head: Tree, path: string) {
+  const prior = before.get(path)
+  if (!prior) return
+  const previous: Manifest = JSON.parse(prior.code)
+  const current: Manifest | undefined = head.has(path) ? JSON.parse(head.get(path)!.code) : undefined
+  if (!current) throw Error('Missing package manifest ' + path)
+  if (previous.version !== current.version) return
+  for (const [key, entry] of Object.entries(previous.exports)) {
+    if (JSON.stringify(current.exports[key]) !== JSON.stringify(entry))
+      throw Error('Changed public entry ' + previous.name + key.slice(1) + ' without a package migration')
+  }
+}
+
 /** Pack shipped owners and their installed callers. Ordinary unit tests need no tarballs. */
 export function packagesFor(tree: Tree, impact: Set<string>, api: string[], all: boolean, before?: Tree) {
   const names = new Set<string>(), unpacked: string[] = []
@@ -46,6 +63,7 @@ export function packagesFor(tree: Tree, impact: Set<string>, api: string[], all:
   const files = api.filter(path => path.endsWith('.ts'))
   for (const file of impact) {
     if (!file.startsWith('components/')) continue
+    if (before && manifest.test(file)) checkPublicEntries(before, tree, file)
     if (file.endsWith('.css') || manifest.test(file)) files.push(file)
     if (!tree.has(file) && file.endsWith('.ts') && !file.endsWith('.test.ts')) {
       const remaining = ownerRoot(tree, file)
