@@ -4,8 +4,8 @@ import test from 'node:test'
 // Host Actions. A model of its decisions, not a check of shipped code.
 // Sources: components/BO-64.md, reviews V1-64-A to V1-64-D and the V1-64-B row
 // of methods.json.
-// Domains: 192 requests for a preview; 144 finished jobs; all 156 reachable
-// states of one host with two keys, two inputs, a new owner, a restart, an ended grant
+// Domains: 240 requests for a preview; 144 finished jobs; all 492 reachable
+// states of one host with two keys, four inputs, a new owner, a restart, an ended grant
 // and a lost record, where any request can arrive at any time.
 export const contract = {
   owner: 'BO-64',
@@ -38,22 +38,25 @@ export const contract = {
 } as const
 
 export type Ask = { action: 'preview.capture' | 'shell', recipe: 'known' | 'other', width: number, height: number, extra: boolean, grant: 'B' | 'A' | null }
+const size = (value: number, most: number) => Number.isInteger(value) && value > 0 && value <= most
 export function resolve({ action, recipe, width, height, extra, grant }: Ask): { job: 'preview.capture', width: number, height: number } | 'denied' | 'invalid' {
   if (grant !== 'B') return 'denied'
-  if (action !== 'preview.capture' || recipe !== 'known' || extra || !(width > 0 && width <= 1920 && height > 0 && height <= 1080)) return 'invalid'
+  if (action !== 'preview.capture' || recipe !== 'known' || extra || !(size(width, 1920) && size(height, 1080))) return 'invalid'
   return { job: action, width, height }
 }
 
 export type Key = 'K' | 'L'
-export type Job = { id: number, width: 640 | 800 }
+// The complete input of the job, as resolved. Every part of it counts.
+export type Input = { width: 640 | 800, height: 480 | 600 }
+export type Job = Input & { id: number }
 export type Target = { grant: boolean, generation: 4 | 5, boot: 1 | 2, complete: boolean, jobs: Readonly<Record<Key, Job | null>> }
-export type Request = { key: Key, width: 640 | 800, generation: 4 | 5, boot: 1 | 2 }
+export type Request = Input & { key: Key, generation: 4 | 5, boot: 1 | 2 }
 export type Reply = { job: number } | 'denied' | 'conflict' | 'stale' | 'uncertain'
 export function receive(target: Target, request: Request): { reply: Reply, start: boolean } {
   const no = (reply: Reply) => ({ reply, start: false })
   if (!target.grant) return no('denied')
   const job = target.jobs[request.key]
-  if (job) return no(job.width === request.width ? { job: job.id } : 'conflict')
+  if (job) return no(job.width === request.width && job.height === request.height ? { job: job.id } : 'conflict')
   // Nothing recorded means nothing started only if no record is lost.
   if (!target.complete || request.boot !== target.boot) return no('uncertain')
   if (request.generation !== target.generation) return no('stale')
@@ -69,8 +72,8 @@ export function judge({ job, host, build, exit, file, left }: Result): 'success'
 }
 
 const fresh: Target = { grant: true, generation: 4, boot: 1, complete: true, jobs: { K: null, L: null } }
-const ask: Request = { key: 'K', width: 640, generation: 4, boot: 1 }
-const reserve = (target: Target, { key, width }: Request, id: number): Target => ({ ...target, jobs: { ...target.jobs, [key]: { id, width } } })
+const ask: Request = { key: 'K', width: 640, height: 480, generation: 4, boot: 1 }
+const reserve = (target: Target, { key, width, height }: Request, id: number): Target => ({ ...target, jobs: { ...target.jobs, [key]: { id, width, height } } })
 const capture: Ask = { action: 'preview.capture', recipe: 'known', width: 640, height: 480, extra: false, grant: 'B' }
 const result: Result = { job: true, host: true, build: true, exit: 0, file: 'exact', left: false }
 
@@ -83,7 +86,7 @@ test('allowed: a small capture starts once, and a second client gets the same jo
 
 test('refused: a shell, a grant for A, a changed width, an old owner with a new key, and a file of another build', () => {
   assert.deepEqual([resolve({ ...capture, action: 'shell' }), resolve({ ...capture, grant: 'A' }), resolve({ ...capture, extra: true })], ['invalid', 'denied', 'invalid'])
-  assert.deepEqual(receive(reserve(fresh, ask, 1), { ...ask, width: 800 }), { reply: 'conflict', start: false })
+  for (const other of [{ width: 800 }, { height: 600 }] as const) assert.deepEqual(receive(reserve(fresh, ask, 1), { ...ask, ...other }), { reply: 'conflict', start: false })
   assert.deepEqual(receive({ ...fresh, generation: 5 }, { ...ask, key: 'L' }), { reply: 'stale', start: false })
   assert.equal(judge({ ...result, build: false }), 'invalid')
   assert.equal(judge({ ...result, left: true }), 'cleanup failed')
@@ -100,7 +103,7 @@ test('recovery: after a restart the job is found, a lost record starts nothing, 
 const flags = [false, true]
 function checkAsks(rule: typeof resolve) {
   let asks = 0
-  for (const action of ['preview.capture', 'shell'] as const) for (const recipe of ['known', 'other'] as const) for (const [width, height] of [[640, 480], [1920, 1080], [1921, 480], [640, 1081], [0, 480], [640, 0], [NaN, 480], [640, -1]]) for (const extra of flags) for (const grant of ['B', 'A', null] as const) {
+  for (const action of ['preview.capture', 'shell'] as const) for (const recipe of ['known', 'other'] as const) for (const [width, height] of [[640, 480], [1920, 1080], [1921, 480], [640, 1081], [0, 480], [640, 0], [NaN, 480], [640, -1], [640.5, 480], [640, 479.5]]) for (const extra of flags) for (const grant of ['B', 'A', null] as const) {
     const found = rule({ action, recipe, width, height, extra, grant })
     const allowed = grant === 'B' && action === 'preview.capture' && recipe === 'known' && !extra && ['640x480', '1920x1080'].includes(`${width}x${height}`)
     if (typeof found === 'object') assert.ok(allowed, 'made a job from a bad request')
@@ -125,7 +128,7 @@ function checkResults(rule: typeof judge) {
 function explore(rule: typeof receive) {
   type World = { target: Target, started: Record<Key, Job | null> }
   const start: World = { target: fresh, started: { K: null, L: null } }, queue = [start], seen = new Set([JSON.stringify(start)])
-  const requests: Request[] = (['K', 'L'] as const).flatMap(key => ([640, 800] as const).flatMap(width => ([4, 5] as const).flatMap(generation => ([1, 2] as const).map(boot => ({ key, width, generation, boot })))))
+  const requests: Request[] = (['K', 'L'] as const).flatMap(key => ([640, 800] as const).flatMap(width => ([480, 600] as const).flatMap(height => ([4, 5] as const).flatMap(generation => ([1, 2] as const).map(boot => ({ key, width, height, generation, boot }))))))
   for (const { target, started } of queue) {
     const next: World[] = [{ target: { ...target, grant: !target.grant }, started }, { target: { ...target, generation: 5 }, started }, { target: { ...target, boot: 2 }, started },
       { target: { ...target, boot: 2, complete: false, jobs: { K: null, L: null } }, started }]
@@ -138,11 +141,11 @@ function explore(rule: typeof receive) {
         assert.equal(request.boot, target.boot, 'started an old request after a restart')
         assert.ok(target.complete, 'started without complete records')
       }
-      if (typeof reply === 'object' && !start) assert.deepEqual(truth, { id: reply.job, width: request.width }, 'named a job with other inputs')
-      if (target.grant && target.jobs[request.key]) assert.ok(reply === 'conflict' ? truth?.width !== request.width : typeof reply === 'object', 'hid the original job')
+      if (typeof reply === 'object' && !start) assert.deepEqual(truth, { id: reply.job, width: request.width, height: request.height }, 'named a job with other inputs')
+      if (target.grant && target.jobs[request.key]) assert.ok(reply === 'conflict' ? truth?.width !== request.width || truth.height !== request.height : typeof reply === 'object', 'hid the original job')
       if (reply === 'stale') assert.equal(truth, null, 'denied a job that ran')
       if (target.grant && target.complete && !truth && request.generation === target.generation && request.boot === target.boot) assert.ok(start, 'refused a good request')
-      if (start && typeof reply === 'object') next.push({ target: reserve(target, request, reply.job), started: { ...started, [request.key]: { id: reply.job, width: request.width } } })
+      if (start && typeof reply === 'object') next.push({ target: reserve(target, request, reply.job), started: { ...started, [request.key]: { id: reply.job, width: request.width, height: request.height } } })
     }
     for (const world of next) {
       const key = JSON.stringify(world)
@@ -152,14 +155,15 @@ function explore(rule: typeof receive) {
   return seen.size
 }
 
-test('exhaustive: requests and results', () => assert.deepEqual([checkAsks(resolve), checkResults(judge)], [192, 144]))
-test('exhaustive: one job for each key in all 156 reachable states', () => assert.equal(explore(receive), 156))
+test('exhaustive: requests and results', () => assert.deepEqual([checkAsks(resolve), checkResults(judge)], [240, 144]))
+test('exhaustive: one job for each key in all 492 reachable states', () => assert.equal(explore(receive), 492))
 
 test('negative control: each check catches a real weaker rule, for the expected reason', () => {
   const fails = (work: () => unknown, message: RegExp) => assert.throws(work, { name: 'AssertionError', message })
   for (const change of [{ grant: 'B' }, { action: 'preview.capture' }, { recipe: 'known' }, { extra: false }] as const) fails(() => checkAsks(item => resolve({ ...item, ...change })), /made a job from a bad request/)
   // Cutting a size down instead of refusing it.
   fails(() => checkAsks(item => resolve({ ...item, width: Math.min(item.width, 1920) })), /made a job from a bad request/)
+  fails(() => checkAsks(item => resolve({ ...item, width: Math.floor(item.width) })), /made a job from a bad request/)
   for (const change of [{ job: true }, { host: true }, { build: true }, { file: 'exact' }, { left: false }] as const) fails(() => checkResults(item => judge({ ...item, ...change })), /called it a success/)
   // Each check at the target left out.
   fails(() => explore((target, request) => receive({ ...target, grant: true }, request)), /answered without access/)
@@ -167,12 +171,13 @@ test('negative control: each check catches a real weaker rule, for the expected 
   fails(() => explore((target, request) => receive(target, { ...request, boot: target.boot })), /started an old request after a restart/)
   fails(() => explore((target, request) => receive({ ...target, complete: true }, request)), /started one key twice|started without complete records/)
   fails(() => explore((target, request) => target.jobs[request.key] ? receive(target, { ...request, width: target.jobs[request.key]!.width }) : receive(target, request)), /named a job with other inputs/)
+  fails(() => explore((target, request) => target.jobs[request.key] ? receive(target, { ...request, height: target.jobs[request.key]!.height }) : receive(target, request)), /named a job with other inputs/)
   fails(() => explore((target, request) => { const found = receive(target, request); return found.reply === 'conflict' ? { reply: { job: 2 }, start: true } : found }), /started one key twice/)
   // Refusing an old owner before looking for the original job.
   fails(() => explore((target, request) => target.grant && request.generation !== target.generation ? { reply: 'stale', start: false } : receive(target, request)), /hid the original job/)
   fails(() => explore((target, request) => { const found = receive(target, request); return found.reply === 'uncertain' ? { reply: 'stale', start: false } : found }), /denied a job that ran/)
   fails(() => explore((target, request) => request.key === 'L' && target.grant && !target.jobs.L ? { reply: 'uncertain', start: false } : receive(target, request)), /refused a good request/)
   // The unchanged rules pass in the same kind of wrapper.
-  assert.deepEqual([checkAsks(item => resolve({ ...item })), checkResults(item => judge({ ...item }))], [192, 144])
-  assert.equal(explore((target, request) => ({ ...receive(structuredClone(target), { ...request }) })), 156)
+  assert.deepEqual([checkAsks(item => resolve({ ...item })), checkResults(item => judge({ ...item }))], [240, 144])
+  assert.equal(explore((target, request) => ({ ...receive(structuredClone(target), { ...request }) })), 492)
 })
