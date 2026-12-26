@@ -129,12 +129,14 @@ export function verifyCleanConsumer({ manager, source, services = {}, withhold =
 
 const voice = '@fixture/voice', store = '@fixture/store', skill = '# Status\n'
 const index = `
+import { findPackageJSON } from 'node:module'
 async function load(name) {
-  try { import.meta.resolve(name) } catch (error) {
+  // Check installation first. A missing legacy main file also fails resolution.
+  try { findPackageJSON(name, import.meta.url) } catch (error) {
     if (error.code === 'ERR_MODULE_NOT_FOUND') return
     throw error
   }
-  // A broken import inside a resolved peer must stay a load failure.
+  // Resolve and evaluate an installed peer outside the missing-package handler.
   return import(name)
 }
 export async function status() {
@@ -247,6 +249,17 @@ test('a broken import inside a selected peer stays a load failure', t => {
   const result = verifyCleanConsumer({ ...input, manager: 'npm' })
   assert.deepEqual(result.failed, ['speak'])
   assert.match(result.observations.find(row => row.id.operation === 'speak')!.evidence, /broken\.js/)
+  assert.ok(result.passed.includes('status'))
+})
+
+test('an installed peer with a broken legacy main entry is not missing', t => {
+  const input = fixture(t)
+  writeFileSync(join(input.services[voice], 'package.json'),
+    JSON.stringify({ name: voice, version: '1.0.0', main: './gone.js', files: ['package.json'] }))
+  const result = verifyCleanConsumer({ ...input, manager: 'npm' })
+  assert.deepEqual(result.failed, ['speak'])
+  const failure = result.observations.find(row => row.id.operation === 'speak')!.evidence
+  assert.match(failure, /ERR_MODULE_NOT_FOUND/)
   assert.ok(result.passed.includes('status'))
 })
 
