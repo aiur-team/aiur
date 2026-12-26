@@ -31,7 +31,7 @@ test('Each component has one useful job linked to a reviewed ticket of its own',
       const spec = read('integration/' + path)
       assert(spec.includes('\n### ' + ticket + '\n'), ticket)
       if (isDeferred(id)) assert.match(spec, /Deferred indefinitely.*Research only/)
-      assert(spec.includes('(../../../2026-12-26-component-packaging/README.md#what-a-clean-consumer-must-establish)'), id + ' missing consumer checks')
+      assert(spec.includes('(https://github.com/aiur-team/aiur/blob/v1/docs/research/2026-12-26-component-packaging/README.md#what-a-clean-consumer-must-establish)'), id + ' missing consumer checks')
       assert(supply.trim() && beyond.trim(), id)
       assert.equal(supply.includes('[BO-'), kind === 'Companion', id)
       for (const [, peer, link] of (supply + beyond).matchAll(/\[(BO-\d\d)\]\(([^)]+)\)/g)) {

@@ -1,7 +1,7 @@
 // Read-only planning aid. No checkout changes, tracker calls, execution or admission.
 import assert from 'node:assert/strict'
 import {readFileSync, existsSync} from 'node:fs'
-import {join, resolve} from 'node:path'
+import {join, posix, resolve} from 'node:path'
 import {allowedPaths, graph, history, inventory, read, root, sources, reuseGuidance} from './research/2026-12-15-aiur-v1-component-review/implementation/tools/graph.mts'
 import {displayName} from './research/2026-12-15-aiur-v1-component-review/implementation/tools/presentation.mjs'
 import {donationNotice, guideText} from './research/2026-12-15-aiur-v1-component-review/implementation/tools/briefs.mts'
@@ -93,6 +93,19 @@ function packet(t:Ticket) {
   const [,testPath]=allowedPaths(t)
   const test=testPath?'Optional test · '+testPath:'No extra file. Exercise the owned artifact or use a disposable harness.'
   return {body,section,test}
+}
+
+function roleBrief(key?:string) {
+  const branch=repo+'/blob/v1/'
+  // The website mirror has its own CONTRIBUTING.md and SECURITY.md for V0.
+  const local=existsSync(resolve(import.meta.dirname,'formal/catalog.mts'))
+  return role(key).replace(/\]\(([^()#\s]+\.md)(#[^()\s]*)?\)/g, (link,path,section='')=>{
+    if(path.startsWith(branch)){
+      const rel=path.slice(branch.length)
+      return local&&existsSync(resolve(import.meta.dirname,'..',rel))?']('+rel+section+')':link
+    }
+    return path.includes(':')?link:']('+posix.join(dir,'launch',path)+section+')'
+  })
 }
 
 function review(key:string) {
@@ -490,7 +503,7 @@ else if(/^#?\d+$/.test(requested ?? '') && !ticketFor(requested)){
 else if(key==='--check')check()
 else if(key==='groups')console.log(groupLookup(extra[0]))
 else if(key==='order')console.log(order(extra[0]))
-else if(key==='role')console.log(role(extra[0]))
+else if(key==='role')console.log(roleBrief(extra[0]))
 else if(key==='review')console.log(extra.length?review(extra[0]):readFileSync(join(root,'REVIEW.md'),'utf8').trim())
 else if(key==='reuse')console.log(extra.length?reuse(extra[0]):readFileSync(join(root,'launch/V0-REUSE.md'),'utf8').trim())
 else console.log(describe(key))

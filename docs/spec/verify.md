@@ -1,6 +1,6 @@
 # Verify
 
-[Review study](../research/2026-12-26-proof-review/README.md) · [Ship](../research/2026-12-15-aiur-v1-component-review/implementation/integration/GROUPS.md#verify) · [Skill](../../components/verify/SKILL.md) · [#9544](https://github.com/aiur-team/aiur/issues/9544)
+[Review study](https://github.com/aiur-team/aiur/blob/v1/docs/research/2026-12-26-proof-review/README.md) · [Ship](../research/2026-12-15-aiur-v1-component-review/implementation/integration/GROUPS.md#verify) · [Skill](https://github.com/aiur-team/aiur/blob/v1/components/verify/SKILL.md) · [#9544](https://github.com/aiur-team/aiur/issues/9544) · [Reference model](https://github.com/aiur-team/aiur/blob/v1/docs/formal/Verify.mts)
 
 Check one rule in Aiur or in a project built with it. Follow the evidence from the approved statement to a result, its limits and a concrete way to break the rule.
 
@@ -11,7 +11,7 @@ Check one rule in Aiur or in a project built with it. Follow the evidence from t
 | Project or component | Approves the rule, candidate, checker, input domain, limits and required evidence. Keeps native reports and private examples. |
 | Verify | Selects a method, challenges the checker, captures a scoped example and explains what was checked. |
 | [Tests](../research/2026-12-15-aiur-v1-component-review/implementation/components/BO-77.md#interfaces) | Matches authenticated observations to required cases. Counts missing, disputed and skipped evidence separately from failures. |
-| [Dashboard](../../components/dashboard/design/slots.md) | Provides the scoped reader, navigation and lifetime of the Verify page, alongside Build Order. |
+| [Dashboard](https://github.com/aiur-team/aiur/blob/v1/components/dashboard/design/slots.md) | Provides the scoped reader, navigation and lifetime of the Verify page, alongside Build Order. |
 | [PR Check](../research/2026-12-15-aiur-v1-component-review/implementation/components/BO-10.md) | Selects the authenticated, current attempt for each required producer and job at the proposed head. A report from an earlier attempt stays historical. |
 | [Review Policy](../research/2026-12-15-aiur-v1-component-review/implementation/components/BO-14.md) and [Merge Queue](../research/2026-12-15-aiur-v1-component-review/implementation/components/BO-11.md) | Establish the required approvals and recheck the actual candidate before landing. No diagram grants approval. |
 | [Release Automation](../research/2026-12-15-aiur-v1-component-review/implementation/components/BO-43.md) and [Release Manager](../research/2026-12-15-aiur-v1-component-review/implementation/components/BO-57.md) | Publish the eligible artifact and check what actually reached the target. |
@@ -22,10 +22,10 @@ This replaces the 20 December decision to put formal checks inside Tests. The ol
 
 | Surface | Use |
 | --- | --- |
-| [Skill](../../components/verify/SKILL.md) | Pick the smallest sufficient check. Stop at a direct example when it answers the question. |
-| [`caseFor(plan)`](../../components/verify/src/evidence.ts) | Bind project, subject, digest, operation, environment, rule, method, checker, harness, producer, assumptions, bounds, exclusions and expected count to a Tests case. |
-| [`checkTable(table, run)`](../../components/verify/src/table.ts) | Compare a trusted TypeScript decision with independent rows. Return the first mismatch. The caller owns completeness of the declared domain. |
-| [`inspect(plan, captures, selection)`](../../components/verify/src/evidence.ts) | Use the Tests result for that case. Show a positive result only with a complete check, reachable witness and successful negative control. Keep failures visible even after a partial run. |
+| [Skill](https://github.com/aiur-team/aiur/blob/v1/components/verify/SKILL.md) | Pick the smallest sufficient check. Stop at a direct example when it answers the question. |
+| [`caseFor(plan)`](https://github.com/aiur-team/aiur/blob/v1/components/verify/src/evidence.ts) | Bind project, subject, digest, operation, environment, rule, method, checker, harness, producer, assumptions, bounds, exclusions and expected count to a Tests case. |
+| [`checkTable(table, run)`](https://github.com/aiur-team/aiur/blob/v1/components/verify/src/table.ts) | Compare a trusted TypeScript decision with independent rows. Return the first mismatch. The caller owns completeness of the declared domain. |
+| [`inspect(plan, captures, selection)`](https://github.com/aiur-team/aiur/blob/v1/components/verify/src/evidence.ts) | Use the Tests result for that case. Show a positive result only with a complete check, reachable witness and successful negative control. Keep failures visible even after a partial run. |
 | [Verify page](../../components/verify/src/page.ts) | Read project-scoped summaries. Follow a checked path or a counterexample. Clear the view on access changes. |
 | `aiur verify show` | Proposed read-only CLI binding to the saved result. Never run a checker by opening a view. |
 
@@ -35,7 +35,7 @@ These types are a local adapter. A project can retain its own reports, CI and ap
 
 ## Contributor quick start
 
-Use a trusted V1 checkout with Node 24. No package install is required. The repository skill entry points to the same [procedure](../../components/verify/SKILL.md) for Codex and Claude.
+Use a trusted V1 checkout with Node 24. No package install is required. The repository skill entry points to the same [procedure](https://github.com/aiur-team/aiur/blob/v1/components/verify/SKILL.md) for Codex and Claude.
 
 ```sh
 node components/verify/tools/check.mts --list
@@ -43,13 +43,13 @@ node components/verify/tools/check.mts 9061
 node --test components/verify/test/handoff.test.ts
 ```
 
-The [local command](../../components/verify/tools/check.mts) resolves a ticket number, packet ID or model name. It prints the hash of the reference model and test count. When a model uses a sibling directory with the same name, the hash binds the entry and the relative names and contents of its helper files. The tool refuses process-level test filters because they can hide a failed check. Empty, skipped or changed inputs remain unverified. Exit 1 indicates a failure. Exit 2 means the check is unavailable or incomplete. The Setup example compares the real preview with an independent four-case rule and checks the reporting path through Tests. No project files are changed.
+The [local command](https://github.com/aiur-team/aiur/blob/v1/components/verify/tools/check.mts) resolves a ticket number, packet ID or model name. It prints the hash of the reference model and test count. When a model uses a sibling directory with the same name, the hash binds the entry and the relative names and contents of its helper files. The tool refuses process-level test filters because they can hide a failed check. Empty, skipped or changed inputs remain unverified. Exit 1 indicates a failure. Exit 2 means the check is unavailable or incomplete. The Setup example compares the real preview with an independent four-case rule and checks the reporting path through Tests. No project files are changed.
 
 ## Language tools
 
 ### TypeScript
 
-[Run the truth-table example](../../components/verify/test/table.test.ts) with `node --test components/verify/test/table.test.ts`. Two independent requirements give four combinations. The forbidden variant admits work with only one requirement met. Labels identify inputs for replay. Two labels for the same input cannot count as two cases. The allowed and refused examples must have distinct expected outcomes. A failed control blocks success without hiding a mismatch in the subject. A generated sample or a type check alone cannot establish exhaustive coverage.
+[Run the truth-table example](https://github.com/aiur-team/aiur/blob/v1/components/verify/test/table.test.ts) with `node --test components/verify/test/table.test.ts`. Two independent requirements give four combinations. The forbidden variant admits work with only one requirement met. Labels identify inputs for replay. Two labels for the same input cannot count as two cases. The allowed and refused examples must have distinct expected outcomes. A failed control blocks success without hiding a mismatch in the subject. A generated sample or a type check alone cannot establish exhaustive coverage.
 
 ### Rust
 
@@ -59,7 +59,7 @@ For a trusted standalone harness, run `bash components/verify/tools/native.bash 
 
 ### Bash
 
-Use `bash components/verify/tools/native.bash bash /path/to/fixture.bash "two words"`. The fixture runs in a fresh directory with literal arguments and a minimal environment. Check its files before exit. A missing tool, bad syntax or failure propagates as a nonzero exit. Check the exact expected failure. [The smoke test](../../components/verify/test/native.test.ts) covers a failing command, a spaced path and cleanup. These are observations of a shell boundary. The helper executes trusted code and provides **no security isolation**.
+Use `bash components/verify/tools/native.bash bash /path/to/fixture.bash "two words"`. The fixture runs in a fresh directory with literal arguments and a minimal environment. Check its files before exit. A missing tool, bad syntax or failure propagates as a nonzero exit. Check the exact expected failure. [The smoke test](https://github.com/aiur-team/aiur/blob/v1/components/verify/test/native.test.ts) covers a failing command, a spaced path and cleanup. These are observations of a shell boundary. The helper executes trusted code and provides **no security isolation**.
 
 A table control must reproduce its declared fault, preserve the positive example and give a correct answer different from the fault somewhere in the domain. A constant can pass the first two tests. When a two-row table leaves no contrast, add a meaningful input that should still be refused or use a different control. Otherwise the check stays unverified.
 
@@ -75,9 +75,9 @@ A queued worker could start after its deadline. In the revised model the same in
 
 ## Dashboard
 
-Offer a [separate reader entry](../research/2026-12-26-component-packaging/README.md#verify-reader-check). Reading a saved report loads only the page and its view. Select styles explicitly when mounting. Keep the Node evaluator, its required Tests binding and optional proof tools outside the browser bundle and the reader’s public types.
+Offer a [separate reader entry](https://github.com/aiur-team/aiur/blob/v1/docs/research/2026-12-26-component-packaging/README.md#verify-reader-check). Reading a saved report loads only the page and its view. Select styles explicitly when mounting. Keep the Node evaluator, its required Tests binding and optional proof tools outside the browser bundle and the reader’s public types.
 
-Use a read-only page contribution with `id: verify`. Mount on selection using the [existing slot contract](../../components/dashboard/design/slots.md). The scoped reader supplies only authorized summaries with project-approved display labels. A selected rule, comparison and focus belong to the route. A new grant or repository retires the old mount and removes its listeners. Never render source markup, raw payloads, secrets or executable commands from evidence.
+Use a read-only page contribution with `id: verify`. Mount on selection using the [existing slot contract](https://github.com/aiur-team/aiur/blob/v1/components/dashboard/design/slots.md). The scoped reader supplies only authorized summaries with project-approved display labels. A selected rule, comparison and focus belong to the route. A new grant or repository retires the old mount and removes its listeners. Never render source markup, raw payloads, secrets or executable commands from evidence.
 
 The public example contains a reviewed snapshot. Each rule names its origin, revision, method, bound and uncovered behavior. Display a counterexample as a separate trace of a failed variant when the approved rule passed. A reader must never confuse that trace with a defect in the current revision. [#9244](https://github.com/aiur-team/aiur/issues/9244) and [#9245](https://github.com/aiur-team/aiur/issues/9245) own the live host integration.
 

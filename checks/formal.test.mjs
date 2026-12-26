@@ -9,7 +9,8 @@ import { bindings, catalog, files, flows, renderIndex, checkCoverage, validateFl
 const dir = new URL('../docs/formal/', import.meta.url)
 const source = (name) => readFileSync(new URL(name, dir), 'utf8')
 const active = catalog.filter(row => !row.held)
-const graph = JSON.parse(source('../research/2026-12-15-aiur-v1-component-review/implementation/graph.json'))
+const plan = '../research/2026-12-15-aiur-v1-component-review/implementation/'
+const graph = JSON.parse(source(plan + 'graph.json'))
 
 test('the V1 workflow runs this suite on pull requests, merges and the landing queue', () => {
   const workflow = source('../../.github/workflows/v1.yml')
@@ -47,6 +48,24 @@ test('the formal index follows the owner inventory and every work packet', () =>
     for (const ticket of row.tickets) assert.equal(bindings.get(ticket), row.id, ticket)
   }
   for (const name of flows) assert.equal(files.get(name), 'flows/' + name + '.mts')
+})
+
+test('each active design and ticket section links back to its own reference model', () => {
+  const prefix = 'https://github.com/aiur-team/aiur/blob/v1/docs/formal/'
+  const targets = text => [...text.matchAll(/\[Reference model\]\(([^)]+)\)/g)].map(m => m[1])
+  for (const row of catalog) {
+    const expected = row.held ? [] : [prefix + files.get(row.id)]
+    const design = source(row.source)
+    assert.deepEqual(targets(design.split('\n## ')[0]), expected, row.source)
+    if (row.graph || row.id === 'BO-79') {
+      const page = row.graph ? design : source(plan + 'components/BO-79.md')
+      for (const id of row.tickets) {
+        const unit = page.split('\n### ' + id + '\n')[1]?.split('\n### ')[0]
+        assert.ok(unit, id + ' missing')
+        assert.deepEqual(targets(unit), expected, id)
+      }
+    }
+  }
 })
 
 test('the inventory rejects missing, duplicate, unknown and held models', () => {
