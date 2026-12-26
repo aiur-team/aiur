@@ -82,7 +82,9 @@ function grantKey(a: Action) {
   if (a.do === 'transfer' && a.repeatable) return 'transfer/' + id(a.at) + '/' + a.next
 }
 
-export function step(s: State, a: Action, weaker?: Weaker): { state: State, answer: string, child?: ChildGrant } | undefined {
+type Transition = { state: State, answer: string, child?: ChildGrant }
+
+export function step(s: State, a: Action, weaker?: Weaker): Transition | undefined {
   let read = s.read
   // An answer that changes nothing returns the same state, so the search does not compare it again.
   const to = (answer: string, change: Partial<State> = {}) => ({ answer, state: read === s.read && Object.entries(change).every(([field, value]) => s[field as keyof State] === value) ? s : { ...s, read, ...change } })
@@ -323,8 +325,8 @@ test('BO-03 grant replay: a later store sample survives restart without reviving
     assert.deepEqual(timely.answers.slice(-2), [receipt, 'renewed'])
     assert.equal(timely.state.leases.t1?.until, 3)
 
-    const end = run([...prefix, wait, wait]).state
-    const replay = step(end, operation)!
+    const end: State = run([...prefix, wait, wait]).state
+    const replay: Transition = step(end, operation)!
     assert.equal(replay.answer, receipt)
     assert.deepEqual(replay.state, { ...end, read: 2, used: 2 })
     const restored = structuredClone(replay.state)
