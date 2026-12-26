@@ -6,17 +6,85 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { finish, type Tree } from '../agent-sandbox/src/cleanup.ts'
 import { DatabaseSync } from 'node:sqlite'
-import { claim, type ConditionalStore, type RepositoryState } from './src/claim.ts'
+import { claim, ownsChild, type ChildJob, type ConditionalStore, type RepositoryState } from './src/claim.ts'
 import { changeHolder } from './src/transfer.ts'
 import { reserveAttempt } from '../group-runner/src/attempt.ts'
 import { recoverAttempt, type Receipt } from '../group-runner/src/recovery.ts'
+
+const request = { repoId: 'example', workKey: 'ticket', scopes: ['renderer'], holder: 'first',
+  ttlMs: 300, expectedGeneration: '0', op: 'acquire', action: 'acquire' } as const
+const payload = { inputHash: 'input', revision: 'rev', deadlineMs: 900, limitRef: 'local' }
+
+function reserve(db: DatabaseSync, owner: ConditionalStore, job: ChildJob) {
+  const { expectedGeneration: generation, child } = job
+  const coordinated = { work: job.workKey, generation, child }
+  const intent = { key: 'run/' + generation + '/' + child, intentDigest: 'job', coordinated }
+  const reservation = reserveAttempt(intent, db)
+  assert.ok(typeof reservation === 'object')
+  const { attempt } = reservation
+  return { attempt, intent, admit(holdsClear: boolean) {
+    // The fixture serializes this check and the local admission. It cannot fence a separate destination.
+    const owned = ownsChild(job, owner)
+    return reserveAttempt(intent, db, { attempt, payload, grant: {
+      ...coordinated, attempt, owned, holdsClear, host: true, spend: true,
+    } })
+  } }
+}
+
+test('renewing the parent does not admit an expired child or free its scope', t => {
+  let now = 100
+  const authority: RepositoryState = { leases: new Map(), receipts: new Map() }
+  const owner: ConditionalStore = { transact: (_, decide) => decide(authority, now) }
+  const db = new DatabaseSync(':memory:')
+  t.after(() => db.close())
+  const initial = claim(request, owner)
+  assert.ok(typeof initial === 'object')
+  const child = { ...request, expectedGeneration: initial.generation, child: 'build', op: 'child', ttlMs: 10 }
+  const granted = { generation: '1', expiresAtMs: 110 }
+  assert.deepEqual(claim(child, owner), granted)
+  const pending = reserve(db, owner, child)
+  now = 105
+  assert.deepEqual(changeHolder({ ...request, action: 'renew', op: 'renew', expectedGeneration: '1' }, owner),
+    { generation: '1', expiresAtMs: 405 })
+  now = 110
+  assert.deepEqual(claim(child, owner), granted)
+  // Only the replay has seen the child's expiry when the clock slips.
+  now = 109
+  assert.equal(pending.admit(true), 'denied')
+  now = 110
+  assert.equal(pending.admit(true), 'denied')
+  assert.equal(claim({ ...child, child: 'other', op: 'competing' }, owner), 'lost')
+  assert.equal(db.prepare('SELECT binding FROM attempts WHERE attempt = ?').get(pending.attempt)?.binding, null)
+})
+
+test('an unbound attempt needs a known child grant for its generation and scope', t => {
+  const authority: RepositoryState = { leases: new Map(), receipts: new Map() }
+  const owner: ConditionalStore = { transact: (_, decide) => decide(authority, 100) }
+  const db = new DatabaseSync(':memory:')
+  t.after(() => db.close())
+  const initial = claim({ ...request, scopes: ['renderer', 'textures'] }, owner)
+  assert.ok(typeof initial === 'object')
+  const child = { ...request, expectedGeneration: initial.generation, child: 'build', op: 'child' }
+  const pending = reserve(db, owner, child)
+  assert.equal(pending.admit(true), 'denied')
+  assert.deepEqual(claim(child, owner), initial)
+  assert.equal(reserve(db, owner, { ...child, scopes: ['textures'] }).admit(true), 'denied')
+  const children = authority.leases.get(request.workKey)!.children
+  const original = children.get(child.child)!
+  assert.deepEqual(original, { ...initial, scopes: ['renderer'] })
+  // Simulate an adapter returning stale or incomplete child evidence.
+  children.set(child.child, { ...original, generation: '0' })
+  assert.equal(pending.admit(true), 'denied')
+  children.set(child.child, { ...original, expiresAtMs: NaN })
+  assert.equal(pending.admit(true), 'denied')
+  children.set(child.child, original)
+  assert.deepEqual(pending.admit(true), { attempt: pending.attempt, admitted: true })
+})
 
 for (const cause of ['transfer', 'expiry']) test('No second writer after ' + cause + ' until the first tree is clear', async t => {
   let now = 100
   const authority: RepositoryState = { leases: new Map(), receipts: new Map() }
   const owner: ConditionalStore = { transact: (_, decide) => decide(authority, now) }
-  const request = { repoId: 'example', workKey: 'ticket', scopes: ['renderer'], holder: 'first',
-    ttlMs: 300, expectedGeneration: '0', op: 'acquire', action: 'acquire' } as const
   const initial = claim(request, owner)
   assert.ok(typeof initial === 'object')
   const old = { ...request, expectedGeneration: initial.generation, child: 'build', op: 'child' }
@@ -28,23 +96,7 @@ for (const cause of ['transfer', 'expiry']) test('No second writer after ' + cau
     if (db.isOpen) db.close()
     rmSync(dir, { recursive: true, force: true })
   })
-  const payload = { inputHash: 'input', revision: 'rev', deadlineMs: 900, limitRef: 'local' }
-  function reserve(generation: string, holder: string) {
-    const coordinated = { work: request.workKey, generation, child: old.child }
-    const intent = { key: 'run/' + generation, intentDigest: 'job', coordinated }
-    const reservation = reserveAttempt(intent, db)
-    assert.ok(typeof reservation === 'object')
-    const { attempt } = reservation
-    return { attempt, intent, admit(holdsClear: boolean) {
-      const lease = authority.leases.get(request.workKey)
-      const owned = lease?.generation === generation && lease.holder === holder &&
-        now < lease.expiresAtMs && lease.children.has(old.child)
-      return reserveAttempt(intent, db, { attempt, payload, grant: {
-        ...coordinated, attempt, owned, holdsClear, host: true, spend: true,
-      } })
-    } }
-  }
-  const first = reserve(initial.generation, request.holder)
+  const first = reserve(db, owner, old)
   assert.deepEqual(first.admit(true), { attempt: first.attempt, admitted: true })
   const handoff = { ...request, action: 'transfer', op: 'move', expectedGeneration: initial.generation, nextHolder: 'second' } as const
   const takeover = { ...request, holder: handoff.nextHolder, op: 'take', expectedGeneration: initial.generation }
@@ -59,10 +111,11 @@ for (const cause of ['transfer', 'expiry']) test('No second writer after ' + cau
   assert.deepEqual(move(), next)
   db.close()
   db = new DatabaseSync(file)
-  assert.deepEqual(first.admit(true), { attempt: first.attempt, admitted: false })
-  const second = reserve(next.generation, handoff.nextHolder)
+  assert.deepEqual(reserve(db, owner, old).admit(true), { attempt: first.attempt, admitted: false })
+  const replacement = { ...old, op: 'next child', holder: handoff.nextHolder, expectedGeneration: next.generation }
+  const second = reserve(db, owner, replacement)
   assert.equal(second.admit(true), 'denied') // the new holder has no child grant yet
-  assert.deepEqual(claim({ ...old, op: 'next child', holder: handoff.nextHolder, expectedGeneration: next.generation }, owner), next)
+  assert.deepEqual(claim(replacement, owner), next)
 
   const binding = { attempt: first.attempt, route: 'local', model: 'one', role: 'worker', account: 'a' }
   const receipt = { ...payload, binding, generation: initial.generation, session: 's', turn: 1, events: [] }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { claim, type Claim, type ConditionalStore, type RepositoryState } from './claim.ts'
+import { claim, ownsChild, type Claim, type ConditionalStore, type RepositoryState } from './claim.ts'
 
 // Synchronous single-writer fixture. Publish the entire candidate state only
 // after the decision succeeds, using the time at entry to the transaction.
@@ -68,4 +68,55 @@ test('child grants stay inside the current parent and disjoint from siblings', (
   assert.deepEqual(run(child), first)
   assert.equal(run({ ...child, child: 'two', op: 'overlap' }), 'lost')
   assert.deepEqual(run({ ...child, child: 'two', op: '2', scopes: ['src/a'] }), first)
+})
+
+test('the latest decision applies across tickets, including refusals, but only in that repository', () => {
+  const { run, advance } = fixture()
+  assert.deepEqual(run(a), first)
+  advance(10)
+  const other = { ...a, workKey: '43', scopes: ['src/b'], op: 'other' }
+  assert.equal(run({ ...other, expectedGeneration: '1', op: 'stale' }), 'lost')
+  advance(-1)
+  assert.equal(run(other), 'conflict')
+  assert.deepEqual(run({ ...other, repoId: 'independent' }), { generation: '1', expiresAtMs: 19 })
+  advance(1)
+  assert.deepEqual(run(other), { generation: '1', expiresAtMs: 20 })
+})
+
+test('a missing or unsafe clock cannot grant ownership, and history can still be read', () => {
+  const state: RepositoryState = { leases: new Map(), receipts: new Map() }
+  let now = 0
+  const store: ConditionalStore = { transact: (_, decide) => decide(state, now) }
+  for (now of [-1, 0.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1, undefined as unknown as number]) {
+    assert.equal(claim(a, store), 'conflict')
+    assert.equal(state.leases.size, 0)
+  }
+  now = 0
+  assert.deepEqual(claim(a, store), first)
+  const child = { ...a, child: 'one', op: 'child', expectedGeneration: '1' }
+  now = NaN
+  assert.deepEqual(claim(a, store), first)
+  assert.equal(claim(child, store), 'conflict')
+  now = 1
+  // An adapter that drops the saved time on reload cannot establish current authority.
+  delete state.observedAtMs
+  assert.deepEqual(claim(a, store), first)
+  assert.equal(claim(child, store), 'conflict')
+  assert.equal(state.leases.get(a.workKey)?.children.size, 0)
+})
+
+test('missing child evidence is never replaced by the longer parent lease', () => {
+  const state: RepositoryState = { leases: new Map(), receipts: new Map() }
+  const store: ConditionalStore = { transact: (_, decide) => decide(state, 0) }
+  assert.deepEqual(claim(a, store), first)
+  const child = { ...a, expectedGeneration: '1', child: 'short', op: 'short', ttlMs: 1 }
+  assert.deepEqual(claim(child, store), { generation: '1', expiresAtMs: 1 })
+  assert.equal(ownsChild(child, store), true)
+  assert.equal(ownsChild({ ...child, scopes: new Array<string>(1) }, store), false)
+  assert.equal(ownsChild({ ...child, scopes: [] }, store), false)
+  const parent = state.leases.get(a.workKey)!
+  Reflect.deleteProperty(parent.children.get(child.child)!, 'expiresAtMs')
+  assert.equal(ownsChild(child, store), false)
+  Reflect.deleteProperty(parent, 'children')
+  assert.equal(ownsChild(child, store), false)
 })
