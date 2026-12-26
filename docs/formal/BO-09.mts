@@ -9,8 +9,8 @@ export { decide } from './BO-09/next-action.mts'
 
 // Sources: docs/research/2026-12-15-aiur-v1-component-review/implementation/components/BO-09.md, integration/reviews/01-13.md (V1-09-A to D),
 // integration/HANDOFFS.md, docs/research/2026-12-17-reuse-options/probes/TicketPause.tla.ts, components/group-tickets/src/decide.ts.
-// Domain of the next action: open, closed or unknown, launched or not, 6 attempt states, 4 owners, 3 sets of labels, 11 lists of up to two steps
-// from 7 kinds, 7 pull requests, and one of 12 other facts changed or none.
+// Domain of the next action: open, closed or unknown, launched or not, 6 attempt states, 4 owners, 3 sets of labels, 13 lists of up to two steps
+// from 7 kinds, 12 lists of pull requests where a finding belongs to the first step, the second one, a name that is not listed or an unknown one, and one of 12 other facts changed or none.
 // A held ticket is combined only with a gap in the facts.
 // Domain of the holds: ticket T with one pull request that can be opened at any time, two pauses, a resume for each, one block and one unblock, each arriving at any time and any number of times,
 // a key used for another control or by another person, two dispatchers, one start request, an ended lease, an ended grant, a cancellation
@@ -28,7 +28,8 @@ export const contract = {
   invariants: [
     'A resume clears only the pause that it names. It never clears a newer pause, a block, or a hold of another kind.',
     'Every hold is shown with its own cause. Time ends only a timed wait.',
-    'A hold on one step stops only this step: a pause, a wait, an open question, or a need that is missing or unknown. Other steps can start, and an open pull request still gets its review or repair. A hold on the ticket stops all of it.',
+    'A hold on one step stops only this step: a pause, a wait, an open question, or a need that is missing or unknown. Other steps can start, and a wait, a question or a need does not stop the review or repair of an open pull request. A hold on the ticket stops all of it.',
+    'A repair needs proof that no person paused its step. A finding of a paused step, or a finding whose step is unknown while any step is paused, gets no repair. A step name that is not in the list of steps left counts as unknown, because it can be misspelled. So a finding of a finished step waits while another step is paused. A finding of a listed step without a pause gets its repair. A review changes no code, so it is still requested.',
     'A control with the same key on the same ticket applies once and returns its first receipt. Another control, person or ticket never gets that receipt.',
     'A worker starts only for an open ticket that was never launched, with no hold and a live grant, also when the request arrives late. A finished worker still counts.',
     'A held ticket is not closed as delivered. A person with the grant may still cancel it.',
@@ -44,7 +45,7 @@ export const contract = {
     'A start request that vanished without proof. It stays uncertain until a person or the runner settles it.',
     'A new launch after a reopening, and stopping a worker when its ticket closes. This file follows the one launch of generation 1.',
     'Retry after a failed attempt. The default allows none, and this specification has none.',
-    'Which step a pull request belongs to. The facts do not say it, so a person who wants to stop the pull request holds the ticket.',
+    'How a host finds out to which step a finding belongs. This file takes a listed name as given.',
     'Which finding deserves a repair, and transfer of the lease itself (BO-03).',
   ],
   tickets: {
@@ -189,10 +190,13 @@ function explore(group: keyof typeof groups, weaker?: WeakerStep, stopAt?: strin
     if (!next) continue
     steps++
     answers.add(action.do + ' ' + next.answer)
-    const fault = broken(before, action, next.state, next.answer), name = key(next.state)
+    const fault = broken(before, action, next.state, next.answer)
     if (fault) found.add(fault)
     if (fault && fault === stopAt) return { states: seen.size, steps, answers, found, all: queue }
-    else if (!fault && !seen.has(name)) { seen.add(name); queue.push(next.state) }
+    // Most answers change nothing, and then no key is needed.
+    if (fault || (Object.keys(before) as (keyof State)[]).every(part => before[part] === next.state[part])) continue
+    const name = key(next.state)
+    if (!seen.has(name)) { seen.add(name); queue.push(next.state) }
   }
   return { states: seen.size, steps, answers, found, all: queue }
 }

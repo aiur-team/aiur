@@ -1,8 +1,9 @@
 // The next action for one ticket, from one set of facts.
 export type Step = { id: string, pausedBy?: string, untilMs?: number,
   needs?: readonly { id: string, delivered: boolean | null }[], asks?: readonly { id: string, answered: boolean }[] }
+// step is the step that a finding belongs to. Absent, or not in the list of steps, means that nobody knows it.
 export type Pull = { id: string, head: string, base: string, state: 'checks' | 'review' | 'ready' | 'merged'
-  finding?: { id: string, head: string, base: string, handled: boolean } }
+  finding?: { id: string, head: string, base: string, handled: boolean, step?: string } }
 export type Facts = { ticket: string, generation: number, atMs: number, complete: boolean, closed: boolean | null, launched: boolean
   attempt: 'none' | 'queued' | 'unknown' | 'running' | 'waiting' | 'stopped', owner: 'free' | 'self' | 'other' | 'unknown', labels: readonly string[]
   steps: readonly Step[], pulls: readonly Pull[], children: readonly (boolean | null)[], cancelled: boolean, noChange: boolean
@@ -10,7 +11,8 @@ export type Facts = { ticket: string, generation: number, atMs: number, complete
 export type Next = { phase: 'open' | 'in_progress' | 'closed' | null, delivered: boolean | null, pauses: string[], blockers: string[], runnable: string[]
   action: 'start' | 'attach' | 'requestReview' | 'repair' | 'close' | 'none', key?: string }
 export type Weaker = 'time ends every hold' | 'unknown means delivered' | 'one hold is enough' | 'a gap is fine' | 'start again beside a pull request' | 'an uncertain attempt is over' |
-  'old findings count' | 'one landed pull request is enough' | 'closed means delivered' | 'a held step holds all' | 'an unknown need stops the ticket' | 'a held step stops the pull request' | 'a landing beats a cancellation'
+  'old findings count' | 'one landed pull request is enough' | 'closed means delivered' | 'a held step holds all' | 'an unknown need stops the ticket' | 'a held step stops the pull request' |
+  'a paused step still gets a repair' | 'an unknown relation is independent' | 'a name that is not listed is independent' | 'one paused step stops every repair' | 'a landing beats a cancellation'
 
 /** Show every hold and every free step, and name at most one operation with its key. */
 export function decide(f: Facts, weaker?: Weaker): Next {
@@ -50,7 +52,12 @@ export function decide(f: Facts, weaker?: Weaker): Next {
   if (open.length && weaker !== 'start again beside a pull request') {
     if (f.owner !== 'self' || !f.launched) return to('none')
     const current = (p: Pull) => p.finding && !p.finding.handled && (weaker === 'old findings count' || p.finding.head === p.head)
-    const rows = [...open].sort((a, b) => a.id < b.id ? -1 : 1), broken = rows.find(pull => current(pull) && pull.finding!.base === pull.base)
+    const rows = [...open].sort((a, b) => a.id < b.id ? -1 : 1), paused = f.steps.filter(step => step.pausedBy).map(step => step.id)
+    // A pause stops the repair of its own step, and of a finding whose step nobody knows. A name that is not listed proves nothing.
+    const stopped = ({ finding }: Pull) => paused.length > 0 && (weaker === 'one paused step stops every repair' ||
+      (ids.includes(finding?.step ?? '') ? paused.includes(finding!.step!) && weaker !== 'a paused step still gets a repair'
+        : weaker !== 'an unknown relation is independent' && !(weaker === 'a name that is not listed is independent' && finding?.step)))
+    const broken = rows.find(pull => current(pull) && pull.finding!.base === pull.base && !stopped(pull))
     if (broken && f.attempt === 'waiting') return to('repair', broken.id, broken.base, broken.head, broken.finding!.id)
     const ready = rows.find(pull => pull.state === 'ready' && !current(pull))
     return ready ? to('requestReview', ready.id, ready.base, ready.head) : to('none')
