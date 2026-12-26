@@ -8,14 +8,15 @@ export { previewUnread } from './BO-36/preview.mts'
 // Sources: docs/research/2026-12-15-aiur-v1-component-review/implementation/components/BO-36.md, integration/REQUEST.md (Project an answer), integration/reviews/27-39.md, methods.json (V1-36-B).
 // Domain of one case: Request R at revisions 3 and 4, a person who may answer and an Executor who may not, one panel each, one end of the person's access,
 // a second case that the person can take with the same key, a source that goes down and returns, one failed save, one reassignment, restarts, answers that arrive late, and every order.
-// Domain of the case list: every set of up to three rows from 9 kinds (one without a revision), two sources that answer or not, four scopes, three page limits.
+// Domain of the case list: every set of up to three rows from 10 kinds (one without a revision, one closed, one of a second source,
+// one with a claimed origin that nobody proved), two sources that answer or not, four scopes, three page limits.
 // Domain of the preview: every list of up to three from 9 items.
 export const contract = {
   owner: 'BO-36',
   scope: 'A list of open cases that is built from their owners, one current handler for a case, and a look at unread messages that changes nothing.',
   assumptions: [
     'The owner of a Request (BO-15) supplies its current revision, state and readers in the same step that saves an assignment.',
-    'A source says truthfully whether reading it marks a message as read, and proves the first origin of a forwarded message.',
+    'A source says truthfully whether reading it marks a message as read, and what it proves about the first origin of a forwarded case or message is true.',
     'The panel is told at once when access ends. The panel deletes its own copy.',
   ],
   invariants: [
@@ -23,9 +24,11 @@ export const contract = {
     'A case is taken only by someone with access now, at the current open revision, while the owner of the case can be read.',
     'Nobody is told about a case before the assignment is saved. An identical retry returns the first receipt while it is still true.',
     'A case leaves the list only after its owner confirms the answer to that same revision. An owner that is silent, or a case without a full name, adds a gap.',
+    'A case is its project, source, object and revision. A copy that another source delivers joins it only with proof of that source. Without proof an open copy adds a gap.',
+    'When two copies of a case disagree, each open revision keeps its row, and a gap names the one that is closed elsewhere or older.',
     'Ended access removes row, link and count at once, also in a panel that is only painted again.',
     'Painting again reads no owner. A preview marks nothing as read and wakes nobody.',
-    'A forwarded message counts once by its proven origin. Equal text from two origins counts twice.',
+    'A forwarded message counts once by its proven origin. Without proof each copy counts. Equal text from two origins counts twice.',
   ],
   progress: 'When the owner can be read, a panel that lost everything shows the open case with its handler after one read, also with no Executor.',
   exclusions: [

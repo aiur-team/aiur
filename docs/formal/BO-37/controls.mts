@@ -9,18 +9,25 @@ type Instance = {
 }
 export type State = { X: Instance, Y: Instance, grant: boolean, hold: boolean, claim: boolean }
 export type Control = { instance?: Id, action: 'pause' | 'resume' | 'reload', expected: number, key: string, by?: 'first' | 'second', settings?: string }
-export type Action = ({ do: 'control' } & Control) | { do: 'reserve' | 'start' | 'dies' | 'goes silent', on: Id } | { do: 'exited', on: Id, n: number } |
-  { do: 'old report', on: Id, boot: 1 | 2, paused: boolean } | { do: 'restart' } | { do: 'end grant' } | { do: 'hold' } | { do: 'clear hold' } | { do: 'lose claim' }
+export type Action = ({ do: 'control' } & Control) | { do: 'reserve' | 'dies' | 'goes silent', on: Id } | { do: 'start', on: Id, n: number } | { do: 'exited', on: Id, n: number } |
+  { do: 'reservation ends', on: Id } | { do: 'old report', on: Id, boot: 1 | 2, paused: boolean } | { do: 'restart' } | { do: 'end grant' } | { do: 'hold' } | { do: 'clear hold' } |
+    { do: 'lose claim' }
 export type Answer = { is: string, generation?: number, worker?: 'none' | 'runs' | 'unknown' }
 export type Weaker = 'apply to every instance' | 'ignore the grant' | 'ignore the generation' | 'a repeat is a new request' | 'a receipt for any request' | 'a receipt of any instance' |
   'apply unchecked settings' | 'resume ends every hold' | 'check only when reserving' | 'start without a claim' | 'start with an old reservation' | 'start without the grant' |
   'restart forgets the pause' | 'restart frees the slot' |
   'an old report resumes' | 'silence frees the slot' | 'an exit by ticket number' | 'an exit of any attempt' | 'a slot for each instance' | 'paused means stopped' |
   'keep the unused slot' | 'reserve without the grant' | 'reserve without a claim' | 'check only when starting' |
-  'an inherited name is a receipt'
+  'an inherited name is a receipt' | 'a pause keeps the reservation' | 'a pause frees every slot' | 'a reservation never ends' | 'its end frees every slot' |
+  'a start of any reservation'
 export const fresh: Instance = { generation: 3, boot: 1, paused: false, applied: 'r7', pending: null, receipts: {}, attempt: null, attempts: 0 }
 export const start: State = { X: fresh, Y: fresh, grant: true, hold: false, claim: true }
 const works = (settings: string) => settings !== 'r9 broken'
+
+// A reservation without a saved start intent proves that no worker started. Every other attempt keeps its slot.
+function release(one: Instance, weaker?: Weaker) {
+  return (one.attempt?.at === 'reserved' && weaker !== 'a pause keeps the reservation') || weaker === 'a pause frees every slot' ? null : one.attempt
+}
 
 // A named request changes one instance once. A repeat returns the saved receipt.
 function control(s: State, a: Control, weaker?: Weaker) {
@@ -39,7 +46,7 @@ function control(s: State, a: Control, weaker?: Weaker) {
   if (a.expected !== one.generation && weaker !== 'ignore the generation') return to('stale')
   if (a.action === 'reload' && !works(a.settings!) && weaker !== 'apply unchecked settings') return to('invalid-settings', { [id]: { ...one, pending: a.settings! } })
   const generation = one.generation + 1, change = a.action === 'reload' ? { applied: a.settings!, pending: null } : { paused: a.action === 'pause' }
-  const next = { ...one, ...change, generation, receipts: { ...one.receipts, [a.key]: { facts, generation } } }
+  const next = { ...one, ...change, generation, attempt: release(one, weaker), receipts: { ...one.receipts, [a.key]: { facts, generation } } }
   const both = weaker === 'apply to every instance' ? { X: { ...s.X, ...change }, Y: { ...s.Y, ...change } } : {}
   return to('applied', { ...both, [id]: next, ...(a.action === 'resume' && weaker === 'resume ends every hold' && { hold: false }) },
     { generation, worker: weaker === 'paused means stopped' ? 'none' : seen(one) })
@@ -62,7 +69,10 @@ export function step(s: State, a: Action, weaker?: Weaker): { state: State, answ
     }
     case 'start': {
       const one = s[a.on], attempt = one.attempt
-      if (!attempt) return
+      if (a.n > one.attempts) return
+      if (!attempt) return to('no reservation')
+      // A request of an older reservation neither starts nor ends the new one.
+      if (attempt.n !== a.n && weaker !== 'a start of any reservation') return to('stale')
       if (attempt.at === 'running') return to('started')
       const reason = !s.grant && weaker !== 'start without the grant' ? 'denied' : (one.paused || s.hold) && weaker !== 'check only when reserving' ? 'held'
         : a.on === 'X' && !s.claim && weaker !== 'start without a claim' ? 'claim lost' : attempt.generation !== one.generation && weaker !== 'start with an old reservation' &&
@@ -70,6 +80,12 @@ export function step(s: State, a: Action, weaker?: Weaker): { state: State, answ
       // The unused slot goes back, because this attempt never started.
       if (reason) return to(reason, { [a.on]: { ...one, attempt: weaker === 'keep the unused slot' ? attempt : null } })
       return to('started', { [a.on]: { ...one, attempt: { ...attempt, at: 'running', alive: true } } })
+    }
+    // Its preparation failed or its time is over.
+    case 'reservation ends': {
+      const one = s[a.on]
+      if (!one.attempt || (one.attempt.at !== 'reserved' && weaker !== 'its end frees every slot')) return
+      return to('slot free', { [a.on]: { ...one, attempt: weaker === 'a reservation never ends' ? one.attempt : null } })
     }
     case 'dies': return s[a.on].attempt?.alive ? to('done', { [a.on]: { ...s[a.on], attempt: { ...s[a.on].attempt!, alive: false } } }) : undefined
     case 'goes silent': {
@@ -87,9 +103,9 @@ export function step(s: State, a: Action, weaker?: Weaker): { state: State, answ
     }
     case 'old report': return a.boot > s[a.on].boot ? undefined : weaker === 'an old report resumes' && !a.paused ? to('noted', { [a.on]: { ...s[a.on],
       paused: false } }) : to(a.boot === s[a.on].boot ? 'noted' : 'stale')
-    // The new process gets a new generation, so everything prepared by the old one is stale.
+    // The new process gets a new generation, so everything prepared by the old one is stale and an unused slot goes back.
     case 'restart': return s.X.boot === 2 ? undefined : to('restarted', { X: { ...s.X, boot: 2, generation: s.X.generation + 1, paused: s.X.paused && weaker !== 'restart forgets the pause',
-      attempt: weaker === 'restart frees the slot' ? null : s.X.attempt } })
+      attempt: weaker === 'restart frees the slot' ? null : release(s.X, weaker) } })
     case 'end grant': return s.grant ? to('done', { grant: false }) : undefined
     case 'hold': return s.hold ? undefined : to('done', { hold: true })
     case 'clear hold': return s.hold ? to('done', { hold: false }) : undefined
@@ -105,7 +121,8 @@ function broken(before: State, a: Action, after: State, answer: Answer) {
     if (id !== mine && differs) return 'sibling changed'
     if (now.applied === 'r9 broken') return 'broken settings applied'
     const changed = old.paused !== now.paused || old.applied !== now.applied || Object.keys(now.receipts).length > Object.keys(old.receipts).length
-    if (a.do === 'restart' && (changed || JSON.stringify(old.attempt) !== JSON.stringify(now.attempt))) return 'restart lost something'
+    const unused = old.attempt?.at === 'reserved'
+    if (a.do === 'restart' && (changed || (id === 'X' && old.boot !== now.boot && !unused && JSON.stringify(old.attempt) !== JSON.stringify(now.attempt)))) return 'restart lost something'
     if (changed && a.do !== 'control') return 'changed by a report'
     if (changed && a.do === 'control') {
       if (!before.grant) return 'changed without a grant'
@@ -119,8 +136,11 @@ function broken(before: State, a: Action, after: State, answer: Answer) {
       if (id === 'X' && !before.claim) return 'started without a claim'
       if (old.attempt?.generation !== old.generation) return 'started from an old reservation'
     }
+    if (a.do === 'start' && a.on === id && a.n !== old.attempt?.n && differs) return 'an old request acted'
     if (old.attempt?.alive && !now.attempt) return 'slot freed under a live worker'
-    if (a.do === 'start' && a.on === id && old.attempt?.at === 'reserved' && now.attempt?.at === 'reserved') return 'unused slot kept'
+    // After a start, an end, a restart or an applied request, no unused reservation is left.
+    const over = 'on' in a ? ['start', 'reservation ends'].includes(a.do) : a.do === 'restart' || (a.do === 'control' && answer.is === 'applied')
+    if (over && !(a.do === 'start' && a.n !== old.attempt?.n) && id === mine && unused && now.attempt?.at === 'reserved') return 'unused slot kept'
     if (a.do === 'control' && a.instance === id && answer.worker === 'none' && old.attempt?.alive) return 'false stop'
     if (answer.is === 'receipt' && a.do === 'control' && a.instance === id && old.receipts[a.key]?.facts !== JSON.stringify([a.by ?? 'first', a.action, a.expected, a.settings ?? null]))
       return 'false receipt'
@@ -136,22 +156,29 @@ export const controls: Control[] = [{ instance: 'X', action: 'pause', expected: 
   { instance: 'X', action: 'resume', expected: 4, key: 'constructor' }, { instance: 'X', action: 'reload', expected: 3, key: 'k3', settings: 'r9 broken' },
   { instance: 'X', action: 'reload', expected: 4, key: 'k4', settings: 'r8' }, { instance: 'Y', action: 'pause', expected: 3, key: 'k1' },
   { action: 'pause', expected: 3, key: 'k5' }, { instance: 'X', action: 'pause', expected: 3, key: 'k1', by: 'second' }]
-const actions: Action[] = [...controls.map(control => ({ do: 'control' as const, ...control })), ...(['X', 'Y'] as const).flatMap((on): Action[] => [{ do: 'reserve', on }, { do: 'start', on },
-  { do: 'dies', on }, { do: 'goes silent', on }, { do: 'exited', on, n: 1 }]), { do: 'exited', on: 'X', n: 2 },
+const actions: Action[] = [...controls.map(control => ({ do: 'control' as const, ...control })), ...(['X', 'Y'] as const).flatMap((on): Action[] => [{ do: 'reserve', on }, { do: 'start', on,
+  n: 1 }, { do: 'reservation ends', on },
+  { do: 'dies', on }, { do: 'goes silent', on }, { do: 'exited', on, n: 1 }]), { do: 'exited', on: 'X', n: 2 }, { do: 'start', on: 'X', n: 2 },
   { do: 'old report', on: 'X', boot: 1, paused: false }, { do: 'old report', on: 'X', boot: 2, paused: false },
   { do: 'restart' }, { do: 'end grant' }, { do: 'hold' }, { do: 'clear hold' }, { do: 'lose claim' }]
+
+// The progress sentence, for one state: when unused reservations end, each permitted instance starts a worker with a new one.
+function checkProgress(state: State) {
+  const free = (['X', 'Y'] as const).reduce((now, on) => now[on].attempt?.at === 'reserved' ? step(now, { do: 'reservation ends', on })!.state : now, state)
+  if (!free.grant || free.hold || free.X.attempt || free.Y.attempt) return
+  for (const on of ['X', 'Y'] as const) {
+    if (free[on].paused || (on === 'X' && !free.claim) || free[on].attempts === (on === 'X' ? 2 : 1)) continue
+    const reserved = step(free, { do: 'reserve', on })!.state
+    assert.equal(step(reserved, { do: 'start', on, n: reserved[on].attempts })!.state[on].attempt!.alive, true)
+  }
+}
 
 /** Every order of the actions, or the first broken promise. */
 export function explore(weaker?: Weaker, stopAt?: string) {
   const seen = new Set([JSON.stringify(start)]), queue = [start], answers = new Set<string>()
   let steps = 0
   for (const before of queue) {
-    // The progress sentence, for every state: a permitted instance with a free machine starts a worker with a new reservation.
-    if (!weaker && before.grant && !before.hold && !before.X.attempt && !before.Y.attempt) for (const on of ['X', 'Y'] as const) {
-      if (before[on].paused || (on === 'X' && !before.claim) || before[on].attempts === (on === 'X' ? 2 : 1)) continue
-      const reserved = step(before, { do: 'reserve', on })!.state
-      assert.equal(step(reserved, { do: 'start', on })!.state[on].attempt!.alive, true)
-    }
+    if (!weaker) checkProgress(before)
     for (const action of actions) {
       const next = step(before, action, weaker)
       if (!next) continue

@@ -1,3 +1,4 @@
+// The origin names the actual source, object and revision of a message, and only when that is proven. Otherwise it is null.
 export type Unread = { channel: 'bus' | 'chat' | 'mailbox', origin: string | null, id: string, text: string }
 export type WeakerPreview = 'count each copy' | 'equal text is one message' | 'open the mailbox' | 'count before the access check' | 'an unproven copy is the same'
 
