@@ -1,0 +1,181 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { admitCall, settleCall, type Admission, type Hints, type QuotaState, type QuotaStore } from './admission.ts'
+
+const s = 1000, hour = 3600 * s
+const limits = { actorPerHour: 100, idlePerHour: 50, keepForForeground: 0 }
+const base: Admission = { quotaRef: 'user-1', op: '', actor: 'A', pool: 'core', units: 1, background: false, limits }
+
+// Simulated durable store with a fixed clock. State is kept as text, so every
+// call acts like a new process that reads it after a restart.
+function fixture() {
+  const saved = new Map<string, string>()
+  let now = 0, down = false, next = 0
+  const store: QuotaStore = {
+    transact(quotaRef, decide) {
+      if (down) throw new Error('store offline')
+      const state: QuotaState = JSON.parse(saved.get(quotaRef) ?? '{"cooldownUntilMs":0,"windows":{},"debits":[]}')
+      const result = decide(state, now)
+      saved.set(quotaRef, JSON.stringify(state))
+      return result
+    },
+  }
+  const admit = (more: Partial<Admission> = {}) => admitCall({ ...base, op: 'op' + ++next, ...more }, store)
+  const settle = (op: string, hints: Partial<Hints> = {}, quotaRef = base.quotaRef) =>
+    settleCall({ quotaRef, op, hints: { limited: false, ...hints } }, store)
+  return {
+    admit, settle, at: (ms: number) => { now = ms }, fail: (value: boolean) => { down = value },
+    // Learn a window through one ordinary call.
+    observe(remaining: number, resetAtMs: number, more: Partial<Admission> = {}) {
+      const op = 'observe' + ++next
+      assert.equal(admit({ ...more, op }).kind, 'admitted')
+      settle(op, { remaining, resetAtMs, used: 1 }, more.quotaRef)
+    },
+  }
+}
+const deferred = (cause: string, untilMs: number) => ({ kind: 'deferred', untilMs, causes: [{ cause, untilMs }] })
+
+test('a refusal defers through the latest hint and a shorter hint never shortens it', () => {
+  const f = fixture()
+  f.at(10 * s)
+  for (const op of ['x', 'y']) f.admit({ op, pool: op === 'x' ? 'core' : 'graphql' })
+  assert.deepEqual(f.settle('x', { limited: true, resetAtMs: 20 * s, retryAfterMs: 15 * s }), { kind: 'settled', cooldownUntilMs: 25 * s })
+  // The delayed reply from another call says to retry after five seconds.
+  assert.deepEqual(f.settle('y', { limited: true, retryAfterMs: 5 * s }), { kind: 'settled', cooldownUntilMs: 25 * s })
+  f.at(16 * s)
+  assert.deepEqual(f.admit(), deferred('cooldown', 25 * s))
+  assert.deepEqual(f.admit({ pool: 'graphql' }), deferred('cooldown', 25 * s))
+  assert.equal(f.admit({ quotaRef: 'user-2' }).kind, 'admitted')
+  f.at(25 * s)
+  assert.equal(f.admit({ op: 'z' }).kind, 'admitted')
+  // The reset wins when it is later than the retry delay.
+  assert.deepEqual(f.settle('z', { limited: true, resetAtMs: 50 * s, retryAfterMs: 5 * s }), { kind: 'settled', cooldownUntilMs: 50 * s })
+})
+
+test('a refusal with allowance left waits for the retry delay, not the hourly reset', () => {
+  // A secondary limit also carries the reset of the healthy primary window.
+  const f = fixture(), healthy = { limited: true, remaining: 4000, resetAtMs: hour }
+  f.admit({ op: 'x' })
+  assert.deepEqual(f.settle('x', { ...healthy, retryAfterMs: 90 * s }), { kind: 'settled', cooldownUntilMs: 90 * s })
+  f.at(90 * s)
+  f.admit({ op: 'y' })
+  assert.deepEqual(f.settle('y', healthy), { kind: 'settled', cooldownUntilMs: 150 * s })
+  f.at(150 * s)
+  assert.equal(f.admit().kind, 'admitted')
+})
+
+test('two instances and two actors racing for the last request admit exactly one across a restart', async () => {
+  const f = fixture()
+  f.observe(1, hour)
+  const race = await Promise.all(['A', 'B'].map(async actor => { await Promise.resolve(); return f.admit({ actor, op: 'last-' + actor }) }))
+  assert.deepEqual(race, [{ kind: 'admitted', op: 'last-A', pool: 'core', units: 1, remaining: 0, resetAtMs: hour }, deferred('pool', hour)])
+  assert.equal(f.admit({ op: 'last-A' }).kind, 'duplicate')
+  // A higher header in the same window cannot refund the reserved unit.
+  assert.deepEqual(f.settle('last-A', { remaining: 40, resetAtMs: hour }), { kind: 'settled' })
+  assert.deepEqual(f.admit(), deferred('pool', hour))
+  assert.equal(f.settle('last-A', { used: 0 }).kind, 'duplicate')
+  assert.equal(f.admit({ pool: 'graphql', units: 5 }).kind, 'admitted', 'GraphQL has its own allowance')
+})
+
+test('unreported use stays absent and charged, while reported points return only their own reservation', () => {
+  const f = fixture()
+  f.observe(20, hour, { pool: 'graphql' })
+  assert.equal(f.admit({ op: 'q1', pool: 'graphql', units: 10 }).kind, 'admitted')
+  assert.equal(f.admit({ op: 'q2', pool: 'graphql', units: 10 }).kind, 'admitted')
+  assert.deepEqual(f.settle('q1'), { kind: 'settled' })
+  assert.deepEqual(f.admit({ pool: 'graphql' }), deferred('pool', hour))
+  assert.deepEqual(f.settle('q2', { used: 3 }), { kind: 'settled', points: 3 })
+  assert.deepEqual(f.admit({ op: 'q3', pool: 'graphql', units: 7 }),
+    { kind: 'admitted', op: 'q3', pool: 'graphql', units: 7, remaining: 0, resetAtMs: hour })
+  f.admit({ op: 'c' })
+  assert.deepEqual(f.settle('c', { used: 1 }), { kind: 'settled', core: 1 })
+})
+
+test('unreported use counts toward the hourly ceiling until the ledger drops it', () => {
+  const f = fixture(), one = { ...limits, actorPerHour: 1 }
+  f.admit({ op: 'once', limits: one })
+  f.settle('once', { remaining: 50, resetAtMs: 2 * hour })
+  assert.deepEqual(f.admit({ limits: one }), deferred('actor', hour))
+  f.at(hour)
+  assert.equal(f.admit({ op: 'once', limits: one }).kind, 'admitted')
+})
+
+test('a late reply neither moves the reset earlier nor refunds a newer window', () => {
+  const f = fixture()
+  f.observe(12, 60 * s)
+  for (const op of ['early', 'slow']) f.admit({ op, units: 5 })
+  f.settle('early', { remaining: 2, resetAtMs: 50 * s, used: 5 })
+  assert.deepEqual(f.admit({ units: 3 }), deferred('pool', 60 * s))
+  f.at(61 * s)
+  f.observe(8, hour)
+  const left = f.admit({ op: 'first' })
+  f.settle('slow', { used: 1 })
+  const next = f.admit({ op: 'second' })
+  assert.ok(left.kind === 'admitted' && next.kind === 'admitted' && next.remaining === left.remaining! - 1)
+})
+
+test('a header does not count calls that are still in flight', () => {
+  const f = fixture()
+  f.observe(10, hour)
+  for (const op of ['a', 'b', 'c']) f.admit({ op })
+  f.settle('a', { remaining: 2, resetAtMs: hour, used: 1 })
+  assert.deepEqual(f.admit(), deferred('pool', hour))
+})
+
+test('local ceilings are reported apart from healthy upstream capacity', () => {
+  const f = fixture(), small = { actorPerHour: 2, idlePerHour: 3, keepForForeground: 0 }
+  f.observe(4000, 2 * hour, { actor: 'setup' })
+  f.at(5 * s)
+  f.admit({ limits: small })
+  f.at(6 * s)
+  f.admit({ limits: small })
+  assert.deepEqual(f.admit({ limits: small }), deferred('actor', hour + 5 * s))
+  assert.equal(f.admit({ actor: 'B', limits: small }).kind, 'admitted')
+  // The idle ceiling is absolute. More actors cannot raise it.
+  for (const actor of ['C', 'D', 'E']) assert.equal(f.admit({ actor, background: true, limits: small }).kind, 'admitted')
+  assert.deepEqual(f.admit({ actor: 'F', background: true, limits: small }), deferred('idle', hour + 6 * s))
+  f.at(hour + 5 * s)
+  assert.equal(f.admit({ limits: small }).kind, 'admitted')
+})
+
+test('background work leaves capacity for foreground decisions', () => {
+  const f = fixture(), keep = { ...limits, keepForForeground: 5 }
+  f.observe(6, hour)
+  assert.equal(f.admit({ background: true, limits: keep }).kind, 'admitted')
+  assert.deepEqual(f.admit({ background: true, limits: keep }), deferred('reserved', hour))
+  assert.equal(f.admit({ limits: keep }).kind, 'admitted')
+})
+
+test('an unknown window admits one call at a time and recovers without lifting another hold', () => {
+  const f = fixture()
+  f.observe(1, 30 * s)
+  f.admit({ op: 'spent' })
+  f.settle('spent', { limited: true, remaining: 0, resetAtMs: 30 * s, used: 1 })
+  assert.equal(f.admit({ pool: 'graphql', op: 'other' }).kind, 'admitted', 'an exhausted pool pauses only itself')
+  f.at(30 * s)
+  assert.deepEqual(f.admit({ op: 'probe' }), { kind: 'admitted', op: 'probe', pool: 'core', units: 1 })
+  assert.deepEqual(f.admit(), deferred('unknown', 90 * s))
+  // The reply omits the reset, so the window stays unknown but is not stuck.
+  f.settle('probe', { remaining: 50, used: 1 })
+  assert.deepEqual(f.admit({ op: 'again' }), { kind: 'admitted', op: 'again', pool: 'core', units: 1 })
+  f.at(90 * s)
+  assert.equal(f.admit({ op: 'lost' }).kind, 'admitted', 'a lost probe cannot hold the pool forever')
+  f.settle('lost', { remaining: 50, resetAtMs: hour, used: 1 })
+  assert.deepEqual(f.admit({ op: 'known' }), { kind: 'admitted', op: 'known', pool: 'core', units: 1, remaining: 48, resetAtMs: hour })
+})
+
+test('a failed store or malformed request never grants an allowance', () => {
+  const f = fixture()
+  f.observe(5, hour)
+  f.fail(true)
+  assert.deepEqual(f.admit(), { kind: 'unavailable' })
+  assert.deepEqual(f.settle('x'), { kind: 'unavailable' })
+  f.fail(false)
+  for (const bad of [{ units: 0 }, { units: NaN }, { units: 101 }, { units: 51, background: true }, { actor: '' }, { quotaRef: '' }])
+    assert.deepEqual(f.admit(bad), { kind: 'invalid' })
+  assert.deepEqual(f.settle('never-admitted', { used: 0 }), { kind: 'invalid' })
+  f.admit({ op: 'n' })
+  assert.deepEqual(f.settle('n', { remaining: -1 }), { kind: 'invalid' })
+  f.admit({ op: 'm' })
+  assert.deepEqual(f.settle('m', { limited: true }), { kind: 'settled', cooldownUntilMs: 60 * s })
+})

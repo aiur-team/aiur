@@ -1,0 +1,133 @@
+export type Pool = 'core' | 'graphql'
+// Core counts requests. GraphQL counts points, so the two are never added.
+export type Admission = {
+  // The upstream principal that GitHub meters. Two aliases of it share one quotaRef.
+  quotaRef: string
+  op: string
+  actor: string
+  pool: Pool
+  // The most this call can cost. It stays charged until actual use is known.
+  units: number
+  // Work nobody asked for right now, such as a scheduled sweep.
+  background: boolean
+  limits: { actorPerHour: number, idlePerHour: number, keepForForeground: number }
+}
+export type Hints = { limited: boolean, remaining?: number, resetAtMs?: number, retryAfterMs?: number, used?: number }
+export type Cause = 'cooldown' | 'pool' | 'unknown' | 'reserved' | 'actor' | 'idle'
+export type Receipt =
+  | { kind: 'admitted', op: string, pool: Pool, units: number, remaining?: number, resetAtMs?: number }
+  | { kind: 'deferred', untilMs: number, causes: { cause: Cause, untilMs: number }[] }
+  | { kind: 'duplicate' | 'invalid' | 'unavailable' }
+
+type Debit = {
+  op: string, actor: string, pool: Pool, units: number, background: boolean
+  atMs: number, settled: boolean, windowMs?: number
+}
+export type QuotaState = {
+  cooldownUntilMs: number
+  windows: Partial<Record<Pool, { remaining: number, resetAtMs: number }>>
+  debits: Debit[]
+}
+// Serialize every instance that spends this quota. Publish the state only when
+// decide returns. Supply authority time after the lock is held.
+export interface QuotaStore {
+  transact<T>(quotaRef: string, decide: (state: QuotaState, nowMs: number) => T): T
+}
+
+const hour = 3_600_000, probeMs = 60_000, unhintedMs = 60_000
+const count = (value: number) => Number.isSafeInteger(value) && value >= 0
+const sum = (debits: Debit[]) => debits.reduce((total, debit) => total + debit.units, 0)
+
+// Decide one call before it is sent. If the shared store fails, nothing is granted.
+export function admitCall(call: Admission, store: QuotaStore): Receipt {
+  const { quotaRef, op, actor, pool, units, background, limits } = call
+  const { actorPerHour, idlePerHour, keepForForeground } = limits
+  if (!quotaRef || !op || !actor || (pool !== 'core' && pool !== 'graphql') || !count(units) || units < 1 ||
+      ![actorPerHour, idlePerHour, keepForForeground].every(count) ||
+      units > actorPerHour || (background && units > idlePerHour)) return { kind: 'invalid' }
+  try {
+    return store.transact(quotaRef, (state, now): Receipt => {
+      state.debits = state.debits.filter(debit => debit.atMs > now - hour)
+      if (state.debits.some(debit => debit.op === op)) return { kind: 'duplicate' }
+      const causes: { cause: Cause, untilMs: number }[] = []
+      const hold = (cause: Cause, untilMs: number) => { if (untilMs > now) causes.push({ cause, untilMs }) }
+      // A local ceiling clears when enough earlier use is an hour old.
+      function ceiling(cause: Cause, limit: number, spent: Debit[]) {
+        let excess = sum(spent) + units - limit
+        for (const debit of spent) if (excess > 0) {
+          excess -= debit.units
+          if (excess <= 0) hold(cause, debit.atMs + hour)
+        }
+      }
+      const same = state.debits.filter(debit => debit.pool === pool)
+      hold('cooldown', state.cooldownUntilMs)
+      ceiling('actor', actorPerHour, same.filter(debit => debit.actor === actor))
+      if (background) ceiling('idle', idlePerHour, same.filter(debit => debit.background))
+
+      const window = state.windows[pool]
+      const known = window && window.resetAtMs > now ? window : undefined
+      if (known) {
+        if (known.remaining < units) hold('pool', known.resetAtMs)
+        else if (background && known.remaining - units < keepForForeground) hold('reserved', known.resetAtMs)
+      } else {
+        // Unknown is neither zero nor full. Send one call at a time until GitHub reports the window.
+        const probe = same.findLast(debit => !debit.settled)
+        if (probe) hold('unknown', probe.atMs + probeMs)
+      }
+      if (causes.length) return { kind: 'deferred', untilMs: Math.max(...causes.map(c => c.untilMs)), causes }
+
+      if (known) known.remaining -= units
+      state.debits.push({ op, actor, pool, units, background, atMs: now, settled: false,
+        ...(known && { windowMs: known.resetAtMs }) })
+      return { kind: 'admitted', op, pool, units, ...(known && { remaining: known.remaining, resetAtMs: known.resetAtMs }) }
+    })
+  } catch {
+    return { kind: 'unavailable' }
+  }
+}
+
+// Record GitHub's reply to an admitted call. Unreported use stays absent from
+// the result and fully charged in the ledger.
+export function settleCall({ quotaRef, op, hints }: { quotaRef: string, op: string, hints: Hints }, store: QuotaStore):
+  { kind: 'settled', core?: number, points?: number, cooldownUntilMs?: number } | { kind: 'duplicate' | 'invalid' | 'unavailable' } {
+  const { limited, remaining, resetAtMs, retryAfterMs, used } = hints
+  if (![remaining, resetAtMs, retryAfterMs, used].every(value => value === undefined || count(value))) return { kind: 'invalid' }
+  try {
+    return store.transact(quotaRef, (state, now) => {
+      const debit = state.debits.find(row => row.op === op)
+      if (!debit) return { kind: 'invalid' }
+      if (debit.settled) return { kind: 'duplicate' }
+      debit.settled = true
+      const { pool } = debit, window = state.windows[pool]
+      if (used !== undefined) {
+        // Only reported use of this call can return part of its own reservation.
+        if (window && window.resetAtMs === debit.windowMs) window.remaining = Math.max(0, window.remaining + debit.units - used)
+        debit.units = used
+      }
+      if (remaining !== undefined && resetAtMs !== undefined && resetAtMs > now) {
+        // The header cannot show calls that are still in flight.
+        const left = Math.max(0, remaining - sum(state.debits.filter(row => row.pool === pool && !row.settled)))
+        if (!window || window.resetAtMs <= now) state.windows[pool] = { remaining: left, resetAtMs }
+        // Inside one window a higher header is another reader's view, not a refund.
+        // An older reply also cannot move the reset earlier.
+        else {
+          const later = Math.max(window.resetAtMs, resetAtMs)
+          for (const row of state.debits) if (row.pool === pool && row.windowMs === window.resetAtMs) row.windowMs = later
+          state.windows[pool] = { remaining: Math.min(window.remaining, left), resetAtMs: later }
+        }
+      }
+      if (limited) {
+        // An exhausted pool waits for its own reset. Any other refusal pauses the whole quota.
+        const primary = remaining === 0 && resetAtMs !== undefined && retryAfterMs === undefined
+        // While allowance is left, the reset belongs to a healthy window and says nothing about the refusal.
+        const reset = remaining ? undefined : resetAtMs
+        if (!primary) state.cooldownUntilMs = Math.max(state.cooldownUntilMs, reset ?? 0,
+          now + (retryAfterMs ?? (reset === undefined ? unhintedMs : 0)))
+      }
+      return { kind: 'settled', ...(used !== undefined && (pool === 'core' ? { core: used } : { points: used })),
+        ...(state.cooldownUntilMs > now && { cooldownUntilMs: state.cooldownUntilMs }) }
+    })
+  } catch {
+    return { kind: 'unavailable' }
+  }
+}
