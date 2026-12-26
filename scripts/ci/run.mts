@@ -35,7 +35,11 @@ function types(files: string[]) {
 
 function execute() {
   const node = (...args: string[]) => execFileSync(process.execPath, args, { stdio: 'inherit' })
-  const { api, apiTools, bash, checks, full, models, tests } = selection
+  const { api, apiTools, bash, checks, full, models, packages, tests } = selection
+  if (selection.unpacked.length) {
+    if (audit) throw Error('Delivery audit found unpackaged source')
+    console.warn('Awaiting packaging', selection.unpacked)
+  }
   if (selection.types.length) types(selection.types)
   for (const path of bash) execFileSync('bash', ['-n', '--', path], { stdio: 'inherit' })
   const errors = api.flatMap(file => inspect(file, readFileSync(file, 'utf8')).errors)
@@ -45,6 +49,7 @@ function execute() {
   repository.push('scripts/ci/plan.test.mts')
   node('scripts/test-components.mts', '--checks', ...repository)
   if (models.length) node('checks/verify-models.mjs', ...models)
+  if (packages.length) node('scripts/packages/check.mts', ...(full ? ['--all'] : packages))
   if (tests.length) node('scripts/test-components.mts', '--require-managers', ...(full ? [] : ['--selected', ...tests]))
 }
 

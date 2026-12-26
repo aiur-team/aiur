@@ -1,0 +1,16 @@
+{
+  "name": "@aiur/group-triggers",
+  "version": "0.0.0-local",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "files": [
+    "dist/plan.js", "dist/plan.d.ts",
+    "dist/windows.js", "dist/windows.d.ts",
+    "NOTICE"
+  ],
+  "exports": {
+    "./plan": { "types": "./dist/plan.d.ts", "import": "./dist/plan.js" },
+    "./windows": { "types": "./dist/windows.d.ts", "import": "./dist/windows.js" }
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "name": "@aiur/agent-sandbox",
+  "version": "0.0.0-local",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "files": [
+    "dist/profile.js", "dist/profile.d.ts",
+    "dist/binding.js", "dist/binding.d.ts",
+    "dist/cleanup.js", "dist/cleanup.d.ts",
+    "NOTICE"
+  ],
+  "exports": {
+    "./profile": { "types": "./dist/profile.d.ts", "import": "./dist/profile.js" },
+    "./binding": { "types": "./dist/binding.d.ts", "import": "./dist/binding.js" },
+    "./cleanup": { "types": "./dist/cleanup.d.ts", "import": "./dist/cleanup.js" }
+  }
+}

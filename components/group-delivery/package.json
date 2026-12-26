@@ -1,0 +1,20 @@
+{
+  "name": "@aiur/group-delivery",
+  "version": "0.0.0-local",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "files": [
+    "dist/measure.js", "dist/measure.d.ts",
+    "dist/checks.js", "dist/checks.d.ts",
+    "dist/timing.js", "dist/timing.d.ts",
+    "NOTICE"
+  ],
+  "exports": {
+    "./measure": { "types": "./dist/measure.d.ts", "import": "./dist/measure.js" },
+    "./checks": { "types": "./dist/checks.d.ts", "import": "./dist/checks.js" },
+    "./timing": { "types": "./dist/timing.d.ts", "import": "./dist/timing.js" }
+  },
+  "peerDependencies": { "@aiur/group-telemetry": "0.0.0-local" },
+  "peerDependenciesMeta": { "@aiur/group-telemetry": { "optional": true } }
+}

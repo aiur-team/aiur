@@ -48,6 +48,10 @@ Use a fresh directory outside the checkout, no parent modules, common caches, gl
 
 Record measured bytes and latency by target. Reject an unselected feature, new permission or lost required behavior regardless of size. Review other growth against the same previous caller and toolchain. A non-applicable browser check needs an explanation. A missing required manager, target or tool stays unverified.
 
+## Private V1 packages
+
+[Pack and test an implemented library](../../../TESTING.md#check-a-package) without registry access. The owner manifest defines exported entries, types and dependencies. The examples below describe the original baseline. Local tarballs now exercise real callers. Shipping to a registry, enabling providers and changing grants remain separate decisions.
+
 ## Who checks what
 
 At [the V1 baseline](https://github.com/aiur-team/aiur/tree/deafd20ffde61b53d2a15c22bd117c6e9add77f5/components), the component folders have no release manifests. The Runner example packs a local fixture. Release evidence still needs actual artifacts. Use the [existing tickets](../2026-12-15-aiur-v1-component-review/implementation/tracker.json) to locate the contract. Keep filed scopes and approved implementation work intact.

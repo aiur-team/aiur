@@ -1,0 +1,14 @@
+{
+  "name": "@aiur/group-intake",
+  "version": "0.0.0-local",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "files": [
+    "dist/intake-policy.js", "dist/intake-policy.d.ts",
+    "NOTICE"
+  ],
+  "exports": {
+    "./intake-policy": { "types": "./dist/intake-policy.d.ts", "import": "./dist/intake-policy.js" }
+  }
+}

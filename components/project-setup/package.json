@@ -1,0 +1,14 @@
+{
+  "name": "@aiur/project-setup",
+  "version": "0.0.0-local",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "files": [
+    "dist/preview.js", "dist/preview.d.ts",
+    "NOTICE"
+  ],
+  "exports": {
+    "./preview": { "types": "./dist/preview.d.ts", "import": "./dist/preview.js" }
+  }
+}

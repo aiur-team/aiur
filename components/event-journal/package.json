@@ -1,0 +1,21 @@
+{
+  "name": "@aiur/event-journal",
+  "version": "0.0.0-local",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": { "node": ">=24.2.0" },
+  "files": [
+    "dist/topics.js", "dist/topics.d.ts",
+    "dist/retained.js", "dist/retained.d.ts",
+    "dist/cursor.js", "dist/cursor.d.ts",
+    "NOTICE"
+  ],
+  "exports": {
+    "./topics": { "types": "./dist/topics.d.ts", "import": "./dist/topics.js" },
+    "./retained": { "types": "./dist/retained.d.ts", "import": "./dist/retained.js" },
+    "./cursor": { "types": "./dist/cursor.d.ts", "import": "./dist/cursor.js" }
+  },
+  "peerDependencies": { "@types/node": "^24.0.0" },
+  "peerDependenciesMeta": { "@types/node": { "optional": true } }
+}

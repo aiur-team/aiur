@@ -1,0 +1,16 @@
+{
+  "name": "@aiur/main-branch-health",
+  "version": "0.0.0-local",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "files": [
+    "dist/health.js", "dist/health.d.ts",
+    "dist/observe.js", "dist/observe.d.ts",
+    "NOTICE"
+  ],
+  "exports": {
+    "./health": { "types": "./dist/health.d.ts", "import": "./dist/health.js" },
+    "./observe": { "types": "./dist/observe.d.ts", "import": "./dist/observe.js" }
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "name": "@aiur/review-policy",
+  "version": "0.0.0-local",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "files": [
+    "dist/policy.js", "dist/policy.d.ts",
+    "NOTICE"
+  ],
+  "exports": {
+    "./policy": { "types": "./dist/policy.d.ts", "import": "./dist/policy.js" }
+  }
+}

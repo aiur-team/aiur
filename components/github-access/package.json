@@ -1,0 +1,16 @@
+{
+  "name": "@aiur/github-access",
+  "version": "0.0.0-local",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "files": [
+    "dist/access.js", "dist/access.d.ts",
+    "dist/admission.js", "dist/admission.d.ts",
+    "NOTICE"
+  ],
+  "exports": {
+    "./access": { "types": "./dist/access.d.ts", "import": "./dist/access.js" },
+    "./admission": { "types": "./dist/admission.d.ts", "import": "./dist/admission.js" }
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "name": "@aiur/group-tickets",
+  "version": "0.0.0-local",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "files": [
+    "dist/decide.js", "dist/decide.d.ts",
+    "NOTICE"
+  ],
+  "exports": {
+    "./decide": { "types": "./dist/decide.d.ts", "import": "./dist/decide.js" }
+  }
+}

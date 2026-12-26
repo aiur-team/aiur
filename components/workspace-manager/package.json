@@ -1,0 +1,16 @@
+{
+  "name": "@aiur/workspace-manager",
+  "version": "0.0.0-local",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "files": [
+    "dist/prepare.js", "dist/prepare.d.ts",
+    "dist/cleanup.js", "dist/cleanup.d.ts",
+    "NOTICE"
+  ],
+  "exports": {
+    "./prepare": { "types": "./dist/prepare.d.ts", "import": "./dist/prepare.js" },
+    "./cleanup": { "types": "./dist/cleanup.d.ts", "import": "./dist/cleanup.js" }
+  }
+}

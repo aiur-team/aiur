@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto'
 import { lstatSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Binding, Provider } from '../src/session.ts'
+import type { Binding, Provider } from '../src/public-session.ts'
 import type { Recovery } from '../src/recovery.ts'
 
 // Pass the three installed exports. This example supplies no provider behavior.
-type Runner = typeof import('../src/attempt.ts') & typeof import('../src/session.ts') & typeof import('../src/recovery.ts')
+type Runner = typeof import('../src/attempt.ts') & typeof import('../src/public-session.ts') & typeof import('../src/recovery.ts')
 type Job = Omit<Binding, 'attempt'> & {
   key: string, revision: string, deadlineMs: number, limitRef: string, baseline: string
 }
