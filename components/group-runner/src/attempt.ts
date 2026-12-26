@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
+import { encodeAdmission, type Admission } from './identity.ts'
 
 type Scope = { work: string, generation: string, child: string }
 type Intent = { key: string, intentDigest: string, coordinated?: Scope }
 type Binding = {
   attempt: string
-  payload: { inputHash: string, revision: string, deadlineMs: number, limitRef: string }
+  payload: Admission
   grant?: Scope & {
     attempt: string, owned: boolean, holdsClear?: boolean, host: boolean, spend: boolean
   }
@@ -46,7 +47,7 @@ export function reserveAttempt(intent: Intent, db: DatabaseSync, binding?: Bindi
     return 'denied'
   }
   // A lost reply must find the saved admission, even if a grant changed since.
-  const digest = JSON.stringify([inputHash, revision, deadlineMs, limitRef])
+  const digest = encodeAdmission({ inputHash, revision, deadlineMs, limitRef })
   if (row.binding !== null) return row.binding === digest ? { attempt, admitted: false } : 'conflict'
   if (coordinated && (!grant || grant.attempt !== attempt || grant.work !== coordinated.work ||
       grant.generation !== coordinated.generation || grant.child !== coordinated.child ||

@@ -1,5 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite'
 import type { Binding, Store } from './session.ts'
+import { bindingFields, encodeAdmission, sameBinding } from './identity.ts'
 
 type Event = {
   cursor: number, eventId: string, attempt: string, requestId?: string,
@@ -104,12 +105,9 @@ export async function recoverAttempt(key: string, after: number, source: Recover
     if (!record || (now !== 'result' && now !== 'status') || !current || record.generation !== generation) return 'uncertain'
     if (current.handle !== original.handle || current.session !== original.session ||
         current.turns !== original.turns || current.retired !== original.retired) return 'uncertain'
-    for (const field of ['attempt', 'route', 'account', 'role', 'model'] as const) {
-      if (!text(record.binding[field]) || record.binding[field] !== original.binding[field] ||
-          record.binding[field] !== current.binding[field]) return 'uncertain'
-    }
-    const { inputHash, revision, deadlineMs, limitRef } = record
-    if (JSON.stringify([inputHash, revision, deadlineMs, limitRef]) !== row.binding ||
+    if (!bindingFields.every(field => text(record.binding[field])) ||
+        !sameBinding(record.binding, original.binding) || !sameBinding(record.binding, current.binding)) return 'uncertain'
+    if (encodeAdmission(record) !== row.binding ||
         (current.session !== undefined && current.session !== record.session) || !consistent(record)) return 'uncertain'
 
     // A worker can die before receiving the last send. Only an authoritative stop

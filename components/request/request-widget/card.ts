@@ -25,12 +25,22 @@ export interface RequestClient {
 
 const text = (s?: string) => typeof s === 'string' && s.trim() !== ''
 
+function knownCommand(command: NonNullable<Preview['command']>, responder: Preview['responder']) {
+  return text(command.command_id) && text(command.responder) &&
+    [responder.user, responder.executor].includes(command.responder)
+}
+
+function confirms(reply: Acknowledgement | string, answer: Answer, responder: Preview['responder']): reply is Acknowledgement {
+  return !!reply && typeof reply === 'object' &&
+    reply.request_id === answer.request_id && reply.revision === answer.revision && reply.choice === answer.choice &&
+    text(reply.receipt) && knownCommand(reply, responder)
+}
+
 function valid(q: Preview, id: string) {
   return q.request_id === id && text(id) && Number.isSafeInteger(q.revision) && q.revision > 0 &&
     text(q.evidenceHash) && text(q.question) && text(q.responder.user) && text(q.tradeoff) &&
     (q.responder.executor === undefined || text(q.responder.executor)) &&
-    (q.command === undefined || (text(q.command.command_id) && q.options.includes(q.command.choice) &&
-      text(q.command.responder) && [q.responder.user, q.responder.executor].includes(q.command.responder))) &&
+    (q.command === undefined || (knownCommand(q.command, q.responder) && q.options.includes(q.command.choice))) &&
     Array.isArray(q.options) && Array.isArray(q.previews) &&
     new Set(q.options).size === q.options.length && q.options.includes(q.recommendation) &&
     q.options.length === q.previews.length && q.options.every((option, i) =>
@@ -80,6 +90,24 @@ export function renderRequest(root: HTMLElement, id: string, client: RequestClie
       if (q === 'forbidden') return q
       if (q && typeof q === 'object' && valid(q, id)) return q
     } catch { /* No authorized current view. */ }
+  }
+  function appendNote(revision: number) {
+    if (!client.note) return
+    const label = el('label', 'Separate note'), field = el('textarea'), save = button('Send note'), info = el('span')
+    info.setAttribute('role', 'status')
+    label.append(field)
+    panel.append(label, save, info)
+    save.onclick = async () => {
+      if (!active() || save.disabled || !field.value.trim()) return
+      const text = field.value
+      save.disabled = true
+      try {
+        await client.note!({ request_id: id, revision, text })
+        if (field.value === text) field.value = ''
+        info.textContent = 'Note sent'
+      } catch { info.textContent = 'Note not confirmed. Your text is still here.' }
+      finally { save.disabled = false }
+    }
   }
   const ready = read().then(q => {
     if (!active()) return
@@ -147,9 +175,7 @@ export function renderRequest(root: HTMLElement, id: string, client: RequestClie
       status.textContent = 'Submitting choice…'
       try {
         const reply = structuredClone(await client.submit({ ...answer }))
-        if (reply && typeof reply === 'object' && reply.request_id === id && reply.revision === revision &&
-          reply.choice === selected && text(reply.receipt) && text(reply.command_id) && text(reply.responder) &&
-          [responder.user, responder.executor].includes(reply.responder)) {
+        if (confirms(reply, answer, responder)) {
           submission.receipt = reply.receipt
           consequence.textContent = 'Answered by ' + reply.responder
           status.textContent = 'Recorded choice · ' + selected
@@ -167,23 +193,7 @@ export function renderRequest(root: HTMLElement, id: string, client: RequestClie
       } catch { /* The writer may already have committed. */ }
       status.textContent = 'Response unconfirmed · Check the request before retrying'
     }
-    if (client.note) {
-      const label = el('label', 'Separate note'), field = el('textarea'), save = button('Send note'), info = el('span')
-      info.setAttribute('role', 'status')
-      label.append(field)
-      panel.append(label, save, info)
-      save.onclick = async () => {
-        if (!active() || save.disabled || !field.value.trim()) return
-        const text = field.value
-        save.disabled = true
-        try {
-          await client.note!({ request_id: id, revision, text })
-          if (field.value === text) field.value = ''
-          info.textContent = 'Note sent'
-        } catch { info.textContent = 'Note not confirmed. Your text is still here.' }
-        finally { save.disabled = false }
-      }
-    }
+    appendNote(revision)
   })
   return {
     ready,

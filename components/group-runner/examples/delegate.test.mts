@@ -135,8 +135,11 @@ if (process.argv[2] === 'fixture-client') {
     assert.equal(result.status, exit, result.stdout + result.stderr)
     return result.stdout
   }
-  const emit = (source: string, out: string) =>
-    writeFileSync(out, stripTypeScriptTypes(readFileSync(new URL(source, import.meta.url), 'utf8')))
+  const emit = (source: string, out: string) => {
+    const js = stripTypeScriptTypes(readFileSync(new URL(source, import.meta.url), 'utf8'))
+    writeFileSync(out, source.startsWith('../src/') ? js.replace("from './identity.ts'", "from './identity.mjs'") : js)
+  }
+  emit('../src/identity.ts', join(pack, 'identity.mjs'))
   const exports: Record<string, string> = {}
   for (const name of ['attempt', 'session', 'recovery']) {
     exports['./' + name] = './' + name + '.mjs'
@@ -147,6 +150,8 @@ if (process.argv[2] === 'fixture-client') {
   const file = join(pack, tar)
   write(join(app, 'package.json'), { private: true })
   invoke(app, 'npm', ['install', '--offline', '--ignore-scripts', '--no-audit', '--no-fund', '--install-links', file])
+  const installed = read(join(app, 'node_modules/@fixture/runner/package.json'))
+  assert.deepEqual(Object.keys(installed.exports).sort(), ['./attempt', './recovery', './session'])
   t.diagnostic('fixture @fixture/runner/{attempt,session,recovery} sha256=' + hash(readFileSync(file)))
   emit('./delegate.mts', join(app, 'delegate.mjs'))
   emit('./delegate.test.mts', join(app, 'client.mjs'))
