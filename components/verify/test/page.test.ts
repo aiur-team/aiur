@@ -73,6 +73,7 @@ test('public examples are valid records. A reported failure must stay distinct f
 
 function testDocument(t: TestContext) {
   class Item extends EventTarget {
+    href = ''
     className = ''
     textContent = ''
     children: Item[] = []
@@ -81,8 +82,12 @@ function testDocument(t: TestContext) {
     classList = { toggle() {} }
     querySelectorAll() { return [] }
     setAttribute() {}
-    append(...items: Item[]) {
-      for (const item of items) { this.children.push(item); item.parentElement = this }
+    append(...items: (Item | string)[]) {
+      for (const item of items) {
+        const child = typeof item === 'string' ? Object.assign(new Item(), { textContent: item }) : item
+        this.children.push(child)
+        child.parentElement = this
+      }
     }
     replaceChildren(...items: Item[]) { this.children = []; this.append(...items) }
     remove() { if (this.parentElement) this.parentElement.children = this.parentElement.children.filter(x => x !== this) }
@@ -95,6 +100,20 @@ function testDocument(t: TestContext) {
   Object.defineProperty(globalThis, 'document', { configurable: true, value: { createElement: () => new Item() } })
   return Item
 }
+
+test('a saved review compares its exact endpoints even after a branch rewrite', t => {
+  const Item = testDocument(t), root = new Item()
+  const change = { previous: 'a'.repeat(40), current: 'b'.repeat(40), summary: 'Add the deadline check.' }
+  t.after(verifyPage.mount({
+    root: root as unknown as HTMLElement, scope, signal: new AbortController().signal,
+    route: { view: 'verify', path: [], filter: '', scrollTop: 0, focus: '' },
+    read: () => ({ state: 'ready', validatedAtMs: 0, value: { scope, proofs: [{ ...proof, change }] } }),
+    save() {},
+  }))
+  const main = root.children[0].children[1]
+  const link = main.children.flatMap(row => row.children).find(item => item.textContent === 'Compare revisions')
+  assert.equal(link?.href, 'https://github.com/studio/game/compare/' + change.previous + '..' + change.current)
+})
 
 test('only a passed rule can illustrate the broken variant, even with a saved challenge selected', t => {
   const Item = testDocument(t)
