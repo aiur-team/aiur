@@ -9,7 +9,7 @@ import type { Tree } from './revisions.mts'
 const generatorTest = 'scripts/api-docs.test.mts'
 const repository = /^checks\/[^/]+\.test\.mjs$/
 const component = /^components\/[a-z][a-z0-9-]*\//
-const testLike = /\.test\.[cm]?[jt]sx?$/
+const testLike = /\.(?:test|spec)\.[cm]?[jt]sx?$/
 const typed = /^(?:components|docs\/formal|scripts\/(?:ci|api-docs|packages))\/.*\.m?ts$|^scripts\/[^/]+\.mts$/
 const script = /\.(?:sh|bash)$/
 const sorted = (values: Iterable<string>) => [...new Set(values)].sort()
@@ -52,13 +52,23 @@ function checksFor(diff: string[], head: Tree, all: string[]) {
 
 function selectConsumers(before: Tree, head: Tree, changed: string[], reasons: string[]) {
   const impact = new Set([...affected(before, changed), ...affected(head, changed)])
+  const addedCases = new Set(changed.filter(file => componentCase.test(file) && !before.has(file) && head.has(file)))
   for (const path of changed) {
     if (!component.test(path)) continue
     if (path.endsWith('/package.json')) continue
     const root = ownerRoot(head, path) ?? ownerRoot(before, path) ?? packageRoot(path)
-    const retired = componentCase.test(path) && !head.has(path)
-    if (!retired && (testLike.test(path) || path.endsWith('.md'))) continue
-    if (!retired && [...affected(before, [path]), ...affected(head, [path])]
+    if (componentCase.test(path) && !head.has(path)) {
+      const sameOwner = (file: string) => componentCase.test(file) && (ownerRoot(head, file) ?? packageRoot(file)) === root
+      const moved = [...addedCases].find(file => sameOwner(file) && head.get(file)?.oid === before.get(path)?.oid)
+      if (moved) addedCases.delete(moved)
+      else {
+        reasons.push('check remaining cases after removing ' + path)
+        for (const file of head.keys()) if (sameOwner(file)) impact.add(file)
+      }
+      continue
+    }
+    if (testLike.test(path) || path.endsWith('.md')) continue
+    if ([...affected(before, [path]), ...affected(head, [path])]
       .some(p => componentCase.test(p) && head.has(p))) continue
     reasons.push('inspect owner of ' + path)
     for (const file of head.keys()) if (file.startsWith(root)) impact.add(file)

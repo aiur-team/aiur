@@ -7,6 +7,8 @@ import { run } from 'node:test'
 
 // Discover without importing anything. The repository checks already run
 // Donate's .mjs tests. Do not follow links into a checkout or dependencies.
+const componentTest = /\.test\.m?ts$|^components\/.+\/test\/.+\.spec\.m?ts$/
+const testFile = /\.(?:test|spec)\.[cm]?[jt]sx?$/
 const unselected: string[] = []
 const donate: string[] = []
 const imports = new Map<string, Set<string>>()
@@ -19,7 +21,7 @@ function discover(dir: string): string[] {
       // Index direct relative imports only. A consumer can call its producer
       // inside its implementation, even when its test imports only local code.
       const owner = path.split('/')[1]
-      const key = entry.name.includes('.test.') ? path : owner
+      const key = testFile.test(entry.name) ? path : owner
       const matches = readFileSync(path, 'utf8').matchAll(/^import\s+[^;'"\x60]+?\s+from\s+['"](\.\.\/[^'"\n]+)['"]/gm)
       for (const match of matches) {
         const [root, slug] = posix.join(dir, match[1]).split('/')
@@ -28,9 +30,9 @@ function discover(dir: string): string[] {
         imports.get(key)!.add(slug)
       }
     }
-    if (entry.isFile() && /\.test\.m?ts$/.test(entry.name)) return [path]
-    if (/\.test\.[cm]?[jt]sx?$/.test(entry.name)) {
-      const registered = entry.isFile() && dir === 'components/donate' && entry.name.endsWith('.mjs') &&
+    if (entry.isFile() && componentTest.test(path)) return [path]
+    if (testFile.test(entry.name)) {
+      const registered = entry.isFile() && dir === 'components/donate' && entry.name.endsWith('.test.mjs') &&
         readFileSync('checks/donate.test.mjs', 'utf8').split('\n').includes("import '../" + path + "'")
       if (registered) donate.push(path)
       else unselected.push(path)

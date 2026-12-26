@@ -44,7 +44,8 @@ function parseChecks(log: string) {
         throw Error('Missing file identity')
       const [path, fingerprint] = entry
       if (start || selected.size >= 4096 || selected.has(path) || typeof path !== 'string' || path.length > 512 ||
-          !/^components\/(?:[\w.-]+\/)*[\w.-]+\.test\.m?ts$/.test(path) || path.split('/').includes('..'))
+          !/^components\/(?:[\w.-]+\/)*[\w.-]+\.(?:test|spec)\.m?ts$/.test(path) || path.split('/').includes('..') ||
+          (/\.spec\.m?ts$/.test(path) && !/^components\/.+\/test\//.test(path)))
         throw Error('Invalid check selection')
       selected.set(path, { seq: selected.size, fingerprint })
     } else if (kind === 'baseline') {
