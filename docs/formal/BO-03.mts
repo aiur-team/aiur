@@ -317,7 +317,7 @@ test('BO-03 grant replay: a later store sample survives restart without reviving
     [{ do: 'transfer', at: first, next: 'h2', repeatable: true }, 'granted 2', at('h2', 2)],
   ]
   for (const [operation, receipt, owner] of cases) {
-    const prefix = operation.do === 'acquire' ? [claim] : [claim, operation]
+    const prefix: Action[] = operation.do === 'acquire' ? [claim] : [claim, operation]
     const renew: Action = { do: 'renew', at: owner }
     const timely = run([...prefix, wait, operation, renew])
     assert.deepEqual(timely.answers.slice(-2), [receipt, 'renewed'])
