@@ -9,7 +9,11 @@ export type Change = { listener: string, expectedRevision: number } & (
   | { channel: string, requested: Mode, run?: undefined, watch?: undefined }
   | { run: string, watch?: string, requested: Attention, channel?: undefined })
 
-/** Saved listener preference and count-only notice. Retain the announced position after clearing the notice. */
+/**
+ * A notice is unclaimed. Claim its scope and notice revision in the authority transaction before any send.
+ * Move it to the durable dispatch record and clear notice, keeping announced even after an uncertain outcome.
+ * A returned copy is a preview. It cannot authorize dispatch after a mode change.
+ */
 export type Setting = {
   mode: Mode | Attention, revision: number
   announced?: number
@@ -19,7 +23,7 @@ export type Setting = {
 /**
  * Read the owner's current permissions and counters for this listener scope in one transaction.
  * Use selfMinimum for chat and limit for events. Keep held cumulative and pending equal to its unread suffix.
- * On upgrade seed announced from prior receipts before enabling later notices. Never reset held on read.
+ * On upgrade seed announced from receipts and remove sent or uncertain notices. Never reset held on read.
  */
 export type Current = {
   setting?: Setting
@@ -72,7 +76,18 @@ function updated(current: Current, previous: Setting['mode'], mode: Setting['mod
   const position = setting?.announced ?? setting?.notice?.held
   const next: Setting = { mode, revision, notice: null }
   if (position !== undefined) next.announced = position
-  if (quiet(mode)) return next
+  if (quiet(mode)) {
+    // Only a still-unclaimed notice can be cancelled. Legacy notices need reconciliation first.
+    if (setting?.notice && setting.announced !== undefined) {
+      const count = setting.notice.held
+      if (!Number.isSafeInteger(count) || count < 1 || !Number.isSafeInteger(setting.announced) ||
+          count > setting.announced) return
+      const before = setting.announced - count
+      if (before > 0 || held !== undefined) next.announced = before
+      else delete next.announced
+    }
+    return next
+  }
   if (!quiet(previous)) return { ...next, notice: setting?.notice ?? null }
 
   // A legacy pending-only read supports one initial notice. It cannot prove a later arrival.

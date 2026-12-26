@@ -8,14 +8,14 @@ export const contract = {
   scope: 'Two callers race to notify one assigned worker. Track one message through a settings change, lost acknowledgement, sibling replacement and explicit acceptance.',
   assumptions: [
     'The authority authenticates the actor, resolves actual capabilities and serializes settings and recipient intent at the effect. The shared record outlives the sender.',
-    'The channel authority counts distinct held arrivals and supplies a monotone read position. Unread holds are the suffix after that position. The owner supplies opt-in, floor and lock independently of the worker.',
+    'The channel authority counts distinct held arrivals and supplies a monotone read position. Unread holds are the suffix after that position. A scope and revision claim retires the offer before dispatch. The owner supplies opt-in, floor and lock independently of the worker.',
     'Current send permission gates dispatch. Queue, deadline and turn facts come from trusted internal observers even if the sender can no longer send or read. Missed is an internal record, not a public alert.',
     'Source, channel, immutable message version ID and recipient identify a direction within one authenticated origin. The owner queues an immutable original target before dispatch. Its account, session, attempt, digest and route are separate from the current assignment. The authority serializes the direction index and its receipt together.',
     'Only a complete authoritative lookup can establish first issuance. Missing receipt or uncertain lookup cannot. Trusted replies identify the actual consuming turn. Out-of-order acceptance needs replay after the matching turn.',
     'The worker explicitly acknowledges a task separately. A trusted clock supplies an immutable read deadline at tick 10. Consumption carries the observed turn time, and a deadline event means no matching turn was confirmed by that tick.',
   ],
   invariants: [
-    'Only an eligible, current listener can wake. Chat and event settings remain separate. Self-reduction requires opt-in within the owner floor. Restoration announces newly held items once.',
+    'Only an eligible, current listener can wake. Chat and event settings remain separate. Chat self-reduction requires opt-in within the owner floor. Event changes need a separate grant within the owner ceiling. Restoration offers unread items once. Quiet cancels only unclaimed offers.',
     'At most one dispatch per direction across attempts and logins. An obsolete preview or a missing adapter cannot consume an eligible retry. Only a fresh, authorized dispatch can use a recovered capability. An intentional hold stays quiet. A timeout, sibling or second route cannot redirect it. Only authorized readers see status.',
     'An endpoint receipt cannot imply consumption. Only the matching turn can support a separate acceptance. Late evidence preserves a missed read deadline.',
   ],
@@ -90,15 +90,46 @@ test('BO-50 · no stronger interrupt on an unsupported host. Event attention is 
   }
 })
 
+type Attention = NonNullable<Preview['event']>
+type Grant = { locked: boolean, limit?: Attention, selfMinimum?: Mode }
+
+function canSetEvent(grant: Grant, requested: Attention) {
+  if (grant.locked || !grant.limit) return false
+  const allowed: Record<Attention, Attention[]> = {
+    off: ['off'], queued: ['off', 'queued'], immediate: ['off', 'queued', 'immediate'],
+  }
+  return allowed[grant.limit].includes(requested)
+}
+
+test('BO-50 · a self change needs an event grant even when the owner permits every chat mode', () => {
+  const levels = ['off', 'queued', 'immediate'] as const
+  for (const selfMinimum of [undefined, ...modes]) for (const locked of [false, true]) {
+    for (const limit of [undefined, ...levels]) for (const requested of levels) {
+      const allowed = !locked && limit !== undefined && levels.indexOf(requested) <= levels.indexOf(limit)
+      assert.equal(canSetEvent({ locked, limit, selfMinimum }, requested), allowed)
+    }
+  }
+  const chatOnly: Grant = { locked: false, selfMinimum: 'mute' }
+  const inheritChatAsEvent = (grant: Grant) => !!grant.selfMinimum || canSetEvent(grant, 'off')
+  assert.notEqual(inheritChatAsEvent(chatOnly), canSetEvent(chatOnly, 'off'))
+})
+
 type Channel = 'C' | 'D'
 // Cumulative counters for one channel. A notice advances only the announcement
 // cursor. It cannot remove unread messages or prove consumption.
 type Settings = {
   mode: Mode, locked: boolean, revision: number, held: number, announced: number
   readThrough?: number
+  offered?: { revision: number, from: number }
   selfMinimum?: Mode
 }
 type Channels = Record<Channel, Settings>
+function claimNotice(channels: Channels, channel: Channel, revision: number): Channels {
+  const current = channels[channel]
+  if (current.offered?.revision !== revision) return channels
+  return { ...channels, [channel]: { ...current, offered: undefined } }
+}
+
 function change(channels: Channels, channel: Channel, mode: Mode, actor: 'owner' | 'self' | 'sibling', revision: number) {
   const prev = channels[channel]
   const refuse = actor === 'sibling' || revision !== prev.revision ||
@@ -106,10 +137,15 @@ function change(channels: Channels, channel: Channel, mode: Mode, actor: 'owner'
       modes.indexOf(mode) < modes.indexOf(prev.selfMinimum) || modes.indexOf(mode) > modes.indexOf(prev.mode)))
   if (refuse || prev.mode === mode) return { channels, notice: null }
   const restored = modes.indexOf(prev.mode) < 2 && modes.indexOf(mode) >= 2
-  const unseen = prev.held - Math.max(prev.readThrough ?? 0, prev.announced)
+  const from = Math.max(prev.readThrough ?? 0, prev.announced)
+  const unseen = prev.held - from
+  const closing = modes.indexOf(mode) < 2
+  const prior = closing && prev.offered ? prev.offered.from : prev.announced
+  const offered = restored && unseen > 0 ? { revision: revision + 1, from } : prev.offered
   return {
     channels: { ...channels, [channel]: {
-      ...prev, mode, revision: revision + 1, announced: restored ? prev.held : prev.announced,
+      ...prev, mode, revision: revision + 1, announced: restored ? prev.held : prior,
+      offered: closing ? undefined : offered,
     } },
     notice: restored && unseen > 0 ? unseen : null,
   }
@@ -423,10 +459,25 @@ test('BO-50 · self-adjustment needs opt-in and respects the owner floor across 
     }
 })
 
+test('BO-50 · cancelled before dispatch and claimed before dispatch have different restorations', () => {
+  const item: Settings = { mode: 'async', locked: false, revision: 1, held: 3, announced: 0 }
+  const opened = change({ C: item, D: item }, 'C', 'sync', 'owner', 1)
+  for (const claimed of [false, true]) {
+    const current = claimed ? claimNotice(opened.channels, 'C', 2) : opened.channels
+    const quiet = change(current, 'C', 'mute', 'owner', 2)
+    assert.equal(claimNotice(quiet.channels, 'C', 2), quiet.channels)
+    const extra = { ...quiet.channels, C: { ...quiet.channels.C, held: 5, readThrough: 1 } }
+    const next = change(extra, 'C', 'sync', 'owner', 3)
+    assert.equal(next.notice, claimed ? 2 : 4)
+    assert.equal(claimNotice(next.channels, 'C', 2), next.channels)
+    assert.equal(next.channels.D, item)
+  }
+})
+
 test('BO-50 · restoring a second time without new activity cannot replay a notice', () => {
   const held: Settings = { mode: 'async', locked: false, revision: 1, held: 3, announced: 0 }
   const first = change({ C: held, D: held }, 'C', 'sync', 'owner', 1)
-  const lowered = change(first.channels, 'C', 'async', 'owner', 2)
+  const lowered = change(claimNotice(first.channels, 'C', 2), 'C', 'async', 'owner', 2)
   const second = change(lowered.channels, 'C', 'sync', 'owner', 3)
   assert.equal(first.notice, 3)
   assert.equal(second.notice, null)

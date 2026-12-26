@@ -102,9 +102,51 @@ test('a restart and restoring the same backlog twice cannot announce old message
   assert.equal(after.get(C)?.announced, 5)
 })
 
+test('only an unclaimed notice returns to the unread count after going quiet', () => {
+  for (const status of ['unsent', 'sent', 'uncertain']) {
+    for (const [held, pending] of [[3, 3], [5, 5], [5, 4], [5, 1], [5, 0]]) {
+      const start = settings({ [C]: row('async') }, { [C]: 3 }, undefined, { [C]: 3 })
+      const note = set(start, owner, chat('sync', 1)).notice
+      assert.deepEqual(note, { revision: 2, held: 3 })
+      assert.equal(set(start, owner, chat('steer', 2)).notice, null)
+      const saved = structuredClone(start.get(C)!)
+      // Claim and record the intent before sending, even if delivery later proves uncertain.
+      if (status !== 'unsent') saved.notice = null
+      const resumed = settings({ [C]: saved }, { [C]: pending }, undefined, { [C]: held })
+      set(resumed, owner, chat('mute', 3))
+      assert.equal(resumed.get(C)?.notice, null)
+      const count = status === 'unsent' ? pending : Math.min(pending, held - 3)
+      assert.deepEqual(set(resumed, owner, chat('sync', 4)).notice, count ? { revision: 5, held: count } : null)
+    }
+  }
+})
+
+test('cancelling an unclaimed watch notice preserves earlier claims and later reads', () => {
+  const prior = { ...row('off'), announced: 2 }
+  const held = { [w1]: 5 }, pending = { [w1]: 4 }
+  const store = settings({ [w1]: prior, [w2]: prior }, pending, undefined, held)
+  assert.equal(set(store, owner, event('queued', 1, 'w1')).notice?.held, 3)
+  assert.equal(set(store, owner, event('off', 1, 'w1')).changed, false)
+  assert.equal(store.get(w1)?.notice?.revision, 2)
+  set(store, owner, event('off', 2, 'w1'))
+  assert.equal(store.get(w1)?.announced, 2)
+  held[w1] = 6
+  pending[w1] = 2
+  assert.equal(set(store, owner, event('immediate', 3, 'w1')).notice?.held, 2)
+  assert.deepEqual(store.get(w2), prior)
+})
+
+test('a pending-only authority can replace a cancelled first notice', () => {
+  const store = settings({ [C]: row('async') }, { [C]: 3 })
+  assert.equal(set(store, owner, chat('sync', 1)).notice?.held, 3)
+  set(store, owner, chat('async', 2))
+  assert.deepEqual(set(store, owner, chat('sync', 3)).notice, { revision: 4, held: 3 })
+})
+
 test('a pending-only authority cannot infer a second batch from unread messages', () => {
   const store = settings({ [C]: row('async') }, { [C]: 3 })
   assert.equal(set(store, owner, chat('sync', 1)).notice?.held, 3)
+  store.get(C)!.notice = null
   set(store, owner, chat('async', 2))
   assert.equal(set(store, owner, chat('sync', 3)).notice, null)
 })
@@ -132,6 +174,27 @@ test('ambiguous, regressing or invalid hold counters never advance the revision'
     const store = settings({ [C]: saved }, { [C]: held === 3 ? 4 : 2 }, undefined, { [C]: held as number })
     assert.equal(store.attempt(owner, chat('sync', 1)), 'unavailable')
     assert.deepEqual(store.get(C), saved)
+  }
+})
+
+test('the owner event grant bounds self changes independently of the chat floor', () => {
+  const levels = ['off', 'queued', 'immediate'] as const
+  for (const locked of [false, true]) for (const limit of [undefined, ...levels]) {
+    for (const requested of levels) for (const mode of levels) {
+      const store = settings({ [R]: row(mode) }, {}, { locked, limit, selfMinimum: 'mute' })
+      const allowed = !locked && limit !== undefined && levels.indexOf(requested) <= levels.indexOf(limit)
+      assert.equal(set(store, agent, event(requested, 1)).changed, allowed && requested !== mode)
+      assert.equal(store.get(R)?.mode, allowed ? requested : mode)
+    }
+  }
+})
+
+test('an invalid unclaimed count cannot rewind the announced position', () => {
+  for (const held of [0, -1, 1.5, 4, NaN]) {
+    const saved = { ...row('sync', 2, { revision: 2, held }), announced: 3 }
+    const store = settings({ [C]: saved })
+    assert.equal(store.attempt(owner, chat('mute', 2)), 'unavailable')
+    assert.equal(store.get(C), saved)
   }
 })
 
