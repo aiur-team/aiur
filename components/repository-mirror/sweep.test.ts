@@ -123,8 +123,10 @@ test('a retired reader stops delivering and stops asking for fresh reads', async
 
   const asker = peers([page([text(50, 'new'), text(51, 'new')], null)]), reread = asker.ports.reread
   asker.ports.reread = async item => { await takeOver([page([], null, 'c4')]); return reread(item) }
-  assert.deepEqual(await checkpointSweep(target, a, asker.ports, 5), { state: 'superseded', cursor: 'c4', undelivered: 0 })
+  assert.deepEqual(await checkpointSweep(target, a, asker.ports, 5), { state: 'superseded', cursor: 'c3', undelivered: 0 })
   assert.deepEqual([asker.reread, asker.heard], [['50'], []])
+  // The new reader has the same two disagreements to settle before it moves.
+  assert.deepEqual(await checkpointSweep(target, b, peers([page('unchanged', null, 'c5')]).ports, 5), { state: 'complete', cursor: 'c5', undelivered: 0 })
 })
 
 test('wider visibility starts over and stays incomplete until every page is read', async t => {
@@ -195,6 +197,74 @@ test('two readings that disagree are settled by one fresh read before moving on'
     const other = peers([page([text('third')], null)], item => ({ ...item, ...wrong }))
     await assert.rejects(checkpointSweep(target, db, other.ports, 5), /unusable reread/)
   }
+})
+
+test('a webhook that arrives during a fresh read is not undone by its answer', async t => {
+  const db = store(t)(), text = (normalizedHash: string) => comment(50, 3, { normalizedHash })
+  await begin(db, [text('old')])
+  // The answer was made before the deletion, but its version looks newer.
+  const deleted = peers([page([text('new')], null)], () => {
+    record(db, hook(50, 5, { deleted: true }))
+    return comment(50, 6, { normalizedHash: 'edit' })
+  })
+  assert.deepEqual(await checkpointSweep(target, db, deleted.ports, 5), { state: 'complete', cursor: 'c2', undelivered: 0 })
+  assert.deepEqual([deleted.heard, deleted.reread], [['50 deleted'], ['50']])
+  assert.equal(record(db, hook(50, 4)), 'older')
+})
+
+test('a webhook that disagrees during a fresh read asks for another one', async t => {
+  const db = store(t)(), text = (normalizedHash: string) => comment(50, 3, { normalizedHash })
+  await begin(db, [text('old')])
+  const answers = ['before the webhook', 'after the webhook']
+  const answer = () => {
+    if (answers.length === 2) assert.equal(record(db, hook(50, 3, { normalizedHash: 'hooked' })), 'refresh')
+    return text(answers.shift()!)
+  }
+  // With reads for one answer only, the window stays open and nothing is sent.
+  const short = peers([page([text('new')], null)], answer)
+  assert.deepEqual(await checkpointSweep(target, db, short.ports, 2), { state: 'incomplete', cursor: 'c1', undelivered: 0 })
+  assert.deepEqual(short.heard, [])
+  // Hearing the old content again answers nothing.
+  assert.equal(record(db, hook(50, 3, { normalizedHash: 'old' })), 'duplicate')
+  const later = peers([page('unchanged', null)], answer)
+  assert.deepEqual(await checkpointSweep(target, db, later.ports, 5), { state: 'complete', cursor: 'c2', undelivered: 0 })
+  assert.deepEqual([later.reread, later.heard], [['50'], ['50@03']])
+  assert.equal(record(db, text('after the webhook')), 'duplicate')
+})
+
+test('an answer to an earlier question is not taken for a later one', async t => {
+  const db = store(t)()
+  await begin(db, [comment(50, 3)])
+  const answers = ['too old', 'right']
+  const twice = peers([page([comment(50, 3, { normalizedHash: 'new' })], null)], () => {
+    // A newer edit ends the first question, then a second one opens about it.
+    if (answers.length === 2) {
+      assert.equal(record(db, hook(50, 4)), 'emit')
+      assert.equal(record(db, hook(50, 4, { normalizedHash: 'other' })), 'refresh')
+    }
+    return comment(50, 4, { normalizedHash: answers.shift()! })
+  })
+  assert.equal((await checkpointSweep(target, db, twice.ports, 5)).state, 'complete')
+  assert.deepEqual([twice.reread, answers], [['50', '50'], []])
+  assert.equal(record(db, comment(50, 4, { normalizedHash: 'right' })), 'duplicate')
+})
+
+test('an answer that confirms what is known sends nothing, and other scopes are not held up', async t => {
+  const db = store(t)(), wide = { ...target, visibility: 'internal' }
+  await begin(db, [comment(50, 3)])
+  record(db, comment(9, 1, wide))
+  assert.equal(record(db, comment(9, 1, { ...wide, normalizedHash: 'other' })), 'refresh')
+  const same = peers([page([comment(50, 3, { normalizedHash: 'new' })], null)], () => comment(50, 3))
+  assert.deepEqual(await checkpointSweep(target, db, same.ports, 5), { state: 'complete', cursor: 'c2', undelivered: 0 })
+  assert.deepEqual([same.reread, same.heard], [['50'], []])
+})
+
+test('an answer older than what is known settles nothing', async t => {
+  const db = store(t)()
+  await begin(db, [comment(50, 3)])
+  const stale = peers([page([comment(50, 3, { normalizedHash: 'new' })], null)], () => comment(50, 2))
+  assert.deepEqual(await checkpointSweep(target, db, stale.ports, 3), { state: 'incomplete', cursor: 'c1', undelivered: 0 })
+  assert.deepEqual([stale.reread, stale.heard], [['50', '50'], []])
 })
 
 test('a failed setup releases the journal, and works once repaired', async t => {

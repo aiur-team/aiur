@@ -24,6 +24,10 @@ function transaction<T>(db: DatabaseSync, work: () => T): T {
         cursor TEXT, page TEXT, until TEXT, PRIMARY KEY (repo, scope, visibility)
       ) STRICT;
       CREATE TABLE IF NOT EXISTS objects (object TEXT PRIMARY KEY, latest TEXT NOT NULL) STRICT;
+      CREATE TABLE IF NOT EXISTS disputes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, object TEXT UNIQUE NOT NULL, repo TEXT NOT NULL, scope TEXT NOT NULL,
+        visibility TEXT NOT NULL, item TEXT NOT NULL
+      ) STRICT;
       CREATE TABLE IF NOT EXISTS changes (
         id INTEGER PRIMARY KEY, event TEXT NOT NULL, copy INTEGER NOT NULL, repo TEXT NOT NULL, scope TEXT NOT NULL,
         visibility TEXT NOT NULL, change TEXT NOT NULL, held INTEGER NOT NULL DEFAULT 0, UNIQUE (event, copy)
@@ -45,9 +49,18 @@ function save(db: DatabaseSync, input: Observation, fresh: boolean) {
     return row ? JSON.parse(String(row.latest)) as Observation : null
   })
   if (typeof seen === 'string') throw new Error(seen)
-  // Two sources disagree. Only a fresh read of the object settles it.
-  if (seen.action !== 'emit' && !(fresh && seen.action === 'refresh')) return seen.action
   const change = JSON.stringify(input)
+  if (seen.action === 'refresh' && !fresh) {
+    // Two sources disagree. Keep that until a fresh read settles it. A new row
+    // has a new ID, so an answer to an earlier question is recognized.
+    db.prepare('INSERT OR REPLACE INTO disputes (object, repo, scope, visibility, item) VALUES (?, ?, ?, ?, ?)')
+      .run(object, input.repoId, input.scope, input.visibility, change)
+    return seen.action
+  }
+  // An older answer, or a repeat of what is already known, settles nothing.
+  if (seen.action === 'older' || (seen.action === 'duplicate' && !fresh)) return seen.action
+  db.prepare('DELETE FROM disputes WHERE object=?').run(object)
+  if (seen.action === 'duplicate') return seen.action
   db.prepare('INSERT INTO objects VALUES (?, ?) ON CONFLICT DO UPDATE SET latest = excluded.latest').run(object, change)
   // A settled conflict can share its version with a change already sent.
   const copy = db.prepare('SELECT count(*) AS n FROM changes WHERE event=?').get(seen.eventId)!.n
@@ -56,13 +69,15 @@ function save(db: DatabaseSync, input: Observation, fresh: boolean) {
   return 'emit'
 }
 
-// A verified webhook uses the same store. On 'refresh' the next sweep settles it.
+// A verified webhook uses the same store. After 'refresh', no sweep of this scope
+// is complete until a fresh read has settled it.
 export function record(db: DatabaseSync, input: Observation) {
   return transaction(db, () => save(db, input, false))
 }
 
 // Reads at most `reads` times. The cursor moves only after every page of the
-// window is saved. Starting a sweep retires the previous one for this scope.
+// window is saved and every disagreement in this scope is settled. Starting a
+// sweep retires the previous one for this scope.
 export async function checkpointSweep(input: Scope, db: DatabaseSync, ports: Ports, reads: number):
   Promise<{ state: 'complete' | 'incomplete' | 'deferred' | 'superseded', cursor: string | null, undelivered: number }> {
   // Copy the scope once. SQLite replaces broken Unicode, which could mix two scopes.
@@ -113,22 +128,27 @@ export async function checkpointSweep(input: Scope, db: DatabaseSync, ports: Por
       throw new Error('unusable page')
     }
 
-    const disputed = owned(() => items === 'unchanged' ? [] : items.filter(item => save(db, item, false) === 'refresh'))
-    if (disputed === 'superseded') return finish(disputed)
-    for (const item of disputed) {
+    owned(() => { if (items !== 'unchanged') for (const item of items) save(db, item, false) })
+    for (;;) {
+      // Look for disagreements and move in one transaction, so none slips between.
+      // A retired reader stops here. Nothing it did above was saved.
+      const open = owned(row => {
+        const dispute = db.prepare('SELECT id, item FROM disputes ' + where + ' ORDER BY id').get(...key)
+        if (dispute) return { id: dispute.id, item: JSON.parse(String(dispute.item)) as Observation }
+        const end = row.until ?? until
+        if (next === null) db.prepare('UPDATE sweeps SET cursor=?, page=NULL, until=NULL ' + where).run(end, ...key)
+        else db.prepare('UPDATE sweeps SET page=?, until=? ' + where).run(next, end, ...key)
+        return null
+      })
+      if (open === 'superseded') return finish(open)
+      if (!open) break
       if (!left--) return finish('incomplete')
-      const fresh = await ports.reread(item)
+      const { id, item } = open, fresh = await ports.reread(item)
       if (fresh === 'deferred') return finish(fresh)
       if (!same(fresh, target) || fresh.kind !== item.kind || fresh.objectId !== item.objectId) throw new Error('unusable reread')
-      if (owned(() => save(db, fresh, true)) === 'superseded') return finish('superseded')
+      // If a webhook changed the question meanwhile, this answer may be too old.
+      owned(() => { if (db.prepare('SELECT 1 FROM disputes WHERE id=?').get(id!)) save(db, fresh, true) })
     }
-
-    const moved = owned(row => {
-      const end = row.until ?? until
-      if (next === null) db.prepare('UPDATE sweeps SET cursor=?, page=NULL, until=NULL ' + where).run(end, ...key)
-      else db.prepare('UPDATE sweeps SET page=?, until=? ' + where).run(next, end, ...key)
-    })
-    if (moved === 'superseded') return finish(moved)
     if (next === null) return finish('complete')
   }
   return finish('incomplete')
