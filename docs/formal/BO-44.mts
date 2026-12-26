@@ -4,10 +4,11 @@ import test from 'node:test'
 // Aiur SDK. A model of its decisions, not a check of shipped code.
 // Sources: components/BO-44.md, reviews V1-44-A to V1-44-D and the V1-44-C row
 // of methods.json.
-// Domains: 384 single calls with every fault before and after sending; every
-// reachable state of one keyed write by two clients, two projects and two
-// choices, where a request can be lost, arrive late, or lose its reply; 72
-// decoded quota readings.
+// Domains: 384 single calls with every fault before and after sending; all 12,080
+// reachable states of one keyed write by two clients, two projects, two choices
+// and two persons, where a request can be lost, arrive late, or lose its reply,
+// and the first person can lose the right to send or to look in project A and
+// get a new one; 72 decoded quota readings.
 export const contract = {
   owner: 'BO-44',
   scope: 'What one typed call may send, what its caller may conclude from each answer or silence, and how a keyed write is settled.',
@@ -15,17 +16,19 @@ export const contract = {
     'The owner keeps one receipt per key and compares the content on every repeat.',
     'The transport knows for certain when nothing was sent. Anything else counts as possibly sent.',
     'The key, its project and its content are saved before the first request, where every client of this caller can read them.',
-    'Looking up a receipt needs current permission for the project where the key was sent, also after the caller moved to another one. Without it the lookup fails and the key stays uncertain.',
+    'The owner knows the person behind each request, and the current revision of the right to send. It checks both in the same step as the write.',
   ],
   invariants: [
     'Wrong input, an undeclared version, a missing platform or an early cancellation sends nothing.',
     'One call sends at most one request. No other transport, project or owner is tried instead.',
     'After a possible send, a keyed write ends with a receipt, a refusal, or its key. It is never called undone.',
-    'A key stays with its first project and content. Changed content under that key is refused.',
+    'A key stays with its first person, project and content. Anything else under that key is refused.',
+    'A write needs the current right to send in the project of the key, at the revision that the request was made with. A right that was taken away and given again does not revive an old request.',
+    'A receipt that exists already is shown only to the person of the key, with the current right to look in that project. The right to send alone does not show it.',
     'One key has at most one effect, and every client that reports a receipt reports the one the owner has.',
     'An unknown value in a valid reply stays unknown, with its time.',
   ],
-  progress: 'Once a lost request has arrived or the same request is sent again, one successful read or reply settles the key.',
+  progress: 'While the same person may send and look, sending the same request again and one successful read settle the key.',
   exclusions: [
     'Whether the owner should accept the write (BO-15, BO-09), and what a declaration contains (BO-04).',
     'A key whose request never arrived and is not sent again. It stays uncertain.',
@@ -69,53 +72,68 @@ export function decode(value: { remaining?: unknown, atMs?: unknown }): Window |
 type Project = 'A' | 'B'
 type Choice = 'x' | 'y'
 type Client = 0 | 1
+type Person = 'P' | 'Q'
+type Request = { project: Project, choice: Choice, person: Person, right: number }
 export type World = {
+  // The person who uses both clients now.
+  person: Person
+  // The rights of P in project A. Q has all rights, and P has them in B.
+  send: { on: boolean, revision: 1 | 2 }
+  look: boolean
   active: Project
   // Saved before the first request. Both clients read it.
-  bound: { project: Project, choice: Choice } | null
+  bound: { project: Project, choice: Choice, person: Person } | null
   // Requests that left and have not arrived yet, and what each owner recorded.
-  late: readonly { project: Project, choice: Choice }[]
+  late: readonly Request[]
   receipts: { readonly A: readonly Choice[], readonly B: readonly Choice[] }
   told: readonly [Told, Told]
 }
 export type Told = 'nothing' | 'uncertain' | Choice
-export type Event = { type: 'switch' } | { type: 'arrive' } | { type: 'read', by: Client, answer: boolean }
+export type Event = { type: 'switch' | 'other person' | 'end sending' | 'allow sending again' | 'change looking' } | { type: 'arrive' } | { type: 'read', by: Client, answer: boolean }
   | { type: 'submit', by: Client, choice: Choice, net: 'ok' | 'reply lost' | 'late' | 'not sent' }
 
-// The two decisions of a client: where a submission goes, and what it learned.
+// What a client sends, what the owner accepts and shows, and what is learned.
 export const rules = {
-  send: (world: World, choice: Choice): { project: Project, choice: Choice } | 'conflict' =>
-    !world.bound ? { project: world.active, choice } : world.bound.choice === choice ? world.bound : 'conflict',
+  mayWrite: ({ send }: World, { project, person, right }: Request) => person === 'Q' || project === 'B' || (send.on && right === send.revision),
+  mayLook: ({ person, look, bound }: World) => bound !== null && person === bound.person && (person === 'Q' || bound.project === 'B' || look),
+  send: ({ person, active, bound, send }: World, choice: Choice): Request | 'conflict' => {
+    if (bound && (bound.person !== person || bound.choice !== choice)) return 'conflict'
+    return { project: bound?.project ?? active, choice, person, right: send.revision }
+  },
   learn: (receipt: Choice | null): Told => receipt ?? 'uncertain',
 }
 export type Rules = typeof rules
 
 const tell = (world: World, by: Client, told: Told): World => ({ ...world, told: by === 0 ? [told, world.told[1]] : [world.told[0], told] })
 // The owner records a key once. The same content again returns that receipt.
-function receive(world: World, { project, choice }: { project: Project, choice: Choice }): World {
-  const kept = world.receipts[project]
-  return kept.length ? world : { ...world, receipts: { ...world.receipts, [project]: [choice] } }
+function receive(world: World, request: Request, { mayWrite }: Rules): World {
+  const kept = world.receipts[request.project]
+  return kept.length || !mayWrite(world, request) ? world : { ...world, receipts: { ...world.receipts, [request.project]: [request.choice] } }
 }
 
-export function step(world: World, event: Event, { send, learn }: Rules = rules): World {
-  if (event.type === 'switch') return { ...world, active: world.active === 'A' ? 'B' : 'A' }
-  if (event.type === 'arrive') return world.late.length ? receive({ ...world, late: world.late.slice(1) }, world.late[0]) : world
-  if (event.type === 'read') {
-    if (!world.bound || !event.answer) return world
-    return tell(world, event.by, learn(world.receipts[world.bound.project][0] ?? null))
+export function step(world: World, event: Event, allow: Rules = rules): World {
+  const { mayWrite, mayLook, send, learn } = allow
+  switch (event.type) {
+    case 'switch': return { ...world, active: world.active === 'A' ? 'B' : 'A' }
+    case 'other person': return { ...world, person: world.person === 'P' ? 'Q' : 'P' }
+    case 'end sending': return { ...world, send: { ...world.send, on: false } }
+    case 'allow sending again': return world.send.on ? world : { ...world, send: { on: true, revision: 2 } }
+    case 'change looking': return { ...world, look: !world.look }
+    case 'arrive': return world.late.length ? receive({ ...world, late: world.late.slice(1) }, world.late[0], allow) : world
+    case 'read': return world.bound && event.answer && mayLook(world) ? tell(world, event.by, learn(world.receipts[world.bound.project][0] ?? null)) : world
   }
   const request = send(world, event.choice)
   // Nothing was sent, so nothing has to be remembered.
-  if (request === 'conflict' || event.net === 'not sent') return world
-  const bound = { ...world, bound: request }
+  if (request === 'conflict' || event.net === 'not sent' || !mayWrite(world, request)) return world
+  const { right: _right, ...key } = request, bound = { ...world, bound: key }
   if (event.net === 'late') return tell({ ...bound, late: bound.late.length < 2 ? [...bound.late, request] : bound.late }, event.by, learn(null))
-  const after = receive(bound, request)
-  return tell(after, event.by, learn(event.net === 'ok' && after.receipts[request.project][0] === request.choice ? request.choice : null))
+  const after = receive(bound, request, allow), made = after !== bound
+  return tell(after, event.by, learn(event.net === 'ok' && (made || mayLook(after)) ? after.receipts[request.project][0] ?? null : null))
 }
 
-const start: World = { active: 'A', bound: null, late: [], receipts: { A: [], B: [] }, told: ['nothing', 'nothing'] }
+const start: World = { person: 'P', send: { on: true, revision: 1 }, look: true, active: 'A', bound: null, late: [], receipts: { A: [], B: [] }, told: ['nothing', 'nothing'] }
 const clients = [0, 1] as const
-const events: Event[] = [{ type: 'switch' }, { type: 'arrive' }, ...clients.flatMap((by): Event[] => [
+const events: Event[] = [...(['switch', 'other person', 'end sending', 'allow sending again', 'change looking', 'arrive'] as const).map(type => ({ type })), ...clients.flatMap((by): Event[] => [
   { type: 'read', by, answer: true }, { type: 'read', by, answer: false },
   ...(['x', 'y'] as const).flatMap(choice => (['ok', 'reply lost', 'late', 'not sent'] as const).map(net => ({ type: 'submit' as const, by, choice, net })))])]
 const submit = (by: Client, choice: Choice, net: 'ok' | 'reply lost' | 'late' | 'not sent' = 'ok'): Event => ({ type: 'submit', by, choice, net })
@@ -143,10 +161,17 @@ test('recovery: a second client reads the receipt of the first without writing a
   const lost = run([submit(0, 'x', 'reply lost')])
   assert.deepEqual(lost.told, ['uncertain', 'nothing'])
   assert.deepEqual(step(lost, { type: 'read', by: 1, answer: true }), { ...lost, told: ['uncertain', 'x'] })
-  // Moving to B changes nothing. If the permission for A is gone, the read has no answer.
-  const away = run([submit(0, 'x', 'reply lost'), { type: 'switch' }])
-  assert.deepEqual(step(away, { type: 'read', by: 0, answer: false }), away)
-  assert.equal(step(away, { type: 'read', by: 0, answer: true }).told[0], 'x')
+  // Moving to B changes nothing. Without the right to look in A the key stays uncertain.
+  const away = run([submit(0, 'x', 'reply lost'), { type: 'switch' }, { type: 'change looking' }])
+  for (const event of [{ type: 'read', by: 0, answer: true } as const, submit(0, 'x')]) assert.equal(step(away, event).told[0], 'uncertain')
+  assert.equal(step(step(away, { type: 'change looking' }), { type: 'read', by: 0, answer: true }).told[0], 'x')
+  // Another person neither reads nor repeats it.
+  const other = run([submit(0, 'x', 'reply lost'), { type: 'other person' }])
+  assert.deepEqual([step(other, { type: 'read', by: 1, answer: true }), step(other, submit(1, 'x'))], [other, other])
+  // A right that ended and came back does not revive the late request.
+  const revived = run([submit(0, 'x', 'late'), { type: 'end sending' }, { type: 'allow sending again' }, { type: 'arrive' }])
+  assert.deepEqual(revived.receipts, { A: [], B: [] })
+  assert.equal(step(revived, submit(0, 'x')).told[0], 'x')
   // Nothing found is not the same as nothing done. The request is still on its way.
   const late = run([submit(0, 'x', 'late'), { type: 'read', by: 0, answer: true }])
   assert.equal(late.told[0], 'uncertain')
@@ -176,7 +201,7 @@ function explore(change: Rules) {
   let moves = 0
   for (const world of queue) {
     const { bound, receipts, late, told } = world, done = [...receipts.A, ...receipts.B]
-    assert.ok(done.length <= 1 && new Set(late.map(item => item.project + item.choice)).size <= 1, 'more than one effect is possible')
+    assert.ok(done.length <= 1 && new Set(late.map(item => item.project + item.choice + item.person)).size <= 1, 'more than one effect is possible')
     for (const item of late) assert.ok(!done.length || receipts[item.project][0] === item.choice, 'a late request can still act elsewhere')
     for (const say of told) {
       if (say === 'x' || say === 'y') assert.deepEqual(done, [say], 'reported a receipt the owner does not have')
@@ -186,26 +211,36 @@ function explore(change: Rules) {
     for (const event of events) {
       moves++
       const after = step(world, event, change), text = JSON.stringify(after)
+      const added = after.receipts.A.length + after.receipts.B.length > done.length, from = event.type === 'arrive' ? late[0] : event.type === 'submit' ? { person: world.person, project: after.bound?.project, right: world.send.revision } : null
+      // Only P in A can lack a right. Look at the right as it is at this moment.
+      const limited = (person: Person, project?: Project) => person === 'P' && project === 'A'
+      if (added) assert.ok(from && (!limited(from.person, from.project) || world.send.on && from.right === world.send.revision), 'wrote without a current right')
+      if (event.type === 'submit' && after !== world) assert.ok(!limited(world.person, after.bound?.project) || world.send.on, 'sent without a current right')
+      if (event.type === 'submit' && event.net === 'ok' && added) assert.notEqual(after.told[event.by], 'uncertain', 'hid the receipt of a new write')
+      if ('by' in event && bound && bound.person !== world.person) assert.equal(after, world, 'another person used the key')
+      if ('by' in event && after.told[event.by] !== told[event.by] && ['x', 'y'].includes(after.told[event.by]) && !added) {
+        assert.ok(!limited(world.person, bound?.project) || world.look, 'showed a receipt without a current right')
+      }
       if (event.type === 'submit' ? event.net === 'not sent' : event.type === 'read' && !event.answer) assert.equal(after, world, 'learned from silence')
       // A repeat goes where the first one went, with the same content, or nowhere.
-      if (event.type === 'submit' && bound) {
+      if (event.type === 'submit' && bound && bound.person === world.person) {
         const request = change.send(world, event.choice)
         assert.ok(request === 'conflict' || request.project === bound.project && request.choice === bound.choice && event.choice === bound.choice, 'a repeat was sent elsewhere or changed')
       }
       if (!known.has(text)) { known.add(text); queue.push(after) }
     }
-    if (bound) {
+    if (bound && bound.person === world.person && (bound.person === 'Q' || bound.project === 'B' || world.send.on && world.look)) {
       // Let everything arrive, or send the same again. Then one read settles it.
       const again = step(world, submit(0, bound.choice), change), arrived = [step, step].reduce(state => step(state, { type: 'arrive' }, change), world)
       assert.equal(step(again, { type: 'read', by: 0, answer: true }, change).told[0], bound.choice, 'stuck')
-      if (late.length || done.length) assert.equal(step(arrived, { type: 'read', by: 1, answer: true }, change).told[1], bound.choice, 'stuck')
+      if (done.length || late.some(item => change.mayWrite(world, item))) assert.equal(step(arrived, { type: 'read', by: 1, answer: true }, change).told[1], bound.choice, 'stuck')
     }
   }
   return { states: queue.length, moves }
 }
 
 // Counted by the search. A changed rule changes it, so look at the reason first.
-const STATES = 242
+const STATES = 12_080
 
 test('exhaustive: all 384 calls, and 72 decoded readings', () => {
   assert.equal(checkCalls(call), 2 ** 5 * 3 * 4)
@@ -224,19 +259,26 @@ test('exhaustive: every reachable state of one keyed write, for histories of any
 })
 
 test('negative control: each check catches a real weaker rule, for the expected reason', () => {
-  assert.equal(explore({ ...rules }).states, STATES)
+  assert.equal(explore({ mayWrite: (world, request) => rules.mayWrite({ ...world }, { ...request }), mayLook: world => rules.mayLook({ ...world }), send: (world, choice) => rules.send({ ...world }, choice), learn: receipt => rules.learn(receipt) }).states, STATES)
   assert.equal(checkCalls(input => ({ ...call(input) })), 384)
   const weaker: [Partial<Rules>, RegExp][] = [
     // Sending the repeat to the project that is open now.
     [{ send: (world, choice) => { const request = rules.send(world, choice); return request === 'conflict' ? request : { ...request, project: world.active } } }, /a repeat was sent elsewhere or changed/],
+    // Writing with a right that ended, or with an older one.
+    [{ mayWrite: () => true }, /wrote without a current right/],
+    [{ mayWrite: (world, request) => rules.mayWrite(world, { ...request, right: world.send.revision }) }, /wrote without a current right/],
+    // Taking the right to send as a right to look, and forgetting whose key it is.
+    [{ mayLook: world => rules.mayLook({ ...world, look: world.look || world.send.on }) }, /showed a receipt without a current right/],
+    [{ mayLook: world => rules.mayLook({ ...world, person: world.bound?.person ?? world.person }) }, /another person used the key/],
+    [{ send: (world, choice) => rules.send({ ...world, bound: world.bound && { ...world.bound, person: world.person } }, choice) }, /another person used the key/],
     // Letting changed content reuse the key.
-    [{ send: (world, choice) => ({ project: world.bound?.project ?? world.active, choice }) }, /a repeat was sent elsewhere or changed/],
+    [{ send: (world, choice) => rules.send({ ...world, bound: world.bound && { ...world.bound, choice } }, choice) }, /a repeat was sent elsewhere or changed/],
     // Taking an empty read or a lost reply as "nothing happened".
     [{ learn: receipt => receipt ?? 'nothing' }, /forgot a request/],
     // Reporting what was asked for instead of what the owner recorded.
     [{ learn: () => 'x' }, /receipt the owner does not have/],
     // Never looking at the receipt.
-    [{ learn: () => 'uncertain' }, /stuck/],
+    [{ learn: () => 'uncertain' }, /hid the receipt of a new write|stuck/],
   ]
   for (const [change, reason] of weaker) assert.throws(() => explore({ ...rules, ...change }), { name: 'AssertionError', message: reason })
   const calls: [(input: Call) => Answer, RegExp][] = [
