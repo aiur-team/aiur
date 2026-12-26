@@ -47,6 +47,15 @@ test('a separate ordered rerun resolves failure while preserving its evidence', 
   assert.deepEqual(report([fail, { ...retry, order: 1 }]).unverified, [g1, g2])
 })
 
+test('one report per producer and attempt across the full case history', () => {
+  const a = { ...pass, order: 1 }
+  const b = { ...pass, observationId: 'O2', order: 2 }
+  const c = { ...pass, observationId: 'O3', attempt: 'new', order: 3 }
+  assert.deepEqual(report([c, b, a], [g1]).unverified, [g1])
+  assert.deepEqual(report([a, { ...a }, c], [g1]).passed, [g1])
+  assert.deepEqual(report([a, { ...b, producer: 'local' }, c], [g1]).passed, [g1])
+})
+
 test('an unapproved checker or a model cannot prove live delivery', () => {
   const model = { ...g1, kind: 'model' } as const
   const result = report([{ ...pass, id: model },

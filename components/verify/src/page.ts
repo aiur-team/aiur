@@ -146,7 +146,7 @@ function surface(root: HTMLElement, state: Route, proofs: Proof[], repository: s
       const lanes = [trace.checked, trace.challenge].map(([action, outcome], index) => {
         const lane = button('av-path', '', false)
         const result = element('span', 'av-end', outcome)
-        const title = element('span', 'av-lane-label', index ? 'Counterexample' : 'Checked path')
+        const title = element('span', 'av-lane-label', index ? 'Broken variant' : 'Checked path')
         if (index) lane.setAttribute('aria-description', 'Deliberately weaker rule. This is not a failure of the checked path.')
         const step = element('span','av-action')
         step.append(title, element('span', '', action))
@@ -167,7 +167,9 @@ function surface(root: HTMLElement, state: Route, proofs: Proof[], repository: s
       }
       highlight()
       chart.append(entry,paths,note)
-      main.append(chart)
+      chart.setAttribute('role', 'group')
+      chart.setAttribute('aria-label', 'Illustrated comparison')
+      main.append(element('span', 'av-status', 'Illustrated comparison'), chart)
     } else if (selection.failure) {
       const { input, expected, actual } = selection.failure
       const failure = element('div','av-chart av-show-failure av-failure')
@@ -175,7 +177,7 @@ function surface(root: HTMLElement, state: Route, proofs: Proof[], repository: s
       lane.append(element('span','av-start'), element('div','av-node',input),
         element('span','av-edge'), element('div','av-node',actual))
       failure.append(lane, element('p','av-note','Expected ' + expected + '. Observed ' + actual + '.'))
-      main.append(failure)
+      main.append(element('span', 'av-status', 'Recorded counterexample'), failure)
     } else main.append(element('p', 'av-note', reason))
     const meta = element('dl','av-meta')
     for (const [key, val] of [['Scope', bounds],['Assumptions', assumptions],['Outside the check', outside]]) {

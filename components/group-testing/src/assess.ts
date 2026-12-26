@@ -11,6 +11,7 @@ export type Observation = {
   id: CaseId
   digest: string
   producer: string
+  // Unique within a producer and case. Include the job run as well as its retry number.
   attempt: string
   order?: number
   result: 'pass' | 'fail' | 'skipped' | 'unknown'
@@ -27,9 +28,16 @@ function verdict(rows: Observation[]) {
   if (rows.length > 1) {
     // Only confirmed order can distinguish a rerun from late delivery.
     if (rows.some(row => row.order === undefined)) return 'unverified'
-    for (const row of rows) if (row.order! > current.order!) current = row
-    if (rows.some(row => row !== current && (row.order === current.order ||
-        (row.attempt === current.attempt && row.producer === current.producer)))) return 'unverified'
+    const attempts = new Set<string>()
+    for (const row of rows) {
+      // Exact redeliveries were removed by observation ID. A second report
+      // for one attempt is disputed even if a later job has finished.
+      const identity = JSON.stringify([row.producer, row.attempt])
+      if (attempts.has(identity)) return 'unverified'
+      attempts.add(identity)
+      if (row.order! > current.order!) current = row
+    }
+    if (rows.some(row => row !== current && row.order === current.order)) return 'unverified'
   }
   if (!current.evidence.trim()) return 'unverified'
   if (current.result === 'fail') return 'failed'

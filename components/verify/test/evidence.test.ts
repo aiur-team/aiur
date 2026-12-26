@@ -78,6 +78,20 @@ test('conflicting captures stay visible as uncertainty and a known failure is ne
   assert.equal(inspect(plan, []).status, 'unverified')
 })
 
+test('conflicting reports of an earlier attempt remain disputed after a new CI run', () => {
+  const older = good(), conflict = good(), latest = good()
+  Object.assign(older.row, { attempt: 'job-A/1', order: 1 })
+  Object.assign(conflict.row, { observationId: 'report-2', attempt: 'job-A/1', order: 1, result: 'fail' })
+  Object.assign(latest.row, { observationId: 'report-3', attempt: 'job-B/1', order: 2, evidence: 'capture-3' })
+  const selected = { observationId: 'report-3', attempt: 'job-B/1' }
+  for (const captures of [[older, conflict, latest], [latest, conflict, older], [conflict, latest, older]]) {
+    assert.equal(inspect(plan, captures).status, 'unverified')
+    assert.equal(inspect(plan, captures, { view: 'pr', selected }).status, 'unverified')
+  }
+  assert.equal(inspect(plan, [older, older, latest]).status, 'passed')
+  assert.equal(inspect(plan, [conflict, latest]).status, 'passed')
+})
+
 test('bounded: 256 combinations of scope, outcome, completion, witness, challenge, count and report', () => {
   let passes = 0, failures = 0, unknowns = 0
   const bit = [true, false]

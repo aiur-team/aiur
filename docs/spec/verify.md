@@ -63,7 +63,7 @@ Use `bash components/verify/tools/native.bash bash /path/to/fixture.bash "two wo
 
 ## PR review
 
-Pass the full history of **one job** at a time. Resolve contradictory observation IDs before filtering producers. Choose the latest authenticated attempt **before** matching its inputs to the rule. For a PR, pass the observation ID and attempt number from PR Check. Missing pages, disputed order, a changed domain or an unconfirmed rerun leave the current check unverified. The default history view makes no claim about the current PR.
+Pass the full history of **one job** at a time. Resolve contradictory observation IDs before filtering producers. Choose the latest authenticated attempt **before** matching its inputs to the rule. For a PR, pass the observation ID and the authenticated run and attempt identity from PR Check. A retry number alone can recur across jobs. Two different reports for one producer, case and attempt leave the history disputed, even after a later success. Missing pages, disputed order, a changed domain or an unconfirmed rerun leave the current check unverified. The default history view makes no claim about the current PR.
 
 [Example from #9555](https://github.com/aiur-team/aiur/pull/9555) · [Revisions](https://github.com/aiur-team/aiur/compare/01dae92b9a...65b0cea5a)
 
