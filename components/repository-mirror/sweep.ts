@@ -17,17 +17,17 @@ export type Ports = {
 const same = (a: Scope, b: Scope) => a.repoId === b.repoId && a.scope === b.scope && a.visibility === b.visibility
 
 function transaction<T>(db: DatabaseSync, work: () => T): T {
-  db.exec(`BEGIN IMMEDIATE;
-    CREATE TABLE IF NOT EXISTS sweeps (
-      repo TEXT, scope TEXT, visibility TEXT, writer INTEGER NOT NULL,
-      cursor TEXT, page TEXT, until TEXT, PRIMARY KEY (repo, scope, visibility)
-    ) STRICT;
-    CREATE TABLE IF NOT EXISTS objects (object TEXT PRIMARY KEY, latest TEXT NOT NULL) STRICT;
-    CREATE TABLE IF NOT EXISTS changes (
-      id INTEGER PRIMARY KEY, event TEXT NOT NULL, copy INTEGER NOT NULL, repo TEXT NOT NULL, scope TEXT NOT NULL,
-      visibility TEXT NOT NULL, change TEXT NOT NULL, held INTEGER NOT NULL DEFAULT 0, UNIQUE (event, copy)
-    ) STRICT`)
+  db.exec('BEGIN IMMEDIATE')
   try {
+    db.exec(`CREATE TABLE IF NOT EXISTS sweeps (
+        repo TEXT, scope TEXT, visibility TEXT, writer INTEGER NOT NULL,
+        cursor TEXT, page TEXT, until TEXT, PRIMARY KEY (repo, scope, visibility)
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS objects (object TEXT PRIMARY KEY, latest TEXT NOT NULL) STRICT;
+      CREATE TABLE IF NOT EXISTS changes (
+        id INTEGER PRIMARY KEY, event TEXT NOT NULL, copy INTEGER NOT NULL, repo TEXT NOT NULL, scope TEXT NOT NULL,
+        visibility TEXT NOT NULL, change TEXT NOT NULL, held INTEGER NOT NULL DEFAULT 0, UNIQUE (event, copy)
+      ) STRICT`)
     const result = work()
     db.exec('COMMIT')
     return result

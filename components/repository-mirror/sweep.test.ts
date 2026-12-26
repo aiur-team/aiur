@@ -197,6 +197,17 @@ test('two readings that disagree are settled by one fresh read before moving on'
   }
 })
 
+test('a failed setup releases the journal, and works once repaired', async t => {
+  const db = store(t)()
+  // The name of one table is already taken by an index.
+  db.exec('CREATE TABLE other (id INTEGER); CREATE INDEX changes ON other (id)')
+  await assert.rejects(checkpointSweep(target, db, peers([]).ports, 5), /changes/)
+  assert.throws(() => record(db, hook(1, 1)), /changes/)
+  assert.equal(db.isTransaction, false)
+  db.exec('DROP INDEX changes')
+  await begin(db, [comment(1, 1)])
+})
+
 test('reads stay inside the limit and an unusable page or request saves nothing', async t => {
   const db = store(t)()
   await begin(db)
