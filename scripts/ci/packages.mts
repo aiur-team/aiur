@@ -1,6 +1,5 @@
 import { posix } from 'node:path'
-import { ts } from '../api-docs/inspect.mts'
-import { localPeers, scenarios, type Manifest } from '../packages/index.mts'
+import { caseImports, localPeers, scenarios, type Manifest } from '../packages/index.mts'
 import type { Tree } from './revisions.mts'
 
 const manifest = /^components\/.+\/package\.json$/
@@ -26,8 +25,7 @@ function* consumers(tree: Tree, impact: Set<string>, targets: Set<string>) {
   for (const [file, entry] of tree) {
     if (!cases.test(file)) continue
     if (!registered.has(posix.basename(file))) throw Error('Register the installed case ' + file)
-    const imports = ts.preProcessFile(entry.code).importedFiles.map(i => i.fileName).filter(id => id.startsWith('@aiur/'))
-    if (!imports.length) throw Error('Declare an installed entry in ' + file)
+    const imports = caseImports(file, entry.code)
     if (!impact.has(file) && !imports.some(spec => targets.has(spec))) continue
     yield* imports.map(name => name.split('/')[1])
   }

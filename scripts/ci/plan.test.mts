@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import { files } from '../../docs/formal/catalog.mts'
 import { componentCase } from './consumers.mts'
 import { validateInputs } from './inputs.mts'
+import { requireCase } from '../packages/index.mts'
 import { packagesFor } from './packages.mts'
 import { plan } from './plan.mts'
 import { compare, snapshot } from './revisions.mts'
@@ -230,6 +231,15 @@ test('an unregistered installed caller cannot silently pass a targeted run', () 
   const next = new Map(current)
   next.set(file, { oid: 'added', code: "import '@aiur/verify/page'; throw Error('must run')" })
   assert.throws(() => plan(current, next, [file]), /Register the installed case/)
+})
+
+test('a registered case must execute when its packages are under test', () => {
+  const code = "import '@aiur/x/compute'\nimport '@aiur/y/report'"
+  const both = new Set(['x', 'y'])
+  assert.throws(() => requireCase('read', code, both, new Set(), false), /Installed case did not run/)
+  assert.throws(() => requireCase('read', code, new Set(['x']), new Set(), true), /Installed case did not run/)
+  requireCase('read', code, both, new Set(['read']), false)
+  requireCase('read', code, new Set(['x']), new Set(), false)
 })
 
 test('changing an existing package cannot quietly withdraw or redirect a public entry', () => {

@@ -99,7 +99,7 @@ caller=$(mktemp -d)
 | Measure delivery | `group-delivery` alone. Add `group-telemetry` for check observations. |
 | Read a run snapshot | Packing `run-snapshots` includes Telemetry because the declaration uses its scope type. Install both tarballs. |
 
-Keep the existing subpaths stable within a package version. Register each new installed caller under the scenario that actually runs it in [the package tools](scripts/packages/index.mts).
+Local packages can add public entries. Removing or redirecting an existing entry requires a maintainer to update the caller and version checks first. Register each new installed caller under the scenario that actually runs it in [the package tools](scripts/packages/index.mts).
 
 For a nested package use `node scripts/packages/check.mts request-widget` for the installed entry or `node --test components/request/request-widget/card.test.ts` for its source. The broader `--for request` includes both the service and widget.
 

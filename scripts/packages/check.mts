@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto'
 import { dirname, join, sep } from 'node:path'
 import { ts } from '../api-docs/inspect.mts'
 import { check, options } from './compile.mts'
-import { localPeers, scenarios } from './index.mts'
+import { localPeers, requireCase, scenarios } from './index.mts'
 import { npm, pack } from './pack.mts'
 
 type Bundle = ReturnType<typeof pack>[number]
@@ -190,8 +190,10 @@ try {
     const cwd = install(work, [get('group-runner'), get('work-claims')])
     use(cwd, scenarios.handoff)
   }
-  if (names.includes('--all')) {
-    assert.deepEqual([...exercised].sort(), readdirSync(join(import.meta.dirname, 'cases')).sort())
+  const slugs = new Set(packages.map(pkg => pkg.owner.slug))
+  const dir = join(import.meta.dirname, 'cases')
+  for (const file of readdirSync(dir)) {
+    requireCase(file, readFileSync(join(dir, file), 'utf8'), slugs, exercised, names.includes('--all'))
   }
   if (node.length) check(ts.createProgram(node, { ...options(), lib: ['lib.es2024.d.ts'], noEmit: true }))
   if (standard.length) check(ts.createProgram(standard, { ...options(false), lib: ['lib.es2024.d.ts'], noEmit: true }))

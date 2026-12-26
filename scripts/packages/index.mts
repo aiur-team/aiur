@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { lstatSync, readFileSync, readdirSync, realpathSync } from 'node:fs'
 import { basename, join, relative, resolve } from 'node:path'
+import { ts } from '../api-docs/inspect.mts'
 import { sources } from '../api-docs.mts'
 
 /** Named installed cases and the environments in which they must execute. */
@@ -8,6 +9,20 @@ export const scenarios = {
   reader: ['page', 'missing'], evaluator: ['evidence', 'page'], damaged: ['broken', 'page'],
   runner: ['runner'], handoff: ['claims'],
 } as const
+
+/** Inspect an installed caller without loading it in the source checkout. */
+export function caseImports(file: string, code: string) {
+  const imports = ts.preProcessFile(code).importedFiles.map(i => i.fileName).filter(id => id.startsWith('@aiur/'))
+  assert(imports.length, 'Declare an installed entry in ' + file)
+  return imports
+}
+
+/** Require actual execution even if the caller was registered under an unused scenario. */
+export function requireCase(file: string, code: string, slugs: Set<string>, exercised: Set<string>, all: boolean) {
+  const imports = caseImports(file, code)
+  if (all || imports.every(id => slugs.has(id.split('/')[1])))
+    assert(exercised.has(file), 'Installed case did not run: ' + file)
+}
 
 export type Manifest = {
   name: string, version: string, private: boolean, files: string[],
