@@ -40,7 +40,7 @@ test('the first six scopes are independent and only change the contribution gate
 
 test('first-quarter scope preserves history, callers, gates and all prerequisites', async () => {
   const plan = '../docs/research/2026-12-15-aiur-v1-component-review/implementation/'
-  const {beforeQuarter,beforeSingleFile,linked} = await import(plan+'tools/receipt.mts')
+  const {beforeQuarter,beforeSingleFile,beforeLanguages:linked} = await import(plan+'tools/receipt.mts')
   const {graph,read} = await import(plan+'tools/graph.mts')
   const tasks = offers()
   const ids = read('launch/order.json').flatMap(block=>block.tickets)

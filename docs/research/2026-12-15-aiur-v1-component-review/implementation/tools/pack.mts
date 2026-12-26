@@ -209,7 +209,7 @@ ${s.choice}${id==='BO-24'?'\n\n[Registration, priority and Smart allocation](../
 **Boundary.** ${language.boundary ?? s.boundary ?? s.owner}${id==='BO-26'?'\n\n[Workspace retention](../integration/RETENTION.md) · [Settings](../integration/RETENTION.md#proposed-settings) · [Tests for #9158 and #9159](../integration/RETENTION.md#build-order-and-disproof). Use one plan for closing and missed work.':''}
 
 ${providerNotes[id] ? '**Provider boundary** · '+providerNotes[id]+' [Routes and evidence](../launch/PROVIDERS.md) · [Claude App Server](../launch/AIUR-CLAUDE.md)\n\n' : ''}${khalaSections[id] ? '[Khala consumer check](../integration/KHALA.md#'+khalaSections[id]+') · [Upgrade sequence](../integration/KHALA.md#upgrade-sequence)\n\n' : ''}## Existing work
-
+${['BO-02','BO-05','BO-12','BO-31','BO-33','BO-40','BO-61'].includes(id) ? '\n**V0 evidence only.** Preserve behavior and fixtures. V1 uses TypeScript for this logic. Legacy executables and their prerequisites stay outside V1.\n' : ''}
 **[V0 reuse guide](../launch/V0-REUSE.md${['BO-15','BO-47','BO-48','BO-58','BO-59','BO-60'].includes(id)?'#dashboard':''})** · ${code('node docs/v1.mts reuse '+id)}. Inspect a relevant example before rebuilding. The source commands and migration notes below describe the [audited V0 checkout](${anchor}/tree/${auditRev}). Keep V0 outside the V1 worktree.
 
 | Integrated implementation | Standalone readiness | Earlier recommendation | Remaining / full | Confidence |

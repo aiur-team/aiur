@@ -39,7 +39,7 @@ Require owner authorization for any narrowing of required coverage. Keep a tempo
 
 ## Replay from the repository root
 
-The first block recounts configured exclusions using the historical cutoff. Issue status is a separate GitHub observation. The second uses Elixir 1.18.3 with OTP 27 and the unmodified lifter. Its callback deliberately interrupts processing before any write.
+V0 evidence only. These commands describe the original checkout. V1 replays saved examples in TypeScript and requires neither interpreter. The first block recounts configured exclusions using the historical cutoff. Issue status is a separate GitHub observation. The second uses Elixir 1.18.3 with OTP 27 and the unmodified lifter. Its callback deliberately interrupts processing before any write.
 
 ```sh
 python3 -B - <<'PY'

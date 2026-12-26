@@ -4,7 +4,7 @@ import {createHash} from 'node:crypto'
 import {execFileSync} from 'node:child_process'
 import {readFileSync} from 'node:fs'
 import {join} from 'node:path'
-import {throughFreshness as clarify, senderReview, reviewed, revision} from '../integration/acceptance.mts'
+import {throughFreshness as clarify, senderReview, runtimeReview, reviewed, revision} from '../integration/acceptance.mts'
 import {routeChecks, placementChecks, sessionChecks, walkthroughChecks, updateChecks, landingChecks, providerChecks, destinationChecks, routeFixture} from '../launch/route-checks.mts'
 import {deferredNotice} from '../launch/order.mts'
 import {harnessChecks, loadExamples} from '../launch/examples.mts'
@@ -293,10 +293,20 @@ assert.equal(links.beforeSingleFile,createHash('sha256').update(JSON.stringify(b
 
 // The filing template mentions a companion test even for single-file tasks.
 // Match the launch graph and donor helper without changing the actual checks.
-export const linked=beforeSingleFile.map((row,i)=>{
+export const beforeLanguages=beforeSingleFile.map((row,i)=>{
   if(!scopes.has(row.number) || allowedPaths(graph.tickets[i]).size!==1)return row
   const body=row.body.replace(' and its colocated test.', '. No additional files.')
   assert.notEqual(body,row.body)
+  checkLength(row.number,body)
+  return {...row,body}
+})
+assert.equal(links.beforeLanguages,createHash('sha256').update(JSON.stringify(beforeLanguages)).digest('hex'))
+
+// Leave completed GitHub Access filings as delivered. Only open outcomes change.
+export const linked=beforeLanguages.map((row,i)=>{
+  const {id}=graph.tickets[i]
+  if(id!=='V1-02-D' && !id.startsWith('V1-61-'))return row
+  const body=runtimeReview(id,row.body)
   checkLength(row.number,body)
   return {...row,body}
 })

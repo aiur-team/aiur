@@ -4,7 +4,7 @@
 
 **Coverage** · 161 tool comparisons. Each guide also reviews one distribution or platform option per component. Some options revisit the same tool. [Package evidence](REGISTRY.md) · Package bytes exclude dependencies. Measure the resolved install, native binaries and startup on the target host before adopting a tool.
 
-**Bash scope** · Bash command 2 · Bash operation 10 · Existing Bash entry 1 · Optional shell shortcut 1 · No Bash needed 64
+**Bash scope** · Bash command 2 · Bash operation 10 · Existing Bash entry 0 · Optional shell shortcut 1 · No Bash needed 65
 
 [Language review and measured limits](../2026-12-15-aiur-v1-component-review/studies/shell/selection.md) · The estimates compare the original tasks. A new command, changed host or expanded packaging needs its own assessment.
 
@@ -19,7 +19,7 @@ Engineering days for the same first use. Saved days compare the lower estimates,
 | Component | Implementation | Suggestion | Reuse candidate | Direct | Reuse | Saved low / high | Confidence |
 | --- | --- | --- | --- | ---: | ---: | ---: | --- |
 | [BO-01 · Agent Runner](guide/01-13.md#bo-01) | TypeScript · No Bash needed | Wrap | @openai/codex-sdk | 6–11 | 5–10 | +1 / +1 | Medium |
-| [BO-02 · GitHub Access](guide/01-13.md#bo-02) | Existing · No Bash needed | Keep | @octokit/plugin-throttling | 1–2 | 3–6 | -2 / -4 | High |
+| [BO-02 · GitHub Access](guide/01-13.md#bo-02) | TypeScript · No Bash needed | Keep | @octokit/plugin-throttling | 1–2 | 3–6 | -2 / -4 | High |
 | [BO-03 · Work Claims](guide/01-13.md#bo-03) | TypeScript · No Bash needed | Native | Git atomic push | 5–9 | 3–6 | +2 / +3 | Medium |
 | [BO-04 · Shared Contracts](guide/01-13.md#bo-04) | TypeScript · No Bash needed | Wrap | Ajv | 4–7 | 2–4 | +2 / +3 | Medium |
 | [BO-05 · Experiments](guide/01-13.md#bo-05) | TypeScript · No Bash needed | Keep | hyperfine | 2–4 | 2.5–5 | -0.5 / -1 | Medium |
@@ -29,7 +29,7 @@ Engineering days for the same first use. Saved days compare the lower estimates,
 | [BO-09 · Ticket Handling](guide/01-13.md#bo-09) | TypeScript · No Bash needed | Build | XState | 3–5 | 4–8 | -1 / -3 | Medium |
 | [BO-10 · PR Check](guide/01-13.md#bo-10) | TypeScript · No Bash needed | Bridge | gh attestation verify | 4–7 | 2–5 | +2 / +2 | Medium |
 | [BO-11 · Merge Queue](guide/01-13.md#bo-11) | Native · No Bash needed | Native | GitHub merge queue | 7–13 | 3–6 | +4 / +7 | Medium |
-| [BO-12 · Code Health](guide/01-13.md#bo-12) | Existing · Bash operation | Keep | dependency-cruiser | 2–4 | 3–5 | -1 / -1 | Medium |
+| [BO-12 · Code Health](guide/01-13.md#bo-12) | TypeScript · Bash operation | Keep | dependency-cruiser | 2–4 | 3–5 | -1 / -1 | Medium |
 | [BO-13 · Agent Sandbox](guide/01-13.md#bo-13) | Native · No Bash needed | Wrap | Podman | 6–11 | 3–7 | +3 / +4 | Low |
 | [BO-14 · Review Policy](guide/14-26.md#bo-14) | TypeScript · No Bash needed | Keep | GitHub protected branches | 2–4 | 3–6 | -1 / -2 | High |
 | [BO-15 · Request](guide/14-26.md#bo-15) | TypeScript · No Bash needed | Native | Node SQLite | 4–7 | 3–6 | +1 / +1 | Medium |
@@ -78,7 +78,7 @@ Engineering days for the same first use. Saved days compare the lower estimates,
 | [BO-58 · Build UI](guide/53-65.md#bo-58) | TypeScript · No Bash needed | Keep | Cytoscape.js | 3–6 | 5–9 | -2 / -3 | Medium |
 | [BO-59 · Ticket Details](guide/53-65.md#bo-59) | TypeScript · No Bash needed | Keep | @zag-js/dialog | 1–3 | 2–5 | -1 / -2 | High |
 | [BO-60 · Chat](guide/53-65.md#bo-60) | TypeScript · No Bash needed | Keep | @assistant-ui/react | 1.5–3 | 3–6 | -1.5 / -3 | Medium |
-| [BO-61 · Experiment Statistics](guide/53-65.md#bo-61) | Existing · Existing Bash entry | Keep | SciPy | 2–4 | 4–7 | -2 / -3 | Medium |
+| [BO-61 · Experiment Statistics](guide/53-65.md#bo-61) | TypeScript · No Bash needed | Keep | SciPy | 2–4 | 4–7 | -2 / -3 | Medium |
 | [BO-62 · Configuration Optimizer](guide/53-65.md#bo-62) | Skill · No Bash needed | Keep | Optuna | 1–2.5 | 3–6 | -2 / -3.5 | Medium |
 | [BO-63 · Artifact Bridge](guide/53-65.md#bo-63) | Skill · Bash operation | Native | GitHub Repository Contents API | 2–4 | 1–2 | +1 / +2 | Medium |
 | [BO-64 · Host Actions](guide/53-65.md#bo-64) | TypeScript · Bash operation | Bridge | Kubernetes Job | 6–10 | 3–6 | +3 / +4 | Low |
