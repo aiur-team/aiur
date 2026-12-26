@@ -333,5 +333,6 @@ test('losing the selected path stops reads and reload retires the page without r
   host.find('Reload')!.click()
   assert.deepEqual([mounts, reads, denied.state, captured.signal.aborted, !!host.find('private details')],
     [1, 1, 'unavailable', true, false])
+  assert.ok(host.find('This view is no longer available.'))
   viewer.dispose()
 })

@@ -212,7 +212,13 @@ export function mountDashboard(input: DashboardInput) {
     const header = node('header', '', 'aiur-shell__topbar')
     const settings = node('details', '', 'ad-group')
     const home = () => visit({ view: '/build', path: [], filter: '', scrollTop: 0, focus: '' }, 'navigate')
-    const reload = () => selected(scope, selection, route) ? draw() : retire()
+    const reload = () => {
+      if (selected(scope, selection, route)) return draw()
+      retire()
+      const message = node('p', 'This view is no longer available.')
+      message.setAttribute('role', 'status')
+      root.append(message)
+    }
     settings.append(node('summary', 'Settings'), button('Home', home), button('Reload', reload))
     const health = node('span', selection.current ? 'Current' : 'Saved · read only')
     health.setAttribute('role', 'status')
