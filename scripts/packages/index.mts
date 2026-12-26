@@ -19,9 +19,14 @@ function readOwner(dir: string, code: string[]): Owner {
   assert.match(slug, /^[a-z][a-z0-9-]*$/)
   const raw = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'))
   assert(raw.private === true && raw.type === 'module' && raw.license === 'Apache-2.0', slug)
-  const keys = ['name','version','private','license','type','files','exports','dependencies','peerDependencies','peerDependenciesMeta']
+  const keys = ['name','version','private','license','type','engines','files','exports','dependencies','peerDependencies','peerDependenciesMeta']
   assert(Object.keys(raw).every(key => keys.includes(key)), 'Unsupported manifest field in ' + slug)
   assert.deepEqual(Object.keys(raw.peerDependenciesMeta ?? {}).sort(), Object.keys(raw.peerDependencies ?? {}).sort())
+  if (raw.engines || raw.peerDependencies?.['@types/node']) {
+    assert.deepEqual(raw.engines, { node: '>=24.2.0' })
+    assert.equal(raw.peerDependencies?.['@types/node'], '^24.0.0')
+    assert.deepEqual(raw.peerDependenciesMeta['@types/node'], { optional: true })
+  }
   const manifest: Manifest = raw
   assert.equal(manifest.name, '@aiur/' + slug)
   assert.equal(manifest.version, '0.0.0-local')
@@ -30,6 +35,7 @@ function readOwner(dir: string, code: string[]): Owner {
   const inputs = new Map<string,string>()
   for (const path of code) {
     const name = basename(path)
+    if (!manifest.files.includes('dist/' + basename(path, '.ts') + '.js')) continue
     assert.match(name, /^[\w-]+\.ts$/)
     assert(!inputs.has(name), 'Ambiguous local source ' + name)
     inputs.set(name, path)
@@ -56,11 +62,15 @@ function readOwner(dir: string, code: string[]): Owner {
     }
   }
   assert(inputs.size && Object.keys(manifest.exports).length, 'Empty package ' + slug)
-  for (const [name,path] of inputs) {
+  for (const path of inputs.values()) {
     assert.ok(lstatSync(path).isFile() && path === realpathSync(path))
-    assert(manifest.files.includes('dist/' + name.replace(/\.ts$/, '.js')), 'Unpacked source ' + path)
   }
   return { slug, dir, manifest, inputs }
+}
+
+/** Type support comes from the consumer's compiler. Resolve only local library peers here. */
+export function localPeers(manifest: Manifest) {
+  return Object.fromEntries(Object.entries(manifest.peerDependencies ?? {}).filter(([id]) => id !== '@types/node'))
 }
 
 /** Only an explicit package manifest establishes a distributable owner. */
@@ -84,11 +94,10 @@ export function inventory(args: string[]) {
     assert(realpathSync(dir) === dir && lstatSync(join(dir, 'package.json')).isFile())
     const owner = readOwner(dir, code.filter(path => !relative(dir, path).startsWith('..')))
     owners.set(slug, owner)
-    const { dependencies, peerDependencies } = owner.manifest
-    for (const id of Object.keys({ ...dependencies, ...peerDependencies })) names.add(id.slice('@aiur/'.length))
+    for (const id of Object.keys({ ...owner.manifest.dependencies, ...localPeers(owner.manifest) })) names.add(id.slice('@aiur/'.length))
   }
   for (const { manifest: pkg } of owners.values()) {
-    for (const [name,version] of Object.entries({ ...pkg.dependencies, ...pkg.peerDependencies })) {
+    for (const [name,version] of Object.entries({ ...pkg.dependencies, ...localPeers(pkg) })) {
       const target = owners.get(name.slice('@aiur/'.length))?.manifest
       assert(target && name === target.name && version === target.version, 'Unknown dependency ' + name)
       if (pkg.peerDependencies?.[name]) assert(pkg.peerDependenciesMeta?.[name]?.optional === true && !pkg.dependencies?.[name])
@@ -105,8 +114,8 @@ export function select(owners: Map<string,Owner>, args: string[], withPeers = fa
     const owner = owners.get(name)
     assert(owner, 'Unknown local package ' + name)
     result.push(owner)
-    const { dependencies, peerDependencies } = owner.manifest
-    for (const peer of Object.keys({ ...dependencies, ...withPeers && peerDependencies })) names.add(peer.slice('@aiur/'.length))
+    const deps = { ...owner.manifest.dependencies, ...withPeers && localPeers(owner.manifest) }
+    for (const peer of Object.keys(deps)) names.add(peer.slice('@aiur/'.length))
   }
   return result
 }

@@ -75,7 +75,7 @@ Declare files read by subprocesses, computed imports, directory scans and fixtur
 
 Each implemented TypeScript library owns its `package.json`. Public component names group related capabilities. Install boundaries follow the caller. For example, [Request's service](components/request/request-service/package.json) and [its widget](components/request/request-widget/package.json) ship separately. Private `@aiur/*` names at `0.0.0-local` are for offline testing. They do not imply a registry release. Keep standalone guides, design files and repository scripts on their own delivery paths.
 
-Use Node 24, its npm and the [isolated check tools](#check-the-changed-components) above. The packer writes JavaScript, public declarations, selected styles and attribution into a new directory. Use the tarball for installation. The source folder has no prebuilt output.
+Use Node 24.2 or later in the 24 series, its npm and the [isolated check tools](#check-the-changed-components) above. The packer writes JavaScript, public declarations, selected styles and attribution into a new directory. Use the tarball for installation. The source folder has no prebuilt output.
 
 ```bash
 node scripts/packages/check.mts verify
@@ -102,6 +102,13 @@ caller=$(mktemp -d)
 Run `node scripts/packages/check.mts --all` to audit all libraries. It installs each package in a fresh npm project, checks the exact files and lock, then imports the public entries and checks their declarations. The Verify reader and evaluator also run against the same tarballs in pnpm and Yarn Classic, with working, missing and damaged peers. [Named caller tests](scripts/packages/cases) cover access, stale evidence, reconnect and admission. They do not demonstrate live provider access or browser rendering.
 
 Keep the [synthetic fixture](components/group-testing/test/consumer.test.ts) for the test harness itself. For delivery, exercise the [owner’s smallest job](docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/INDEPENDENT.md) and report [installation, types, emitted files and effects](docs/research/2026-12-26-component-packaging/README.md#what-a-clean-consumer-must-establish) separately.
+
+### Keep source and installation claims separate
+
+- A new ticket can add code before it has an installable entry. The job lists it under `unpacked` and still runs the source, type, test and model checks. Keep the owner manifest with a maintainer when the ticket allows only source and test.
+- Removing a manifest or its files while the shipped source remains fails CI. An existing public entry cannot depend on a file missing from the pack. A full `node scripts/ci/run.mts --all` audit refuses outstanding packaging gaps.
+- TypeScript callers of the SQLite entries need `@types/node` 24. The four packages declare this optional type peer and a Node engine minimum. Other declarations are checked without those types.
+- Use `--offline` and the complete set of local tarballs. Never look up a private placeholder on a registry. Confirm scope ownership and release names before publication.
 
 ## Add a case
 

@@ -96,14 +96,16 @@ export function plan(before: Tree | undefined, head: Tree, changes?: string[]) {
   }
   const tests = sorted([...runs].filter(file => componentCase.test(file) &&
     !(repo.has('checks/donate.test.mjs') && file.endsWith('.mjs'))))
+  if (diff.some(path => /^scripts\/(?:api-docs|packages\/.*\.mts$)/.test(path)))
+    for (const path of paths) if (path.startsWith('scripts/') && path.endsWith('.mts')) runs.add(path)
   const types = sorted([...runs].filter(path => typed.test(path)))
   const bash = sorted([...runs].filter(path => script.test(path)))
   const apiTools = !!full || diff.some(path => path.startsWith('scripts/api-docs'))
   const api = sources(process.cwd()).filter(path => apiTools || runs.has(path))
-  const packages = packagesFor(head, impact, api, !!full)
+  const { packages, unpacked } = packagesFor(head, impact, api, !!full, before)
   if (!full && !packages.length && !tests.length && !types.length && !models.length && !repo.size && !bash.length && !api.length && !apiTools) {
     repo.add('checks/links.test.mjs')
     reasons.push(diff.length ? 'no executable owner for these inputs' : 'identical trees')
   }
-  return { full, reasons, checks: sorted(repo), types, tests, models, api, apiTools, bash, packages }
+  return { full, reasons, checks: sorted(repo), types, tests, models, api, apiTools, bash, packages, unpacked }
 }

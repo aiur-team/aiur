@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto'
 import { dirname, join, sep } from 'node:path'
 import { ts } from '../api-docs/inspect.mts'
 import { check, options } from './compile.mts'
+import { localPeers } from './index.mts'
 import { npm, pack } from './pack.mts'
 
 type Bundle = ReturnType<typeof pack>[number]
@@ -142,23 +143,24 @@ try {
   function closure(pkg: Bundle, peers = false) {
     const required = new Set([pkg])
     for (const { owner: { manifest } } of required) {
-      const others = peers && manifest === pkg.owner.manifest ? manifest.peerDependencies : undefined
+      const others = peers && manifest === pkg.owner.manifest ? localPeers(manifest) : undefined
       for (const id of Object.keys({ ...manifest.dependencies, ...others })) required.add(get(id.slice(6)))
     }
     return [...required]
   }
-  const node: string[] = [], browser: string[] = []
+  const node: string[] = [], browser: string[] = [], standard: string[] = []
   for (const pkg of packages) {
     const { slug, manifest } = pkg.owner
     if (!names.includes('--all') && !names.includes(slug)) continue
     const direct = closure(pkg)
     const pairedSet = closure(pkg, true)
-    const hasPeers = !!Object.keys(manifest.peerDependencies ?? {}).length
+    const hasPeers = Object.keys(localPeers(manifest)).length > 0
+    const typed = manifest.peerDependencies?.['@types/node'] ? node : standard
     const cold = install(work, direct)
     if (hasPeers) {
       assert(reader[slug], 'Define an independent caller for ' + slug)
       const sample = probe(cold, pkg, reader[slug])
-      if (slug !== 'verify') node.push(sample)
+      if (slug !== 'verify') typed.push(sample)
       if (slug === 'verify') {
         browser.push(sample)
         use(cold, ['page', 'missing'])
@@ -169,10 +171,10 @@ try {
     const keys = Object.keys(manifest.exports).filter(key => typeof manifest.exports[key] !== 'string')
     const entry = probe(cwd, pkg, keys)
     if (slug === 'verify' || slug === 'request-widget') browser.push(entry)
-    else node.push(entry)
+    else typed.push(entry)
     if (slug === 'verify') {
       paired(cwd)
-      node.push(probe(cwd, pkg, ['./evidence', './table'], 'evaluate.mts'))
+      typed.push(probe(cwd, pkg, ['./evidence', './table'], 'evaluate.mts'))
       for (const manager of ['pnpm','yarn'] as const) {
         const alone = alternate(work, manager, cold, direct)
         use(alone, ['page', 'missing'])
@@ -192,8 +194,9 @@ try {
     assert.deepEqual([...exercised].sort(), readdirSync(join(import.meta.dirname, 'cases')).sort())
   }
   if (node.length) check(ts.createProgram(node, { ...options(), lib: ['lib.es2024.d.ts'], noEmit: true }))
+  if (standard.length) check(ts.createProgram(standard, { ...options(false), lib: ['lib.es2024.d.ts'], noEmit: true }))
   if (browser.length) check(ts.createProgram(browser, { ...options(false), noEmit: true }))
-  console.log('package checks passed', (names.includes('--all') ? packages.length : names.length), 'packages', node.length + browser.length, 'typed consumers')
+  console.log('package checks passed', (names.includes('--all') ? packages.length : names.length), 'packages', node.length + browser.length + standard.length, 'typed consumers')
 } finally {
   rmSync(work, { recursive: true, force: true })
 }

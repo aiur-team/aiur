@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import { files } from '../../docs/formal/catalog.mts'
 import { componentCase } from './consumers.mts'
 import { validateInputs } from './inputs.mts'
+import { packagesFor } from './packages.mts'
 import { plan } from './plan.mts'
 import { compare, snapshot } from './revisions.mts'
 
@@ -212,4 +213,26 @@ test('removing the manifest cannot drop the package check while its source stays
   const next = new Map(current)
   next.delete(file)
   assert.throws(() => plan(current, next, [file]), /Missing package manifest/)
+})
+
+test('a new ticket can add a source before a maintainer packs it', () => {
+  const after = new Map(current)
+  const added = [owner('new-service','src/show.ts'), owner('group-tickets','src/additional.ts')]
+  for (const path of added) after.set(path, { oid: 'pending', code: 'export const newFeature = 1' })
+  const p = packagesFor(after, new Set(added), added, false, current)
+  assert.deepEqual(p.unpacked, added.sort())
+  assert.deepEqual(p.packages, [])
+  const source = owner('group-tickets', 'src/decide.ts')
+  const q = packagesFor(after, new Set([source]), [source], false, current)
+  assert.deepEqual(q.unpacked, [])
+  assert.deepEqual(q.packages, ['group-tickets'])
+})
+
+test('a shared tooling type reaches its callers without running component suites', () => {
+  for (const input of ['scripts/api-docs/inspect.mts','scripts/packages/index.mts']) {
+    const p = select(input)
+    assert.deepEqual(p.tests, [])
+    assert.ok(p.types.includes('scripts/ci/packages.mts'))
+    assert.ok(p.types.includes('scripts/packages/check.mts'))
+  }
 })

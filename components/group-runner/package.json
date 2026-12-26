@@ -4,6 +4,7 @@
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
+  "engines": { "node": ">=24.2.0" },
   "files": [
     "dist/attempt.js", "dist/attempt.d.ts",
     "dist/public-session.js", "dist/public-session.d.ts",
@@ -20,10 +21,12 @@
     "./recovery": { "types": "./dist/recovery.d.ts", "import": "./dist/recovery.js" }
   },
   "peerDependencies": {
+    "@types/node": "^24.0.0",
     "@aiur/group-discovery": "0.0.0-local",
     "@aiur/group-skills": "0.0.0-local"
   },
   "peerDependenciesMeta": {
+    "@types/node": { "optional": true },
     "@aiur/group-discovery": { "optional": true },
     "@aiur/group-skills": { "optional": true }
   }

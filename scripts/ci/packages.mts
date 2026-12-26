@@ -1,6 +1,6 @@
 import { posix } from 'node:path'
 import { ts } from '../api-docs/inspect.mts'
-import type { Manifest } from '../packages/index.mts'
+import { localPeers, type Manifest } from '../packages/index.mts'
 import type { Tree } from './revisions.mts'
 
 const manifest = /^components\/.+\/package\.json$/
@@ -30,12 +30,18 @@ function* consumers(tree: Tree, impact: Set<string>, targets: Set<string>) {
   }
 }
 
+function owner(tree: Tree, file: string) {
+  const root = ownerRoot(tree, file)
+  if (!root) return
+  const pkg = JSON.parse(tree.get(root + 'package.json')!.code) as Manifest
+  if (pkg.name !== '@aiur/' + posix.basename(root)) throw Error('Mismatched package identity for ' + file)
+  const output = 'dist/' + posix.basename(file).replace(/\.ts$/, '.js')
+  if (manifest.test(file) || pkg.files.includes(output)) return pkg
+}
+
 /** Pack shipped owners and their installed callers. Ordinary unit tests need no tarballs. */
-export function packagesFor(tree: Tree, impact: Set<string>, api: string[], all: boolean) {
-  const roots = new Map([...tree.keys()].filter(path => manifest.test(path)).map(path => [
-    path.slice(0, -'package.json'.length), posix.basename(posix.dirname(path)),
-  ]))
-  const names = new Set<string>()
+export function packagesFor(tree: Tree, impact: Set<string>, api: string[], all: boolean, before?: Tree) {
+  const names = new Set<string>(), unpacked: string[] = []
   const targets = new Set<string>(), peers = new Set<string>()
   const files = api.filter(path => path.endsWith('.ts'))
   for (const file of impact) {
@@ -48,19 +54,23 @@ export function packagesFor(tree: Tree, impact: Set<string>, api: string[], all:
   }
   for (const file of files) {
     if (!tree.has(file)) continue
-    const dir = ownerRoot(tree, file)
-    if (!dir) throw Error('Missing package manifest for ' + file)
-    const slug = roots.get(dir)!
-    names.add(slug)
-    const pkg = JSON.parse(tree.get(dir + 'package.json')!.code) as Manifest
-    for (const name of Object.keys(pkg.peerDependencies ?? {})) peers.add(name.slice(6))
+    const pkg = owner(tree, file)
+    if (!pkg) {
+      if (before?.has(file) && owner(before, file)) throw Error('Missing package manifest or file for ' + file)
+      unpacked.push(file)
+      continue
+    }
+    names.add(pkg.name.slice(6))
+    for (const name of Object.keys(localPeers(pkg))) peers.add(name.slice(6))
     for (const [key, route] of Object.entries(pkg.exports)) {
       if (typeof route === 'string') continue
       if (posix.basename(route.import, '.js') === posix.basename(file, '.ts')) targets.add(pkg.name + key.slice(1))
     }
   }
-  if (all || [...impact].some(path => /^(?:LICENSE|NOTICE)$|^scripts\/(?:api-docs|packages\/)/.test(path) && (!cases.test(path) || !tree.has(path))))
-    return [...roots.values()].sort()
+  const common = (path: string) => /^(?:LICENSE|NOTICE)$|^scripts\/(?:api-docs|packages\/)/.test(path)
+  if (all || [...impact].some(path => common(path) && (!cases.test(path) || !tree.has(path)))) {
+    for (const path of tree.keys()) if (manifest.test(path)) names.add(posix.basename(posix.dirname(path)))
+  }
   for (const slug of consumers(tree, impact, targets)) if (!peers.has(slug)) names.add(slug)
-  return [...names].sort()
+  return { packages: [...names].sort(), unpacked: unpacked.sort() }
 }

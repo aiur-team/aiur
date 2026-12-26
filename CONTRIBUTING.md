@@ -49,7 +49,7 @@ For a consequential decision, use [Verify](components/verify/SKILL.md) to choose
 
 Use the [feature catalog](TESTING.md) and [check the affected callers](TESTING.md#check-the-changed-components). Register data or subprocess inputs alongside the selector tests. Run `node scripts/test-components.mts --for SLUG` on a trusted checkout. Include the consuming component when a result crosses a boundary. Keep live checks separate and opt-in.
 
-When a TypeScript operation ships, give its owner an explicit export with matching types in its private manifest. Use a subpath for a selectable feature. Separate packages when callers need independent installs, targets or authority. Declare cross-package imports, keep optional features out of independent entries, and [test the packed result](TESTING.md#check-a-package). Record a missing boundary for its owner if it falls outside your approved paths.
+When a TypeScript operation ships, give its owner an explicit export with matching types in its private manifest. Use a subpath for a selectable feature. Separate packages when callers need independent installs, targets or authority. Declare cross-package imports, keep optional features out of independent entries, and [test the packed result](TESTING.md#check-a-package). For a source-only scope, record the unpackaged file for its owner. Keep the scope intact. The delivery audit requires the package before release.
 
 ## Measure a change
 
