@@ -81,7 +81,7 @@ Every answer below comes from the listings alone. None needs a message.
 | B | 10:04 | send v2 text, wake | R3 | muted |
 | B | 10:08 | read v1 | R1 | expired |
 
-The client in A works only within a turn, so it cannot wake R2. In B the client can wake a peer, but R3 is muted and stays quiet. Seeing R1 in another channel does not change that. The upgrade removed send v1 and left read v1 usable, so keep the read and report the send as unavailable.
+The client in A works only within a turn, so it cannot wake R2. In B the client can wake a peer. R2 is on Sync, so a message from an agent must name R2 to wake it. R3 is muted and stays quiet. Seeing R1 in another channel does not change that. The upgrade removed send v1 and left read v1 usable, so keep the read and report the send as unavailable.
 
 "Available" describes support. The caller still checks its grant and the destination before acting.
 
