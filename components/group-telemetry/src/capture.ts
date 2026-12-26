@@ -12,7 +12,8 @@ export type Capture = Readonly<Pick<State, 'offered' | 'dropped' | 'flushed'>>
 
 const states = new WeakMap<Capture, State>()
 
-// `limit` is the most bytes held at once. Pass a null sink to turn capture off.
+// `limit` is the most bytes queued at once. The sink works on its own copy of
+// one sample, so up to that much more is in use during a write. Pass a null sink to turn capture off.
 // `flushed` is the last position up to which every accepted sample is stored.
 export function openCapture(limit: number, sink: Sink | null): Capture {
   if (!Number.isSafeInteger(limit) || limit < 1) throw new TypeError('invalid limit')
@@ -31,8 +32,9 @@ function write(state: State) {
   const sample = state.waiting[0]
   if (state.writing || !sample) return
   state.writing = true
-  // Start the sink after the worker has its answer. Its errors stay here.
-  Promise.resolve().then(() => state.sink!(sample)).then(() => {
+  // Start the sink after the worker has its answer. Its errors stay here, and
+  // it may change or transfer its copy without touching the queue.
+  Promise.resolve().then(() => state.sink!({ position: sample.position, bytes: new Uint8Array(sample.bytes) })).then(() => {
     state.waiting.shift()
     state.used -= size(sample)
     state.flushed = sample.position
@@ -54,9 +56,11 @@ export function offerSample(capture: Capture, bytes: Uint8Array):
 
   const position = ++state.offered, room = state.limit - state.used
   let status: 'accepted' | 'dropped' = 'dropped'
-  if (Math.max(1, bytes.length) <= room) {
-    // Copy it, because the worker may reuse its buffer.
-    const sample = { position, bytes: Uint8Array.from(bytes) }
+  // Copy it, because the worker may reuse its buffer. Measure the copy as well,
+  // since the given object can misreport its length.
+  const copy = Math.max(1, bytes.length) <= room ? new Uint8Array(bytes) : null
+  if (copy && copy.length <= room) {
+    const sample = { position, bytes: copy }
     state.waiting.push(sample)
     state.used += size(sample)
     status = 'accepted'

@@ -92,6 +92,39 @@ test('a failing sink keeps its sample and is asked again only on the next offer'
   assert.deepEqual([seen, totals(capture)], [[1, 1, 1, 2], { offered: 3, dropped: 1, flushed: 2 }])
 })
 
+test('a sink that damages its sample cannot change the retry or the count', async () => {
+  const seen: [number, number[]][] = []
+  let fail = true
+  const capture = openCapture(4, sample => {
+    seen.push([sample.position, [...sample.bytes]])
+    // Change everything, then give the memory away, as a transfer would.
+    sample.bytes.fill(9)
+    sample.position = 99
+    structuredClone(sample.bytes, { transfer: [sample.bytes.buffer as ArrayBuffer] })
+    return fail ? Promise.reject(new Error('disk full')) : Promise.resolve()
+  })
+  offerSample(capture, bytes(3))
+  await settle()
+  fail = false
+  assert.equal(offerSample(capture, bytes(2)).status, 'dropped')
+  await settle()
+  assert.deepEqual([seen, capture.flushed], [[[1, [3, 3, 3]], [1, [3, 3, 3]]], 1])
+  // All four bytes are free again, and no more than four.
+  assert.deepEqual([4, 1].map(length => offerSample(capture, bytes(length)).status), ['accepted', 'dropped'])
+})
+
+test('a sample that misreports its size cannot pass the limit', async () => {
+  class Odd extends Uint8Array {
+    override *[Symbol.iterator]() { for (let count = 0; count < 100; count++) yield 7; return undefined }
+  }
+  class Small extends Uint8Array { override get length() { return 1 } }
+  const { sink, received } = stalled(), capture = openCapture(4, sink)
+  assert.equal(offerSample(capture, new Small(100)).status, 'dropped')
+  assert.equal(offerSample(capture, new Odd(2)).status, 'accepted')
+  await settle()
+  assert.deepEqual(received[0].bytes, new Uint8Array(2))
+})
+
 test('the worker can reuse its buffer and empty samples still fill the limit', async () => {
   const { sink, received } = stalled(), capture = openCapture(2, sink), buffer = bytes(1)
   offerSample(capture, buffer)
