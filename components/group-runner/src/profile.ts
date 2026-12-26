@@ -6,7 +6,8 @@ import { openSession, retireSession, type Binding, type Guide, type Provider, ty
 
 /**
  * The lead's immutable, authorized assignment for one step. The revision pins the
- * effective policy. Blocks arrive in delivery order with their winning sources.
+ * effective policy. Resolve precedence before delivery. Repeated text keeps its
+ * first position and every winning source.
  * Pins cover exactly these roots and their required descendants, obtained from
  * a trusted snapshot independently of the observed installation manifest.
  */
@@ -24,7 +25,8 @@ export type WorkerProfile = {
 
 /**
  * Supply current authority, catalog and files separately from the ticket and trusted pins.
- * The caller authorizes optional context outside the skill manifest. Each loader
+ * The caller sets run.tools.permitted to the effective ceiling for this assignment.
+ * Required tools cannot broaden it. Authorize optional context outside the skill manifest. Each loader
  * checks live access. The include list can request this context but cannot select skills.
  */
 export type ProfiledTurn = {
@@ -32,7 +34,7 @@ export type ProfiledTurn = {
   profile: WorkerProfile | null
   run: Omit<Run, 'required'> & { required?: never }
   directory: Omit<Parameters<typeof findGuide>[0], 'query' | 'operation'>
-  skills: Omit<Parameters<typeof planSkills>[0], 'selected'>
+  skills: Omit<Parameters<typeof planSkills>[0], 'selected' | 'requireAll'>
   ticket: string
   include?: readonly string[]
 }
@@ -86,10 +88,8 @@ function prepare(profile: WorkerProfile, directory: ProfiledTurn['directory'], s
   const { client, files, grants, maxBytes } = skills
   const selected = roots.selections.map(row => row.action)
   // Traverse only the approved edges, even if the observed manifest has been edited.
-  const plan = planSkills({ client, files, grants, maxBytes, selected, manifest: profile.pins })
+  const plan = planSkills({ client, files, grants, maxBytes, selected, manifest: profile.pins, requireAll: true })
   if (!plan.stage) return unsupported(plan.error + ' ' + plan.at)
-  const staged = new Set(plan.stage.map(row => row.path))
-  for (const pin of profile.pins) if (!staged.has(pin.path)) return unsupported('unselected ' + pin.id)
   for (const { path, sha256: digest, owners } of plan.stage) {
     const bytes = files.get(path)
     if (!bytes) return unsupported('missingFile ' + path)
@@ -177,7 +177,8 @@ export async function runProfiledTurn(input: ProfiledTurn, provider: Provider, s
     return selected
   }
   const { settings, ticket, sources, grants, missing, include } = selected
-  const session = await openSession(settings, provider, store, clock)
+  const canUse = (id?: string) => !missing() && (id === undefined || grants.has(id))
+  const session = await openSession(settings, provider, store, clock, canUse)
   if (session.kind !== 'ready') return session
   const loaded: string[] = []
   const sent = new Set(settings.required.map(row => row.digest))

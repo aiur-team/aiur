@@ -112,9 +112,11 @@ function preflight(run: Run, now: number) {
  * A matching refresh retires the previous handle even if local validation fails. A pending turn can still settle its cost.
  * @param input - Settings for this handle, captured at entry. The provider still checks live authority at each effect.
  * @param clock - Current time in milliseconds on the same clock as the deadline.
+ * @param canUse - A synchronous veto from the caller. Check all required grants and the optional ID, if given.
  * @returns A session handle when ready, or a pending, unsupported, conflicting or uncertain result.
  */
-export async function openSession(input: Run, provider: Provider, store: Store, clock: () => number) {
+export async function openSession(input: Run, provider: Provider, store: Store, clock: () => number,
+  canUse?: (optionalId?: string) => boolean) {
   const unsupported = (unmet: string[]) => ({ kind: 'unsupported', unmet }) as const
   const uncertain = { kind: 'uncertain' } as const
   let binding: Binding
@@ -139,15 +141,28 @@ export async function openSession(input: Run, provider: Provider, store: Store, 
     return unsupported(invalid)
   }
 
+  // Store access and receipt checks may outlast a grant or deadline.
+  function admittedAt(id?: string): number | 'permissions' | 'deadline' {
+    try {
+      if (canUse && canUse(id) !== true) return 'permissions'
+      const now = clock()
+      return Number.isFinite(now) && now < limits.deadlineMs ? now : 'deadline'
+    } catch {
+      return 'permissions'
+    }
+  }
+
   // A resume retires the previous handle before any asynchronous permission check.
   const handle = randomUUID()
   type Opening = { kind: 'opening', isNew: boolean, session?: string }
-    | { kind: 'conflict', original: Binding } | typeof uncertain
+    | { kind: 'conflict', original: Binding } | typeof uncertain | ReturnType<typeof unsupported>
   const start = store.transact<Opening>(attempt, saved => {
     if (saved && !sameBinding(saved.binding, binding))
       return { result: { kind: 'conflict', original: copyBinding(saved.binding) } }
     // The outstanding turn may finish accounting. No further prompts may follow on that handle.
     if (saved?.turnOpen) return { result: uncertain, save: { ...saved, retired: true } }
+    const start = admittedAt()
+    if (typeof start === 'string') return { result: unsupported([start]), save: saved && { ...saved, retired: true } }
     const prior = saved ?? { binding, delivered: [], turns: 0, turnOpen: false }
     return { result: { kind: 'opening', isNew: !saved, session: saved?.session }, save: { ...prior, handle, retired: false, delivered: [] } }
   })
@@ -184,41 +199,46 @@ export async function openSession(input: Run, provider: Provider, store: Store, 
   const before = await confirmed()
   for (const guide of guides.values()) if (!before.has(guide.digest)) {
     if (!current()) return uncertain
-    if (clock() >= limits.deadlineMs) return unsupported(['deadline'])
+    const delivery = admittedAt()
+    if (typeof delivery === 'string') return unsupported([delivery])
     await provider.deliver(session, step, { ...guide }, scope).catch(() => {})
   }
   const after = await confirmed(), missing = [...guides.keys()].filter(digest => !after.has(digest))
   if (missing.length) return { kind: 'pending', session, missing } as const
-  if (clock() >= limits.deadlineMs) return unsupported(['deadline'])
+  const ready = admittedAt()
+  if (typeof ready === 'string') return unsupported([ready])
   if (!current({ delivered: [...guides.keys()] })) return uncertain
 
   let checking = false, delivering = false
-  const canLoad = () => !checking && !delivering && clock() < limits.deadlineMs && store.transact(attempt, saved => ({
-    result: saved?.handle === handle && !saved.retired && !saved.turnOpen,
+  const canLoad = (id: string) => !checking && !delivering && store.transact(attempt, saved => ({
+    result: saved?.handle === handle && !saved.retired && !saved.turnOpen && typeof admittedAt(id) === 'number',
   }))
 
   // A receipt read can cross a refresh. Count a turn only after the final check.
   function claimTurn(reserve: boolean) {
-    return store.transact<Saved | 'busy' | 'turns' | 'stale'>(attempt, saved => {
+    type Admission = { claim: Saved, now: number } | 'busy' | 'turns' | 'stale' | 'permissions' | 'deadline'
+    return store.transact<Admission>(attempt, saved => {
       if (saved?.handle !== handle || saved.retired) return { result: 'stale' }
       if (saved.turnOpen) return { result: 'busy' as const }
-      if (saved.turns >= limits.turns) return { result: 'turns' as const }
-      if (!reserve) return { result: saved }
-      return { result: saved, save: { ...saved, turns: saved.turns + 1, turnOpen: true } }
+      const now = admittedAt()
+      if (typeof now === 'string') return { result: now }
+      if (saved.turns >= limits.turns) return { result: 'turns' }
+      const result = { claim: saved, now }
+      return reserve ? { result, save: { ...saved, turns: saved.turns + 1, turnOpen: true } } : { result }
     })
   }
 
   const optional = run.optional.filter(({ digest }) => !guides.has(digest))
-  let nextRequestMs = clock() + run.progressIntervalMs, request: string | undefined, estimate: (Progress & { atMs: number }) | undefined
+  let nextRequestMs = ready + run.progressIntervalMs, request: string | undefined, estimate: (Progress & { atMs: number }) | undefined
   return {
     kind: 'ready', session,
     optional: optional.map(({ id, about }) => ({ id, about })),
     /** False also means a check, delivery or turn is in progress. Optional reads may be retried. */
     async loadOptional(id: string) {
-      if (!canLoad()) return false
+      if (!canLoad(id)) return false
       const guide = optional.find(row => row.id === id), body = await guide?.load().catch(() => undefined)
       if (!guide || body === undefined || sha(body) !== guide.digest) return false
-      if (!canLoad()) return false
+      if (!canLoad(id)) return false
       delivering = true
       try {
         await provider.deliver(session, step, { digest: guide.digest, body }, scope)
@@ -230,7 +250,6 @@ export async function openSession(input: Run, provider: Provider, store: Store, 
       }
     },
     async turn(prompt: string) {
-      if (clock() >= limits.deadlineMs) return { kind: 'stopped', reason: 'deadline' } as const
       if (checking || delivering) return { kind: 'stopped', reason: 'busy' } as const
       if (guides.size) {
         const blocked = claimTurn(false)
@@ -244,10 +263,9 @@ export async function openSession(input: Run, provider: Provider, store: Store, 
           checking = false
         }
       }
-      const now = clock()
-      if (now >= limits.deadlineMs) return { kind: 'stopped', reason: 'deadline' } as const
-      const claim = claimTurn(true)
-      if (typeof claim === 'string') return { kind: 'stopped', reason: claim } as const
+      const admission = claimTurn(true)
+      if (typeof admission === 'string') return { kind: 'stopped', reason: admission } as const
+      const { claim, now } = admission
       // Missed intervals leave one request, carried by a turn that was happening anyway.
       request = undefined
       if (run.progressIntervalMs > 0 && now >= nextRequestMs) {

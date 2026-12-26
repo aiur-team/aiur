@@ -730,3 +730,32 @@ test('a broken brief during an active turn settles once and withholds the privat
     assert.deepEqual([f.saved().turns, f.saved().turnOpen, f.saved().spent], [1, false, '1 USD'])
   }
 })
+
+test('the deadline can pass while waiting for the attempt store to admit a launch', async () => {
+  const f = fixture(), original = f.store.transact
+  f.store.transact = (id, decide) => {
+    f.now = run.limits.deadlineMs
+    return original(id, decide)
+  }
+  assert.deepEqual(await f.open(), { kind: 'unsupported', unmet: ['deadline'] })
+  assert.deepEqual(f.log, [])
+})
+
+test('reserve the turn with the time observed inside the store, including expiry', async () => {
+  for (const time of [run.limits.deadlineMs - 1, run.limits.deadlineMs, NaN]) {
+    const f = fixture(), session = await ready(f, { required: [] })
+    const original = f.store.transact
+    f.store.transact = (id, decide) => {
+      f.now = time
+      return original(id, decide)
+    }
+    const result = await session.turn('work')
+    if (time < run.limits.deadlineMs) {
+      assert.equal(result.kind, 'done')
+      assert.equal(f.turns[0].remainingMs, 1)
+    } else {
+      assert.deepEqual(result, { kind: 'stopped', reason: 'deadline' })
+      assert.deepEqual([f.turns.length, f.saved().turns, f.saved().turnOpen], [0, 0, false])
+    }
+  }
+})

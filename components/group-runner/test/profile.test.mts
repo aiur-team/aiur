@@ -582,3 +582,51 @@ test('optional delivery can compact Verify, so even a ready session needs proof 
   assert.equal((await f.invoke()).kind, 'done')
   assert.deepEqual(f.deliveries.map(row => row.body), [...expected, 'note', procedure])
 })
+
+for (const digest of [sha(procedure), sha('other revision')]) {
+  test('a pin must be reachable by identity even if it shares the staged path ' + digest.slice(0, 7), async () => {
+    const f = worker()
+    const extra = { ...f.input.profile.pins[1], id: 'extra', sha256: digest }
+    f.input.profile.pins.push(extra)
+    f.input.skills.manifest.push(extra)
+    f.input.skills.grants.add(extra.id)
+    assert.deepEqual(await f.invoke(), { kind: 'unsupported', unmet: ['unselected extra'] })
+    assert.equal(f.state.starts, 0)
+  })
+}
+
+for (const when of ['restrict', 'first delivery', 'last receipt']) {
+  test('revocation during ' + when + ' holds further disclosures without spending a turn', async () => {
+    const f = worker(), { restrict, deliver, receipts } = f.provider
+    const revoke = () => f.input.skills.grants.delete('verify-text')
+    let reads = 0
+    f.provider.restrict = async (...args) => {
+      const effective = await restrict(...args)
+      if (when === 'restrict' && f.state.checks === 1) revoke()
+      return effective
+    }
+    f.provider.deliver = async (...args) => {
+      await deliver(...args)
+      if (when === 'first delivery' && f.deliveries.length === 1) revoke()
+    }
+    f.provider.receipts = async (...args) => {
+      const rows = await receipts(...args)
+      if (when === 'last receipt' && ++reads === 3) revoke()
+      return rows
+    }
+    const first = await f.invoke()
+    const count = when === 'restrict' ? 0 : when === 'first delivery' ? 1 : expected.length
+    assert.deepEqual(f.deliveries.map(row => row.body), expected.slice(0, count))
+    assert.deepEqual(f.prompts, [])
+    assert.ok(first.kind === 'unsupported' || (first.kind === 'stopped' && first.reason === 'permissions'))
+    f.store.transact('one', saved => {
+      assert.deepEqual([saved?.turns, saved?.turnOpen], [0, false])
+      return { result: undefined }
+    })
+    f.input.skills.grants.add('verify-text')
+    assert.equal((await f.invoke()).kind, 'done')
+    assert.equal(f.state.starts, 1)
+    assert.deepEqual(f.prompts, [ticket])
+    assert.deepEqual(f.deliveries.map(row => row.body), expected)
+  })
+}

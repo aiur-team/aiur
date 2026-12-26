@@ -186,11 +186,13 @@ Derive a **skill grant manifest** from the approved [profile](../../AGENT-ROLES.
 
 ### Profiled worker
 
-[Runner’s profiled caller](https://github.com/aiur-team/aiur/blob/v1/components/group-runner/src/profile.ts) accepts an authorized assignment for one step. The caller supplies the effective profile and its current revision from the project, separately from the ticket. Bind it to the checkout. The assignment identifies the actual role, tools and required guides. Verify the full chain against the observed installation.
+[Runner’s profiled caller](https://github.com/aiur-team/aiur/blob/v1/components/group-runner/src/profile.ts) accepts an authorized assignment for one step. The caller supplies the effective profile and its current revision from the project, separately from the ticket. Bind it to the checkout. Resolve instruction precedence and narrow the permitted tools before calling Runner. A required tool never expands permission. Verify the full chain against the observed installation.
 
 1. Deliver the effective instructions in order. Retain every source when two layers use the same text.
-2. Resolve the declared operations in [Discovery](../components/BO-42.md). [Skills](../components/BO-41.md) checks each required child, grant and file digest. A name or link alone cannot satisfy the profile.
+2. Resolve the declared operations in [Discovery](../components/BO-42.md). [Skills](../components/BO-41.md) checks each required child, grant and file digest. An extra pin is rejected even when it shares a path.
 3. Send the task only after the session confirms all required bodies. Recheck on each turn. An optional read can displace a required guide. Recover that guide before continuing.
+
+Recheck required grants before each delivery and inside the turn reservation, after the last receipt check. Revocation holds the ticket without spending a turn. The provider still enforces authorization at the point of use.
 
 [Replay the offline example](https://github.com/aiur-team/aiur/blob/v1/components/group-runner/test/profile.test.mts) with the code role and Verify. Assignment selection, live provider enforcement and proof of the work remain separate. The standalone caller still accepts direct instructions without the directory.
 
