@@ -95,6 +95,19 @@ test('a recovery seen before the outage survives a restart and cannot clear a la
   assert.equal(accept(state, up(first.episode, 3), monitor(1, 3)).active, false)
 })
 
+test('valid recovery positions outlive invalid monitor intervals, even before opening', () => {
+  const { incident, episode } = fail(empty(), 1)
+  for (const before of [false, true]) for (const range of [monitor(4, 3), monitor(0, 3), monitor(1, NaN)]) {
+    const state = empty()
+    if (!before) fail(state, 1)
+    assert.equal(applyRecovery(up(episode, 3), state, range), 'gap')
+    if (before) fail(state, 1)
+    fail(state, 4)
+    assert.equal(applyRecovery(up(episode, 5), state, monitor(1, 5)), 'gap')
+    assert.equal(state.episodes.get(incident)![0].active, true)
+  }
+})
+
 test('only the named episode in the same project, resource, cause and stream can clear', () => {
   const state = empty(), { episode } = fail(state, 6), back = up(episode, 7)
   fail(state, 6, { project: 'other' })

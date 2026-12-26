@@ -68,7 +68,7 @@ export function applyRecovery(event: Recovery, state: RecoveryState, monitor: Mo
   const key = JSON.stringify([incident, stream, episode])
   const earliest = Math.min(sequence, state.firstRecovery?.get(key) ?? sequence)
   function gap() {
-    if (kind === 'recovered' && interval) {
+    if (kind === 'recovered') {
       state.firstRecovery ??= new Map()
       state.firstRecovery.set(key, earliest)
     }
@@ -81,12 +81,12 @@ export function applyRecovery(event: Recovery, state: RecoveryState, monitor: Mo
   })
   if (known) return view(true)
   const line = target.positions.get(stream)
-  if (!line || target.positions.size !== 1 || !interval) return 'gap'
+  if (!line || target.positions.size !== 1) return 'gap'
   if (kind === 'recovered') {
     if (!target.active || sequence <= line.first) return 'stale'
     if (earliest <= line.latest) return gap()
   }
-  if (from > line.first || through < sequence) return gap()
+  if (!interval || from > line.first || through < sequence) return gap()
   const fact = { eventId, evidenceRef, sequence }
   if (kind === 'recovered') {
     state.firstRecovery?.delete(key)
