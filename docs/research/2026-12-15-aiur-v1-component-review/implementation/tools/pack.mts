@@ -209,7 +209,7 @@ ${s.choice}${id==='BO-24'?'\n\n[Registration, priority and Smart allocation](../
 **Boundary.** ${language.boundary ?? s.boundary ?? s.owner}${id==='BO-26'?'\n\n[Workspace retention](../integration/RETENTION.md) · [Settings](../integration/RETENTION.md#proposed-settings) · [Tests for #9158 and #9159](../integration/RETENTION.md#build-order-and-disproof). Use one plan for closing and missed work.':''}
 
 ${providerNotes[id] ? '**Provider boundary** · '+providerNotes[id]+' [Routes and evidence](../launch/PROVIDERS.md) · [Claude App Server](../launch/AIUR-CLAUDE.md)\n\n' : ''}${khalaSections[id] ? '[Khala consumer check](../integration/KHALA.md#'+khalaSections[id]+') · [Upgrade sequence](../integration/KHALA.md#upgrade-sequence)\n\n' : ''}## Existing work
-
+${/\bpython\d*\b|\.py\b|analytics\/experiment-stats/i.test([a.works,a.usage,a.gap,a.reuse,a.verification,s.migration,...a.evidence].join(' ')) ? '\n**V0 evidence only.** Preserve behavior and fixtures. V1 uses TypeScript for this logic. Legacy executables and their prerequisites stay outside V1.\n' : ''}
 **[V0 reuse guide](../launch/V0-REUSE.md${['BO-15','BO-47','BO-48','BO-58','BO-59','BO-60'].includes(id)?'#dashboard':''})** · ${code('node docs/v1.mts reuse '+id)}. Inspect a relevant example before rebuilding. The source commands and migration notes below describe the [audited V0 checkout](${anchor}/tree/${auditRev}). Keep V0 outside the V1 worktree.
 
 | Integrated implementation | Standalone readiness | Earlier recommendation | Remaining / full | Confidence |
@@ -218,13 +218,13 @@ ${providerNotes[id] ? '**Provider boundary** · '+providerNotes[id]+' [Routes an
 
 ${a.works}${id==='BO-74'?'\n\n[Voice provider audit](../integration/VOICE.md) · This rating covers the original ElevenLabs path. V0 also had separate two-way voice adapters. The proposed OpenAI Realtime comparison uses recorded fixtures only.':''}
 
-**Existing example.** ${a.usage}
+${s.runtimeReview ? 'The original command, gaps and migration notes are archived in the [V0 assessment](../../audit/'+(id==='BO-61'?'60-78':'01-19')+'.json). Reuse the saved examples under the current design above.' : `**Existing example.** ${a.usage}
 
 **Gap.** ${a.gap}
 
 **Reuse.** ${a.reuse} ${reuseGuidance(context)} ${oldOwners[id]?.map(issue).join(' · ')??''}
 
-**Earlier transition idea.** ${s.migration}
+**Earlier transition idea.** ${s.migration}`}
 
 **Audit limits.** ${a.verification}
 
@@ -282,13 +282,13 @@ Record the exact input and revision, output or refusal, a replay after failure, 
 
 ${s.failure}
 
-**Original risk.** ${a.risk}
+${s.runtimeReview?.risk ?? '**Original risk.** '+a.risk}
 
 ## Open questions
 
 ${s.probe}
 
-**Estimate sensitivity.** ${a.estimate}${id==='BO-24'?' See the [combined registry estimate](../launch/MODEL-REGISTRY.md#effort) before budgeting registration or account workflows.':''} [Estimation method](../../ROADMAP.md#estimates). The original estimate covers the audited scope. A narrower proof can end earlier.`)
+**Estimate sensitivity.** ${s.runtimeReview?.estimate ?? a.estimate}${id==='BO-24'?' See the [combined registry estimate](../launch/MODEL-REGISTRY.md#effort) before budgeting registration or account workflows.':''} [Estimation method](../../ROADMAP.md#estimates). The original estimate covers the audited scope. A narrower proof can end earlier.`)
 }
 import {renderView} from './view.mts'
 // Keep additions discoverable without changing the dated graph, order or filing receipt.

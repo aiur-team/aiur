@@ -11,10 +11,10 @@ The [implementation recommendation](../../../2026-12-17-reuse-options/languages.
 
 | Primary choice | Owners | Direct only | TLC | Lean | Kani |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| TypeScript | 53 | 36 | 11 | 6 | 0 |
+| TypeScript | 56 | 38 | 12 | 6 | 0 |
 | Skill | 9 | 9 | 0 | 0 | 0 |
 | Native | 7 | 6 | 1 | 0 | 0 |
-| Existing | 6 | 5 | 1 | 0 | 0 |
+| Existing | 3 | 3 | 0 | 0 | 0 |
 | Bash | 2 | 2 | 0 | 0 | 0 |
 | Rust | 1 | 0 | 0 | 0 | 1 |
 

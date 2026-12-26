@@ -88,7 +88,7 @@ For **TypeScript**, expose ESM and types. For **Bash**, ship the guide or script
 
 ### Limits of this test
 
-The script uses Python’s standard library, a private temporary cache, npm offline mode and [disabled install scripts](https://github.com/npm/cli/blob/v11.19.1/workspaces/config/lib/definitions/definitions.js#L997-L1009). It builds no Aiur code and downloads nothing. The bytes illustrate mechanics only. They exclude compression, runtime and application dependencies. The trial covers npm on this Linux host. It does not establish parity for other installers, web bundles, native platforms, package provenance or actual startup latency.
+This historical experiment used Python’s standard library, a private temporary cache, npm offline mode and [disabled install scripts](https://github.com/npm/cli/blob/v11.19.1/workspaces/config/lib/definitions/definitions.js#L997-L1009). It built no Aiur code and downloaded nothing. Any V1 packaging check uses Node or Bash. The bytes illustrate mechanics only. They exclude compression, runtime and application dependencies. The trial covers npm on this Linux host. It does not establish parity for other installers, web bundles, native platforms, package provenance or actual startup latency.
 
 ## Distribution and migration
 
