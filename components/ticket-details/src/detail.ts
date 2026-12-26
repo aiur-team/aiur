@@ -1,0 +1,130 @@
+/** One opening of one ticket. A reopened ticket has another generation, and another project can use the same number. */
+export type TicketKey = { project: string, repository: string, ticket: string, generation: string }
+
+/** An answer of one evidence owner for this viewer, or why there is none. The host has already checked access. */
+export type Reading<T> =
+  | { status: 'read', key: TicketKey, observedMs: number | null, value: T }
+  | { status: 'denied' | 'missing' | 'stale' | 'unavailable' }
+
+/** Something that stops work. Each one is released on its own. untilMs is only for a timed wait. */
+export type Hold = { id: string, kind: 'paused' | 'blocked' | 'waiting', reason: string, release: string, untilMs?: number, restricted?: boolean }
+/** A step and the results it needs. producer is the only one whose result counts. met is null while nobody knows. */
+export type Step = { id: string, needs: readonly { producer: string, milestone: string, met: boolean | null }[] }
+/** A message to one attempt. Only the receipt of that attempt and message shows that a turn read it. */
+export type Reply = { id: string, attempt: string, worker: string, queued: boolean, receipt?: { message: string, attempt: string, turn: string } | null }
+
+/** The separate evidence owners of one ticket. Leave out a source that was never asked. */
+export type Sources = {
+  lifecycle?: Reading<{ state: 'Open' | 'Active' | 'Done', revision: string, delivered?: boolean | null }>
+  // Why the ticket may or may not be picked up. A ticket without admission is not on hold.
+  admission?: Reading<{ admitted: boolean, reason: string }>
+  holds?: Reading<readonly Hold[]>
+  steps?: Reading<readonly Step[]>
+  attempt?: Reading<{ id: string, worker: string, outcome: 'running' | 'failed' | 'stopped' | 'finished' | 'unknown' }>
+  claim?: Reading<{ holder: string, acquiredMs: number | null, expiresMs: number | null }>
+  pull?: Reading<{ number: number, head: string }>
+  checks?: Reading<readonly { name: string, head: string, result: 'passed' | 'failed' | 'pending' }[]>
+  review?: Reading<{ head: string, state: 'outstanding' | 'approved' | 'changesRequested' }>
+  history?: Reading<{ attempts: readonly string[], gap: boolean }>
+  replies?: Reading<readonly Reply[]>
+  progress?: Reading<{ attempt: string, turn: string, text: string }>
+}
+
+/** What one source says. historical belongs to another opening of this ticket and describes nothing current. */
+export type Section<T> =
+  | { status: 'current' | 'historical', generation: string, observedMs: number | null, checkedAgoMs: number | null, value: T }
+  | { status: 'denied' | 'missing' | 'stale' | 'unavailable' | 'unknown' }
+
+const text = (value: unknown) => typeof value === 'string' && value.trim() !== ''
+const oneOf = (value: string, ...names: string[]) => names.includes(value)
+const time = (value: unknown) => Number.isSafeInteger(value) && Number(value) >= 0
+const keys = ['project', 'repository', 'ticket', 'generation'] as const
+const copyKey = ({ project, repository, ticket, generation }: TicketKey): TicketKey => ({ project, repository, ticket, generation })
+/** Milliseconds since then. null when a time is missing or lies in the future, so an unknown age is never zero. */
+const since = (then: number | null, atMs: number) => time(then) && then! <= atMs ? atMs - then! : null
+
+/**
+ * Show the evidence of one selected ticket side by side. No source changes what another one says.
+ * The result has no actions. Ask the host for a grant, also when a claim names this viewer.
+ * @param selected - The ticket and opening that the drawer shows.
+ * @param atMs - The viewer's time in milliseconds since the Unix epoch.
+ * @returns `invalid` when the selection has no full identity or time.
+ */
+export function projectDetail(selected: TicketKey, atMs: number, sources: Sources) {
+  const key = copyKey(selected)
+  if (!keys.every(name => text(key[name])) || !time(atMs)) return 'invalid'
+
+  function section<T, V>(reading: Reading<T> | undefined, show: (value: T, current: boolean) => V | undefined): Section<V> {
+    if (!reading) return { status: 'unknown' }
+    if (reading.status !== 'read') return { status: oneOf(reading.status, 'denied', 'missing', 'stale') ? reading.status : 'unavailable' }
+    try {
+      const { key: found, observedMs, value } = reading
+      // Another ticket's answer is not shown at all, not even as history.
+      if (keys.some(name => name !== 'generation' && found[name] !== key[name]) || !text(found.generation)) return { status: 'missing' }
+      const current = found.generation === key.generation, shown = show(value, current)
+      if (shown !== undefined) return { status: current ? 'current' : 'historical', generation: found.generation,
+        observedMs: time(observedMs) ? observedMs : null, checkedAgoMs: since(observedMs, atMs), value: shown }
+    } catch { /* One broken answer must not take the other sections with it. */ }
+    return { status: 'unavailable' }
+  }
+  const list = <T, V>(rows: readonly T[], show: (row: T) => V | undefined) => {
+    const shown = Array.isArray(rows) ? rows.map(show) : [undefined]
+    return shown.includes(undefined) ? undefined : shown as V[]
+  }
+
+  const lifecycle = section(sources.lifecycle, ({ state, revision, delivered }) => {
+    if (!oneOf(state, 'Open', 'Active', 'Done') || !text(revision)) return
+    // Closing a ticket is no proof that its change arrived.
+    return { state, revision, ...(state === 'Done' && { delivery: delivered === true ? 'confirmed' as const : 'unknown' as const }) }
+  })
+  const pull = section(sources.pull, ({ number, head }) => time(number) && text(head) ? { number, head } : undefined)
+  const head = pull.status === 'current' ? pull.value.head : null
+  /** Does a result belong to the pull request as it is now? */
+  const appliesTo = (its: string, current: boolean) => !current || head === null ? 'unknown' as const : its === head ? 'currentHead' as const : 'earlierHead' as const
+
+  return {
+    key, atMs,
+    // Another opening is active now, so this selection must be opened again.
+    lifecycle: lifecycle.status === 'historical' ? { status: 'stale' as const } : lifecycle,
+    admission: section(sources.admission, ({ admitted, reason }) => text(reason) ? { admitted: admitted === true, reason } : undefined),
+    holds: section(sources.holds, (rows, current) => list(rows, ({ id, kind, reason, release, untilMs, restricted }) => {
+      if (![id, reason, release].every(text) || !oneOf(kind, 'paused', 'blocked', 'waiting') || (untilMs !== undefined && !(kind === 'waiting' && time(untilMs)))) return
+      // Only a timed wait ends by itself. This viewer may know that a hold exists, but not what it is.
+      const active = current && (untilMs === undefined || untilMs > atMs)
+      return restricted ? { kind, active, restricted: true as const } : { id, kind, active, reason, release, ...(untilMs !== undefined && { untilMs }) }
+    })),
+    steps: section(sources.steps, (rows, current) => list(rows, ({ id, needs }) => {
+      const waitsFor = list(needs, ({ producer, milestone, met }) => [producer, milestone].every(text) ? { producer, milestone, met: met === true || met === false ? met : null } : undefined)
+      // This says only that the needed results exist. The holds still stand next to it.
+      return text(id) && waitsFor ? { id, ready: current && waitsFor.every(need => need.met === true), waitsFor: waitsFor.filter(need => need.met !== true) } : undefined
+    })),
+    attempt: section(sources.attempt, ({ id, worker, outcome }) =>
+      [id, worker].every(text) && oneOf(outcome, 'running', 'failed', 'stopped', 'finished', 'unknown') ? { id, worker, outcome } : undefined),
+    claim: section(sources.claim, ({ holder, acquiredMs, expiresMs }, current) => {
+      if (!text(holder)) return
+      const seen = sources.claim?.status === 'read' && since(sources.claim.observedMs, atMs) !== null
+      const state = !current ? 'historical' as const : !time(expiresMs) ? 'unknown' as const : expiresMs! <= atMs ? 'expired' as const : seen ? 'valid' as const : 'unknown' as const
+      // An old or expired claim names who had the work, not who has it.
+      return { state, owner: state === 'valid' ? holder : null, lastHolder: holder, ageMs: since(acquiredMs, atMs), expiresMs: time(expiresMs) ? expiresMs : null }
+    }),
+    pull,
+    checks: section(sources.checks, (rows, current) => list(rows, ({ name, head: its, result }) =>
+      [name, its].every(text) && oneOf(result, 'passed', 'failed', 'pending') ? { name, result, head: its, appliesTo: appliesTo(its, current) } : undefined)),
+    review: section(sources.review, ({ head: its, state }, current) =>
+      text(its) && oneOf(state, 'outstanding', 'approved', 'changesRequested') ? { state, head: its, appliesTo: appliesTo(its, current) } : undefined),
+    history: section(sources.history, ({ attempts, gap }) => {
+      const shown = list(attempts, id => text(id) ? id : undefined)
+      // Anything but a clear "no gap" is a gap.
+      return shown && { attempts: shown, gap: gap !== false }
+    }),
+    replies: section(sources.replies, rows => list(rows, ({ id, attempt, worker, queued, receipt }) => {
+      if (![id, attempt, worker].every(text)) return
+      const consumed = !!receipt && receipt.message === id && receipt.attempt === attempt && text(receipt.turn)
+      return { id, attempt, worker, delivery: consumed ? 'consumed' as const : queued === true ? 'queued' as const : 'unknown' as const }
+    })),
+    progress: section(sources.progress, ({ attempt, turn, text: said }) => [attempt, turn, said].every(text) ? { attempt, turn, text: said } : undefined),
+  }
+}
+
+/** Independent sections for the ticket drawer. Every section can be missing while the others are known. */
+export type Detail = Exclude<ReturnType<typeof projectDetail>, 'invalid'>
