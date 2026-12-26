@@ -6,9 +6,24 @@
   "type": "module",
   "files": [
     "dist/ticket.js", "dist/ticket.d.ts",
+    "dist/events.js", "dist/events.d.ts",
+    "dist/price.js", "dist/price.d.ts",
     "NOTICE"
   ],
   "exports": {
-    "./ticket": { "types": "./dist/ticket.d.ts", "import": "./dist/ticket.js" }
+    "./ticket": { "types": "./dist/ticket.d.ts", "import": "./dist/ticket.js" },
+    "./events": { "types": "./dist/events.d.ts", "import": "./dist/events.js" },
+    "./price": { "types": "./dist/price.d.ts", "import": "./dist/price.js" }
+  },
+  "engines": {
+    "node": ">=24.2.0"
+  },
+  "peerDependencies": {
+    "@types/node": "^24.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@types/node": {
+      "optional": true
+    }
   }
 }
