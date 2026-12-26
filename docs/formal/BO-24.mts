@@ -4,9 +4,9 @@ import test from 'node:test'
 // Sources: docs/research/2026-12-15-aiur-v1-component-review/implementation/components/BO-24.md, launch/MODEL-REGISTRY.md, integration/reviews/14-26.md,
 // integration/methods.json (V1-24-A). No code of this owner is merged yet.
 // Domain: choice: two routes in four conditions and two in two, eight pins, two efforts, three allocations, five saved orders, credits on or off, one writer family or none.
-// Intent: every list of up to three from seven ticket tags, four repository settings, three overrides, two floors, a fresh or stale catalog.
-// Health: every history of up to four from eleven events. Boost: two windows with 0 to 4 units or no reading. Dispatch: two jobs with two tries and one, 2 or 3 units,
-// one end of the approval and one new approval, one deadline, one new login, one new release and seven reports from the provider.
+// Intent: every list of up to three from eight ticket tags, four repository settings, three overrides, two floors, a fresh or stale catalog.
+// Health: every history of up to four from eleven events. Boost: two required windows with 0 to 4 units, no reading, or missing. Dispatch: two jobs with two tries and one, 2 or 3 units,
+// job 1 pinned to its first account, one end of the approval and one new approval, one deadline, one new login, one new release and seven reports from the provider.
 export const contract = {
   owner: 'BO-24',
   scope: 'Which registered model, account and payer a job uses, at which effort, and whether the accepted route is the one that was chosen and funded.',
@@ -16,14 +16,14 @@ export const contract = {
     'BO-25 reserves the units in one step. A refusal from the provider is proof that nothing runs for the try that it names.',
   ],
   invariants: [
-    'One route must match the whole pin. Parts of two routes never satisfy it, also on a retry.',
+    'One route must match the whole pin. Parts of two routes never satisfy it. A new preview and a retry keep the pin.',
     'The payer never changes silently. Credits need their own approval.',
-    'Effort never goes below the requested minimum. It goes above only with fresh surplus in every window.',
+    'Effort never goes below the requested minimum. It goes above only with fresh surplus in every window that the policy names. A window without a reading stops it.',
     'A failed attempt or a failed meter never blocks an account and never changes a quota. A rejected login blocks each name of that account. A verified login frees only itself, so another name waits for its own check.',
     'Work starts only on a report of the funded provider, account, model and effort, for the current try, while the route is approved, the login is the same and time is left.',
     'Units come back only when nothing was sent, or when the provider proves that nothing runs for the current try. A late refusal of an older try frees nothing.',
   ],
-  progress: 'If one route satisfies every rule, choose returns it. A job that waits, with a try, the approval, time and one free unit left, can preview, reserve, send and run in '
+  progress: 'If one route satisfies every rule, choose returns it. A job that waits, with a try, the approval, time, one free unit and a login inside its pin, can preview, reserve, send and run in '
     + 'every reachable state. With no free unit it waits.',
   exclusions: [
     'Whether a real provider reports the true account and effort (live check for each provider).',
@@ -136,11 +136,12 @@ type Settings = { model?: string, effort?: Effort }
 export type Intent = { gateway: Settings, repository: Settings, tags: readonly string[], override?: Settings & { current: boolean }, floor: Effort,
   catalog: { fresh: boolean, stable: Readonly<Record<string, readonly string[]>> } }
 /** Takes the model and the effort each from its own layer, or says what is unclear. */
-export function resolve(i: Intent, weaker?: 'last tag wins' | 'a model tag resets the effort' | 'inherited names count'): { model: string, effort: Effort } | string {
+export function resolve(i: Intent, weaker?: 'last tag wins' | 'a model tag resets the effort' | 'inherited names count' | 'level means complexity'): { model: string, effort: Effort } | string {
   const ticket: { level?: string, model?: string, effort?: string } = {}
   for (const tag of i.tags) {
-    const [name, ...rest] = tag.split(':'), value = rest.join(':'), key = name === 'complexity' ? 'level' : name
-    if (key !== 'level' && key !== 'model' && key !== 'effort') continue
+    const [name, ...rest] = tag.split(':'), value = rest.join(':'), key = name === 'complexity' || (name === 'level' && weaker === 'level means complexity') ? 'level' : name
+    // A tag called level belongs to somebody else.
+    if ((key === 'level' && key === name && weaker !== 'level means complexity') || (key !== 'level' && key !== 'model' && key !== 'effort')) continue
     if ((key === 'level' && !/^[1-5]$/.test(value)) || (key === 'effort' && !(efforts as readonly string[]).includes(value)) || !value) return 'bad tag'
     if (ticket[key] !== undefined && ticket[key] !== value && weaker !== 'last tag wins') return 'conflicting tags'
     ticket[key] = value
@@ -159,10 +160,10 @@ export function resolve(i: Intent, weaker?: 'last tag wins' | 'a model tag reset
 }
 
 /** The whole decision before a reservation. It spends nothing. */
-export function decide(c: Choice, raise: { on: boolean, cost: number, windows: readonly Window[] }) {
+export function decide(c: Choice, raise: { on: boolean, cost: number, windows: readonly Window[], required: readonly string[] }) {
   const result = choose(c), route = result !== 'invalid' && c.routes.find(item => item.id === result.route)
   if (result === 'invalid' || !route) return { hold: result === 'invalid' ? 'invalid' : result.excluded }
-  const higher = boost(raise.windows, raise.cost, raise.on, c.minimum !== 'high' && own(c.most, route.id) === 'high')
+  const higher = boost(raise.windows, raise.cost, raise.on, c.minimum !== 'high' && own(c.most, route.id) === 'high', raise.required)
   return { route: route.id, account: route.account, model: route.model, payer: route.payer, effort: higher.raise ? 'high' : c.minimum, excluded: result.excluded, because: higher.because }
 }
 
@@ -196,12 +197,15 @@ export function blockedBy(h: Health, login: string, window: string, weaker?: Wea
 }
 
 type Window = { name: string, left?: number, held: number, protected: number, fresh: boolean }
-/** Allows a higher effort only if every window can pay for it. */
-export function boost(windows: readonly Window[], cost: number, on: boolean, supported: boolean, weaker?: 'one window is enough' | 'a stale forecast counts' | 'ignore protected shares') {
-  if (!on || !supported || !windows.length || !(cost > 0)) return { raise: false, because: [on ? 'effort' : 'off'] }
-  const because = windows.filter(w => w.left === undefined || !(w.held >= 0) || !(w.protected >= 0) || (!w.fresh && weaker !== 'a stale forecast counts')
-    || !(w.left - w.held - (weaker === 'ignore protected shares' ? 0 : w.protected) >= cost)).map(w => w.name)
-  return { raise: weaker === 'one window is enough' ? because.length < windows.length : !because.length, because }
+/** Allows a higher effort only if every window that the policy requires has a reading and can pay for it. */
+export function boost(windows: readonly Window[], cost: number, on: boolean, supported: boolean, required: readonly string[], weaker?: 'one window is enough' | 'a stale forecast counts'
+  | 'ignore protected shares'
+  | 'only the windows that are there') {
+  if (!on || !supported || !windows.length || !required.length || new Set(windows.map(w => w.name)).size < windows.length || !(cost > 0)) return { raise: false, because: [on ? 'effort' : 'off'] }
+  const missing = weaker === 'only the windows that are there' ? [] : required.filter(name => !windows.some(w => w.name === name))
+  const because = [...missing, ...windows.filter(w => w.left === undefined || !(w.held >= 0) || !(w.protected >= 0) || (!w.fresh && weaker !== 'a stale forecast counts')
+    || !(w.left - w.held - (weaker === 'ignore protected shares' ? 0 : w.protected) >= cost)).map(w => w.name)]
+  return { raise: weaker === 'one window is enough' ? because.length < required.length : !because.length, because }
 }
 
 // Dispatch. High costs two units and medium, the minimum, costs one.
@@ -216,8 +220,10 @@ export type Action = { do: 'preview' | 'reserve' | 'send' | 'recover', job: Id }
 type Report = { provider?: string, login?: number, model?: string, effort?: Effort }
 type Change = 'revoke' | 'the deadline' | 'a login change' | 'a new release'
 export type Weaker = `accept any ${keyof Report}` | `${'reserve' | 'send' | 'start'} after ${Change}` | 'accept a late try' | 'accept a late refusal' | 'a new approval revives the choice' |
-  'free on a wrong reply' |
+  'free on a wrong reply' | 'a retry forgets the pin' |
   'lower the minimum' | 'pay with credits' | 'reserve without a check'
+// The login that each job is pinned to. The second job may use any.
+const pinned = [0, null] as const
 const idle: Job = { at: 'idle', tries: 0, plan: null, workers: 0 }
 /** The state before the first action. */
 export const start = (free: number): State => ({ free, login: 0, catalog: 0, grant: 0, late: false, jobs: [idle, idle] })
@@ -242,7 +248,8 @@ export function step(s: State, a: Action, weaker?: Weaker): { state: State, answ
   switch (a.do) {
     case 'preview': {
       if (!['idle', 'previewed'].includes(job.at)) return to('no change')
-      if (s.grant === 1 || s.late) return save('hold', { at: 'idle', plan: null })
+      const pin = weaker === 'a retry forgets the pin' && job.tries ? null : pinned[a.job]
+      if (s.grant === 1 || s.late || (pin !== null && pin !== s.login)) return save('hold', { at: 'idle', plan: null })
       const next = (effort: Effort, payer: Plan['payer'] = 'plan') => save('preview ' + effort, { at: 'previewed', plan: { effort, login: s.login, catalog: s.catalog, grant: s.grant, payer } })
       if (s.free >= 2) return next('high')
       if (s.free === 1) return next('medium')
@@ -286,6 +293,7 @@ function broken(before: State, a: Action, after: State, units: number) {
     if (holds(after)[i] < holds(before)[i] && a.do !== 'refused' && was.at !== 'reserved') return 'units back without proof'
     if (a.do === 'refused' && was !== now && holds(after)[i] < holds(before)[i] && a.try !== was.tries) return 'units back on a late refusal'
     const effect = was.at === 'previewed' && now.at === 'reserved' ? 'reserved' : was.at === 'reserved' && now.at === 'sent' ? 'sent' : now.workers > was.workers ? 'started' : ''
+    if (effect && !i && was.plan?.login !== 0) return effect + ' outside the pin'
     if (effect && before.grant === 1) return effect + ' without approval'
     if (effect && was.plan?.grant !== before.grant) return effect + ' on an ended approval'
     if (effect && before.late) return effect + ' too late'
@@ -354,7 +362,7 @@ test('BO-24 allowed: a saved order, Smart surplus, one changed field and one boo
   assert.deepEqual(resolve({ ...settings, tags: ['complexity:5', 'model:claude-opus', 'bug'] }), { model: 'claude-opus-4-8', effort: 'high' })
   assert.deepEqual(resolve({ ...settings, tags: ['complexity:5'], override: { effort: 'medium', current: true } }), { model: 'claude-fable-5', effort: 'medium' })
   const week = { name: 'week', left: 10, held: 0, protected: 0, fresh: true }
-  const { route, payer, effort } = decide({ ...base, order: ['r3'] }, { on: true, cost: 2, windows: [week] }) as { route: string, payer: string, effort: string }
+  const { route, payer, effort } = decide({ ...base, order: ['r3'] }, { on: true, cost: 2, windows: [week], required: ['week'] }) as { route: string, payer: string, effort: string }
   assert.deepEqual([route, payer, effort], ['r3', 'plan B', 'high'])
   assert.deepEqual(run(3, [...sent, ack('high'), job('preview', 1), job('reserve', 1), job('send', 1), ack('medium', { job: 1 })]).answers.slice(3),
     ['started', 'preview medium', 'reserved', 'sent', 'started'])
@@ -373,7 +381,7 @@ test('BO-24 refused: a rebound ID, a pin made of two routes, unclear tags and th
   for (const tag of ['effort:huge', 'model:', 'complexity:9']) assert.equal(resolve({ ...settings, tags: [tag] }), 'bad tag')
   assert.equal(choose({ ...base, routes: [table[0], table[0]] }), 'invalid')
   // The whole decision holds with a reason, and it never raises a model that has no higher effort.
-  const surplus = { on: true, cost: 2, windows: [{ name: 'week', left: 10, held: 0, protected: 0, fresh: true }] }
+  const surplus = { on: true, cost: 2, windows: [{ name: 'week', left: 10, held: 0, protected: 0, fresh: true }], required: ['week'] }
   assert.deepEqual(decide({ ...base, order: ['r9'] }, surplus), { hold: 'invalid' })
   assert.deepEqual(decide({ ...base, routes: [table[1]] }, surplus), { hold: { r2: 'payer' } })
   assert.equal((decide({ ...base, order: ['r1'] }, surplus) as { effort: string }).effort, 'medium')
@@ -419,7 +427,7 @@ function upTo<T>(items: readonly T[], length: number) {
   return all
 }
 test('BO-24 bounded: every short list of tags, in every order', () => {
-  const tagLists = upTo(['complexity:5', 'complexity:2', 'complexity:0', 'model:claude-opus', 'model:claude-opus-4-8', 'effort:medium', 'effort:high'], 3)
+  const tagLists = upTo(['complexity:5', 'complexity:2', 'complexity:0', 'level:5', 'model:claude-opus', 'model:claude-opus-4-8', 'effort:medium', 'effort:high'], 3)
   const outcomes: Record<string, number> = {}
   for (const tags of tagLists) for (const repository of [{}, { model: 'claude-fable' }, { effort: 'high' as const }, { model: 'claude-fable', effort: 'high' as const }])
     for (const override of [undefined, { effort: 'medium' as const, current: true }, { effort: 'medium' as const, current: false }]) for (const floor of ['low',
@@ -433,15 +441,18 @@ test('BO-24 bounded: every short list of tags, in every order', () => {
       // Each kind of tag speaks with one voice, and the closest layer that names a field wins.
       for (const kind of ['complexity', 'model', 'effort']) assert.ok(new Set(tags.filter(tag => tag.startsWith(kind))).size < 2)
       const effort = override ? 'medium' : tags.find(tag => tag.startsWith('effort'))?.slice(7) ?? ('effort' in repository ? 'high' : 'medium')
+      if (!tags.includes('complexity:5')) assert.ok(tags.some(tag => tag.startsWith('model')) && (override || tags.some(tag => tag.startsWith('effort'))))
       assert.deepEqual(result, { model: tags.some(tag => tag.startsWith('model')) ? 'claude-opus-4-8' : 'claude-fable-5', effort })
       assert.ok(!tags.includes('complexity:0') && !(floor === 'high' && effort === 'medium') && override?.current !== false && (fresh || tags.includes('model:claude-opus-4-8')))
     }
   assert.deepEqual(outcomes, {
-    'bad tag': 6480, 'conflicting tags': 4896, 'old override': 2608, 'missing field': 1488, 'below the floor': 1442, 'no current release': 619, resolved: 1667,
+    'bad tag': 8592, 'conflicting tags': 5760, 'old override': 4576, 'missing field': 3504, 'below the floor': 2218, 'no current release': 955, resolved: 2475,
   })
   // A model tag keeps the effort of the project, and two tags never settle by their order.
   const opus: Intent = { ...settings, tags: ['complexity:5', 'model:claude-opus'] }
   assert.deepEqual([resolve(opus), resolve(opus, 'a model tag resets the effort')], [{ model: 'claude-opus-4-8', effort: 'high' }, { model: 'claude-opus-4-8', effort: 'low' }])
+  const other: Intent = { ...settings, tags: ['level:5'] }
+  assert.deepEqual([resolve(other), resolve(other, 'level means complexity')], ['missing field', { model: 'claude-fable-5', effort: 'high' }])
   const strange: Intent = { ...settings, tags: ['model:constructor', 'effort:high'] }
   assert.deepEqual([resolve(strange), resolve(strange, 'inherited names count'), resolve({ ...strange, floor: 'huge' as Effort })], ['unknown model', { model: undefined, effort: 'high' }, 'missing field'])
   const two = ['model:claude-opus-4-8', 'effort:high', 'effort:medium']
@@ -486,15 +497,16 @@ test('BO-24 bounded: every history of up to four failures and recoveries', () =>
   for (const [weaker, fault] of Object.entries(expected)) assert.ok(all(weaker as WeakerHealth).has(fault), weaker)
 })
 
-function boosts(weaker?: Parameters<typeof boost>[4]) {
-  const windows = ['short', 'week'].map(name => [undefined, 0, 1, 2, 3, 4].flatMap(left => [0, 1, 2].flatMap(held => [0,
-    1].flatMap(share => [true, false].map((fresh): Window => ({ name, ...(left !== undefined && { left }), held, protected: share, fresh }))))))
+const both = ['short', 'week']
+function boosts(weaker?: Parameters<typeof boost>[5]) {
+  const windows = both.map(name => [null, ...[undefined, 0, 1, 2, 3, 4].flatMap(left => [0, 1, 2].flatMap(held => [0,
+    1].flatMap(share => [true, false].map((fresh): Window => ({ name, ...(left !== undefined && { left }), held, protected: share, fresh })))))])
   let count = 0, raised = 0, harm = 0
   for (const a of windows[0]) for (const b of windows[1]) for (const on of [true, false]) for (const supported of [true, false]) {
     count++
-    const { raise, because } = boost([a, b], 2, on, supported, weaker)
+    const { raise, because } = boost([a, b].filter(w => w !== null), 2, on, supported, both, weaker)
     // After the extra two units, everybody who was promised units must still get them.
-    const paid = [a, b].every(w => w.fresh && Array.from({ length: w.left ?? 0 }).slice(2).length >= w.held + w.protected && (w.left ?? 0) >= 2)
+    const paid = [a, b].every(w => w && w.fresh && Array.from({ length: w.left ?? 0 }).slice(2).length >= w.held + w.protected && (w.left ?? 0) >= 2)
     if (raise) raised++
     if (raise && !(on && supported && paid)) harm++
     if (!weaker) assert.deepEqual([raise, !because.length], Array(2).fill(on && supported && paid))
@@ -502,32 +514,35 @@ function boosts(weaker?: Parameters<typeof boost>[4]) {
   return [count, raised, harm]
 }
 test('BO-24 bounded: a higher effort needs both windows', () => {
-  assert.deepEqual(boosts(), [20_736, 81, 0])
-  for (const weaker of ['one window is enough', 'a stale forecast counts', 'ignore protected shares'] as const) assert.ok(boosts(weaker)[2], weaker)
+  assert.deepEqual(boosts(), [21_316, 81, 0])
+  for (const weaker of ['one window is enough', 'a stale forecast counts', 'ignore protected shares', 'only the windows that are there'] as const) assert.ok(boosts(weaker)[2], weaker)
   const short = { name: 'short', left: 10, held: 0, protected: 0, fresh: false }, week = { ...short, name: 'week', fresh: true }
-  assert.deepEqual(boost([short, week], 2, true, true), { raise: false, because: ['short'] })
-  assert.equal(boost([{ ...week, left: 4, held: 2, protected: 1 }], 2, true, true).raise, false)
-  assert.deepEqual([boost([{ ...week, held: -9 }], 12, true, true).raise, boost([{ ...week, protected: NaN }], 1, true, true).raise], [false, false])
-  assert.deepEqual([boost([], 2, true, true).raise, boost([week], 0, true, true).raise], [false, false])
+  assert.deepEqual(boost([short, week], 2, true, true, both), { raise: false, because: ['short'] })
+  assert.equal(boost([{ ...week, left: 4, held: 2, protected: 1 }], 2, true, true, ['week']).raise, false)
+  assert.deepEqual([boost([{ ...week, held: -9 }], 12, true, true, ['week']).raise, boost([{ ...week, protected: NaN }], 1, true, true, ['week']).raise], [false, false])
+  assert.deepEqual([boost([], 2, true, true, both).raise, boost([week], 0, true, true, ['week']).raise, boost([week, week], 2, true, true, ['week']).raise, boost([week], 2, true, true, []).raise],
+    [false, false, false, false])
+  // The policy needs a reading of the short window too, and nobody sent one.
+  assert.deepEqual([boost([week], 2, true, true, both), boost([week], 2, true, true, both, 'only the windows that are there').raise], [{ raise: false, because: ['short'] }, true])
 })
 
 test('BO-24 bounded: every reachable state of two jobs that want one boost', () => {
   const { states, steps, answers, found } = explore(), tight = explore(undefined, undefined, 2)
   assert.deepEqual([found, tight.found], [[], []])
-  assert.deepEqual([states, steps, tight.states, tight.steps], [31_160, 1_041_488, 8_992, 301_096])
+  assert.deepEqual([states, steps, tight.states, tight.steps], [19_848, 666_482, 6_128, 206_084])
   assert.ok(tight.answers.has('preview wait'))
   // Progress, from every reachable state.
   let ran = 0
   for (const from of tight.reached) for (const id of jobs) {
     const { at, tries } = from.jobs[id]
-    if (!['idle', 'previewed'].includes(at) || tries === 2 - id || from.grant === 1 || from.late || !from.free) continue
+    if (!['idle', 'previewed'].includes(at) || tries === 2 - id || from.grant === 1 || from.late || !from.free || (!id && from.login)) continue
     let state = from
     for (const name of ['preview', 'reserve', 'send'] as const) state = step(state, job(name, id))!.state
     const { login, effort } = state.jobs[id].plan!
     assert.equal(step(state, { do: 'ack', job: id, try: tries + 1, report: exact(effort, login) })!.answer, 'started')
     ran++
   }
-  assert.equal(ran, 1141)
+  assert.equal(ran, 525)
   for (const outcome of ['preview preview high', 'preview preview medium', 'preview hold', 'reserve reserved', 'reserve preview again', 'send sent', 'send hold', 'ack started', 'ack quarantined',
     'ack ignored', 'refused released',
     'recover sent high release 0', 'recover nothing']) assert.ok(answers.has(outcome), outcome)
@@ -551,6 +566,7 @@ test('BO-24 negative control: each weaker choice and each weaker dispatch breaks
   const expected = {
     'accept any provider': 'started something else', 'accept any login': 'started something else', 'accept any model': 'started something else', 'accept any effort': 'started something else',
     'accept a late try': 'started by a late reply', 'accept a late refusal': 'units back on a late refusal', 'a new approval revives the choice': 'sent on an ended approval',
+    'a retry forgets the pin': 'reserved outside the pin',
       'free on a wrong reply': 'units back without proof', 'lower the minimum': 'below the minimum', 'pay with credits': 'silent change of payer',
       'reserve without a check': 'spent more than there is',
     'reserve after a new release': 'reserved an old release', 'reserve after revoke': 'reserved without approval', 'reserve after the deadline': 'reserved too late',
@@ -562,6 +578,10 @@ test('BO-24 negative control: each weaker choice and each weaker dispatch breaks
   // The first try was refused, the second one runs somewhere. The same refusal arrives again.
   const twice = [...sent, refused(1), ...sent, refused(1)]
   assert.deepEqual([run(3, twice), run(3, twice, 'accept a late refusal')].map(({ state, answers }) => [answers.at(-1), state.free]), [['ignored', 1], ['released', 3]])
+  // The first job is pinned to account A. After the switch to B its next preview holds, also on the second try.
+  const moved: Action[] = [job('preview'), job('reserve'), { do: 'change login' }, job('send'), job('preview')]
+  assert.deepEqual([run(3, moved).answers.slice(-2), run(3, moved, 'a retry forgets the pin').answers.at(-1)], [['hold', 'hold'], 'preview high'])
+  assert.equal(run(3, [{ do: 'change login' }, job('preview', 1)]).answers.at(-1), 'preview high')
   // A new approval needs a new choice.
   assert.equal(run(3, [job('preview'), job('reserve'), { do: 'revoke' }, { do: 'approve again' }, job('send')]).answers.at(-1), 'hold')
   // A repeat changes nothing, and a report for a try that never happened is ignored.
