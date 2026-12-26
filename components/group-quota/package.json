@@ -1,0 +1,14 @@
+{
+  "name": "@aiur/group-quota",
+  "version": "0.0.0-local",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "files": [
+    "dist/windows.js", "dist/windows.d.ts",
+    "NOTICE"
+  ],
+  "exports": {
+    "./windows": { "types": "./dist/windows.d.ts", "import": "./dist/windows.js" }
+  }
+}
