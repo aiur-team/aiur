@@ -111,8 +111,10 @@ test('a damaged page is refused whole and reads normally after repair', t => {
   const good = { ids: ['9', '10', '11'], through: 11 }
   for (const column of ['event', 'digest', 'ref']) {
     const value = db.prepare(`SELECT ${column} AS value FROM facts WHERE sequence=10`).get()!.value
-    db.exec(`UPDATE facts SET ${column}='' WHERE sequence=10`)
-    assert.equal(read(request, db, yes), 'corrupt')
+    for (const damage of ['', ' ']) {
+      db.prepare(`UPDATE facts SET ${column}=? WHERE sequence=10`).run(damage)
+      assert.equal(read(request, db, yes), 'corrupt')
+    }
     db.prepare(`UPDATE facts SET ${column}=? WHERE sequence=10`).run(value)
     assert.deepEqual(ids(read(request, db, yes)), good)
   }
@@ -121,6 +123,37 @@ test('a damaged page is refused whole and reads normally after repair', t => {
   assert.deepEqual(ids(read({ ...request, limit: 2 }, db, yes)), { ids: ['9', '10'], through: 10 })
   db.exec('DROP TABLE facts')
   assert.equal(read(request, db, yes), 'corrupt')
+})
+
+test('a stream record that cannot be right is corrupt', t => {
+  for (const damage of ["UPDATE streams SET last=2", "UPDATE streams SET last=0", "UPDATE facts SET sequence=0 WHERE sequence=1",
+    "UPDATE streams SET generation=' '; UPDATE facts SET generation=' '"]) {
+    const db = memory(t), at = fill(db, 11, 3)
+    if (damage.includes('sequence=1')) db.exec('UPDATE facts SET sequence=1 WHERE sequence=9')
+    db.exec(damage)
+    // A gap would send the caller to a position that does not exist.
+    assert.equal(read({ ...ready, after: at(1), limit: 1 }, db, yes), 'corrupt', damage)
+  }
+})
+
+test('the access check cannot change what is read', t => {
+  const old = fill(memory(t), 12)(12), db = memory(t), at = fill(db, 15), after = { ...old }
+  const request = { ...ready, after, limit: 5 }
+  const result = read(request, db, stream => {
+    after.streamGeneration = at(0).streamGeneration
+    request.topic = 'review.ready'
+    try { (stream as { topic: string }).topic = 'review.ready' } catch { /* It is frozen. */ }
+    return true
+  })
+  assert.deepEqual(ids(result), { gap: 1 })
+})
+
+test('a fact that is not committed yet is never shown', t => {
+  const db = memory(t), at = fill(db, 1)
+  db.exec("BEGIN; UPDATE streams SET last=2; INSERT INTO facts SELECT generation, 2, '2', 'sha256:2', 'build/2' FROM streams")
+  assert.throws(() => read({ ...ready, after: at(1), limit: 5 }, db, yes), { message: 'read inside a transaction' })
+  db.exec('ROLLBACK')
+  assert.deepEqual(ids(read({ ...ready, after: at(1), limit: 5 }, db, yes)), { ids: [], through: 1 })
 })
 
 test('a damaged file is corrupt, and a locked one is not mistaken for it', t => {
@@ -169,8 +202,13 @@ test('a page is capped and an unusable request is refused', t => {
   for (const limit of [0, -1, 1.5, NaN]) {
     assert.throws(() => read({ ...ready, after: null, limit }, db, yes), { message: 'invalid limit' })
   }
-  for (const after of [at(-1), at(1.5), { sequence: 1 }, undefined] as Cursor[]) {
+  for (const after of [at(-1), at(1.5), { sequence: 1 }, { streamGeneration: ' ', sequence: 1 }, undefined] as Cursor[]) {
     assert.throws(() => read({ ...ready, after, limit: 1 }, db, yes), { message: 'invalid after' })
+  }
+  // SQLite would read the stream named with the replacement character.
+  fill(db, 1, 1, { ...ready, topic: 'build\ufffd' })
+  for (const [key, value] of [['topic', 'build\ud800'], ['project', ' '], ['origin', undefined]] as const) {
+    assert.throws(() => read({ ...ready, [key]: value, after: null, limit: 1 }, db, () => assert.fail('asked')), { message: 'invalid ' + key })
   }
 })
 
