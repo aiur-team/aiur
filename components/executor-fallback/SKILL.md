@@ -25,8 +25,8 @@ Check scope before reading. With planning access alone, preview setup (`/aiur-in
 
 Neither row needs dispatch, a status edit or a new ticket. If A1 used the sole delegation, return its reference and stop delegating even if Lee clears the hold and time remains.
 
-**Delegate only free, independent work.** Inspect existing or uncertain attempts by original key. Skip finished work. Recheck eligibility, delegation rights and remaining limits before each claim. A refusal or missing evidence stops that step.
+**Delegate only free, independent work.** Stop at the agreed result, deadline or budget limit. Skip finished work. Inspect prior attempts by key. Count uncertain starts against the allowance until the owner rules them out. Recheck eligibility, delegation rights and limits before each claim. Stop that step on refusal or missing evidence.
 
 Use the same Work Claims path as the scheduler. Require Runner admission for the current holder and generation before launch. Count native helpers against shared account and host limits. Give each a distinct result, approved role and guides, tools, deadline and budget share. Verify the combined result.
 
-**Join as an adviser.** Refer reserved decisions through Request. Only a separately authorized responder can settle the current revision by Command. Return the next action, reason, unresolved conditions and owner receipt references within scope. On exit, confirm the owner revoked temporary grants. Workers continue under their own grants with existing claims, checks and recorded decisions.
+**Join as an adviser.** Refer reserved decisions through Request. Only a separately authorized responder can settle the current revision by Command. Return the next action, reason, unresolved conditions and owner receipt references within scope. On exit, confirm revocation of temporary grants. Report unconfirmed access to the owner and caller. Workers retain their own grants, claims, checks and recorded decisions.
