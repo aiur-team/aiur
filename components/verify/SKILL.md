@@ -7,7 +7,13 @@ description: Check one consequential rule in Aiur or another project. Choose a m
 
 Use this when examples leave a disputed invariant, ordering or boundary. Follow the project's mandatory checks first. For a fresh install, client comparison or a live device test, start with [Tests](https://github.com/aiur-team/aiur/tree/v1/components/group-testing).
 
-From a trusted Aiur V1 checkout, use `node components/verify/tools/check.mts --list` to find local models. Run `node components/verify/tools/check.mts 9061` with your issue number or model ID. Inspect its contract and replay one distinguishing input against the actual implementation. A model check never substitutes for the component test. Outside Aiur, use the project’s owned checks.
+On a trusted Aiur V1 checkout, use the **original implementation ticket** or packet. A follow-up issue can cover a different question in the same component.
+
+1. Find the obligation with `node docs/v1.mts 9252` (or `V1-50-B`). Choose the corresponding model with `node components/verify/tools/check.mts 9252`. Substitute your own ticket. For a composition, use its model name from `--list`.
+2. Inspect the contract in `docs/formal/<model>.mts`. Match the ticket, scope, assumptions, invariants and exclusions to your question. A passing model may omit your rule. Identify the specific check or report **outside scope**. An unavailable model stays **unverified**. A failed check needs investigation.
+3. Compare with [the actual component](https://github.com/aiur-team/aiur/blob/v1/TESTING.md) when permitted. Report model and implementation results separately, including the revision, input, observed outcome and what remains unknown. Do not run untrusted code to fill a gap.
+
+Outside Aiur, use the project's own checks.
 
 1. **Pin the question.** Ask what must never happen. Record the approved statement, candidate digest, admissible inputs, environment, harness, checker version and limits. Keep the expected answer independent of the change. If the candidate also rewrites its own rule, ask the owner to resolve it.
 2. **Try to break it.** Find one allowed action and the smallest forbidden result. Use the project's existing tests first. If a direct check settles it, label it a fixture or live observation and stop.

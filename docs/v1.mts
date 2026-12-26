@@ -478,8 +478,13 @@ const lookup=['reuse','review','order'].includes(command)
 if(extra.length>Number(lookup || command==='role' || command==='groups'))throw new Error('Choose one component or one ticket.')
 const key=canonical(command)
 if(lookup && extra.length)extra[0]=canonical(extra[0])
+const requested=lookup ? extra[0] : key
 const addition=lookup?readLoginProfiles(extra[0],key):readLoginProfiles(key)
 if(addition)console.log(addition)
+else if(/^#?\d+$/.test(requested ?? '') && !ticketFor(requested)){
+  console.error('No V1 packet for this number. Use the original implementation ticket or packet ID. Find it with node docs/v1.mts order.')
+  process.exitCode=2
+}
 else if(key==='--check')check()
 else if(key==='groups')console.log(groupLookup(extra[0]))
 else if(key==='order')console.log(order(extra[0]))

@@ -12,6 +12,8 @@ The first two commands only read filenames, registrations and imports. The third
 
 For a single scenario use `node --test components/work-claims/features.test.mts`. Read the inputs and assertions in that file. Focused selection follows one level of direct relative TypeScript and JavaScript imports. It includes consumers that import a producer in their source. Dynamic imports, package aliases, side-effect-only imports and indirect callers need the full suite. The focused command prints the cases and a summary. A skip stays unverified. Only the [full suite](CONTRIBUTING.md#measure-a-change) produces timing evidence for comparison.
 
+If Node reports only a file name or omits case totals, the run is unverified. For a trusted local diagnostic, try `node --test --test-isolation=none components/message-delivery/*.test.*` with the affected test paths. Confirm named cases ran. Repeat the isolated suite with child processes available before reporting suite success. Never use this workaround on incoming PR code.
+
 ## Choose a boundary
 
 | Start here | Observe | Challenge |
