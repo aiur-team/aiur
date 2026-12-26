@@ -1,5 +1,5 @@
 ---
-name: ponytail
+name: aiur-ponytail
 description: Choose the smallest complete change for an approved Aiur V1 issue. Use before adding a dependency, abstraction, process or language.
 license: MIT
 ---

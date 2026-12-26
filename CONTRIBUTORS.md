@@ -4,7 +4,7 @@ Start on the trusted `v1` branch. Follow [the contribution rules](CONTRIBUTING.m
 
 | Step | Local skill | Result |
 | --- | --- | --- |
-| Plan | [Ponytail](.agents/skills/ponytail/SKILL.md) | Identify the caller, existing owner and smallest missing behavior. |
+| Plan | [Ponytail](.agents/skills/aiur-ponytail/SKILL.md) | Identify the caller, existing owner and smallest missing behavior. |
 | Work | [Test first](.agents/skills/aiur-tdd/SKILL.md) | Show the real operation accepting one case and rejecting or recovering another. |
 | Review | [Code review](.agents/skills/aiur-code-review/SKILL.md) | Check the ticket and engineering standards separately on the exact diff. |
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { lstatSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
 
@@ -43,12 +43,20 @@ test('a fresh V1 checkout leads a writer and an independent reviewer to local, i
   const role = name => execFileSync(process.execPath, [join(root, 'docs/v1.mts'), 'role', name], { encoding: 'utf8' })
   assert.match(read('CLAUDE.md'), /^@AGENTS\.md/m)
   for (const text of [guide, read('AGENTS.md'), role('code'), role('review')]) assert(text.includes('CONTRIBUTORS.md'))
-  for (const skill of ['ponytail', 'aiur-tdd', 'aiur-code-review', 'aiur-typescript', 'aiur-bash', 'aiur-rust']) {
+  assert.match(role('review'), /Record uncertainty before reading the rationale/)
+  const skills = ['aiur-ponytail', 'aiur-tdd', 'aiur-code-review', 'aiur-typescript', 'aiur-bash', 'aiur-rust']
+  const dir = join(root, '.agents/skills')
+  const entries = readdirSync(dir, { recursive: true })
+  const expected = ['LICENSE.mattpocock', join('aiur-ponytail', 'LICENSE'), ...skills,
+    ...skills.map(name => join(name, 'SKILL.md'))]
+  assert.deepEqual(entries.sort(), expected.sort())
+  for (const name of entries) assert(!lstatSync(join(dir, name)).isSymbolicLink())
+  for (const skill of skills) {
     const path = '.agents/skills/' + skill + '/SKILL.md'
     assert(route.includes('](' + path + ')'), skill)
     const header = read(path).split('---\n')[1]
-    assert(header.includes('name: ' + skill + '\n') && header.includes('description: '))
-    assert.doesNotMatch(header, /^(hooks|allowed-tools|context|agent):/m)
+    assert.match(header, /^name: [a-z-]+\ndescription: [^\n]+\n(license: MIT\n)?$/)
+    assert.equal(header.split('\n')[0], 'name: ' + skill)
   }
 })
 
