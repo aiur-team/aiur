@@ -12,17 +12,17 @@ export type BuildOrder = {
 /** One order with the repository, grant and revision of the board data that it belongs to. null when nobody has it. */
 export type OrderSource = ActivityInput['access'][number] & { order: BuildOrder | null }
 
-/** What the renderer shows. onBoard lists the tickets that can be selected in the current filter. */
-export type GraphState = { order: BuildOrder, selected: string | null, zoom: number, onBoard: ReadonlySet<string> }
+/** What the renderer shows. onBoard lists the tickets that can be selected in the current filter. keepZoom saves a zoom for this order only. */
+export type GraphState = { order: BuildOrder, selected: string | null, zoom: number, onBoard: ReadonlySet<string>, keepZoom(value: number): void }
 /** What the renderer reports. select and open return false when the ticket is not on the board. After dispose they do nothing. */
-export type GraphEvents = { select(id: string): boolean, open(id: string, origin: HTMLElement): boolean, zoom(value: number): void }
+export type GraphEvents = { select(id: string): boolean, open(id: string, origin: HTMLElement): boolean }
 /** Any graph library, wrapped by the host. */
 export type GraphRenderer = (host: HTMLElement, events: GraphEvents) => { update(state: GraphState): void, dispose(): void }
 
 /**
  * Add the Build Order view to a mounted board. load runs at the first visit of the graph, so a visit of the list loads nothing.
  * Nothing here reads a tracker or asks for a missing order. Holds are also written as text, which stays when the renderer fails.
- * Zoom is kept while the order has the same revision.
+ * Zoom is kept while the order has the same revision. The renderer stays mounted for a new revision under the same grant.
  */
 export function attachBuildOrder(board: Pick<ActivityBoard, 'attachGraph'>, { source, load }: { source: OrderSource | null, load(): Promise<GraphRenderer> }) {
   type Visit = { host: HTMLElement, context: GraphContext, canvas: HTMLElement, text: HTMLElement, failed?: boolean, view?: ReturnType<GraphRenderer> }
@@ -32,6 +32,11 @@ export function attachBuildOrder(board: Pick<ActivityBoard, 'attachGraph'>, { so
   function readable({ access }: GraphContext) {
     const frames = access.filter(({ repository }) => repository === current?.repository)
     return frames.length && frames.every(({ grant, revision }) => grant === current!.grant && revision === current!.revision) ? current!.order : null
+  }
+  /** The board or the order has a newer revision under the same grant. The host gives the other one in the same turn. */
+  const halfway = ({ access }: GraphContext) => {
+    const frames = access.filter(({ repository }) => repository === current?.repository)
+    return !!current?.order && frames.length > 0 && frames.every(({ grant }) => grant === current!.grant)
   }
   const ticketOf = ({ rows }: GraphContext, id: string) => {
     const found = rows.filter(({ identity }) => identity.kind === 'ticket' && identity.repository === current?.repository && identity.id === id)
@@ -46,16 +51,19 @@ export function attachBuildOrder(board: Pick<ActivityBoard, 'attachGraph'>, { so
     try { view?.dispose() } catch { /* The board goes on without it. */ }
     mine.canvas.replaceChildren()
   }
-  function draw(mine: Visit) {
+  function draw(mine: Visit, late = false) {
     if (visit !== mine) return
     const { context, text } = mine, order = readable(context), doc = text.ownerDocument
     const say = (words: string) => { const line = doc.createElement('p'); line.textContent = words; return line }
     if (!order) {
+      // Until the end of the turn select and open are refused. Then the old order goes away.
+      if (!late && mine.view && halfway(context)) return void Promise.resolve().then(() => { if (!readable(mine.context)) draw(mine, true) })
       close(mine)
       return text.replaceChildren(say('Build order unavailable'))
     }
     const key = keyOf(order)
     if (zoom.key !== key) zoom = { key, value: 1 }
+    const kept = zoom
     const names = new Map(order.tickets.map(({ id, title }) => [id, '#' + id + ' ' + title])), name = (id: string) => names.get(id) ?? '#' + id
     const holds = order.holds.map(hold => say('on' in hold ? name(hold.ticket) + ' waits for ' + (hold.kind === 'gate' ? 'gate ' + hold.on : name(hold.on)) : name(hold.ticket) + ' waits for something you cannot see'))
     text.replaceChildren(...mine.failed ? [say('The graph could not be shown')] : [], ...order.complete ? [] : [say('Some related work is not shown')], ...holds)
@@ -64,7 +72,8 @@ export function attachBuildOrder(board: Pick<ActivityBoard, 'attachGraph'>, { so
     const chosen = context.rows.find(row => row.selected)?.identity, selected = chosen && onBoard.has(chosen.id) && ticketOf(context, chosen.id) === chosen ? chosen.id : null
     try {
       mine.view ??= mount(mine, renderer)
-      mine.view.update({ order, selected, zoom: zoom.value, onBoard })
+      mine.view.update({ order, selected, zoom: kept.value, onBoard,
+        keepZoom(value) { if (visit === mine && mine.view && zoom === kept && Number.isFinite(value) && value > 0) kept.value = value } })
     } catch {
       mine.failed = true
       close(mine)
@@ -82,7 +91,6 @@ export function attachBuildOrder(board: Pick<ActivityBoard, 'attachGraph'>, { so
     view = create(mine.canvas, {
       select: id => use(id, identity => mine.context.select(identity)),
       open: (id, origin) => use(id, identity => mine.context.open(identity, origin)),
-      zoom(value) { if (live() && Number.isFinite(value) && value > 0) zoom.value = value },
     })
     return view
   }

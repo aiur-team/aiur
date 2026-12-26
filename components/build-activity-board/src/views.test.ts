@@ -27,8 +27,8 @@ class Item {
   focus() { active = this }
   addEventListener(type: string, listener: (event: Event) => void, options?: AddEventListenerOptions) { this.events.addEventListener(type, listener, options) }
   /** Send one event upwards, as a browser does. */
-  fire(type: string, key?: string) {
-    const event = Object.assign(new Event(type, { cancelable: true }), { key })
+  fire(type: string, key?: string, repeat = false) {
+    const event = Object.assign(new Event(type, { cancelable: true }), { key, repeat })
     Object.defineProperty(event, 'target', { value: this })
     for (let node: Item | null = this; node; node = node.parentElement) node.events.dispatchEvent(event)
     return event
@@ -68,15 +68,33 @@ test('timeline to board keeps the ticket, its text and the focus when the pictur
   assert.equal(find('bd-media').length, 0)
   card('8').focus()
   assert.equal(card('8').fire('keydown', 'Enter').defaultPrevented, true)
+  // The key is held down. That is still one action.
+  assert.equal(card('8').fire('keydown', 'Enter', true).defaultPrevented, true)
   assert.deepEqual(opened, [['timeline', 'ticket', '8']])
   assert.equal(board.setView('kanban'), true)
   assert.deepEqual([focused(), selected()], ['#8', ['#8']])
   assert.match(card('8').textContent, /#8 Title 8/)
   assert.equal(cards().length, 2)
+  // The picture of 8 failed, so the text card is all that is left on the board.
+  assert.equal(find('bd-media').length, 0)
   // A new view or order asks for no picture again. New data does.
   assert.deepEqual(asked, ['8', '9'])
   board.update(data())
   assert.deepEqual(asked, ['8', '9', '8', '9'])
+})
+
+test('a picture that fails while the list is shown is not used again', () => {
+  const pictures: Item[] = []
+  const { board, find } = open({ ...data([ticket('8')]), state: { view: 'kanban' }, media: () => { pictures.push(new Item('img')); return pictures.at(-1) as unknown as HTMLElement } })
+  board.setView('list')
+  pictures[0].fire('error')
+  board.setView('kanban')
+  assert.deepEqual([find('bd-media').length, pictures.length], [0, 1])
+  // A late failure of an old picture does not remove the new one.
+  board.update(data([ticket('8')]))
+  pictures[0].fire('error')
+  board.setView('timeline')
+  assert.deepEqual([find('bd-media').length, pictures.length], [1, 2])
 })
 
 test('focus and selection follow ticket 8 when 9 takes its place, and stop at another generation', () => {
@@ -218,6 +236,27 @@ test('Done opens in steps of 40 and keeps the keyboard at the first new card', (
   assert.deepEqual([cards().length, find('kb-more').length], [90, 0])
 })
 
+test('a finished ticket stays selected and focused on the board, also as number 50', () => {
+  const many = data(Array.from({ length: 130 }, (_, i) => ticket(String(i + 1), { lifecycle: 'Done' })))
+  const { board, card, cards, selected, find } = open(many)
+  card('50').fire('click')
+  card('50').focus()
+  board.setView('kanban')
+  assert.deepEqual([focused(), selected(), cards().length], ['#50', ['#50'], 80])
+  // The focused ticket alone, without a selection. 80 and 81 are on both sides of a step.
+  for (const [id, count] of [['80', 80], ['81', 120]] as const) {
+    const other = open(many)
+    other.card(id).focus()
+    other.board.setView('kanban')
+    assert.deepEqual([focused(), other.selected(), other.cards().length], ['#' + id, [], count])
+  }
+  // An update keeps the keyboard on "Show more".
+  active = undefined
+  find('kb-more')[0].focus()
+  board.update(many)
+  assert.equal(active, find('kb-more')[0])
+})
+
 test('a job is its own work, and a link of the host in a card keeps its action', () => {
   const link = new Item('a'), jobs = [{ id: '8', generation: 'one', title: 'Export' }], base = data()
   const { cards, opened, find, card, board } = open({ ...base, snapshots: [{ ...base.snapshots[0], jobs }], state: { view: 'kanban' }, media: ({ identity: { id } }) => id === '9' ? link as unknown as HTMLElement : undefined })
@@ -244,7 +283,10 @@ test('no graph is needed, and a removed or replaced graph can do nothing', () =>
   card('9').fire('click')
   const detach = board.attachGraph(graph('first'))
   assert.equal(seen.length, 0)
+  card('9').focus()
   assert.equal(board.setView('graph'), true)
+  // The card is gone, and the keyboard is at the graph.
+  assert.equal(active?.attrs.get('aria-label'), 'Build Order')
   assert.deepEqual([seen[0].selected, seen[0].rows.length], [identity('9'), 2])
   board.update(data())
   assert.equal(seen[1].host, seen[0].host)

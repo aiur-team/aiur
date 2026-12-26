@@ -90,9 +90,10 @@ test('a removed renderer that answers late changes nothing, and a second mount h
   const origin = new Item() as unknown as HTMLElement
   await show()
   visits[0].events.select('B')
-  visits[0].events.zoom(3)
+  const [first] = visits[0].states
+  first.keepZoom(3)
   board.setView('list')
-  const late = () => [visits[0].events.select('A'), visits[0].events.open('A', origin), visits[0].events.zoom(9)]
+  const late = () => [visits[0].events.select('A'), visits[0].events.open('A', origin), first.keepZoom(9)]
   assert.deepEqual([late(), selected(), opened, drawn()], [[false, false, undefined], 'B', [], 0])
   await show()
   assert.deepEqual([late(), selected(), opened], [[false, false, undefined], 'B', []])
@@ -107,19 +108,55 @@ test('a removed renderer that answers late changes nothing, and a second mount h
 test('zoom stays for one revision and starts again with the next', async () => {
   const { graph, visits, last, show, board } = open()
   await show()
-  for (const value of [2, NaN, 0, -1, Infinity]) visits[0].events.zoom(value)
+  for (const value of [2, NaN, 0, -1, Infinity]) last().keepZoom(value)
   graph.update(source())
   assert.equal(last().zoom, 2)
+  const old = last()
   graph.update(source({ order: order(['X'], 'o2') }))
   assert.equal(last().zoom, 1)
-  // The old zoom does not come back with the old revision.
+  // A delayed zoom of the old order is not a zoom of the new one, and it does not come back with the old revision.
+  old.keepZoom(5)
+  graph.update(source({ order: order(['X'], 'o2') }))
+  assert.equal(last().zoom, 1)
+  graph.update(source())
+  old.keepZoom(5)
   graph.update(source())
   assert.equal(last().zoom, 1)
-  visits[0].events.zoom(4)
+  last().keepZoom(4)
   // Another feature of the same revision has its own zoom.
   graph.update(source({ order: { ...order(), feature: 'G' } }))
   assert.equal(last().zoom, 1)
-  assert.deepEqual([visits.length, board.capture()!.view], [1, 'graph'])
+  assert.deepEqual([visits.length, visits[0].ended, board.capture()!.view], [1, 0, 'graph'])
+})
+
+test('new data keeps the renderer when both parts come in one turn, and closes it when one is missing', async () => {
+  const next = { ...frame, revision: 'r2' }, fresh = source({ revision: 'r2', order: order(['X'], 'o2') })
+  for (const boardFirst of [true, false]) {
+    const { graph, board, visits, last, show, host, selected } = open()
+    await show()
+    const steps = [() => { board.update(data(undefined, next)) }, () => { graph.update(fresh) }]
+    if (!boardFirst) steps.reverse()
+    steps[0]()
+    // In between nothing can be selected.
+    assert.deepEqual([visits[0].events.select('A'), selected()], [false, undefined])
+    steps[1]()
+    await settle()
+    assert.deepEqual([visits.length, visits[0].ended, last().order.revision], [1, 0, 'o2'])
+    assert.equal(visits[0].events.select('B'), true)
+    // Now the order never comes.
+    board.update(data(undefined, { ...frame, revision: 'r3' }))
+    await settle()
+    assert.deepEqual([visits[0].ended, visits[0].events.select('A')], [1, false])
+    assert.match(host.textContent, /Build order unavailable/)
+    assert.doesNotMatch(host.textContent, /Title B/)
+  }
+  // The reader leaves before the end of the turn.
+  const { board, visits, show, host } = open()
+  await show()
+  board.update(data(undefined, next))
+  board.setView('list')
+  await settle()
+  assert.deepEqual([visits[0].ended, /unavailable/.test(host.textContent)], [1, false])
 })
 
 test('missing data stays unavailable here, and old or foreign access shows nothing', async () => {
@@ -131,8 +168,10 @@ test('missing data stays unavailable here, and old or foreign access shows nothi
   assert.equal(drawn(), 1)
   // C is on the board, but not in this order.
   assert.equal(visits[0].events.select('C'), false)
-  for (const other of [{ order: null }, { grant: 'old' }, { revision: 'r0' }, { repository: 'org/B' }]) {
+  for (const other of [{ order: null }, { grant: 'old' }, { revision: 'r0' }, { repository: 'org/B' }] as Partial<OrderSource>[]) {
     graph.update(source(other))
+    // Lost access and a missing order close at once. A newer revision may still come in this turn.
+    if (other.revision) await settle()
     assert.deepEqual([drawn(), visits.at(-1)!.events.select('A')], [0, false], JSON.stringify(other))
     assert.match(host.textContent, /Build order unavailable/)
     assert.doesNotMatch(host.textContent, /Title B/)

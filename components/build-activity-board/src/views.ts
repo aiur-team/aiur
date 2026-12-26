@@ -157,6 +157,12 @@ export function mountActivityViews(root: HTMLElement, options: ActivityOptions) 
     if (!extras.has(key)) {
       try { extra = media?.(row) } catch { /* The text is enough. */ }
       extras.set(key, extra)
+      // A picture that cannot be loaded leaves the text card, also when it fails while another view is shown.
+      const mine = extra
+      mine?.addEventListener('error', () => {
+        if (extras.get(key) === mine) extras.set(key, undefined)
+        mine.parentElement?.remove()
+      }, { signal, capture: true })
     }
     if (extra) { const slot = element('div', 'bd-media'); slot.append(extra); node.append(slot) }
     node.append(element('div', 'bd-title', label(row)))
@@ -184,8 +190,11 @@ export function mountActivityViews(root: HTMLElement, options: ActivityOptions) 
     return table
   }
 
-  function kanban(all: readonly ActivityRow[]) {
+  function kanban(all: readonly ActivityRow[], held: string) {
     const board = element('div', 'kb')
+    // The focused and the selected ticket stay on the board, however old they are.
+    const last = all.filter(row => row.lifecycle === 'Done').findLastIndex(row => row.selected || keyOf(row.identity) === held)
+    done = Math.max(done, Math.ceil((last + 1) / STEP) * STEP)
     for (const [lifecycle, name] of columns) {
       const mine = all.filter(row => row.lifecycle === lifecycle), visible = lifecycle === 'Done' ? mine.slice(0, done) : mine
       if (lifecycle === null && !mine.length) continue
@@ -198,6 +207,7 @@ export function mountActivityViews(root: HTMLElement, options: ActivityOptions) 
         const more = element('button', 'lr-more kb-more', 'Show ' + Math.min(STEP, mine.length - visible.length) + ' more')
         more.setAttribute('type', 'button')
         more.addEventListener('click', () => { done += STEP; paint(); nodes.get(keyOf(mine[visible.length].identity))?.focus() }, { signal })
+        nodes.set('more', more)
         column.append(more)
       }
       board.append(column)
@@ -246,7 +256,8 @@ export function mountActivityViews(root: HTMLElement, options: ActivityOptions) 
   }
 
   function paint() {
-    const held = owner((root.getRootNode() as Document).activeElement), state = shown?.state
+    const active = (root.getRootNode() as Document).activeElement, { inside, row: focusedRow } = owner(active), state = shown?.state
+    const held = focusedRow ? keyOf(focusedRow.identity) : active && active === nodes.get('more') ? 'more' : ''
     if (painted) scrolls.set(painted, [viewport.scrollLeft, viewport.scrollTop])
     nodes.clear()
     if (!shown || !state) viewport.replaceChildren(element('p', 'activity-status', 'Build activity is unavailable'))
@@ -259,7 +270,7 @@ export function mountActivityViews(root: HTMLElement, options: ActivityOptions) 
         graph.render({ host, access: data.access, rows: shown.rows, selected: state.selected,
           select: identity => { if (here()) act({ type: 'select', identity }) }, open: (identity, origin) => { if (here()) open(identity, origin) } })
       } else if (!shown.rows.length) viewport.replaceChildren(element('p', 'activity-status', 'No work matches this view'))
-      else viewport.replaceChildren({ list, kanban, timeline, graph: list }[state.view](shown.rows))
+      else viewport.replaceChildren({ list, kanban, timeline, graph: list }[state.view](shown.rows, held))
     }
     const moved = painted !== state?.view, fromGraph = painted === 'graph'
     if (fromGraph && moved) graph?.hide()
@@ -270,8 +281,8 @@ export function mountActivityViews(root: HTMLElement, options: ActivityOptions) 
     viewport.scrollLeft = left
     viewport.scrollTop = top
     // The new node of the same ticket gets the focus. If the ticket is gone, focus stays in the board.
-    const focused = held.row && nodes.get(keyOf(held.row.identity)), target = focused ?? (state?.selected && nodes.get(keyOf(state.selected)))
-    if (held.inside && painted !== 'graph') ((fromGraph ? target : focused) || viewport).focus({ preventScroll: true })
+    const focused = nodes.get(held), target = focused ?? (state?.selected && nodes.get(keyOf(state.selected)))
+    if (inside && (painted !== 'graph' || moved)) ((fromGraph ? target : focused) || viewport).focus({ preventScroll: true })
     // Another view shows the same ticket. Only the board scrolls, not the page of the host.
     if (moved && target) {
       const box = viewport.getBoundingClientRect(), item = target.getBoundingClientRect()
@@ -304,17 +315,11 @@ export function mountActivityViews(root: HTMLElement, options: ActivityOptions) 
     const { row } = owner(event.target)
     if (!row) return
     event.preventDefault()
-    open(row.identity, nodes.get(keyOf(row.identity))!)
+    // A held key repeats, but it is one action.
+    if (!(event as KeyboardEvent).repeat) open(row.identity, nodes.get(keyOf(row.identity))!)
   }
   viewport.addEventListener('click', activate, { signal })
   viewport.addEventListener('keydown', activate, { signal })
-  // A picture that cannot be loaded leaves the text card.
-  viewport.addEventListener('error', event => {
-    for (let node = event.target as HTMLElement | null; node && node !== viewport; node = node.parentElement) if (node.className === 'bd-media') {
-      extras.set(keyOf(owner(node).row!.identity), undefined)
-      return node.remove()
-    }
-  }, { signal, capture: true })
   show(first)
 
   return {
@@ -344,12 +349,17 @@ export function mountActivityViews(root: HTMLElement, options: ActivityOptions) 
       if (signal.aborted) return detach
       graph?.hide()
       graph = view
-      signal.addEventListener('abort', detach, { once: true })
       if (shown?.state.view === 'graph') { painted = undefined; paint() }
       return detach
     },
     /** Remove the board, its listeners and its graph. Late calls do nothing. */
-    dispose() { shown = undefined; lifetime.abort(); region.remove() },
+    dispose() {
+      const last = graph
+      graph = shown = undefined
+      lifetime.abort()
+      region.remove()
+      last?.hide()
+    },
   }
 }
 
