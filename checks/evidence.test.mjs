@@ -1,0 +1,39 @@
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import test from 'node:test'
+
+const root = join(import.meta.dirname, '..')
+const plan = 'docs/research/2026-12-15-aiur-v1-component-review/implementation/'
+const read = file => readFileSync(join(root, file), 'utf8')
+const guide = read('CONTRIBUTING.md')
+const section = title => guide.split('## ' + title + '\n')[1].split('\n## ')[0]
+const lines = [...section('Show what the change establishes').matchAll(/^\| (\w+) \|/gm)]
+  .map(m => m[1]).filter(name => name !== 'Line')
+
+test('writers and reviewers all reach the one evidence list', () => {
+  for (const heading of ['Before coding', 'Show what the change establishes', 'Keep the record current', 'Review the claim']) assert(guide.includes('## ' + heading + '\n'))
+  const cli = (...args) => execFileSync(process.execPath, [join(root, 'docs/v1.mts'), ...args], { encoding: 'utf8' })
+  const role = name => cli('role', name), start = 'CONTRIBUTING.md#before-coding'
+  const writer = 'CONTRIBUTING.md#show-what-the-change-establishes', reviewer = 'CONTRIBUTING.md#review-the-claim'
+  for (const [text, link] of [[read('AGENTS.md'), writer], [read('components/donate/SKILL.md'), writer],
+    [read('components/donate/PR.md'), writer], [role('code'), writer], [role('review'), reviewer], [read('SECURITY.md'), reviewer], [read('README.md'), 'CONTRIBUTING.md'],
+    [read('components/donate/SKILL.md'), 'CONTRIBUTING.md#keep-the-record-current'],
+    [read('AGENTS.md'), start], [role('code'), start], [cli('9061'), start], [cli('9061'), 'role review']])
+    assert(text.includes(link), link)
+})
+
+test('the Donate form asks for every line, in the same order', () => {
+  const form = [...read('components/donate/PR.md').matchAll(/^\| (\w+) \|/gm)].map(m => m[1])
+  assert.equal(lines.length, 6)
+  assert.deepEqual(form.filter(name => lines.includes(name)), lines)
+})
+
+test('evidence kinds match the verification procedure', () => {
+  const kinds = [...section('Name the kind of evidence').matchAll(/^\| [^|]+ \| ([^|]+) \|/gm)]
+    .flatMap(m => [...m[1].matchAll(/`(\w+)`/g)].map(k => k[1]))
+  const coverage = read(plan + 'integration/VERIFICATION.md').split('\n').find(l => l.startsWith('- **Coverage.**'))
+  assert.deepEqual(kinds, [...coverage.matchAll(/`(\w+)`/g)].map(m => m[1]))
+  for (const kind of kinds) assert(read('components/donate/PR.md').includes('`' + kind + '`'), kind)
+})
