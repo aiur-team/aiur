@@ -35,6 +35,32 @@ For trusted GitHub runs save the **Run isolated component tests** step. It inclu
 
 Telemetry records observations. Analytics reads a frozen scope. Experiments owns assignment, comparisons and uncertainty. Historical timing alone cannot establish that a change caused an improvement. Running ordinary checks grants no permission to start a study.
 
+### Check a timing target
+
+Before an edit, pick the suite or one test path. Specify the smallest useful reduction and hours until cutoff. Here the target is 10% within 24 hours on an already warmed setup. Use a fresh directory for each comparison. Run each command serially.
+
+```bash
+out=$(mktemp -d)
+printf 'Keep the logs in %s\n' "$out"
+checks=components/group-delivery/checks.mts
+export AIUR_CHECK_CACHE=warm
+for i in 1 2 3 4; do
+  node scripts/test-components.mts > "$out/b$i" || break
+done
+node "$checks" --goal 10 24 suite "$out"/b{1..4} > "$out/goal"
+```
+
+Stop on any error. Commit the change, then repeat on the same machine and cache state.
+
+```bash
+for i in 1 2 3 4; do
+  node scripts/test-components.mts --against "$out/goal" > "$out/a$i" || break
+done
+node "$checks" --compare "$out/goal" "$out"/b{1..4} -- "$out"/a{1..4}
+```
+
+Replace `suite` with a stable test path to time a specific feature. Keep **all** attempts. Preserve the goal, logs, hardware class, fixtures and helper revisions. See [how to read the result](docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/EXPERIMENTS.md#timing-targets). Use a matching product or delivery metric when the expected benefit is outside the checks.
+
 ## Show what the change establishes
 
 Every pull request states these six lines. One short phrase each is enough. This page is the only list. Other guides link here.

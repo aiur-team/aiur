@@ -5,7 +5,7 @@ import { measure, type Fact } from './measure.ts'
 const fields = ['passed', 'failed', 'skipped', 'cancelled', 'todo'] as const
 type Counts = Record<typeof fields[number], number>
 type Start = {
-  format: number, runner: string, revision: string | null, run: string, files: number, clean: boolean, startedMs: number, workload: string,
+  format: number, runner: string, goal?: string | null, revision: string | null, run: string, files: number, clean: boolean, startedMs: number, workload: string,
   runtime: { parallelism: number, cache: 'cold' | 'warm' | 'unknown', node: string, arch: string, platform: string, concurrency: number, timeout: number }
 }
 type Result = Counts & { path: string, tests: number, observedMs: number, durationMs: number }
@@ -53,6 +53,8 @@ export function readChecks(log: string) {
       if (start) throw Error('Expected one run')
       const header: Start = JSON.parse(payload)
       const { format, revision, files, run, workload, startedMs, runtime } = header
+      if (header.goal != null && (typeof header.goal !== 'string' || !/^[a-f0-9]{64}$/.test(header.goal)))
+        throw Error('Invalid goal binding')
       if (format !== 1 || typeof header.runner !== 'string' || !/^[a-f0-9]{64}$/.test(header.runner) ||
           !count(runtime.parallelism) || !runtime.parallelism || !['unknown', 'cold', 'warm'].includes(runtime.cache) ||
           !count(startedMs) || !files || files !== selected.size || typeof workload !== 'string' ||
@@ -128,7 +130,7 @@ export function readChecks(log: string) {
   if (end && elapsed && (Math.abs(end.endedMs - startedMs - elapsed) > Math.max(100, elapsed * 0.05) ||
       items.some(item => (item.durationMs ?? 0) > elapsed + 1))) gaps.push('Inconsistent durations')
   return { run, attempt, revision, capture, workload, environment, startedMs, endedMs, evidenceDigest,
-    base: job?.base ?? null, head: job?.head ?? null, runner: start.runner,
+    base: job?.base ?? null, head: job?.head ?? null, runner: start.runner, goal: start.goal ?? null,
     cohortDigest: report.cohortDigest, eligible: !gaps.length, totals, items, gaps,
     files: report.rows[0], wall: report.rows[1], durationMs: report.rows[1].value }
 }
