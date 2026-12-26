@@ -6,9 +6,13 @@
   "type": "module",
   "files": [
     "dist/choose.js", "dist/choose.d.ts",
+    "dist/health.js", "dist/health.d.ts",
+    "dist/effort.js", "dist/effort.d.ts",
     "NOTICE"
   ],
   "exports": {
-    "./choose": { "types": "./dist/choose.d.ts", "import": "./dist/choose.js" }
+    "./choose": { "types": "./dist/choose.d.ts", "import": "./dist/choose.js" },
+    "./health": { "types": "./dist/health.d.ts", "import": "./dist/health.js" },
+    "./effort": { "types": "./dist/effort.d.ts", "import": "./dist/effort.js" }
   }
 }
