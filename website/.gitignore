@@ -3,3 +3,4 @@ dist
 *.log
 .DS_Store
 public/aiur-style/
+public/build/*.js

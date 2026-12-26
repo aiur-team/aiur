@@ -9,16 +9,17 @@ Each ticket ID opens the current specification. The issue tracks scope and state
 [Full graph and structural waves](../validation.md) · [Later requests and conditional gaps](PRIORITIES.md#outside-the-baseline) · [Change the order](PRIORITIES.md#change-the-order) · [Source](order.json)
 
 - [1–4 · Recover one delegation](#recover-one-delegation)
-- [5–9 · Reuse the plan and role](#reuse-the-plan-and-role)
-- [10–13 · Close the creator loop](#close-the-creator-loop)
-- [14–18 · Bound GitHub reads](#bound-github-reads)
-- [19–33 · Prevent duplicate work](#prevent-duplicate-work)
-- [34–44 · Prove each package](#prove-each-package)
-- [45–61 · Protect the base](#protect-the-base)
-- [62–81 · Coordinate one repository](#coordinate-one-repository)
-- [82–97 · Reuse guidance safely](#reuse-guidance-safely)
-- [98–129 · See actual work](#see-actual-work)
-- [130–154 · Connect dependent work](#connect-dependent-work)
+- [5–6 · Capture a baseline](#capture-a-baseline)
+- [7–11 · Reuse the plan and role](#reuse-the-plan-and-role)
+- [12–15 · Close the creator loop](#close-the-creator-loop)
+- [16–20 · Bound GitHub reads](#bound-github-reads)
+- [21–35 · Prevent duplicate work](#prevent-duplicate-work)
+- [36–46 · Prove each package](#prove-each-package)
+- [47–63 · Protect the base](#protect-the-base)
+- [64–83 · Coordinate one repository](#coordinate-one-repository)
+- [84–99 · Reuse guidance safely](#reuse-guidance-safely)
+- [100–117 · Connect dependent work](#connect-dependent-work)
+- [118–154 · See actual work](#see-actual-work)
 - [155–175 · Preserve the dashboard](#preserve-the-dashboard)
 - [176–200 · Serve more callers](#serve-more-callers)
 - [201–232 · Increase useful capacity](#increase-useful-capacity)
@@ -32,9 +33,7 @@ For reference · [Phone App and Watch App are deferred indefinitely](#defer-phon
 
 ## Recover one delegation
 
-Give every later ticket a role-bound handoff. Reserve without launch, bind the actual worker, exercise loss, then verify one result from a second process.
-
-Use native supervised work while recovery is unproved. Before #9064 identify the packed entry and original-attempt lookup. Report a missing adapter separately.
+Give every later ticket a role-bound handoff. Reserve without launch, bind the actual worker, exercise loss, then verify one result from a second process. Use native supervised work while recovery is unproved. Before #9064 identify the packed entry and original-attempt lookup. Report a missing adapter separately.
 
 | Rank | Spec | Issue | Outcome | Needs |
 | ---: | --- | --- | --- | --- |
@@ -43,238 +42,225 @@ Use native supervised work while recovery is unproved. Before #9064 identify the
 | 3 | [V1-01-C](../components/BO-01.md#v1-01-c) | [#9063](https://github.com/aiur-team/aiur/issues/9063) | Agent Runner — Recover an interrupted attempt by cursor | #9061 |
 | 4 | [V1-01-D](../components/BO-01.md#v1-01-d) | [#9064](https://github.com/aiur-team/aiur/issues/9064) | Agent Runner — Delegate from an isolated Node caller | #9062, #9063 |
 
-## Reuse the plan and role
+## Capture a baseline
 
-Make later edits and skill selection repeatable. Check this saved order, pin one required skill and find the single guide that answers the request.
-
-Use the checked plan and role cards from day one. Defer the five package slices while the files suffice. Pull forward only the operation whose absence caused rework.
+Keep a measured starting point for every improvement. Record one observation and read a scoped cohort before changes obscure the old behavior. Begin with ordinary checks and delivery facts. Keep failed, unfinished and unmeasured work visible. Reuse the same definitions throughout the build. No experiment starts here.
 
 | Rank | Spec | Issue | Outcome | Needs |
 | ---: | --- | --- | --- | --- |
-| 5 | [V1-40-A](../components/BO-40.md#v1-40-a) | [#9211](https://github.com/aiur-team/aiur/issues/9211) | Build Order — Validate a saved order | — |
-| 6 | [V1-40-B](../components/BO-40.md#v1-40-b) | [#9212](https://github.com/aiur-team/aiur/issues/9212) | Build Order — Compute reproducible structural waves | #9211 |
-| 7 | [V1-41-A](../components/BO-41.md#v1-41-a) | [#9215](https://github.com/aiur-team/aiur/issues/9215) | Skill Manager — Calculate one skill's file closure | — |
-| 8 | [V1-42-A](../components/BO-42.md#v1-42-a) | [#9219](https://github.com/aiur-team/aiur/issues/9219) | Skill Directory — Project declared operations into a portable index | — |
-| 9 | [V1-42-B](../components/BO-42.md#v1-42-b) | [#9220](https://github.com/aiur-team/aiur/issues/9220) | Skill Directory — Route a task with minimal context | #9219 |
+| 5 | [V1-31-A](../components/BO-31.md#v1-31-a) | [#9176](https://github.com/aiur-team/aiur/issues/9176) | Run Telemetry — Normalize one observation | — |
+| 6 | [V1-33-A](../components/BO-33.md#v1-33-a) | [#9184](https://github.com/aiur-team/aiur/issues/9184) | Analytics — Freeze a scoped delivery cohort | — |
+
+## Reuse the plan and role
+
+Make later edits and skill selection repeatable. Check this saved order, pin one required skill and find the single guide that answers the request. Use the plan and role cards immediately. Look up an approved operation before writing a helper. Pull forward only a missing lookup or binding when the files fail.
+
+| Rank | Spec | Issue | Outcome | Needs |
+| ---: | --- | --- | --- | --- |
+| 7 | [V1-40-A](../components/BO-40.md#v1-40-a) | [#9211](https://github.com/aiur-team/aiur/issues/9211) | Build Order — Validate a saved order | — |
+| 8 | [V1-40-B](../components/BO-40.md#v1-40-b) | [#9212](https://github.com/aiur-team/aiur/issues/9212) | Build Order — Compute reproducible structural waves | #9211 |
+| 9 | [V1-41-A](../components/BO-41.md#v1-41-a) | [#9215](https://github.com/aiur-team/aiur/issues/9215) | Skill Manager — Calculate one skill's file closure | — |
+| 10 | [V1-42-A](../components/BO-42.md#v1-42-a) | [#9219](https://github.com/aiur-team/aiur/issues/9219) | Skill Directory — Project declared operations into a portable index | — |
+| 11 | [V1-42-B](../components/BO-42.md#v1-42-b) | [#9220](https://github.com/aiur-team/aiur/issues/9220) | Skill Directory — Route a task with minimal context | #9219 |
 
 ## Close the creator loop
 
-Reuse one authorized answer and distinguish queuing from actual worker receipt. This protects both UI iteration and the next blocked agent.
-
-Start from existing consumer bindings and cheap fixtures. An unavailable host keeps end-to-end delivery unverified. Never wait for a nonessential preference.
+Reuse one authorized answer and distinguish queuing from actual worker receipt. This protects both UI iteration and the next blocked agent. Start from existing consumer bindings and cheap fixtures. An unavailable host keeps end-to-end delivery unverified. Never wait for a nonessential preference.
 
 | Rank | Spec | Issue | Outcome | Needs |
 | ---: | --- | --- | --- | --- |
-| 10 | [V1-15-A](../components/BO-15.md#v1-15-a) | [#9116](https://github.com/aiur-team/aiur/issues/9116) | Request — Open a ticket-free Request | — |
-| 11 | [V1-15-B](../components/BO-15.md#v1-15-b) | [#9117](https://github.com/aiur-team/aiur/issues/9117) | Request — Record a Command once | #9116 |
-| 12 | [V1-50-A](../components/BO-50.md#v1-50-a) | [#9251](https://github.com/aiur-team/aiur/issues/9251) | Message Delivery — Preview one listener policy | — |
-| 13 | [V1-50-C](../components/BO-50.md#v1-50-c) | [#9253](https://github.com/aiur-team/aiur/issues/9253) | Message Delivery — Reconcile attempts at their original target | #9251 |
+| 12 | [V1-15-A](../components/BO-15.md#v1-15-a) | [#9116](https://github.com/aiur-team/aiur/issues/9116) | Request — Open a ticket-free Request | — |
+| 13 | [V1-15-B](../components/BO-15.md#v1-15-b) | [#9117](https://github.com/aiur-team/aiur/issues/9117) | Request — Record a Command once | #9116 |
+| 14 | [V1-50-A](../components/BO-50.md#v1-50-a) | [#9251](https://github.com/aiur-team/aiur/issues/9251) | Message Delivery — Preview one listener policy | — |
+| 15 | [V1-50-C](../components/BO-50.md#v1-50-c) | [#9253](https://github.com/aiur-team/aiur/issues/9253) | Message Delivery — Reconcile attempts at their original target | #9251 |
 
 ## Bound GitHub reads
 
-Qualify one funded GitHub reader and preserve the old dashboard navigation against a saved snapshot. Viewer counts must never change the upstream trace.
-
-Use an offline fixture until a caller needs live GitHub. Carry the zero-read check into every view. Never make a viewer wait on an unbounded refresh.
+Qualify one funded GitHub reader and preserve the old dashboard navigation against a saved snapshot. Viewer counts must never change the upstream trace. Use an offline fixture until a caller needs live GitHub. Carry the zero-read check into every view. Never make a viewer wait on an unbounded refresh.
 
 | Rank | Spec | Issue | Outcome | Needs |
 | ---: | --- | --- | --- | --- |
-| 14 | [V1-02-A](../components/BO-02.md#v1-02-a) | [#9065](https://github.com/aiur-team/aiur/issues/9065) | GitHub Access — Classify eligible gh calls | — |
-| 15 | [V1-02-B](../components/BO-02.md#v1-02-b) | [#9066](https://github.com/aiur-team/aiur/issues/9066) | GitHub Access — Prove cache invalidation under overlap | #9065 |
-| 16 | [V1-02-C](../components/BO-02.md#v1-02-c) | [#9067](https://github.com/aiur-team/aiur/issues/9067) | GitHub Access — Expose broker admission receipts | #9065 |
-| 17 | [V1-02-D](../components/BO-02.md#v1-02-d) | [#9068](https://github.com/aiur-team/aiur/issues/9068) | GitHub Access — Read a ticket and its live verdicts | #9066, #9067 |
-| 18 | [V1-48-A](../components/BO-48.md#v1-48-a) | [#9243](https://github.com/aiur-team/aiur/issues/9243) | Dashboard — Pin the dashboard drill-down and slot contract | — |
+| 16 | [V1-02-A](../components/BO-02.md#v1-02-a) | [#9065](https://github.com/aiur-team/aiur/issues/9065) | GitHub Access — Classify eligible gh calls | — |
+| 17 | [V1-02-B](../components/BO-02.md#v1-02-b) | [#9066](https://github.com/aiur-team/aiur/issues/9066) | GitHub Access — Prove cache invalidation under overlap | #9065 |
+| 18 | [V1-02-C](../components/BO-02.md#v1-02-c) | [#9067](https://github.com/aiur-team/aiur/issues/9067) | GitHub Access — Expose broker admission receipts | #9065 |
+| 19 | [V1-02-D](../components/BO-02.md#v1-02-d) | [#9068](https://github.com/aiur-team/aiur/issues/9068) | GitHub Access — Read a ticket and its live verdicts | #9066, #9067 |
+| 20 | [V1-48-A](../components/BO-48.md#v1-48-a) | [#9243](https://github.com/aiur-team/aiur/issues/9243) | Dashboard — Pin the dashboard drill-down and slot contract | — |
 
 ## Prevent duplicate work
 
-Find a conflicting intent, resume the current attempt, verify the checkout, and protect the effect if two workers could race.
-
-Use live tracker reads and one writer until claims and fencing are proven. Bring the checkout or isolation slice forward before granting any additional writer.
+Find a conflicting intent, resume the current attempt, verify the checkout, and protect the effect if two workers could race. Use live tracker reads and one writer until claims and fencing are proven. Bring the checkout or isolation slice forward before granting any additional writer.
 
 | Rank | Spec | Issue | Outcome | Needs |
 | ---: | --- | --- | --- | --- |
-| 19 | [V1-08-A](../components/BO-08.md#v1-08-a) | [#9088](https://github.com/aiur-team/aiur/issues/9088) | Request Intake — Compare related work before proposing a ticket | — |
-| 20 | [V1-09-A](../components/BO-09.md#v1-09-a) | [#9092](https://github.com/aiur-team/aiur/issues/9092) | Ticket Handling — Explain the next ticket action | — |
-| 21 | [V1-09-B](../components/BO-09.md#v1-09-b) | [#9093](https://github.com/aiur-team/aiur/issues/9093) | Ticket Handling — Recover the existing attempt or PR | #9092 |
-| 22 | [V1-26-A](../components/BO-26.md#v1-26-a) | [#9156](https://github.com/aiur-team/aiur/issues/9156) | Workspace Manager — Verify an existing checkout without mutation | — |
-| 23 | [V1-26-B](../components/BO-26.md#v1-26-b) | [#9157](https://github.com/aiur-team/aiur/issues/9157) | Workspace Manager — Create an isolated writer at a pinned commit | #9156 |
-| 24 | [V1-26-C](../components/BO-26.md#v1-26-c) | [#9158](https://github.com/aiur-team/aiur/issues/9158) | Workspace Manager — Preserve uncertain workspace ownership | #9156 |
-| 25 | [V1-26-D](../components/BO-26.md#v1-26-d) | [#9159](https://github.com/aiur-team/aiur/issues/9159) | Workspace Manager — Resume after interrupted setup | #9157, #9158 |
-| 26 | [V1-13-A](../components/BO-13.md#v1-13-a) | [#9109](https://github.com/aiur-team/aiur/issues/9109) | Agent Sandbox — Match an enforceable worker profile | — |
-| 27 | [V1-13-B](../components/BO-13.md#v1-13-b) | [#9110](https://github.com/aiur-team/aiur/issues/9110) | Agent Sandbox — Bind one worker to native isolation | #9109 |
-| 28 | [V1-13-C](../components/BO-13.md#v1-13-c) | [#9111](https://github.com/aiur-team/aiur/issues/9111) | Agent Sandbox — Confirm whole-tree cleanup | #9109 |
-| 29 | [V1-13-D](../components/BO-13.md#v1-13-d) | [#9112](https://github.com/aiur-team/aiur/issues/9112) | Agent Sandbox — Qualify one isolated worker consumer | #9110, #9111 |
-| 30 | [V1-03-A](../components/BO-03.md#v1-03-a) | [#9069](https://github.com/aiur-team/aiur/issues/9069) | Work Claims — Grant one scoped lease | — |
-| 31 | [V1-03-B](../components/BO-03.md#v1-03-b) | [#9070](https://github.com/aiur-team/aiur/issues/9070) | Work Claims — Renew and hand back ownership | #9069 |
-| 32 | [V1-03-C](../components/BO-03.md#v1-03-c) | [#9071](https://github.com/aiur-team/aiur/issues/9071) | Work Claims — Fence a protected effect at commit | #9069 |
-| 33 | [V1-03-D](../components/BO-03.md#v1-03-d) | [#9072](https://github.com/aiur-team/aiur/issues/9072) | Work Claims — Recover an ambiguous publication | #9070, #9071 |
+| 21 | [V1-08-A](../components/BO-08.md#v1-08-a) | [#9088](https://github.com/aiur-team/aiur/issues/9088) | Request Intake — Compare related work before proposing a ticket | — |
+| 22 | [V1-09-A](../components/BO-09.md#v1-09-a) | [#9092](https://github.com/aiur-team/aiur/issues/9092) | Ticket Handling — Explain the next ticket action | — |
+| 23 | [V1-09-B](../components/BO-09.md#v1-09-b) | [#9093](https://github.com/aiur-team/aiur/issues/9093) | Ticket Handling — Recover the existing attempt or PR | #9092 |
+| 24 | [V1-26-A](../components/BO-26.md#v1-26-a) | [#9156](https://github.com/aiur-team/aiur/issues/9156) | Workspace Manager — Verify an existing checkout without mutation | — |
+| 25 | [V1-26-B](../components/BO-26.md#v1-26-b) | [#9157](https://github.com/aiur-team/aiur/issues/9157) | Workspace Manager — Create an isolated writer at a pinned commit | #9156 |
+| 26 | [V1-26-C](../components/BO-26.md#v1-26-c) | [#9158](https://github.com/aiur-team/aiur/issues/9158) | Workspace Manager — Preserve uncertain workspace ownership | #9156 |
+| 27 | [V1-26-D](../components/BO-26.md#v1-26-d) | [#9159](https://github.com/aiur-team/aiur/issues/9159) | Workspace Manager — Resume after interrupted setup | #9157, #9158 |
+| 28 | [V1-13-A](../components/BO-13.md#v1-13-a) | [#9109](https://github.com/aiur-team/aiur/issues/9109) | Agent Sandbox — Match an enforceable worker profile | — |
+| 29 | [V1-13-B](../components/BO-13.md#v1-13-b) | [#9110](https://github.com/aiur-team/aiur/issues/9110) | Agent Sandbox — Bind one worker to native isolation | #9109 |
+| 30 | [V1-13-C](../components/BO-13.md#v1-13-c) | [#9111](https://github.com/aiur-team/aiur/issues/9111) | Agent Sandbox — Confirm whole-tree cleanup | #9109 |
+| 31 | [V1-13-D](../components/BO-13.md#v1-13-d) | [#9112](https://github.com/aiur-team/aiur/issues/9112) | Agent Sandbox — Qualify one isolated worker consumer | #9110, #9111 |
+| 32 | [V1-03-A](../components/BO-03.md#v1-03-a) | [#9069](https://github.com/aiur-team/aiur/issues/9069) | Work Claims — Grant one scoped lease | — |
+| 33 | [V1-03-B](../components/BO-03.md#v1-03-b) | [#9070](https://github.com/aiur-team/aiur/issues/9070) | Work Claims — Renew and hand back ownership | #9069 |
+| 34 | [V1-03-C](../components/BO-03.md#v1-03-c) | [#9071](https://github.com/aiur-team/aiur/issues/9071) | Work Claims — Fence a protected effect at commit | #9069 |
+| 35 | [V1-03-D](../components/BO-03.md#v1-03-d) | [#9072](https://github.com/aiur-team/aiur/issues/9072) | Work Claims — Recover an ambiguous publication | #9070, #9071 |
 
 ## Prove each package
 
-Reuse artifact identity and consumer checks across packages. Give later integrations a small declaration, compatibility checks and an outside consumer.
-
-Start with a direct local test in the first ticket. Extract the repeated check only after two real consumers. Keep the all-components report last.
+Reuse artifact identity and consumer checks across packages. Give later integrations a small declaration, compatibility checks and an outside consumer. Start with a direct local test in the first ticket. Extract the repeated check only after two real consumers. Keep the all-components report last.
 
 | Rank | Spec | Issue | Outcome | Needs |
 | ---: | --- | --- | --- | --- |
-| 34 | [V1-77-A](../components/BO-77.md#v1-77-a) | [#9340](https://github.com/aiur-team/aiur/issues/9340) | Component Tests — Report evidence for one packed artifact | — |
-| 35 | [V1-77-B](../components/BO-77.md#v1-77-b) | [#9341](https://github.com/aiur-team/aiur/issues/9341) | Component Tests — Install outside the checkout | #9340 |
-| 36 | [V1-77-C](../components/BO-77.md#v1-77-c) | [#9342](https://github.com/aiur-team/aiur/issues/9342) | Component Tests — Compare observable behavior across clients | #9340 |
-| 37 | [V1-04-A](../components/BO-04.md#v1-04-a) | [#9073](https://github.com/aiur-team/aiur/issues/9073) | Shared Contracts — Validate one outside operation | — |
-| 38 | [V1-04-B](../components/BO-04.md#v1-04-b) | [#9074](https://github.com/aiur-team/aiur/issues/9074) | Shared Contracts — Check wire compatibility across languages | #9073 |
-| 39 | [V1-04-C](../components/BO-04.md#v1-04-c) | [#9075](https://github.com/aiur-team/aiur/issues/9075) | Shared Contracts — Identify uncovered operation outcomes | #9073 |
-| 40 | [V1-04-D](../components/BO-04.md#v1-04-d) | [#9076](https://github.com/aiur-team/aiur/issues/9076) | Shared Contracts — Install an operation outside the monorepo | #9074, #9075 |
-| 41 | [V1-12-A](../components/BO-12.md#v1-12-a) | [#9104](https://github.com/aiur-team/aiur/issues/9104) | Code Health — Report new ownership violations | — |
-| 42 | [V1-12-B](../components/BO-12.md#v1-12-b) | [#9105](https://github.com/aiur-team/aiur/issues/9105) | Code Health — Distinguish consumers from duplicate implementations | #9104 |
-| 43 | [V1-12-C](../components/BO-12.md#v1-12-c) | [#9107](https://github.com/aiur-team/aiur/issues/9107) | Code Health — Separate growth from moves and drift | #9104 |
-| 44 | [V1-12-D](../components/BO-12.md#v1-12-d) | [#9108](https://github.com/aiur-team/aiur/issues/9108) | Code Health — Review a representative change offline | #9105, #9107 |
+| 36 | [V1-77-A](../components/BO-77.md#v1-77-a) | [#9340](https://github.com/aiur-team/aiur/issues/9340) | Component Tests — Report evidence for one packed artifact | — |
+| 37 | [V1-77-B](../components/BO-77.md#v1-77-b) | [#9341](https://github.com/aiur-team/aiur/issues/9341) | Component Tests — Install outside the checkout | #9340 |
+| 38 | [V1-77-C](../components/BO-77.md#v1-77-c) | [#9342](https://github.com/aiur-team/aiur/issues/9342) | Component Tests — Compare observable behavior across clients | #9340 |
+| 39 | [V1-04-A](../components/BO-04.md#v1-04-a) | [#9073](https://github.com/aiur-team/aiur/issues/9073) | Shared Contracts — Validate one outside operation | — |
+| 40 | [V1-04-B](../components/BO-04.md#v1-04-b) | [#9074](https://github.com/aiur-team/aiur/issues/9074) | Shared Contracts — Check wire compatibility across languages | #9073 |
+| 41 | [V1-04-C](../components/BO-04.md#v1-04-c) | [#9075](https://github.com/aiur-team/aiur/issues/9075) | Shared Contracts — Identify uncovered operation outcomes | #9073 |
+| 42 | [V1-04-D](../components/BO-04.md#v1-04-d) | [#9076](https://github.com/aiur-team/aiur/issues/9076) | Shared Contracts — Install an operation outside the monorepo | #9074, #9075 |
+| 43 | [V1-12-A](../components/BO-12.md#v1-12-a) | [#9104](https://github.com/aiur-team/aiur/issues/9104) | Code Health — Report new ownership violations | — |
+| 44 | [V1-12-B](../components/BO-12.md#v1-12-b) | [#9105](https://github.com/aiur-team/aiur/issues/9105) | Code Health — Distinguish consumers from duplicate implementations | #9104 |
+| 45 | [V1-12-C](../components/BO-12.md#v1-12-c) | [#9107](https://github.com/aiur-team/aiur/issues/9107) | Code Health — Separate growth from moves and drift | #9104 |
+| 46 | [V1-12-D](../components/BO-12.md#v1-12-d) | [#9108](https://github.com/aiur-team/aiur/issues/9108) | Code Health — Review a representative change offline | #9105, #9107 |
 
 ## Protect the base
 
-Bound GitHub reads, pin failures to the right attempt and head, then enforce review and admission at the actual queue.
-
-Use existing required checks now. Move a failing-base diagnosis ahead of new features when that failure already holds up delivery.
+Bound GitHub reads, pin failures to the right attempt and head, then enforce review and admission at the actual queue. Keep required checks. Prioritize a stale retry or missing queue entry blocking delivery. Use read-only evidence before considering any retry.
 
 | Rank | Spec | Issue | Outcome | Needs |
 | ---: | --- | --- | --- | --- |
-| 45 | [V1-06-A](../components/BO-06.md#v1-06-a) | [#9081](https://github.com/aiur-team/aiur/issues/9081) | Main Branch Health — Resolve one required check set | — |
-| 46 | [V1-06-B](../components/BO-06.md#v1-06-b) | [#9082](https://github.com/aiur-team/aiur/issues/9082) | Main Branch Health — Collect pinned branch observations | #9081 |
-| 47 | [V1-06-C](../components/BO-06.md#v1-06-c) | [#9083](https://github.com/aiur-team/aiur/issues/9083) | Main Branch Health — Show branch health without a watcher | #9082, #9068 |
-| 48 | [V1-10-A](../components/BO-10.md#v1-10-a) | [#9096](https://github.com/aiur-team/aiur/issues/9096) | PR Evidence Check — Classify proof for one head | — |
-| 49 | [V1-10-B](../components/BO-10.md#v1-10-b) | [#9097](https://github.com/aiur-team/aiur/issues/9097) | PR Evidence Check — Check artifact identity from another host | #9096 |
-| 50 | [V1-10-C](../components/BO-10.md#v1-10-c) | [#9098](https://github.com/aiur-team/aiur/issues/9098) | PR Evidence Check — Resolve reruns without trusting titles | #9096 |
-| 51 | [V1-10-D](../components/BO-10.md#v1-10-d) | [#9099](https://github.com/aiur-team/aiur/issues/9099) | PR Evidence Check — Explain a PR decision in a clean checkout | #9097, #9098, #9068 |
-| 52 | [V1-34-A](../components/BO-34.md#v1-34-a) | [#9188](https://github.com/aiur-team/aiur/issues/9188) | CI Diagnosis — Pin the failed attempt | — |
-| 53 | [V1-34-B](../components/BO-34.md#v1-34-b) | [#9189](https://github.com/aiur-team/aiur/issues/9189) | CI Diagnosis — Challenge the first explanation | #9188 |
-| 54 | [V1-34-C](../components/BO-34.md#v1-34-c) | [#9190](https://github.com/aiur-team/aiur/issues/9190) | CI Diagnosis — Hand a revision-bound diagnosis to review | #9189, #9068 |
-| 55 | [V1-14-A](../components/BO-14.md#v1-14-a) | [#9113](https://github.com/aiur-team/aiur/issues/9113) | Review Policy — Explain which rule wins | — |
-| 56 | [V1-14-B](../components/BO-14.md#v1-14-b) | [#9114](https://github.com/aiur-team/aiur/issues/9114) | Review Policy — Apply the finding threshold | #9113 |
-| 57 | [V1-14-C](../components/BO-14.md#v1-14-c) | [#9115](https://github.com/aiur-team/aiur/issues/9115) | Review Policy — Compare the merge caller against fresh evidence | #9114 |
-| 58 | [V1-11-A](../components/BO-11.md#v1-11-a) | [#9100](https://github.com/aiur-team/aiur/issues/9100) | Merge Queue — Evaluate admission for one target | — |
-| 59 | [V1-11-B](../components/BO-11.md#v1-11-b) | [#9101](https://github.com/aiur-team/aiur/issues/9101) | Merge Queue — Enqueue the reviewed revision once | #9100 |
-| 60 | [V1-11-C](../components/BO-11.md#v1-11-c) | [#9102](https://github.com/aiur-team/aiur/issues/9102) | Merge Queue — Resolve the landed commit on the target | #9100 |
-| 61 | [V1-11-D](../components/BO-11.md#v1-11-d) | [#9103](https://github.com/aiur-team/aiur/issues/9103) | Merge Queue — Resume a queue observer after disconnect | #9101, #9102, #9083, #9099, #9115 |
+| 47 | [V1-06-A](../components/BO-06.md#v1-06-a) | [#9081](https://github.com/aiur-team/aiur/issues/9081) | Main Branch Health — Resolve one required check set | — |
+| 48 | [V1-06-B](../components/BO-06.md#v1-06-b) | [#9082](https://github.com/aiur-team/aiur/issues/9082) | Main Branch Health — Collect pinned branch observations | #9081 |
+| 49 | [V1-06-C](../components/BO-06.md#v1-06-c) | [#9083](https://github.com/aiur-team/aiur/issues/9083) | Main Branch Health — Show branch health without a watcher | #9082, #9068 |
+| 50 | [V1-10-A](../components/BO-10.md#v1-10-a) | [#9096](https://github.com/aiur-team/aiur/issues/9096) | PR Evidence Check — Classify proof for one head | — |
+| 51 | [V1-10-B](../components/BO-10.md#v1-10-b) | [#9097](https://github.com/aiur-team/aiur/issues/9097) | PR Evidence Check — Check artifact identity from another host | #9096 |
+| 52 | [V1-10-C](../components/BO-10.md#v1-10-c) | [#9098](https://github.com/aiur-team/aiur/issues/9098) | PR Evidence Check — Resolve reruns without trusting titles | #9096 |
+| 53 | [V1-10-D](../components/BO-10.md#v1-10-d) | [#9099](https://github.com/aiur-team/aiur/issues/9099) | PR Evidence Check — Explain a PR decision in a clean checkout | #9097, #9098, #9068 |
+| 54 | [V1-34-A](../components/BO-34.md#v1-34-a) | [#9188](https://github.com/aiur-team/aiur/issues/9188) | CI Diagnosis — Pin the failed attempt | — |
+| 55 | [V1-34-B](../components/BO-34.md#v1-34-b) | [#9189](https://github.com/aiur-team/aiur/issues/9189) | CI Diagnosis — Challenge the first explanation | #9188 |
+| 56 | [V1-34-C](../components/BO-34.md#v1-34-c) | [#9190](https://github.com/aiur-team/aiur/issues/9190) | CI Diagnosis — Hand a revision-bound diagnosis to review | #9189, #9068 |
+| 57 | [V1-14-A](../components/BO-14.md#v1-14-a) | [#9113](https://github.com/aiur-team/aiur/issues/9113) | Review Policy — Explain which rule wins | — |
+| 58 | [V1-14-B](../components/BO-14.md#v1-14-b) | [#9114](https://github.com/aiur-team/aiur/issues/9114) | Review Policy — Apply the finding threshold | #9113 |
+| 59 | [V1-14-C](../components/BO-14.md#v1-14-c) | [#9115](https://github.com/aiur-team/aiur/issues/9115) | Review Policy — Compare the merge caller against fresh evidence | #9114 |
+| 60 | [V1-11-A](../components/BO-11.md#v1-11-a) | [#9100](https://github.com/aiur-team/aiur/issues/9100) | Merge Queue — Evaluate admission for one target | — |
+| 61 | [V1-11-B](../components/BO-11.md#v1-11-b) | [#9101](https://github.com/aiur-team/aiur/issues/9101) | Merge Queue — Enqueue the reviewed revision once | #9100 |
+| 62 | [V1-11-C](../components/BO-11.md#v1-11-c) | [#9102](https://github.com/aiur-team/aiur/issues/9102) | Merge Queue — Resolve the landed commit on the target | #9100 |
+| 63 | [V1-11-D](../components/BO-11.md#v1-11-d) | [#9103](https://github.com/aiur-team/aiur/issues/9103) | Merge Queue — Resume a queue observer after disconnect | #9101, #9102, #9083, #9099, #9115 |
 
 ## Coordinate one repository
 
-Read real tracker identity, finish intake and ticket recovery and restore one interrupted conversation without a second owner.
-
-Keep the second tracker fixture local until needed. Never treat simulated reconciliation as cross-machine safety.
+Read real tracker identity, finish intake and ticket recovery and restore one interrupted conversation without a second owner. Keep the second tracker fixture local until needed. Never treat simulated reconciliation as cross-machine safety.
 
 | Rank | Spec | Issue | Outcome | Needs |
 | ---: | --- | --- | --- | --- |
-| 62 | [V1-07-A](../components/BO-07.md#v1-07-a) | [#9084](https://github.com/aiur-team/aiur/issues/9084) | Issue Tracker — Expose a scoped tracker reader | — |
-| 63 | [V1-07-B](../components/BO-07.md#v1-07-b) | [#9085](https://github.com/aiur-team/aiur/issues/9085) | Issue Tracker — Map a GitHub issue without a daemon | #9084 |
-| 64 | [V1-07-C](../components/BO-07.md#v1-07-c) | [#9086](https://github.com/aiur-team/aiur/issues/9086) | Issue Tracker — Map Linear by immutable identity | #9084 |
-| 65 | [V1-07-D](../components/BO-07.md#v1-07-d) | [#9087](https://github.com/aiur-team/aiur/issues/9087) | Issue Tracker — Verify an intake consumer across adapters | #9085, #9086, #9068 |
-| 66 | [V1-08-B](../components/BO-08.md#v1-08-b) | [#9089](https://github.com/aiur-team/aiur/issues/9089) | Request Intake — Guard edits with the reviewed snapshot | #9088 |
-| 67 | [V1-08-C](../components/BO-08.md#v1-08-c) | [#9090](https://github.com/aiur-team/aiur/issues/9090) | Request Intake — Preserve context when combining tickets | #9088 |
-| 68 | [V1-08-D](../components/BO-08.md#v1-08-d) | [#9091](https://github.com/aiur-team/aiur/issues/9091) | Request Intake — Exercise concurrent intake from a tracker consumer | #9089, #9090, #9087, #9072 |
-| 69 | [V1-09-C](../components/BO-09.md#v1-09-c) | [#9094](https://github.com/aiur-team/aiur/issues/9094) | Ticket Handling — Apply a proven terminal decision | #9092 |
-| 70 | [V1-09-D](../components/BO-09.md#v1-09-d) | [#9095](https://github.com/aiur-team/aiur/issues/9095) | Ticket Handling — Replay a full ticket from a standalone worker | #9093, #9094, #9064, #9072, #9087 |
-| 71 | [V1-20-A](../components/BO-20.md#v1-20-a) | [#9134](https://github.com/aiur-team/aiur/issues/9134) | Capability Routing — Describe the required operation and target | — |
-| 72 | [V1-20-B](../components/BO-20.md#v1-20-b) | [#9135](https://github.com/aiur-team/aiur/issues/9135) | Capability Routing — Check each session's advertised capabilities | #9134 |
-| 73 | [V1-20-C](../components/BO-20.md#v1-20-c) | [#9136](https://github.com/aiur-team/aiur/issues/9136) | Capability Routing — Walk through a dropped receipt | #9135 |
-| 74 | [V1-49-A](../components/BO-49.md#v1-49-a) | [#9247](https://github.com/aiur-team/aiur/issues/9247) | Shared Chat — Select a channel and verify its audience | — |
-| 75 | [V1-49-B](../components/BO-49.md#v1-49-b) | [#9248](https://github.com/aiur-team/aiur/issues/9248) | Shared Chat — Check service-only delivery receipts | #9247 |
-| 76 | [V1-49-C](../components/BO-49.md#v1-49-c) | [#9249](https://github.com/aiur-team/aiur/issues/9249) | Shared Chat — Check a themed frontend without a local service | #9247 |
-| 77 | [V1-49-D](../components/BO-49.md#v1-49-d) | [#9250](https://github.com/aiur-team/aiur/issues/9250) | Shared Chat — Rehearse independent Khala upgrades | #9248, #9249 |
-| 78 | [V1-50-B](../components/BO-50.md#v1-50-b) | [#9252](https://github.com/aiur-team/aiur/issues/9252) | Message Delivery — Apply independent channel settings | #9251 |
-| 79 | [V1-50-D](../components/BO-50.md#v1-50-d) | [#9254](https://github.com/aiur-team/aiur/issues/9254) | Message Delivery — Replay a disconnected worker handoff | #9252, #9253, #9064, #9250, #9136 |
-| 80 | [V1-15-C](../components/BO-15.md#v1-15-c) | [#9118](https://github.com/aiur-team/aiur/issues/9118) | Request — Make the Request Widget independently usable | #9116 |
-| 81 | [V1-15-D](../components/BO-15.md#v1-15-d) | [#9119](https://github.com/aiur-team/aiur/issues/9119) | Request — Reconcile terminal and widget receipts | #9117, #9118, #9076 |
+| 64 | [V1-07-A](../components/BO-07.md#v1-07-a) | [#9084](https://github.com/aiur-team/aiur/issues/9084) | Issue Tracker — Expose a scoped tracker reader | — |
+| 65 | [V1-07-B](../components/BO-07.md#v1-07-b) | [#9085](https://github.com/aiur-team/aiur/issues/9085) | Issue Tracker — Map a GitHub issue without a daemon | #9084 |
+| 66 | [V1-07-C](../components/BO-07.md#v1-07-c) | [#9086](https://github.com/aiur-team/aiur/issues/9086) | Issue Tracker — Map Linear by immutable identity | #9084 |
+| 67 | [V1-07-D](../components/BO-07.md#v1-07-d) | [#9087](https://github.com/aiur-team/aiur/issues/9087) | Issue Tracker — Verify an intake consumer across adapters | #9085, #9086, #9068 |
+| 68 | [V1-08-B](../components/BO-08.md#v1-08-b) | [#9089](https://github.com/aiur-team/aiur/issues/9089) | Request Intake — Guard edits with the reviewed snapshot | #9088 |
+| 69 | [V1-08-C](../components/BO-08.md#v1-08-c) | [#9090](https://github.com/aiur-team/aiur/issues/9090) | Request Intake — Preserve context when combining tickets | #9088 |
+| 70 | [V1-08-D](../components/BO-08.md#v1-08-d) | [#9091](https://github.com/aiur-team/aiur/issues/9091) | Request Intake — Exercise concurrent intake from a tracker consumer | #9089, #9090, #9087, #9072 |
+| 71 | [V1-09-C](../components/BO-09.md#v1-09-c) | [#9094](https://github.com/aiur-team/aiur/issues/9094) | Ticket Handling — Apply a proven terminal decision | #9092 |
+| 72 | [V1-09-D](../components/BO-09.md#v1-09-d) | [#9095](https://github.com/aiur-team/aiur/issues/9095) | Ticket Handling — Replay a full ticket from a standalone worker | #9093, #9094, #9064, #9072, #9087 |
+| 73 | [V1-20-A](../components/BO-20.md#v1-20-a) | [#9134](https://github.com/aiur-team/aiur/issues/9134) | Capability Routing — Describe the required operation and target | — |
+| 74 | [V1-20-B](../components/BO-20.md#v1-20-b) | [#9135](https://github.com/aiur-team/aiur/issues/9135) | Capability Routing — Check each session's advertised capabilities | #9134 |
+| 75 | [V1-20-C](../components/BO-20.md#v1-20-c) | [#9136](https://github.com/aiur-team/aiur/issues/9136) | Capability Routing — Walk through a dropped receipt | #9135 |
+| 76 | [V1-49-A](../components/BO-49.md#v1-49-a) | [#9247](https://github.com/aiur-team/aiur/issues/9247) | Shared Chat — Select a channel and verify its audience | — |
+| 77 | [V1-49-B](../components/BO-49.md#v1-49-b) | [#9248](https://github.com/aiur-team/aiur/issues/9248) | Shared Chat — Check service-only delivery receipts | #9247 |
+| 78 | [V1-49-C](../components/BO-49.md#v1-49-c) | [#9249](https://github.com/aiur-team/aiur/issues/9249) | Shared Chat — Check a themed frontend without a local service | #9247 |
+| 79 | [V1-49-D](../components/BO-49.md#v1-49-d) | [#9250](https://github.com/aiur-team/aiur/issues/9250) | Shared Chat — Rehearse independent Khala upgrades | #9248, #9249 |
+| 80 | [V1-50-B](../components/BO-50.md#v1-50-b) | [#9252](https://github.com/aiur-team/aiur/issues/9252) | Message Delivery — Apply independent channel settings | #9251 |
+| 81 | [V1-50-D](../components/BO-50.md#v1-50-d) | [#9254](https://github.com/aiur-team/aiur/issues/9254) | Message Delivery — Replay a disconnected worker handoff | #9252, #9253, #9064, #9250, #9136 |
+| 82 | [V1-15-C](../components/BO-15.md#v1-15-c) | [#9118](https://github.com/aiur-team/aiur/issues/9118) | Request — Make the Request Widget independently usable | #9116 |
+| 83 | [V1-15-D](../components/BO-15.md#v1-15-d) | [#9119](https://github.com/aiur-team/aiur/issues/9119) | Request — Reconcile terminal and widget receipts | #9117, #9118, #9076 |
 
 ## Reuse guidance safely
 
-Carry forward only the proven skills, learn from a specific failure and resolve selected settings without installing a whole library.
-
-Prefer client-native loading. Defer installation or setup where a checked link or one project instruction already works.
+Carry forward only the proven skills, learn from a specific failure and resolve selected settings without installing a whole library. Prefer client-native loading. Defer installation or setup where a checked link or one project instruction already works.
 
 | Rank | Spec | Issue | Outcome | Needs |
 | ---: | --- | --- | --- | --- |
-| 82 | [V1-55-A](../components/BO-55.md#v1-55-a) | [#9269](https://github.com/aiur-team/aiur/issues/9269) | Research Spike — Frame one decision with a stopping rule | — |
-| 83 | [V1-55-B](../components/BO-55.md#v1-55-b) | [#9270](https://github.com/aiur-team/aiur/issues/9270) | Research Spike — Preserve a discoverable correction | #9269 |
-| 84 | [V1-55-C](../components/BO-55.md#v1-55-c) | [#9271](https://github.com/aiur-team/aiur/issues/9271) | Research Spike — Check retrieval from two planning contexts | #9270 |
-| 85 | [V1-40-C](../components/BO-40.md#v1-40-c) | [#9213](https://github.com/aiur-team/aiur/issues/9213) | Build Order — Project a feature without hiding dependencies | #9211 |
-| 86 | [V1-40-D](../components/BO-40.md#v1-40-d) | [#9214](https://github.com/aiur-team/aiur/issues/9214) | Build Order — Exercise planner and renderer across releases | #9212, #9213, #9076 |
-| 87 | [V1-41-B](../components/BO-41.md#v1-41-b) | [#9216](https://github.com/aiur-team/aiur/issues/9216) | Skill Manager — Preview upgrades against real target contents | #9215 |
-| 88 | [V1-41-C](../components/BO-41.md#v1-41-c) | [#9217](https://github.com/aiur-team/aiur/issues/9217) | Skill Manager — Verify native changes and restore interrupted installs | #9215 |
-| 89 | [V1-41-D](../components/BO-41.md#v1-41-d) | [#9218](https://github.com/aiur-team/aiur/issues/9218) | Skill Manager — Prove scoped installation across two clients | #9216, #9217, #9076 |
-| 90 | [V1-42-C](../components/BO-42.md#v1-42-c) | [#9221](https://github.com/aiur-team/aiur/issues/9221) | Skill Directory — Review workflow friction without changing the project | #9219 |
-| 91 | [V1-42-D](../components/BO-42.md#v1-42-d) | [#9222](https://github.com/aiur-team/aiur/issues/9222) | Skill Directory — Rehearse discovery from the public entry | #9220, #9221, #9076 |
-| 92 | [V1-21-A](../components/BO-21.md#v1-21-a) | [#9137](https://github.com/aiur-team/aiur/issues/9137) | Configuration — Resolve only selected settings | — |
-| 93 | [V1-21-B](../components/BO-21.md#v1-21-b) | [#9138](https://github.com/aiur-team/aiur/issues/9138) | Configuration — Explain bounds without exposing values | #9137 |
-| 94 | [V1-21-C](../components/BO-21.md#v1-21-c) | [#9139](https://github.com/aiur-team/aiur/issues/9139) | Configuration — Show confirmed settings after reconnect | #9138, #9076 |
-| 95 | [V1-54-A](../components/BO-54.md#v1-54-a) | [#9266](https://github.com/aiur-team/aiur/issues/9266) | Project Setup — Preview only the selected contribution | — |
-| 96 | [V1-54-B](../components/BO-54.md#v1-54-b) | [#9267](https://github.com/aiur-team/aiur/issues/9267) | Project Setup — Explain the minimum installation | #9266 |
-| 97 | [V1-54-C](../components/BO-54.md#v1-54-c) | [#9268](https://github.com/aiur-team/aiur/issues/9268) | Project Setup — Apply an approved preview and reconcile partial progress | #9267, #9139, #9218 |
-
-## See actual work
-
-Make attempt, usage and delay visible. Separate spend, provider quota and routing before allowing wider delegation.
-
-Record a small local evidence trail immediately. Require trustworthy scoped measurements before expanding the spend or making comparisons.
-
-| Rank | Spec | Issue | Outcome | Needs |
-| ---: | --- | --- | --- | --- |
-| 98 | [V1-31-A](../components/BO-31.md#v1-31-a) | [#9176](https://github.com/aiur-team/aiur/issues/9176) | Run Telemetry — Normalize one observation | — |
-| 99 | [V1-31-B](../components/BO-31.md#v1-31-b) | [#9177](https://github.com/aiur-team/aiur/issues/9177) | Run Telemetry — Resume bounded imports | #9176 |
-| 100 | [V1-31-C](../components/BO-31.md#v1-31-c) | [#9178](https://github.com/aiur-team/aiur/issues/9178) | Run Telemetry — Report live capture loss | #9176 |
-| 101 | [V1-31-D](../components/BO-31.md#v1-31-d) | [#9179](https://github.com/aiur-team/aiur/issues/9179) | Run Telemetry — Recover an interrupted run history | #9177, #9178, #9064 |
-| 102 | [V1-32-A](../components/BO-32.md#v1-32-a) | [#9180](https://github.com/aiur-team/aiur/issues/9180) | Run Snapshots — Replay a bounded attempt | — |
-| 103 | [V1-32-B](../components/BO-32.md#v1-32-b) | [#9181](https://github.com/aiur-team/aiur/issues/9181) | Run Snapshots — Qualify terminal evidence | #9180 |
-| 104 | [V1-32-C](../components/BO-32.md#v1-32-c) | [#9182](https://github.com/aiur-team/aiur/issues/9182) | Run Snapshots — Fence restored checkpoints | #9180 |
-| 105 | [V1-32-D](../components/BO-32.md#v1-32-d) | [#9183](https://github.com/aiur-team/aiur/issues/9183) | Run Snapshots — Compare status clients after reconnect | #9181, #9182, #9179 |
-| 106 | [V1-51-A](../components/BO-51.md#v1-51-a) | [#9255](https://github.com/aiur-team/aiur/issues/9255) | Agent Transcripts — Page an authorized saved session | — |
-| 107 | [V1-51-B](../components/BO-51.md#v1-51-b) | [#9256](https://github.com/aiur-team/aiur/issues/9256) | Agent Transcripts — Resolve exact and approximate anchors | #9255 |
-| 108 | [V1-51-C](../components/BO-51.md#v1-51-c) | [#9257](https://github.com/aiur-team/aiur/issues/9257) | Agent Transcripts — Keep session availability independent | #9255 |
-| 109 | [V1-51-D](../components/BO-51.md#v1-51-d) | [#9258](https://github.com/aiur-team/aiur/issues/9258) | Agent Transcripts — Trace a decision through an offline viewer | #9256, #9257, #9179 |
-| 110 | [V1-33-A](../components/BO-33.md#v1-33-a) | [#9184](https://github.com/aiur-team/aiur/issues/9184) | Analytics — Freeze a scoped delivery cohort | — |
-| 111 | [V1-33-B](../components/BO-33.md#v1-33-b) | [#9185](https://github.com/aiur-team/aiur/issues/9185) | Analytics — Measure quiet work without double counting | #9184 |
-| 112 | [V1-33-C](../components/BO-33.md#v1-33-c) | [#9186](https://github.com/aiur-team/aiur/issues/9186) | Analytics — Attribute unused capacity | #9184 |
-| 113 | [V1-33-D](../components/BO-33.md#v1-33-d) | [#9187](https://github.com/aiur-team/aiur/issues/9187) | Analytics — Serve one reproducible digest | #9185, #9186, #9179, #9087 |
-| 114 | [V1-22-A](../components/BO-22.md#v1-22-a) | [#9140](https://github.com/aiur-team/aiur/issues/9140) | Usage Ledger — Read a ticket from a scoped ledger snapshot | — |
-| 115 | [V1-22-B](../components/BO-22.md#v1-22-b) | [#9141](https://github.com/aiur-team/aiur/issues/9141) | Usage Ledger — Replay corrected measurements | #9140 |
-| 116 | [V1-22-C](../components/BO-22.md#v1-22-c) | [#9142](https://github.com/aiur-team/aiur/issues/9142) | Usage Ledger — Price covered categories | #9140 |
-| 117 | [V1-22-D](../components/BO-22.md#v1-22-d) | [#9143](https://github.com/aiur-team/aiur/issues/9143) | Usage Ledger — Compare ticket consumers after replay | #9141, #9142, #9076 |
-| 118 | [V1-25-A](../components/BO-25.md#v1-25-a) | [#9152](https://github.com/aiur-team/aiur/issues/9152) | Spend Limits — Quote a run against overlapping limits | — |
-| 119 | [V1-25-B](../components/BO-25.md#v1-25-b) | [#9153](https://github.com/aiur-team/aiur/issues/9153) | Spend Limits — Reserve the last units atomically | #9152 |
-| 120 | [V1-25-C](../components/BO-25.md#v1-25-c) | [#9154](https://github.com/aiur-team/aiur/issues/9154) | Spend Limits — Settle measured usage once | #9152 |
-| 121 | [V1-25-D](../components/BO-25.md#v1-25-d) | [#9155](https://github.com/aiur-team/aiur/issues/9155) | Spend Limits — Reconcile competing unticketed launches | #9153, #9154, #9143 |
-| 122 | [V1-23-A](../components/BO-23.md#v1-23-a) | [#9144](https://github.com/aiur-team/aiur/issues/9144) | Quota Monitor — Read the binding quota window | — |
-| 123 | [V1-23-B](../components/BO-23.md#v1-23-b) | [#9145](https://github.com/aiur-team/aiur/issues/9145) | Quota Monitor — Deduplicate account observations across hosts | #9144 |
-| 124 | [V1-23-C](../components/BO-23.md#v1-23-c) | [#9146](https://github.com/aiur-team/aiur/issues/9146) | Quota Monitor — Estimate depletion under stated load | #9144 |
-| 125 | [V1-23-D](../components/BO-23.md#v1-23-d) | [#9147](https://github.com/aiur-team/aiur/issues/9147) | Quota Monitor — Compare an operator and an agent read | #9145, #9146 |
-| 126 | [V1-24-A](../components/BO-24.md#v1-24-a) | [#9148](https://github.com/aiur-team/aiur/issues/9148) | Provider Selection — Explain eligible provider choices | — |
-| 127 | [V1-24-B](../components/BO-24.md#v1-24-b) | [#9149](https://github.com/aiur-team/aiur/issues/9149) | Provider Selection — Classify failures without changing quota | #9148 |
-| 128 | [V1-24-C](../components/BO-24.md#v1-24-c) | [#9150](https://github.com/aiur-team/aiur/issues/9150) | Provider Selection — Bound optional effort increases | #9148 |
-| 129 | [V1-24-D](../components/BO-24.md#v1-24-d) | [#9151](https://github.com/aiur-team/aiur/issues/9151) | Provider Selection — Recheck a competing boost at dispatch | #9149, #9150, #9147, #9155 |
+| 84 | [V1-55-A](../components/BO-55.md#v1-55-a) | [#9269](https://github.com/aiur-team/aiur/issues/9269) | Research Spike — Frame one decision with a stopping rule | — |
+| 85 | [V1-55-B](../components/BO-55.md#v1-55-b) | [#9270](https://github.com/aiur-team/aiur/issues/9270) | Research Spike — Preserve a discoverable correction | #9269 |
+| 86 | [V1-55-C](../components/BO-55.md#v1-55-c) | [#9271](https://github.com/aiur-team/aiur/issues/9271) | Research Spike — Check retrieval from two planning contexts | #9270 |
+| 87 | [V1-40-C](../components/BO-40.md#v1-40-c) | [#9213](https://github.com/aiur-team/aiur/issues/9213) | Build Order — Project a feature without hiding dependencies | #9211 |
+| 88 | [V1-40-D](../components/BO-40.md#v1-40-d) | [#9214](https://github.com/aiur-team/aiur/issues/9214) | Build Order — Exercise planner and renderer across releases | #9212, #9213, #9076 |
+| 89 | [V1-41-B](../components/BO-41.md#v1-41-b) | [#9216](https://github.com/aiur-team/aiur/issues/9216) | Skill Manager — Preview upgrades against real target contents | #9215 |
+| 90 | [V1-41-C](../components/BO-41.md#v1-41-c) | [#9217](https://github.com/aiur-team/aiur/issues/9217) | Skill Manager — Verify native changes and restore interrupted installs | #9215 |
+| 91 | [V1-41-D](../components/BO-41.md#v1-41-d) | [#9218](https://github.com/aiur-team/aiur/issues/9218) | Skill Manager — Prove scoped installation across two clients | #9216, #9217, #9076 |
+| 92 | [V1-42-C](../components/BO-42.md#v1-42-c) | [#9221](https://github.com/aiur-team/aiur/issues/9221) | Skill Directory — Review workflow friction without changing the project | #9219 |
+| 93 | [V1-42-D](../components/BO-42.md#v1-42-d) | [#9222](https://github.com/aiur-team/aiur/issues/9222) | Skill Directory — Rehearse discovery from the public entry | #9220, #9221, #9076 |
+| 94 | [V1-21-A](../components/BO-21.md#v1-21-a) | [#9137](https://github.com/aiur-team/aiur/issues/9137) | Configuration — Resolve only selected settings | — |
+| 95 | [V1-21-B](../components/BO-21.md#v1-21-b) | [#9138](https://github.com/aiur-team/aiur/issues/9138) | Configuration — Explain bounds without exposing values | #9137 |
+| 96 | [V1-21-C](../components/BO-21.md#v1-21-c) | [#9139](https://github.com/aiur-team/aiur/issues/9139) | Configuration — Show confirmed settings after reconnect | #9138, #9076 |
+| 97 | [V1-54-A](../components/BO-54.md#v1-54-a) | [#9266](https://github.com/aiur-team/aiur/issues/9266) | Project Setup — Preview only the selected contribution | — |
+| 98 | [V1-54-B](../components/BO-54.md#v1-54-b) | [#9267](https://github.com/aiur-team/aiur/issues/9267) | Project Setup — Explain the minimum installation | #9266 |
+| 99 | [V1-54-C](../components/BO-54.md#v1-54-c) | [#9268](https://github.com/aiur-team/aiur/issues/9268) | Project Setup — Apply an approved preview and reconcile partial progress | #9267, #9139, #9218 |
 
 ## Connect dependent work
 
-Deliver facts to the right waiter, replay delayed steps and surface unresolved problems. Optional coordination follows direct delegation.
-
-Use a short checklist until a real handoff can outlive its caller. Skip unattended execution unless separately requested.
+Recover a missed event, resume one step and flag a missed deadline without a polling turn. Reuse one watch for the same result. Bring forward just the missing operation when a real wait outlives its caller. Keep a working native listener. No unattended run follows from this plan.
 
 | Rank | Spec | Issue | Outcome | Needs |
 | ---: | --- | --- | --- | --- |
-| 130 | [V1-16-A](../components/BO-16.md#v1-16-a) | [#9120](https://github.com/aiur-team/aiur/issues/9120) | Message Bus — Route local facts to matching listeners | — |
-| 131 | [V1-16-B](../components/BO-16.md#v1-16-b) | [#9121](https://github.com/aiur-team/aiur/issues/9121) | Message Bus — Append retained facts before delivery | #9120 |
-| 132 | [V1-16-C](../components/BO-16.md#v1-16-c) | [#9122](https://github.com/aiur-team/aiur/issues/9122) | Message Bus — Resume a bounded subscription | #9120 |
-| 133 | [V1-16-D](../components/BO-16.md#v1-16-d) | [#9123](https://github.com/aiur-team/aiur/issues/9123) | Message Bus — Replay into a disconnected work view | #9121, #9122, #9076 |
-| 134 | [V1-17-A](../components/BO-17.md#v1-17-a) | [#9124](https://github.com/aiur-team/aiur/issues/9124) | Repository Events — Normalize two observations of one change | — |
-| 135 | [V1-17-B](../components/BO-17.md#v1-17-b) | [#9125](https://github.com/aiur-team/aiur/issues/9125) | Repository Events — Advance only complete catch-up windows | #9124 |
-| 136 | [V1-17-C](../components/BO-17.md#v1-17-c) | [#9126](https://github.com/aiur-team/aiur/issues/9126) | Repository Events — Reconcile repository changes into a tracker view | #9125, #9068, #9123 |
-| 137 | [V1-18-A](../components/BO-18.md#v1-18-a) | [#9127](https://github.com/aiur-team/aiur/issues/9127) | Triggers — Preview a timer or event without dispatch | — |
-| 138 | [V1-18-B](../components/BO-18.md#v1-18-b) | [#9128](https://github.com/aiur-team/aiur/issues/9128) | Triggers — Coalesce delayed wakeups | #9127 |
-| 139 | [V1-18-C](../components/BO-18.md#v1-18-c) | [#9129](https://github.com/aiur-team/aiur/issues/9129) | Triggers — Race a listener against a coordinator | #9128 |
-| 140 | [V1-19-A](../components/BO-19.md#v1-19-a) | [#9130](https://github.com/aiur-team/aiur/issues/9130) | Workflow Engine — Preview a versioned workflow | — |
-| 141 | [V1-19-B](../components/BO-19.md#v1-19-b) | [#9131](https://github.com/aiur-team/aiur/issues/9131) | Workflow Engine — Resume only incomplete steps | #9130 |
-| 142 | [V1-19-C](../components/BO-19.md#v1-19-c) | [#9132](https://github.com/aiur-team/aiur/issues/9132) | Workflow Engine — Publish an independent evidence checkpoint | #9130 |
-| 143 | [V1-19-D](../components/BO-19.md#v1-19-d) | [#9133](https://github.com/aiur-team/aiur/issues/9133) | Workflow Engine — Recover a gated design handoff | #9131, #9132, #9064, #9076 |
-| 144 | [V1-35-A](../components/BO-35.md#v1-35-a) | [#9191](https://github.com/aiur-team/aiur/issues/9191) | Incident Alerts — Group repeated observations | — |
-| 145 | [V1-35-B](../components/BO-35.md#v1-35-b) | [#9192](https://github.com/aiur-team/aiur/issues/9192) | Incident Alerts — Verify recovery and recurrence | #9191 |
-| 146 | [V1-35-C](../components/BO-35.md#v1-35-c) | [#9193](https://github.com/aiur-team/aiur/issues/9193) | Incident Alerts — Persist a notice with the transition | #9191 |
-| 147 | [V1-35-D](../components/BO-35.md#v1-35-d) | [#9194](https://github.com/aiur-team/aiur/issues/9194) | Incident Alerts — Replay a disconnected listener | #9192, #9193, #9123 |
+| 100 | [V1-16-A](../components/BO-16.md#v1-16-a) | [#9120](https://github.com/aiur-team/aiur/issues/9120) | Message Bus — Route local facts to matching listeners | — |
+| 101 | [V1-16-B](../components/BO-16.md#v1-16-b) | [#9121](https://github.com/aiur-team/aiur/issues/9121) | Message Bus — Append retained facts before delivery | #9120 |
+| 102 | [V1-16-C](../components/BO-16.md#v1-16-c) | [#9122](https://github.com/aiur-team/aiur/issues/9122) | Message Bus — Resume a bounded subscription | #9120 |
+| 103 | [V1-16-D](../components/BO-16.md#v1-16-d) | [#9123](https://github.com/aiur-team/aiur/issues/9123) | Message Bus — Replay into a disconnected work view | #9121, #9122, #9076 |
+| 104 | [V1-17-A](../components/BO-17.md#v1-17-a) | [#9124](https://github.com/aiur-team/aiur/issues/9124) | Repository Events — Normalize two observations of one change | — |
+| 105 | [V1-17-B](../components/BO-17.md#v1-17-b) | [#9125](https://github.com/aiur-team/aiur/issues/9125) | Repository Events — Advance only complete catch-up windows | #9124 |
+| 106 | [V1-17-C](../components/BO-17.md#v1-17-c) | [#9126](https://github.com/aiur-team/aiur/issues/9126) | Repository Events — Reconcile repository changes into a tracker view | #9125, #9068, #9123 |
+| 107 | [V1-18-A](../components/BO-18.md#v1-18-a) | [#9127](https://github.com/aiur-team/aiur/issues/9127) | Triggers — Preview a timer or event without dispatch | — |
+| 108 | [V1-18-B](../components/BO-18.md#v1-18-b) | [#9128](https://github.com/aiur-team/aiur/issues/9128) | Triggers — Coalesce delayed wakeups | #9127 |
+| 109 | [V1-18-C](../components/BO-18.md#v1-18-c) | [#9129](https://github.com/aiur-team/aiur/issues/9129) | Triggers — Race a listener against a coordinator | #9128 |
+| 110 | [V1-19-A](../components/BO-19.md#v1-19-a) | [#9130](https://github.com/aiur-team/aiur/issues/9130) | Workflow Engine — Preview a versioned workflow | — |
+| 111 | [V1-19-B](../components/BO-19.md#v1-19-b) | [#9131](https://github.com/aiur-team/aiur/issues/9131) | Workflow Engine — Resume only incomplete steps | #9130 |
+| 112 | [V1-19-C](../components/BO-19.md#v1-19-c) | [#9132](https://github.com/aiur-team/aiur/issues/9132) | Workflow Engine — Publish an independent evidence checkpoint | #9130 |
+| 113 | [V1-19-D](../components/BO-19.md#v1-19-d) | [#9133](https://github.com/aiur-team/aiur/issues/9133) | Workflow Engine — Recover a gated design handoff | #9131, #9132, #9064, #9076 |
+| 114 | [V1-35-A](../components/BO-35.md#v1-35-a) | [#9191](https://github.com/aiur-team/aiur/issues/9191) | Incident Alerts — Group repeated observations | — |
+| 115 | [V1-35-B](../components/BO-35.md#v1-35-b) | [#9192](https://github.com/aiur-team/aiur/issues/9192) | Incident Alerts — Verify recovery and recurrence | #9191 |
+| 116 | [V1-35-C](../components/BO-35.md#v1-35-c) | [#9193](https://github.com/aiur-team/aiur/issues/9193) | Incident Alerts — Persist a notice with the transition | #9191 |
+| 117 | [V1-35-D](../components/BO-35.md#v1-35-d) | [#9194](https://github.com/aiur-team/aiur/issues/9194) | Incident Alerts — Replay a disconnected listener | #9192, #9193, #9123 |
+
+## See actual work
+
+Make attempt, usage and delay visible. Separate spend, provider quota and routing before wider delegation. Then recover open cases and handoffs without an Executor. Record a small local evidence trail immediately. Require trustworthy scoped measurements before expanding the spend or making comparisons.
+
+| Rank | Spec | Issue | Outcome | Needs |
+| ---: | --- | --- | --- | --- |
+| 118 | [V1-31-B](../components/BO-31.md#v1-31-b) | [#9177](https://github.com/aiur-team/aiur/issues/9177) | Run Telemetry — Resume bounded imports | #9176 |
+| 119 | [V1-31-C](../components/BO-31.md#v1-31-c) | [#9178](https://github.com/aiur-team/aiur/issues/9178) | Run Telemetry — Report live capture loss | #9176 |
+| 120 | [V1-31-D](../components/BO-31.md#v1-31-d) | [#9179](https://github.com/aiur-team/aiur/issues/9179) | Run Telemetry — Recover an interrupted run history | #9177, #9178, #9064 |
+| 121 | [V1-32-A](../components/BO-32.md#v1-32-a) | [#9180](https://github.com/aiur-team/aiur/issues/9180) | Run Snapshots — Replay a bounded attempt | — |
+| 122 | [V1-32-B](../components/BO-32.md#v1-32-b) | [#9181](https://github.com/aiur-team/aiur/issues/9181) | Run Snapshots — Qualify terminal evidence | #9180 |
+| 123 | [V1-32-C](../components/BO-32.md#v1-32-c) | [#9182](https://github.com/aiur-team/aiur/issues/9182) | Run Snapshots — Fence restored checkpoints | #9180 |
+| 124 | [V1-32-D](../components/BO-32.md#v1-32-d) | [#9183](https://github.com/aiur-team/aiur/issues/9183) | Run Snapshots — Compare status clients after reconnect | #9181, #9182, #9179 |
+| 125 | [V1-51-A](../components/BO-51.md#v1-51-a) | [#9255](https://github.com/aiur-team/aiur/issues/9255) | Agent Transcripts — Page an authorized saved session | — |
+| 126 | [V1-51-B](../components/BO-51.md#v1-51-b) | [#9256](https://github.com/aiur-team/aiur/issues/9256) | Agent Transcripts — Resolve exact and approximate anchors | #9255 |
+| 127 | [V1-51-C](../components/BO-51.md#v1-51-c) | [#9257](https://github.com/aiur-team/aiur/issues/9257) | Agent Transcripts — Keep session availability independent | #9255 |
+| 128 | [V1-51-D](../components/BO-51.md#v1-51-d) | [#9258](https://github.com/aiur-team/aiur/issues/9258) | Agent Transcripts — Trace a decision through an offline viewer | #9256, #9257, #9179 |
+| 129 | [V1-33-B](../components/BO-33.md#v1-33-b) | [#9185](https://github.com/aiur-team/aiur/issues/9185) | Analytics — Measure quiet work without double counting | #9184 |
+| 130 | [V1-33-C](../components/BO-33.md#v1-33-c) | [#9186](https://github.com/aiur-team/aiur/issues/9186) | Analytics — Attribute unused capacity | #9184 |
+| 131 | [V1-33-D](../components/BO-33.md#v1-33-d) | [#9187](https://github.com/aiur-team/aiur/issues/9187) | Analytics — Serve one reproducible digest | #9185, #9186, #9179, #9087 |
+| 132 | [V1-22-A](../components/BO-22.md#v1-22-a) | [#9140](https://github.com/aiur-team/aiur/issues/9140) | Usage Ledger — Read a ticket from a scoped ledger snapshot | — |
+| 133 | [V1-22-B](../components/BO-22.md#v1-22-b) | [#9141](https://github.com/aiur-team/aiur/issues/9141) | Usage Ledger — Replay corrected measurements | #9140 |
+| 134 | [V1-22-C](../components/BO-22.md#v1-22-c) | [#9142](https://github.com/aiur-team/aiur/issues/9142) | Usage Ledger — Price covered categories | #9140 |
+| 135 | [V1-22-D](../components/BO-22.md#v1-22-d) | [#9143](https://github.com/aiur-team/aiur/issues/9143) | Usage Ledger — Compare ticket consumers after replay | #9141, #9142, #9076 |
+| 136 | [V1-25-A](../components/BO-25.md#v1-25-a) | [#9152](https://github.com/aiur-team/aiur/issues/9152) | Spend Limits — Quote a run against overlapping limits | — |
+| 137 | [V1-25-B](../components/BO-25.md#v1-25-b) | [#9153](https://github.com/aiur-team/aiur/issues/9153) | Spend Limits — Reserve the last units atomically | #9152 |
+| 138 | [V1-25-C](../components/BO-25.md#v1-25-c) | [#9154](https://github.com/aiur-team/aiur/issues/9154) | Spend Limits — Settle measured usage once | #9152 |
+| 139 | [V1-25-D](../components/BO-25.md#v1-25-d) | [#9155](https://github.com/aiur-team/aiur/issues/9155) | Spend Limits — Reconcile competing unticketed launches | #9153, #9154, #9143 |
+| 140 | [V1-23-A](../components/BO-23.md#v1-23-a) | [#9144](https://github.com/aiur-team/aiur/issues/9144) | Quota Monitor — Read the binding quota window | — |
+| 141 | [V1-23-B](../components/BO-23.md#v1-23-b) | [#9145](https://github.com/aiur-team/aiur/issues/9145) | Quota Monitor — Deduplicate account observations across hosts | #9144 |
+| 142 | [V1-23-C](../components/BO-23.md#v1-23-c) | [#9146](https://github.com/aiur-team/aiur/issues/9146) | Quota Monitor — Estimate depletion under stated load | #9144 |
+| 143 | [V1-23-D](../components/BO-23.md#v1-23-d) | [#9147](https://github.com/aiur-team/aiur/issues/9147) | Quota Monitor — Compare an operator and an agent read | #9145, #9146 |
+| 144 | [V1-24-A](../components/BO-24.md#v1-24-a) | [#9148](https://github.com/aiur-team/aiur/issues/9148) | Provider Selection — Explain eligible provider choices | — |
+| 145 | [V1-24-B](../components/BO-24.md#v1-24-b) | [#9149](https://github.com/aiur-team/aiur/issues/9149) | Provider Selection — Classify failures without changing quota | #9148 |
+| 146 | [V1-24-C](../components/BO-24.md#v1-24-c) | [#9150](https://github.com/aiur-team/aiur/issues/9150) | Provider Selection — Bound optional effort increases | #9148 |
+| 147 | [V1-24-D](../components/BO-24.md#v1-24-d) | [#9151](https://github.com/aiur-team/aiur/issues/9151) | Provider Selection — Recheck a competing boost at dispatch | #9149, #9150, #9147, #9155 |
 | 148 | [V1-36-A](../components/BO-36.md#v1-36-a) | [#9195](https://github.com/aiur-team/aiur/issues/9195) | Attention Inbox — Project unresolved source references | — |
 | 149 | [V1-36-B](../components/BO-36.md#v1-36-b) | [#9196](https://github.com/aiur-team/aiur/issues/9196) | Attention Inbox — Route one case to one handler | #9195 |
 | 150 | [V1-36-C](../components/BO-36.md#v1-36-c) | [#9197](https://github.com/aiur-team/aiur/issues/9197) | Attention Inbox — Preview unread items without side effects | #9195 |
@@ -285,9 +271,7 @@ Use a short checklist until a real handoff can outlive its caller. Skip unattend
 
 ## Preserve the dashboard
 
-Keep useful V0 interaction patterns. Make one new view usable without a second source of ticket state or a per-view GitHub read.
-
-Work from the old view and saved examples first. Move one affected view earlier if it is the cheapest way to inspect a caller outcome.
+Keep useful V0 interaction patterns. Make one new view usable without a second source of ticket state or a per-view GitHub read. Work from the old view and saved examples first. Move one affected view earlier if it is the cheapest way to inspect a caller outcome.
 
 | Rank | Spec | Issue | Outcome | Needs |
 | ---: | --- | --- | --- | --- |
@@ -315,9 +299,7 @@ Work from the old view and saved examples first. Move one affected view earlier 
 
 ## Serve more callers
 
-Use one declaration across the smallest CLI, SDK, HTTP and MCP surfaces. Add other clients only for demonstrated uses.
-
-Import one operation directly until there is a second real consumer. Avoid regenerating separate registries.
+Use one declaration across the smallest CLI, SDK, HTTP and MCP surfaces. Add other clients only for demonstrated uses. Import one operation directly until there is a second real consumer. Avoid regenerating separate registries.
 
 | Rank | Spec | Issue | Outcome | Needs |
 | ---: | --- | --- | --- | --- |
@@ -349,9 +331,7 @@ Import one operation directly until there is a second real consumer. Avoid regen
 
 ## Increase useful capacity
 
-Prioritize verification under pressure. Share prepared inputs safely, offer a remote host and recover without duplicate effects.
-
-Stay on one supervised machine until a measured bottleneck or a named remote user justifies more. Demand real host evidence before a distributed claim.
+Prioritize verification under pressure. Share prepared inputs safely, offer a remote host and recover without duplicate effects. Stay on one supervised machine until a measured bottleneck or a named remote user justifies more. Demand real host evidence before a distributed claim.
 
 | Rank | Spec | Issue | Outcome | Needs |
 | ---: | --- | --- | --- | --- |
@@ -390,9 +370,7 @@ Stay on one supervised machine until a measured bottleneck or a named remote use
 
 ## Release on demand
 
-Bind publication to the approved artifact and target and reconcile a lost receipt.
-
-Rehearse locally. A real release needs separate permission. Move just the packaging operation forward for an actual consumer.
+Bind publication to the approved artifact and target and reconcile a lost receipt. Rehearse locally. A real release needs separate permission. Move just the packaging operation forward for an actual consumer.
 
 | Rank | Spec | Issue | Outcome | Needs |
 | ---: | --- | --- | --- | --- |
@@ -406,9 +384,7 @@ Rehearse locally. A real release needs separate permission. Move just the packag
 
 ## Support other interfaces
 
-Meet a caller on a paired device or in a voice conversation with reversible controls and scoped notifications.
-
-Skip hardware and voice work outside an actual product need. An OGM request can select its voice subset independently.
+Meet a caller on a paired device or in a voice conversation with reversible controls and scoped notifications. Skip hardware and voice work outside an actual product need. An OGM request can select its voice subset independently.
 
 | Rank | Spec | Issue | Outcome | Needs |
 | ---: | --- | --- | --- | --- |
@@ -441,9 +417,7 @@ Skip hardware and voice work outside an actual product need. An OGM request can 
 
 ## Assess broader claims
 
-Analyze existing evidence and challenge recommendations before investing in specialized clients.
-
-Do not start the A/B/C/D demo here. It requires separate owner sign-off. A smaller release uses only its declared coverage.
+Analyze existing evidence and challenge recommendations before investing in specialized clients. Do not start the A/B/C/D demo here. It requires separate owner sign-off. A smaller release uses only its declared coverage.
 
 | Rank | Spec | Issue | Outcome | Needs |
 | ---: | --- | --- | --- | --- |
@@ -460,9 +434,7 @@ Do not start the A/B/C/D demo here. It requires separate owner sign-off. A small
 
 ## Inspect saved work in the TUI
 
-Find a ticket offline and optionally inspect a verified, read-only session without waking the agent.
-
-Last eligible component. Use normal assignment rules without a separate TUI request. Keep the saved view usable with no provider or tmux.
+Find a ticket offline and optionally inspect a verified, read-only session without waking the agent. Last eligible component. Use normal assignment rules without a separate TUI request. Keep the saved view usable with no provider or tmux.
 
 | Rank | Spec | Issue | Outcome | Needs |
 | ---: | --- | --- | --- | --- |
@@ -472,9 +444,7 @@ Last eligible component. Use normal assignment rules without a separate TUI requ
 
 ## Defer phone and watch
 
-Phone App and Watch App are deferred indefinitely. These six positions preserve the original plan for reference.
-
-Skip each app until the user explicitly requests it. A request for one leaves the other deferred.
+Phone App and Watch App are deferred indefinitely. These six positions preserve the original plan for reference. Skip each app until the user explicitly requests it. A request for one leaves the other deferred.
 
 | Rank | Spec | Issue | Outcome | Needs |
 | ---: | --- | --- | --- | --- |
@@ -487,9 +457,7 @@ Skip each app until the user explicitly requests it. A request for one leaves th
 
 ## Verify full coverage
 
-Collect all consumer results only when claiming coverage of every component.
-
-Skip this report for individual components and narrower releases. Leave missing device evidence unverified. A coverage report cannot start work on either deferred app.
+Collect all consumer results only when claiming coverage of every component. Skip this report for individual components and narrower releases. Leave missing device evidence unverified. A coverage report cannot start work on either deferred app.
 
 | Rank | Spec | Issue | Outcome | Needs |
 | ---: | --- | --- | --- | --- |

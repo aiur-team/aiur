@@ -91,6 +91,25 @@ The explicit pause in this example covers only wiring. A ticket-wide pause also 
 
 [Verify the published branch](../launch/CLOUD.md#published-work) separately from the attempt and the claim. The [local Git control](REPLAY.md#before-a-pull-request) demonstrates a former writer can still advance an unchanged branch. Distinguish recoverable work from authority to continue.
 
+## Recover the current work
+
+**Rebuild from each owner.** At startup, on relevant changes and after gaps, include obligations without a session or a PR. A first complete authorized pass must account for each eligible item or give the exact barrier. A desktop assignment left in a message can be a hint. Only an approved binding constrains placement. No hand-filled membership file, second ledger or live Executor is required.
+
+| Question | Authoritative record | Who reads it |
+| --- | --- | --- |
+| What is the current work? | Issue Tracker supplies the native issue and PR references. Build Order supplies verified edges. Build Queue owns desired order and per-peer application receipts. | Ticket Handling derives eligibility from these and [current controls](#control-and-conflict-boundaries). Scheduler ranks eligible options even with no active agents. |
+| Who can act? | Work Claims owns the fenced writer. Ticket Handling keeps [PR responsibility](LANDING.md#keep-an-owner) through landing or authorized closure. Runner owns attempt identity, liveness and exit evidence. | At intake and before a replacement, find the same ticket or verified fault and existing repair across branches and gateways. A label, timeout or matching filename cannot supply or release a claim. |
+| What holds it? | The tracker owns raw labels. Ticket Handling reconciles ticket holds, Build Queue owns queue intent, Project Runtime owns project controls. Configuration supplies effective limits. | Each consumer reads the current scoped causes. On confirmed holder exit mark the timed hold orphaned at the next observation. Show reason, current owner or gap, revision, renewal and expiry. A lost heartbeat is uncertainty. Notify the responsible operator once. Expiry removes only the matching timed cause. |
+| Which lane gets it? | Workflow owns the [saved step](HANDOFFS.md#a-wait-that-outlives-its-caller). PR Check reads current proof. [Merge Queue](LANDING.md#recover-a-removed-entry) owns actual admission and landing evidence. Release owns target verification. | Derive candidates for test, merge and publish separately from the same current scope. Keep actual queue positions, decisions and receipts. Never infer success by subtracting two lists. |
+
+**Loss before any PR.** A claimed child disappears before publishing or parking. [Project Runtime or an existing authorized timer](DESTINATIONS.md#recovery) outside that session checks the expected sign of life. At a missed deadline, open one scoped episode and query Runner by the original key. Planned sleep is distinct from lost coverage. Neither silence nor an unavailable observer proves termination. Keep the slot reserved while occupancy is uncertain. Check for outstanding effects by their original keys. No automatic claim release or replacement. Reconcile or fence the original writer before handoff.
+
+**The cold start check.** Remove the coordinator, transcript, local lists and listener. Leave two ready assignments, an orphaned timed hold under an independent hard stop, a parked child, a decided Request and an uncertain publish. [Fleet View](../components/BO-39.md#v1-39-a) shows each permitted row with owner, placement, last evidence and age, blocked step, next action and deadline. Mark partial sources. Keep hidden projects private. Reconcile the publish by key. A view never refreshes upstream or dispatches work.
+
+For a repair wake, [Runner](../components/BO-01.md#v1-01-b) supplies the current PR and head, failed check and smallest permitted excerpt, effective rules, scope and expected proof. Fetch more only for a named gap. Preserve attempt identity on recovery. A smaller brief never licenses another launch.
+
+[Executor](../components/BO-78.md#v1-78-b) may add intent and open questions. Bind the current role, rules and [one reusable operation](HANDOFFS.md#before-writing-a-helper) to the actual receiving session. Require evidence of delivery before the next affected step after a rule change. A running session with the old brief cannot bypass the new control. Keep independent work moving.
+
 ## First acceptance run
 
 Before any coordinated self-build, use the BO-01, 03, 07 and 09 fixtures together. Do not wait for the optional fleet UI. Repeat on two real authorized hosts before claiming distributed support. A fake store alone never proves provider behavior.

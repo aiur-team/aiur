@@ -49,10 +49,11 @@ test('shared tools and shell boundaries remain traceable to the components consi
   }
   const shell = (role: string) => options.filter(row => row.language.bash === role).map(row => names.get(row.id))
   expect(shell('Primary')).toEqual(['TUI', 'Session Launcher'])
-  expect(shell('Existing')).toEqual(['Experiment Statistics'])
+  expect(shell('Existing')).toEqual([])
+  expect(options.find(row => row.id === 'BO-61')?.language).toMatchObject({ primary: 'TypeScript', bash: 'None' })
   expect(shell('Operation')).toHaveLength(10)
   expect(shell('Shortcut')).toEqual(['Model Registry'])
-  expect(shell('None')).toHaveLength(64)
+  expect(shell('None')).toHaveLength(65)
   expect(options.filter(row => row.route === 'Bridge')).toHaveLength(8)
 })
 

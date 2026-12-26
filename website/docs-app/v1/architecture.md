@@ -6,14 +6,13 @@ Use one component for a small job. Add coordination when several people, agents 
 
 ## Try a current operation
 
-The [V0 GitHub reader](/apis/gh-access) works independently. From a V0 source checkout with Make, Python 3, a POSIX shell and an authenticated GitHub CLI, install it and read the public repository name.
+Use the authenticated GitHub CLI for a single read. This uses GitHub quota.
 
 ```sh
-make -C packages/gh-access install PREFIX="$HOME/.local"
-"$HOME/.local/bin/gh-access" api repos/aiur-team/aiur --jq .full_name
+gh api repos/aiur-team/aiur --jq .full_name
 ```
 
-Expect `aiur-team/aiur`. This read can use GitHub quota. For an existing Aiur instance, [`aiur status`](/reference/cli-operations) shows its workers.
+Expect `aiur-team/aiur`. When several agents need the same data, V1 [GitHub Access](/components/github-access) will share one approved refresh. The [V0 reader](/apis/gh-access) remains available for existing installations.
 
 ## One run
 

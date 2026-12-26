@@ -45,7 +45,9 @@ hosts, compare Bash with direct use of existing tools. Prefer TypeScript for
 shared structured decisions and Rust for native control or measured hot paths.
 Keep the same Aiur package, product interfaces and failure checks. Check the
 [language review](docs/research/2026-12-15-aiur-v1-component-review/studies/shell/selection.md)
-before choosing tools. The plan grants no activation or dependency approval.
+before choosing tools. Follow the [V1 contributor skills](https://github.com/aiur-team/aiur/blob/v1/CONTRIBUTORS.md)
+on the trusted `v1` branch. Keep V0 executables and their interpreter requirements
+out of V1 packages and contributor tooling. The plan grants no activation or dependency approval.
 
 **V0.** Since 2026-11-29, build new Aiur features in Rust for suitable backend modules
 or TypeScript for frontend and other suitable modules. Use Elixir for bug

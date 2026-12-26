@@ -86,11 +86,12 @@ git log -1 --oneline origin/v1
 R=docs/research/2026-12-15-aiur-v1-component-review
 git restore --source=origin/v1 -- V1.md docs/v1.mts docs/spec/volunteer-agents.md docs/spec/updates.md docs/spec/aiur.md \
   "$R" ":(exclude)$R/library" docs/research/2026-12-17-reuse-options \
-  docs/research/2026-12-17-volunteer-agents
+  docs/research/2026-12-17-volunteer-agents docs/research/2026-12-23-coordination-overhead
 git restore --source=origin/v1 -- "$R/library/src/catalog.json" \
   "$R/library/src/policies.json" "$R/library/src/home/trials.js" \
   "$R/library/src/home/factories.js" "$R/library/src/factory-trial.js"
 node website/scripts/check-v1-source.mjs --pin
+(cd website && npx --no-install tsx scripts/build-order.mts --plan)
 node website/scripts/check-homepage.mjs --write
 git status --short
 ```
@@ -164,6 +165,16 @@ Use [the component diagram](src/home/component-diagram.js) to explain inputs, wo
 The [guide loader](docs-app/scripts/architectures.ts) checks node identity, connections and order. Show a concrete handoff from the overview where it applies. Keep SDK and MCP independent. Each title links to the relevant example only when that group participates. Rows use real text, with connectors in the gaps. Hover or focus replays the short direction cues. With reduced motion, rely on arrowheads alone.
 
 Keep the JSON outside the public tree. For archived diagrams and Runner’s separate reference, regenerate the corresponding [static SVGs](public/diagrams/) in the same change. Leave standalone HTML and tool receipts in scratch. Check the captions, keyboard links and phone layout in light and dark themes. The handbook builds offline from these files.
+
+## Build dashboard
+
+[Build order](docs-app/v1/build-order.md) doubles as a Dashboard example and the progress view for Aiur itself. The [TypeScript modules](src/build-order/) compile into [public/build](public/build/) before the website build. Run `npm run compile:build-order` after editing them during development. Publish the built `dist/build` folder alongside the shared `aiur-style` assets. The docs and the standalone page use the same browser modules.
+
+- The reviewed graph, tracker and launch order own the ticket identities, edges and priorities. A new plan pin requires `--plan`. Run `npm run check:build-order` from `website` to detect drift offline.
+- GitHub owns progress. The browser reads public updates on open, on return after five minutes and every five minutes in a visible tab. Readers can also refresh immediately. A failing or incomplete page preserves the last timestamped result. A browser can reuse its validated status for the same plan. If the saved read is over three days old, fetch the filed issue range by creation order and all V1 PRs. Accept a refreshed plan only when all expected issue numbers are present. A short update checks other PR bases as well, so retargeted changes lose their old links.
+- For each implementation PR targeting `v1`, use a ticket branch such as `build/9064-provider` or a standalone `Refs #9064` line. An explicit closure or implementation reference also works. Research and spec cross-references alone do not signal implementation. A merged PR and a completed issue are separate states. Paused work, review, rework and landing take precedence over an old contribution label. The denominator includes deferred tickets. Show a per-ticket percentage only from an explicit `progress:60%` label.
+- To refresh the shipped fallback before publication, use `npx --no-install tsx scripts/build-order.mts --refresh` in `website`. The two public feeds are paginated. No tokens or author details are stored. Keep the previous file if GitHub is unavailable. A fresh build does not need network access.
+- For newly filed ticket IDs or a changed issue range, use `--from /path/to/observations.json`. Supply an ISO `checked` timestamp from before collection, all tracked GitHub issue rows in `issues`, and related PR rows in `pulls`. Leave the raw export outside the checkout. Only normalized states and links ship.
 
 ## Check a change
 

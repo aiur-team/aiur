@@ -79,6 +79,17 @@ Keep [chat modes](../integration/KHALA.md#one-listener-contract), local percenta
 
 At the first blocker, consult [current routing capabilities](DELEGATION.md#choose-a-worker) for both sessions. Check recipient identity, reply path, retention, authorized content and required delivery evidence. Prefer a verified native channel, then an authorized direct session through Runner, then a shared [Khala channel](../integration/KHALA.md#one-event-three-decisions). Skip unavailable or inadequate routes. This is a preference for the example. Test features per operation, never assume that a provider or different login implies a permanent limitation. If no route meets the contract, keep the message local and surface the missing access. A public tracker comment needs its own publishing authority.
 
+## Directions that need a reply
+
+Use a direct conversation for questions and joint diagnosis. Use [Fleet](../integration/COORDINATION.md#recover-the-current-work) for ordinary status. A decision may live on its authorized ticket. Store a scoped reference once. Never echo a private exchange into a public thread.
+
+For a direction requiring acknowledgement, retain the authenticated origin, intended recipient and attempt, subject and revision, message ID and digest, priority and due time. [Message Delivery](../components/BO-50.md#v1-50-c) distinguishes submission, endpoint receipt, consumption by the exact turn and explicit acceptance. Only the action owner can prove completion. A comment, open connection or cleared inbox proves none of the later stages.
+
+- **No consumption by the due time.** An authorized observer outside the session reports one overdue case to [Incident Alerts](../components/BO-35.md#v1-35-a). In a fixture with an awake recipient and a five-minute deadline, mute delivery or replace the connection. Require the gap by the deadline, preserve the current attention policy and keep late receipts tied to their original attempt.
+- **Only one direction works.** Show the missing return route. Prefer a verified alternative before sending. After uncertain submission reconcile the original receipt. A bridge, duplicate hook or second login cannot create a new instruction or increase its authority.
+
+For a child reporting only that it is still waiting, use the [workflow host's quiet check](../integration/HANDOFFS.md#a-wait-that-outlives-its-caller). An actionable correction can still reach the parent.
+
 ## Wait for a commit
 
 **Division of work.** Agent B discovers a dependency. Agent A prioritizes a small tested change. B continues independent work while A pushes the change. GitHub observes the named revision. Events publishes a scoped commit reference. The subscription routes it to the authorized consumer. Listeners decides when B receives it. B can fetch the exact revision in isolation. Workflow verifies the result and owns resumption if any part is parked. No automatic checkout replacement, execution of untrusted content or inference from a chat read receipt.

@@ -45,6 +45,12 @@ The full example selects `repair` and `automatic` on a trusted project. Setup pr
 3. **Verify behavior.** Resume one existing checkpoint or admit one independent QA worker for that deployment and scope. Use an isolated test account and read-only checks by default. Require explicit permission for writes or billable actions. Compare the live outcome with the acceptance criteria. In the example, check the interaction against the approved prototype. Record target, serving version, observations, expected result and any gaps.
 4. **Act on the result.** Recheck serving identity before recording a pass. A changed target invalidates the observation. An unavailable check remains unverified and creates at most one linked [Request](../components/BO-15.md#v1-15-a). A confirmed regression links a correction and records a failed check. [Rollback](../components/BO-57.md#v1-57-c) requires its own authorization and proof of restored service.
 
+## Joint verification
+
+When a check depends on two deployed products, [Workflow](../components/BO-19.md#v1-19-b) binds the required targets and approved versions to that step. [Release Manager](../components/BO-57.md#v1-57-a) verifies each target under the rule above. Start the joint check only with current, overlapping evidence for **all** targets. Confirm the pair again at the result. Check controller history and exposure over the whole probe. A switch away and back to the same digest invalidates the result. Missing history or access leaves the check unverified.
+
+Test A serving its new digest while B still serves its predecessor despite a completed upload. No joint pass. After B changes, switch A during the probe. Discard that result. Require a fresh probe of the approved pair. [CI input pins](../integration/LANDING.md#pin-inputs-across-repositories) establish what was tested. Only the authorized release policy permits rollout.
+
 ## Acceptance examples
 
 | Input | Required result |

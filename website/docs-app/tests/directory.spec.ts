@@ -40,7 +40,7 @@ test('V0 overview, V1 status, skills and the directory share navigation and typo
   await page.goto('./')
   const nav = page.locator('.VPSidebar')
   await expect(nav.locator('.VPSidebarItem.level-0 > .item .text')).toHaveText(['Aiur V0','Aiur V1'])
-  await expect(nav.locator('.VPSidebarItem.level-1 > .item .text')).toHaveText(['Overview','Overview','Getting started','All skills'])
+  await expect(nav.locator('.VPSidebarItem.level-1 > .item .text')).toHaveText(['Overview','Overview','Getting started','Build order','All skills'])
   const heading = () => page.locator('h1').evaluate(el => {
     const s = getComputedStyle(el)
     return [s.fontFamily, s.fontSize, s.fontWeight, s.lineHeight, s.letterSpacing]
@@ -48,7 +48,7 @@ test('V0 overview, V1 status, skills and the directory share navigation and typo
   const style = await heading()
   for (const [label, title, path] of [
     ['Overview','Aiur V0','legacy'],['Overview','How Aiur works','overview'],
-    ['Getting started','Getting started','quick-start'],['All skills','All skills','skills']
+    ['Getting started','Getting started','quick-start'],['Build order','Build order','build-order'],['All skills','All skills','skills']
   ]) {
     const link=nav.locator('a[href="/docs/v1/'+path+'"]')
     await expect(link).toHaveAccessibleName(label)

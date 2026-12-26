@@ -40,8 +40,27 @@ export function senderReview(id:string, text:string){
   return text
 }
 
+// Keep the filed packets byte-for-byte. Use the same amendment for the current
+// design, scoped pickup brief and open tracker entries.
+export function runtimeReview(id:string, text:string){
+  const [,component,part]=id.split('-')
+  const source=byId(sources,'BO-'+component)
+  const changes=source.runtimeReview
+  if(!changes)return text
+  const [, , , outcome, check]=source.slices['ABCD'.indexOf(part)]
+  function replace(before:string,after?:string){
+    if(!after)return
+    assert.equal(text.split(before).length,2,id+' runtime scope drift')
+    text=text.replace(before,()=>after)
+  }
+  replace(outcome,changes.outcomes[part])
+  replace(check,changes.checks?.[part])
+  if(text.includes('## Scope'))replace(source.language+'.',changes.scope)
+  return text
+}
+
 export function current(id:string, text:string, includeFreshness=true){
-  return senderReview(id,throughFreshness(id,text,includeFreshness))
+  return runtimeReview(id,senderReview(id,throughFreshness(id,text,includeFreshness)))
 }
 const batch='637080fbe2af28cf8e1e4cfc10710d01adc0b2ae'
 const queueReview='331aa653b30c5ddbd6d601dabc0ebba734ce2745'
