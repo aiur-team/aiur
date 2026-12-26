@@ -326,6 +326,8 @@ test('one shared guide is sent once, and another session needs its own receipt',
   const shared = { required: [H1, H3, H3], optional: run.optional }
   const a = await ready(f, shared)
   assert.deepEqual([disclosed(f), a.optional], [2, []])
+  assert.equal(await a.loadOptional('layout'), false)
+  assert.equal(disclosed(f), 2)
   const b = fixture()
   b.sessions = ['s2']
   b.receipts = [...f.receipts, { session: 's2', step: 'plan', digest: H1.digest, scope }]
@@ -358,6 +360,7 @@ test('a new revision requires fresh receipts even for unchanged instructions', a
   f.silent = [H1.digest, H3.digest]
   assert.deepEqual(await f.open(next), { kind: 'pending', session: 's1', missing: f.silent })
   assert.deepEqual(f.receipts.map(row => row.scope), [scope, scope, scope])
+  assert.deepEqual(f.saved().delivered, [])
   assert.deepEqual(await first.turn('stale'), { kind: 'stopped', reason: 'stale' })
   assert.deepEqual([f.opened, disclosed(f), f.turns.length], [1, 5, 0])
   f.silent = []
@@ -687,4 +690,43 @@ test('an incomplete identity cannot retire a matching account or disclose conten
   }
   assert.deepEqual(f.saved(), before)
   assert.equal((await current.turn('still current')).kind, 'done')
+})
+
+test('a failed guide read closes only the matching handle before disclosure', async () => {
+  const unreadable = { digest: H2.digest, get body(): string { throw new Error('private path') } }
+  for (const required of [[H1, unreadable], Array<Guide>(1), [{ digest: H2.digest, body: null as unknown as string }]]) {
+    const f = fixture(), old = await ready(f)
+    f.log = []
+    const rejected = { kind: 'unsupported', unmet: ['instructions'] }
+    assert.deepEqual(await f.open({ required, binding: { ...binding, account: 'unrelated' } }), rejected)
+    assert.equal(f.saved().retired, false)
+    assert.deepEqual(await f.open({ required }), rejected)
+    assert.deepEqual(await old.turn('previous'), { kind: 'stopped', reason: 'stale' })
+    assert.deepEqual([f.turns, f.log], [[], []])
+    assert.equal((await (await ready(f)).turn('new')).kind, 'done')
+  }
+})
+
+test('an unreadable identity grants no retirement and a valid identity is captured only once', async () => {
+  const f = fixture(), old = await ready(f)
+  const request = { ...run, get binding(): Run['binding'] { throw new Error('not available') } }
+  assert.deepEqual(await openSession(request, f.provider, f.store, () => 0), { kind: 'unsupported', unmet: ['binding'] })
+  assert.equal((await old.turn('current')).kind, 'done')
+  let reads = 0
+  const next = { ...run, get binding() { return reads++ ? { ...binding, account: 'other' } : binding } }
+  assert.equal((await openSession(next, f.provider, f.store, () => 0)).kind, 'ready')
+  assert.equal(reads, 1)
+})
+
+test('a broken brief during an active turn settles once and withholds the private reply', async () => {
+  for (const field of ['tools', 'limits', 'required']) {
+    const f = fixture(), old = await ready(f), pause = pauseTurn(f)
+    f.spent = '1 USD'
+    const active = old.turn('in progress')
+    await pause.started
+    assert.deepEqual(await f.open({ [field]: undefined }), { kind: 'unsupported', unmet: ['instructions'] })
+    pause.finish()
+    assert.deepEqual(await active, { kind: 'done', retired: true })
+    assert.deepEqual([f.saved().turns, f.saved().turnOpen, f.saved().spent], [1, false, '1 USD'])
+  }
 })

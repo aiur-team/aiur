@@ -76,18 +76,35 @@ function copyBinding({ attempt, route, account, model, role }: Binding): Binding
   return { attempt, route, account, model, role }
 }
 
-function snapshotRun(input: Run): Run {
-  const { binding, step, revision, required, optional, maxGuideBytes, tools, limits, hosted, progressIntervalMs } = input
+function snapshotRun(input: Run, binding: Binding): Run {
+  const { step, revision, required, optional, maxGuideBytes, tools, limits, hosted, progressIntervalMs } = input
   const { turns, callsPerTurn, deadlineMs, spendCap } = limits
   return {
-    binding: copyBinding(binding), step, revision, maxGuideBytes, hosted, progressIntervalMs,
+    binding, step, revision, maxGuideBytes, hosted, progressIntervalMs,
     limits: { turns, callsPerTurn, deadlineMs, spendCap },
     tools: { required: [...tools.required], permitted: [...tools.permitted] },
-    required: required.map(({ digest, body }) => ({ digest, body })),
-    optional: optional.map(({ id, digest, about, load }) => ({
+    required: [...required].map(({ digest, body }) => ({ digest, body })),
+    optional: [...optional].map(({ id, digest, about, load }) => ({
       id, digest, about, load: async () => load.call({ id, digest, about, load }),
     })),
   }
+}
+
+function preflight(run: Run, now: number) {
+  const { step, limits, tools, maxGuideBytes } = run
+  const guides = new Map<string, Guide>()
+  const invalid: string[] = []
+  if (![step, run.revision, limits.spendCap].every(present)) invalid.push('binding')
+  if (!count(limits.turns) || !count(limits.callsPerTurn) || !count(limits.deadlineMs) || !count(run.progressIntervalMs)) invalid.push('limits')
+  if (limits.deadlineMs <= now) invalid.push('deadline')
+  for (const guide of run.required) {
+    if (sha(guide.body) !== guide.digest) invalid.push('guide ' + guide.digest)
+    guides.set(guide.digest, guide)
+  }
+  const preloadBytes = [...guides.values()].reduce((bytes, { body }) => bytes + Buffer.byteLength(body), 0)
+  if (!count(maxGuideBytes) || preloadBytes > maxGuideBytes) invalid.push('guide size')
+  for (const tool of tools.required) if (!tools.permitted.includes(tool)) invalid.push('tool ' + tool)
+  return { run, guides, invalid }
 }
 
 /**
@@ -98,23 +115,25 @@ function snapshotRun(input: Run): Run {
  * @returns A session handle when ready, or a pending, unsupported, conflicting or uncertain result.
  */
 export async function openSession(input: Run, provider: Provider, store: Store, clock: () => number) {
-  const run = snapshotRun(input)
-  const { binding, step, limits, tools, maxGuideBytes } = run, { attempt } = binding
   const unsupported = (unmet: string[]) => ({ kind: 'unsupported', unmet }) as const
   const uncertain = { kind: 'uncertain' } as const
-  const guides = new Map<string, Guide>()
-
-  const invalid: string[] = []
-  if (!identified(binding) || ![step, run.revision, limits.spendCap].every(present)) invalid.push('binding')
-  if (!count(limits.turns) || !count(limits.callsPerTurn) || !count(limits.deadlineMs) || !count(run.progressIntervalMs)) invalid.push('limits')
-  if (limits.deadlineMs <= clock()) invalid.push('deadline')
-  for (const guide of run.required) {
-    if (sha(guide.body) !== guide.digest) invalid.push('guide ' + guide.digest)
-    guides.set(guide.digest, guide)
+  let binding: Binding
+  try {
+    binding = copyBinding(input.binding)
+  } catch {
+    return unsupported(['binding'])
   }
-  const preloadBytes = [...guides.values()].reduce((bytes, { body }) => bytes + Buffer.byteLength(body), 0)
-  if (!count(maxGuideBytes) || preloadBytes > maxGuideBytes) invalid.push('guide size')
-  for (const tool of tools.required) if (!tools.permitted.includes(tool)) invalid.push('tool ' + tool)
+  if (!identified(binding)) return unsupported(['binding'])
+  let settings: ReturnType<typeof preflight>
+  try {
+    settings = preflight(snapshotRun(input, binding), clock())
+  } catch {
+    retireSession(binding, store)
+    return unsupported(['instructions'])
+  }
+  const { run, invalid, guides } = settings
+  const { step, tools, limits } = run, { attempt } = binding
+
   if (invalid.length) {
     retireSession(binding, store)
     return unsupported(invalid)
@@ -130,7 +149,7 @@ export async function openSession(input: Run, provider: Provider, store: Store, 
     // The outstanding turn may finish accounting. No further prompts may follow on that handle.
     if (saved?.turnOpen) return { result: uncertain, save: { ...saved, retired: true } }
     const prior = saved ?? { binding, delivered: [], turns: 0, turnOpen: false }
-    return { result: { kind: 'opening', isNew: !saved, session: saved?.session }, save: { ...prior, handle, retired: false } }
+    return { result: { kind: 'opening', isNew: !saved, session: saved?.session }, save: { ...prior, handle, retired: false, delivered: [] } }
   })
   if (start.kind !== 'opening') return start
   const session = start.session ??
@@ -189,14 +208,15 @@ export async function openSession(input: Run, provider: Provider, store: Store, 
     })
   }
 
+  const optional = run.optional.filter(({ digest }) => !guides.has(digest))
   let nextRequestMs = clock() + run.progressIntervalMs, request: string | undefined, estimate: (Progress & { atMs: number }) | undefined
   return {
     kind: 'ready', session,
-    // Descriptions only. Skipping one, or failing to load it, never stops the work.
-    optional: run.optional.filter(({ digest }) => !guides.has(digest)).map(({ id, about }) => ({ id, about })),
+    optional: optional.map(({ id, about }) => ({ id, about })),
+    /** False also means a check, delivery or turn is in progress. Optional reads may be retried. */
     async loadOptional(id: string) {
       if (!canLoad()) return false
-      const guide = run.optional.find(row => row.id === id), body = await guide?.load().catch(() => undefined)
+      const guide = optional.find(row => row.id === id), body = await guide?.load().catch(() => undefined)
       if (!guide || body === undefined || sha(body) !== guide.digest) return false
       if (!canLoad()) return false
       delivering = true
