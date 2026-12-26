@@ -1,0 +1,60 @@
+import { randomUUID } from 'node:crypto'
+import type { DatabaseSync } from 'node:sqlite'
+
+type Scope = { work: string, generation: string, child: string }
+type Intent = { key: string, intentDigest: string, coordinated?: Scope }
+type Binding = {
+  attempt: string
+  payload: { inputHash: string, revision: string, deadlineMs: number, limitRef: string }
+  grant?: Scope & {
+    attempt: string, owned: boolean, holdsClear?: boolean, host: boolean, spend: boolean
+  }
+}
+
+// One trusted database per project and authority. The owner supplies current
+// grant evidence at admission. Neither reservation nor admission proves start.
+export function reserveAttempt(intent: Intent, db: DatabaseSync, binding?: Binding):
+  { attempt: string, admitted?: boolean } | 'conflict' | 'denied' {
+  const { key, intentDigest, coordinated } = intent
+  if (!key || !intentDigest || db.isTransaction) return 'denied'
+  if (coordinated && (!coordinated.work || !coordinated.generation || !coordinated.child)) return 'denied'
+  const scope = coordinated
+    ? JSON.stringify([coordinated.work, coordinated.generation, coordinated.child]) : null
+
+  db.exec(`CREATE TABLE IF NOT EXISTS attempts (
+    key TEXT PRIMARY KEY, intent TEXT NOT NULL, scope TEXT UNIQUE,
+    attempt TEXT UNIQUE NOT NULL, binding TEXT
+  ) STRICT`)
+  if (!binding) {
+    db.prepare('INSERT INTO attempts VALUES (?, ?, ?, ?, NULL) ON CONFLICT DO NOTHING')
+      .run(key, intentDigest, scope, randomUUID())
+  }
+  const row = db.prepare('SELECT attempt, binding FROM attempts WHERE key=? AND intent=? AND scope IS ?')
+    .get(key, intentDigest, scope)
+  if (!row || typeof row.attempt !== 'string') return 'conflict'
+  const attempt = row.attempt
+  if (!binding) return { attempt }
+  if (binding.attempt !== attempt) return 'conflict'
+
+  const { grant, payload } = binding
+  const { inputHash, revision, deadlineMs, limitRef } = payload
+  if (!inputHash || !revision || !limitRef || !Number.isSafeInteger(deadlineMs) || deadlineMs <= 0) {
+    return 'denied'
+  }
+  // A lost reply must find the saved admission, even if a grant changed since.
+  const digest = JSON.stringify([inputHash, revision, deadlineMs, limitRef])
+  if (row.binding !== null) return row.binding === digest ? { attempt, admitted: false } : 'conflict'
+  if (coordinated && (!grant || grant.attempt !== attempt || grant.work !== coordinated.work ||
+      grant.generation !== coordinated.generation || grant.child !== coordinated.child ||
+      grant.owned !== true || grant.holdsClear !== true || grant.host !== true || grant.spend !== true)) {
+    return 'denied'
+  }
+
+  // Only the first conditional update can win. A lost reply permits lookup,
+  // never another admission, even when the entire payload is identical.
+  const result = db.prepare('UPDATE attempts SET binding=? WHERE attempt=? AND binding IS NULL')
+    .run(digest, attempt)
+  if (result.changes === 1) return { attempt, admitted: true }
+  const saved = db.prepare('SELECT binding FROM attempts WHERE attempt=?').get(attempt)
+  return saved?.binding === digest ? { attempt, admitted: false } : 'conflict'
+}

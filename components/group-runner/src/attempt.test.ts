@@ -1,0 +1,88 @@
+import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import test from 'node:test'
+import { reserveAttempt } from './attempt.ts'
+
+const intent = { key: 'K', intentDigest: 'subscription' }
+const payload = { inputHash: 'X', revision: 'R', deadlineMs: 500, limitRef: 'L' }
+const coordinated = { work: 'ticket', generation: 'G', child: 'child' }
+
+test('direct reservation survives reconnect and binds every prepared field once', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'attempt-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const path = join(dir, 'attempts.db')
+  const first = new DatabaseSync(path)
+  const original = reserveAttempt(intent, first)
+  first.close()
+  const db = new DatabaseSync(path)
+  t.after(() => db.close())
+  assert.ok(typeof original !== 'string')
+  assert.deepEqual(reserveAttempt(intent, db), original)
+  assert.equal(reserveAttempt({ ...intent, intentDigest: 'hosted-api' }, db), 'conflict')
+  const bind = { ...original, payload }
+  assert.deepEqual(reserveAttempt(intent, db, bind), { ...original, admitted: true })
+  for (const change of [{ deadlineMs: 900 }, { limitRef: 'M' }, { revision: 'S' }, { inputHash: 'Y' }]) {
+    assert.equal(reserveAttempt(intent, db, { ...bind, payload: { ...payload, ...change } }), 'conflict')
+  }
+  assert.deepEqual(reserveAttempt(intent, db, bind), { ...original, admitted: false })
+})
+
+test('two coordinated callers share a reservation and only one simulated admission', async t => {
+  const db = new DatabaseSync(':memory:')
+  t.after(() => db.close())
+  const request = { ...intent, coordinated }
+  const original = reserveAttempt(request, db)
+  assert.ok(typeof original !== 'string')
+  assert.equal(reserveAttempt({ ...request, key: 'duplicate wake' }, db), 'conflict')
+  const grant = { ...original, ...coordinated, owned: true, holdsClear: true, host: true, spend: true }
+  const bind = { ...original, payload, grant }
+  for (const change of [{ owned: false }, { holdsClear: undefined }, { host: false }, { spend: false },
+    { generation: 'old' }, { child: 'another' }, { attempt: 'other' }]) {
+    assert.equal(reserveAttempt(request, db, { ...bind, grant: { ...grant, ...change } }), 'denied')
+  }
+  const calls = await Promise.all([1, 2].map(async () => {
+    await Promise.resolve()
+    return reserveAttempt(request, db, bind)
+  }))
+  assert.deepEqual(calls, [{ ...original, admitted: true }, { ...original, admitted: false }])
+  // The first reply is lost, then the grant is revoked. The admission still stands.
+  const revoked = { ...bind, grant: { ...grant, spend: false } }
+  assert.deepEqual(reserveAttempt(request, db, revoked), { ...original, admitted: false })
+  assert.equal(reserveAttempt(request, db, { ...revoked, payload: { ...payload, deadlineMs: 900 } }), 'conflict')
+  // Independent fake provider evidence, separate from admission.
+  const started = new Set<string>()
+  function confirm(receipt: { attempt: string, status: 'queued' | 'started' }) {
+    if (receipt.attempt === originalId && receipt.status === 'started') started.add(receipt.attempt)
+  }
+  const originalId = original.attempt
+  confirm({ ...original, status: 'queued' })
+  assert.equal(started.size, 0)
+  confirm({ ...original, status: 'started' })
+  confirm({ ...original, status: 'started' })
+  assert.equal(started.size, 1)
+  const other = { ...request, key: 'other', coordinated: { ...coordinated, work: 'second' } }
+  assert.equal(reserveAttempt(other, db, bind), 'conflict')
+  assert.equal(typeof reserveAttempt(other, db), 'object')
+})
+
+test('a caller that wins between the lookup and the update leaves one admission', t => {
+  const db = new DatabaseSync(':memory:')
+  t.after(() => db.close())
+  const original = reserveAttempt(intent, db)
+  assert.ok(typeof original !== 'string')
+  const bind = { ...original, payload }
+  const wins: unknown[] = []
+  const slow = {
+    isTransaction: false,
+    exec: (sql: string) => db.exec(sql),
+    prepare(sql: string) {
+      if (sql.startsWith('UPDATE')) wins.push(reserveAttempt(intent, db, bind))
+      return db.prepare(sql)
+    },
+  } as unknown as DatabaseSync
+  assert.deepEqual(reserveAttempt(intent, slow, bind), { ...original, admitted: false })
+  assert.deepEqual(wins, [{ ...original, admitted: true }])
+})
