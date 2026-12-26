@@ -5,8 +5,9 @@ import test from 'node:test'
 // Sources: components/BO-53.md, reviews V1-53-A to V1-53-D and the V1-53-D row
 // of methods.json.
 // Domains: 259 lists of up to three exports; 48 requests over both transports;
-// every reachable state of two reads on one connection, where grants, the usage
-// export and the connection can change at any moment.
+// all 1,152 reachable states of two reads on one connection, where grants, the usage
+// export and the connection can change at any moment. The usage export can turn
+// into another version or into a change with the same name and version.
 export const contract = {
   owner: 'BO-53',
   scope: 'Which reads a client can see, when a call reaches its owner, and what comes back after a permission, version or connection changed.',
@@ -16,9 +17,9 @@ export const contract = {
     'The owner of a read enforces its own access as well, and reports its own observation time.',
   ],
   invariants: [
-    'Only declared reads with a supported version are listed. The first one of a name stays, and a second is reported.',
-    'A call reaches its owner only on an open connection, with a current grant and a supported version. An earlier list proves nothing.',
-    'Data goes back only if the grant is still there when the reply is sent.',
+    'Only declared reads with a supported version and a current grant are listed, with their descriptions. The first one of a name stays, and a second is reported.',
+    'A call reaches its owner only on an open connection, with a current grant, a supported version and still as a read. An earlier list proves nothing.',
+    'Data, and the news that there is none, goes back only if the grant is still there when the reply is sent.',
     'Whatever happens to one read, the other keeps its grant, its version and its reply.',
     'The caller cannot choose the project or account. Without a host identity there is no list and no call.',
     'One call asks its owner at most once. An unavailable owner is reported, not tried another way.',
@@ -56,17 +57,21 @@ export function accept({ transport, identity, origin, input, ask }: Incoming) {
   return { project: identity }
 }
 
-export type Read = 'quota' | 'usage'
+const reads = ['quota', 'usage'] as const
+export type Read = typeof reads[number]
 export type Reply = 'data' | 'denied' | 'incompatible' | 'unavailable' | 'dropped'
 export type Slot = 'idle' | 'waiting' | 'asked' | Reply
-export type World = { open: boolean, granted: Readonly<Record<Read, boolean>>, version: Readonly<Record<Read, 1 | 2 | null>>, slot: Readonly<Record<Read, Slot>> }
+// What is installed under a name now. A change has the same name and version.
+export type Installed = 'read' | 'version 2' | 'change' | 'nothing'
+export type World = { open: boolean, granted: Readonly<Record<Read, boolean>>, now: Readonly<Record<Read, Installed>>, slot: Readonly<Record<Read, Slot>> }
 export type Event = { type: 'grant' | 'revoke' | 'call' | 'dispatch', read: Read } | { type: 'answer', read: Read, available: boolean }
-  | { type: 'replace', version: 1 | 2 | null } | { type: 'close' }
+  | { type: 'replace', by: Installed } | { type: 'close' }
 
-// The two decisions of the server. Both look at the world as it is now.
+// The decisions of the server. All look at the world as it is now.
 export const rules = {
-  dispatch: (world: World, read: Read): 'ask' | Reply => !world.granted[read] ? 'denied' : world.version[read] === null ? 'unavailable' : world.version[read] !== 1 ? 'incompatible' : 'ask',
-  send: (world: World, read: Read): Reply => world.granted[read] ? 'data' : 'denied',
+  list: (world: World): Read[] => reads.filter(read => world.open && world.granted[read] && world.now[read] === 'read'),
+  dispatch: (world: World, read: Read): 'ask' | Reply => !world.granted[read] ? 'denied' : world.now[read] === 'nothing' ? 'unavailable' : world.now[read] !== 'read' ? 'incompatible' : 'ask',
+  send: (world: World, read: Read, available: boolean): Reply => !world.granted[read] ? 'denied' : available ? 'data' : 'unavailable',
 }
 export type Rules = typeof rules
 
@@ -75,7 +80,7 @@ export function step(world: World, event: Event, { dispatch, send }: Rules = rul
     const drop = (slot: Slot): Slot => slot === 'waiting' || slot === 'asked' ? 'dropped' : slot
     return { ...world, open: false, slot: { quota: drop(world.slot.quota), usage: drop(world.slot.usage) } }
   }
-  if (event.type === 'replace') return { ...world, version: { ...world.version, usage: event.version } }
+  if (event.type === 'replace') return { ...world, now: { ...world.now, usage: event.by } }
   const { read } = event, slot = world.slot[read], put = (next: Slot): World => ({ ...world, slot: { ...world.slot, [read]: next } })
   if (event.type === 'grant' || event.type === 'revoke') return { ...world, granted: { ...world.granted, [read]: event.type === 'grant' } }
   if (!world.open) return world
@@ -85,12 +90,11 @@ export function step(world: World, event: Event, { dispatch, send }: Rules = rul
     const next = dispatch(world, read)
     return put(next === 'ask' ? 'asked' : next)
   }
-  return slot !== 'asked' ? world : put(event.available ? send(world, read) : 'unavailable')
+  return slot !== 'asked' ? world : put(send(world, read, event.available))
 }
 
-const reads = ['quota', 'usage'] as const
-const start: World = { open: true, granted: { quota: true, usage: true }, version: { quota: 1, usage: 1 }, slot: { quota: 'idle', usage: 'idle' } }
-const events: Event[] = [{ type: 'close' }, ...([1, 2, null] as const).map(version => ({ type: 'replace' as const, version })), ...reads.flatMap((read): Event[] => [
+const start: World = { open: true, granted: { quota: true, usage: true }, now: { quota: 'read', usage: 'read' }, slot: { quota: 'idle', usage: 'idle' } }
+const events: Event[] = [{ type: 'close' }, ...(['read', 'version 2', 'change', 'nothing'] as const).map(by => ({ type: 'replace' as const, by })), ...reads.flatMap((read): Event[] => [
   ...(['grant', 'revoke', 'call', 'dispatch'] as const).map(type => ({ type, read })), { type: 'answer', read, available: true }, { type: 'answer', read, available: false }])]
 const run = (list: Event[]) => list.reduce((world, event) => step(world, event), start)
 const both = (type: 'call' | 'dispatch'): Event[] => reads.map(read => ({ type, read }))
@@ -107,15 +111,20 @@ test('refused: a read revoked while its call waits, or while its owner works, gi
   const revoke: Event = { type: 'revoke', read: 'usage' }
   assert.deepEqual(run([...both('call'), revoke, ...both('dispatch'), ...answers]).slot, { quota: 'data', usage: 'denied' })
   assert.deepEqual(run([...both('call'), ...both('dispatch'), revoke, ...answers]).slot, { quota: 'data', usage: 'denied' })
+  // The same holds when the owner has nothing to report.
+  assert.equal(run([...both('call'), ...both('dispatch'), revoke, { type: 'answer', read: 'usage', available: false }]).slot.usage, 'denied')
+  assert.deepEqual([rules.list(start), rules.list(run([revoke]))], [['quota', 'usage'], ['quota']])
+  // Same name and version, but it changes something now.
+  assert.equal(run([{ type: 'call', read: 'usage' }, { type: 'replace', by: 'change' }, { type: 'dispatch', read: 'usage' }]).slot.usage, 'incompatible')
   const table = mount([quota, { ...quota, from: 'second' }, { ...quota, name: 'worker.launch', effect: 'change' }])
   assert.deepEqual([[...table.reads.values()].map(item => item.from), table.duplicate], [['first'], ['second']])
   assert.equal(accept({ transport: 'stdio', identity: 'A', origin: 'known', input: 'names an account', ask: 'call' }), 'invalid input')
 })
 
 test('recovery: a replaced version is refused by its old name, then works again', () => {
-  const replaced = run([{ type: 'replace', version: 2 }, ...both('call'), ...both('dispatch'), ...answers])
+  const replaced = run([{ type: 'replace', by: 'version 2' }, ...both('call'), ...both('dispatch'), ...answers])
   assert.deepEqual(replaced.slot, { quota: 'data', usage: 'incompatible' })
-  const again: Event[] = [{ type: 'replace', version: 1 }, { type: 'call', read: 'usage' }, { type: 'dispatch', read: 'usage' }, { type: 'answer', read: 'usage', available: true }]
+  const again: Event[] = [{ type: 'replace', by: 'read' }, { type: 'call', read: 'usage' }, { type: 'dispatch', read: 'usage' }, { type: 'answer', read: 'usage', available: true }]
   assert.equal(again.reduce((world, event) => step(world, event), replaced).slot.usage, 'data')
 })
 
@@ -156,25 +165,28 @@ function checkRequests(rule: typeof accept) {
 function explore(change: Rules) {
   const queue = [start], known = new Set([JSON.stringify(start)])
   for (const world of queue) {
+    const listed = change.list(world)
+    for (const read of reads) assert.equal(listed.includes(read), world.open && world.granted[read] && world.now[read] === 'read', 'the list shows a read that nobody may call')
     for (const event of events) {
       const after = step(world, event, change), text = JSON.stringify(after)
       for (const read of reads) {
         const from = world.slot[read], to = after.slot[read], mine = 'read' in event && event.read === read
-        if (to === 'asked' && from !== 'asked') assert.ok(world.open && world.granted[read] && world.version[read] === 1, 'owner asked without a right')
+        if (to === 'asked' && from !== 'asked') assert.ok(world.open && world.granted[read] && world.now[read] === 'read', 'owner asked without a right')
         // Each call is asked for once, so an answer never belongs to an older call.
         if (mine && event.type === 'dispatch' && from !== 'waiting') assert.equal(to, from, 'asked again')
         if (to === 'data' && from !== 'data') assert.ok(from === 'asked' && world.open && world.granted[read], 'data after access ended')
+        if (mine && event.type === 'answer' && from === 'asked' && !world.granted[read]) assert.equal(to, 'denied', 'said something after access ended')
         // Only its own events and the end of the connection touch a call.
         if (!mine && event.type !== 'close') assert.equal(to, from, 'one read disturbed the other')
         if (!after.open) assert.ok(to !== 'waiting' && to !== 'asked', 'call left open')
         // Name the reason that is true now, and prefer the one about access.
         if (mine && event.type === 'dispatch' && from === 'waiting' && world.open && to !== 'asked') {
-          assert.equal(to, !world.granted[read] ? 'denied' : world.version[read] === 2 ? 'incompatible' : 'unavailable', 'wrong reason')
+          assert.equal(to, !world.granted[read] ? 'denied' : world.now[read] === 'nothing' ? 'unavailable' : 'incompatible', 'wrong reason')
         }
       }
       if (!known.has(text)) { known.add(text); queue.push(after) }
     }
-    if (world.open) for (const read of reads) if (world.granted[read] && world.version[read] === 1) {
+    if (world.open) for (const read of reads) if (world.granted[read] && world.now[read] === 'read') {
       const list: Event[] = [{ type: 'call', read }, { type: 'dispatch', read }, { type: 'answer', read, available: true }]
       assert.equal(list.reduce((state, event) => step(state, event, change), world).slot[read], 'data', 'stuck')
     }
@@ -183,7 +195,7 @@ function explore(change: Rules) {
 }
 
 // Counted by the search. A changed rule changes it, so look at the reason first.
-const STATES = 864
+const STATES = 1152
 
 test('exhaustive: 259 lists of exports and 48 requests', () => {
   assert.equal(checkMounts(mount), 1 + 6 + 6 ** 2 + 6 ** 3)
@@ -195,18 +207,23 @@ test('exhaustive: every reachable state of two reads, for histories of any lengt
 })
 
 test('negative control: each check catches a real weaker rule, for the expected reason', () => {
-  assert.equal(explore({ dispatch: (world, read) => rules.dispatch(structuredClone(world), read), send: (world, read) => rules.send(structuredClone(world), read) }), STATES)
+  assert.equal(explore({ list: world => rules.list(structuredClone(world)), dispatch: (world, read) => rules.dispatch(structuredClone(world), read), send: (world, read, available) => rules.send(structuredClone(world), read, available) }), STATES)
   const all = (world: World): World => ({ ...world, granted: { quota: true, usage: true } })
   const weaker: [Partial<Rules>, RegExp][] = [
     // Trusting the list that the client saw, for access and for the version.
     [{ dispatch: (world, read) => rules.dispatch(all(world), read) }, /owner asked without a right/],
-    [{ dispatch: (world, read) => rules.dispatch({ ...world, version: { quota: 1, usage: 1 } }, read) }, /owner asked without a right/],
+    [{ dispatch: (world, read) => rules.dispatch({ ...world, now: { quota: 'read', usage: 'read' } }, read) }, /owner asked without a right/],
+    // Comparing name and version, but not what the export does.
+    [{ dispatch: (world, read) => rules.dispatch(world.now[read] === 'change' ? { ...world, now: { ...world.now, [read]: 'read' } } : world, read) }, /owner asked without a right/],
+    // Listing what was granted once.
+    [{ list: world => rules.list(all(world)) }, /the list shows a read/],
     // Checking access only before asking the owner.
     [{ send: () => 'data' }, /data after access ended/],
+    [{ send: (world, read, available) => available ? rules.send(world, read, available) : 'unavailable' }, /said something after access ended/],
     // Refusing everything after one read was revoked.
     [{ dispatch: (world, read) => world.granted.quota && world.granted.usage ? rules.dispatch(world, read) : 'denied' }, /wrong reason|stuck/],
     // Telling someone without access that the version changed.
-    [{ dispatch: (world, read) => world.version[read] === 2 ? 'incompatible' : rules.dispatch(world, read) }, /wrong reason/],
+    [{ dispatch: (world, read) => world.now[read] === 'version 2' ? 'incompatible' : rules.dispatch(world, read) }, /wrong reason/],
   ]
   for (const [change, reason] of weaker) assert.throws(() => explore({ ...rules, ...change }), { name: 'AssertionError', message: reason })
   // Letting the last export of a name win, and mounting a change.
