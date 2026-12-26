@@ -5,7 +5,7 @@ import { appendFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { setImmediate as settle } from 'node:timers/promises'
+import { setImmediate as settle, setTimeout as sleep } from 'node:timers/promises'
 import { promisify } from 'node:util'
 import { offerSample, openCapture, type Capture, type Sample, type Sink } from './capture.ts'
 
@@ -35,7 +35,9 @@ test('feature: a log written by a real worker shows its own gap', async t => {
   assert.deepEqual([say('start'), say('step two'), say('end')], ['accepted', 'dropped', 'accepted'])
   assert.deepEqual(totals(capture), { offered: 3, dropped: 1, flushed: 0 })
   gate.resolve()
-  while (capture.flushed < 3) await settle()
+  // Give up after a while, so a failing sink cannot hang the run.
+  for (let turn = 0; capture.flushed < 3 && turn < 200; turn++) await sleep(10)
+  assert.equal(capture.flushed, 3)
   assert.equal(readFileSync(path, 'utf8'), '1 start\n3 end\n')
 })
 
@@ -120,6 +122,8 @@ test('a sample that misreports its size cannot pass the limit', async () => {
   class Small extends Uint8Array { override get length() { return 1 } }
   const { sink, received } = stalled(), capture = openCapture(4, sink)
   assert.equal(offerSample(capture, new Small(100)).status, 'dropped')
+  class Large extends Uint8Array { override get length() { return 100 } }
+  assert.equal(offerSample(openCapture(4, async () => {}), new Large(1)).status, 'accepted')
   assert.equal(offerSample(capture, new Odd(2)).status, 'accepted')
   await settle()
   assert.deepEqual(received[0].bytes, new Uint8Array(2))

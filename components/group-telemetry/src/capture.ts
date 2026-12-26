@@ -25,6 +25,9 @@ export function openCapture(limit: number, sink: Sink | null): Capture {
   return capture
 }
 
+// Read the real length. An object can override its own.
+const real = (bytes: Uint8Array) => Number(Reflect.get(Object.getPrototypeOf(Uint8Array.prototype), 'length', bytes))
+
 // An empty sample still takes room, or any number of them would fit.
 const size = (sample: Sample) => Math.max(1, sample.bytes.length)
 
@@ -56,11 +59,9 @@ export function offerSample(capture: Capture, bytes: Uint8Array):
 
   const position = ++state.offered, room = state.limit - state.used
   let status: 'accepted' | 'dropped' = 'dropped'
-  // Copy it, because the worker may reuse its buffer. Measure the copy as well,
-  // since the given object can misreport its length.
-  const copy = Math.max(1, bytes.length) <= room ? new Uint8Array(bytes) : null
-  if (copy && copy.length <= room) {
-    const sample = { position, bytes: copy }
+  if (Math.max(1, real(bytes)) <= room) {
+    // Copy it, because the worker may reuse its buffer.
+    const sample = { position, bytes: new Uint8Array(bytes) }
     state.waiting.push(sample)
     state.used += size(sample)
     status = 'accepted'
