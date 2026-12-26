@@ -247,6 +247,19 @@ test('reconnect binds the viewer, query, journal and readable interval', () => {
   assert.equal(advance(page(feed), 10, 11).state, 'resync')
 })
 
+test('reconnect accepts both endpoints and rejects an invalid retained range', () => {
+  function status(through: number, first: number, last: number) {
+    return resume(feed, page(feed, through).cursor, 'j', first, last)
+  }
+  assert.equal(status(0, 1, 1), 200)
+  assert.equal(status(1, 1, 1), 200)
+  assert.equal(status(11, 12, 15), 200)
+  assert.equal(status(15, 12, 15), 200)
+  assert.equal(status(1, 0, 10), 409)
+  assert.equal(status(11, 10.5, 15), 409)
+  assert.equal(status(11, 10, Number.MAX_SAFE_INTEGER + 1), 409)
+})
+
 test('ten concurrent activity pages share a saved snapshot, reconnect, deduplicate and close', () => {
   const calls: string[] = []
   const owner: Owner = source => {
