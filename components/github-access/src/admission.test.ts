@@ -179,3 +179,85 @@ test('a failed store or malformed request never grants an allowance', () => {
   f.admit({ op: 'm' })
   assert.deepEqual(f.settle('m', { limited: true }), { kind: 'settled', cooldownUntilMs: 60 * s })
 })
+
+for (const pool of ['core', 'graphql'] as const) test(`an older ${pool} header that arrives last cannot offer a call that GitHub no longer has`, () => {
+  const f = fixture()
+  f.admit({ op: 'other', pool: pool === 'core' ? 'graphql' : 'core' })
+  assert.equal(f.admit({ op: 'first', pool }).kind, 'admitted')
+  f.at(60 * s - 1)
+  assert.deepEqual(f.admit({ pool }), deferred('unknown', 60 * s))
+  f.at(60 * s)
+  assert.equal(f.admit({ op: 'second', pool }).kind, 'admitted')
+  // GitHub had two left and handled both in order. The reply to the second has no quota headers.
+  assert.deepEqual(f.settle('second'), { kind: 'settled' })
+  assert.deepEqual(f.settle('first', { remaining: 1, resetAtMs: hour }), { kind: 'settled' })
+  assert.deepEqual(f.admit({ pool }), deferred('pool', hour))
+  assert.equal(f.settle('first', { remaining: 1, resetAtMs: hour, used: 0 }).kind, 'duplicate')
+  assert.deepEqual(f.admit({ pool }), deferred('pool', hour))
+  // A call that ended before the next one started is already in its header.
+  f.at(hour)
+  assert.equal(f.admit({ op: 'fresh', pool }).kind, 'admitted')
+  f.settle('fresh', { remaining: 9, resetAtMs: 2 * hour, used: 1 })
+  const next = f.admit({ pool })
+  assert.equal(next.kind === 'admitted' && next.remaining, 8)
+})
+
+// Three calls against a simulated GitHub with two units left. Its window ends at 120 seconds and then has two again.
+// A call may cost less than it reserved. The first may only cost all of it.
+const costs = { a: 1, b: 2, c: 1 }, actual = { a: [1], b: [1, 2], c: [0, 1] }, times = [0, 60 * s, 120 * s]
+type Name = keyof typeof costs
+type Sent = { at: 'travelling' | 'handled' | 'settled', window?: number, used: number, limited: boolean, remaining: number, resetAtMs: number }
+type World = { quota: QuotaState, time: number, left: number, calls: Partial<Record<Name, Sent>> }
+type Break = 'an old header is complete' | 'a second reply is counted again'
+
+// Try every order with the real operations. The judge knows only what GitHub has and what is on its way.
+function explore(pool: Admission['pool'], broken?: Break) {
+  const first: World = { quota: { cooldownUntilMs: 0, windows: {}, debits: [] }, time: 0, left: 2, calls: {} }
+  const worlds = new Map([[JSON.stringify(first), first]]), faults = new Set<string>()
+  let steps = 0
+  function visit(world: World, change: (next: World, store: QuotaStore) => string | void) {
+    const next = structuredClone(world), store: QuotaStore = { transact: (_, decide) => decide(next.quota, times[next.time]) }
+    const fault = change(next, store), window = next.quota.windows[pool]
+    const travelling = (Object.keys(next.calls) as Name[]).filter(op => next.calls[op]!.at === 'travelling')
+    const due = travelling.reduce((total, op) => total + costs[op], 0)
+    if (fault) faults.add(fault)
+    if (window && window.resetAtMs > times[next.time] && window.remaining > 0 && window.remaining + due > next.left) faults.add('offered twice')
+    steps++
+    worlds.set(JSON.stringify(next), next)
+  }
+  for (const world of worlds.values()) {
+    if (broken && faults.size) break
+    if (world.time < times.length - 1) visit(world, next => { if (times[++next.time] === 120 * s) next.left = 2 })
+    for (const op of Object.keys(costs) as Name[]) {
+      const call = world.calls[op]
+      if (!call) visit(world, (next, store) => {
+        const receipt = admitCall({ ...base, op, pool, units: costs[op] }, store)
+        if (receipt.kind === 'admitted') next.calls[op] = { at: 'travelling', window: receipt.resetAtMs, used: 0, limited: false, remaining: 0, resetAtMs: 0 }
+      })
+      else if (call.at === 'travelling') for (const used of actual[op]) visit(world, next => {
+        const limited = next.left < used, resetAtMs = times[next.time] < 120 * s ? 120 * s : hour
+        if (!limited) next.left -= used
+        next.calls[op] = { ...call, at: 'handled', used: limited ? 0 : used, limited, remaining: limited ? 0 : next.left, resetAtMs }
+        if (limited && call.window === resetAtMs) return 'sent without allowance'
+      })
+      else for (const header of [true, false]) for (const cost of call.at === 'settled' ? [true] : [true, false]) visit(world, (next, store) => {
+        const hints = { limited: call.limited, ...(header && { remaining: call.remaining, resetAtMs: call.resetAtMs }), ...(cost && { used: call.used }) }
+        const row = next.quota.debits.find(debit => debit.op === op)
+        if (row && broken === 'a second reply is counted again') row.settled = false
+        const { kind } = settleCall({ quotaRef: base.quotaRef, op, hints }, store)
+        // Without the time of its end, a call looks as if every later header shows it.
+        if (row && broken === 'an old header is complete') row.settledMs = -1
+        // A copy of the reply later claims the most it can: no cost and a full window.
+        next.calls[op] = { at: 'settled', used: 0, limited: false, remaining: 2, resetAtMs: hour }
+        if (!broken && kind !== (call.at === 'settled' ? 'duplicate' : 'settled')) return 'counted twice'
+      })
+    }
+  }
+  return { worlds: worlds.size, steps, faults: [...faults] }
+}
+
+test('every order of three calls, delayed or missing headers, costs and a reset stays within what GitHub has', () => {
+  for (const pool of ['core', 'graphql'] as const) assert.deepEqual(explore(pool), { worlds: 36_558, steps: 259_778, faults: [] })
+  for (const broken of ['an old header is complete', 'a second reply is counted again'] as const)
+    assert.deepEqual(explore('core', broken).faults, ['offered twice'], broken)
+})
