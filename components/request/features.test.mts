@@ -5,7 +5,7 @@ import { request, type Authority, type Project } from './request-service/open.ts
 import { request as answers, type ResponseAuthority } from './request-service/respond.ts'
 import { decide } from '../group-tickets/src/decide.ts'
 
-test('Only the current answer releases the blocked step. Other work can continue.', () => {
+test('Only the current approval releases the blocked step. Other work can continue.', () => {
   const project: Project = { history: new Map(), receipts: new Map(), notifications: new Map(), gaps: [] }
   const writer: Authority = { transact: (_, apply) => apply(project, 'writer', 100) }
   const reader = (id: string): ResponseAuthority => ({
@@ -19,7 +19,9 @@ test('Only the current answer releases the blocked step. Other work can continue
   function next(independent = false) {
     const question = request.read(writer, 'preview')
     assert.ok(typeof question === 'object' && question.requiredEffect)
-    const approval = { id: question.request_id, required: question.blocking, answered: !!question.command }
+    // Here the prototype needs approval. A request for revisions instead
+    // clears the inbox question but does not grant this step permission.
+    const approval = { id: question.request_id, required: question.blocking, answered: question.command?.choice === 'yes' }
     const step = { id: question.requiredEffect.step, requests: [approval] }
     return decide({ ref: 'T', scope: 'example', revision: String(question.revision), generation: '1', atMs: 100,
       evidence: { complete: true, closed: false, confirmedLaunch: false, attempt: 'none', owner: 'free',
@@ -44,4 +46,8 @@ test('Only the current answer releases the blocked step. Other work can continue
   const list = request.list(writer, { limit: 10 })
   assert.ok(typeof list === 'object')
   assert.deepEqual(list.items.map(item => item.revision), [2])
+  const revision = answers.respond(owner, { ...response, key: 'revise/2', revision: 2, choice: 'revise' })
+  assert.ok(typeof revision === 'object' && revision.choice === 'revise')
+  assert.equal(next().action, 'none')
+  assert.deepEqual(next(true).runnable, ['audio'])
 })

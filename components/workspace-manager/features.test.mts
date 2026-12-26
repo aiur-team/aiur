@@ -25,7 +25,7 @@ test('A borrowed checkout pins the worker revision. A dirty checkout refuses reu
   const checkout = { repo, path: repo, revision, mode: 'borrowed' } as const
   const ready = prepare(checkout)
   assert.ok(ready !== 'mismatch')
-  const request = { workspaceRef: ready.head, profileHash: 'profile', access: 'read', network: 'none', memoryBytes: '268435456', cpuMillis: 500, deadlineMs: 500 } as const
+  const request = { workspaceRef: JSON.stringify([ready.path, ready.head]), profileHash: 'profile', access: 'read', network: 'none', memoryBytes: '268435456', cpuMillis: 500, deadlineMs: 500 } as const
   const target = { kind: 'local', host: 'fixture', grant: 'slot', boot: 'boot' } as const
   const observed: Observation = {
     target, effective: request, binding: 'one', expiresAtMs: 400,
@@ -39,19 +39,26 @@ test('A borrowed checkout pins the worker revision. A dirty checkout refuses reu
   let usedBy: string | undefined, starts = 0
   const host: Host = {
     async admit(_, decide) {
-      const { result, use } = decide({ observed, nowMs: 2, attempt: args.attempt, usedBy })
+      const current = prepare(checkout)
+      const match = current !== 'mismatch' && JSON.stringify([current.path, current.head]) === request.workspaceRef
+      const { result, use } = decide({ observed: match ? observed : null, nowMs: 2, attempt: args.attempt, usedBy })
       if (use) usedBy = use.attempt
       return result
     },
     async start(workload) {
-      starts++
       assert.equal(workload.effectiveHash, prepared.effectiveHash)
       assert.deepEqual(prepare(checkout), ready)
+      starts++
       const worker = run(process.execPath, '-e', "console.log(require('node:fs').readFileSync('subject','utf8'))")
       assert.equal(worker, 'before')
       return { worker: 'fixture' }
     },
   }
+  writeFileSync(join(repo, 'subject'), 'caller edit')
+  assert.equal((await bindWorker(args, host)).kind, 'unsupported')
+  assert.equal(starts, 0)
+  assert.equal(readFileSync(join(repo, 'subject'), 'utf8'), 'caller edit')
+  writeFileSync(join(repo, 'subject'), 'before')
   assert.equal((await bindWorker(args, host)).kind, 'started')
   assert.equal((await bindWorker(args, host)).kind, 'used')
   assert.equal(starts, 1)

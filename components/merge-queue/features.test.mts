@@ -22,7 +22,10 @@ function candidate(pr: number, changes: Partial<ReviewInput> = {}): Admission['m
   const revision = { ...target, pr, head }
   const approved = decision.reasons.length === 0
   return { pr, head, draft: false, internal: input.provenance === 'internal', author: input.author, carried: [],
-    review: { ...revision, head: decision.head, approved, independentHuman: approved && decision.requiresHuman },
+    // A trusted host must also bind the decision to its original branch and
+    // base. evaluateReview currently sees neither. Keep that receipt fixed.
+    review: { repo: decision.repository, pr: decision.pr, head: decision.head, policyRev: decision.policyRev,
+      branch: target.branch, base: target.base, approved, independentHuman: approved && decision.requiresHuman },
     checks: [{ ...revision, ...build, result: 'success' }] }
 }
 const input: Admission = { ...target, current: true, protected: true, required: [build], writers: ['native'],
@@ -31,6 +34,7 @@ const input: Admission = { ...target, current: true, protected: true, required: 
 test('A review cannot clear a changed head. Even a reviewed donor draft cannot enter this internal queue.', () => {
   const check = (member: Admission['members'][number]) => admitLanding({ ...input, members: [member] }).kind
   assert.equal(check(candidate(1)), 'preview')
+  assert.equal(admitLanding({ ...input, base: 'other' }).kind, 'stale')
   assert.equal(check({ ...candidate(1), head: 'fix' }), 'stale')
   assert.equal(check(candidate(1, { approvals: [{ by: 'writer', head: 'h1' }] })), 'blocked')
   const donor = candidate(1, { provenance: 'donor', approvals: [{ by: 'owner', head: 'h1' }] })
