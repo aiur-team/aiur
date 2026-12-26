@@ -1,0 +1,14 @@
+{
+  "name": "@aiur/attention-inbox",
+  "version": "0.0.0-local",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "files": [
+    "dist/inbox.js", "dist/inbox.d.ts",
+    "NOTICE"
+  ],
+  "exports": {
+    "./inbox": { "types": "./dist/inbox.d.ts", "import": "./dist/inbox.js" }
+  }
+}
