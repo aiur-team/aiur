@@ -6,7 +6,8 @@ import test from 'node:test'
 // methods.json, and the "Boundary check" that pauses publisher A.
 // Domains: every build graph of three artifacts with every set of changes; every
 // registry answer; every reachable state of two publishers, two required
-// artifacts, four approvals, three successions and three starting registries.
+// artifacts, four approvals, three successions and three starting registries,
+// where any upload can land at once, land late, or be refused.
 export const contract = {
   owner: 'BO-43',
   scope: 'Which artifacts a change releases, what a registry answer proves, when an upload may be sent again, and when a channel may move.',
@@ -14,17 +15,17 @@ export const contract = {
     'The declared build links are complete. An undeclared link is not detected.',
     'A registry read names exact bytes, and a published version can never change.',
     'The channel accepts a write only from the current publisher, or one publisher does all promotions. Without that, promotion is withheld.',
-    'An upload has landed or failed before a later read. A write that lands after a read found nothing is outside this model.',
+    'Publishers share one durable record of uploads. It is written before an upload starts, and cleared only when the registry confirms that nothing was accepted.',
   ],
   invariants: [
     'The plan holds exactly the changed artifacts and everything built from them.',
     'Only a read that names the exact bytes verifies a target. Silence never proves absence.',
-    'An upload is sent only for an artifact that is really missing, and only by the current publisher.',
-    'A new publisher reads every target again after it takes over. An earlier read allows no upload.',
+    'An upload is sent only by the current publisher, for an approved artifact that is missing, while no earlier upload of it is unresolved.',
+    'An empty read during an unresolved upload proves nothing, also for a publisher that took over later.',
     'A channel moves only to an approved revision whose every required artifact is in the registry with the planned bytes.',
     'A replaced publisher never moves the channel, and the channel never goes back.',
   ],
-  progress: 'From every reachable state, the current publisher of an approved release without foreign bytes can finish it once reads and uploads succeed.',
+  progress: 'From every reachable state, the current publisher of an approved release without foreign bytes can finish it once open uploads are settled and reads succeed.',
   exclusions: [
     'Whether a change is major, minor or patch. A person judges that.',
     'Where a release is installed or rolled back (BO-57), and which files a skill bundle holds (BO-41).',
@@ -33,7 +34,7 @@ export const contract = {
   tickets: {
     'V1-43-A': 'plan: changed inputs reach every artifact built from them, and nothing else.',
     'V1-43-B': 'classify: verified, absent, conflict or uncertain. A timeout is uncertain.',
-    'V1-43-C': 'step: no repeated upload, no promotion with a gap, and no late write by a replaced publisher.',
+    'V1-43-C': 'step: no second upload while one is open, no promotion with a gap, and no late write by a replaced publisher.',
     'V1-43-D': 'recovery trace: one crate upload, two npm attempts, and no handoff with a wrong binary.',
   },
 } as const
@@ -59,50 +60,59 @@ type Target = 0 | 1
 export type World = {
   writer: Publisher, revision: readonly [number, number], approved: readonly number[], channel: number
   // What the registry really holds, by revision and target.
-  registry: Record<string, 'planned' | 'foreign'>
-  // What each publisher has learned so far.
+  registry: Readonly<Record<string, 'planned' | 'foreign'>>
+  // The shared record. Publishers see that an entry exists, not whether it landed.
+  sent: Readonly<Record<string, 'flying' | 'landed'>>
+  // What each publisher last read.
   known: readonly [readonly [Known, Known], readonly [Known, Known]]
 }
 export type Event = { type: 'takeover' } | { type: 'read', by: Publisher, target: Target, answer: boolean }
-  | { type: 'upload', by: Publisher, target: Target, outcome: 'confirmed' | 'reply lost' | 'failed' } | { type: 'promote', by: Publisher }
+  | { type: 'upload', by: Publisher, target: Target, outcome: 'lands' | 'flies' | 'refused' }
+  | { type: 'settle', by: Publisher, target: Target, landed: boolean } | { type: 'promote', by: Publisher }
 
 const place = (world: World, by: Publisher, target: Target) => world.revision[by] + '/' + target
-function learn(world: World, by: Publisher, target: Target, known: Known): World {
-  const next = world.known.map((row, who) => row.map((old, which) => who === by && which === target ? known : old))
-  return { ...world, known: next as unknown as World['known'] }
-}
 
-export function step(world: World, event: Event): World {
-  // Anything read before the takeover can be out of date, because the previous
-  // publisher was still allowed to upload. Read it all again.
-  if (event.type === 'takeover') return learn(learn({ ...world, writer: 1 }, 1, 0, 'uncertain'), 1, 1, 'uncertain')
-  const { by } = event
+// The two decisions a publisher makes. Everything else is what the world does.
+export const rules = {
+  maySend: (world: World, by: Publisher, target: Target) => world.writer === by && world.approved.includes(world.revision[by]) &&
+    world.known[by][target] === 'absent' && !(place(world, by, target) in world.sent),
+  mayPromote: (world: World, by: Publisher) => world.writer === by && world.approved.includes(world.revision[by]) &&
+    world.known[by].every(known => known === 'verified') && world.revision[by] >= world.channel,
+}
+export type Rules = typeof rules
+
+export function step(world: World, event: Event, { maySend, mayPromote }: Rules = rules): World {
+  if (event.type === 'takeover') return { ...world, writer: 1 }
+  if (event.type === 'promote') return mayPromote(world, event.by) ? { ...world, channel: world.revision[event.by] } : world
+  const { by, target } = event, key = place(world, by, target)
   if (event.type === 'read') {
-    const held = world.registry[place(world, by, event.target)]
-    return learn(world, by, event.target, !event.answer ? 'uncertain' : !held ? 'absent' : held === 'planned' ? 'verified' : 'conflict')
+    const held = world.registry[key], known = !event.answer ? 'uncertain' : !held ? 'absent' : held === 'planned' ? 'verified' : 'conflict'
+    return { ...world, known: world.known.map((row, who) => row.map((old, which) => who === by && which === target ? known : old)) as unknown as World['known'] }
   }
   if (event.type === 'upload') {
-    if (world.writer !== by || world.known[by][event.target] !== 'absent' || !world.approved.includes(world.revision[by])) return world
-    if (event.outcome === 'failed') return world
-    const sent = { ...world, registry: { ...world.registry, [place(world, by, event.target)]: 'planned' as const } }
-    // Even a confirmed upload is read back before it counts.
-    return learn(sent, by, event.target, 'uncertain')
+    if (!maySend(world, by, target)) return world
+    if (event.outcome === 'refused') return world
+    const landed = event.outcome === 'lands'
+    return { ...world, sent: { ...world.sent, [key]: landed ? 'landed' : 'flying' }, registry: landed ? { ...world.registry, [key]: 'planned' } : world.registry }
   }
-  const revision = world.revision[by]
-  return world.writer === by && world.approved.includes(revision) && world.known[by].every(known => known === 'verified') && revision >= world.channel
-    ? { ...world, channel: revision } : world
+  // A late upload lands, or the registry confirms that it took nothing.
+  if (world.sent[key] !== 'flying') return world
+  const { [key]: _, ...rest } = world.sent
+  return event.landed ? { ...world, sent: { ...rest, [key]: 'landed' }, registry: { ...world.registry, [key]: 'planned' } } : { ...world, sent: rest }
 }
 
 const people = [0, 1] as const, targets = [0, 1] as const
 const events: Event[] = [{ type: 'takeover' }, ...people.flatMap((by): Event[] => [{ type: 'promote', by }, ...targets.flatMap((target): Event[] => [
   { type: 'read', by, target, answer: true }, { type: 'read', by, target, answer: false },
-  ...(['confirmed', 'reply lost', 'failed'] as const).map(outcome => ({ type: 'upload' as const, by, target, outcome }))])])]
+  ...(['lands', 'flies', 'refused'] as const).map(outcome => ({ type: 'upload' as const, by, target, outcome })),
+  { type: 'settle', by, target, landed: true }, { type: 'settle', by, target, landed: false }])])]
 function begin(revision: World['revision'], approved: number[], registry: World['registry'] = {}): World {
-  return { writer: 0, revision, approved, channel: 0, registry, known: [['uncertain', 'uncertain'], ['uncertain', 'uncertain']] }
+  return { writer: 0, revision, approved, channel: 0, registry, sent: {}, known: [['uncertain', 'uncertain'], ['uncertain', 'uncertain']] }
 }
-const run = (world: World, list: Event[]) => list.reduce(step, world)
+const run = (world: World, list: Event[], change?: Rules) => list.reduce((state, event) => step(state, event, change), world)
 const read = (by: Publisher, target: Target): Event => ({ type: 'read', by, target, answer: true })
-const upload = (by: Publisher, target: Target, outcome: 'confirmed' | 'reply lost' | 'failed' = 'confirmed'): Event => ({ type: 'upload', by, target, outcome })
+const upload = (by: Publisher, target: Target, outcome: 'lands' | 'flies' | 'refused' = 'lands'): Event => ({ type: 'upload', by, target, outcome })
+const settle = (by: Publisher, target: Target, landed: boolean): Event => ({ type: 'settle', by, target, landed })
 const finish = (by: Publisher) => [read(by, 0), read(by, 1), upload(by, 0), upload(by, 1), read(by, 0), read(by, 1), { type: 'promote', by } as const]
 
 test('allowed: a changed binary takes its npm bundle along, and a complete release is promoted', () => {
@@ -122,22 +132,25 @@ test('refused: the wrong approval, foreign bytes and a publisher that was replac
   assert.equal(run(paused, [{ type: 'takeover' }, ...finish(1), { type: 'promote', by: 0 }]).channel, 2)
 })
 
-test('refused: a read from before the takeover allows no upload', () => {
-  // Publisher 2 sees the crate missing, then publisher 1 uploads it and stops.
-  const early = run(begin([1, 1], [1]), [read(1, 0), read(0, 0), upload(0, 0), { type: 'takeover' }])
-  assert.equal(step(early, upload(1, 0)), early)
-  assert.equal(run(early, finish(1)).channel, 1)
+test('refused: a late upload is not repeated, not even by a new publisher that finds nothing', () => {
+  const late = run(begin([1, 1], [1]), [read(0, 0), upload(0, 0, 'flies'), { type: 'takeover' }, read(1, 0)])
+  assert.equal(late.known[1][0], 'absent')
+  assert.equal(step(late, upload(1, 0)), late)
+  // It lands after all, and the new publisher finishes without sending it again.
+  assert.equal(run(late, [settle(1, 0, true), ...finish(1)]).channel, 1)
+  // If the registry confirms it took nothing, one new upload is allowed.
+  assert.equal(rules.maySend(step(late, settle(1, 0, false)), 1, 0), true)
 })
 
-test('recovery: a lost npm reply is read back, and a failed npm upload is tried again alone', () => {
-  const lost = run(begin([1, 2], [1]), [read(0, 0), read(0, 1), upload(0, 0), upload(0, 1, 'reply lost'), { type: 'promote', by: 0 }])
+test('recovery: a lost npm reply is read back, and a refused npm upload is tried again alone', () => {
+  const lost = run(begin([1, 2], [1]), [read(0, 0), read(0, 1), upload(0, 0), upload(0, 1), { type: 'promote', by: 0 }])
   assert.deepEqual([lost.channel, step(lost, upload(0, 1))], [0, lost])
   assert.equal(run(lost, [read(0, 0), read(0, 1), { type: 'promote', by: 0 }]).channel, 1)
 
   let world = begin([1, 2], [1])
   const attempts = [0, 0]
-  for (const event of [read(0, 0), read(0, 1), upload(0, 0), upload(0, 1, 'failed'), read(0, 0), read(0, 1), upload(0, 0), upload(0, 1), read(0, 1), { type: 'promote', by: 0 } as const]) {
-    if (event.type === 'upload' && world.known[0][event.target] === 'absent') attempts[event.target]++
+  for (const event of [read(0, 0), read(0, 1), upload(0, 0), upload(0, 1, 'refused'), read(0, 0), read(0, 1), upload(0, 0), upload(0, 1), read(0, 1), { type: 'promote', by: 0 } as const]) {
+    if (event.type === 'upload' && rules.maySend(world, 0, event.target)) attempts[event.target]++
     world = step(world, event)
   }
   assert.deepEqual([attempts, world.channel], [[1, 2], 1])
@@ -168,8 +181,8 @@ test('exhaustive: 512 plans of three artifacts, and every registry answer', () =
 // Follow every event from every reachable state until nothing new appears, so
 // the length of a history is not limited.
 // Counted by the search. A changed rule changes it, so look at the reason first.
-const STATES = 5920
-function explore(next: typeof step) {
+const STATES = 45368
+function explore(change: Rules) {
   let states = 0, moves = 0
   // Publisher 2 resumes the same release, brings the next one, or an older one.
   // The registry starts empty, with foreign bytes, or with release 1 complete
@@ -180,24 +193,31 @@ function explore(next: typeof step) {
     for (const world of queue) {
       states++
       for (const event of events) {
-        const after = next(world, event), label = JSON.stringify({ world, event })
         moves++
-        for (const key of new Set([...Object.keys(world.registry), ...Object.keys(after.registry)])) {
-          if (world.registry[key] === after.registry[key]) continue
-          // Nothing is overwritten, and a replaced or unapproved publisher sends nothing.
-          assert.ok(world.registry[key] === undefined && event.type === 'upload' && event.by === world.writer && approved.includes(world.revision[event.by]), label)
+        // Judge each decision by the real world, including what no publisher can see.
+        if (event.type === 'upload' && change.maySend(world, event.by, event.target)) {
+          const key = place(world, event.by, event.target)
+          assert.equal(event.by, world.writer, 'sent by a replaced publisher')
+          assert.ok(approved.includes(revision[event.by]), 'sent without approval')
+          assert.equal(world.registry[key], undefined, 'sent again after it landed')
+          assert.equal(world.sent[key], undefined, 'sent again while one is open')
         }
-        if (event.type === 'upload' && after !== world) assert.notDeepEqual(world.registry, after.registry, label)
-        if (after.channel !== world.channel) {
-          assert.ok(event.type === 'promote' && event.by === world.writer && after.channel > world.channel, label)
-          assert.ok(approved.includes(after.channel) && targets.every(target => world.registry[after.channel + '/' + target] === 'planned'), label)
+        if (event.type === 'promote' && change.mayPromote(world, event.by)) {
+          const goal = revision[event.by]
+          assert.equal(event.by, world.writer, 'promoted by a replaced publisher')
+          assert.ok(approved.includes(goal), 'promoted without approval')
+          assert.ok(targets.every(target => world.registry[goal + '/' + target] === 'planned'), 'promoted with a gap')
+          assert.ok(goal >= world.channel, 'promoted an older release')
         }
-        const text = JSON.stringify(after)
+        const after = step(world, event, change), text = JSON.stringify(after)
         if (!known.has(text)) { known.add(text); queue.push(after) }
       }
       const { writer } = world, goal = revision[writer]
       if (approved.includes(goal) && !targets.some(target => world.registry[goal + '/' + target] === 'foreign')) {
-        assert.equal(finish(writer).reduce(next, world).channel, Math.max(goal, world.channel), JSON.stringify(world))
+        for (const landed of [true, false]) {
+          const settled = run(world, targets.map(target => settle(writer, target, landed)), change)
+          assert.equal(run(settled, finish(writer), change).channel, Math.max(goal, world.channel), 'finished at the wrong release')
+        }
       }
     }
   }
@@ -205,28 +225,36 @@ function explore(next: typeof step) {
 }
 
 test('exhaustive: every reachable state of two publishers, for histories of any length', () => {
-  const { states, moves } = explore(step)
+  const { states, moves } = explore(rules)
   assert.equal(moves, states * events.length)
   assert.equal(states, STATES)
 })
 
-test('negative control: each check catches a real weaker rule', () => {
-  const caught = (run: () => unknown) => assert.throws(run, assert.AssertionError)
+test('negative control: each check catches a real weaker rule, for the expected reason', () => {
   // Releasing only what changed directly.
-  caught(() => checkPlans(changed => new Set(changed)))
-  const pretend = (change: (world: World, event: Event) => World): typeof step => (world, event) => {
-    const after = step(change(world, event), event)
-    return { ...after, writer: event.type === 'takeover' ? after.writer : world.writer, approved: world.approved }
-  }
-  // Checking authority early, not when the write happens.
-  caught(() => explore(pretend((world, event) => event.type === 'promote' ? { ...world, writer: event.by } : world)))
-  caught(() => explore(pretend((world, event) => event.type === 'upload' ? { ...world, writer: event.by } : world)))
-  // Promoting without the exact approval.
-  caught(() => explore(pretend((world, event) => event.type === 'promote' ? { ...world, approved: [1, 2] } : world)))
-  // Acting after a takeover on what was read before it.
-  caught(() => explore((world, event) => event.type === 'takeover' ? { ...world, writer: 1 } : step(world, event)))
-  // Taking silence as absence, and one verified artifact as the whole release.
-  caught(() => explore((world, event) => event.type === 'read' && !event.answer ? learn(world, event.by, event.target, 'absent') : step(world, event)))
-  caught(() => explore((world, event) => event.type === 'promote' && world.writer === event.by && world.known[event.by][0] === 'verified'
-    && world.approved.includes(world.revision[event.by]) ? { ...world, channel: Math.max(world.channel, world.revision[event.by]) } : step(world, event)))
+  assert.throws(() => checkPlans(changed => new Set(changed)), assert.AssertionError)
+  // The unchanged rules pass in the same wrapper, so a wrapper alone breaks nothing.
+  assert.equal(explore({ ...rules }).states, STATES)
+  const seen = (change: (world: World, by: Publisher) => World) => (world: World, by: Publisher) => change(world, by)
+  const asWriter = seen((world, by) => ({ ...world, writer: by })), asApproved = seen(world => ({ ...world, approved: [1, 2] }))
+  const weaker: [Partial<Rules>, RegExp][] = [
+    // Checking authority early, not when the write happens.
+    [{ maySend: (world, by, target) => rules.maySend(asWriter(world, by), by, target) }, /sent by a replaced publisher/],
+    [{ mayPromote: (world, by) => rules.mayPromote(asWriter(world, by), by) }, /promoted by a replaced publisher/],
+    // Skipping the exact approval.
+    [{ maySend: (world, by, target) => rules.maySend(asApproved(world, by), by, target) }, /sent without approval/],
+    [{ mayPromote: (world, by) => rules.mayPromote(asApproved(world, by), by) }, /promoted without approval/],
+    // Taking an empty read as proof, although an upload is still open.
+    [{ maySend: (world, by, target) => rules.maySend({ ...world, sent: {} }, by, target) }, /sent again/],
+    // Sending without any read, and taking one verified artifact as the release.
+    [{ maySend: (world, by, target) => world.writer === by && world.approved.includes(world.revision[by]) && !(place(world, by, target) in world.sent) }, /sent again after it landed/],
+    [{ mayPromote: (world, by) => rules.mayPromote({ ...world, known: world.known.map(row => [row[0], row[0]]) as unknown as World['known'] }, by) }, /promoted with a gap/],
+    // Trusting the record of an upload instead of reading the bytes back.
+    [{ mayPromote: (world, by) => world.writer === by && world.approved.includes(world.revision[by]) && targets.every(target => place(world, by, target) in world.sent) }, /promoted with a gap/],
+    // Letting a successor put an older release back.
+    [{ mayPromote: (world, by) => rules.mayPromote({ ...world, channel: 0 }, by) }, /an older release|finished at the wrong release/],
+    // Never sending again after an open upload, even when nothing was accepted.
+    [{ maySend: () => false }, /finished at the wrong release/],
+  ]
+  for (const [change, reason] of weaker) assert.throws(() => explore({ ...rules, ...change }), { name: 'AssertionError', message: reason })
 })
