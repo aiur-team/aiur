@@ -60,15 +60,16 @@ function ticket(subject: string, facts: Fact[], bad: Set<Fact>, gaps: string[], 
     : merged != null && !invalidMerge ? 'merged' : closed != null ? 'unverified'
     : created == null || invalidMerge || invalidProof || [merged, verified, closed, cancelled].includes(null) ? 'unknown' : 'open'
   const ageMs = status === 'open' && created != null ? until - created : null
-  // A native close without proof ends observation as unverified. A merge
-  // alone ends the merge clock but leaves a requested verification pending.
+  // Closing an issue at merge does not cancel a pending verification.
+  // A later endpoint still counts after a native close (e.g. a reopen).
   const prior = (kind: Boundary) => {
     const rows = facts.filter(f => f.kind === kind)
     return rows.length > 0 && rows.every(f => time(f.occurredMs) && f.occurredMs < from)
   }
-  const ended = prior('cancelled') || prior('closed') || prior('verified')
-  const mergeEligible = !ended && !prior('merged')
-  const verificationEligible = !ended && (!prior('merged') || requested !== undefined || verified !== undefined)
+  const ended = prior('cancelled') || prior('verified') || (prior('closed') && merged === undefined)
+  const mergeEligible = !prior('merged') && (!ended || merged !== undefined)
+  const verificationEligible = !prior('verified') && (verified !== undefined ||
+    (!ended && (!prior('merged') || requested !== undefined)))
   return { subject, status, mergeMs, verificationMs, failures, ageMs, mergeEligible, verificationEligible }
 }
 
@@ -118,6 +119,8 @@ export function measure(query: Query, permits: (scope: Scope) => boolean) {
   const records = new Map<string, Fact>()
   for (const fact of facts) {
     const raw = JSON.stringify({ ...reference(fact), observedMs: undefined })
+    // Preserve the first observation, including an invalid timestamp. A
+    // correction needs a distinct source, not a more convenient replay.
     if (unique.has(raw)) continue
     unique.set(raw, fact)
     const { source, subject, occurredMs, observedMs } = fact
@@ -136,8 +139,13 @@ export function measure(query: Query, permits: (scope: Scope) => boolean) {
   const available = [...unique.values()].filter(f => text(f.subject) && (!time(f.occurredMs) ||
     (f.occurredMs < untilMs && (f.kind !== 'sample' || f.occurredMs >= fromMs))))
   const groups = Map.groupBy(available.filter(f => f.kind !== 'sample'), f => f.subject)
-  const tickets = Array.from(groups, ([subject, events]) => ticket(subject, events, bad, gaps, fromMs, untilMs))
-    .filter(t => t.mergeEligible || t.verificationEligible)
+  const tickets = Array.from(groups).flatMap(([subject, events]) => {
+    const issues: string[] = []
+    const row = ticket(subject, events, bad, issues, fromMs, untilMs)
+    if (!row.mergeEligible && !row.verificationEligible) return []
+    gaps.push(...issues)
+    return [row]
+  })
   const included = new Set(tickets.map(t => t.subject))
   const selected = available.filter(f => f.kind === 'sample' || included.has(f.subject))
   for (const f of selected) {

@@ -224,3 +224,16 @@ test('two selected sample versions do not count one another as missing', () => {
   assert.deepEqual(report.rows.map(row => row.value), [20, 30])
   assert.deepEqual(report.gaps, [])
 })
+
+test('a native close at merge cannot hide a requested verification or a later landing', () => {
+  const facts = [event('a', 'requested', 0), event('a', 'created', 10), event('a', 'closed', 40)]
+  const report = (...more: typeof facts) => result([...facts, ...more], { fromMs: 50 }).rows
+    .map(row => [row.eligible, row.observed, row.value])
+  assert.deepEqual(report(), [[0, 0, null], [0, 0, null]])
+  assert.deepEqual(report(event('a', 'merged', 40)), [[0, 0, null], [1, 0, null]])
+  assert.deepEqual(report(event('a', 'merged', 40), event('a', 'verified', 70)), [[0, 0, null], [1, 1, 70]])
+  assert.deepEqual(report(event('a', 'merged', 60)), [[1, 1, 50], [1, 0, null]])
+  assert.deepEqual(report(event('a', 'verified', 60)), [[0, 0, null], [1, 1, 60]])
+  // A missing creation time on an unrelated old ticket is outside this report.
+  assert.deepEqual(result([...facts, event('x', 'closed', 40)], { fromMs: 50 }).gaps, [])
+})
