@@ -10,14 +10,15 @@ export const contract = {
   assumptions: [
     'The host owns document preferences and the rail. It supplies valid token values and a stable, focusable local fallback.',
     'A native modal traps keyboard focus. Each input belongs to its original dialog, including delayed callbacks.',
+    'Disposal removes only the dialog. A separately removed trigger changes where focus returns. It leaves an open request valid until the host replaces or disposes it.',
     'One dialog per request in this model. Replacement uses a distinct instance, even in the same panel.',
   ],
   invariants: [
     'Invalid settings change nothing. Disposal restores previous inline values. The sibling, document and storage stay untouched.',
     'Only explicit confirmation can return confirmed. Each instance resolves at most once and emits no domain action.',
-    'Escape leaves the enclosing drawer open. Focus returns to the original trigger or a live local fallback.',
+    'Escape leaves the enclosing drawer open. Focus returns to a surviving trigger or the local fallback. Trigger loss never overrides explicit Confirm.',
   ],
-  progress: 'A live dialog resolves on a choice, Escape, trigger loss, disposal or replacement. A new instance can still answer.',
+  progress: 'A live dialog resolves on a choice, Escape, disposal or replacement. A new instance can still answer.',
   exclusions: [
     'Two roots, two successive instances, two tokens and a two-button dialog inside one drawer.',
     'A mounted fallback must survive removal of the control subtree. The host manages focus if it removes the whole panel.',
@@ -120,6 +121,34 @@ test('two panels, two document palettes, three choices, two motion modes, two wi
   }), /changed outside panel/)
 })
 
+// A focus-only change must not be swallowed by equality on theme and accent.
+// The initial theme and accent already match both assignments on this panel.
+function focusChanges(apply: typeof scope) {
+  const paint = (focusColor: Color): Patch => ({ theme: 'dark', tokens: { [focus]: focusColor } })
+  const changed = apply(host, 'dashboard', paint('red'))
+  assert.equal(changed.status, 'applied', 'ignored focus')
+  assert.deepEqual(changed.host.roots.dashboard, { ...original.dashboard, focus: 'red' })
+  const duplicate = apply(changed.host, 'dashboard', paint('red'))
+  assert.equal(duplicate.status, 'unchanged', 'duplicate focus')
+  assert.equal(duplicate.host, changed.host)
+  const next = apply(duplicate.host, 'dashboard', paint('green'))
+  assert.equal(next.status, 'applied', 'ignored focus')
+  assert.equal(next.host.roots.dashboard.focus, 'green')
+  const cleared = apply(next.host, 'dashboard', 'dispose')
+  assert.equal(cleared.status, 'applied', 'stranded focus')
+  assert.deepEqual(cleared.host, host)
+  assert.equal(apply(cleared.host, 'dashboard', 'dispose').status, 'unchanged')
+}
+
+test('repaint just the focus ring, repeat and restore its prior absence', () => {
+  focusChanges(scope)
+  for (const mode of ['apply', 'dispose'] as const) {
+    assert.throws(() => focusChanges((h, panel, patch) =>
+      (patch === 'dispose') === (mode === 'dispose') ? { status: 'unchanged', host: h } : scope(h, panel, patch)),
+    mode === 'apply' ? /ignored focus/ : /stranded focus/)
+  }
+})
+
 type Instance = 3 | 4
 type Decision = { instance: Instance, answer: 'confirmed' | 'cancelled' }
 type Dialog = Readonly<{
@@ -131,7 +160,7 @@ type Dialog = Readonly<{
   replies: readonly Decision[]
 }>
 const initial: Dialog = { instance: 3, phase: 'idle', trigger: true, focus: 'trigger', drawerOpen: true, replies: [] }
-const inputs = ['open', 'unlabeled', 'tab', 'enter', 'activate', 'escape', 'remove trigger', 'dispose', 'replace', 'detached'] as const
+const inputs = ['open', 'unlabeled', 'tab', 'enter', 'activate', 'escape', 'remove trigger', 'dispose', 'replace'] as const
 type Input = typeof inputs[number]
 const run = (...events: Input[]) => events.reduce<Dialog>((s, event) => step(s, event), initial)
 
@@ -142,15 +171,22 @@ test('safe initial focus, one choice, one local return', () => {
   const chosen = run('open', 'tab', 'enter', 'activate')
   assert.deepEqual(chosen.replies, [{ instance: 3, answer: 'confirmed' }])
   assert.equal(chosen.focus, 'trigger')
-  // Escape can race the host's removal notification after physical detachment.
-  const detached = run('open', 'tab', 'detached')
+  const detached = run('open', 'tab', 'remove trigger')
   assert.deepEqual([detached.trigger, detached.phase], [false, 'open'])
   const removed = step(detached, 'escape')
-  assert.equal(step(detached, 'enter').replies[0]?.answer, 'cancelled')
+  const accepted = step(detached, 'enter')
+  assert.deepEqual([accepted.focus, accepted.replies[0]?.answer], ['fallback', 'confirmed'])
   assert.deepEqual(removed, run('open', 'remove trigger', 'escape'))
   assert.equal(removed.focus, 'fallback')
   assert.equal(removed.drawerOpen, true)
   assert.deepEqual(removed.replies, [{ instance: 3, answer: 'cancelled' }])
+})
+
+test('disposing only the dialog leaves the trigger live outside the removed subtree', () => {
+  const live = run('open', 'tab', 'dispose')
+  assert.deepEqual([live.focus, live.phase, live.replies[0]?.answer], ['trigger', 'disposed', 'cancelled'])
+  assert.equal(run('open', 'remove trigger', 'dispose').focus, 'fallback')
+  assert.deepEqual(step(live, 'activate'), live)
 })
 
 test('a delayed Enter cannot answer a replacement request', () => {
@@ -163,18 +199,17 @@ test('a delayed Enter cannot answer a replacement request', () => {
 export function step(s: Dialog, input: Input, instance: Instance = s.instance): Dialog {
   if (s.instance !== instance) return s
   const open = s.phase === 'open'
-  if (input === 'detached') return { ...s, trigger: false, focus: open ? s.focus : 'fallback' }
-  const trigger = s.trigger && input !== 'remove trigger' && input !== 'dispose'
+  if (input === 'remove trigger') return { ...s, trigger: false, focus: open ? s.focus : 'fallback' }
+  const focus = s.trigger ? 'trigger' : 'fallback'
   const accept = input === 'activate' || input === 'enter' && s.focus === 'confirm'
-  const answer = accept && trigger ? 'confirmed' : 'cancelled'
+  const answer = accept ? 'confirmed' : 'cancelled'
   const replies: readonly Decision[] = open ? [...s.replies, { instance, answer }] : s.replies
   if (input === 'replace') return instance === 3 ? { ...initial, instance: 4, replies } : s
   if (s.phase === 'disposed' || input === 'unlabeled') return s
-  if (input === 'open') return s.phase === 'idle' && trigger ? { ...s, phase: 'open', focus: 'cancel' } : s
+  if (input === 'open') return s.phase === 'idle' && s.trigger ? { ...s, phase: 'open', focus: 'cancel' } : s
   if (input === 'tab') return open ? { ...s, focus: s.focus === 'cancel' ? 'confirm' : 'cancel' } : s
-  if (input === 'dispose') return { ...s, phase: 'disposed', trigger, replies, focus: 'fallback' }
-  if (!open) return input === 'remove trigger' ? { ...s, trigger, focus: 'fallback' } : s
-  return { ...s, phase: 'resolved', trigger, replies, focus: trigger ? 'trigger' : 'fallback' }
+  if (input === 'dispose') return { ...s, phase: 'disposed', replies, focus }
+  return open ? { ...s, phase: 'resolved', replies, focus } : s
 }
 
 
@@ -184,7 +219,7 @@ test('removing the light overlay during a resize preserves the other controls', 
   const resized = { ...overlay, width: 390 as const }
   assert.equal(appearance(resized, 'editor').palette, 'light')
   assert.equal(appearance(resized, 'dashboard').palette, 'dark')
-  const removed = step(dialog, 'dispose')
+  const removed = step(step(dialog, 'remove trigger'), 'dispose')
   assert.deepEqual([removed.focus, removed.phase, removed.replies[0]?.answer], ['fallback', 'disposed', 'cancelled'])
   const restored = scope(resized, 'editor', 'dispose').host
   const changed = scope(restored, 'dashboard', { theme: 'light', tokens: {} })
@@ -196,8 +231,8 @@ test('removing the light overlay during a resize preserves the other controls', 
 // for an open dialog. A replacement answers the old instance before remounting.
 const expected = {
   // Input order matches inputs above.
-  cancel:  ['cancel', 'cancel', 'confirm', 'cancelled', 'confirmed', 'cancelled', 'cancelled', 'cancelled', 'cancelled', 'cancel'],
-  confirm: ['confirm', 'confirm', 'cancel', 'confirmed', 'confirmed', 'cancelled', 'cancelled', 'cancelled', 'cancelled', 'confirm'],
+  cancel:  ['cancel', 'cancel', 'confirm', 'cancelled', 'confirmed', 'cancelled', 'cancel', 'cancelled', 'cancelled'],
+  confirm: ['confirm', 'confirm', 'cancel', 'confirmed', 'confirmed', 'cancelled', 'confirm', 'cancelled', 'cancelled'],
 } as const
 
 function explore(transition: typeof step) {
@@ -211,18 +246,20 @@ function explore(transition: typeof step) {
     const opened = s.phase === 'open'
     const replacing = instance === 3 && event === 'replace'
     const cell = opened && (s.focus === 'cancel' || s.focus === 'confirm') ? expected[s.focus][index] : null
-    const result = cell === 'cancelled' || cell === 'confirmed' ? (s.trigger ? cell : 'cancelled') : null
+    const result = cell === 'cancelled' || cell === 'confirmed' ? cell : null
     const decision = event === 'replace' && instance === 4 ? null : result
     assert.deepEqual(after.replies, decision ? [...s.replies, { instance, answer: decision }] : s.replies, 'wrong reply')
     assert.equal(after.instance, replacing ? 4 : instance)
     assert.equal(new Set(after.replies.map(choice => choice.instance)).size, after.replies.length)
     assert.equal(after.drawerOpen, true, 'escaped outer drawer')
 
-    const trigger = replacing || s.trigger && event !== 'remove trigger' && event !== 'detached' && event !== 'dispose'
-    assert.equal(after.trigger, trigger)
+    const trigger = replacing || s.trigger && event !== 'remove trigger'
+    assert.equal(after.trigger, trigger, 'wrong trigger')
     const remainsOpen = opened && !decision
     const opening = s.phase === 'idle' && s.trigger && event === 'open'
-    assert.equal(after.phase === 'open', remainsOpen || opening)
+    const phase = replacing ? 'idle' : event === 'dispose' ? 'disposed'
+      : opening ? 'open' : decision ? 'resolved' : s.phase
+    assert.equal(after.phase, phase, 'wrong dialog lifetime')
     if (opening) assert.equal(after.focus, 'cancel')
     else if (remainsOpen) assert.equal(after.focus, result ? s.focus : cell)
     else assert.equal(after.focus, trigger ? 'trigger' : 'fallback', 'wrong focus return')
@@ -231,9 +268,9 @@ function explore(transition: typeof step) {
   return states.size
 }
 
-test('all reachable dialog states, ten inputs and both instance identities', t => {
+test('all reachable dialog states, nine inputs and both instance identities', t => {
   const states = explore(step)
-  assert.equal(states, 52)
+  assert.equal(states, 64)
   assert.equal(explore((s, input, id) => ({ ...step(s, input, id) })), states)
   t.diagnostic(`${states} states × ${inputs.length} inputs × 2 instances`)
   assert.throws(() => explore((s, event, id) => step(s, event, event === 'activate' ? s.instance : id)), /stale event/)
@@ -248,6 +285,8 @@ test('all reachable dialog states, ten inputs and both instance identities', t =
   }), /wrong reply/)
   assert.throws(() => explore((s, event, id) => {
     const result = step(s, event, id)
-    return s.phase === 'open' && event === 'remove trigger' && id === s.instance ? { ...result, focus: 'trigger' } : result
+    return s.phase === 'open' && event === 'dispose' && id === s.instance ? { ...result, focus: 'fallback' } : result
   }), /wrong focus return/)
+  assert.throws(() => explore((s, event, id) =>
+    step(s, !s.trigger && event === 'activate' ? 'escape' : event, id)), /wrong reply/)
 })

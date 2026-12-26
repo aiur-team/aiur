@@ -14,6 +14,7 @@ export const contract = {
   ],
   invariants: [
     'Unselected or unauthorized requests never call the owner. A late denial reveals no result.',
+    'A denied response after a possible edit reports unknown. Reconcile with the caller’s original operation key before any retry.',
     'No snapshot or buffered frame crosses the boundary under an obsolete grant.',
     'Each page receives contiguous owner IDs once. Disconnect releases its producer without a final flush.',
   ],
@@ -75,29 +76,51 @@ test('only selected operations may call their owner, and only for the granted pr
     assert.deepEqual([source, actor, key], ['action', authorized, 'op-01'])
     return { error: 'stale' }
   })
-  assert.deepEqual(stale, { status: 409, cache: 'no-store', error: 'stale' })
+  assert.deepEqual(stale, { status: 409, cache: 'no-store', key: 'op-01', error: 'stale' })
 })
 
-// 49 × 49 before/after grants. Only the first two match the request,
-// at distinct revisions. The expected positions follow from the product order.
-test('snapshot access before reading and after the owner replies', () => {
+// For Ada/R/42, positions 0,1 allow a usage read and 4,5 allow an edit.
+// Distinct revisions can start, but cannot finish, one another's request.
+test('49 × 49 starting and final grants for both reads and keyed edits', () => {
   const grants: (Grant | null)[] = []
   for (const viewer of ['Ada', 'Bo'] as const) for (const repo of ['R', 'S'] as const)
     for (const ticket of ['42', '43'] as const) for (const purpose of ['usage', 'activity', 'edit'] as const)
       for (const revision of [1, 2] as const) grants.push({ viewer, repo, ticket, purpose, revision })
   grants.push(null)
-  for (const [i, before] of grants.entries()) for (const [j, after] of grants.entries()) {
+  assert.equal(grants.length, 49)
+  for (const editing of [false, true]) for (const [i, before] of grants.entries()) for (const [j, after] of grants.entries()) {
     let calls = 0
-    const result = decide(selected, { viewer: 'Ada', repo: 'R', ticket: '42', route: usage[0] }, before, after, () => {
+    const operation = editing ? { key: 'edit-1' } : {}
+    const req: Request = { viewer: 'Ada', repo: 'R', ticket: '42', route: editing ? edit[0] : usage[0], ...operation }
+    const result = decide(mount([usage, edit]), req, before, after, (source, ownerGrant, key) => {
       calls++
+      assert.deepEqual([source, ownerGrant, key], [editing ? 'action' : 'saved', before, operation.key])
       return { count: 7, revision: 'r3', internal: 'private' }
     })
-    // Both revisions can start a request. A different revision at send requires a fresh request.
-    assert.equal(calls, i < 2 ? 1 : 0)
-    assert.deepEqual(result, i < 2 && i === j
-      ? { status: 200, cache: 'no-store', count: 7, revision: 'r3' }
+    const invoked = editing ? i === 4 || i === 5 : i === 0 || i === 1
+    assert.equal(calls, Number(invoked))
+    assert.deepEqual(result, invoked && i === j
+      ? { status: 200, cache: 'no-store', count: 7, revision: 'r3', ...operation }
+      : invoked && editing
+      ? { status: 403, cache: 'no-store', outcome: 'unknown', ...operation }
       : { status: 403, cache: 'no-store' })
   }
+})
+
+test('revocation after commit conceals the response and preserves the original reconciliation key', () => {
+  const routes = mount([edit])
+  const auth: Grant = { ...ada, purpose: 'edit' }
+  const req: Request = { viewer: 'Ada', repo: 'R', ticket: '42', route: edit[0], key: 'A' }
+  const writes: string[] = []
+  const late = decide(routes, req, auth, null, (_, _scope, key) => {
+    writes.push(key!)
+    req.key = 'replacement'
+    return { count: 71, revision: 'r7', internal: 'private' }
+  })
+  assert.deepEqual(late, { status: 403, cache: 'no-store', key: 'A', outcome: 'unknown' })
+  assert.deepEqual(writes, ['A'])
+  const denied = decide(routes, req, null, null, () => assert.fail('write before authorization'))
+  assert.deepEqual(denied, { status: 403, cache: 'no-store' })
 })
 
 export function decide(routes: ReadonlyMap<string, Grant['purpose']>, req: Request, before: Grant | null,
@@ -108,11 +131,17 @@ export function decide(routes: ReadonlyMap<string, Grant['purpose']>, req: Reque
   if (!req.viewer) return { status: 401, cache }
   if (!before || before.viewer !== req.viewer || before.repo !== req.repo ||
       before.ticket !== req.ticket || before.purpose !== purpose) return { status: 403, cache }
-  if (purpose === 'edit' && !req.key) return { status: 400, cache }
-  const record = invoke(purpose === 'edit' ? 'action' : 'saved', before, req.key)
-  if (!atWrite || !same(before, atWrite)) return { status: 403, cache }
-  if ('error' in record) return { status: 409, cache, error: record.error }
-  return { status: 200, cache, count: record.count, revision: record.revision }
+  const key = purpose === 'edit' ? req.key : undefined
+  if (purpose === 'edit' && !key?.trim()) return { status: 400, cache }
+  const record = invoke(purpose === 'edit' ? 'action' : 'saved', before, key)
+  // The operation key belongs to the caller. A response denial cannot undo the
+  // owner's edit, or disclose whether it succeeded. Never send a second edit.
+  if (!atWrite || !same(before, atWrite)) return key
+    ? { status: 403, cache, key, outcome: 'unknown' }
+    : { status: 403, cache }
+  const operation = key ? { key } : {}
+  if ('error' in record) return { status: 409, cache, error: record.error, ...operation }
+  return { status: 200, cache, count: record.count, revision: record.revision, ...operation }
 }
 
 
@@ -154,8 +183,8 @@ export function step(p: Page, action: Action, atWrite?: Grant | null): Page {
   if (action === 'disconnect') return stop(p, 'closed')
   // Explicit revocation interrupts a blocked producer. A new grant needs a new feed.
   if (action === 'revoke' || action === 'reissue') return stop({ ...p, current: null }, 'denied')
-  if (action === 'allow reply') return p.buffered === null ? p : { ...p, answered: true }
   if (!p.current || !same(p.cursor.grant, p.current)) return stop(p, 'denied')
+  if (action === 'allow reply') return p.buffered === null ? p : { ...p, answered: true }
   if (action === 'flush') {
     // The authority may already have changed before its notification arrives.
     if (!atWrite || !same(p.cursor.grant, atWrite)) return stop({ ...p, current: null }, 'denied')
@@ -183,6 +212,14 @@ test('revocation overtakes an authorization reply while another viewer keeps rea
 
 test('revocation tears down a stalled reader even if it never flushes', () => {
   const stalled = advance(page(feed), 10, 'allow reply')
+  assert.equal(step(stalled, 10), stalled)
+  assert.deepEqual(advance(stalled, 10, 'flush', 10, 'flush').sent, ['c'])
+  for (const current of [null, { ...feed, viewer: 'Bo' as const }]) {
+    for (const event of [10, 'allow reply', 'flush'] as const) {
+      const denied = step({ ...stalled, current }, event, feed)
+      assert.deepEqual([denied.state, denied.subscribed, denied.buffered, denied.answered], ['denied', false, null, false])
+    }
+  }
   assert.equal(step(stalled, 'flush').state, 'denied')
   for (const event of ['revoke', 'reissue'] as const) {
     const closed = step(stalled, event)
@@ -199,6 +236,7 @@ test('reconnect binds the viewer, query, journal and readable interval', () => {
   assert.equal(resume(feed, c, 'replacement', 1, 15), 409)
   assert.equal(resume(feed, c, 'j', 15, 15), 409)
   assert.equal(resume(feed, c, 'j', 1, 10), 409)
+  assert.equal(resume(feed, c, 'j', 12, 11), 409)
   for (const through of [NaN, 11.5, -1]) assert.equal(resume(feed, { ...c, through }, 'j', 10, 15), 400)
   const gap = advance(page(feed, 11), 15, 'allow reply', 'flush')
   assert.deepEqual([gap.state, gap.cursor.through, gap.sent], ['resync', 11, []])
@@ -217,6 +255,7 @@ test('ten passive pages read saved snapshots, reconnect, deduplicate and close',
   let active = 0
   for (let reader = 0; reader < 10; reader++) {
     const snapshot = decide(selected, request, feed, feed, owner)
+    assert.ok('revision' in snapshot)
     assert.equal(snapshot.revision, '9')
     const first = advance(page(feed), 10, 'allow reply', 'flush', 'disconnect')
     assert.equal(decide(selected, { ...request, route: edit[0] }, feed, feed, owner).status, 404)
