@@ -6,9 +6,24 @@
   "type": "module",
   "files": [
     "dist/quote.js", "dist/quote.d.ts",
+    "dist/reserve.js", "dist/reserve.d.ts",
+    "dist/settle.js", "dist/settle.d.ts",
     "NOTICE"
   ],
   "exports": {
-    "./quote": { "types": "./dist/quote.d.ts", "import": "./dist/quote.js" }
+    "./quote": { "types": "./dist/quote.d.ts", "import": "./dist/quote.js" },
+    "./reserve": { "types": "./dist/reserve.d.ts", "import": "./dist/reserve.js" },
+    "./settle": { "types": "./dist/settle.d.ts", "import": "./dist/settle.js" }
+  },
+  "engines": {
+    "node": ">=24.2.0"
+  },
+  "peerDependencies": {
+    "@types/node": "^24.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@types/node": {
+      "optional": true
+    }
   }
 }
