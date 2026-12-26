@@ -40,6 +40,8 @@ This example is prospective. OGM currently uses its own coordination.
 | Evaluate less | Data-only discovery and lazy imports | Help evaluated zero handlers. Two calls to the loader evaluated the module once. |
 | Bundle less | Direct ESM exports and a build containing only selected bindings | Tree shaking can drop unused code. Splitting an active import still emits its code. |
 
+The [follow-up fixture](../../../2026-12-26-component-packaging/README.md#offline-fixture) checks what a working JavaScript import can miss, including broken declarations, unused split chunks and removed UI initialization.
+
 ## Install trial
 
 These offline tests used Node 24.22.3, npm 11.19.1 and esbuild 0.25.12. The fixture adds 64 KiB of synthetic text and a visible load counter. Each consumer installs packed local tarballs in an isolated folder.

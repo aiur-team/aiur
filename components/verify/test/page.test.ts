@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import test, { type TestContext } from 'node:test'
 import { readProofs, verifyPage } from '../src/page.ts'
 const scope = { actor: 'owner', account: 'alpha', project: 'game', repository: 'studio/game', grantRevision: 'r1' }
@@ -9,6 +10,27 @@ const proof = {
   trace: { start: 'Submitted', decision: 'No reply', checked: ['Observe', 'One start', 'Wait for the receipt.'],
     challenge: ['Retry', 'Two starts', 'The old request can still arrive.'] },
 }
+test('a cold reader can open a saved report with only the browser modules', () => {
+  const entry = new URL('../src/page.ts', import.meta.url)
+  const view = new URL('./view.ts', entry)
+  // A fresh process also checks imports already cached in this test module.
+  const run = spawnSync(process.execPath, ['--no-global-search-paths', '--input-type=module', '--eval', `
+    import { registerHooks } from 'node:module'
+    const allowed = new Set(process.argv.slice(1, 3))
+    registerHooks({ resolve(specifier, context, next) {
+      const target = next(specifier, context)
+      if (!allowed.has(target.url)) throw Error('unexpected reader dependency ' + specifier)
+      return target
+    } })
+    const { readProofs } = await import(process.argv[1])
+    const { scope, proofs } = JSON.parse(process.argv[3])
+    console.log(JSON.stringify(readProofs(scope, { scope, proofs })))
+  `, entry.href, view.href, JSON.stringify({ scope, proofs: [proof] })],
+  { encoding: 'utf8', env: {}, timeout: 10_000 })
+  assert.equal(run.status, 0, run.stderr)
+  assert.deepEqual(JSON.parse(run.stdout), [proof])
+})
+
 test('the Verify slot uses the scoped snapshot and exposes a stable selection', () => {
   assert.deepEqual([verifyPage.id, verifyPage.slot], ['verify', 'page'])
   const value = { scope, proofs: [proof] }

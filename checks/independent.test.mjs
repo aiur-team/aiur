@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { displayName } from '../docs/research/2026-12-15-aiur-v1-component-review/implementation/tools/presentation.mjs'
+import { displayName, isDeferred } from '../docs/research/2026-12-15-aiur-v1-component-review/implementation/tools/presentation.mjs'
 
 const base = new URL('../docs/research/2026-12-15-aiur-v1-component-review/implementation/', import.meta.url)
 const read = path => readFileSync(new URL(path, base), 'utf8')
@@ -28,7 +28,10 @@ test('Each component has one useful job linked to a reviewed ticket of its own',
       const ticket = job.match(/\[(V1-\d\d-[A-D])\]/)?.[1]
       assert.equal(owner.get(ticket), id, job)
       assert(job.endsWith(' [' + ticket + '](' + path + '#' + ticket.toLowerCase() + ')'), id)
-      assert(read('integration/' + path).includes('\n### ' + ticket + '\n'), ticket)
+      const spec = read('integration/' + path)
+      assert(spec.includes('\n### ' + ticket + '\n'), ticket)
+      if (isDeferred(id)) assert.match(spec, /Deferred indefinitely.*Research only/)
+      assert(spec.includes('(../../../2026-12-26-component-packaging/README.md#what-a-clean-consumer-must-establish)'), id + ' missing consumer checks')
       assert(supply.trim() && beyond.trim(), id)
       assert.equal(supply.includes('[BO-'), kind === 'Companion', id)
       for (const [, peer, link] of (supply + beyond).matchAll(/\[(BO-\d\d)\]\(([^)]+)\)/g)) {
@@ -38,6 +41,17 @@ test('Each component has one useful job linked to a reviewed ticket of its own',
     }
   }
   assert.deepEqual(seen, new Set(names.keys()))
+})
+
+test('each composition has an isolated consumer example linked to its own specification', () => {
+  const catalog = JSON.parse(read('integration/groups.json'))
+  const guide = read('../../2026-12-26-component-packaging/README.md')
+  assert(guide.includes('\n## What a clean consumer must establish\n'))
+  const table = guide.split('| Composition |')[1].split('\n\n')[0]
+  const links = [...table.matchAll(/^\| \[([^\]]+)\]\(\.\.\/\.\.\/spec\/([^#)]+)(?:#[^)]+)?\) \| (.+?) \| (.+?) \|$/gm)]
+  const entries = links.map(([, name, spec]) => [name, 'docs/spec/' + spec])
+  const products = catalog.filter(g => g.choice === 'composition')
+  assert.deepEqual(entries.sort(), products.map(g => [g.name, g.capability.spec]).sort())
 })
 
 test('Consumer proof counts come from cross-component prerequisites, separately from first use', () => {

@@ -38,6 +38,12 @@ If Node reports only a file name or omits case totals, the run is unverified. Fo
 | [Contracts](components/shared-contracts/features.test.mts) | Grade a transcript result against its required cases | Require live evidence from a fixture |
 | [Donate](components/donate/) | Run registered offline checks with `--for donate` | Reject stale allowance and unauthorized review input |
 
+## Check a package
+
+For delivery, run the [owner’s smallest job](docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/INDEPENDENT.md) on a trusted pack outside the checkout. Supply only the declared inputs. Repeat with optional peers installed and removed. Include a broken peer. Help and unrelated work must remain usable.
+
+Compare the [installation, types, emitted files and actual effects](docs/research/2026-12-26-component-packaging/README.md#what-a-clean-consumer-must-establish) separately. Start with `node --test components/group-testing/test/consumer.test.ts` for the offline fixture. Replace its synthetic package and checks with the owner’s real entry and expected behavior before citing release evidence. Keep unrelated tools out of the install. Missing required checks stay unverified.
+
 ## Add a case
 
 1. Start with a direct unit test for the decision. Show a valid input and the smallest counterexample.

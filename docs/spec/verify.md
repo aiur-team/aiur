@@ -75,6 +75,8 @@ A queued worker could start after its deadline. In the revised model the same in
 
 ## Dashboard
 
+Offer a [separate reader entry](../research/2026-12-26-component-packaging/README.md#verify-reader-check). Reading a saved report loads only the page and its view. Select styles explicitly when mounting. Keep the Node evaluator, its required Tests binding and optional proof tools outside the browser bundle and the reader’s public types.
+
 Use a read-only page contribution with `id: verify`. Mount on selection using the [existing slot contract](../../components/dashboard/design/slots.md). The scoped reader supplies only authorized summaries with project-approved display labels. A selected rule, comparison and focus belong to the route. A new grant or repository retires the old mount and removes its listeners. Never render source markup, raw payloads, secrets or executable commands from evidence.
 
 The public example contains a reviewed snapshot. Each rule names its origin, revision, method, bound and uncovered behavior. Display a counterexample as a separate trace of a failed variant when the approved rule passed. A reader must never confuse that trace with a defect in the current revision. [#9244](https://github.com/aiur-team/aiur/issues/9244) and [#9245](https://github.com/aiur-team/aiur/issues/9245) own the live host integration.

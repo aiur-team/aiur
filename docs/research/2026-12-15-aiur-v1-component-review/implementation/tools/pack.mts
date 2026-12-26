@@ -176,7 +176,7 @@ ${verification?'**[Verification choice](../integration/ASSURANCE.md)** · '+veri
 
 ${groupLink(id)}${original?original+' · ':''}[All components](../README.md) · [Original brief](../../${inv.proposal}) · [Earlier research](../../${inv.study}) · [Scope rule](../LEAN.md)
 
-${hold?'**'+hold+'** Research only. Proposed':'**Proposed V1 design.** Read one linked ticket. Ship through the'} [Aiur package wrapper](../requirements.md#component-packages) for ${code(t.component)}. Both [implementation options](../../../2026-12-17-reuse-options/guide/${groups[Math.floor((Number(id.slice(3))-1)/13)]}.md#${id.toLowerCase()}) await operator review.
+${hold?'**'+hold+'** Research only. Proposed':'**Proposed V1 design.** Read one linked ticket. Ship through the'} [Aiur package wrapper](../requirements.md#component-packages) for ${code(t.component)}. [Consumer checks](../../../2026-12-26-component-packaging/README.md#what-a-clean-consumer-must-establish). Both [implementation options](../../../2026-12-17-reuse-options/guide/${groups[Math.floor((Number(id.slice(3))-1)/13)]}.md#${id.toLowerCase()}) await operator review.
 
 ## Outcome
 

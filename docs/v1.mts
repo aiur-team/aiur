@@ -244,6 +244,7 @@ function brief(t:Ticket) {
     groupContext(component),surfaces(component),registryContext(component),providerGuide(component),
     lang.why+' '+lang.deps,
     lang.test?'Shell check · '+lang.test+' Keep filed paths until a scope change is approved.':'',
+    'Package delivery only · TESTING.md#check-a-package · Check installed files, types, emitted assets and runtime effects separately.',
     reuseGuidance(section('Existing owner and reuse target'))+'\n'+(lang.boundary ?? source.boundary ?? section('Contract and invariants')),
     'Proposed first step · '+option.review.start,
     'Dependency option · '+option.route+' · '+trial+'\n'+row.decision,
@@ -429,6 +430,7 @@ function check() {
     if(providerNotes[t.component])assert(text.includes(providerNotes[t.component]), t.id+' provider boundary')
     const {language:lang,review:direction}=route(t.component).option
     assert(text.includes(direction.start),t.id+' starting point')
+    assert(text.includes('TESTING.md#check-a-package'),t.id+' missing consumer checks')
     for(const line of [lang.deps,lang.why,lang.test ?? decision])assert(text.includes(line),t.id+' language')
     assert(text.includes(decision) && text.includes('node docs/v1.mts '+t.component) && text.includes(support))
     const [input,result]=examples[+t.component.slice(3)-1].cases[t.id]
