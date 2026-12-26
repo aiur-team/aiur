@@ -19,7 +19,19 @@ Guide version `aiur-meta-improve@1`. Save it with your report.
 4. **Use the newest revision of that window.** Analytics counts it up with each correction. A correction replaces the older numbers. Keep the older verdict as history. If you cannot tell which revision is newest, report `open`.
 5. **Open the source.** If the evidence is gone, denied or differs from its saved fingerprint, treat that copy as not measured.
 
-Return the last report without new work only if the finding, owner, window, revision, fingerprint and guide version are the same **and the source still opens**. Otherwise compare again.
+## Reuse the last report
+
+Saved values: `project`, `finding`, `owner`, `window`, `revision`, `fingerprint`, `guide version`.
+
+Try to open the source first. Then use the first row that fits.
+
+| Now | Do |
+| --- | --- |
+| The source does not open | `compare` |
+| A saved value is different | `compare` |
+| Anything else | `return` |
+
+`return` gives the last report without new work. `compare` starts again with the steps above, so an old `verified` never outlives its source or its guide.
 
 ## Read each copy
 

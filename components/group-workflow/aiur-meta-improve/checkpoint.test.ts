@@ -94,6 +94,32 @@ test('a correction to zero uses opens the check again under the same owner witho
   assert.deepEqual(short(follow(rows)).slice(1), short(follow(saved())).slice(1))
 })
 
+type Report = { values: Row, verdict: string }
+/** A simulated reader with a saved report. undefined means that the source does not open. */
+function reopen(last: Report, now: Row | undefined, text = guide) {
+  const listed = /^Saved values: (.+)\.$/m.exec(text)?.[1].split(', ').map(name => name.replaceAll('`', '')) ?? assert.fail('No saved values')
+  const cases: Record<string, boolean> = { 'The source does not open': !now,
+    'A saved value is different': !!now && listed.some(name => now[name] !== last.values[name]), 'Anything else': true }
+  const rule = table('Reuse the last report', text).find(row => known(cases, row.Now)) ?? assert.fail('No rule fits')
+  return rule.Do === 'return' ? last.verdict : 'compare'
+}
+
+test('an old verified report counts only while its source opens and every saved value is the same', () => {
+  const values: Row = { project: 'aiur', finding: 'repeated-setup', owner: 'runner-owner', window: 'W2', revision: '1', fingerprint: 'f1', 'guide version': 'aiur-meta-improve@1' }
+  const last = { values, verdict: 'verified' }
+  assert.equal(reopen(last, { ...values }), 'verified')
+  for (const name of Object.keys(values)) assert.equal(reopen(last, { ...values, [name]: 'other' }), 'compare', name)
+  assert.equal(reopen(last, undefined), 'compare')
+  // The new check then finds no evidence, so the old verdict is gone.
+  const lost = saved().filter(row => row.Project === 'aiur').map(row => ({ ...row, 'Used the fix': 'unknown', Problem: 'none' }))
+  assert.deepEqual(short(follow(lost)), ['aiur · repeated-setup · runner-owner · open'])
+
+  // Negative control: the guide of the first review returned an old "verified" in both cases.
+  const change = (from: string, to: string) => { assert.ok(guide.includes(from), from); return guide.replace(from, to) }
+  assert.equal(reopen(last, { ...values, 'guide version': 'aiur-meta-improve@2' }, change(', `guide version`.', '.')), 'verified')
+  assert.equal(reopen(last, undefined, change('| The source does not open | `compare` |\n', '')), 'verified')
+})
+
 test('the tables of the guide agree with the reference model for every list of up to three copies', () => {
   const kinds = ['1', '2'].flatMap(Revision => ['unknown', '0', '2'].flatMap(uses => ['gone', 'still there', 'none'].flatMap(Problem =>
     ['ann', 'bo'].map(Owner => ({ Project: 'p', Finding: 'f', Owner, Window: 'W2', Revision, 'Used the fix': uses, Problem })))))
