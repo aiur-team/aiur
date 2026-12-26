@@ -33,9 +33,10 @@ export async function bindWorker({ request, prepared, attempt }: {
 }, host: Host): Promise<Bound> {
   const { binding } = prepared
   if (!attempt) return { kind: 'stale' }
-  let decision: Bound | { kind: 'spent', use: Workload }
+  type Decision = Bound | { kind: 'spent', use: Workload }
+  let decision: Decision
   try {
-    decision = await host.admit(binding, live => {
+    decision = await host.admit<Decision>(binding, live => {
       // Check this first. A later expiry or control change must not hide a worker that may be running.
       if (live.usedBy === attempt) return { result: { kind: 'used', mine: true } }
       const now = prepare(request, live.observed, live.nowMs)
