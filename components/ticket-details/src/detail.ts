@@ -6,8 +6,12 @@ export type Reading<T> =
   | { status: 'read', key: TicketKey, observedMs: number | null, value: T }
   | { status: 'denied' | 'missing' | 'stale' | 'unavailable' }
 
-/** Something that stops work. Each one is released on its own. untilMs is only for a timed wait. */
-export type Hold = { id: string, kind: 'paused' | 'blocked' | 'waiting', reason: string, release: string, untilMs?: number, restricted?: boolean }
+type HoldKind = { kind: 'paused' | 'blocked' | 'waiting', untilMs?: number }
+/**
+ * Something that stops work. Each one is released on its own. untilMs is only for a timed wait. For a restricted hold
+ * this viewer may know that it exists, but not what it is, so its owner should leave out the rest.
+ */
+export type Hold = HoldKind & ({ restricted?: false, id: string, reason: string, release: string } | { restricted: true, id?: string, reason?: string, release?: string })
 /** A step and the results it needs. producer is the only one whose result counts. met is null while nobody knows. */
 export type Step = { id: string, needs: readonly { producer: string, milestone: string, met: boolean | null }[] }
 /** A message to one attempt. Only the receipt of that attempt and message shows that a turn read it. */
@@ -79,19 +83,20 @@ export function projectDetail(selected: TicketKey, atMs: number, sources: Source
   })
   const pull = section(sources.pull, ({ number, head }) => time(number) && text(head) ? { number, head } : undefined)
   const head = pull.status === 'current' ? pull.value.head : null
-  /** Does a result belong to the pull request as it is now? */
-  const appliesTo = (its: string, current: boolean) => !current || head === null ? 'unknown' as const : its === head ? 'currentHead' as const : 'earlierHead' as const
+  /** Does a result belong to the head that the pull request owner reported? Two owners can have looked at different times, so another head is not always an older one. */
+  const appliesTo = (its: string, current: boolean) => !current || head === null ? 'unknown' as const : its === head ? 'currentHead' as const : 'otherHead' as const
 
   return {
     key, atMs,
-    // Another opening is active now, so this selection must be opened again.
+    // Its owner reports another opening. Usually this selection is old. It can also be a slow reader, so do not reopen in a loop.
     lifecycle: lifecycle.status === 'historical' ? { status: 'stale' as const } : lifecycle,
-    admission: section(sources.admission, ({ admitted, reason }) => text(reason) ? { admitted: admitted === true, reason } : undefined),
+    admission: section(sources.admission, ({ admitted, reason }, current) => text(reason) ? { admitted: current && admitted === true, reason } : undefined),
     holds: section(sources.holds, (rows, current) => list(rows, ({ id, kind, reason, release, untilMs, restricted }) => {
-      if (![id, reason, release].every(text) || !oneOf(kind, 'paused', 'blocked', 'waiting') || (untilMs !== undefined && !(kind === 'waiting' && time(untilMs)))) return
-      // Only a timed wait ends by itself. This viewer may know that a hold exists, but not what it is.
+      // Without its words a hold is hidden or damaged. Only its owner can say that it is hidden.
+      if ((restricted !== true && ![id, reason, release].every(text)) || !oneOf(kind, 'paused', 'blocked', 'waiting') || (untilMs !== undefined && !(kind === 'waiting' && time(untilMs)))) return
+      // Only a timed wait ends by itself.
       const active = current && (untilMs === undefined || untilMs > atMs)
-      return restricted ? { kind, active, restricted: true as const } : { id, kind, active, reason, release, ...(untilMs !== undefined && { untilMs }) }
+      return restricted === true ? { kind, active, restricted: true as const } : { id, kind, active, reason, release, ...(untilMs !== undefined && { untilMs }) }
     })),
     steps: section(sources.steps, (rows, current) => list(rows, ({ id, needs }) => {
       const waitsFor = list(needs, ({ producer, milestone, met }) => [producer, milestone].every(text) ? { producer, milestone, met: met === true || met === false ? met : null } : undefined)

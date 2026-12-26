@@ -82,6 +82,11 @@ test('holds and steps of an earlier opening stop nothing and start nothing now',
   assert.deepEqual([past.steps.status, value(past.steps)], ['historical', [{ id: 's1', ready: false, waitsFor: [] }]])
 })
 
+test('admission of an earlier opening admits nothing now', () => {
+  assert.deepEqual(value(show({ admission: read({ admitted: true, reason: 'Scoped' }, old) }).admission), { admitted: false, reason: 'Scoped' })
+  assert.deepEqual(value(show({ admission: read({ admitted: true, reason: 'Scoped' }) }).admission), { admitted: true, reason: 'Scoped' })
+})
+
 test('an open ticket without admission says why, and that is no hold', () => {
   const waiting = show({ lifecycle: read({ state: 'Open', revision: '1' }), admission: read({ admitted: false, reason: 'Needs triage' }) })
   assert.deepEqual([value(waiting.admission), value(waiting.holds)], [{ admitted: false, reason: 'Needs triage' }, []])
@@ -121,7 +126,7 @@ test('a drawer that still shows the old opening learns that it is stale', () => 
 
 test('the same number in another project or repository shows nothing of it', () => {
   for (const other of [{ project: 'product' }, { repository: 'B' }, { ticket: '43' }]) {
-    const foreign = { ...key, ...other }, all = Object.fromEntries(Object.entries({ ...sources, holds: read([pause]) }).map(([name, reading]) => [name, { ...reading, key: foreign }]))
+    const foreign = { ...key, ...other }, all: Record<string, object> = Object.fromEntries(Object.entries({ ...sources, holds: read([pause]) }).map(([name, reading]) => [name, { ...reading, key: foreign }]))
     const detail = projectDetail(key, noon, all as Sources)
     assert.ok(detail !== 'invalid')
     for (const name of Object.keys(all)) assert.deepEqual(detail[name as Name], { status: 'missing' }, name)
@@ -148,6 +153,11 @@ test('a restricted hold is visible without its name, reason or release', () => {
   const detail = show({ lifecycle: read({ state: 'Open', revision: '8' }), holds: read([pause, secret]) })
   assert.deepEqual(value(detail.holds), [{ ...pause, active: true }, { kind: 'blocked', active: true, restricted: true }])
   assert.doesNotMatch(JSON.stringify(detail), /secret/)
+  // The safer owner sends no words at all. The pause next to it stays visible.
+  const bare = show({ holds: read<readonly Hold[]>([pause, { kind: 'blocked', restricted: true }, { kind: 'waiting', untilMs: noon, restricted: true }]) })
+  assert.deepEqual(value(bare.holds), [{ ...pause, active: true }, { kind: 'blocked', active: true, restricted: true }, { kind: 'waiting', active: false, restricted: true }])
+  // Without that mark the words are missing, so the answer is damaged.
+  for (const restricted of [undefined, false, 'yes']) assert.deepEqual(show({ holds: read([pause, { kind: 'blocked', restricted }] as unknown as Hold[]) }).holds, { status: 'unavailable' })
 })
 
 test('a waiting step names its producer and milestone, and an unknown result is not a result', () => {
@@ -161,10 +171,10 @@ test('a waiting step names its producer and milestone, and an unknown result is 
   assert.equal(steps.checkedAgoMs, 5_000)
 })
 
-test('a check or review of an earlier head stays there', () => {
+test('a check or review of another head stays there', () => {
   const pushed = show({ pull: read({ number: 7, head: 'H3' }), review: read({ head: 'H2', state: 'approved' }) })
-  assert.equal((value(pushed.review) as { appliesTo: string }).appliesTo, 'earlierHead')
-  assert.equal((value(pushed.checks) as { appliesTo: string }[])[0].appliesTo, 'earlierHead')
+  assert.equal((value(pushed.review) as { appliesTo: string }).appliesTo, 'otherHead')
+  assert.equal((value(pushed.checks) as { appliesTo: string }[])[0].appliesTo, 'otherHead')
   for (const pull of [undefined, { status: 'denied' } as const, read({ number: 7, head: 'H2' }, old)])
     assert.equal((value(show({ pull }).review) as { appliesTo: string }).appliesTo, 'unknown')
 })
