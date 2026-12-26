@@ -58,6 +58,44 @@ async function ready(f: ReturnType<typeof fixture>, more: Partial<Run> = {}) {
 }
 const disclosed = (f: ReturnType<typeof fixture>) => f.log.filter(line => line.startsWith('deliver')).length
 
+test('invalid preload caps never open a session or disclose instructions', async () => {
+  for (const maxGuideBytes of [NaN, Infinity, -Infinity, -1, 0.5, 500.5, Number.MAX_SAFE_INTEGER + 1, null, undefined, '512']) {
+    const f = fixture()
+    assert.deepEqual(await f.open({ maxGuideBytes: maxGuideBytes as number }),
+      { kind: 'unsupported', unmet: ['guide size'] }, String(maxGuideBytes))
+    assert.deepEqual(f.log, [])
+    assert.equal(f.opened, 0)
+  }
+})
+
+test('count the UTF-8 bytes of each required guide once, including the exact boundary', async () => {
+  const one = guide('π'), two = guide('✔')
+  for (const cap of [0, 1, 2, 3, 4, 5, 6]) {
+    const f = fixture()
+    const result = await f.open({ required: [one, two, one], maxGuideBytes: cap })
+    assert.equal(result.kind, cap >= 5 ? 'ready' : 'unsupported')
+    assert.equal(disclosed(f), cap >= 5 ? 2 : 0)
+    assert.equal(f.opened, cap >= 5 ? 1 : 0)
+  }
+})
+
+test('the worker gets exactly the guide bytes checked before provider startup', async () => {
+  const f = fixture(), item = guide('é')
+  const opening = f.open({ required: [item], maxGuideBytes: 2 })
+  item.body = 'changed during startup'
+  assert.equal((await opening).kind, 'ready')
+  assert.deepEqual(f.log.filter(line => line.startsWith('deliver')), ['deliver é'])
+
+  const empty = fixture()
+  assert.equal((await empty.open({ required: [], maxGuideBytes: 0 })).kind, 'ready')
+  assert.equal(disclosed(empty), 0)
+
+  const mismatch = fixture(), copy = guide('é')
+  assert.deepEqual(await mismatch.open({ required: [item, copy], maxGuideBytes: 2 }),
+    { kind: 'unsupported', unmet: ['guide ' + item.digest] })
+  assert.equal(mismatch.opened, 0)
+})
+
 test('a missing tool starts no turn, and the exact required guides unlock one', async () => {
   const f = fixture()
   f.inherited = ['search']
