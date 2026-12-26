@@ -10,7 +10,7 @@ const tools = realpathSync(join(import.meta.dirname, '../tools'))
 const header = "import test from 'node:test'\n"
 const pass = "test('same', () => {})"
 const split = "import './0/tests.mts'"
-type Options = { flags?: string[], write?: string, helpers?: Record<string, string | null> }
+type Options = { flags?: string[], options?: string, write?: string, helpers?: Record<string, string | null> }
 
 // One fresh runner per selection. Only drift fixtures may change their own temporary data.
 function fixture(t: TestContext, sources: string[], options: Options = {}) {
@@ -38,7 +38,7 @@ function fixture(t: TestContext, sources: string[], options: Options = {}) {
       console.log(JSON.stringify(result))
       process.exitCode = result.status
     `, ...paths,
-  ], { cwd: dir, env: {}, timeout: 10_000, encoding: 'utf8' })
+  ], { cwd: dir, env: { NODE_OPTIONS: options.options }, timeout: 10_000, encoding: 'utf8' })
   assert.ok(result.stdout, result.error?.message ?? result.stderr)
   const report = JSON.parse(result.stdout)
   assert.equal(result.status, report.status, result.stderr)
@@ -47,11 +47,17 @@ function fixture(t: TestContext, sources: string[], options: Options = {}) {
 
 test('ambient Node test filters cannot hide a failing check', t => {
   const other = "test('other', () => { throw Error('bad rule') })"
+  const sources = [pass + '\n' + other]
+  const actual = fixture(t, sources)
+  assert.equal(actual.status, 1)
+  assert.equal(actual.results[0].failed, 1)
   for (const flag of ['--test-name-pattern=same', '--test-skip-pattern=other', '--test-only']) {
-    const report = fixture(t, [pass + '\n' + other], { flags: [flag] })
-    assert.equal(report.status, 1, flag)
-    assert.equal(report.results[0].failed, 1)
-    assert.equal(report.results[0].passed, 1)
+    for (const args of [{ flags: [flag] }, { options: flag }]) {
+      const report = fixture(t, sources, args)
+      assert.equal(report.status, 2, flag)
+      assert.deepEqual(report.results, [])
+      assert.match(report.errors.join(' '), /filter/)
+    }
   }
 })
 

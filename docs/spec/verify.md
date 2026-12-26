@@ -43,7 +43,7 @@ node components/verify/tools/check.mts 9061
 node --test components/verify/test/handoff.test.ts
 ```
 
-The [local command](../../components/verify/tools/check.mts) resolves a ticket number, packet ID or model name. It prints the hash of the reference model and test count. When a model uses a sibling directory with the same name, the hash binds the entry and the relative names and contents of its helper files. Filters cannot hide a failed check. Empty, skipped or changed inputs remain unverified. Exit 1 indicates a failure. Exit 2 means the check is unavailable or incomplete. The Setup example compares the real preview with an independent four-case rule and checks the reporting path through Tests. No project files are changed.
+The [local command](../../components/verify/tools/check.mts) resolves a ticket number, packet ID or model name. It prints the hash of the reference model and test count. When a model uses a sibling directory with the same name, the hash binds the entry and the relative names and contents of its helper files. The tool refuses process-level test filters because they can hide a failed check. Empty, skipped or changed inputs remain unverified. Exit 1 indicates a failure. Exit 2 means the check is unavailable or incomplete. The Setup example compares the real preview with an independent four-case rule and checks the reporting path through Tests. No project files are changed.
 
 ## Language tools
 

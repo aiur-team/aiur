@@ -48,7 +48,7 @@ async function collect(files: readonly string[], sources: Map<string, Result>, i
   const errors: string[] = [], failures: string[] = []
   // Node creates a synthetic pass for empty files when passed directly to run().
   // Import during setup to count only actual checks, without discovering ambient files.
-  const stream = run({ files: [], isolation: 'none', testNamePatterns: [''], testSkipPatterns: [], only: false, setup: async () => {
+  const stream = run({ files: [], isolation: 'none', setup: async () => {
     for (const file of files) {
       try {
         const model = await import(pathToFileURL(file).href)
@@ -86,6 +86,9 @@ async function collect(files: readonly string[], sources: Map<string, Result>, i
 export async function checkModels(files: readonly string[], inspect?: Inspect) {
   const results: Result[] = []
   try {
+    // On some Node 24 releases a process filter overrides the options to run().
+    const flags = [...process.execArgv, process.env.NODE_OPTIONS ?? ''].join(' ').replaceAll('"', '').replaceAll('_', '-')
+    if (/--test-(name-pattern|skip-pattern|only|shard|rerun-failures)/.test(flags)) throw Error('Test filter active')
     if (!files.length) throw Error('Empty selection')
     const sources = new Map<string, Result>()
     for (const file of files) {
