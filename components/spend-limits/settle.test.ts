@@ -309,3 +309,15 @@ test('separate ledger events can total more than a safe JS integer without round
   assert.deepEqual(balances(db), ['6', '6'])
   assert.equal(accepting(db), 1)
 })
+
+test('an increase after one pool retires cannot silently spend its old headroom', t => {
+  const { db, limitRef } = owner(t)
+  assert.deepEqual(record(db, limitRef, 3), { charged: '3', released: '2' })
+  db.exec("DELETE FROM spend_windows WHERE pool='lab'; UPDATE spend_policy SET windowCount=1")
+  const correction = { charged: '4', released: '1' }
+  assert.deepEqual(record(db, limitRef, 4, 2), correction)
+  assert.equal(accepting(db), 0)
+  assert.deepEqual(record(db, limitRef, 4, 2), correction)
+  assert.deepEqual(balances(db), ['1'])
+  assert.equal(db.prepare('SELECT blocked FROM spend_settlements WHERE position=2').get()!.blocked, 1)
+})

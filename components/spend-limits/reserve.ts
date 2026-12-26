@@ -6,7 +6,7 @@ import { quoteReservation, type ReserveRequest, type ReserveResult } from './quo
  * Install once at the common writer. Only the owner publishes policy, grants and windows together.
  * Bind each approved alias to its canonical account and effective ceiling. Increase the policy revision
  * when a scope or grant changes. The window count covers the entire published policy.
- * Give each reset a new window name. Keep each pool until every hold settles. Available excludes
+ * Give each reset a new window name. Retain pools through the correction period. Available excludes
  * settled charges but includes open holds. A null selector matches all values for that scope.
  */
 export const spendSchema: string = `

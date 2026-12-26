@@ -43,7 +43,8 @@ function debit(db: DatabaseSync, limitRef: string, request: ReserveRequest, delt
   let blocked = false
   for (const row of original) {
     const { pool, name, current, available, unit } = row
-    if (!text(pool) || !text(name) || !names.delete(name) || !text(current)) return 'uncertain'
+    if (!text(pool) || !text(name) || !names.delete(name)) return 'uncertain'
+    if (!text(current) && !(correction && current === null)) return 'uncertain'
     if (name !== current) {
       // A late increase may consume funds already reused before reset. The old headroom is unavailable.
       if (correction && delta > 0n) blocked = true
