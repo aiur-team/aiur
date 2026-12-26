@@ -10,7 +10,7 @@ export type Facts = { ticket: string, generation: number, atMs: number, complete
 export type Next = { phase: 'open' | 'in_progress' | 'closed' | null, delivered: boolean | null, pauses: string[], blockers: string[], runnable: string[]
   action: 'start' | 'attach' | 'requestReview' | 'repair' | 'close' | 'none', key?: string }
 export type Weaker = 'time ends every hold' | 'unknown means delivered' | 'one hold is enough' | 'a gap is fine' | 'start again beside a pull request' | 'an uncertain attempt is over' |
-  'old findings count' | 'one landed pull request is enough' | 'closed means delivered' | 'a held step holds all' | 'a landing beats a cancellation'
+  'old findings count' | 'one landed pull request is enough' | 'closed means delivered' | 'a held step holds all' | 'an unknown need stops the ticket' | 'a held step stops the pull request' | 'a landing beats a cancellation'
 
 /** Show every hold and every free step, and name at most one operation with its key. */
 export function decide(f: Facts, weaker?: Weaker): Next {
@@ -28,7 +28,8 @@ export function decide(f: Facts, weaker?: Weaker): Next {
     if (step.untilMs !== undefined && !(f.atMs >= step.untilMs)) blockers.push(step.id + ': wait')
     for (const need of step.needs ?? []) if (need.delivered !== true && !(need.delivered === null && weaker === 'unknown means delivered')) {
       blockers.push(step.id + ': needs ' + need.id)
-      if (need.delivered === null) known = false
+      // An unknown need holds its own step, like a missing one.
+      if (need.delivered === null && weaker === 'an unknown need stops the ticket') known = false
     }
     for (const ask of step.asks ?? []) if (!ask.answered) blockers.push(step.id + ': asks ' + ask.id)
     if (!held && before === pauses.length + blockers.length) free.push(step.id)
@@ -44,7 +45,8 @@ export function decide(f: Facts, weaker?: Weaker): Next {
 
   if (f.closed !== false || held || !f.granted || f.owner === 'other') return to('none')
   if (!known && !(weaker === 'a gap is fine') && !(weaker === 'an uncertain attempt is over' && f.attempt === 'unknown')) return to('none')
-  if (f.attempt === 'queued' || (f.steps.length && !free.length)) return to('none')
+  if (f.attempt === 'queued') return to('none')
+  if (f.steps.length && !free.length && weaker === 'a held step stops the pull request') return to('none')
   if (open.length && weaker !== 'start again beside a pull request') {
     if (f.owner !== 'self' || !f.launched) return to('none')
     const current = (p: Pull) => p.finding && !p.finding.handled && (weaker === 'old findings count' || p.finding.head === p.head)

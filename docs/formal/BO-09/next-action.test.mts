@@ -19,9 +19,13 @@ function wrongNext(f: Facts, next: Next) {
   if (f.cancelled && f.closed && next.delivered !== false) return 'cancellation called delivery'
   const well = f.steps.filter(s => !s.pausedBy && !early(s) && !s.needs && !s.asks).map(s => s.id), work = JSON.parse(next.key ?? '[]')
   if (next.runnable.join() !== (f.labels.length ? '' : well.join())) return 'free work hidden'
-  const doubt = !f.complete || f.closed === null || f.owner === 'unknown' || f.attempt === 'unknown' || f.children.includes(null) || f.steps.some(s => s.needs?.some(n => n.delivered === null))
+  const doubt = !f.complete || f.closed === null || f.owner === 'unknown' || f.attempt === 'unknown' || f.children.includes(null)
   const fresh = !f.launched && f.attempt === 'none' && !f.pulls.length && !f.noChange && !f.cancelled
   const offered = f.ready && f.automatic && f.granted && !f.offeredElsewhere && f.owner !== 'other'
+  // Open pull requests of our own worker: a current finding for a waiting worker, or one that is ready and has no such finding.
+  const current = (p: Pull) => p.finding !== undefined && !p.finding.handled && p.finding.head === p.head
+  const due = f.pulls.some(p => current(p) ? f.attempt === 'waiting' && p.finding!.base === p.base : p.state === 'ready')
+  if (next.action === 'none' && due && !doubt && !f.closed && !f.labels.length && f.granted && f.launched && f.owner === 'self' && f.attempt !== 'queued') return 'pull request forgotten'
   if (next.action === 'none') return !f.closed && !doubt && well.length && !f.labels.length && fresh && offered ? 'work forgotten' : undefined
   if (f.labels.length) return 'acted on a held ticket'
   if (doubt || f.closed || !f.granted || f.owner === 'other') return 'acted without facts'
@@ -31,7 +35,7 @@ function wrongNext(f: Facts, next: Next) {
   if (next.action === 'close' && (f.cancelled || !f.pulls.every(p => p.state === 'merged') || f.children.includes(false) || f.steps.length)) return 'closed too early'
 }
 function decisions(weaker?: Weaker, stopAt?: string) {
-  const lists: Step[][] = [[], ...kinds.map(kind => [{ id: 'one', ...kind }]), ...[0, 1].map(n => [{ id: 'one', ...kinds[n] }, { id: 'two' }])]
+  const lists: Step[][] = [[], ...kinds.map(kind => [{ id: 'one', ...kind }]), ...[0, 1, 5].map(n => [{ id: 'one', ...kinds[n] }, { id: 'two' }])]
   const pulls: Pull[][] = [[], [{ ...pull, state: 'checks' }], [{ ...pull, state: 'ready' }], [{ ...pull, finding }],
     [{ ...pull, state: 'ready', finding: { ...finding, head: 'old' } }], [{ ...pull, state: 'merged' }],
     [{ ...pull, state: 'merged' }, { ...pull, id: 'P9' }]]
@@ -61,9 +65,27 @@ test('BO-09 allowed: one start, free work beside a held step, and one review req
   assert.deepEqual([next({}).phase, next({}).action, next({}).key], ['open', 'start', '["R/1",1,"start","build"]'])
   const mixed = next({ ...active, steps: [{ id: 'integration', needs: [{ id: 'device', delivered: false }] }, { id: 'fixture' }] })
   assert.deepEqual([mixed.action, mixed.runnable, mixed.blockers], ['attach', ['fixture'], ['integration: needs device']])
+  // It makes no difference for the free step whether the need of the other step is missing or unknown.
+  for (const delivered of [false, null]) {
+    const steps = [{ id: 'a', needs: [{ id: 'n', delivered }] }, { id: 'b' }]
+    assert.deepEqual([next({ steps }).key, next({ steps }).blockers], ['["R/1",1,"start","b"]', ['a: needs n']])
+    assert.deepEqual([next({ steps: steps.slice(0, 1) }).action, next({ steps: steps.slice(0, 1) }).runnable], ['none', []])
+  }
   // The worker is dead, its pull request is ready. The same facts give the same key.
   const dead = next({ ...active, attempt: 'stopped', pulls: [{ ...pull, state: 'ready' }] })
   assert.deepEqual([dead.action, dead.key], ['requestReview', '["R/1",1,"requestReview","P8","b","h"]'])
+})
+
+test('BO-09 allowed: a pull request gets its review or repair while the only step left waits', () => {
+  const waits: Omit<Step, 'id'>[] = [{ untilMs: 200 }, { needs: [{ id: 'device', delivered: false }] }, { needs: [{ id: 'device', delivered: null }] }, { asks: [{ id: 'q', answered: false }] }, { pausedBy: 'person' }]
+  for (const wait of waits) {
+    const steps = [{ id: 'try on a device', ...wait }], ready = next({ ...active, steps, pulls: [{ ...pull, state: 'ready' }] })
+    assert.deepEqual([ready.action, ready.runnable, ready.pauses.length + ready.blockers.length], ['requestReview', [], 1])
+    assert.equal(next({ ...active, steps, pulls: [{ ...pull, finding }] }).action, 'repair')
+    assert.equal(next({ ...active, steps, pulls: [{ ...pull, state: 'merged' }] }).action, 'none')
+  }
+  // A hold on the ticket stops this too.
+  for (const label of ['aiur:paused', 'aiur:blocked']) assert.equal(next({ ...active, labels: [label], pulls: [{ ...pull, state: 'ready' }] }).action, 'none')
 })
 
 test('BO-09 refused: all holds are shown, a cancelled ticket is not delivered, and the order of a list names nothing', () => {
@@ -78,7 +100,7 @@ test('BO-09 refused: all holds are shown, a cancelled ticket is not delivered, a
 test('BO-09 bounded: the next action for every combination of facts', () => {
   const { count, tally, found } = decisions()
   assert.deepEqual([...found], [])
-  assert.deepEqual([count, tally], [171_360, { none: 170_653, start: 38, attach: 156, requestReview: 392, repair: 49, close: 72 }])
+  assert.deepEqual([count, tally], [188_496, { none: 187_190, start: 48, attach: 196, requestReview: 880, repair: 110, close: 72 }])
 })
 
 test('BO-09 refused: a blank ticket, a wrong generation or time, and a step without its own name', () => {
@@ -93,6 +115,7 @@ test('BO-09 negative control: each weaker decision breaks its promise', () => {
     'start again beside a pull request': 'second worker', 'an uncertain attempt is over': 'acted without facts', 'old findings count': 'repair of an old finding',
     'one landed pull request is enough': 'false delivery',
     'closed means delivered': 'false delivery', 'a held step holds all': 'free work hidden',
+    'an unknown need stops the ticket': 'work forgotten', 'a held step stops the pull request': 'pull request forgotten',
     'a landing beats a cancellation': 'closed too early' }
   for (const [weaker, fault] of Object.entries(facts)) assert.ok(decisions(weaker as Weaker, fault).found.has(fault), weaker)
 })
