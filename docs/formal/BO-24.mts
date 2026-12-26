@@ -19,7 +19,7 @@ export const contract = {
     'One route must match the whole pin. Parts of two routes never satisfy it, also on a retry.',
     'The payer never changes silently. Credits need their own approval.',
     'Effort never goes below the requested minimum. It goes above only with fresh surplus in every window.',
-    'A failed attempt or a failed meter never blocks an account and never changes a quota. A rejected login blocks each name of that account.',
+    'A failed attempt or a failed meter never blocks an account and never changes a quota. A rejected login blocks each name of that account. A verified login frees only itself, so another name waits for its own check.',
     'Work starts only on a report of the funded provider, account, model and effort, for the current try, while the route is approved, the login is the same and time is left.',
     'Units come back only when nothing was sent, or when the provider proves that nothing runs for the current try. A late refusal of an older try frees nothing.',
   ],
@@ -171,17 +171,20 @@ export type HealthEvent = { is: 'timeout', attempt: string } | { is: 'meter fail
 export type Health = { failed: readonly string[], blocked: readonly string[], limited: readonly string[], meter: 'known' | 'unknown', quota: number }
 const accountOf: Readonly<Record<string, string>> = { q1: 'Q', q2: 'Q', r1: 'R' }
 export type WeakerHealth = 'block the name only' | 'a timeout blocks the account' | 'success clears everything' | 'a limit is for all windows' | 'a failure costs quota' | 'an unknown login is healthy'
+  | 'one good login clears the others'
 /** Adds one event to what is known about attempts, accounts and windows. */
 export function health(h: Health, e: HealthEvent, weaker?: WeakerHealth): Health {
   if ('login' in e && !own(accountOf, e.login)) throw new TypeError('unknown account')
-  if (e.is === 'timeout') return { ...h, failed: [...h.failed, e.attempt], ...(weaker === 'a timeout blocks the account' && { blocked: [...h.blocked, 'Q'] }),
+  if (e.is === 'timeout') return { ...h, failed: [...h.failed, e.attempt], ...(weaker === 'a timeout blocks the account' && { blocked: [...h.blocked, 'q1', 'q2'] }),
     ...(weaker === 'a failure costs quota' && { quota: h.quota - 1 }) }
-  const name = weaker === 'block the name only' ? e.login : accountOf[e.login], without = (list: readonly string[], item: string) => list.filter(old => old !== item)
+  const without = (list: readonly string[], ...items: string[]) => list.filter(old => !items.includes(old))
+  // A limit belongs to the account. A saved login can be bad for a reason of its own, so blocks are kept for each name.
+  const name = accountOf[e.login], names = weaker === 'block the name only' ? [e.login] : Object.keys(accountOf).filter(login => accountOf[login] === name)
   switch (e.is) {
     case 'meter failed': return { ...h, meter: 'unknown' }
-    case 'direct call worked': return weaker === 'success clears everything' ? { ...h, failed: [], blocked: without(h.blocked, name) } : h
-    case 'login rejected': return { ...h, blocked: [...without(h.blocked, name), name] }
-    case 'login verified': return { ...h, blocked: without(h.blocked, name) }
+    case 'direct call worked': return weaker === 'success clears everything' ? { ...h, failed: [], blocked: without(h.blocked, ...names) } : h
+    case 'login rejected': return { ...h, blocked: [...without(h.blocked, ...names), ...names] }
+    case 'login verified': return { ...h, blocked: without(h.blocked, ...(weaker === 'one good login clears the others' ? names : [e.login])) }
     case 'limited': return { ...h, limited: [...h.limited, ...(weaker === 'a limit is for all windows' ? ['short', 'week'] : [e.window]).map(window => name + ' ' + window)] }
     case 'reset': return { ...h, limited: without(h.limited, name + ' ' + e.window) }
   }
@@ -189,8 +192,7 @@ export function health(h: Health, e: HealthEvent, weaker?: WeakerHealth): Health
 /** Says why a login cannot run in this window. */
 export function blockedBy(h: Health, login: string, window: string, weaker?: WeakerHealth) {
   if (!own(accountOf, login) && weaker !== 'an unknown login is healthy') return 'unknown'
-  const names = [login, accountOf[login]]
-  return names.some(name => h.blocked.includes(name)) ? 'login' : names.some(name => h.limited.includes(name + ' ' + window)) ? 'limit' : null
+  return h.blocked.includes(login) ? 'login' : h.limited.includes(accountOf[login] + ' ' + window) ? 'limit' : null
 }
 
 type Window = { name: string, left?: number, held: number, protected: number, fresh: boolean }
@@ -451,7 +453,7 @@ const events: HealthEvent[] = [{ is: 'timeout', attempt: 't1' }, { is: 'meter fa
   { is: 'login verified', login: 'q2' }, { is: 'limited', login: 'q1', window: 'short' }, { is: 'limited', login: 'q2', window: 'week' }, { is: 'reset', login: 'q1', window: 'short' },
     { is: 'login rejected', login: 'r1' }, { is: 'limited', login: 'r1', window: 'short' }]
 const healthy: Health = { failed: [], blocked: [], limited: [], meter: 'known', quota: 9 }
-// Judged on the history alone: the last word about an account, or about one window of it.
+// Judged on the history alone: no rejection on the account since this login was verified itself, and the last word about each window.
 function wrongHealth(history: readonly HealthEvent[], h: Health, weaker?: WeakerHealth) {
   if (['q9', 'constructor'].some(login => blockedBy(h, login, 'short', weaker) === null)) return 'unknown login may run'
   if (h.quota !== 9) return 'quota changed'
@@ -459,7 +461,7 @@ function wrongHealth(history: readonly HealthEvent[], h: Health, weaker?: Weaker
   if ((h.meter === 'unknown') !== history.some(e => e.is === 'meter failed')) return 'meter'
   for (const [login, account] of Object.entries(accountOf)) for (const window of ['short', 'week']) {
     const about = history.filter(e => 'login' in e && e.login[0] === account.toLowerCase())
-    const login_ = about.findLast(e => e.is === 'login rejected' || e.is === 'login verified')?.is === 'login rejected'
+    const login_ = about.findLastIndex(e => e.is === 'login rejected') > about.findLastIndex(e => e.is === 'login verified' && e.login === login)
     const limit = about.findLast(e => 'window' in e && e.window === window)?.is === 'limited'
     if (blockedBy(h, login, window) !== (login_ ? 'login' : limit ? 'limit' : null)) return 'wrong block'
   }
@@ -473,9 +475,14 @@ test('BO-24 bounded: every history of up to four failures and recoveries', () =>
   }))
   assert.deepEqual([...all()], [undefined])
   assert.deepEqual([histories.length, seen.size], [16_105, 3])
+  // q1 was rejected. A good q2 says nothing about the login that is saved as q1.
+  const after = (...list: HealthEvent[]) => { const h = list.reduce((old, event) => health(old, event), healthy); return ['q1', 'q2', 'r1'].map(login => blockedBy(h, login, 'short')) }
+  const [bad, goodQ2, goodQ1]: HealthEvent[] = [{ is: 'login rejected', login: 'q1' }, { is: 'login verified', login: 'q2' }, { is: 'login verified', login: 'q1' }]
+  assert.deepEqual([after(bad), after(bad, goodQ2), after(bad, goodQ2, goodQ1), after(goodQ2, bad)], [['login', 'login', null], ['login', null, null], [null, null, null], ['login', 'login', null]])
   for (const login of ['nobody', 'constructor']) assert.throws(() => health(healthy, { is: 'login rejected', login }), TypeError)
   const expected: Record<WeakerHealth, string> = { 'block the name only': 'wrong block', 'a timeout blocks the account': 'wrong block', 'success clears everything': 'attempt outcome lost',
-    'a limit is for all windows': 'wrong block', 'a failure costs quota': 'quota changed', 'an unknown login is healthy': 'unknown login may run' }
+    'a limit is for all windows': 'wrong block', 'a failure costs quota': 'quota changed', 'an unknown login is healthy': 'unknown login may run',
+    'one good login clears the others': 'wrong block' }
   for (const [weaker, fault] of Object.entries(expected)) assert.ok(all(weaker as WeakerHealth).has(fault), weaker)
 })
 
@@ -539,7 +546,7 @@ test('BO-24 negative control: each weaker choice and each weaker dispatch breaks
   assert.deepEqual([choose(noMinimum), choose({ ...base, most: {} }), choose({ ...base, smart: { r3: { resetAt: NaN, fresh: true } } })],
     ['invalid', { route: null, excluded: { r1: 'effort', r2: 'payer', r3: 'effort', r4: 'effort' } }, { route: 'r1', excluded: { r2: 'payer' } }])
   assert.notEqual(choose(noMinimum, 'any minimum'), 'invalid')
-  const all = [...choices(), ...odd]
+  const all = [...odd, ...choices()]
   for (const weaker of choicesNow) assert.ok(all.some(choice => wrongChoice(choice, choose(choice, weaker))), weaker)
   const expected = {
     'accept any provider': 'started something else', 'accept any login': 'started something else', 'accept any model': 'started something else', 'accept any effort': 'started something else',
