@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { lstatSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
 
@@ -36,4 +36,34 @@ test('evidence kinds match the verification procedure', () => {
   const coverage = read(plan + 'integration/VERIFICATION.md').split('\n').find(l => l.startsWith('- **Coverage.**'))
   assert.deepEqual(kinds, [...coverage.matchAll(/`(\w+)`/g)].map(m => m[1]))
   for (const kind of kinds) assert(read('components/donate/PR.md').includes('`' + kind + '`'), kind)
+})
+
+test('a fresh V1 checkout leads a writer and an independent reviewer to local, instruction-only skills', () => {
+  const route = read('CONTRIBUTORS.md')
+  const role = name => execFileSync(process.execPath, [join(root, 'docs/v1.mts'), 'role', name], { encoding: 'utf8' })
+  assert.match(read('CLAUDE.md'), /^@AGENTS\.md/m)
+  for (const text of [guide, read('AGENTS.md'), role('code'), role('review')]) assert(text.includes('CONTRIBUTORS.md'))
+  assert.match(role('review'), /Record uncertainty before reading the rationale/)
+  const skills = ['aiur-ponytail', 'aiur-tdd', 'aiur-code-review', 'aiur-typescript', 'aiur-bash', 'aiur-rust']
+  const dir = join(root, '.agents/skills')
+  const entries = readdirSync(dir, { recursive: true })
+  const expected = ['LICENSE.mattpocock', join('aiur-ponytail', 'LICENSE'), ...skills,
+    ...skills.map(name => join(name, 'SKILL.md'))]
+  assert.deepEqual(entries.sort(), expected.sort())
+  for (const name of entries) assert(!lstatSync(join(dir, name)).isSymbolicLink())
+  for (const skill of skills) {
+    const path = '.agents/skills/' + skill + '/SKILL.md'
+    assert(route.includes('](' + path + ')'), skill)
+    const header = read(path).split('---\n')[1]
+    assert.match(header, /^name: [a-z-]+\ndescription: [^\n]+\n(license: MIT\n)?$/)
+    assert.equal(header.split('\n')[0], 'name: ' + skill)
+  }
+})
+
+test('a static brief distinguishes owner-directed work and live donor authorization', () => {
+  const brief = execFileSync(process.execPath, [join(root, 'docs/v1.mts'), '9063'], { encoding: 'utf8' })
+  assert.match(brief, /Maintainer.*owner.*scope/)
+  assert.match(brief, /Donor.*Donate only with a current offer/)
+  assert.match(brief, /live donate:open label.*Draft fork PR only.*Human owner/)
+  assert.match(brief, /CONTRIBUTORS.md/)
 })
