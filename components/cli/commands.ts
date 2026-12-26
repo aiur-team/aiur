@@ -93,7 +93,7 @@ function help({ names, paths, shortcuts }: ReturnType<typeof table>, words: read
       paths.get(JSON.stringify(cli.path)) !== null
     const shortcut = cli.shortcut && shortcuts.get(cli.shortcut)?.length === 1 ? cli.shortcut : null
     const path = usablePath ? cli.path : null
-    const exact = words.length === 1 && (words[0] === operation || words[0] === shortcut)
+    const exact = words.length === 1 && (words[0] === operation || shortcuts.get(words[0])?.includes(command))
     if (!exact && !words.every((part, i) => path?.[i] === part)) continue
     const flags = Object.keys(cli.options).map(key => key.startsWith('--') ? key : '--' + key).sort()
     const sources = cli.sources ?? []
@@ -105,7 +105,10 @@ function help({ names, paths, shortcuts }: ReturnType<typeof table>, words: read
     if (sources.length) lines.push('  Input from ' + sources.join(' or '))
     if (path) lines.push('  ' + cli.example)
   }
-  return { kind: 'help', commands, text: lines.join('\n') }
+  if (words.length && !commands.length) return { kind: 'unknown' }
+  // Package text cannot insert terminal controls or impersonate a separate help line.
+  const plain = lines.map(line => line.replace(/[\p{Cc}\p{Bidi_Control}\p{Zl}\p{Zp}]/gu, ' '))
+  return { kind: 'help', commands, text: plain.join('\n') }
 }
 
 /**

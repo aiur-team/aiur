@@ -137,3 +137,18 @@ test('a one-word path can collide with a shortcut, but aliases cannot replace a 
   assert.equal(find([graph], 'order show').kind, 'unknown')
   assert.equal(find([graph], 'order', 'show', 'extra').kind, 'unknown')
 })
+
+test('shortcut help lists each qualified option while a misspelled name is unknown', () => {
+  const selected = [graph, outside]
+  const reply = help(selected, 'show')
+  assert.deepEqual(reply.commands.map(c => c.operation), ['archive.inspect', 'graph.show'])
+  assert.ok(reply.commands.every(c => c.shortcut === null))
+  assert.deepEqual(resolveCommand({ selected, words: ['shew'], validateOperation, help: true }), { kind: 'unknown' })
+})
+
+test('one external example cannot add lines or terminal controls to rendered help', () => {
+  const cli = { ...outside.cli, help: 'History\narchive', example: 'aiur archive read\r\x1b[2J\u202e' }
+  const rendered = help([{ ...outside, cli }]).text
+  assert.equal(rendered.split('\n').length, help([outside]).text.split('\n').length)
+  assert.doesNotMatch(rendered, /[\r\x1b\u202e]/)
+})
