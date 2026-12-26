@@ -188,3 +188,39 @@ test('count a mirrored failure once and keep corrections, gaps and excluded evid
   assert.notEqual(result([...facts, event('t', 'verified', 140)]).cohortDigest,
     result([...facts, event('t', 'verified', 150)]).cohortDigest)
 })
+
+test('carry a pending verification across windows without recording the merge twice', () => {
+  const facts = [event('a', 'requested', 0), event('a', 'created', 10), event('a', 'merged', 40),
+    event('b', 'created', 10), event('b', 'closed', 45)]
+  const pending = result(facts, { fromMs: 50 })
+  assert.deepEqual(pending.rows.map(row => [row.eligible, row.observed]), [[0, 0], [1, 0]])
+  assert.deepEqual(pending.unfinished, [])
+  const verified = result([...facts, event('a', 'verified', 70)], { fromMs: 50 })
+  assert.deepEqual(verified.rows.map(row => [row.eligible, row.observed, row.value]), [[0, 0, null], [1, 1, 70]])
+  assert.deepEqual(verified.unfinished, [])
+  const noCreation = result([event('z', 'requested', 10), event('z', 'verified', 70)])
+  assert.equal(noCreation.rows[1].value, 60)
+})
+
+test('a dispute wholly outside the window cannot alter membership, even on a later reread', () => {
+  const metric = { id: 'elapsed', unit: 'ms', version: 1 } as const
+  const old = { scope, source: 'run', subject: 'x', kind: 'sample', ...metric, occurredMs: 10, observedMs: 10, value: 30 } as const
+  const later = event('t', 'merged', 120)
+  const finished = event('b', 'verified', 20)
+  const report = result([old, { ...old, value: 60 }, event('t', 'created', 5), later,
+    { ...later, occurredMs: 130, observedMs: 130 }, event('b', 'created', 0), finished,
+    { ...finished, occurredMs: 30, observedMs: 30 }], { definitions: [merge, verified, metric], fromMs: 50 })
+  assert.deepEqual(report.rows.map(row => [row.eligible, row.observed]), [[1, 0], [1, 0], [0, 0]])
+  assert.deepEqual(report.unfinished, [{ subject: 't', ageMs: 95 }])
+  const sample = result([old, { ...old, observedMs: 70 }], { definitions: [metric] })
+  assert.deepEqual(sample.rows, [{ ...metric, eligible: 1, observed: 1, value: 30 }])
+})
+
+test('two selected sample versions do not count one another as missing', () => {
+  const metric = { id: 'elapsed', unit: 'ms', version: 1 } as const
+  const a = { scope, source: 's1', subject: 'x', kind: 'sample', ...metric, occurredMs: 1, observedMs: 1, value: 20 } as const
+  const report = result([a, { ...a, source: 's2', version: 2, value: 30 }],
+    { definitions: [metric, { ...metric, version: 2 }] })
+  assert.deepEqual(report.rows.map(row => row.value), [20, 30])
+  assert.deepEqual(report.gaps, [])
+})

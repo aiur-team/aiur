@@ -42,25 +42,34 @@ function ticket(subject: string, facts: Fact[], bad: Set<Fact>, gaps: string[], 
   const cancelled = at('cancelled'), closed = at('closed')
   const failures = new Set(facts.filter(f => f.kind === 'failed' && f.occurredMs >= from && !bad.has(f))
     .map(f => f.event ?? f.source)).size
-  const result = { subject, status: 'unknown', mergeMs: null, verificationMs: null, failures, ageMs: null }
-  if (created == null || (cancelled != null && (cancelled < created || merged != null || verified != null)) ||
-      (closed != null && closed < created)) {
-    gaps.push(subject + ': missing or inconsistent timeline')
-    return result
-  }
-  const invalidMerge = merged != null && (merged < created ||
+  const badClose = (closed != null && created != null && closed < created) ||
+    (cancelled != null && ((created != null && cancelled < created) || merged != null || verified != null))
+  const invalidMerge = merged != null && ((created != null && merged < created) ||
     facts.some(f => f.kind === 'intermediate' && !bad.has(f) && f.occurredMs > merged))
-  const invalidProof = verified != null && (verified < created || (merged != null && verified < merged))
-  if (invalidMerge || invalidProof) gaps.push(subject + ': inconsistent endpoint order')
-  const mergeMs = merged != null && merged >= from && !invalidMerge ? merged - created : null
+  const invalidProof = verified != null && ((created != null && verified < created) ||
+    (merged != null && verified < merged))
+  if (badClose || invalidMerge || invalidProof) gaps.push(subject + ': inconsistent endpoint order')
+  if (created == null) gaps.push(subject + ': missing creation time')
+  const mergeMs = created != null && merged != null && merged >= from && !badClose && !invalidMerge
+    ? merged - created : null
   const verificationMs = requested != null && verified != null && verified >= requested &&
-    verified >= from && !invalidProof ? verified - requested : null
+    verified >= from && !invalidProof && !badClose ? verified - requested : null
   if (verified != null && verified >= from && !invalidProof && verificationMs === null)
     gaps.push(subject + ': missing or invalid request time')
-  const status = cancelled != null ? 'cancelled' : verified != null && !invalidProof ? 'verified'
+  const status = badClose ? 'unknown' : cancelled != null ? 'cancelled' : verified != null && !invalidProof ? 'verified'
     : merged != null && !invalidMerge ? 'merged' : closed != null ? 'unverified'
-    : invalidMerge || invalidProof || [merged, verified, closed, cancelled].includes(null) ? 'unknown' : 'open'
-  return { subject, status, mergeMs, verificationMs, failures, ageMs: status === 'open' ? until - created : null }
+    : created == null || invalidMerge || invalidProof || [merged, verified, closed, cancelled].includes(null) ? 'unknown' : 'open'
+  const ageMs = status === 'open' && created != null ? until - created : null
+  // A native close without proof ends observation as unverified. A merge
+  // alone ends the merge clock but leaves a requested verification pending.
+  const prior = (kind: Boundary) => {
+    const rows = facts.filter(f => f.kind === kind)
+    return rows.length > 0 && rows.every(f => time(f.occurredMs) && f.occurredMs < from)
+  }
+  const ended = prior('cancelled') || prior('closed') || prior('verified')
+  const mergeEligible = !ended && !prior('merged')
+  const verificationEligible = !ended && (!prior('merged') || requested !== undefined || verified !== undefined)
+  return { subject, status, mergeMs, verificationMs, failures, ageMs, mergeEligible, verificationEligible }
 }
 
 // One measurement per subject (a load, check or attempt). Repeat observations
@@ -69,8 +78,7 @@ function samples(selected: Fact[], definition: Sample, gaps: string[], bad: Set<
   const { id, version, unit } = definition
   const values = new Map<string, number | null>()
   for (const fact of selected) {
-    if (fact.kind !== 'sample' || fact.id !== id) continue
-    if (fact.version !== version) { gaps.push(fact.source + ': different sample version'); continue }
+    if (fact.kind !== 'sample' || fact.id !== id || fact.version !== version) continue
     const { subject, value } = fact
     if (bad.has(fact) || fact.unit !== unit || value === null || !Number.isFinite(value) || value < 0 || value > Number.MAX_SAFE_INTEGER ||
         (unit === 'flag' && value !== 0 && value !== 1) || (unit === 'count' && !Number.isSafeInteger(value)) ||
@@ -109,7 +117,7 @@ export function measure(query: Query, permits: (scope: Scope) => boolean) {
   const unique = new Map<string, Fact>(), bad = new Set<Fact>()
   const records = new Map<string, Fact>()
   for (const fact of facts) {
-    const raw = JSON.stringify(reference(fact))
+    const raw = JSON.stringify({ ...reference(fact), observedMs: undefined })
     if (unique.has(raw)) continue
     unique.set(raw, fact)
     const { source, subject, occurredMs, observedMs } = fact
@@ -125,27 +133,31 @@ export function measure(query: Query, permits: (scope: Scope) => boolean) {
     } else if (text(source)) records.set(source, fact)
   }
   // Keep the history of work crossing the window. Periods are half-open.
-  const available = [...unique.values()].filter(f => text(f.subject) && (bad.has(f) ||
+  const available = [...unique.values()].filter(f => text(f.subject) && (!time(f.occurredMs) ||
     (f.occurredMs < untilMs && (f.kind !== 'sample' || f.occurredMs >= fromMs))))
   const groups = Map.groupBy(available.filter(f => f.kind !== 'sample'), f => f.subject)
-  for (const [subject, events] of groups) {
-    if (events.every(f => !bad.has(f) && f.occurredMs < fromMs) &&
-        events.some(f => ['merged', 'verified', 'cancelled', 'closed'].includes(f.kind))) groups.delete(subject)
+  const tickets = Array.from(groups, ([subject, events]) => ticket(subject, events, bad, gaps, fromMs, untilMs))
+    .filter(t => t.mergeEligible || t.verificationEligible)
+  const included = new Set(tickets.map(t => t.subject))
+  const selected = available.filter(f => f.kind === 'sample' || included.has(f.subject))
+  for (const f of selected) {
+    if (f.kind === 'sample' && definitions.some(d => d.id === f.id) &&
+        !definitions.some(d => d.id === f.id && d.version === f.version))
+      gaps.push(f.source + ': different sample version')
   }
-  const selected = available.filter(f => f.kind === 'sample' || groups.has(f.subject))
   const excluded = unique.size - selected.length
   const trail = selected.filter(f => !bad.has(f)).map(reference)
-  const tickets = Array.from(groups, ([subject, events]) => ticket(subject, events, bad, gaps, fromMs, untilMs))
   const unfinished = tickets.flatMap(({ subject, ageMs }) => ageMs === null ? [] : [{ subject, ageMs }])
   const rows = definitions.map(({ id, version, unit = 'ms' }) => {
     const values = id === merge || id === verify
-      ? tickets.map(t => id === merge ? t.mergeMs : t.verificationMs)
+      ? tickets.filter(t => id === merge ? t.mergeEligible : t.verificationEligible)
+        .map(t => id === merge ? t.mergeMs : t.verificationMs)
       : samples(selected, { id, version, unit }, gaps, bad)
     const known = values.filter(value => value !== null)
     const value = known.length ? known.reduce((sum, n) => sum + n, 0) / known.length : null
     return { id, version, unit, eligible: values.length, observed: known.length, value }
   })
   const cohortDigest = createHash('sha256').update(JSON.stringify(
-    [scope, fromMs, untilMs, evidenceDigest, rows, [...unique.keys()], gaps, excluded])).digest('hex')
+    [scope, fromMs, untilMs, evidenceDigest, rows, [...unique.values()].map(reference), gaps, excluded])).digest('hex')
   return { rows, trail, tickets, unfinished, gaps, excluded, cohortDigest }
 }
