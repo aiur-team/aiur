@@ -6,10 +6,14 @@
   "type": "module",
   "files": [
     "dist/snapshot.js", "dist/snapshot.d.ts",
+    "dist/evidence.js", "dist/evidence.d.ts",
+    "dist/checkpoint.js", "dist/checkpoint.d.ts",
     "NOTICE"
   ],
   "exports": {
-    "./snapshot": { "types": "./dist/snapshot.d.ts", "import": "./dist/snapshot.js" }
+    "./snapshot": { "types": "./dist/snapshot.d.ts", "import": "./dist/snapshot.js" },
+    "./evidence": { "types": "./dist/evidence.d.ts", "import": "./dist/evidence.js" },
+    "./checkpoint": { "types": "./dist/checkpoint.d.ts", "import": "./dist/checkpoint.js" }
   },
   "dependencies": { "@aiur/group-telemetry": "0.0.0-local" }
 }
