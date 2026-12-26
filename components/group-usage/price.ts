@@ -5,7 +5,8 @@ export type Usage = {
   // input includes cached and cacheWrite. A host whose provider reports them
   // apart must add them first.
   tokens: { input: number | null, cached: number | null, cacheWrite: number | null, output: number | null }
-  // The charges the provider reported, each in its own currency.
+  // The charges the provider reported, each in its own currency. An empty list
+  // is unknown like null, so send an amount of 0 for a confirmed free use.
   charges: readonly Money[] | null
   // Units of a plan, such as requests or credits. They are not money.
   subscription: readonly { unit: string, amount: string }[] | null

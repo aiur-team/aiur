@@ -10,8 +10,8 @@ export type Measurement = Owner & {
   // The provider's own ID of the session or child that numbers these events.
   stream?: string
   // event: one use. counter: the running total of this stream since its epoch
-  // began. The event number then gives the order of the readings. If several
-  // attempts share a counter, number its readings from 1 without a hole.
+  // began. Number its readings from 1 without a hole in each epoch. Another
+  // attempt can have used the tokens of a missing reading.
   kind: 'event' | 'counter'
   epoch: number, event: number
   // A correction has a higher version and replaces the lower ones.
@@ -24,7 +24,7 @@ export type Receipt = { usageRef: string | null, snapshot: string, duplicate: bo
 /** The full identity of one attempt's usage at a fixed point of the ledger. */
 export type Scope = Owner & { account: string, snapshot: string }
 /** Why a number cannot be given. */
-export type Gap = 'unknown account' | 'unnamed stream' | 'contradiction' | 'unknown amount' | 'two kinds' | 'missing epoch' | 'counter dropped' | 'unclear split'
+export type Gap = 'unknown account' | 'unnamed stream' | 'contradiction' | 'unknown amount' | 'two kinds' | 'missing epoch' | 'counter dropped' | 'missing reading'
 /** The ledger and the check of the caller's own access to a project. */
 export type Ledger = { db: DatabaseSync, permits(project: string, action: 'usage:read'): boolean }
 
@@ -82,8 +82,6 @@ function countStream(rows: readonly Row[], mine: (row: Row) => boolean, gaps: Se
   if (new Set(rows.map(row => row.kind)).size > 1) { gaps.add('two kinds'); return { used, found } }
   const counter = rows[0].kind === 'counter', epochs = new Set(rows.map(row => row.epoch))
   if (counter && Math.max(...epochs) > epochs.size) gaps.add('missing epoch')
-  // Without every reading of a shared counter, nobody knows where one attempt ended.
-  const shared = counter && !rows.every(mine)
 
   let last = { epoch: 0, event: 0 }, highest = 0
   // Rows arrive ordered by epoch and event, so a late reading gets its place.
@@ -98,7 +96,8 @@ function countStream(rows: readonly Row[], mine: (row: Row) => boolean, gaps: Se
     if (counter) {
       if (last.epoch !== row.epoch) { last = { epoch: row.epoch, event: 0 }; highest = 0 }
       if (row.amount < highest) gaps.add('counter dropped')
-      if (shared && row.event > last.event + 1) gaps.add('unclear split')
+      // Nobody knows who used the tokens of a missing reading, also if this is the only attempt so far.
+      if (row.event > last.event + 1) gaps.add('missing reading')
       growth = Math.max(0, row.amount - highest)
       highest = Math.max(highest, row.amount)
       last = row

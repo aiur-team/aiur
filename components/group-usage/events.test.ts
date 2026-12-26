@@ -84,6 +84,16 @@ test('a late correction changes the growth around it, also between two attempts'
   assert.equal(total(t, [row('s1', 7), row('s1', 7, { version: 2, attempt: 'a3' })]), 'unavailable')
 })
 
+test('a snapshot without the first reading gives no number, and the late reading gives both attempts theirs', t => {
+  const db = memory(t), second = { attempt: 'a2' }
+  const early = save(db, counter(100, { event: 2, ...second }))
+  assert.deepEqual(shown(db, early.snapshot, second), ['missing reading'])
+  const { snapshot } = save(db, counter(40))
+  assert.deepEqual([shown(db, snapshot), shown(db, snapshot, second)], ['40', '60'])
+  // The old snapshot never becomes complete, so nobody can have used a wrong number from it.
+  assert.deepEqual(shown(db, early.snapshot, second), ['missing reading'])
+})
+
 test('one turn with two tool calls counts once, and a child with its own stream is added', t => {
   const turn = row('s1', 500, { event: 4 })
   assert.equal(total(t, [turn, turn, row('s1/child', 30)]), '530')
@@ -105,14 +115,17 @@ test('a gap gives no number and names what is missing', t => {
     [['two kinds'], [seven, row('s1', 7, { kind: 'counter' })]],
     [['missing epoch'], [counter(10, { epoch: 2 })]],
     [['counter dropped'], [counter(130), counter(40, { event: 2 })]],
-    [['unclear split'], [counter(40), counter(100, { event: 3, ...other })]],
-    [['unclear split'], [counter(100, { event: 2 }), counter(130, { event: 3, ...other })]],
+    [['missing reading'], [counter(40), counter(100, { event: 3, ...other })]],
+    [['missing reading'], [counter(100, { event: 2 }), counter(130, { event: 3, ...other })]],
+    // The missing first reading can belong to an attempt that nobody has seen yet.
+    [['missing reading'], [counter(100, { event: 2 })]],
+    [['missing reading'], [counter(130), counter(10, { epoch: 2, event: 2 })]],
   ]
   for (const [gaps, rows] of cases) for (const list of [rows, rows.toReversed()]) assert.deepEqual(total(t, list), gaps, JSON.stringify(list))
   // More evidence closes a gap. An equal reading is no drop.
   assert.equal(total(t, [seven, row('s1', 8), row('s1', 9, { version: 2 })]), '9')
   assert.equal(total(t, [counter(40), counter(100, { event: 3, ...other }), counter(70, { event: 2 })]), '70')
-  assert.equal(total(t, [counter(130), counter(130, { event: 5 })]), '130')
+  assert.equal(total(t, [counter(130), counter(130, { event: 2 })]), '130')
   // A problem in another attempt's events is not this attempt's problem.
   assert.equal(total(t, [seven, row('s1', 1, { event: 2, ...other }), row('s1', 2, { event: 2, ...other })]), '7')
   assert.equal(total(t, [seven, row(undefined, 11, other)]), '7')
@@ -228,7 +241,8 @@ function everyOrder(db: DatabaseSync, apply: Apply = applyMeasurement) {
       const contradiction = had('s1') && had('s1 other') && !had('s1 corrected'), events = ['s1', 's1 other', 's1 corrected'].some(had)
       const reading = had('c corrected') ? 130 : had('c') ? 120 : 0
       const unsure = contradiction || (events && had('s1 as counter')) || had('unnamed') || had('no account') ||
-        (had('c lower') && reading > 125) || (had('c epoch 2') && !reading && !had('c lower'))
+        // Reading 2 without reading 1, and an epoch 2 without an epoch 1.
+        (had('c lower') && (!reading || reading > 125)) || (had('c epoch 2') && !reading)
       const used = (had('s1 corrected') ? 9 : had('s1 other') ? 8 : had('s1') || had('s1 as counter') ? 7 : 0) + (had('s2') ? 11 : 0) +
         Math.max(reading, had('c lower') ? 125 : 0) + (had('c epoch 2') ? 10 : 0)
       const nothing = names.every(name => ['account Q', 'provider 2'].includes(name))
@@ -269,11 +283,11 @@ test('bounded: two attempts share a counter, and every token goes to the attempt
     // The late reading arrives first.
     const { snapshot } = save(db, ...rows.toReversed())
     const dropped = rows.some((item, i) => rows.slice(0, i).some(old => old.amount! > item.amount!))
-    const both = new Set(rows.map(({ attempt }) => attempt)).size === 2, hole = both && rows.some((item, i) => item.event !== i + 1)
+    const both = new Set(rows.map(({ attempt }) => attempt)).size === 2, hole = rows.some((item, i) => item.event !== i + 1)
     for (const attempt of ['a1', 'a2']) {
       const result = shown(db, snapshot, { attempt })
       if (!rows.some(item => item.attempt === attempt)) assert.equal(result, 'unavailable')
-      else if (dropped || hole) assert.deepEqual(result, [...dropped ? ['counter dropped'] : [], ...hole ? ['unclear split'] : []])
+      else if (dropped || hole) assert.deepEqual(result, [...dropped ? ['counter dropped'] : [], ...hole ? ['missing reading'] : []])
       else {
         // Token by token: it belongs to the first reading that contains it.
         let used = 0
@@ -284,5 +298,5 @@ test('bounded: two attempts share a counter, and every token goes to the attempt
       checked++
     }
   }
-  assert.deepEqual([checked, split > 50], [2 * (7 ** 3 - 1), true])
+  assert.deepEqual([checked, split > 40], [2 * (7 ** 3 - 1), true])
 })
