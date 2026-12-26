@@ -6,7 +6,7 @@ export type Scope = {
 export type Route = { view: string, path: string[], filter: string, scrollTop: number, focus: string }
 type Context = {
   root: HTMLElement, scope: Scope, signal: AbortSignal, route: Route,
-  read(section: string): { state: 'ready'|'empty', value: unknown } | { state: 'unavailable', reason: string },
+  read(section: string): { state: 'ready'|'empty', value: unknown, validatedAtMs: number } | { state: 'unavailable', reason: string },
   save(route: Route): void,
 }
 const methods = {
@@ -71,11 +71,17 @@ function button(cls: string, label: string, active: boolean) {
   return el
 }
 
-function surface(root: HTMLElement, state: Route, proofs: Proof[], repository: string, save: Context['save']) {
+function surface(root: HTMLElement, state: Route, proofs: Proof[], repository: string, signal: AbortSignal, save: Context['save']) {
   const chooser = element('div', 'av-options'), main = element('div', 'av-main')
   chooser.setAttribute('role', 'group')
   chooser.setAttribute('aria-label', 'Rules')
   const current = { ...state }
+  let drawing = new AbortController()
+  signal.addEventListener('abort', () => {
+    drawing.abort()
+    chooser.replaceChildren()
+    main.replaceChildren()
+  }, { once: true })
   let selection = proofs.find(p => p.id === state.path[0]) ?? proofs[0]
   function store(focus: string) {
     current.path = [selection.id]
@@ -91,11 +97,13 @@ function surface(root: HTMLElement, state: Route, proofs: Proof[], repository: s
       current.filter = ''
       draw()
       store(p.id)
-    })
+    }, { signal })
     chooser.append(pick)
     return pick
   })
   function draw() {
+    drawing.abort()
+    drawing = new AbortController()
     options.forEach((el, i) => el.setAttribute('aria-pressed', String(proofs[i] === selection)))
     const { rule, kind, checker, status, trace, checked, bounds, assumptions, outside, reason, digest } = selection
     const head = element('div', 'av-head'), intro = element('div')
@@ -146,7 +154,7 @@ function surface(root: HTMLElement, state: Route, proofs: Proof[], repository: s
           current.filter = index ? 'challenge' : ''
           highlight()
           store(index ? 'challenge' : 'checked')
-        })
+        }, { signal: drawing.signal })
         return lane
       })
       function highlight() {
@@ -181,25 +189,41 @@ function surface(root: HTMLElement, state: Route, proofs: Proof[], repository: s
   root.append(chooser, main)
   root.scrollTop = state.scrollTop
   const focus = options.find((_, i) => proofs[i].id === state.focus) ??
-    (['checked','challenge'].includes(state.focus) && main.querySelector<HTMLButtonElement>('.av-path[aria-pressed=true]'))
+    (['checked','challenge'].includes(state.focus) && main.querySelectorAll<HTMLButtonElement>('.av-path')[state.focus === 'challenge' ? 1 : 0])
   if (focus) focus.focus({ preventScroll: true })
+  root.addEventListener('scroll', () => {
+    if (current.scrollTop !== root.scrollTop) store(current.focus)
+  }, { signal, passive: true })
+  root.addEventListener('focusin', e => {
+    const i = options.findIndex(option => option === e.target)
+    const j = Array.from(main.querySelectorAll('.av-path')).findIndex(lane => lane === e.target)
+    const key = i >= 0 ? proofs[i].id : ['checked','challenge'][j]
+    if (key && key !== current.focus) store(key)
+  }, { signal })
 }
 
 function mount({ root, scope, read, signal, route, save }: Context) {
   const page = element('section','aiur-verify')
-  const dispose = () => { signal.removeEventListener('abort',dispose); page.remove() }
+  const lifetime = new AbortController()
+  const dispose = () => {
+    signal.removeEventListener('abort', dispose)
+    lifetime.abort()
+    page.replaceChildren()
+    page.remove()
+  }
   if (signal.aborted) return dispose
   signal.addEventListener('abort', dispose, { once: true })
   let entries: Proof[] | null = null
   try {
     const response = read('verify')
-    if (response.state === 'empty') entries = []
-    else if (response.state === 'ready') entries = readProofs(scope,response.value)
+    if (response.state !== 'unavailable' && Number.isSafeInteger(response.validatedAtMs) && response.validatedAtMs >= 0) {
+      entries = response.state === 'empty' ? [] : readProofs(scope, response.value)
+    }
   } catch { /* Avoid disclosing private errors in another slot. */ }
   if (signal.aborted) return dispose
   root.replaceChildren(page)
-  if (entries?.length) surface(page, route, entries, scope.repository, next => {
-    if (page.parentElement === root && !signal.aborted) save(next)
+  if (entries?.length) surface(page, route, entries, scope.repository, lifetime.signal, next => {
+    if (page.parentElement === root && !lifetime.signal.aborted && !signal.aborted) save(next)
   })
   else page.append(element('p','av-note', entries ? 'No checks recorded yet.' : 'Verification results unavailable.'))
   return dispose

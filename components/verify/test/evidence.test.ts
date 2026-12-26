@@ -127,3 +127,15 @@ test('one observation ID cannot describe two rules, even if one capture matches'
   const a = good(), b = good({ ...plan, bounds: 'a different domain' })
   assert.equal(inspect(plan, [a, b]).status, 'unverified')
 })
+
+test('producer filtering never hides two different reports with one observation ID', () => {
+  const a = good(), b = good()
+  b.row.producer = 'second-job'
+  b.row.result = 'fail'
+  for (const pair of [[a,b],[b,a]]) {
+    assert.equal(inspect(plan, pair).status, 'unverified')
+    assert.equal(inspect(plan, pair, { view: 'pr', selected: a.row }).status, 'unverified')
+  }
+  b.row.observationId = 'independent'
+  assert.equal(inspect(plan, [a,b], { view: 'pr', selected: a.row }).status, 'passed')
+})

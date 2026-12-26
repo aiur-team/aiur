@@ -64,3 +64,19 @@ test('a second label on an existing input cannot stand in for the missing pair',
   }), /invalid table/)
   assert.equal(calls, 0)
 })
+
+test('a control crash precludes success but cannot erase a real failure', () => {
+  const control = { ...config.control, run() { throw Error('unavailable') } }
+  const failed = checkTable({ ...config, control }, broken)
+  assert.equal(inspect(plan, [failed]).status, 'failed')
+  assert.equal(failed.failure?.input, 'first only')
+  assert.equal(failed.challenged, false)
+})
+
+test('the positive example and refusal must have distinct expected outcomes', () => {
+  for (const positive of ['first only', 'neither']) {
+    assert.throws(() => checkTable({ ...config, positive }, good), /invalid/)
+  }
+  const uniform = rows.map(row => ({ ...row, expected: 'hold' }))
+  assert.throws(() => checkTable({ ...config, rows: uniform }, () => 'hold'), /invalid/)
+})

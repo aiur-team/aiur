@@ -24,7 +24,7 @@ export function checkTable<T>(table: Table<T>, run: (input: T) => string): Captu
       !rows.every(r => valid(r.label) && valid(r.expected)) ||
       new Set(rows.map(r => r.label)).size !== rows.length ||
       rows.some((row, i) => rows.slice(0, i).some(prior => isDeepStrictEqual(prior.input, row.input))) ||
-      !rows.some(r => r.label === positive) || !control || !valid(wrong) || control.expected === wrong) {
+      !control || !rows.some(r => r.label === positive && r.expected !== control.expected) || !valid(wrong) || control.expected === wrong) {
     throw Error('invalid table')
   }
   const result: Capture = {
@@ -33,7 +33,6 @@ export function checkTable<T>(table: Table<T>, run: (input: T) => string): Captu
   }
   let checked = 0
   try {
-    result.challenged = challenge(structuredClone(control.input)) === wrong
     for (const { input, label, expected } of rows) {
       const actual = run(structuredClone(input))
       if (!valid(actual)) return result
@@ -46,6 +45,7 @@ export function checkTable<T>(table: Table<T>, run: (input: T) => string): Captu
       if (label === positive) result.reachable = true
     }
     result.complete = true
+    result.challenged = challenge(structuredClone(control.input)) === wrong
     if (result.challenged && result.reachable) result.row.result = 'pass'
     return result
   } catch {

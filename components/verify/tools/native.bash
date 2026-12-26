@@ -17,7 +17,7 @@ shift 2
 case "$language" in
   bash) bash --noprofile --norc -n -- "$file" ;;
   rust)
-    (( $# == 1 )) && [[ "$1" =~ ^[a-zA-Z_][a-zA-Z_0-9]*$ ]] || usage
+    (( $# == 1 )) && [[ "$1" =~ ^[a-zA-Z_][a-zA-Z_0-9]*(::[a-zA-Z_][a-zA-Z_0-9]*)*$ ]] || usage
     tool=${KANI:-kani}
     command -v -- "$tool" >/dev/null || { printf '%s\n' 'Kani unavailable' >&2; exit 127; }
     ;;
@@ -33,6 +33,6 @@ trap 'rm -rf -- "$scratch"' EXIT
   else
     # Keep generated files away from source. Use absolute includes for the real code.
     cp -- "$file" check.rs
-    "$tool" --harness "$1" check.rs
+    "$tool" --harness "$1" --exact check.rs
   fi
 )

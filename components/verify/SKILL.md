@@ -5,7 +5,7 @@ description: Check one consequential rule in Aiur or another project. Choose a m
 
 # Verify one rule
 
-Use this when examples leave a disputed invariant, ordering or boundary. Follow the project's mandatory checks first. For a fresh install, client comparison or a live device test, start with [Tests](../group-testing/).
+Use this when examples leave a disputed invariant, ordering or boundary. Follow the project's mandatory checks first. For a fresh install, client comparison or a live device test, start with [Tests](https://github.com/aiur-team/aiur/tree/v1/components/group-testing).
 
 1. **Pin the question.** Ask what must never happen. Record the approved statement, candidate digest, admissible inputs, environment, harness, checker version and limits. Keep the expected answer independent of the change. If the candidate also rewrites its own rule, ask the owner to resolve it.
 2. **Try to break it.** Find one allowed action and the smallest forbidden result. Use the project's existing tests first. If a direct check settles it, label it a fixture or live observation and stop.
@@ -17,10 +17,10 @@ Use this when examples leave a disputed invariant, ordering or boundary. Follow 
 
 | Remaining question | Choose |
 | --- | --- |
-| Every case in a small TypeScript domain | [Independent table](src/table.ts) with a positive case and a known broken implementation. Compare the real function. |
-| A Rust function within fixed bounds | A project-owned Kani harness with symbolic inputs, assertions and unwind checks. [Replay a real example](../../docs/spec/verify.md#rust). |
+| Every case in a small TypeScript domain | [Independent table](https://github.com/aiur-team/aiur/blob/v1/components/verify/src/table.ts) with a positive case and a known broken implementation. Compare the real function. |
+| A Rust function within fixed bounds | A project-owned Kani harness with symbolic inputs, assertions and unwind checks. [Replay a real example](https://github.com/aiur-team/aiur/blob/v1/docs/spec/verify.md#rust). |
 | A shell command or system boundary | A disposable Bash fixture. Inspect arguments, status, output and files. Model any disputed ordering separately. |
 | Message ordering or recovery | A finite model such as TLC. Record actors, actions, fairness, explored states and omitted behavior. |
 | All inputs to a mathematical definition | An approved theorem checker. Verify the link between the definition and deployed code independently. |
 
-For one Aiur operation, use `node docs/v1.mts <issue>` and its [method row](../../docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/METHODS.md). For another project, keep its existing language and checker. Read the [detailed procedure](../../docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/VERIFICATION.md#one-procedure-for-any-repository) only when the boundary remains unclear.
+For one Aiur operation, use `node docs/v1.mts <issue>` and its [method row](https://github.com/aiur-team/aiur/blob/v1/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/METHODS.md). For another project, keep its existing language and checker. Read the [detailed procedure](https://github.com/aiur-team/aiur/blob/v1/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/VERIFICATION.md#one-procedure-for-any-repository) only when the boundary remains unclear.

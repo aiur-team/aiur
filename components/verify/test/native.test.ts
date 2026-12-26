@@ -39,3 +39,22 @@ test('a missing solver and an invalid harness cannot produce evidence', t => {
   assert.equal(readFileSync(file, 'utf8'), 'fn main() {}')
   assert.deepEqual(readdirSync(dir), ['example.rs'])
 })
+
+test('Rust targets one exact harness, including a qualified name', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'verify rust '))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const file = join(dir, 'example.rs'), kani = join(dir, 'test kani')
+  writeFileSync(file, 'fn main() {}')
+  writeFileSync(kani, '#!/bin/bash\nprintf "%s\\n" "$@"\n', { mode: 0o700 })
+  const run = (name: string) => spawnSync('bash', [probe, 'rust', file, name], {
+    env: { PATH: '/usr/bin:/bin', TMPDIR: dir, KANI: kani }, encoding: 'utf8',
+  })
+  for (const name of ['proof', 'outer::inner::proof']) {
+    const result = run(name)
+    assert.equal(result.status, 0, result.stderr)
+    assert.deepEqual(result.stdout.trim().split('\n'), ['--harness', name, '--exact', 'check.rs'])
+  }
+  for (const invalid of ['inner:', '::proof', 'x::::y', 'outer::--help', 'p q']) {
+    assert.equal(run(invalid).status, 64)
+  }
+})

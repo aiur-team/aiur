@@ -48,3 +48,44 @@ test('public examples are valid records. A reported failure must stay distinct f
     assert.equal(readProofs(scope, { scope, proofs: [{ ...bad, ...change }] }), null)
   }
 })
+
+// Keep a reference a previous Dashboard contribution could still hold after navigation.
+test('retired controls cannot redraw a private rule or update its old route', t => {
+  class Item extends EventTarget {
+    className = ''
+    textContent = ''
+    children: Item[] = []
+    parentElement?: Item
+    scrollTop = 0
+    classList = { toggle() {} }
+    setAttribute() {}
+    append(...items: Item[]) {
+      for (const item of items) { this.children.push(item); item.parentElement = this }
+    }
+    replaceChildren(...items: Item[]) { this.children = []; this.append(...items) }
+    remove() { if (this.parentElement) this.parentElement.children = this.parentElement.children.filter(x => x !== this) }
+  }
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'document')
+  t.after(() => {
+    if (previous) Object.defineProperty(globalThis, 'document', previous)
+    else Reflect.deleteProperty(globalThis, 'document')
+  })
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: { createElement: () => new Item() } })
+  for (const abort of [true,false]) {
+    const root = new Item(), ctrl = new AbortController()
+    const dispose = verifyPage.mount({
+      root: root as unknown as HTMLElement, scope, signal: ctrl.signal,
+      route: { view: 'verify', path: [], filter: '', scrollTop: 0, focus: '' },
+      read: () => ({ state: 'ready', validatedAtMs: 0, value: { scope, proofs: [proof, { ...proof, id: 'other', rule: 'Private' }] } }),
+      save: () => assert.fail('retired mount saved a route'),
+    })
+    const page = root.children[0], [chooser, main] = page.children, old = chooser.children[1]
+    if (abort) ctrl.abort()
+    else dispose()
+    old.dispatchEvent(new Event('click'))
+    assert.equal(root.children.length, 0)
+    assert.equal(page.children.length, 0)
+    assert.equal(main.children.length, 0)
+    dispose()
+  }
+})

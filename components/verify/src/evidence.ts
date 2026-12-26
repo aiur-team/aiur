@@ -58,13 +58,12 @@ export function inspect(approved: Plan, captures: readonly Capture[], selection:
   const reports = new Map<string, Capture>()
   for (const run of structuredClone(captures)) {
     const { row } = run
-    if (row.producer !== plan.producer) continue
     const previous = reports.get(row.observationId)
     if (previous && !isDeepStrictEqual(previous, run)) return unknown('Conflicting copies of one report')
     reports.set(row.observationId, run)
   }
   const related = [...reports.values()].map(run => run.row).filter(row =>
-    row.digest === digest && row.id.operation === id.operation && row.id.environment === id.environment)
+    row.producer === plan.producer && row.digest === digest && row.id.operation === id.operation && row.id.environment === id.environment)
   if (selection.view === 'pr') {
     const wanted = selection.selected!
     const chosen = related.find(row => row.observationId === wanted.observationId && row.attempt === wanted.attempt)

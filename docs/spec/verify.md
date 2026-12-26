@@ -37,11 +37,11 @@ These types are a local adapter. A project can retain its own reports, CI and ap
 
 ### TypeScript
 
-[Run the truth-table example](../../components/verify/test/table.test.ts) with `node --test components/verify/test/table.test.ts`. Two independent requirements give four combinations. The forbidden variant admits work with only one requirement met. Labels identify inputs for replay. Two labels for the same input cannot count as two cases. A generated sample or a type check alone cannot establish exhaustive coverage.
+[Run the truth-table example](../../components/verify/test/table.test.ts) with `node --test components/verify/test/table.test.ts`. Two independent requirements give four combinations. The forbidden variant admits work with only one requirement met. Labels identify inputs for replay. Two labels for the same input cannot count as two cases. The allowed and refused examples must have distinct expected outcomes. A failed control blocks success without hiding a mismatch in the subject. A generated sample or a type check alone cannot establish exhaustive coverage.
 
 ### Rust
 
-For a trusted standalone harness, run `bash components/verify/tools/native.bash rust /path/to/check.rs proof_name` with a pinned Kani on PATH or an absolute `KANI` path. Include actual source by absolute path from the approved checkout. Use the project's existing pinned job for a crate.
+For a trusted standalone harness, run `bash components/verify/tools/native.bash rust /path/to/check.rs proof_name` with a pinned Kani on PATH or an absolute `KANI` path. Include actual source by absolute path from the approved checkout. Use the full harness path, e.g. `orders::two_claims`. Only an exact match qualifies. Use the project's existing pinned job for a crate.
 
 [Aiur’s V0 example](../research/2026-12-17-reuse-options/probes/FORMAL.md) pins source blob `07feb05fae203664281380161d5ff42740eb98dc`. Set `AIUR_ROOT` to the trusted V0 tree. Use [fleet_owner.rs](../research/2026-12-17-reuse-options/probes/fleet_owner.rs) and run `two_claims` then `false_always_has_owner`. The latter must fail on equal generations. Two fixed owners, two symbolic 64-bit counters, both orders and an unwind bound of four. This says nothing about V1 network behavior or parsing.
 
@@ -51,11 +51,11 @@ Use `bash components/verify/tools/native.bash bash /path/to/fixture.bash "two wo
 
 ## PR review
 
-Choose the latest authenticated attempt **before** matching its inputs to the rule. For a PR, pass the observation ID and attempt number from PR Check. Missing pages, disputed order, a changed domain or an unconfirmed rerun leave the current check unverified. The default history view makes no claim about the current PR.
+Pass the full history of **one job** at a time. Resolve contradictory observation IDs before filtering producers. Choose the latest authenticated attempt **before** matching its inputs to the rule. For a PR, pass the observation ID and attempt number from PR Check. Missing pages, disputed order, a changed domain or an unconfirmed rerun leave the current check unverified. The default history view makes no claim about the current PR.
 
 [Example from #9555](https://github.com/aiur-team/aiur/pull/9555) · [Revisions](https://github.com/aiur-team/aiur/compare/01dae92b9a...65b0cea5a)
 
-A child could start after its grant expired. In the revised model the same input is refused. The saved report covers 8,172 reachable states inside the declared bounds. A reviewer still needs to check that the implementation reads the current grant at the point of action.
+A queued worker could start after its deadline. In the revised model the same input is refused. The saved report covers 8,172 reachable states inside the declared bounds. A reviewer still needs to check that the implementation reads the current grant at the point of action.
 
 ## Dashboard
 
