@@ -35,6 +35,11 @@ test('BO-38 refused: an inspection without a grant shows nothing', () => {
   assert.equal(play(['end grant', 'discover']).state.seen, null)
 })
 
+test('BO-38 refused: an inspection of a removed operation says so, and another machine is still the wrong target', () => {
+  assert.deepEqual([play(['deselect', 'discover']).answers.at(-1), play(['deselect', 'discover']).state.seen], ['not selected', null])
+  assert.equal(play(['deselect', 'replace', 'discover']).answers.at(-1), 'wrong-target')
+})
+
 test('BO-38 refused: a first call after its deadline is not sent', () => {
   const { answers, state } = play(['discover', 'deadline', send])
   assert.deepEqual([answers.at(-1), state.sent, state.call], ['expired', 0, null])
