@@ -9,7 +9,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 export const contract = {
-  scope: 'One private direction, one dependent step, two producer revisions and two possible continuation hosts.',
+  scope: 'One private direction, one dependent step and two possible continuation hosts. The exhaustive graph fixes one producer revision. Named traces also cover a second revision and delayed reads of the first.',
   owners: {
     'V1-19-B': 'Save the step, condition, output references, deadline and original attempt before detaching.',
     'V1-20-B': 'Identify a durable observer and an authorized route to the intended producer.',
@@ -147,6 +147,7 @@ test('event before save, lost host, incomplete page, silent producer and two rep
   assert.equal(step(used.state, proof, quiet).effect, 'none')
 })
 
+/** Apply one signal to the durable wait using the authority and source evidence visible at that boundary. */
 export function step(s: State, action: Action, f: Live): Output {
   const same: Output = { state: s, effect: 'none' }
   const keep = (delta: Partial<State>): Output => ({ state: { ...s, ...delta }, effect: 'none' })

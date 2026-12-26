@@ -4,6 +4,7 @@
  *   integration/VERIFICATION.md#match-the-approved-check   Verify → BO-77 → BO-10
  *   launch/REVIEW-CYCLE.md#review-and-merge-authority      BO-14 → BO-11
  *   integration/LANDING.md#before-a-delayed-retry          BO-34 → BO-19
+ *   integration/LANDING.md#recover-a-removed-entry         BO-11 → BO-09
  *   integration/QUEUE-PROVIDERS.md#confirm-every-member    BO-11 → BO-09
  *   launch/POST-MERGE.md#repair-a-red-build                BO-06 → BO-34 → BO-35 → BO-18
  * Also docs/spec/verify.md and SECURITY.md. No implementation imports or live effects.
@@ -22,6 +23,7 @@ export const contract = {
     'V1-11-A': 'Admit only a covered candidate under current grants.',
     'V1-11-B': 'Keep one request and require host enforcement through completion.',
     'V1-11-C': 'Check association, ancestry and tested tree before confirming landing.',
+    'V1-11-D': 'Reconcile the old operation and rule out a late write before retiring a refused or withdrawn attempt.',
     'V1-09-C': 'Require a current ticket generation and readback before reporting delivery.',
     'V1-06-A': 'Resolve required checks on the actual target separately from PR evidence.',
     'V1-34-B': 'Confirm an infrastructure recovery or regression against the matching control.',
@@ -35,17 +37,19 @@ export const contract = {
     'BO-10 retains a checkpoint per pin. Readers supply it to both the decision and the public projection, including after restart.',
     'One protected path with one writer serializes each effect with durable intent and current authority.',
     'The same pinned tree reaches validation. Each job has one expected producer and at most two distinct attempts.',
-    'Pin, grant and viewer identities stand for their complete immutable bindings. A native approval is independent.',
-    'BO-14 adjudicates findings. BO-34 confirms causes. Repair admission includes claims, holds and limits.',
+    'Pin, grant and viewer identities stand for their complete immutable bindings. BO-14 authenticates approvers and adjudicates findings.',
+    'One request per pin. The protected destination can attest that this operation neither wrote nor can write later. A missing queue entry alone cannot prove this.',
+    'BO-34 confirms causes. Repair admission includes claims, holds and limits. BO-18 deduplicates offers durably by episode key at admission.',
   ],
   invariants: [
     'An older passing attempt cannot authorize a newer revision, a narrower rerun or an unverified case.',
     'No merge request on evidence alone. Only exact target ancestry and association confirm a member.',
     'Uncertainty cannot spend another retry, duplicate a repair or turn a landing into a release.',
   ],
-  progress: 'With stable inputs, complete receipts and fair reconciliation, a permitted request can reach confirmed landing. Persistent gaps wait.',
+  progress: 'A stable, authorized request can land with complete receipts. Terminal non-write evidence retires refused or withdrawn attempts. Uncertain outcomes wait. Reoffer an eligible repair under one key until observed or resolved.',
   exclusions: [
     'No proof of provider atomicity, transport delivery, approval authenticity or real deployment.',
+    'A retired operation returns to the owner. A new pin requires its own admission and cannot reuse a retired request.',
     'Other review policies, composition of multiple PRs, unrelated incidents and new episodes use their own owners.',
   ],
 } as const
@@ -62,9 +66,10 @@ type Run = Readonly<{ job: Job, pin: Pin, producer: 'trusted' | 'other', attempt
   result: 'pass' | 'fail' | 'cancelled' | 'pending', complete: boolean, witness: boolean, challenged: boolean,
   retryOf?: Pin }>
 type Mode = 'human' | 'after_approval' | 'automatic'
+type Approval = Readonly<{ pin: Pin, by: 'independent human' | 'writer' | 'model' | 'unknown' }>
 type Snapshot = Readonly<{
   pin: Pin, runs: readonly Run[], pages: boolean, origin: 'internal' | 'outside' | 'unknown',
-  review: Pin, independentFamily: boolean, bindingObjection: boolean, nativeApproval?: Pin,
+  review: Pin, independentFamily: boolean, bindingObjection: boolean, nativeApproval?: Approval,
   actor: 'human' | 'agent' | 'writer' | 'delegate', mode: Mode, authorsAllowed: boolean,
   requiresHuman: boolean, grant: boolean, enforceThroughWrite: boolean, openAndReady: boolean,
   targetHealth: 'green' | 'red' | 'unknown', held: boolean,
@@ -93,6 +98,9 @@ function latest(s: Snapshot, job: Job, seen: Checkpoint): Run | undefined {
   if (newest.length !== 1) return
   const r = newest[0]
   if (!sameCase(s.pin, r) || !r.evidence.trim()) return
+  // A debited CI replacement must identify the original retry at every gate.
+  if (job === 'ci' && seen.retry && (r.order !== 2 || !r.retryOf ||
+      !matches(seen.retry, s.pin) || !matches(seen.retry, r.retryOf))) return
   // BO-77 keeps prior failures. A later attempt must have its own evidence.
   if (r.result === 'pass' && (rows.some(f => sameCase(s.pin, f) && f.result === 'fail' && f.evidence === r.evidence) ||
       seen.failures?.some(f => f.job === job && f.evidence === r.evidence))) return
@@ -108,12 +116,14 @@ function formalResult(s: Snapshot, seen: Checkpoint) {
 // The approved display labels are separate from native logs and counterexamples.
 // BO-48 retires all prior readers even if the same viewer later regains access.
 type View = Readonly<{ audience: string, generation: number, pin: Pin }>
+/** Project only the permitted evidence summary for the live reader, generation and revision. */
 export function project(s: Snapshot, requested: View, live: View | undefined, seen: Checkpoint) {
   if (!live || requested.audience !== live.audience || requested.generation !== live.generation ||
       !matches(requested.pin, live.pin) || !matches(live.pin, s.pin)) return undefined
   return { kind: 'bounded', status: formalResult(s, seen) } as const
 }
 
+/** Require independent evidence, review and permission at a protected effect. */
 export function decide(s: Snapshot, seen: Checkpoint): 'ready' | 'hold' {
   // BO-77 checks distinct required cases. A model or a diagram cannot replace a consumer.
   if (formalResult(s, seen) !== 'passed' ||
@@ -126,7 +136,7 @@ export function decide(s: Snapshot, seen: Checkpoint): 'ready' | 'hold' {
   if (s.mode === 'human' && s.actor !== 'human') return 'hold'
   if ((s.actor === 'writer' || s.actor === 'delegate') && !s.authorsAllowed) return 'hold'
   if ((s.mode !== 'automatic' || s.requiresHuman) &&
-      (!s.nativeApproval || !matches(s.pin, s.nativeApproval))) return 'hold'
+      (s.nativeApproval?.by !== 'independent human' || !matches(s.pin, s.nativeApproval.pin))) return 'hold'
   return 'ready'
 }
 
@@ -134,11 +144,14 @@ export function decide(s: Snapshot, seen: Checkpoint): 'ready' | 'hold' {
 // Even a partial read can disprove freshness. It can never establish a pass.
 // Each queued action carries those minimum attempts, including blocked actions.
 const jobs = ['formal', 'consumer', 'ci'] as const
-type Checkpoint = { pin: Pin, second: readonly Job[], unresolved?: readonly Pick<Run, 'job' | 'attempt'>[],
+type Checkpoint = { pin: Pin, retry?: Pin, second: readonly Job[], unresolved?: readonly Pick<Run, 'job' | 'attempt'>[],
   failures?: readonly Pick<Run, 'job' | 'evidence'>[] }
-type Queue =
-  | (Checkpoint & { stage: 'open', retry?: Pin })
-  | (Checkpoint & { stage: 'requested' | 'queued' | 'writing' })
+type Active = 'requested' | 'queued' | 'writing'
+type Attempt =
+  | (Checkpoint & { stage: 'open' })
+  | (Checkpoint & { stage: Active, superseded?: true })
+type Queue = Attempt
+  | (Checkpoint & { stage: 'retired', reason: 'refused' | 'withdrawn' | 'superseded' })
   | { stage: 'landed', pin: Pin, commit: string }
 type Action =
   | { op: 'retry', intended: Pin, live: Snapshot, recoveredInfra: boolean, permit: boolean }
@@ -146,39 +159,62 @@ type Action =
   | { op: 'entry', member: Pin, live: Snapshot }
   | { op: 'write', live: Snapshot, combinedPass: Pin }
   | { op: 'receipt', member: Pin, commit: string, testedTree: string, associated: boolean, ancestor: boolean }
+  | { op: 'reconcile', member: Pin, operation: Active, outcome: 'missing' | 'uncertain' | 'withdrawn' | 'refused',
+      noWritePossible: boolean }
 
+// Record trusted negative observations even when they are not enough to proceed.
+function remember(q: Attempt, live: Snapshot): Attempt {
+  for (const r of live.runs) {
+    if (r.result !== 'fail' || !sameCheck(q.pin, r, r.job) || !sameCase(q.pin, r) || !r.evidence.trim()) continue
+    if (!q.failures?.some(f => f.job === r.job && f.evidence === r.evidence))
+      q = { ...q, failures: [...(q.failures ?? []), { job: r.job, evidence: r.evidence }] }
+  }
+  const previous = q.second
+  const second = jobs.filter(job => {
+    if (previous.includes(job)) return true
+    const rows = live.runs.filter(r => sameCheck(live.pin, r, job))
+    // Two authenticated identities already rule out a first-attempt-only page.
+    return rows.some(r => r.order === 2) || new Set(rows.map(r => r.attempt)).size > 1
+  })
+  if (second.length > previous.length) q = { ...q, second }
+  // A missing order is not the same as a missing identity. Require a complete
+  // reconciliation of this exact run before trusting an old green page.
+  const unresolved = [...(q.unresolved ?? [])]
+  for (const r of live.runs) {
+    if (r.order !== 'unknown' || !sameCheck(q.pin, r, r.job)) continue
+    if (!unresolved.some(u => u.job === r.job && u.attempt === r.attempt))
+      unresolved.push({ job: r.job, attempt: r.attempt })
+  }
+  if (unresolved.length) {
+    if (!live.pages || unresolved.some(u => !live.runs.some(r =>
+      sameCheck(live.pin, r, u.job) && r.attempt === u.attempt && r.order !== 'unknown')))
+      return { ...q, unresolved }
+    q = { ...q, unresolved: [] }
+  }
+  return q
+}
+
+/** Advance one protected operation. Reconciliation never authorizes a replacement by itself. */
 export function step(q: Queue, a: Action): Queue {
-  if (a.op !== 'receipt' && q.stage !== 'writing' && q.stage !== 'landed') {
-    if (!matches(q.pin, a.live.pin)) return q
-    for (const r of a.live.runs) {
-      if (r.result !== 'fail' || !sameCheck(q.pin, r, r.job) || !sameCase(q.pin, r) || !r.evidence.trim()) continue
-      if (!q.failures?.some(f => f.job === r.job && f.evidence === r.evidence))
-        q = { ...q, failures: [...(q.failures ?? []), { job: r.job, evidence: r.evidence }] }
+  if (q.stage === 'landed' || q.stage === 'retired') return q
+  if (a.op === 'reconcile') {
+    if (q.stage !== a.operation || !matches(q.pin, a.member) || !a.noWritePossible) return q
+    if (a.outcome === 'refused') return { ...q, stage: 'retired', reason: 'refused' }
+    if (a.outcome === 'withdrawn') return { ...q, stage: 'retired', reason: q.superseded ? 'superseded' : 'withdrawn' }
+    return q
+  }
+  if (a.op !== 'receipt') {
+    // A newer observation for this PR freezes promotion. Resolve the original
+    // key even if the new revision is ready or a delayed old page looks green.
+    if (q.stage !== 'open' && q.superseded) return q
+    if (!matches(q.pin, a.live.pin)) {
+      if (q.stage === 'open' || q.pin.repo !== a.live.pin.repo || q.pin.pr !== a.live.pin.pr) return q
+      return { ...q, superseded: true }
     }
-    const previous = q.second
-    const second = jobs.filter(job => {
-      if (previous.includes(job)) return true
-      const rows = a.live.runs.filter(r => sameCheck(a.live.pin, r, job))
-      // Two authenticated identities already rule out a first-attempt-only page.
-      return rows.some(r => r.order === 2) || new Set(rows.map(r => r.attempt)).size > 1
-    })
-    if (second.length > previous.length) q = { ...q, second }
-    // A missing order is not the same as a missing identity. Require a complete
-    // reconciliation of this exact run before trusting an old green page.
-    const unresolved = [...(q.unresolved ?? [])]
-    for (const r of a.live.runs) {
-      if (r.order !== 'unknown' || !sameCheck(q.pin, r, r.job)) continue
-      if (!unresolved.some(u => u.job === r.job && u.attempt === r.attempt))
-        unresolved.push({ job: r.job, attempt: r.attempt })
-    }
-    if (unresolved.length) {
-      if (!a.live.pages || unresolved.some(u => !a.live.runs.some(r =>
-        sameCheck(a.live.pin, r, u.job) && r.attempt === u.attempt && r.order !== 'unknown')))
-        return { ...q, unresolved }
-      q = { ...q, unresolved: [] }
-    }
-    const seen = q
-    if (second.some(job => latest(a.live, job, seen)?.order !== 2)) return q
+  }
+  if (a.op !== 'receipt' && q.stage !== 'writing') {
+    q = remember(q, a.live)
+    if (q.unresolved?.length) return q
   }
   switch (a.op) {
     case 'retry': {
@@ -186,18 +222,17 @@ export function step(q: Queue, a: Action): Queue {
       // Permit includes scope, authority, fresh capacity and atomic exclusion of competing jobs.
       if (q.stage !== 'open' || q.retry || !matches(a.intended, a.live.pin) || !a.permit ||
           !a.recoveredInfra || a.live.held || a.live.origin !== 'internal' || !a.live.openAndReady) return q
+      // Unlike admission, retry does not call decide. Preserve the attempt floor
+      // for the other required jobs even when CI itself has just failed.
+      const seen = q
+      if (seen.second.some(job => latest(a.live, job, seen)?.order !== 2)) return q
       const r = latest(a.live, 'ci', q)
       if (r?.order !== 1 || r.result !== 'fail') return q
       return { ...q, retry: a.live.pin }
     }
     case 'request':
       if (q.stage !== 'open' || !matches(a.intended, a.live.pin) || decide(a.live, q) !== 'ready') return q
-      if (q.retry) {
-        const successor = latest(a.live, 'ci', q)
-        if (!matches(q.retry, a.live.pin) || successor?.order !== 2 ||
-            !successor.retryOf || !matches(q.retry, successor.retryOf)) return q
-      }
-      return { stage: 'requested', pin: a.live.pin, second: q.second, failures: q.failures }
+      return { ...q, stage: 'requested' }
     case 'entry':
       // The host accepts at this transition. Observers can recover this same entry.
       if (q.stage !== 'requested' || !matches(q.pin, a.member) || !matches(q.pin, a.live.pin) ||
@@ -218,6 +253,7 @@ export function step(q: Queue, a: Action): Queue {
 
 // BO-09 alone confirms its final accepted scope. No release or serving claim is implied.
 type Close = Readonly<{ pin: Pin, ticket: number, current: number, final: boolean, grant: boolean, readBack?: string }>
+/** Report only a confirmed landing read back for this final ticket generation. */
 export function delivered(q: Queue, c: Close) {
   return q.stage === 'landed' && matches(q.pin, c.pin) && c.final &&
     c.ticket === q.pin.ticket && c.current === q.pin.generation &&
@@ -227,30 +263,30 @@ export function delivered(q: Queue, c: Close) {
 // Independent of any PR stage, including unresolved membership. One stream for one
 // (project, target, required job, confirmed cause, open episode). A change of SHA
 // is not a new episode. BO-06 supplies the latest authoritative target observation.
-type Episode = 'none' | 'recorded' | 'notified' | 'requested' | 'repair' | 'recovered'
+type Episode = 'none' | 'recorded' | 'notified' | 'requested' | 'offered' | 'repair' | 'recovered'
 type Signal = Readonly<{
   tip: string, tipNow: string, newest: boolean, matchingEpisode: boolean,
   result: 'red' | 'green' | 'unknown', confirmedRegression: boolean,
   mode: 'off' | 'notify' | 'repair', admission: 'granted' | 'missing' | 'held', repairExists: boolean,
 }>
-function update(e: Episode, s: Signal): Episode {
-  if (e === 'recovered' || !s.matchingEpisode || s.tip !== s.tipNow || !s.newest || s.result === 'unknown') return e
-  if (s.result === 'green') return e === 'none' ? e : 'recovered'
-  // BO-35 keeps a current red observation for diagnosis. Only a confirmed
-  // regression may issue a repair or notification in this trace.
-  if (!s.confirmedRegression) return e === 'none' ? 'recorded' : e
-  if (e === 'repair') return e
-  if (s.repairExists) return 'repair'
-  if (s.mode === 'repair' && s.admission === 'granted') return 'repair'
-  if (s.mode === 'repair' && s.admission === 'missing') return 'requested'
-  if (s.mode === 'notify' && (e === 'none' || e === 'recorded')) return 'notified'
-  return e === 'none' ? 'recorded' : e
-}
+type FollowUp = { episode: 'offered', offerRepair: true, key: string } | { episode: Episode, offerRepair: false }
+const repairKey = 'a/main/ci/cause-4/episode-7'
 
-export function follow(e: Episode, s: Signal) {
-  const episode = update(e, s)
-  const offerRepair = e !== 'repair' && episode === 'repair' && !s.repairExists
-  return { episode, offerRepair }
+/** Reconcile one incident. Repeating the same offer never grants another worker permission to start. */
+export function follow(e: Episode, s: Signal): FollowUp {
+  const keep = (episode: Episode): FollowUp => ({ episode, offerRepair: false })
+  if (e === 'recovered' || !s.matchingEpisode || s.tip !== s.tipNow || !s.newest || s.result === 'unknown') return keep(e)
+  if (s.result === 'green') return keep(e === 'none' ? e : 'recovered')
+  if (e === 'repair' || s.repairExists) return keep('repair')
+  // Save intent before offering. If the caller crashes, recheck eligibility
+  // and offer the same operation until a durable repair is observed.
+  const recorded = e === 'none' ? 'recorded' : e
+  if (!s.confirmedRegression) return keep(recorded)
+  if (s.mode === 'repair' && s.admission === 'granted')
+    return { episode: 'offered', offerRepair: true, key: repairKey }
+  if (s.mode === 'repair' && s.admission === 'missing') return keep('requested')
+  if (s.mode === 'notify' && recorded === 'recorded') return keep('notified')
+  return keep(recorded)
 }
 
 const pin: Pin = { repo: 'a', pr: 8, ticket: 42, generation: 4, target: 'main',
@@ -262,18 +298,23 @@ function run(job: Job, changes: Partial<Run> = {}): Run {
 }
 const base: Snapshot = {
   pin, runs: [run('formal'), run('consumer'), run('ci')], pages: true, origin: 'internal',
-  review: pin, independentFamily: true, bindingObjection: false, nativeApproval: pin,
+  review: pin, independentFamily: true, bindingObjection: false, nativeApproval: { pin, by: 'independent human' },
   actor: 'agent', mode: 'after_approval', authorsAllowed: false, requiresHuman: false,
   grant: true, enforceThroughWrite: true, openAndReady: true, targetHealth: 'green', held: false,
 }
 
-test('PR Check orders the producer’s attempts before matching Verify’s required scope', () => {
-  assert.equal(decide(base, open), 'ready')
+function checkScope(select: typeof decide) {
+  assert.equal(select(base, open), 'ready')
   const narrower = run('formal', { order: 2, checkRef: 'weaker' })
-  const s = { ...base, runs: [narrower, ...base.runs] }
-  // A selector that looks for any success under the approved plan resurrects run 1.
-  assert.ok(s.runs.some(r => r.job === 'formal' && r.checkRef === 'approved' && r.result === 'pass'))
-  assert.equal(decide(s, open), 'hold')
+  const live = { ...base, runs: [narrower, ...base.runs] }
+  assert.equal(select(live, open), 'hold', 'a narrower rerun resurrected a previous pass')
+}
+
+test('PR Check orders the producer’s attempts before matching Verify’s required scope', () => {
+  checkScope(decide)
+  const filterFirst: typeof decide = (s, seen) =>
+    decide({ ...s, runs: s.runs.filter(r => r.checkRef === 'approved') }, seen)
+  assert.throws(() => checkScope(filterFirst), /a narrower rerun resurrected a previous pass/)
 })
 
 test('after a pass, check every second outcome, order, control and arrival permutation', () => {
@@ -307,6 +348,10 @@ test('a public summary is scoped to its reader and remains independent of approv
   assert.equal(project(base, view, { ...view, audience: 'other' }, open), undefined)
   assert.equal(project(base, view, { ...view, generation: 3 }, open), undefined)
   assert.equal(project(base, view, { ...view, pin: { ...pin, head: 'H2' } }, open), undefined)
+  for (const other of changed) {
+    const otherView = { ...view, pin: other }
+    assert.equal(project(base, otherView, otherView, open), undefined, 'viewer pin differs from evidence')
+  }
   const denied = { ...base, grant: false }
   assert.deepEqual(project(denied, view, view, open), { kind: 'bounded', status: 'passed' })
   assert.equal(decide(denied, open), 'hold')
@@ -316,7 +361,7 @@ test('a public summary is scoped to its reader and remains independent of approv
   assert.equal(project({ ...base, runs: [...base.runs, changedRule] }, view, view, open)?.status, 'unverified')
 })
 
-test('reviewer independence and permission to merge remain separate across all 96 policy choices', () => {
+test('reviewer independence and permission to merge remain separate across 240 policy choices', () => {
   const routes = {
     human: ['human'],
     after_approval: ['human', 'agent', 'writer', 'delegate'],
@@ -327,20 +372,21 @@ test('reviewer independence and permission to merge remain separate across all 9
   for (const actor of ['human', 'agent', 'writer', 'delegate'] as const)
   for (const authorsAllowed of [true, false])
   for (const requiresHuman of [true, false])
-  for (const nativeApproval of [pin, undefined]) {
+  for (const by of ['independent human', 'model', 'writer', 'unknown', undefined] as const) {
+    const nativeApproval = by && { pin, by }
     const s = { ...base, mode, actor, authorsAllowed, requiresHuman, nativeApproval }
     const allowed = routes[mode].includes(actor) && (authorsAllowed || ['human', 'agent'].includes(actor)) &&
-      (nativeApproval || (!requiresHuman && mode === 'automatic'))
+      (by === 'independent human' || (!requiresHuman && mode === 'automatic'))
     assert.equal(decide(s, open), allowed ? 'ready' : 'hold')
     assert.equal(decide({ ...s, independentFamily: false }, open), 'hold')
     count++
   }
-  assert.equal(count, 96)
+  assert.equal(count, 240)
 })
 
-const request: Action = { op: 'request', intended: pin, live: base }
-const entry: Action = { op: 'entry', member: pin, live: base }
-const write: Action = { op: 'write', live: base, combinedPass: pin }
+const request = { op: 'request', intended: pin, live: base } satisfies Action
+const entry = { op: 'entry', member: pin, live: base } satisfies Action
+const write = { op: 'write', live: base, combinedPass: pin } satisfies Action
 const receipt: Action = { op: 'receipt', member: pin, commit: 'S', testedTree: 'T', associated: true, ancestor: true }
 const open = { stage: 'open', pin, second: [] } as const satisfies Queue
 const pending = step(open, request)
@@ -393,7 +439,7 @@ test('admission and host completion recheck every pin, permission, evidence and 
     { runs: [...base.runs, run('ci', { order: 2, result: 'pending' })] },
   ]
   for (const other of changed) {
-    holds.push({ pin: other }, { review: other }, { nativeApproval: other },
+    holds.push({ pin: other }, { review: other }, { nativeApproval: { pin: other, by: 'independent human' } },
       { runs: [run('formal', { pin: other }), run('consumer'), run('ci')] })
     assert.equal(step(open, { ...request, intended: other }), open)
     assert.equal(step(pending, { ...entry, member: other }), pending)
@@ -434,24 +480,57 @@ test('bounded queue trace. Only an ordered protected write plus its receipt esta
   assert.equal(queued.stage, 'queued')
 })
 
+const failedCI = { ...base, runs: [run('formal'), run('consumer'), run('ci', { result: 'fail' })] }
+const retry = { op: 'retry', intended: pin, live: failedCI, recoveredInfra: true, permit: true } satisfies Action
+
 test('BO-19 can spend one authorized CI retry. A timer and a hook share the same intent', () => {
-  const failed = { ...base, runs: [run('formal'), run('consumer'), run('ci', { result: 'fail' })] }
-  const retry: Action = { op: 'retry', intended: pin, live: failed, recoveredInfra: true, permit: true }
   const blocked = { ...open, failures: [{ job: 'ci', evidence: 'ciA' }] }
   assert.deepEqual(step(open, { ...retry, recoveredInfra: false }), blocked)
   assert.deepEqual(step(open, { ...retry, permit: false }), blocked)
   assert.deepEqual(step(open, { ...retry, intended: changed[0] }), blocked)
+  for (const change of [{ held: true }, { openAndReady: false }, { origin: 'outside' }, { origin: 'unknown' }] as const) {
+    const live = { ...failedCI, ...change }
+    assert.deepEqual(step(open, { ...retry, live }), blocked)
+  }
   const debited = step(open, retry)
   assert.deepEqual(debited, { ...blocked, retry: pin })
   assert.equal(step(debited, retry), debited)
   assert.equal(step(debited, request), debited)
-  const other = { ...base, runs: [...failed.runs, run('ci', { order: 2, retryOf: changed[0] })] }
-  assert.equal(step(debited, { ...request, live: other }).stage, 'open')
   for (const result of ['pass', 'pending', 'cancelled', 'fail'] as const) {
-    const live = { ...base, runs: [...failed.runs, run('ci', { result, order: 2, retryOf: pin })] }
+    const live = { ...base, runs: [...failedCI.runs, run('ci', { result, order: 2, retryOf: pin })] }
     const failures = result === 'fail' ? [...blocked.failures, { job: 'ci', evidence: 'ciB' }] : blocked.failures
     assert.deepEqual(step(open, { ...retry, live }), { ...open, failures, second: ['ci'] })
     assert.equal(step(debited, { ...request, live }).stage, result === 'pass' ? 'requested' : 'open')
+  }
+})
+
+test('a debited retry cannot accept an unbound or foreign second attempt at any gate', () => {
+  const debited = step(open, retry)
+  const successor = (retryOf?: Pin) => ({
+    ...base, runs: [...failedCI.runs, run('ci', { order: 2, retryOf })],
+  })
+  const requested = step(debited, { ...request, live: successor(pin) })
+  const accepted = step(requested, { ...entry, live: successor(pin) })
+  assert.equal(requested.stage, 'requested')
+  assert.equal(accepted.stage, 'queued')
+  for (const [current, action] of [[debited, request], [requested, entry], [accepted, write]] as const) {
+    for (const wrong of [undefined, ...changed]) {
+      assert.equal(step(structuredClone(current), { ...action, live: successor(wrong) }).stage, current.stage)
+    }
+  }
+  assert.equal(step(accepted, { ...write, live: successor(pin) }).stage, 'writing')
+})
+
+test('a delayed CI retry also sees the second-attempt floor of the other required jobs', () => {
+  for (const job of ['formal', 'consumer'] as const) {
+    const finished = { ...failedCI, runs: [...failedCI.runs, run(job, { order: 2 })] }
+    const observed = structuredClone(step(open, { ...request, live: finished }))
+    assert.equal(observed.stage, 'open')
+    assert.deepEqual(observed.second, [job])
+    assert.equal(step(observed, retry), observed, 'a cold page skipped the newer job')
+    const debited = step(observed, { ...retry, live: finished })
+    assert.equal(debited.stage, 'open')
+    assert.deepEqual(debited.retry, pin)
   }
 })
 
@@ -468,29 +547,40 @@ test('a disconnected observer cannot regress from a second successful attempt to
   }
 })
 
-test('a blocked reread also raises the attempt floor before any cold replay', () => {
+function checkRejectedReads(transition: typeof step) {
   let paths = 0
-  for (const [stage, effect] of [[open, request], [pending, entry], [queued, write]] as const) {
-    for (const job of ['formal', 'consumer', 'ci'] as const)
+  for (const [stage, effect, next] of [
+    [open, request, 'requested'], [pending, entry, 'queued'], [queued, write, 'writing'],
+  ] as const) {
+    for (const job of jobs)
     for (const changed of [
       { result: 'pending', complete: false }, { checkRef: 'weaker' }, { result: 'fail' },
       { result: 'cancelled' }, { complete: false },
     ] as const) {
       const rerun = run(job, { order: 2, ...changed })
       const live = { ...base, runs: [...base.runs, rerun] }
-      const denied = step(stage, { ...effect, live })
+      const denied = structuredClone(transition(stage, { ...effect, live }))
       assert.equal(denied.stage, stage.stage)
       // A cold reader presents the old complete-looking page. No older pass can win.
-      assert.equal(step(denied, effect).stage, stage.stage, job)
+      assert.equal(transition(denied, effect).stage, stage.stage, 'an old page authorized a blocked effect')
       // Only pending work can complete this same attempt in the trace.
       if ('result' in changed && changed.result === 'pending') {
         const finished = { ...base, runs: [...base.runs, run(job, { order: 2 })] }
-        assert.equal(step(denied, { ...effect, live: finished }).stage, step(stage, effect).stage)
+        assert.equal(transition(denied, { ...effect, live: finished }).stage, next)
       }
       paths++
     }
   }
   assert.equal(paths, 45)
+}
+
+test('a blocked reread also raises the attempt floor before any cold replay', () => {
+  checkRejectedReads(step)
+  const forgetRejected: typeof step = (q, action) => {
+    const next = step(q, action)
+    return next.stage === q.stage ? q : next
+  }
+  assert.throws(() => checkRejectedReads(forgetRejected), /an old page authorized a blocked effect/)
 })
 
 test('unknown run order survives a restart until the same producer resolves the disputed run', () => {
@@ -520,31 +610,88 @@ test('unknown run order survives a restart until the same producer resolves the 
   assert.equal(step(waiting, request).stage, 'requested')
 })
 
+function checkReconciliation(transition: typeof step) {
+  const live = { ...base, pin: { ...pin, head: 'H2' } }
+  for (const [current, operation, promote] of [
+    [pending, 'requested', entry], [queued, 'queued', write], [writing, 'writing', write],
+  ] as const) {
+    const refused = { op: 'reconcile', member: pin, operation, outcome: 'refused', noWritePossible: true } satisfies Action
+    const withdrawn = { ...refused, outcome: 'withdrawn' } as const
+    const stale = structuredClone(transition(current, { ...promote, live }))
+    assert.equal(stale.stage, operation, 'a changed pin alone retired an unresolved write')
+    assert.equal(transition(stale, promote), stale, 'a delayed page revived the old pin')
+    for (const q of [current, stale]) {
+      for (const outcome of ['missing', 'uncertain'] as const)
+        assert.equal(transition(q, { ...refused, outcome }), q, 'absence proved a non-write')
+      for (const terminal of [refused, withdrawn]) {
+        assert.equal(transition(q, { ...terminal, noWritePossible: false }), q, 'a late write was still possible')
+        for (const other of changed) assert.equal(transition(q, { ...terminal, member: other }), q)
+        for (const phase of ['requested', 'queued', 'writing'] as const)
+          if (phase !== operation) assert.equal(transition(q, { ...terminal, operation: phase }), q)
+      }
+    }
+    const stopped = transition(current, refused)
+    assert.equal(stopped.stage, 'retired')
+    assert.equal(stopped.reason, 'refused')
+    const removed = transition(current, withdrawn)
+    assert.equal(removed.stage, 'retired')
+    assert.equal(removed.reason, 'withdrawn')
+    const retired = transition(stale, withdrawn)
+    assert.equal(retired.stage, 'retired')
+    assert.equal(retired.reason, 'superseded')
+    for (const closed of [retired, stopped, removed])
+      for (const late of [request, entry, write, receipt]) assert.equal(transition(closed, late), closed)
+    if (operation === 'writing') {
+      const uncertain = transition(stale, { ...refused, outcome: 'uncertain', noWritePossible: false })
+      assert.deepEqual(transition(uncertain, receipt), landed, 'lost the original landing')
+    }
+  }
+}
+
+test('refusal and supersession retire only after the original operation is fenced and reconciled', () => {
+  checkReconciliation(step)
+  assert.throws(() => checkReconciliation((q, a) =>
+    step(q, a.op === 'reconcile' ? { ...a, noWritePossible: true } : a)), /a late write was still possible/)
+  assert.throws(() => checkReconciliation((q, a) =>
+    step(q, a.op === 'reconcile' && a.outcome === 'missing' ? { ...a, outcome: 'refused' } : a)),
+    /absence proved a non-write/)
+})
+
 test('replacement head H2 needs new checks, new review and new independent approval', () => {
   const h2 = { ...pin, head: 'H2', tree: 'T2' }
+  const nativeApproval: Approval = { pin: h2, by: 'independent human' }
   const next = { ...open, pin: h2 }
   const live = { ...base, pin: h2, runs: base.runs.map(r => ({ ...r, pin: h2 })) }
   assert.equal(decide(live, next), 'hold')
-  assert.equal(decide({ ...live, nativeApproval: h2 }, next), 'hold')
+  assert.equal(decide({ ...live, nativeApproval }, next), 'hold')
   assert.equal(decide({ ...live, review: h2 }, next), 'hold')
-  assert.equal(decide({ ...live, review: h2, nativeApproval: h2 }, next), 'ready')
+  assert.equal(decide({ ...live, review: h2, nativeApproval }, next), 'ready')
 })
 
 test('one repair per episode across advancing tips. Only current target evidence closes it', () => {
   const red: Signal = { tip: 'S', tipNow: 'S', newest: true, matchingEpisode: true, result: 'red',
     confirmedRegression: true, mode: 'repair', admission: 'granted', repairExists: false }
+  const update = (e: Episode, s: Signal) => follow(e, s).episode
+  const offer = { episode: 'offered', offerRepair: true, key: repairKey }
   const ambiguous = follow('none', { ...red, confirmedRegression: false })
   assert.deepEqual(ambiguous, { episode: 'recorded', offerRepair: false })
-  assert.deepEqual(follow(ambiguous.episode, red), { episode: 'repair', offerRepair: true })
+  assert.deepEqual(follow(ambiguous.episode, red), offer)
   assert.equal(update('none', { ...red, mode: 'off' }), 'recorded')
   assert.equal(update('none', { ...red, mode: 'notify' }), 'notified')
   const ask = update('none', { ...red, admission: 'missing' })
   assert.equal(ask, 'requested')
   assert.equal(update(ask, { ...red, admission: 'held' }), ask)
-  const first = update(ask, red)
-  assert.equal(first, 'repair')
+  const lost = structuredClone(update(ask, red))
+  assert.equal(lost, 'offered')
   const next = { ...red, tip: 'S2', tipNow: 'S2' }
-  assert.deepEqual(follow('none', red), { episode: 'repair', offerRepair: true })
+  assert.deepEqual(follow('none', red), offer)
+  assert.deepEqual(follow(lost, red), offer)
+  assert.deepEqual(follow(lost, next), offer)
+  for (const change of [{ mode: 'off' }, { mode: 'notify' }, { admission: 'held' }, { admission: 'missing' },
+    { confirmedRegression: false }, { matchingEpisode: false }, { tip: 'S' }, { newest: false }, { result: 'unknown' }] as const)
+    assert.equal(follow(lost, { ...next, ...change }).offerRepair, false)
+  const first = update(lost, { ...next, repairExists: true })
+  assert.equal(first, 'repair')
   assert.equal(follow('none', { ...red, repairExists: true }).offerRepair, false)
   assert.deepEqual(follow(first, next), { episode: 'repair', offerRepair: false })
   assert.equal(update('none', { ...red, repairExists: true }), first)
@@ -567,27 +714,40 @@ test('one repair per episode across advancing tips. Only current target evidence
   assert.equal(delivered(landed, close), true)
 })
 
-test('bounded incident trace. Two gateways cannot each offer the same repair', () => {
+function checkOffers(transition: typeof follow) {
   const red: Signal = { tip: 'S', tipNow: 'S', newest: true, matchingEpisode: true,
     result: 'red', confirmedRegression: true, mode: 'repair', admission: 'granted', repairExists: false }
   const events: Record<string, Signal> = {
     A: red, B: { ...red, tip: 'S2', tipNow: 'S2' },
     H: { ...red, admission: 'held' }, X: { ...red, newest: false }, O: { ...red, repairExists: true },
   }
-  // The first authorized offer or observed owner wins. A hold or historical event does neither.
+  // A and B are eligible until the first observed repair. Any number of
+  // lost responses must converge on one operation at the destination.
   let paths = 0
-  function visit(e: Episode, word: string, offers: number) {
+  function visit(e: Episode, word: string, keys: string[]) {
     if (word.length === 5) {
-      const first = word.match(/[ABO]/)?.[0]
-      assert.equal(offers, first === 'A' || first === 'B' ? 1 : 0, word)
+      const beforeOwner = word.split('O', 1)[0]
+      const expected = [...beforeOwner].filter(letter => letter === 'A' || letter === 'B').length
+      assert.equal(keys.length, expected, 'missing or extra repair offer ' + word)
+      assert.equal(new Set(keys).size, Number(expected > 0), 'multiple repair keys ' + word)
       paths++
       return
     }
     for (const [event, observation] of Object.entries(events)) {
-      const outcome = follow(e, observation)
-      visit(outcome.episode, word + event, offers + Number(outcome.offerRepair))
+      const outcome = transition(e, observation)
+      visit(outcome.episode, word + event, outcome.offerRepair ? [...keys, outcome.key] : keys)
     }
   }
-  visit('none', '', 0)
+  visit('none', '', [])
   assert.equal(paths, 3125)
+}
+
+test('bounded incident trace. Lost offers recover and both gateways use one repair key', () => {
+  checkOffers(follow)
+  assert.throws(() => checkOffers((e, s) => follow(e === 'offered' ? 'repair' : e, s)), /missing or extra repair offer/)
+  assert.throws(() => checkOffers((e, s) => {
+    const outcome = follow(e, s)
+    return outcome.offerRepair ? { ...outcome, key: s.tip } : outcome
+  }), /multiple repair keys/)
+  assert.throws(() => checkOffers((e, s) => follow(e, { ...s, admission: 'granted' })), /missing or extra repair offer/)
 })
