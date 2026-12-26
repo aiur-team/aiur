@@ -29,7 +29,10 @@ type Debit = {
   // settledMs is when the reply was recorded, not when GitHub handled the call.
   atMs: number, settled: boolean, settledMs?: number, windowMs?: number
 }
-/** The saved record of one upstream principal: open cooldown, known windows and one debit per call of the last hour. */
+/**
+ * The saved record of one upstream principal: open cooldown, known windows and one debit per call of the last hour.
+ * An older debit stays while a reply that may not show it can still arrive, so for less than two hours.
+ */
 export type QuotaState = {
   cooldownUntilMs: number
   windows: Partial<Record<Pool, { remaining: number, resetAtMs: number }>>
@@ -46,6 +49,8 @@ export interface QuotaStore {
 const hour = 3_600_000, probeMs = 60_000, unhintedMs = 60_000
 const count = (value: number) => Number.isSafeInteger(value) && value >= 0
 const sum = (debits: Debit[]) => debits.reduce((total, debit) => total + debit.units, 0)
+// GitHub handles a call within an hour or never. A header may miss each call that was not over when its own call began.
+const mayMiss = (header: Debit, call: Debit) => call.pool === header.pool && call !== header && (call.settledMs ?? call.atMs + hour) >= header.atMs
 
 /**
  * Decide one call before it is sent. If the shared store fails, nothing is granted.
@@ -59,8 +64,9 @@ export function admitCall(call: Admission, store: QuotaStore): Receipt {
       units > actorPerHour || (background && units > idlePerHour)) return { kind: 'invalid' }
   try {
     return store.transact(quotaRef, (state, now): Receipt => {
-      state.debits = state.debits.filter(debit => debit.atMs > now - hour)
-      if (state.debits.some(debit => debit.op === op)) return { kind: 'duplicate' }
+      const recent = state.debits.filter(debit => debit.atMs > now - hour), open = recent.filter(debit => !debit.settled)
+      state.debits = state.debits.filter(debit => debit.atMs > now - hour || open.some(header => mayMiss(header, debit)))
+      if (recent.some(debit => debit.op === op)) return { kind: 'duplicate' }
       const causes: { cause: Cause, untilMs: number }[] = []
       const hold = (cause: Cause, untilMs: number) => { if (untilMs > now) causes.push({ cause, untilMs }) }
       // A local ceiling clears when enough earlier use is an hour old.
@@ -71,7 +77,7 @@ export function admitCall(call: Admission, store: QuotaStore): Receipt {
           if (excess <= 0) hold(cause, debit.atMs + hour)
         }
       }
-      const same = state.debits.filter(debit => debit.pool === pool)
+      const same = recent.filter(debit => debit.pool === pool)
       hold('cooldown', state.cooldownUntilMs)
       ceiling('actor', actorPerHour, same.filter(debit => debit.actor === actor))
       if (background) ceiling('idle', idlePerHour, same.filter(debit => debit.background))
@@ -121,12 +127,12 @@ export function settleCall({ quotaRef, op, hints }: { quotaRef: string, op: stri
         debit.units = used
       }
       if (remaining !== undefined && resetAtMs !== undefined && resetAtMs > now) {
-        const others = state.debits.filter(row => row.pool === pool && row !== debit)
+        const others = state.debits.filter(row => mayMiss(debit, row))
         // The header cannot show calls that are still in flight.
         const left = Math.max(0, remaining - sum(others.filter(row => !row.settled)))
         // The first header of a window may also be older than calls that ended while this one was open.
         if (!window || window.resetAtMs <= now) state.windows[pool] = { resetAtMs,
-          remaining: Math.max(0, remaining - sum(others.filter(row => (row.settledMs ?? now) >= debit.atMs))) }
+          remaining: Math.max(0, remaining - sum(others)) }
         // Inside one window a higher header is another reader's view, not a refund.
         // An older reply also cannot move the reset earlier.
         else {
