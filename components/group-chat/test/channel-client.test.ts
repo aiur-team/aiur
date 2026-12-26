@@ -248,7 +248,7 @@ test('Changing any part of the original intent cannot settle or repeat a lost po
     { ...k1, key: 'other' }, { ...k1, body: 'Other' }, { ...k1, approvedAudience: [['A', 1], ['C', 1]] },
     ...[{ origin: 'https://other.invalid' }, { account: 'B' }, { channel: 'other' },
       { thread: 'U' }, { generation: 2 }].map(change => ({ ...k1, scope: { ...sender, ...change } })),
-  ]) {
+  ] satisfies Post[]) {
     const wrong = exerciseChannelClient({ ...codex, lookup: () => ({ post, messageId: 'm2' }) }, journal)
     assert.equal(wrong.recover('k1'), 'uncertain')
     if (post.key === 'k1') assert.equal(wrong.send(post), 'conflict')
