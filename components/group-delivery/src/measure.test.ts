@@ -237,3 +237,87 @@ test('a native close at merge cannot hide a requested verification or a later la
   // A missing creation time on an unrelated old ticket is outside this report.
   assert.deepEqual(result([...facts, event('x', 'closed', 40)], { fromMs: 50 }).gaps, [])
 })
+
+test('a merge recorded before the ticket existed is never a success and never removes the ticket', () => {
+  const facts = [event('a', 'merged', 0), event('a', 'created', 2)]
+  for (const [fromMs, untilMs] of [[0, 1], [0, 3], [1, 3], [50, 100]]) {
+    for (const order of [facts, facts.toReversed()]) {
+      const report = result(order, { fromMs, untilMs })
+      assert.deepEqual(report.tickets.map(t => [t.subject, t.status, t.mergeMs, t.ageMs]), [['a', 'unknown', null, null]])
+      assert.deepEqual([report.rows[0].eligible, report.rows[0].observed], [1, 0])
+      assert.ok(report.gaps.includes('a: inconsistent endpoint order'))
+      assert.equal(report.gaps.includes('a: created after the cutoff'), untilMs === 1)
+      assert.ok(!report.gaps.includes('a: missing creation time'))
+      assert.deepEqual(report.later, [])
+    }
+  }
+})
+
+test('a request alone may come before the ticket, which is named apart until its creation', () => {
+  const facts = [event('a', 'requested', 90), event('a', 'created', 110), event('future', 'created', 120)]
+  const early = result(facts)
+  assert.deepEqual([early.tickets, early.unfinished, early.gaps, early.later], [[], [], [], ['a']])
+  // Its request stays in evidence. Both creations are after the cutoff.
+  assert.deepEqual(early.trail.map(ref => [ref.kind, ref.occurredMs]), [['requested', 90]])
+  assert.equal(early.excluded, 2)
+  assert.deepEqual(result(facts, { untilMs: 110 }).later, ['a'])
+  const next = result(facts, { untilMs: 111 })
+  assert.deepEqual([next.later, next.unfinished], [[], [{ subject: 'a', ageMs: 1 }]])
+  // Without any creation record the ticket stays in the count with a gap.
+  const missing = result(facts.slice(0, 1))
+  assert.deepEqual([missing.later, missing.tickets[0].status, missing.gaps], [[], 'unknown', ['a: missing creation time']])
+})
+
+test('request and proof before a known creation give no duration, and without contrary evidence they still do', () => {
+  const proof = [event('a', 'requested', 10), event('a', 'verified', 70)]
+  for (const untilMs of [75, 100]) {
+    const report = result([...proof, event('a', 'created', 80)], { untilMs })
+    assert.deepEqual([report.tickets[0].status, report.rows[1].value, report.rows[1].eligible], ['unknown', null, 1])
+  }
+  const plain = result(proof)
+  assert.deepEqual([plain.tickets[0].status, plain.rows[1].value], ['verified', 60])
+  // A proof cannot answer a request that came later.
+  const reversed = result([event('b', 'created', 0), event('b', 'verified', 20), event('b', 'requested', 60)])
+  assert.deepEqual([reversed.tickets[0].status, reversed.tickets[0].verificationMs], ['unknown', null])
+})
+
+test('an end before creation, or a merge before its last part, cannot close later work', () => {
+  for (const kind of ['cancelled', 'closed', 'verified'] as const) {
+    const report = result([event('a', kind, 5), event('a', 'created', 20)], { fromMs: 50 })
+    assert.deepEqual(report.tickets.map(t => [t.status, t.mergeEligible, t.verificationEligible]), [['unknown', true, true]], kind)
+  }
+  const parts = result([event('b', 'created', 0), event('b', 'merged', 40), event('b', 'intermediate', 60)], { fromMs: 50 })
+  assert.deepEqual([parts.tickets[0].status, parts.rows[0].eligible, parts.rows[0].observed], ['unknown', 1, 0])
+  // A proof before the merge or before its request leaves the verification outstanding.
+  for (const kind of ['merged', 'requested'] as const) {
+    const proof = result([event('e', 'created', 0), event('e', 'verified', 20), event('e', kind, 60)], { fromMs: 50 })
+    assert.deepEqual([proof.rows[1].eligible, proof.rows[1].observed], [1, 0], kind)
+  }
+  // Two claims that are both impossible cannot remove it either.
+  const twice = result([event('c', 'merged', 1), event('c', 'merged', 2), event('c', 'created', 20)], { fromMs: 50 })
+  assert.deepEqual([twice.tickets[0]?.status, twice.rows[0].eligible], ['unknown', 1])
+  // A failure before the ticket is still evidence, and later work can finish normally.
+  const failed = result([event('d', 'failed', 10), event('d', 'created', 20), event('d', 'merged', 60)])
+  assert.deepEqual([failed.tickets[0].failures, failed.tickets[0].mergeMs], [1, 40])
+  assert.equal(result([event('d', 'failed', 10), event('d', 'created', 20)], { untilMs: 15 }).tickets[0].failures, 1)
+})
+
+test('every creation claim counts at any cutoff, and a contested one starts no clock', () => {
+  const claims = [event('a', 'created', 10), event('a', 'created', 120), event('a', 'merged', 50)]
+  for (const untilMs of [100, 150]) {
+    const report = result(claims, { untilMs })
+    assert.equal(report.rows[0].observed, 0)
+    assert.ok(report.gaps.includes('a: ambiguous created'))
+  }
+  // Both claims are after the cutoff, so the ticket did not exist under either.
+  const both = [event('b', 'requested', 5), event('b', 'created', 110), event('b', 'created', 120)]
+  assert.deepEqual(result(both).later, ['b'])
+  assert.equal(result([...both, event('b', 'merged', 50)]).tickets[0].status, 'unknown')
+  // A mirror of one creation is no second claim, and an unreadable time proves no later creation.
+  const mirror = { ...event('c', 'created', 10), source: 'mirror' }
+  assert.equal(result([event('c', 'created', 10), mirror, event('c', 'merged', 30)]).rows[0].value, 20)
+  for (const damaged of [event('d', 'created', NaN), { ...event('d', 'created', 110), observedMs: 5 }]) {
+    const report = result([event('d', 'requested', 5), damaged])
+    assert.deepEqual([report.later, report.tickets[0].status], [[], 'unknown'])
+  }
+})

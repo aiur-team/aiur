@@ -30,7 +30,20 @@ function reference(fact: Fact) {
   return { ...ref, id, version, unit, value, kind: fact.kind }
 }
 
+// The earliest creation claim, also after the cutoff. Null when there is none or one has no usable time.
+// An endpoint before it is impossible under every claim, even while the claims disagree.
+function birth(facts: readonly Fact[]) {
+  const times = facts.filter(f => f.kind === 'created').map(f => f.occurredMs)
+  return times.length && times.every(time) ? Math.min(...times) : null
+}
+
+// A damaged creation record cannot prove that the ticket came later.
+function createdAfter(facts: readonly Fact[], bad: ReadonlySet<Fact>, until: number) {
+  return (birth(facts) ?? 0) >= until && !facts.some(f => f.kind === 'created' && bad.has(f))
+}
+
 // Undefined means no event. Null means conflicting or invalid evidence.
+// facts holds the events before the cutoff and every creation claim.
 function ticket(subject: string, facts: Fact[], bad: Set<Fact>, gaps: string[], from: number, until: number) {
   const at = (kind: Boundary) => {
     const matches = facts.filter(f => f.kind === kind)
@@ -40,18 +53,19 @@ function ticket(subject: string, facts: Fact[], bad: Set<Fact>, gaps: string[], 
     gaps.push(subject + ': ambiguous ' + kind)
     return null
   }
-  const created = at('created'), requested = at('requested'), merged = at('merged'), verified = at('verified')
+  const born = birth(facts), absent = createdAfter(facts, bad, until)
+  const early = (at: number | null | undefined) => born !== null && at != null && at < born
+  const created = absent ? null : at('created'), requested = at('requested'), merged = at('merged'), verified = at('verified')
   const cancelled = at('cancelled'), closed = at('closed')
   const failures = new Set(facts.filter(f => f.kind === 'failed' && f.occurredMs >= from && !bad.has(f))
     .map(f => f.event ?? f.source)).size
-  const badClose = (closed != null && created != null && closed < created) ||
-    (cancelled != null && ((created != null && cancelled < created) || merged != null || verified != null))
-  const invalidMerge = merged != null && ((created != null && merged < created) ||
+  const badClose = early(closed) || early(cancelled) || (cancelled != null && (merged != null || verified != null))
+  const invalidMerge = merged != null && (early(merged) ||
     facts.some(f => f.kind === 'intermediate' && !bad.has(f) && f.occurredMs > merged))
-  const invalidProof = verified != null && ((created != null && verified < created) ||
-    (merged != null && verified < merged))
+  const invalidProof = verified != null && (early(verified) ||
+    (merged != null && verified < merged) || (requested != null && verified < requested))
   if (badClose || invalidMerge || invalidProof) gaps.push(subject + ': inconsistent endpoint order')
-  if (created == null) gaps.push(subject + ': missing creation time')
+  if (created == null) gaps.push(subject + (absent ? ': created after the cutoff' : ': missing creation time'))
   const mergeMs = created != null && merged != null && merged >= from && !badClose && !invalidMerge
     ? merged - created : null
   const verificationMs = requested != null && verified != null && verified >= requested &&
@@ -64,14 +78,16 @@ function ticket(subject: string, facts: Fact[], bad: Set<Fact>, gaps: string[], 
   const ageMs = status === 'open' && created != null ? until - created : null
   // Closing an issue at merge does not cancel a pending verification.
   // A later endpoint still counts after a native close (e.g. a reopen).
-  const prior = (kind: Boundary) => {
+  // An impossible end finished nothing, so it cannot leave the work out.
+  const prior = (kind: Boundary, impossible = false) => {
     const rows = facts.filter(f => f.kind === kind)
-    return rows.length > 0 && rows.every(f => time(f.occurredMs) && f.occurredMs < from)
+    return !impossible && rows.some(f => !early(f.occurredMs)) && rows.every(f => time(f.occurredMs) && f.occurredMs < from)
   }
-  const ended = prior('cancelled') || prior('verified') || (prior('closed') && merged === undefined)
-  const mergeEligible = !prior('merged') && (!ended || merged !== undefined)
-  const verificationEligible = !prior('verified') && (verified !== undefined ||
-    (!ended && (!prior('merged') || requested !== undefined)))
+  const mergedBefore = prior('merged', invalidMerge), verifiedBefore = prior('verified', invalidProof)
+  const ended = prior('cancelled') || verifiedBefore || (prior('closed') && merged === undefined)
+  const mergeEligible = !mergedBefore && (!ended || merged !== undefined)
+  const verificationEligible = !verifiedBefore && (verified !== undefined ||
+    (!ended && (!mergedBefore || requested !== undefined)))
   return { subject, status, mergeMs, verificationMs, failures, ageMs, mergeEligible, verificationEligible }
 }
 
@@ -97,6 +113,7 @@ function samples(selected: Fact[], definition: Sample, gaps: string[], bad: Set<
  * Measure a frozen, authorized factory or product export over a half-open time window.
  * The caller binds `permits` to the current reader. Supply only scoped facts and source references.
  * The report keeps missing observations, unfinished work and evidence gaps visible.
+ * later names each ticket that had only a request before the cutoff and was created after it.
  */
 export function measure(query: Query, permits: (scope: Scope) => boolean) {
   const { scope, fromMs, untilMs, evidenceDigest, definitions } = query
@@ -144,14 +161,22 @@ export function measure(query: Query, permits: (scope: Scope) => boolean) {
   const available = [...unique.values()].filter(f => text(f.subject) && (!time(f.occurredMs) ||
     (f.occurredMs < untilMs && (f.kind !== 'sample' || f.occurredMs >= fromMs))))
   const groups = Map.groupBy(available.filter(f => f.kind !== 'sample'), f => f.subject)
-  const tickets = Array.from(groups).flatMap(([subject, events]) => {
+  const creations = Map.groupBy([...unique.values()].filter(f => f.kind === 'created'), f => f.subject)
+  const later: string[] = []
+  const tickets = Array.from(groups).flatMap(([subject, known]) => {
+    const claims = creations.get(subject) ?? []
+    if (known.every(f => f.kind === 'requested') && createdAfter(claims, bad, untilMs)) {
+      later.push(subject)
+      return []
+    }
+    const events = [...known.filter(f => f.kind !== 'created'), ...claims]
     const issues: string[] = []
     const row = ticket(subject, events, bad, issues, fromMs, untilMs)
     if (!row.mergeEligible && !row.verificationEligible) return []
     gaps.push(...issues)
     return [row]
   })
-  const included = new Set(tickets.map(t => t.subject))
+  const included = new Set([...later, ...tickets.map(t => t.subject)])
   const selected = available.filter(f => f.kind === 'sample' || included.has(f.subject))
   for (const f of selected) {
     if (f.kind === 'sample' && definitions.some(d => d.id === f.id) &&
@@ -172,5 +197,5 @@ export function measure(query: Query, permits: (scope: Scope) => boolean) {
   })
   const cohortDigest = createHash('sha256').update(JSON.stringify(
     [scope, fromMs, untilMs, evidenceDigest, rows, [...unique.values()].map(reference), gaps, excluded])).digest('hex')
-  return { rows, trail, tickets, unfinished, gaps, excluded, cohortDigest }
+  return { rows, trail, tickets, later, unfinished, gaps, excluded, cohortDigest }
 }
