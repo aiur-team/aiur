@@ -283,3 +283,42 @@ test('a saved wait remains protected without workers, through host loss and reco
   assert.equal(f.run(a).kind,'staged')
   assert.equal(readFileSync(external,'utf8'),'capture')
 })
+
+test('paused rebase hides a real autostash from status and the shared stash list', t => {
+  const f=fixture(t)
+  f.git(f.repo,'commit','--allow-empty','-m','published')
+  const a=f.add('paused',2*day)
+  a.head=a.durableHead=f.git(f.repo,'rev-parse','HEAD')
+  f.git(a.path,'switch','--detach',a.head)
+  writeFileSync(join(a.path,'subject'),'draft')
+  f.git(a.path,'-c',"sequence.editor=printf 'break\\n' >>",'rebase','-i','--autostash','HEAD~')
+  assert.equal(f.git(a.path,'status','--porcelain'),'')
+  assert.equal(f.git(a.path,'stash','list'),'')
+  const saved=join(a.registration,'rebase-merge','autostash')
+  assert.equal(f.git(a.path,'show',readFileSync(saved,'utf8').trim()+':subject'),'draft')
+  assert.deepEqual(f.run(a,'report'),{kind:'preserved',reason:'unfinished Git operation'})
+  assert.equal(f.run(a).kind,'preserved')
+  assert.equal(f.intent.length,0)
+  f.git(a.path,'rebase','--abort')
+  assert.equal(readFileSync(join(a.path,'subject'),'utf8'),'draft')
+})
+
+test('private worktree refs must survive even if HEAD was never changed', t => {
+  const f=fixture(t), a=f.add('private',2*day)
+  const commit=f.git(a.path,'commit-tree','HEAD^{tree}','-p','HEAD','-m','private')
+  f.git(a.path,'update-ref','refs/worktree/draft',commit)
+  assert.deepEqual(f.run(a,'report'),{kind:'preserved',reason:'unpublished checkout history'})
+  assert.equal(f.run(a).kind,'preserved')
+  assert.equal(f.intent.length,0)
+  assert.equal(f.git(a.path,'rev-parse','refs/worktree/draft'),commit)
+})
+
+test('name the scope of an unresolved stash and held work', t => {
+  const f=fixture(t), a=f.add('stashed')
+  writeFileSync(join(f.repo,'subject'),'new idea')
+  f.git(f.repo,'stash','push')
+  assert.deepEqual(f.run(a),{kind:'preserved',reason:'repository stash'})
+  a.ticket='waiting'
+  assert.deepEqual(f.run(a),{kind:'preserved',reason:'work pending'})
+  assert.equal(f.intent.length,0)
+})

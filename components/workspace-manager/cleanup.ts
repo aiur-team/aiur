@@ -1,6 +1,6 @@
-import { execFileSync } from 'node:child_process'
+import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { closeSync, lstatSync, openSync, readFileSync, readSync, realpathSync, statSync } from 'node:fs'
+import { closeSync, lstatSync, openSync, readdirSync, readFileSync, readSync, realpathSync, statSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { prepare } from './prepare.ts'
@@ -51,13 +51,17 @@ const oid = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/
 // Only trusted repositories and native registered worktrees. Fail closed on
 // unreadable output, missing history, timeouts and unexpected path encodings.
 function git(cwd: string, args: string[], input?: string) {
-  const result = execFileSync('git', ['--no-optional-locks', '-c', 'core.fsmonitor=false', ...args], {
-    cwd, input, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'], timeout: 10_000, maxBuffer: 16 * 1024 ** 2,
+  const result = spawnSync('git', ['--no-optional-locks', '-c', 'core.fsmonitor=false', ...args], {
+    cwd, input, encoding: 'utf8', maxBuffer: 16 * 1024 ** 2,
+    // Bound observations. Never kill a large native removal partway through.
+    timeout: args[0] === 'worktree' && args[1] === 'remove' ? 0 : 10_000,
     env: { PATH: process.env.PATH, HOME: process.env.HOME, XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME,
       GIT_CONFIG_NOSYSTEM: '1', GIT_NO_LAZY_FETCH: '1', GIT_NO_REPLACE_OBJECTS: '1' },
   })
-  if (result.includes('\ufffd')) throw Error('Unknown Git output')
-  return result
+  if (result.error || result.status !== 0 || result.stderr || result.stdout.includes('\ufffd')) {
+    throw Error('Unknown Git output')
+  }
+  return result.stdout
 }
 
 function recovered(file: string, expected: string) {
@@ -91,37 +95,55 @@ function registered(repo: string, path: string, r: RecordView) {
     && !matches[0]!.some(v => /^(locked|prunable)( |$)/.test(v))
 }
 
-function safe(s: Snapshot, r: RecordView) {
-  if (r.mode !== 'managed' || r.treeExited !== true || r.holdsClear !== true || r.safeLocation !== true ||
-      r.outputsVerified !== true || (r.ticket !== 'closed' && r.ticket !== 'standalone') ||
-      dirname(r.path) !== (r.stagedAt === null ? s.workRoot : s.trashRoot) ||
-      !oid.test(r.head) || !oid.test(r.durableHead) || !registered(s.repo, r.path, r)) return false
-  if (prepare({ mode: 'borrowed', repo: s.repo, path: r.path, revision: r.head }) === 'mismatch') return false
+function localWork(repo: string, r: RecordView) {
+  // A paused rebase can keep the only copy of edits in its private autostash.
+  // These operations may have clean status and an empty shared stash list.
+  const pending = /^(rebase-|sequencer|REBASE_|MERGE_|AUTO_MERGE|SQUASH_MSG|REVERT_|CHERRY_PICK_|BISECT_|NOTES_MERGE_)/
+  if (readdirSync(r.registration).some(v => pending.test(v) || v.endsWith('.lock'))) return 'unfinished Git operation'
+  if (prepare({ mode: 'borrowed', repo, path: r.path, revision: r.head }) === 'mismatch') return 'changed checkout'
   for (const rel of git(r.path, ['ls-files', '--others', '--ignored', '--exclude-standard', '-z']).split('\0')) {
-    if (rel && (!Object.hasOwn(r.recovered, rel) || !recovered(join(r.path, rel), r.recovered[rel]!))) return false
+    if (rel && (!Object.hasOwn(r.recovered, rel) || !recovered(join(r.path, rel), r.recovered[rel]!))) return 'ignored output'
   }
 
-  // Check detached commits even after a switch back to a published HEAD.
-  if (git(r.path, ['stash', 'list', '--format=%H']) ||
-      git(r.path, ['cat-file', '-t', r.durableHead]) !== 'commit\n') return false
+  // Retention holds unresolved stashes. Shared stashes cannot be attributed to
+  // one worktree, so name that scope even when the current tree looks clean.
+  if (git(r.path, ['stash', 'list', '--format=%H'])) return 'repository stash'
+  if (git(r.path, ['cat-file', '-t', r.durableHead]) !== 'commit\n') return 'missing saved commit'
+
+  // Check detached history after a branch switch, and refs private to this
+  // worktree even if the corresponding commits never appeared in HEAD.
   const history = git(r.path, ['reflog', 'show', '--format=%H', 'HEAD']).trim().split('\n')
-  if (!history.every(id => oid.test(id))) return false
-  return !git(r.path, ['rev-list', '--max-count=1', '--stdin'], [r.head, ...history, '^' + r.durableHead, ''].join('\n'))
+  const refs = git(r.path, ['for-each-ref', '--format=%(objecttype) %(objectname)',
+    'refs/worktree', 'refs/bisect', 'refs/rewritten']).trim().split('\n').filter(Boolean)
+  if (refs.some(ref => !ref.startsWith('commit '))) return 'unverified worktree ref'
+  if (!absent(join(r.registration, 'ORIG_HEAD'))) history.push(git(r.path, ['rev-parse', '--verify', 'ORIG_HEAD']).trim())
+  const commits = [r.head, ...history, ...refs.map(ref => ref.slice(7))]
+  if (!commits.every(id => oid.test(id))) return 'unverified history'
+  if (git(r.path, ['rev-list', '--max-count=1', '--stdin'], [...commits, '^' + r.durableHead, ''].join('\n'))) {
+    return 'unpublished checkout history'
+  }
 }
 
 function positive(n: number) {
   return Number.isSafeInteger(n) && n > 0
 }
 
-function eligible(s: Snapshot, r: RecordView, idle: number) {
+function hold(s: Snapshot, r: RecordView, idle: number) {
+  if (r.mode !== 'managed' || r.treeExited !== true || r.holdsClear !== true || r.safeLocation !== true) return 'protected'
+  if (r.ticket !== 'closed' && r.ticket !== 'standalone') return 'work pending'
+  if (r.outputsVerified !== true || !oid.test(r.durableHead)) return 'unverified recovery'
   if (![r.endedAt, r.lastActive, r.stagedAt === null ? 0 : r.stagedAt].every(t => Number.isSafeInteger(t) && t >= 0 && t <= s.now) ||
       ![r.attempt, r.ownershipRef, r.outputReceipt].every(v => typeof v === 'string' && v.trim()) ||
-      !Number.isSafeInteger(r.bytes) || r.bytes < 0) return false
+      !Number.isSafeInteger(r.bytes) || r.bytes < 0) return 'unknown evidence'
   const activity = Math.max(r.endedAt, r.lastActive)
-  if (s.now - activity < idle || (r.stagedAt !== null && r.stagedAt < activity)) return false
+  if (s.now - activity < idle || (r.stagedAt !== null && r.stagedAt < activity)) return 'recent activity'
   if (s.records.filter(x => x.path === r.path || x.registration === r.registration ||
-      x.identity === r.identity || x.ownershipRef === r.ownershipRef).length !== 1) return false
-  try { return safe(s, r) } catch { return false }
+      x.identity === r.identity || x.ownershipRef === r.ownershipRef).length !== 1) return 'conflicting ownership'
+  try {
+    if (dirname(r.path) !== (r.stagedAt === null ? s.workRoot : s.trashRoot) ||
+        !oid.test(r.head) || !registered(s.repo, r.path, r)) return 'unconfirmed registration'
+    return localWork(s.repo, r)
+  } catch { return 'incomplete inspection' }
 }
 
 // Project expiry before spending the size budget. Protected entries count
@@ -140,7 +162,7 @@ function due(s: Snapshot, r: RecordView, idle: number, lifetime: number, limit: 
   staged.sort((a,b) => a.stagedAt! - b.stagedAt! || (a.ownershipRef < b.ownershipRef ? -1 : 1))
   for (const x of staged) {
     if (total <= limit) break
-    if (age(x) < day || !x.bytes || !eligible(s, x, idle)) continue
+    if (age(x) < day || !x.bytes || hold(s, x, idle)) continue
     if (x === r) return true
     total -= x.bytes
   }
@@ -158,8 +180,9 @@ function select(req: Request, s: Snapshot): Action | string {
   const r = s.records.find(x => x.ownershipRef === req.ownershipRef)
   if (!r || req.attempt !== r.attempt || req.outputReceipt !== r.outputReceipt) return 'receipt'
   const roots = [s.repo, s.workRoot, s.trashRoot]
-  if (s.workRoot === s.trashRoot || roots.some(p => realpathSync(p) !== p || p === r.path || p.startsWith(r.path + '/')) ||
-      !eligible(s, r, idle * hour)) return 'unconfirmed workspace'
+  if (s.workRoot === s.trashRoot || roots.some(p => realpathSync(p) !== p || p === r.path || p.startsWith(r.path + '/'))) return 'invalid roots'
+  const reason = hold(s, r, idle * hour)
+  if (reason) return reason
   const common = { ownershipRef: r.ownershipRef, attempt: r.attempt, outputReceipt: r.outputReceipt,
     revision: s.revision, repo: s.repo, path: r.path, identity: r.identity,
     registration: r.registration, head: r.head, bytes: r.bytes }
