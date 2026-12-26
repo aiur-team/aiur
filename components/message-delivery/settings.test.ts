@@ -1,0 +1,152 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { changeMode, type Change, type Current, type Setting } from './settings.ts'
+
+const owner = { role: 'owner', id: 'creator' } as const, agent = { role: 'agent', id: 'A' } as const
+type Actor = { role: 'owner' | 'agent', id: string }
+type Rules = Pick<Current, 'locked' | 'limit'>
+const row = (mode: Setting['mode'], revision = 1, notice: Setting['notice'] = null): Setting => ({ mode, revision, notice })
+const key = (...parts: string[]) => JSON.stringify(parts)
+const C = key('A', 'channel', 'C'), D = key('A', 'channel', 'D'), R = key('A', 'run', 'r1')
+const w1 = key('A', 'watch', 'r1', 'w1'), w2 = key('A', 'watch', 'r1', 'w2')
+
+// Simulated settings authority. It keeps the objects it is given, holds one
+// count per scope, and reads the owner's rules for a run again on every call.
+function settings(rows: Record<string, Setting>, held: Record<string, number> = {}, rules: Rules = { locked: false }) {
+  const saved = new Map(Object.entries(rows)), owned = { rules }
+  return { owned, get: (scope: string) => saved.get(scope), attempt(actor: Actor, change: Change) {
+    return changeMode(change, { transact(scope, apply) {
+      const [listener, kind, run] = JSON.parse(scope)
+      const { result, save } = apply({ setting: saved.get(scope), pending: held[scope] ?? 0, ...owned.rules,
+        inherited: kind === 'watch' ? saved.get(key(listener, 'run', run)) : undefined }, actor)
+      if (save) saved.set(scope, save)
+      return result
+    } })
+  } }
+}
+function set(store: ReturnType<typeof settings>, actor: Actor, change: Change) {
+  const result = store.attempt(actor, change)
+  assert.ok(typeof result === 'object')
+  return result
+}
+const chat = (requested: 'steer' | 'sync' | 'async' | 'mute', expectedRevision: number, channel = 'C') =>
+  ({ listener: 'A', channel, requested, expectedRevision })
+const event = (requested: 'off' | 'queued' | 'immediate', expectedRevision: number, watch?: string) =>
+  ({ listener: 'A', run: 'r1', watch, requested, expectedRevision })
+
+test('A lowers C, D stays on Sync, and an old restoration or a locked C changes nothing', () => {
+  const store = settings({ [C]: row('sync'), [D]: row('sync') }, { [C]: 3 })
+  assert.deepEqual(set(store, agent, chat('async', 1)), { changed: true, requested: 'async', effective: 'async',
+    previous: 'sync', reason: 'changed', revision: 2, pending: 3, notice: null })
+  assert.deepEqual([store.get(C), store.get(D)], [row('async', 2), row('sync')])
+  for (const actor of [agent, owner]) {
+    assert.deepEqual(set(store, actor, chat('sync', 1)), { changed: false, requested: 'sync', effective: 'async',
+      previous: 'async', reason: 'stale revision', revision: 2, pending: 3, notice: null })
+  }
+  assert.deepEqual(store.get(C), row('async', 2))
+
+  const locked = settings({ [C]: row('sync') }, {}, { locked: true })
+  const refused = set(locked, agent, chat('mute', 1))
+  assert.deepEqual([refused.changed, refused.effective, refused.reason], [false, 'sync', 'owner lock'])
+  assert.deepEqual(locked.get(C), row('sync'))
+  assert.equal(set(locked, owner, chat('mute', 1)).changed, true)
+})
+
+test('restoring from Async gives one notice with a count and no replay', () => {
+  const store = settings({ [C]: row('async') }, { [C]: 4 }), notice = { revision: 2, held: 4 }
+  assert.equal(set(store, agent, chat('sync', 1)).reason, 'cannot increase attention')
+  assert.deepEqual(store.get(C), row('async'))
+  const restored = set(store, owner, chat('sync', 1))
+  assert.deepEqual([restored.notice, store.get(C)], [notice, row('sync', 2, notice)])
+  // The caller holds a copy, so it cannot change what the authority saved.
+  restored.notice!.held = 99
+  assert.deepEqual(store.get(C)?.notice, notice)
+  // A retry, and a move between two automatic modes, add no second notice.
+  assert.equal(set(store, owner, chat('sync', 1)).notice, null)
+  assert.equal(set(store, owner, chat('sync', 2)).reason, 'unchanged')
+  assert.equal(store.get(C)?.revision, 2)
+  set(store, owner, chat('steer', 2))
+  assert.deepEqual(store.get(C)?.notice, notice)
+  // Going quiet again drops the notice that was not sent.
+  set(store, agent, chat('mute', 3))
+  assert.equal(store.get(C)?.notice, null)
+  assert.equal(set(store, owner, chat('async', 4)).notice, null)
+})
+
+test('a temporary high-priority watch returns to its earlier setting alone', () => {
+  const store = settings({ [R]: row('queued'), [w2]: row('off', 9) }, {}, { locked: false, limit: 'immediate' })
+  const raised = set(store, agent, event('immediate', 1, 'w1'))
+  assert.deepEqual([raised.effective, raised.previous, raised.notice], ['immediate', 'queued', null])
+  assert.equal(set(store, agent, event('queued', raised.revision, 'w1')).changed, true)
+  assert.deepEqual([store.get(w1)?.mode, store.get(R), store.get(w2)], ['queued', row('queued'), row('off', 9)])
+})
+
+test('a new watch takes the mode of its run but never its held count or notice', () => {
+  const unsent = { revision: 4, held: 7 }, limit = 'immediate' as const
+  const quietRun = settings({ [R]: row('off', 5) }, { [R]: 7, [w1]: 2 }, { locked: false, limit })
+  const first = set(quietRun, agent, event('queued', 5, 'w1'))
+  assert.deepEqual([first.pending, first.notice], [2, { revision: 6, held: 2 }])
+  const loudRun = settings({ [R]: row('queued', 5, unsent) }, { [R]: 7 }, { locked: false, limit })
+  const second = set(loudRun, agent, event('immediate', 5, 'w1'))
+  assert.deepEqual([second.pending, second.notice, loudRun.get(w1)?.notice], [0, null, null])
+  assert.deepEqual(loudRun.get(R), row('queued', 5, unsent))
+})
+
+test('a later owner lock or lower limit on the run also holds its watches', () => {
+  const store = settings({ [R]: row('queued') }, {}, { locked: false, limit: 'immediate' })
+  const { revision } = set(store, agent, event('off', 1, 'w1'))
+  store.owned.rules = { locked: false, limit: 'queued' }
+  assert.equal(set(store, agent, event('immediate', revision, 'w1')).reason, 'above owner limit')
+  store.owned.rules = { locked: true, limit: 'immediate' }
+  assert.equal(set(store, agent, event('immediate', revision, 'w1')).reason, 'owner lock')
+  assert.deepEqual(store.get(w1), row('off', revision))
+})
+
+test('an agent stays within the owner limit for events and leaves a lock alone', () => {
+  const attempt = (mode: Setting['mode'], requested: 'off' | 'queued' | 'immediate', rules: Rules, actor: Actor = agent) => {
+    const { changed, reason, notice } = set(settings({ [R]: row(mode) }, { [R]: 2 }, rules), actor, event(requested, 1))
+    return [changed, reason, notice?.held]
+  }
+  const open = { locked: false }, locked = { locked: true }
+  assert.deepEqual(attempt('off', 'queued', { ...open, limit: 'queued' }), [true, 'changed', 2])
+  assert.deepEqual(attempt('off', 'immediate', { ...open, limit: 'queued' }), [false, 'above owner limit', undefined])
+  assert.deepEqual(attempt('queued', 'immediate', open), [false, 'above owner limit', undefined])
+  assert.deepEqual(attempt('immediate', 'immediate', { ...open, limit: 'queued' }), [false, 'unchanged', undefined])
+  assert.deepEqual(attempt('queued', 'off', open), [true, 'changed', undefined])
+  assert.deepEqual(attempt('queued', 'off', { ...locked, limit: 'immediate' }), [false, 'owner lock', undefined])
+  assert.deepEqual(attempt('queued', 'immediate', locked, owner), [true, 'changed', undefined])
+})
+
+test('the checked value is the saved value, even when the input changes', () => {
+  const store = settings({ [C]: row('sync') }, {}, { locked: true }), reads = new Map<PropertyKey, number>()
+  const changing = new Proxy(chat('steer', 1), { get(target, name) {
+    reads.set(name, (reads.get(name) ?? 0) + 1)
+    return name === 'requested' && reads.get(name)! > 1 ? 'sync' : Reflect.get(target, name)
+  } })
+  assert.equal(set(store, agent, changing).reason, 'owner lock')
+  assert.deepEqual(store.get(C), row('sync'))
+  assert.deepEqual([...reads.values()], [1, 1, 1, 1, 1, 1])
+})
+
+test('a sibling learns nothing and an unknown setting is never created', () => {
+  const store = settings({ [C]: row('sync') })
+  assert.equal(store.attempt({ role: 'agent', id: 'B' }, chat('async', 1)), 'denied')
+  assert.equal(store.attempt({ role: 'agent', id: 'B' }, chat('async', 1, 'missing')), 'denied')
+  assert.equal(store.attempt({ role: 'guest' as 'agent', id: 'A' }, chat('async', 1)), 'denied')
+  assert.equal(store.attempt(agent, chat('async', 1, 'missing')), 'unavailable')
+  assert.equal(store.attempt(agent, event('off', 1, 'w1')), 'unavailable')
+  assert.deepEqual([store.get(C), store.get(key('A', 'channel', 'missing')), store.get(w1)], [row('sync'), undefined, undefined])
+})
+
+test('chat modes and event attention never mix', () => {
+  const store = settings({ [C]: row('sync'), [R]: row('queued') })
+  for (const change of [{ ...chat('async', 1), run: 'r1' }, { ...chat('async', 1), watch: 'w1' },
+    { listener: 'A', requested: 'off', expectedRevision: 1 }]) assert.equal(store.attempt(agent, change as Change), 'mixedScope')
+  for (const requested of ['off', null, undefined, 'loud']) {
+    assert.equal(set(store, owner, { ...chat('async', 1), requested } as unknown as Change).reason, 'unknown mode')
+  }
+  for (const requested of ['mute', null, undefined]) {
+    assert.equal(set(store, owner, { ...event('off', 1), requested } as unknown as Change).reason, 'unknown mode')
+  }
+  assert.deepEqual([store.get(C), store.get(R)], [row('sync'), row('queued')])
+})
