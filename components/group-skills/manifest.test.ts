@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import test from 'node:test'
-import { planSkills, type Entry } from './manifest.ts'
+import { planSkills, portable, type Entry } from './manifest.ts'
 
 const bytes = Buffer.from('café\n')
 const sha256 = createHash('sha256').update(bytes).digest('hex')
@@ -70,4 +70,9 @@ test('required user actions, client support, grants and byte limits gate prepara
   assert.equal(planSkills({ ...input, client: 'other' }).error, 'incompatibleClient')
   assert.equal(planSkills({ ...input, grants: new Set([a, guide.id]) }).error, 'missingGrant')
   assert.equal(planSkills({ ...input, maxBytes: bytes.length * 3 - 1 }).error, 'overflow')
+})
+
+test('other steps can check an old path by the same rule', () => {
+  for (const path of ['aiur-a/SKILL.md', 'shared/guide.v2.md']) assert.ok(portable(path), path)
+  for (const path of ['../notes', '/etc/x', 'a//b', 'a\\b', 'a./b', 'a/con.md', '']) assert.equal(portable(path), false, path)
 })
