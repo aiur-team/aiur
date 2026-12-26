@@ -30,7 +30,7 @@ function failure(error: string, at: string): Plan {
   return { error, at }
 }
 
-function portable(path: string) {
+export function portable(path: string) {
   return path.split('/').every(part =>
     /^[a-zA-Z0-9._-]+$/.test(part) && !part.endsWith('.') &&
     !/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i.test(part))
