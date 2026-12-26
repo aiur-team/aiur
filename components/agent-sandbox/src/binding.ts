@@ -1,0 +1,58 @@
+import { prepare, type Observation } from './profile.ts'
+
+type Prepared = Extract<ReturnType<typeof prepare>, { kind: 'bound' }>
+export type Workload = { binding: string, attempt: string, effectiveHash: string, expiresAtMs: number }
+export type Live = {
+  // Read from the machine now, never copied from the earlier preparation.
+  observed: Observation | null
+  // The one attempt this capacity grant was issued to.
+  attempt: string
+  nowMs: number
+  usedBy?: string
+}
+export interface Host {
+  // Run decide while no other caller can use this binding. If it returns use,
+  // save that durably before resolving. If saving fails, reject.
+  admit<T>(binding: string, decide: (live: Live) => { result: T, use?: Workload }): Promise<T>
+  // Start one isolated tree. The host must refuse if its controls no longer match effectiveHash.
+  start(workload: Workload): Promise<{ worker: string }>
+}
+export type Bound =
+  | { kind: 'started', worker: string, effectiveHash: string, expiresAtMs: number }
+  | { kind: 'unsupported', fields: readonly string[] }
+  // mine means this same attempt already spent the binding. Recover it, do not start again.
+  | { kind: 'used', mine: boolean }
+  // uncertain means the start was sent and may have worked. unavailable means nothing was sent.
+  | { kind: 'stale' | 'uncertain' | 'unavailable' }
+
+// Recheck the live machine, spend the binding, then start once. A refusal never tries weaker isolation.
+export async function bindWorker({ request, prepared, attempt }: {
+  request: Parameters<typeof prepare>[0]
+  prepared: Pick<Prepared, 'binding' | 'effectiveHash'>
+  attempt: string
+}, host: Host): Promise<Bound> {
+  const { binding } = prepared
+  if (!attempt) return { kind: 'stale' }
+  let decision: Bound | { kind: 'spent', use: Workload }
+  try {
+    decision = await host.admit(binding, live => {
+      const now = prepare(request, live.observed, live.nowMs)
+      if (now.kind !== 'bound') return { result: now }
+      if (now.binding !== binding || now.effectiveHash !== prepared.effectiveHash || live.attempt !== attempt) return { result: { kind: 'stale' } }
+      if (live.usedBy !== undefined) return { result: { kind: 'used', mine: live.usedBy === attempt } }
+      const use = { binding, attempt, effectiveHash: now.effectiveHash, expiresAtMs: now.expiresAtMs }
+      return { result: { kind: 'spent', use }, use }
+    })
+  } catch {
+    return { kind: 'unavailable' }
+  }
+  if (decision.kind !== 'spent') return decision
+  const { use } = decision
+  try {
+    const { worker } = await host.start(use)
+    return { kind: 'started', worker, effectiveHash: use.effectiveHash, expiresAtMs: use.expiresAtMs }
+  } catch {
+    // The binding stays spent, because a worker may be running.
+    return { kind: 'uncertain' }
+  }
+}
