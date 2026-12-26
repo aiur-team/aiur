@@ -29,9 +29,21 @@ This replaces the 20 December decision to put formal checks inside Tests. The ol
 | [Verify page](../../components/verify/src/page.ts) | Read project-scoped summaries. Follow a checked path or a counterexample. Clear the view on access changes. |
 | `aiur verify show` | Proposed read-only CLI binding to the saved result. Never run a checker by opening a view. |
 
-These types are a local adapter. A project can retain its own reports, CI and approved tools. A trusted reader authenticates the producer, resolves the immutable harness and checks the project grant **before** projecting evidence. A digest distinguishes inputs. It cannot establish who supplied them.
+These types are a local adapter. A project can retain its own reports, CI and approved tools. A trusted reader authenticates the producer, resolves the immutable harness and checks the project grant **before** projecting evidence. The trusted adapter checks the actual input identities before claiming completion. Classify an unreachable optional helper as an advisory only after review. An unresolved premise remains a warning and blocks a positive result. A digest distinguishes inputs. It cannot establish who supplied them.
 
 **Defaults.** Read only. No scheduled work, downloads, solver on the install path or new merge requirement. No second reporting database. Keep unrelated projects and logins separate. An absent verifier or unverifiable statement remains unverified. A failed check never retries a release or rewrites a requirement.
+
+## Contributor quick start
+
+Use a trusted V1 checkout with Node 24. No package install is required. The repository skill entry points to the same [procedure](../../components/verify/SKILL.md) for Codex and Claude.
+
+```sh
+node components/verify/tools/check.mts --list
+node components/verify/tools/check.mts 9061
+node --test components/verify/test/handoff.test.ts
+```
+
+The [local command](../../components/verify/tools/check.mts) resolves a ticket number, packet ID or model name. It prints the hash of the reference model and test count. Exit 1 indicates a failure. Exit 2 means the check is unavailable or incomplete. The Setup example compares the real preview with an independent four-case rule and checks the reporting path through Tests. No project files are changed.
 
 ## Language tools
 

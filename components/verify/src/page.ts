@@ -17,7 +17,7 @@ type Path = [action: string, result: string, explanation: string]
 export type Proof = {
   id: string, subject: string, rule: string, method: keyof typeof methods, checker: string,
   view: 'history'|'pr', change?: { previous: string, current: string, summary: string },
-  warning?: string,
+  warning?: string, advisory?: string,
   digest: string, kind: string, status: 'passed'|'failed'|'unverified', reason: string,
   assumptions: string, bounds: string, outside: string, checked?: number,
   failure?: { input: string, expected: string, actual: string },
@@ -37,6 +37,7 @@ export function readProofs(scope: Scope, value: unknown): Proof[] | null {
   for (const p of proofs) {
     if (!record(p) || typeof p.id !== 'string' || !/^[a-z][a-z0-9-]*$/.test(p.id) || ids.has(p.id) ||
         (p.view !== 'history' && p.view !== 'pr') || (p.view === 'pr' && p.change === undefined) ||
+        (p.advisory !== undefined && !text(p.advisory)) ||
         (p.warning !== undefined && (!text(p.warning) || p.status === 'passed')) ||
         ![p.subject,p.rule,p.checker,p.digest,p.reason,p.assumptions,p.bounds,p.outside].every(text) ||
         typeof p.method !== 'string' || !Object.hasOwn(methods, p.method) ||
@@ -131,6 +132,7 @@ function surface(root: HTMLElement, state: Route, proofs: Proof[], repository: s
       }
       main.append(delta)
     }
+    if (selection.advisory) main.append(element('p','av-delta',selection.advisory))
     if (selection.warning) main.append(element('p','av-delta av-failed',selection.warning))
     // The second lane is the independently challenged variant. Never paint a
     // missing result or an actual failing candidate as a passing comparison.

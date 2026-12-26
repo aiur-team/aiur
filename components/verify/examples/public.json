@@ -96,6 +96,7 @@
     "kind": "bounded",
     "status": "passed",
     "checker": "Kani 0.68.0 · CBMC 6.11.0",
+    "advisory": "One formatting guard was unreachable. Both ownership outcomes were exercised.",
     "digest": "V0 · owner_at_latest_epoch · 07feb05f",
     "rule": "Tied generations must leave ownership undecided.",
     "bounds": "Two 64-bit generations in both orders. Loop bound 4.",

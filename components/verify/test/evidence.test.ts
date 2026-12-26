@@ -139,3 +139,17 @@ test('producer filtering never hides two different reports with one observation 
   b.row.observationId = 'independent'
   assert.equal(inspect(plan, [a,b], { view: 'pr', selected: a.row }).status, 'passed')
 })
+
+test('a trusted advisory stays visible and an unresolved premise prevents success', () => {
+  const note = 'Unreachable formatting guard'
+  const withNote = { ...good(), advisory: note }
+  const viewed = inspect(plan, [withNote])
+  assert.deepEqual([viewed.status, viewed.advisory], ['passed',note])
+  const gap = { ...withNote, warning: 'No evidence for an assumption' }
+  assert.equal(inspect(plan, [gap]).status, 'unverified')
+  assert.equal(inspect(plan, [gap]).warning, gap.warning)
+  assert.equal(inspect(plan, [{ ...gap, warning: '' }]).status, 'unverified')
+  assert.equal(inspect(plan, [{ ...gap, row: { ...gap.row, result: 'fail' } }]).status, 'failed')
+  const other = inspect({ ...plan, checker: 'other' }, [withNote])
+  assert.equal(other.advisory, undefined)
+})

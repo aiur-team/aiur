@@ -19,7 +19,7 @@ export type Example = { input: string, expected: string, actual: string }
 // from the worker being checked. Native reports stay with the project.
 export type Capture = {
   row: Observation, complete: boolean, reachable: boolean, challenged: boolean,
-  checked?: number, failure?: Example,
+  checked?: number, failure?: Example, advisory?: string, warning?: string,
 }
 
 const named = (v: unknown) => typeof v === 'string' && v.trim() !== '' && v.isWellFormed()
@@ -43,7 +43,7 @@ export type Selection = { view: 'history' } | {
 export type Summary = Pick<Plan, 'subject'|'digest'|'rule'|'method'|'checker'|'assumptions'|'bounds'|'outside'|'cases'> & {
   view: Selection['view'],
   kind: CaseId['kind'], status: 'passed'|'failed'|'unverified', reason: string,
-  checked?: number, failure?: Example,
+  checked?: number, failure?: Example, advisory?: string, warning?: string,
 }
 
 // Only Tests resolves identities, reruns and results. Narrow what a positive
@@ -81,16 +81,20 @@ export function inspect(approved: Plan, captures: readonly Capture[], selection:
   if (assessment === 'invalid_evidence' || assessment.unverified.length) return unknown('No conclusive result')
   // After assess accepts the order, there is one current report for this case.
   const current = observations.reduce((a, b) => (a.order ?? 0) > (b.order ?? 0) ? a : b)
-  const { complete, reachable, challenged, checked, failure } = reports.get(current.observationId)!
+  const { complete, reachable, challenged, checked, failure, advisory, warning } = reports.get(current.observationId)!
+  const notes = { advisory: named(advisory) ? advisory : undefined, warning: named(warning) ? warning : undefined }
   const count = Number.isSafeInteger(checked) && checked! > 0 ? checked : undefined
   if (assessment.failed.length) {
     const example = failure && [failure.input, failure.expected, failure.actual].every(named)
       && failure.expected !== failure.actual ? { input: failure.input, expected: failure.expected, actual: failure.actual } : undefined
-    return { ...base, status: 'failed', reason: 'Rule violated', checked: count, failure: example }
+    return { ...base, ...notes, status: 'failed', reason: 'Rule violated', checked: count, failure: example }
+  }
+  if (warning !== undefined || (advisory !== undefined && !named(advisory))) {
+    return { ...unknown('Unresolved premise or invalid warning'), ...notes }
   }
   if (failure || complete !== true || reachable !== true || challenged !== true ||
       (checked !== undefined && !count) || (cases !== undefined && cases !== count)) {
     return unknown('Incomplete coverage or missing control')
   }
-  return { ...base, status: 'passed', reason: 'Checked within the stated scope', checked: count }
+  return { ...base, ...notes, status: 'passed', reason: 'Checked within the stated scope', checked: count }
 }
