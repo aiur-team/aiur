@@ -6,6 +6,8 @@ import { advance, type Step } from '../graph.ts'
 
 const guide = readFileSync(new URL('./SKILL.md', import.meta.url), 'utf8')
 type Row = Record<string, string>
+// Two names, not one text, so 'a b' and 'c' are not 'a' and 'b c'.
+const idOf = (row: Row) => JSON.stringify([row.Project, row.Finding])
 
 /** The rows of the only table in one section of the guide. */
 function table(heading: string, text = guide): Row[] {
@@ -26,7 +28,7 @@ const phrases: Record<string, (row: Row) => boolean> = {
   'Not measured': row => !['gone', 'still there'].includes(row.Problem),
 }
 const sets: Record<string, (readings: string[]) => boolean> = {
-  'All gone': all => all.every(reading => reading === 'gone'),
+  'All gone': all => all.length > 0 && all.every(reading => reading === 'gone'),
   'Some still there, none gone': all => all.includes('still there') && !all.includes('gone'),
   'Anything else': () => true,
 }
@@ -34,17 +36,19 @@ const known = <T>(meaning: Record<string, T>, phrase: string) => meaning[phrase]
 
 /** Rule 3 of the guide. Another window leaves the finding and its owner, but no reading. */
 function inWindow(rows: Row[], window = 'W2') {
-  const id = (row: Row) => row.Project + ' ' + row.Finding, found = new Set(rows.filter(row => row.Window === window).map(id))
-  return rows.flatMap(row => row.Window === window ? [row] : found.has(id(row)) ? [] : [{ ...row, 'Used the fix': 'unknown', Problem: 'none' }])
+  const found = new Set(rows.filter(row => row.Window === window).map(idOf))
+  return rows.flatMap(row => row.Window === window ? [row] : found.has(idOf(row)) ? [] : [{ ...row, 'Used the fix': 'unknown', Problem: 'none' }])
 }
 
 /** A simulated reader. It takes every verdict from the tables of the guide. */
 function follow(rows: Row[], text = guide) {
   const readings = table('Read each copy', text), verdicts = table('Give one verdict', text)
   const first = (rules: Row[], fits: (rule: Row) => boolean) => rules.find(fits) ?? assert.fail('No rule fits')
-  return [...Map.groupBy(rows, row => row.Project + ' ' + row.Finding).values()].map(copies => {
-    const newest = Math.max(...copies.map(row => Number(row.Revision))), current = copies.filter(row => Number(row.Revision) === newest)
-    const read = current.map(row => first(readings, rule =>
+  return [...Map.groupBy(rows, idOf).values()].map(copies => {
+    // Rule 4 of the guide. Without an order nobody knows which copy is newest.
+    const ordered = copies.every(row => /^[1-9]\d*$/.test(row.Revision)), newest = Math.max(...copies.map(row => Number(row.Revision)))
+    const current = copies.filter(row => Number(row.Revision) === newest)
+    const read = !ordered ? ['missing'] : current.map(row => first(readings, rule =>
       known(phrases, rule['Attempts that used the fix'])(row) && known(phrases, rule['Problem in the window'])(row)).Reading)
     const owners = [...new Set(copies.map(row => row.Owner))]
     return { Project: copies[0].Project, Finding: copies[0].Finding, Owner: owners.length === 1 ? owners[0] : 'conflict',
@@ -81,6 +85,19 @@ test('two copies have one owner in each project, and a missing window stays open
   assert.deepEqual(short(follow(inWindow(both))), expected)
   // A timer and two readers in any order, and a repeated copy, change nothing.
   assert.deepEqual(short(follow([...saved(), ...saved()].reverse())), expected)
+})
+
+test('an unclear revision stays open, and names with spaces stay two findings', () => {
+  const [good] = saved()
+  assert.deepEqual(short(follow([good])), ['aiur · repeated-setup · runner-owner · verified'])
+  for (const Revision of ['unknown', '', '0', '1.5', 'NaN']) for (const rows of [[{ ...good, Revision }], [good, { ...good, Revision }]])
+    assert.deepEqual(short(follow(rows)), ['aiur · repeated-setup · runner-owner · open'], Revision)
+  const left = { ...good, Project: 'a b', Finding: 'c' }, right = { ...good, Project: 'a', Finding: 'b c', Problem: 'still there' }
+  const expected = ['a b · c · runner-owner · verified', 'a · b c · runner-owner · failed'].sort()
+  assert.deepEqual(short(follow([left, right])), expected)
+  assert.deepEqual(short(model([left, right])), expected)
+  // An older window of one finding does not hide behind the other one.
+  assert.equal(inWindow([left, { ...right, Window: 'W1' }]).length, 2)
 })
 
 test('a correction to zero uses opens the check again under the same owner without a second Request', () => {
