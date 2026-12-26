@@ -43,10 +43,12 @@ function createdAfter(facts: readonly Fact[], bad: ReadonlySet<Fact>, until: num
 }
 
 // Undefined means no event. Null means conflicting or invalid evidence.
-// facts holds the events before the cutoff and every creation claim.
+// facts holds the events before the cutoff and, for creations, requests and ends, every later claim too.
 function ticket(subject: string, facts: Fact[], bad: Set<Fact>, gaps: string[], from: number, until: number) {
   const at = (kind: Boundary) => {
     const matches = facts.filter(f => f.kind === kind)
+    // Under every claim it is not in the window. With an earlier one beside it, the record is ambiguous.
+    if (matches.every(f => time(f.occurredMs) && f.occurredMs >= until)) return undefined
     if (matches.some(f => bad.has(f))) return null
     const times = new Set(matches.map(f => f.occurredMs))
     if (times.size <= 1) return matches[0]?.occurredMs
@@ -113,6 +115,8 @@ function samples(selected: Fact[], definition: Sample, gaps: string[], bad: Set<
  * Measure a frozen, authorized factory or product export over a half-open time window.
  * The caller binds `permits` to the current reader. Supply only scoped facts and source references.
  * The report keeps missing observations, unfinished work and evidence gaps visible.
+ * An end claimed both before and after the cutoff gives a gap and no duration. Claims only after it are not in the window.
+ * Beside a disputed end another valid one decides the status: cancelled, then verified, then merged, then closed.
  * later names each ticket that had only a request before the cutoff and was created after it.
  */
 export function measure(query: Query, permits: (scope: Scope) => boolean) {
@@ -162,6 +166,8 @@ export function measure(query: Query, permits: (scope: Scope) => boolean) {
     (f.occurredMs < untilMs && (f.kind !== 'sample' || f.occurredMs >= fromMs))))
   const groups = Map.groupBy(available.filter(f => f.kind !== 'sample'), f => f.subject)
   const creations = Map.groupBy([...unique.values()].filter(f => f.kind === 'created'), f => f.subject)
+  const afterwards = Map.groupBy([...unique.values()].filter(f => time(f.occurredMs) && f.occurredMs >= untilMs &&
+    !['sample', 'created', 'intermediate', 'failed'].includes(f.kind)), f => f.subject)
   const later: string[] = []
   const tickets = Array.from(groups).flatMap(([subject, known]) => {
     const claims = creations.get(subject) ?? []
@@ -169,7 +175,7 @@ export function measure(query: Query, permits: (scope: Scope) => boolean) {
       later.push(subject)
       return []
     }
-    const events = [...known.filter(f => f.kind !== 'created'), ...claims]
+    const events = [...known.filter(f => f.kind !== 'created'), ...claims, ...afterwards.get(subject) ?? []]
     const issues: string[] = []
     const row = ticket(subject, events, bad, issues, fromMs, untilMs)
     if (!row.mergeEligible && !row.verificationEligible) return []

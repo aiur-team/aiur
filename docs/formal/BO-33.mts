@@ -44,7 +44,6 @@ export const contract = {
     'Work that crosses the start of the window, and samples of a product. The tests of the merged code cover them.',
     'Time per host of idle slots when a task fits only one host. Here every waiting task fits every reported slot.',
     'Agreement with the code on damaged records. A disputed end beside another end is unknown here, and so is the event of a fact without a ticket. The code can give a state and a duration.',
-    'With one claim of an end in the window and one after it, the answer here is unknown. The code takes the one in the window.',
     'The code also reads the time of a damaged creation, sets no limit on when a record was seen, and expects that BO-31 has applied the corrections. This model applies them.',
     'Tamper protection. The digest name is not a signature.',
   ],
