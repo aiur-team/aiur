@@ -26,14 +26,15 @@ const prompt = 'Run trim.test.mjs once. Write only report.txt with the observed 
 // Small, frozen, private directories from the trusted host. Check even untracked
 // files. Final bytes and modes cannot establish process or network isolation.
 function tree(root: string, result = false): string {
-  if (!lstatSync(root).isDirectory()) throw Error('Bad snapshot')
+  const folder = lstatSync(root)
+  if (!folder.isDirectory()) throw Error('Bad snapshot')
   const entries = readdirSync(root).sort().filter(name => !result || name !== report)
-  return hash(JSON.stringify(entries.map(name => {
+  return hash(JSON.stringify([folder.mode, entries.map(name => {
     const path = join(root, name), stat = lstatSync(path)
     if (stat.isDirectory()) return [name, stat.mode, tree(path)]
     if (!stat.isFile() || stat.nlink !== 1) throw Error('Expected private regular files')
     return [name, stat.mode, hash(readFileSync(path))]
-  })))
+  })]))
 }
 
 // A starts one standalone task. B gets the same job and a read-only client,
@@ -43,6 +44,7 @@ export async function reproduceFailure(runner: Runner, job: Job, client: Client)
   const { recovery } = client
   const unverified = { kind: 'unverified' } as const
   const fingerprint = (initial: string) => hash(JSON.stringify([prompt, initial, route, account, model, role, limitRef]))
+  let admitted: string | undefined
   try {
     if (client.kind === 'recover') {
       const receipt = await runner.recoverAttempt(key, 0, recovery)
@@ -58,10 +60,16 @@ export async function reproduceFailure(runner: Runner, job: Job, client: Client)
       if (recovery.access(attempt) !== 'result') return unverified
       const { snapshot } = observed
       const initial = tree(baseline)
-      if (observed.inputHash !== fingerprint(initial) || tree(snapshot, true) !== initial) return unverified
+      const payload = { inputHash: fingerprint(initial), revision, deadlineMs, limitRef }
+      if (observed.inputHash !== payload.inputHash || tree(snapshot, true) !== initial) return unverified
+      // A result observer cannot redefine the job. Compare the entire binding
+      // against the prior standalone admission on a read-only handle.
+      const prior = runner.reserveAttempt({ key, intentDigest: hash(JSON.stringify(payload)) },
+        recovery.reservations, { attempt, payload })
+      if (typeof prior === 'string' || prior.admitted !== false) return unverified
       const path = join(snapshot, report), stat = lstatSync(path)
       const expected = Buffer.from('trim: failed\n')
-      if (!stat.isFile() || stat.nlink !== 1 || stat.size !== expected.length) return unverified
+      if (!stat.isFile() || stat.nlink !== 1 || stat.size !== expected.length || (stat.mode & 0o111)) return unverified
       const bytes = readFileSync(path), digest = hash(bytes)
       if (!bytes.equals(expected) || digest !== receipt.outputDigest || recovery.access(attempt) !== 'result')
         return unverified
@@ -79,17 +87,19 @@ export async function reproduceFailure(runner: Runner, job: Job, client: Client)
     const bound = runner.reserveAttempt(intent, recovery.reservations, { attempt, payload })
     if (typeof bound === 'string') return unverified
     if (bound.admitted) {
+      admitted = attempt
       const tools = ['run:trim', 'write:report.txt']
       const handle = await runner.openSession({
         binding: { attempt, route, account, role, model }, step: 'reproduce', hosted: false, revision,
         required: [], optional: [], maxGuideBytes: 0, tools: { required: tools, permitted: tools },
         limits: { turns: 1, callsPerTurn: 2, deadlineMs, spendCap: limitRef }, progressIntervalMs: 0,
       }, client.provider, recovery.sessions, Date.now)
-      if (handle.kind === 'ready') await handle.turn(prompt)
+      const outcome = handle.kind === 'ready' ? await handle.turn(prompt) : handle
+      return { kind: 'recover', attempt, reason: outcome.kind } as const
     }
-    return { kind: 'recover', attempt } as const
+    return { kind: 'recover', attempt, reason: 'already admitted' } as const
   } catch {
     // Preserve the evidence for diagnosis. No retry launch or repair on read.
-    return unverified
+    return admitted ? { kind: 'recover', attempt: admitted, reason: 'interrupted' } as const : unverified
   }
 }
