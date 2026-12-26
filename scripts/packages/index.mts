@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { lstatSync, readFileSync, readdirSync, realpathSync } from 'node:fs'
+import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync } from 'node:fs'
 import { basename, join, relative, resolve } from 'node:path'
 import { ts } from '../api-docs/inspect.mts'
 import { sources } from '../api-docs.mts'
@@ -65,8 +65,11 @@ function readOwner(dir: string, code: string[]): Owner {
     if (file === 'NOTICE') continue
     assert.match(file, /^dist\/[\w-]+\.(?:js|d\.ts|css)$/)
     const name = file.slice(5)
-    if (name.endsWith('.css')) inputs.set(name, join(dir, 'src', name))
-    else assert(inputs.has(name.replace(/\.(js|d\.ts)$/, '.ts')), 'No source for ' + slug + '/' + file)
+    if (name.endsWith('.css')) {
+      const choices = ['src', 'styles'].map(folder => join(dir, folder, name)).filter(existsSync)
+      assert.equal(choices.length, 1, 'Expected exactly one stylesheet for ' + slug + '/' + file)
+      inputs.set(name, choices[0])
+    } else assert(inputs.has(name.replace(/\.(js|d\.ts)$/, '.ts')), 'No source for ' + slug + '/' + file)
   }
   for (const [key, entry] of Object.entries(manifest.exports)) {
     assert.match(key, /^\.\/[\w-]+(?:\.css)?$/)
