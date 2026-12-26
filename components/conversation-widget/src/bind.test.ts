@@ -161,6 +161,47 @@ test('a refused draft goes out again only on request and under a new version', a
   assert.deepEqual(sent.map(({ message }) => message.version), [2, 3, 4])
 })
 
+test('a lookup that is not allowed or fails is no refusal, so nothing goes out again', async () => {
+  const { input, sent, bind, owner } = page(), composer = bind(A)
+  input.type('one')
+  void composer.send()
+  await settle()
+  await sent[0].fail()
+  for (const answer of [{ status: 'denied' }, false, undefined, null, {}, { status: 'missing' }] as SendReply[]) {
+    owner(answer)
+    assert.deepEqual([await composer.send(), sent.length], [{ status: 'unknown' }, 1], JSON.stringify(answer))
+  }
+  assert.equal(composer.state.unsettled?.version, sent[0].message.version)
+})
+
+test('an edit that was not saved never sends the older words', async () => {
+  const drafts = new Map<string, SavedDraft>()
+  let full = false, listener = () => {}
+  // This input calls its listener directly, so the test sees the error that a browser would only report.
+  const input = { value: '', addEventListener(_: 'input', next: () => void) { listener = next }, removeEventListener() {}, type(text: string) { input.value = text; listener() } }
+  const { sent, bind } = page({ input, drafts: { get: id => drafts.get(id), set(id, draft) { if (full) throw Error('quota'); drafts.set(id, draft) } } }), composer = bind(A)
+  input.type('old words')
+  full = true
+  assert.throws(() => input.type('new words'), /quota/)
+  await assert.rejects(composer.send(), /quota/)
+  assert.deepEqual([sent.length, input.value], [0, 'new words'])
+  full = false
+  void composer.send()
+  await settle()
+  assert.deepEqual(sent.map(({ message }) => message.text), ['new words'])
+  // The answer comes while longer words are only in the input.
+  full = true
+  assert.throws(() => input.type('new words and more'), /quota/)
+  full = false
+  await sent[0].reply(accept(sent[0].message))
+  assert.equal(input.value, 'new words and more')
+  void composer.send()
+  await settle()
+  assert.equal(sent[1].message.text, 'new words and more')
+  await sent[1].reply(accept(sent[1].message))
+  assert.equal(input.value, '')
+})
+
 test('words typed while the owner is asked are not sent by the earlier click', async () => {
   const lookup = Promise.withResolvers<SendReply>()
   const { input, sent, bind } = page({ lookup: () => lookup.promise }), composer = bind(A)

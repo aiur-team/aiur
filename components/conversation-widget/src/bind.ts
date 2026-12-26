@@ -49,13 +49,15 @@ function load(drafts: Drafts, id: string): SavedDraft {
   return { draftId, version, text, ...(isKey(sent) && { sent: { draftId: sent!.draftId, version: sent!.version } }) }
 }
 
-/** Only an answer for exactly this key counts as accepted. Anything unclear, also an error, stays unknown. */
-async function ask(request: () => Promise<SendReply>, key: DraftKey): Promise<SendOutcome> {
+/**
+ * Only an answer for exactly this key counts as accepted. Anything unclear, also an error, stays unknown.
+ * refusals: which answers prove that the message was not published.
+ */
+async function ask(request: () => Promise<SendReply>, key: DraftKey, ...refusals: (string | false)[]): Promise<SendOutcome> {
   try {
     const reply = await request()
-    if (reply === false) return { status: 'refused' }
-    if (reply?.status === 'accepted') return same(reply, key) && named(reply.messageId) ? { status: 'accepted', messageId: reply.messageId } : { status: 'unknown' }
-    return { status: reply?.status === 'refused' || reply?.status === 'denied' ? 'refused' : 'unknown' }
+    if (reply && reply.status === 'accepted') return same(reply, key) && named(reply.messageId) ? { status: 'accepted', messageId: reply.messageId } : { status: 'unknown' }
+    return { status: refusals.includes(reply && reply.status) ? 'refused' : 'unknown' }
   } catch {
     return { status: 'unknown' }
   }
@@ -81,7 +83,7 @@ export function bindComposer({ input, scope, drafts, onSend, lookup, onState }: 
   if (![account, project, thread].every(named) || (attempt !== undefined && !named(attempt))) throw new TypeError('incomplete chat scope')
   const target = Object.freeze({ account, project, thread, ...(attempt !== undefined && { attempt }) })
   const id = JSON.stringify([account, project, thread, attempt ?? null])
-  let sending = false, closed = false
+  let sending = false, closed = false, unsaved = false
 
   const state = (): ComposerState => {
     const { draftId, version, text, sent } = load(drafts, id)
@@ -91,13 +93,16 @@ export function bindComposer({ input, scope, drafts, onSend, lookup, onState }: 
   const refresh = (changed: string) => {
     if (changed !== id) return
     const { text } = load(drafts, id)
-    if (input.value !== text) input.value = text
+    // Words that did not fit into the storage are only in the input. The next send saves them first.
+    if (input.value !== text && !unsaved) input.value = text
     show()
   }
   // Every edit is a new version, also when the same words are typed again.
   const edited = () => {
     const draft = load(drafts, id)
+    unsaved = true
     drafts.set(id, { ...draft, version: draft.version + 1, text: input.value })
+    unsaved = false
     for (const other of open.get(drafts)!) other(id)
   }
 
@@ -105,7 +110,8 @@ export function bindComposer({ input, scope, drafts, onSend, lookup, onState }: 
     let draft = load(drafts, id)
     if (draft.sent) {
       const { sent } = draft, newer = !same(sent, draft)
-      const earlier = await ask(async () => lookup?.({ ...sent, scope: target }) ?? { status: 'uncertain' }, sent)
+      // A refused question is no answer about the message, so only an exact "refused" settles it.
+      const earlier = await ask(async () => lookup?.({ ...sent, scope: target }) ?? { status: 'uncertain' }, sent, 'refused')
       const untouched = same(load(drafts, id), draft)
       settle(drafts, id, sent, earlier)
       if (closed) return { status: 'closed' }
@@ -121,7 +127,7 @@ export function bindComposer({ input, scope, drafts, onSend, lookup, onState }: 
     // Save the key first. After a crash the outcome is unknown, not unsent.
     drafts.set(id, { ...draft, sent: key })
     show()
-    const outcome = await ask(() => onSend({ ...key, scope: target, text }), key)
+    const outcome = await ask(() => onSend({ ...key, scope: target, text }), key, 'refused', 'denied', false)
     settle(drafts, id, key, outcome)
     return outcome
   }
@@ -133,6 +139,8 @@ export function bindComposer({ input, scope, drafts, onSend, lookup, onState }: 
     sending = true
     show()
     try {
+      // An edit that could not be saved must not send the older words in its place.
+      if (input.value !== load(drafts, id).text) edited()
       return await submit()
     } finally {
       sending = false
