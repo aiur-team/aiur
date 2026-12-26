@@ -36,6 +36,6 @@ Component tests run separately. Inspect their coverage and any missing package m
 
 - Each owner exports a decision or transition and a `contract` with `owner`, `scope`, `assumptions`, `invariants`, `progress`, `exclusions` and one obligation per packet in `tickets`.
 - Each flow supplies `flow` and `owners` in place of `owner` and `tickets`. Identify at least two owners by distinct packets or issues outside the holds. A packet and its issue count once.
-- Include a permitted case, a refusal or recovery, and a deliberately broken variant that the same check rejects. Keep helpers in the model’s same-name directory. The root must import its tests. Every `*.test.mts` helper must contribute a named check.
+- Include a permitted case, a refusal or recovery, and a deliberately broken variant that the same check rejects. Keep helpers in the model’s same-name directory. Every helper must load through its root. Each `*.test.mts` helper must contribute a named check.
 
 Update the owning inventory first. Regenerate with `node docs/formal/catalog.mts --write` and run `node --test checks/formal.test.mjs`. The inventory check rejects missing routes, held devices and unrecognized models. Each selected root must supply its own passing checks. The CLI’s `--list` shows only files present and warns on partial checkouts. Use the repository checks to certify inventory coverage. Reviewers still need to judge whether the stated assumptions and properties cover the real risks.

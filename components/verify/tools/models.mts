@@ -34,14 +34,22 @@ function snapshot(file: string) {
 // A second selected model must not supply an unbound helper to the first.
 function guardImports(sources: Map<string, Result>) {
   const owners = new Map([...sources].map(([file, row]) => [pathToFileURL(file).href, row]))
-  return registerHooks({ resolve(specifier, context, next) {
-    const result = next(specifier, context)
-    const owner = context.parentURL && owners.get(context.parentURL)
-    if (owner && !result.url.startsWith('node:') && owners.get(result.url) !== owner) {
-      throw Error('Import outside model: ' + specifier)
-    }
-    return result
-  } })
+  const unloaded = new Map([...sources.keys()].map(file => [pathToFileURL(file).href, file]))
+  const hooks = registerHooks({
+    resolve(specifier, context, next) {
+      const result = next(specifier, context)
+      const owner = context.parentURL && owners.get(context.parentURL)
+      if (owner && !result.url.startsWith('node:') && owners.get(result.url) !== owner)
+        throw Error('Import outside model: ' + specifier)
+      return result
+    },
+    load(url, context, next) {
+      const module = next(url, context)
+      unloaded.delete(url)
+      return module
+    },
+  })
+  return { hooks, unloaded }
 }
 
 async function collect(files: readonly string[], sources: Map<string, Result>, inspect?: Inspect) {
@@ -105,8 +113,9 @@ export async function checkModels(files: readonly string[], inspect?: Inspect) {
         sources.set(path, row)
       }
     }
-    const guard = guardImports(sources)
-    const { errors, failures } = await collect(files, sources, inspect).finally(() => guard.deregister())
+    const { hooks, unloaded } = guardImports(sources)
+    const { errors, failures } = await collect(files, sources, inspect).finally(() => hooks.deregister())
+    for (const file of unloaded.values()) errors.push('Not loaded: ' + file)
     for (const row of results) {
       if (!row.passed && !row.failed) errors.push('No checks in ' + row.file)
       if (snapshot(row.file).sha256 !== row.sha256) errors.push('Model changed: ' + row.file)

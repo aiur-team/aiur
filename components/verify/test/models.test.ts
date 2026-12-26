@@ -93,6 +93,17 @@ test('a passing root cannot hide a disconnected test helper', t => {
   assert.equal(failed.results[0].failed, 1)
 })
 
+test('a passing root must also load every declared helper regardless of its name', t => {
+  const fault = "test('hidden counterexample', () => { throw Error('bad') })"
+  const helpers = { 'controls.mts': fault }
+  const orphan = fixture(t, [pass], { helpers })
+  assert.equal(orphan.status, 2)
+  assert.match(orphan.errors.join(' '), /Not loaded: .*controls\.mts/)
+  const imported = fixture(t, ["import './0/controls.mts'\n" + pass], { helpers })
+  assert.equal(imported.status, 1)
+  assert.equal(imported.results[0].failed, 1)
+})
+
 test('a root includes checks and content from its own sibling directory', t => {
   const run = (helper: string) => fixture(t, [split, pass], { helpers: {
     'tests.mts': "import './helper.mts'\n" + pass, 'helper.mts': helper,
