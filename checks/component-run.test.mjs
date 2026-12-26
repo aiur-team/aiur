@@ -251,6 +251,7 @@ test('CI refuses a skipped or empty repository suite and an unregistered Donate 
   for (const body of ['', good + "; test.skip('missing')", good + "; test.todo('later')"])
     assert.notEqual(check(body).code, 0)
   assert.notEqual(run('--checks','checks/../' + file).code,0)
+  writeFileSync(join(cwd, 'checks/donate.test.mjs'), '')
   put('donate/new.test.mjs', good)
   assert.match(check(good).output, /Unselected component tests/)
 })
