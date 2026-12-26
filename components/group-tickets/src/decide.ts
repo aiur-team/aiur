@@ -11,7 +11,8 @@ type Pull = {
   head: string
   base: string
   state: 'checks' | 'review' | 'readyForReview' | 'merged'
-  finding?: { revision: string, head: string, base: string, actionable: boolean, handled: boolean }
+  // step names the step that must change. Leave it out when that is not known.
+  finding?: { revision: string, head: string, base: string, actionable: boolean, handled: boolean, step?: string }
 }
 
 // The target owner supplies stable place IDs and verified sample history.
@@ -63,7 +64,8 @@ type Action = 'start' | 'attach' | 'requestReview' | 'repair' | 'close' | 'none'
 /**
  * Preview the next ticket action without claiming work or changing the tracker.
  * @param snapshot - Use a single revision. Time can clear only a timed deferral.
- * @returns An action, its reason and any gaps. Recheck authority before acting.
+ * @returns An action, its reason and any gaps. A gap in one step's prerequisites stops only that step, so an
+ * action can come with incomplete coverage. Recheck authority before acting.
  */
 export function decide(snapshot: Snapshot) {
   const { ref, generation, scope, atMs, evidence: e } = snapshot
@@ -79,6 +81,8 @@ export function decide(snapshot: Snapshot) {
   if (e.labels.includes('aiur:paused')) pauses.push({ reason: 'aiur:paused' })
   if (e.labels.includes('aiur:blocked')) blockers.push({ reason: 'aiur:blocked' })
   const held = pauses.length > 0 || blockers.length > 0
+  // Only the gaps up to here concern the whole ticket.
+  const uncertain = gaps.length > 0
   for (const step of e.steps) {
     const before = pauses.length + blockers.length
     if (step.paused) pauses.push({ step: step.id, reason: step.paused })
@@ -104,7 +108,7 @@ export function decide(snapshot: Snapshot) {
     return { phase, delivered, pauses, blockers, runnable, action, reason,
       coverage: { complete: !gaps.length, gaps },
       eligible: e.closed || held || !e.granted || e.owner === 'other' ? false
-        : gaps.length ? null : action !== 'none',
+        : action !== 'none' ? true : gaps.length ? null : false,
       // A label or comment changes the ticket revision, but it is still the same operation.
       key: action === 'none' ? undefined : JSON.stringify([scope, ref, generation, action, ...identity]),
       intake: e.intake && advice(e.intake) }
@@ -112,24 +116,30 @@ export function decide(snapshot: Snapshot) {
 
   if (e.closed) return result('none', 'already closed')
   if (held) return result('none', 'ticket held')
-  if (gaps.length) return result('none', 'reconcile missing evidence')
+  if (uncertain) return result('none', 'reconcile missing evidence')
   if (!e.granted || e.owner === 'other') return result('none', 'ownership or permission required')
   if (e.attempt === 'queued') return result('none', 'await launch confirmation')
-  if (e.steps.length && !runnable.length) return result('none', 'all remaining steps held')
   if (pending.length) {
     if (e.owner !== 'self' || !e.confirmedLaunch) return result('none', 'recover PR owner')
+    // While a person pauses any step, a repair needs a listed step that is not paused.
+    // An unlisted name can be misspelled, so it proves nothing.
+    const paused = new Set(e.steps.filter(step => step.paused).map(step => step.id))
+    const independent = (id?: string) => !paused.size || e.steps.some(step => step.id === id && !paused.has(step.id))
+    let withheld = false
     for (const pr of pending) {
       const f = pr.finding
       if (e.attempt === 'waiting' && f?.actionable && !f.handled && f.head === pr.head && f.base === pr.base) {
-        return result('repair', 'current finding', pr.id, pr.base, pr.head, f.revision)
+        if (independent(f.step)) return result('repair', 'current finding', pr.id, pr.base, pr.head, f.revision)
+        withheld = true
       }
     }
     // An open finding on this head needs a fix first, even if only the base moved.
     const ready = pending.find(pr => pr.state === 'readyForReview' &&
       !(pr.finding?.actionable && !pr.finding.handled && pr.finding.head === pr.head))
     return ready ? result('requestReview', 'checks passed', ready.id, ready.base, ready.head)
-      : result('none', 'await checks or review')
+      : result('none', withheld ? 'repair waits for a paused step' : 'await checks or review')
   }
+  if (e.steps.length && !runnable.length) return result('none', 'all remaining steps held')
   if (e.attempt === 'running' || e.attempt === 'waiting') {
     return e.confirmedLaunch && e.owner === 'self' && runnable.length
       ? result('attach', 'resume current attempt', runnable[0]) : result('none', 'reconcile attempt')
