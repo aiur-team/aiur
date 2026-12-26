@@ -73,6 +73,11 @@ test('different content at one version needs a fresh read', () => {
     { ...comment, kind: 'pullRequest', head: 'aaa' }), 'duplicate')
   assert.equal(action({ ...comment, version: 'v2' }, { ...comment, version: 'v1' }), 'refresh')
   assert.equal(action({ ...comment, version: 'v1' }, comment), 'refresh')
+  // Two times inside one millisecond keep separate IDs and are never put in order.
+  const fine = (digits: string) => ({ ...comment, version: '2026-06-24T12:00:00.' + digits + 'Z' })
+  assert.notEqual(decide(fine('000100')).eventId, decide(fine('000200')).eventId)
+  assert.equal(action(fine('000200'), fine('000100')), 'refresh')
+  assert.equal(action(fine('002'), fine('001')), 'emit')
 })
 
 test('a review verdict ignores case and an absent one stays unknown', () => {
@@ -92,6 +97,10 @@ test('a deleted comment stays deleted', () => {
   assert.notEqual(decide(gone).eventId, decide(comment).eventId)
   assert.equal(action({ ...gone, source: 'sweep', version: t2 }, gone), 'duplicate')
   assert.equal(action(comment, gone), 'older')
+  assert.equal(action({ ...gone, version: t2 }, comment), 'emit')
+  const edited = { ...comment, version: t2, normalizedHash: 'second' }
+  assert.equal(action(gone, edited), 'refresh')
+  assert.equal(action({ ...gone, version: 'v9' }, edited), 'refresh')
   assert.equal(action({ ...comment, version: t2 }, gone), 'refresh')
 })
 
@@ -106,6 +115,18 @@ test('a branch that returns to an earlier commit is a new event', () => {
   assert.equal(action({ ...branch, deleted: true, head: undefined }, branch), 'refresh')
 })
 
+test('two known facts about one version must match and a missing one is allowed', () => {
+  const push = { ...branch, before: 'zzz', forced: false }, pull: Observation = { ...comment, kind: 'pullRequest', draft: true, open: true }
+  assert.equal(action({ ...push }, push), 'duplicate')
+  assert.equal(action({ ...branch, source: 'sweep' }, push), 'duplicate')
+  assert.equal(action(push, { ...branch, source: 'sweep' }), 'duplicate')
+  assert.equal(action({ ...push, before: 'yyy' }, push), 'refresh')
+  assert.equal(action({ ...push, forced: true }, push), 'refresh')
+  assert.equal(action({ ...pull, draft: undefined, open: undefined }, pull), 'duplicate')
+  assert.equal(action({ ...pull, draft: false }, pull), 'refresh')
+  assert.equal(action({ ...pull, open: false }, pull), 'refresh')
+})
+
 test('a commit alone cannot order two branch moves', () => {
   const at = (head: string, before?: string): Observation =>
     ({ ...branch, head, version: head, normalizedHash: head, before })
@@ -113,6 +134,8 @@ test('a commit alone cannot order two branch moves', () => {
   assert.equal(action(at('aaa', 'zzz'), at('aaa', 'zzz')), 'duplicate')
   assert.equal(action(at('aaa', 'bbb'), at('aaa', 'zzz')), 'refresh')
   assert.equal(action(at('aaa'), at('aaa')), 'duplicate')
+  // The commit could have left and come back between these two reports.
+  assert.equal(action(at('aaa', 'zzz'), at('aaa')), 'refresh')
   assert.equal(action({ ...branch, repoId: '2' }, branch), 'duplicate')
   assert.notEqual(decide({ ...branch, repoId: '2' }).eventId, decide(branch).eventId)
 })

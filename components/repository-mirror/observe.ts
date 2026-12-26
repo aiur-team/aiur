@@ -18,10 +18,17 @@ export type Observation = {
   review?: string | null
 }
 
-const instant = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)$/
+// A Date holds milliseconds. A finer time stays text, so it is never rounded.
+const instant = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,3})?(Z|[+-]\d\d:\d\d)$/
 
 function time(version: string) {
   return instant.test(version) ? Date.parse(version) : NaN
+}
+
+// One source can leave a field out. Two known values must match.
+function agrees(a: Observation, b: Observation) {
+  return (['head', 'before', 'forced', 'draft', 'open'] as const)
+    .every(key => a[key] === undefined || b[key] === undefined || a[key] === b[key])
 }
 
 function verdict({ review }: Observation) {
@@ -53,13 +60,13 @@ export function observe(input: Observation, latest: (object: string) => Observat
   const ordered = version === prior.version ? 0 : at - time(prior.version)
   // Only a branch name can be created again after its deletion.
   if (!branch && prior.deleted) return result(deleted ? 'duplicate' : ordered <= 0 ? 'older' : 'refresh')
-  if (!branch && deleted) return result('emit')
+  // A deletion older than a known edit contradicts it.
+  if (!branch && deleted) return result(ordered >= 0 ? 'emit' : 'refresh')
   if (Number.isNaN(ordered)) return result('refresh')
   if (ordered) return result(ordered > 0 ? 'emit' : 'older')
 
   const same = normalizedHash === prior.normalizedHash && deleted === (prior.deleted === true) &&
-    (head === undefined || prior.head === undefined || head === prior.head) &&
-    verdict(input) === verdict(prior) &&
+    agrees(input, prior) && verdict(input) === verdict(prior) &&
     // A branch can return to an earlier commit. Without a time, only the same
     // move is a repeat.
     (!branch || !Number.isNaN(at) || input.before === prior.before)
