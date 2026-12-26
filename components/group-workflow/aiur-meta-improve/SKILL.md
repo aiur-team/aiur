@@ -14,12 +14,12 @@ Guide version `aiur-meta-improve@1`. Save it with your report.
 ## Match before you compare
 
 1. **Match the finding.** Its identity is the project and the finding ID together. The same ID in another project is another finding. A result there clears nothing here.
-2. **Match the owner.** Copies from a timer, a reader or another host are one finding with one owner. If copies name different owners, report `conflict` with every name. Do not choose one.
+2. **Match the owner.** Copies from a timer, a reader or another host are one finding with one owner. If copies name different owners, report `conflict` with every name. Do not choose one. Still give the verdict.
 3. **Match the window.** Use only the window that was agreed for this check. An earlier or a later window cannot replace it. If the agreed window was never recorded, the reading is `missing`.
-4. **Use the newest digest of that window.** A correction replaces the older numbers. Keep the older verdict as history.
-5. **Open the source.** If the evidence is gone, denied or differs from its saved digest, treat that copy as not measured.
+4. **Use the newest revision of that window.** Analytics counts it up with each correction. A correction replaces the older numbers. Keep the older verdict as history. If you cannot tell which revision is newest, report `open`.
+5. **Open the source.** If the evidence is gone, denied or differs from its saved fingerprint, treat that copy as not measured.
 
-If the finding, the window and the digest are the ones in the last report, return that report. Do no new work.
+Return the last report without new work only if the finding, owner, window, revision, fingerprint and guide version are the same **and the source still opens**. Otherwise compare again.
 
 ## Read each copy
 
@@ -36,7 +36,7 @@ Use the first row that fits. A merged or deployed fix is not a used fix. Count t
 
 Use the first row that fits. Missing evidence is never a fix and never a failure.
 
-| Readings of the newest digest | Verdict |
+| Readings of the newest revision | Verdict |
 | --- | --- |
 | All gone | `verified` |
 | Some still there, none gone | `failed` |
@@ -48,7 +48,7 @@ Use the first row that fits. Missing evidence is never a fix and never a failure
 
 Simulated copies of three findings. The agreed window is W2.
 
-| Copy from | Project | Finding | Owner | Window | Digest | Used the fix | Problem |
+| Copy from | Project | Finding | Owner | Window | Revision | Used the fix | Problem |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Timer | aiur | repeated-setup | runner-owner | W2 | 1 | 4 | gone |
 | Reader A | aiur | repeated-setup | runner-owner | W2 | 1 | 4 | gone |
@@ -68,7 +68,7 @@ Simulated copies of three findings. The agreed window is W2.
 
 Analytics corrects W2. No attempt in `aiur` had used the fix.
 
-| Copy from | Project | Finding | Owner | Window | Digest | Used the fix | Problem |
+| Copy from | Project | Finding | Owner | Window | Revision | Used the fix | Problem |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Timer | aiur | repeated-setup | runner-owner | W2 | 2 | 0 | gone |
 
@@ -88,17 +88,17 @@ Two reviews were delayed by the same rule without need. A mirror repeats the fir
 
 ## Report
 
-For each finding give the project, ID, owner, window, digest, guide version, verdict, previous verdict and the smallest missing evidence. Then add:
+For each finding give the project, ID, owner, window, revision, fingerprint, guide version, verdict, previous verdict and the smallest missing evidence. Then add:
 
 - **Gaps.** After a pause, read the latest saved result once and name each missing window. Do not replay the missed checks.
-- **Omissions.** Name what the saved result does not cover. Quiet runs can hide a lost request. See [successful outcomes](../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/OPTIMIZE.md#check-successful-outcomes) when a review of them is approved.
+- **Omissions.** Name what the saved result does not cover. Quiet runs can hide a lost request. See [successful outcomes](https://github.com/aiur-team/aiur/blob/v1/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/OPTIMIZE.md#check-successful-outcomes) when a review of them is approved.
 - **Cost.** Give the time and tokens of this check, or `unknown`. Do not claim a saving without a comparable window.
 
 Advice from another guide is optional. Record its version if you used it. Without it the verdict is the same.
 
 ## Pin the check in a workflow
 
-A project that already uses the [workflow preview](../graph.ts) can pin these two steps. The preview returns a `definition`. Save it with the report. A new guide version gives a new one, and results of the old one no longer count. The preview starts nothing.
+A project that already uses the [workflow preview](https://github.com/aiur-team/aiur/blob/v1/components/group-workflow/graph.ts) can pin these two steps. The preview returns a `definition`. Save it with the report. A new guide version gives a new one, and results of the old one no longer count. The preview starts nothing.
 
 ```json
 [

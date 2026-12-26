@@ -43,18 +43,18 @@ function follow(rows: Row[], text = guide) {
   const readings = table('Read each copy', text), verdicts = table('Give one verdict', text)
   const first = (rules: Row[], fits: (rule: Row) => boolean) => rules.find(fits) ?? assert.fail('No rule fits')
   return [...Map.groupBy(rows, row => row.Project + ' ' + row.Finding).values()].map(copies => {
-    const newest = Math.max(...copies.map(row => Number(row.Digest))), current = copies.filter(row => Number(row.Digest) === newest)
+    const newest = Math.max(...copies.map(row => Number(row.Revision))), current = copies.filter(row => Number(row.Revision) === newest)
     const read = current.map(row => first(readings, rule =>
       known(phrases, rule['Attempts that used the fix'])(row) && known(phrases, rule['Problem in the window'])(row)).Reading)
     const owners = [...new Set(copies.map(row => row.Owner))]
     return { Project: copies[0].Project, Finding: copies[0].Finding, Owner: owners.length === 1 ? owners[0] : 'conflict',
-      Verdict: first(verdicts, rule => known(sets, rule['Readings of the newest digest'])(read)).Verdict }
+      Verdict: first(verdicts, rule => known(sets, rule['Readings of the newest revision'])(read)).Verdict }
   })
 }
 
 /** The same rows in the reference model of BO-19, which was written without this guide. */
 function model(rows: Row[], asked = new Set<string>()) {
-  const result = checkpoint(rows.map((row): Finding => ({ project: row.Project, finding: row.Finding, owner: row.Owner, version: Number(row.Digest),
+  const result = checkpoint(rows.map((row): Finding => ({ project: row.Project, finding: row.Finding, owner: row.Owner, version: Number(row.Revision),
     exposed: row['Used the fix'] === 'unknown' ? undefined : Number(row['Used the fix']),
     nextWindow: row.Problem === 'gone' || row.Problem === 'still there' ? row.Problem : undefined })), asked)
   assert.ok(result !== 'invalid')
@@ -77,7 +77,7 @@ test('two copies have one owner in each project, and a missing window stays open
   // Without the rule for the window, the older good result would look like a fix.
   assert.equal(short(follow(table('Compare a saved window')))[1], 'atlas · late-review · atlas-owner · verified')
   // A good W1 next to a failed W2 does not help either.
-  const both = [...table('Compare a saved window'), { ...saved()[2], Window: 'W1', Digest: '9', Problem: 'gone' }]
+  const both = [...table('Compare a saved window'), { ...saved()[2], Window: 'W1', Revision: '9', Problem: 'gone' }]
   assert.deepEqual(short(follow(inWindow(both))), expected)
   // A timer and two readers in any order, and a repeated copy, change nothing.
   assert.deepEqual(short(follow([...saved(), ...saved()].reverse())), expected)
@@ -95,8 +95,8 @@ test('a correction to zero uses opens the check again under the same owner witho
 })
 
 test('the tables of the guide agree with the reference model for every list of up to three copies', () => {
-  const kinds = ['1', '2'].flatMap(Digest => ['unknown', '0', '2'].flatMap(uses => ['gone', 'still there', 'none'].flatMap(Problem =>
-    ['ann', 'bo'].map(Owner => ({ Project: 'p', Finding: 'f', Owner, Window: 'W2', Digest, 'Used the fix': uses, Problem })))))
+  const kinds = ['1', '2'].flatMap(Revision => ['unknown', '0', '2'].flatMap(uses => ['gone', 'still there', 'none'].flatMap(Problem =>
+    ['ann', 'bo'].map(Owner => ({ Project: 'p', Finding: 'f', Owner, Window: 'W2', Revision, 'Used the fix': uses, Problem })))))
   const seen: Record<string, number> = {}
   let lists: Row[][] = [[]], checked = 0
   for (let size = 1; size <= 3; size++) {
