@@ -45,3 +45,14 @@ test('an unavailable owner leaves its guide and pinned source accessible', async
   await expect(api.locator('.declaration')).toHaveCount(0)
   await expect(page.getByRole('article', { name: 'Verify', exact: true })).toBeVisible()
 })
+
+test.describe('Static source reference', () => {
+  test.use({ javaScriptEnabled: false })
+  test('links directly to the pinned declaration index without JavaScript', async ({ page }) => {
+    const { revision } = JSON.parse(readFileSync('../v1-source.json', 'utf8'))
+    await page.goto('./components/group-runner?view=agent#source-api')
+    const link = page.locator('.source-api').getByRole('link', { name: 'View source' })
+    await expect(link).toBeVisible()
+    await expect(link).toHaveAttribute('href', 'https://github.com/aiur-team/aiur/blob/' + revision + '/docs/api.json')
+  })
+})

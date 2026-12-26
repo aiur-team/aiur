@@ -60,6 +60,7 @@ watch(agent, value => { expanded.value = value })
         <span>{{ count }} {{ count === 1 ? 'export' : 'exports' }}</span>
       </button>
     </h2>
+    <noscript><a :href="repository + 'docs/api.json'">View source</a></noscript>
     <div v-show="expanded" :id="panel" class="source-panel">
       <p v-if="unavailable" role="alert">
         Reference unavailable. <a :href="repository + 'docs/api.json'" target="_blank" rel="noopener noreferrer">View source</a>

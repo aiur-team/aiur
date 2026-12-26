@@ -4,10 +4,15 @@ import { readFileSync } from 'node:fs'
 export function sourceApi(path) {
   const catalog = 'virtual:aiur-api'
   const { files } = JSON.parse(readFileSync(path, 'utf8'))
-  const owners = Object.groupBy(files, file => file.path.split('/')[1])
-  const modules = new Map(), routes = []
-  for (const [owner, rows] of Object.entries(owners)) {
+  const owners = new Map()
+  for (const file of files) {
+    const owner = file.path.split('/')[1]
     if (!/^[a-z][a-z0-9-]*$/.test(owner)) throw Error('Unexpected source API owner')
+    if (!owners.has(owner)) owners.set(owner, [])
+    owners.get(owner).push(file)
+  }
+  const modules = new Map(), routes = []
+  for (const [owner, rows] of owners) {
     const id = catalog + '-' + owner
     const count = rows.reduce((n, row) => n + row.entries.length, 0)
     modules.set(id, 'export default ' + JSON.stringify(rows))

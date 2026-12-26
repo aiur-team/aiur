@@ -85,5 +85,17 @@ for (const hash of ['#verify?rule=runner', '#list?q=%239184']) {
       await query.fill('#9185')
       await expect(page).toHaveURL(/#list\?.*%239185/)
     }
+    await page.evaluate(() => history.back())
+    await expect(page).toHaveURL(url => url.hash === hash)
+    if (verify) await expect(runner).toHaveAttribute('aria-pressed', 'true')
+    else await expect(query).toHaveValue('#9184')
+    await page.evaluate(() => history.forward())
+    if (verify) {
+      await expect(page).toHaveURL(/#verify\?rule=setup$/)
+      await expect(runner).toHaveAttribute('aria-pressed', 'false')
+    } else {
+      await expect(page).toHaveURL(/#list\?.*%239185/)
+      await expect(query).toHaveValue('#9185')
+    }
   })
 }
