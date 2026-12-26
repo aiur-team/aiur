@@ -74,6 +74,45 @@ test('a partial search or unproven project never allows an edit', () => {
     assert.deepEqual(check(extend, lookup(rows)), { kind: 'incomplete', missing: ['current ticket 7'] })
 })
 
+test('a ticket outside the searched scope leaves either lookup incomplete and stays hidden', () => {
+  const foreign = ticket({ project: 'B', revision: 'hidden', claim: claim('hidden', 'hidden') })
+  const gap = (...names: string[]) => ({ kind: 'incomplete', missing: names.map(name => name + ' ticket outside scope') })
+  for (const proposal of [extend, { ...create, reason: 'Export is a separate outcome' }])
+    // Ticket 7 of B is not ticket 7 of A, whatever its place in the list.
+    for (const rows of [[foreign], [ticket(), foreign], [foreign, ticket()], [ticket(), foreign, foreign]]) {
+      assert.deepEqual(check(proposal, lookup(rows)), gap('current'))
+      assert.deepEqual(check(proposal, lookup(), { reviewed: lookup(rows) }), gap('reviewed'))
+      assert.deepEqual(check(proposal, lookup(rows), { reviewed: lookup(rows) }), gap('reviewed', 'current'))
+    }
+  assert.deepEqual(check(extend, lookup([ticket({ project: 'B', ref: '', claim: 'unknown' })])), gap('current'))
+  for (const project of [undefined, null, 7, '', ' ']) {
+    const rows = [ticket(), ticket({ project, ref: '9' })]
+    assert.deepEqual(check(extend, lookup(rows)), gap('current'))
+    // Listing a blank project as searched does not make it one.
+    assert.deepEqual(check(extend, lookup(rows, { scope: ['A', project] })), gap('current'))
+  }
+  assert.equal(check(extend).kind, 'current', 'a repaired search recovers')
+})
+
+test('every mix of three projects gives the expected decision for the searched scope', () => {
+  const lists = ['', 'A', 'B', 'C', 'AB', 'AC', 'BC', 'ABC'], seen: Record<string, number> = {}
+  // An extension of ticket 7 in A. Each letter is a project with its own ticket 7.
+  function expected(scope: string, reviewed: string, fresh: string) {
+    if ([...reviewed + fresh].some(project => !scope.includes(project))) return 'incomplete'
+    if (reviewed !== fresh) return 'stale'
+    return reviewed.startsWith('A') ? 'current' : 'invalid'
+  }
+  for (const scope of ['A', 'AB', 'ABC']) for (const reviewed of lists) for (const fresh of lists) {
+    const search = (projects: string) => lookup([...projects].map(project => ticket({ project })), { scope: [...scope] })
+    const result = check(extend, search(fresh), { reviewed: search(reviewed) })
+    assert.equal(result.kind, expected(scope, reviewed, fresh), [scope, reviewed, fresh].join('/'))
+    if (result.kind === 'current') assert.deepEqual([result.project, result.target?.ref], ['A', '7'])
+    seen[result.kind] = (seen[result.kind] ?? 0) + 1
+  }
+  // Allowed pairs of lists: 2 x 2, 4 x 4 and 8 x 8 of 64 each.
+  assert.deepEqual(seen, { incomplete: 108, stale: 70, current: 7, invalid: 7 })
+})
+
 test('a target must be a reviewed match in the destination project', () => {
   assert.deepEqual(check({ ...extend, target: '9' }), { kind: 'invalid', problem: 'target' })
   // Ticket 7 covers the work, so an unrelated ticket 9 cannot take it.
