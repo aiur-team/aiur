@@ -3,7 +3,7 @@ import test from 'node:test'
 
 // Sources: docs/research/2026-12-15-aiur-v1-component-review/implementation/components/BO-05.md, integration/EXPERIMENTS.md,
 // integration/methods.json (V1-05-C), integration/reviews/01-13.md. No code of this component is merged yet.
-// Domain of the study: four planned units, which fit the budget only after enough prices are known, eleven reports for the first unit and four for each other one,
+// Domain of the study: four planned units, which fit the budget only after enough prices are known, twelve reports for the first unit and four for each other one,
 // a second trial ID, an edited study, one end of permission, one end of the study, a reopened worksheet, and every order of these actions.
 // Domain of the plan: each of eleven frozen fields changed once, 38 plans that cannot be frozen, and all orders of two pairs. Domain of the comparison: three designs, two pairs, four values for each unit.
 export const contract = {
@@ -20,6 +20,8 @@ export const contract = {
     'A verified delivery has a pass, its evidence, the assigned build and an end within the time limit. One missing field is enough to refuse it.',
     'A report counts only for the frozen study, an issued unit and its first trial ID. One trial ID belongs to one unit. Cost and time are finite numbers of at least 0.',
     'An unknown value may be filled in later. A known value never changes.',
+    'A timeout is counted and named apart from an explicit failure, also without its time. Both count for the failure limit. The time of a timeout is censored: the work took at least that long.',
+    'Only the time of a verified delivery is a duration. Each other time is shown beside its outcome, and a time that was not reported stays unknown.',
     'A unit is issued only with current permission, before the study ends, in the frozen order, within the failure limit and the budget.',
     'A reported run whose failure is still possible holds further units: no outcome yet, or a pass without its time.',
     'Unknown cost keeps its full reserve and is shown as unknown, never as zero.',
@@ -41,7 +43,7 @@ export const contract = {
   tickets: {
     'V1-05-A': 'freeze and orderPairs: the same choices give the same digest and order. Each changed choice gives a new digest, and old rows no longer match.',
     'V1-05-B': 'step import: assigned and served builds stay separate. An equal row counts once, a changed one conflicts, and unknown values may only be filled in.',
-    'V1-05-C': 'step issue and summarize: one pass, one timeout and one absent report give one verified of three, and the timeout stops further units.',
+    'V1-05-C': 'step issue and summarize: one pass, one timeout and one absent report give one verified of three. The timeout has its own count and stops further units.',
     'V1-05-D': 'compare: two builds on the same tasks give paired differences with gaps shown and no call to the statistics owner. How it reads on a page needs a person.',
   },
 } as const
@@ -97,16 +99,20 @@ const assigned = (unit: string) => plan.builds[plan.units.find(row => row.unit =
 export type Row = { trial: string, result: 'pass' | 'fail' | 'timeout' | null, served: string | null, evidence: 'signed' | null, elapsed: number | null, cost: number | null }
 export type State = { issued: number, rows: Readonly<Record<string, Row>>, approved: boolean, closed: boolean }
 export type Action = { do: 'issue', unit: string } | { do: 'import', study: string, unit: string, row: Row } | { do: 'summarize' | 'reopen' | 'revoke' | 'close' }
-export type Summary = { assigned: number, verified: number, failed: number, missing: number, unverified: number, mismatchedExposure: number, unknownExposure: number, unknownCost: number,
+export type Outcome = 'verified' | 'failed' | 'timedOut' | 'missing' | 'unverified'
+export type Summary = { assigned: number, verified: number, failed: number, timedOut: number, missing: number, unverified: number, mismatchedExposure: number, unknownExposure: number, unknownCost: number,
   knownCost: number, stopped: boolean,
-  // The outcome of each issued unit by name. The counts come from here.
-  units: Record<string, 'verified' | 'failed' | 'missing' | 'unverified'> }
+  // The outcome of each issued unit by name, with its reported time. The counts come from here.
+  units: Record<string, { is: Outcome, elapsed: number | null }>,
+  // The time of each verified delivery. No other time is a duration.
+  durations: Record<string, number> }
 export type Answer = { is: string, summary?: Summary }
 export type Weaker = 'count reports only' | 'count the plan' | 'any pass' | 'evidence not needed' | 'served build not needed' | 'late pass counts' | 'any study' | 'unissued row' |
   'second trial replaces' |
   'last row wins' | 'unknown cost is zero' | 'ignore failures' | 'ignore permission' | 'ignore the end' | 'any order' | 'spend the last reserve twice' | 'summary issues the next unit' |
   'a timeout is only missing' | 'another build is unknown' |
-  'an open outcome is no risk' | 'a pass without its time is no risk' | 'verified units are swapped' | 'a broken report counts' | 'one trial serves two units'
+  'an open outcome is no risk' | 'a pass without its time is no risk' | 'verified units are swapped' | 'a broken report counts' | 'one trial serves two units' |
+  'a timeout is a failure' | 'every time is a duration' | 'a missing time is the limit'
 
 export const start: State = { issued: 0, rows: {}, approved: true, closed: false }
 
@@ -125,15 +131,18 @@ const merge = (old: Row, row: Row): Row => ({ trial: old.trial, result: old.resu
 // Every issued unit gets one outcome. Cost and exposure are counted beside it.
 function summarize(s: State, issued: readonly string[], weaker?: Weaker) {
   const counted = weaker === 'count reports only' ? issued.filter(unit => s.rows[unit]) : weaker === 'count the plan' ? order : issued
-  const rows = counted.map(unit => ({ unit, row: s.rows[unit] })), sum: Summary = { assigned: rows.length, verified: 0, failed: 0, missing: 0, unverified: 0, mismatchedExposure: 0,
-    unknownExposure: 0, unknownCost: 0, knownCost: 0, stopped: issued.filter(unit => s.rows[unit] && failed(s.rows[unit], weaker)).length > plan.maxFailures, units: {} }
+  const rows = counted.map(unit => ({ unit, row: s.rows[unit] })), sum: Summary = { assigned: rows.length, verified: 0, failed: 0, timedOut: 0, missing: 0, unverified: 0, mismatchedExposure: 0,
+    unknownExposure: 0, unknownCost: 0, knownCost: 0, stopped: issued.filter(unit => s.rows[unit] && failed(s.rows[unit], weaker)).length > plan.maxFailures, units: {}, durations: {} }
   for (const { unit, row } of rows) {
     const timely = row?.elapsed != null && (row.elapsed <= plan.cutoff || weaker === 'late pass counts')
     const good = row?.result === 'pass' && (weaker === 'any pass' || (timely && (row.evidence || weaker === 'evidence not needed') && (row.served === assigned(unit) ||
       weaker === 'served build not needed')))
-    const is = good ? 'verified' : !row?.result ? 'missing' : failed(row, weaker) ? 'failed' : 'unverified'
+    const is = good ? 'verified' : !row?.result ? 'missing' : !failed(row, weaker) ? 'unverified' : row.result === 'timeout' && weaker !== 'a timeout is a failure' ? 'timedOut' : 'failed'
     sum[is]++
-    sum.units[weaker === 'verified units are swapped' ? rows.at(-1 - rows.findIndex(item => item.unit === unit))!.unit : unit] = is
+    const elapsed = row?.elapsed ?? (row && weaker === 'a missing time is the limit' ? plan.cutoff : null)
+    sum.units[weaker === 'verified units are swapped' ? rows.at(-1 - rows.findIndex(item => item.unit === unit))!.unit : unit] = { is, elapsed }
+    if (elapsed !== null && (good || weaker === 'every time is a duration')) sum.durations[unit] = elapsed
+
     if (!row?.served || (weaker === 'another build is unknown' && row.served !== assigned(unit))) sum.unknownExposure++
     else if (row.served !== assigned(unit)) sum.mismatchedExposure++
     if (row?.cost == null) { if (weaker !== 'unknown cost is zero') sum.unknownCost++ } else sum.knownCost += row.cost
@@ -190,7 +199,8 @@ const good = (unit: string): Row => ({ trial: 'run-' + unit, result: 'pass', ser
 const timeout = (unit: string): Row => ({ ...good(unit), result: 'timeout', evidence: null, elapsed: 2, cost: null })
 const first: Row[] = [good('u1'), { ...good('u1'), cost: null }, { ...good('u1'), served: 'c1' }, { ...good('u1'), served: null }, { ...good('u1'), evidence: null }, { ...good('u1'),
   elapsed: 3 }, { ...good('u1'), elapsed: null },
-  timeout('u1'), { ...good('u1'), result: 'fail', cost: 2 }, { trial: 'run-u1', result: null, served: null, evidence: null, elapsed: null, cost: null }, { ...good('u1'), trial: 'again-u1' }]
+  timeout('u1'), { ...good('u1'), result: 'fail', elapsed: 2, cost: 2 }, { trial: 'run-u1', result: null, served: null, evidence: null, elapsed: null, cost: null }, { ...good('u1'), trial: 'again-u1' },
+  { ...timeout('u1'), elapsed: null }]
 const imported = (unit: string, row: Row, study = digest): Action => ({ do: 'import', study, unit, row })
 const actions: Action[] = [...order.map(unit => ({ do: 'issue' as const, unit })), ...first.map(row => imported('u1', row)), imported('u1', { ...good('u1'), cost: -1 }), imported('u1',
   { ...good('u1'), elapsed: Infinity }), imported('u2', { ...good('u2'), trial: 'run-u1' }), imported('u1',
@@ -223,16 +233,21 @@ function broken(before: State, a: Action, after: State, { is, summary }: Answer)
   if (a.do === 'issue' && is === 'held' && !order.slice(0, before.issued).some(unit => before.rows[unit] && (before.rows[unit].result === null ||
     before.rows[unit].elapsed === null))) return 'held without a reason'
   if (is !== 'summary' || !summary) return
-  const { assigned: all, verified, failed, missing, unverified } = summary, rows = order.slice(0, before.issued).map(unit => ({ unit, ...before.rows[unit] }))
-  if (all !== before.issued || verified + failed + missing + unverified !== all) return 'wrong denominator'
+  const { assigned: all, verified, failed, timedOut, missing, unverified } = summary, rows = order.slice(0, before.issued).map(unit => ({ unit, ...before.rows[unit] }))
+  if (all !== before.issued || verified + failed + timedOut + missing + unverified !== all) return 'wrong denominator'
   const proven = rows.filter(row => row.result === 'pass').filter(row => row.evidence === 'signed').filter(row => row.served === (['u1',
     'u3'].includes(row.unit) ? 'w1' : 'c1')).filter(row => typeof row.elapsed === 'number' && row.elapsed < 3)
   if (verified !== proven.length) return 'false delivery'
-  if (Object.keys(summary.units).sort().join() !== order.slice(0, before.issued).sort().join() || proven.some(row => summary.units[row.unit] !== 'verified')) return 'wrong unit named'
+  if (Object.keys(summary.units).sort().join() !== order.slice(0, before.issued).sort().join() || proven.some(row => summary.units[row.unit].is !== 'verified')) return 'wrong unit named'
   if (summary.knownCost !== rows.reduce((sum, row) => sum + (row.cost ?? 0), 0)) return 'cost misjudged'
   if (summary.unknownCost !== rows.filter(row => typeof row.cost !== 'number').length) return 'unknown cost hidden'
-  const bad = rows.filter(row => ['fail', 'timeout'].includes(row.result ?? '') || (row.result === 'pass' && (row.elapsed ?? 0) >= 3)).length
-  if (failed !== bad || summary.stopped !== bad > 0) return 'failure hidden'
+  const late = rows.filter(row => row.result === 'timeout'), bad = rows.filter(row => row.result === 'fail' || (row.result === 'pass' && (row.elapsed ?? 0) >= 3)).length
+  if (summary.stopped !== bad + late.length > 0) return 'failure hidden'
+  if (timedOut !== late.length || rows.some(row => (summary.units[row.unit].is === 'timedOut') !== late.includes(row))) return 'timeout mixed with a failure'
+  if (failed !== bad) return 'failure hidden'
+  if (rows.some(row => summary.units[row.unit].elapsed !== (row.elapsed ?? null))) return 'time invented or lost'
+  // Counted by hand: a time is a duration only if that unit was delivered.
+  if (JSON.stringify(Object.entries(summary.durations).sort()) !== JSON.stringify(proven.map(row => [row.unit, row.elapsed]).sort())) return 'time without a delivery used as a duration'
   if (missing !== rows.filter(row => row.result == null).length) return 'missing report hidden'
   if (summary.unknownExposure !== rows.filter(row => row.served == null).length || summary.mismatchedExposure !== rows.filter(row => row.served != null &&
     row.served !== assigned(row.unit)).length) return 'exposure hidden'
@@ -278,8 +293,8 @@ test('BO-05 allowed: three units, each verified on its own build', () => {
 test('BO-05 refused: a pass, a timeout and an absent report are one of three, and the timeout stops the study', () => {
   const { summary, answers } = run([issue('u1'), imported('u1', good('u1')), imported('u1', good('u1')), issue('u2'), issue('u3'), imported('u2', timeout('u2')), issue('u4'), total])
   assert.deepEqual(answers.slice(1, 3).concat(answers[6]), ['recorded', 'already recorded', 'stopped'])
-  assert.deepEqual(summary, { assigned: 3, verified: 1, failed: 1, missing: 1, unverified: 0, mismatchedExposure: 0, unknownExposure: 1, unknownCost: 2, knownCost: 1, stopped: true,
-    units: { u1: 'verified', u2: 'failed', u3: 'missing' } })
+  assert.deepEqual(summary, { assigned: 3, verified: 1, failed: 0, timedOut: 1, missing: 1, unverified: 0, mismatchedExposure: 0, unknownExposure: 1, unknownCost: 2, knownCost: 1, stopped: true,
+    units: { u1: { is: 'verified', elapsed: 1 }, u2: { is: 'timedOut', elapsed: 2 }, u3: { is: 'missing', elapsed: null } }, durations: { u1: 1 } })
   // Warm was assigned and cold was served.
   const other = run([issue('u1'), imported('u1', first[2]), total]).summary!
   assert.deepEqual([other.assigned, other.verified, other.mismatchedExposure], [1, 0, 1])
@@ -298,6 +313,19 @@ test('BO-05 refused: a pass, a timeout and an absent report are one of three, an
   assert.deepEqual([edge.answers[2], edge.summary!.verified, edge.summary!.unknownCost], ['issued', 1, 1])
 })
 
+test('BO-05 regression: a timeout and a failure with the same time stay apart, and neither time is a duration', () => {
+  const end = (result: 'fail' | 'timeout', elapsed: number | null, weaker?: Weaker) =>
+    run([issue('u1'), imported('u1', { ...good('u1'), result, evidence: null, elapsed }), issue('u2'), total], weaker)
+  for (const elapsed of [2, null]) {
+    const failure = end('fail', elapsed), timeout = end('timeout', elapsed), names = ['assigned', 'verified', 'failed', 'timedOut', 'stopped', 'units', 'durations'] as const
+    assert.deepEqual(names.map(name => failure.summary![name]), [1, 0, 1, 0, true, { u1: { is: 'failed', elapsed } }, {}])
+    assert.deepEqual(names.map(name => timeout.summary![name]), [1, 0, 0, 1, true, { u1: { is: 'timedOut', elapsed } }, {}])
+    // Both stop the study, because both count for the failure limit.
+    assert.deepEqual([failure.answers[2], timeout.answers[2]], ['stopped', 'stopped'])
+    assert.deepEqual(end('fail', elapsed, 'a timeout is a failure').summary, end('timeout', elapsed, 'a timeout is a failure').summary)
+  }
+})
+
 test('BO-05 recovery: a reopened worksheet keeps the lost unit, and a late price completes its row', () => {
   const { answers, summary } = run([issue('u1'), issue('u2'), { do: 'reopen' }, issue('u2'), issue('u3'), imported('u1', first[1]), issue('u3'), imported('u1', good('u1')), issue('u3'),
     { do: 'reopen' }, total])
@@ -313,7 +341,7 @@ test('BO-05 recovery: a reopened worksheet keeps the lost unit, and a late price
 test('BO-05 bounded: every order of assignments, reports, endings and summaries', () => {
   const { states, steps, answers, best, found } = explore()
   assert.deepEqual(found, [])
-  assert.deepEqual([states, steps, best], [1_297, 40_208, 4])
+  assert.deepEqual([states, steps, best], [1_361, 43_553, 4])
   for (const outcome of ['issue issued', 'issue already issued', 'issue denied', 'issue ended', 'issue out of order', 'issue stopped', 'issue held', 'issue no budget', 'import recorded',
     'import completed', 'import invalid',
     'import already recorded', 'import conflictingTrial', 'import mismatchedSpec', 'import not issued', 'summarize summary']) assert.ok(answers.has(outcome), outcome)
@@ -330,6 +358,7 @@ test('BO-05 negative control: each weaker rule breaks its promise', () => {
     'an open outcome is no risk': 'issued while a failure was possible', 'a pass without its time is no risk': 'issued while a failure was possible',
       'verified units are swapped': 'wrong unit named',
     'a broken report counts': 'broken report saved', 'one trial serves two units': 'one trial counted twice', 'spend the last reserve twice': 'over budget',
+    'a timeout is a failure': 'timeout mixed with a failure', 'every time is a duration': 'time without a delivery used as a duration', 'a missing time is the limit': 'time invented or lost',
   }
   for (const [weaker, fault] of Object.entries(expected)) assert.ok(explore(weaker as Weaker, fault).found.includes(fault), weaker)
   assert.ok(explore('unknown cost is zero', 'unknown cost hidden').found.includes('unknown cost hidden'))
