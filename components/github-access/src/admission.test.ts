@@ -202,6 +202,20 @@ for (const pool of ['core', 'graphql'] as const) test(`an older ${pool} header t
   assert.equal(next.kind === 'admitted' && next.remaining, 8)
 })
 
+for (const pool of ['core', 'graphql'] as const) test(`a ${pool} reply counts until its call is an hour old, also when no other call came between`, () => {
+  const late = (ms: number) => {
+    const f = fixture()
+    f.admit({ op: 'slow', pool })
+    f.at(ms)
+    const reply = f.settle('slow', { limited: true, remaining: 7, resetAtMs: 2 * hour, retryAfterMs: 5 * s })
+    f.at(ms + 5 * s)
+    return [reply.kind, f.admit({ pool })]
+  }
+  assert.deepEqual(late(hour - 1), ['settled', { kind: 'admitted', op: 'op2', pool, units: 1, remaining: 6, resetAtMs: 2 * hour }])
+  // The window stays unknown and the refusal opens no cooldown.
+  assert.deepEqual(late(hour), ['invalid', { kind: 'admitted', op: 'op2', pool, units: 1 }])
+})
+
 // Three calls against a simulated GitHub with two units left. Its window ends at 120 seconds and then has two again.
 // A call may cost less than it reserved. The first may only cost all of it.
 const costs = { a: 1, b: 2, c: 1 }, actual = { a: [1], b: [1, 2], c: [0, 1] }, times = [0, 60 * s, 120 * s]

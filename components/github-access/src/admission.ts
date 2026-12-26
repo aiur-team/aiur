@@ -4,6 +4,7 @@ export type Pool = 'core' | 'graphql'
 export type Admission = {
   // The upstream principal that GitHub meters. Two aliases of it share one quotaRef.
   quotaRef: string
+  // Names one call. The caller never uses it again while a reply to that call can still arrive.
   op: string
   actor: string
   pool: Pool
@@ -99,7 +100,7 @@ export function admitCall(call: Admission, store: QuotaStore): Receipt {
 
 /**
  * Record GitHub's reply to an admitted call, once. Unreported use stays absent from the result and fully charged.
- * Replies may arrive in any order. A reply that takes longer than an hour is `invalid`, because its debit is gone.
+ * Replies may arrive in any order. A reply that takes an hour or more is `invalid` and changes nothing.
  */
 export function settleCall({ quotaRef, op, hints }: { quotaRef: string, op: string, hints: Hints }, store: QuotaStore):
   { kind: 'settled', core?: number, points?: number, cooldownUntilMs?: number } | { kind: 'duplicate' | 'invalid' | 'unavailable' } {
@@ -107,7 +108,8 @@ export function settleCall({ quotaRef, op, hints }: { quotaRef: string, op: stri
   if (![remaining, resetAtMs, retryAfterMs, used].every(value => value === undefined || count(value))) return { kind: 'invalid' }
   try {
     return store.transact(quotaRef, (state, now) => {
-      const debit = state.debits.find(row => row.op === op)
+      // Only an admission removes old debits, so check the age here too.
+      const debit = state.debits.find(row => row.op === op && row.atMs > now - hour)
       if (!debit) return { kind: 'invalid' }
       if (debit.settled) return { kind: 'duplicate' }
       debit.settled = true
