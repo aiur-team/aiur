@@ -4,7 +4,11 @@ import { createHash, randomUUID } from 'node:crypto'
 export type Guide = { digest: string, body: string }
 /** The route, account, model and role fixed when the attempt was admitted. */
 export type Binding = { attempt: string, route: string, account: string, model: string, role: string }
-/** One step’s inputs and limits. Set maxGuideBytes to a nonnegative safe integer for the required UTF-8 content. */
+/**
+ * One step’s inputs and limits. Set maxGuideBytes to a nonnegative safe integer for the required UTF-8 content.
+ * Optional loader methods receive a fresh copy of the declared guide fields as `this` on each request.
+ * Loaders must authorize their own reads, including any use of captured state. Runner checks the returned bytes.
+ */
 export type Run = {
   binding: Binding
   step: string
@@ -50,12 +54,32 @@ export type Progress = { attempt: string, request: string, percent: number | nul
 const sha = (body: string) => createHash('sha256').update(body).digest('hex')
 const count = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0
 
+function copyBinding({ attempt, route, account, model, role }: Binding): Binding {
+  return { attempt, route, account, model, role }
+}
+
+function snapshotRun(input: Run): Run {
+  const { binding, step, revision, required, optional, maxGuideBytes, tools, limits, hosted, progressIntervalMs } = input
+  const { turns, callsPerTurn, deadlineMs, spendCap } = limits
+  return {
+    binding: copyBinding(binding), step, revision, maxGuideBytes, hosted, progressIntervalMs,
+    limits: { turns, callsPerTurn, deadlineMs, spendCap },
+    tools: { required: [...tools.required], permitted: [...tools.permitted] },
+    required: required.map(({ digest, body }) => ({ digest, body })),
+    optional: optional.map(({ id, digest, about, load }) => ({
+      id, digest, about, load: async () => load.call({ id, digest, about, load }),
+    })),
+  }
+}
+
 /**
  * Open or resume a worker and verify its permissions and required instructions before accepting prompts.
+ * @param input - Settings for this handle, captured at entry. The provider still checks live authority at each effect.
  * @param clock - Current time in milliseconds on the same clock as the deadline.
  * @returns A session handle when ready, or a pending, unsupported, conflicting or uncertain result.
  */
-export async function openSession(run: Run, provider: Provider, store: Store, clock: () => number) {
+export async function openSession(input: Run, provider: Provider, store: Store, clock: () => number) {
+  const run = snapshotRun(input)
   const { binding, step, limits, tools, maxGuideBytes } = run, { attempt } = binding
   const unsupported = (unmet: string[]) => ({ kind: 'unsupported', unmet }) as const
   const uncertain = { kind: 'uncertain' } as const
@@ -65,9 +89,9 @@ export async function openSession(run: Run, provider: Provider, store: Store, cl
   if (!Object.values(binding).every(value => value.trim()) || !step || !run.revision || !limits.spendCap) invalid.push('binding')
   if (!count(limits.turns) || !count(limits.callsPerTurn) || !count(limits.deadlineMs) || !count(run.progressIntervalMs)) invalid.push('limits')
   if (limits.deadlineMs <= clock()) invalid.push('deadline')
-  for (const { digest, body } of run.required) {
-    if (sha(body) !== digest) invalid.push('guide ' + digest)
-    guides.set(digest, { digest, body })
+  for (const guide of run.required) {
+    if (sha(guide.body) !== guide.digest) invalid.push('guide ' + guide.digest)
+    guides.set(guide.digest, guide)
   }
   const preloadBytes = [...guides.values()].reduce((bytes, { body }) => bytes + Buffer.byteLength(body), 0)
   if (!count(maxGuideBytes) || preloadBytes > maxGuideBytes) invalid.push('guide size')
@@ -81,7 +105,7 @@ export async function openSession(run: Run, provider: Provider, store: Store, cl
   const start = store.transact<Opening>(attempt, saved => {
     const fields = ['attempt', 'route', 'account', 'model', 'role'] as const
     if (saved && fields.some(field => saved.binding[field] !== binding[field]))
-      return { result: { kind: 'conflict', original: saved.binding } }
+      return { result: { kind: 'conflict', original: copyBinding(saved.binding) } }
     // The outstanding turn may finish accounting. No further prompts may follow on that handle.
     if (saved?.turnOpen) return { result: uncertain, save: { ...saved, retired: true } }
     const prior = saved ?? { binding, delivered: [], turns: 0, turnOpen: false }
@@ -89,7 +113,7 @@ export async function openSession(run: Run, provider: Provider, store: Store, cl
   })
   if (start.kind !== 'opening') return start
   const session = start.session ??
-    await (start.isNew ? provider.open(binding) : provider.find(attempt)).catch(() => null)
+    await (start.isNew ? provider.open(copyBinding(binding)) : provider.find(attempt)).catch(() => null)
   const current = (change?: Partial<Saved>) => store.transact(attempt, saved => {
     if (saved?.handle !== handle || saved.retired) return { result: false }
     return change ? { result: true, save: { ...saved, ...change } } : { result: true }
@@ -97,13 +121,14 @@ export async function openSession(run: Run, provider: Provider, store: Store, cl
   if (!session || !current({ session })) return uncertain
 
   // Prove the session is limited before it sees the brief, on every open and resume.
-  const effective = await provider.restrict(session, { tools: tools.permitted, callsPerTurn: limits.callsPerTurn }).catch(() => null)
+  const effective = await provider.restrict(session, { tools: [...tools.permitted], callsPerTurn: limits.callsPerTurn }).catch(() => null)
   if (!effective || effective.session !== session) return unsupported(['permissions'])
+  const granted = [...effective.tools], { callsPerTurn } = effective
   const unmet = [
-    ...tools.required.filter(tool => !effective.tools.includes(tool)).map(tool => 'missing tool ' + tool),
-    ...effective.tools.filter(tool => !tools.permitted.includes(tool)).map(tool => 'extra tool ' + tool),
+    ...tools.required.filter(tool => !granted.includes(tool)).map(tool => 'missing tool ' + tool),
+    ...granted.filter(tool => !tools.permitted.includes(tool)).map(tool => 'extra tool ' + tool),
   ]
-  if (!count(effective.callsPerTurn) || effective.callsPerTurn > limits.callsPerTurn) unmet.push('call limit')
+  if (!count(callsPerTurn) || callsPerTurn > limits.callsPerTurn) unmet.push('call limit')
   for (const field of ['role', 'model'] as const) if (effective[field] !== binding[field]) unmet.push(field)
   if (effective.revision !== run.revision) unmet.push('checkout')
   if (run.hosted && effective.uploadApproved !== true) unmet.push('upload')
@@ -118,7 +143,7 @@ export async function openSession(run: Run, provider: Provider, store: Store, cl
   for (const guide of guides.values()) if (!before.has(guide.digest)) {
     if (!current()) return uncertain
     if (clock() >= limits.deadlineMs) return unsupported(['deadline'])
-    await provider.deliver(session, step, guide).catch(() => {})
+    await provider.deliver(session, step, { ...guide }).catch(() => {})
   }
   const after = await confirmed(), missing = [...guides.keys()].filter(digest => !after.has(digest))
   if (missing.length) return { kind: 'pending', session, missing } as const

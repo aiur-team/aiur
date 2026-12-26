@@ -261,13 +261,14 @@ test('two reconnects, one delivery or loss, each lookup reachable or down (48 hi
 test('the real session stays busy on a lost turn even when its receipt becomes readable', async t => {
   const { source, record } = fixture(t)
   let row: Saved | undefined, opens = 0, sends = 0
+  let openedAs: Saved['binding'] | undefined
   source.sessions = { transact(_key, decide) {
     const { result, save } = decide(row)
     if (save) row = save
     return result
   } }
   const provider: Provider = {
-    async open() { opens++; return 'S' },
+    async open(binding) { openedAs = binding; opens++; return 'S' },
     async find() { return 'S' },
     async restrict(session) {
       return { session, ...record.binding, revision: record.revision, tools: [], callsPerTurn: 1, uploadApproved: true }
@@ -277,7 +278,7 @@ test('the real session stays busy on a lost turn even when its receipt becomes r
     async turn() { sends++; throw Error('reply lost') },
   }
   const run = {
-    binding: record.binding, revision: record.revision, step: 'build', hosted: true, progressIntervalMs: 0,
+    binding: { ...record.binding }, revision: record.revision, step: 'build', hosted: true, progressIntervalMs: 0,
     required: [], optional: [], maxGuideBytes: 0, tools: { required: [], permitted: [] },
     limits: { turns: 2, callsPerTurn: 1, deadlineMs: record.deadlineMs, spendCap: record.limitRef },
   }
@@ -285,15 +286,26 @@ test('the real session stays busy on a lost turn even when its receipt becomes r
   const malformed = () => openSession({ ...run, maxGuideBytes: NaN }, provider, source.sessions, () => 10)
   assert.deepEqual(await malformed(), { kind: 'unsupported', unmet: ['guide size'] })
   assert.deepEqual([row, opens, sends], [undefined, 0, 0])
-  const handle = await start()
+  const opening = start()
+  run.binding.account = 'other'
+  assert.deepEqual(openedAs, record.binding)
+  openedAs.route = 'local'
+  const handle = await opening
   assert.equal(handle.kind, 'ready')
   assert.deepEqual(await handle.turn('once'), { kind: 'uncertain' })
   const outstanding = structuredClone(row)
+  const conflict = await start()
+  assert.equal(conflict.kind, 'conflict')
+  assert.deepEqual(conflict.original, record.binding)
+  conflict.original.account = 'other'
+  assert.deepEqual(row, outstanding, 'a conflicting caller cannot retire or edit a pending turn')
+  run.binding = { ...record.binding }
   assert.deepEqual(await malformed(), { kind: 'unsupported', unmet: ['guide size'] })
   assert.deepEqual(row, outstanding)
   assert.equal(await recoverAttempt('K', 0, { ...source, lookup: async () => undefined }), 'uncertain')
   assert.notEqual(await recoverAttempt('K', 0, source), 'uncertain')
   assert.deepEqual(await start(), { kind: 'uncertain' })
+  assert.deepEqual(row, { ...outstanding, retired: true }, 'a matching resume retires the handle without clearing the turn')
   assert.deepEqual([opens, sends], [1, 1])
 })
 

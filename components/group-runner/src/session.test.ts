@@ -49,7 +49,7 @@ function fixture() {
     if (save) saved.set(attempt, JSON.stringify(save))
     return result
   } }
-  return f
+  return Object.assign(f, { provider, store })
 }
 async function ready(f: ReturnType<typeof fixture>, more: Partial<Run> = {}) {
   const session = await f.open(more)
@@ -94,6 +94,169 @@ test('the worker gets exactly the guide bytes checked before provider startup', 
   assert.deepEqual(await mismatch.open({ required: [item, copy], maxGuideBytes: 2 }),
     { kind: 'unsupported', unmet: ['guide ' + item.digest] })
   assert.equal(mismatch.opened, 0)
+})
+
+test('editing the caller’s tool list during open cannot authorize an inherited writer', async () => {
+  const f = fixture(), permitted = ['read']
+  f.inherited.push('write')
+  f.canRestrict = false
+  const opening = f.open({ tools: { required: ['read'], permitted } })
+  assert.deepEqual(f.log, ['open'])
+  permitted.push('write')
+  assert.deepEqual(await opening, { kind: 'unsupported', unmet: ['extra tool write'] })
+  assert.deepEqual([disclosed(f), f.turns.length], [0, 0])
+})
+
+test('a hosted flag supplied by a getter still requires upload approval on open and resume', async () => {
+  let reads = 0
+  class Hosted {
+    get hosted() { reads++; return true }
+  }
+  const { hosted, ...settings } = run
+  const f = fixture(), input = Object.assign(new Hosted(), settings)
+  const open = () => openSession(input, f.provider, f.store, () => f.now)
+  f.effective.uploadApproved = false
+  assert.deepEqual(await open(), { kind: 'unsupported', unmet: ['upload'] })
+  assert.equal(disclosed(f), 0)
+  f.effective.uploadApproved = true
+  assert.equal((await open()).kind, 'ready')
+  assert.equal(disclosed(f), 2)
+  assert.equal(reads, 2)
+})
+
+test('getter-backed attempt and deadline are read once and retain their values', async () => {
+  const reads = { attempt: 0, deadline: 0 }
+  class Lease {
+    get attempt() { reads.attempt++; return 'a1' }
+  }
+  class Budget {
+    get deadlineMs() { reads.deadline++; return 500 }
+  }
+  const { attempt, ...identity } = binding
+  const { deadlineMs, ...caps } = run.limits
+  const f = fixture()
+  const session = await ready(f, { binding: Object.assign(new Lease(), identity), limits: Object.assign(new Budget(), caps) })
+  assert.deepEqual(f.saved().binding, binding)
+  f.now = 500
+  assert.deepEqual(await session.turn('late'), { kind: 'stopped', reason: 'deadline' })
+  assert.deepEqual(reads, { attempt: 1, deadline: 1 })
+})
+
+test('open and resume compare the provider to the original role, checkout, upload and tool requirements', async () => {
+  for (const resume of [false, true]) {
+    const f = fixture()
+    if (resume) await ready(f)
+    f.log.length = 0
+    f.effective = { role: 'writer', model: 'other', revision: 'S', tools: [], callsPerTurn: 3 }
+    const input = {
+      ...run, binding: { ...binding }, hosted: true, required: [guide('private')],
+      tools: { required: ['read'], permitted: ['read'] }, limits: { ...run.limits },
+    }
+    const opening = openSession(input, f.provider, f.store, () => f.now)
+    Object.assign(input.binding, { role: 'writer', model: 'other' })
+    input.revision = 'S'
+    input.hosted = false
+    input.tools.required.pop()
+    input.limits.callsPerTurn = 3
+    assert.deepEqual(await opening, {
+      kind: 'unsupported', unmet: ['missing tool read', 'call limit', 'role', 'model', 'checkout', 'upload'],
+    })
+    assert.deepEqual([disclosed(f), f.turns.length], [0, 0])
+  }
+})
+
+test('a ready handle uses its original budget and progress interval with the current clock', async () => {
+  const f = fixture(), input = { ...run, limits: { ...run.limits, turns: 1 }, progressIntervalMs: 100 }
+  const opening = openSession(input, f.provider, f.store, () => f.now)
+  Object.assign(input.limits, { deadlineMs: 20_000, spendCap: '20 USD', turns: 2 })
+  input.progressIntervalMs = 0
+  const session = await opening
+  assert.equal(session.kind, 'ready')
+  f.now = 100
+  assert.equal((await session.turn('once')).kind, 'done')
+  assert.deepEqual(f.turns, [{ prompt: 'once', remainingMs: 9900, spendCap: '5 USD', spent: 'unknown', progressRequest: 'a1/1' }])
+  assert.deepEqual(await session.turn('extra'), { kind: 'stopped', reason: 'turns' })
+  f.now = 10_000
+  assert.equal(await session.loadOptional('layout'), false)
+  assert.deepEqual(await session.turn('late'), { kind: 'stopped', reason: 'deadline' })
+  assert.equal(f.turns.length, 1)
+})
+
+test('extending the caller’s deadline while the provider opens cannot release a guide', async () => {
+  const f = fixture(), limits = { ...run.limits }
+  const opening = f.open({ limits })
+  f.now = limits.deadlineMs
+  limits.deadlineMs++
+  assert.deepEqual(await opening, { kind: 'unsupported', unmet: ['deadline'] })
+  assert.equal(disclosed(f), 0)
+})
+
+test('optional guides keep the approved identities and loaders, including across a pending read', async () => {
+  const f = fixture(), other = guide('unapproved')
+  const approved = { ...run.optional[0] }
+  const pending = { ...approved, id: 'pending', load: async () => other.body }
+  const optional = [approved, pending]
+  const opening = f.open({ optional })
+  Object.assign(approved, { about: 'changed', digest: other.digest, load: async () => other.body })
+  optional.push({ ...approved, id: 'added' })
+  const session = await opening
+  assert.equal(session.kind, 'ready')
+  assert.deepEqual(session.optional, [{ id: 'layout', about: 'Layout advice' }, { id: 'pending', about: 'Layout advice' }])
+  assert.equal(await session.loadOptional('added'), false)
+  assert.equal(await session.loadOptional('layout'), true)
+  const loading = session.loadOptional('pending')
+  pending.digest = other.digest
+  assert.equal(await loading, false)
+  assert.equal(f.log.at(-1), 'deliver ' + H3.body)
+})
+
+test('a loader using this.id reads only the approved guide on each request', async () => {
+  const f = fixture(), reads: string[] = []
+  const advice = {
+    id: 'approved', digest: guide('approved').digest, about: 'Advice',
+    async load() {
+      const id = this.id
+      reads.push(id)
+      this.id = 'changed by loader'
+      return id
+    },
+  }
+  const opening = f.open({ optional: [advice] })
+  advice.id = 'changed by caller'
+  const session = await opening
+  assert.equal(session.kind, 'ready')
+  const first = await session.loadOptional('approved')
+  const second = await session.loadOptional('approved')
+  assert.deepEqual(reads, ['approved', 'approved'])
+  assert.deepEqual([first, second], [true, true])
+  assert.equal(advice.id, 'changed by caller')
+})
+
+test('an adapter cannot approve its own extra tool by editing the restriction request', async () => {
+  const f = fixture(), permitted = ['read']
+  const restrict = f.provider.restrict
+  f.provider.restrict = async (session, rules) => {
+    const requested = rules.tools as string[]
+    requested.push('write')
+    return restrict(session, rules)
+  }
+  f.inherited.push('write')
+  assert.deepEqual(await f.open({ tools: { required: ['read'], permitted } }),
+    { kind: 'unsupported', unmet: ['extra tool write'] })
+  assert.deepEqual(permitted, ['read'])
+  assert.equal(disclosed(f), 0)
+})
+
+test('the worker cannot pass by reporting two different tool sets or call ceilings', async () => {
+  const f = fixture()
+  let tools = 0, calls = 0
+  f.provider.restrict = async session => ({
+    session, role: 'reviewer', model: 'm1', revision: 'R',
+    get tools() { return ++tools === 1 ? ['read', 'write'] : ['read'] },
+    get callsPerTurn() { return ++calls === 1 ? 5 : 1 },
+  })
+  assert.deepEqual(await f.open(), { kind: 'unsupported', unmet: ['extra tool write', 'call limit'] })
+  assert.deepEqual([tools, calls, disclosed(f)], [1, 1, 0])
 })
 
 test('a missing tool starts no turn, and the exact required guides unlock one', async () => {
