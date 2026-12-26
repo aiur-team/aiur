@@ -13,7 +13,7 @@
 
 ## Current catalog
 
-[47 product components](GROUPS.md) include 44 groups covering 76 active tools. [Aiur](GROUPS.md#aiur), [Donate](GROUPS.md#donate) and [Updates](GROUPS.md#updates) compose existing capabilities. The factory package stays optional. Updates can compare saved inventories without a scheduler or model. Count each underlying tool once. Excluding the two held apps leaves 49 direct jobs, 22 that use external inputs and five needing a companion capability. The 71 one-tool jobs include previews and saved examples. The [packaging decision](../requirements.md#component-packages) also needs evidence from a real consumer.
+[48 product components](GROUPS.md) include 44 groups covering 76 active tools. [Aiur](GROUPS.md#aiur), [Verify](GROUPS.md#verify), [Donate](GROUPS.md#donate) and [Updates](GROUPS.md#updates) compose existing capabilities. The factory package stays optional. Updates can compare saved inventories without a scheduler or model. Count each underlying tool once. Excluding the two held apps leaves 49 direct jobs, 22 that use external inputs and five needing a companion capability. The 71 one-tool jobs include previews and saved examples. The [packaging decision](../requirements.md#component-packages) also needs evidence from a real consumer.
 
 ## What the counts mean
 

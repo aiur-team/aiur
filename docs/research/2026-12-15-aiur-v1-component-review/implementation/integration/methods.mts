@@ -62,7 +62,7 @@ export function note(id:string,format:'detail'|'brief'='detail'){
   if(format==='brief'){
     const owner=byTicket.get(row.ticket)!.component
     return intro+'\n'+row.rule+'\nModel, assumptions and caller check · node docs/v1.mts '+owner+
-      (row.when?' · /aiur-component-test formal is optional.':'')
+      (row.when?' · /aiur-verify is optional.':'')
   }
   return [
     intro,
@@ -71,7 +71,7 @@ export function note(id:string,format:'detail'|'brief'='detail'){
     '- Assumes · '+row.assumes,
     '- Challenge · '+row.how,
     '- Caller check · '+row.boundary,
-    row.when?'- /aiur-component-test formal adds no scope or required checks.':''
+    row.when?'- /aiur-verify adds no scope or required checks.':''
   ].filter(Boolean).join('\n')
 }
 

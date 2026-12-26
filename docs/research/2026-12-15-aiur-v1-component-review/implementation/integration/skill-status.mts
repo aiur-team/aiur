@@ -57,7 +57,7 @@ function audit(rows:Skill[], byId:Map<string,Skill>) {
       const held = s.id==='BO-70'||s.id==='BO-71' ? ' / On hold' : ''
       const lines = ['**'+s.number+' / '+s.status+held+'** / '+target+guide+' / '+route+rule+' — '+s.task]
       if (s.status==='Outline') lines.push('**Gap** — '+s.gap)
-      if (s.id==='formal') lines.push(link('Compare verification tools','../../../2026-12-17-reuse-options/VERIFIERS.md'))
+      if (s.id==='formal') lines.push(link('Read the skill','../../../../../components/verify/SKILL.md'), link('Compare verification tools','../../../2026-12-17-reuse-options/VERIFIERS.md'))
       if (s.id==='BO-12'||s.id==='BO-55') lines.push(link('Optional code lookup','CODE-NAVIGATION.md#source-protocol'))
       for(const c of s.citations.filter(c=>c.use)) lines.push(link(c.kind+' / '+c.name,c.url)+' — '+c.use)
       const others=s.citations.filter(c=>!c.use).map(c=>link(c.kind+' / '+c.name,c.url))

@@ -12,7 +12,7 @@ const run = (...args) => execFileSync(process.execPath, ['--permission', '--allo
   { encoding:'utf8', timeout:45_000, stdio:'pipe' }).trim()
 
 test('each active tool has exactly one public group and a link back from its specification', () => {
-  assert.equal(catalog.length, 47)
+  assert.equal(catalog.length, 48)
   assert.equal(new Set(catalog.map(g => g.name.toLowerCase())).size, catalog.length)
   assert.deepEqual(new Set(catalog.map(g => g.category)), new Set(plan.epics.map(e => e.key)))
   assert.deepEqual(catalog.flatMap(g => g.members).sort(), active.map(t => t.component).sort())
@@ -32,7 +32,7 @@ test('each active tool has exactly one public group and a link back from its spe
 
 test('Aiur reuses the setup and help entries without registering a new tool or alias', () => {
   const products = catalog.filter(g => g.choice === 'composition')
-  assert.deepEqual(products.map(g => g.name), ['Aiur','Donate','Updates'])
+  assert.deepEqual(products.map(g => g.name), ['Aiur','Verify','Donate','Updates'])
   const aiur = catalog.find(g => g.category === 'run')
   assert.equal(aiur.name, 'Aiur')
   assert.deepEqual(aiur.members, [])

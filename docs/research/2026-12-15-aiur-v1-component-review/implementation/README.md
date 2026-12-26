@@ -6,7 +6,7 @@
 
 ## Directory
 
-[Browse 47 groups](integration/GROUPS.md) to find a tool. Open its specification for the scope of one job. Each group has a common overview. Keep its tools independently selectable.
+[Browse 48 groups](integration/GROUPS.md) to find a tool. Open its specification for the scope of one job. Each group has a common overview. Keep its tools independently selectable.
 
 **78 research components, 114 current capabilities.** [BO-24 · Model Registry](components/BO-24.md#design) includes [Login Profiles](components/BO-79.md). Its [4 account briefs](components/BO-79.md#implementation-units) sit outside the filed tickets. The older BO-79 link opens that section of the plan. Use `node docs/v1.mts model-registry` to start.
 

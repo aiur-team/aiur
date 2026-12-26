@@ -1,0 +1,156 @@
+[
+  {
+    "id": "runner",
+    "subject": "Runner",
+    "method": "model",
+    "kind": "model",
+    "status": "passed",
+    "checker": "TLA+ · TLC 1.8.0",
+    "digest": "RunnerRecovery.tla · 7a113767",
+    "rule": "A lost reply must never start a second worker.",
+    "checked": 15,
+    "bounds": "One submission, two readers, one reconnect each.",
+    "assumptions": "The original request can still arrive after an empty lookup.",
+    "outside": "Live providers, key expiry and guaranteed progress.",
+    "reason": "Every reachable state satisfied the single-start rule.",
+    "trace": {
+      "start": "Submit a job",
+      "decision": "No worker found",
+      "checked": [
+        "Look up the same job",
+        "At most one start",
+        "Wait for the original submission. An empty lookup cannot tell you whether it is still in flight."
+      ],
+      "challenge": [
+        "Submit a new job",
+        "Two workers start",
+        "A retry starts a worker. The delayed original then arrives and starts another. TLC found this path in the retry variant."
+      ]
+    },
+    "view": "history"
+  },
+  {
+    "id": "setup",
+    "subject": "Setup",
+    "method": "typescript",
+    "kind": "bounded",
+    "status": "passed",
+    "checker": "TypeScript · Node 24",
+    "digest": "previewSetup · 5529e728",
+    "rule": "A blocked update must leave its settings alone.",
+    "checked": 180,
+    "bounds": "2 scopes × 3 sources × 5 file states × 6 package states.",
+    "assumptions": "The host supplied a trusted inventory and canonical paths.",
+    "outside": "Other packages, concurrent edits and installation.",
+    "reason": "The implementation matched the independent permission table.",
+    "trace": {
+      "start": "Preview update",
+      "decision": "Version pinned",
+      "checked": [
+        "Defer the update",
+        "No edits proposed",
+        "The current package stays pinned. Its new settings and verification step are held together."
+      ],
+      "challenge": [
+        "Keep the new edits",
+        "Settings mismatch",
+        "The first preview proposed settings for a version the project could not install. The independent check caught it before merge."
+      ]
+    },
+    "view": "history"
+  },
+  {
+    "id": "events",
+    "subject": "Events",
+    "method": "typescript",
+    "kind": "bounded",
+    "status": "passed",
+    "checker": "TypeScript · Node 24 + SQLite",
+    "digest": "read · eab43bd1",
+    "rule": "A saved cursor must never skip into another stream.",
+    "checked": 14260,
+    "bounds": "46 journals × 31 cursors × 5 limits × 2 access decisions.",
+    "assumptions": "Journal generations are unique. Each read sees one snapshot.",
+    "outside": "Concurrent writes, full recovery and longer histories.",
+    "reason": "The reader refused a replaced journal at the same position.",
+    "trace": {
+      "start": "Resume at 2",
+      "decision": "Journal replaced",
+      "checked": [
+        "Report a gap",
+        "Refresh the view",
+        "The position belongs to the original journal. Read the current state before resuming from the new one."
+      ],
+      "challenge": [
+        "Trust position 2",
+        "Events skipped",
+        "A reader that checks only the number starts at event 3 and silently misses the first two events in the new journal."
+      ]
+    },
+    "view": "history"
+  },
+  {
+    "id": "ownership",
+    "subject": "Ownership",
+    "method": "kani",
+    "kind": "bounded",
+    "status": "passed",
+    "checker": "Kani 0.68.0 · CBMC 6.11.0",
+    "digest": "V0 · owner_at_latest_epoch · 07feb05f",
+    "rule": "Tied generations must leave ownership undecided.",
+    "bounds": "Two 64-bit generations in both orders. Loop bound 4.",
+    "assumptions": "Two different owners each report a valid claim.",
+    "outside": "Parsing, network failures, larger fleets and V1 behavior.",
+    "reason": "The symbolic check covered every pair of generations.",
+    "trace": {
+      "start": "Compare claims",
+      "decision": "Both at epoch 7",
+      "checked": [
+        "Reject the tie",
+        "No owner chosen",
+        "Either order gives the same answer. Only a strictly newer claim can identify one owner."
+      ],
+      "challenge": [
+        "Require a winner",
+        "Assertion fails",
+        "Equal generations refute the claim that a winner always exists. Kani rejected this deliberately false assertion on the archived Rust code."
+      ]
+    },
+    "view": "history"
+  },
+  {
+    "id": "review",
+    "view": "history",
+    "subject": "PR review",
+    "rule": "A queued worker must stop at its deadline.",
+    "method": "model",
+    "kind": "model",
+    "status": "passed",
+    "checker": "Node 24 · finite model",
+    "digest": "Runner · 65b0cea5",
+    "checked": 8172,
+    "reason": "An expired attempt cannot start a worker or deliver instructions.",
+    "change": {
+      "previous": "01dae92b9a02d2768f5bcee699c11d9e1b47ab4b",
+      "current": "65b0cea5ae92d1f37305aca4b3406348a7c3eb4f",
+      "summary": "The first model checked time at submission. Review added a second check when the worker starts."
+    },
+    "bounds": "One attempt, two turns, 113,568 transitions.",
+    "assumptions": "The provider checks the grant and deadline when the effect occurs.",
+    "outside": "Real provider timing and enforcement. This review changed the specification.",
+    "trace": {
+      "start": "Send launch",
+      "decision": "Deadline passes",
+      "checked": [
+        "Check again",
+        "Start refused",
+        "The request arrives late. The revised rule checks the deadline before starting the worker."
+      ],
+      "challenge": [
+        "Trust submission",
+        "Late start",
+        "The original rule allowed a queued worker to start after time ran out. This is a fault in the earlier model."
+      ]
+    }
+  }
+]

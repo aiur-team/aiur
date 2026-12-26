@@ -143,8 +143,8 @@ Refresh owner and callers on pickup. Use a fixture for unavailable peers. Stop o
       .split('\n')
     const boundary=byTicket.get(r.id)!
     const peer='[Review with '+boundary.peer+'](../integration/'+boundary.path+')'
-    const verification=verificationNote(r.id).replace('/aiur-component-test formal',
-      '[/aiur-component-test formal](../integration/VERIFICATION.md#one-procedure-for-any-repository)')
+    const verification=verificationNote(r.id).replace('/aiur-verify',
+      '[/aiur-verify](../integration/VERIFICATION.md#one-procedure-for-any-repository)')
     const studies=probes[r.id]?.map(path=>'['+path.split('.')[0]+'](../../../2026-12-17-reuse-options/probes/'+path+')')
     const evidence=studies?'Prior experiments · '+studies.join(' · ')+'\n\n':''
     const workflow=workflowNote(r.id)
