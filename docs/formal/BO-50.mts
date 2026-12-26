@@ -15,12 +15,14 @@ export const contract = {
     'The worker explicitly acknowledges a task separately. A trusted clock supplies an immutable read deadline at tick 10. Consumption carries the observed turn time, and a deadline event means no matching turn was confirmed by that tick.',
   ],
   invariants: [
+    'A channel edit requires a matching nonnegative safe integer revision with a safe successor. The last safe offer can still be claimed by its own revision.',
     'Only an eligible, current listener can wake. Chat and event settings remain separate. Chat self-reduction requires opt-in within the owner floor. Event changes need a separate grant within the owner ceiling. Restoration offers unread items once. Quiet cancels only unclaimed offers.',
     'At most one dispatch per direction across attempts and logins. An obsolete preview or a missing adapter cannot consume an eligible retry. Only a fresh, authorized dispatch can use a recovered capability. An intentional hold stays quiet. A timeout, sibling or second route cannot redirect it. Only authorized readers see status.',
     'An endpoint receipt cannot imply consumption. Only the matching turn can support a separate acceptance. Late evidence preserves a missed read deadline.',
   ],
   progress: 'An eligible dispatch can be reconciled by key after a restart. Without matching evidence it stays unresolved. Report an overdue direction once.',
   exclusions: [
+    'Revision and notice transitions model Chat channels. Check run and inherited watch revisions at the settings authority.',
     'The race explores one direction. Recovery varies the target and tests a second direction. Manual reads, concurrent storage, provider identity, real turn delivery, separate task completion and public alerts need boundary tests.',
     'A real owner grant, a durable notice and a complete hold history require the backing authority. Pending-only stores cannot distinguish replacements after a first restoration.',
   ],
@@ -124,32 +126,86 @@ type Settings = {
   selfMinimum?: Mode
 }
 type Channels = Record<Channel, Settings>
+
+function validRevision(revision: number) {
+  return Number.isSafeInteger(revision) && revision >= 0
+}
+
 function claimNotice(channels: Channels, channel: Channel, revision: number): Channels {
   const current = channels[channel]
-  if (current.offered?.revision !== revision) return channels
+  if (!validRevision(revision) || current.offered?.revision !== revision) return channels
   return { ...channels, [channel]: { ...current, offered: undefined } }
 }
 
 function change(channels: Channels, channel: Channel, mode: Mode, actor: 'owner' | 'self' | 'sibling', revision: number) {
   const prev = channels[channel]
   const refuse = actor === 'sibling' || revision !== prev.revision ||
+    !validRevision(revision) || revision === Number.MAX_SAFE_INTEGER ||
     (actor === 'self' && (prev.locked || !prev.selfMinimum ||
       modes.indexOf(mode) < modes.indexOf(prev.selfMinimum) || modes.indexOf(mode) > modes.indexOf(prev.mode)))
   if (refuse || prev.mode === mode) return { channels, notice: null }
+  const next = revision + 1
   const restored = modes.indexOf(prev.mode) < 2 && modes.indexOf(mode) >= 2
   const from = Math.max(prev.readThrough ?? 0, prev.announced)
   const unseen = prev.held - from
   const closing = modes.indexOf(mode) < 2
   const prior = closing && prev.offered ? prev.offered.from : prev.announced
-  const offered = restored && unseen > 0 ? { revision: revision + 1, from } : prev.offered
+  const offered = restored && unseen > 0 ? { revision: next, from } : prev.offered
   return {
     channels: { ...channels, [channel]: {
-      ...prev, mode, revision: revision + 1, announced: restored ? prev.held : prior,
+      ...prev, mode, revision: next, announced: restored ? prev.held : prior,
       offered: closing ? undefined : offered,
     } },
     notice: restored && unseen > 0 ? unseen : null,
   }
 }
+
+test('BO-50 · an invalid or exhausted revision cannot open or cancel a notice', () => {
+  const last = Number.MAX_SAFE_INTEGER
+  for (const revision of [-1, 0.5, NaN, Infinity, last, last + 1]) {
+    const held: Settings = { mode: 'async', locked: false, revision, held: 1, announced: 0 }
+    const open: Settings = { ...held, mode: 'sync', announced: 1, offered: { revision: 1, from: 0 } }
+    const channels = { C: held, D: open }
+    for (const [channel, mode] of [['C', 'sync'], ['D', 'mute']] as const) {
+      const result = change(channels, channel, mode, 'owner', revision)
+      assert.equal(result.channels, channels)
+      assert.equal(result.notice, null)
+    }
+  }
+})
+
+test('BO-50 · a stale claim cannot retire a replacement at the last safe revision', () => {
+  for (const revision of [0, Number.MAX_SAFE_INTEGER - 3]) {
+    const held: Settings = { mode: 'async', locked: false, revision, held: 1, announced: 0 }
+    const first = change({ C: held, D: held }, 'C', 'sync', 'owner', revision)
+    assert.equal(first.notice, 1)
+    const old = revision + 1
+    assert.equal(first.channels.C.offered?.revision, old)
+    const stillOpen = change(first.channels, 'C', 'steer', 'owner', old)
+    assert.equal(stillOpen.channels.C.offered?.revision, old)
+    assert.equal(claimNotice(stillOpen.channels, 'C', old).C.offered, undefined)
+
+    const quiet = change(first.channels, 'C', 'mute', 'owner', old)
+    const more = { ...quiet.channels, C: { ...quiet.channels.C, held: 2 } }
+    const replacement = change(more, 'C', 'sync', 'owner', revision + 2)
+    assert.equal(replacement.notice, 2)
+    assert.equal(replacement.channels.C.offered?.revision, revision + 3)
+    assert.equal(claimNotice(replacement.channels, 'C', old), replacement.channels)
+    const claimed = claimNotice(replacement.channels, 'C', revision + 3)
+    assert.equal(claimed.C.offered, undefined)
+    assert.equal(claimed.C.announced, 2)
+    assert.equal(claimed.D, held)
+  }
+})
+
+test('BO-50 · a rounded revision cannot identify an offer even on an exact match', () => {
+  const revision = Number.MAX_SAFE_INTEGER + 1
+  const item: Settings = {
+    mode: 'sync', locked: false, revision, held: 1, announced: 1, offered: { revision, from: 0 },
+  }
+  const channels = { C: item, D: item }
+  assert.equal(claimNotice(channels, 'C', revision + 1), channels)
+})
 
 test('BO-50 · restoration skips already-read and previously announced holds independently', () => {
   for (let held = 0; held <= 5; held++) {

@@ -75,6 +75,50 @@ test('restoring from Async gives one notice with a count and no replay', () => {
   assert.equal(set(store, owner, chat('async', 4)).notice, null)
 })
 
+test('the last safe revision identifies a replacement notice and cannot be reused to cancel it', () => {
+  const last = Number.MAX_SAFE_INTEGER
+  const store = settings({ [C]: row('async', last - 3) }, { [C]: 1 }, { locked: false, selfMinimum: 'async' })
+  const first = set(store, owner, chat('sync', last - 3))
+  assert.deepEqual(first.notice, { revision: last - 2, held: 1 })
+  assert.equal(set(store, agent, chat('async', last - 2)).revision, last - 1)
+  const restored = set(store, owner, chat('sync', last - 1))
+  assert.deepEqual(restored.notice, { revision: last, held: 1 })
+  const saved = store.get(C)
+  assert.notEqual(saved?.notice?.revision, first.notice.revision)
+
+  assert.equal(set(store, owner, chat('sync', last)).reason, 'unchanged')
+  assert.equal(set(store, agent, chat('async', last - 1)).reason, 'stale revision')
+  assert.equal(store.attempt({ role: 'agent', id: 'B' }, chat('async', last)), 'denied')
+  assert.equal(store.attempt(agent, chat('async', last)), 'unavailable')
+  assert.equal(store.get(C), saved)
+  assert.deepEqual(saved, { ...row('sync', last, { revision: last, held: 1 }), announced: 1 })
+})
+
+test('a watch may take the first or last safe successor of its run revision', () => {
+  const last = Number.MAX_SAFE_INTEGER
+  for (const [from, to] of [[0, 1], [last - 1, last]]) {
+    const store = settings({ [R]: row('off', from) }, { [w1]: 2 }, { locked: false, limit: 'queued' })
+    const raised = set(store, agent, event('queued', from, 'w1'))
+    assert.deepEqual(raised.notice, { revision: to, held: 2 })
+    assert.deepEqual(store.get(w1), { ...row('queued', to, raised.notice), announced: 2 })
+    assert.deepEqual(store.get(R), row('off', from))
+  }
+})
+
+test('invalid or exhausted revisions authorize no channel, run or inherited watch write', () => {
+  for (const value of [Number.MAX_SAFE_INTEGER, 2 ** 53, -1, 0.5, Infinity, null, '1']) {
+    const revision = value as number
+    const channel = row('async', revision), run = row('off', revision)
+    const store = settings({ [C]: channel, [R]: run }, { [C]: 1, [w1]: 2 }, { locked: false, limit: 'queued' })
+    assert.equal(store.attempt(agent, event('queued', revision, 'w1')), 'unavailable')
+    assert.equal(store.attempt(owner, chat('sync', revision)), 'unavailable')
+    assert.equal(store.attempt(owner, event('queued', revision)), 'unavailable')
+    assert.equal(store.get(w1), undefined)
+    assert.equal(store.get(C), channel)
+    assert.equal(store.get(R), run)
+  }
+})
+
 test('self changes are off by default. Granting one mode never changes a sibling or event rule', () => {
   const store = settings({ [C]: row('sync'), [D]: row('sync'), [R]: row('queued') })
   assert.equal(set(store, agent, chat('async', 1)).changed, false)
