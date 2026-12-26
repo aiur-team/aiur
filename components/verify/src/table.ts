@@ -45,7 +45,17 @@ export function checkTable<T>(table: Table<T>, run: (input: T) => string): Captu
       if (label === positive) result.reachable = true
     }
     result.complete = true
-    result.challenged = challenge(structuredClone(control.input)) === wrong
+    // A constant can hit the expected fault and even agree on the positive
+    // row. The same control must preserve a correct answer unlike the fault.
+    let hit = false, keptPositive = false, contrasted = false
+    for (const row of rows) {
+      const answer = challenge(structuredClone(row.input))
+      if (!valid(answer)) return result
+      if (row.label === label) hit = answer === wrong
+      if (row.label === positive) keptPositive = answer === row.expected
+      if (answer === row.expected && answer !== wrong) contrasted = true
+    }
+    result.challenged = hit && keptPositive && contrasted
     if (result.challenged && result.reachable) result.row.result = 'pass'
     return result
   } catch {

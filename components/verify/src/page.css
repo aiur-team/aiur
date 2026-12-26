@@ -18,6 +18,7 @@
 .av-head,.av-source {display:flex; align-items:center; justify-content:space-between; gap:1rem; padding:var(--av-space)}
 .av-head h2 {font-size:clamp(20px,2.35cqi,29px); font-weight:630; line-height:1.25; letter-spacing:-.028em; margin:8px 0 0; text-wrap:balance;color:inherit}
 .av-status,.av-lane-label,.av-meta dt {display:block; color:var(--av-soft); font-weight:600; font-size:13px}
+.av-main > .av-status {margin:0 var(--av-space) 10px}
 .av-status {display:flex; align-items:center; gap:8px}
 .av-status::before {content:""; width:8px; height:8px; border-radius:50%; background:currentColor; box-shadow:0 0 0 4px color-mix(in srgb,currentColor 11%,transparent)}
 .av-passed {color:var(--av-pass)}

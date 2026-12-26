@@ -29,6 +29,32 @@ test('a frozen truth table and a deliberate defect exercise the same real decisi
   assert.deepEqual(bad.failure, { input: 'first only', expected: 'hold', actual: 'go' })
   assert.equal(bad.checked, 2)
 })
+test('a control must reproduce the fault and preserve a positive and a distinct correct answer', () => {
+  const constant = () => 'go'
+  const inverted = (input: boolean[]) => good(input) === 'go' ? 'hold' : 'go'
+  const damaged = (input: boolean[]) => input[0] && input[1] ? 'other' : broken(input)
+  for (const run of [constant, inverted, damaged]) {
+    const capture = checkTable({ ...config, control: { ...config.control, run } }, good)
+    assert.equal(capture.challenged, false)
+    assert.equal(inspect(plan, [capture]).status, 'unverified')
+  }
+  const binary = { ...config, plan: { ...plan, cases: 2 }, rows: [rows[1], rows[3]] }
+  assert.equal(checkTable({ ...binary, control: { ...config.control, run: constant } }, good).challenged, false)
+  assert.equal(checkTable(config, good).challenged, true)
+})
+
+test('control target and label must identify a distinct fault before any execution', () => {
+  const duplicate = rows.map((row, i) => i === 0 ? { ...row, label: rows[1].label } : row)
+  for (const patch of [{ rows: duplicate }, { control: { ...config.control, wrong: 'hold' } }]) {
+    let ran = false
+    assert.throws(() => checkTable({ ...config, ...patch }, input => {
+      ran = true
+      return good(input)
+    }), /invalid table/)
+    assert.equal(ran, false)
+  }
+})
+
 test('a missing control, a crash, an incomplete table or a repeated label cannot earn a pass', () => {
   for (const run of [good, () => 'other', () => { throw Error('no tool') }]) {
     const record = checkTable({ ...config, control: { ...config.control, run } }, good)

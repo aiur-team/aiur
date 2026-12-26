@@ -61,9 +61,13 @@ For a trusted standalone harness, run `bash components/verify/tools/native.bash 
 
 Use `bash components/verify/tools/native.bash bash /path/to/fixture.bash "two words"`. The fixture runs in a fresh directory with literal arguments and a minimal environment. Check its files before exit. A missing tool, bad syntax or failure propagates as a nonzero exit. Check the exact expected failure. [The smoke test](../../components/verify/test/native.test.ts) covers a failing command, a spaced path and cleanup. These are observations of a shell boundary. The helper executes trusted code and provides **no security isolation**.
 
+A table control must reproduce its declared fault, preserve the positive example and give a correct answer different from the fault somewhere in the domain. A constant can pass the first two tests. When a two-row table leaves no contrast, add a meaningful input that should still be refused or use a different control. Otherwise the check stays unverified.
+
 ## PR review
 
-Pass the full history of **one job** at a time. Resolve contradictory observation IDs before filtering producers. Choose the latest authenticated attempt **before** matching its inputs to the rule. For a PR, pass the observation ID and the authenticated run and attempt identity from PR Check. A retry number alone can recur across jobs. Two different reports for one producer, case and attempt leave the history disputed, even after a later success. Missing pages, disputed order, a changed domain or an unconfirmed rerun leave the current check unverified. The default history view makes no claim about the current PR.
+Pass the full history of **one job** at a time. Resolve contradictory observation IDs before filtering producers. Choose the latest authenticated attempt **before** matching its inputs to the rule. For a PR, pass the observation ID and the authenticated run and attempt identity from PR Check. A retry number alone can recur across jobs. Two different reports for one producer, case and attempt leave the history disputed, even after a later success. Reconcile duplicate uploads against the authoritative job record and reread the complete history. Keep the original evidence for audit. The same commit can qualify once the source establishes one canonical report per attempt. An unexplained conflict stays unverified.
+
+Missing pages, disputed order, a changed domain or an unconfirmed rerun leave the current check unverified. The default history view makes no claim about the current PR.
 
 [Example from #9555](https://github.com/aiur-team/aiur/pull/9555) · [Revisions](https://github.com/aiur-team/aiur/compare/01dae92b9a...65b0cea5a)
 

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import test from 'node:test'
+import test, { type TestContext } from 'node:test'
 import { readProofs, verifyPage } from '../src/page.ts'
 const scope = { actor: 'owner', account: 'alpha', project: 'game', repository: 'studio/game', grantRevision: 'r1' }
 const proof = {
@@ -49,8 +49,7 @@ test('public examples are valid records. A reported failure must stay distinct f
   }
 })
 
-// Keep a reference a previous Dashboard contribution could still hold after navigation.
-test('a missing rule never selects a different comparison and retired controls stay inert', t => {
+function testDocument(t: TestContext) {
   class Item extends EventTarget {
     className = ''
     textContent = ''
@@ -72,6 +71,34 @@ test('a missing rule never selects a different comparison and retired controls s
     else Reflect.deleteProperty(globalThis, 'document')
   })
   Object.defineProperty(globalThis, 'document', { configurable: true, value: { createElement: () => new Item() } })
+  return Item
+}
+
+test('only a passed rule can illustrate the broken variant, even with a saved challenge selected', t => {
+  const Item = testDocument(t)
+  const root = new Item()
+  const failure = { input: 'resume', expected: 'wait', actual: 'retry' }
+  const proofs = [proof, { ...proof, id: 'broken', status: 'failed', failure },
+    { ...proof, id: 'missing', status: 'unverified', reason: 'New evidence pending' }]
+  const dispose = verifyPage.mount({
+    root: root as unknown as HTMLElement, scope, signal: new AbortController().signal,
+    route: { view: 'verify', path: [], filter: 'challenge', scrollTop: 0, focus: '' },
+    read: () => ({ state: 'ready', validatedAtMs: 0, value: { scope, proofs } }),
+    save() {},
+  })
+  t.after(dispose)
+  const [menu, body] = root.children[0].children
+  const labels = () => body.children.map(item => item.textContent).filter(Boolean)
+  assert.deepEqual(labels(), ['Illustrated comparison'])
+  menu.children[1].dispatchEvent(new Event('click'))
+  assert.deepEqual(labels(), ['Recorded counterexample'])
+  menu.children[2].dispatchEvent(new Event('click'))
+  assert.deepEqual(labels(), ['New evidence pending'])
+})
+
+// Keep a reference a previous Dashboard contribution could still hold after navigation.
+test('a missing rule never selects a different comparison and retired controls stay inert', t => {
+  const Item = testDocument(t)
   const missing = new Item()
   const release = verifyPage.mount({
     root: missing as unknown as HTMLElement, scope, signal: new AbortController().signal,

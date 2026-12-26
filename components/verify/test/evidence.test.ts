@@ -142,6 +142,49 @@ test('one observation ID cannot describe two rules, even if one capture matches'
   assert.equal(inspect(plan, [a, b]).status, 'unverified')
 })
 
+test('PR selection requires both the observation ID and the exact attempt', () => {
+  const capture = { ...good(), advisory: 'For the selected run only' }
+  const { observationId, attempt } = capture.row
+  assert.equal(inspect(plan, [capture], { view: 'pr', selected: { observationId, attempt } }).status, 'passed')
+  for (const selected of [{ observationId, attempt: 'another' }, { observationId: 'other', attempt }]) {
+    const result = inspect(plan, [capture], { view: 'pr', selected })
+    assert.equal(result.status, 'unverified')
+    assert.equal(result.advisory, undefined)
+  }
+})
+
+test('independent operations and environments cannot invalidate the selected job', () => {
+  const current = good()
+  for (const field of ['operation', 'environment'] as const) {
+    const unrelated = good({ ...plan, [field]: 'other' })
+    unrelated.row.observationId = 'parallel'
+    unrelated.row.result = 'fail'
+    unrelated.failure = violation
+    for (const rows of [[current, unrelated], [unrelated, current]]) {
+      for (const selection of [{ view: 'history' }, { view: 'pr', selected: current.row }] as const) {
+        assert.deepEqual(inspect(plan, rows, selection), inspect(plan, [current], selection), field)
+      }
+    }
+  }
+})
+
+test('positive evidence cannot carry a counterexample or an invalid optional count', () => {
+  const reported = inspect(plan, [{ ...good(), failure: violation }])
+  assert.equal(reported.status, 'unverified')
+  assert.equal(reported.failure, undefined)
+  for (const failure of [null, false, '']) {
+    const malformed = { ...good(), failure } as unknown as Capture
+    assert.equal(inspect(plan, [malformed]).status, 'unverified')
+  }
+  const model: Plan = { ...plan, method: 'model', cases: undefined }
+  const capture = good(model)
+  assert.equal(inspect(model, [capture]).status, 'passed')
+  assert.equal(inspect(model, [{ ...capture, checked: 7 }]).checked, 7)
+  for (const checked of [0, -1, 1.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
+    assert.equal(inspect(model, [{ ...capture, checked }]).status, 'unverified', String(checked))
+  }
+})
+
 test('producer filtering never hides two different reports with one observation ID', () => {
   const a = good(), b = good()
   b.row.producer = 'second-job'

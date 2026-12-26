@@ -92,7 +92,7 @@ export function inspect(approved: Plan, captures: readonly Capture[], selection:
   if (warning !== undefined || (advisory !== undefined && !named(advisory))) {
     return { ...unknown('Unresolved premise or invalid warning'), ...notes }
   }
-  if (failure || complete !== true || reachable !== true || challenged !== true ||
+  if (failure !== undefined || complete !== true || reachable !== true || challenged !== true ||
       (checked !== undefined && !count) || (cases !== undefined && cases !== count)) {
     return unknown('Incomplete coverage or missing control')
   }
