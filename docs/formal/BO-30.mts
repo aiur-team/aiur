@@ -4,28 +4,32 @@ import test from 'node:test'
 // Sources: docs/research/2026-12-15-aiur-v1-component-review/implementation/components/BO-30.md, integration/reviews/27-39.md, integration/HOST-CAPACITY.md (ticket checks).
 // No merged code exists for this owner yet.
 // Domain of the choice: two tasks of two projects with five service values (one missing), four weights, two urgencies, three impacts, one earlier pass, both queue orders.
-// Two hosts with three priorities, four slot counts, three handoff facts, freshness, one capability and a pin. Bursts of ten slots on two hosts.
+// Two hosts with three priorities, four slot counts, three handoff facts, freshness, one capability, a pin, and money for both, for one or for neither of them. Bursts of ten slots on two hosts.
 // Domain of the dispatch: tasks T (ranked first) and U, one slot, two callers, two queue revisions, two attempts for T, a pause, a question that opens and closes,
 // a withdrawn grant or an ended offer, a lost launch and every order of these. U has one attempt. A lost launch can still arrive late, or it ran and ended unseen.
+// Domain of the holds: every set of four holds, one key and three answers.
 export const contract = {
   owner: 'BO-30',
   scope: 'Which ready task runs next and on which host, and the last check between that choice and one real start.',
   assumptions: [
     'Tickets (BO-09), Host Capacity (BO-28), Spend Limits (BO-25) and Work Claims (BO-03) supply current facts. The scheduler never derives them from labels.',
-    'Service of all projects is measured over the same time window, in whole units.',
+    'Service of all projects is measured over the same time window, in whole units. Whoever measures it (BO-28) reports 0 for a new project. Until then that project starts nothing.',
     'Admission reads all facts and saves claim, slot and dispatch key in one step. The launcher checks the same facts again when the launch arrives.',
+    'One gateway has one funded route per task. A caller keeps every key that it has sent.',
     'A withdrawn grant or an ended offer never returns. A new one has a new name and needs a new plan.',
     'A refusal or an exit comes from the launcher for this exact key. Silence proves nothing.',
   ],
   invariants: [
-    'Only a task that is eligible, funded and fits a fresh host with a known free slot is chosen. Unknown is never free.',
+    'Only an eligible task on a fresh, fitting host with a known free slot is chosen, and only with money for this task on this host. Unknown is never free.',
     'Within the highest urgency the project with the least service for its weight goes first, compared exactly. Missing service gives no winner.',
     'Among usable hosts the lowest stated priority wins, then more slots, then the fixed order of the identity. The order of the input never matters.',
     'A burst charges each choice for the preview only. Measured service and grants stay unchanged.',
+    'The place goes to the task that is first at the admission, whoever asks first. A place that was given stays given.',
     'A plan for an older queue starts nothing. That, a stop, an open question, a withdrawn grant and an ended offer also stop a launch that is already on its way.',
     'One dispatch key starts at most once. A slot stays taken until a proven end or a proven refusal.',
+    'The key finds its launch also when its caller has a newer plan. A refusal gives back only the hold of its own key.',
   ],
-  progress: 'With one eligible funded task, a fitting host and unchanged facts, a plan, an admission and an arrival lead to one start. A lost launch keeps its slot until its end is proven.',
+  progress: 'With one eligible funded task, known service, a fitting host and unchanged facts, a plan, an admission and an arrival give one start. A lost launch keeps its slot until its proven end.',
   exclusions: [
     'A stop after the worker has started (BO-01) and the measurement of service (BO-28).',
     'Fairness over long times. Only the next choice and one burst are judged. A replay with real durations has to show the waits.',
@@ -41,7 +45,9 @@ export const contract = {
 } as const
 
 export type Task = {
-  project: string, id: string, urgency: number, order: number, eligible?: boolean, funded?: boolean, needs: readonly string[], pin?: { gateway: string, instance: string }
+  project: string, id: string, urgency: number, order: number, eligible?: boolean, needs: readonly string[], pin?: { gateway: string, instance: string }
+  // Per gateway. A missing entry means that nobody knows.
+  funded: Readonly<Record<string, boolean>>
   // How many tickets this step releases, and whether a smaller task already went before it once.
   releases?: number, passed?: boolean
 }
@@ -52,7 +58,8 @@ export type Facts = {
 }
 export type Weaker = 'round the ratio' | 'missing service is zero' | 'service before urgency' | 'compare raw service' | 'impact before service' | 'partial impact counts' | 'forget the pass' |
   'first in the list wins' | 'unknown slots are free' | 'old offers count' | 'capability is a preference' | 'unset priority first' | 'slots before priority' | 'ignore the handoff' |
-  'move a pinned task' | 'unknown eligibility is ready' | 'unknown funding is enough' | 'no provisional charge' | 'inherited names count'
+  'move a pinned task' | 'unknown eligibility is ready' | 'unknown funding is enough' | 'no provisional charge' | 'inherited names count' |
+  'money for any host is enough' | 'round the occupancy'
 
 // A name from outside can be 'constructor'. Only a value that was really given counts.
 const own = <T,>(values: Readonly<Record<string, T>>, key: string, weaker?: Weaker): T | undefined => Object.hasOwn(values, key) || weaker === 'inherited names count' ? values[key] : undefined
@@ -71,17 +78,26 @@ export function rankWork(tasks: readonly Task[], facts: Pick<Facts, 'weights' | 
     const left = weaker === 'round the ratio' ? served(a) / weight(a) : served(a) * weight(b), right = weaker === 'round the ratio' ? served(b) / weight(b) : served(b) * weight(a)
     return left < right ? -1 : left > right ? 1 : 0
   }
+  // Exact also for large numbers. A product of two safe numbers can be too large for a number.
+  const occupancy = (a: Task, b: Task) => {
+    const taken = (task: Task) => own(facts.occupied, task.project, weaker) ?? 0, of = (task: Task) => facts.weights[task.project]
+    if (weaker === 'round the occupancy' || weaker === 'inherited names count') return taken(a) * of(b) - taken(b) * of(a)
+    const left = BigInt(taken(a)) * BigInt(of(b)), right = BigInt(taken(b)) * BigInt(of(a))
+    return left < right ? -1 : left > right ? 1 : 0
+  }
   const pass = (a: Task, b: Task) => weaker === 'forget the pass' ? 0 : Number(b.passed ?? false) - Number(a.passed ?? false)
   return [...group].sort((a, b) => first(weaker === 'impact before service' ? impact(a, b) : 0, service(a, b), pass(a, b), impact(a, b),
-    (own(facts.occupied, a.project, weaker) ?? 0) * facts.weights[b.project] - (own(facts.occupied, b.project, weaker) ?? 0) * facts.weights[a.project],
+    occupancy(a, b),
     ...(weaker === 'first in the list wins' ? [] : [a.order - b.order, bytes(a.project, b.project), bytes(a.id, b.id)])))[0]
 }
 
 /** Each host with the reason why it cannot take the task, or the best host first. */
 export function rankHosts(task: Task, facts: Pick<Facts, 'offers' | 'limits'>, weaker?: Weaker) {
+  const money = (offer: Offer) => weaker === 'money for any host is enough' ? Object.values(task.funded).includes(true) : own(task.funded, offer.gateway)
   const reason = (offer: Offer) =>
     task.pin && name(task.pin) !== name(offer) && weaker !== 'move a pinned task' ? 'pinned elsewhere' : !offer.fresh && weaker !== 'old offers count' ? 'stale' :
     task.needs.some(need => !offer.has.includes(need)) && weaker !== 'capability is a preference' ? 'missing capability' :
+    money(offer) === undefined && weaker !== 'unknown funding is enough' ? 'funding unknown' : money(offer) === false ? 'not funded' :
     offer.slots === undefined && weaker !== 'unknown slots are free' ? 'slots unknown' : offer.slots === 0 ? 'full' :
     offer.limit !== undefined && !((own(facts.limits, offer.limit) ?? 0) >= 1) ? 'shared limit' : undefined
   const usable = facts.offers.filter(offer => !reason(offer)), comparable = weaker !== 'ignore the handoff' && usable.every(offer => offer.near !== undefined)
@@ -106,7 +122,6 @@ export function place(facts: Facts, weaker?: Weaker): Placement {
   const excluded: string[] = [], ready = tasks.filter((task, i) => {
     const hosts = rankHosts(task, facts, weaker)
     const why = task.eligible === undefined && weaker !== 'unknown eligibility is ready' ? 'eligibility unknown' : task.eligible === false ? 'not eligible' :
-      task.funded !== true && !(weaker === 'unknown funding is enough' && task.funded === undefined) ? 'not funded' :
       hosts.usable.length ? undefined : 'no host: ' + hosts.excluded.join(', ')
     if (why) excluded.push(keys[i] + ' ' + why)
     return !why
@@ -131,7 +146,8 @@ export function burst(facts: Facts, quantum: bigint, weaker?: Weaker) {
   }
 }
 
-const job = (project: string, id: string, more: Partial<Task> = {}): Task => ({ project, id, urgency: 1, order: 1, eligible: true, funded: true, needs: [], ...more })
+const everywhere = Object.fromEntries(['A', 'B', 'a', 'gpu', 'cpu', '\u{1f600}', '\uff5e'].map(gateway => [gateway, true]))
+const job = (project: string, id: string, more: Partial<Task> = {}): Task => ({ project, id, urgency: 1, order: 1, eligible: true, funded: everywhere, needs: [], ...more })
 const host = (gateway: string, more: Partial<Offer> = {}): Offer => ({ gateway, instance: 'i', fresh: true, priority: 1, slots: 1, has: [], ...more })
 const facts = (more: Partial<Facts>): Facts => ({ tasks: [], offers: [host('A')], weights: { a: 7, b: 3 }, service: { a: 0n, b: 0n }, occupied: {}, limits: {}, ...more })
 const winner = (more: Partial<Facts>) => { const next = place(facts(more)); return 'hold' in next ? next.hold : next.task.project + next.task.id + '@' + next.offer.gateway }
@@ -143,7 +159,11 @@ test('BO-30 allowed: an offline GPU keeps its pinned task waiting, and a funded 
   assert.deepEqual([next.task.project, next.offer.gateway, next.excluded], ['b', 'cpu', ['["a","1"] no host: ["cpu","i"] pinned elsewhere, ["gpu","i"] stale']])
   const two = [job('a', '1'), job('b', '1')]
   assert.deepEqual([winner({ tasks: two, service: { a: 60n, b: 40n } }), winner({ tasks: two, service: { a: 100n, b: 40n } })], ['a1@A', 'b1@A'])
-  assert.equal(winner({ tasks: [two[0], { ...two[1], funded: false }], service: { a: 100n, b: 40n } }), 'a1@A')
+  assert.equal(winner({ tasks: [two[0], { ...two[1], funded: { A: false } }], service: { a: 100n, b: 40n } }), 'a1@A')
+  // The money is for X, and only Y is fresh. Money for another host starts nothing.
+  const split = facts({ tasks: [job('a', '1', { needs: ['gpu'], funded: { X: true } })], offers: [host('X', { fresh: false, has: ['gpu'] }), host('Y', { has: ['gpu'] })] })
+  assert.deepEqual(place(split), { hold: 'none-eligible', excluded: ['["a","1"] no host: ["X","i"] stale, ["Y","i"] funding unknown'] })
+  assert.ok('task' in place(split, 'money for any host is enough'))
 })
 
 test('BO-30 refused: unknown facts, double identities, missing service and a used shared limit', () => {
@@ -153,6 +173,9 @@ test('BO-30 refused: unknown facts, double identities, missing service and a use
   assert.equal(winner({ tasks: [job('a', '1'), job('a', '1')] }), 'invalid')
   assert.equal(winner({ tasks: [job('a', '1')], weights: { a: 0 } }), 'invalid')
   assert.equal(winner({ tasks: [job('a', '1'), job('b', '1')], service: { a: 5n } }), 'incomplete-service')
+  // Also for the only task. A new project has to be reported with 0 first.
+  const single = { tasks: [job('a', '1')], service: {} }
+  assert.deepEqual([winner(single), winner({ ...single, service: { a: 0n } }), 'task' in place(facts(single), 'missing service is zero')], ['incomplete-service', 'a1@A', true])
   for (const wrong of [-1, 0.5, NaN]) for (const broken of [{ tasks: [job('a', '1', { urgency: wrong })] }, { tasks: [job('a', '1', { order: wrong })] },
     { tasks: [job('a', '1', { releases: wrong })] }, { offers: [host('A', { slots: wrong })] }, { offers: [host('A', { priority: wrong })] }, { occupied: { a: wrong } }, { limits: { team: wrong } },
     { weights: { a: wrong } }]) assert.equal(winner({ tasks: [job('a', '1')], ...broken }), 'invalid')
@@ -164,6 +187,10 @@ test('BO-30 refused: unknown facts, double identities, missing service and a use
   const taken = { weights, service: { constructor: 0n, b: 0n }, occupied: { b: 1 } }, turned = [{ ...odd[0], order: 2 }, { ...odd[1], order: 1 }]
   assert.deepEqual([rankWork(turned, taken), rankWork([turned[1], turned[0]], taken, 'inherited names count')], [turned[0], turned[1]])
   assert.notEqual(rankWork(odd, { weights, service: { b: 0n }, occupied: {} }, 'inherited names count'), 'incomplete-service')
+  // 9,007,199,254,740,991 times 5 and 9,007,199,254,740,990 times 5 are one number for a floating point product.
+  const top = Number.MAX_SAFE_INTEGER, large = { weights: { a: top - 1, b: top }, service: { a: 0n, b: 0n }, occupied: { a: 5, b: 5 } }
+  assert.deepEqual([rankWork([job('a', '1'), job('b', '1', { order: 2 })], large), rankWork([job('a', '1'), job('b', '1', { order: 2 })], large, 'round the occupancy')],
+    [job('b', '1', { order: 2 }), job('a', '1')])
   // Two names of one provider budget. It has one place left, so one of three jobs starts.
   const shared = facts({ tasks: [1, 2, 3].map(id => job('a', String(id))), offers: [host('A', { limit: 'team', slots: 2 }), host('B', { limit: 'team', slots: 2 })], limits: { team: 1 } })
   assert.deepEqual([burst(shared, 10n).chosen.length, winner({ ...shared, limits: {} })], [1, 'none-eligible'])
@@ -199,10 +226,11 @@ function hosts(weaker?: Weaker) {
   let count = 0, chosen = 0, wrong = 0
   const kinds = [undefined, 1, 2].flatMap(priority => [undefined, 0, 1, 2].flatMap(slots => [true, false].flatMap(fresh =>
     [undefined, true, false].flatMap(near => [[], ['gpu']].map(has => ({ priority, slots, fresh, near, has }))))))
-  for (const x of kinds) for (const y of kinds) for (const pin of [undefined, { gateway: 'B', instance: 'i' }]) {
+  for (const x of kinds) for (const y of kinds) for (const pin of [undefined, { gateway: 'B', instance: 'i' }])
+    for (const funded of [{ a: true, B: true }, { a: true }, { a: false, B: true }, {}] as Record<string, boolean>[]) {
     if (weaker && wrong) return [count, chosen, wrong]
-    const a = host('a', x), b = host('B', y), task = job('p', '1', { needs: ['gpu'], pin }), get = (offers: Offer[]) => rankHosts(task, { offers, limits: {} }, weaker).usable[0]
-    const best = get([a, b]), can = (offer: Offer) => offer.fresh && offer.has.length > 0 && (offer.slots ?? 0) > 0 && (!pin || offer === b)
+    const a = host('a', x), b = host('B', y), task = job('p', '1', { needs: ['gpu'], pin, funded }), get = (offers: Offer[]) => rankHosts(task, { offers, limits: {} }, weaker).usable[0]
+    const best = get([a, b]), can = (offer: Offer) => offer.fresh && funded[offer.gateway] && offer.has.length > 0 && (offer.slots ?? 0) > 0 && (!pin || offer === b)
     count++
     if (best !== get([b, a])) { wrong++; continue }
     if (!best) { if (can(a) || can(b)) wrong++; continue }
@@ -235,7 +263,7 @@ function bursts(weaker?: Weaker) {
 }
 
 test('BO-30 bounded: every choice of two tasks, of two hosts and of ten slots', () => {
-  assert.deepEqual([works(), hosts(), bursts()], [[57_600, 16_128, 0], [41_472, 7_452, 0], [288, 0]])
+  assert.deepEqual([works(), hosts(), bursts()], [[57_600, 16_128, 0], [165_888, 15_228, 0], [288, 0]])
   const even = burst(facts({ weights: { a: 1, b: 1 }, service: { a: 99n, b: 100n }, offers: [host('A', { slots: 4 }), host('B', { slots: 6 })],
     tasks: ['a', 'b'].flatMap(project => Array.from({ length: 10 }, (_, id) => job(project, String(id)))) }), 10n)
   assert.equal(even.chosen.filter(({ task }) => task.project === 'a').length, 5)
@@ -248,11 +276,11 @@ test('BO-30 negative control: each weaker ranking gives someone the wrong place'
   const inWork: Weaker[] = ['round the ratio', 'missing service is zero', 'service before urgency', 'compare raw service', 'impact before service', 'partial impact counts', 'forget the pass',
     'first in the list wins']
   const inHosts: Weaker[] = ['unknown slots are free', 'old offers count', 'capability is a preference', 'unset priority first', 'slots before priority', 'ignore the handoff', 'move a pinned task',
-    'first in the list wins']
+    'first in the list wins', 'money for any host is enough', 'unknown funding is enough']
   for (const weaker of inWork) assert.ok(works(weaker)[2] > 0, weaker)
   for (const weaker of inHosts) assert.ok(hosts(weaker)[2] > 0, weaker)
   assert.ok(bursts('no provisional charge')[1] > 0)
-  for (const [weaker, more] of [['unknown eligibility is ready', { eligible: undefined }], ['unknown funding is enough', { funded: undefined }]] as const) {
+  for (const [weaker, more] of [['unknown eligibility is ready', { eligible: undefined }], ['unknown funding is enough', { funded: {} }]] as const) {
     const unsure = facts({ tasks: [job('a', '1', more)] })
     assert.deepEqual(['task' in place(unsure), 'task' in place(unsure, weaker)], [false, true])
   }
@@ -268,11 +296,12 @@ export type State = {
   previews: Record<'c1' | 'c2', { task: Work, attempt: number, revision: number } | null>, launches: readonly Launch[]
 }
 export type Action =
-  | { do: 'plan' | 'recover', by: 'c1' | 'c2' } | { do: 'admit', by: 'c1' | 'c2', readable: boolean } | { do: 'arrive' | 'lose' | 'exit', task: Work, attempt: number }
+  | { do: 'plan', by: 'c1' | 'c2' } | { do: 'admit', by: 'c1' | 'c2', readable: boolean } | { do: 'arrive' | 'lose' | 'exit' | 'recover', task: Work, attempt: number }
   | { do: 'reorder' | 'pause' | 'resume' | 'ask' | 'answer' | 'withdraw' | 'offerEnds' }
 export type WeakerDispatch = 'ignore the queue' | 'an old launch still starts' | 'ignore the pause' | 'ignore the question' | 'ignore the grant' | 'ignore the end of the offer' |
   'unread facts are clear' |
-  'check only before the send' | 'launch again when uncertain' | 'silence means not started' | 'silence frees the slot' | 'ignore the slot' | 'the plan reserves'
+  'check only before the send' | 'launch again when uncertain' | 'silence means not started' | 'silence frees the slot' | 'ignore the slot' | 'the plan reserves' |
+  'the first caller wins' | 'only the last plan is recovered'
 export const start: State = { revision: 1, paused: false, question: false, granted: true, ended: false, previews: { c1: null, c2: null }, launches: [] }
 
 /** The facts that a start needs at this moment. The pause and the question belong to T only. */
@@ -281,6 +310,9 @@ export function permitted(s: State, task: Work, weaker?: WeakerDispatch) {
     (s.granted || weaker === 'ignore the grant') && (!s.ended || weaker === 'ignore the end of the offer')
 }
 
+/** The task that is first now: T, unless it is stopped or already started. A refused launch can be tried again. */
+const leader = (s: State) => (['T', 'U'] as const).find(task => permitted(s, task) && s.launches.every(launch => launch.task !== task || launch.at === 'refused'))
+
 /** One action of a caller, of the launcher or of a person. undefined: it is not possible now. */
 export function step(s: State, a: Action, weaker?: WeakerDispatch): { state: State, answer: string } | undefined {
   const to = (answer: string, change: Partial<State> = {}) => ({ answer, state: { ...s, ...change } })
@@ -288,7 +320,7 @@ export function step(s: State, a: Action, weaker?: WeakerDispatch): { state: Sta
   const open = (launch: Launch) => launch.at === 'running' || launch.at === 'travelling' || (launch.at === 'lost' && weaker !== 'silence frees the slot')
   switch (a.do) {
     case 'plan': {
-      const waiting = (['T', 'U'] as const).find(task => permitted(s, task) && s.launches.every(launch => launch.task !== task || launch.at === 'refused'))
+      const waiting = leader(s)
       const attempt = 1 + s.launches.filter(launch => launch.task === waiting).length
       if (attempt > (waiting === 'U' ? 1 : 2)) return
       const launches: State['launches'] = weaker === 'the plan reserves' && waiting ? [...s.launches, { task: waiting, attempt, revision: s.revision, at: 'lost', starts: 0 }] : s.launches
@@ -303,6 +335,8 @@ export function step(s: State, a: Action, weaker?: WeakerDispatch): { state: Sta
       if (preview.revision !== s.revision && weaker !== 'ignore the queue') return to('plan again')
       if (!a.readable && weaker !== 'unread facts are clear') return to('unknown')
       if (!permitted(s, task, weaker)) return to('stopped')
+      // The rank is asked again here. A caller that comes first with a lower task gets nothing.
+      if (leader(s) !== task && weaker !== 'the first caller wins' && permitted(s, task)) return to('plan again')
       if (s.launches.some(open) && weaker !== 'ignore the slot') return to('full')
       return to('sent', { launches: [...s.launches, { task, attempt, revision: preview.revision, at: 'travelling', starts: 0 }] })
     }
@@ -322,9 +356,10 @@ export function step(s: State, a: Action, weaker?: WeakerDispatch): { state: Sta
         { at }) }) : undefined
     }
     case 'recover': {
-      const preview = s.previews[a.by], launch = s.launches.find(item => item.task === preview?.task && item.attempt === preview.attempt)
+      const launch = s.launches.find(item => item.task === a.task && item.attempt === a.attempt)
       if (!launch) return
-      if (launch.at === 'running' && weaker === 'launch again when uncertain') return to('uncertain', { launches: move(launch.task, launch.attempt, { at: 'travelling' }) })
+      if (weaker === 'only the last plan is recovered' && !Object.values(s.previews).some(preview => preview?.task === a.task && preview.attempt === a.attempt)) return to('not found')
+      if (launch.at === 'running' && weaker === 'launch again when uncertain') return to('started', { launches: move(launch.task, launch.attempt, { at: 'travelling' }) })
       return to(launch.at === 'refused' ? 'not started' : launch.at === 'running' || launch.at === 'ended' ? 'started' : weaker === 'silence means not started' ? 'not started' : 'uncertain')
     }
     case 'reorder': return s.revision === 1 ? to('done', { revision: 2 }) : undefined
@@ -340,8 +375,8 @@ export function step(s: State, a: Action, weaker?: WeakerDispatch): { state: Sta
 
 const keys = [{ task: 'T', attempt: 1 }, { task: 'T', attempt: 2 }, { task: 'U', attempt: 1 }] as const
 const actions: Action[] = [
-  ...(['c1', 'c2'] as const).flatMap((by): Action[] => [{ do: 'plan', by }, { do: 'recover', by }, { do: 'admit', by, readable: true }, { do: 'admit', by, readable: false }]),
-  ...keys.flatMap(key => (['arrive', 'lose', 'exit'] as const).map(name => ({ do: name, ...key }))),
+  ...(['c1', 'c2'] as const).flatMap((by): Action[] => [{ do: 'plan', by }, { do: 'admit', by, readable: true }, { do: 'admit', by, readable: false }]),
+  ...keys.flatMap(key => (['arrive', 'lose', 'exit', 'recover'] as const).map(name => ({ do: name, ...key }))),
   ...(['reorder', 'pause', 'resume', 'ask', 'answer', 'withdraw', 'offerEnds'] as const).map(name => ({ do: name })),
 ]
 
@@ -359,10 +394,13 @@ function broken(before: State, a: Action, after: State, answer: string) {
   const planned = a.do === 'admit' ? before.previews[a.by] : a.do === 'arrive' ? before.launches.find(({ task, attempt }) => task === a.task && attempt === a.attempt) : undefined
   if (begun && planned!.revision < before.revision) return 'start from an old plan'
   if (a.do === 'admit' && sent && !a.readable) return 'start on unread facts'
-  if (a.do === 'recover' && answer === 'not started') {
-    const { task, attempt } = before.previews[a.by]!
-    if (before.launches.some(launch => launch.task === task && launch.attempt === attempt && launch.at !== 'refused')) return 'false refusal'
+  if (a.do === 'recover') {
+    const { at } = before.launches.find(({ task, attempt }) => task === a.task && attempt === a.attempt)!
+    if (answer === 'not started' && at !== 'refused') return 'false refusal'
+    if (answer !== (at === 'refused' ? 'not started' : at === 'travelling' || at === 'lost' ? 'uncertain' : 'started')) return 'lost receipt'
   }
+  // T comes before U whenever T may start and has not started.
+  if (sent?.task === 'U' && !before.paused && !before.question && before.launches.every(({ task, at }) => task === 'U' || at === 'refused')) return 'the lower task took the place'
   // A launch that nobody heard of again can still hold the place.
   if (sent && before.launches.some(launch => ['travelling', 'lost', 'running'].includes(launch.at))) return 'slot given twice'
 }
@@ -393,13 +431,18 @@ function run(path: Action[], weaker?: WeakerDispatch) {
   })
   return { state, answers }
 }
-const plan = (by: 'c1' | 'c2'): Action => ({ do: 'plan', by }), admit = (by: 'c1' | 'c2', readable = true): Action => ({ do: 'admit', by, readable }), t1 = { task: 'T', attempt: 1 } as const
+const plan = (by: 'c1' | 'c2'): Action => ({ do: 'plan', by }), admit = (by: 'c1' | 'c2', readable = true): Action => ({ do: 'admit', by, readable })
+const t1 = { task: 'T', attempt: 1 } as const, recover: Action = { do: 'recover', ...t1 }
 
 test('BO-30 recovery: two equal previews give one start, and the lost reply is found by its key', () => {
-  const { answers, state } = run([plan('c1'), plan('c2'), admit('c2'), admit('c1'), { do: 'recover', by: 'c1' }, { do: 'arrive', ...t1 }, { do: 'recover', by: 'c2' }, admit('c2')])
+  const { answers, state } = run([plan('c1'), plan('c2'), admit('c2'), admit('c1'), recover, { do: 'arrive', ...t1 }, recover, admit('c2')])
   assert.deepEqual(answers.slice(2), ['sent', 'already sent', 'uncertain', 'started', 'started', 'already sent'])
+  // The caller already has a plan for U. The key of T still finds its launch.
+  const replaced: Action[] = [plan('c1'), admit('c1'), { do: 'lose', ...t1 }, plan('c1'), recover]
+  assert.deepEqual([run([...replaced, { do: 'arrive', ...t1 }, recover]).answers.slice(3), run(replaced, 'only the last plan is recovered').answers.at(-1)],
+    [['preview U', 'uncertain', 'started', 'started'], 'not found'])
   assert.equal(state.launches.length, 1)
-  assert.deepEqual(run([plan('c1'), admit('c1'), { do: 'lose', ...t1 }, { do: 'recover', by: 'c1' }, plan('c2'), admit('c2')]).answers.slice(3), ['uncertain', 'preview U', 'full'])
+  assert.deepEqual(run([plan('c1'), admit('c1'), { do: 'lose', ...t1 }, recover, plan('c2'), admit('c2')]).answers.slice(3), ['uncertain', 'preview U', 'full'])
   assert.deepEqual(run([plan('c1'), admit('c1'), { do: 'lose', ...t1 }, { do: 'pause' }, { do: 'arrive', ...t1 }]).answers.at(-1), 'refused')
   // Only a proven end gives the place to other work.
   assert.deepEqual(run([plan('c1'), admit('c1'), { do: 'lose', ...t1 }, plan('c2'), { do: 'exit', ...t1 }, admit('c2')]).answers.slice(3), ['preview U', 'done', 'sent'])
@@ -410,16 +453,46 @@ test('BO-30 refused: a pause that is cleared leaves the open question, and other
     { do: 'arrive', task: 'U', attempt: 1 }])
   assert.deepEqual([answers[3], ...answers.slice(5)], ['stopped', 'stopped', 'unknown', 'preview U', 'sent', 'started'])
   assert.deepEqual(run([plan('c1'), { do: 'reorder' }, admit('c1')]).answers.at(-1), 'plan again')
+  // c1 planned U while T was paused. T is back, and it gets the only place in both orders of the callers.
+  const both: Action[] = [{ do: 'pause' }, plan('c1'), { do: 'resume' }, plan('c2')]
+  for (const [first, second, told] of [['c1', 'c2', ['plan again', 'sent']], ['c2', 'c1', ['sent', 'full']]] as const) {
+    const { answers, state } = run([...both, admit(first), admit(second)])
+    assert.deepEqual([answers.slice(4), state.launches.map(({ task }) => task)], [told, ['T']])
+  }
+  assert.equal(run([...both, admit('c1'), admit('c2')], 'the first caller wins').state.launches[0].task, 'U')
   for (const change of ['reorder', 'withdraw', 'offerEnds', 'pause', 'ask'] as const) {
     assert.equal(run([plan('c1'), { do: change }, admit('c1')]).answers.at(-1), change === 'reorder' ? 'plan again' : 'stopped')
     assert.equal(run([plan('c1'), admit('c1'), { do: change }, { do: 'arrive', ...t1 }]).answers.at(-1), 'refused')
   }
 })
 
+export type Hold = { key: string, gateway: string, project: string }
+/** The provider answers after the host gave its slot. Only a proven refusal gives that slot back, and only for its own key. */
+export function settle(holds: readonly Hold[], key: string, answer: 'granted' | 'refused' | 'silence', weaker?: 'a refusal clears the host' | 'a refusal clears the project' | 'silence gives back') {
+  const own = holds.find(hold => hold.key === key)
+  if (!own || (answer !== 'refused' && !(answer === 'silence' && weaker === 'silence gives back'))) return holds
+  return holds.filter(hold => weaker === 'a refusal clears the host' ? hold.gateway !== own.gateway : weaker === 'a refusal clears the project' ? hold.project !== own.project : hold !== own)
+}
+
+test('BO-30 bounded: a refusal gives back one hold, and its siblings stay', () => {
+  const all: Hold[] = [['H', 'A', 'a'], ['J', 'A', 'b'], ['K', 'B', 'a'], ['L', 'B', 'b']].map(([key, gateway, project]) => ({ key, gateway, project }))
+  const holds = (weaker?: Parameters<typeof settle>[3]) => {
+    let count = 0, wrong = 0
+    for (let bits = 0; bits < 16; bits++) for (const { key } of all) for (const answer of ['granted', 'refused', 'silence'] as const) {
+      count++
+      const before = all.filter((_, i) => (bits >> i) % 2), left = settle(before, key, answer, weaker).map(hold => hold.key).join('')
+      if (left !== before.map(hold => hold.key).join('').replace(answer === 'refused' ? key : '-', '')) wrong++
+    }
+    return [count, wrong]
+  }
+  assert.deepEqual(holds(), [192, 0])
+  for (const weaker of ['a refusal clears the host', 'a refusal clears the project', 'silence gives back'] as const) assert.ok(holds(weaker)[1] > 0, weaker)
+})
+
 test('BO-30 bounded: every reachable state of two callers, two tasks and one slot', () => {
   const { states, steps, answers, found } = explore()
   assert.deepEqual([...found], [])
-  assert.deepEqual([states, steps], [48_884, 511_296])
+  assert.deepEqual([states, steps], [48_884, 556_400])
   for (const outcome of ['plan preview T', 'plan preview U', 'plan none-eligible', 'admit sent', 'admit already sent', 'admit plan again', 'admit unknown', 'admit stopped', 'admit full',
     'arrive started', 'arrive refused', 'answer done', 'recover started', 'recover not started', 'recover uncertain', 'exit done']) assert.ok(answers.has(outcome), outcome)
 })
@@ -430,7 +503,7 @@ test('BO-30 negative control: each weaker dispatch breaks its promise', () => {
       'ignore the question': 'start with an open question', 'ignore the grant': 'start without a grant',
     'ignore the end of the offer': 'start after the offer ended', 'unread facts are clear': 'start on unread facts', 'check only before the send': 'start under a pause',
     'launch again when uncertain': 'two starts for one key', 'silence means not started': 'false refusal', 'silence frees the slot': 'slot given twice', 'ignore the slot': 'slot given twice',
-    'the plan reserves': 'preview wrote',
+    'the plan reserves': 'preview wrote', 'the first caller wins': 'the lower task took the place', 'only the last plan is recovered': 'lost receipt',
   }
   for (const [weaker, fault] of Object.entries(expected)) assert.ok(explore(weaker as WeakerDispatch, fault).found.has(fault), weaker)
   // The launch was sent before the pause. Only the second check stops the worker.

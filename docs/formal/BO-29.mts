@@ -4,7 +4,7 @@ import test from 'node:test'
 // Sources: docs/research/2026-12-15-aiur-v1-component-review/implementation/components/BO-29.md, integration/reviews/27-39.md, integration/COORDINATION.md,
 // docs/research/2026-12-17-reuse-options/probes/27-39.md (restored bytes restore the same hash). No merged code exists for this owner yet.
 // Domain of the queue: one shared document (order, one hold, one weekly share), editor A with two edits and one confirmed rebase of the first, two edits of others,
-// access that ends and returns, a lost disk, one late reading, requests that arrive late and again or with another actor, queue or content, and every order of these.
+// access that ends and returns, a lost disk, one late reading, requests that arrive late and again or with another actor, queue, content or expected revision, and every order of these.
 // Domain of the preview: two rows with seven share values and four names of a pool, four weights and two orders. Reports: lists of up to three of two machines or no name, with three revisions.
 // Permission of the other editor never ends here. Its rule is the same one.
 export const contract = {
@@ -20,12 +20,14 @@ export const contract = {
   ],
   invariants: [
     'An edit is applied at most once, also after a lost reply, a repeat or a rebase.',
+    'An edit names one kind of change. A document that also changes something else is refused, so a move never lifts a hold.',
     'An applied edit changes only what its author changed. The author reviewed exactly the document that it replaces.',
     'Someone without permission starts no read, gets no receipt and changes nothing. This is checked again for every request.',
-    'A repeat of an applied edit returns its first revision, also when the queue is further. Other content under that key conflicts.',
+    'A repeat of an applied edit returns its first revision, also when the queue is further. Other content or another expected revision under that key conflicts.',
     'A task is called free only from the authority. Without it the answer is unknown, and a hold survives the loss of any editor.',
     'Shares of one real pool never pass 100 percent, whatever names are used. Weights and shares are separate, and reservations stay with BO-25.',
     'A late reading or report never moves a machine back and never makes it look recently seen.',
+    'The revision of a machine and the age of its report are two answers. An old report keeps its revision, and its coverage is stale.',
     'The newest observation of a machine decides. One that lost the revision again is not applied any more, and two different claims of one moment confirm nothing.',
     'Nothing is known when the newest report has no name or a time that has not come.',
   ],
@@ -38,7 +40,7 @@ export const contract = {
   ],
   tickets: {
     'V1-29-A': 'preview: a complete candidate is checked per real pool. It returns what would change and writes nothing.',
-    'V1-29-B': 'commit: permission, receipt, revision, then one change with its receipt.',
+    'V1-29-B': 'commit: permission, receipt, revision, the named change alone, then the save with its receipt.',
     'V1-29-C': 'step ask, readingArrives and choose, peerState: a local copy is not permission, and applied, pending, stale and never reported stay different.',
     'V1-29-D': 'step rebase: only after a proven conflict and a fresh read. It keeps the other person\'s share and the 20 reserved units.',
   },
@@ -76,6 +78,7 @@ test('BO-29 allowed: weekly shares change alone, and distinct pools have separat
   assert.deepEqual(preview(base, { ...base, weights: { site: 4, game: 6 } }, pools), ['weights'])
   assert.deepEqual(preview(base, { ...base, order: [site, game], weights: { site: 3, game: 7 } }, pools), ['order'])
   assert.deepEqual(preview(base, shares('team', 6000, 'other', 5000), pools), ['weeklyBps'])
+  assert.deepEqual(preview(base, { ...base, weights: { game: 1, site: 1 } }, pools), ['weights'])
 })
 
 test('BO-29 refused: 10001, two names of one pool, an unknown pool and one item twice', () => {
@@ -121,20 +124,24 @@ export type State = {
 }
 export type Action =
   | { do: 'choose', reachable: boolean } | { do: 'sync' | 'ask' | 'readingArrives' | 'send' | 'rebase' | 'loseDisk' | 'revoke' | 'grant' } | { do: 'edit' | 'other', change: Change }
-  | { do: 'arrive', request: number, reply: 'received' | 'lost', altered?: 'content' | 'actor' | 'queue' }
+  | { do: 'arrive', request: number, reply: 'received' | 'lost', altered?: 'content' | 'actor' | 'queue' | 'expected' }
 export type Weaker = 'last write wins' | 'compare the content only' | 'revision before receipt' | 'receipt before permission' | 'permission of the first send' | 'receipt for any content' |
   'receipt for any actor' | 'receipt for any queue' | 'rebase without a reply' | 'resend the old document' | 'trust the local copy' | 'a late reading counts' |
-  'the hold lives with its editor' | 'shares reset reservations' | 'read without permission'
+  'any document for the edit' | 'receipt for any expected revision' | 'the hold lives with its editor' | 'shares reset reservations' | 'read without permission'
 export const start: State = { revision: 4, doc: { order: 'T first', held: false, share: 4000 }, reserved: 20, applied: [], copy: null, reading: null, draft: null, sent: [], access: true }
 const changes: Record<Change, (doc: Doc) => Doc> = {
   move: doc => ({ ...doc, order: 'U first' }), share: doc => ({ ...doc, share: 6000 }), hold: doc => ({ ...doc, held: true }), release: doc => ({ ...doc, held: false }),
 }
 const same = (a: Doc, b: Doc) => a.order === b.order && a.held === b.held && a.share === b.share
+const fields = { move: 'order', share: 'share', hold: 'held', release: 'held' } as const
+// Only the named part differs, and a hold or a release says what it does.
+const honest = (now: Doc, change: Change, next: Doc) => (['order', 'share', 'held'] as const).every(field => field === fields[change] || now[field] === next[field]) &&
+  (fields[change] !== 'held' || next.held === (change === 'hold'))
 const edits = 2, others = 2, revisionOfOther = 9
 
 /** One action of an editor, of the authority or of the network. undefined: it is not possible now. */
 export function step(s: State, a: Action, weaker?: Weaker): { state: State, answer: string, revision?: number } | undefined {
-  const to = (answer: string, change: Partial<State> = {}, revision?: number) => ({ answer, state: { ...s, ...change }, ...(revision && { revision }) })
+  const to = (answer: string, change: Partial<State> = {}) => ({ answer, state: { ...s, ...change } })
   const draft = s.draft, copy = s.copy, reads = s.access || weaker === 'read without permission'
   switch (a.do) {
     case 'sync': return !reads ? to('denied') : to('read', { copy: { revision: s.revision, doc: s.doc } })
@@ -165,9 +172,10 @@ export function step(s: State, a: Action, weaker?: Weaker): { state: State, answ
     }
     case 'arrive': {
       const original = s.sent[a.request]
-      // Another person, queue or content is only tried on a key that was applied.
-      if (!original || (a.altered && !s.applied.some(row => row.by === 'A' && row.edit === original.edit && row.attempt === original.attempt))) return
-      const request: Request = { ...original, ...(a.altered === 'actor' && { by: 'B' }), ...(a.altered === 'queue' && { queue: 'other' }),
+      // Another person, queue or revision is only tried on a key that was applied. Other content can also come first.
+      if (!original || (a.altered && a.altered !== 'content' && !s.applied.some(row => row.by === 'A' && row.edit === original.edit && row.attempt === original.attempt))) return
+      const request: Request = { ...original, ...(a.altered === 'actor' && { by: 'B' }),
+        ...(a.altered === 'queue' && { queue: 'other' }), ...(a.altered === 'expected' && { expected: original.expected + 1 }),
         ...(a.altered === 'content' && { doc: { ...original.doc, held: !original.doc.held } }) }
       const result = commit(s, request, weaker)
       if (a.reply === 'lost') return { state: { ...result.state, draft }, answer: 'silence' }
@@ -196,9 +204,12 @@ export function commit(s: State, request: Request, weaker?: Weaker): { state: St
   const share = request.doc.share, now = request.queue === 'main' ? s.revision : revisionOfOther
   const current = weaker === 'last write wins' || (weaker === 'compare the content only' ? same(changes[request.change](s.doc), request.doc) : request.expected === now)
   if (saved && (current || weaker !== 'revision before receipt'))
-    return same(saved.doc, request.doc) || weaker === 'receipt for any content' ? { state: s, answer: 'receipt', revision: saved.revision } : { state: s, answer: 'conflict' }
+    return (same(saved.doc, request.doc) || weaker === 'receipt for any content') && (saved.expected === request.expected || weaker === 'receipt for any expected revision') ?
+      { state: s, answer: 'receipt', revision: saved.revision } : { state: s, answer: 'conflict' }
   if (!Number.isSafeInteger(share) || share < 0 || share > 10_000) return { state: s, answer: 'invalid' }
   if (!current || request.queue === 'other') return { state: s, answer: 'conflict' }
+  const unchecked: (Weaker | undefined)[] = ['any document for the edit', 'last write wins', 'resend the old document']
+  if (!honest(s.doc, request.change, request.doc) && !unchecked.includes(weaker)) return { state: s, answer: 'invalid' }
   const revision = now + 1, reserved = weaker === 'shares reset reservations' && request.change === 'share' ? 0 : s.reserved
   return { state: { ...s, revision, doc: request.doc, reserved, applied: [...s.applied, { ...request, revision }] }, answer: 'applied', revision }
 }
@@ -208,7 +219,7 @@ const actions: Action[] = [
     ({ do: name })),
   ...(['move', 'release'] as const).map(change => ({ do: 'edit' as const, change })), ...(['share', 'hold', 'release'] as const).map(change => ({ do: 'other' as const, change })),
   ...[0, 1, 2].flatMap((request): Action[] => [{ do: 'arrive', request, reply: 'received' }, { do: 'arrive', request, reply: 'lost' },
-    ...(['content', 'actor', 'queue'] as const).map(altered => ({ do: 'arrive' as const, request, reply: 'received' as const, altered }))]),
+    ...(['content', 'actor', 'queue', 'expected'] as const).map(altered => ({ do: 'arrive' as const, request, reply: 'received' as const, altered }))]),
 ]
 
 // Written from the promises, on the history of what was really applied. It never calls step.
@@ -229,7 +240,7 @@ function broken(before: State, a: Action, after: State, answer: string, revision
   if (before.copy && after.copy && after.copy.revision < before.copy.revision) return 'copy went back'
   if (a.do !== 'arrive' || a.reply === 'lost') return
   if (a.altered !== 'actor' && !before.access) return answer === 'denied' ? undefined : 'receipt without permission'
-  if (a.altered) return answer === 'receipt' ? 'receipt for another ' + a.altered : undefined
+  if (a.altered) return answer === 'receipt' || answer === 'applied' ? 'receipt for another ' + a.altered : undefined
   const { edit, attempt } = before.sent[a.request], done = before.applied.find(row => row.by === 'A' && row.edit === edit && row.attempt === attempt)
   if (done && revision !== done.revision) return 'lost receipt'
 }
@@ -266,9 +277,9 @@ const raced: Action[] = [...read, ...edit('move'), { do: 'other', change: 'share
 
 test('BO-29 recovery: the lost reply of r5 returns r5 while the queue is at r6, and only for the same key', () => {
   const { answers, state } = run([...read, ...edit('move'), arrive(0, 'lost'), { do: 'other', change: 'share' }, arrive(0),
-    ...(['content', 'actor', 'queue'] as const).map(altered => ({ do: 'arrive' as const, request: 0, reply: 'received' as const, altered })), { do: 'revoke' }, arrive(0),
+    ...(['content', 'actor', 'queue', 'expected'] as const).map(altered => ({ do: 'arrive' as const, request: 0, reply: 'received' as const, altered })), { do: 'revoke' }, arrive(0),
     ...read, { do: 'ask' }, { do: 'choose', reachable: true }, { do: 'grant' }, arrive(0)])
-  assert.deepEqual(answers.slice(3), ['silence', 'done r6', 'receipt r5', 'conflict', 'conflict', 'conflict', 'done', 'denied', 'denied', 'denied', 'unknown', 'done', 'receipt r5'])
+  assert.deepEqual(answers.slice(3), ['silence', 'done r6', 'receipt r5', 'conflict', 'conflict', 'conflict', 'conflict', 'done', 'denied', 'denied', 'denied', 'unknown', 'done', 'receipt r5'])
   assert.deepEqual([state.revision, state.doc, state.draft], [6, { order: 'U first', held: false, share: 6000 }, null])
 })
 
@@ -285,15 +296,20 @@ test('BO-29 refused: a hold survives the lost editor, an old release cannot clea
   assert.deepEqual(state.copy, { revision: 6, doc: { order: 'T first', held: true, share: 6000 } })
   assert.equal(run([...read, ...edit('move'), arrive(0, 'lost'), ...read, { do: 'rebase' }]).answers.at(-1), 'unknown')
   assert.equal(run([...read, ...edit('move'), { do: 'revoke' }, arrive(0)]).state.revision, 4)
+  // H is held. A move whose document also lifts H is refused, and H stays.
+  const lifted: Action[] = [{ do: 'other', change: 'hold' }, ...read, ...edit('move'), { do: 'arrive', request: 0, reply: 'received', altered: 'content' }]
+  assert.deepEqual([run(lifted).answers.at(-1), run(lifted).state.doc.held, run(lifted, 'any document for the edit').state.doc.held], ['invalid', true, false])
   // The commit checks the candidate again, also when a client skipped the preview.
-  for (const share of [10_001, -1, 0.5]) assert.equal(commit(start, { queue: 'main', by: 'A', edit: 1, attempt: 1, change: 'share', expected: 4, doc: { ...start.doc, share } }).answer, 'invalid')
+  const give = (share: number) => commit(start, { queue: 'main', by: 'A', edit: 1, attempt: 1, change: 'share', expected: 4, doc: { ...start.doc, share } }).answer
+  assert.deepEqual([-1, 0, 0.5, 10_000, 10_001].map(give), ['invalid', 'applied', 'invalid', 'applied', 'invalid'])
 })
 
 test('BO-29 bounded: every reachable state of two edits, two edits of others and late requests', () => {
   const { states, steps, answers, found } = explore()
   assert.deepEqual([...found], [])
-  assert.deepEqual([states, steps], [16_802, 217_898])
-  for (const outcome of ['arrive applied', 'arrive receipt', 'arrive conflict', 'arrive denied', 'arrive silence', 'rebase pending-local', 'rebase unknown', 'choose free', 'choose held',
+  assert.deepEqual([states, steps], [16_802, 251_104])
+  for (const outcome of ['arrive applied', 'arrive receipt', 'arrive conflict', 'arrive denied', 'arrive silence', 'arrive invalid',
+    'rebase pending-local', 'rebase unknown', 'choose free', 'choose held',
     'choose unknown', 'sync denied', 'ask denied', 'readingArrives stale', 'loseDisk done']) assert.ok(answers.has(outcome), outcome)
 })
 
@@ -303,7 +319,7 @@ test('BO-29 negative control: each weaker rule breaks its promise', () => {
     'permission of the first send': 'changed without permission', 'receipt for any content': 'receipt for another content', 'receipt for any actor': 'receipt for another actor',
     'receipt for any queue': 'receipt for another queue', 'rebase without a reply': 'applied twice', 'resend the old document': 'lost another edit', 'trust the local copy': 'hold ignored',
     'a late reading counts': 'copy went back', 'the hold lives with its editor': 'queue changed without an edit', 'shares reset reservations': 'reservation changed',
-    'read without permission': 'read without permission',
+    'read without permission': 'read without permission', 'any document for the edit': 'lost another edit', 'receipt for any expected revision': 'receipt for another expected',
   }
   for (const [weaker, fault] of Object.entries(expected)) assert.ok(explore(weaker as Weaker, fault).found.has(fault), weaker)
   // The old document of A still has the old share. The other editor loses the approved 6000.
@@ -312,19 +328,23 @@ test('BO-29 negative control: each weaker rule breaks its promise', () => {
 
 export type Report = { peer: string | null, revision: number, at: number }
 export type WeakerReport = 'last arrival counts' | 'arrival refreshes' | 'silence is applied' | 'applied for ever' | 'the better claim counts' | 'the future is recent' |
-  'ahead is pending' | 'the future is dropped' | 'a report without a name is dropped'
-/** What one machine has confirmed. The time of a report comes from the machine's own observation, not from its arrival. Applied is what it confirmed last, however long ago.
+  'applied is fresh' | 'ahead is pending' | 'the future is dropped' | 'a report without a name is dropped'
+/** What one machine has confirmed. The time of a report comes from the machine's own observation, not from its arrival. Applied is what it confirmed last, however long ago,
+ * and coverage says how old that is.
  * A newest report from the future or without a name may hide a change, so it
  * gives "unknown" and never the older answer. A revision that the reader does not know yet gives "unknown": the reader itself is behind. */
-export function peerState(reports: readonly Report[], peer: string, current: number, now: number, maxAge: number, weaker?: WeakerReport) {
+export function peerState(reports: readonly Report[], peer: string, current: number, now: number, maxAge: number, weaker?: WeakerReport):
+  { state: 'applied' | 'pending' | 'stale' | 'unknown' | 'never reported', revision: number | null, coverage: 'fresh' | 'stale' | 'unknown' } {
+  const nothing = { revision: null, coverage: 'unknown' } as const
   const mine = reports.filter(report => (report.peer === peer || (report.peer === null && weaker !== 'a report without a name is dropped')) && (report.at <= now || weaker !== 'the future is dropped'))
-  if (!mine.length) return weaker === 'silence is applied' ? 'applied' : 'never reported'
+  if (!mine.length) return { ...nothing, state: weaker === 'silence is applied' ? 'applied' : 'never reported' }
   const at = Math.max(...mine.map(report => report.at)), newest = (weaker === 'applied for ever' ? mine : mine.filter(report => report.at === at)).map(({ revision }) => revision)
-  if ((at > now && weaker !== 'the future is recent') || mine.some(report => report.at === at && report.peer === null)) return 'unknown'
+  if ((at > now && weaker !== 'the future is recent') || mine.some(report => report.at === at && report.peer === null)) return { ...nothing, state: 'unknown' }
   const claims = weaker === 'last arrival counts' ? [mine.at(-1)!.revision] : weaker === 'the better claim counts' || weaker === 'applied for ever' ? [Math.max(...newest)] : newest
-  if (claims.every(revision => revision === current)) return 'applied'
-  if (Math.min(...claims) >= current && weaker !== 'ahead is pending') return 'unknown'
-  return now - (weaker === 'arrival refreshes' ? now : at) <= maxAge ? 'pending' : 'stale'
+  const revision = claims.every(claim => claim === claims[0]) ? claims[0] : null, coverage = now - (weaker === 'arrival refreshes' ? now : at) <= maxAge ? 'fresh' : 'stale'
+  if (revision === current) return { state: 'applied', revision, coverage: weaker === 'applied is fresh' ? 'fresh' : coverage }
+  if (Math.min(...claims) >= current && weaker !== 'ahead is pending') return { state: 'unknown', revision, coverage }
+  return { state: coverage === 'fresh' ? 'pending' : 'stale', revision, coverage }
 }
 
 function reports(weaker?: WeakerReport) {
@@ -334,13 +354,15 @@ function reports(weaker?: WeakerReport) {
   for (let size = 0; size <= 3; size++) {
     for (const list of lists) for (const now of [1, 2, 3]) {
       count++
-      const state = peerState(list, 'B', 5, now, 1, weaker)
+      const { state, revision, coverage } = peerState(list, 'B', 5, now, 1, weaker)
       const says = (at: number) => [4, 5, 6].filter(revision => list.some(row => row.peer === 'B' && row.at === at && row.revision === revision)).join() +
         (list.some(row => row.peer === null && row.at === at) ? '?' : '')
       // The last moment at which B said anything, or somebody without a name did, and all that was said then.
       const moment = [2, 1, 0].find(says), last = moment === undefined ? '' : says(moment)
       if (state !== (!last ? 'never reported' : moment! > now || last.endsWith('?') ? 'unknown' : last === '5' ? 'applied' : last.startsWith('4') ? moment! >= now - 1 ? 'pending' :
         'stale' : 'unknown')) wrong++
+      const clear = last !== '' && moment! <= now && !last.endsWith('?')
+      if (revision !== (clear && last.length === 1 ? Number(last) : null) || coverage !== (!clear ? 'unknown' : moment! >= now - 1 ? 'fresh' : 'stale')) wrong++
       seen[state] = (seen[state] ?? 0) + 1
     }
     lists = lists.flatMap(list => each.map(report => [...list, report]))
@@ -350,14 +372,17 @@ function reports(weaker?: WeakerReport) {
 
 test('BO-29 bounded: every list of up to three reports in any order, with repeats', () => {
   assert.deepEqual(reports(), { count: 61_320, wrong: 0, seen: { 'never reported': 2_460, pending: 5_741, stale: 1_797, applied: 5_994, unknown: 45_328 } })
-  for (const weaker of ['last arrival counts', 'arrival refreshes', 'silence is applied', 'applied for ever', 'the better claim counts', 'the future is recent', 'ahead is pending',
+  for (const weaker of ['last arrival counts', 'arrival refreshes', 'silence is applied', 'applied for ever', 'the better claim counts', 'the future is recent', 'applied is fresh', 'ahead is pending',
     'the future is dropped', 'a report without a name is dropped'] as const)
     assert.ok(reports(weaker).wrong > 0, weaker)
   const story: Report[] = [{ peer: 'A', revision: 5, at: 2 }, { peer: 'B', revision: 4, at: 2 }, { peer: 'A', revision: 5, at: 2 }]
-  assert.deepEqual([peerState(story, 'A', 5, 2, 1), peerState(story, 'B', 5, 2, 1), peerState(story, 'B', 5, 4, 1)], ['applied', 'pending', 'stale'])
+  assert.deepEqual([peerState(story, 'A', 5, 2, 1), peerState(story, 'B', 5, 2, 1), peerState(story, 'B', 5, 4, 1)].map(({ state }) => state), ['applied', 'pending', 'stale'])
+  // B confirmed r5 at 1. Its r4 from 0 comes later and moves nothing back. At 3 the r5 stays, but nobody heard of B since.
+  const late: Report[] = [{ peer: 'B', revision: 5, at: 1 }, { peer: 'B', revision: 4, at: 0 }]
+  assert.deepEqual([peerState(late, 'B', 5, 3, 1), peerState(late, 'B', 5, 3, 1, 'applied is fresh').coverage], [{ state: 'applied', revision: 5, coverage: 'stale' }, 'fresh'])
   // The clock of B is wrong, or a report lost its name. The older r5 must not show as the present state.
-  for (const odd of [{ peer: 'B', revision: 4, at: 9 }, { peer: null, revision: 4, at: 2 }]) assert.equal(peerState([{ peer: 'B', revision: 5, at: 1 }, odd], 'B', 5, 2, 1), 'unknown')
+  for (const odd of [{ peer: 'B', revision: 4, at: 9 }, { peer: null, revision: 4, at: 2 }]) assert.equal(peerState([{ peer: 'B', revision: 5, at: 1 }, odd], 'B', 5, 2, 1).state, 'unknown')
   // B had r5, lost its disk and says r4 again. The old confirmation does not count any more.
   const back: Report[] = [{ peer: 'B', revision: 5, at: 1 }, { peer: 'B', revision: 4, at: 2 }]
-  assert.deepEqual([peerState(back, 'B', 5, 2, 1), peerState(back, 'B', 5, 2, 1, 'applied for ever')], ['pending', 'applied'])
+  assert.deepEqual([peerState(back, 'B', 5, 2, 1).state, peerState(back, 'B', 5, 2, 1, 'applied for ever').state], ['pending', 'applied'])
 })
