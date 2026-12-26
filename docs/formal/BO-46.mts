@@ -16,12 +16,12 @@ export const contract = {
     'Unselected or unauthorized requests never call the owner. A late denial reveals no result.',
     'A denied response after a possible edit reports unknown. Reconcile with the caller’s original operation key before any retry.',
     'No snapshot or buffered frame crosses the boundary under an obsolete grant.',
-    'Each page receives contiguous owner IDs once. Disconnect releases its producer without a final flush.',
+    'Only an activity grant can subscribe, resume or receive a frame. Each page receives contiguous owner IDs once. Disconnect releases its producer without a final flush.',
   ],
   progress: 'With a valid grant and retained cursor, the next frame can pass. A gap requires a fresh authorized snapshot.',
   exclusions: [
     'Bytes already handed off cannot be recalled. Network buffers, live grant fencing, producer cancellation and GitHub calls need adapter tests.',
-    'One read projection, one mutation and a one-frame buffer. No general HTTP parser or journal integrity proof.',
+    'One read projection, one mutation and a one-frame buffer per page. Ten open readers share one saved revision in the consumer trace. No socket concurrency, general HTTP parser or journal integrity proof.',
   ],
   tickets: {
     'V1-46-A': 'Select exact method, version and path before loading a handler. Reject collisions.',
@@ -148,8 +148,8 @@ export function decide(routes: ReadonlyMap<string, Grant['purpose']>, req: Reque
 // BO-16 checks the authentic journal and retained interval. The HTTP cursor
 // additionally binds effective visibility. One origin and topic per generation.
 type Cursor = { grant: Grant, journal: string, through: number }
-function resume(current: Grant, cursor: Cursor, journal: string, oldest: number, last: number) {
-  if (!same(current, cursor.grant)) return 403
+function resume(current: Grant | null, cursor: Cursor, journal: string, oldest: number, last: number) {
+  if (current?.purpose !== 'activity' || !same(current, cursor.grant)) return 403
   if (!Number.isSafeInteger(cursor.through) || cursor.through < 0) return 400
   if (!Number.isSafeInteger(oldest) || !Number.isSafeInteger(last) || oldest < 1 || last < oldest) return 409
   return journal !== cursor.journal || cursor.through < oldest - 1 || cursor.through > last ? 409 : 200
@@ -171,7 +171,9 @@ type Page = Readonly<{
 }>
 
 function page(grant: Grant, through = 9): Page {
-  return { state: 'open', subscribed: true, current: grant, cursor: { grant, journal: 'j', through },
+  const permitted = grant.purpose === 'activity'
+  return { state: permitted ? 'open' : 'denied', subscribed: permitted, current: permitted ? grant : null,
+    cursor: { grant, journal: 'j', through },
     buffered: null, answered: false, sent: [] }
 }
 function stop(p: Page, state: 'closed' | 'denied' | 'resync'): Page {
@@ -183,7 +185,7 @@ export function step(p: Page, action: Action, atWrite?: Grant | null): Page {
   if (action === 'disconnect') return stop(p, 'closed')
   // Explicit revocation interrupts a blocked producer. A new grant needs a new feed.
   if (action === 'revoke' || action === 'reissue') return stop({ ...p, current: null }, 'denied')
-  if (!p.current || !same(p.cursor.grant, p.current)) return stop(p, 'denied')
+  if (p.current?.purpose !== 'activity' || !same(p.cursor.grant, p.current)) return stop(p, 'denied')
   if (action === 'allow reply') return p.buffered === null ? p : { ...p, answered: true }
   if (action === 'flush') {
     // The authority may already have changed before its notification arrives.
@@ -245,26 +247,49 @@ test('reconnect binds the viewer, query, journal and readable interval', () => {
   assert.equal(advance(page(feed), 10, 11).state, 'resync')
 })
 
-test('ten passive pages read saved snapshots, reconnect, deduplicate and close', () => {
+test('ten concurrent activity pages share a saved snapshot, reconnect, deduplicate and close', () => {
   const calls: string[] = []
   const owner: Owner = source => {
     calls.push(source)
     return { revision: '9', count: 9, internal: 'private' }
   }
   const request: Request = { viewer: 'Ada', repo: 'R', ticket: '42', route: activity[0] }
-  let active = 0
-  for (let reader = 0; reader < 10; reader++) {
+  const pages = Array.from({ length: 10 }, () => {
     const snapshot = decide(selected, request, feed, feed, owner)
     assert.ok('revision' in snapshot)
     assert.equal(snapshot.revision, '9')
-    const first = advance(page(feed), 10, 'allow reply', 'flush', 'disconnect')
-    assert.equal(decide(selected, { ...request, route: edit[0] }, feed, feed, owner).status, 404)
-    assert.equal(resume(feed, first.cursor, 'j', 10, 11), 200)
-    const next = advance(page(feed, first.cursor.through), 10, 11, 'allow reply', 'flush', 'disconnect')
-    assert.deepEqual([...first.sent, ...next.sent], ['c', 'a'])
-    active += Number(first.subscribed) + Number(next.subscribed)
+    return page(feed, Number(snapshot.revision))
+  })
+  const active = () => pages.filter(p => p.subscribed).length
+  const send = (i: number, ...events: Action[]) => { pages[i] = advance(pages[i], ...events) }
+  assert.equal(active(), 10)
+  // All ten producers exist before any subscriber sees event 10. One reader
+  // stalls after authorization while the other nine release their buffers.
+  for (const i of pages.keys()) send(i, 10, 'allow reply')
+  assert.equal(pages.filter(p => p.buffered === 10).length, 10)
+  assert.equal(decide(selected, { ...request, route: edit[0] }, feed, feed, owner).status, 404)
+  for (let i = 1; i < pages.length; i++) send(i, 'flush')
+  assert.deepEqual(pages[0].sent, [])
+  assert.equal(pages.filter(p => p.sent.length === 1).length, 9)
+  send(0, 'flush')
+  const first = pages.slice()
+  for (const i of pages.keys()) {
+    send(i, 'disconnect')
+    assert.equal(active(), 9 - i)
   }
-  assert.equal(active, 0)
+  for (const i of pages.keys()) {
+    const { cursor } = pages[i]
+    assert.equal(resume(feed, cursor, 'j', 10, 11), 200)
+    pages[i] = page(feed, cursor.through)
+  }
+  assert.equal(active(), 10)
+  for (const i of pages.keys()) send(i, 10, 11, 11, 'allow reply')
+  for (let i = 9; i >= 0; i--) {
+    send(i, 'flush', 11, 'disconnect')
+    assert.deepEqual([...first[i].sent, ...pages[i].sent], ['c', 'a'])
+    assert.equal(active(), i)
+  }
+  assert.equal(active(), 0)
   assert.deepEqual(calls, Array(10).fill('saved'))
 })
 
@@ -303,4 +328,31 @@ test('every interleaving of four positions and five authorization or transport e
   assert.throws(() => explore(cached), /wrong output at the boundary/)
   const leaked: typeof step = (p, event, grant) => event === 'disconnect' ? { ...step(p, event), subscribed: true } : step(p, event, grant)
   assert.throws(() => explore(leaked), /reader still active/)
+})
+
+function purposeOracle(open: typeof page, reconnect: typeof resume, transition: typeof step) {
+  for (const grant of [ada, { ...ada, purpose: 'edit' } as const]) {
+    const denied = open(grant, 11)
+    assert.equal(reconnect(grant, denied.cursor, 'j', 12, 15), 403, 'unrelated cursor resumed')
+    assert.deepEqual([denied.state, denied.subscribed], ['denied', false], 'unrelated grant subscribed')
+    assert.deepEqual(advance(open(grant), 10, 'allow reply', 'flush').sent, [])
+    // Even an internally consistent but misrouted producer page is unsafe.
+    const ready = advance(page(feed), 10, 'allow reply')
+    const wrong = { ...ready, current: grant, cursor: { ...ready.cursor, grant } }
+    const dropped = transition(wrong, 'flush', grant)
+    assert.deepEqual([dropped.state, dropped.sent, dropped.buffered, dropped.subscribed],
+      ['denied', [], null, false], 'unrelated grant flushed an activity frame')
+  }
+}
+
+test('activity needs its own purpose even when every supplied grant and cursor agrees', () => {
+  purposeOracle(page, resume, step)
+  const anyCursor: typeof resume = (g, c, j, lo, hi) =>
+    g && same(g, c.grant) ? resume(feed, { ...c, grant: feed }, j, lo, hi) : 403
+  const anyPage: typeof page = (g, n) => ({ ...page(g, n), state: 'open', subscribed: true, current: g })
+  const anyFlush: typeof step = (p, event, g) => g && same(g, p.cursor.grant)
+    ? step({ ...p, current: feed, cursor: { ...p.cursor, grant: feed } }, event, feed) : step(p, event, g)
+  assert.throws(() => purposeOracle(page, anyCursor, step), /unrelated cursor resumed/)
+  assert.throws(() => purposeOracle(anyPage, resume, step), /unrelated grant subscribed/)
+  assert.throws(() => purposeOracle(page, resume, anyFlush), /unrelated grant flushed an activity frame/)
 })
