@@ -52,3 +52,11 @@ test('distinguish zero load from unknown burn and an exhausted balance', () => {
     assert.equal(projectExhaustion({ ...request, window: over, ...change })?.hours, 0)
   }
 })
+
+test('an aging sample cannot shift predicted exhaustion past reset', () => {
+  const sample = { ...window, observedMs: nowMs - hour / 2, resetMs: nowMs + 4.75 * hour }
+  const result = projectExhaustion({ ...request, window: sample, maxAgeMs: hour })
+  assert.deepEqual(result, { hours: 4.5, lasts: false, assumes: load })
+  const drained = { ...sample, usedPercent: 98 }
+  assert.equal(projectExhaustion({ ...request, window: drained, maxAgeMs: hour })?.hours, 0)
+})

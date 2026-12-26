@@ -5,6 +5,7 @@ type Request = { nowMs: number, maxAgeMs: number, required: readonly Limit[] }
 
 /** A trusted adapter's grant, policy rank and normalized observations for one verified login.
  * Omit accountRef when stable identity is unknown. Rank comes from policy, never the remote payload.
+ * Adapters must agree on each period's reset time and use a revision comparable across hosts.
  */
 export type MeterSource = {
   provider: string, host: string, alias: string, permission: string, rank: number, accountRef?: string
