@@ -12,7 +12,7 @@ Use the [directional matrix](CLOUD.md#who-can-message-whom) for evidence about a
 
 ## Local delegation
 
-**The top-level agent decides.** Any lead can work directly or delegate within the assignment. Use the latest instructions, results and remaining limits to choose which questions need help, how many helpers to use and when to stop. Skip a planned helper if the answer has arrived. Ask the owner only for a reserved decision or a change outside the grant. [Supervised Donate](../../../../../components/donate/SKILL.md) permits no automatic delegation.
+**The top-level agent decides.** Any lead can work directly or delegate within the assignment. Use the latest instructions, results and remaining limits to choose which questions need help, how many helpers to use and when to stop. Skip a planned helper if the answer has arrived. Ask the owner only for a reserved decision or a change outside the grant. [Supervised Donate](https://github.com/aiur-team/aiur/blob/v1/components/donate/SKILL.md) permits no automatic delegation.
 
 Give each subagent a distinct result, the [current role and guides](#changing-roles), permitted evidence, tools, deadline and share of the original budget. Further delegation needs authority within that scope. Recheck changed inputs before acting on a reply. The lead verifies the combined result.
 

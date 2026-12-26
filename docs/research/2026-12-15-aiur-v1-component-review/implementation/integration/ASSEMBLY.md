@@ -40,7 +40,7 @@ This example is prospective. OGM currently uses its own coordination.
 | Evaluate less | Data-only discovery and lazy imports | Help evaluated zero handlers. Two calls to the loader evaluated the module once. |
 | Bundle less | Direct ESM exports and a build containing only selected bindings | Tree shaking can drop unused code. Splitting an active import still emits its code. |
 
-The [follow-up fixture](../../../2026-12-26-component-packaging/README.md#offline-fixture) checks what a working JavaScript import can miss, including broken declarations, unused split chunks and removed UI initialization.
+The [follow-up fixture](https://github.com/aiur-team/aiur/blob/v1/docs/research/2026-12-26-component-packaging/README.md#offline-fixture) checks what a working JavaScript import can miss, including broken declarations, unused split chunks and removed UI initialization.
 
 ## Install trial
 
