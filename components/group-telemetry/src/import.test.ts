@@ -1,0 +1,207 @@
+import assert from 'node:assert/strict'
+import { appendFileSync, mkdtempSync, openSync, closeSync, readSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import test, { type TestContext } from 'node:test'
+import { coverage, importTrace, type Line, type Trace } from './import.ts'
+
+const stream = { scope: { project: 'game', run: 'r1', attempt: 'a1' }, source: 'runner', epoch: 'e1' }
+const event = (seq: number, change: Partial<Line> = {}): Line =>
+  ({ ...stream, seq, revision: 1, occurredMs: seq, kind: 'step', data: 'step ' + seq, dataRef: 'log/' + seq, ...change })
+const lines = (...events: Line[]) => Buffer.from(events.map(line => JSON.stringify(line) + '\n').join(''))
+const none = { inserted: 0, superseded: 0, duplicate: 0, rejected: 0 }
+
+// Simulated file. It serves whatever has been written so far.
+const trace = (file: string, bytes: Uint8Array, fileEpoch = 'f1'): Trace =>
+  ({ file, fileEpoch, read: async (offset, most) => bytes.subarray(offset, offset + most) })
+
+function memory(t: TestContext) {
+  const db = new DatabaseSync(':memory:')
+  t.after(() => db.close())
+  return db
+}
+const saved = (db: DatabaseSync) => db.prepare('SELECT position, seq, revision, entry, corrects FROM observations ORDER BY position')
+  .all().map(({ position, seq, revision, entry, corrects }) => ({ position, seq, revision, entry: JSON.parse(String(entry)), corrects }))
+
+test('feature: a growing log file is imported across restarts with a character split in two', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'trace-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const path = join(dir, 'run.ndjson'), second = event(2, { data: 'clé → 🔑' })
+  const file: Trace = { file: 'run', fileEpoch: 'f1', async read(offset, most) {
+    const handle = openSync(path, 'r'), bytes = Buffer.alloc(most)
+    try { return bytes.subarray(0, readSync(handle, bytes, 0, most, offset)) } finally { closeSync(handle) }
+  } }
+  async function run() {
+    const db = new DatabaseSync(join(dir, 'telemetry.db'))
+    try { return { result: await importTrace(file, db, 4096), observations: saved(db), found: coverage(stream, db) } } finally { db.close() }
+  }
+  const one = lines(event(1)), two = lines(second), cut = two.indexOf(Buffer.from('🔑')) + 2
+  writeFileSync(path, one)
+  appendFileSync(path, two.subarray(0, cut))
+  assert.deepEqual((await run()).result, { ...none, state: 'imported', offset: one.length, inserted: 1 })
+  assert.deepEqual((await run()).result, { ...none, state: 'waiting', offset: one.length })
+
+  appendFileSync(path, two.subarray(cut))
+  const { result, observations, found } = await run()
+  assert.deepEqual(result, { ...none, state: 'imported', offset: one.length + two.length, inserted: 1 })
+  assert.deepEqual(found, { first: 1, last: 2, events: 2, gaps: [] })
+  // The same digest as an import that was never interrupted.
+  const whole = memory(t)
+  await importTrace(trace('copy', lines(event(1), second)), whole, 4096)
+  assert.deepEqual(observations, saved(whole))
+})
+
+test('1,3 then 2,3 twice closes the gap with three observations', async t => {
+  const db = memory(t)
+  await importTrace(trace('a', lines(event(1), event(3))), db, 4096)
+  assert.deepEqual(coverage(stream, db), { first: 1, last: 3, events: 2, gaps: [{ from: 2, to: 2 }] })
+  // A mirror keeps the data somewhere else. It is still the same event.
+  const overlap = lines(event(2), event(3, { dataRef: 'mirror/3' }))
+  assert.deepEqual(await importTrace(trace('b', overlap), db, 4096), { ...none, state: 'imported', offset: overlap.length, inserted: 1, duplicate: 1 })
+  assert.equal((await importTrace(trace('c', overlap), db, 4096)).duplicate, 2)
+  assert.deepEqual(coverage(stream, db), { first: 1, last: 3, events: 3, gaps: [] })
+
+  const before = saved(db)
+  await importTrace(trace('d', lines(event(3, { revision: 2, data: 'corrected' }))), db, 4096)
+  const after = saved(db)
+  assert.deepEqual(after.slice(0, 3), before)
+  assert.deepEqual([after[3].position, after[3].revision, after[3].corrects], [4, 2, 2])
+  // The next correction points to this one, and a late older one is refused.
+  const more = [event(3, { revision: 4, data: 'again' }), event(3, { revision: 3, data: 'late' })]
+  assert.deepEqual(await importTrace(trace('e', lines(...more)), db, 4096), { ...none, state: 'imported', offset: lines(...more).length, superseded: 1, rejected: 1 })
+  assert.deepEqual([saved(db)[4].revision, saved(db)[4].corrects], [4, 4])
+  assert.equal(coverage(stream, db)?.events, 3)
+  assert.equal(coverage({ ...stream, scope: { ...stream.scope, project: 'other' } }, db), null)
+})
+
+test('a line over the limit stops the import before it, and a replaced file starts over', async t => {
+  const db = memory(t), one = lines(event(1)), long = Buffer.from('{"data":"' + 'x'.repeat(5000)), asked: number[][] = []
+  const file = trace('a', Buffer.concat([one, long])), read = file.read
+  file.read = async (offset, most) => { asked.push([offset, most]); return read(offset, most) }
+  assert.equal((await importTrace(file, db, one.length + 9)).state, 'imported')
+  for (let again = 0; again < 2; again++) {
+    assert.deepEqual(await importTrace(file, db, one.length + 9), { ...none, state: 'oversized', offset: one.length })
+  }
+  assert.deepEqual(asked, [0, one.length, one.length].map(offset => [offset, one.length + 9]))
+
+  const kept = saved(db), next = event(1, { epoch: 'e2' })
+  assert.equal((await importTrace(trace('a', lines(next), 'f2'), db, 4096)).inserted, 1)
+  assert.deepEqual(saved(db).slice(0, 1), kept)
+  assert.deepEqual(coverage({ ...stream, epoch: 'e2' }, db), { first: 1, last: 1, events: 1, gaps: [] })
+  assert.deepEqual(await importTrace(trace('a', one), db, 4096), { ...none, state: 'waiting', offset: one.length })
+})
+
+test('a bad line is recorded where it is and does not hide the next one', async t => {
+  const db = memory(t), good = lines(event(1))
+  const bad: [Buffer, string][] = [[Buffer.from('{broken\n'), 'malformed'], [Buffer.from('\n'), 'malformed'], [Buffer.from('null\n'), 'malformed'],
+    [Buffer.from(JSON.stringify(event(5, { data: '\xff' })) + '\n', 'latin1'), 'malformed'], [Buffer.from(JSON.stringify({ ...event(5), data: 5 }) + '\n'), 'malformed'],
+    [lines(event(5, { data: 'x\ud800' })), 'malformed'],
+    [lines(event(5, { source: ' ' })), 'unattributed'], [lines(event(1, { data: 'changed' })), 'conflict']]
+  const bytes = Buffer.concat([good, ...bad.map(([line]) => line), lines(event(2))])
+  assert.deepEqual(await importTrace(trace('a', bytes), db, 4096), { ...none, state: 'imported', offset: bytes.length, inserted: 2, rejected: bad.length })
+  let offset = good.length
+  const expected = bad.map(([line, reason]) => { const at = offset; offset += line.length; return { offset: at, reason } })
+  assert.deepEqual(db.prepare('SELECT offset, reason FROM rejected ORDER BY offset').all().map(row => ({ ...row })), expected)
+  assert.deepEqual(coverage(stream, db), { first: 1, last: 2, events: 2, gaps: [] })
+})
+
+test('a failed save keeps neither the page nor its position', async t => {
+  const db = memory(t), bytes = lines(event(1), event(2))
+  await importTrace(trace('start', Buffer.alloc(0)), db, 10)
+  for (const table of ['observations', 'imports']) {
+    const when = table === 'observations' ? 'WHEN NEW.seq = 2' : ''
+    db.exec(`CREATE TRIGGER full BEFORE INSERT ON ${table} ${when} BEGIN SELECT RAISE(ABORT, 'disk full'); END`)
+    await assert.rejects(importTrace(trace('a', bytes), db, 4096), /unavailable|disk full/)
+    assert.deepEqual([saved(db), db.isTransaction], [[], false])
+    db.exec('DROP TRIGGER full')
+  }
+  assert.equal((await importTrace(trace('a', bytes), db, 4096)).inserted, 2)
+})
+
+test('two importers of one file save each page once', async t => {
+  const db = memory(t), bytes = lines(event(1), event(2), event(1, { data: 'changed' }))
+  const both = await Promise.all([1, 2].map(() => importTrace(trace('a', bytes), db, 4096)))
+  assert.deepEqual(both, [{ ...none, state: 'imported', offset: bytes.length, inserted: 2, rejected: 1 },
+    { ...none, state: 'moved', offset: bytes.length }])
+})
+
+test('an unusable request or an oversized reply is refused', async t => {
+  const db = memory(t), bytes = lines(event(1))
+  for (const most of [0, 1.5, NaN]) await assert.rejects(importTrace(trace('a', bytes), db, most), /invalid page size/)
+  for (const name of [' ', 'a\ud800']) {
+    await assert.rejects(importTrace(trace(name, bytes), db, 10), /missing file identity/)
+    await assert.rejects(importTrace(trace('a', bytes, name), db, 10), /missing file identity/)
+  }
+  await assert.rejects(importTrace({ ...trace('a', bytes), read: async () => bytes }, db, 10), /larger than requested/)
+})
+
+// Every choice of three imported files, each any subset of events 1, 2, 3 and a
+// correction of 3, in that order. The expected answer comes from a plain list.
+async function checkImports(run: typeof importTrace) {
+  const all = [event(1), event(2), event(3), event(3, { revision: 2, data: 'corrected' })]
+  const subsets = Array.from({ length: 16 }, (_, bits) => all.filter((_, index) => bits & 1 << index))
+  let histories = 0
+  for (const a of subsets) for (const b of subsets) for (const c of subsets) {
+    const db = new DatabaseSync(':memory:'), kept: Line[] = []
+    for (const [index, file] of [a, b, c].entries()) {
+      const expected = { ...none }
+      for (const line of file) {
+        const known = kept.filter(({ seq }) => seq === line.seq)
+        if (known.includes(line)) expected.duplicate++
+        // An older version that arrives after its correction is not accepted.
+        else if (known.some(({ revision }) => revision > line.revision)) expected.rejected++
+        else { expected[known.length ? 'superseded' : 'inserted']++; kept.push(line) }
+      }
+      const { state, offset, ...counts } = await run(trace('file ' + index, lines(...file)), db, 4096)
+      assert.deepEqual(counts, expected)
+      assert.deepEqual([state, offset], [file.length ? 'imported' : 'waiting', lines(...file).length])
+      const seen = [1, 2, 3].filter(seq => kept.some(line => line.seq === seq))
+      assert.deepEqual(coverage(stream, db), !seen.length ? null : { first: seen[0], last: seen.at(-1), events: seen.length,
+        gaps: seen.includes(1) && seen.includes(3) && !seen.includes(2) ? [{ from: 2, to: 2 }] : [] })
+      assert.deepEqual(saved(db).map(({ seq, revision }) => [seq, revision]), kept.map(({ seq, revision }) => [seq, revision]))
+    }
+    db.close()
+    histories++
+  }
+  return histories
+}
+
+// Every byte at which a log of three lines can stop growing for a while, with a
+// page that fits exactly one line, one more byte, or everything.
+async function checkCuts(run: typeof importTrace) {
+  const parts = [event(1), event(2, { data: 'clé 🔑' }), event(3)].map(line => lines(line)), bytes = Buffer.concat(parts)
+  const longest = Math.max(...parts.map(part => part.length)), ends = [0, 1, 2, 3].map(n => Buffer.concat(parts.slice(0, n)).length)
+  let cuts = 0
+  for (let cut = 0; cut <= bytes.length; cut++) for (const most of [longest, longest + 1, bytes.length + 1]) {
+    const db = new DatabaseSync(':memory:')
+    for (const visible of [cut, bytes.length]) {
+      const whole = ends.findLastIndex(end => end <= visible)
+      for (let turn = 0; turn < 4; turn++) await run(trace('a', bytes.subarray(0, visible)), db, most)
+      assert.deepEqual(saved(db).map(({ seq }) => seq), [1, 2, 3].slice(0, whole))
+      assert.deepEqual({ ...await run(trace('a', bytes.subarray(0, visible)), db, most) }, { ...none, state: 'waiting', offset: ends[whole] })
+    }
+    assert.equal(db.prepare('SELECT count(*) AS n FROM rejected').get()?.n, 0)
+    db.close()
+    cuts++
+  }
+  return [cuts, bytes.length]
+}
+
+test('bounded: every overlap of three small files and every place a line can be cut', async () => {
+  assert.equal(await checkImports(importTrace), 16 ** 3)
+  const [cuts, length] = await checkCuts(importTrace)
+  assert.equal(cuts, (length + 1) * 3)
+})
+
+test('negative control: the same checks catch three wrong importers', async () => {
+  // One position shared by all files, a repeat saved as a new stream, and a
+  // partial line taken as finished.
+  await assert.rejects(checkImports((file, db, most) => importTrace({ ...file, file: 'shared' }, db, most)), assert.AssertionError)
+  await assert.rejects(checkImports((file, db, most) => importTrace({ ...file, read: async (offset, size) =>
+    Buffer.from(Buffer.from(await file.read(offset, size)).toString().replaceAll('"e1"', JSON.stringify(file.file))) }, db, most)), assert.AssertionError)
+  await assert.rejects(checkCuts((file, db, most) => importTrace({ ...file, read: async (offset, size) => {
+    const page = await file.read(offset, size - 1)
+    return page.length && page.at(-1) !== 10 ? Buffer.concat([page, Buffer.from('\n')]) : page
+  } }, db, most)), assert.AssertionError)
+})
