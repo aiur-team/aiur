@@ -170,7 +170,7 @@ try {
     const cwd = hasPeers ? install(work, pairedSet) : cold
     const keys = Object.keys(manifest.exports).filter(key => typeof manifest.exports[key] !== 'string')
     const entry = probe(cwd, pkg, keys)
-    if (slug === 'verify' || slug === 'request-widget') browser.push(entry)
+    if (['dashboard', 'request-widget', 'verify'].includes(slug)) browser.push(entry)
     else typed.push(entry)
     if (slug === 'verify') {
       paired(cwd)
