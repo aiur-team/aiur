@@ -6,7 +6,7 @@ import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 const relay = fileURLToPath(new URL('./examples/peer.mts', import.meta.url))
-test('Peer handoff needs an explicit choice. A single correct reply uses one Runner turn.', async t => {
+test('Peer handoff needs an explicit choice and a correct reply to the current task.', async t => {
   const refusal = spawnSync(process.execPath, [relay], { encoding: 'utf8', timeout: 5000 })
   assert.equal(refusal.status, 2)
   assert.doesNotMatch(refusal.stdout, /AIUR/)

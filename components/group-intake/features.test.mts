@@ -1,4 +1,4 @@
-// Recorded Linear pages. No network or write. A real tracker read supplies the revision to Intake.
+// Synthetic Linear pages. No network or write. A real tracker read supplies the revision to Intake.
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { linearTracker, issueQuery, relationQuery } from '../group-tracker/src/linear.ts'

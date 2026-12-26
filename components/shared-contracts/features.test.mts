@@ -27,10 +27,15 @@ test('A passing transcript fixture can cover an operation without proving the li
   assert.deepEqual(checkExamples([example], examples.slice(0, 1)), { stale: [], uncovered: [{ ...event, error: 'gap' }] })
   const fixture = { operation: selected.id, environment: 'local', kind: 'fixture' } as const
   const live = { ...fixture, environment: 'recognizer', kind: 'live' } as const
-  const report = assess({ digest: 'fixture-v1', required: [fixture, live], observations: [{
+  const observations = [{
     id: fixture, observationId: 'transcript/one', digest: 'fixture-v1', producer: 'node',
     attempt: 'one', result: 'pass', evidence: JSON.stringify(coverage),
-  }] })
+  }] as const
+  const report = assess({ digest: 'fixture-v1', required: [fixture, live], observations })
+  const liveOnly = assess({ digest: 'fixture-v1', required: [live], observations })
+  assert.ok(typeof liveOnly === 'object')
+  assert.deepEqual(liveOnly.passed, [])
+  assert.deepEqual(liveOnly.unverified, [live])
   assert.ok(typeof report === 'object')
   assert.deepEqual(report.passed, [fixture])
   assert.deepEqual(report.unverified, [live])

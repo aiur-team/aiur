@@ -1,4 +1,4 @@
-// Use a real notification intent. No transport, account, sender or notification side effect.
+// Use the request ID from a real notification intent. The host routing and attention settings are fixtures.
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { request, type Project } from '../request/request-service/open.ts'
