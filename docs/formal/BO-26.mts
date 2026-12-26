@@ -328,6 +328,10 @@ test('BO-26 recovery: an interrupted setup stays, and a lost reply after the mov
   // A crash in a restore: before the move the folder is in the trash, after it the folder is back.
   const restore = (crash: 'before' | 'after') => run([...simple('finish setup', 'attempt ends', 'wait'), cleanup, { do: 'restore', crash }, ...simple('reconcile')])
   assert.deepEqual([restore('before').answers.at(-1), restore('after').answers.at(-1)], ['staged', 'ready'])
+  // A crash in the move or in the purge is settled first. Until then nobody restores the folder.
+  const moved = [...simple('finish setup', 'attempt ends', 'wait'), { do: 'cleanup', policy: 0, crash: 'after' } as Action, ...simple('restore', 'reconcile', 'restore')]
+  const purging = [...simple('finish setup', 'attempt ends', 'wait'), cleanup, ...simple('wait'), { do: 'purge', policy: 0, crash: 'before' } as Action, ...simple('restore', 'reconcile', 'restore')]
+  for (const path of [moved, purging]) assert.deepEqual(run(path).answers.slice(-3), ['no change', 'staged', 'restored'])
   // A person opens the folder in the trash and edits a file there. The edit is not lost.
   const late: Action[] = [...simple('finish setup', 'attempt ends', 'wait'), cleanup, ...simple('helper starts'), { do: 'work', kind: 'edit' }, ...simple('helper stops', 'wait'), purge]
   assert.deepEqual([run(late).answers.at(-1), run([...late, ...simple('save'), purge]).answers.at(-1), run([...late, ...simple('commit', 'save'), purge]).answers.at(-1), run(late,
