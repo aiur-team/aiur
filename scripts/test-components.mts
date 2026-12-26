@@ -9,11 +9,25 @@ import { run } from 'node:test'
 // Donate's .mjs tests. Do not follow links into a checkout or dependencies.
 const unselected: string[] = []
 const donate: string[] = []
+const imports = new Map<string, Set<string>>()
 function discover(dir: string): string[] {
   if (!lstatSync(dir).isDirectory()) throw Error('Expected a regular components directory')
   return readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
     const path = posix.join(dir, entry.name)
     if (entry.isDirectory() && entry.name !== 'node_modules') return discover(path)
+    if ((catalog || focus) && entry.isFile() && /\.m?[jt]s$/.test(entry.name)) {
+      // Index direct relative imports only. A consumer can call its producer
+      // inside its implementation, even when its test imports only local code.
+      const owner = path.split('/')[1]
+      const key = entry.name.includes('.test.') ? path : owner
+      const matches = readFileSync(path, 'utf8').matchAll(/^import\s+[^;'"\x60]+?\s+from\s+['"](\.\.\/[^'"\n]+)['"]/gm)
+      for (const match of matches) {
+        const [root, slug] = posix.join(dir, match[1]).split('/')
+        if (root !== 'components' || !slug || slug === owner) continue
+        if (!imports.has(key)) imports.set(key, new Set())
+        imports.get(key)!.add(slug)
+      }
+    }
     if (entry.isFile() && /\.test\.m?ts$/.test(entry.name)) return [path]
     if (/\.test\.[cm]?[jt]sx?$/.test(entry.name)) {
       const registered = entry.isFile() && dir === 'components/donate' && entry.name.endsWith('.mjs') &&
@@ -40,11 +54,8 @@ const all = discover('components').sort()
 const suites = new Map<string, string[]>()
 if (catalog || focus) {
   for (const file of [...all, ...donate].sort()) {
-    const slugs = new Set([file.split('/')[1]])
-    if (/^components\/[^/]+\/features\.test\.mts$/.test(file)) {
-      const imports = readFileSync(file, 'utf8').matchAll(/^import\s+[^;'"\x60]+?\s+from\s+['"]\.\.\/([^/]+)\//gm)
-      for (const match of imports) slugs.add(match[1])
-    }
+    const owner = file.split('/')[1]
+    const slugs = new Set([owner, ...imports.get(file) ?? [], ...imports.get(owner) ?? []])
     for (const slug of slugs) {
       if (!suites.has(slug)) suites.set(slug, [])
       suites.get(slug)!.push(file)

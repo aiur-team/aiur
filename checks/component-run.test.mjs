@@ -146,6 +146,8 @@ test('focus selects the owner and direct feature consumers without importing on 
   put('core/src/job.test.ts', good)
   put('core/features.test.mts', good)
   put('core-helper/features.test.mts', "throw Error('wrong prefix')")
+  put('reader/src/checks.ts', "import { id } from '../../core/src/job.ts'\nexport const getId = () => id")
+  put('reader/features.test.mts', "import { getId } from './src/checks.ts'\n" + good + '\ngetId()')
   put('consumer/features.test.mts', [
     'import {id} from "../core/src/job.ts"',
     "import { writeFileSync } from 'node:fs'",
@@ -155,20 +157,21 @@ test('focus selects the owner and direct feature consumers without importing on 
   put('unrelated/unit.test.ts', "throw Error('wrong test')")
   const catalog = run('--catalog')
   assert.equal(catalog.code, 0, catalog.output)
-  assert.match(catalog.output, /^core\s+3 files.+consumer\/features\.test\.mts.+core\/features\.test\.mts/m)
+  assert.match(catalog.output, /^core\s+4 files.+consumer\/features\.test\.mts.+core\/features\.test\.mts/m)
   const list = run('--list', '--for', 'core')
   assert.equal(list.code, 0, list.output)
   assert.deepEqual(list.output.trim().split('\n'), [
     'selected "components/consumer/features.test.mts"',
     'selected "components/core/features.test.mts"',
     'selected "components/core/src/job.test.ts"',
+    'selected "components/reader/features.test.mts"',
   ])
   assert.equal(existsSync(ran), false)
   const focused = run('--for', 'core')
   assert.equal(focused.code, 0, focused.output)
   assert.equal(readFileSync(ran, 'utf8'), '7')
   assert.match(focused.output, /observe the handoff/)
-  assert.match(focused.output, /"passed":3/)
+  assert.match(focused.output, /"passed":4/)
   assert.doesNotMatch(focused.output, /^(?:baseline|components) /m)
 })
 

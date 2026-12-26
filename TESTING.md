@@ -10,14 +10,14 @@ node scripts/test-components.mts --for group-runner
 
 The first two commands only read filenames, registrations and imports. The third runs Runner's tests and the Work Claims example that uses Runner. Change the directory name to test another component. Folders containing only plans have no runnable cases.
 
-For a single scenario use `node --test components/work-claims/features.test.mts`. Read the inputs and assertions in that file. The focused command prints the cases and a summary. A skip stays unverified. Only the [full suite](CONTRIBUTING.md#measure-a-change) produces timing evidence for comparison.
+For a single scenario use `node --test components/work-claims/features.test.mts`. Read the inputs and assertions in that file. Focused selection follows one level of direct relative TypeScript and JavaScript imports. It includes consumers that import a producer in their source. Dynamic imports, package aliases, side-effect-only imports and indirect callers need the full suite. The focused command prints the cases and a summary. A skip stays unverified. Only the [full suite](CONTRIBUTING.md#measure-a-change) produces timing evidence for comparison.
 
 ## Choose a boundary
 
 | Start here | Observe | Challenge |
 | --- | --- | --- |
 | [Runner](components/group-runner/examples/README.md) | Install locally, start a child and recover its report | Lose the caller or alter the output |
-| [Claims](components/work-claims/features.test.mts) | Follow a real reservation through a worker handoff | Expire the lease with a dirty tree |
+| [Claims](components/work-claims/features.test.mts) | Follow a real reservation through a worker handoff | Expire the lease while a helper is still running |
 | [Workspaces](components/workspace-manager/features.test.mts) | Pin a borrowed checkout and restrict the worker | Preserve local changes on refusal |
 | [Skills](components/group-skills/features.test.mts) | Discover and stage one guide | Change its content after selection |
 | [Intake](components/group-intake/features.test.mts) | Extend reviewed work | Replace its tracker revision |
@@ -28,7 +28,7 @@ For a single scenario use `node --test components/work-claims/features.test.mts`
 | [GitHub access](components/github-access/features.test.mts) | Use a shared snapshot | Simulate a rate limit on an independent read |
 | [Merge queue](components/merge-queue/features.test.mts) | Evaluate review and main health before splitting a batch | Change the head or lose a page |
 | [Code health](components/group-code-health/features.test.mts) | Follow a moved module | Remove the destination owner |
-| [Telemetry](components/group-telemetry/features.test.mts) | Measure a delivery once across two copies | Replay the same revision with an earlier time |
+| [Telemetry](components/group-telemetry/features.test.mts) | Measure a delivery once across two copies | Dispute the same revision in either order |
 | [Analytics](components/group-delivery/features.test.mts) | Compare actual runner timing and coverage | Omit a result or change the selection |
 | [Usage](components/group-usage/features.test.mts) | Send observed totals to Analytics | Distinguish zero from missing usage |
 | [Contracts](components/shared-contracts/features.test.mts) | Grade a transcript result against its required cases | Require live evidence from a fixture |
@@ -37,7 +37,7 @@ For a single scenario use `node --test components/work-claims/features.test.mts`
 ## Add a case
 
 1. Start with a direct unit test for the decision. Show a valid input and the smallest counterexample.
-2. Put the executable feature in the component that drives it. For a handoff, feed the actual producer output to the consumer in `components/<slug>/features.test.mts`. Import shared operations directly from `../<producer>/…` so both focused runs find the case. Keep one copy.
+2. Stay inside the issue's allowed files. For a Donate task limited to one source and its test, include the scenario in that test. Leave wider coverage to the maintainer. Otherwise put the executable feature in the component that drives it. For a handoff, feed the actual producer output to the consumer in `components/<slug>/features.test.mts`. Import shared operations directly from `../<producer>/…` so both focused runs find the case. Keep one copy.
 3. Assert the observable effect and the refusal or recovery. Inspect files, records or messages where the caller receives them. Identify every simulated boundary. Isolate temporary state and clean it up on failure too.
 4. Use a separate, explicitly selected script for a real account, peer or service. Document permissions, time and spend limits, cleanup and the evidence required. Stay offline by default. Missing authorization or an unavailable service leaves the claim unverified. Never include credentials, private messages or host paths in PR evidence.
 5. Record the [result and gap](CONTRIBUTING.md#show-what-the-change-establishes). A scenario exercises one path. A formal claim needs its own model or proof and a check that the implementation follows it.
