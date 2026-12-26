@@ -123,9 +123,9 @@ export function decide(snapshot: Snapshot) {
   if (pending.length) {
     if (e.owner !== 'self' || !e.confirmedLaunch) return result('none', 'recover PR owner')
     // While a person pauses any step, a repair needs a listed step that is not paused.
-    // An unlisted name can be misspelled, so it proves nothing.
+    // An unlisted name can be misspelled, and a blank one names no step, so neither proves anything.
     const paused = new Set(e.steps.filter(step => step.paused).map(step => step.id))
-    const independent = (id?: string) => !paused.size || e.steps.some(step => step.id === id && !paused.has(step.id))
+    const independent = (id?: string) => !paused.size || (!!id?.trim() && !paused.has(id) && e.steps.some(step => step.id === id))
     let withheld = false
     for (const pr of pending) {
       const f = pr.finding

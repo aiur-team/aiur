@@ -192,6 +192,11 @@ test('a repair needs a listed step that no person paused, while any step is paus
   // Without a pause there is nothing to prove. Two entries of one step count as paused if one is.
   for (const step of ['docs', undefined, 'dosc']) assert.equal(fix([free], step).action, 'repair')
   assert.equal(fix([paused, { id: 'export' }], 'export').action, 'none')
+  // A step without a name identifies nothing, even when the finding is blank in the same way.
+  for (const blank of ['', ' ']) {
+    assert.equal(fix([paused, { id: blank }], blank).reason, 'repair waits for a paused step')
+    assert.equal(fix([paused, { id: blank }, free], 'docs').action, 'repair')
+  }
   // The proof replaces no other check.
   const stale = [{ head: 'old' }, { base: 'old' }, { handled: true }, { actionable: false }]
   for (const change of stale) {
