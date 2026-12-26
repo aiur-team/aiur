@@ -1,0 +1,93 @@
+/*! Palette and control states adapted from packages/aiur-style at be8676b3.
+MIT License
+
+Copyright (c) 2026 Aiur Contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+*/
+
+@layer aiur.components {
+  [data-aiur-controls][data-theme="light"] { color-scheme: light; }
+  [data-aiur-controls][data-theme="dark"] { color-scheme: dark; }
+
+  /* Scope proximity selects the nearest host, including an unmarked editor wrapper. */
+  @scope ([data-theme="light"]) {
+    [data-aiur-controls] { color-scheme: light; }
+  }
+
+  @scope ([data-theme="dark"]) {
+    [data-aiur-controls] { color-scheme: dark; }
+  }
+
+  /* Inherited panels keep the host's tokens, including local accent and focus overrides. */
+  [data-aiur-controls]:is([data-theme="light"], [data-theme="dark"]) {
+    --aiur-color-fg: light-dark(#2a2520, #edeef0);
+    --aiur-color-muted: light-dark(#5f5645, #8c8d93);
+    --aiur-color-muted-app: light-dark(#635a48, #969aa4);
+    --aiur-color-surface: light-dark(#f4ecd9, #1e2025);
+    --aiur-color-surface-2: light-dark(#efe5cd, #23262c);
+    --aiur-color-line: light-dark(rgb(42 37 26 / 16%), rgb(221 226 235 / 12%));
+    --aiur-color-line-strong: light-dark(rgb(42 37 26 / 28%), rgb(221 226 235 / 20%));
+    --aiur-color-field-line: light-dark(rgb(42 37 26 / 17%), rgb(221 226 235 / 14%));
+    --aiur-color-pill-bg: light-dark(rgb(42 37 26 / 3.5%), rgb(221 226 235 / 3%));
+    --aiur-color-accent: light-dark(#1f57c4, #2f86ff);
+    --aiur-color-focus: var(--aiur-color-accent);
+    --aiur-color-blocking: light-dark(#d23b32, #ff7b72);
+    --aiur-color-blocking-ink: light-dark(#a52a23, #ffa39c);
+    --aiur-color-on-blocking: light-dark(#fff, #2a0906);
+  }
+
+  [data-aiur-controls] {
+    accent-color: var(--aiur-color-accent, light-dark(#1f57c4, #2f86ff));
+  }
+
+  :where([data-aiur-controls]),
+  :where([data-aiur-controls]) :where(button, input, select, textarea, dialog, .aiur-card) {
+    color: var(--aiur-color-fg, light-dark(#2a2520, #edeef0));
+    background-color: var(--aiur-color-surface, light-dark(#f4ecd9, #1e2025));
+    border-color: var(--aiur-color-line-strong, currentColor);
+  }
+
+  :where([data-aiur-controls]) :where(button, input, select, textarea) {
+    font: inherit;
+    transition: border-color var(--aiur-motion-fast, .2s);
+  }
+
+  [data-aiur-controls] :where(button:enabled:hover, [aria-pressed="true"], [aria-selected="true"]) {
+    border-color: var(--aiur-color-accent, light-dark(#1f57c4, #2f86ff));
+  }
+
+  [data-aiur-controls]:focus-visible,
+  [data-aiur-controls] :focus-visible {
+    outline: 2px solid var(--aiur-color-focus, var(--aiur-color-accent, light-dark(#1f57c4, #2f86ff)));
+    outline-offset: 3px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    [data-aiur-controls],
+    [data-aiur-controls] :where(button, input, select, textarea, dialog, .aiur-button__icon) {
+      transition: none !important;
+      animation: none !important;
+    }
+
+    [data-aiur-controls] :where(.aiur-button--dashboard:hover, .aiur-button__icon) {
+      transform: none !important;
+    }
+  }
+}
