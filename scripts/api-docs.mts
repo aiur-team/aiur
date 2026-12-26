@@ -22,7 +22,7 @@ function collect(root: string, directory: string, files: string[]) {
   }
 }
 
-function sources(root: string) {
+export function sources(root: string) {
   if (!lstatSync(join(root, 'components')).isDirectory()) throw Error('Missing regular components directory')
   const files: string[] = []
   collect(root, 'components', files)
