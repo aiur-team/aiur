@@ -19,29 +19,39 @@ function wrongNext(f: Facts, next: Next) {
   if (f.cancelled && f.closed && next.delivered !== false) return 'cancellation called delivery'
   const well = f.steps.filter(s => !s.pausedBy && !early(s) && !s.needs && !s.asks).map(s => s.id), work = JSON.parse(next.key ?? '[]')
   if (next.runnable.join() !== (f.labels.length ? '' : well.join())) return 'free work hidden'
-  const doubt = !f.complete || f.closed === null || f.owner === 'unknown' || f.attempt === 'unknown' || f.children.includes(null) || f.steps.some(s => s.needs?.some(n => n.delivered === null))
+  const doubt = !f.complete || f.closed === null || f.owner === 'unknown' || f.attempt === 'unknown' || f.children.includes(null)
   const fresh = !f.launched && f.attempt === 'none' && !f.pulls.length && !f.noChange && !f.cancelled
   const offered = f.ready && f.automatic && f.granted && !f.offeredElsewhere && f.owner !== 'other'
+  // Open pull requests of our own worker: a current finding for a waiting worker, or one that is ready and has no such finding.
+  const current = (p: Pull) => p.finding !== undefined && !p.finding.handled && p.finding.head === p.head
+  // The finding belongs to a listed step, and no person paused that step. Without any pause there is nothing to prove.
+  const independent = (p?: Pull) => !f.steps.some(s => s.pausedBy !== undefined) || f.steps.some(s => s.id === p?.finding?.step && s.pausedBy === undefined)
+  if (next.action === 'repair' && !independent(f.pulls.find(p => p.id === work[3]))) return 'repair without proof of independence'
+  const mend = f.attempt === 'waiting' && f.pulls.some(p => current(p) && p.finding!.base === p.base && independent(p)), due = mend || f.pulls.some(p => p.state === 'ready' && !current(p))
+  if ((next.action === 'none' ? due : next.action === 'requestReview' && mend) && !doubt && !f.closed && !f.labels.length && f.granted && f.launched && f.owner === 'self' && f.attempt !== 'queued') return 'pull request forgotten'
   if (next.action === 'none') return !f.closed && !doubt && well.length && !f.labels.length && fresh && offered ? 'work forgotten' : undefined
   if (f.labels.length) return 'acted on a held ticket'
   if (doubt || f.closed || !f.granted || f.owner === 'other') return 'acted without facts'
   if (next.action === 'start' && (f.launched || f.attempt !== 'none' || f.pulls.length)) return 'second worker'
   if ((next.action === 'start' || next.action === 'attach') && !well.includes(work[3])) return 'held step started'
-  if (next.action === 'repair' && f.pulls.some(p => p.finding?.head !== p.head || p.finding.handled)) return 'repair of an old finding'
+  if (next.action === 'repair' && !f.pulls.some(p => p.id === work[3] && current(p))) return 'repair of an old finding'
   if (next.action === 'close' && (f.cancelled || !f.pulls.every(p => p.state === 'merged') || f.children.includes(false) || f.steps.length)) return 'closed too early'
 }
 function decisions(weaker?: Weaker, stopAt?: string) {
-  const lists: Step[][] = [[], ...kinds.map(kind => [{ id: 'one', ...kind }]), ...[0, 1].map(n => [{ id: 'one', ...kinds[n] }, { id: 'two' }])]
+  const lists: Step[][] = [[], ...kinds.map(kind => [{ id: 'one', ...kind }]), ...[0, 1, 5].map(n => [{ id: 'one', ...kinds[n] }, { id: 'two' }]),
+    ...[1, 4].map(n => [{ id: 'one', ...kinds[1] }, { id: 'two', ...kinds[n] }])]
   const pulls: Pull[][] = [[], [{ ...pull, state: 'checks' }], [{ ...pull, state: 'ready' }], [{ ...pull, finding }],
     [{ ...pull, state: 'ready', finding: { ...finding, head: 'old' } }], [{ ...pull, state: 'merged' }],
-    [{ ...pull, state: 'merged' }, { ...pull, id: 'P9' }]]
+    [{ ...pull, state: 'merged' }, { ...pull, id: 'P9' }], [{ ...pull, finding }, { ...pull, id: 'P9', state: 'ready' }],
+    // The finding belongs to the first step, to the second one, to a name that is never listed, or there is one for each step.
+    ...['one', 'two', 'gone'].map(step => [{ ...pull, finding: { ...finding, step } }]), [{ ...pull, finding: { ...finding, step: 'one' } }, { ...pull, id: 'P9', finding: { ...finding, id: 'G', step: 'two' } }]]
   const others: Partial<Facts>[] = [{}, { complete: false }, { granted: false }, { ready: false }, { automatic: false }, { offeredElsewhere: true },
     { cancelled: true }, { noChange: true }, { children: [true] }, { children: [true, false] },
     { children: [null] }, { atMs: 60 }, { labels: ['aiur:other'] }]
   const tally: Record<string, number> = {}, found = new Set<string>()
   let count = 0
-  for (const closed of [false, true, null]) for (const launched of [false, true]) for (const attempt of ['none', 'queued', 'unknown', 'running', 'waiting', 'stopped'] as const)
-    for (const owner of ['free', 'self', 'other', 'unknown'] as const) for (const labels of [[], ['aiur:paused'], ['aiur:paused', 'aiur:blocked']])
+  for (const closed of [false, true, null]) for (const launched of [true, false]) for (const attempt of ['waiting', 'none', 'queued', 'unknown', 'running', 'stopped'] as const)
+    for (const owner of ['self', 'free', 'other', 'unknown'] as const) for (const labels of [[], ['aiur:paused'], ['aiur:paused', 'aiur:blocked']])
     for (const steps of lists) for (const list of pulls) for (const other of others) {
       if (labels.length && Object.keys(other).length && other.complete !== false) continue
       const f: Facts = { ...plain, closed, launched, attempt, owner, labels, steps, pulls: list, ...other }, next = decide(f, weaker)
@@ -50,7 +60,7 @@ function decisions(weaker?: Weaker, stopAt?: string) {
       const fault = wrongNext(other.labels ? { ...f, labels: [] } : f, next)
       if (fault) found.add(fault)
       if (fault && fault === stopAt) return { count, tally, found }
-      if (!weaker && steps.length + list.length > 2) assert.deepEqual(decide({ ...f, steps: steps.toReversed(), pulls: list.toReversed() }), next)
+      if (!weaker && steps.length + list.length > 2) assert.equal(JSON.stringify(decide({ ...f, steps: steps.toReversed(), pulls: list.toReversed() })), JSON.stringify(next))
     }
   return { count, tally, found }
 }
@@ -61,9 +71,52 @@ test('BO-09 allowed: one start, free work beside a held step, and one review req
   assert.deepEqual([next({}).phase, next({}).action, next({}).key], ['open', 'start', '["R/1",1,"start","build"]'])
   const mixed = next({ ...active, steps: [{ id: 'integration', needs: [{ id: 'device', delivered: false }] }, { id: 'fixture' }] })
   assert.deepEqual([mixed.action, mixed.runnable, mixed.blockers], ['attach', ['fixture'], ['integration: needs device']])
+  // It makes no difference for the free step whether the need of the other step is missing or unknown.
+  for (const delivered of [false, null]) {
+    const steps = [{ id: 'a', needs: [{ id: 'n', delivered }] }, { id: 'b' }]
+    assert.deepEqual([next({ steps }).key, next({ steps }).blockers], ['["R/1",1,"start","b"]', ['a: needs n']])
+    assert.deepEqual([next({ steps: steps.slice(0, 1) }).action, next({ steps: steps.slice(0, 1) }).runnable], ['none', []])
+  }
   // The worker is dead, its pull request is ready. The same facts give the same key.
   const dead = next({ ...active, attempt: 'stopped', pulls: [{ ...pull, state: 'ready' }] })
   assert.deepEqual([dead.action, dead.key], ['requestReview', '["R/1",1,"requestReview","P8","b","h"]'])
+})
+
+test('BO-09 allowed: a pull request gets its review or repair while the only step left waits', () => {
+  const waits: Omit<Step, 'id'>[] = [{ untilMs: 200 }, { needs: [{ id: 'device', delivered: false }] }, { needs: [{ id: 'device', delivered: null }] }, { asks: [{ id: 'q', answered: false }] }]
+  for (const wait of waits) {
+    const steps = [{ id: 'try on a device', ...wait }], ready = next({ ...active, steps, pulls: [{ ...pull, state: 'ready' }] })
+    assert.deepEqual([ready.action, ready.runnable, ready.pauses.length + ready.blockers.length], ['requestReview', [], 1])
+    assert.equal(next({ ...active, steps, pulls: [{ ...pull, finding }] }).action, 'repair')
+    assert.equal(next({ ...active, steps, pulls: [{ ...pull, state: 'merged' }] }).action, 'none')
+  }
+  // A hold on the ticket stops this too.
+  for (const label of ['aiur:paused', 'aiur:blocked']) assert.equal(next({ ...active, labels: [label], pulls: [{ ...pull, state: 'ready' }] }).action, 'none')
+})
+
+test('BO-09 refused: a pause on a step stops the repair of this step, and of a finding whose step nobody knows', () => {
+  const paused = { id: 'a', pausedBy: 'person' }, of = (steps: Step[], step?: string, ...more: Pull[]) => next({ ...active, steps, pulls: [{ ...pull, finding: { ...finding, step } }, ...more] })
+  for (const steps of [[paused, { id: 'b' }], [paused, { id: 'b', untilMs: 200 }]]) {
+    // Related, and unknown: no repair. Known to belong to b: repair.
+    for (const step of ['a', undefined, '', ' ']) assert.equal(of(steps, step).action, 'none', String(step))
+    assert.equal(of(steps, 'b').action, 'repair')
+    // A review changes no code, so it is still requested.
+    assert.equal(of(steps, 'a', { ...pull, id: 'P9', state: 'ready' }).key, '["R/1",1,"requestReview","P9","b","h"]')
+    // The finding of another pull request, for b, gets its repair.
+    assert.equal(of(steps, 'a', { ...pull, id: 'P9', finding: { ...finding, id: 'G', step: 'b' } }).key, '["R/1",1,"repair","P9","b","h","G"]')
+  }
+  // Without a pause the relation does not matter.
+  for (const step of ['a', 'b', undefined]) assert.equal(of([{ id: 'a', untilMs: 200 }], step).action, 'repair')
+})
+
+test('BO-09 refused: a step name that is not listed is no proof that a repair is independent', () => {
+  const of = (step: string, ...steps: Step[]) => next({ ...active, steps, pulls: [{ ...pull, finding: { ...finding, step } }] }).action
+  // Misspelled, or the step is finished: nobody can tell the difference, so the repair waits for the pause.
+  for (const name of ['B', 'b ', 'finished']) {
+    assert.equal(of(name, { id: 'a', pausedBy: 'person' }, { id: 'b' }), 'none', name)
+    for (const steps of [[], [{ id: 'b' }], [{ id: 'a', untilMs: 200 }, { id: 'b' }]]) assert.equal(of(name, ...steps), 'repair', name)
+  }
+  assert.equal(of('b', { id: 'a', pausedBy: 'person' }), 'none')
 })
 
 test('BO-09 refused: all holds are shown, a cancelled ticket is not delivered, and the order of a list names nothing', () => {
@@ -78,7 +131,7 @@ test('BO-09 refused: all holds are shown, a cancelled ticket is not delivered, a
 test('BO-09 bounded: the next action for every combination of facts', () => {
   const { count, tally, found } = decisions()
   assert.deepEqual([...found], [])
-  assert.deepEqual([count, tally], [171_360, { none: 170_653, start: 38, attach: 156, requestReview: 392, repair: 49, close: 72 }])
+  assert.deepEqual([count, tally], [381_888, { none: 379_522, start: 48, attach: 196, requestReview: 1_470, repair: 580, close: 72 }])
 })
 
 test('BO-09 refused: a blank ticket, a wrong generation or time, and a step without its own name', () => {
@@ -93,6 +146,8 @@ test('BO-09 negative control: each weaker decision breaks its promise', () => {
     'start again beside a pull request': 'second worker', 'an uncertain attempt is over': 'acted without facts', 'old findings count': 'repair of an old finding',
     'one landed pull request is enough': 'false delivery',
     'closed means delivered': 'false delivery', 'a held step holds all': 'free work hidden',
+    'an unknown need stops the ticket': 'work forgotten', 'a held step stops the pull request': 'pull request forgotten', 'a paused step still gets a repair': 'repair without proof of independence',
+    'an unknown relation is independent': 'repair without proof of independence', 'a name that is not listed is independent': 'repair without proof of independence', 'one paused step stops every repair': 'pull request forgotten',
     'a landing beats a cancellation': 'closed too early' }
   for (const [weaker, fault] of Object.entries(facts)) assert.ok(decisions(weaker as Weaker, fault).found.has(fault), weaker)
 })
