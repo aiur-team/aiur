@@ -45,6 +45,26 @@ test('a matching head alone cannot clear missing protection or incomplete eviden
   assert.equal(personal.path, 'protected PR for human review')
 })
 
+test('a required check listed twice blocks the batch, even with one valid receipt for each member', () => {
+  const build = { name: 'build', producer: 'ci' }, mirror = { name: 'build', producer: 'other' }, lint = { name: 'lint', producer: 'ci' }
+  const all = [build, mirror, lint]
+  // Every member has one good receipt for each check, so only the list can block.
+  const members = [a, b].map(m => ({ ...m, checks: all.map(c => ({ ...m.checks[0], ...c })) }))
+  const kind = (required: Admission['required']) => preview({ members, required }).kind
+  for (const [i, first] of all.entries()) for (const [j, second] of all.entries())
+    assert.equal(kind([first, { ...second }]), i === j ? 'blocked' : 'preview', i + ' then ' + j)
+  assert.equal(kind(all), 'preview')
+  for (const required of [[build, lint, { ...build }], [lint, build, { ...build }], [build, { ...build }, lint]])
+    assert.deepEqual(preview({ members, required }), { kind: 'blocked', reason: 'Target lists the same required check twice' })
+  // A known empty list asks for nothing. A missing list is unknown.
+  assert.deepEqual([kind([]), kind(null)], ['preview', 'blocked'])
+  // A second receipt blocks on its own, with every requirement listed once.
+  for (const member of members) {
+    const twice = members.map(m => m === member ? { ...m, checks: [...m.checks, m.checks[1]] } : m)
+    assert.equal(preview({ members: twice, required: all }).kind, 'blocked')
+  }
+})
+
 test('review changes, outside drafts, authors and their delegates cannot slip through', () => {
   for (const change of [{ draft: true }, { internal: false }, { review: { ...a.review, approved: false } },
     { internal: false, draft: true, review: { ...a.review, independentHuman: false } },

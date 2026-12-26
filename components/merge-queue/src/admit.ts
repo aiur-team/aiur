@@ -30,6 +30,9 @@ export function admitLanding(input: Admission) {
   if (input.current !== true || input.protected !== true || !required || !writers ||
       ![repo, branch, base, policyRev, actor, ...required.flatMap(r => [r?.name, r?.producer])].every(s => s?.trim()))
     return blocked('Need current target protection, writer inventory and evidence')
+  // One receipt must not count for two entries. The list itself needs a correction.
+  if (new Set(required.map(r => JSON.stringify([r.name, r.producer]))).size !== required.length)
+    return blocked('Target lists the same required check twice')
   if (writers.length > 1 || writers.length === 1 && !['native', 'external'].includes(writers[0]))
     return blocked('Cannot identify a single queue writer')
   if (writers[0] === 'external')
