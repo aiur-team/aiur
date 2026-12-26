@@ -14,7 +14,7 @@ const job = { host: route.host, operation: 'run', minimum: 'medium', candidates:
 const short = { window: 'five-hour', fresh: true, resetInMs: 6000, surplus: 4, reserved: 2, protected: 1 }
 const week = { ...short, window: 'weekly', resetInMs: 80000, surplus: 12 }
 const evidence = {
-  model: route.model, matched: true, withinBudget: true, recoveryPreserved: true,
+  model: route.model, from: 'medium' as const, to: 'high' as const, matched: true, withinBudget: true, recoveryPreserved: true,
   pairs: [{ id: 'a', floorMs: 30, higherMs: 20 }, { id: 'b', floorMs: 50, higherMs: 45 }],
 }
 const boost = {
@@ -189,7 +189,7 @@ test('a two-window forecast must be complete, unambiguous and safe to count', ()
 
 test('full cost applies to each window even when the target skips a supported level', () => {
   const request = { ...job, candidates: [{ ...team, efforts: ['medium', 'high', 'max'] }] } as const
-  const target = { ...ample, to: 'max', cost: 9 } as const
+  const target = { ...ample, to: 'max', cost: 9, evidence: { ...evidence, to: 'max' } } as const
   const before = structuredClone({ request, target })
   assert.deepEqual(proposeEffort(request, target), {
     status: 'floor', choice: chooseProvider(request), effort: 'medium', reason: 'insufficient', window: 'five-hour',
@@ -234,4 +234,14 @@ test('bounded two-window allocations can pay every promised unit as well as the 
     }
   }
   assert.deepEqual([checked, raised], [21316, 81])
+})
+
+test('saved comparisons cannot justify another target or a different starting effort', () => {
+  const request = { ...job, candidates: [{ ...team, efforts: ['medium', 'high', 'max'] }] } as const
+  const comparison = { ...evidence, from: 'medium', to: 'high' } as const
+  const wrongTarget = proposeEffort(request, { ...ample, to: 'max', evidence: comparison })
+  assert.equal(wrongTarget.reason, 'evidence')
+  const wrongStart = { ...comparison, from: 'low' } as const
+  assert.equal(proposeEffort(job, { ...ample, evidence: wrongStart }).reason, 'evidence')
+  assert.equal(proposeEffort(job, { ...ample, evidence: comparison }).status, 'raised')
 })

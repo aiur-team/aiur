@@ -8,7 +8,7 @@ type Forecast = {
   window: string, fresh: boolean, resetInMs: number, surplus?: number, reserved: number, protected: number,
 }
 type Evidence = {
-  model: string, matched: boolean, withinBudget: boolean, recoveryPreserved: boolean,
+  model: string, from: Effort, to: Effort, matched: boolean, withinBudget: boolean, recoveryPreserved: boolean,
   pairs: readonly { id: string, floorMs: number, higherMs: number }[],
 }
 type Boost = {
@@ -50,8 +50,9 @@ function exclusion(request: Request, choice: Chosen, boost: Boost) {
   if (chooseProvider({ ...request, ceiling: boost.to }).status === 'hold') return 'not higher'
 }
 
-function improved(model: string, evidence: Evidence) {
-  if (!plain(evidence) || evidence.model !== model || evidence.matched !== true || evidence.withinBudget !== true ||
+function improved(model: string, { from, to, evidence }: Boost) {
+  if (!plain(evidence) || evidence.model !== model || evidence.from !== from || evidence.to !== to ||
+      evidence.matched !== true || evidence.withinBudget !== true ||
       evidence.recoveryPreserved !== true || !Array.isArray(evidence.pairs) || evidence.pairs.length < 2) return false
   const seen = new Set<string>()
   for (const pair of evidence.pairs) {
@@ -91,7 +92,7 @@ function blocker({ required, forecasts, cost }: Boost): Block | undefined {
  * @param boost - Omit to disable. Supply one authorized route and effort pair. For this pair the
  * host supplies the full extra cost in whole allowance units, all policy window names, and fresh
  * forecasts of units expiring unused after funding the floor, before reservations and shares.
- * Reset times are milliseconds remaining. Saved comparisons must match tasks, checks and limits,
+ * Reset times are milliseconds remaining. Match model, both effort levels, tasks, checks and limits,
  * with verified delivery times in milliseconds, within token and cost budgets and no worse recovery.
  * @returns The original hold or choice and proposed effort. Recheck and reserve before launching.
  */
@@ -107,7 +108,7 @@ export function proposeEffort(request: Request, boost?: Boost): Proposal {
   if (explicit) return { ...floor, reason: 'explicit' }
   const reason = exclusion(request, choice, boost)
   if (reason) return { ...floor, reason }
-  if (!improved(choice.route.model, boost.evidence)) return { ...floor, reason: 'evidence' }
+  if (!improved(choice.route.model, boost)) return { ...floor, reason: 'evidence' }
   const block = blocker(boost)
   if (block) return { ...floor, ...block }
   return { status: 'raised', choice, effort: boost.to, reason: 'surplus' }
