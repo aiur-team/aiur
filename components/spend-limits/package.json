@@ -1,0 +1,14 @@
+{
+  "name": "@aiur/spend-limits",
+  "version": "0.0.0-local",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "files": [
+    "dist/quote.js", "dist/quote.d.ts",
+    "NOTICE"
+  ],
+  "exports": {
+    "./quote": { "types": "./dist/quote.d.ts", "import": "./dist/quote.js" }
+  }
+}
