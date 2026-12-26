@@ -67,7 +67,11 @@ if (unselected.length) throw Error('Unselected component tests: ' + JSON.stringi
 if (catalog) {
   for (const slug of [...suites.keys()].sort()) {
     const cases = suites.get(slug)!
-    const features = cases.filter(path => path.endsWith('/features.test.mts') || slug === 'donate')
+    const features = cases.filter(path => {
+      if (path.endsWith('/features.test.mts') || slug === 'donate') return true
+      const direct = imports.get(path)
+      return direct && (path.split('/')[1] === slug || direct.has(slug))
+    })
     const examples = features.map(path => path.slice('components/'.length)).join('  ')
     console.log(slug.padEnd(23), cases.length, cases.length === 1 ? 'file ' : 'files', examples || 'Unit tests only')
   }

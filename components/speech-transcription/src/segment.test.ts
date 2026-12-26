@@ -32,6 +32,30 @@ test('replace previews, append once per segment and refuse settled changes', () 
   assert.deepEqual(empty.committed, [])
 })
 
+test('a competing preview cannot replace the active segment', () => {
+  const { state } = accept(empty, oak)
+  for (const text of ['Oak', 'Elm']) {
+    assert.equal(applySegment(state, { ...elm, segment: '2', text }), 'conflict')
+    assert.deepEqual(state, { ...empty, next: 2, preview: { segment: '1', text: 'Oak' } })
+  }
+
+  const revised = accept(state, elm)
+  assert.deepEqual(revised.state.preview, { segment: '1', text: 'Elm' })
+  assert.equal(revised.appended, undefined)
+})
+
+test('a preview cannot reopen a settled segment', () => {
+  const { state } = accept(empty, { ...commit, seq: 1 })
+  for (const text of ['Oak', 'Elm']) {
+    assert.equal(applySegment(state, { ...elm, text }), 'conflict')
+    assert.deepEqual(state, { ...empty, next: 2, committed: [{ segment: '1', text: 'Elm' }] })
+  }
+
+  const fresh = accept(state, { ...oak, seq: 2, segment: '2' })
+  assert.deepEqual(fresh.state.preview, { segment: '2', text: 'Oak' })
+  assert.equal(fresh.appended, undefined)
+})
+
 test('a new segment cannot commit ahead of the active preview', () => {
   const { state } = accept(empty, oak)
   const pine = { ...commit, segment: '2', seq: 2, text: 'Pine' }
