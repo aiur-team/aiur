@@ -27,31 +27,40 @@ function hash(content: string) {
 }
 
 const validHash = (v: string) => /^[0-9a-f]{64}$/.test(v)
+const named = (v: string) => typeof v === 'string' && v.trim() !== '' && v.isWellFormed()
 const local = (path: string) => path.split('/').every(part =>
   /^[\w.-]+$/.test(part) && !part.endsWith('.') && part.toLowerCase() !== '.git')
 
 export function previewSetup(input: Inventory) {
-  const { root, origins, baseDigest } = input
-  if (!isAbsolute(root) || resolve(root) !== root || !input.selected.length || !validHash(baseDigest)) return 'conflict'
+  const { root, baseDigest, selected } = input
+  if (!isAbsolute(root) || resolve(root) !== root || !selected.length || !validHash(baseDigest)) return 'conflict'
+  const origins = input.origins.map(({ scope, root, revision }) => ({ scope, root, revision }))
   const mode: Scope = input.scope ?? 'inherit'
   if ((mode !== 'project' && mode !== 'inherit') ||
-      origins.some(s => !s.revision || (s.scope !== 'global' && (s.scope !== 'project' || s.root !== root)))) return 'conflict'
+      origins.some(s => !named(s.revision) || (s.scope !== 'global' && (s.scope !== 'project' || s.root !== root)))) return 'conflict'
   if (mode !== 'project' && origins.some(s => s.scope === 'global' && s.root !== root)) return 'choose_scope'
-  const scope = { root, mode, selected: [...new Set(input.selected)].sort() }
+  const scope = { root, mode, selected: [...new Set(selected)].sort() }
   const edits: (Edit & { baseHash: string | null })[] = [], nativeSteps: Native[] = [], verify: string[] = []
   const manifests: [string, string][] = []
-  const paths = new Set<string>(), packages = new Set<string>()
+  const paths = new Set<string>(), folders = new Set<string>(), packages = new Set<string>()
   const deferred: { name: string, reason: string }[] = []
   for (const id of scope.selected) {
     const matches = input.manifests.filter(m => m.id === id)
-    if (!id || matches.length !== 1 || !matches[0].revision) return 'conflict'
+    if (!named(id) || matches.length !== 1) return 'conflict'
     const contribution = matches[0]
-    manifests.push([id, contribution.revision])
+    const revision = contribution.revision
+    if (!named(revision)) return 'conflict'
+    manifests.push([id, revision])
     const pendingEdits: typeof edits = [], pendingInstalls: Native[] = []
     const heldBefore = deferred.length
     for (const { path, content } of contribution.edits) {
       const key = path.toLowerCase()
-      if (!local(path) || paths.has(key) || !Object.hasOwn(input.files, path)) return 'conflict'
+      if (!local(path) || paths.has(key) || folders.has(key) || !Object.hasOwn(input.files, path)) return 'conflict'
+      for (let pos = key.indexOf('/'); pos !== -1; pos = key.indexOf('/', pos + 1)) {
+        const parent = key.slice(0, pos)
+        if (paths.has(parent)) return 'conflict'
+        folders.add(parent)
+      }
       paths.add(key)
       const file = input.files[path]
       if (file !== null) {
@@ -62,13 +71,15 @@ export function previewSetup(input: Inventory) {
       pendingEdits.push({ path, content, baseHash: file?.hash ?? null })
     }
     for (const { name, version } of contribution.native) {
-      if (!name || !version || packages.has(name) || !Object.hasOwn(input.installed, name)) return 'conflict'
+      if (!named(name) || !named(version) || packages.has(name) || !Object.hasOwn(input.installed, name)) return 'conflict'
       packages.add(name)
       const state = input.installed[name]
       if (state !== null) {
-        if (!state?.version) return 'conflict'
-        if (state.version === version) continue
-        const reason = state.pinned ? 'pinned' : state.compatible !== true ? 'review' : state.updater
+        if (!state) return 'conflict'
+        const { version: current, compatible, pinned, updater } = state
+        if (!named(current)) return 'conflict'
+        if (current === version && compatible === true) continue
+        const reason = pinned ? 'pinned' : compatible !== true ? 'review' : updater
         if (reason) { deferred.push({ name, reason }); continue }
       }
       pendingInstalls.push({ name, version })
@@ -80,7 +91,6 @@ export function previewSetup(input: Inventory) {
     verify.push(...contribution.verify)
   }
   const sources = origins.filter(s => mode === 'inherit' || s.scope === 'project')
-    .map(({ scope, root, revision }) => ({ scope, root, revision }))
   const plan = { scope, sources, manifests, baseDigest, edits, nativeSteps, verify, deferred }
   return { ...plan, planDigest: hash(JSON.stringify(plan)) }
 }

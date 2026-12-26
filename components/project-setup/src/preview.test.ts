@@ -166,3 +166,32 @@ test('only selected contributions and effective sources enter the plan, in stabl
   assert.deepEqual(held.edits.map(e => e.path), ['tracker'])
   assert.deepEqual(held.nativeSteps, tracker.native)
 })
+
+test('one planned file cannot be another file’s parent, in either order', () => {
+  const withPaths = (...paths: string[]) => previewSetup({
+    ...local(), selected: [warm.id, tracker.id], installed: { [tool]: null, tracker: null },
+    files: Object.fromEntries(paths.map(path => [path, null])),
+    manifests: [warm, tracker].map((m, i) => ({ ...m, edits: [{ path: paths[i], content: 'v' }] })),
+  })
+  for (const pair of [['x', 'x/y'], ['X/y/z', 'x'], ['a/b', 'A/b/c']]) {
+    assert.equal(withPaths(...pair), 'conflict')
+  }
+  assert.equal(typeof withPaths('x', 'xy/z'), 'object')
+})
+
+test('read the selected revision once and reject blank identities', () => {
+  let reads = 0
+  const manifest = { ...warm, get revision() { return ++reads === 1 ? 'r1' : '' } }
+  assert.deepEqual(plan({ ...local(), manifests: [manifest] }).manifests, [[warm.id, 'r1']])
+  assert.equal(reads, 1)
+  for (const changed of [{ ...warm, id: ' ' }, { ...warm, revision: ' ' }]) {
+    assert.equal(previewSetup({ ...local(), selected: [changed.id], manifests: [changed] }), 'conflict')
+  }
+  assert.equal(previewSetup({ ...local(), origins: [{ scope: 'project', root, revision: ' ' }] }), 'conflict')
+})
+
+test('even the requested version must be compatible before proposing settings', () => {
+  const installed = { [tool]: { version: '1.1.0', compatible: false } }
+  const { edits, verify, nativeSteps, deferred } = plan({ ...local(), installed })
+  assert.deepEqual([edits, verify, nativeSteps, deferred], [[], [], [], [{ name: tool, reason: 'review' }]])
+})
