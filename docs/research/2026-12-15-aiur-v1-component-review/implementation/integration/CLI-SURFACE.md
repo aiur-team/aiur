@@ -12,6 +12,8 @@
 
 The [manifest projection](cli-manifest.mts) joins the planned surfaces in [component declarations](interfaces.json) and [compositions](groups.json) for the docs. The operation ID binds to the owner even when the words differ, as with `event.publish` and `aiur event emit`. Help copy, flags and command words have one source. The projection imports no handlers. It excludes research candidates by default. A reviewer can include them with the explicit proposals option. A runtime would require published descriptors, a compatible installer and integration evidence for each operation. **Never use this research inventory as authorization or as an executable plugin registry.**
 
+For a [repeated operation](HANDOFFS.md#before-writing-a-helper), link the owner's example and supply new arguments. Where an approved project entry already works, keep it. A missing binding is a discoverable gap. A one-line [wait example](HANDOFFS.md#a-wait-that-outlives-its-caller) adds no shell interpreter or command to this inventory.
+
 ## Handoff test
 
 A worker depends on a change in a peer's branch. Each line illustrates a distinct job. Values below are example handles from the current session. Bodies and private content travel through a validated input stream. The event input contains a digest and scoped reference. Real commands must bind to the authenticated caller and impose the project’s access, data and cost limits.

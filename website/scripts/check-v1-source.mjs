@@ -24,7 +24,11 @@ function collect(dir) {
   }
 }
 
-for (const dir of [review, 'docs/research/2026-12-17-reuse-options', 'docs/research/2026-12-17-volunteer-agents']) collect(dir)
+// Compare the complete publication directories, including newly added files.
+// Standalone proof harnesses and contributor research belong only on V1.
+const directories = [review, 'docs/research/2026-12-17-reuse-options', 'docs/research/2026-12-17-volunteer-agents', 'docs/research/2026-12-23-coordination-overhead']
+const sharedPaths = [...inputs, ...directories]
+for (const dir of directories) collect(dir)
 inputs.sort()
 
 function snapshot(revision, compare) {
@@ -49,7 +53,7 @@ if (process.argv.length === 3 && process.argv[2] === '--pin') {
   const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' })
   const revision = git('rev-parse', '--verify', 'refs/remotes/origin/v1^{commit}').trim()
   const tree = new Map()
-  for (const entry of git('ls-tree', '-rz', revision, '--', 'V1.md', 'docs').split('\0').filter(Boolean)) {
+  for (const entry of git('ls-tree', '-rz', revision, '--', ...sharedPaths).split('\0').filter(Boolean)) {
     const [meta, path] = entry.split('\t')
     assert.match(meta, /^100644 blob [a-f0-9]{40}$/)
     tree.set(path, meta.split(' ')[2])

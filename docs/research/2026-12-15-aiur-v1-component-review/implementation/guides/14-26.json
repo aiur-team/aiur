@@ -27,7 +27,7 @@
     "features": [
       ["Show the choice and its impact","An agent can share options and a recommendation even without a ticket."],
       ["Keep other work moving","Optional feedback can wait. Only a step that depends on an answer has to pause."],
-      ["Record the Command once","One authorized answer per revision. Retries return its receipt. Save unrelated feedback separately."]
+      ["Record the Command once","Save a single authorized answer per revision. Its receipt stays available while the worker is offline."]
     ],
     "diagram": {
       "input": ["agent","Agent asks"],
@@ -73,7 +73,7 @@
     "features": [
       ["Choose changes to follow","Watch tickets, linked PRs, comments, reviews, checks and upstream branches, even before a PR opens."],
       ["Recognize edits and overlaps","Deduplicate updates. After a merge, identify affected branches even when a file changed names."],
-      ["Resume after a gap","Recover missed changes. Recheck the exact branch or PR head before relying on it."]
+      ["Resume after a gap","Recover later pages and missed edits after a restart. Recheck the branch or PR head before acting."]
     ],
     "diagram": {
       "input": ["github-mark","Repo changes"],
@@ -93,7 +93,7 @@
     "id": "BO-18",
     "features": [
       ["Preview a trigger","See which rule would run a task and when, before enabling it."],
-      ["Combine matching signals","A timer and a PR update can both signal the same blocked step. Recheck it once."],
+      ["Combine matching signals","Turn a timer and a matching event into one check. Ignore routine listener renewals."],
       ["Identify overlapping starts","Return one candidate for matching signals. The task owner checks any uncertain start before retrying."]
     ],
     "diagram": {
@@ -116,7 +116,7 @@
     "id": "BO-19",
     "features": [
       ["Map out a workflow","Connect steps by what they need and spot circular dependencies before launch."],
-      ["Wait only where needed","Finish independent steps. When a branch changes, check the missing result before resuming."],
+      ["Resume a waiting step","Keep its deadline and finished work through a restart. Recheck the missing result before resuming."],
       ["Recover interrupted checks","Reuse verified results. Retry a cancelled check only with a current, authorized restart plan."]
     ],
     "diagram": {

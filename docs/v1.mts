@@ -58,7 +58,7 @@ const registryActions=[
   'Artifact Bridge (BO-63) owns artifact access and transfer.'
 ].join('\n')
 const needs=(t:Ticket)=>t.depends_on.map(ref).join(', ') || 'no graph prerequisite'
-const donate=new Set<number>(read('launch/donate-scopes.json').map((x:{issue:number})=>x.issue))
+const donate=new Map<number,string>(read('launch/donate-scopes.json').map((x:{issue:number,caller:string})=>[x.issue,x.caller]))
 const intro='Planning only · branch v1 · one primary component · about 20% of the weekly allocation including prerequisites. Use the current spec. Check live scope, authority and ownership. No activation.'
 const support='If blocked, supply only the required operation through its own authorized package, verify it, then return to the primary caller.'
 const decision='Open for operator review. Both options preserve the Aiur package and product interfaces. No dependency approved. Use existing evidence for the direct comparison. Build only the approved path. Experiments require separate owner sign-off.'
@@ -229,10 +229,10 @@ function brief(t:Ticket) {
   const ids=next.map(t=>ref(t.id))
   return [
     '# '+ref(id)+' · '+t.title+'\n'+repo+'/issues/'+t.tracker+'\nSpec · '+unitSpec(t),
-    (donate.has(t.tracker) ? 'Donate only with a current offer on branch v1. No activation here. See components/donate/SKILL.md.' : intro)+'\n'+placeOf(t.id).summary+' · node docs/v1.mts order '+t.tracker+
-      '\n'+(donate.has(t.tracker) ? 'Require the live donate:open label and GitHub account. '+donationNotice+' Draft fork PR only. Agents review. Human owner decides.' : t.gates.join(' '))+'\nAfter · '+needs(t),
-    section('Outcome')+'\n'+scope+'\n'+test,
-    'Before writing · node docs/v1.mts reuse '+t.tracker+' · inspect the closest V0 source or test. Preserve useful behavior without importing the old runtime.',
+    (donate.has(t.tracker) ? 'Maintainer · Require separate owner direction and current scope. This brief grants no authority.\nDonor · Donate only with a current offer on branch v1. No activation here. See components/donate/SKILL.md.\n'+donate.get(t.tracker) : intro)+'\n'+placeOf(t.id).summary+' · node docs/v1.mts order '+t.tracker+
+      '\n'+(donate.has(t.tracker) ? 'Donor · Require the live donate:open label and GitHub account. '+donationNotice+' Draft fork PR only. Agents review. Human owner decides.'+t.gates.slice(1).map(g=>' '+g).join('') : t.gates.join(' '))+'\nAfter · '+needs(t),
+    section('Outcome')+'\n'+scope+'\n'+(donate.has(t.tracker) ? test.replace('Optional test','Required Donate test') : test),
+    'Before writing · node docs/v1.mts reuse '+t.tracker+' · inspect the closest V0 source or test. Preserve useful behavior without importing the old runtime.\nName the rule, inputs and assumptions first · CONTRIBUTING.md#before-coding · use CONTRIBUTORS.md for local skills · reviewers use node docs/v1.mts role review',
     rehearsal(t),
     harnessChecks[id] ? 'Trust boundary · '+harnessChecks[id]+' See node docs/v1.mts harness' : '',
     ...routeFixtures(id).map(f=>f.label+' · '+f.check+' See '+dir+'/'+f.href),

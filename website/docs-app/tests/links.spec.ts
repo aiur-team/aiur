@@ -41,6 +41,13 @@ test('handbook links and bookmarks resolve across every published page', () => {
     let anchors = ids.get(target)
     if (!anchors) {
       anchors = new Set([...file(target).matchAll(/\sid="([^"]+)"/g)].map(match => match[1]))
+      if (target === 'build/index.html') {
+        // Only the exact graph and the build's real ticket routes are addressable.
+        anchors.add('dag')
+        for (const ticket of JSON.parse(file('build/snapshot.json')).plan.tickets) {
+          anchors.add('build?ticket=' + ticket.n)
+        }
+      }
       ids.set(target, anchors)
     }
     return anchors.has(anchor)

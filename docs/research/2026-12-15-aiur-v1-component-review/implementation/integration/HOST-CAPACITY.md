@@ -115,6 +115,14 @@ Keep current grants separate from history. [Run Telemetry](../components/BO-31.m
 
 Use TypeScript for BO-28’s decision and existing Node interface. Reuse Bash for a bounded cooperative launcher where it already works. Consider a packaged Rust adapter only for missing native guarantees after measuring the gap. Compare the [existing alternatives](../../../2026-12-17-reuse-options/guide/27-39.md#bo-28). Add no new configuration key initially. A reviewed host limit overrides an experiment. A repository can tighten it. Revert an approved trial through its settings owner using the prior revision.
 
+## Before offering another pool
+
+Keep a working local queue as the single [reservation owner](#the-smallest-change) when it enforces all the required limits. Respect foreground pauses, quiet versus shared work, disk headroom and the selected option's permissions. Disk pressure can prompt a [cleanup report](RETENTION.md#proposed-v1-process). It grants no deletion rights.
+
+For portable work **before submission**, Scheduler may compare another permitted pool on fresh evidence of expected wait. Confirm equivalent tools, isolation, access, data transfer rights, payer and spend limits. Keep [landing capacity](LANDING.md#protect-queued-checks) reserved. A job already accepted or uncertain at the provider must be reconciled there. A quiet pool cannot take over a live job. Use the actual provider or local capacity authority for the selected destination. Keep hosted quota separate from physical host slots.
+
+Test nine jobs waiting for four runners with another pool apparently free. Try a two-minute threshold as a fixture only. Keep a restricted job in place and decline a paid route without funding. Race two authorized aliases for one prepaid slot. [Spend Limits](../components/BO-25.md#v1-25-b) must reserve once or report unenforceable. Never fall through to paid credits. Compare wait, time to verified delivery and paid minutes for the compatible case.
+
 ## Ticket checks
 
 For [dependency priority](IMPACT.md), run `node docs/v1.mts impact` from the root. The preference is a proposed change to the tie rule in #9173 and needs a consumer that can see the competing operations.

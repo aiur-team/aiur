@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Aiur Build Order</title>
+<meta name="description" content="Follow Aiur V1 tickets, open PRs and their dependencies.">
+<meta name="claude:search" content="Aiur V1 build order, ticket progress, milestones and dependency graph.">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="../aiur-style/assets/aiur-logo.png">
+<link rel="stylesheet" href="../aiur-style/fonts.css">
+<link rel="stylesheet" href="dashboard.css">
+<script>
+try { if (localStorage.getItem('aiur-theme') === 'light') document.documentElement.dataset.theme='light' } catch {}
+if (window.self!==window.top) document.documentElement.classList.add('embedded')
+</script>
+</head>
+<body>
+<a href="#main" class="skip">Skip to build</a>
+<header class="masthead">
+  <div class="brand"><a id="brand" href="../" title="Aiur"><img src="../aiur-style/assets/aiur-logo.png" alt="">Aiur</a><span class="release">V1</span></div>
+  <div class="head-top">
+    <div class="title"><h1>Build order</h1><a id="repo" href="https://github.com/aiur-team/aiur/tree/v1" rel="noopener" target="_blank">aiur-team/aiur</a></div>
+    <div class="top-actions">
+      <span id="stamp" role="status">Loading tickets…</span>
+      <button id="refresh" class="tool" aria-label="Refresh from GitHub" title="Refresh from GitHub"></button>
+      <a id="guide" class="tool" href="guide/index.html" title="How this works" aria-label="How this works"></a>
+      <button class="tool" id="tt" aria-label="Switch theme" title="Switch theme"></button>
+      <button id="expand" class="tool" aria-label="Open full dashboard" title="Open full dashboard"></button>
+    </div>
+  </div>
+</header>
+<div class="workspace">
+  <aside id="rail" aria-label="Milestones"><div class="side-header"><h2>Milestones</h2><span id="milestoneCount"></span></div>
+    <nav id="milestones" class="jump"></nav>
+    <div class="source" id="source"></div>
+  </aside>
+  <main id="main" tabindex="-1">
+    <div id="warn" hidden role="alert"></div>
+    <div class="progress">
+      <div class="totals" id="totals"></div>
+      <div id="ruler" class="phases"></div>
+    </div>
+    <div class="controls">
+      <div class="seg" id="modes" role="group" aria-label="View"></div>
+      <label class="query"><span id="glass"></span><input type="search" id="query" autocomplete="off" placeholder="Find a ticket" aria-label="Search tickets, components or numbers"><kbd>/</kbd></label>
+      <div class="selectors">
+        <label class="choice for-stage"><select id="stage" aria-label="Milestone"><option>Milestone</option></select></label>
+        <label class="choice"><select id="status" aria-label="Ticket status"><option>Status</option></select></label>
+        <button id="critical" class="chip" title="Trace the plan's longest dependency chain" aria-pressed="false">Critical path</button>
+      </div>
+    </div>
+    <div class="filter-context" id="active" hidden></div>
+    <div id="view" tabindex="0" aria-label="Build order tickets"><p class="loading">Reading the build plan…</p></div>
+    <div id="tip" role="tooltip" hidden></div>
+    <div id="announce" class="sr" aria-live="polite"></div>
+  </main>
+</div>
+<dialog id="detail" aria-labelledby="detail-title"><div id="inside"></div></dialog>
+<script type="module" src="build.js"></script>
+</body></html>

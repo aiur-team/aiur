@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {readFileSync, existsSync} from 'node:fs'
-import {extname, join} from 'node:path'
+import {join} from 'node:path'
 
 export const root = join(import.meta.dirname,'..')
 export const read = (file:string) => JSON.parse(readFileSync(join(root,file),'utf8'))
@@ -140,11 +140,4 @@ export function schedule(limit:number){
   return Math.max(...slots)
 }
 
-export function allowedPaths(t: {owner_paths:string[]}) {
-  const [owner]=t.owner_paths
-  const suffix=extname(owner)
-  const allowed=new Set([owner])
-  if (/^\.(?:[mc]?ts|tsx|rs|js|mjs)$/.test(suffix) && !/\.(test|spec)\./.test(owner))
-    allowed.add(owner.slice(0,-suffix.length)+'.test'+suffix)
-  return allowed
-}
+export { allowedPaths } from './allowed-paths.mjs'

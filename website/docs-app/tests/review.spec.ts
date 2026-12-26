@@ -115,7 +115,7 @@ test('each guide follows review order with TUI last and the launcher independent
   expect(rows.map(r => r.reviewRank)).toEqual(Array.from({length:76},(_,i) => i+1))
   expect(rows.slice(-3).map(r => r.id)).toEqual(['BO-61','BO-62','BO-52'])
   expect(rows.find(r => r.id === 'BO-65')!.reviewRank).toBeLessThan(rows.length - 3)
-  expect(rows.slice(0,8).map(r => r.id)).toEqual(['BO-01','BO-40','BO-41','BO-42','BO-15','BO-50','BO-02','BO-48'])
+  expect(rows.slice(0,10).map(r => r.id)).toEqual(['BO-01','BO-31','BO-33','BO-40','BO-41','BO-42','BO-15','BO-50','BO-02','BO-48'])
   for (const [index,row] of rows.entries()) {
     const nav = pageHtml('components/' + row.slug).match(/<nav class="review-order"[\s\S]*?<\/nav>/)?.[0] || ''
     const slugs = Array.from(nav.matchAll(/<option value="([^"]+)"/g), m => m[1])
@@ -222,8 +222,10 @@ test('review begins with delegating one task and can jump to a later guide', asy
   const jump = nav.getByRole('combobox',{name:'Jump to a component'})
   await expect(jump).toHaveValue('group-runner')
   await expect(page.locator('.runner-diagrams .network')).toBeVisible()
-  await nav.getByRole('link',{name:'Next component, Build Order'}).click()
-  await expect(page.locator('#brief-title')).toHaveText('Build Order')
+  for (const next of ['Run Telemetry','Analytics','Build Order']) {
+    await nav.getByRole('link',{name:'Next component, ' + next}).click()
+    await expect(page.locator('#brief-title')).toHaveText(next)
+  }
   await jump.selectOption('dashboard')
   await expect(page.locator('#brief-title')).toHaveText('Dashboard')
   await expect(jump).toHaveValue('dashboard')

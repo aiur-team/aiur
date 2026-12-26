@@ -78,6 +78,8 @@ Start with [#9220 routing](AUDIT.md#bo-42), [#9273 content pins](AUDIT.md#bo-56)
 - **Verify actual effect.** Follow [the proposal and Command rules](../OPTIMIZE.md#one-decision-across-machines). A reviewer can accept a guide edit via normal review. A trial requires its own authority, expiry and recovery conditions. Check the applied revision and exposed attempts. A corrected digest with zero exposure invalidates an apparent win. Reopen verification once without a second Request. Never silently roll back a later owner edit.
 - **Close or retire.** [Optimize](AUDIT.md#bo-62) compares equivalent windows including failures and the cost of the review itself. Declined, unchanged or inconclusive findings stay quiet. A later provider, workload or policy change can invalidate the assumption. [Research](AUDIT.md#bo-55) keeps the prior evidence and records precisely what changed. No automatic edits to policy, prompts, settings or the backlog.
 
+A second agent rebuilding a helper is a candidate for the [method cost check](../OPTIMIZE.md#the-cost-of-rebuilding-a-method). Link the result to the same finding. Check discovery and delivery before proposing another tool.
+
 ## Check growth over more than one diff
 
 The [probe](probe.mts) counts tracked Markdown bytes under first-party `.claude/skills/aiur-*/` directories. Across eight sampled Git trees from `357f772` to `7cba87c`, total bytes went from 437,105 to 446,598. Entry files alone grew from 118,983 to 125,600. The last two sample intervals added 300 and zero bytes. Looking at only the last interval hides **9,493** cumulative bytes, including a new guide.

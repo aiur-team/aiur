@@ -17,7 +17,7 @@ Donate helps a person put spare subscription capacity toward a project they choo
 ### Project controls
 
 1. Record eligible families in [project.json](https://github.com/aiur-team/aiur/blob/v1/components/donate/project.json). Aiur accepts the latest Codex Astra, Claude Fable or Claude Opus. Compare fresh local session evidence with the current vendor catalog. An old release, alias alone, missing evidence, substituted model or changed session stops the attempt. Never silently switch models.
-2. Select reviewed issue numbers and callers in [donate-scopes.json](../research/2026-12-15-aiur-v1-component-review/implementation/launch/donate-scopes.json). The launch graph supplies the source file, companion test, prerequisites and saved order. Candidate status alone grants no work.
+2. Select reviewed issue numbers and callers in [donate-scopes.json](../research/2026-12-15-aiur-v1-component-review/implementation/launch/donate-scopes.json). Use the [approved files](https://github.com/aiur-team/aiur/blob/v1/components/donate/README.md#approved-files) for that caller. The graph supplies paths and prerequisites. Candidate status alone grants no work.
 3. On GitHub, keep the issue open and unlocked, with `donate:open` and one `priority:N` label (1–99, smallest first). Remove the release label to pause. GitHub determines availability and priority. Use saved build order to break ties. Never embed a first task on the website.
 4. Skip holds, unresolved blockers, unconfirmed prerequisites, conflicting labels, competing open PRs and assignments to anyone else. An unassigned issue or sole assignment to the signed-in donor is eligible. An incomplete authoritative list cannot establish availability. Check again before editing and publication.
 
@@ -31,7 +31,7 @@ Before using GitHub, reading local session metadata or checking out code, verify
 | `models`, `model`, `check ISSUE` | Inspect the release catalog, check the current native session or validate the selected issue, base, account, scope and model. Show the proposed public note. |
 | `preview`, `reminder` | Read the same donor-supplied usage JSON on standard input. Show estimates or emit one optional calendar reminder. No GitHub write, worker or schedule installation. |
 | `start ISSUE --spare-only [--announce]` | With fresh usage and active setup authorization, bind one clean `donate/ISSUE` branch to the account, model, session, upstream base, issue revision, limits and deadline. The optional flag needs separate public-comment consent. |
-| `verify ISSUE`, `ready ISSUE` | Recheck live eligibility, local session, files, time and fresh usage before edit batches, tests, commit and publication. Require one clean commit containing the approved regular source and test before initial sharing. |
+| `verify ISSUE`, `ready ISSUE` | Recheck live eligibility, local session, files, time and fresh usage before edit batches, tests, commit and publication. Require one clean commit with exactly the approved regular files before initial sharing. |
 | `review ISSUE PR` | Read feedback on the donor’s existing PR. No model or usage check, write or authorization. |
 | `revise ISSUE PR --spare-only` | On the clean, unapproved head of that same fork PR, bind one follow-up to the active authorization, fresh readings and current review evidence. No new start comment. |
 | `stop` | Remove local permission and stop working. Already published GitHub content remains public. |

@@ -279,7 +279,7 @@ The owner links to the design and the packet to the nearest implementation examp
 
 | Capability and owner | Route and effect | Discovery skill | MCP | Packet and rationale |
 | --- | --- | --- | --- | --- |
-| `experiment-statistics` [BO-61](../components/BO-61.md) | native · `experiment_stats_cmd.py` · preview | `/aiur-experiment statistics` | owner | [V1-61-A](../tickets/V1-61-A.md) Check two independent groups, the planned method and the full comparison family. Return supported effects and intervals. |
+| `experiment-statistics` [BO-61](../components/BO-61.md) | export · `analyzeFrozen` · preview | `/aiur-experiment statistics` | owner | [V1-61-B](../tickets/V1-61-B.md) Check two independent groups, the planned method and the full comparison family. Return supported effects and intervals. |
 | `configuration-optimizer` [BO-62](../components/BO-62.md) | skill · `/aiur-config optimize` · preview | `/aiur-config optimize` | skill | [V1-62-A](../tickets/V1-62-A.md) Investigate delays, unused capacity or an app failure. Stop at advice, preview one test or abstain. Only an authorized caller can open a Request. |
 | `artifact-bridge` [BO-63](../components/BO-63.md) | skill · `/aiur-artifact-bridge` · delegate | `/aiur-artifact-bridge` | owner | [V1-63-A](../tickets/V1-63-A.md) Try the native service first. Pin an authorized handoff to one operation and version. |
 | `host-actions` [BO-64](../components/BO-64.md) | export · `dispatchAction` · execute | `/aiur-gateway action` | bound | [V1-64-B](../tickets/V1-64-B.md) Only allow selected, typed recipes bound to a host boot and grant. Avoid a universal remote executor. |

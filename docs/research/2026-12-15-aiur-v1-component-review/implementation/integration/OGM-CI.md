@@ -33,6 +33,10 @@ The [aggregate check][aggregate] requires successful static gates and build. Bro
 
 Recompute each column from the indicated timestamp differences. The adjacent jobs touch at their creation and predecessor completion times. First job creation to `required` completion was **69m 10s**, including **39m 20s** before jobs started. That interval includes scheduling delays and does not identify their cause. Do not sum overlapping jobs for wall time or infer billing from elapsed time. [Web rebalancing #3058][p58] merged later. This single run establishes neither present-day performance nor a causal improvement.
 
+## Later coordination evidence
+
+The [December coordination audits](../../../2026-12-23-coordination-overhead/SYNTHESIS.md) add a [delayed restart race](LANDING.md#before-a-delayed-retry), [setup and provider refusals](LANDING.md#classify-a-run-that-never-tested) and [external input changes](LANDING.md#pin-inputs-across-repositories). Use those checks for the later cases. Keep the earlier windows separate.
+
 ## Checks for existing Aiur tickets
 
 1. **Preserve evidence across retries.** [V1-34-A](../tickets/V1-34-A.md), [V1-34-B](../tickets/V1-34-B.md) and [V1-10-C](../tickets/V1-10-C.md) must replay a gate failure with skipped downstream jobs, interrupted siblings and a late green from an older attempt. Keep the gate failure visible. Identify a run by repository, workflow, event, tested revision, run and attempt. [The batch reader][reader] looks up jobs by attempt but classifies a mixture of interruption and failure as retry in hosted-only mode. [Reruns preserve the original revision][reruns]. A changed base needs fresh integration evidence.

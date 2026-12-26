@@ -39,7 +39,8 @@ for (const [route, width] of [['components/group-runner', 1366], ['?component=gr
     for (const section of await extra.all()) await expect(section).toBeVisible()
     await expect(card.locator('.feature-list li > p:visible')).toHaveCount(3)
     await expect(card.locator('.feature-list li > p')).toContainText([
-      'Combine shared instructions with the ticket role', 'Check tools and permissions', 'Find the original run by task key'
+      'Combine shared instructions with the ticket role', 'Check tools and permissions',
+      'Find the run by task key. Check which outputs arrived and whether the worker and its tools stopped.'
     ])
     await expect(connections.getByRole('link',{name:'Models',exact:true})).toHaveAttribute('href','/docs/?group=models&view=agent#component-detail')
     await expect(cli).toHaveAttribute('data-retained','yes')

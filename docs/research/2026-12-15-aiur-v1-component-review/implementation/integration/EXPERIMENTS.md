@@ -4,6 +4,32 @@
 
 [Analytics](../components/BO-33.md) records facts. [Optimize](OPTIMIZE.md) investigates a problem and can suggest a change. [Experiments](../components/BO-05.md) defines the metric and study, matches outcomes to assignments and compares the results. [Experiment Statistics](../components/BO-61.md) checks supported samples and quantifies uncertainty. Each can take supplied evidence independently.
 
+## Ordinary component checks
+
+The [local test runner](https://github.com/aiur-team/aiur/blob/v1/CONTRIBUTING.md#measure-a-change) records each attempt before a study exists. One bounded [reader](https://github.com/aiur-team/aiur/blob/v1/components/group-delivery/src/checks.ts) uses [Run Telemetry](../components/BO-31.md) to identify replayed records and [Analytics](../components/BO-33.md) to report a frozen scope. It reads one trusted log at a time without uploading it.
+
+| Evidence | Meaning |
+| --- | --- |
+| `component-checks/wall` v1 | Elapsed ms from Node’s test runner for one invocation, including concurrent tests. Excludes repository checks and time waiting in CI. |
+| `component-checks/file` v1 | Elapsed ms reported by each test file. Report the observed mean and the timed and selected file counts. A missing file remains eligible. |
+| Identity | Tested commit, hosted base and head, attempt, runner and per-file fingerprints, Node, platform, available parallelism and declared cache state. Compare a single unchanged file separately from a changing suite. |
+| Guard | All selected checks pass at a clean, unchanged revision. Keep failures, unavailable managers, incomplete runs and reruns. A green job with skipped coverage cannot establish a speedup. |
+| Limits | Test file hashes exclude imported helpers and data such as the build graph. Record those inputs separately. Verify comparable hardware, load and cache state. Keep both exports beyond CI retention. These timings alone cannot establish causation. |
+
+### Timing targets
+
+A [local timing check](https://github.com/aiur-team/aiur/blob/v1/CONTRIBUTING.md#check-a-timing-target) answers a narrow question about an ordinary test workload. It starts no study. Before editing, bind the metric, minimum reduction, cutoff, exact baseline evidence and all-pass requirement. Use 2–24 sequential observations per revision. Prefer at least four. Baselines must fit in the same time window immediately before the goal. Keep at least as many candidate runs, including extra attempts. Each candidate records a digest of the same goal before starting.
+
+| Result | Interpretation |
+| --- | --- |
+| Met | The slowest candidate meets the target against the fastest baseline. |
+| Missed | Even the fastest candidate misses against the slowest baseline. |
+| Inconclusive | Results overlap the target, or identity, timing or correctness evidence is incomplete. |
+
+With 100 and 110 ms baselines, 80 and 90 ms meet a 10% target. A 70 and 110 ms pair is inconclusive. Do not drop the slow run. An unchanged file may be assessed separately when other tests change. All previous files must still pass at least as many tests. Report contention, changed fixtures and any earlier failures. File-level measurements cannot establish an improvement for the full suite.
+
+A digest detects drift within the supplied records. Host identity, omitted local runs and when editing began remain unverified. For important decisions, repeat on the old revision afterward to check for changing load. When editing the reader, compare from the trusted old revision. No result authorizes rollout. Use the study design below to investigate causes or estimate uncertainty.
+
 ## Freeze a study
 
 The skill chooses the question, baseline, metric, observation points and smallest improvement worth acting on. Check whether existing records can answer it. Report missing evidence before proposing collection. Label prior knowledge of outcomes and any later changes. Reviewing history cannot establish a blind registration.
@@ -39,7 +65,7 @@ These repeated tasks form pairs. Report paired differences where both observatio
 ## Choose the analysis
 
 - **History or unsupported designs.** Compare like windows descriptively. Show sample sizes, effects, gaps and plausible confounders. Before/after windows do not create randomized assignments. Keep paired, clustered, repeated-unit and multi-arm evidence descriptive under the current contract. No independent-group p-value, interval or causal verdict. Multiple loads from one project can be related.
-- **Two independent groups.** Use `/aiur-experiment statistics` only for a supported frozen design with distinct units and the complete comparison family. Check assignment balance, coverage and exposure first. For binary outcomes the existing calculator uses candidate minus baseline proportions, a Newcombe interval and Fisher’s exact test. For elapsed time with unfinished units use supported survival methods and preserve censoring. Report an unavailable estimate if required follow-up is missing or the estimator is disputed.
+- **Two independent groups.** Use `/aiur-experiment statistics` only for a supported frozen design with distinct units and the complete comparison family. Check assignment balance, coverage and exposure first. [Experiment Statistics](../components/BO-61.md) owns one offline TypeScript calculation. For binary outcomes check candidate minus baseline proportions, the Newcombe interval and Fisher’s exact test against independently calculated values before enabling each method. For elapsed time with unfinished units use supported survival methods and preserve censoring. Report an unavailable estimate if required follow-up is missing or the estimator is disputed.
 - **Report the evidence.** Show counts, the effect in its units and the interval with its confidence level. Use the registered alpha and Holm adjustment for the primary family. Keep interim looks descriptive. Suppress unsupported statistics and give the reason. An inconclusive result cannot establish equivalence. Do not switch metrics, exclusions or methods after seeing the outcome to obtain a win.
 
 ## Approval and stopping

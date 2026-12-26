@@ -1,6 +1,6 @@
 # Preview one skill before building the component
 
-**Optional V1 proposal.** Use a skill when a caller can benefit now and a second reader can check the result against available evidence. Skip packaging when a direct answer suffices. Keep [Runner first and on hold](PRIORITIES.md#why-this-order), one primary component, the same weekly allocation and the [saved order](ORDER.md). This adds no implementation scope, queue, activation or release.
+**Optional V1 proposal.** Use a skill when a caller can benefit now and a second reader can check the result against available evidence. Skip packaging when a direct answer suffices. Keep [Runner first and the live pilot on hold](PRIORITIES.md#why-this-order), one primary component, the same weekly allocation and the [saved order](ORDER.md). This adds no implementation scope, queue, activation or release.
 
 ## Choose one result
 

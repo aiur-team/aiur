@@ -68,6 +68,10 @@ function replay(event:PointerEvent | FocusEvent) {
   <figure class="guide-diagram" @pointerenter="replay" @focusin="replay" :data-diagram="slug" :aria-label="graph.title">
     <figcaption>
       <strong>{{ graph.title }}</strong>
+      <a v-if="slug === 'dashboard' || slug === 'group-build-order'"
+         :href="withBase('/v1/build-order'+(agent?'?view=agent':''))">
+        View Aiur’s build
+      </a>
       <a v-if="graph.stage" :href="withBase('/v1/overview'+(agent?'?view=agent':'')+'#'+graph.stage.id)"
          :aria-label="'Full factory, '+graph.stage.title">
         {{ graph.stage.title }}<span aria-hidden="true" v-html="glyph('arrow-top-right-on-square',13)" />

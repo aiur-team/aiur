@@ -74,6 +74,14 @@ Account for SDKs, CLI subprocesses, redirects, retries, pages, media and event r
 
 A background budget is finite even with no viewers. Reconcile only active, due or dirty scopes. Prefer webhooks plus a bounded gap check. Coalesce equivalent work and back off with jitter under pressure. Respect the later applicable deadline, including server hints. Expiry alone never starts a job. A throttled account cannot stall an independently funded account.
 
+## One observation for many consumers
+
+A managed status script, test helper, listener and agent use the [same read policy](#share-only-compatible-work). Share a compatible observation within its authorization and quota domain. Enforce the common budget across aliases. Keep live decisions independent. No fallback login to evade a refusal. A caller outside the managed path is a coverage gap.
+
+[Repo Events](../components/BO-17.md#v1-17-b) owns each authorized source cursor. Save normalized identity and revision before advancing through a completely reconciled range. [Message Bus](../components/BO-16.md#v1-16-c) has a separate delivery cursor per retained subscription. A missed hook, restart or replaced subscriber resumes from the last proven boundary. Where ordered replay is unavailable, overlap the read and deduplicate by source version. A page validator covers only that page. Gaps remain visible.
+
+**Test a direction past the first page.** Put it at comment 101 with a page size of 100. Return an unchanged first page and fail the second. Restart. Change the wording from version 1 to version 2. Deliver matching normalized version 2 by hook and sweep. Require one logical change for the edit and no keyword filter. Divergent content at the same version requires a scoped refresh. Hold any dependent action while the conflict remains unresolved. Reverse the arrival order. A changed audience cannot inherit the previous reader's cursor or its evidence. Route an authenticated [direction](../launch/PROGRESS.md#directions-that-need-a-reply) separately from the observation.
+
 ## Acceptance before any claim
 
 Use [the paired protocol](BUDGET.md#paired-acceptance-protocol) with a recording fake GitHub, active timers and positive controls. Require a bounded idle trace **and** zero additional attempts, admissions, denials, reservations, retries or jobs from viewers. Cover cold, warm, expired, rejected deposits, restart, another machine, missing hooks, permission loss, and all promised clients. Do not publish a savings estimate from the historical samples.

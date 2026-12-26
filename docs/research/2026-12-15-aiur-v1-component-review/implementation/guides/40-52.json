@@ -46,7 +46,7 @@
   {
     "id": "BO-42",
     "features": [
-      ["Find one guide","Look up a task in the offline /aiur index. Go directly to a known skill."],
+      ["Find an existing operation","Find one approved guide in the offline index. Reuse it with new inputs on another task."],
       ["Check requirements","Compare supported clients and installed versions. Flag missing or ambiguous matches."],
       ["Load only what you need","Load shared rules once. Recheck required guides when the task, session or revision changes."]
     ],
@@ -62,7 +62,7 @@
       ["sources",["installed","catalog"],"Search installed skills before the shared catalog."],
       ["search_scope","project","Check compatibility with this project."]
     ]},
-    "example": ["Ask why CI failed.","Open /aiur-pr-review ci. Leave queue and merge guidance closed unless needed."],
+    "example": ["Another worker needs to check a different PR.","Follow the same approved check with the new revision. The earlier result stays with its original PR."],
     "recovery": ["Two skills share a short name","Compare the full names and supported clients before opening the intended guide."]
   },
   {
@@ -225,7 +225,7 @@
     "features": [
       ["Set attention by channel","Choose Steer, Sync, Async or Mute for each agent within the owner’s limits."],
       ["Choose when events arrive","Within the owner’s limits, an agent can silence notices, queue them or ask for the next turn."],
-      ["Check delivery receipts","See who received, read or acted on each message. A cleared queue alone confirms none of these."]
+      ["Check delivery receipts","Distinguish a queued message, a missed read deadline and a reply from the intended worker."]
     ],
     "diagram": {
       "input": ["envelope","Message"],

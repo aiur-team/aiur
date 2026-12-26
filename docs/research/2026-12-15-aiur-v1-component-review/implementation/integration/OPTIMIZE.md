@@ -146,6 +146,24 @@ Prefer a small regression case or one corrected owner guide. Record the baseline
 
 V0 [made megabytes of optional guidance discoverable](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/docs/research/2026-12-03-aiur-retrospective/06-config-skill-and-instruction-bloat.md#L39-L49). Available bytes alone cannot establish what a model consumed. Measure delivery and observed usage separately.
 
+## The cost of rebuilding a method
+
+**A prototype can still duplicate the work.** Measure agents writing the machinery as well as agents running it. A helper reused on five tickets can still hide five separate searches, five copied test lists or five unnecessary reruns. Use the [second caller test](HANDOFFS.md#before-writing-a-helper) for an Aiur component or an approved project method. No background scan or transcript collection.
+
+| Question | Evidence from existing owners |
+| --- | --- |
+| Was the work already covered? | At the time of need match the qualified action, owner, compatible version, environment, required proof and permissions. Count a discoverable native path, a reusable project entry, a missing binding, an inaccessible path and a genuine gap separately. Track independent reimplementation, maintenance, configuration and invocation separately. |
+| Where did tokens go? | Run Telemetry supplies dated activity references. [Usage Ledger](../components/BO-22.md#v1-22-b) counts the original metered event in its project, provider, account and source stream. Apply its versioned corrections. Attribute a model call once to discovery, authoring, revision, handoff, execution or verification. Separate fresh input, cache creation, cache reads and output. Preserve mixed and unassigned work as unknown. Never estimate tokens from scripts, edits, characters or elapsed time. |
+| Did the next caller benefit? | Analytics reports covered calls, verified results, independent copies, repeated setup, repairs, waits, human interventions, CI time and misses. Include outages and failed attempts. A shared setup counts once per cohort. Keep distinct calls in one attempt and separately metered children. A mirror or multiple tool invocations on one call add no model usage. If only the attempt total is available count it once and leave the breakdown unknown. A repeated invocation can be necessary. A backup cannot prove authorship. Two independently authored copies count twice even when one is discarded. |
+
+**Baseline.** Keep [ordinary check results](EXPERIMENTS.md#ordinary-component-checks) from the first change. To assess a reusable method, record the task, covered attempts, elapsed time to a verified result and metered calls on both paths. Compare like work under the same correctness and permission requirements. A faster test suite alone cannot demonstrate token savings.
+
+**Example.** One agent creates a PR watch. A second needs the same condition on a different head. With the same trust and coverage, the second supplies parameters to the reviewed entry. A third agent needs a server-only test. It uses the authorized remote entry or reports missing access. Count neither the second head's fresh validation nor the restricted third case as avoidable reinvention. A copied local list that misses a required check fails the comparison even if it uses fewer tokens.
+
+**Follow up once.** At an authorized [improvement checkpoint](learning/README.md#follow-a-finding-through-the-factory), Optimize checks likely duplicates against the actual contract. Code Health can identify two implementations of a declared operation. Similar names alone are insufficient. Route one gap to its owner through existing intake. Keep the proposal quiet when the native path works or evidence is missing. No auto-install, ticket or settings change.
+
+**Proof of value.** If a comparison is approved, match independent workers on equivalent tasks, workload, trust, environments and coverage. Compare the direct route, the current improvised flow and the shared method. Compare each baseline separately with the shared method for the same issued workload and report totals by token category. The [current analysis rules](EXPERIMENTS.md#choose-the-analysis) keep this three-way comparison descriptive. Include first build, search, review, migration, repair, access checks and maintenance on their actual paths. Report totals, covered fractions, verified outcomes, usage per verified outcome and time to verified delivery. With no verified outcome the ratio is undefined. With missing attribution, withhold any net-savings claim. Reject lost decisions, weaker checks, duplicate effects, increased exposure or worse delivery. An observed difference alone cannot authorize adoption or retirement.
+
 ## Ticket checks
 
 Use one saved example per owner. These are fixture handoffs with no new build dependencies.
