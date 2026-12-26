@@ -100,6 +100,7 @@ test('record a performance baseline without changing the denominator when result
   assert.ok(report.gaps.length)
   const v2 = result(facts, { definitions: [{ ...metric, version: 2 }] })
   assert.equal(v2.rows[0].value, null)
+  assert.ok(v2.gaps.length)
   assert.notEqual(report.cohortDigest, v2.cohortDigest)
 })
 
@@ -131,4 +132,59 @@ test('a disputed closing event is not proof of an open ticket', () => {
   assert.equal(report.rows[0].value, null)
   assert.deepEqual(report.unfinished, [])
   assert.ok(report.gaps.length)
+})
+
+test('keep old work, measure completions in [from, until) and never count the boundary twice', () => {
+  const facts = [event('a', 'created', 10), event('b', 'created', 10), event('b', 'merged', 70),
+    event('c', 'created', 1), event('c', 'merged', 49), event('d', 'created', 40), event('d', 'merged', 100)]
+  const first = result(facts, { fromMs: 50 })
+  assert.deepEqual(first.unfinished, [{ subject: 'a', ageMs: 90 }, { subject: 'd', ageMs: 60 }])
+  assert.deepEqual(first.rows[0], { ...merge, unit: 'ms', eligible: 3, observed: 1, value: 60 })
+  const next = result(facts, { fromMs: 100, untilMs: 150 })
+  assert.deepEqual(next.rows[0], { ...merge, unit: 'ms', eligible: 2, observed: 1, value: 60 })
+})
+
+test('a conflict across the cutoff and a broken timestamp cannot shrink the denominator', () => {
+  const closing = event('a', 'merged', 90)
+  const facts = [event('a', 'created', 1), closing, { ...closing, occurredMs: 120, observedMs: 120 },
+    event('b', 'created', NaN)]
+  const report = result(facts)
+  assert.equal(report.rows[0].eligible, 2)
+  assert.equal(report.rows[0].observed, 0)
+  assert.deepEqual(report.unfinished, [])
+  assert.notEqual(report.cohortDigest, result(facts.slice(0, 2)).cohortDigest)
+})
+
+test('disputed and missing measurements count as eligible but never as successful', () => {
+  const metric = { id: 'recovery', unit: 'ms', version: 1 } as const
+  const sample = { scope, source: 'run/1', subject: 'a', kind: 'sample', ...metric,
+    occurredMs: 10, observedMs: 10, value: 100 } as const
+  const facts = [event('a', 'created', 10), sample, { ...sample, value: 20 },
+    { ...sample, source: 'run/2', subject: 'b', observedMs: 0 }]
+  const report = result(facts, { definitions: [metric, merge] })
+  assert.deepEqual(report.rows[0], { ...metric, eligible: 2, observed: 0, value: null })
+  assert.deepEqual(report.unfinished, [{ subject: 'a', ageMs: 90 }])
+})
+
+test('only the disputed endpoint becomes unknown, including reversed verification', () => {
+  const report = result([event('a', 'created', 10), event('a', 'requested', 1), event('a', 'requested', 2),
+    event('a', 'merged', 90), event('a', 'verified', 80), event('b', 'created', 5),
+    event('b', 'requested', 2), event('b', 'requested', 3)])
+  assert.equal(report.tickets[0].mergeMs, 80)
+  assert.equal(report.tickets[0].verificationMs, null)
+  assert.deepEqual(report.unfinished, [{ subject: 'b', ageMs: 95 }])
+  assert.ok(report.gaps.length)
+})
+
+test('count a mirrored failure once and keep corrections, gaps and excluded evidence identifiable', () => {
+  const failure = { ...event('t', 'failed', 20), event: 'attempt/5', correction: 'log/previous' }
+  const facts = [event('t', 'created', 1), failure, { ...failure, source: 'copy/5' },
+    event('t', 'merged', 60), event('t', 'intermediate', 70)]
+  const report = result(facts)
+  assert.equal(report.tickets[0].failures, 1)
+  assert.equal(report.trail[1].correction, 'log/previous')
+  assert.equal(report.tickets[0].mergeMs, null)
+  assert.ok(report.gaps.length)
+  assert.notEqual(result([...facts, event('t', 'verified', 140)]).cohortDigest,
+    result([...facts, event('t', 'verified', 150)]).cohortDigest)
 })

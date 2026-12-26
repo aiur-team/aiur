@@ -5,7 +5,7 @@ type Scope = readonly ['factory', project: string, target: string] |
 type Sample = { id: string, version: number, unit: 'ms' | 'count' | 'flag' }
 type Boundary = 'requested' | 'created' | 'intermediate' | 'merged' | 'verified' | 'cancelled' | 'closed' | 'failed'
 export type Fact = {
-  scope: Scope, source: string, subject: string, occurredMs: number, observedMs: number, correction?: string
+  scope: Scope, source: string, subject: string, occurredMs: number, observedMs: number, correction?: string, event?: string
 } & ({ kind: Boundary } | ({ kind: 'sample', value: number | null } & Sample))
 
 export type Query = {
@@ -21,53 +21,58 @@ const time = (value: number) => Number.isSafeInteger(value) && value >= 0
 // BO-31 supplies the effective records for this frozen export. A correction
 // points to its predecessor. A replay is not a second observation.
 function reference(fact: Fact) {
-  const { source, subject, occurredMs, observedMs, correction, kind } = fact
-  const ref = { source, subject, occurredMs, observedMs, correction, kind }
+  const { source, subject, occurredMs, observedMs, correction, event, kind } = fact
+  const ref = { source, subject, occurredMs, observedMs, correction, event, kind }
   if (fact.kind !== 'sample') return ref
   const { id, version, unit, value } = fact
   return { ...ref, id, version, unit, value, kind: fact.kind }
 }
 
-function ticket(subject: string, facts: Fact[], untilMs: number, gaps: string[], disputed: boolean) {
-  let ambiguous = disputed
+// Undefined means no event. Null means conflicting or invalid evidence.
+function ticket(subject: string, facts: Fact[], bad: Set<Fact>, gaps: string[], from: number, until: number) {
   const at = (kind: Boundary) => {
-    const times = new Set(facts.filter(f => f.kind === kind).map(f => f.occurredMs))
-    if (times.size > 1) {
-      ambiguous = true
-      gaps.push(subject + ': ambiguous ' + kind)
-    }
-    return times.size === 1 ? [...times][0] : undefined
+    const matches = facts.filter(f => f.kind === kind)
+    if (matches.some(f => bad.has(f))) return null
+    const times = new Set(matches.map(f => f.occurredMs))
+    if (times.size <= 1) return matches[0]?.occurredMs
+    gaps.push(subject + ': ambiguous ' + kind)
+    return null
   }
   const created = at('created'), requested = at('requested'), merged = at('merged'), verified = at('verified')
   const cancelled = at('cancelled'), closed = at('closed')
-  const failures = facts.filter(f => f.kind === 'failed').length
-  const duration = (start?: number, end?: number) =>
-    start !== undefined && end !== undefined && end >= start ? end - start : null
-  const mergeMs = duration(created, merged)
-  const verificationMs = duration(requested, verified)
-  if (ambiguous) return { subject, status: 'unknown', mergeMs: null, verificationMs: null, failures, ageMs: null }
-  if (created === undefined || (merged !== undefined && mergeMs === null) ||
-      (verified !== undefined && verified < created) ||
-      (cancelled !== undefined && (cancelled < created || merged !== undefined || verified !== undefined)) ||
-      (closed !== undefined && closed < created)) {
+  const failures = new Set(facts.filter(f => f.kind === 'failed' && f.occurredMs >= from && !bad.has(f))
+    .map(f => f.event ?? f.source)).size
+  const result = { subject, status: 'unknown', mergeMs: null, verificationMs: null, failures, ageMs: null }
+  if (created == null || (cancelled != null && (cancelled < created || merged != null || verified != null)) ||
+      (closed != null && closed < created)) {
     gaps.push(subject + ': missing or inconsistent timeline')
-    return { subject, status: 'unknown', mergeMs: null, verificationMs: null, failures, ageMs: null }
+    return result
   }
-  if (verified !== undefined && verificationMs === null) gaps.push(subject + ': missing or invalid request time')
-  const status = cancelled !== undefined ? 'cancelled' : verified !== undefined ? 'verified'
-    : merged !== undefined ? 'merged' : closed !== undefined ? 'unverified' : 'open'
-  return { subject, status, mergeMs, verificationMs, failures, ageMs: status === 'open' ? untilMs - created : null }
+  const invalidMerge = merged != null && (merged < created ||
+    facts.some(f => f.kind === 'intermediate' && !bad.has(f) && f.occurredMs > merged))
+  const invalidProof = verified != null && (verified < created || (merged != null && verified < merged))
+  if (invalidMerge || invalidProof) gaps.push(subject + ': inconsistent endpoint order')
+  const mergeMs = merged != null && merged >= from && !invalidMerge ? merged - created : null
+  const verificationMs = requested != null && verified != null && verified >= requested &&
+    verified >= from && !invalidProof ? verified - requested : null
+  if (verified != null && verified >= from && !invalidProof && verificationMs === null)
+    gaps.push(subject + ': missing or invalid request time')
+  const status = cancelled != null ? 'cancelled' : verified != null && !invalidProof ? 'verified'
+    : merged != null && !invalidMerge ? 'merged' : closed != null ? 'unverified'
+    : invalidMerge || invalidProof || [merged, verified, closed, cancelled].includes(null) ? 'unknown' : 'open'
+  return { subject, status, mergeMs, verificationMs, failures, ageMs: status === 'open' ? until - created : null }
 }
 
 // One measurement per subject (a load, check or attempt). Repeat observations
 // must agree, even when supplied by different recorders.
-function samples(selected: Fact[], definition: Sample, gaps: string[]) {
+function samples(selected: Fact[], definition: Sample, gaps: string[], bad: Set<Fact>) {
   const { id, version, unit } = definition
   const values = new Map<string, number | null>()
   for (const fact of selected) {
-    if (fact.kind !== 'sample' || fact.id !== id || fact.version !== version) continue
+    if (fact.kind !== 'sample' || fact.id !== id) continue
+    if (fact.version !== version) { gaps.push(fact.source + ': different sample version'); continue }
     const { subject, value } = fact
-    if (fact.unit !== unit || value === null || !Number.isFinite(value) || value < 0 || value > Number.MAX_SAFE_INTEGER ||
+    if (bad.has(fact) || fact.unit !== unit || value === null || !Number.isFinite(value) || value < 0 || value > Number.MAX_SAFE_INTEGER ||
         (unit === 'flag' && value !== 0 && value !== 1) || (unit === 'count' && !Number.isSafeInteger(value)) ||
         (values.has(subject) && values.get(subject) !== value)) {
       gaps.push(fact.source + ': missing or inconsistent sample')
@@ -99,39 +104,48 @@ export function measure(query: Query, permits: (scope: Scope) => boolean) {
   }
 
   const gaps: string[] = []
+  // Source is the original record ID, not a recorder name. Check the whole
+  // export before applying the cutoff so an inconsistent copy cannot hide.
+  const unique = new Map<string, Fact>(), bad = new Set<Fact>()
   const records = new Map<string, Fact>()
-  const conflicts = new Set<string>(), disputed = new Set<string>()
-  let excluded = 0
   for (const fact of facts) {
+    const raw = JSON.stringify(reference(fact))
+    if (unique.has(raw)) continue
+    unique.set(raw, fact)
     const { source, subject, occurredMs, observedMs } = fact
-    if (!text(source) || !text(subject) || !time(occurredMs) || !time(observedMs)) {
+    if (!text(source) || !text(subject) || !time(occurredMs) || !time(observedMs) || observedMs < occurredMs) {
       gaps.push('invalid source or time')
-      continue
+      bad.add(fact)
     }
-    if (occurredMs < fromMs || occurredMs > untilMs) { excluded++; continue }
     const prior = records.get(source)
-    if (!prior) records.set(source, fact)
-    else if (JSON.stringify(reference(prior)) !== JSON.stringify(reference(fact))) {
-      conflicts.add(source)
-      disputed.add(prior.subject)
-      disputed.add(subject)
+    if (prior) {
       gaps.push(source + ': conflicting record')
-    }
+      bad.add(prior)
+      bad.add(fact)
+    } else if (text(source)) records.set(source, fact)
   }
-  const selected = [...records.values()].filter(f => !conflicts.has(f.source))
-  const trail = selected.map(reference)
-  const groups = Map.groupBy(selected.filter(f => f.kind !== 'sample'), f => f.subject)
-  const tickets = Array.from(groups, ([subject, events]) => ticket(subject, events, untilMs, gaps, disputed.has(subject)))
+  // Keep the history of work crossing the window. Periods are half-open.
+  const available = [...unique.values()].filter(f => text(f.subject) && (bad.has(f) ||
+    (f.occurredMs < untilMs && (f.kind !== 'sample' || f.occurredMs >= fromMs))))
+  const groups = Map.groupBy(available.filter(f => f.kind !== 'sample'), f => f.subject)
+  for (const [subject, events] of groups) {
+    if (events.every(f => !bad.has(f) && f.occurredMs < fromMs) &&
+        events.some(f => ['merged', 'verified', 'cancelled', 'closed'].includes(f.kind))) groups.delete(subject)
+  }
+  const selected = available.filter(f => f.kind === 'sample' || groups.has(f.subject))
+  const excluded = unique.size - selected.length
+  const trail = selected.filter(f => !bad.has(f)).map(reference)
+  const tickets = Array.from(groups, ([subject, events]) => ticket(subject, events, bad, gaps, fromMs, untilMs))
   const unfinished = tickets.flatMap(({ subject, ageMs }) => ageMs === null ? [] : [{ subject, ageMs }])
   const rows = definitions.map(({ id, version, unit = 'ms' }) => {
     const values = id === merge || id === verify
       ? tickets.map(t => id === merge ? t.mergeMs : t.verificationMs)
-      : samples(selected, { id, version, unit }, gaps)
+      : samples(selected, { id, version, unit }, gaps, bad)
     const known = values.filter(value => value !== null)
     const value = known.length ? known.reduce((sum, n) => sum + n, 0) / known.length : null
     return { id, version, unit, eligible: values.length, observed: known.length, value }
   })
   const cohortDigest = createHash('sha256').update(JSON.stringify(
-    [scope, fromMs, untilMs, evidenceDigest, rows, trail, gaps, excluded])).digest('hex')
+    [scope, fromMs, untilMs, evidenceDigest, rows, [...unique.keys()], gaps, excluded])).digest('hex')
   return { rows, trail, tickets, unfinished, gaps, excluded, cohortDigest }
 }
