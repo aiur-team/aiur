@@ -17,7 +17,7 @@ type State = {
   current: Record<string, string>
   operations: Operation[], effects: string[]
 }
-type Weaker = 'reserve trusts an old lookup' | 'the lock holds for one window' | 'permission is checked once' | 'a late start is fine'
+type Weaker = 'old answers are enough' | 'the lock holds for one window' | 'permission is checked once' | 'a late start is fine'
 type Wake = Omit<Signal, 'windowUtcMs' | 'enabled' | 'rule'> & { rule: Rule & { period: 'daily' }, nowMs: number, sources: Source[] }
 
 /** Simulated owner of the work. Each method is one atomic step, and state is all that survives a restart. */
@@ -34,7 +34,7 @@ class Target {
 
   /** Return the operation that already exists, or save a new one. A watched rule saves nothing. */
   reserve(wanted: Omit<Operation, 'state'>, rule: string) {
-    const known = this.weaker === 'reserve trusts an old lookup' ? undefined : this.#known(wanted.key, wanted.lock)
+    const known = this.weaker === 'old answers are enough' ? undefined : this.#known(wanted.key, wanted.lock)
     if (known) return known
     if (!this.#fresh(wanted)) return 'stale'
     const refusal = this.#refusal(rule)
@@ -51,8 +51,10 @@ class Target {
     const refusal = this.weaker === 'permission is checked once' ? undefined : this.#refusal(rule)
     if (refusal) return refusal
     if (operation.state !== 'reserved') return operation.state
-    operation.state = this.#fresh(operation) || this.weaker === 'a late start is fine' ? 'running' : 'refused'
-    if (operation.state === 'refused') return 'refused'
+    if (!this.#fresh(operation) && this.weaker !== 'a late start is fine') return operation.state = 'refused'
+    // A reservation does not prove that the target is still free.
+    if (this.weaker !== 'old answers are enough' && this.state.operations.some(o => this.#holds(o, operation.lock))) return 'unresolved'
+    operation.state = 'running'
     this.state.effects.push('start ' + operation.target)
     return 'started'
   }
@@ -71,9 +73,12 @@ class Target {
 
   #known(key: string, lock: string) {
     // Another reservation on this target is old. start refuses it, so it never ran and holds nothing.
-    const known = this.state.operations.findLast(o => o.key === key ||
-      (o.lock === lock && o.state === 'running' && this.weaker !== 'the lock holds for one window'))
+    const known = this.state.operations.findLast(o => o.key === key || this.#holds(o, lock))
     return known && { ...known }
+  }
+
+  #holds(o: Operation, lock: string) {
+    return o.lock === lock && o.state === 'running' && this.weaker !== 'the lock holds for one window'
   }
 
   #fresh({ target, work, windowUtcMs }: Pick<Operation, 'target' | 'work' | 'windowUtcMs'>) {
@@ -277,6 +282,20 @@ test('a rule starts only with its own permission, also when another rule made th
   assert.deepEqual(left.state.effects, ['start host-a'])
 })
 
+test('a late start waits while a newer revision runs on the same host', async () => {
+  const target = new Target(world()), newer = { ...timer, revision: 'r2' }
+  const old = await driveCheckpoint(timer, connect(target, async call => { if (call === 'start') throw new Lost() }, async () => {}))
+  target.state.current['host-a'] = work('policy', 'r2')
+  assert.deepEqual(await drive(target, newer), ['started'])
+  // r1 is current again. Its reservation is valid, but r2 still holds the host.
+  target.state.current['host-a'] = work()
+  assert.equal(target.start(old.key!, 'nightly'), 'unresolved')
+  assert.deepEqual(await drive(target, timer), ['unresolved'])
+  assert.deepEqual(target.state.effects, ['start host-a'])
+  target.settle(target.state.operations[1].key, true)
+  assert.deepEqual(await drive(target, timer), ['started'])
+})
+
 /** Monday's cleanup of host-a ran, but its reply never came back. */
 async function lostReply(weaker?: Weaker) {
   const target = new Target(world(), weaker)
@@ -376,7 +395,7 @@ test('a bare timer gives the same result for one timer, and extra starts for a s
 
 test('negative control: each weaker target breaks its promise', async () => {
   let most = 0
-  await everyOrder([timer, pressure], () => new Target(world(), 'reserve trusts an old lookup'), ({ state }) => { most = Math.max(most, state.effects.length) })
+  await everyOrder([timer, pressure], () => new Target(world(), 'old answers are enough'), ({ state }) => { most = Math.max(most, state.effects.length) })
   assert.equal(most, 2)
 
   const { target } = await lostReply('the lock holds for one window')
