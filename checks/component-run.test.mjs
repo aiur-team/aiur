@@ -138,3 +138,65 @@ test('each component run records its workload, elapsed time and coverage without
   assert.equal(broken.suite.success, false)
   assert.equal(broken.file.failed, 1)
 })
+
+test('focus selects the owner and direct feature consumers without importing on discovery', t => {
+  const { cwd, put, run } = fixture(t)
+  const ran = join(cwd, 'ran')
+  put('core/src/job.ts', 'export const id = 7')
+  put('core/src/job.test.ts', good)
+  put('core/features.test.mts', good)
+  put('core-helper/features.test.mts', "throw Error('wrong prefix')")
+  put('reader/src/checks.ts', "import { id } from '../../core/src/job.ts'\nexport const getId = () => id")
+  put('reader/features.test.mts', "import { getId } from './src/checks.ts'\n" + good + '\ngetId()')
+  put('consumer/features.test.mts', [
+    'import {id} from "../core/src/job.ts"',
+    "import { writeFileSync } from 'node:fs'",
+    "import test from 'node:test'",
+    "test('observe the handoff',()=>writeFileSync('ran',String(id),{flag:'wx'}))",
+  ].join('\n'))
+  put('unrelated/unit.test.ts', "throw Error('wrong test')")
+  const catalog = run('--catalog')
+  assert.equal(catalog.code, 0, catalog.output)
+  assert.match(catalog.output, /^core\s+4 files.+consumer\/features\.test\.mts.+core\/features\.test\.mts/m)
+  const list = run('--list', '--for', 'core')
+  assert.equal(list.code, 0, list.output)
+  assert.deepEqual(list.output.trim().split('\n'), [
+    'selected "components/consumer/features.test.mts"',
+    'selected "components/core/features.test.mts"',
+    'selected "components/core/src/job.test.ts"',
+    'selected "components/reader/features.test.mts"',
+  ])
+  assert.equal(existsSync(ran), false)
+  const focused = run('--for', 'core')
+  assert.equal(focused.code, 0, focused.output)
+  assert.equal(readFileSync(ran, 'utf8'), '7')
+  assert.match(focused.output, /observe the handoff/)
+  assert.match(focused.output, /"passed":4/)
+  assert.doesNotMatch(focused.output, /^(?:baseline|components) /m)
+})
+
+test('focus rejects an empty selection, a traversal and mixed timing options', t => {
+  const { put, run } = fixture(t)
+  put('a/basic.test.ts', good)
+  for (const args of [['--for','missing'], ['--for','../a'], ['--for',''], ['--for','a','--against','goal'],
+    ['--for','a','extra'], ['--list','--for','a/b']]) assert.notEqual(run(...args).code, 0)
+  put('a/feature.test.ts', 'throw Error("broken")')
+  assert.notEqual(run('--for', 'a').code, 0)
+})
+
+test('Donate focus includes only the already registered offline cases', t => {
+  const { cwd, put, run } = fixture(t)
+  mkdirSync(join(cwd, 'checks'))
+  writeFileSync(join(cwd, 'checks/donate.test.mjs'), "import '../components/donate/offline.test.mjs'\n")
+  put('donate/offline.test.mjs', good)
+  put('donate/live.mjs', 'throw Error("never run this")')
+  put('other/test.test.ts', good)
+  const list = run('--list', '--for', 'donate')
+  assert.equal(list.code, 0, list.output)
+  assert.equal(list.output.trim(), 'selected "components/donate/offline.test.mjs"')
+  assert.match(run('--catalog').output, /^donate\s+1 file.+offline.test.mjs/m)
+  assert.equal(run('--for', 'donate').code, 0)
+  assert.doesNotMatch(run('--list').output, /offline/)
+  put('donate/unregistered.test.mjs', good)
+  assert.notEqual(run('--for', 'donate').code, 0)
+})

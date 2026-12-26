@@ -13,6 +13,10 @@ Use the [repo skills](CONTRIBUTORS.md) for planning, test-first work and review.
 
 **Example.** [#9061](https://github.com/aiur-team/aiur/issues/9061) reserves an attempt. Its rule is that the same intent reserves once and a changed payload is refused. A test can show that with a local store and zero launches. It cannot show that a lost launch reply starts at most one worker. That happens at the provider, and [#9063](https://github.com/aiur-team/aiur/issues/9063) owns it. So #9061 writes it under Gap.
 
+## Exercise the feature
+
+Use the [feature catalog and testing design](TESTING.md). Run `node scripts/test-components.mts --for SLUG` on a trusted checkout. Include the consuming component when a result crosses a boundary. Keep live checks separate and opt-in.
+
 ## Measure a change
 
 On a trusted Node 24 checkout run `node --test checks/*.test.mjs` for repository rules and `node scripts/test-components.mts` for component tests. Use `--list` to check selection. Reviewers follow [SECURITY.md](SECURITY.md) and never run an incoming contribution.
@@ -70,8 +74,8 @@ Every pull request states these six lines. One short phrase each is enough. This
 | Rule | One promise this change must keep. The brief names the component rule and the ticket that owns its check. |
 | Permitted | The smallest input that must work, and its result. |
 | Violation | The smallest input or order of events that would break the rule, and what must happen instead. |
-| Effect | What a caller can observe. Say if the caller, provider or store was simulated. |
-| Evidence | Kind from the table below, command, result and exact revision. Add the negative control: the test you saw fail without the change or on a known wrong version. If you did not run one, write “negative control unrun”. |
+| Effect | What a caller can observe. Name the consuming component and any simulated caller, provider or store. |
+| Evidence | Kind from the table below, feature script or command, result and exact revision. Add the negative control: the test you saw fail without the change or on a known wrong version. If you did not run one, write “negative control unrun”. |
 | Gap | What nobody has shown yet, and the ticket that owns it. |
 
 For a guide or design, the rule is the decision a reader must reach. Evidence can be an inspection: name what was read, at which revision, and one worked example. Say “inspection, no machine evidence”. For wording alone, write “No checkable rule”.

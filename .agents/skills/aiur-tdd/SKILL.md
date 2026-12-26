@@ -12,7 +12,7 @@ Use the [approved example](../../../CONTRIBUTING.md#before-coding). The issue fi
 2. Run one failing test through the public operation. Check why it failed. Missing dependencies or broken setup give no evidence for the rule.
 3. Implement the smallest change that passes. Repeat for a violation, interrupted operation or replay. Refactor with the tests green.
 4. Control only the external boundary. For a write, inspect what the caller or destination actually receives. A mocked success cannot establish a real effect.
-5. Run the selected test explicitly and the repository suite separately. [Record evidence](../../../CONTRIBUTING.md#show-what-the-change-establishes) at the exact revision. If a check cannot run, keep that gap visible.
+5. Use the [feature catalog](../../../TESTING.md) to exercise the consumer. Run the selected test explicitly and the repository suite separately. [Record evidence](../../../CONTRIBUTING.md#show-what-the-change-establishes) at the exact revision. If a check cannot run, keep that gap visible.
 
 For a replay after cursor 4, write the expected event 5 once by hand. Test a repeated 5 and an unavailable owner. Never calculate the expected stream with the code under test.
 
