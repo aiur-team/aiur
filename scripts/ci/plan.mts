@@ -52,15 +52,16 @@ function checksFor(diff: string[], head: Tree, all: string[]) {
 
 function selectConsumers(before: Tree, head: Tree, changed: string[], reasons: string[]) {
   const impact = new Set([...affected(before, changed), ...affected(head, changed)])
+  const addedCases = new Set(changed.filter(file => componentCase.test(file) && !before.has(file) && head.has(file)))
   for (const path of changed) {
     if (!component.test(path)) continue
     if (path.endsWith('/package.json')) continue
     const root = ownerRoot(head, path) ?? ownerRoot(before, path) ?? packageRoot(path)
     if (componentCase.test(path) && !head.has(path)) {
       const sameOwner = (file: string) => componentCase.test(file) && (ownerRoot(head, file) ?? packageRoot(file)) === root
-      const moved = changed.some(file => !before.has(file) && sameOwner(file) &&
-        head.get(file)?.oid === before.get(path)?.oid)
-      if (!moved) {
+      const moved = [...addedCases].find(file => sameOwner(file) && head.get(file)?.oid === before.get(path)?.oid)
+      if (moved) addedCases.delete(moved)
+      else {
         reasons.push('check remaining cases after removing ' + path)
         for (const file of head.keys()) if (sameOwner(file)) impact.add(file)
       }
