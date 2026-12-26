@@ -1,0 +1,14 @@
+{
+  "name": "@aiur/ticket-details",
+  "version": "0.0.0-local",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "files": [
+    "dist/detail.js", "dist/detail.d.ts",
+    "NOTICE"
+  ],
+  "exports": {
+    "./detail": { "types": "./dist/detail.d.ts", "import": "./dist/detail.js" }
+  }
+}
