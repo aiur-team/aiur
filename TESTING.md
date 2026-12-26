@@ -38,6 +38,7 @@ node scripts/ci/run.mts --base "$base"
 | Library or manifest | Pack affected libraries and exercise installed callers. Shared packaging tools check every package. |
 | Model or helper | That model, its types, the inventory and any test that reads the changed file |
 | Documentation | Links, relevant project checks and readers of the changed guide |
+| [API index](docs/api.md) | Compare a changed index with the current source and check the generator. No component suites for an index-only change. |
 | Shared CI, unknown scope or unavailable base | All checks. Request this explicitly with `node scripts/ci/run.mts --all`. |
 
 The selector checks its declared readers and fixtures on every run. If a test moves, update its paths and restore any affected coverage in the same change. Removing a repository check runs a full audit. Keep at least one test with a component that already has tests. A narrow result covers the selected changes only. Repair a failing base or audit it explicitly before relying on the whole branch.

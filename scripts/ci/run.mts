@@ -35,7 +35,7 @@ function types(files: string[]) {
 
 function execute() {
   const node = (...args: string[]) => execFileSync(process.execPath, args, { stdio: 'inherit' })
-  const { api, apiTools, bash, checks, full, models, packages, tests } = selection
+  const { api, apiTools, apiIndex, bash, checks, full, models, packages, tests } = selection
   if (selection.unpacked.length) {
     if (audit) throw Error('Delivery audit found unpackaged source')
     console.warn('Awaiting packaging', selection.unpacked)
@@ -45,7 +45,8 @@ function execute() {
   const errors = api.flatMap(file => inspect(file, readFileSync(file, 'utf8')).errors)
   if (errors.length) throw Error(errors.join('\n'))
   const repository = [...checks]
-  if (apiTools) repository.push('scripts/api-docs.test.mts')
+  if (apiIndex) node('scripts/api-docs.mts', '--check')
+  if (apiTools || apiIndex) repository.push('scripts/api-docs.test.mts')
   repository.push('scripts/ci/plan.test.mts')
   node('scripts/test-components.mts', '--checks', ...repository)
   if (models.length) node('checks/verify-models.mjs', ...models)

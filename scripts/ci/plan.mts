@@ -77,7 +77,9 @@ export function plan(before: Tree | undefined, head: Tree, changes?: string[]) {
     if (!paths.some(file => componentCase.test(file) && (ownerRoot(head, file) ?? packageRoot(file)) === root))
       throw Error('Review removal of the last test under ' + root)
   }
-  const full = !before || !changes ? 'audit or unavailable base' : removal ?? diff.map(broadReason).find(Boolean)
+  const audit = !before || !changes
+  const apiIndex = audit || diff.includes('docs/api.json')
+  const full = audit ? 'audit or unavailable base' : removal ?? diff.map(broadReason).find(Boolean)
   const reasons = full ? [full] : ['changed files, their callers and declared inputs']
   const impact = full ? new Set(paths) : selectConsumers(before!, head, diff, reasons)
   const repo = full ? new Set(allChecks) : checksFor(diff, head, allChecks)
@@ -105,9 +107,9 @@ export function plan(before: Tree | undefined, head: Tree, changes?: string[]) {
   const apiTools = !!full || diff.some(path => path.startsWith('scripts/api-docs'))
   const api = sources(process.cwd()).filter(path => apiTools || runs.has(path))
   const { packages, unpacked } = packagesFor(head, impact, api, !!full, before)
-  if (!full && !packages.length && !tests.length && !types.length && !models.length && !repo.size && !bash.length && !api.length && !apiTools) {
+  if (!full && !packages.length && !tests.length && !types.length && !models.length && !repo.size && !bash.length && !api.length && !apiTools && !apiIndex) {
     repo.add('checks/links.test.mjs')
     reasons.push(diff.length ? 'no executable owner for these inputs' : 'identical trees')
   }
-  return { full, reasons, checks: sorted(repo), types, tests, models, api, apiTools, bash, packages, unpacked }
+  return { full, reasons, checks: sorted(repo), types, tests, models, api, apiTools, apiIndex, bash, packages, unpacked }
 }
