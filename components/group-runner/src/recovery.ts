@@ -14,11 +14,14 @@ export type Receipt = {
   nonStart?: 'denied' | 'retryable', requestRef?: string, stopped?: true
   exit?: number, answerRef?: string, outputDigest?: string
   outcome?: 'tool-limit' | 'turn-exception' | 'answer'
+  // Monotone within a reply. The same ID at the same cursor may repeat.
   events: readonly Event[]
+  // Earliest resumable cursor and latest watermark. Without this, retention is unknown.
+  window?: { from: number, through: number }
 }
 
 type Access = 'status' | 'result'
-type Recovered = { attempt: string } & Pick<Receipt,
+type Recovered = { attempt: string, gap?: 'expired' | 'ahead', unconfirmedTurn?: number } & Pick<Receipt,
   'disposition' | 'events' | 'requestRef' | 'nonStart' | 'exit' | 'answerRef' | 'outputDigest' | 'outcome'>
 
 // Trusted, project-scoped adapters. Lookup is durable by attempt, never by latest session.
@@ -26,7 +29,8 @@ type Recovered = { attempt: string } & Pick<Receipt,
 export type Recovery = {
   reservations: DatabaseSync, sessions: Store
   access(attempt: string, generation?: string): Access | undefined
-  // Status queries need only the binding and disposition evidence. Omit private events and results.
+  // For status, send events: [] plus binding and disposition evidence (including exit or stop).
+  // Omit private fields, including outcome if the answer is withheld.
   lookup(binding: Binding, after: number, access: Access): Promise<Receipt | undefined>
   cancel(attempt: string): Promise<void>
 }
@@ -101,17 +105,30 @@ export async function recoverAttempt(key: string, after: number, source: Recover
     }
     const { inputHash, revision, deadlineMs, limitRef } = record
     if (JSON.stringify([inputHash, revision, deadlineMs, limitRef]) !== row.binding ||
-        record.turn !== current.turns || (current.session !== undefined && current.session !== record.session)) return 'uncertain'
+        (current.session !== undefined && current.session !== record.session) || !consistent(record)) return 'uncertain'
 
-    if (!consistent(record)) return 'uncertain'
+    // A worker can die before receiving the last send. Only an authoritative stop
+    // for that exact session outlives this discrepancy. Never attribute the previous answer to it.
+    const lostSend = current.turnOpen && current.session && record.disposition === 'Terminal' &&
+      record.turn + 1 === current.turns
+    if (record.turn !== current.turns && !lostSend) return 'uncertain'
     const { disposition, requestRef, nonStart, exit, answerRef, outputDigest, outcome } = record
     if (access !== 'result' || now !== 'result') return { attempt, disposition, events: [] }
-    const events = replay(record.events, attempt, after)
+    let gap: Recovered['gap']
+    if (record.window) {
+      const { from, through } = record.window
+      if (!count(from) || !count(through) || from > through || record.events.some(e => e.cursor > through))
+        return 'uncertain'
+      if (after < from) gap = 'expired'
+      if (after > through) gap = 'ahead'
+    }
+    const events = gap ? [] : replay(record.events, attempt, after)
     if (!events) return 'uncertain'
+    const status = { attempt, disposition, events, ...(gap && { gap }), ...(exit !== undefined && { exit }) }
+    if (lostSend) return { ...status, unconfirmedTurn: current.turns }
     // Receipt fields are a snapshot, independent of the cursor into the event stream.
     return {
-      attempt, disposition, events, ...(requestRef && { requestRef }), ...(nonStart && { nonStart }),
-      ...(exit !== undefined && { exit }), ...(answerRef && { answerRef }),
+      ...status, ...(requestRef && { requestRef }), ...(nonStart && { nonStart }), ...(answerRef && { answerRef }),
       ...(outputDigest && { outputDigest }), ...(outcome && { outcome }),
     }
   } catch {

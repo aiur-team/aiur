@@ -66,6 +66,10 @@ test('a cold reader resolves the original key and receives a downward correction
 
 test('lost owner, empty lookup or old turn leaves the original pending, even with a matching handle', async t => {
   const { source, record, session } = fixture(t)
+  for (const invalid of [{ stopped: true }, { exit: 0 }, { outcome: 'answer' }]) {
+    const lookup = async () => Object.assign({}, record, invalid)
+    assert.equal(await recoverAttempt('K', 4, { ...source, lookup }), 'uncertain')
+  }
   for (const patch of [{ account: 'B' }, { route: 'local' }, { role: 'reviewer' }, { model: 'new' }, { attempt: 'next' }]) {
     const binding = { ...record.binding, ...patch }
     assert.equal(await recoverAttempt('K', 4, { ...source, lookup: async () => ({ ...record, binding }) }), 'uncertain')
@@ -125,7 +129,7 @@ test('only an authorized result reader sees private references, even if permissi
 
 test('conflicting IDs, unordered cursors, malformed estimates and foreign runs are not a replay', async t => {
   const { source, record, correction, event } = fixture(t)
-  for (const bad of [event(3, 40), event(5, 100), { ...correction, eventId: 'e6' },
+  for (const bad of [event(3, 40), event(5, 100), { ...correction, step: 'other' }, { ...correction, eventId: 'e6' },
     { ...correction, cursor: 6 }, { ...event(6, 50), attempt: 'other' }, event(6, -1), event(6, 101),
     event(6, 1.5), event(5.5, 50), { ...event(6, null), step: ' ' }, { ...event(6, null), observedMs: -1 }]) {
     record.events = [correction, bad]
@@ -210,13 +214,14 @@ test('a tool limit, turn exception or final answer each describe the loop, never
 
 test('a changed handle, session or turn during lookup cannot reveal a later result', async t => {
   const { source, record, session } = fixture(t)
-  for (const update of [{ handle: 'new' }, { turns: 2 }, { session: 'S2' }]) {
+  for (const update of [{ retired: true }, { handle: 'new' }, { turns: 2 }, { session: 'S2' }]) {
     const copy = structuredClone(session)
     source.lookup = async () => {
       Object.assign(session, update)
       return { ...record, session: session.session, turn: session.turns, answerRef: 'later' }
     }
     assert.equal(await recoverAttempt('K', 5, source), 'uncertain')
+    delete session.retired
     delete session.handle
     Object.assign(session, copy)
   }
@@ -291,4 +296,34 @@ test('a standalone reservation needs no grant generation or tracker', async t =>
   assert.deepEqual(await recoverAttempt('K', 5, source), { attempt, disposition: 'Started', events: [] })
   record.generation = 'not local'
   assert.equal(await recoverAttempt('K', 5, source), 'uncertain')
+})
+
+test('the owner can prove a worker exited before receiving the final send', async t => {
+  const { attempt, source, record, session } = fixture(t)
+  session.turns = 2
+  record.answerRef = 'previous-turn'
+  assert.equal(await recoverAttempt('K', 5, source), 'uncertain')
+  record.disposition = 'Terminal'
+  record.exit = 1
+  assert.deepEqual(await recoverAttempt('K', 5, source), {
+    attempt, disposition: 'Terminal', exit: 1, events: [], unconfirmedTurn: 2,
+  })
+  assert.equal(session.turnOpen, true)
+  session.turnOpen = false
+  assert.equal(await recoverAttempt('K', 5, source), 'uncertain')
+})
+
+test('owner-reported retention bounds distinguish an expired or future cursor from a quiet stream', async t => {
+  const { source, record, event } = fixture(t)
+  record.events = [event(9, 10)]
+  record.window = { from: 7, through: 9 }
+  for (const [cursor, gap] of [[4, 'expired'], [99, 'ahead']] as const) {
+    const result = await recoverAttempt('K', cursor, source)
+    assert.notEqual(result, 'uncertain')
+    if (result !== 'uncertain') assert.deepEqual([result.gap, result.events], [gap, []])
+  }
+  const ok = await recoverAttempt('K', 7, source)
+  assert.deepEqual(ok !== 'uncertain' && ok.events, record.events)
+  record.window = { from: 10, through: 9 }
+  assert.equal(await recoverAttempt('K', 8, source), 'uncertain')
 })
