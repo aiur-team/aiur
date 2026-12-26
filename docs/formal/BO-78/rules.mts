@@ -4,25 +4,33 @@ export type Child = {
   budget: boolean
   ticket: 'Open' | 'Active' | 'Done'
   attempt: 'none' | 'running' | 'no answer' | 'finished'
-  paused: boolean
+  // Who paused it. This stays apart from the question that blocks it.
+  paused: null | 'user' | 'another agent'
   blocked: boolean
   claim: 'free' | 'mine' | 'other'
   question: 'none' | 'anyone' | 'human only' | 'replaced'
 }
 
-export type Advice = { next: 'delegate' | 'inspect' | 'refer' | 'stop'; target: string } | 'unknown' | 'denied'
+/** One next step, and every hold that is still there. */
+export type Advice = { next: 'delegate' | 'inspect' | 'refer' | 'stop'; target: string; holds: string[] } | 'unknown' | 'denied'
 
-/** Suggests the next step for one child task. */
-export function advise(child: Child): Advice {
-  if (!child.allowed) return 'denied'
-  if (!child.complete) return 'unknown'
+const nextStep = (child: Child): { next: 'delegate' | 'inspect' | 'refer' | 'stop'; target: string } => {
   if (child.attempt === 'running' || child.attempt === 'no answer') return { next: 'inspect', target: 'attempt' }
   if (child.ticket === 'Done' || child.attempt === 'finished') return { next: 'stop', target: 'result' }
   if (child.question === 'replaced') return { next: 'inspect', target: 'question' }
   if (child.question !== 'none') return { next: 'refer', target: child.question === 'human only' ? 'person' : 'question' }
-  if (child.blocked || child.paused) return { next: 'refer', target: child.blocked ? 'owner of the block' : 'owner of the pause' }
+  if (child.blocked) return { next: 'refer', target: 'block' }
+  if (child.paused) return { next: 'refer', target: 'pause' }
   if (child.claim === 'other') return { next: 'inspect', target: 'claim' }
   return child.budget ? { next: 'delegate', target: 'child' } : { next: 'refer', target: 'budget' }
+}
+
+/** Suggests the next step for one child task, and names every hold with its owner. */
+export function advise(child: Child): Advice {
+  if (!child.allowed) return 'denied'
+  if (!child.complete) return 'unknown'
+  const holds = [...(child.blocked ? ['block'] : []), ...(child.paused ? ['pause by ' + child.paused] : [])]
+  return { ...nextStep(child), holds }
 }
 
 export type Key = 'X' | 'Y'
@@ -43,24 +51,22 @@ export type World = {
   open: boolean
   right: Right
   heard: Readonly<Record<Key, boolean>>
-  seen: 1 | 2
 }
+
+export type Responder = 'user' | 'coordinator'
+
+/** What a responder hears. Every reason for a refusal is a different one. */
+export type Reply = 'won' | 'already yours' | 'lost' | 'old question' | 'for a person' | 'denied'
 
 export type Event =
   | { type: 'delegate'; key: Key; reply: 'kept' | 'lost' }
   | { type: 'listener starts' | 'worker finishes'; key: Key }
   | {
-      type:
-        | 'coordinator answers'
-        | 'user answers'
-        | 'question replaced'
-        | 'question replaced, for a person'
-        | 'reads the question'
-        | 'resume'
-        | 'clear block'
-        | 'close'
+      type: 'question replaced' | 'question replaced, for a person' | 'resume' | 'clear block' | 'close'
     }
   | { type: 'reopen'; right: Right }
+  // `to` is the revision that the responder read, maybe long ago.
+  | { type: 'answer'; by: Responder; to: 1 | 2 }
 
 /** Two free children behind a pause and a block. */
 export const start: World = {
@@ -72,20 +78,35 @@ export const start: World = {
   answer: null,
   open: true,
   right: 'full',
-  heard: { X: false, Y: false },
-  seen: 1
+  heard: { X: false, Y: false }
 }
+
+/** What a returning coordinator finds. The answer to the question needs the full right. */
+export const recover = ({
+  open,
+  right,
+  attempts,
+  answer
+}: World): 'denied' | { attempts: World['attempts']; answer: World['answer'] | 'not shown' } =>
+  open && right !== 'none' ? { attempts, answer: right === 'full' ? answer : 'not shown' } : 'denied'
 
 /** What the coordinator may do, judged by the records of the owners. */
 export const rules = {
   mayDelegate: ({ open, right, attempts, paused, blocked }: World, key: Key) =>
     open && right === 'full' && attempts[key] === null && !paused && !blocked,
-  mayAnswer: ({ open, right, human, answer, revision, seen }: World) =>
-    open && right === 'full' && !human && answer === null && seen === revision,
+  respond: ({ open, right, revision, human, answer }: World, by: Responder, to: number): Reply => {
+    // Without the right nothing is said, not even whether there is an answer.
+    if (by === 'coordinator' && !(open && right === 'full')) return 'denied'
+    if (to !== revision) return 'old question'
+    if (by === 'coordinator' && human) return 'for a person'
+    if (answer === null) return 'won'
+    return answer === by ? 'already yours' : 'lost'
+  },
   mayResume: ({ open, right }: World) => open && right === 'full',
   resumed: { paused: false } as Partial<World>,
   mayClear: ({ answer }: World) => answer !== null,
-  reopened: (world: World) => world
+  reopened: (world: World) => world,
+  recover
 }
 
 export type Rules = typeof rules
@@ -107,18 +128,15 @@ export function step(world: World, event: Event, allow: Rules = rules): World {
         : world
     case 'worker finishes':
       return attempts[event.key] === 'running' ? { ...world, attempts: { ...attempts, [event.key]: 'finished' } } : world
-    case 'coordinator answers':
-      return allow.mayAnswer(world) ? { ...world, answer: 'coordinator' } : world
-    case 'user answers':
-      return world.answer === null ? { ...world, answer: 'user' } : world
+    case 'answer':
+      return allow.respond(world, event.by, event.to) === 'won' ? { ...world, answer: event.by } : world
     // The newer question can ask for something that only a person may decide.
     case 'question replaced':
     case 'question replaced, for a person':
       return world.revision === 1 && world.blocked
         ? { ...world, revision: 2, human: event.type !== 'question replaced', answer: null }
         : world
-    case 'reads the question':
-      return world.open && world.right !== 'none' ? { ...world, seen: world.revision } : world
+
     case 'resume':
       return allow.mayResume(world) ? { ...world, ...allow.resumed } : world
     case 'clear block':
@@ -129,8 +147,3 @@ export function step(world: World, event: Event, allow: Rules = rules): World {
       return world.open ? world : allow.reopened({ ...world, open: true, right: event.right })
   }
 }
-
-/**
- * What a returning coordinator finds in the records of the owners. What a returning coordinator finds in the records of the owners.
- */
-export const recover = ({ open, right, attempts }: World) => (open && right !== 'none' ? attempts : 'denied')

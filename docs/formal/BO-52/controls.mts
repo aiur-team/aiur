@@ -73,12 +73,15 @@ test('negative control: each check catches a real weaker rule, for the expected 
   })
   const weaker: [Partial<Rules>, RegExp][] = [
     [see({ mode: 'read-only' }), /looking changed a worker/],
-    [see({ state: 'awake' }), /looking changed a worker/],
+    [see({ state: 'awake' }), /looking changed a worker|opened a view of a sleeper/],
     [see({ worker: 1 }), /showed the worker of someone else/],
     [{ attach: (wanted, panes) => attach({ ...wanted, account: 'A' }, panes) }, /showed the worker of someone else/],
     // Closing the viewer together with the worker, or losing the row.
     [{ leave: world => ({ ...world, view: 'saved', state: 'gone' }) }, /the viewer changed the work/],
-    [{ leave: world => ({ ...world, view: 'saved', mark: '' }) }, /lost the marked row/],
+    [{ leave: world => ({ ...world, view: 'saved', marks: { A: null, B: null } }) }, /lost the marked row/],
+    // One mark for everyone, and a mark that outlives the access.
+    [{ mark: world => world.marks.A }, /showed the mark of another account/],
+    [{ mark: world => rules.mark({ ...world, readable: true }) }, /showed the mark of another account/],
     [{ maySend: world => rules.maySend({ ...world, intent: world.told }) }, /sent one Command twice/],
     [{ maySend: world => rules.maySend({ ...world, account: 'A' }) }, /another account sent the Command/],
     [{ mayLookUp: world => rules.mayLookUp({ ...world, account: 'A' }) }, /told another account/],
@@ -99,9 +102,10 @@ test('negative control: each check catches a real weaker rule, for the expected 
       ...rules,
       ...see({}),
       leave: world => rules.leave({ ...world }),
+      mark: world => rules.mark({ ...world }),
       maySend: world => rules.maySend({ ...world }),
       mayLookUp: world => rules.mayLookUp({ ...world })
     }),
-    96
+    186
   )
 })

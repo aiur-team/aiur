@@ -6,7 +6,7 @@ import './BO-52/controls.mts'
 // Sources: components/BO-52.md, reviews V1-52-A to V1-52-C and the V1-52-B row
 // of methods.json.
 // Domains: 625 searches in saved plans; 24 ways to open a file; 1,161 panes; all
-// 96 reachable states of one reader who looks at a worker, while the worker sleeps,
+// 186 reachable states of one reader who looks at a worker, while the worker sleeps,
 // is replaced under the same number, the connection drops, and one Command loses
 // its reply.
 export const contract = {
@@ -20,9 +20,9 @@ export const contract = {
   invariants: [
     'A saved plan opens without a terminal manager, an agent or a network. The file is opened before the pager starts, so a pager that always succeeds hides nothing.',
     'A ticket is found by its full name. The same number in another repository is another ticket.',
-    'A live pane is shown only if exactly one matches in every part, its worker is awake, and the view is read-only.',
+    'A new live view opens only if exactly one pane matches in every part, its worker is awake, and the view is read-only. If the worker falls asleep later, the open view may stay. It wakes nobody, and a new look is refused.',
     'Looking, leaving and losing the connection never start, wake, stop or type into a worker.',
-    'The marked row survives everything that happens to the live view.',
+    'The marked row survives everything that happens to the live view. It belongs to one account, is hidden from every other, and is shown only while that account may read the plan.',
     'A lost Command is looked up with its key by the same account, and never sent again.'
   ],
   progress:

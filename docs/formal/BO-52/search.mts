@@ -29,7 +29,8 @@ const events: Event[] = [
   'command',
   'command, reply lost',
   'look up',
-  'other account'
+  'other account',
+  'plan access ends'
 ]
 
 const flags = [false, true]
@@ -129,9 +130,12 @@ export function explore(allow: Rules) {
         outside = event.startsWith('worker')
       assert.equal(next.touched, 0, 'looking changed a worker')
       if (!outside) assert.deepEqual([next.worker, next.state], [world.worker, world.state], 'the viewer changed the work')
-      assert.equal(next.mark, 'repo-a/42', 'lost the marked row')
+      const mark = allow.mark(next)
+      if (next.account !== 'A' || !next.readable) assert.equal(mark, null, 'showed the mark of another account')
+      else assert.equal(mark, 'repo-a/42', 'lost the marked row')
       if (event === 'look' && next.view === 'live' && world.view !== 'live') {
-        assert.ok(world.worker === 1 && world.account === 'A', 'showed the worker of someone else')
+        assert.ok(world.worker === 1 && world.account === 'A' && world.readable, 'showed the worker of someone else')
+        assert.equal(world.state, 'awake', 'opened a view of a sleeper')
         shown++
       }
       if (event === 'leave') assert.equal(next.view, 'saved', 'could not leave')
@@ -151,4 +155,4 @@ export function explore(allow: Rules) {
 test('exhaustive: searches, files and panes', () =>
   assert.deepEqual([checkSearch(find), checkOpen(open), checkPanes(attach)], [625, 24, 1161]))
 
-test('exhaustive: looking changes no worker and one Command is sent once', () => assert.equal(explore(rules), 96))
+test('exhaustive: looking changes no worker and one Command is sent once', () => assert.equal(explore(rules), 186))

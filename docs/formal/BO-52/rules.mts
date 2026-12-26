@@ -38,7 +38,9 @@ export const target: Target = { host: 'h', account: 'A', project: 'p', session: 
 
 export type World = {
   view: 'saved' | 'live'
-  mark: string
+  // Each account has its own mark. B has none here.
+  marks: Readonly<Record<'A' | 'B', string | null>>
+  readable: boolean // whether A may still read the plan
   worker: 1 | 2
   state: Pane['state']
   mode: Pane['mode']
@@ -64,11 +66,13 @@ export type Event =
   | 'command, reply lost'
   | 'look up'
   | 'other account'
+  | 'plan access ends'
 
 /** A reader in the saved plan, beside one awake worker. */
 export const start: World = {
   view: 'saved',
-  mark: 'repo-a/42',
+  marks: { A: 'repo-a/42', B: null },
+  readable: true,
   worker: 1,
   state: 'awake',
   mode: 'read-only',
@@ -83,6 +87,8 @@ export const start: World = {
 /** The decisions of the viewer. */
 export const rules = {
   attach,
+  // The marked row belongs to one account, and is shown only while that account may read the plan.
+  mark: ({ account, marks, readable }: World) => (account === 'A' && !readable ? null : marks[account]),
   leave: (world: World): World => ({ ...world, view: 'saved' }),
   maySend: ({ intent, account }: World) => !intent && account === 'A',
   mayLookUp: ({ intent, account }: World) => intent && account === 'A'
@@ -93,9 +99,11 @@ export type Rules = typeof rules
 /** Applies one event to the world, with the rules under test. */
 export function step(world: World, event: Event, allow: Rules = rules): World {
   switch (event) {
+    // This opens a new view. A view that is open already needs no second one.
     case 'look': {
       const { worker, state, mode, account } = world,
         pane: Pane = { ...target, worker, state, mode }
+      if (account === 'A' && !world.readable) return world
       if (allow.attach({ ...target, account }, state === 'gone' ? [] : [pane]) !== 'show') return world
       // A view that can write or wake is a change, and so is a view of a sleeper.
       return { ...world, view: 'live', touched: world.touched + Number(mode !== 'read-only' || state !== 'awake') }
@@ -104,6 +112,7 @@ export function step(world: World, event: Event, allow: Rules = rules): World {
       return world.view === 'live' ? allow.leave(world) : world
     case 'connection drops':
       return { ...world, view: 'saved' }
+    // An open read-only view may stay. It shows the last lines and wakes nobody.
     case 'worker sleeps':
       return world.state === 'awake' ? { ...world, state: 'asleep' } : world
     case 'worker is replaced':
@@ -122,7 +131,9 @@ export function step(world: World, event: Event, allow: Rules = rules): World {
     case 'look up':
       return allow.mayLookUp(world) ? { ...world, told: world.accepted } : world
     case 'other account':
-      return { ...world, account: 'B', view: 'saved', told: false }
+      return { ...world, account: world.account === 'A' ? 'B' : 'A', view: 'saved', told: false }
+    case 'plan access ends':
+      return { ...world, readable: false, view: 'saved' }
   }
 }
 

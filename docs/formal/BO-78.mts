@@ -5,7 +5,7 @@ import './BO-78/controls.mts'
 // Executor. A model of its decisions, not a check of the shipped guide.
 // Sources: components/BO-78.md, reviews V1-78-A to V1-78-C and the V1-78-C row
 // of methods.json.
-// Domains: 4,608 situations of one child task; all 676 reachable states of two
+// Domains: 6,912 situations of one child task; all 476 reachable states of two
 // children under one ticket, with a listener, a coordinator that closes and
 // returns with other rights, a Request with two revisions, and two holds.
 export const contract = {
@@ -20,9 +20,10 @@ export const contract = {
   invariants: [
     'A child outside the grant is denied, and an incomplete record is unknown. Neither leads to a start.',
     'A child that has an attempt, also one without a known outcome, is inspected and never started again.',
-    'A hold names its owner. Work that is held, finished or claimed by someone else is not delegated.',
+    'Every hold is named beside the next step. A pause has its own owner, apart from the question that blocks. Work that is held, finished or claimed by someone else is not delegated.',
     'A decision that only a person may take stays with the person. A replaced question is read again before any answer.',
-    'One answer wins for each revision. The other side sees that it lost.',
+    'One answer wins for each revision. Everyone else hears why theirs did not count: lost, already theirs, an old question, for a person, or denied.',
+    'Without the full right nobody learns whether there is an answer, and nobody can give one.',
     'Resuming removes only the pause. The block ends only after the current question was answered.',
     'Closing or reopening the coordinator starts nothing, stops nothing and widens no right.'
   ],

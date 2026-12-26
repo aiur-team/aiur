@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { find, open, attach, target, type Event, start, step, pane } from './rules.mts'
+import { find, open, attach, target, type Event, start, step, pane, rules } from './rules.mts'
 
 const run = (list: readonly Event[]) => list.reduce((world, event) => step(world, event), start)
 
@@ -38,9 +38,25 @@ test('refused: a missing file, a sleeping worker, a writable view, two matches a
 
 test('recovery: a dropped connection returns to the mark, and a lost Command is found once', () => {
   const dropped = run(['look', 'connection drops', 'worker is replaced', 'look'])
-  assert.deepEqual([dropped.view, dropped.mark, dropped.touched], ['saved', 'repo-a/42', 0])
+  assert.deepEqual([dropped.view, rules.mark(dropped), dropped.touched], ['saved', 'repo-a/42', 0])
   const lost = run(['command, reply lost', 'command'])
   assert.deepEqual([lost.sent, lost.told, step(lost, 'look up').told], [1, false, true])
   const other = step(lost, 'other account')
   assert.deepEqual([step(other, 'look up'), step(other, 'command')], [other, other])
+})
+
+test('recovery: a watched worker falls asleep, and only a new look is refused', () => {
+  const asleep = run(['look', 'worker sleeps'])
+  assert.deepEqual([asleep.view, asleep.state, asleep.touched], ['live', 'asleep', 0])
+  assert.equal(step(asleep, 'look'), asleep)
+  const left = step(asleep, 'leave')
+  assert.equal(step(left, 'look'), left)
+  assert.equal(left.view, 'saved')
+})
+
+test('refused: another account does not see the mark, and the first one finds it again', () => {
+  const other = run(['look', 'other account'])
+  assert.deepEqual([rules.mark(other), other.view], [null, 'saved'])
+  assert.equal(rules.mark(step(other, 'other account')), 'repo-a/42')
+  assert.equal(rules.mark(step(step(other, 'plan access ends'), 'other account')), null)
 })
