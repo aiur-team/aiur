@@ -7,10 +7,10 @@ export type Evidence = {
   listing: 'complete' | 'partial' | 'unavailable', refusedAttempt: 1 | 2 | null, jobs: readonly Job[]
 }
 type Cause = Fault | 'unknown' | 'never started'
-export type Report = { leads: { job: string | null, cause: Cause, other: string | null }[], missing: string[], next: string }
+export type Report = { leads: { job: string | null, cause: Cause, also: Fault[], other: string | null }[], missing: string[], next: string }
 export type Weaker = 'one flake explains the run' | 'a target fault explains the run' | 'cut evidence is enough' | 'the asked attempt is proof' | 'an empty list never started' |
   'drop contradictions' | 'any repository' | 'any run ID' | 'any head' | 'an old attempt' | 'use a denied read' | 'any refusal' | 'a partial list is complete' |
-  'retry any lost machine'
+  'retry any lost machine' | 'name one fault' | 'an empty list is no failure'
 
 /** What the evidence of one failed run proves, what is missing, and what to read next. */
 export function diagnose(e: Evidence, weaker?: Weaker): Report | 'inaccessible' | 'wrong-run' | 'changed-head' | 'wrong-attempt' {
@@ -33,16 +33,20 @@ export function diagnose(e: Evidence, weaker?: Weaker): Report | 'inaccessible' 
       if (!job.complete || !job.shown.length) missing.push(id + ' annotations')
       const cause: Cause = job.shown.includes('new fault') ? 'new fault' : !known || !job.shown.length ? 'unknown'
         : (['target fault', 'setup fault', 'lost machine', 'flake'] as const).find(fault => job.shown.includes(fault))!
-      leads.push({ job: id, cause, other: cause === 'new fault' ? null : 'a new fault with the same symptom' })
+      // Every other fault that the reader saw stays a separate candidate.
+      const also = weaker === 'name one fault' ? [] : [...new Set(job.shown)].filter(fault => fault !== cause).sort()
+      leads.push({ job: id, cause, also, other: cause === 'new fault' ? null : 'a new fault with the same symptom' })
     }
   }
   for (const [name, fault] of [['one flake explains the run', 'flake'], ['a target fault explains the run', 'target fault']] as const)
     if (weaker === name && leads.some(lead => lead.cause === fault)) for (const lead of leads) lead.cause = fault
+  // Only the jobs of this attempt say something about it. Older ones neither fill the list nor contradict a refusal.
+  const own = e.jobs.filter(job => job.attempt !== 1)
   if (e.refusedAttempt === 2 || (e.refusedAttempt && weaker === 'any refusal') || weaker === 'an empty list never started') {
-    if (!e.jobs.length) leads.push({ job: null, cause: 'never started', other: null })
+    if (!own.length) leads.push({ job: null, cause: 'never started', also: [], other: null })
     else if (e.refusedAttempt === 2) missing.push('the refusal and the jobs disagree')
-  }
-  const lost = leads.filter(lead => lead.cause === 'lost machine')
+  } else if (!own.length && weaker !== 'an empty list is no failure') missing.push('jobs of this attempt')
+  const lost = leads.filter(lead => lead.cause === 'lost machine' && (!lead.also.length || weaker === 'retry any lost machine'))
   const retry = lost.length > 0 && (weaker === 'retry any lost machine' || (lost.length === leads.length && !missing.length))
   return { leads, missing, next: retry ? 'suggest a retry' : missing.length ? 'read: ' + missing[0] : leads.length ? 'compare ' + (leads[0].job ?? 'the run') + ' with the target branch' : 'nothing' }
 }
@@ -59,8 +63,9 @@ function broken(w: World, r: ReturnType<typeof diagnose>) {
   const facts = (job: Job & { real: readonly Fault[] }) => JSON.stringify([job.attempt, job.state, job.real, job.shown])
   const twice = w.jobs.some(a => w.jobs.some(b => a.id === b.id && facts(a) !== facts(b)))
   const open = w.jobs.some(job => job.attempt === null || (job.attempt === 2 && (job.state === 'running' || job.shown.length < job.real.length)))
-  // Exactly these five things are gaps. With none of them, every failed job has a known cause.
-  const gaps = w.listing !== 'complete' || twice || open || (w.refusedAttempt === 2 && w.jobs.length > 0)
+  const own = w.jobs.filter(job => job.attempt !== 1).length > 0
+  // Exactly these six things are gaps. With none of them, every failed job has a known cause.
+  const gaps = w.listing !== 'complete' || twice || open || own === (w.refusedAttempt === 2)
   if (gaps !== r.missing.length > 0) return gaps ? 'hidden gap' : 'invented gap'
   if (!gaps && r.leads.some(lead => lead.cause === 'unknown')) return 'known cause not named'
   if (r.leads.some(lead => (lead.other === null) !== ['new fault', 'never started'].includes(lead.cause))) return 'no other explanation'
@@ -69,6 +74,8 @@ function broken(w: World, r: ReturnType<typeof diagnose>) {
     const lead = r.leads.find(item => item.job === job.id)
     if (!lead && !r.missing.some(text => text.startsWith(job.id))) return 'hidden failure'
     if (lead && job.real.includes('new fault') && !['new fault', 'unknown'].includes(lead.cause)) return 'new fault excused'
+    const named = lead && [...lead.cause === 'unknown' ? [] : [lead.cause], ...lead.also].sort()
+    if (named && JSON.stringify(named) !== JSON.stringify([...job.shown].sort())) return 'known fault hidden'
     if (lead && lead.cause !== 'unknown' && !job.real.includes(lead.cause as Fault)) return 'invented cause'
   }
   if (r.leads.some(lead => lead.job ? !failed.some(job => job.id === lead.job) : w.refusedAttempt !== 2)) return 'invented failure'
@@ -77,7 +84,8 @@ function broken(w: World, r: ReturnType<typeof diagnose>) {
 }
 
 const parts = <T,>(list: readonly T[]): T[][] => list.reduce<T[][]>((all, item) => [...all, ...all.map(part => [...part, item])], [[]])
-const faultSets: Fault[][] = [['new fault'], ['target fault'], ['flake'], ['setup fault'], ['lost machine'], ['new fault', 'target fault'], ['new fault', 'flake'], ['target fault', 'flake']]
+const faultSets: Fault[][] = [['new fault'], ['target fault'], ['flake'], ['setup fault'], ['lost machine'], ['new fault', 'target fault'], ['new fault', 'flake'], ['target fault', 'flake'],
+  ['lost machine', 'flake']]
 /** A failed job with its real faults and the part of them that the reader sees. */
 export const failure = (real: Fault[], shown = real, attempt: Job['attempt'] = 2) => ({ attempt, state: 'failed' as const, real, shown, complete: shown.length === real.length })
 /** Every kind of job record. */

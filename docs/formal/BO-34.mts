@@ -8,7 +8,7 @@ export { handoff } from './BO-34/handoff.mts'
 // Sources: docs/research/2026-12-15-aiur-v1-component-review/implementation/components/BO-34.md, integration/LANDING.md (Diagnose failures, Classify a run that never tested),
 // integration/reviews/27-39.md, integration/methods.json (V1-34-B) and components/ci-diagnosis/SKILL.md.
 // Domain of the diagnosis: one wanted run at attempt 2, 36 kinds of returned identity and access, three listings, three provider refusals,
-// and every list of up to two job records from two IDs and 27 kinds of record. A failed job has one or two real faults, of which the reader sees some.
+// and every list of up to two job records from two IDs and 31 kinds of record. A failed job has one or two real faults, of which the reader sees some.
 // Domain of a mark: every list of up to two observations from 54 kinds that a new fault, a flaky test or a broken target can give.
 // Domain of the handoff: two PRs with one base fault, of which one gets a second attempt and a second head, two faults, one message on its way, one end of access, every order.
 export const contract = {
@@ -24,14 +24,16 @@ export const contract = {
   invariants: [
     'A denied read, or evidence of another repository, run, head or attempt, never produces a cause.',
     'Each failed job of the attempt is visible, as its own lead or as a named gap.',
+    'Every fault that the reader saw in a failed job is named, also when another one is the main cause.',
     'A shared fault, a flake or a lost machine never excuses a job that also has a new fault.',
-    'A flake mark needs a green run of the same test on the same input. A target mark needs the same failure on the base that this run used. One failure alone blames nobody.',
-    'Cut annotations, a missing page and an empty list are gaps. They never prove a flake or a run that did not start.',
-    'A retry is only suggested, and only when every failed job lost its machine. Nothing is rerun, waived or repaired here.',
+    'A flake mark needs a green run of the same test on the same input. A target mark needs the same failure on the base that this run used, and no green run there.',
+    'Cut annotations, a missing page and a list without a job of this attempt are gaps. Only a refusal of this attempt explains such a list. They never prove a flake or a run that did not start.',
+    'A retry is only suggested, and only when every failed job lost its machine and shows nothing else. Nothing is rerun, waived or repaired here.',
     'A message is sent and saved only while its attempt is the latest failed one and access lasts. One fault has one repair thread.',
   ],
   progress: 'With access, a proven attempt, all pages and all annotations, every failed job gets a cause other than unknown.',
   exclusions: [
+    'A new fault in a test that is also a flake. The mark describes the test, so each lead still names a new fault as the other explanation.',
     'A target branch that moved after the run. A mark stays true only for the base that the run used, and a new run needs new marks.',
     'Whether an explanation in words is right. A reviewer judges it.',
     'A run that turns green after its message was saved. The message names its head and attempt, so a reader can see that it is old.',

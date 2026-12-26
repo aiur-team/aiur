@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { at, empty, explore, failed, log, pairs, record, replay, type Event, type Weaker } from './signals.mts'
+import { again, at, early, empty, explore, failed, generations, late, main, pairs, record, replay, type Event, type Weaker } from './signals.mts'
 
-const [e1, e2, e2b, e3, e4, e5, e6, e7, e8, e9, e10, g1] = log
+const [e1, e2, e2b, e3, e4, e5, e6, e7, e8, e9, e10, g1] = main.log
 
 test('BO-35 allowed: two outages in order, a verified fix, and 200 failures over four runs', () => {
   const { state, answers } = replay([e1, e2, e3, e4, e5, e6, e7, e8, e9, e10])
@@ -20,7 +20,7 @@ test('BO-35 refused: a late recovery, a deployment alone, no authority, and inco
     assert.deepEqual(record(empty, bad, true), { state: empty, answer: { is: 'invalid' } })
   // Every other field is needed. An unknown cause or run is null, and that is not the same as a missing one.
   for (const [event, fields] of [[e1, ['run']], [e3, ['episode']], [e9, ['revision']], [e10, ['episode', 'revision']]] as const)
-    for (const field of ['project', 'origin', 'topic', 'generation', 'sequence', 'id', 'resource', 'cause', ...fields]) {
+    for (const field of ['project', 'origin', 'topic', 'generation', 'sequence', 'id', 'resource', 'cause', 'evidence', ...fields]) {
       const { [field as 'id']: _, ...rest } = event
       assert.equal(record(empty, rest as Event, true).answer.is, 'invalid', event.kind + ' ' + field)
     }
@@ -32,6 +32,18 @@ test('BO-35 refused: a late recovery, a deployment alone, no authority, and inco
   assert.equal(replay([e1, e2, e3, failed(3, 'r9', { id: 'odd' })]).answers.at(-1), 'stale')
   assert.equal(replay([e1, at(1, 'recovered', { id: 'odd', episode: 'e1' })]).answers.at(-1), 'gap')
   assert.deepEqual(record(empty, at(1, 'failure', { run: null }), true).answer, { is: 'opened', runs: 0, atLeast: true })
+})
+
+test('BO-35 refused: a blank run, episode, revision or evidence, and changed evidence under one event ID', () => {
+  for (const blank of ['', ' ', '\t\n']) for (const [event, field] of [[e1, 'run'], [e1, 'evidence'], [e3, 'episode'], [e9, 'revision'], [e10, 'episode'], [e10, 'revision']] as const)
+    assert.deepEqual(record(empty, { ...event, [field]: blank }, true), { state: empty, answer: { is: 'invalid' } }, event.kind + ' ' + field)
+  // The harm: a blank run looks like one exactly known run. An unknown run is null and makes the count a minimum.
+  assert.deepEqual(record(empty, failed(1, ' '), true, 'a blank run is a run').answer, { is: 'opened', runs: 1, atLeast: false })
+  // The same ID with other evidence changes nothing. Under its own ID it is a second fact about the same run.
+  const other = { evidence: 'other log' }, one = replay([e1]).state
+  assert.deepEqual(record(one, failed(2, 'r1', { id: 'e1', ...other }), true), { state: one, answer: { is: 'conflict' } })
+  const two = record(one, failed(2, 'r1', other), true)
+  assert.deepEqual([two.answer, Object.keys(two.state.seen).length], [{ is: 'counted', runs: 1, atLeast: false }, 2])
 })
 
 test('BO-35 refused: a deployment of another project or resource, or an older one, proves no fix', () => {
@@ -52,7 +64,7 @@ test('BO-35 refused: a deployment of another project or resource, or an older on
 
 test('BO-35 allowed: in order, with every event sent twice, the state follows the real outage at each step', () => {
   for (let size = 1; size <= 11; size++) {
-    const down = size < 4 || (size > 5 && size < 8), { state } = replay(log.slice(0, size).flatMap(event => [event, event]))
+    const down = size < 4 || (size > 5 && size < 8), { state } = replay(main.log.slice(0, size).flatMap(event => [event, event]))
     assert.equal(state.episodes.some(item => item.active), down, 'after ' + size)
   }
 })
@@ -70,12 +82,54 @@ test('BO-35 recovery: a missing event keeps the outage open until it comes, and 
 test('BO-35 bounded: every order, repeat and loss of the twelve events', () => {
   const { states, steps, answers, fault } = explore()
   assert.equal(fault, undefined)
-  assert.deepEqual([states, steps], [15_912, 402_096])
+  assert.deepEqual([states, steps], [18_072, 455_376])
   for (const answer of ['opened', 'counted', 'closed', 'fixed', 'noted', 'repeat', 'conflict', 'stale', 'gap', 'no authority']) assert.ok(answers.has(answer), answer)
 })
 
+test('BO-35 refused: a deployment and its check in another generation prove no fix, whatever their numbers are', () => {
+  const closed = generations.log.slice(0, 3), [g1, g2, g3, g4] = generations.log.slice(3)
+  assert.deepEqual([[g1, g2], [g3, g4], [g1, g2, g3, g4]].map(events => replay([...closed, ...events]).state.episodes[0].fixed), [false, false, false])
+  assert.equal(replay([...closed, g3, g4], 'compare two generations').answers.at(-1), 'fixed')
+})
+
+test('BO-35 recovery: a monitor that joins late closes the outage that it saw begin', () => {
+  const [old, first, , back, deployed, check] = late.log
+  assert.deepEqual(replay(late.log.slice(1)).answers, ['opened', 'counted', 'closed', 'noted', 'fixed'])
+  assert.deepEqual(replay(late.log.slice(1), 'every event since the stream began').answers, ['opened', 'counted', 'gap', 'noted', 'gap'])
+  // A hole inside the outage still counts. The stated limit: an older failure without its recovery hides where this outage began.
+  assert.deepEqual([replay([first, back]).answers, replay([old, first, late.log[2], back, deployed, check]).answers.at(3)], [['opened', 'gap'], 'gap'])
+})
+
+test('BO-35 refused: a check from before the deployment proves no fix', () => {
+  const [failure, back, older, check, deployed] = early.log, path = [failure, back, older, deployed, check]
+  assert.deepEqual([replay(path).answers.at(-1), replay(path, 'a check before its deployment').answers.at(-1)], ['gap', 'fixed'])
+  assert.equal(replay([...path, at(6, 'fix verified', { episode: 'e1', revision: 'v2' })]).answers.at(-1), 'fixed')
+})
+
+test('BO-35 recovery: an event that is sent again at a new position fills that position and counts nothing', () => {
+  const { answers, state } = replay(again.log)
+  assert.deepEqual([answers, state.episodes[0].runs], [['opened', 'counted', 'repeat', 'closed'], ['r1', 'r2']])
+  assert.equal(replay(again.log, 'a repeat keeps its place').answers.at(-1), 'gap')
+  // Other facts under the same ID stay out, so their position stays a hole.
+  const [first, second, copy, back] = again.log
+  assert.deepEqual(replay([first, second, { ...copy, run: 'r9' }, back]).answers, ['opened', 'counted', 'conflict', 'gap'])
+  // Only the first event of an outage can move its start. An older place of another event leaves it alone.
+  assert.deepEqual(replay([failed(5, 'r1'), failed(6, 'r2'), failed(3, 'r2', { id: 'e6' }), at(7, 'recovered', { episode: 'e5' })]).answers, ['opened', 'counted', 'repeat', 'closed'])
+  // The copy came first. The older original moves the start back, so the missing failure 2 is a hole again.
+  assert.deepEqual(replay([copy, first, back, second, back]).answers, ['opened', 'repeat', 'gap', 'counted', 'closed'])
+})
+
+test('BO-35 bounded: every order of the four short histories', () => {
+  const four = [generations, late, early, again].map(history => explore(undefined, undefined, empty, history))
+  assert.deepEqual(four.map(({ states, steps, fault }) => [states, steps, fault]), [[176, 2_464, undefined], [119, 1_428, undefined], [40, 400, undefined], [35, 280, undefined]])
+  assert.deepEqual([explore('compare two generations', undefined, empty, generations).fault,
+    explore('close without the missing events', undefined, empty, late).fault,
+    explore('a check before its deployment', undefined, empty, early).fault,
+    explore('a fix of any revision', undefined, empty, early).fault], ['unproven fix', 'closed over a hole', 'unproven fix', 'unproven fix'])
+})
+
 test('BO-35 bounded: every pair of failures from two values in each field', () => {
-  assert.deepEqual(pairs(), { counts: { repeat: 192, conflict: 3_264, opened: 47_808, counted: 4_032 }, wrong: [] })
+  assert.deepEqual(pairs(), { counts: { repeat: 192, conflict: 6_720, opened: 95_616, counted: 8_064 }, wrong: [] })
 })
 
 test('BO-35 negative control: each weaker rule for a signal breaks the promise it should keep', () => {
@@ -83,7 +137,7 @@ test('BO-35 negative control: each weaker rule for a signal breaks the promise i
     'close whatever is open': 'closed while it fails', 'a repeated recovery is enough': 'closed while it fails',
     'close without the missing events': 'closed over a hole', 'close by an old sequence': 'closed while it fails',
     'trust the order of two streams': 'closed while it fails',
-    'anyone may close': 'changed without authority', 'an old failure counts': 'old failure counted', 'a deployment is a fix': 'unproven fix', 'a fix of any revision': 'unproven fix',
+    'anyone may close': 'changed without authority', 'an old failure counts': 'old failure counted', 'a deployment is a fix': 'unproven fix',
     'an earlier deployment is the fix': 'unproven fix',
     'a repeat counts': 'repeat counted',
   }
@@ -92,6 +146,7 @@ test('BO-35 negative control: each weaker rule for a signal breaks the promise i
   for (const [weaker, fault] of Object.entries(expected)) assert.equal(explore(weaker as Weaker, fault, weaker.includes('fix') ? second : empty).fault, fault, weaker)
   for (const weaker of ['other facts are a repeat', 'ignore the topic', 'ignore the origin', 'ignore the project', 'one incident for each cause', 'one incident for each resource'] as const)
     assert.deepEqual(pairs(weaker).wrong.includes('wrong incident'), true, weaker)
+  assert.ok(pairs('ignore changed evidence').wrong.includes('wrong incident'))
   assert.deepEqual(pairs('ignore an unknown run').wrong, ['wrong count'])
   // The visible harm: the first recovery, announced again at 6, closes the outage that began at 5.
   assert.deepEqual(replay([e1, e2, e3, e4, e5, e6], 'close whatever is open').state.episodes.map(item => item.active), [false, false])
