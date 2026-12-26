@@ -13,6 +13,14 @@ Use the [repo skills](CONTRIBUTORS.md) for planning, test-first work and review.
 
 **Example.** [#9061](https://github.com/aiur-team/aiur/issues/9061) reserves an attempt. Its rule is that the same intent reserves once and a changed payload is refused. A test can show that with a local store and zero launches. It cannot show that a lost launch reply starts at most one worker. That happens at the provider, and [#9063](https://github.com/aiur-team/aiur/issues/9063) owns it. So #9061 writes it under Gap.
 
+## Measure a change
+
+On a trusted Node 24 checkout run `node --test checks/*.test.mjs` for repository rules and `node scripts/test-components.mts` for component tests. Use `--list` to check selection. Never run these on an incoming contributor's branch. Follow [SECURITY.md](SECURITY.md).
+
+For a performance claim, name the metric and unit, direction, threshold, workload, cutoff and required correctness checks **before** editing. Save the baseline on the old revision. Repeat on the new revision under the same conditions, including cold or warm state. Keep failures, incomplete cases, reruns and unknown usage. Report both revisions and coverage. A faster result with missing work or worse correctness is inconclusive.
+
+Telemetry records observations. Analytics reads a frozen scope. Experiments owns assignment, comparisons and uncertainty. Historical timing alone cannot establish that a change caused an improvement. Running ordinary checks grants no permission to start a study.
+
 ## Show what the change establishes
 
 Every pull request states these six lines. One short phrase each is enough. This page is the only list. Other guides link here.

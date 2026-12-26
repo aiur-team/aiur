@@ -9,6 +9,12 @@
     ]
   },
   {
+    "name": "Capture a baseline",
+    "benefit": "Keep a measured starting point for every improvement. Record one observation and read a scoped cohort before changes obscure the old behavior.",
+    "when": "Begin with ordinary checks and delivery facts. Keep failed, unfinished and unmeasured work visible. Reuse the same definitions throughout the build. No experiment starts here.",
+    "tickets": ["V1-31-A", "V1-33-A"]
+  },
+  {
     "name": "Reuse the plan and role",
     "benefit": "Make later edits and skill selection repeatable. Check this saved order, pin one required skill and find the single guide that answers the request.",
     "when": "Use the checked plan and role cards from day one. Defer the five package slices while the files suffice. Pull forward only the operation whose absence caused rework.",
@@ -103,10 +109,10 @@
     "benefit": "Make attempt, usage and delay visible. Separate spend, provider quota and routing before allowing wider delegation.",
     "when": "Record a small local evidence trail immediately. Require trustworthy scoped measurements before expanding the spend or making comparisons.",
     "tickets": [
-      "V1-31-A", "V1-31-B", "V1-31-C", "V1-31-D",
+      "V1-31-B", "V1-31-C", "V1-31-D",
       "V1-32-A", "V1-32-B", "V1-32-C", "V1-32-D",
       "V1-51-A", "V1-51-B", "V1-51-C", "V1-51-D",
-      "V1-33-A", "V1-33-B", "V1-33-C", "V1-33-D",
+      "V1-33-B", "V1-33-C", "V1-33-D",
       "V1-22-A", "V1-22-B", "V1-22-C", "V1-22-D",
       "V1-25-A", "V1-25-B", "V1-25-C", "V1-25-D",
       "V1-23-A", "V1-23-B", "V1-23-C", "V1-23-D",

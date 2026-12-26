@@ -26,10 +26,11 @@ The skill links describe the planned actions. No installed slash command is assu
 ## Why this order
 
 1. **Runner first.** Reserve the key (#9061), bind the receiving role (#9062), recover the original attempt (#9063), then verify one packed handoff (#9064). Binding moves ahead of recovery because a worker missing required context must never take its first turn. Both middle tickets use fixtures. Both remain required for the consumer.
-2. **Pull forward five small units if the files stop sufficing.** #9211 and #9212 validate the saved order and structural waves. #9215 resolves one skill's pinned content. #9219 and #9220 index and route one action. Use this very plan and the same handoff example as fixtures. Do not require installation, automatic discovery or a live scheduler.
-3. **Keep a direct path to the creator.** If those files already work, skip those five units. After #9064, use #9116 as the first supervised fixture. #9117, #9251 and #9253 complete the local review exercise. This eight-ticket subset does not prove a live preview. The full three consumer proofs have 23 distinct prerequisites and outcomes including themselves.
-4. **Protect GitHub and the base early.** #9065–#9068 isolate funded upstream work. #9243 pins the dashboard route and existing UI before later integration. Keep the [zero-viewer-cost invariant](../integration/BUDGET.md) from the first snapshot. Use existing tracker and merge safeguards now.
-5. **Expand only when the next need is visible.** A collision promotes intake or claims. A failed required check promotes diagnosis. A second consumer can justify packaging common evidence. Work down the [remaining blocks](ORDER.md) one result at a time. The last row is full coverage only.
+2. **Record a baseline immediately.** Waiting until positions 98 and 110 loses evidence about earlier work. Use [Run Telemetry](../components/BO-31.md#v1-31-a) and [Analytics](../components/BO-33.md#v1-33-a) with the first component checks. Keep [the performance record](https://github.com/aiur-team/aiur/blob/v1/CONTRIBUTING.md#measure-a-change) current at each improvement. The two extra owner switches buy a baseline. No hard edges, pilot assignments or approved donation scopes change.
+3. **Pull forward five small units if the files stop sufficing.** #9211 and #9212 validate the saved order and structural waves. #9215 resolves one skill's pinned content. #9219 and #9220 index and route one action. Use this very plan and the same handoff example as fixtures. Do not require installation, automatic discovery or a live scheduler.
+4. **Keep a direct path to the creator.** If those files already work, skip those five units. After #9064, use #9116 as the first supervised fixture. #9117, #9251 and #9253 complete the local review exercise. This eight-ticket subset does not prove a live preview. The full three consumer proofs have 23 distinct prerequisites and outcomes including themselves.
+5. **Protect GitHub and the base early.** #9065–#9068 isolate funded upstream work. #9243 pins the dashboard route and existing UI before later integration. Keep the [zero-viewer-cost invariant](../integration/BUDGET.md) from the first snapshot. Use existing tracker and merge safeguards now.
+6. **Expand only when the next need is visible.** A collision promotes intake or claims. A failed required check promotes diagnosis. A second consumer can justify packaging common evidence. Work down the [remaining blocks](ORDER.md) one result at a time. The last row is full coverage only.
 
 The five units span three owners. If only skill lookup is painful, pick that pair directly. If a missing role file is the problem, #9215 alone may suffice. No need to implement unrelated contracts, skills or the rest of any owner. The complete integration proofs for all three tools require 16 tickets including Shared Contracts.
 
@@ -40,7 +41,7 @@ For one hypothetical writer, remove a ticket only once all recorded prerequisite
 | Traversal | Owner switches | Runner proof #9064 | Plan analysis #9212 | One skill #9220 |
 | --- | ---: | ---: | ---: | ---: |
 | Filed priority, then graph depth, then ID | 233 | 27 | 148 | 224 |
-| Current advice if all proposed work were wanted | 86 | 4 | 6 | 9 |
+| Current advice if all proposed work were wanted | 88 | 4 | 8 | 11 |
 
 Reproduce with `node --test checks/order.test.mjs` on V1. Counting descendants misses the benefit of a role guide and can promote shared abstractions whose consumers are still waiting on other work. In the empty graph 51 first tickets each unlock two local successors. That measure alone cannot choose among them.
 

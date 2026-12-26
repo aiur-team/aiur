@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { createHash } from 'node:crypto'
 import '../components/donate/models.test.mjs'
 import '../components/donate/plan.test.mjs'
 import '../components/donate/session.test.mjs'
@@ -48,8 +49,15 @@ test('first-quarter scope preserves history, callers, gates and all prerequisite
   const prior = beforeQuarter.filter(row=>row.labels.includes('donate:open')).map(row=>row.number)
   const limit = Math.ceil(ids.length/4)
   assert.equal(limit,72)
-  assert.deepEqual(tasks.slice(0,limit).map(t=>t.id),ids.slice(0,limit))
-  assert.deepEqual(tasks.slice(limit).map(t=>t.issue).sort(),[9140,9176,9324])
+  // First 72 issue numbers (numeric sort, JSON) at b1f2d7f2 before the
+  // early Analytics decision. Previously approved exceptions remain explicit.
+  const exceptions = [9140,9176,9324]
+  const approved = tasks.map(t=>t.issue).filter(n=>!exceptions.includes(n)).sort((a,b)=>a-b)
+  assert.equal(approved.length,limit)
+  assert.equal(createHash('sha256').update(JSON.stringify(approved)).digest('hex'),
+    'b9ee6907cefeaddbac71097ac0c99eee697999c5a9dcb3bbd15f6ec0e9fbb6f6')
+  assert.deepEqual(tasks.map(t=>t.id),ids.filter(id=>tasks.some(t=>t.id===id)))
+  assert(!tasks.some(t=>t.issue===9184))
   assert.deepEqual(prior,[9065,9140,9156,9176,9219,9324])
   assert.equal(tasks.length,75)
   assert.equal(tasks.filter(t=>t.files.length===1).length,14)
