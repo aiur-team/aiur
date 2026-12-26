@@ -80,6 +80,9 @@ export async function applyPlan(input:
   if (!same(now, preview)) return { status: 'refused', reason: 'previewChanged', at: [] }
 
   const moves = movesOf(now), paths = moves.map(({ path }) => path)
+  // The plan also relies on matching user copies. Check them again without
+  // claiming them or requiring an existing local edit to match the bundle.
+  const matched = desired.filter(({ path, sha256 }) => holds(files.get(path)!, sha256))
   if (moves.length && !installer.swap) return { status: 'refused', reason: 'manualAction', at: paths }
   const missing: string[] = []
   // The old bytes are needed to go back, so check them before the first move.
@@ -96,7 +99,7 @@ export async function applyPlan(input:
     moved.add(move)
   }
   const wrong: string[] = []
-  for (const { path, to } of [...moves, ...now.keep.map(({ path, sha256 }) => ({ path, to: sha256 }))]) {
+  for (const { path, to } of [...moves, ...matched.map(({ path, sha256 }) => ({ path, to: sha256 }))]) {
     if (!holds(await installer.read(path).catch(() => 'other' as const), to)) wrong.push(path)
   }
   if (wrong.length) return { status: 'restored', at: wrong, left: await undo(moves, installer, moved) }

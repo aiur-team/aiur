@@ -213,6 +213,26 @@ test('an unsaved receipt keeps the new files, and a lost save reply still counts
   assert.equal((await applyPlan({ preview: lost.preview(d2), desired }, reply)).status, 'applied')
 })
 
+test('a required user copy changes during the update, so only the managed file goes back', async () => {
+  const desired = d2.slice(0, 2)
+  // B was either never managed or replaced locally with the desired bytes.
+  for (const files of [[d1[0]], d1.slice(0, 2)]) {
+    const before = { client: 'codex', files }
+    const c = client({ [A]: 'a1', [B]: 'b2' }, before), preview = c.preview(desired)
+    const interrupted = { ...c.installer, async record() { throw Error('receipt interrupted') } }
+    assert.deepEqual(await applyPlan({ preview, desired }, interrupted), { status: 'receiptNotSaved' })
+    assert.deepEqual(await restorePlan({ preview, before }, c.installer), { left: [] })
+    const restored = c.state.swaps
+    c.hooks.after = (_, step) => { if (step === restored + 1) c.disk.set(B, 'user') }
+    assert.deepEqual(await applyPlan({ preview, desired }, c.installer), { status: 'restored', at: [B], left: [] })
+    assert.deepEqual([c.files(), c.state.receipt, c.state.swaps], [{ [A]: 'a1', [B]: 'user' }, before, restored + 2])
+
+    c.disk.set(B, 'b2')
+    const retry = await applyPlan({ preview: c.preview(desired), desired }, c.installer)
+    assert.deepEqual(retry, { status: 'applied', receipt: { client: 'codex', files: [d2[0]] } })
+  }
+})
+
 test('an edit equal to the new version is not recorded, and a later removal keeps it', async () => {
   const c = client({ ...old, [B]: 'b2' })
   const result = await applyPlan({ preview: c.preview(d2), desired: d2 }, c.installer)
