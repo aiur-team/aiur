@@ -246,3 +246,28 @@ test('an answer recorded during a preview retires it, even with unchanged eviden
   assert.match(e.root.text(), /Answered by creator/)
   assert.doesNotMatch(e.root.text(), /Waiting/)
 })
+
+test('confirmation works without randomUUID and distinguishes a refusal from a lost reply', async t => {
+  t.mock.method(crypto, 'randomUUID', () => { throw new Error('Requires a secure context') })
+  const e = editor()
+  const card = e.mount({ ...e.client, submit(answer) { e.calls.push(answer); return 'invalid' } })
+  await card.ready
+  await e.button('compact').click()
+  await e.button('Confirm choice').click()
+  assert.equal(e.calls.length, 1)
+  assert.match(e.calls[0].key, /^[a-f0-9]{32}$/)
+  assert.match(e.root.text(), /not recorded/i)
+  assert.doesNotMatch(e.root.text(), /unconfirmed/i)
+})
+
+test('when a key cannot be created the writer is never called', async t => {
+  t.mock.method(crypto, 'getRandomValues', () => { throw new Error('No randomness') })
+  const e = editor()
+  const card = e.mount()
+  await card.ready
+  await e.button('compact').click()
+  await e.button('Confirm choice').click()
+  assert.equal(e.calls.length, 0)
+  assert.equal(card.submission(), undefined)
+  assert.match(e.root.text(), /not sent/i)
+})

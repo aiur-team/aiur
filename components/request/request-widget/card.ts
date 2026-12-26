@@ -130,10 +130,19 @@ export function renderRequest(root: HTMLElement, id: string, client: RequestClie
       }
       // A missing reply is ambiguous. Preserve this exact key for host
       // reconciliation and never resend on another click.
+      // getRandomValues is also available to a local-network editor over HTTP.
+      let key: string
+      try {
+        const bytes = crypto.getRandomValues(new Uint8Array(16))
+        key = Array.from(bytes, n => n.toString(16).padStart(2, '0')).join('')
+      } catch {
+        status.textContent = 'Choice not sent · Could not create a submission key'
+        return
+      }
+      const answer = { request_id: id, revision, choice: selected, key }
+      submission = { ...answer }
       status.textContent = 'Submitting choice…'
       try {
-        const answer = { request_id: id, revision, choice: selected, key: crypto.randomUUID() }
-        submission = { ...answer }
         const reply = structuredClone(await client.submit({ ...answer }))
         if (reply && typeof reply === 'object' && reply.request_id === id && reply.revision === revision &&
           reply.choice === selected && text(reply.receipt) && text(reply.command_id) && text(reply.responder) &&
@@ -144,6 +153,10 @@ export function renderRequest(root: HTMLElement, id: string, client: RequestClie
           return
         }
         if (reply === 'forbidden') return revoked()
+        if (reply === 'invalid') {
+          status.textContent = 'Choice not recorded · Check the available options'
+          return
+        }
         if (reply === 'stale' || reply === 'conflict') {
           status.textContent = 'Stale choice · Reopen the request'
           return
