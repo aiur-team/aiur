@@ -3,15 +3,16 @@ import test from 'node:test'
 
 // Sources: docs/research/2026-12-15-aiur-v1-component-review/implementation/components/BO-07.md, integration/methods.json (V1-07-B), integration/reviews/01-13.md,
 // integration/FRESHNESS.md, integration/INTAKE.md, components/group-tracker/src/tracker.ts, github.ts and linear.ts.
-// Domain of the edit: issue 7 in repositories A and B. A/7 has a pause that people may set twice and a block, B/7 has a pause. Revisions count from 1 in each place on purpose.
+// Domain of the edit: issue 7 in repositories A and B. A/7 has a pause that people may set again and a block, B/7 has a pause. Revisions count from 1 in each place on purpose.
 // One tracker with and one without conditional edits, two requests under way, lost replies, restart, an ended grant for each repository, another account, and every order.
-// Domain of the read: 2 providers, 6 native states, 7 launch records, 5 label sets, 2 label coverages, 7 dependency pages, 7 identities.
+// Domain of the read: 2 providers, 6 native states, 7 launch records, 5 label sets, 2 label coverages, 7 dependency pages, 8 identities.
 // Domain of the page view: 2 accounts, 2 projects, 2 purposes, 7 cursors, 4 lists of saved pages, 4 sets of access.
 export const contract = {
   owner: 'BO-07',
   scope: 'One tracker item: what a read may say about it, what a saved page may show, and one guarded removal of a manual stop.',
   assumptions: [
     'Each application of a label is a new event with its own revision. A history with a label event that lacks its revision or its label name is not full.',
+    'A and B stand for a full provider, instance and project.',
     'A tracker with conditional support checks the account and the expected revision in the same step as the edit.',
     'The record of a sent edit is saved before it is sent, and another host can read it. The merged adapter keeps it only in memory.',
     'An expired grant is an ended grant. A grant is for one repository. The caller proved who asks.',
@@ -20,8 +21,9 @@ export const contract = {
     'A stop is removed only by a request for that repository, issue, label and revision. A stop that was set again survives every older request.',
     'No edit is sent without conditional support, the full history, a current grant for that repository and the account that looked at the item. All of this must still hold when the edit arrives.',
     'One request is under way at most once. A lost reply stays uncertain until the history moves, also after a restart.',
+    'A full history in which the label moved past the named revision settles the request. It then holds no place, and says nothing about who removed the label.',
     'A removal is reported as done only after the tracker did it. Other labels stay.',
-    'An item is known by provider, project and permanent ID. A display key or a number alone never identifies it.',
+    'An item is known by provider, instance, project and permanent ID, and each reading names the revision that it came from. A display key or a number alone never identifies it.',
     'A launch that is uncertain, unreachable or not known to belong to this life is unknown. It is never reported as no launch.',
     'Active needs a confirmed launch of this item in its current life, or a native state that says so. Closed never means delivered. An unknown native state is unmapped.',
     'Pause, block and prerequisites are reported side by side. A page that could not be read is unknown, never empty. An entry without a name makes its list incomplete. Only the reason may be absent from an item.',
@@ -32,6 +34,8 @@ export const contract = {
   exclusions: [
     'GitHub offers no conditional label removal today, so its real adapter answers unsupported. A live check must prove any other tracker.',
     'What a ticket does next (BO-09), whether tickets are merged (BO-08), the request budget (BO-02) and the launch record (BO-03).',
+    'The model follows two open requests at a time. A third one is outside this model, not refused.',
+    'The revision after a removal. The tracker gives it with its reply, and the next read shows it.',
     'Who caused a removal that people and a lost request could both have made. The answer is stale in both cases.',
   ],
   tickets: {
@@ -48,24 +52,27 @@ export type Repo = 'A' | 'B'
 const repo = (stop: Stop) => stop[0] as Repo
 // now: the revision that is set, or 0. made: how often people set it.
 type Label = { now: number, made: number }
-type Sent = { stop: Stop, expected: number, at: 'travelling' | 'removed' | 'refused' | 'lost' }
+// closed: the caller settled it from the history, but the request can still be on its way.
+type Sent = { closed?: true, stop: Stop, expected: number, at: 'travelling' | 'removed' | 'refused' | 'lost' }
 export type State = { conditional: boolean, labels: Record<Stop, Label>, sent: readonly Sent[], granted: Record<Repo, boolean>, account: 'one' | 'two' }
 export type Action =
   | { do: 'person sets' | 'person removes', stop: Stop } | { do: 'remove', stop: Stop, expected: number, history: 'full' | 'page missing' }
-  | { do: 'arrive' | 'vanish' | 'reply' | 'lose', at: number } | { do: 'revoke', repo: Repo } | { do: 'other account' | 'restart' }
+  | { do: 'arrive' | 'vanish' | 'reply' | 'lose', at: number } | { do: 'settle', at: number, history: 'full' | 'page missing' } | { do: 'revoke', repo: Repo } | { do: 'other account' | 'restart' }
 export type Weaker = 'send without support' | 'trust a partial history' | 'look only at the name' | 'tracker ignores the revision' | 'ignore the grant' | 'late edit ignores the grant' |
   'ignore the account' | 'late edit ignores the account' | 'one grant fits all' | 'one request for each repository' | 'every reply says refused' |
-  'send again after a lost reply' | 'restart forgets the request' | 'lost means done' | 'same number is the same item' | 'one label is like another'
+  'send again after a lost reply' | 'restart forgets the request' | 'lost means done' | 'same number is the same item' | 'one label is like another' |
+  'settle while the label stays' | 'settle on a partial history' | 'settle without a grant' | 'a settled request keeps its place'
 const begin = (conditional: boolean): State => ({ conditional, granted: { A: true, B: true }, account: 'one', sent: [],
   labels: { 'A/7 paused': { now: 1, made: 1 }, 'A/7 blocked': { now: 1, made: 1 }, 'B/7 paused': { now: 1, made: 1 } } })
-const mostSets = 3, inFlight = 2
+const mostSets = 2, inFlight = 2
 
 /** Makes one step of a person, the caller or the tracker. Undefined means that this cannot happen now. */
 export function step(s: State, a: Action, weaker?: Weaker): { state: State, answer: string } | undefined {
   const to = (answer: string, change: Partial<State> = {}) => ({ answer, state: { ...s, ...change } })
   const may = (stop: Stop) => s.granted[repo(stop)] || (weaker === 'one grant fits all' && (s.granted.A || s.granted.B))
   const label = (stop: Stop, change: Partial<Label>) => ({ ...s.labels, [stop]: { ...s.labels[stop], ...change } })
-  const mark = (at: number, change: Partial<Sent> | null) => s.sent.flatMap((item, i) => i !== at ? [item] : change ? [{ ...item, ...change }] : [])
+  // Nobody waits for the end of a closed request.
+  const mark = (at: number, change: Partial<Sent> | null) => s.sent.flatMap((item, i) => i !== at ? [item] : change && !item.closed ? [{ ...item, ...change }] : [])
   switch (a.do) {
     case 'person sets': {
       const { now, made } = s.labels[a.stop]
@@ -82,7 +89,7 @@ export function step(s: State, a: Action, weaker?: Weaker): { state: State, answ
       if (!now || (now !== a.expected && weaker !== 'look only at the name')) return to('stale')
       if (s.sent.some(item => item.stop === a.stop && item.expected === a.expected) && weaker !== 'send again after a lost reply') return to('uncertain')
       if (weaker === 'one request for each repository' && s.sent.some(item => repo(item.stop) === repo(a.stop))) return to('uncertain')
-      if (s.sent.length === inFlight) return
+      if (s.sent.filter(item => !item.closed).length === inFlight || s.sent.length === inFlight + 1) return
       return to('sent', { sent: [...s.sent, { stop: a.stop, expected: a.expected, at: 'travelling' }] })
     }
     case 'arrive': {
@@ -102,6 +109,14 @@ export function step(s: State, a: Action, weaker?: Weaker): { state: State, answ
       if (!item || item.at === 'travelling' || item.at === 'lost') return weaker === 'lost means done' && item?.at === 'lost' ? to('changed', { sent: mark(a.at, null) }) : undefined
       return to(item.at === 'removed' && weaker !== 'every reply says refused' ? 'changed' : 'refused', { sent: mark(a.at, null) })
     }
+        case 'settle': {
+      const item = s.sent[a.at]
+      if (!item || item.closed) return
+      if ((!may(item.stop) || s.account !== 'one') && weaker !== 'settle without a grant') return to('denied')
+      if (a.history !== 'full' && weaker !== 'settle on a partial history') return to('uncertain')
+      if ((s.labels[item.stop].now === item.expected && weaker !== 'settle while the label stays') || weaker === 'a settled request keeps its place') return to('uncertain')
+      return to('settled', { sent: item.at === 'travelling' ? s.sent.map((one, i) => i === a.at ? { ...one, closed: true as const } : one) : mark(a.at, null) })
+    }
     case 'lose': return ['removed', 'refused'].includes(s.sent[a.at]?.at) ? to('uncertain', { sent: mark(a.at, { at: 'lost' }) }) : undefined
     case 'revoke': return s.granted[a.repo] ? to('done', { granted: { ...s.granted, [a.repo]: false } }) : undefined
     case 'other account': return s.account === 'one' ? to('done', { account: 'two' }) : undefined
@@ -109,10 +124,12 @@ export function step(s: State, a: Action, weaker?: Weaker): { state: State, answ
   }
 }
 
-const requests = [['A/7 paused', 1], ['A/7 paused', 2], ['A/7 paused', 3], ['A/7 blocked', 1], ['B/7 paused', 1]] as const
+const requests = [['A/7 paused', 1], ['A/7 paused', 2], ['A/7 blocked', 1], ['B/7 paused', 1]] as const
 const actions: Action[] = [{ do: 'person sets', stop: 'A/7 paused' }, { do: 'person removes', stop: 'A/7 paused' }, { do: 'person removes', stop: 'B/7 paused' },
   ...requests.flatMap(([stop, expected]) => (['full', 'page missing'] as const).map(history => ({ do: 'remove' as const, stop, expected, history }))),
-  ...[0, 1].flatMap(at => (['arrive', 'vanish', 'reply', 'lose'] as const).map(name => ({ do: name, at }))), { do: 'revoke', repo: 'A' }, { do: 'revoke', repo: 'B' },
+  ...[0, 1, 2].flatMap((at): Action[] => [...(['arrive', 'vanish', 'reply', 'lose'] as const).map(name => ({ do: name, at })), { do: 'settle', at, history: 'full' }, { do: 'settle', at,
+    history: 'page missing' }]),
+  { do: 'revoke', repo: 'A' }, { do: 'revoke', repo: 'B' },
     { do: 'other account' }, { do: 'restart' }]
 
 // Written from the promises, on the labels that people see. It never calls step.
@@ -131,7 +148,13 @@ function broken(before: State, a: Action, after: State, answer: string) {
     if (before.labels[a.stop].now !== a.expected) return 'old resume sent'
   }
   for (const one of after.sent) if (after.sent.filter(two => two.stop === one.stop && two.expected === one.expected).length > 1) return 'sent twice'
-  if (after.sent.length < before.sent.length && a.do !== 'reply') return 'open request forgotten'
+  const waiting = (s: State) => s.sent.filter(item => !item.closed).length
+  if (a.do === 'settle') {
+    const { stop, expected } = before.sent[a.at], moved = before.labels[stop].now !== expected
+    const allowed = before.granted[stop.startsWith('A') ? 'A' : 'B'] && before.account === 'one'
+    if (waiting(after) < waiting(before) && !(allowed && moved && a.history === 'full')) return allowed ? 'settled too early' : 'read without permission'
+    if (allowed && moved && a.history === 'full' && waiting(after) === waiting(before)) return 'settled request still waits'
+  } else if (waiting(after) < waiting(before) && a.do !== 'reply') return 'open request forgotten'
   if (a.do === 'remove' && answer !== 'sent' && before.conditional && a.history === 'full' && before.account === 'one' && before.granted[a.stop.startsWith('A') ? 'A' : 'B'] &&
     before.labels[a.stop].now === a.expected && !before.sent.some(item => item.stop === a.stop && item.expected === a.expected)) return 'good request refused'
   if (a.do === 'reply' && answer !== 'changed' && before.sent[a.at].at === 'removed') return 'success hidden'
@@ -198,12 +221,25 @@ test('BO-07 recovery: a lost reply is not repeated after a restart, and the hist
   assert.deepEqual([answers.slice(3), state.sent.length], [['uncertain', 'done', 'done', 'stale', 'sent'], 2])
 })
 
+test('BO-07 recovery: two lost replies are settled from the history, and the other repository can go on', () => {
+  const settle = (at: number, history: 'full' | 'page missing' = 'full'): Action => ({ do: 'settle', at, history })
+  const lost = (stop: Stop, at: number): Action[] => [remove(stop), { do: 'arrive', at }, { do: 'lose', at }], both: Action[] = [...lost('A/7 paused', 0), ...lost('A/7 blocked', 1)]
+  assert.deepEqual(run([...both, settle(0, 'page missing'), settle(0), settle(0), remove('B/7 paused')]).answers.slice(6), ['uncertain', 'settled', 'settled', 'sent'])
+  assert.equal(step(run([...both, settle(0)], 'a settled request keeps its place').state, remove('B/7 paused')), undefined)
+  // The label is still there, so the request can still arrive. The other place is free for B.
+  const open: Action[] = [remove('A/7 paused'), { do: 'vanish', at: 0 }, settle(0), remove('B/7 paused'), { do: 'arrive', at: 1 }]
+  assert.deepEqual(run(open).answers.slice(2), ['uncertain', 'sent', 'removed'])
+  // A person moved the label while the request was on its way. It is settled, and its late arrival changes nothing.
+  const late = run([remove('A/7 paused'), ...again, settle(0), remove('A/7 paused', 2), { do: 'arrive', at: 0 }])
+  assert.deepEqual([late.answers.slice(3), late.state.labels['A/7 paused'].now, late.state.sent.length], [['settled', 'sent', 'refused'], 2, 1])
+})
+
 test('BO-07 bounded: every order of people, requests, lost replies and endings, with and without conditional edits', () => {
   const guarded = explore(true), plain = explore(false)
   assert.deepEqual([...guarded.found, ...plain.found], [])
-  assert.deepEqual([guarded.states, guarded.steps, plain.states, plain.steps], [25_720, 413_308, 96, 1_328])
+  assert.deepEqual([guarded.states, guarded.steps, plain.states, plain.steps], [30_318, 558_939, 64, 752])
   for (const outcome of ['remove sent', 'remove stale', 'remove uncertain', 'remove denied', 'remove unsupported', 'arrive removed', 'arrive refused', 'reply changed', 'reply refused',
-    'lose uncertain', 'vanish done'])
+    'lose uncertain', 'vanish done', 'settle settled', 'settle uncertain', 'settle denied'])
     assert.ok(guarded.answers.has(outcome), outcome)
   assert.deepEqual([...plain.answers].filter(answer => answer.startsWith('remove')), ['remove unsupported'])
 })
@@ -216,6 +252,8 @@ test('BO-07 negative control: each weaker edit rule breaks its promise', () => {
     'every reply says refused': 'success hidden',
     'send again after a lost reply': 'sent twice', 'restart forgets the request': 'open request forgotten', 'lost means done': 'false success',
     'same number is the same item': 'wrong label removed', 'one label is like another': 'wrong label removed',
+    'settle while the label stays': 'settled too early', 'settle on a partial history': 'settled too early', 'settle without a grant': 'read without permission',
+    'a settled request keeps its place': 'settled request still waits',
   }
   for (const [weaker, fault] of Object.entries(expected)) assert.ok(explore(weaker !== 'send without support', weaker as Weaker, fault).found.has(fault), weaker)
   // The visible harm: a person paused the work again, and an old resume starts it.
@@ -224,30 +262,33 @@ test('BO-07 negative control: each weaker edit rule breaks its promise', () => {
 })
 
 type Provider = 'github' | 'linear'
-export type Asked = { provider: Provider, project: string, id: string }
+export type Asked = { provider: Provider, instance: string, project: string, id: string }
 // life counts how often the item was opened. A launch names the item and the life that it started.
-export type Page = Asked & { key: string, kind: 'issue' | 'pull request', state: string, reason?: string, life: number | null, labels: readonly string[], labelsRead: 'complete' | 'partial',
+export type Page = Asked & { key: string, revision: string, kind: 'issue' | 'pull request', state: string, reason?: string, life: number | null, labels: readonly string[],
+  labelsRead: 'complete' | 'partial',
   needs: { items: readonly string[], read: 'complete' | 'partial' } | null }
 export type Launch = { item: string, life: number, status: 'confirmed' | 'uncertain' } | null | 'unreachable'
 export type Reading = 'inaccessible' | { unmapped: string } |
-  { ref: string, lifecycle: 'Open' | 'Active' | 'Done', started: 'yes' | 'no' | 'unknown', reason?: string, stops: string[], stopsKnown: boolean, needs: string[], needsKnown: boolean,
+  { ref: string, revision: string, lifecycle: 'Open' | 'Active' | 'Done', started: 'yes' | 'no' | 'unknown', reason?: string, stops: string[], stopsKnown: boolean, needs: string[],
+    needsKnown: boolean,
     delivered: 'not known' | 'yes' }
 export type WeakerRead = 'match the number' | 'match the display key' | 'any provider' | 'unmapped is open' | 'any launch is active' | 'uncertain is active' | 'one reason only' |
   'partial is complete' | 'missing page is empty' |
   'a pull request is an issue' | 'closed is delivered' |
   'a launch of another item' | 'an absent field is fine' | 'copies stay' |
-  'an unknown launch is none' | 'an unnamed entry is dropped'
+  'an unknown launch is none' | 'an unnamed entry is dropped' | 'any instance'
 const mapping: Record<string, 'Open' | 'Active' | 'Done'> = { 'github open': 'Open', 'github closed': 'Done', 'linear s-new': 'Open', 'linear s-doing': 'Active', 'linear s-done': 'Done' }
 
 /** Maps one native item, or says what is unknown about it. */
 export function read(asked: Asked & { key: string }, page: Page | null, launch: Launch, weaker?: WeakerRead): Reading {
-  if (!page || !asked.project || !asked.id) return 'inaccessible'
+  if (!page || !asked.instance || !asked.project || !asked.id) return 'inaccessible'
   // Only the reason may be absent. A known gap is written as null or partial.
-  const required = ['provider', 'project', 'id', 'key', 'kind', 'state', 'life', 'labels', 'labelsRead', 'needs'] as const
+  const required = ['provider', 'instance', 'revision', 'project', 'id', 'key', 'kind', 'state', 'life', 'labels', 'labelsRead', 'needs'] as const
   if (required.some(name => page[name] === undefined) && weaker !== 'an absent field is fine') return 'inaccessible'
-  const ref = JSON.stringify([page.provider, page.project, page.id])
+  const ref = JSON.stringify([page.provider, page.instance, page.project, page.id])
   const matches = weaker === 'match the display key' ? page.key === asked.key : page.id === asked.id && (page.project === asked.project || weaker === 'match the number')
-  if ((page.provider !== asked.provider && weaker !== 'any provider') || !matches || (page.kind !== 'issue' && weaker !== 'a pull request is an issue')) return 'inaccessible'
+  if (!page.revision || (page.provider !== asked.provider && weaker !== 'any provider') || (page.instance !== asked.instance && weaker !== 'any instance') || !matches ||
+    (page.kind !== 'issue' && weaker !== 'a pull request is an issue')) return 'inaccessible'
   const mapped = mapping[page.provider + ' ' + page.state] ?? (weaker === 'unmapped is open' ? 'Open' : undefined)
   if (!mapped) return { unmapped: page.state }
   const started = launch !== null && launch !== 'unreachable' && (launch.item === ref || weaker === 'a launch of another item') && (launch.status === 'confirmed' ||
@@ -258,7 +299,8 @@ export function read(asked: Asked & { key: string }, page: Page | null, launch: 
   const named = (items: readonly string[]) => items.every(Boolean) || weaker === 'an unnamed entry is dropped'
   const manual = ['aiur:blocked', 'aiur:paused'].filter(name => page.labels.includes(name))
   return {
-    ref, lifecycle: mapped === 'Open' && started ? 'Active' : mapped, started: started ? 'yes' : none || weaker === 'an unknown launch is none' ? 'no' : 'unknown', ...(page.reason &&
+    ref, revision: page.revision, lifecycle: mapped === 'Open' && started ? 'Active' : mapped, started: started ? 'yes' : none || weaker === 'an unknown launch is none' ? 'no' : 'unknown',
+      ...(page.reason &&
       { reason: page.reason }),
     stops: weaker === 'one reason only' ? manual.slice(0, 1) : manual, stopsKnown: (page.labelsRead === 'complete' && named(page.labels)) || weaker === 'partial is complete',
     needs: weaker === 'copies stay' ? (page.needs?.items ?? []).filter(Boolean).sort() : [...new Set(page.needs?.items.filter(Boolean))].sort(),
@@ -273,28 +315,30 @@ function readAll(weaker?: WeakerRead, stopAt?: string) {
   const pages: Page['needs'][] = [null, ...(['complete', 'partial'] as const).flatMap(read => [[], ['C']].map(items => ({ items, read }))), { items: ['D', 'C', 'C'], read: 'complete' },
     { items: ['C', ''], read: 'complete' }]
   for (const provider of ['github', 'linear'] as const) {
-    const item = JSON.stringify([provider, 'A', '7'])
+    const item = JSON.stringify([provider, 'host', 'A', '7'])
     const launches: Launch[] = [null, 'unreachable', { item, life: 2, status: 'confirmed' }, { item, life: 1, status: 'confirmed' }, { item, life: 2, status: 'uncertain' },
-      { item: JSON.stringify([provider, 'A', '9']), life: 2, status: 'confirmed' }, { item: '', life: 2, status: 'confirmed' }]
-    const asked = { provider, project: 'A', id: '7', key: 'A-7' }
-    // The right item, a renamed key, another project, a reused key, a pull request, an unknown life, and the other tracker.
-    const identities: Partial<Page>[] = [{}, { key: 'B-7' }, { project: 'B' }, { id: '9' }, { kind: 'pull request' }, { life: null }, { provider: provider === 'github' ? 'linear' : 'github' }]
+      { item: JSON.stringify([provider, 'host', 'A', '9']), life: 2, status: 'confirmed' }, { item: '', life: 2, status: 'confirmed' }]
+    const asked = { provider, instance: 'host', project: 'A', id: '7', key: 'A-7' }
+    // The right item, a renamed key, another project, a reused key, a pull request, an unknown life, the other tracker, and another instance.
+    const identities: Partial<Page>[] = [{}, { key: 'B-7' }, { project: 'B' }, { id: '9' }, { kind: 'pull request' }, { life: null },
+      { provider: provider === 'github' ? 'linear' : 'github' }, { instance: 'other' }]
     for (const [i, identity] of identities.entries()) for (const state of ['open', 'closed', 's-new', 's-doing', 's-done', 'triage']) for (const launch of launches)
       for (const labels of [[], ['aiur:paused'], ['bug', 'aiur:blocked'], ['aiur:paused', 'aiur:blocked'], ['', 'aiur:paused']]) for (const labelsRead of ['complete',
         'partial'] as const) for (const needs of pages) {
         if (stopAt && found.has(stopAt)) return { count, found }
-        const page: Page = { ...asked, kind: 'issue', state, life: 2, labels, labelsRead, needs, ...identity }, got = read(asked, page, launch, weaker)
+        const page: Page = { ...asked, revision: 'r5', kind: 'issue', state, life: 2, labels, labelsRead, needs, ...identity }, got = read(asked, page, launch, weaker)
         const is = got === 'inaccessible' ? got : 'unmapped' in got ? 'unmapped' : got.lifecycle
         count[is] = (count[is] ?? 0) + 1
         // Judged on the native page.
-        if (got === 'inaccessible') { if (![2, 3, 4, 6].includes(i)) found.add('item lost'); continue }
-        if (i === 2 || i === 3 || i === 6) found.add('another item')
+        if (got === 'inaccessible') { if (![2, 3, 4, 6, 7].includes(i)) found.add('item lost'); continue }
+        if ([2, 3, 6, 7].includes(i)) found.add('another item')
         if (i === 4) found.add('pull request read as an issue')
         const known = provider === 'github' ? ['open', 'closed'] : ['s-new', 's-doing', 's-done']
         if ('unmapped' in got) { if (known.includes(state)) found.add('known state lost'); continue }
         if (!known.includes(state)) found.add('state invented')
         if (got.lifecycle === 'Active' && state !== 's-doing' && !(launch === launches[2] && i !== 5)) found.add('active without a confirmed launch')
         if ((got.lifecycle === 'Done') !== ['closed', 's-done'].includes(state)) found.add('ending misread')
+        if (got.revision !== 'r5' || got.ref !== item) found.add('wrong identity')
         if (got.delivered === 'yes') found.add('delivery invented')
         if (got.stops.join() !== ['aiur:blocked', 'aiur:paused'].filter(name => labels.some(label => label === name)).join()) found.add('stop hidden')
         // The seven launch records in order. Only the first, the third and the fourth say something about this life.
@@ -310,26 +354,30 @@ function readAll(weaker?: WeakerRead, stopAt?: string) {
 test('BO-07 bounded: every native page is mapped, refused or marked unknown', () => {
   const { count, found } = readAll()
   assert.deepEqual([...found], [])
-  assert.deepEqual(count, { Open: 2_660, Active: 1_750, Done: 2_940, unmapped: 10_290, inaccessible: 23_520 })
-  const asked = { provider: 'linear', project: 'A', id: 'uuid-1', key: 'A-7' } as const
-  const page: Page = { ...asked, kind: 'issue', key: 'B-7', state: 's-new', life: null, labels: ['aiur:paused', 'aiur:blocked'], labelsRead: 'complete', needs: { items: ['C'], read: 'partial' } }
-  assert.deepEqual(read(asked, page, null), { ref: '["linear","A","uuid-1"]', lifecycle: 'Open', started: 'no', stops: ['aiur:blocked', 'aiur:paused'], stopsKnown: true, needs: ['C'],
+  assert.deepEqual(count, { Open: 2_660, Active: 1_750, Done: 2_940, unmapped: 10_290, inaccessible: 29_400 })
+  const asked = { provider: 'linear', instance: 'host', project: 'A', id: 'uuid-1', key: 'A-7' } as const
+  const page: Page = { ...asked, revision: 'r5', kind: 'issue', key: 'B-7', state: 's-new', life: null, labels: ['aiur:paused', 'aiur:blocked'], labelsRead: 'complete',
+    needs: { items: ['C'], read: 'partial' } }
+  assert.deepEqual(read(asked, page, null), { ref: '["linear","host","A","uuid-1"]', revision: 'r5', lifecycle: 'Open', started: 'no', stops: ['aiur:blocked', 'aiur:paused'],
+    stopsKnown: true, needs: ['C'],
     needsKnown: false, delivered: 'not known' })
-  assert.deepEqual(read(asked, { ...page, state: 's-done', reason: 'canceled' }, null), { ref: '["linear","A","uuid-1"]', lifecycle: 'Done', started: 'no', reason: 'canceled',
+  assert.deepEqual(read(asked, { ...page, state: 's-done', reason: 'canceled' }, null), { ref: '["linear","host","A","uuid-1"]', revision: 'r5', lifecycle: 'Done', started: 'no',
+    reason: 'canceled',
     stops: ['aiur:blocked', 'aiur:paused'], stopsKnown: true, needs: ['C'], needsKnown: false, delivered: 'not known' })
-  for (const name of ['provider', 'project', 'id', 'key', 'kind', 'state', 'life', 'labels', 'labelsRead', 'needs'] as const) {
+  for (const name of ['provider', 'instance', 'revision', 'project', 'id', 'key', 'kind', 'state', 'life', 'labels', 'labelsRead', 'needs'] as const) {
     const partly = { ...page, [name]: undefined } as unknown as Page
     assert.equal(read(asked, partly, null), 'inaccessible', name)
     if (name === 'needs') assert.notEqual(read(asked, partly, null, 'an absent field is fine'), 'inaccessible')
   }
-  assert.deepEqual([read({ ...asked, id: '' }, { ...page, id: '' }, null), read({ ...asked, project: '' }, { ...page, project: '' }, null)], ['inaccessible', 'inaccessible'])
+  assert.deepEqual([read({ ...asked, id: '' }, { ...page, id: '' }, null), read({ ...asked, project: '' }, { ...page, project: '' }, null),
+    read({ ...asked, instance: '' }, { ...page, instance: '' }, null), read(asked, { ...page, revision: '' }, null)], Array(4).fill('inaccessible'))
   // A 404 says nothing about the state.
   assert.equal(read(asked, null, null), 'inaccessible')
 })
 
 test('BO-07 negative control: each weaker read says too much', () => {
   const expected: Record<Exclude<WeakerRead, 'an absent field is fine'>, string> = { 'match the number': 'another item', 'match the display key': 'another item',
-    'any provider': 'another item', 'unmapped is open': 'state invented',
+    'any provider': 'another item', 'any instance': 'another item', 'unmapped is open': 'state invented',
     'any launch is active': 'active without a confirmed launch',
     'uncertain is active': 'active without a confirmed launch', 'one reason only': 'stop hidden', 'partial is complete': 'gap hidden', 'missing page is empty': 'gap hidden',
     'a pull request is an issue': 'pull request read as an issue', 'closed is delivered': 'delivery invented', 'a launch of another item': 'active without a confirmed launch',

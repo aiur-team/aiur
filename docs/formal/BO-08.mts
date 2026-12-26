@@ -3,7 +3,8 @@ import test from 'node:test'
 
 // Sources: docs/research/2026-12-15-aiur-v1-component-review/implementation/components/BO-08.md, integration/methods.json (V1-08-A), integration/reviews/01-13.md,
 // integration/INTAKE.md, components/group-intake/SKILL.md, src/intake-policy.ts and references/consolidation.md.
-// Domain of the review: two needs, two tickets with four levels of coverage for each need, similar words or not, ten changes since the review or none, with and without a reason, recommend or create.
+// Domain of the review: two needs, two tickets with four levels of coverage for each need, similar words or not, fifteen changes since the review or none,
+// with and without a reason, recommend or create, and a third ticket in this or another project when nothing changed.
 // Domain of the submission: hosts h1 and h2 with one work key, the same title in a second project, two requests under way, a lost host, an ended grant for each project, a new owner, every order.
 // Domain of the transfer: one decision, one link in each direction, two writes under way for each, a changed ticket, an ended grant, every order. Links: all 4096 graphs of four tickets.
 export const contract = {
@@ -17,9 +18,10 @@ export const contract = {
     'A pause, a hold or any other edit of a ticket by a person changes its revision. Source and survivor of a transfer are in one project.',
   ],
   invariants: [
-    'Similar words or a shared file never combine work. Only a covered need makes a match, and two tickets are a duplicate only if they cover the same needs.',
-    'Partial search, an absent field, unknown owner or unknown coverage gives incomplete. It never means that no work exists.',
-    'A changed scope, proposal, actor, ticket, revision or owner generation gives stale, also when the first owner came back.',
+    'Similar words or a shared file never combine work. Only a covered need makes a match, and two tickets are a duplicate only if they are in one project and cover exactly the same needs. Only these are named for consolidation.',
+    'A proposal writes in one project. A match in another project, or a partial match beside a duplicate, is named as related and stays as it is.',
+    'Partial search, an absent field, a ticket outside the searched scope, unknown owner or unknown coverage gives incomplete. It never means that no work exists.',
+    'A changed scope, project, action, reason, proposal, actor, ticket, revision or owner generation gives stale, also when the first owner came back.',
     'One project and work key get at most one ticket, whatever happens to a reply or a host. The same title elsewhere is other work.',
     'Every look, read and edit needs a current grant for that project. An edit lands only on the reviewed revision and owner generation. Its owner gets one message.',
     'The source closes only after every requirement, decision and link was read back from the survivor. A dependent never waits for nothing.',
@@ -48,14 +50,16 @@ export type Coverage = 'verified' | 'promised' | 'none' | 'unknown'
 export type Claim = { holder: string, generation: number } | null | 'unknown'
 export type Ticket = { project: string, ref: string, revision: number, claim: Claim, covers: Record<Need, Coverage>, similar: boolean, other: readonly string[] }
 export type Search = { scope: readonly string[], complete: boolean, tickets: readonly Ticket[] }
-export type Proposal = { actor: string, text: string, create: boolean, reason?: string }
+// project is the only place that the proposal may change.
+export type Proposal = { project: string, actor: string, text: string, create: boolean, reason?: string }
 export type Plan = { is: 'incomplete' | 'stale' | 'reasonRequired' | 'cite' } |
-  { is: 'reuse' | 'extend' | 'consolidate' | 'create', targets: string[], missing: Need[], preserve: string[] }
+  { is: 'reuse' | 'extend' | 'consolidate' | 'create', targets: string[], related: string[], missing: Need[], preserve: string[] }
 export type WeakerPlan = 'similar words match' | 'partial search is enough' | 'unknown owner is free' | 'unknown coverage is none' | 'ignore the revision' | 'ignore the holder' |
   'compare only the holder' |
   'ignore new tickets' | 'ignore lost tickets' | 'ignore the proposal' | 'ignore the actor' | 'ignore the scope' | 'no reason needed' | 'forget other outcomes' | 'promised is verified' |
   'one shared need combines' |
-  'keep only outcomes of matches' | 'name a ticket for each need' | 'an absent field is fine'
+  'keep only outcomes of matches' | 'name a ticket for each need' | 'an absent field is fine' |
+  'another project counts' | 'every match is a duplicate' | 'hide related work' | 'ignore the project' | 'ignore the action' | 'ignore the reason' | 'a ticket outside the scope is fine'
 
 const name = (ticket: Ticket) => JSON.stringify([ticket.project, ticket.ref])
 const holder = (claim: Claim) => claim && claim !== 'unknown' ? claim.holder : ''
@@ -63,11 +67,12 @@ const generation = (claim: Claim) => claim && claim !== 'unknown' ? claim.genera
 
 // Whether a search has a gap: not complete, a missing field, an unknown owner or unknown coverage.
 function hasGap(people: readonly Proposal[], both: readonly Search[], weaker?: WeakerPlan) {
-  if (both.some(search => !search.complete || !search.scope.length) && weaker !== 'partial search is enough') return true
+  if (both.some(search => !search.complete || !people.every(item => search.scope.includes(item.project))) && weaker !== 'partial search is enough') return true
+    if (both.some(search => search.tickets.some(ticket => !search.scope.includes(ticket.project))) && weaker !== 'a ticket outside the scope is fine') return true
   // Everything but the reason is required. A missing field is unknown.
   const unnamed = (ticket: Ticket) => !ticket.project || !ticket.ref || ticket.revision === undefined || ticket.claim === undefined || needs.some(need => !ticket.covers?.[need]) ||
     !ticket.other || ticket.similar === undefined
-  if (weaker !== 'an absent field is fine' && (!people.every(item => item.actor && item.text && item.create !== undefined) ||
+  if (weaker !== 'an absent field is fine' && (!people.every(item => item.project && item.actor && item.text && item.create !== undefined) ||
     both.some(search => search.tickets.some(unnamed) || new Set(search.tickets.map(name)).size < search.tickets.length))) return true
   if (both.some(search => search.tickets.some(ticket => ticket.claim === 'unknown')) && weaker !== 'unknown owner is free') return true
   return both.some(search => search.tickets.some(ticket => needs.some(need => ticket.covers[need] === 'unknown'))) && weaker !== 'unknown coverage is none'
@@ -77,6 +82,8 @@ function hasGap(people: readonly Proposal[], both: readonly Search[], weaker?: W
 function changedSince(proposal: Proposal, reviewed: { by: Proposal, search: Search }, fresh: Search, weaker?: WeakerPlan) {
   const old = new Map(reviewed.search.tickets.map(ticket => [name(ticket), ticket])), now = new Map(fresh.tickets.map(ticket => [name(ticket), ticket]))
   return [
+    proposal.project !== reviewed.by.project && weaker !== 'ignore the project', proposal.create !== reviewed.by.create && weaker !== 'ignore the action',
+    (proposal.reason ?? '') !== (reviewed.by.reason ?? '') && weaker !== 'ignore the reason',
     proposal.actor !== reviewed.by.actor && weaker !== 'ignore the actor', proposal.text !== reviewed.by.text && weaker !== 'ignore the proposal',
     JSON.stringify([...reviewed.search.scope].sort()) !== JSON.stringify([...fresh.scope].sort()) && weaker !== 'ignore the scope',
     [...now.keys()].some(key => !old.has(key)) && weaker !== 'ignore new tickets', [...old.keys()].some(key => !now.has(key)) && weaker !== 'ignore lost tickets',
@@ -91,59 +98,75 @@ export function plan(proposal: Proposal, reviewed: { by: Proposal, search: Searc
   if (hasGap([proposal, reviewed.by], [reviewed.search, fresh], weaker)) return { is: 'incomplete' }
   if (changedSince(proposal, reviewed, fresh, weaker)) return { is: 'stale' }
   const has = (ticket: Ticket, need: Need) => ['verified', 'promised'].includes(ticket.covers[need]) || (weaker === 'similar words match' && ticket.similar)
-  const tickets = [...reviewed.search.tickets].sort((a, b) => name(a) < name(b) ? -1 : 1), matches = tickets.filter(ticket => needs.some(need => has(ticket, need)))
-  const preserve = weaker === 'forget other outcomes' ? [] : (weaker === 'keep only outcomes of matches' ? matches : tickets).flatMap(ticket => ticket.other),
-    missing = needs.filter(need => !matches.some(ticket => has(ticket, need)))
-  if (needs.every(need => tickets.some(ticket => ticket.covers[need] === 'verified' || (weaker === 'promised is verified' && ticket.covers[need] === 'promised')))) return { is: 'cite' }
-  if (!matches.length) return { is: 'create', targets: [], missing: [...needs], preserve }
-  if (proposal.create) return proposal.reason?.trim() || weaker === 'no reason needed' ? { is: 'create', targets: [], missing: [...needs], preserve } : { is: 'reasonRequired' }
-  // Two tickets with the same needs are a duplicate for a person to review. A partial overlap is not.
-  const covered = matches.map(ticket => needs.filter(need => has(ticket, need)).join())
-  const twice = new Set(covered).size < covered.length || (weaker === 'one shared need combines' && needs.some(need => matches.filter(ticket => has(ticket, need)).length > 1))
-  return { is: twice ? 'consolidate' : missing.length ? 'extend' : 'reuse', targets: weaker === 'name a ticket for each need' ? matches.flatMap(ticket => needs.filter(need => has(ticket,
-    need)).map(() => name(ticket))) : matches.map(name), missing, preserve }
+  const tickets = [...reviewed.search.tickets].sort((a, b) => name(a) < name(b) ? -1 : 1), covers = (ticket: Ticket) => needs.filter(need => has(ticket, need)).join()
+  // Work of another project has its own owner. It is named, and it covers nothing here.
+  const here = tickets.filter(ticket => ticket.project === proposal.project || weaker === 'another project counts'), matches = here.filter(covers)
+  const preserve = weaker === 'forget other outcomes' ? [] : (weaker === 'keep only outcomes of matches' ? matches : here).flatMap(ticket => ticket.other)
+  const missing = needs.filter(need => !matches.some(ticket => has(ticket, need)))
+  const propose = (is: 'reuse' | 'extend' | 'consolidate' | 'create', targets: Ticket[], open: Need[] = missing): Plan => ({ is, targets: targets.map(name),
+    related: weaker === 'hide related work' ? [] : tickets.filter(ticket => covers(ticket) && !targets.includes(ticket)).map(name), missing: open, preserve })
+  if (needs.every(need => here.some(ticket => ticket.covers[need] === 'verified' || (weaker === 'promised is verified' && ticket.covers[need] === 'promised')))) return { is: 'cite' }
+  if (!matches.length) return propose('create', [], [...needs])
+  if (proposal.create) return proposal.reason?.trim() || weaker === 'no reason needed' ? propose('create', [], [...needs]) : { is: 'reasonRequired' }
+  // Tickets with the same needs are a duplicate for a person to review. One group at a time, and a partial overlap is not one.
+  const twins = matches.filter(ticket => matches.some(other => other !== ticket && covers(other) === covers(ticket))), group = twins.filter(ticket => covers(ticket) === covers(twins[0]))
+  if (weaker === 'one shared need combines' && needs.some(need => matches.filter(ticket => has(ticket, need)).length > 1)) return propose('consolidate', matches)
+  if (group.length) return propose('consolidate', weaker === 'every match is a duplicate' ? matches : group)
+  return propose(missing.length ? 'extend' : 'reuse', weaker === 'name a ticket for each need' ? matches.flatMap(ticket => needs.filter(need => has(ticket, need)).map(() => ticket)) : matches)
 }
 
+// The third ticket: none, one with the same or other needs in this project, and one in another project.
+const thirds = [undefined, ['A', 'promised', 'none'], ['A', 'none', 'verified'], ['A', 'promised', 'promised'], ['B', 'verified', 'promised']] as const
 const levels: Coverage[] = ['verified', 'promised', 'none', 'unknown']
-const changes = ['nothing', 'revision', 'other holder', 'holder came back', 'owner unknown', 'new ticket', 'lost ticket', 'partial', 'other proposal', 'other actor', 'wider scope'] as const
+const changes = ['nothing', 'revision', 'other holder', 'holder came back', 'owner unknown', 'new ticket', 'lost ticket', 'partial', 'other proposal', 'other actor', 'other project',
+  'other action', 'other reason', 'outside the scope', 'wider scope', 'project left out'] as const
 function planAll(weaker?: WeakerPlan, stopAt?: string) {
   const count: Record<string, number> = {}, found = new Set<string>()
   for (const a of levels) for (const b of levels) for (const c of levels) for (const d of levels) for (const similar of [true, false]) for (const create of [true,
     false]) for (const reason of [undefined, 'a separate file format'])
-    for (const change of changes) {
+    for (const change of changes) for (const third of change === 'nothing' ? thirds : [undefined]) {
       if (stopAt && found.has(stopAt)) return { count, found }
       const recovery: Ticket = { project: 'A', ref: '9', revision: 7, claim: { holder: 'lee', generation: 4 }, covers: { autosave: a, restore: b }, similar, other: ['decision D1'] }
       const download: Ticket = { project: 'A', ref: '12', revision: 2, claim: null, covers: { autosave: c, restore: d }, similar, other: ['export check'] }
-      const by: Proposal = { actor: 'ann', text: 'v1', create, reason }, search: Search = { scope: ['A'], complete: true, tickets: [recovery, download] }
-      const one = (more: Partial<Ticket>): Search => ({ ...search, tickets: [download, { ...recovery, ...more }] })
+      const extra: Ticket[] = third ? [{ project: third[0], ref: '15', revision: 1, claim: null, covers: { autosave: third[1], restore: third[2] }, similar, other: ['third'] }] : []
+      const by: Proposal = { project: 'A', actor: 'ann', text: 'v1', create, reason }, search: Search = { scope: ['A', 'B'], complete: true, tickets: [recovery, download, ...extra] }
+      const one = (more: Partial<Ticket>): Search => ({ ...search, tickets: [...extra, download, { ...recovery, ...more }] })
       const fresh: Search = change === 'revision' ? one({ revision: 8 }) : change === 'other holder' ? one({ claim: { holder: 'sam',
         generation: 4 } }) : change === 'holder came back' ? one({ claim: { holder: 'lee', generation: 6 } }) :
         change === 'owner unknown' ? one({ claim: 'unknown' }) : change === 'new ticket' ? { ...search, tickets: [...search.tickets, { ...download, ref: '13' }] } :
-        change === 'lost ticket' ? { ...search, tickets: [recovery] } : change === 'partial' ? { ...search, complete: false } : change === 'wider scope' ? { ...search, scope: ['A',
-          'B'] } : one({})
-      const asked = { ...by, ...(change === 'other proposal' && { text: 'v2' }), ...(change === 'other actor' && { actor: 'ben' }) }
-      const got = plan(asked, { by, search }, fresh, weaker), covered = [a, b, c, d].filter(level => level === 'verified' || level === 'promised')
+        change === 'lost ticket' ? { ...search, tickets: [recovery] } : change === 'partial' ? { ...search, complete: false } : change === 'wider scope' ? { ...search, scope: ['A', 'B',
+          'C'] } : change === 'project left out' ? { ...search, scope: ['B'] } : change === 'outside the scope' ? { ...search,
+        tickets: [...search.tickets, { ...download, project: 'C' }] } : one({})
+      const asked = { ...by, ...(change === 'other proposal' && { text: 'v2' }), ...(change === 'other actor' && { actor: 'ben' }), ...(change === 'other project' && { project: 'B' }),
+        ...(change === 'other action' && { create: !create }), ...(change === 'other reason' && { reason: 'a new reason' }) }
+      const got = plan(asked, { by, search }, fresh, weaker), local = [[a, b, '["A","9"]'], [c, d, '["A","12"]'], ...third?.[0] === 'A' ? [[third[1], third[2], '["A","15"]']] : []]
       count[got.is] = (count[got.is] ?? 0) + 1
-      if (!weaker) assert.deepEqual(plan(asked, { by, search: { ...search, tickets: [download, recovery] } }, fresh), got)
+      if (!weaker) assert.deepEqual(plan(asked, { by, search: { ...search, tickets: [...extra, download, recovery] } }, fresh), got)
       // Judged on what was shown to the reviewer and what happened since.
-      const gap = change === 'partial' || change === 'owner unknown' || [a, b, c, d].includes('unknown')
+      const gap = change === 'partial' || change === 'project left out' || change === 'outside the scope' || change === 'owner unknown' || [a, b, c, d].includes('unknown')
       if (gap && got.is !== 'incomplete') found.add('gap taken as an answer')
       if (!gap && change !== 'nothing' && got.is !== 'stale') found.add('old review used')
       if (gap || change !== 'nothing') continue
       if (got.is === 'incomplete' || got.is === 'stale') found.add('good review refused')
-      if (got.is === 'cite' && ![[a, c], [b, d]].every(pair => pair.includes('verified'))) found.add('promise taken as a result')
-      if (!covered.length && got.is !== 'create') found.add('separate work combined')
-      if (covered.length && got.is === 'create' && !reason) found.add('second producer without a reason')
-      if (got.is === 'consolidate' && [a, c, b, d].map(level => level === 'none').some((none, i, all) => none !== all[i ^ 1])) found.add('partial overlap combined')
-      if ('missing' in got) {
-        // Exact names in a fixed order: ticket 12 stands before ticket 9.
-        const producers = [c !== 'none' || d !== 'none' ? '["A","12"]' : '', a !== 'none' || b !== 'none' ? '["A","9"]' : ''].filter(Boolean)
-        if (JSON.stringify(got.targets) !== JSON.stringify(got.is === 'create' ? [] : producers)) found.add('wrong producers')
-        if (got.preserve.join('; ') !== 'export check; decision D1') found.add('outcome dropped')
-        if (got.missing.join() !== needs.filter((_, i) => got.is === 'create' || [[a, c], [b,
-          d]][i].every(level => level === 'none')).join()) found.add(got.is === 'create' ? 'need lost' : 'separate work combined')
-        if ((got.is === 'reuse' && got.missing.length) || (got.is === 'extend' && !got.missing.length)) found.add('need lost')
-      }
+      // The needs that a ticket of this project covers, and the tickets with exactly the same needs.
+      const needsOf = (ref: string) => { const row = local.find(item => item[2] === ref); return row ? (row[0] === 'none' ? '' : 'a') + (row[1] === 'none' ? '' : 'r') : '' }
+      const producers = local.map(row => row[2]).filter(needsOf).sort(), alike = producers.filter(ref => producers.some(other => other !== ref && needsOf(other) === needsOf(ref)))
+      const all = [...producers, ...third?.[0] === 'B' ? ['["B","15"]'] : []]
+      if (got.is === 'cite') { if (![0, 1].every(i => local.some(row => row[i] === 'verified'))) found.add('promise taken as a result'); continue }
+      if (!producers.length && got.is !== 'create') found.add('separate work combined')
+      if (producers.length && got.is === 'create' && !reason) found.add('second producer without a reason')
+      if (!('missing' in got)) continue
+      if (got.is === 'consolidate') {
+        if (got.targets.some(ref => !ref.startsWith('["A"'))) found.add('other project combined')
+        if (got.targets.length < 2 || got.targets.some(ref => needsOf(ref) !== needsOf(got.targets[0]))) found.add('partial overlap combined')
+        if (got.targets.join() !== producers.filter(ref => needsOf(ref) === needsOf(got.targets[0])).join()) found.add('wrong producers')
+      } else if (got.targets.join() !== (got.is === 'create' ? '' : producers.join())) found.add('wrong producers')
+      if (got.is !== 'consolidate' && got.is !== 'create' && alike.length) found.add('duplicate not shown')
+      if ([...got.targets, ...got.related].sort().join() !== all.sort().join()) found.add('related work hidden')
+      if (got.preserve.join('; ') !== ['export check', ...third?.[0] === 'A' ? ['third'] : [], 'decision D1'].join('; ')) found.add('outcome dropped')
+      if (got.missing.join() !== needs.filter((_, i) => got.is === 'create' ||
+        local.every(row => row[i] === 'none')).join()) found.add(got.is === 'create' ? 'need lost' : 'separate work combined')
+      if ((got.is === 'reuse' && got.missing.length) || (got.is === 'extend' && !got.missing.length)) found.add('need lost')
     }
   return { count, found }
 }
@@ -151,18 +174,32 @@ function planAll(weaker?: WeakerPlan, stopAt?: string) {
 test('BO-08 bounded: every coverage of two needs by two tickets, and every change since the review', () => {
   const { count, found } = planAll()
   assert.deepEqual([...found], [])
-  assert.deepEqual(count, { cite: 200, stale: 5_184, incomplete: 16_696, reasonRequired: 110, create: 118, consolidate: 60, reuse: 128, extend: 32 })
+  assert.deepEqual(count, { cite: 1_160, stale: 7_128, incomplete: 30_592, reasonRequired: 516, create: 532, consolidate: 524, reuse: 436, extend: 72 })
   const ticket: Ticket = { project: 'A', ref: '9', revision: 7, claim: null, covers: { autosave: 'promised', restore: 'none' }, similar: false, other: [] }
-  const by: Proposal = { actor: 'ann', text: 'v1', create: false }, search: Search = { scope: ['A'], complete: true, tickets: [ticket] }
+  const by: Proposal = { project: 'A', actor: 'ann', text: 'v1', create: false }, search: Search = { scope: ['A', 'B'], complete: true, tickets: [ticket] }
   const ask = (tickets: readonly Ticket[], who = by, weaker?: WeakerPlan) => plan(who, { by: who, search: { ...search, tickets } }, { ...search, tickets }, weaker).is
-  assert.deepEqual([ask([ticket]), ask([ticket, ticket]), ask([ticket, { ...ticket, project: 'B' }])], ['extend', 'incomplete', 'consolidate'])
+  assert.deepEqual([ask([ticket]), ask([ticket, ticket]), ask([ticket, { ...ticket, project: 'B' }])], ['extend', 'incomplete', 'extend'])
+  const full = (tickets: readonly Ticket[], weaker?: WeakerPlan) => { const got = plan(by, { by, search: { ...search, tickets } }, { ...search, tickets },
+    weaker); return 'targets' in got ? [got.is, got.targets, got.related] : got.is }
+  const [nine, ten, other] = ['["A","9"]', '["A","10"]', '["A","11"]'], twin = { ...ticket, ref: '10' }, third: Ticket = { ...ticket, ref: '11', covers: { autosave: 'none', restore: 'promised' } }
+    // The review allowed an extension. The same person may not turn it into a new ticket with a fresh reason, nor change one of the two.
+  for (const change of [{ create: true, reason: 'new' }, { create: true }, { reason: 'new' }]) assert.equal(plan({ ...by, ...change }, { by, search }, search).is, 'stale')
+  assert.equal(plan({ ...by, create: true, reason: 'new' }, { by: { ...by, reason: 'new' }, search }, search, 'ignore the action').is, 'create')
+  // The same need in another project is named and left alone.
+  assert.deepEqual(full([ticket, { ...ticket, project: 'B' }]), ['extend', [nine], ['["B","9"]']])
+  // Two real duplicates, and a third ticket with another need. It is related and stays open.
+  assert.deepEqual([full([ticket, twin, third]), full([ticket, twin, third], 'every match is a duplicate')], [['consolidate', [ten, nine], [other]], ['consolidate', [ten, other, nine], []]])
+  // Two groups of duplicates: one group at a time.
+  assert.deepEqual(full([ticket, twin, third, { ...third, ref: '12' }]), ['consolidate', [ten, nine], [other, '["A","12"]']])
+  // Another verified result elsewhere does not answer this request.
+  assert.deepEqual(full([{ ...ticket, project: 'B', covers: { autosave: 'verified', restore: 'verified' } }]), ['create', [], ['["B","9"]']])
   for (const name of Object.keys(ticket)) assert.equal(ask([{ ...ticket, [name]: undefined }]), 'incomplete', name)
   for (const name of needs) assert.equal(ask([{ ...ticket, covers: { ...ticket.covers, [name]: undefined } }]), 'incomplete', name)
   for (const name of Object.keys(by)) assert.equal(ask([ticket], { ...by, [name]: undefined }), 'incomplete', name)
   assert.equal(ask([{ ...ticket, revision: undefined! }], by, 'an absent field is fine'), 'extend')
   assert.equal(ask([ticket], { ...by, create: true, reason: ' ' }), 'reasonRequired')
   assert.equal(plan(by, { by, search: { ...search, scope: [] } }, search).is, 'incomplete')
-  assert.equal(plan(by, { by, search: { ...search, scope: ['A,B'] } }, { ...search, scope: ['A', 'B'] }).is, 'stale')
+  assert.equal(plan(by, { by, search: { ...search, scope: ['A', 'B,C'] } }, { ...search, scope: ['A', 'B', 'C'] }).is, 'stale')
 })
 
 test('BO-08 negative control: each weaker review proposes something wrong', () => {
@@ -174,7 +211,10 @@ test('BO-08 negative control: each weaker review proposes something wrong', () =
     'ignore the proposal': 'old review used', 'ignore the actor': 'old review used', 'ignore the scope': 'old review used', 'no reason needed': 'second producer without a reason',
       'forget other outcomes': 'outcome dropped',
     'promised is verified': 'promise taken as a result', 'one shared need combines': 'partial overlap combined',
-    'keep only outcomes of matches': 'outcome dropped', 'name a ticket for each need': 'wrong producers',
+    'keep only outcomes of matches': 'outcome dropped', 'name a ticket for each need': 'wrong producers', 'another project counts': 'other project combined',
+      'every match is a duplicate': 'partial overlap combined',
+    'hide related work': 'related work hidden', 'ignore the project': 'old review used', 'ignore the action': 'old review used', 'ignore the reason': 'old review used',
+      'a ticket outside the scope is fine': 'gap taken as an answer',
   }
   for (const [weaker, fault] of Object.entries(expected)) assert.ok(planAll(weaker as WeakerPlan, fault).found.has(fault), weaker)
 })
@@ -313,8 +353,8 @@ test('BO-08 allowed: extend recovery by the missing restore, and keep the export
   const search: Search = { scope: ['A'], complete: true, tickets: [
     { project: 'A', ref: '12', revision: 2, claim: { holder: 'sam', generation: 1 }, covers: { autosave: 'none', restore: 'none' }, similar: true, other: ['export check'] },
     { project: 'A', ref: '9', revision: 7, claim: { holder: 'lee', generation: 4 }, covers: { autosave: 'verified', restore: 'none' }, similar: false, other: ['decision D1'] }] }
-  const by: Proposal = { actor: 'ann', text: 'v1', create: false }
-  assert.deepEqual(plan(by, { by, search }, search), { is: 'extend', targets: ['["A","9"]'], missing: ['restore'], preserve: ['export check', 'decision D1'] })
+  const by: Proposal = { project: 'A', actor: 'ann', text: 'v1', create: false }
+  assert.deepEqual(plan(by, { by, search }, search), { is: 'extend', targets: ['["A","9"]'], related: [], missing: ['restore'], preserve: ['export check', 'decision D1'] })
   // Both hosts saw nothing. One ticket is made, the other host finds and extends it once.
   const { state, answers } = run([look('h1'), look('h2'), submit('h1'), submit('h2'), arrive(0), arrive(1), reply, reply, look('h2'), submit('h2'), arrive(), { do: 'message',
     host: 'h2' }, { do: 'message', host: 'h2' }, submit('h1', 'g2'), arrive(1)])
