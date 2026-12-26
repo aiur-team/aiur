@@ -73,7 +73,7 @@ export function renderOrder(){
     ...recommended.map(b=>'- ['+phase(b)+'](#'+title(b.name)+')'),'',
     'For reference · [Phone App and Watch App are deferred indefinitely](#defer-phone-and-watch).','',
     ...blocks.flatMap(b=>[
-      '## '+b.name,'',b.benefit,'',b.when,'',
+      '## '+b.name,'',b.benefit+' '+b.when,'',
       '| Rank | Spec | Issue | Outcome | Needs |',
       '| ---: | --- | --- | --- | --- |',
       ...ranked.filter(row=>row.block===b).map(({rank,t})=>

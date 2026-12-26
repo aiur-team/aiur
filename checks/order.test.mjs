@@ -22,6 +22,8 @@ test('Every filing has one advisory position and all hard edges point backwards'
     assert(readOrder(t.component).includes(t.title))
   }
   assert.equal(edges,383)
+  assert.deepEqual(ranked.slice(4,6).map(({t})=>t.tracker),[9176,9184])
+  for(const id of ['V1-31-A','V1-33-A']) assert(!pilot.includes(id))
   assert.equal(renderOrder(),readFileSync(root+'/launch/ORDER.md','utf8'))
   assert.deepEqual(pilot,ranked.filter(r=>r.block.pilot).map(r=>r.t.id))
   assert.equal(ranked.at(-1).t.id,graph.capstone)
@@ -57,7 +59,7 @@ test('Reproduce structural counts in PRIORITIES.md with a single hypothetical wr
     seen.add(t.id)
   }
   const rows=[stats(previous),stats(ranked.map(r=>r.t))]
-  assert.deepEqual(rows,[[233,27,148,224],[86,4,6,9]])
+  assert.deepEqual(rows,[[233,27,148,224],[88,4,8,11]])
   const notes=readFileSync(root+'/launch/PRIORITIES.md','utf8')
   for(const values of rows)assert(notes.includes('| '+values.join(' | ')+' |'))
 })
