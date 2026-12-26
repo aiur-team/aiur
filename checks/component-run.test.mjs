@@ -238,3 +238,19 @@ test('CI demands each real package-manager probe when the consumer suite is sele
   assert.notEqual(strict.code, 0)
   assert.match(strict.output, /Missing manager probes/)
 })
+
+test('CI refuses a skipped or empty repository suite and an unregistered Donate case', t => {
+  const { cwd, put, run } = fixture(t)
+  mkdirSync(join(cwd, 'checks'))
+  const file = 'checks/local.test.mjs'
+  const check = body => {
+    writeFileSync(join(cwd, file), body)
+    return run('--checks', file)
+  }
+  assert.equal(check(good).code, 0)
+  for (const body of ['', good + "; test.skip('missing')", good + "; test.todo('later')"])
+    assert.notEqual(check(body).code, 0)
+  assert.notEqual(run('--checks','checks/../' + file).code,0)
+  put('donate/new.test.mjs', good)
+  assert.match(check(good).output, /Unselected component tests/)
+})

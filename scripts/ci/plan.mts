@@ -78,7 +78,7 @@ export function plan(before: Tree | undefined, head: Tree, changes?: string[]) {
   const repo = full ? new Set(allChecks) : checksFor(diff, head, allChecks)
   const production = new Set([...impact].filter(path => {
     if (path.startsWith('docs/formal/') || path.startsWith(design)) return true
-    return !testLike.test(path) && !path.endsWith('.md')
+    return !testLike.test(path) && !/\.(?:md|css)$/.test(path)
   }))
   const models = full ? sorted(files.keys()) : modelsFor(head, production)
   if (models.length) repo.add('checks/formal.test.mjs')
@@ -98,10 +98,9 @@ export function plan(before: Tree | undefined, head: Tree, changes?: string[]) {
   const apiTools = !!full || diff.some(path => path.startsWith('scripts/api-docs'))
   const api = sources(process.cwd()).filter(path => apiTools || runs.has(path))
   const testPlanner = !!full
-  const registration = !tests.length && diff.some(file => component.test(file) || file === 'checks/donate.test.mjs')
   if (!full && !tests.length && !types.length && !models.length && !repo.size && !bash.length && !api.length && !apiTools) {
     repo.add('checks/links.test.mjs')
     reasons.push(diff.length ? 'no executable owner for these inputs' : 'identical trees')
   }
-  return { full, reasons, checks: sorted(repo), types, tests, models, api, apiTools, bash, testPlanner, registration }
+  return { full, reasons, checks: sorted(repo), types, tests, models, api, apiTools, bash, testPlanner }
 }

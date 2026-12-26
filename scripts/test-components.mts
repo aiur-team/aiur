@@ -45,7 +45,8 @@ if (strict) args.shift()
 const catalog = args.length === 1 && args[0] === '--catalog'
 const list = args[0] === '--list'
 if (list) args.shift()
-const selected = args[0] === '--selected' ? args.slice(1) : undefined
+const checks = args[0] === '--checks'
+const selected = checks || args[0] === '--selected' ? args.slice(1) : undefined
 const focus = args[0] === '--for' ? args[1] : undefined
 const against = args[0] === '--against' ? args[1] : undefined
 if (!selected && !catalog && args.length && (args.length !== 2 || !(focus && /^[a-z][a-z0-9-]*$/.test(focus) || against && !list)))
@@ -66,6 +67,13 @@ if (catalog || focus) {
   }
 }
 const known = new Set([...all, ...donate])
+if (checks) {
+  known.clear()
+  for (const file of selected ?? []) {
+    if (/^(?:checks\/[\w-]+\.test\.mjs|scripts\/(?:api-docs|ci\/plan)\.test\.mts)$/.test(file)
+       && lstatSync(file, { throwIfNoEntry: false })?.isFile()) known.add(file)
+  }
+}
 if (selected && (new Set(selected).size !== selected.length || selected.some(file => !known.has(file))))
   throw Error('Expected distinct registered test paths')
 const files = selected ?? (focus ? suites.get(focus) ?? [] : all)
@@ -183,7 +191,7 @@ stream.on('end', () => {
   const success = !required.size && finished && passed > 0 && !failed && !cancelled && !todo && skipped === optionalSkips && !missing.size
   const endedMs = Date.now()
   const after = revision()
-  console.log(partial ? 'focused' : 'components', JSON.stringify({ files: files.length, passed, failed, skipped, cancelled, todo,
+  console.log(checks ? 'checks' : partial ? 'focused' : 'components', JSON.stringify({ files: files.length, passed, failed, skipped, cancelled, todo,
     optionalSkips, missing: [...missing], durationMs, run: start.run, success, endedMs,
     clean: start.clean && after.clean && start.revision === after.revision }))
   if (success) process.exitCode = 0

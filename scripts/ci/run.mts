@@ -40,12 +40,10 @@ function execute() {
   for (const path of bash) execFileSync('bash', ['-n', '--', path], { stdio: 'inherit' })
   const errors = api.flatMap(file => inspect(file, readFileSync(file, 'utf8')).errors)
   if (errors.length) throw Error(errors.join('\n'))
-  if (selection.registration) execFileSync(process.execPath, ['scripts/test-components.mts', '--list'], {
-    stdio: ['ignore', 'ignore', 'inherit'],
-  })
-  if (checks.length) node('--test', ...checks)
-  if (apiTools) node('--test', 'scripts/api-docs.test.mts')
-  if (selection.testPlanner) node('--test', 'scripts/ci/plan.test.mts')
+  const repository = [...checks]
+  if (apiTools) repository.push('scripts/api-docs.test.mts')
+  if (selection.testPlanner) repository.push('scripts/ci/plan.test.mts')
+  if (repository.length) node('scripts/test-components.mts', '--checks', ...repository)
   if (models.length) node('checks/verify-models.mjs', ...models)
   if (tests.length) node('scripts/test-components.mts', '--require-managers', ...(full ? [] : ['--selected', ...tests]))
 }

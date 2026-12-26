@@ -63,6 +63,7 @@ test('declared inputs cover skills, subprocesses, rendered assets and the Git fi
   const page = select(verify('src/page.css'))
   assert.ok(tests(page, verify('test/page.test.ts')))
   assert.ok(!tests(page, verify('test/table.test.ts')))
+  assert.deepEqual(page.models, [])
   const donate = select(owner('donate','review.sh'))
   assert.ok(donate.bash.includes(owner('donate','review.sh')))
   assert.ok(donate.tests.includes(owner('donate','feedback.test.mjs')))
@@ -125,7 +126,6 @@ test('Verify model edits stay independent of the component consumers of the refe
 
 test('donation registration is checked exactly once and focused changes remain narrow', () => {
   const manifest = select('checks/donate.test.mjs')
-  assert.ok(manifest.registration)
   assert.deepEqual(manifest.tests, [])
   const notice = select('components/donate/notice.mjs')
   assert.ok(tests(notice, 'components/donate/notice.test.mjs'))
