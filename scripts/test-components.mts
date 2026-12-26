@@ -24,13 +24,13 @@ function discover(dir: string): string[] {
 }
 
 const args = process.argv.slice(2)
-if (args.length > 1 || args.length && args[0] !== '--list') {
-  throw Error('Usage: node scripts/test-components.mts [--list]')
-}
+const list = args.length === 1 && args[0] === '--list'
+if (!list && args.length && (args[0] !== '--against' || args.length !== 2 || !args[1]))
+  throw Error('Usage: node scripts/test-components.mts [--list | --against GOAL.json]')
 const files = discover('components').sort()
 if (unselected.length) throw Error('Unselected component tests: ' + JSON.stringify(unselected))
 if (!files.length) throw Error('No component tests selected')
-if (args.length) {
+if (list) {
   for (const file of files) console.log('selected', JSON.stringify(file))
   process.exit(0)
 }
@@ -59,6 +59,12 @@ function revision() {
 }
 
 const fingerprint = (file: string) => createHash('sha256').update(readFileSync(file)).digest('hex')
+// Bind an explicit candidate run to the exact plan bytes before starting.
+if (args[1]) {
+  const file = lstatSync(args[1])
+  if (!file.isFile() || !file.size || file.size > 65536) throw Error('Expected a saved timing goal')
+}
+const goal = args[1] ? fingerprint(args[1]) : null
 const runner = fingerprint(import.meta.filename)
 const workload = createHash('sha256').update(runner)
 for (const file of files) {
@@ -69,7 +75,7 @@ for (const file of files) {
 const state = process.env.AIUR_CHECK_CACHE
 const cache = state === 'warm' || state === 'cold' ? state : 'unknown'
 const settings = { concurrency: 4, timeout: 90_000 }
-const start = { format: 1, runner, ...revision(), run: randomUUID(), files: files.length, workload: workload.digest('hex'),
+const start = { format: 1, runner, goal, ...revision(), run: randomUUID(), files: files.length, workload: workload.digest('hex'),
   runtime: { node: process.version, platform: process.platform, arch: process.arch, parallelism: availableParallelism(), cache, ...settings },
   startedMs: Date.now() }
 console.log('baseline', JSON.stringify(start))

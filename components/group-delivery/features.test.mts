@@ -102,6 +102,14 @@ test('A clean local run exports timing and coverage. Uncommitted edits invalidat
   assert.equal(result.environment.cache, 'unknown')
   assert.ok(result.environment.parallelism > 0)
   assert.equal(result.totals.passed, 1)
+  assert.equal(result.goal, null)
+  // Bind the exact file before the first test. Even whitespace changes its identity.
+  const plan = join(repo, '.git', 'target.json')
+  const body = '{"example":true}\n'
+  writeFileSync(plan, body)
+  const bound = readChecks(call(process.execPath, script, '--against', plan))
+  assert.equal(bound.goal, createHash('sha256').update(body).digest('hex'))
+  assert.equal(bound.workload, result.workload)
   writeFileSync(file, good + "\ntest('extra', () => {})")
   const changed = readChecks(call(process.execPath, script))
   assert.equal(changed.eligible, false)
