@@ -1,0 +1,14 @@
+{
+  "name": "@aiur/build-activity-board",
+  "version": "0.0.0-local",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "files": [
+    "dist/selection.js", "dist/selection.d.ts",
+    "NOTICE"
+  ],
+  "exports": {
+    "./selection": { "types": "./dist/selection.d.ts", "import": "./dist/selection.js" }
+  }
+}
