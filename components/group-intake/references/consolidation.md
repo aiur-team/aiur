@@ -19,8 +19,8 @@ Call the ticket that will close the **source** and the one that stays the **surv
 | Row status | Meaning | Can the source close? |
 | --- | --- | --- |
 | `planned` | Not copied yet | No |
-| `written` | Sent, but not read back. This includes a lost reply. | No |
-| `verified` | Read back from the survivor, or from the dependent for an incoming link | Yes, once every row is |
+| `written` | Sent, but not read back, or its old link is still there. This includes a lost reply. | No |
+| `verified` | Read back from the survivor, or from the dependent for an incoming link, with any old link gone | Yes, once every row is |
 | `dropped` | A self-link, with its reason approved | Yes, once every row is |
 | `blocked` | A cycle, conflict or missing decision | No |
 
