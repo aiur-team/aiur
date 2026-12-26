@@ -2,6 +2,10 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 // Dashboard. A model of its decisions, not a check of the shipped code.
+// Sources: components/BO-48.md, reviews V1-48-A to V1-48-D, the V1-48-C row of
+// methods.json, components/dashboard/design/slots.md and integration/FRESHNESS.md.
+// Domains: 262,144 six-step histories of one viewer; 59,049 five-step histories
+// of two panels with reloads; 64 combinations of ticket evidence.
 export const contract = {
   owner: 'BO-48',
   scope: 'What a viewer may still see and do after switching project, account or grant, how one failed panel affects the rest, and what causes a GitHub read.',
@@ -64,12 +68,14 @@ export function step(state: State, event: Event): State {
 }
 
 export type Panel = 'loading' | 'ready' | 'failed'
-export type PanelEvent = { type: 'loaded' | 'broke' | 'retry', panel: number } | { type: 'watch' } | { type: 'refresh' }
+export type PanelEvent = { type: 'loaded' | 'broke' | 'retry', panel: number } | { type: 'watch' } | { type: 'reload' } | { type: 'fetch from GitHub' }
 export type Shell = { panels: Panel[], reads: number }
 export function panels(shell: Shell, event: PanelEvent): Shell {
-  // Only a person asking for a refresh may reach GitHub.
-  if (event.type === 'refresh') return { ...shell, reads: shell.reads + 1 }
+  // Only a person who explicitly asks for new upstream data reaches GitHub.
+  if (event.type === 'fetch from GitHub') return { ...shell, reads: shell.reads + 1 }
   if (event.type === 'watch') return shell
+  // A page reload mounts every panel again, from saved data only.
+  if (event.type === 'reload') return { ...shell, panels: shell.panels.map(() => 'loading') }
   const next = { loaded: 'ready', broke: 'failed', retry: 'loading' } as const
   return { ...shell, panels: shell.panels.map((panel, index) => {
     if (index !== event.panel) return panel
@@ -148,14 +154,15 @@ test('exhaustive: all 262,144 six-step histories of switching, loading and press
 
 function checkPanels(next: typeof panels) {
   const events: PanelEvent[] = [0, 1].flatMap(panel => (['loaded', 'broke', 'retry'] as const).map(type => ({ type, panel })))
-  events.push({ type: 'watch' }, { type: 'refresh' })
+  events.push({ type: 'watch' }, { type: 'reload' }, { type: 'fetch from GitHub' })
   let histories = 0
   for (const history of choices(events, 5)) {
     const shell = history.reduce(next, { panels: ['loading', 'loading'], reads: 0 })
-    assert.equal(shell.reads, history.filter(({ type }) => type === 'refresh').length)
+    assert.equal(shell.reads, history.filter(({ type }) => type === 'fetch from GitHub').length)
+    if (history.at(-1)!.type === 'reload') assert.deepEqual(shell.panels, ['loading', 'loading'])
     // Each panel ends as if the other one did not exist.
     for (const panel of [0, 1]) {
-      const alone = history.filter(event => 'panel' in event && event.panel === panel).reduce(next, { panels: ['loading', 'loading'], reads: 0 })
+      const alone = history.filter(event => event.type === 'reload' || ('panel' in event && event.panel === panel)).reduce(next, { panels: ['loading', 'loading'], reads: 0 })
       assert.equal(shell.panels[panel], alone.panels[panel])
       assert.equal(alone.panels[1 - panel], 'loading')
     }
@@ -164,8 +171,8 @@ function checkPanels(next: typeof panels) {
   return histories
 }
 
-test('exhaustive: all 32,768 five-step histories of two panels', () => {
-  assert.equal(checkPanels(panels), 8 ** 5)
+test('exhaustive: all 59,049 five-step histories of two panels and reloads', () => {
+  assert.equal(checkPanels(panels), 9 ** 5)
 })
 
 function checkConditions(decide: typeof condition) {
@@ -200,6 +207,7 @@ test('negative control: each check catches a real weaker rule', () => {
   }))
   // One failure closes everything, and each viewer polls.
   caught(() => checkPanels((shell, event) => event.type === 'broke' ? { ...shell, panels: ['failed', 'failed'] } : panels(shell, event)))
+  caught(() => checkPanels((shell, event) => event.type === 'reload' ? { ...panels(shell, event), reads: shell.reads + 1 } : panels(shell, event)))
   caught(() => checkPanels((shell, event) => event.type === 'watch' ? { ...shell, reads: shell.reads + 1 } : panels(shell, event)))
   // Showing only the first reason, and trusting old evidence.
   caught(() => checkConditions(evidence => { const { reasons, eligible } = condition(evidence); return { reasons: reasons.slice(0, 1), eligible } }))

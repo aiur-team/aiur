@@ -2,6 +2,11 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 // Build Order. A model of its decisions, not a check of the shipped code.
+// Sources: components/BO-40.md, reviews V1-40-A to V1-40-D, the V1-40-B row of
+// methods.json, and integration/IMPACT.md for the unapproved impact count.
+// Domains: 600 one-link plans over two tickets with one number and a gate; 729
+// plans of three tickets; 4,096 projections; 512 impact counts; 7,776 viewer
+// histories of five steps.
 export const contract = {
   owner: 'BO-40',
   scope: 'Which plans are valid, the order their hard links force, what a scoped reader may see, and which saved plan a viewer shows.',
@@ -25,7 +30,7 @@ export const contract = {
     'Drawing, keyboard use, layout at 390px and real package loading. Those need the packed viewer.',
   ],
   tickets: {
-    'V1-40-A': 'endpoint: a link names exactly one known item, or the plan is refused at that link.',
+    'V1-40-A': 'decide and endpoint: a link names exactly one known item of the right kind, or the plan is refused at that link.',
     'V1-40-B': 'order and impact: earliest waves, a real cycle, no effect from suggestions, one credit per ticket.',
     'V1-40-C': 'project: an unmet hidden prerequisite stays visible as an unnamed hold.',
     'V1-40-D': 'view: the newest supported revision stays, a removed selection clears, and nothing is written.',
@@ -61,6 +66,26 @@ export function order(tickets: readonly string[], links: readonly Link[]): { wav
     waves.set(id, result)
   }
   return { waves }
+}
+
+export type Plan = { items: readonly (Item & { kind: 'ticket' | 'gate' })[], links: readonly { from: string, to: string, kind: 'hard' | 'soft' | 'gate' }[] }
+export type Decision = ReturnType<typeof order> | { invalid: number, end: 'from' | 'to', why: 'unknown' | 'ambiguous' | 'wrong kind' }
+
+// The whole decision. Nothing is ordered until every link has been resolved.
+export function decide({ items, links }: Plan): Decision {
+  const resolved: Link[] = []
+  for (const [invalid, link] of links.entries()) {
+    const names = { from: '', to: '' }
+    for (const end of ['from', 'to'] as const) {
+      const found = endpoint(link[end], items)
+      if (typeof found === 'string') return { invalid, end, why: found }
+      const wanted = end === 'to' && link.kind === 'gate' ? 'gate' : 'ticket'
+      if (items.find(item => item.repo === found.repo && item.id === found.id)!.kind !== wanted) return { invalid, end, why: 'wrong kind' }
+      names[end] = found.repo + '/' + found.id
+    }
+    if (link.kind !== 'gate') resolved.push({ ...names, hard: link.kind === 'hard' })
+  }
+  return order(items.filter(item => item.kind === 'ticket').map(({ repo, id }) => repo + '/' + id), resolved)
 }
 
 export type Hold = { ticket: string, on: string | null }
@@ -117,12 +142,50 @@ test('refused: a two-way hard link is a cycle, and an unclear name is not guesse
   assert.deepEqual([endpoint('42', items), endpoint('8', items)], ['ambiguous', 'unknown'])
 })
 
+test('refused: an absent prerequisite, a gate used as a ticket and a ticket that needs itself', () => {
+  const items = [{ repo: 'r', id: 'A', kind: 'ticket' }, { repo: 'r', id: 'G', kind: 'gate' }] as const
+  const one = (to: string, kind: 'hard' | 'soft' | 'gate') => decide({ items, links: [{ from: 'A', to, kind }] })
+  assert.deepEqual(one('B', 'hard'), { invalid: 0, end: 'to', why: 'unknown' })
+  assert.deepEqual(one('G', 'hard'), { invalid: 0, end: 'to', why: 'wrong kind' })
+  assert.deepEqual(one('A', 'gate'), { invalid: 0, end: 'to', why: 'wrong kind' })
+  assert.deepEqual(one('A', 'hard'), { cycle: ['r/A', 'r/A'] })
+  assert.deepEqual(one('A', 'soft'), { waves: new Map([['r/A', 0]]) })
+  assert.deepEqual(one('G', 'gate'), { waves: new Map([['r/A', 0]]) })
+})
+
 test('recovery: removing the wrong link gives a full order, and a verified result lifts its hold', () => {
   const links = [link('B', 'A'), link('A', 'B')]
   assert.ok('cycle' in order(['A', 'B'], links))
   assert.deepEqual(order(['A', 'B'], links.slice(0, 1)), { waves: new Map([['A', 0], ['B', 1]]) })
   assert.deepEqual(project([link('B', 'A')], new Set(['B']), new Set()), [{ ticket: 'B', on: null }])
   assert.deepEqual(project([link('B', 'A')], new Set(['B']), new Set(['A'])), [])
+})
+
+// Two tickets share the number 42. Every subset of items, and every link between
+// bare, qualified, gate and unknown names.
+function checkLinks(rule: typeof decide) {
+  const all = [{ repo: 'a', id: '42', kind: 'ticket' }, { repo: 'b', id: '42', kind: 'ticket' }, { repo: 'p', id: 'G', kind: 'gate' }] as const
+  const names = ['42', 'a/42', 'b/42', 'G', 'X']
+  let plans = 0
+  for (const items of subsets(all)) for (const from of names) for (const to of names) for (const kind of ['hard', 'soft', 'gate'] as const) {
+    const has = (name: string) => items.some(item => item.repo + '/' + item.id === name)
+    // What each name means here, written out by hand.
+    const meaning = (name: string) => name === 'G' ? has('p/G') ? 'gate' : 'unknown' : name === 'X' ? 'unknown'
+      : name !== '42' ? has(name) ? name : 'unknown' : has('a/42') && has('b/42') ? 'ambiguous' : has('a/42') ? 'a/42' : has('b/42') ? 'b/42' : 'unknown'
+    const [left, right] = [meaning(from), meaning(to)], result = rule({ items, links: [{ from, to, kind }] })
+    const bad = (value: string, gate: boolean) => value === 'unknown' || value === 'ambiguous' ? value : (value === 'gate') !== gate ? 'wrong kind' : null
+    const [first, second] = [bad(left, false), bad(right, kind === 'gate')]
+    if (first) assert.deepEqual(result, { invalid: 0, end: 'from', why: first })
+    else if (second) assert.deepEqual(result, { invalid: 0, end: 'to', why: second })
+    else if (kind === 'hard' && left === right) assert.deepEqual(result, { cycle: [left, left] })
+    else assert.deepEqual(result, { waves: new Map(['a/42', 'b/42'].filter(has).map(name => [name, kind === 'hard' && name === left ? 1 : 0])) })
+    plans++
+  }
+  return plans
+}
+
+test('exhaustive: all 600 one-link plans with shared numbers, gates and unknown names', () => {
+  assert.equal(checkLinks(decide), 2 ** 3 * 5 * 5 * 3)
 })
 
 // Compare with every way to place three tickets in three waves.
@@ -220,6 +283,9 @@ test('exhaustive: all 7,776 five-step viewer histories', () => {
 
 test('negative control: each check catches a real weaker rule', () => {
   const caught = (run: () => unknown) => assert.throws(run, assert.AssertionError)
+  // Guessing the first match, and ignoring a link that names nothing.
+  caught(() => checkLinks(({ items, links }) => decide({ items, links: links.map(link => ({ ...link, from: link.from === '42' ? 'a/42' : link.from })) })))
+  caught(() => checkLinks(({ items, links }) => { const result = decide({ items, links }); return 'invalid' in result && result.why === 'unknown' ? decide({ items, links: [] }) : result }))
   // Suggestions treated as requirements.
   caught(() => checkOrder((tickets, links) => order(tickets, links.map(item => ({ ...item, hard: true })))))
   // Filtering out hidden links before looking for holds.
