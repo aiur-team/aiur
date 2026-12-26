@@ -287,6 +287,21 @@ test('BO-12 refused: an unchanged import after its export is gone, a second impl
   assert.deepEqual(typeof gap === 'object' && [gap.is, gap.gaps], ['incompleteGraph', ['rust not read']])
 })
 
+test('BO-12 regression: a gap in the base makes only the findings unsure that it could hide', () => {
+  const graph = (more: Partial<Graph>): Graph => ({ ...graphOf({ exports: [open] }), operations: [], ...more }), lost = { ...ts(tui, null), language: 'rust' as const }
+  const said = (base: Graph, head: Graph) => { const got = inspectEdges(base, head); assert.ok(typeof got === 'object'); return [got.is, got.violations.length, got.duplicates.length, got.unsure] }
+  // The gap is an import of another file, or a language in which the new import is not written.
+  const read = { ...lost, as: open, to: open }
+  assert.deepEqual(said(graph({ imports: [ts(cli, open), lost] }), graph({ imports: [ts(cli, secret), read] })), ['blocked', 1, 0, []])
+  assert.deepEqual(said(graph({ imports: [read], unread: ['rust'] }), graph({ imports: [ts(cli, secret), read] })), ['blocked', 1, 0, []])
+  assert.deepEqual(said(graph({ unread: ['ts'], imports: [] }), graph({ imports: [ts(cli, secret)] })), ['incompleteGraph', 0, 0, [cli + ' imports ' + secret]])
+  // Both declarations were read in the base, and one of them has another owner now.
+  const two = (owner: string) => [{ id: 'x.y', major: 1, owner: 'core', file: open }, { id: 'x.y', major: 1, owner, file: cli }]
+  assert.deepEqual(said(graph({ operations: two('core'), unread: ['rust'] }), graph({ operations: two('cli') })), ['blocked', 0, 1, []])
+  // Two declarations without a major, or without an ID, are gaps. They are no duplicate.
+  for (const part of [{ major: 0 }, { id: '' }]) assert.deepEqual(said(graph({}), graph({ operations: two('cli').map(row => ({ ...row, ...part })) })), ['incompleteGraph', 0, 0, []])
+})
+
 test('BO-12 recovery: a restored export and a restored base give the first clean report again', () => {
   const graph = graphOf({ exports: [open, secret], cliTo: ts(cli, secret) }), closed = { ...graph, exports: [open, cli] }
   assert.equal(inspectEdges(null, graph), 'missingBase')

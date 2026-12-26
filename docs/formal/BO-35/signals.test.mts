@@ -103,6 +103,8 @@ test('BO-35 recovery: a monitor that joins late closes the outage that it saw be
 test('BO-35 refused: a check from before the deployment proves no fix', () => {
   const [failure, back, older, check, deployed] = early.log, path = [failure, back, older, deployed, check]
   assert.deepEqual([replay(path).answers.at(-1), replay(path, 'a check before its deployment').answers.at(-1)], ['gap', 'fixed'])
+  // A check at the place of the deployment is not after it.
+  assert.equal(replay([...path, at(5, 'fix verified', { id: 'odd', episode: 'e1', revision: 'v2' })]).answers.at(-1), 'gap')
   assert.equal(replay([...path, at(6, 'fix verified', { episode: 'e1', revision: 'v2' })]).answers.at(-1), 'fixed')
 })
 
