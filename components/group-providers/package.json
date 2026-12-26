@@ -1,0 +1,14 @@
+{
+  "name": "@aiur/group-providers",
+  "version": "0.0.0-local",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "files": [
+    "dist/choose.js", "dist/choose.d.ts",
+    "NOTICE"
+  ],
+  "exports": {
+    "./choose": { "types": "./dist/choose.d.ts", "import": "./dist/choose.js" }
+  }
+}
