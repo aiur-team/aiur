@@ -8,7 +8,7 @@ license: MIT
 
 Use the [approved example](../../../CONTRIBUTING.md#before-coding). The issue fixes the public operation, inputs, permitted result and file scope. Raise a conflict before changing that contract.
 
-1. Pick one observable behavior. State what the test cannot see. Derive the answer from the contract, a worked calculation or a reviewed fixture.
+1. Pick one observable behavior. For a proposed improvement, [capture a baseline](../../../CONTRIBUTING.md#measure-a-change) before changing the code. State what the test cannot see. Derive the answer from the contract, a worked calculation or a reviewed fixture.
 2. Run one failing test through the public operation. Check why it failed. Missing dependencies or broken setup give no evidence for the rule.
 3. Implement the smallest change that passes. Repeat for a violation, interrupted operation or replay. Refactor with the tests green.
 4. Control only the external boundary. For a write, inspect what the caller or destination actually receives. A mocked success cannot establish a real effect.

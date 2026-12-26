@@ -15,9 +15,21 @@ Use the [repo skills](CONTRIBUTORS.md) for planning, test-first work and review.
 
 ## Measure a change
 
-On a trusted Node 24 checkout run `node --test checks/*.test.mjs` for repository rules and `node scripts/test-components.mts` for component tests. Use `--list` to check selection. Never run these on an incoming contributor's branch. Follow [SECURITY.md](SECURITY.md).
+On a trusted Node 24 checkout run `node --test checks/*.test.mjs` for repository rules and `node scripts/test-components.mts` for component tests. Use `--list` to check selection. Reviewers follow [SECURITY.md](SECURITY.md) and never run an incoming contribution.
 
 For a performance claim, name the metric and unit, direction, threshold, workload, cutoff and required correctness checks **before** editing. Save the baseline on the old revision. Repeat on the new revision under the same conditions, including cold or warm state. Keep failures, incomplete cases, reruns and unknown usage. Report both revisions and coverage. A faster result with missing work or worse correctness is inconclusive.
+
+**Save an ordinary run** outside the checkout. GitHub already logs these records. Keep the original logs private. To share measurements, use the filtered export.
+
+```bash
+set -o pipefail
+run=$(mktemp)
+node scripts/test-components.mts | tee "$run"
+node components/group-delivery/checks.mts "$run"
+node components/group-delivery/checks.mts --json "$run"
+```
+
+The summary reports elapsed milliseconds for the suite and coverage by file. File timings overlap. Never sum them. The export binds the revision, workload, environment, run and attempt. A failed run still has a report. Keep interrupted logs and every retry. Missing time stays unknown. See [the measurement contract](docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/EXPERIMENTS.md#ordinary-component-checks).
 
 Telemetry records observations. Analytics reads a frozen scope. Experiments owns assignment, comparisons and uncertainty. Historical timing alone cannot establish that a change caused an improvement. Running ordinary checks grants no permission to start a study.
 
