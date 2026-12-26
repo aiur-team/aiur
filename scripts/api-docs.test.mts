@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -107,5 +108,27 @@ test('The same checked tree yields the same bytes and rejects stale or incomplet
     assert.throws(() => catalog(root), /linked API source/)
   } finally {
     rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('the index check rejects corrupt UTF-8 even when decoded text matches', () => {
+  const cwd = mkdtempSync(join(tmpdir(), 'api-bytes-'))
+  try {
+    mkdirSync(join(cwd, 'components/demo/src'), { recursive: true })
+    mkdirSync(join(cwd, 'docs'))
+    writeFileSync(join(cwd, file), '/** Mark \uFFFD on input. */\nexport const mark = 1')
+    const text = serialize(catalog(cwd))
+    const bytes = Buffer.from(text)
+    const index = bytes.indexOf('\uFFFD')
+    assert.notEqual(index, -1)
+    const corrupt = Buffer.concat([bytes.subarray(0, index), Buffer.from([255]), bytes.subarray(index + 3)])
+    assert.equal(corrupt.toString('utf8'), text)
+    writeFileSync(join(cwd, 'docs/api.json'), corrupt)
+    const result = spawnSync(process.execPath, [join(import.meta.dirname, 'api-docs.mts'), '--check'],
+      { cwd, encoding: 'utf8', timeout: 15000 })
+    assert.equal(result.status, 1)
+    assert.match(result.stderr, /Stale API reference/)
+  } finally {
+    rmSync(cwd, { recursive: true, force: true })
   }
 })

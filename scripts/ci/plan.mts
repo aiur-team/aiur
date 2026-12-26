@@ -111,5 +111,7 @@ export function plan(before: Tree | undefined, head: Tree, changes?: string[]) {
     repo.add('checks/links.test.mjs')
     reasons.push(diff.length ? 'no executable owner for these inputs' : 'identical trees')
   }
+  if (apiTools || apiIndex) repo.add('scripts/api-docs.test.mts')
+  repo.add('scripts/ci/plan.test.mts')
   return { full, reasons, checks: sorted(repo), types, tests, models, api, apiTools, apiIndex, bash, packages, unpacked }
 }
