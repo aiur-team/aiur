@@ -50,7 +50,7 @@ test('public examples are valid records. A reported failure must stay distinct f
 })
 
 // Keep a reference a previous Dashboard contribution could still hold after navigation.
-test('retired controls cannot redraw a private rule or update its old route', t => {
+test('a missing rule never selects a different comparison and retired controls stay inert', t => {
   class Item extends EventTarget {
     className = ''
     textContent = ''
@@ -58,6 +58,7 @@ test('retired controls cannot redraw a private rule or update its old route', t 
     parentElement?: Item
     scrollTop = 0
     classList = { toggle() {} }
+    querySelectorAll() { return [] }
     setAttribute() {}
     append(...items: Item[]) {
       for (const item of items) { this.children.push(item); item.parentElement = this }
@@ -71,6 +72,20 @@ test('retired controls cannot redraw a private rule or update its old route', t 
     else Reflect.deleteProperty(globalThis, 'document')
   })
   Object.defineProperty(globalThis, 'document', { configurable: true, value: { createElement: () => new Item() } })
+  const missing = new Item()
+  const release = verifyPage.mount({
+    root: missing as unknown as HTMLElement, scope, signal: new AbortController().signal,
+    route: { view: 'verify', path: ['gone'], filter: 'challenge', scrollTop: 123, focus: 'challenge' },
+    read: () => ({ state: 'ready', validatedAtMs: 0, value: { scope, proofs: [proof] } }),
+    save: () => assert.fail('viewing a withdrawn rule must not save a replacement'),
+  })
+  const [menu, body] = missing.children[0].children
+  assert.equal(menu.children.length, 1)
+  assert.equal(body.children.length, 1)
+  assert.equal(body.children[0].textContent, 'This rule is unavailable. Choose another rule.')
+  assert.equal(missing.children[0].scrollTop, 0)
+  release()
+
   for (const abort of [true,false]) {
     const root = new Item(), ctrl = new AbortController()
     const dispose = verifyPage.mount({

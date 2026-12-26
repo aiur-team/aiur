@@ -83,7 +83,10 @@ function surface(root: HTMLElement, state: Route, proofs: Proof[], repository: s
     chooser.replaceChildren()
     main.replaceChildren()
   }, { once: true })
-  let selection = proofs.find(p => p.id === state.path[0]) ?? proofs[0]
+  const selected = proofs.find(p => p.id === state.path[0])
+  let missing = state.path.length > 0 && !selected
+  if (missing) Object.assign(current, { filter: '', focus: '', scrollTop: 0 })
+  let selection = selected ?? proofs[0]
   function store(focus: string) {
     current.path = [selection.id]
     current.focus = focus
@@ -91,9 +94,10 @@ function surface(root: HTMLElement, state: Route, proofs: Proof[], repository: s
     save({ ...current, path: [...current.path] })
   }
   const options = proofs.map(p => {
-    const pick = button('av-option', p.subject, p === selection)
+    const pick = button('av-option', p.subject, !missing && p === selection)
     pick.addEventListener('click', () => {
-      if (p === selection) return
+      if (!missing && p === selection) return
+      missing = false
       selection = p
       current.filter = ''
       draw()
@@ -189,20 +193,21 @@ function surface(root: HTMLElement, state: Route, proofs: Proof[], repository: s
     source.append(element('span', '', checker), element('code', '', digest))
     main.append(meta, source)
   }
-  draw()
+  if (missing) main.append(element('p', 'av-note', 'This rule is unavailable. Choose another rule.'))
+  else draw()
   root.append(chooser, main)
-  root.scrollTop = state.scrollTop
-  const focus = options.find((_, i) => proofs[i].id === state.focus) ??
-    (['checked','challenge'].includes(state.focus) && main.querySelectorAll<HTMLButtonElement>('.av-path')[state.focus === 'challenge' ? 1 : 0])
+  root.scrollTop = current.scrollTop
+  const focus = options.find((_, i) => proofs[i].id === current.focus) ??
+    (['checked','challenge'].includes(current.focus) && main.querySelectorAll<HTMLButtonElement>('.av-path')[current.focus === 'challenge' ? 1 : 0])
   if (focus) focus.focus({ preventScroll: true })
   root.addEventListener('scroll', () => {
-    if (current.scrollTop !== root.scrollTop) store(current.focus)
+    if (!missing && current.scrollTop !== root.scrollTop) store(current.focus)
   }, { signal, passive: true })
   root.addEventListener('focusin', e => {
     const i = options.findIndex(option => option === e.target)
     const j = Array.from(main.querySelectorAll('.av-path')).findIndex(lane => lane === e.target)
     const key = i >= 0 ? proofs[i].id : ['checked','challenge'][j]
-    if (key && key !== current.focus) store(key)
+    if (!missing && key && key !== current.focus) store(key)
   }, { signal })
 }
 
