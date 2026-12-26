@@ -8,7 +8,7 @@ export const contract = {
   assumptions: [
     'The release catalog maps each operation to one compatible binding on this host. Project Setup verifies each installed or native binding.',
     'A trusted revision binds project, lock, profile, dependency graph, owner declarations, effective settings and policy. A change invalidates the grant.',
-    'BO-54 owns exact plan revalidation, approval retirement and verified receipts. Setup serializes effects and reconciles uncertainty before any new attempt.',
+    'BO-54 owns exact plan revalidation, approval retirement and verified receipts. Setup serializes effects and reconciles uncertainty before repeating the affected install.',
   ],
   invariants: [
     'Only the transitive requirements of explicitly selected, satisfiable roots enter the plan. Unselected add-ons cost no installs.',
@@ -66,8 +66,10 @@ export function decide(f: Facts, approved?: Approval): Plan {
       for (const op of staged) if (!plan.additions.includes(op)) plan.additions.push(op)
     } else plan.blocked.push(root)
   }
+  // Only a confirmed binding now known missing invalidates the approved diff.
+  // Uncertain or broken bindings already block every root that uses them.
   if (approved?.state === 'current' && f.host === approved.host && f.revision === approved.revision &&
-      approved.confirmed.every(k => f.binding[k] === 'present' || f.binding[k] === 'native') &&
+      !approved.confirmed.some(k => f.binding[k] === 'installable') &&
       ops.every(k => f.selected.includes(k) === approved.selected.includes(k)) &&
       plan.additions.length && plan.additions.every(k => approved.additions.includes(k))) {
     plan.next = plan.additions[0]
@@ -142,9 +144,11 @@ test('Aiur · exhaustive closure, cycles and minimality across 32,768 catalog st
 })
 
 test('Aiur · negative control: selecting every catalog entry silently adds an unrequested device', () => {
-  const eager = ops.filter(op => initial.binding[op] === 'installable')
-  assert.deepEqual(eager, ['checks', 'review', 'deck'])
-  assert.equal(decide(initial).additions.includes('deck'), false)
+  const check = (plan: typeof decide) =>
+    assert.deepEqual(plan(initial).additions, ['checks', 'review'], 'Install only the requested closure')
+  check(decide)
+  const eager: typeof decide = f => decide({ ...f, selected: ops })
+  assert.throws(() => check(eager), { code: 'ERR_ASSERTION', message: /requested closure/ })
 })
 
 test('Aiur · staged work from a blocked root cannot leak into the next plan', () => {
@@ -165,4 +169,28 @@ test('Aiur · reordering independent selections cannot change a proposal or revi
   assert.equal(decide(f, auth).next, 'checks')
   assert.equal(decide(f, { ...auth, state: 'retired' }).next, undefined)
   assert.equal(decide(f, { ...auth, confirmed: ['checks'] }).next, undefined)
+})
+
+test('Aiur · uncertain evidence holds only the affected closure. Confirmed bindings let dependents proceed.', () => {
+  const selected = ['review', 'deck'] as const
+  const both: Approval = { ...grant, selected, additions: ops, confirmed: ['checks'] }
+  const hold = observe({ ...initial, selected }, { checks: 'uncertain' })
+  const check = (plan: typeof decide) => {
+    assert.deepEqual(plan(hold, both), { blocked: ['review'], additions: ['deck'], next: 'deck' },
+      'Unrelated approved device stays installable')
+    assert.equal(plan(hold, { ...both, additions: ['checks', 'review'] }).next, undefined)
+    for (const checks of ['present', 'native'] as const) {
+      assert.deepEqual(plan(observe(hold, { checks }), both),
+        { blocked: [], additions: ['review', 'deck'], next: 'review' })
+    }
+    const dependent = { ...hold, requires: { ...hold.requires, deck: ['checks'] as const } }
+    assert.deepEqual(plan(dependent, both), { blocked: ['review', 'deck'], additions: [] })
+  }
+  check(decide)
+  const globalHold: typeof decide = (f, auth) => {
+    const plan = decide(f, auth)
+    if (Object.values(f.binding).includes('uncertain')) delete plan.next
+    return plan
+  }
+  assert.throws(() => check(globalHold), { code: 'ERR_ASSERTION', message: /Unrelated approved device/ })
 })

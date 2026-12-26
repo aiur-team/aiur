@@ -92,6 +92,7 @@ export function decide(plan: Approved, selection: Selection, allowed: boolean, r
   if (report.assessment === 'failed') {
     result.status = 'violated'
     if (report.violation && covered.has(report.violation)) result.path = { kind: 'failure', input: report.violation }
+    else warnings.push('missing failure example')
     return result
   }
   if (report.violation) warnings.push('conflicting example')
@@ -184,12 +185,16 @@ test('Verify · exhaust 2,304 projections of one selected report across all four
 
 test('Verify · negative control: four reported runs can hide an untested combination', () => {
   const repeated: Report = { ...green, inputs: ['first', 'first', 'second', 'both'] }
-  const countOnly = (r: Report) => r.inputs.length === 4 && r.assessment === 'passed'
-  assert.equal(countOnly(repeated), true)
-  const shown = decide(rule, current, true, repeated)
-  assert.equal(shown?.status, 'unverified')
-  assert.equal(shown?.covered, 3)
-  assert.equal(shown?.path, undefined)
+  const check = (inspect: typeof decide) => {
+    const shown = inspect(rule, current, true, repeated)
+    assert.equal(shown?.status, 'unverified', 'Four rows must cover four different inputs')
+    assert.equal(shown.covered, 3)
+    assert.equal(shown.path, undefined)
+  }
+  check(decide)
+  const countOnly: typeof decide = (plan, selection, allowed, report) =>
+    decide(plan, selection, allowed, report?.inputs.length === 4 ? { ...report, inputs: domain } : report)
+  assert.throws(() => check(countOnly), { code: 'ERR_ASSERTION', message: /four different inputs/ })
 })
 
 test('Verify · only the 24 permutations of the four distinct inputs qualify among 1,365 lists', () => {
@@ -212,4 +217,27 @@ test('Verify · only the 24 permutations of the four distinct inputs qualify amo
   assert.equal(rejected?.status, 'unverified')
   assert.ok(rejected?.warnings.includes('duplicate input'))
   assert.equal(rejected?.path, undefined)
+})
+
+test('Verify · a selected failure survives missing or unobserved example input without inventing a path', () => {
+  const failed: Report = {
+    ...green, assessment: 'failed', inputs: ['second'], complete: false, violation: 'first',
+    warning: 'unresolved-premise',
+  }
+  const check = (inspect: typeof decide) => {
+    for (const violation of ['first', undefined] as const) {
+      const result = inspect(rule, current, true, { ...failed, violation })
+      assert.equal(result?.status, 'violated')
+      assert.equal(result?.path, undefined, 'Failure path must have an observed input')
+      assert.ok(result?.warnings.includes('missing failure example'))
+      assert.ok(result.warnings.includes('unresolved-premise'))
+    }
+  }
+  check(decide)
+  const trustLabel: typeof decide = (plan, selection, allowed, report) => {
+    const result = decide(plan, selection, allowed, report)
+    if (result?.status === 'violated' && report?.violation) result.path = { kind: 'failure', input: report.violation }
+    return result
+  }
+  assert.throws(() => check(trustLabel), { code: 'ERR_ASSERTION', message: /Failure path/ })
 })

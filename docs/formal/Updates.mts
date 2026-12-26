@@ -15,7 +15,7 @@ export const contract = {
   invariants: [
     'Partial, late and foreign observations cannot advance a cursor. Pending findings survive later quiet scans and uncertain replies.',
     'Reclaim after gateway loss requires current evidence that the matching reservation expired before dispatch. A new grant increments its generation.',
-    'An unresolved dispatch cannot repeat. A draft reservation, uncertain result or open draft retains the one write claim for that lockfile.',
+    'An unresolved dispatch cannot repeat. Disabling retires send authority while unresolved attempts keep their research slot or draft lock through reconciliation.',
     'Only novel uncertainty consumes a research slot. A native updater, unknown ownership or an unapproved scope prevents an Aiur draft.',
     'Updates can require human handling or pass through existing restrictions. It can never grant approval or merge.',
   ],
@@ -36,7 +36,7 @@ type Operation = { scope: Scope, key: Key, route: Route }
 type Route = 'draft' | 'research' | 'request' | 'existing' | 'report'
 type Finding = { change: Change, attempt: number } & (
   | { phase: 'pending' | 'delivered' }
-  | { phase: 'reserved', by: Gateway, route: Route }
+  | { phase: 'reserved' | 'reconciling', by: Gateway, route: Route }
   | { phase: 'issued', route: Route }
   | { phase: 'draft-open', route: 'draft' }
 )
@@ -83,12 +83,15 @@ function owns(row: Finding, lock: Lock) {
 export function step(state: State, action: Action, f: Facts): Output {
   if (f.scope !== state.scope) return { state }
   if (!f.enabled) {
+    // Disable invalidates every outstanding send. Only evidence for the
+    // exact attempt can release its capacity, even after re-enabling.
     const findings = { ...state.findings }
     for (const key of ['a', 'b'] as const) {
       const row = findings[key]
-      if (row?.phase === 'reserved') findings[key] = { phase: 'pending', change: row.change, attempt: row.attempt }
+      if (row?.phase === 'reserved') findings[key] = { ...row, phase: 'reconciling' }
     }
-    return { state: { ...state, findings } }
+    state = { ...state, findings }
+    if (action.kind !== 'cancel' && action.kind !== 'receipt' && action.kind !== 'closed') return { state }
   }
   if (action.kind === 'scan') {
     if (!f.allowed || !action.complete || action.after !== state.cursor || action.to <= state.cursor) return { state }
@@ -106,33 +109,35 @@ export function step(state: State, action: Action, f: Facts): Output {
     return row.phase === 'draft-open' ? { state: save({ phase: 'delivered', change, attempt }) } : { state }
   }
   if (action.kind === 'receipt') {
-    if (row.phase !== 'issued' || action.route !== row.route) return { state }
+    if ((row.phase !== 'issued' && row.phase !== 'reconciling') || action.route !== row.route) return { state }
     if (action.outcome === 'unknown') {
-      if (!f.allowed) return { state }
+      if (!f.enabled || !f.allowed) return { state }
       return { state, lookup: { scope: state.scope, key: action.key, route: row.route } }
     }
     if (action.outcome === 'undelivered') {
       const pending = save({ phase: 'pending', change, attempt })
       return { state: { ...pending, used: state.used && row.route !== 'research' } }
     }
-    return row.route === 'draft'
-      ? { state: save({ phase: 'draft-open', route: row.route, change, attempt }) }
-      : { state: save({ phase: 'delivered', change, attempt }) }
+    if (row.route === 'draft') return { state: save({ phase: 'draft-open', route: row.route, change, attempt }) }
+    const settled = save({ phase: 'delivered', change, attempt })
+    return { state: { ...settled, used: state.used || row.route === 'research' } }
   }
   const route = select(change, f)
   if (action.kind === 'reserve' && row.phase === 'pending' && route) {
-    const held = Object.values(state.findings).some(r => r.phase === 'reserved' && r.route === 'research')
+    const held = Object.values(state.findings).some(r =>
+      (r.phase === 'reserved' || r.phase === 'reconciling') && r.route === 'research')
     if (route === 'research' && (state.used || held)) return { state }
     if (route === 'draft' && (typeof change !== 'object' ||
         Object.values(state.findings).some(other => owns(other, change.lock)))) return { state }
     return { state: save({ phase: 'reserved', by: action.by, route, change, attempt: attempt + 1 }) }
   }
-  if (action.kind === 'reserve' || row.phase !== 'reserved' || row.by !== action.by) return { state }
+  if (action.kind === 'reserve' || (row.phase !== 'reserved' && row.phase !== 'reconciling') ||
+      row.by !== action.by) return { state }
   if (action.kind === 'cancel') {
     if (!f.allowed || f.reservation !== 'expired-unissued') return { state }
     return { state: save({ phase: 'pending', change, attempt }) }
   }
-  if (f.reservation !== 'live') return { state }
+  if (row.phase !== 'reserved' || f.reservation !== 'live') return { state }
   // Release a mismatched reservation. Recompute the destination before trying again.
   if (route !== row.route) return { state: save({ phase: 'pending', change, attempt }) }
   const issued = save({ phase: 'issued', change, route, attempt })
@@ -266,9 +271,12 @@ test('Updates · all 18 policy combinations retain or narrow trusted authority',
 })
 
 test('Updates · negative control: treating security inheritance as authorization bypasses a human-only repository', () => {
-  const overrule = (policy: Policy, rule: Restriction) => rule === 'inherit' ? 'automatic' : policy
-  assert.equal(overrule('human', 'inherit'), 'automatic')
-  assert.equal(decide('human', 'inherit', true), 'human')
+  const check = (choose: typeof decide) =>
+    assert.equal(choose('human', 'inherit', true), 'human', 'Preserve the human-only ceiling')
+  check(decide)
+  const overrule: typeof decide = (policy, rule, fresh) =>
+    rule === 'inherit' ? 'automatic' : decide(policy, rule, fresh)
+  assert.throws(() => check(overrule), { code: 'ERR_ASSERTION', message: /human-only ceiling/ })
 })
 
 test('Updates · an irrelevant scan and repeat digest cost zero new investigations', () => {
@@ -421,4 +429,71 @@ test('Updates · exhaust all 192 ways to request release across the dispatch bou
     }
   }
   assert.equal(freed, 1)
+})
+
+test('Updates · disable, reconcile, re-enable and refuse a delayed dispatch from the same gateway', () => {
+  const disabled = { ...current, enabled: false, reservation: 'unknown' } as const
+  const cancel = { kind: 'cancel', by: 'one', key: 'a', attempt: 1 } as const
+  const check = (advance: typeof step) => {
+    for (const change of ['question', { lock: 'shared' }] as const) {
+      const route = change === 'question' ? 'research' : 'draft'
+      const item = { key: 'a', change } as const
+      const saved = advance(empty, { ...observe, kind: 'scan', item }, current).state
+      const both = advance(saved, { kind: 'scan', after: 1, to: 2, complete: true, item: { ...item, key: 'b' } }, current).state
+      const held = advance(both, claim('one'), current).state
+      const paused = advance(held, send('one'), disabled)
+      assert.equal(paused.handoff, undefined)
+      assert.equal(paused.state.findings.a?.phase, 'reconciling', 'Disable cannot discard an unknown outcome')
+      for (const event of [send('one'), cancel, claim('one'), claim('two', 'b')])
+        assert.deepEqual(advance(paused.state, event, current), { state: paused.state })
+      const lost: Action = { kind: 'receipt', key: 'a', route, attempt: 1, outcome: 'unknown' }
+      assert.deepEqual(advance(paused.state, lost, disabled), { state: paused.state })
+      assert.equal(advance(paused.state, lost, current).lookup?.route, route)
+      const delivered = advance(paused.state, { ...lost, outcome: 'delivered' }, current).state
+      assert.equal(delivered.findings.a?.phase, route === 'draft' ? 'draft-open' : 'delivered')
+      assert.equal(delivered.used, route === 'research')
+      assert.deepEqual(advance(delivered, claim('two', 'b'), current), { state: delivered })
+      const free = advance(paused.state, cancel, { ...disabled, reservation: 'expired-unissued' }).state
+      assert.equal(free.findings.a?.phase, 'pending')
+      const replacement = advance(free, claim('one'), current).state
+      assert.equal(replacement.findings.a?.attempt, 2)
+      assert.deepEqual(advance(replacement, send('one'), current), { state: replacement })
+      assert.deepEqual(advance(replacement, { ...lost, outcome: 'delivered' }, current), { state: replacement })
+      assert.equal(advance(replacement, send('one', 'a', 2), current).handoff, route)
+    }
+  }
+  check(step)
+  const forget: typeof step = (state, event, f) => {
+    const out = step(state, event, f)
+    const a = out.state.findings.a
+    if (!f.enabled && a?.phase === 'reconciling') out.state.findings.a = { ...a, phase: 'pending' }
+    return out
+  }
+  assert.throws(() => check(forget), { code: 'ERR_ASSERTION', message: /Disable cannot discard/ })
+})
+
+test('Updates · proof that one send never left cannot release another disabled reservation', () => {
+  const first = step(empty, observe, current).state
+  const a = step(first, claim('one'), current).state
+  const scan: Action = {
+    kind: 'scan', after: 1, to: 2, complete: true, item: { key: 'b', change: { lock: 'shared' } },
+  }
+  const both = step(step(a, scan, current).state, claim('two', 'b'), current).state
+  const release = { kind: 'cancel', by: 'one', key: 'a', attempt: 1 } as const
+  const off = { ...current, enabled: false, reservation: 'expired-unissued' } as const
+  const stopped = step(both, release, off).state
+  assert.equal(stopped.findings.a?.phase, 'pending')
+  assert.equal(stopped.findings.b?.phase, 'reconciling')
+  assert.deepEqual(step(stopped, send('two', 'b'), current), { state: stopped })
+  assert.deepEqual(step(stopped, { ...release, key: 'b' }, off), { state: stopped })
+  const evidence = { kind: 'receipt', key: 'b', route: 'draft', attempt: 1, outcome: 'undelivered' } as const
+  assert.deepEqual(step(stopped, { ...evidence, route: 'research' }, off), { state: stopped })
+  const cleared = step(stopped, evidence, off)
+  assert.equal(cleared.handoff, undefined)
+  assert.equal(cleared.state.findings.b?.phase, 'pending')
+  assert.deepEqual(step(cleared.state, claim('two', 'b'), off), cleared)
+  const restored = step(cleared.state, claim('two', 'b'), current).state
+  assert.equal(restored.findings.b?.attempt, 2)
+  assert.equal(step(restored, send('two', 'b'), current).handoff, undefined)
+  assert.equal(step(restored, send('two', 'b', 2), current).handoff, 'draft')
 })
