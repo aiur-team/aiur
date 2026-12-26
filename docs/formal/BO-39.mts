@@ -6,13 +6,13 @@ import test from 'node:test'
 // of methods.json.
 // Domains: 2,955 lists of up to three claim reports over four generations, two
 // of them above the exact range of a JavaScript number, and two invalid ones;
-// 2,000 pairs of machines with three observations; 1,000 lists of three
-// decisions; 27 clock readings.
+// 6,480 groups of machines with two attempts, a waiting item and names that
+// contain a slash; 5,832 lists of three decisions; 27 clock readings; 3,600
+// complete reads of one item from two machines.
 export const contract = {
   owner: 'BO-39',
   scope: 'What a read-only view may say about ownership, work and age when machines disagree, disappear or lose access.',
   assumptions: [
-    'Reports are grouped by project and work ID before they are compared.',
     'BO-03 owns claims. This view never grants, renews or releases one.',
     'One attempt keeps one identity on every machine that mirrors it.',
   ],
@@ -21,9 +21,11 @@ export const contract = {
     'Released, conflict and unknown are three different answers. Silence never releases a claim.',
     'An invalid or overflowing generation makes ownership unknown and coverage partial.',
     'The answer does not depend on the order of the machines.',
-    'Every permitted attempt appears once under its own project. A machine without access adds nothing, not even to the count.',
+    'Every permitted attempt appears once under its own project. A waiting item without a worker keeps its row and deadline.',
+    'A machine without access adds nothing: no row, claim, decision, age or name.',
+    'Only evidence about the same project and work ID is compared. The age of a claim and the age of progress are separate.',
     'A machine that cannot be reached is listed as missing. It is never shown as idle.',
-    'All reasons in the newest shared decision are shown together. Two different decisions at one revision show neither.',
+    'Active, paused and blocked come from the newest shared decision and are shown together. Two different decisions at one revision show neither.',
   ],
   progress: 'One valid report at a higher generation settles any earlier conflict.',
   exclusions: [
@@ -35,7 +37,7 @@ export const contract = {
     'V1-39-A': 'fleet: separate projects, one row per item, each attempt once, missing machines named.',
     'V1-39-B': 'classify: owner, released, conflict or unknown at the highest exact generation.',
     'V1-39-C': 'fleet and age: no rows after access ends, and no age from a clock in the future.',
-    'V1-39-D': 'decide and decision: two readers of one snapshot agree, and lifting a pause leaves other reasons visible.',
+    'V1-39-D': 'decide and decision: two readers of one snapshot agree, and lifting a pause leaves Active and Blocked visible.',
   },
 } as const
 
@@ -55,16 +57,19 @@ export function classify(reports: readonly Report[]): Claim {
   return owner === null ? { claim: 'released', generation } : { claim: 'reported', owner, generation }
 }
 
-export type Seen = { project: string, work: string, attempt: string }
+export type Seen = { project: string, work: string, attempt: string | null, deadlineMs?: number }
 export type Peer = { source: string, access: boolean, seen: readonly Seen[] | null }
 export function fleet(peers: readonly Peer[]) {
-  const rows = new Map<string, Set<string>>(), allowed = peers.filter(peer => peer.access)
-  for (const { seen } of allowed) for (const { project, work, attempt } of seen ?? []) {
-    const key = project + '/' + work
-    rows.set(key, (rows.get(key) ?? new Set()).add(attempt))
+  const rows = new Map<string, { project: string, work: string, attempts: Set<string>, deadlineMs: number | null }>(), allowed = peers.filter(peer => peer.access)
+  for (const { seen } of allowed) for (const { project, work, attempt, deadlineMs } of seen ?? []) {
+    // Keep both names apart. Either one may contain a slash.
+    const key = JSON.stringify([project, work]), row = rows.get(key) ?? { project, work, attempts: new Set<string>(), deadlineMs: null }
+    if (attempt !== null) row.attempts.add(attempt)
+    if (deadlineMs !== undefined) row.deadlineMs = Math.min(deadlineMs, row.deadlineMs ?? deadlineMs)
+    rows.set(key, row)
   }
   return {
-    rows: [...rows].sort(([a], [b]) => a < b ? -1 : 1).map(([item, attempts]) => ({ item, attempts: [...attempts].sort() })),
+    rows: [...rows].sort(([a], [b]) => a < b ? -1 : 1).map(([, row]) => ({ ...row, attempts: [...row.attempts].sort() })),
     // Name only machines this reader may know about.
     missing: allowed.filter(peer => peer.seen === null).map(peer => peer.source).sort(),
   }
@@ -74,15 +79,25 @@ export function age(asOfMs: number, observedMs: number | null) {
   return observedMs === null || observedMs > asOfMs ? null : asOfMs - observedMs
 }
 
-export type Decision = { revision: number, paused: boolean, blocked: boolean }
+export type Decision = { revision: number, active: boolean, paused: boolean, blocked: boolean }
 export function decision(copies: readonly Decision[]): Decision | null {
-  const newest = copies.filter(copy => copies.every(other => copy.revision >= other.revision))
-  return newest.length && newest.every(copy => copy.paused === newest[0].paused && copy.blocked === newest[0].blocked) ? newest[0] : null
+  const newest = copies.filter(copy => copies.every(other => copy.revision >= other.revision)), text = (copy: Decision) => [copy.active, copy.paused, copy.blocked].join()
+  return newest.length && newest.every(copy => text(copy) === text(newest[0])) ? newest[0] : null
 }
 
-// The whole read. It takes saved input only, so showing it again asks nobody.
-export function decide(input: { peers: readonly Peer[], reports: readonly Report[], decisions: readonly Decision[], asOfMs: number, observedMs: number | null }) {
-  return { ...fleet(input.peers), claim: classify(input.reports), decision: decision(input.decisions), ageMs: age(input.asOfMs, input.observedMs) }
+export type Fact = { access: boolean, project: string, work: string } & (
+  { kind: 'claim', atMs: number, report: Report } | { kind: 'progress', atMs: number } | { kind: 'decision', decision: Decision })
+// One item. It takes saved input only, so showing it again asks nobody.
+export function decide(item: { project: string, work: string }, facts: readonly Fact[], asOfMs: number) {
+  const mine = facts.filter(fact => fact.access && fact.project === item.project && fact.work === item.work)
+  const claims = mine.filter(fact => fact.kind === 'claim'), claim = classify(claims.map(fact => fact.report))
+  // The claim is as old as the latest report at the generation that decided.
+  const deciding = 'generation' in claim ? claims.filter(fact => fact.report.generation === claim.generation).map(fact => fact.atMs) : []
+  const progress = mine.filter(fact => fact.kind === 'progress').map(fact => fact.atMs)
+  return {
+    claim, claimAgeMs: age(asOfMs, deciding.length ? Math.max(...deciding) : null), progressAgeMs: age(asOfMs, progress.length ? Math.max(...progress) : null),
+    decision: decision(mine.filter(fact => fact.kind === 'decision').map(fact => fact.decision)),
+  }
 }
 
 function* choices<T>(options: readonly T[], length: number): Generator<T[]> {
@@ -96,7 +111,9 @@ test('allowed: a newer owner wins, and two attempts on one item both show', () =
   assert.deepEqual(classify([at('9', 'X'), at('10', 'Y')]), { claim: 'reported', owner: 'Y', generation: '10' })
   const peers: Peer[] = [{ source: 'm1', access: true, seen: [{ project: 'a', work: '42', attempt: 'one' }] },
     { source: 'm2', access: true, seen: [{ project: 'a', work: '42', attempt: 'two' }, { project: 'a', work: '42', attempt: 'one' }, { project: 'b', work: '42', attempt: 'six' }] }]
-  assert.deepEqual(fleet(peers), { rows: [{ item: 'a/42', attempts: ['one', 'two'] }, { item: 'b/42', attempts: ['six'] }], missing: [] })
+  assert.deepEqual(fleet(peers), { rows: [{ project: 'a', work: '42', attempts: ['one', 'two'], deadlineMs: null }, { project: 'b', work: '42', attempts: ['six'], deadlineMs: null }], missing: [] })
+  // Nobody works on this one yet. It is waiting, not gone.
+  assert.deepEqual(fleet([{ source: 'm1', access: true, seen: [{ project: 'a', work: '43', attempt: null, deadlineMs: 9 }] }]).rows, [{ project: 'a', work: '43', attempts: [], deadlineMs: 9 }])
 })
 
 test('refused: a tie, a tied release and a broken generation name no owner', () => {
@@ -106,13 +123,24 @@ test('refused: a tie, a tied release and a broken generation name no owner', () 
   assert.deepEqual(classify([]), { claim: 'unknown', partial: false })
 })
 
+test('refused: without access there is no claim, decision or age', () => {
+  const item = { project: 'a', work: '42' }, about = { ...item, access: true }
+  const facts: Fact[] = [{ ...about, kind: 'claim', atMs: 1, report: at('6', 'X') }, { ...about, kind: 'progress', atMs: 4 },
+    { ...about, kind: 'decision', decision: { revision: 1, active: true, paused: true, blocked: true } }]
+  assert.deepEqual(decide(item, facts, 5), { claim: { claim: 'reported', owner: 'X', generation: '6' }, claimAgeMs: 4, progressAgeMs: 1, decision: { revision: 1, active: true, paused: true, blocked: true } })
+  const nothing = { claim: { claim: 'unknown', partial: false }, claimAgeMs: null, progressAgeMs: null, decision: null }
+  assert.deepEqual(decide(item, facts.map(fact => ({ ...fact, access: false })), 5), nothing)
+  assert.deepEqual(decide({ project: 'b', work: '42' }, facts, 5), nothing)
+  assert.deepEqual(decide({ project: 'a', work: '43' }, facts, 5), nothing)
+})
+
 test('recovery: a lost machine stays named until it reports, and a newer generation settles a conflict', () => {
   const peers = (seen: Peer['seen']): Peer[] => [{ source: 'm1', access: true, seen }, { source: 'm2', access: true, seen: [] }]
   assert.deepEqual(fleet(peers(null)), { rows: [], missing: ['m1'] })
   // Reached and empty is a different answer from not reached.
   assert.deepEqual(fleet(peers([])), { rows: [], missing: [] })
   assert.deepEqual(classify([at('5', 'X'), at('5', 'Y'), at('6')]), { claim: 'released', generation: '6' })
-  assert.deepEqual(decision([{ revision: 1, paused: true, blocked: true }, { revision: 2, paused: false, blocked: true }]), { revision: 2, paused: false, blocked: true })
+  assert.deepEqual(decision([{ revision: 1, active: true, paused: true, blocked: true }, { revision: 2, active: true, paused: false, blocked: true }]), { revision: 2, active: true, paused: false, blocked: true })
 })
 
 // Ranks are written by hand, so no number type is trusted here.
@@ -136,29 +164,29 @@ function checkClaims(rule: typeof classify) {
 }
 
 function checkFleets(rule: typeof fleet) {
-  const all = [{ project: 'a', work: '42', attempt: 'one' }, { project: 'a', work: '42', attempt: 'two' }, { project: 'b', work: '42', attempt: 'one' }]
+  const all: Seen[] = [{ project: 'a/b', work: '42', attempt: 'one' }, { project: 'a/b', work: '42', attempt: 'two' }, { project: 'a', work: 'b/42', attempt: 'one' }, { project: 'a', work: '43', attempt: null, deadlineMs: 9 }]
   const options = [...subsets(all), null].flatMap(seen => [false, true].map(access => ({ access, seen })))
   options.push({ access: true, seen: [all[0], all[0]] }, { access: true, seen: all.toReversed() })
-  let pairs = 0
-  // The same pair is read in both orders, and with an unrelated third machine.
+  let groups = 0
+  // Two machines in both orders, alone or with one of four others.
   for (const [first, second] of choices(options, 2)) for (const extra of [0, 1, 2, 3, 4]) {
     const peers: Peer[] = [{ source: 'm1', ...first }, { source: 'm2', ...second }]
     if (extra) peers.push({ source: 'm3', access: extra > 2, seen: extra % 2 ? null : [] })
-    const result = rule(peers), shown = result.rows.flatMap(({ item, attempts }) => attempts.map(attempt => item + '/' + attempt))
-    for (const { project, work, attempt } of all) {
-      const known = peers.some(peer => peer.access && peer.seen?.some(row => row.project === project && row.work === work && row.attempt === attempt))
-      assert.equal(shown.filter(name => name === project + '/' + work + '/' + attempt).length, Number(known))
-    }
-    assert.ok(shown.length <= 3 && new Set(result.rows.map(row => row.item)).size === result.rows.length)
+    const result = rule(peers), known = all.map(item => peers.some(peer => peer.access && peer.seen?.includes(item)))
+    const row = (project: string, work: string) => result.rows.filter(item => item.project === project && item.work === work)
+    assert.deepEqual(row('a/b', '42').map(item => item.attempts), known[0] || known[1] ? [['one', 'two'].filter((_, index) => known[index])] : [])
+    assert.deepEqual(row('a', 'b/42').map(item => item.attempts), known[2] ? [['one']] : [])
+    assert.deepEqual(row('a', '43').map(item => [item.attempts, item.deadlineMs]), known[3] ? [[[], 9]] : [])
+    assert.equal(result.rows.length, Number(known[0] || known[1]) + Number(known[2]) + Number(known[3]))
     for (const { source, access, seen } of peers) assert.equal(result.missing.includes(source), access && seen === null)
     assert.deepEqual(rule(peers.toReversed()), result)
-    pairs++
+    groups++
   }
-  return pairs
+  return groups
 }
 
 function checkDecisions(rule: typeof decision) {
-  const options = [null, ...[1, 2].flatMap(revision => [...choices([false, true], 2)].map(([paused, blocked]) => ({ revision, paused, blocked }))), { revision: 0, paused: true, blocked: false }]
+  const options = [null, ...[1, 2].flatMap(revision => [...choices([false, true], 3)].map(([active, paused, blocked]) => ({ revision, active, paused, blocked }))), { revision: 0, active: true, paused: true, blocked: false }]
   let lists = 0
   for (const list of choices(options, 3)) {
     const copies = list.filter(copy => copy !== null), result = rule(copies)
@@ -170,10 +198,37 @@ function checkDecisions(rule: typeof decision) {
   return lists
 }
 
-test('exhaustive: 2,955 claim lists, 2,000 machine pairs and 1,000 decision lists', () => {
+// Two machines report a claim, progress and a decision about this item or
+// another one, with or without access. The answer is a table of what is left.
+function checkReads(rule: typeof decide) {
+  const item = { project: 'a', work: '42' }, reports = [null, at('9', 'X'), at('10', 'X'), at('10', 'Y'), at('10')]
+  const decisions = [null, { revision: 1, active: true, paused: true, blocked: false }, { revision: 2, active: true, paused: false, blocked: true }]
+  const options = [false, true].flatMap(access => ['a', 'b'].flatMap(project => reports.flatMap(report => decisions.map(decision => ({ access, project, report, decision })))))
+  let reads = 0
+  for (const pair of choices(options, 2)) {
+    const facts = pair.flatMap(({ access, project, report, decision }, index): Fact[] => {
+      const about = { access, project, work: '42' }
+      return [...report ? [{ ...about, kind: 'claim' as const, atMs: index + 1, report }] : [], { ...about, kind: 'progress', atMs: index + 3 }, ...decision ? [{ ...about, kind: 'decision' as const, decision }] : []]
+    })
+    const use = pair.map(({ access, project }) => access && project === 'a'), claims = pair.map(({ report }, index) => use[index] ? report : null)
+    const top = claims.some(report => report?.generation === '10') ? '10' : '9', names = claims.map(report => report?.generation === top ? String(report.owner) : '')
+    const owners = new Set(names.filter(Boolean)), result = rule(item, facts, 9)
+    assert.equal(result.claim.claim, owners.size > 1 ? 'conflict' : !owners.size ? 'unknown' : owners.has('null') ? 'released' : 'reported')
+    if (result.claim.claim === 'reported') assert.ok(owners.has(result.claim.owner) && result.claim.generation === top)
+    assert.equal(result.claimAgeMs, names[1] ? 7 : names[0] ? 8 : null)
+    assert.equal(result.progressAgeMs, use[1] ? 5 : use[0] ? 6 : null)
+    const revisions = pair.map(({ decision }, index) => use[index] ? decision?.revision ?? 0 : 0)
+    assert.deepEqual(result.decision, decisions[Math.max(...revisions)])
+    reads++
+  }
+  return reads
+}
+
+test('exhaustive: 2,955 claim lists, 6,480 groups of machines, 5,832 decision lists and 3,600 reads', () => {
   assert.equal(checkClaims(classify), 1 + 14 + 14 ** 2 + 14 ** 3)
-  assert.equal(checkFleets(fleet), 20 ** 2 * 5)
-  assert.equal(checkDecisions(decision), 10 ** 3)
+  assert.equal(checkFleets(fleet), 36 ** 2 * 5)
+  assert.equal(checkDecisions(decision), 18 ** 3)
+  assert.equal(checkReads(decide), 60 ** 2)
 })
 
 test('exhaustive: 27 clock readings give an age only for a known past time', () => {
@@ -198,8 +253,14 @@ test('negative control: each check catches a real weaker rule', () => {
   // Showing an unreachable machine as idle, and rows after access ended.
   caught(() => checkFleets(peers => fleet(peers.map(peer => ({ ...peer, seen: peer.seen ?? [] })))))
   caught(() => checkFleets(peers => fleet(peers.map(peer => ({ ...peer, access: true })))))
-  // One row for the same number in two projects.
-  caught(() => checkFleets(peers => fleet(peers.map(peer => ({ ...peer, seen: peer.seen && peer.seen.map(row => ({ ...row, project: 'a' })) })))))
+  // One name for two items, and dropping an item because nobody works on it.
+  caught(() => checkFleets(peers => fleet(peers.map(peer => ({ ...peer, seen: peer.seen && peer.seen.map(row => { const [project, ...rest] = (row.project + '/' + row.work).split('/'); return { ...row, project, work: rest.join('/') } }) })))))
+  caught(() => checkFleets(peers => fleet(peers.map(peer => ({ ...peer, seen: peer.seen && peer.seen.filter(row => row.attempt !== null) })))))
   // Adding up the reasons of old and new decisions.
   caught(() => checkDecisions(copies => { const newest = decision(copies); return newest && { ...newest, paused: copies.some(copy => copy.paused) } }))
+  // Using facts from a machine without access, or about another project.
+  caught(() => checkReads((item, facts, now) => decide(item, facts.map(fact => ({ ...fact, access: true })), now)))
+  caught(() => checkReads((item, facts, now) => decide(item, facts.map(fact => ({ ...fact, project: 'a' })), now)))
+  // Showing the age of progress as the age of the claim.
+  caught(() => checkReads((item, facts, now) => { const result = decide(item, facts, now); return { ...result, claimAgeMs: result.progressAgeMs } }))
 })
