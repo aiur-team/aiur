@@ -1,5 +1,8 @@
-import { lstatSync, readdirSync, readFileSync } from 'node:fs'
-import { posix, relative, sep } from 'node:path'
+import { execFileSync } from 'node:child_process'
+import { createHash, randomUUID } from 'node:crypto'
+import { lstatSync, readdirSync, readFileSync, realpathSync } from 'node:fs'
+import { availableParallelism } from 'node:os'
+import { dirname, posix, relative, sep } from 'node:path'
 import { run } from 'node:test'
 
 // Discover without importing anything. The repository checks already run
@@ -27,8 +30,10 @@ if (args.length > 1 || args.length && args[0] !== '--list') {
 const files = discover('components').sort()
 if (unselected.length) throw Error('Unselected component tests: ' + JSON.stringify(unselected))
 if (!files.length) throw Error('No component tests selected')
-for (const file of files) console.log('selected', JSON.stringify(file))
-if (args.length) process.exit(0)
+if (args.length) {
+  for (const file of files) console.log('selected', JSON.stringify(file))
+  process.exit(0)
+}
 
 // The fixture explicitly treats unavailable secondary managers as unverified.
 // npm is required. No other skipped test can satisfy this job.
@@ -38,10 +43,41 @@ function optional(file: string, name: string, reason: unknown) {
     reason === manager + ' is not usable here and stays unverified')
 }
 
+// The source identity is public. Never print paths outside the selection, Git
+// metadata such as remotes, the environment, or the contents of a test file.
+function revision() {
+  const git = (...args: string[]) => execFileSync('git', ['--no-optional-locks', '-c', 'core.fsmonitor=false', ...args],
+    { encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'],
+      env: { PATH: process.env.PATH, HOME: process.env.HOME, GIT_CONFIG_NOSYSTEM: '1', GIT_NO_LAZY_FETCH: '1' } }).trim()
+  try {
+    const here = realpathSync('.')
+    if (dirname(import.meta.dirname) === here && realpathSync(git('rev-parse', '--show-toplevel')) === here) {
+      return { revision: git('rev-parse', '--verify', 'HEAD'), clean: git('status', '--porcelain', '--ignored') === '' }
+    }
+  } catch { /* Exported tree or unavailable Git. Tests can still run. */ }
+  return { revision: null, clean: false }
+}
+
+const fingerprint = (file: string) => createHash('sha256').update(readFileSync(file)).digest('hex')
+const runner = fingerprint(import.meta.filename)
+const workload = createHash('sha256').update(runner)
+for (const file of files) {
+  const entry = JSON.stringify([file, fingerprint(file)])
+  console.log('selected', entry)
+  workload.update(entry)
+}
+const state = process.env.AIUR_CHECK_CACHE
+const cache = state === 'warm' || state === 'cold' ? state : 'unknown'
+const settings = { concurrency: 4, timeout: 90_000 }
+const start = { format: 1, runner, ...revision(), run: randomUUID(), files: files.length, workload: workload.digest('hex'),
+  runtime: { node: process.version, platform: process.platform, arch: process.arch, parallelism: availableParallelism(), cache, ...settings },
+  startedMs: Date.now() }
+console.log('baseline', JSON.stringify(start))
+
 const missing = new Set(files)
 let passed = 0, failed = 0, skipped = 0, cancelled = 0, todo = 0, optionalSkips = 0
-let finished = false
-const stream = run({ files, isolation: 'process', concurrency: 4, timeout: 90_000 })
+let finished = false, durationMs: number | null = null
+const stream = run({ files, isolation: 'process', ...settings })
 stream.on('test:pass', ({ file, name, skip, todo }) => {
   if (!skip && !todo) return
   const path = file && relative('.', file).split(sep).join('/')
@@ -51,8 +87,9 @@ stream.on('test:pass', ({ file, name, skip, todo }) => {
 stream.on('test:fail', ({ file, name, details }) => {
   console.error('failed', JSON.stringify({ file, name, error: details.error?.message }))
 })
-stream.on('test:summary', ({ file, counts, success }) => {
+stream.on('test:summary', ({ file, counts, success, duration_ms }) => {
   if (!file) {
+    durationMs = duration_ms
     finished = success
     return
   }
@@ -67,14 +104,16 @@ stream.on('test:summary', ({ file, counts, success }) => {
   skipped += counts.skipped
   cancelled += counts.cancelled
   todo += counts.todo
-  console.log('result', JSON.stringify({ path, ...counts }))
+  console.log('result', JSON.stringify({ path, ...counts, observedMs: Date.now(), durationMs: duration_ms }))
 })
 process.exitCode = 1
 stream.on('end', () => {
+  const success = finished && passed > 0 && !failed && !cancelled && !todo && skipped === optionalSkips && !missing.size
+  const endedMs = Date.now()
+  const after = revision()
   console.log('components', JSON.stringify({ files: files.length, passed, failed, skipped, cancelled, todo,
-    optionalSkips, missing: [...missing] }))
-  if (finished && passed && !failed && !cancelled && !todo && skipped === optionalSkips && !missing.size) {
-    process.exitCode = 0
-  }
+    optionalSkips, missing: [...missing], durationMs, run: start.run, success, endedMs,
+    clean: start.clean && after.clean && start.revision === after.revision }))
+  if (success) process.exitCode = 0
 })
 stream.resume()

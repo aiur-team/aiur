@@ -4,6 +4,18 @@
 
 [Analytics](../components/BO-33.md) records facts. [Optimize](OPTIMIZE.md) investigates a problem and can suggest a change. [Experiments](../components/BO-05.md) defines the metric and study, matches outcomes to assignments and compares the results. [Experiment Statistics](../components/BO-61.md) checks supported samples and quantifies uncertainty. Each can take supplied evidence independently.
 
+## Ordinary component checks
+
+The [local test runner](https://github.com/aiur-team/aiur/blob/v1/CONTRIBUTING.md#measure-a-change) records each attempt before a study exists. One bounded [reader](https://github.com/aiur-team/aiur/blob/v1/components/group-delivery/src/checks.ts) uses [Run Telemetry](../components/BO-31.md) to identify replayed records and [Analytics](../components/BO-33.md) to report a frozen scope. It reads one trusted log at a time without uploading it.
+
+| Evidence | Meaning |
+| --- | --- |
+| `component-checks/wall` v1 | Elapsed ms from Node’s test runner for one invocation, including concurrent tests. Excludes repository checks and time waiting in CI. |
+| `component-checks/file` v1 | Elapsed ms reported by each test file. Report the observed mean and the timed and selected file counts. A missing file remains eligible. |
+| Identity | Tested commit, hosted base and head, attempt, runner and per-file fingerprints, Node, platform, available parallelism and declared cache state. Compare a single unchanged file separately from a changing suite. |
+| Guard | All selected checks pass at a clean, unchanged revision. Keep failures, unavailable managers, incomplete runs and reruns. A green job with skipped coverage cannot establish a speedup. |
+| Limits | Test file hashes exclude imported helpers and data such as the build graph. Record those inputs separately. Verify comparable hardware, load and cache state. Keep both exports beyond CI retention. These timings alone cannot establish causation. |
+
 ## Freeze a study
 
 The skill chooses the question, baseline, metric, observation points and smallest improvement worth acting on. Check whether existing records can answer it. Report missing evidence before proposing collection. Label prior knowledge of outcomes and any later changes. Reviewing history cannot establish a blind registration.

@@ -105,3 +105,36 @@ test('unavailable secondary managers stay visible and the exception is file-spec
   put('other.test.ts', optional)
   assert.equal(run().code, 1)
 })
+
+test('each component run records its workload, elapsed time and coverage without copying child output', t => {
+  const { put, run } = fixture(t)
+  function read(result) {
+    const row = key => JSON.parse(result.output.split('\n').find(line => line.startsWith(key + ' ')).slice(key.length + 1))
+    const start = row('baseline'), suite = row('components'), file = row('result')
+    assert.equal(start.format, 1)
+    assert.equal(start.revision, null) // no repository in this temporary fixture
+    assert.equal(start.clean, false)
+    assert.match(start.workload, /^[a-f0-9]{64}$/)
+    assert.equal(start.runtime.node, process.version)
+    assert.equal(start.files, 1)
+    assert.equal(file.path, 'components/group/sample.test.mts')
+    assert.ok(file.durationMs >= 0)
+    assert.ok(suite.durationMs >= 0)
+    assert.equal(suite.run, start.run)
+    assert.doesNotMatch(result.output, /do-not-copy/)
+    return { start, file, suite }
+  }
+  const file = 'group/sample.test.mts'
+  put(file, good + "; console.log('do-not-copy')")
+  assert.doesNotMatch(run('--list').output, /baseline /)
+  const first = read(run()), again = read(run())
+  assert.equal(first.start.workload, again.start.workload)
+  assert.notEqual(first.start.run, again.start.run)
+  assert.equal(first.suite.success, true)
+  assert.equal(first.file.passed, 1)
+  put(file, good + "; test('new case', () => { throw Error('example') })")
+  const broken = read(run())
+  assert.notEqual(first.start.workload, broken.start.workload)
+  assert.equal(broken.suite.success, false)
+  assert.equal(broken.file.failed, 1)
+})
