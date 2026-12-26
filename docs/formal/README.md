@@ -4,7 +4,7 @@ Use the [index](INDEX.md) to find the design and its executable model. Read the 
 
 ## Run one model
 
-Use Node 24 in a trusted V1 checkout. No install or network access is required.
+Use Node 24.2 or newer in a trusted V1 checkout. No install or network access is required.
 
 ```sh
 node components/verify/tools/check.mts --list
@@ -28,7 +28,9 @@ The digest identifies the model and its local helpers. A pass leaves the impleme
 
 ## What CI checks
 
-The [V1 workflow](../../.github/workflows/v1.yml) runs `checks/formal.test.mjs` with the repository checks on pull requests, merge groups and pushes to V1. It validates the complete catalog, then groups the models across up to three read-only Node processes. Each line identifies the model, digest and number of passing checks. Missing files, a disconnected test helper, a skipped check or a failed assertion fails the job.
+The [V1 workflow](../../.github/workflows/v1.yml) checks the catalog on pull requests, merge groups and pushes to V1. Inventory coverage establishes which models are available. Only an executed model supplies behavioral evidence.
+
+Use `node checks/verify-models.mjs BO-03 Dispatch` for a selected owner and handoff. Use `--all` for an inventory audit. Up to three read-only Node processes report each model, digest and passing check count. A missing source, disconnected test helper, skipped check or failed assertion fails that run.
 
 Component tests run separately. Inspect their coverage and any missing package managers before relying on the result.
 

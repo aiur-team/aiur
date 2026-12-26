@@ -15,7 +15,7 @@ export const flows = ['Dispatch', 'Landing', 'Resume'] as const
 type Row = {
   id: string, name: string, group: string, file: string, tickets: string[], graph: boolean, held: boolean, source: string,
 }
-export const catalog: Row[] = entries.toSorted((a,b) => a.id.localeCompare(b.id)).map(entry => {
+export const catalog: Row[] = entries.toSorted((a,b) => a.id.localeCompare(b.id, 'en')).map(entry => {
   assert.match(entry.id, /^BO-\d\d$/)
   const membership = groups.filter(g => g.members.includes(entry.component))
   const held = holds.has(entry.id)
@@ -134,7 +134,7 @@ export function renderIndex() {
     'Select a design or open its model for the rules, checks and limits. A route alone gives no evidence about an implementation.', '',
     '| Group | Design | Model | Work |', '| --- | --- | --- | --- |',
   ]
-  const rows = [...catalog].sort((a,b) => a.group.localeCompare(b.group) || a.id.localeCompare(b.id)).map(r => {
+  const rows = [...catalog].sort((a,b) => a.group.localeCompare(b.group, 'en') || a.id.localeCompare(b.id, 'en')).map(r => {
     const model = r.held ? 'Owner hold' : '[' + r.id + '](' + r.file + ')'
     const task = r.graph ? r.tickets.length + ' packets' : r.id === login.id ? r.tickets.length + ' drafts'
       : '[' + r.tickets[0] + '](https://github.com/aiur-team/aiur/issues/' + r.tickets[0].slice(1) + ')'
@@ -144,6 +144,7 @@ export function renderIndex() {
   return [...header, ...rows, ''].join('\n')
 }
 
+if (import.meta.main === undefined) throw Error('Use Node 24.2 or newer')
 if (import.meta.main) {
   const args = process.argv.slice(2)
   if (args.length > 1 || args.length && args[0] !== '--write') throw Error('Usage: node docs/formal/catalog.mts [--write]')

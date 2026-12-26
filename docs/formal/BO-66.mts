@@ -1,6 +1,6 @@
-import './BO-66/traces.mts'
-import './BO-66/search.mts'
-import './BO-66/controls.mts'
+import './BO-66/traces.test.mts'
+import './BO-66/search.test.mts'
+import './BO-66/controls.test.mts'
 
 // Notification Rules. A model of its decisions, not a check of shipped code.
 // Sources: components/BO-66.md, reviews V1-66-A to V1-66-C and the V1-66-B row

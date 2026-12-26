@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { find, open, type Pane, parts, attach, rules, type Rules } from './rules.mts'
-import { checkSearch, checkOpen, checkPanes, explore } from './search.mts'
+import { checkSearch, checkOpen, checkPanes, explore } from './search.test.mts'
 
 test('negative control: each check catches a real weaker rule, for the expected reason', () => {
   const fails = (work: () => unknown, message: RegExp) => assert.throws(work, { name: 'AssertionError', message })

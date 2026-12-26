@@ -86,4 +86,5 @@ async function main(args: string[]) {
   return 0
 }
 
+if (import.meta.main === undefined) throw Error('Use Node 24.2 or newer')
 if (import.meta.main) process.exitCode = await main(process.argv.slice(2))

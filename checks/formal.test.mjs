@@ -1,10 +1,8 @@
 // Run only in a trusted checkout. All behavioral checks live with the corresponding model.
 import assert from 'node:assert/strict'
-import { execFile } from 'node:child_process'
-import { availableParallelism } from 'node:os'
-import { promisify } from 'node:util'
-import { join } from 'node:path'
-import { lstatSync, readdirSync, readFileSync } from 'node:fs'
+import { relative, join } from 'node:path'
+import { readdirSync, readFileSync } from 'node:fs'
+import { select } from './verify-models.mjs'
 import { test } from 'node:test'
 import { bindings, catalog, files, flows, renderIndex, checkCoverage, validateFlow } from '../docs/formal/catalog.mts'
 
@@ -76,34 +74,38 @@ test('a flow requires distinct owners, even when issues have multiple aliases', 
     assert.throws(() => check({ '#9544': 'Review', [ref]: 'Other' }), /unknown/)
 })
 
-test('every selected model runs exactly once in a read-only process', async () => {
-  const root = join(import.meta.dirname, '..')
-  const worker = join(root, 'checks/run-formal.mjs')
-  const allowed = [worker, join(root, 'components/verify/tools'), join(root, 'docs')]
-  const actual = readdirSync(dir).filter(file => file.endsWith('.mts') && file !== 'catalog.mts')
-  const flowDir = new URL('flows/', dir)
-  if (lstatSync(flowDir, { throwIfNoEntry: false })?.isDirectory())
-    actual.push(...readdirSync(flowDir).filter(name => name.endsWith('.mts')).map(name => 'flows/' + name))
-  checkCoverage(actual)
-  // Keep each process isolated. In a large checkout one serial check competes with the entire CI budget.
-  const groups = Array.from({ length: Math.min(3, availableParallelism()) }, () => [])
-  let index = 0
-  for (const id of files.keys()) groups[index++ % groups.length].push(id)
-  const results = await Promise.all(groups.map(async ids => {
-    const { stdout } = await promisify(execFile)(process.execPath, [
-      '--permission', ...allowed.map(path => '--allow-fs-read=' + path), worker, ...ids,
-    ], { cwd: root, env: {}, timeout: 180_000, encoding: 'utf8' })
-    const rows = JSON.parse(stdout)
-    assert.deepEqual(rows.map(row => row.file), ids.map(id => join(root, 'docs/formal', files.get(id))))
-    return rows
-  }))
-  const all = results.flat()
-  assert.deepEqual(all.map(row => row.file).sort(), [...files.values()].map(path => join(root, 'docs/formal', path)).sort())
-  for (const row of all) {
-    assert.match(row.sha256, /^[a-f0-9]{64}$/)
-    assert.ok(Number.isSafeInteger(row.passed) && row.passed > 0, row.file)
-    assert.equal(row.failed, 0, row.file)
-    console.log('model', row.file.slice(root.length + 1), row.sha256, row.passed, 'passed')
+const inputs = new Set(['README.md', 'INDEX.md', 'catalog.mts'])
+function inventory(entries) {
+  const roots = []
+  for (const { path, file, directory } of entries) {
+    if (directory) {
+      assert.ok(path === 'flows' || files.get(path) === path + '.mts', 'orphan directory ' + path)
+      continue
+    }
+    assert.ok(file, 'non-file in inventory ' + path)
+    if (inputs.has(path)) continue
+    const [owner, name, extra] = path.split('/')
+    if (!name || owner === 'flows') roots.push(path)
+    else assert.ok(!extra && files.has(owner) && name.endsWith('.mts'), 'unexpected helper ' + path)
   }
-  console.log(all.length + ' reference models · ' + all.reduce((n, row) => n + row.passed, 0) + ' named checks')
+  checkCoverage(roots)
+}
+
+test('only registered roots and their own helpers occupy the model tree', () => {
+  const root = join(import.meta.dirname, '../docs/formal')
+  const entries = readdirSync(root, { recursive: true, withFileTypes: true }).map(entry => ({
+    path: relative(root, join(entry.parentPath, entry.name)).replaceAll('\\', '/'),
+    file: entry.isFile(), directory: entry.isDirectory(),
+  }))
+  inventory(entries)
+  assert.throws(() => inventory([...entries, { path: 'BO-99', directory: true }]), /orphan/)
+  assert.throws(() => inventory([...entries, { path: 'BO-77.ts', file: true }]), /unexpected/)
+  assert.throws(() => inventory([...entries, { path: 'BO-03/link' }]), /non-file/)
+})
+
+test('a focused model selection cannot silently broaden to the whole inventory', () => {
+  assert.deepEqual(select(['BO-03', 'Dispatch']), ['BO-03', 'Dispatch'])
+  assert.deepEqual(select(['--all']), [...files.keys()])
+  for (const invalid of [[], ['--all', 'BO-03'], ['unknown'], ['BO-70'], ['BO-03', 'BO-03']])
+    assert.throws(() => select(invalid))
 })

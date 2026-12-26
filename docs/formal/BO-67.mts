@@ -1,6 +1,6 @@
-import './BO-67/traces.mts'
-import './BO-67/search.mts'
-import './BO-67/controls.mts'
+import './BO-67/traces.test.mts'
+import './BO-67/search.test.mts'
+import './BO-67/controls.test.mts'
 
 // MCP Builder. A model of its decisions, not a check of the shipped recipe.
 // Sources: components/BO-67.md, reviews V1-67-A to V1-67-C and the V1-67-C row

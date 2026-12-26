@@ -1,6 +1,6 @@
-import './BO-52/traces.mts'
-import './BO-52/search.mts'
-import './BO-52/controls.mts'
+import './BO-52/traces.test.mts'
+import './BO-52/search.test.mts'
+import './BO-52/controls.test.mts'
 
 // Terminal View. A model of its decisions, not a check of the shipped guide.
 // Sources: components/BO-52.md, reviews V1-52-A to V1-52-C and the V1-52-B row

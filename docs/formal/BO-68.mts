@@ -1,6 +1,6 @@
-import './BO-68/traces.mts'
-import './BO-68/search.mts'
-import './BO-68/controls.mts'
+import './BO-68/traces.test.mts'
+import './BO-68/search.test.mts'
+import './BO-68/controls.test.mts'
 
 // Device Pairing. A model of its decisions, not a check of shipped code.
 // Sources: components/BO-68.md, reviews V1-68-A to V1-68-D and the V1-68-B row
