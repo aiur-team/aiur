@@ -12,18 +12,18 @@ export type Trace = {
 }
 
 function transaction<T>(db: DatabaseSync, work: () => T): T {
-  db.exec(`BEGIN IMMEDIATE;
-    CREATE TABLE IF NOT EXISTS imports (
-      file TEXT, epoch TEXT, offset INTEGER NOT NULL, PRIMARY KEY (file, epoch)
-    ) STRICT;
-    CREATE TABLE IF NOT EXISTS rejected (
-      file TEXT, epoch TEXT, offset INTEGER, reason TEXT NOT NULL, PRIMARY KEY (file, epoch, offset)
-    ) STRICT;
-    CREATE TABLE IF NOT EXISTS observations (
-      position INTEGER PRIMARY KEY, stream TEXT NOT NULL, seq INTEGER NOT NULL, revision INTEGER NOT NULL,
-      entry TEXT NOT NULL, corrects INTEGER REFERENCES observations, UNIQUE (stream, seq, revision)
-    ) STRICT`)
+  db.exec('BEGIN IMMEDIATE')
   try {
+    db.exec(`CREATE TABLE IF NOT EXISTS imports (
+        file TEXT, epoch TEXT, offset INTEGER NOT NULL, PRIMARY KEY (file, epoch)
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS rejected (
+        file TEXT, epoch TEXT, offset INTEGER, reason TEXT NOT NULL, PRIMARY KEY (file, epoch, offset)
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS observations (
+        position INTEGER PRIMARY KEY, stream TEXT NOT NULL, seq INTEGER NOT NULL, revision INTEGER NOT NULL,
+        entry TEXT NOT NULL, corrects INTEGER REFERENCES observations, UNIQUE (stream, seq, revision)
+      ) STRICT`)
     const result = work()
     db.exec('COMMIT')
     return result
@@ -75,13 +75,19 @@ export async function importTrace(trace: Trace, db: DatabaseSync, most: number) 
   }
   if (!Number.isSafeInteger(most) || most < 1) throw new TypeError('invalid page size')
 
-  const saved = () => Number(db.prepare('SELECT offset FROM imports WHERE file=? AND epoch=?').get(file, fileEpoch)?.offset ?? 0)
+  // A damaged position could skip lines, so stop instead of guessing.
+  const position = (offset: number) => {
+    if (!Number.isSafeInteger(offset) || offset < 0) throw new Error('unusable position')
+    return offset
+  }
+  const saved = () => position(Number(db.prepare('SELECT offset FROM imports WHERE file=? AND epoch=?').get(file, fileEpoch)?.offset ?? 0))
   const from = transaction(db, saved), counts = { inserted: 0, superseded: 0, duplicate: 0, rejected: 0 }
   const page = await trace.read(from, most)
   if (page.length > most) throw new Error('page larger than requested')
   const end = page.lastIndexOf(10) + 1
   if (!end) return { state: page.length === most ? 'oversized' as const : 'waiting' as const, offset: from, ...counts }
 
+  const next = position(from + end)
   return transaction(db, () => {
     // Another importer saved this page first.
     if (saved() !== from) return { state: 'moved' as const, offset: saved(), ...counts }
@@ -97,8 +103,8 @@ export async function importTrace(trace: Trace, db: DatabaseSync, most: number) 
       start = stop + 1
     }
     db.prepare('INSERT INTO imports VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET offset = excluded.offset')
-      .run(file, fileEpoch, from + end)
-    return { state: 'imported' as const, offset: from + end, ...counts }
+      .run(file, fileEpoch, next)
+    return { state: 'imported' as const, offset: next, ...counts }
   })
 }
 

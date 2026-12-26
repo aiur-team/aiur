@@ -119,6 +119,28 @@ test('a failed save keeps neither the page nor its position', async t => {
   assert.equal((await importTrace(trace('a', bytes), db, 4096)).inserted, 2)
 })
 
+test('a failed setup releases the journal, and works once repaired', async t => {
+  const db = memory(t), bytes = lines(event(1))
+  // The name of one table is already taken by an index.
+  db.exec('CREATE TABLE other (id INTEGER); CREATE INDEX rejected ON other (id)')
+  await assert.rejects(importTrace(trace('a', bytes), db, 4096), /rejected/)
+  assert.equal(db.isTransaction, false)
+  assert.equal(db.prepare("SELECT count(*) AS n FROM sqlite_schema WHERE name='imports'").get()?.n, 0)
+  db.exec('DROP INDEX rejected')
+  assert.equal((await importTrace(trace('a', bytes), db, 4096)).inserted, 1)
+})
+
+test('a position outside the file format is refused before reading or saving', async t => {
+  const db = memory(t), bytes = lines(event(1)), untouched = { ...trace('a', bytes), read: async () => assert.fail('read') }
+  await importTrace(trace('a', Buffer.alloc(0)), db, 10)
+  db.exec("INSERT INTO imports VALUES ('a', 'f1', -1)")
+  await assert.rejects(importTrace(untouched, db, 4096), /unusable position/)
+  // The next position would no longer be an exact number.
+  db.prepare('UPDATE imports SET offset=?').run(BigInt(Number.MAX_SAFE_INTEGER))
+  await assert.rejects(importTrace({ ...trace('a', bytes), read: async () => bytes }, db, 4096), /unusable position/)
+  assert.deepEqual([saved(db), db.isTransaction], [[], false])
+})
+
 test('two importers of one file save each page once', async t => {
   const db = memory(t), bytes = lines(event(1), event(2), event(1, { data: 'changed' }))
   const both = await Promise.all([1, 2].map(() => importTrace(trace('a', bytes), db, 4096)))
