@@ -1,6 +1,6 @@
 // docs/research/2026-12-15-aiur-v1-component-review/implementation/
 // components/BO-72.md:48–64,112–115,126–185,197 and integration/reviews/66-78.md (V1-72).
-// components/speech-transcription/src/segment.ts:35–47 at db70aa1e still accepts a commit past a different preview.
+// #9601 corrected the competing commit. See components/verify/test/segment.test.ts for the implementation comparison.
 import assert from 'node:assert/strict'
 import test from 'node:test'
 

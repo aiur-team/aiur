@@ -175,6 +175,20 @@ test('focus selects the owner and direct feature consumers without importing on 
   assert.doesNotMatch(focused.output, /^(?:baseline|components) /m)
 })
 
+test('catalog shows a direct example under both components, excluding source-only imports', t => {
+  const { put, run } = fixture(t)
+  put('speech/src/segment.ts', 'export const id = 7')
+  put('other/src/job.ts', 'export const job = 3')
+  put('verify/src/check.ts', "import { job } from '../../other/src/job.ts'\nexport const check = () => job")
+  put('verify/test/unit.test.ts', good)
+  put('verify/test/segment.test.ts', "import { id } from '../../speech/src/segment.ts'\nthrow Error('must not load')")
+  const catalog = run('--catalog')
+  assert.equal(catalog.code, 0, catalog.output)
+  assert.match(catalog.output, /^speech\s+1 file\s+verify\/test\/segment\.test\.ts$/m)
+  assert.match(catalog.output, /^verify\s+2 files\s+verify\/test\/segment\.test\.ts$/m)
+  assert.match(catalog.output, /^other\s+2 files\s+Unit tests only$/m)
+})
+
 test('focus rejects an empty selection, a traversal and mixed timing options', t => {
   const { put, run } = fixture(t)
   put('a/basic.test.ts', good)

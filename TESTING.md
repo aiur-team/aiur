@@ -8,7 +8,7 @@ node scripts/test-components.mts --list --for group-runner
 node scripts/test-components.mts --for group-runner
 ```
 
-The first two commands only read filenames, registrations and imports. The third runs Runner's tests and the Work Claims example that uses Runner. Change the directory name to test another component. Folders containing only plans have no runnable cases.
+The first two commands only read filenames, registrations and imports. The catalog lists direct examples under each component they import. The third runs Runner's tests and the Work Claims example that uses Runner. Change the directory name to test another component. Folders containing only plans have no runnable cases.
 
 For a single scenario use `node --test components/work-claims/features.test.mts`. Read the inputs and assertions in that file. Focused selection follows one level of direct relative TypeScript and JavaScript imports. It includes consumers that import a producer in their source. Dynamic imports, package aliases, side-effect-only imports and indirect callers need the full suite. The focused command prints the cases and a summary. A skip stays unverified. Only the [full suite](CONTRIBUTING.md#measure-a-change) produces timing evidence for comparison.
 
@@ -33,6 +33,8 @@ If Node reports only a file name or omits case totals, the run is unverified. Fo
 | [Telemetry](components/group-telemetry/features.test.mts) | Measure a delivery once across two copies | Dispute the same revision in either order |
 | [Analytics](components/group-delivery/features.test.mts) | Compare actual runner timing and coverage | Omit a result or change the selection |
 | [Usage](components/group-usage/features.test.mts) | Send observed totals to Analytics | Distinguish zero from missing usage |
+| [Worker handoff](components/group-runner/test/handoff.test.mts) | Deliver a real code role, ticket and Verify guide | Substitute a receipt from an older step |
+| [Verify](components/verify/test/segment.test.ts) | Compare a speech commit with eight independent rows | Let a rival segment replace an open preview |
 | [Contracts](components/shared-contracts/features.test.mts) | Grade a transcript result against its required cases | Require live evidence from a fixture |
 | [Donate](components/donate/) | Run registered offline checks with `--for donate` | Reject stale allowance and unauthorized review input |
 

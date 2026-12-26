@@ -13,6 +13,8 @@ On a trusted Aiur V1 checkout, use the **original implementation ticket** or pac
 2. Inspect the contract in `docs/formal/<model>.mts`. Match the ticket, scope, assumptions, invariants and exclusions to your question. A passing model may omit your rule. Identify the specific check or report **outside scope**. An unavailable model stays **unverified**. A failed check needs investigation.
 3. Compare with [the actual component](https://github.com/aiur-team/aiur/blob/v1/TESTING.md) when permitted. Report model and implementation results separately, including the revision, input, observed outcome and what remains unknown. A model check never substitutes for the component test. Do not run untrusted code to fill a gap.
 
+For a TypeScript example, [compare a real speech reducer](https://github.com/aiur-team/aiur/blob/v1/components/verify/test/segment.test.ts). The worker supplies independent rows and an allowed case. `checkTable` compares observable state, including the draft and cursor on refusal. `inspect` must also identify a deliberately faulty reducer. Run `node scripts/test-components.mts --for speech-transcription` on trusted sources.
+
 Outside Aiur, use the project's own checks.
 
 1. **Pin the question.** Ask what must never happen. Record the approved statement, candidate digest, admissible inputs, environment, harness, checker version and limits. Keep the expected answer independent of the change. If the candidate also rewrites its own rule, ask the owner to resolve it.
