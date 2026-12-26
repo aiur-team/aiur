@@ -141,7 +141,7 @@ function checkMounts(rule: typeof mount) {
     const exports = list.map((item, index) => ({ ...item, from: 'export ' + index })), { reads: table, duplicate } = rule(exports)
     for (const name of ['quota', 'usage', 'worker']) {
       const fit = exports.filter((item, index) => item.name === name && options.indexOf(list[index]) < 2)
-      assert.equal(table.get(name)?.from, fit[0]?.from)
+      assert.equal(table.get(name)?.from, fit[0]?.from, 'mounted the wrong export')
       assert.deepEqual(duplicate.filter(from => fit.some(item => item.from === from)), fit.slice(1).map(item => item.from))
     }
     assert.ok(table.size + duplicate.length <= length)
@@ -155,7 +155,7 @@ function checkRequests(rule: typeof accept) {
   for (const transport of ['stdio', 'http'] as const) for (const identity of [null, 'A']) for (const origin of ['known', 'foreign'] as const)
     for (const input of ['fine', 'names an account', 'malformed'] as const) for (const ask of ['list', 'call'] as const) {
       const result = rule({ transport, identity, origin, input, ask }), doubts = [identity === null, transport === 'http' && origin === 'foreign', ask === 'call' && input !== 'fine']
-      assert.equal(typeof result === 'object', !doubts.includes(true))
+      assert.equal(typeof result === 'object', !doubts.includes(true), 'let a doubtful request in, or a good one out')
       if (typeof result === 'object') assert.equal(result.project, identity)
       requests++
     }
@@ -227,8 +227,9 @@ test('negative control: each check catches a real weaker rule, for the expected 
   ]
   for (const [change, reason] of weaker) assert.throws(() => explore({ ...rules, ...change }), { name: 'AssertionError', message: reason })
   // Letting the last export of a name win, and mounting a change.
-  assert.throws(() => checkMounts(exports => mount(exports.toReversed())), assert.AssertionError)
-  assert.throws(() => checkMounts(exports => mount(exports.map(item => ({ ...item, effect: 'read' })))), assert.AssertionError)
+  assert.throws(() => checkMounts(exports => mount(exports.toReversed())), { name: 'AssertionError', message: /mounted the wrong export/ })
+  assert.throws(() => checkMounts(exports => mount(exports.map(item => ({ ...item, effect: 'read' })))), { name: 'AssertionError', message: /mounted the wrong export/ })
   // Listing names before the caller is known.
-  assert.throws(() => checkRequests(request => request.ask === 'list' && request.origin === 'known' ? { project: request.identity ?? 'A' } : accept(request)), assert.AssertionError)
+  assert.throws(() => checkRequests(request => request.ask === 'list' && request.origin === 'known' ? { project: request.identity ?? 'A' } : accept(request)), { name: 'AssertionError', message: /let a doubtful request in/ })
+  assert.deepEqual([checkMounts(exports => mount([...exports])), checkRequests(request => accept({ ...request }))], [259, 48])
 })
