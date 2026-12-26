@@ -73,6 +73,16 @@ Include a compact listener summary in the [initial brief](DELEGATION.md#worker-b
 
 An unsupported wake can fall back to queued with a visible reason if the caller accepts that delay. Refusal or uncertain submission forbids another route. Suppress pending automatic notices on switching off. Never replay an interruption burst on restore. A queue receipt cannot prove consumption by the intended attempt and turn.
 
+### Listener recovery
+
+[Message Delivery](../components/BO-50.md#v1-50-b) owns the preference. Its caller supplies the durable authority for each listener and channel, run or watch.
+
+1. Read policy, current or inherited revision, cumulative unique holds and unread count together. Reads reduce only the unread suffix. Restore attention with one notice for newly held items still unread. A mode change requires a nonnegative safe integer revision and a distinct safe successor.
+2. Before sending, atomically move the stored offer to a dispatch record by scope and **notice revision**. An intervening mode change can preserve that offer with an older number. A returned preview grants no send. Cancel only unclaimed notices. After a crash reconcile an uncertain send against its original record under [delivery receipts](../components/BO-50.md#v1-50-c). Keep its count covered.
+3. On inconsistent counters or exhausted revisions, the owner can stop delivery at the authority even when an edit is unavailable. Fence the old scope, recover outstanding receipts and carry forward the unread backlog and coverage under a fresh scope. Never reset a live revision or replay uncertain sends.
+
+The settings fixture simulates the authority. Durable storage, stop and recovery are caller obligations.
+
 Keep [chat modes](../integration/KHALA.md#one-listener-contract), local percentage requests and workflow recovery independent. Event attention cannot lift a pause, hide a stop, grant spending or bypass admission. A parked worker stays parked even on immediate. Its authorized workflow can reconsider a saved wait even with notices off. Deliver any eligible notice with the continuation, without a second turn.
 
 ## Choose a channel

@@ -103,6 +103,7 @@ function updated(current: Current, previous: Setting['mode'], mode: Setting['mod
 
 /**
  * Update one listener preference if the revision and owner policy permit it.
+ * A change returns 'unavailable' unless the current revision and its successor are nonnegative safe integers.
  * @returns The effective mode and any new notice or a refusal. A pending count alone supports only the first notice.
  */
 export function changeMode(change: Change, authority: Authority) {
@@ -126,6 +127,9 @@ export function changeMode(change: Change, authority: Authority) {
     if (reason || requested === mode) {
       return { result: { changed: false, requested, effective: mode, previous: mode, reason: reason ?? 'unchanged',
         revision, pending, notice: null } }
+    }
+    if (!Number.isSafeInteger(revision) || revision < 0 || revision === Number.MAX_SAFE_INTEGER) {
+      return { result: 'unavailable' }
     }
     const save = updated(current, mode, requested, revision + 1)
     if (!save) return { result: 'unavailable' }

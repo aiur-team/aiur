@@ -354,6 +354,15 @@ export function routeFixture(id: string, cases = Object.hasOwn(routeChecks, id) 
   return { label, file, anchor, check, short, href: file + '#' + anchor }
 }
 
+// Keep new caller checks separate from the historical issue receipts.
+const callerChecks: typeof routeChecks = {
+  'V1-50-B': ['listener-recovery', 'Require a distinct safe revision. Persist holds across reads. Claim the stored notice by scope and notice revision before sending. At exhaustion, stop dispatch and recover under a fresh scope.', 'progress'],
+}
+
 export function routeFixtures(id: string) {
-  return [routeFixture(id), routeFixture(id, sessionChecks), ...walkthroughChecks.map(rows=>routeFixture(id, rows)), routeFixture(id, updateChecks), routeFixture(id, pickupChecks), routeFixture(id, commandChecks), routeFixture(id, monitorChecks), routeFixture(id, postMergeChecks), routeFixture(id, landingChecks), routeFixture(id, providerChecks), routeFixture(id, destinationChecks)].filter(f => f !== undefined)
+  const extra = [
+    sessionChecks, ...walkthroughChecks, updateChecks, pickupChecks, commandChecks, monitorChecks,
+    postMergeChecks, landingChecks, providerChecks, destinationChecks, callerChecks,
+  ]
+  return [routeFixture(id), ...extra.map(cases => routeFixture(id, cases))].filter(f => f !== undefined)
 }
