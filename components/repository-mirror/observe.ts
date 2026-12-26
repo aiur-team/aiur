@@ -4,8 +4,8 @@ const kinds = ['comment', 'review', 'check', 'pullRequest', 'issue', 'branch'] a
 const verdicts = ['APPROVED', 'CHANGES_REQUESTED', 'COMMENTED', 'DISMISSED', 'PENDING'] as const
 
 /**
- * An authenticated repository change normalized across webhook and polling sources. Keep separate
- * identities for check reruns.
+ * Normalize an authenticated webhook or poll. Set repoId to the numeric ID as text so renames keep
+ * the same identity. Each check attempt needs a distinct objectId.
  */
 export type Observation = {
   repoId: string, scope: string, visibility: string

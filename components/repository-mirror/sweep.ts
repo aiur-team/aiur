@@ -2,7 +2,10 @@ import type { DatabaseSync } from 'node:sqlite'
 import { observe, type Observation } from './observe.ts'
 
 type Scope = Pick<Observation, 'repoId' | 'scope' | 'visibility'>
-/** A resumable page ordered by change time. Fix the next window’s starting point before the first read. */
+/**
+ * Return the oldest change first so edits move to the end and the next page stays safe to resume.
+ * Fix the next window’s starting point before the first read.
+ */
 export type Page = { items: Observation[] | 'unchanged', next: string | null, until: string }
 /** The authorized page reader and refresh operations used to reconcile saved repository state. */
 export type Ports = {

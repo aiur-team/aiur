@@ -71,7 +71,10 @@ function run(mode = '--check') {
     process.exitCode = 1
     return
   }
-  if (mode === '--audit') return
+  if (mode === '--audit') {
+    console.log('Excluded directories · ' + [...omitted].join(', ') + '. Also excludes test, spec and declaration files.')
+    return
+  }
   const path = 'docs/api.json', data = serialize(result)
   if (mode === '--write') writeFileSync(path, data)
   else if (readFileSync(path, 'utf8') !== data) throw Error('Stale API reference. Run node scripts/api-docs.mts --write.')

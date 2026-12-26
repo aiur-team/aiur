@@ -34,6 +34,8 @@ node scripts/api-docs.mts --write
 node scripts/api-docs.mts --check
 ```
 
+The offline V1 checks do not install TypeScript or rebuild this index. A component change can leave the snapshot stale until a maintainer refreshes it. The website pin check rejects a stale snapshot. Run all four commands before changing the pin.
+
 Review the comments and generated `docs/api.json` before publishing. The main website pins this file alongside the rest of V1. Its publication check compares source paths and Git blob IDs with the same revision, so line links cannot silently move to a different version of a file. A changed input requires regeneration, including a change to a function body.
 
 The [compiler adapter](../scripts/api-docs/inspect.mts) uses the Apache-2.0 [TypeScript compiler API](https://github.com/microsoft/TypeScript/wiki/Using-the-Compiler-API) already installed for the website. It checks the compiler digest before loading it. An unavailable or mismatched compiler stops generation. There is no runtime package, automatic download or plugin discovery.

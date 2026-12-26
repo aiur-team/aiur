@@ -12,7 +12,10 @@ export type Receipt = {
 /** Inspect or apply cleanup against one authorized receipt and revision. */
 export type Request = Receipt & { revision: string, mode: 'report' | 'apply' }
 
-/** Ownership record and observations used to decide whether a checkout must be preserved. */
+/**
+ * Evidence for retaining or cleaning up a checkout. An incomplete or unavailable source can never
+ * confirm a condition that would permit deletion.
+ */
 export type RecordView = Receipt & {
   mode: 'managed' | 'borrowed', path: string, head: string,
   registration: string, identity: string, bytes: number,

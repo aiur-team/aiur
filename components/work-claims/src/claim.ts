@@ -1,6 +1,6 @@
 /**
- * An authenticated holder’s request to acquire or release a complete set of resources, including shared
- * files and publishing slots.
+ * Acquire or release a set of scopes for an authenticated holder. Supply canonical resource IDs for all shared
+ * files and publishing slots so two names for the same resource cannot bypass the claim.
  */
 export type Claim = {
   repoId: string
