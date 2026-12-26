@@ -5,7 +5,7 @@ import test from 'node:test'
 // integration/INTERFACES.md, components/shared-contracts/src/declaration.ts, src/coverage.ts and fixtures/versions.json.
 // Domain of the host: four packages with nine releases, installed, removed, restarted, chosen and called in every order.
 // Domain of one declaration: lists of up to two from seven examples, five majors, three names, four sets of earlier choices, four command entries.
-// Domain of the wire: five majors, eight results, five errors. Domain of coverage: two operations, lists of up to three from seventeen example records.
+// Domain of the wire: nine majors, two of them other spellings of one, eight results, five errors. Domain of coverage: two operations, lists of up to three from seventeen example records.
 export const contract = {
   owner: 'BO-04',
   scope: 'Declarations of operations as data, the host catalog made from them, one wire message, and one report of tested outcomes.',
@@ -14,6 +14,7 @@ export const contract = {
     'The host saves its accepted bindings, and changes them for one package at a time.',
     'Each reader receives the same raw bytes. A number token keeps its digits until the reader converts it.',
     'The caller says truthfully which examples ran.',
+    'A major is written as plain digits. 1.0 and 1e0 have the same value, but not every reader takes them, so all readers refuse them.',
   ],
   invariants: [
     'One operation ID and major, and one command path, belong to one package. A newcomer never replaces the first.',
@@ -238,6 +239,7 @@ test('BO-04 refused: a second owner of a command or an operation, and an example
   assert.deepEqual(declare({ ...full, operation: 'quota' }, []), { invalid: 'operation' })
   // Every part except the command is required.
   for (const part of ['owner', 'operation', 'major', 'effect', 'examples'] as const) assert.deepEqual(declare({ ...full, [part]: undefined }, []), { invalid: part })
+  for (const major of [1.5, NaN, Infinity]) assert.deepEqual(declare({ ...full, major }, []), { invalid: 'major' })
   assert.deepEqual([declare({ ...full, owner: ' ' }, []), declare({ ...full, effect: 'anything' }, [])], [{ invalid: 'owner' }, { invalid: 'effect' }])
 })
 
@@ -302,12 +304,13 @@ test('BO-04 bounded: every declaration of the domain is accepted whole or refuse
 type Token = { as: 'text' | 'number', raw: string } | null | undefined
 export type Message = { major: Token, result?: { revision?: Token, note?: string } | 'list' | null, error?: { code?: Token, reason?: string } | null }
 export type Decoded = { revision: string } | { error: 'denied' } | 'unsupportedMajor' | 'invalid'
-export type WeakerReader = 'revision through a float' | 'result before major' | 'strict fields' | 'first outcome wins' | 'empty means success' | 'major from text'
+export type WeakerReader = 'revision through a float' | 'result before major' | 'strict fields' | 'first outcome wins' | 'empty means success' | 'major from text' | 'any spelling of one'
+
 
 /** Reads the major version first, then exactly one outcome. */
 export function decode(m: Message, weaker?: WeakerReader): Decoded {
-  if (!m.major || (m.major.as !== 'number' && weaker !== 'major from text') || !/^[1-9]\d*$/.test(m.major.raw)) return 'invalid'
-  if (m.major.raw !== '1' && weaker !== 'result before major') return 'unsupportedMajor'
+  if (!m.major || (m.major.as !== 'number' && weaker !== 'major from text') || (!/^[1-9]\d*$/.test(m.major.raw) && weaker !== 'any spelling of one')) return 'invalid'
+  if (m.major.raw !== '1' && weaker !== 'result before major' && !(weaker === 'any spelling of one' && Number(m.major.raw) === 1)) return 'unsupportedMajor'
   const { result, error } = m
   if (error !== undefined && (result === undefined || weaker === 'first outcome wins')) return error?.code?.as === 'text' && error.code.raw === 'denied' ? { error: 'denied' } : 'invalid'
   if (result === undefined && weaker === 'empty means success') return { revision: '' }
@@ -318,12 +321,14 @@ export function decode(m: Message, weaker?: WeakerReader): Decoded {
 }
 
 const big = '9007199254740993', text = (raw: string): Token => ({ as: 'text', raw }), number = (raw: string): Token => ({ as: 'number', raw })
-const majors = [number('1'), number('2'), number('99'), text('1'), undefined]
+const majors = [number('1'), number('2'), number('99'), number('1.0'), number('1e0'), number('0'), number('-1'), text('1'), undefined]
 const results: Message['result'][] = [undefined, null, 'list', {}, { revision: text(big) }, { revision: text('00' + big), note: 'later' }, { revision: number(big) }, { revision: null }]
 const errors: Message['error'][] = [undefined, null, { code: text('denied'), reason: 'ended' }, { code: text('unheard of') }, { code: number('7') }]
 // Judged on the sent bytes, field by field.
 function misread(m: Message, got: Decoded) {
-  const one = m.major?.as === 'number' && m.major.raw === '1', other = m.major?.as === 'number' && m.major.raw !== '1'
+  const one = m.major?.as === 'number' && m.major.raw === '1', other = m.major?.as === 'number' && ['2', '99'].includes(m.major.raw)
+  if (m.major?.as === 'number' && !one && !other && got !== 'invalid') return 'readers disagree on the major'
+
   if (other !== (got === 'unsupportedMajor')) return 'major misread'
   if (typeof got === 'object' && (!one || (m.result !== undefined && m.error !== undefined))) return 'outcome invented'
   if (typeof got === 'object' && 'revision' in got) {
@@ -346,14 +351,15 @@ function readAll(weaker?: WeakerReader) {
 test('BO-04 bounded: every message keeps its revision, its error or its refusal', () => {
   const { count, found } = readAll()
   assert.deepEqual([...found], [])
-  assert.deepEqual(count, { invalid: 117, error: 1, revision: 2, unsupportedMajor: 80 })
+  assert.deepEqual(count, { invalid: 277, error: 1, revision: 2, unsupportedMajor: 80 })
   assert.deepEqual(decode({ major: number('1'), result: { revision: text(big), note: 'later' } }), { revision: big })
   assert.equal(decode({ major: number('99'), result: { revision: text(big) } }), 'unsupportedMajor')
 })
 
 test('BO-04 negative control: each weaker reader loses something', () => {
   const expected: Record<WeakerReader, string> = { 'revision through a float': 'revision changed', 'result before major': 'major misread', 'strict fields': 'good message refused',
-    'first outcome wins': 'outcome invented', 'empty means success': 'outcome invented', 'major from text': 'outcome invented' }
+    'first outcome wins': 'outcome invented', 'empty means success': 'outcome invented', 'major from text': 'outcome invented',
+    'any spelling of one': 'readers disagree on the major' }
   for (const [weaker, fault] of Object.entries(expected)) assert.ok(readAll(weaker as WeakerReader).found.has(fault), weaker)
   assert.deepEqual(decode({ major: number('1'), result: { revision: text(big) } }, 'revision through a float'), { revision: '9007199254740992' })
 })

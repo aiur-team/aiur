@@ -5,7 +5,7 @@ import test from 'node:test'
 // integration/methods.json (V1-05-C), integration/reviews/01-13.md. No code of this component is merged yet.
 // Domain of the study: four planned units, which fit the budget only after enough prices are known, eleven reports for the first unit and four for each other one,
 // a second trial ID, an edited study, one end of permission, one end of the study, a reopened worksheet, and every order of these actions.
-// Domain of the plan: each of eleven frozen fields changed once, and all orders of two pairs. Domain of the comparison: three designs, two pairs, four values for each unit.
+// Domain of the plan: each of eleven frozen fields changed once, 38 plans that cannot be frozen, and all orders of two pairs. Domain of the comparison: three designs, two pairs, four values for each unit.
 export const contract = {
   owner: 'BO-05',
   scope: 'One frozen study: which unit may be assigned next, which reports count, and what the comparison may say.',
@@ -18,11 +18,14 @@ export const contract = {
   invariants: [
     'Every issued unit stays in the denominator, also without a report. A planned unit that was not issued never counts.',
     'A verified delivery has a pass, its evidence, the assigned build and an end within the time limit. One missing field is enough to refuse it.',
-    'A report counts only for the frozen study, an issued unit and its first trial ID. An unknown value may be filled in later. A known value never changes.',
+    'A report counts only for the frozen study, an issued unit and its first trial ID. One trial ID belongs to one unit. Cost and time are finite numbers of at least 0.',
+    'An unknown value may be filled in later. A known value never changes.',
     'A unit is issued only with current permission, before the study ends, in the frozen order, within the failure limit and the budget.',
     'A reported run whose failure is still possible holds further units: no outcome yet, or a pass without its time.',
     'Unknown cost keeps its full reserve and is shown as unknown, never as zero.',
-    'Any changed choice gives another digest. A summary or a report starts nothing.',
+    'Any changed choice gives another digest, and the same choices give the same digest. The order in which the units are listed is no choice, because the seed sets their order.',
+    'A study without a working limit cannot be frozen. Time limit, failure limit, budget and seed are whole numbers of at least 0, and every text has content.',
+    'A summary or a report starts nothing.',
     'Paired and multi-arm results stay descriptive. Only a study that was frozen with two independent groups goes to the statistics owner.',
   ],
   progress: 'With permission, before the end, with budget, and with no failure or open outcome, the next unit is issued by one request. All four units can end verified. ' +
@@ -32,6 +35,7 @@ export const contract = {
     'Starting the worker. BO-01 checks permission again when it starts, because permission can end after the assignment.',
     'Reports are accepted after the end and after a revoked permission, since they describe work that was already assigned.',
     'The runner (BO-01), collecting records (BO-33) and every estimate, interval or p-value (BO-61).',
+    'Two arms may have the same build, for example a fresh and a prepared checkout. The served build then does not show the arm, and the run must record it.',
     'Whether the metric is useful, and whether an unregistered run was hidden outside the register.',
   ],
   tickets: {
@@ -48,15 +52,25 @@ export type Plan = { question: string, design: Design, units: readonly { unit: s
 export type Design = 'paired' | 'multi-arm' | 'independent-two-group'
 const fields = ['question', 'design', 'units', 'builds', 'metric', 'harness', 'base', 'seed', 'cutoff', 'maxFailures', 'budget'] as const satisfies readonly (keyof Plan)[]
 
-/** Gives the digest of a plan. All field names are fixed, so the order of properties cannot matter. */
-export function freeze(plan: Plan, forget?: keyof Plan) {
-  if (fields.some(field => plan[field] === undefined) || !plan.units.length || new Set(plan.units.map(row => row.unit)).size < plan.units.length) return 'invalid'
-  if (plan.units.some(row => !row.unit || !row.pair)) return 'invalid'
+export type WeakerPlan = `forget ${keyof Plan}` | 'any number is a limit' | 'the listed order counts' | 'an empty text is fine' | 'an incomplete pair is fine'
+
+// Whether the plan can be frozen: every field is there, every limit works and every pair is complete.
+function sound(plan: Plan, weaker?: WeakerPlan) {
+  if (fields.some(field => plan[field] === undefined) || !plan.units.length || new Set(plan.units.map(row => row.unit)).size < plan.units.length) return false
+  if ([plan.cutoff, plan.maxFailures, plan.budget, plan.seed].some(value => !Number.isSafeInteger(value) || value < 0) && weaker !== 'any number is a limit') return false
+  const texts = [plan.question, plan.metric, plan.harness, plan.base, plan.builds.warm, plan.builds.cold, ...plan.units.flatMap(row => [row.unit, row.pair])]
+  if (!texts.every(text => text?.trim()) && weaker !== 'an empty text is fine') return false
   // A pair is one unit of each arm.
   const arms = (pair: string) => plan.units.filter(row => row.pair === pair).map(row => row.arm).sort().join()
-  if (plan.design === 'paired' && plan.units.some(row => arms(row.pair) !== 'cold,warm')) return 'invalid'
-  const value = { ...plan, units: plan.units.map(row => [row.unit, row.pair, row.arm]), builds: [plan.builds.warm, plan.builds.cold] }
-  return JSON.stringify(fields.filter(field => field !== forget).map(field => value[field]))
+  return plan.design !== 'paired' || plan.units.every(row => arms(row.pair) === 'cold,warm') || weaker === 'an incomplete pair is fine'
+}
+
+/** Gives the digest of a plan. The order of properties and of listed units cannot matter. */
+export function freeze(plan: Plan, weaker?: WeakerPlan) {
+  if (!sound(plan, weaker)) return 'invalid'
+  const rows = plan.units.map(row => [row.unit, row.pair, row.arm]), units = weaker === 'the listed order counts' ? rows : rows.sort((a, b) => a[0] < b[0] ? -1 : 1)
+  const value = { ...plan, units, builds: [plan.builds.warm, plan.builds.cold] }
+  return JSON.stringify(fields.filter(field => weaker !== `forget ${field}`).map(field => value[field]))
 }
 
 /** Orders the pairs, and the two arms inside each pair, from the seed alone. */
@@ -92,7 +106,8 @@ export type Weaker = 'count reports only' | 'count the plan' | 'any pass' | 'evi
   'second trial replaces' |
   'last row wins' | 'unknown cost is zero' | 'ignore failures' | 'ignore permission' | 'ignore the end' | 'any order' | 'spend the last reserve twice' | 'summary issues the next unit' |
   'a timeout is only missing' | 'another build is unknown' |
-  'an open outcome is no risk' | 'a pass without its time is no risk' | 'verified units are swapped' | 'a broken report counts'
+  'an open outcome is no risk' | 'a pass without its time is no risk' | 'verified units are swapped' | 'a broken report counts' | 'one trial serves two units'
+
 export const start: State = { issued: 0, rows: {}, approved: true, closed: false }
 
 // A failure, a timeout or a pass after the time limit.
@@ -151,8 +166,12 @@ export function step(s: State, a: Action, weaker?: Weaker): { state: State, answ
       if (!issued.includes(a.unit) && weaker !== 'unissued row') return to('not issued')
       // Unknown is written as null. A field that is absent, or a number below zero, is no report.
       const { trial, elapsed, cost } = a.row, names = ['result', 'served', 'evidence', 'elapsed', 'cost'] as const
-      if ((!trial || names.some(name => a.row[name] === undefined) || [elapsed, cost].some(value => value !== null && !(value >= 0))) && weaker !== 'a broken report counts') return to('invalid')
+      if ((!trial || names.some(name => a.row[name] === undefined) || [elapsed, cost].some(value => value !== null && !(Number.isFinite(value) && value >= 0))) &&
+        weaker !== 'a broken report counts') return to('invalid')
+            // One run is evidence for one unit only.
+      if (order.some(unit => unit !== a.unit && s.rows[unit]?.trial === trial) && weaker !== 'one trial serves two units') return to('conflictingTrial')
       const old = s.rows[a.unit]
+
       if (!old) return to('recorded', { rows: { ...s.rows, [a.unit]: a.row } })
       if (weaker === 'last row wins') return to('recorded', { rows: { ...s.rows, [a.unit]: { ...a.row, trial: old.trial } } })
       if (old.trial !== a.row.trial) return weaker === 'second trial replaces' ? to('recorded', { rows: { ...s.rows, [a.unit]: a.row } }) : to('conflictingTrial')
@@ -174,6 +193,7 @@ const first: Row[] = [good('u1'), { ...good('u1'), cost: null }, { ...good('u1')
   timeout('u1'), { ...good('u1'), result: 'fail', cost: 2 }, { trial: 'run-u1', result: null, served: null, evidence: null, elapsed: null, cost: null }, { ...good('u1'), trial: 'again-u1' }]
 const imported = (unit: string, row: Row, study = digest): Action => ({ do: 'import', study, unit, row })
 const actions: Action[] = [...order.map(unit => ({ do: 'issue' as const, unit })), ...first.map(row => imported('u1', row)), imported('u1', { ...good('u1'), cost: -1 }), imported('u1',
+  { ...good('u1'), elapsed: Infinity }), imported('u2', { ...good('u2'), trial: 'run-u1' }), imported('u1',
   good('u1'), freeze({ ...plan, harness: 'tests v2' })),
   ...['u2', 'u3'].flatMap(unit => [good(unit), { ...good(unit), cost: null }, timeout(unit), { ...good(unit), served: assigned(unit) === 'w1' ? 'c1' : 'w1' }].map(row => imported(unit, row))),
   imported('u4', good('u4')), { do: 'summarize' }, { do: 'reopen' }, { do: 'revoke' }, { do: 'close' }]
@@ -195,7 +215,8 @@ function broken(before: State, a: Action, after: State, { is, summary }: Answer)
     const old = before.rows[unit]
     if (!old && (a.do !== 'import' || a.study !== digest)) return 'row of another study'
     if (!order.slice(0, after.issued).includes(unit)) return 'row without an assignment'
-    if (row.cost !== null && row.cost < 0) return 'broken report saved'
+    if ([row.cost, row.elapsed].some(value => value !== null && (value < 0 || value === Infinity))) return 'broken report saved'
+    if (Object.entries(after.rows).some(([other, two]) => other !== unit && two.trial === row.trial)) return 'one trial counted twice'
     if (old && old.trial !== row.trial) return 'trial replaced'
     if (old && (Object.keys(old) as (keyof Row)[]).some(name => old[name] !== null && old[name] !== row[name])) return 'evidence changed'
   }
@@ -267,8 +288,14 @@ test('BO-05 refused: a pass, a timeout and an absent report are one of three, an
     ['mismatchedSpec', 'not issued', 'recorded', 'conflictingTrial', 'conflictingTrial'])
   for (const part of ['trial', 'result', 'served', 'evidence', 'elapsed', 'cost'] as const) assert.equal(run([issue('u1'), imported('u1', { ...good('u1'),
     [part]: undefined })]).answers[1], 'invalid', part)
-  for (const bad of [{ elapsed: -1 }, { cost: NaN }]) assert.equal(run([issue('u1'), imported('u1', { ...good('u1'), ...bad })]).answers[1], 'invalid')
-  assert.equal(run([issue('u9')]).answers[0], 'unknown unit')
+  for (const bad of [{ elapsed: -1 }, { cost: NaN }, { cost: Infinity }, { elapsed: Infinity }]) assert.equal(run([issue('u1'), imported('u1', { ...good('u1'), ...bad })]).answers[1], 'invalid')
+    assert.equal(run([issue('u9')]).answers[0], 'unknown unit')
+  // The same trial ID on two units, with two served builds. The second one is refused in either order.
+  const twice = [imported('u1', { ...good('u1'), trial: 'X' }), imported('u2', { ...good('u2'), trial: 'X' })]
+  for (const [one, two] of [twice, [...twice].reverse()]) assert.deepEqual(run([issue('u1'), issue('u2'), one, two]).answers.slice(2), ['recorded', 'conflictingTrial'])
+  // A pass exactly at the time limit is in time, and a cost of zero is known.
+  const edge = run([issue('u1'), imported('u1', { ...good('u1'), elapsed: 2, cost: 0 }), issue('u2'), total])
+  assert.deepEqual([edge.answers[2], edge.summary!.verified, edge.summary!.unknownCost], ['issued', 1, 1])
 })
 
 test('BO-05 recovery: a reopened worksheet keeps the lost unit, and a late price completes its row', () => {
@@ -286,7 +313,7 @@ test('BO-05 recovery: a reopened worksheet keeps the lost unit, and a late price
 test('BO-05 bounded: every order of assignments, reports, endings and summaries', () => {
   const { states, steps, answers, best, found } = explore()
   assert.deepEqual(found, [])
-  assert.deepEqual([states, steps, best], [1_233, 35_758, 4])
+  assert.deepEqual([states, steps, best], [1_297, 40_208, 4])
   for (const outcome of ['issue issued', 'issue already issued', 'issue denied', 'issue ended', 'issue out of order', 'issue stopped', 'issue held', 'issue no budget', 'import recorded',
     'import completed', 'import invalid',
     'import already recorded', 'import conflictingTrial', 'import mismatchedSpec', 'import not issued', 'summarize summary']) assert.ok(answers.has(outcome), outcome)
@@ -302,7 +329,7 @@ test('BO-05 negative control: each weaker rule breaks its promise', () => {
     'any order': 'frozen order broken', 'summary issues the next unit': 'hidden start', 'a timeout is only missing': 'failure hidden', 'another build is unknown': 'exposure hidden',
     'an open outcome is no risk': 'issued while a failure was possible', 'a pass without its time is no risk': 'issued while a failure was possible',
       'verified units are swapped': 'wrong unit named',
-    'a broken report counts': 'broken report saved', 'spend the last reserve twice': 'over budget',
+    'a broken report counts': 'broken report saved', 'one trial serves two units': 'one trial counted twice', 'spend the last reserve twice': 'over budget',
   }
   for (const [weaker, fault] of Object.entries(expected)) assert.ok(explore(weaker as Weaker, fault).found.includes(fault), weaker)
   assert.ok(explore('unknown cost is zero', 'unknown cost hidden').found.includes('unknown cost hidden'))
@@ -312,15 +339,34 @@ test('BO-05 negative control: each weaker rule breaks its promise', () => {
   assert.deepEqual([rate(), rate('count reports only')], ['1 of 2', '1 of 1'])
 })
 
+const [warm, cold] = plan.units
+const changed: Partial<Plan>[] = [{ question: 'Other?' }, { design: 'multi-arm' }, { units: plan.units.slice(0, 2) }, { builds: { warm: 'w2', cold: 'c1' } }, { metric: 'delivery v2' },
+  { harness: 'tests v2' }, { base: 'b2' }, { seed: 8 }, { cutoff: 3 }, { maxFailures: 1 }, { budget: 6 }]
+const unsound: Partial<Plan>[] = [...(['cutoff', 'maxFailures', 'budget', 'seed'] as const).flatMap(name => [NaN, Infinity, -1, 0.5].map(value => ({ [name]: value }))),
+  ...(['question', 'metric', 'harness', 'base'] as const).map(name => ({ [name]: ' ' })), { builds: { warm: '', cold: 'c1' } }, { units: [] }, { units: [warm, warm] }, { units: [warm] },
+  { units: [warm, { ...cold, arm: 'warm' }] }, { units: [warm, { ...cold, unit: '' }] }, { units: [{ ...warm, pair: '' }, { ...cold, pair: '' }] },
+  ...fields.map(name => ({ [name]: undefined }))]
+// Judged by hand: which plans hold the same choices, which hold others, and which have no working limit.
+function freezeAll(weaker?: WeakerPlan) {
+  const found = new Set<string>(), first = freeze(plan, weaker)
+  for (const units of [[...plan.units].reverse(), [plan.units[2], warm, plan.units[3], cold]]) if (freeze({ ...plan, units }, weaker) !== first) found.add('same choices, other digest')
+  const digests = [first, ...changed.map(change => freeze({ ...plan, ...change }, weaker))]
+  if (new Set(digests).size < digests.length || digests.includes('invalid')) found.add('changed choice, same digest')
+  for (const change of unsound) if (freeze({ ...plan, ...change }, weaker) !== 'invalid') found.add('study without a working limit')
+  return found
+}
+
 test('BO-05 bounded: each changed choice gives a new digest, and a seed gives one order', () => {
-  const changed: Partial<Plan>[] = [{ question: 'Other?' }, { design: 'multi-arm' }, { units: plan.units.slice(0, 2) }, { builds: { warm: 'w2', cold: 'c1' } }, { metric: 'delivery v2' },
-    { harness: 'tests v2' }, { base: 'b2' },
-    { seed: 8 }, { cutoff: 3 }, { maxFailures: 1 }, { budget: 6 }]
+  assert.deepEqual([[...freezeAll()], changed.length, unsound.length], [[], 11, 38])
   assert.deepEqual(changed.map(change => Object.keys(change)[0]), fields)
-  assert.equal(new Set([plan, ...changed.map(change => ({ ...plan, ...change }))].map(item => freeze(item))).size, 12)
   assert.equal(freeze(Object.fromEntries(Object.entries(plan).reverse()) as Plan), digest)
   // The weaker digest forgets one field. Then a changed study accepts the old rows.
-  for (const change of changed) { const name = Object.keys(change)[0] as keyof Plan; assert.equal(freeze({ ...plan, ...change }, name), freeze(plan, name)) }
+  for (const field of fields) assert.ok(freezeAll(`forget ${field}`).has('changed choice, same digest'), field)
+  for (const [weaker, fault] of Object.entries({ 'any number is a limit': 'study without a working limit', 'the listed order counts': 'same choices, other digest',
+    'an empty text is fine': 'study without a working limit', 'an incomplete pair is fine': 'study without a working limit' })) assert.ok(freezeAll(weaker as WeakerPlan).has(fault), weaker)
+  // Zero is a working limit, one build for both arms is allowed, and other designs need no pairs.
+  for (const change of [{ maxFailures: 0, budget: 0, cutoff: 0, seed: 0 }, { builds: { warm: 'w1', cold: 'w1' } }, { design: 'multi-arm' as const,
+    units: [warm] }]) assert.notEqual(freeze({ ...plan, ...change }), 'invalid')
   assert.deepEqual(order, orderPairs(plan))
   const orders = new Set<string>()
   for (let seed = 0; seed < 200; seed++) {
@@ -330,11 +376,6 @@ test('BO-05 bounded: each changed choice gives a new digest, and a seed gives on
     orders.add(got.join())
   }
   assert.equal(orders.size, 8)
-  const [warm, cold] = plan.units
-  for (const units of [[], [warm, warm], [warm], [warm, { ...cold, arm: 'warm' as const }], [warm, { ...cold, unit: '' }], [{ ...warm, pair: '' }, { ...cold,
-    pair: '' }]]) assert.equal(freeze({ ...plan, units }), 'invalid')
-  assert.notEqual(freeze({ ...plan, design: 'multi-arm', units: [warm] }), 'invalid')
-  for (const field of fields) assert.equal(freeze({ ...plan, [field]: undefined }), 'invalid', field)
 })
 
 // One measured value for each unit. null: no value was reported.

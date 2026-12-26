@@ -6,6 +6,8 @@ import test from 'node:test'
 // Domain of the owners: two paths, each absent or with one of seven sets of matching owners, before and after, and a missing base.
 // Domain of the imports: which of two files of one package are public before and after, a file that changes its owner, five imports of a CLI, a Rust importer, an import inside the package,
 // an import back, gaps in either language and one or two declarations of an operation.
+// Domain of the declarations: three files that hold one operation at major 1, at major 2 or not, before and after.
+
 // Domain of the growth: two files with six contents before and after, one generated file, four expected digests, one of them for another head.
 // Domain of the review: every combination of its findings, at one revision or with one part from another base or head.
 export const contract = {
@@ -18,10 +20,12 @@ export const contract = {
     'The list of similar code was made for the same base and head.',
   ],
   invariants: [
-    'Only a problem that is new at the head blocks. The same problem with other owners is new.',
+    'Only a problem that is new at the head blocks. A file with another set of tied owners is new and needs review, also when one owner left.',
+    'An old import or declaration is old only with the same owners. The same files under another owner are a new problem.',
+    'A second declaration of one operation and major is new only if a declaration was added. Removing one of three never blocks.',
     'Every import that reaches a private file of another owner is reported with both paths, also when only the export or the owner changed.',
     'A link between owners that lies on a circle, and did not before, blocks. It is named with both owners.',
-    'An import inside one owner, or of a public file, is no finding. Two callers of one operation are no duplicate, two declarations are.',
+    'An import inside one owner, or of a public file, is no finding. Two callers of one operation are no duplicate, two declarations of one ID and major are. Two majors may stand side by side.',
     'A gap in the head never gives a clean result, and never hides a violation that was found. An operation without a name is a gap.',
     'A finding that a gap in the base could have hidden is unsure. It is named, it keeps the result from being clean, and the change is not blamed for it.',
     'Added, removed and moved lines are counted once. A move adds nothing, a copy is growth, and an unread file is uncounted, not zero.',
@@ -113,18 +117,24 @@ test('BO-12 negative control: each weaker ownership rule hides or invents a conf
 })
 
 export type Import = { from: string, language: 'ts' | 'rust', as: string, to: string | null }
+export type Operation = { id: string, major: number, owner: string, file: string }
 // owners: the owner of each file. exports: the public files. to is null when the tool could not resolve the import.
 export type Graph = { owners: Readonly<Record<string, string>>, exports: readonly string[], imports: readonly Import[], unread: readonly ('ts' | 'rust')[],
-  operations: readonly { id: string, owner: string, file: string }[] }
+  operations: readonly Operation[] }
 export type Edge = { from: string, to: string, owner: string }
-export type EdgeReport = 'missingBase' | { is: 'clean' | 'blocked' | 'incompleteGraph', violations: Edge[], inherited: Edge[], duplicates: { id: string, files: string[] }[],
+export type EdgeReport = 'missingBase' | { is: 'clean' | 'blocked' | 'incompleteGraph', violations: Edge[], inherited: Edge[], duplicates: { id: string, major: number, files: string[] }[],
+
   cycles: string[],
   // Findings that may be older than this change.
   unsure: string[], gaps: string[] }
 export type WeakerEdges = 'only changed imports' | 'trust the written name' | 'gap is clean' | 'gap hides findings' | 'own files count' | 'public files count' | 'callers are duplicates' |
   'one declaration is enough' | 'old and new alike' |
   'a gap in the base is old debt' | 'ignore cycles' | 'any owner is the same' | 'an owner on an old circle is old' |
-  'every name has an owner' | 'an unnamed operation is dropped' | 'blame the change for an unread base'
+  'every name has an owner' | 'an unnamed operation is dropped' | 'blame the change for an unread base' |
+  'a removed declaration is new' | 'one major for each name' | 'old declarations stay new' |
+  'the importer may change its owner' | 'a declaration may change its owner'
+
+
 
 
 const key = ({ from, to }: { from: string, to: string }) => JSON.stringify([from, to])
@@ -143,11 +153,14 @@ const forbidden = (graph: Graph, weaker?: WeakerEdges) => graph.imports.flatMap(
 // Everything that the tools did not read or could not resolve.
 const gapsOf = (graph: Graph, weaker?: WeakerEdges) => [...graph.unread.map(language => language + ' not read'),
   ...graph.imports.filter(item => !item.to || !ownerOf(graph, item.to, weaker) || !ownerOf(graph, item.from, weaker)).map(item => item.from + ' imports ' + item.as),
-  ...graph.operations.filter(item => !item.id && weaker !== 'an unnamed operation is dropped').map(item => 'operation without a name in ' + item.file)].sort()
+  ...graph.operations.filter(item => !(item.id && item.major && item.owner) && weaker !== 'an unnamed operation is dropped').map(item => 'operation without a name in ' + item.file)].sort()
 
-// Operations that are declared more than once.
-const claims = (graph: Graph) => [...new Set(graph.operations.flatMap(item => item.id || []))].sort().map(id => ({ id,
-  files: graph.operations.filter(item => item.id === id).map(item => item.file).sort() })).filter(item => item.files.length > 1)
+// Operations with more than one declaration of the same major.
+const claims = (graph: Graph, weaker?: WeakerEdges) => {
+  const named = graph.operations.filter(item => item.id && item.major).map(item => ({ ...item, major: weaker === 'one major for each name' ? 1 : item.major }))
+  const keys = [...new Set(named.map(item => JSON.stringify([item.id, item.major])))].sort().map(text => JSON.parse(text) as [string, number])
+  return keys.map(([id, major]) => ({ id, major, files: named.filter(item => item.id === id && item.major === major).map(item => item.file).sort() })).filter(item => item.files.length > 1)
+}
 
 // A link between two owners lies on a circle when its end can reach its start. Unresolved imports are already a gap.
 const circles = (graph: Graph) => {
@@ -163,15 +176,15 @@ const circles = (graph: Graph) => {
 }
 
 // Findings that the base cannot confirm as new, because it was not read completely there.
-function unsureOf(base: Graph, head: Graph, found: { violations: readonly Edge[], duplicates: readonly { id: string, files: readonly string[] }[], cycles: readonly string[] }) {
+function unsureOf(base: Graph, head: Graph, found: { violations: readonly Edge[], duplicates: readonly { id: string, major: number, files: string[] }[], cycles: readonly string[] }) {
     if (!gapsOf(base).length) return { violations: [], duplicates: [], cycles: [] }
   const listed = (edge: Edge) => base.imports.some(item => item.from === edge.from && item.to === edge.to)
   const blind = (edge: Edge) => base.imports.some(item => item.from === edge.from && !item.to) ||
     head.imports.some(item => item.from === edge.from && item.to === edge.to && base.unread.includes(item.language))
-  const declared = (id: string, file: string) => base.operations.some(item => item.id === id && item.file === file)
+  const declared = (id: string, major: number, file: string) => base.operations.some(item => item.id === id && item.major === major && item.file === file)
 
 
-  return { violations: found.violations.filter(edge => !listed(edge) && blind(edge)), duplicates: found.duplicates.filter(({ id, files }) => files.some(file => !declared(id, file))),
+  return { violations: found.violations.filter(edge => !listed(edge) && blind(edge)), duplicates: found.duplicates.filter(({ id, major, files }) => files.some(file => !declared(id, major, file))),
     cycles: found.cycles }
 }
 
@@ -179,13 +192,21 @@ function unsureOf(base: Graph, head: Graph, found: { violations: readonly Edge[]
 export function inspectEdges(base: Graph | null, head: Graph, weaker?: WeakerEdges): EdgeReport {
   if (!base) return 'missingBase'
   // A file that went to another owner makes an old import a new problem.
-  const full = (edge: Edge) => weaker === 'any owner is the same' ? key(edge) : key(edge) + edge.owner
-  const before = new Set(forbidden(base, weaker).map(full)), all = forbidden(head, weaker), gaps = gapsOf(head, weaker)
-  const inherited = all.filter(edge => before.has(full(edge)) || (weaker === 'a gap in the base is old debt' && gapsOf(base).length)),
+  const full = (graph: Graph) => (edge: Edge) => key(edge) + (weaker === 'any owner is the same' ? '' : edge.owner) +
+    ' for ' + (weaker === 'the importer may change its owner' ? '' : ownerOf(graph, edge.from))
+  const before = new Set(forbidden(base, weaker).map(full(base))), all = forbidden(head, weaker), gaps = gapsOf(head, weaker)
+  const inherited = all.filter(edge => before.has(full(head)(edge)) || (weaker === 'a gap in the base is old debt' && gapsOf(base).length)),
     same = new Set(base.imports.map(item => item.to && key({ from: item.from, to: item.to })))
   const violations = weaker === 'old and new alike' ? all : all.filter(edge => !inherited.includes(edge) && !(weaker === 'only changed imports' && same.has(key(edge))))
-  const old = claims(base).map(item => JSON.stringify(item)), duplicates = weaker === 'one declaration is enough' ? [] : claims(head).filter(item => !old.includes(JSON.stringify(item)))
-  if (weaker === 'callers are duplicates' && head.imports.length > 1) duplicates.push({ id: 'quota.windows', files: head.imports.map(item => item.from) })
+  // How often one owner declares the operation in one file. Only one more than before is new.
+  const times = (graph: Graph, row: Operation) => graph.operations.filter(item => item.id === row.id && item.major === row.major && item.file === row.file &&
+    (item.owner === row.owner || weaker === 'a declaration may change its owner')).length
+  const old = claims(base, weaker).map(item => JSON.stringify(item))
+  const added = (claim: { id: string, major: number, files: readonly string[] }) => weaker === 'old declarations stay new' ||
+    (weaker === 'a removed declaration is new' ? !old.includes(JSON.stringify(claim)) : head.operations.some(row => row.id === claim.id && row.major === claim.major && times(head,
+      row) > times(base, row)))
+  const duplicates = weaker === 'one declaration is enough' ? [] : claims(head, weaker).filter(added)
+  if (weaker === 'callers are duplicates' && head.imports.length > 1) duplicates.push({ id: 'quota.windows', major: 1, files: head.imports.map(item => item.from) })
   const was = circles(base), circled = was.flatMap(link => link.split(' > '))
   const known = (link: string) => weaker === 'an owner on an old circle is old' ? link.split(' > ').every(owner => circled.includes(owner)) : was.includes(link)
   const cycles = weaker === 'ignore cycles' ? [] : circles(head).filter(link => !known(link))
@@ -204,7 +225,7 @@ const ts = (from: string, to: string | null, as = to ?? '#lost'): Import => ({ f
 const graphOf = (o: { exports: string[], secretOwner?: string, cliTo?: Import, rust?: boolean, back?: boolean, unread?: ('ts' | 'rust')[], twice?: boolean }): Graph => ({
   owners: { [open]: 'core', [secret]: o.secretOwner ?? 'core', [inner]: 'core', [cli]: 'cli', [tui]: 'tui' }, exports: [...o.exports, cli], unread: o.unread ?? [],
   imports: [ts(inner, secret), ...o.cliTo ? [o.cliTo] : [], ...o.rust ? [{ from: tui, language: 'rust' as const, as: secret, to: secret }] : [], ...o.back ? [ts(inner, cli)] : []],
-  operations: [{ id: 'quota.windows', owner: 'core', file: open }, ...o.twice ? [{ id: 'quota.windows', owner: 'cli', file: cli }] : []],
+  operations: [{ id: 'quota.windows', major: 1, owner: 'core', file: open }, ...o.twice ? [{ id: 'quota.windows', major: 1, owner: 'cli', file: cli }] : []],
 })
 
 function edgesAll(weaker?: WeakerEdges, stopAt?: string) {
@@ -212,9 +233,9 @@ function edgesAll(weaker?: WeakerEdges, stopAt?: string) {
     secret, '#core'), ts(cli, null)]
   for (const oldExports of visible) for (const exports of visible) for (const was of targets.slice(0, 3)) for (const cliTo of targets) for (const secretOwner of ['core',
     'data']) for (const rust of [false, true]) for (const back of [false, true])
-    for (const unread of [[], ['ts'], ['rust']] as ('ts' | 'rust')[][]) for (const oldGap of [false, true]) for (const [oldTwice, twice] of [[false, false], [false, true], [true, true]]) {
+    for (const unread of [[], ['ts'], ['rust']] as ('ts' | 'rust')[][]) for (const oldGap of [false, true]) for (const twice of [false, true]) {
       if (stopAt && found.has(stopAt)) return { count, found }
-      const got = inspectEdges(graphOf({ exports: oldExports, cliTo: was, rust, unread: oldGap ? ['ts'] : [], twice: oldTwice }), graphOf({ exports, secretOwner, cliTo, rust, back,
+      const got = inspectEdges(graphOf({ exports: oldExports, cliTo: was, rust, unread: oldGap ? ['ts'] : [] }), graphOf({ exports, secretOwner, cliTo, rust, back,
         unread, twice }), weaker)
       assert.ok(typeof got === 'object')
       count[got.is] = (count[got.is] ?? 0) + 1
@@ -235,8 +256,8 @@ function edgesAll(weaker?: WeakerEdges, stopAt?: string) {
       if (facts.some(item => !item.now && [...got.violations, ...got.inherited].some(edge => edge.from === item.from && edge.to === item.to))) found.add('false alarm')
       // The exact lines, without a copy and with the right owner.
       if (lines(got.violations) !== lines(fresh) || lines(got.inherited) !== lines(kept)) found.add('wrong lines')
-      const twin = twice && !oldTwice, round = back && (at === open || (at === secret && secretOwner === 'core')), double = twin && !oldGap, circle = round && !oldGap, lost = cliTo?.to === null
-      if (JSON.stringify(got.duplicates) !== (double ? JSON.stringify([{ id: 'quota.windows', files: [cli, open] }]) : '[]')) found.add('duplicate misjudged')
+      const twin = twice, round = back && (at === open || (at === secret && secretOwner === 'core')), double = twin && !oldGap, circle = round && !oldGap, lost = cliTo?.to === null
+      if (JSON.stringify(got.duplicates) !== (double ? JSON.stringify([{ id: 'quota.windows', major: 1, files: [cli, open] }]) : '[]')) found.add('duplicate misjudged')
       if (got.cycles.join() !== (circle ? 'cli > core,core > cli' : '')) found.add('cycle misjudged')
       const doubt = [...maybe.map(item => cli + ' imports ' + item.to), ...twin && oldGap ? ['quota.windows'] : [], ...round && oldGap ? ['cli > core', 'core > cli'] : []]
       if (doubt.length && got.unsure.length < doubt.length) found.add('blamed on an unread base')
@@ -261,7 +282,7 @@ test('BO-12 refused: an unchanged import after its export is gone, a second impl
   assert.ok(typeof got === 'object')
   assert.deepEqual([got.is, got.violations], ['blocked', [{ from: cli, to: secret, owner: 'core' }]])
   const twice = inspectEdges(before, { ...before, operations: graphOf({ exports: [], twice: true }).operations })
-  assert.deepEqual(typeof twice === 'object' && twice.duplicates, [{ id: 'quota.windows', files: [cli, open] }])
+  assert.deepEqual(typeof twice === 'object' && twice.duplicates, [{ id: 'quota.windows', major: 1, files: [cli, open] }])
   const gap = inspectEdges(before, { ...before, unread: ['rust'] })
   assert.deepEqual(typeof gap === 'object' && [gap.is, gap.gaps], ['incompleteGraph', ['rust not read']])
 })
@@ -277,7 +298,7 @@ test('BO-12 recovery: a restored export and a restored base give the first clean
 
 test('BO-12 bounded: every change of exports, owners, imports, gaps and declarations', () => {
   const { count, found } = edgesAll()
-  assert.deepEqual([[...found], count], [[], { clean: 2_580, blocked: 17_568, incompleteGraph: 14_412 }])
+  assert.deepEqual([[...found], count], [[], { clean: 1_290, blocked: 12_621, incompleteGraph: 9_129 }])
 })
 
 test('BO-12 negative control: each weaker import check hides or invents a violation', () => {
@@ -287,7 +308,9 @@ test('BO-12 negative control: each weaker import check hides or invents a violat
       'old and new alike': 'old debt blocks',
     'a gap in the base is old debt': 'new violation hidden', 'ignore cycles': 'cycle misjudged', 'blame the change for an unread base': 'blamed on an unread base',
       'any owner is the same': 'new violation hidden' } satisfies Record<Exclude<WeakerEdges,
-        'an owner on an old circle is old' | 'every name has an owner' | 'an unnamed operation is dropped'>, string>))
+        'an owner on an old circle is old' | 'every name has an owner' | 'an unnamed operation is dropped' | 'the importer may change its owner' |
+      'a declaration may change its owner' | 'a removed declaration is new' | 'one major for each name' |
+      'old declarations stay new'>, string>))
     assert.ok(edgesAll(weaker as WeakerEdges, fault).found.has(fault), weaker)
   // Two old circles are joined into one. Both new links are named, although every owner was on a circle before.
   const owners = { a: 'A', b: 'B', c: 'C', d: 'D' }, circle = (...links: string[]): Graph => ({ owners, exports: ['a', 'b', 'c', 'd'], imports: links.map(link => ts(link[0], link[1])),
@@ -300,14 +323,21 @@ test('BO-12 negative control: each weaker import check hides or invents a violat
   // A file or a target without an owner is a gap, and the import is still reported.
   const lost = inspectEdges(circle(), { ...circle('ab'), exports: [], owners: { a: 'A' } })
   assert.deepEqual(typeof lost === 'object' && [lost.is, lost.violations, lost.gaps], ['blocked', [{ from: 'a', to: 'b', owner: 'nobody' }], ['a imports b']])
-    // Files named after an inherited member, public and without an owner. Only the gap can show that.
+      // The same private import, but its file went to another owner. The same lines are a new problem.
+  const mine = { ...circle('ac'), exports: [] }, moved = { ...mine, owners: { ...owners, a: 'B' } }
+  const shift = (weaker?: WeakerEdges) => { const got = inspectEdges(mine, moved, weaker); return typeof got === 'object' && [got.is, got.violations.length, got.inherited.length] }
+  assert.deepEqual([shift(), shift('the importer may change its owner')], [['blocked', 1, 0], ['clean', 0, 1]])
+  // A file without an owner lies on no circle. It is a gap.
+  const loose = inspectEdges(circle(), { ...circle('ab', 'ba'), owners: { a: 'A' } })
+  assert.deepEqual(typeof loose === 'object' && [loose.is, loose.cycles, loose.gaps], ['incompleteGraph', [], ['a imports b', 'b imports a']])
+  // Files named after an inherited member, public and without an owner. Only the gap can show that.
   for (const name of ['constructor', 'toString', '__proto__']) {
     const graph = { ...circle('ab'), imports: [ts('a', name)], exports: [name] }, look = (weaker?: WeakerEdges) => { const got = inspectEdges(graph, graph,
       weaker); return typeof got === 'object' && [got.is, got.gaps] }
     assert.deepEqual([look(), look('every name has an owner')], [['incompleteGraph', ['a imports ' + name]], ['clean', []]])
   }
   // A declaration whose name could not be read may be the second one.
-  const unnamed: Graph = { ...circle(), operations: [{ id: 'quota.windows', owner: 'A', file: 'a' }, { id: '', owner: 'B', file: 'b' }] }
+  const unnamed: Graph = { ...circle(), operations: [{ id: 'quota.windows', major: 1, owner: 'A', file: 'a' }, { id: '', major: 1, owner: 'B', file: 'b' }] }
   const claim = (weaker?: WeakerEdges) => { const got = inspectEdges(circle(), unnamed, weaker); return typeof got === 'object' && [got.is, got.gaps] }
   assert.deepEqual([claim(), claim('an unnamed operation is dropped')], [['incompleteGraph', ['operation without a name in b']], ['clean', []]])
   // The base could not resolve one import of the same file. The import may be as old as that gap.
@@ -317,6 +347,47 @@ test('BO-12 negative control: each weaker import check hides or invents a violat
   const before = graphOf({ exports: [open, secret], cliTo: ts(cli, secret) }), after = { ...before, exports: [open, cli] }
   const verdict = (weaker?: WeakerEdges) => { const got = inspectEdges(before, after, weaker); return typeof got === 'object' && got.is }
   assert.deepEqual([verdict(), verdict('only changed imports')], ['blocked', 'clean'])
+})
+
+// Three files that declare one operation at major 1, at major 2 or not, before and after, with a base that was read or not.
+function declarationsAll(weaker?: WeakerEdges) {
+  const found = new Set<string>(), sets = Array.from({ length: 27 }, (_, n) => [n % 3, Math.floor(n / 3) % 3, Math.floor(n / 9)]), files = ['a', 'b', 'c']
+  const graph = (majors: number[], read: boolean): Graph => ({ owners: { a: 'A', b: 'B', c: 'C' }, exports: [], imports: [], unread: read ? [] : ['ts'],
+    operations: majors.flatMap((major, i) => major ? [{ id: 'quota.windows', major, owner: files[i].toUpperCase(), file: files[i] }] : []) })
+  let count = 0, blocked = 0
+  for (const was of sets) for (const now of sets) for (const read of [true, false]) {
+    count++
+    const got = inspectEdges(graph(was, read), graph(now, true), weaker)
+    assert.ok(typeof got === 'object')
+        if (got.is === 'blocked') blocked++
+    const mirror = (one: Graph): Graph => ({ ...one, operations: [...one.operations].reverse() })
+    if (!weaker) assert.deepEqual(inspectEdges(mirror(graph(was, read)), mirror(graph(now, true))), got)
+    // By hand: at least two files hold this major now, and one of them did not hold it before.
+    const fresh = [1, 2].filter(major => now.filter(one => one === major).length > 1 && now.some((one, i) => one === major && was[i] !== major))
+    const shown = got.duplicates.map(item => item.major + ':' + item.files.join('')).join(), expected = fresh.map(major => major + ':' + files.filter((_, i) => now[i] === major).join(''))
+    if (read && !fresh.length && got.is === 'blocked') found.add('repair or old debt blocked')
+    if (read && fresh.length && got.is !== 'blocked') found.add('second implementation hidden')
+    if (shown !== (read ? expected.join() : '')) found.add('wrong declarations named')
+    if (!read && (got.unsure.length !== fresh.length || got.is !== (fresh.length ? 'incompleteGraph' : 'clean'))) found.add('blamed on an unread base')
+  }
+  return { count, blocked, found }
+}
+
+test('BO-12 bounded: every declaration of one operation in three files and two majors', () => {
+  const { count, blocked, found } = declarationsAll()
+  assert.deepEqual([[...found], count, blocked], [[], 1_458, 340])
+  for (const [weaker, fault] of Object.entries({ 'a removed declaration is new': 'repair or old debt blocked', 'one major for each name': 'repair or old debt blocked',
+    'old declarations stay new': 'repair or old debt blocked', 'one declaration is enough': 'second implementation hidden', 'blame the change for an unread base': 'blamed on an unread base' }))
+    assert.ok(declarationsAll(weaker as WeakerEdges).found.has(fault), weaker)
+    // One of two old declarations went to another owner. The files are the same, and the problem is new.
+  const two = (owner: string): Graph => ({ owners: { a: 'A', b: owner }, exports: [], imports: [], unread: [], operations: [{ id: 'x.y', major: 1, owner: 'A', file: 'a' }, { id: 'x.y',
+    major: 1, owner, file: 'b' }] })
+  const verdict = (weaker?: WeakerEdges) => { const got = inspectEdges(two('B'), two('Z'), weaker); return typeof got === 'object' && got.is }
+  assert.deepEqual([verdict(), verdict('a declaration may change its owner')], ['blocked', 'clean'])
+  // One file can hold the second declaration too, and a missing major is a gap.
+  const one = { id: 'quota.windows', major: 1, owner: 'A', file: 'a' }, plain: Graph = { owners: { a: 'A' }, exports: [], imports: [], unread: [], operations: [one] }
+  const double = inspectEdges(plain, { ...plain, operations: [one, one] }), unknown = inspectEdges(plain, { ...plain, operations: [one, { ...one, major: 0 }] })
+  assert.deepEqual([typeof double === 'object' && double.is, typeof unknown === 'object' && unknown.is], ['blocked', 'incompleteGraph'])
 })
 
 // Each letter is a block of 80 lines that is unlike the others. text is missing when a file was not read.
