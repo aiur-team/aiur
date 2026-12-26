@@ -10,8 +10,27 @@ type Table<T> = {
   control: { label: string, wrong: string, run: (input: T) => string }
 }
 
-// For small declared domains, supply the independent table in replay order.
-// Use an isolated, trusted test job. A JS callback is never a sandbox.
+const valid = (value: unknown) => typeof value === 'string' && value.trim() && value.isWellFormed()
+
+function catchesFault<T>(rows: Table<T>['rows'], positive: string, control: Table<T>['control']) {
+  const { label, wrong, run: challenge } = control
+  // A constant can hit the expected fault and even agree on the positive
+  // row. The same control must preserve a correct answer unlike the fault.
+  let hit = false, keptPositive = false, contrasted = false
+  for (const row of rows) {
+    const answer = challenge(structuredClone(row.input))
+    if (!valid(answer)) return false
+    if (row.label === label) hit = answer === wrong
+    if (row.label === positive) keptPositive = answer === row.expected
+    if (answer === row.expected && answer !== wrong) contrasted = true
+  }
+  return hit && keptPositive && contrasted
+}
+
+/**
+ * Test a trusted decision against independent examples and a deliberately broken rule.
+ * @throws If the declared domain, examples or control are invalid.
+ */
 export function checkTable<T>(table: Table<T>, run: (input: T) => string): Capture {
   const { plan, rows, trace, positive } = structuredClone({
     plan: table.plan, rows: table.rows, trace: table.trace, positive: table.positive,
@@ -19,7 +38,6 @@ export function checkTable<T>(table: Table<T>, run: (input: T) => string): Captu
   const { label, wrong, run: challenge } = table.control
   const id = caseFor(plan)
   const control = rows.find(row => row.label === label)
-  const valid = (value: unknown) => typeof value === 'string' && value.trim() && value.isWellFormed()
   if (plan.method !== 'typescript' || rows.length !== plan.cases ||
       !rows.every(r => valid(r.label) && valid(r.expected)) ||
       new Set(rows.map(r => r.label)).size !== rows.length ||
@@ -45,17 +63,7 @@ export function checkTable<T>(table: Table<T>, run: (input: T) => string): Captu
       if (label === positive) result.reachable = true
     }
     result.complete = true
-    // A constant can hit the expected fault and even agree on the positive
-    // row. The same control must preserve a correct answer unlike the fault.
-    let hit = false, keptPositive = false, contrasted = false
-    for (const row of rows) {
-      const answer = challenge(structuredClone(row.input))
-      if (!valid(answer)) return result
-      if (row.label === label) hit = answer === wrong
-      if (row.label === positive) keptPositive = answer === row.expected
-      if (answer === row.expected && answer !== wrong) contrasted = true
-    }
-    result.challenged = hit && keptPositive && contrasted
+    result.challenged = catchesFault(rows, positive, { label, wrong, run: challenge })
     if (result.challenged && result.reachable) result.row.result = 'pass'
     return result
   } catch {

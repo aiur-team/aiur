@@ -7,22 +7,22 @@ const kinds = {
   model: 'model', theorem: 'theorem',
 } as const
 
-// A trusted project supplies this plan independently of the candidate. The harness
-// reference pins its input domain, expected answers, flags and dependencies.
+/** Project-approved scope, checker and harness against which to judge one rule. */
 export type Plan = {
   project: string, subject: string, digest: string, operation: string, environment: string,
   rule: string, method: keyof typeof kinds, checker: string, harness: string, producer: string,
   assumptions: string, bounds: string, outside: string, cases?: number,
 }
+/** Smallest reported input where the observed answer differs from the expected one. */
 export type Example = { input: string, expected: string, actual: string }
-// Local presentation metadata for an authenticated report. Never accept these flags
-// from the worker being checked. Native reports stay with the project.
+/** Coverage and diagnostics supplied by a trusted reader after authenticating the report. */
 export type Capture = {
   row: Observation, complete: boolean, reachable: boolean, challenged: boolean,
   checked?: number, failure?: Example, advisory?: string, warning?: string,
 }
 
 const named = (v: unknown) => typeof v === 'string' && v.trim() !== '' && v.isWellFormed()
+/** Bind a Tests case to all scope inputs. Throws for missing pins or invalid bounds. */
 export function caseFor(plan: Plan): CaseId {
   const { project, subject, digest, operation, environment, rule, method, checker,
     harness, producer, assumptions, bounds, outside, cases } = plan
@@ -35,26 +35,24 @@ export function caseFor(plan: Plan): CaseId {
   return { operation, environment, kind: kinds[method], checkRef: 'sha256:' + hash }
 }
 
-// The trusted PR reader supplies a selection for this project, head and job
-// after checking all pages and reruns. An attempt number is not a run ID.
+/** Select history or the confirmed PR attempt, using both the run identity and the attempt number. */
 export type Selection = { view: 'history' } | {
   view: 'pr', selected: Pick<Observation, 'observationId'|'attempt'> | null,
 }
+/** Result for a single rule, including its limits and any usable counterexample. */
 export type Summary = Pick<Plan, 'subject'|'digest'|'rule'|'method'|'checker'|'assumptions'|'bounds'|'outside'|'cases'> & {
   view: Selection['view'],
   kind: CaseId['kind'], status: 'passed'|'failed'|'unverified', reason: string,
   checked?: number, failure?: Example, advisory?: string, warning?: string,
 }
 
-// Only Tests resolves identities, reruns and results. Narrow what a positive
-// observation can claim when the native job skipped cases or had no witness.
+/** Ask Tests to resolve a result and withhold a pass if the capture lacks coverage or a working control. */
 export function inspect(approved: Plan, captures: readonly Capture[], selection: Selection = { view: 'history' }): Summary {
   const plan = structuredClone(approved)
   const id = caseFor(plan)
   const { subject, digest, rule, method, checker, assumptions, bounds, outside, cases } = plan
   const base = { subject, digest, rule, method, checker, assumptions, bounds, outside, cases, kind: id.kind, view: selection.view }
   const unknown = (reason: string): Summary => ({ ...base, status: 'unverified', reason })
-  if (selection.view === 'pr' && !selection.selected) return unknown('No confirmed current attempt')
   const reports = new Map<string, Capture>()
   for (const run of structuredClone(captures)) {
     const { row } = run
@@ -64,27 +62,39 @@ export function inspect(approved: Plan, captures: readonly Capture[], selection:
   }
   const related = [...reports.values()].map(run => run.row).filter(row =>
     row.producer === plan.producer && row.digest === digest && row.id.operation === id.operation && row.id.environment === id.environment)
-  if (selection.view === 'pr') {
-    const wanted = selection.selected!
-    const chosen = related.find(row => row.observationId === wanted.observationId && row.attempt === wanted.attempt)
-    if (!chosen || !isDeepStrictEqual(chosen.id, id)) return unknown('Current report missing or scope changed')
-    if (related.some(row => row !== chosen && (row.attempt === chosen.attempt || row.order === undefined ||
-        chosen.order === undefined || !Number.isSafeInteger(row.order) || row.order >= chosen.order))) {
-      return unknown('Cannot confirm the selected attempt')
-    }
-  } else if (related.some(row => !isDeepStrictEqual(row.id, id))) {
-    return unknown('Select one historical check and domain')
-  }
+  const mismatch = selectionError(related, id, selection)
+  if (mismatch) return unknown(mismatch)
   const observations = related.filter(row => isDeepStrictEqual(row.id, id))
   if (!observations.length) return unknown('No matching report')
   const assessment = assess({ digest, required: [id], observations })
   if (assessment === 'invalid_evidence' || assessment.unverified.length) return unknown('No conclusive result')
   // After assess accepts the order, there is one current report for this case.
   const current = observations.reduce((a, b) => (a.order ?? 0) > (b.order ?? 0) ? a : b)
-  const { complete, reachable, challenged, checked, failure, advisory, warning } = reports.get(current.observationId)!
+  return summarize(base, reports.get(current.observationId)!, assessment.failed.length > 0)
+}
+
+function selectionError(related: Observation[], id: CaseId, selection: Selection) {
+  if (selection.view === 'pr') {
+    const wanted = selection.selected
+    if (!wanted) return 'No confirmed current attempt'
+    const chosen = related.find(row => row.observationId === wanted.observationId && row.attempt === wanted.attempt)
+    if (!chosen || !isDeepStrictEqual(chosen.id, id)) return 'Current report missing or scope changed'
+    if (related.some(row => row !== chosen && (row.attempt === chosen.attempt || row.order === undefined ||
+        chosen.order === undefined || !Number.isSafeInteger(row.order) || row.order >= chosen.order))) {
+      return 'Cannot confirm the selected attempt'
+    }
+  } else if (related.some(row => !isDeepStrictEqual(row.id, id))) {
+    return 'Select one historical check and domain'
+  }
+}
+
+function summarize(base: Omit<Summary, 'status' | 'reason'>, capture: Capture, failed: boolean): Summary {
+  const { cases } = base
+  const { complete, reachable, challenged, checked, failure, advisory, warning } = capture
+  const unknown = (reason: string): Summary => ({ ...base, status: 'unverified', reason })
   const notes = { advisory: named(advisory) ? advisory : undefined, warning: named(warning) ? warning : undefined }
   const count = Number.isSafeInteger(checked) && checked! > 0 ? checked : undefined
-  if (assessment.failed.length) {
+  if (failed) {
     const example = failure && [failure.input, failure.expected, failure.actual].every(named)
       && failure.expected !== failure.actual ? { input: failure.input, expected: failure.expected, actual: failure.actual } : undefined
     return { ...base, ...notes, status: 'failed', reason: 'Rule violated', checked: count, failure: example }

@@ -1,8 +1,10 @@
-// Browser-only Dashboard contribution. The host authenticates and redacts the
-// snapshot. Never import a verifier, follow links or evaluate report contents.
+import { button, element, renderReport } from './view.ts'
+
+/** The viewer, workspace and grant revision for one mounted page. */
 export type Scope = {
   actor: string, account: string, project: string, repository: string, instance?: string, grantRevision: string,
 }
+/** Restorable rule selection, comparison path, focus and scroll position. */
 export type Route = { view: string, path: string[], filter: string, scrollTop: number, focus: string }
 type Context = {
   root: HTMLElement, scope: Scope, signal: AbortSignal, route: Route,
@@ -14,6 +16,7 @@ const methods = {
   model: ['model','Model'], theorem: ['theorem','Theorem'], bash: ['fixture','Bash'],
 } as const
 type Path = [action: string, result: string, explanation: string]
+/** A redacted result for one rule, with the exact limits of the claim. */
 export type Proof = {
   id: string, subject: string, rule: string, method: keyof typeof methods, checker: string,
   view: 'history'|'pr', change?: { previous: string, current: string, summary: string },
@@ -27,6 +30,7 @@ const text = (s: unknown) => typeof s === 'string' && s.trim() !== ''
 const path = (p: unknown) => Array.isArray(p) && p.length === 3 && p.every(text)
 const record = (x: unknown): x is Record<string, unknown> => x !== null && typeof x === 'object'
 
+/** Return a detached set of matching results, or null on invalid scope or evidence. */
 export function readProofs(scope: Scope, value: unknown): Proof[] | null {
   if (!record(value) || !record(value.scope) || !Array.isArray(value.proofs)) return null
   for (const key of ['actor','account','project','repository','instance','grantRevision'] as const) {
@@ -56,20 +60,6 @@ export function readProofs(scope: Scope, value: unknown): Proof[] | null {
     ids.add(p.id)
   }
   return proofs
-}
-
-function element<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', label = '') {
-  const el = document.createElement(tag)
-  el.className = cls
-  el.textContent = label
-  return el
-}
-
-function button(cls: string, label: string, active: boolean) {
-  const el = element('button', cls, label)
-  el.type = 'button'
-  el.setAttribute('aria-pressed', String(active))
-  return el
 }
 
 function surface(root: HTMLElement, state: Route, proofs: Proof[], repository: string, signal: AbortSignal, save: Context['save']) {
@@ -110,88 +100,7 @@ function surface(root: HTMLElement, state: Route, proofs: Proof[], repository: s
     drawing.abort()
     drawing = new AbortController()
     options.forEach((el, i) => el.setAttribute('aria-pressed', String(proofs[i] === selection)))
-    const { rule, kind, checker, status, trace, checked, bounds, assumptions, outside, reason, digest } = selection
-    const head = element('div', 'av-head'), intro = element('div')
-    const verdict = status === 'unverified' ? 'Unverified' : status === 'failed' ? 'Failed' :
-      kind === 'theorem' ? 'Theorem proved' : kind === 'model' ? 'Model checked' :
-      kind === 'fixture' ? 'Fixture passed' : 'Bounded check passed'
-    const label = element('span', 'av-status av-' + status, verdict)
-    label.append(element('span','av-qualifier', selection.view === 'history' ? '· Saved result' : '· PR review'))
-    intro.append(label, element('h2', '', rule))
-    const count = element('div', 'av-count')
-    count.append(element('strong', '', checked ? checked.toLocaleString('en-US') : methods[selection.method][1]),
-      element('span', '', checked ? (kind === 'model' ? 'states explored' : 'cases checked') : checker))
-    head.append(intro, count)
-    main.replaceChildren(head)
-    if (selection.change) {
-      const {previous,current,summary} = selection.change
-      const delta = element('p', 'av-delta')
-      delta.append(element('strong','','What changed'), summary)
-      if (/^[a-zA-Z0-9_-]+\/[a-zA-Z0-9_][a-zA-Z0-9._-]*$/.test(repository)) {
-        const link = element('a','', 'Compare revisions')
-        link.href = 'https://github.com/' + repository + '/compare/' + previous + '...' + current
-        link.rel = 'noopener noreferrer'
-        link.target = '_blank'
-        delta.append(' ', link)
-      }
-      main.append(delta)
-    }
-    if (selection.advisory) main.append(element('p','av-delta',selection.advisory))
-    if (selection.warning) main.append(element('p','av-delta av-failed',selection.warning))
-    // The second lane is the independently challenged variant. Never paint a
-    // missing result or an actual failing candidate as a passing comparison.
-    if (trace && status === 'passed') {
-      const chart = element('div', 'av-chart')
-      const entry = element('div', 'av-entry'), paths = element('div', 'av-paths')
-      entry.append(element('span', 'av-start'), element('div', 'av-node', trace.start),
-        element('span','av-edge'), element('div','av-decision', trace.decision))
-      const note = element('p', 'av-note')
-      note.setAttribute('aria-live', 'polite')
-      const lanes = [trace.checked, trace.challenge].map(([action, outcome], index) => {
-        const lane = button('av-path', '', false)
-        const result = element('span', 'av-end', outcome)
-        const title = element('span', 'av-lane-label', index ? 'Broken variant' : 'Checked path')
-        if (index) lane.setAttribute('aria-description', 'Deliberately weaker rule. This is not a failure of the checked path.')
-        const step = element('span','av-action')
-        step.append(title, element('span', '', action))
-        lane.append(step, element('span','av-edge'), result)
-        paths.append(lane)
-        lane.addEventListener('click', () => {
-          current.filter = index ? 'challenge' : ''
-          highlight()
-          store(index ? 'challenge' : 'checked')
-        }, { signal: drawing.signal })
-        return lane
-      })
-      function highlight() {
-        const active = current.filter === 'challenge' ? 1 : 0
-        lanes.forEach((lane, i) => lane.setAttribute('aria-pressed', String(i === active)))
-        chart.classList.toggle('av-show-failure', !!active)
-        note.textContent = [trace!.checked,trace!.challenge][active][2]
-      }
-      highlight()
-      chart.append(entry,paths,note)
-      chart.setAttribute('role', 'group')
-      chart.setAttribute('aria-label', 'Illustrated comparison')
-      main.append(element('span', 'av-status', 'Illustrated comparison'), chart)
-    } else if (selection.failure) {
-      const { input, expected, actual } = selection.failure
-      const failure = element('div','av-chart av-show-failure av-failure')
-      const lane = element('div','av-entry')
-      lane.append(element('span','av-start'), element('div','av-node',input),
-        element('span','av-edge'), element('div','av-node',actual))
-      failure.append(lane, element('p','av-note','Expected ' + expected + '. Observed ' + actual + '.'))
-      main.append(element('span', 'av-status', 'Recorded counterexample'), failure)
-    } else main.append(element('p', 'av-note', reason))
-    const meta = element('dl','av-meta')
-    for (const [key, val] of [['Scope', bounds],['Assumptions', assumptions],['Outside the check', outside]]) {
-      const item = element('div')
-      item.append(element('dt','',key), element('dd','',val))
-      meta.append(item)
-    }
-    const source = element('div','av-source')
-    source.append(element('span', '', checker), element('code', '', digest))
-    main.append(meta, source)
+    renderReport(main, selection, methods[selection.method][1], repository, current, store, drawing.signal)
   }
   if (missing) main.append(element('p', 'av-note', 'This rule is unavailable. Choose another rule.'))
   else draw()
@@ -237,4 +146,5 @@ function mount({ root, scope, read, signal, route, save }: Context) {
   else page.append(element('p','av-note', entries ? 'No checks recorded yet.' : 'Verification results unavailable.'))
   return dispose
 }
+/** Mount saved results without loading a checker. Dispose the view on a scope change. */
 export const verifyPage = { id: 'verify', version: '1', slot: 'page' as const, mount }

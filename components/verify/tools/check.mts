@@ -1,8 +1,7 @@
 // Local contributor tool for trusted V1 checkouts. No discovery from a PR or remote service.
-import { createHash } from 'node:crypto'
+import { checkModels } from './models.mts'
 import { existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
-import { run } from 'node:test'
 
 const root = realpathSync(join(import.meta.dirname, '../../..'))
 const dir = join(root, 'docs/formal')
@@ -28,7 +27,6 @@ for (const name of new Set(bindings.values())) {
   if (existsSync(file) && lstatSync(file).isFile() && realpathSync(file) === file) files.set(name, file)
 }
 
-const digest = (file: string) => createHash('sha256').update(readFileSync(file)).digest('hex')
 async function main(args: string[]) {
   if (args.length !== 1) return 2
   if (args[0] === '--list') {
@@ -38,22 +36,11 @@ async function main(args: string[]) {
   const name = bindings.get(args[0]) ?? args[0]
   const file = files.get(name)
   if (!file) return 2
-  const hash = digest(file)
-  console.log(name + ' · reference model · sha256 ' + hash)
-  let passed = 0, failures = 0, complete = false
-  for await (const { type, data } of run({ files: [file], isolation: 'none' })) {
-    if (type === 'test:pass' && data.file === file && !data.skip && !data.todo) passed++
-    if (type === 'test:fail') {
-      failures++
-      console.error(data.name, data.details.error?.message)
-    }
-    if (type === 'test:summary') {
-      const { tests, skipped, todo, cancelled } = data.counts
-      complete = data.success && !skipped && !todo && !cancelled && passed > 0 && tests === passed
-    }
-  }
-  if (failures) return 1
-  if (!complete || digest(file) !== hash) return 2
+  const { status, results, errors } = await checkModels([file])
+  for (const error of errors) console.error(error)
+  if (status !== 0) return status
+  const { sha256, passed } = results[0]
+  console.log(name + ' · reference model · sha256 ' + sha256)
   console.log(passed + ' passed · Implementation remains unchecked by this run.')
   return 0
 }
