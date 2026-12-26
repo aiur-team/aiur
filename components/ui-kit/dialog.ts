@@ -10,7 +10,8 @@ function parent(node: Node): Node | null {
 /**
  * Ask for one local choice. Replacing the dialog, removing its host or aborting cancels it.
  * @param input - Supply a connected panel, its trigger and a stable local fallback if the trigger may disappear.
- * @returns A UI decision only. The caller owns authorization, request revisions and any resulting write.
+ * @returns A UI decision only. An invalid panel or unavailable dialog also yields cancelled.
+ * The caller owns authorization, request revisions and any resulting write.
  */
 export function confirmChoice({ root, label, trigger, fallback, signal }: Confirmation): Promise<Choice> {
   const doc = root?.ownerDocument
@@ -75,7 +76,8 @@ export function confirmChoice({ root, label, trigger, fallback, signal }: Confir
     }
     dialog.addEventListener('cancel', dismiss, listeners)
     dialog.addEventListener('keydown', event => {
-      if (event.key === 'Escape') dismiss(event)
+      event.stopPropagation()
+      if (event.key === 'Escape') { event.preventDefault(); cancel() }
     }, listeners)
     no.addEventListener('click', cancel, listeners)
     yes.addEventListener('click', () => {

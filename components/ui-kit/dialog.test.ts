@@ -200,3 +200,17 @@ test('a refused modal leaves no dialog or listeners and the next attempt can suc
   host.dialog().all('button')[1].click()
   assert.equal(await retry, 'confirmed')
 })
+
+test('dialog keys stay local without preventing native keyboard actions', async () => {
+  const host = editor()
+  const result = host.open()
+  const dialog = host.dialog()
+  for (const key of ['a', 'Tab', 'Enter']) {
+    const event = Object.assign(new Event('keydown', { cancelable: true }), { key })
+    dialog.dispatchEvent(event)
+    assert.equal(event.cancelBubble, true)
+    assert.equal(event.defaultPrevented, false)
+  }
+  dialog.dispatchEvent(new Event('cancel'))
+  assert.equal(await result, 'cancelled')
+})
