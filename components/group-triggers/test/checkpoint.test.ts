@@ -254,7 +254,20 @@ test('a rule starts only with its own permission, also when another rule made th
   const revoked = await reserved(pressure)
   revoked.state.modes.pressure = 'off'
   assert.deepEqual(await drive(revoked, pressure, timer), ['ignored', 'started'])
+  // The stopped request of the first gateway arrives late, even after its rule is on again.
+  revoked.state.modes.pressure = 'on'
+  assert.equal(revoked.start(revoked.state.operations[0].key, 'pressure'), 'running')
   assert.deepEqual(revoked.state.effects, ['start host-a'])
+
+  // The disk rule is revoked at every point of both wakeups. The timer always gets the day's one cleanup done.
+  const starters = new Set<string>()
+  await everyOrder([pressure, timer], () => new Target(world()), ({ state }, [disk, night]) => {
+    assert.deepEqual(state.effects.filter(effect => effect !== 'revoked'), ['start host-a'])
+    if (disk === 'started') assert.ok(state.effects.indexOf('start host-a') < state.effects.indexOf('revoked'))
+    assert.ok([disk, night].filter(answer => answer === 'started').length === 1, disk + ' ' + night)
+    starters.add(disk === 'started' ? 'disk' : 'night')
+  }, ({ state }) => { state.modes.pressure = 'off'; state.effects.push('revoked') })
+  assert.equal(starters.size, 2)
 
   // Nobody came back on Monday. Tuesday goes on, and Monday's late request starts nothing.
   const left = await reserved(timer), monday = left.state.operations[0].key
