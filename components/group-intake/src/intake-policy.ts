@@ -80,7 +80,8 @@ export function validateProposal({ proposal, actor, review, fresh }: {
     const matches = review.lookup.candidates.filter(candidate => candidate.overlap.length).map(candidate => candidate.ref)
     return matches.length && !text(reason) ? { kind: 'reasonRequired', matches } : { kind: 'current', action, project }
   }
-  const chosen = now.get(key({ project, ref: target }))
-  if (!chosen) return { kind: 'invalid', problem: 'target' }
+  // Like V0, a listed ticket that covers none of the needs is not a match.
+  const id = key({ project, ref: target }), chosen = now.get(id)
+  if (!chosen || !before.get(id)?.overlap.length) return { kind: 'invalid', problem: 'target' }
   return { kind: 'current', action, project, target: { ref: target, expectedRevision: chosen.revision, claim: chosen.claim! } }
 }

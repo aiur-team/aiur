@@ -74,8 +74,13 @@ test('a partial search or unproven project never allows an edit', () => {
     assert.deepEqual(check(extend, lookup(rows)), { kind: 'incomplete', missing: ['current ticket 7'] })
 })
 
-test('a target must be a reviewed candidate in the destination project', () => {
+test('a target must be a reviewed match in the destination project', () => {
   assert.deepEqual(check({ ...extend, target: '9' }), { kind: 'invalid', problem: 'target' })
+  // Ticket 7 covers the work, so an unrelated ticket 9 cannot take it.
+  const beside = lookup([ticket(), ticket({ ref: '9', overlap: [] })])
+  for (const action of ['extend', 'split', 'consolidate'] as const)
+    assert.deepEqual(check({ ...extend, action, target: '9' }, beside, { reviewed: beside }), { kind: 'invalid', problem: 'target' })
+  assert.equal(check(extend, beside, { reviewed: beside }).kind, 'current')
   const elsewhere = lookup([ticket({ project: 'B' })], { scope: ['A', 'B'] })
   assert.deepEqual(check(extend, elsewhere, { reviewed: elsewhere }), { kind: 'invalid', problem: 'target' })
   for (const bad of [{ ...create, target: '7' }, { ...extend, target: undefined }, { ...create, needs: [] }, { ...create, needs: [''] },
