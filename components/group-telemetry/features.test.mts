@@ -54,3 +54,35 @@ for (const [first, other] of [[70, 20], [20, 70]]) {
     assert(disputed.gaps.some(gap => gap.includes('conflicting record')))
   })
 }
+
+test('Telemetry to Analytics never turns a merge before the ticket existed into a success at any cutoff', () => {
+  const store: Store = new Map(), scope = ['factory', 'demo', 'v1'] as const
+  // One attempt per ticket. The local exporter reads the ticket from the recorded identity.
+  const record = (ticket: string, seq: number, kind: Fact['kind'], at: number) => assert.equal(observe({
+    scope: { project: scope[1], run: 'delivery', attempt: ticket }, source: 'tracker', epoch: 'branch', seq, revision: 1,
+    kind, occurredMs: at, bytes: Buffer.from(JSON.stringify([ticket, kind, at])), dataRef: ticket + seq }, store), 'inserted')
+  record('impossible', 1, 'merged', 0)
+  record('impossible', 2, 'created', 2)
+  record('requested', 1, 'requested', 0)
+  record('requested', 2, 'created', 2)
+  record('unrecorded', 1, 'requested', 0)
+
+  const facts = [...store].map(([source, history]) => {
+    const { kind, occurredMs } = history.at(-1)!
+    return { scope, subject: JSON.parse(source)[2], kind, source, occurredMs, observedMs: 3 } as Fact
+  })
+  const evidenceDigest = createHash('sha256').update(JSON.stringify(facts)).digest('hex')
+  const read = (untilMs: number, order: Fact[]) => {
+    const query = { scope, facts: order, fromMs: 0, untilMs, evidenceDigest,
+      definitions: [{ id: 'delivery-speed/creation_to_final_merge', version: 1 }] }
+    assert.equal(measure(query, () => false), 'forbidden')
+    const report = measure(query, requested => requested === scope)
+    assert(typeof report === 'object')
+    assert.equal(report.rows[0].observed, 0)
+    return { status: Object.fromEntries(report.tickets.map(t => [t.subject, t.status])), later: report.later }
+  }
+  for (const order of [facts, facts.toReversed()]) {
+    assert.deepEqual(read(1, order), { status: { impossible: 'unknown', unrecorded: 'unknown' }, later: ['requested'] })
+    assert.deepEqual(read(3, order), { status: { impossible: 'unknown', requested: 'open', unrecorded: 'unknown' }, later: [] })
+  }
+})
