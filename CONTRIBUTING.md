@@ -6,6 +6,8 @@ Use the [repo skills](CONTRIBUTORS.md) for planning, test-first work and review.
 
 ## Before coding
 
+For a consequential decision, use [Verify](components/verify/SKILL.md) to choose a check, record its limits and replay a failing example. Keep the owner’s required tests in place.
+
 1. **Name the rule, its inputs and its assumptions.** An assumption is what the caller, store or provider must already guarantee.
 2. **Fix the expected result first.** Take it from the ticket, the spec or an example worked by hand. Never copy it from what the code returns.
 3. **Separate the decision from its effects where practical.** Write the decision as a function of its inputs. Pass in the time, stored state, random values and replies. Keep network calls, writes and launches outside it.

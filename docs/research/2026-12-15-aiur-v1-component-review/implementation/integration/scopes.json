@@ -107,6 +107,12 @@
     "boundary": "code",
     "guard": "Checks software behavior and code changes. The editor defines playable level requirements."
   },
+  "verify": {
+    "factory": "Check whether a stale claim can start a second worker.",
+    "product": "Check whether a transfer can create inventory.",
+    "boundary": "both",
+    "guard": "Keep each project’s rules, authorized tools and results separate. A model proof covers only its definitions."
+  },
   "merge": {
     "factory": "Confirm the approved revision reached the main branch.",
     "product": null,

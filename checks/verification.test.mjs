@@ -4,6 +4,7 @@ import test from 'node:test'
 import { graph, read, root } from '../docs/research/2026-12-15-aiur-v1-component-review/implementation/tools/graph.mts'
 import { rows, note, probes, verificationCue, validateMethods } from '../docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/methods.mts'
 import { skillTree } from '../docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/skill-tree.mts'
+import { catalog, groupLookup } from '../docs/research/2026-12-15-aiur-v1-component-review/implementation/tools/groups.mts'
 
 const { leaves } = skillTree(root + '/..')
 const formal = leaves.filter(l => l.id === 'formal')
@@ -13,8 +14,8 @@ test('One shared procedure reaches exactly the selected unit of each conditional
   validateMethods(rows)
   assert.equal(formal.length, 1)
   const [route] = formal
-  assert.equal(route.name, '/aiur-component-test formal')
-  assert.equal(route.owner, 'BO-77')
+  assert.equal(route.name, '/aiur-verify')
+  assert.equal(route.owner, 'verify')
   assert.equal(route.rule, 'counterexample')
   const [file, fragment] = route.guide.split('#')
   const guide = readFileSync(root + '/integration/' + file, 'utf8')
@@ -36,6 +37,19 @@ test('One shared procedure reaches exactly the selected unit of each conditional
     assert.equal(note(owner), note(row.ticket))
     assert.equal(note(owner).includes(route.name), Boolean(row.when), owner)
   }
+})
+
+test('Verify is discoverable independently without duplicating Tests or Dashboard', () => {
+  const { capability, members, category } = catalog.find(g => g.name === 'Verify')
+  assert.equal(category, 'ship')
+  assert.deepEqual(members, [])
+  assert.deepEqual(capability.uses, ['group-testing', 'dashboard'])
+  assert.equal(capability.ticket, 9544)
+  assert.equal(capability.skill, formal[0].name)
+  assert.equal(capability.command.effect, 'read')
+  assert.match(groupLookup('verify'), /#9544/)
+  assert.match(readFileSync(capability.spec, 'utf8'), /\/aiur-component-test formal/)
+  assert.match(readFileSync('components/verify/SKILL.md','utf8'), /^name: aiur-verify$/m)
 })
 
 test('The design points from one checkable rule to its owning unit and keeps extra checks optional', () => {

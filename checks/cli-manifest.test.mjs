@@ -15,7 +15,8 @@ const planned = commandManifest(surfaces,groups)
 const extension = {owner:'BO-18',capability:'local-preview',kind:'library',entry:'test.later',cli:'aiur example later <key>',help:'Read one planned job.',effect:'read'}
 
 test('help discovers only declared commands and does not register a standalone script',()=>{
-  assert.equal(planned.length,51)
+  assert.equal(planned.length,52)
+  assert.equal(planned.find(row=>row.command==='aiur verify show')?.owner, 'verify')
   assert.equal(all.filter(x=>x.proposed).length,11)
   assert(planned.every(row=>!row.proposed && !row.viewProposal && row.command.startsWith('aiur ')))
   const strip=({viewProposal,...row})=>row

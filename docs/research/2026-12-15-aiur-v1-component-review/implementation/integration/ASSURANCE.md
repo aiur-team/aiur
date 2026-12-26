@@ -1,6 +1,6 @@
 # Formal verification in Aiur V1
 
-**Design decision, 20 December 2026.** Use one optional skill, [`/aiur-component-test formal`](VERIFICATION.md#one-procedure-for-any-repository), owned by [Component Tests](../components/BO-77.md#interfaces). Use it on Aiur and on software built with Aiur. Keep the rule, fixtures, pinned checker and decision about required checks in the project. No new component, default tool download, service, ticket state or blanket merge gate.
+**Updated 26 December 2026.** [Verify](../../../../spec/verify.md) owns the optional [`/aiur-verify` skill](../../../../../components/verify/SKILL.md), tools and proof view. This supersedes the 20 December proposal to keep the procedure in Component Tests. [Tests](../components/BO-77.md#interfaces) still matches evidence to required cases. Each project keeps its rule, fixtures, pinned checker and policy. No automatic download, service or blanket merge gate.
 
 **Start here** with `node docs/v1.mts verification`. For one component read [its row](METHODS.md) or use `node docs/v1.mts 9066` with the issue number. For the procedure alone run `node docs/v1.mts formal`. The rows describe conditions for extra work. They make no claim that a V1 package has been verified.
 
@@ -72,7 +72,7 @@ Start with [the pilot](../launch/PILOT.md). One primary component at a time. The
 
 ## How a project uses the factory
 
-[Build Order](SKILLS.md#aiur-build-order-proof) scopes a disputed property. The [formal skill](SKILLS.md#aiur-component-test-formal) can also be used directly from a project. Its own CI can supply the report without Runner, GitHub, an Executor or an Aiur service. [Review Policy](../components/BO-14.md) applies the project's requirements. [Merge Queue](../components/BO-11.md) needs current evidence on the actual candidate. [Analytics and Optimize](OPTIMIZE.md) can propose a change to the owner after measuring the impact. No automatic adoption.
+[Build Order](SKILLS.md#aiur-build-order-proof) scopes a disputed property. The [Verify skill](SKILLS.md#aiur-verify) can also be used directly from a project. Its own CI can supply the report without Runner, GitHub, an Executor or an Aiur service. [Review Policy](../components/BO-14.md) applies the project's requirements. [Merge Queue](../components/BO-11.md) needs current evidence on the actual candidate. [Analytics and Optimize](OPTIMIZE.md) can propose a change to the owner after measuring the impact. No automatic adoption.
 
 **Example brief for the project owner**
 

@@ -1,6 +1,6 @@
 # Check one consequential rule
 
-**Proposed shared skill** · [`/aiur-component-test formal`](SKILLS.md#aiur-component-test-formal) belongs to Component Tests. Start with the [decision guide](ASSURANCE.md). Use [the procedure](#one-procedure-for-any-repository) for Aiur and for projects it builds. The skill is a design proposal.
+**[Verify](../../../../spec/verify.md)** · Use [`/aiur-verify`](SKILLS.md#aiur-verify) in Aiur or a project it builds. Start with the [decision guide](ASSURANCE.md), then follow [one procedure](#one-procedure-for-any-repository). The former `/aiur-component-test formal` points to the same procedure.
 
 **Why freeze the requirement?** We [reproduced a valid proof of the wrong scoring rule][replay]. A change dropped eligibility from both the candidate and its definition of correctness. Keep the approved statement independent of the solution.
 
@@ -60,7 +60,7 @@ A false assertion that there is always an owner produced a concrete tie. An inte
 
 **Inputs** · One authorized outcome, the existing test or job, a trusted source for the requirement and a time limit. Read the [counterexample rule][rule] and just the relevant tool reference. Start with a direct example. If it settles the question and there is no stronger requirement, stop.
 
-**Where it lives** · The planned skill ships with `components/group-testing/`. The directory points to this procedure. Any project can invoke it directly without an Aiur daemon, PR or agent runner. Keep its property, harness, fixtures and CI job in that repository beside the owner's tests. Trusted project instructions can identify the job. An untrusted branch cannot replace an approved target, install tools or grant permissions by editing a prompt or workflow.
+**Where it lives** · The [skill](../../../../../components/verify/SKILL.md) lives in `components/verify/`. The directory points to this procedure. Any project can invoke it directly without an Aiur daemon, PR or agent runner. Keep its property, harness, fixtures and CI job in that repository beside the owner's tests. Trusted project instructions can identify the job. An untrusted branch cannot replace an approved target, install tools or grant permissions by editing a prompt or workflow.
 
 1. **Plan.** [Build Order](SKILLS.md#aiur-build-order-proof) asks for one checkable invariant, the smallest input that would violate it, a positive example, a cheaper alternative and a stop budget. Skip proof work for ordinary presentation, integration and one-off changes unless project policy already requires it.
 2. **Freeze.** The project owner or an independent reviewer approves the property, admissible inputs, assumptions, scope and verifier from a trusted revision. Keep them outside the solver's write scope. For Kani this includes the harness, assumptions, stubs, assertions and bounds. For Lean include imported definitions, allowed axioms and the challenge. A changed requirement needs a visible review. Routine proof repairs can proceed independently.

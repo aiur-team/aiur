@@ -1,6 +1,6 @@
-# The 47 Aiur groups
+# The 48 Aiur groups
 
-The [catalog](groups.json) lists 47 product components. 44 groups organize 76 active tools. [Aiur](#aiur) is the proposed factory package. [Donate](#donate) has a standalone local helper. [Updates](#updates) is a planned workflow. All three reuse existing tools. A listing grants no permissions and adds no build prerequisite.
+The [catalog](groups.json) lists 48 product components. 44 groups organize 76 active tools. [Aiur](#aiur) assembles the factory. [Verify](#verify) explains formal checks. [Donate](#donate) has a standalone local helper. [Updates](#updates) is a planned workflow. A listing grants no permissions and adds no build prerequisite.
 
 **21 separate** groups have one member. **14 browsing groups** collect related operations. **6 optional setups** suggest tools for a job. **3 shared code candidates** have a specific reuse test. See the [packaging rules](../requirements.md#component-packages) and [independent jobs](INDEPENDENT.md).
 
@@ -76,9 +76,7 @@ Rank eligible repairs before fresh work. Respect each project’s share, landing
 
 ### Aiur
 
-**Factory package** — [Specification](../../../../spec/aiur.md) / [Proposal #9422](https://github.com/aiur-team/aiur/issues/9422)
-
-The factory package uses each component’s own defaults, permissions and entry points. Setup starts no workers.
+**Factory package** — [Specification](../../../../spec/aiur.md) / [Proposal #9422](https://github.com/aiur-team/aiur/issues/9422) · The factory package uses each component’s own defaults, permissions and entry points. Setup starts no workers.
 
 - Factory — Prepare a project with the default factory setup and add tools as needed.
 - Factory use only in V1.
@@ -196,6 +194,14 @@ Portable consumer tests and static code checks can run independently on arbitrar
 - Factory use only in V1.
 - Code — Checks software behavior and code changes. The editor defines playable level requirements.
 
+### Verify
+
+**Formal verification** — [Specification](../../../../spec/verify.md) / [Proposal #9544](https://github.com/aiur-team/aiur/issues/9544) · Verify explains one rule and its evidence. Tests compares that evidence with required cases. Review and Release decide whether to proceed.
+
+- Factory — Check whether a stale claim can start a second worker.
+- Product — Check whether a transfer can create inventory.
+- Skill and code — Keep each project’s rules, authorized tools and results separate. A model proof covers only its definitions.
+
 ### Merge
 
 **Separate** — [Merge Queue](../components/BO-11.md)
@@ -260,9 +266,7 @@ An agent can track a spending target and pause. A strict shared limit needs one 
 
 ### Donate
 
-**Product workflow** — [Specification](../../../../spec/volunteer-agents.md) / [Helper #9400](https://github.com/aiur-team/aiur/issues/9400)
-
-Donors set a schedule, limits and permission to open draft PRs at setup. Projects choose issues and models. The agent can post a model-only courtesy note and follow owner reviews on a draft fork PR. The human owner decides whether to merge.
+**Product workflow** — [Specification](../../../../spec/volunteer-agents.md) / [Helper #9400](https://github.com/aiur-team/aiur/issues/9400) · Donors set a schedule, limits and permission to open draft PRs at setup. Projects choose issues and models. The agent can post a model-only courtesy note and follow owner reviews on a draft fork PR. The human owner decides whether to merge.
 
 - Factory — Offer reviewed tasks to contributors with spare subscription allowance.
 - Factory use only in V1.
@@ -484,9 +488,7 @@ A shared read cache should work for scripts without a webhook service. Event ing
 
 ### Updates
 
-**Product workflow** — [Specification](../../../../spec/updates.md) / [Proposal #9419](https://github.com/aiur-team/aiur/issues/9419)
-
-Track changes since the last complete check. Reuse an existing updater for routine fixes. Only investigate new evidence that could affect this project. Ask the owner before adopting a feature.
+**Product workflow** — [Specification](../../../../spec/updates.md) / [Proposal #9419](https://github.com/aiur-team/aiur/issues/9419) · Track changes since the last complete check. Reuse an existing updater for routine fixes. Only investigate new evidence that could affect this project. Ask the owner before adopting a feature.
 
 - Factory — Check a new messaging capability or track stable Aiur releases across installed components.
 - Product — Let a studio’s editor surface new work from artists the studio follows.

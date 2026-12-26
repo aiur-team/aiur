@@ -44,7 +44,8 @@ test('a fresh V1 checkout leads a writer and an independent reviewer to local, i
   assert.match(read('CLAUDE.md'), /^@AGENTS\.md/m)
   for (const text of [guide, read('AGENTS.md'), role('code'), role('review')]) assert(text.includes('CONTRIBUTORS.md'))
   assert.match(role('review'), /Record uncertainty before reading the rationale/)
-  const skills = ['aiur-ponytail', 'aiur-tdd', 'aiur-code-review', 'aiur-typescript', 'aiur-bash', 'aiur-rust']
+  const skills = ['aiur-ponytail', 'aiur-tdd', 'aiur-code-review', 'aiur-verify', 'aiur-typescript', 'aiur-bash', 'aiur-rust']
+  assert.match(read('.agents/skills/aiur-verify/SKILL.md'), /\.\.\/\.\.\/\.\.\/components\/verify\/SKILL\.md/)
   const dir = join(root, '.agents/skills')
   const entries = readdirSync(dir, { recursive: true })
   const expected = ['LICENSE.mattpocock', join('aiur-ponytail', 'LICENSE'), ...skills,

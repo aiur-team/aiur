@@ -425,11 +425,11 @@ Identify who owns the behavior today, where it is consumed and what must stay sp
 
 Name an observable outcome that would disprove your recommendation. Leave unobserved outcomes unknown.
 
-**Owner** [BO-77](round-1-learn.md#bo-77) · **Used by** [`/aiur-build-order proof`](#prove-the-risky-part-first) · [`/aiur-component-test first-use`](#walk-through-first-use) · [`/aiur-component-test formal`](../implementation/integration/SKILLS.md#aiur-component-test-formal) · [`/aiur-component-test scenarios`](#challenge-the-acceptance-criteria)
+**Owner** [BO-77](round-1-learn.md#bo-77) · **Used by** [`/aiur-build-order proof`](#prove-the-risky-part-first) · [`/aiur-component-test first-use`](#walk-through-first-use) · [`/aiur-component-test scenarios`](#challenge-the-acceptance-criteria) · [`/aiur-verify`](../implementation/integration/SKILLS.md#aiur-verify)
 
 <!-- skill-study:end -->
 
-**Optional follow-up.** If a consequential rule remains unresolved, use [`/aiur-component-test formal`](../implementation/integration/VERIFICATION.md#one-procedure-for-any-repository). Start with the project's checker, an approved requirement and an input just outside any proposed bound. Preserve a real regression in the consuming project.
+**Optional follow-up.** If a consequential rule remains unresolved, use [`/aiur-verify`](../implementation/integration/VERIFICATION.md#one-procedure-for-any-repository). Start with the project's checker, an approved requirement and an input just outside any proposed bound. Preserve a real regression in the consuming project.
 
 ## Installation checks
 

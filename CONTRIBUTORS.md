@@ -6,6 +6,7 @@ Start on the trusted `v1` branch. Follow [the contribution rules](CONTRIBUTING.m
 | --- | --- | --- |
 | Plan | [Ponytail](.agents/skills/aiur-ponytail/SKILL.md) | Identify the caller, existing owner and smallest missing behavior. |
 | Work | [Test first](.agents/skills/aiur-tdd/SKILL.md) | Show the real operation accepting one case and rejecting or recovering another. |
+| Verify | [Verify](.agents/skills/aiur-verify/SKILL.md) | Compare an important decision with the agreed rule. Record its smallest counterexample and limits. |
 | Review | [Code review](.agents/skills/aiur-code-review/SKILL.md) | Check the ticket and engineering standards separately on the exact diff. |
 
 If you already use Compound Engineering, map `/ce-plan`, `/ce-work` and `/ce-code-review` to those steps. Use one workflow. The assigned ticket is the plan when its example and scope are clear. No skill can grant permission, change scope or replace independent review.
