@@ -1,6 +1,6 @@
 # Model Registry account contract
 
-[Model Registry](../../launch/MODEL-REGISTRY.md) | [Account guide BO-79](../../components/BO-79.md) | [Skill routes](SKILLS.md) | [Evidence](RESEARCH.md)
+[Model Registry](../../launch/MODEL-REGISTRY.md) | [Account guide BO-79](../../components/BO-79.md) | [Skill routes](SKILLS.md) | [Evidence](RESEARCH.md) | [Reference model](https://github.com/aiur-team/aiur/blob/v1/docs/formal/BO-79.mts)
 
 **Proposed, local and optional.** A profile is a name for one provider login on one machine. A session is a chat running under that login. A switch starts a separate destination. It never changes the sign-in underneath a running process.
 

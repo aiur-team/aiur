@@ -1,6 +1,8 @@
 # Aiur
 
-**V1 proposal** for [review #9422](https://github.com/aiur-team/aiur/issues/9422). One project entry point can set up a complete software factory. Individual components remain independently installable. No V1 package is published.
+**V1 proposal** · [Review #9422](https://github.com/aiur-team/aiur/issues/9422) · [Reference model](https://github.com/aiur-team/aiur/blob/v1/docs/formal/Aiur.mts)
+
+One project entry point can set up a complete software factory. Individual components remain independently installable. No V1 package is published.
 
 > Set up Aiur in this project with the suggested settings.
 
@@ -54,6 +56,6 @@ Later, a creator chooses Stream Deck controls on a workstation. Setup previews t
 
 ## Release evidence
 
-Run the [clean consumer checks](../research/2026-12-26-component-packaging/README.md#what-a-clean-consumer-must-establish) outside this repository. Require identical direct and assembled results, a lockfile replay, optional install and removal, a changed default, and a failed or interrupted setup. Help must load zero handlers. A selected operation must load only its trusted requirements. Check each target against the exact release artifact.
+Run the [clean consumer checks](https://github.com/aiur-team/aiur/blob/v1/docs/research/2026-12-26-component-packaging/README.md#what-a-clean-consumer-must-establish) outside this repository. Require identical direct and assembled results, a lockfile replay, optional install and removal, a changed default, and a failed or interrupted setup. Help must load zero handlers. A selected operation must load only its trusted requirements. Check each target against the exact release artifact.
 
 Read the [packaging study](../research/2026-12-15-aiur-v1-component-review/implementation/integration/ASSEMBLY.md) before choosing a registry name. The npm package named `aiur` belongs to a different project. Verify the publisher, package, version and executable before reuse. Avoid bare package execution from the network.

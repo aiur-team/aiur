@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { allowedPaths, byId, graph, inventory, read } from './graph.mts'
 import { checkGuide, guideMarkdown } from './guide.mjs'
 import { displayName, presentation } from './presentation.mjs'
-import { repo } from '../integration/model.mts'
+import { modelLink, repo } from '../integration/model.mts'
 
 const folder = 'additions/login-profiles'
 const dir = 'docs/research/2026-12-15-aiur-v1-component-review/implementation'
@@ -144,9 +144,10 @@ export function loginProfilesSpec(row = loginProfiles) {
   const { id, title, tickets, finding, guidance } = row
   const [skill] = row.interfaces
   const operation = port => '- [' + code(port.entry) + '](#' + port.packet.toLowerCase() + ') · ' + port.effect
+  const model = modelLink(id)
   const sections = tickets.map(t => [
     '### ' + t.id,
-    '**' + t.title + '** · ' + issue(t) + ' · ' + code('node docs/v1.mts ' + (t.tracker ?? t.id)),
+    '**' + t.title + '** · ' + issue(t) + ' · ' + code('node docs/v1.mts ' + (t.tracker ?? t.id)) + model,
     '**Planned scope** · ' + scope(t),
     t.depends_on.length ? 'Needs ' + t.depends_on.map(dep => '[' + dep + '](#' + dep.toLowerCase() + ')').join(', ') : 'Independent first example.',
     '**Acceptance** · ' + t.acceptance,
@@ -157,7 +158,7 @@ export function loginProfilesSpec(row = loginProfiles) {
     '# ' + id + ' · ' + title,
     '**Optional account workflows for [' + ownerName(row) + '](' + row.owner + '.md#design).** ' +
       'BO-79 keeps the original links and draft IDs working. The workflows share the registry package.',
-    '[Model and account choices](../launch/MODEL-REGISTRY.md) · [Research](../' + folder + '/RESEARCH.md) · [Skills](../' + folder + '/SKILLS.md) · [Contract](../' + folder + '/CONTRACT.md)',
+    '[Model and account choices](../launch/MODEL-REGISTRY.md) · [Research](../' + folder + '/RESEARCH.md) · [Skills](../' + folder + '/SKILLS.md) · [Contract](../' + folder + '/CONTRACT.md)' + model,
     parked,
     '## Outcome', row.outcome + ' ' + row.example,
     guideMarkdown(row.guide).replace('Use caller inputs directly. No saved settings.', 'Keep login bindings out of project settings. ' + row.story.data),

@@ -12,10 +12,36 @@ const section = title => guide.split('## ' + title + '\n')[1].split('\n## ')[0]
 const lines = [...section('Show what the change establishes').matchAll(/^\| (\w+) \|/gm)]
   .map(m => m[1]).filter(name => name !== 'Line')
 
+const cli = (...args) => execFileSync(process.execPath, [join(root, 'docs/v1.mts'), ...args], { encoding: 'utf8' })
+const roles = new Map()
+function role(name) {
+  if (!roles.has(name)) roles.set(name, cli('role', name))
+  return roles.get(name)
+}
+
+test('delegated roles link to the checked out guides from the repository root', () => {
+  for (const name of ['lead', 'research', 'code', 'review', 'design', 'image', 'audio']) {
+    const text = role(name)
+    assert.deepEqual([...text.matchAll(/^## (.+)$/gm)].map(match => match[1]), [name])
+    assert(text.includes('](' + plan + 'launch/DELEGATION.md#changing-roles)'), name)
+    for (const [, link, section] of text.matchAll(/\]\(([^#)]+)(?:#([^)]+))?\)/g)) {
+      const branch = 'https://github.com/aiur-team/aiur/blob/v1/'
+      const file = link.startsWith(branch) ? link.slice(branch.length) : link
+      if (['CONTRIBUTING.md', 'CONTRIBUTORS.md', 'SECURITY.md'].includes(file))
+        assert.equal(link, branch + file, 'keep the V1 policy on the website mirror')
+      assert(!file.includes(':') && !file.startsWith('/') && !file.includes('..'), file)
+      const page = read(file)
+      if (section) {
+        const headings = [...page.matchAll(/^##+ (.+)$/gm)].map(m => m[1].toLowerCase().replaceAll(' ', '-'))
+        assert(headings.includes(section), name + ' links to ' + file + '#' + section)
+      }
+    }
+  }
+})
+
 test('writers and reviewers all reach the one evidence list', () => {
   for (const heading of ['Before coding', 'Show what the change establishes', 'Keep the record current', 'Review the claim']) assert(guide.includes('## ' + heading + '\n'))
-  const cli = (...args) => execFileSync(process.execPath, [join(root, 'docs/v1.mts'), ...args], { encoding: 'utf8' })
-  const role = name => cli('role', name), start = 'CONTRIBUTING.md#before-coding'
+  const start = 'CONTRIBUTING.md#before-coding'
   const writer = 'CONTRIBUTING.md#show-what-the-change-establishes', reviewer = 'CONTRIBUTING.md#review-the-claim'
   for (const [text, link] of [[read('AGENTS.md'), writer], [read('components/donate/SKILL.md'), writer],
     [read('components/donate/PR.md'), writer], [role('code'), writer], [role('review'), reviewer], [read('SECURITY.md'), reviewer], [read('README.md'), 'CONTRIBUTING.md'],
@@ -40,7 +66,6 @@ test('evidence kinds match the verification procedure', () => {
 
 test('a fresh V1 checkout leads a writer and an independent reviewer to local, instruction-only skills', () => {
   const route = read('CONTRIBUTORS.md')
-  const role = name => execFileSync(process.execPath, [join(root, 'docs/v1.mts'), 'role', name], { encoding: 'utf8' })
   assert.match(read('CLAUDE.md'), /^@AGENTS\.md/m)
   for (const text of [guide, read('AGENTS.md'), role('code'), role('review')]) assert(text.includes('CONTRIBUTORS.md'))
   assert.match(role('review'), /Record uncertainty before reading the rationale/)
@@ -70,14 +95,13 @@ test('a static brief distinguishes owner-directed work and live donor authorizat
 })
 
 test('a delegated verification routes from the original ticket to trusted skills and real evidence', () => {
-  const cli = (...args) => execFileSync(process.execPath, [join(root, 'docs/v1.mts'), ...args], {encoding: 'utf8'})
-  const lead = cli('role', 'lead')
+  const lead = role('lead')
   assert.match(lead, /implementation ticket/i)
   assert.match(lead, /exact trusted revision, run the relevant check and replay/i)
-  assert.match(cli('role', 'review'), /SECURITY\.md\) everywhere/)
+  assert.match(role('review'), /SECURITY\.md\) everywhere/)
   assert.match(lead, /Verify delivery before acting/)
   for (const name of ['code', 'review']) {
-    const brief = cli('role', name)
+    const brief = role(name)
     assert(brief.includes('.agents/skills/aiur-verify/SKILL.md'))
     assert.match(brief, /implementation ticket/i)
   }

@@ -490,7 +490,7 @@ else if(/^#?\d+$/.test(requested ?? '') && !ticketFor(requested)){
 else if(key==='--check')check()
 else if(key==='groups')console.log(groupLookup(extra[0]))
 else if(key==='order')console.log(order(extra[0]))
-else if(key==='role')console.log(role(extra[0]))
+else if(key==='role')console.log(role(extra[0],dir+'/launch'))
 else if(key==='review')console.log(extra.length?review(extra[0]):readFileSync(join(root,'REVIEW.md'),'utf8').trim())
 else if(key==='reuse')console.log(extra.length?reuse(extra[0]):readFileSync(join(root,'launch/V0-REUSE.md'),'utf8').trim())
 else console.log(describe(key))
