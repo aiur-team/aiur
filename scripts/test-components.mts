@@ -40,13 +40,16 @@ function discover(dir: string): string[] {
 }
 
 const args = process.argv.slice(2)
+const strict = args[0] === '--require-managers'
+if (strict) args.shift()
 const catalog = args.length === 1 && args[0] === '--catalog'
 const list = args[0] === '--list'
 if (list) args.shift()
+const selected = args[0] === '--selected' ? args.slice(1) : undefined
 const focus = args[0] === '--for' ? args[1] : undefined
 const against = args[0] === '--against' ? args[1] : undefined
-if (!catalog && args.length && (args.length !== 2 || !(focus && /^[a-z][a-z0-9-]*$/.test(focus) || against && !list)))
-  throw Error('Usage: node scripts/test-components.mts --catalog or [--list] [--for SLUG] or --against GOAL.json')
+if (!selected && !catalog && args.length && (args.length !== 2 || !(focus && /^[a-z][a-z0-9-]*$/.test(focus) || against && !list)))
+  throw Error('Usage: node scripts/test-components.mts --catalog or [--list] [--for SLUG | --selected FILE ...] or --against GOAL.json')
 
 // The owning directory and its direct feature consumers form a focused run.
 // Read import declarations as text. Neither listing nor selection loads code.
@@ -62,7 +65,11 @@ if (catalog || focus) {
     }
   }
 }
-const files = focus ? suites.get(focus) ?? [] : all
+const known = new Set([...all, ...donate])
+if (selected && (new Set(selected).size !== selected.length || selected.some(file => !known.has(file))))
+  throw Error('Expected distinct registered test paths')
+const files = selected ?? (focus ? suites.get(focus) ?? [] : all)
+const partial = Boolean(selected || focus)
 if (unselected.length) throw Error('Unselected component tests: ' + JSON.stringify(unselected))
 if (catalog) {
   for (const slug of [...suites.keys()].sort()) {
@@ -117,7 +124,7 @@ const runner = fingerprint(import.meta.filename)
 const workload = createHash('sha256').update(runner)
 for (const file of files) {
   const entry = JSON.stringify([file, fingerprint(file)])
-  console.log(focus ? 'focused-file' : 'selected', entry)
+  console.log(partial ? 'focused-file' : 'selected', entry)
   workload.update(entry)
 }
 const state = process.env.AIUR_CHECK_CACHE
@@ -127,15 +134,21 @@ const start = { format: 1, runner, goal, ...revision(), run: randomUUID(), files
   runtime: { node: process.version, platform: process.platform, arch: process.arch, parallelism: availableParallelism(), cache, ...settings },
   startedMs: Date.now() }
 // Partial selections cannot be mistaken for complete comparison evidence.
-if (!focus) console.log('baseline', JSON.stringify(start))
+if (!partial) console.log('baseline', JSON.stringify(start))
 
+const consumer = 'components/group-testing/test/consumer.test.ts'
+const required = new Set(strict && files.includes(consumer) ? ['npm', 'yarn', 'pnpm'] : [])
 const missing = new Set(files)
 let passed = 0, failed = 0, skipped = 0, cancelled = 0, todo = 0, optionalSkips = 0
 let finished = false, durationMs: number | null = null
 const stream = run({ files, isolation: 'process', ...settings })
 stream.on('test:pass', ({ file, name, skip, todo }) => {
   if (!skip && !todo) {
-    if (focus && file && name !== file) console.log('passed', JSON.stringify(name))
+    if (required.size && file && relative('.', file).split(sep).join('/') === consumer) {
+      for (const manager of required)
+        if (name === manager + ' installs the exact pack and loses only what a withheld service provides') required.delete(manager)
+    }
+    if (partial && file && name !== file) console.log('passed', JSON.stringify(name))
     return
   }
   const path = file && relative('.', file).split(sep).join('/')
@@ -162,14 +175,15 @@ stream.on('test:summary', ({ file, counts, success, duration_ms }) => {
   skipped += counts.skipped
   cancelled += counts.cancelled
   todo += counts.todo
-  if (!focus) console.log('result', JSON.stringify({ path, ...counts, observedMs: Date.now(), durationMs: duration_ms }))
+  if (!partial) console.log('result', JSON.stringify({ path, ...counts, observedMs: Date.now(), durationMs: duration_ms }))
 })
 process.exitCode = 1
 stream.on('end', () => {
-  const success = finished && passed > 0 && !failed && !cancelled && !todo && skipped === optionalSkips && !missing.size
+  if (required.size) console.error('Missing manager probes: ' + [...required].join(', '))
+  const success = !required.size && finished && passed > 0 && !failed && !cancelled && !todo && skipped === optionalSkips && !missing.size
   const endedMs = Date.now()
   const after = revision()
-  console.log(focus ? 'focused' : 'components', JSON.stringify({ files: files.length, passed, failed, skipped, cancelled, todo,
+  console.log(partial ? 'focused' : 'components', JSON.stringify({ files: files.length, passed, failed, skipped, cancelled, todo,
     optionalSkips, missing: [...missing], durationMs, run: start.run, success, endedMs,
     clean: start.clean && after.clean && start.revision === after.revision }))
   if (success) process.exitCode = 0

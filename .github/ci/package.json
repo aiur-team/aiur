@@ -1,0 +1,10 @@
+{
+  "name": "aiur-v1-checks",
+  "private": true,
+  "devDependencies": {
+    "@types/node": "24.10.0",
+    "pnpm": "11.25.0",
+    "typescript": "5.9.3",
+    "yarn": "1.22.22"
+  }
+}

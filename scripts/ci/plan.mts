@@ -1,0 +1,107 @@
+import { files } from '../../docs/formal/catalog.mts'
+import { sources } from '../api-docs.mts'
+import { affected, componentCase, packageRoot } from './consumers.mts'
+import { modelsFor } from './proofs.mts'
+import { design } from './inputs.mts'
+import type { Tree } from './revisions.mts'
+
+const repository = /^checks\/[^/]+\.test\.mjs$/
+const component = /^components\/[a-z][a-z0-9-]*\//
+const testLike = /\.test\.[cm]?[jt]sx?$/
+const typed = /^(?:components|docs\/formal|scripts\/(?:ci|api-docs))\/.*\.m?ts$|^scripts\/[^/]+\.mts$/
+const script = /\.(?:sh|bash)$/
+const sorted = (values: Iterable<string>) => [...new Set(values)].sort()
+
+function broadReason(path: string) {
+  if (['.github/workflows/v1.yml','scripts/test-components.mts'].includes(path)
+    || /^(?:\.github\/ci|scripts\/ci)\//.test(path)) return 'shared CI input ' + path
+  if (component.test(path)) {
+    if (!/\.(?:m?[jt]s|bash|sh|md|json|css)$/.test(path)) return 'unknown component input ' + path
+    return
+  }
+  if (/^(?:docs\/|\.agents\/skills\/|scripts\/api-docs|scripts\/review-pr\.mjs|\.gitignore$|\.github\/CODEOWNERS$)/.test(path)) return
+  if (/^(?:[A-Z]+(?:\.md)?|checks\/(?:[^/]+\.test|run-formal|verify-models)\.mjs)$/.test(path)) return
+  return 'unclassified input ' + path
+}
+
+function checksFor(diff: string[], head: Tree, all: string[]) {
+  const keep = new Set<string>()
+  const add = (...names: string[]) => names.forEach(name => keep.add('checks/' + name + '.test.mjs'))
+  for (const path of diff) {
+    if (repository.test(path)) keep.add(path)
+    if (/^(?:components|checks|scripts|docs\/formal)\//.test(path)) add('source')
+    if (path.endsWith('.md') || !head.has(path)) add('links')
+    if (/^\.agents\/skills\/|\/SKILL\.md$/.test(path)) add('evidence', 'skills','runtime-plan','source','verification')
+    if (['LICENSE','NOTICE'].includes(path)) add('branch')
+    if (['README.md','components/donate/PR.md'].includes(path)) add('evidence')
+    if (/^(?:AGENTS|CLAUDE|CONTRIBUTING|CONTRIBUTORS|V1|TESTING|SECURITY)\.md$/.test(path)
+      || path === 'scripts/review-pr.mjs' || path === '.github/CODEOWNERS') add('branch','evidence','review-pr','outside-work','source')
+    if (path.startsWith('docs/formal/') || /^(?:components\/verify\/tools\/.*\.mts|checks\/.*formal\.mjs|checks\/verify-models\.mjs)$/.test(path)) add('formal')
+    if (/^components\/donate\/(?:plan|notice)\.mjs$|^components\/donate\/project\.json$/.test(path)) add('offers')
+    if (/^docs\/(?:v1\.mts|research\/|spec\/)/.test(path)) {
+      // Several design checks reconstruct one graph from all the reviewed sources.
+      for (const file of all) if (!/^checks\/(?:component-run|review-pr|outside-work|donate)\./.test(file)) keep.add(file)
+    }
+  }
+  return keep
+}
+
+function selectConsumers(before: Tree, head: Tree, changed: string[], reasons: string[]) {
+  const impact = new Set([...affected(before, changed), ...affected(head, changed)])
+  for (const path of changed) {
+    if (!component.test(path)) continue
+    const root = packageRoot(path)
+    const metadata = path.endsWith('/package.json')
+    const retired = componentCase.test(path) && !head.has(path)
+    if (!metadata && !retired && (testLike.test(path) || path.endsWith('.md'))) continue
+    if (!metadata && !retired && [...affected(before, [path]), ...affected(head, [path])]
+      .some(p => componentCase.test(p) && head.has(p))) continue
+    reasons.push('inspect owner of ' + path)
+    for (const file of head.keys()) if (file.startsWith(root)) impact.add(file)
+  }
+  return impact
+}
+
+/** Resolve one tested tree. A narrow run never masquerades as a measurement of the whole suite. */
+export function plan(before: Tree | undefined, head: Tree, changes?: string[]) {
+  const paths = [...head.keys()]
+  const allChecks = paths.filter(path => repository.test(path))
+  const diff = sorted(changes ?? [])
+  for (const removed of diff.filter(path => before?.has(path) && !head.has(path))) {
+    if (repository.test(removed)) throw Error('Review removal of a repository test: ' + removed)
+    if (componentCase.test(removed) && !paths.some(file => file.startsWith(packageRoot(removed)) && componentCase.test(file)))
+      throw Error('Review removal of the last test under ' + packageRoot(removed))
+  }
+  const full = !before || !changes ? 'audit or unavailable base' : diff.map(broadReason).find(Boolean)
+  const reasons = full ? [full] : ['changed files, their callers and declared inputs']
+  const impact = full ? new Set(paths) : selectConsumers(before!, head, diff, reasons)
+  const repo = full ? new Set(allChecks) : checksFor(diff, head, allChecks)
+  const production = new Set([...impact].filter(path => {
+    if (path.startsWith('docs/formal/') || path.startsWith(design)) return true
+    return !testLike.test(path) && !path.endsWith('.md')
+  }))
+  const models = full ? sorted(files.keys()) : modelsFor(head, production)
+  if (models.length) repo.add('checks/formal.test.mjs')
+  const runs = new Set([...impact].filter(file => head.has(file)))
+  for (const id of models) {
+    const root = 'docs/formal/' + files.get(id)
+    for (const path of paths) if (path === root || path.startsWith(root.slice(0,-4) + '/')) runs.add(path)
+  }
+  for (const path of diff) {
+    if (head.has(path) !== before?.has(path) && /^(?:components|scripts|checks|\.agents)\//.test(path))
+      repo.add('checks/runtime-plan.test.mjs')
+  }
+  const tests = sorted([...runs].filter(file => componentCase.test(file) &&
+    !(repo.has('checks/donate.test.mjs') && file.endsWith('.mjs'))))
+  const types = sorted([...runs].filter(path => typed.test(path)))
+  const bash = sorted([...runs].filter(path => script.test(path)))
+  const apiTools = !!full || diff.some(path => path.startsWith('scripts/api-docs'))
+  const api = sources(process.cwd()).filter(path => apiTools || runs.has(path))
+  const testPlanner = !!full
+  const registration = !tests.length && diff.some(file => component.test(file) || file === 'checks/donate.test.mjs')
+  if (!full && !tests.length && !types.length && !models.length && !repo.size && !bash.length && !api.length && !apiTools) {
+    repo.add('checks/links.test.mjs')
+    reasons.push(diff.length ? 'no executable owner for these inputs' : 'identical trees')
+  }
+  return { full, reasons, checks: sorted(repo), types, tests, models, api, apiTools, bash, testPlanner, registration }
+}

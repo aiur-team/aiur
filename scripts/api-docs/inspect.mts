@@ -21,7 +21,7 @@ const file = pathToCompiler()
 if (createHash('sha256').update(readFileSync(file)).digest('hex') !== compiler) {
   throw Error('Expected the reviewed TypeScript 5.9.3 compiler. Check AIUR_TYPESCRIPT.')
 }
-const ts: typeof import('typescript') = load(file)
+export const ts: typeof import('typescript') = load(file)
 export const compilerVersion = ts.version
 
 export interface Entry {

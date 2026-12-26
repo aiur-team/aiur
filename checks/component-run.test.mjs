@@ -32,7 +32,7 @@ const good = "import {test} from 'node:test'; test('a case', () => {})"
 
 test('CI holds before checkout and runs component cases separately on the checked-out revision', () => {
   const workflow = readFileSync('.github/workflows/v1.yml', 'utf8')
-  const parts = ['Hold outside work', 'actions/checkout@', 'node --test checks/*.test.mjs', script, 'Verify tests left a clean checkout']
+  const parts = ['Hold outside work', 'actions/checkout@', 'Prepare isolated check tools', 'node scripts/ci/run.mts', 'Verify tests left a clean checkout']
   let last = -1
   for (const part of parts) {
     const index = workflow.indexOf(part)
@@ -213,4 +213,28 @@ test('Donate focus includes only the already registered offline cases', t => {
   assert.doesNotMatch(run('--list').output, /offline/)
   put('donate/unregistered.test.mjs', good)
   assert.notEqual(run('--for', 'donate').code, 0)
+})
+
+test('an explicit selection never executes an unrelated, duplicated or unregistered case', t => {
+  const { put, run } = fixture(t)
+  const chosen = 'components/consumer/src/path.test.ts'
+  put('consumer/src/path.test.ts', good)
+  put('other/features.test.mts', "throw Error('wrong owner')")
+  const selected = run('--selected', chosen)
+  assert.equal(selected.code, 0, selected.output)
+  assert.match(selected.output, /^focused .*"files":1/m)
+  assert.doesNotMatch(selected.output, /^baseline /m)
+  for (const invalid of [[], [chosen, chosen], ['../unknown.test.ts'], [chosen, 'missing.test.ts']]) {
+    assert.notEqual(run('--selected', ...invalid).code, 0)
+  }
+})
+
+test('CI demands each real package-manager probe when the consumer suite is selected', t => {
+  const { put, run } = fixture(t)
+  const chosen = 'components/group-testing/test/consumer.test.ts'
+  put('group-testing/test/consumer.test.ts', good)
+  assert.equal(run('--selected', chosen).code, 0)
+  const strict = run('--require-managers', '--selected', chosen)
+  assert.notEqual(strict.code, 0)
+  assert.match(strict.output, /Missing manager probes/)
 })

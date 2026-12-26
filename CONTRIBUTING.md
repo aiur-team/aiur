@@ -47,11 +47,11 @@ For a consequential decision, use [Verify](components/verify/SKILL.md) to choose
 
 ## Exercise the feature
 
-Use the [feature catalog and testing design](TESTING.md). Run `node scripts/test-components.mts --for SLUG` on a trusted checkout. Include the consuming component when a result crosses a boundary. Keep live checks separate and opt-in.
+Use the [feature catalog](TESTING.md) and [check the affected callers](TESTING.md#check-the-changed-components). Register data or subprocess inputs alongside the selector tests. Run `node scripts/test-components.mts --for SLUG` on a trusted checkout. Include the consuming component when a result crosses a boundary. Keep live checks separate and opt-in.
 
 ## Measure a change
 
-On a trusted Node 24 checkout run `node --test checks/*.test.mjs` for repository rules and `node scripts/test-components.mts` for component tests. Use `--list` to check selection. Reviewers follow [SECURITY.md](SECURITY.md) and never run an incoming contribution.
+For a full baseline in a trusted Node 24.2+ checkout run `node --test checks/*.test.mjs` for repository rules and `node scripts/test-components.mts` for component tests. Use `--list` to check selection. Reviewers follow [SECURITY.md](SECURITY.md) and never run an incoming contribution.
 
 For a performance claim, name the metric and unit, direction, threshold, workload, cutoff and required correctness checks **before** editing. Save the baseline on the old revision. Repeat on the new revision under the same conditions, including cold or warm state. Keep failures, incomplete cases, reruns and unknown usage. Report both revisions and coverage. A faster result with missing work or worse correctness is inconclusive.
 
@@ -67,7 +67,7 @@ node components/group-delivery/checks.mts --json "$run"
 
 The summary shows seconds. JSON records milliseconds. File timings overlap. Never sum them. Keep interrupted logs and every retry. Each local invocation gets a new ID. The operator keeps them together. A failed run still has a report.
 
-For trusted GitHub runs save the **Run isolated component tests** step. It includes base, head, tested commit and attempt. Hosted runs with skipped managers show coverage and trends only. A rerun alone cannot establish an improvement. See [the measurement contract](docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/EXPERIMENTS.md#ordinary-component-checks).
+For trusted GitHub runs save the **Run isolated component tests** step. It includes base, head, tested commit and attempt. A scoped run reports selected cases only. CI requires all three manager probes when it selects that consumer suite. A rerun alone cannot establish an improvement. See [the measurement contract](docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/EXPERIMENTS.md#ordinary-component-checks).
 
 Telemetry records observations. Analytics reads a frozen scope. Experiments owns assignment, comparisons and uncertainty. Historical timing alone cannot establish that a change caused an improvement. Running ordinary checks grants no permission to start a study.
 

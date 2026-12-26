@@ -15,7 +15,7 @@ test('the V1 workflow runs this suite on pull requests, merges and the landing q
   const workflow = source('../../.github/workflows/v1.yml')
   for (const event of ['pull_request', 'push']) assert.ok(workflow.includes(event + ':\n    branches: [v1]'))
   assert.match(workflow, /merge_group:\s+types: \[checks_requested\]/)
-  assert.match(workflow, /^      - run: node --test checks\/\*\.test\.mjs$/m)
+  assert.match(workflow, /node scripts\/ci\/run\.mts/)
 })
 
 test('the formal index follows the owner inventory and every work packet', () => {
