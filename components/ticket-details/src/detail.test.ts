@@ -53,9 +53,26 @@ test('a missing or future time gives an unknown age, never zero', () => {
   // It ends exactly at its limit. Without a limit or a check time nobody knows.
   assert.deepEqual([claim(0, noon).state, claim(0, null).state, claim(0, noon + 1, null).state, claim(0, noon + 1, noon + 1).state], ['expired', 'unknown', 'unknown', 'unknown'])
   assert.deepEqual([claim(0, null).owner, claim(0, noon + 1, null).owner], [null, null])
+  // The owner left out the start. The claim is still valid, only its age is unknown.
+  assert.deepEqual(claim(null), { state: 'valid', owner: 'codex-1', lastHolder: 'codex-1', ageMs: null, expiresMs: noon + MINUTE })
   const unseen = show({ attempt: read({ id: 'a7', worker: 'codex-1', outcome: 'running' }, key, null) }).attempt
   assert.ok('observedMs' in unseen)
   assert.deepEqual([unseen.observedMs, unseen.checkedAgoMs], [null, null])
+})
+
+test('a claim with an impossible start names no owner and leaves the other sections alone', () => {
+  // The check was five seconds before noon. Each start is after it, after the limit, or no time at all.
+  const checked = noon - 5_000, before = show()
+  for (const [acquiredMs, expiresMs] of [[checked + 1, noon + MINUTE], [noon, noon + MINUTE], [noon + 1, noon + MINUTE], [noon + 90 * MINUTE, noon + 99 * MINUTE],
+    [checked, checked], [checked - 1, checked - 2], [NaN, noon + MINUTE], [-1, noon + MINUTE]]) {
+    const detail = show({ claim: read({ holder: 'codex-1', acquiredMs, expiresMs }, key, checked) }), claim = value(detail.claim) as { state: string, owner: string | null, lastHolder: string }
+    assert.deepEqual([claim.state, claim.owner, claim.lastHolder], ['unknown', null, 'codex-1'], String([acquiredMs, expiresMs]))
+    assert.deepEqual({ ...detail, claim: null }, { ...before, claim: null })
+  }
+  // The start and the check can be the same moment. Without a check time the viewer's clock is the limit.
+  const state = (acquiredMs: number, observedMs: number | null) => (value(show({ claim: read({ holder: 'codex-1', acquiredMs, expiresMs: noon - 1 }, key, observedMs) }).claim) as { state: string }).state
+  assert.deepEqual([(value(show({ claim: read({ holder: 'codex-1', acquiredMs: checked, expiresMs: noon + MINUTE }, key, checked) }).claim) as { state: string }).state,
+    state(noon - 2, null), state(noon - 1, null)], ['valid', 'expired', 'unknown'])
 })
 
 test('a reopened ticket on a new host keeps both holds and shows the old claim and review as history', () => {

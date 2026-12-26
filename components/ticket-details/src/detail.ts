@@ -107,8 +107,10 @@ export function projectDetail(selected: TicketKey, atMs: number, sources: Source
       [id, worker].every(text) && oneOf(outcome, 'running', 'failed', 'stopped', 'finished', 'unknown') ? { id, worker, outcome } : undefined),
     claim: section(sources.claim, ({ holder, acquiredMs, expiresMs }, current) => {
       if (!text(holder)) return
-      const seen = sources.claim?.status === 'read' && since(sources.claim.observedMs, atMs) !== null
-      const state = !current ? 'historical' as const : !time(expiresMs) ? 'unknown' as const : expiresMs! <= atMs ? 'expired' as const : seen ? 'valid' as const : 'unknown' as const
+      const checked = sources.claim?.status === 'read' ? sources.claim.observedMs : null, seen = since(checked, atMs) !== null
+      // A start may be missing. One after the check or after the limit is impossible, so nothing in this claim can be trusted.
+      const possible = acquiredMs == null || (since(acquiredMs, seen ? checked! : atMs) !== null && !(time(expiresMs) && expiresMs! <= acquiredMs))
+      const state = !current ? 'historical' as const : !possible || !time(expiresMs) ? 'unknown' as const : expiresMs! <= atMs ? 'expired' as const : seen ? 'valid' as const : 'unknown' as const
       // An old or expired claim names who had the work, not who has it.
       return { state, owner: state === 'valid' ? holder : null, lastHolder: holder, ageMs: since(acquiredMs, atMs), expiresMs: time(expiresMs) ? expiresMs : null }
     }),
