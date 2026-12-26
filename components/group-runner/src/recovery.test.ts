@@ -282,9 +282,15 @@ test('the real session stays busy on a lost turn even when its receipt becomes r
     limits: { turns: 2, callsPerTurn: 1, deadlineMs: record.deadlineMs, spendCap: record.limitRef },
   }
   const start = () => openSession(run, provider, source.sessions, () => 10)
+  const malformed = () => openSession({ ...run, maxGuideBytes: NaN }, provider, source.sessions, () => 10)
+  assert.deepEqual(await malformed(), { kind: 'unsupported', unmet: ['guide size'] })
+  assert.deepEqual([row, opens, sends], [undefined, 0, 0])
   const handle = await start()
   assert.equal(handle.kind, 'ready')
   assert.deepEqual(await handle.turn('once'), { kind: 'uncertain' })
+  const outstanding = structuredClone(row)
+  assert.deepEqual(await malformed(), { kind: 'unsupported', unmet: ['guide size'] })
+  assert.deepEqual(row, outstanding)
   assert.equal(await recoverAttempt('K', 0, { ...source, lookup: async () => undefined }), 'uncertain')
   assert.notEqual(await recoverAttempt('K', 0, source), 'uncertain')
   assert.deepEqual(await start(), { kind: 'uncertain' })

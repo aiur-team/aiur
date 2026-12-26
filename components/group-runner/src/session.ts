@@ -4,7 +4,7 @@ import { createHash, randomUUID } from 'node:crypto'
 export type Guide = { digest: string, body: string }
 /** The route, account, model and role fixed when the attempt was admitted. */
 export type Binding = { attempt: string, route: string, account: string, model: string, role: string }
-/** One step’s checkout, instructions, permitted tools, limits and progress cadence. */
+/** One step’s inputs and limits. Set maxGuideBytes to a nonnegative safe integer for the required UTF-8 content. */
 export type Run = {
   binding: Binding
   step: string
@@ -56,17 +56,21 @@ const count = (value: unknown): value is number => Number.isSafeInteger(value) &
  * @returns A session handle when ready, or a pending, unsupported, conflicting or uncertain result.
  */
 export async function openSession(run: Run, provider: Provider, store: Store, clock: () => number) {
-  const { binding, step, limits, tools } = run, { attempt } = binding
+  const { binding, step, limits, tools, maxGuideBytes } = run, { attempt } = binding
   const unsupported = (unmet: string[]) => ({ kind: 'unsupported', unmet }) as const
   const uncertain = { kind: 'uncertain' } as const
-  const guides = new Map(run.required.map(guide => [guide.digest, guide]))
+  const guides = new Map<string, Guide>()
 
   const invalid: string[] = []
   if (!Object.values(binding).every(value => value.trim()) || !step || !run.revision || !limits.spendCap) invalid.push('binding')
   if (!count(limits.turns) || !count(limits.callsPerTurn) || !count(limits.deadlineMs) || !count(run.progressIntervalMs)) invalid.push('limits')
   if (limits.deadlineMs <= clock()) invalid.push('deadline')
-  for (const { digest, body } of run.required) if (sha(body) !== digest) invalid.push('guide ' + digest)
-  if ([...guides.values()].reduce((bytes, { body }) => bytes + Buffer.byteLength(body), 0) > run.maxGuideBytes) invalid.push('guide size')
+  for (const { digest, body } of run.required) {
+    if (sha(body) !== digest) invalid.push('guide ' + digest)
+    guides.set(digest, { digest, body })
+  }
+  const preloadBytes = [...guides.values()].reduce((bytes, { body }) => bytes + Buffer.byteLength(body), 0)
+  if (!count(maxGuideBytes) || preloadBytes > maxGuideBytes) invalid.push('guide size')
   for (const tool of tools.required) if (!tools.permitted.includes(tool)) invalid.push('tool ' + tool)
   if (invalid.length) return unsupported(invalid)
 
