@@ -1,6 +1,6 @@
 # Formal verification in Aiur V1
 
-**Updated 26 December 2026.** [Verify](../../../../spec/verify.md) owns the optional [`/aiur-verify` skill](../../../../../components/verify/SKILL.md), tools and proof view. This supersedes the 20 December proposal to keep the procedure in Component Tests. [Tests](../components/BO-77.md#interfaces) still matches evidence to required cases. Each project keeps its rule, fixtures, pinned checker and policy. No automatic download, service or blanket merge gate.
+**Updated 26 December 2026.** [Verify](../../../../spec/verify.md) owns the optional [`/aiur-verify` skill](https://github.com/aiur-team/aiur/blob/v1/components/verify/SKILL.md), tools and proof view. This supersedes the 20 December proposal to keep the procedure in Component Tests. [Tests](../components/BO-77.md#interfaces) still matches evidence to required cases. Each project keeps its rule, fixtures, pinned checker and policy. No automatic download, service or blanket merge gate.
 
 **Start here** with `node docs/v1.mts verification`. For one component read [its row](METHODS.md) or use `node docs/v1.mts 9066` with the issue number. For the procedure alone run `node docs/v1.mts formal`. The rows describe conditions for extra work. They make no claim that a V1 package has been verified.
 
