@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "src/build-order",
+    "outDir": "public/build",
+    "noEmit": false
+  },
+  "include": ["src/build-order"]
+}

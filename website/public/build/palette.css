@@ -1,0 +1,39 @@
+:root {
+  --bg:var(--aiur-color-bg);
+  --surface:var(--aiur-color-surface);
+  --surface-2:var(--aiur-color-surface-2);
+  --surface-3:var(--aiur-color-surface-3);
+  --ink:var(--aiur-color-fg);
+  --ink-2:color-mix(in srgb,var(--ink) 68%,var(--aiur-color-muted-app));
+  --ink-3:color-mix(in srgb,var(--ink) 20%,var(--aiur-color-muted-app));
+  --border:var(--aiur-color-line);
+  --stroke:var(--aiur-color-line-strong);
+  --border-strong:var(--stroke);
+  --accent:var(--aiur-color-accent-ink);
+  --accent-soft:var(--aiur-color-accent-soft);
+  --blue:var(--aiur-color-accent-ink);
+  --ok:var(--aiur-color-good-ink);
+  --ok-soft:var(--aiur-color-good-soft);
+  --warn:var(--aiur-color-attention-ink);
+  --warn-soft:var(--aiur-color-attention-soft);
+  --risk:var(--aiur-color-blocking-ink);
+  --risk-soft:var(--aiur-color-blocking-soft);
+  --red:var(--risk);
+  --active:var(--warn);
+  --waiting:color-mix(in srgb,var(--ink) 25%,var(--warn));
+  --dim:var(--ink-3);
+  --pending:var(--aiur-color-super-ink);
+  --mono:var(--aiur-font-mono);
+  --sans:var(--aiur-font-body);
+  --shadow:rgb(0 0 0 / .09);
+}
+/* Match the handbook's warmer paper in light mode. */
+:root[data-theme=light] {
+  --bg:color-mix(in srgb,var(--aiur-color-bg) 32%,white);
+  --surface:color-mix(in srgb,var(--aiur-color-surface) 34%,white);
+  --surface-2:color-mix(in srgb,var(--aiur-color-surface-2) 68%,white);
+}
+:root[data-theme=dark] {
+  --shadow:rgb(0 0 0 / .2);
+  --surface:color-mix(in srgb,var(--aiur-color-surface) 62%,var(--aiur-color-surface-3));
+}

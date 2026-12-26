@@ -5,6 +5,12 @@ const { plan, saved } = JSON.parse(readFileSync('../public/build/snapshot.json',
 const edges = plan.tickets.reduce((n: number, t: {need: number[]}) => n+t.need.length, 0)
 const total = plan.tickets.length
 
+// These fixtures serve an incremental public feed. Their meaning must stay
+// the same when this revision is rebuilt long after its snapshot was saved.
+test.beforeEach(async ({page})=>{
+  await page.clock.setFixedTime(new Date(Date.parse(saved.checked)+60_000))
+})
+
 for (const width of [1440, 390]) test('Build progress stays navigable at ' + width, async ({ page }) => {
   await page.setViewportSize({ width, height: width===390 ? 844 : 925 })
   const errors: string[] = []
@@ -72,6 +78,11 @@ test('A merged PR never closes an open issue, and partial refreshes keep prior e
   await frame.locator('#refresh').click()
   await expect(frame.locator('#warn')).toContainText('rate limit')
   await expect(frame.locator('.tile[data-id="9064"] .state')).toHaveText('Blocked')
+  await page.reload()
+  await expect(frame.locator('#warn')).toContainText('rate limit')
+  await frame.locator('#view [data-pick="9064"]').click()
+  await expect(frame.locator('#detail')).toContainText('#99999 / Merged')
+  await expect(frame.locator('#detail .state')).toHaveText('Blocked')
 })
 
 for (const width of [1440, 320]) test('Standalone dashboard and architecture guide at '+width, async ({page})=>{

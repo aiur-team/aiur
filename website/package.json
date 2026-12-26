@@ -17,8 +17,9 @@
     "test:visual": "playwright test --project=visual",
     "test:visual:update": "playwright test --project=visual --update-snapshots -g",
     "test:visual:docker": "timeout --signal=TERM --kill-after=30s 40m docker run --rm --stop-timeout 30 --label aiur.workspace=\"${AIUR_AGENT_WORKSPACE:-$(dirname \"$PWD\")}\" --ipc=host -v \"$PWD/..\":/repo -w /repo/website --tmpfs /repo/website/docs-app/node_modules:exec mcr.microsoft.com/playwright:v1.61.1-noble bash -c 'npm ci --prefix ../packages/aiur-style && npm ci && npm run build && npm install -g bun@1.4.2 && (cd docs-app && bun install --frozen-lockfile && bun run build) && npm run test:visual -- \"$@\"' --",
-    "predev": "node scripts/sync-aiur-style.mjs",
-    "prebuild": "node scripts/sync-aiur-style.mjs"
+    "compile:build-order": "tsc -p tsconfig.build-order.json",
+    "predev": "node scripts/sync-aiur-style.mjs && npm run compile:build-order",
+    "prebuild": "node scripts/sync-aiur-style.mjs && npm run compile:build-order"
   },
   "devDependencies": {
     "@playwright/test": "1.61.1",

@@ -1,13 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { api, chain, observation, prepare, project, workLinks } from '../public/build/model.js'
-import { layout } from '../public/build/graph.js'
-import { refresh } from '../public/build/sync.js'
+import { api, chain, observation, prepare, project, workLinks } from '../src/build-order/model.ts'
+import { layout } from '../src/build-order/graph.ts'
+import { refresh, resume } from '../src/build-order/sync.ts'
 
 const {plan,saved}=JSON.parse(readFileSync(new URL('../public/build/snapshot.json',import.meta.url),'utf8'))
-const date='2030-01-01T00:00:00.000Z'
-const now=Date.parse(date)
+const now=Date.parse(saved.checked)+300000
+const date=new Date(now).toISOString()
 const issue={number:9064,updated_at:date,state:'open',state_reason:null,labels:[{name:'progress: 60%'}]}
 const pr={number:10000,updated_at:date,head:{ref:'donate/9064'},base:{ref:'v1'},draft:true,state:'open',merged_at:null}
 const payload=(data:unknown)=>new Response(JSON.stringify(data),{status:200})
@@ -113,4 +113,64 @@ test('A second page can contain the change. Older metadata cannot reverse a newe
   assert.equal(requests,3)
   assert.equal(project(plan,next).by.get(9064).percent,60)
   assert.equal(project(plan,next).by.get(9061).time,project(plan,saved).by.get(9061).time)
+})
+
+test('Completed work, review and holds take precedence over a stale invitation',()=>{
+  const t=(names:string[],merged=false)=>{
+    const fact=observation({...issue,labels:['donate:open',...names]})
+    const prs=merged ? [{number:10001,n:issue.number,merged:true,draft:false}] : []
+    return project(plan,{issues:[fact],prs}).by.get(issue.number).state
+  }
+  for(const [name,status] of Object.entries({paused:'paused','human-review':'feedback',review:'feedback',rework:'rework',merging:'merging'})){
+    assert.equal(t(['agent:'+name]),status)
+  }
+  assert.equal(t([],true),'landed')
+  assert.equal(t(['agent:paused'],true),'paused')
+})
+
+test('A retargeted pull loses its V1 link without deleting other links',async()=>{
+  const update=(from:typeof saved,ref:string)=>refresh(plan,from,async(url:string)=>
+    url.includes('/issues?')?payload([]):payload([{...pr,base:{ref}}]),now)
+  const next=await update(saved,'v1')
+  assert(next.prs.some(p=>p.number===pr.number))
+  const later=await update(next,'main')
+  assert.deepEqual(later.prs,saved.prs)
+})
+
+test('The last full read survives a reload on this plan. Ignore malformed, partial and foreign state.',async()=>{
+  const newer=await refresh(plan,saved,async(url:string)=>payload(url.includes('/issues?')?[issue]:[pr]),now)
+  const from=(value:string)=>resume(plan,saved,value,now)
+  assert.deepEqual(from(JSON.stringify({sha:plan.sha,saved:newer})),newer)
+  assert.equal(from('incomplete'),saved)
+  assert.equal(from(JSON.stringify({sha:'old',saved:newer})),saved)
+  for(const patch of [{checked:new Date(now+1).toISOString()}, {issues:newer.issues.slice(1)},
+    {prs:[{n:9064,number:'<a>',draft:false,merged:false}]}, {raw:'unexpected'},
+    {issues:newer.issues.map(i=>i.n===9064?{...i,percent:'<a>'}:i)}]) {
+    assert.equal(from(JSON.stringify({sha:plan.sha,saved:{...newer,...patch}})),saved)
+  }
+})
+
+test('An old snapshot reads all filed tickets despite page shifts, with no replay of unrelated activity',async()=>{
+  const time=now+365*86400000
+  const rows=plan.tickets.map(({n}:{n:number})=>({...issue,number:n,labels:[]}))
+    .sort((a:{number:number},b:{number:number})=>a.number-b.number)
+  const ids=new Map(rows.map((r:typeof issue)=>[r.number,r]))
+  const run=async(missing:boolean)=>{
+    let count=0
+    const result=await refresh(plan,saved,async (url:string)=>{
+      ++count
+      assert(!url.includes('&since='))
+      if(url.includes('/pulls?')){assert(url.includes('base=v1'));return payload([pr])}
+      const page=Number(new URL(url).searchParams.get('page'))
+      // 120 removed GitHub issues shifted the ticket range by more than a page.
+      const items=Array.from({length:100},(_,i)=>120+(page-1)*100+i+1).map(n=>ids.get(n)??{...issue,number:n})
+      return payload(items.filter(i=>!(missing&&i.number===9064)))
+    },time)
+    assert(count<=7)
+    return result
+  }
+  const good=await run(false)
+  assert.equal(good.issues.length,plan.tickets.length)
+  assert.equal(good.prs.length,1)
+  await assert.rejects(run(true),/incomplete/)
 })

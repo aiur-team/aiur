@@ -1,20 +1,7 @@
-:root{
-  color-scheme:dark;
-  --bg:#1c1c1d;--surface:#242425;--surface-2:#2e2c2b;--surface-3:#373532;
-  --ink:#f0e5c8;--ink-2:#d2c7b1;--ink-3:#b8afa2;--border:#403e3a;--stroke:#58544f;
-  --accent:#abcec0;--accent-soft:#283632;--ok:#92ccac;--active:#eabb72;--blue:#a3baff;
-  --red:#ff8271;--waiting:#d9b897;--dim:#aaa5a0;--pending:#b8acd9;--shadow:#09090930;
-  --mono:"JetBrains Mono",monospace;--side:17rem;--head:4.35rem;--pad:clamp(1rem,2.1vw,2.3rem);
-}
-:root[data-theme=light]{
-  color-scheme:light;--bg:#f6f3ec;--surface:#fffdf8;--surface-2:#ede8dd;--surface-3:#e2dccf;
-  --ink:#272721;--ink-2:#48473f;--ink-3:#686457;--border:#ded9cc;--stroke:#bcb6a8;
-  --accent:#226652;--accent-soft:#e1efe6;--ok:#23704f;--active:#955a0d;--blue:#435db3;--red:#ae3029;
-  --waiting:#8a542c;--dim:#66645f;--pending:#695194;--shadow:#4740300f
-}
+:root {--side:17rem;--head:4.35rem;--pad:clamp(1rem,2.1vw,2.3rem)}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
-html,body{margin:0;overflow:hidden;height:100%;font-family:"Space Grotesk",system-ui,sans-serif;color:var(--ink);background:var(--bg)}
+html,body{margin:0;overflow:hidden;height:100%;font-family:var(--sans);color:var(--ink);background:var(--bg)}
 body{height:100dvh;line-height:1.4}
 button,a,input,select{font:inherit;color:inherit}
 button,select,a{cursor:pointer;-webkit-tap-highlight-color:transparent}
@@ -27,8 +14,8 @@ h1,h2,h3,p,dl,dd{margin:0}svg{flex-shrink:0;vertical-align:middle;display:inline
 *{scrollbar-color:var(--stroke) transparent;scrollbar-width:thin}
 .sr,.skip:not(:focus){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .skip:focus{position:fixed;left:12px;top:10px;z-index:30;padding:10px;background:var(--bg)}
-.done{--tone:var(--ok)}.working,.review{--tone:var(--active)}.draft{--tone:var(--blue)}
-.blocked{--tone:var(--red)}.waiting{--tone:var(--waiting)}.available{--tone:var(--accent)}
+.done{--tone:var(--ok)}.working,.review,.feedback,.merging{--tone:var(--active)}.draft{--tone:var(--blue)}
+.paused,.blocked,.rework{--tone:var(--red)}.landed{--tone:var(--pending)}.waiting{--tone:var(--waiting)}.available{--tone:var(--accent)}
 .planned,.deferred,.unknown,.closed{--tone:var(--dim)}
 .meta,small,kbd,.ms-v,.card-id,.stage-icon,time{font:500 .78rem/1.4 var(--mono);color:var(--ink-3)}
 .masthead,.head-top,.brand,.brand a,.title,.top-actions,.side-header,.ms-h,.controls,.selectors,.totals,.stats,.summary,.state,.stat,.zoom,.map-tools,.bo-dep,.tile-head,.tile-foot,.links,.drawer-controls,.seg,.chip,.rel,.pr-links,.pr-links a,.filter-context,.filter-context button{display:flex;align-items:center}

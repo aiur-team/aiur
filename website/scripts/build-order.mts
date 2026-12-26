@@ -1,8 +1,8 @@
 // The site builds offline. Only an explicit maintainer refresh talks to GitHub.
 import { readFileSync, writeFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
-import { capture, prepare, project, root } from '../public/build/model.js'
-import { refresh } from '../public/build/sync.js'
+import { capture, prepare, project, root } from '../src/build-order/model.ts'
+import { normalized, refresh } from '../src/build-order/sync.ts'
 
 const read = (file: string | URL) => JSON.parse(readFileSync(file, 'utf8'))
 const input = (name: string) => read(new URL('../../' + root + '/' + name, import.meta.url))
@@ -26,22 +26,8 @@ if (mode === '--from') {
 // Reproject only the permitted fields. Reject raw issue text, identities and
 // partial snapshots even when someone edits the generated file directly.
 function verify() {
-  const { issues, prs, checked } = saved
-  const rebuilt = capture(plan, issues.map((x: typeof issues[number]) => ({
-    number:x.n, updated_at:x.time, labels:[...x.tags, ...(x.percent===null?[]:['progress:'+x.percent+'%'])],
-    state:x.closed?'closed':'open', state_reason:x.complete?'completed':null
-  })), [], checked)
-  const ids = new Set(plan.tickets.map((t: {n:number}) => t.n))
-  const seen = new Set<string>()
-  for (const {n,number,merged,draft} of prs) {
-    const key = number + '/' + n
-    assert(ids.has(n) && Number.isSafeInteger(number) && number > 0 && !seen.has(key))
-    assert.equal(typeof merged,'boolean')
-    assert.equal(typeof draft,'boolean')
-    seen.add(key)
-    rebuilt.prs.push({n,number,merged,draft})
-  }
-  assert.deepEqual(saved,rebuilt)
+  const { prs } = saved
+  assert.deepEqual(saved,normalized(plan,saved))
   const {data,edges,groups}=project(plan,saved)
   assert.equal(edges,tracker.verified_edges)
   assert.equal(data.length,Object.keys(tracker.issues).length)

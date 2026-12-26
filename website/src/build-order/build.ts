@@ -1,38 +1,40 @@
-import {repo,root,states,project,chain,filterTasks} from './model.js'
-import {refresh} from './sync.js'
-import { $, $$, esc, icon, status, label, countDone, rate, format } from './ui.js'
+import {repo,root,states,project,chain,filterTasks,type Plan,type Saved,type Ticket,type Board} from './model.js'
+import {refresh,resume} from './sync.js'
+import { $, $$, esc, icon, status, countDone, rate, format } from './ui.js'
 import {milestones, table, map, drawCards, pathLight} from './graph.js'
 
-const scope = $('#view'), dialog=$('#detail'), host=document.documentElement
+const scope = $('#view'), dialog=$<HTMLDialogElement>('#detail'), host=document.documentElement
 const inDocs = location.pathname.startsWith('/docs/') || location.hostname==='aiur.team' || window.self!==window.top
-const views = {build:'Build', dag:'DAG', list:'List'}
+const views: Record<string,string> = {build:'Build', dag:'DAG', list:'List'}
 const storage = {
-  read(key){try{return localStorage.getItem(key)}catch{return null}},
-  write(key,data){try{localStorage.setItem(key,data)}catch{}}
+  read(key:string){try{return localStorage.getItem(key)}catch{return null}},
+  write(key:string,data:string){try{localStorage.setItem(key,data)}catch{}}
 }
-let plan, snapshot, model, visible, copyFrom, mode='build', step=0, focus=0, picked=0
-let group=-1, state='', query='', critical=false, frame, synced=false, reading=false
+const cacheKey = 'aiur.build.status.v1'
+let plan:Plan, snapshot:Saved, model:Board, visible:Ticket[], copyFrom:HTMLElement|null
+let mode='build', step=0, focus=0, picked=0
+let group=-1, state='', query='', critical=false, frame=0, synced=false, reading=false
 let attempted=0
 const sourceURL=()=>repo+'/blob/'+plan.sha+'/'+root
-const target=(url,text)=>`<a href="${esc(url)}" target="_blank" rel="noopener">${text}</a>`
+const target=(url:string,text:string)=>`<a href="${esc(url)}" target="_blank" rel="noopener">${text}</a>`
 const timeTag = () => {
   const date=Date.parse(snapshot.checked)
   $('#stamp').innerHTML=`<span>${synced?'Updated':'Saved'}</span> <time datetime="${esc(snapshot.checked)}">${format(date)}</time>`
   $('#stamp').title = 'GitHub / '+new Date(date).toUTCString()
 }
-function theme(light){
+function theme(light:boolean){
   host.dataset.theme=light?'light':'dark'
   $('#tt').innerHTML=icon(light?'moon':'sun')
   $('#tt').ariaLabel='Switch to '+(light?'dark':'light')+' mode'
   storage.write('aiur-theme',host.dataset.theme)
 }
-$('#brand').href=inDocs?'/docs/v1/overview':'../#components'
-$('#brand').target='_top'
+$<HTMLAnchorElement>('#brand').href=inDocs?'/docs/v1/overview':'../#components'
+$<HTMLAnchorElement>('#brand').target='_top'
 $('#glass').innerHTML=icon('search',17)
-$('#refresh').innerHTML=icon('refresh')
-$('#guide').innerHTML=icon('book')
-$('#guide').target='_blank'
-$('#guide').rel='noopener'
+$<HTMLButtonElement>('#refresh').innerHTML=icon('refresh')
+$<HTMLAnchorElement>('#guide').innerHTML=icon('book')
+$<HTMLAnchorElement>('#guide').target='_blank'
+$<HTMLAnchorElement>('#guide').rel='noopener'
 $('#expand').innerHTML=icon('full')
 $('#expand').onclick=()=>window.open(location.href,'_blank','noopener')
 $('#tt').onclick=()=>theme(host.dataset.theme!=='light')
@@ -41,22 +43,22 @@ addEventListener('storage',e=>{if(e.key==='aiur-theme')theme(e.newValue==='light
 
 function summarize(){
   const {data,groups}=model
-  const count = name=>data.filter(t=>t.state===name).length
+  const count = (name:string)=>data.filter(t=>t.state===name).length
   const statuses=Object.entries(states).filter(([s])=>count(s)>0)
-  $('#totals').innerHTML=`<button class="summary" data-status="done" aria-pressed="${state==='done'}">
+  $('#totals').innerHTML=`<button class="summary" title="All filed tickets, including ${count('deferred')} deferred" data-status="done" aria-pressed="${state==='done'}">
     <strong>${countDone(data)}<small> / ${data.length}</small></strong><span>complete</span><b>${rate(data)}%</b></button>
     <div class="stats">${statuses.filter(([s])=>s!=='done').map(([s,l])=>`<button class="stat ${s}" data-status="${s}" aria-pressed="${state===s}">${icon(s,15)}<b>${count(s)}</b> ${s==='draft'&&count(s)>1?'Draft PRs':s==='review'&&count(s)>1?'PRs open':l}</button>`).join('')}</div>`
   $('#ruler').innerHTML=groups.map(g=>`<button style="flex:${g.tickets.length}" data-stage="${g.group}"
     title="${esc(g.name)} / ${countDone(g.tickets)}/${g.tickets.length}" aria-label="Show ${esc(g.name)}">
     ${g.tickets.map(t=>`<i class="${t.state}"></i>`).join('')}</button>`).join('')
-  $('#milestoneCount').textContent=groups.length
+  $('#milestoneCount').textContent=String(groups.length)
   const total = groups.map(g=>`<button data-stage="${g.group}" aria-current="${group===g.group}">
     <span class="stage-icon ${g.tickets.every(t=>t.state==='done')?'done':''}">${g.tickets.every(t=>t.state==='deferred')?icon('deferred',15):
       g.tickets.every(t=>t.state==='done')?icon('done',15):String(g.group+1).padStart(2,'0')}</span>
     <span>${esc(g.name)}</span><small>${countDone(g.tickets)}/${g.tickets.length}</small></button>`)
   $('#milestones').innerHTML=`<button data-stage="-1" aria-current="${group===-1}">${icon('all',17)}<span>All milestones</span><small>${data.length}</small></button>`+total.join('')
-  $('#stage').innerHTML='<option value="-1">Milestone</option>'+groups.map(g=>`<option value="${g.group}">${esc(g.name)}</option>`).join('')
-  $('#status').innerHTML='<option value="">Status</option>'+statuses.map(([s,l])=>`<option value="${s}">${l} (${count(s)})</option>`).join('')
+  $<HTMLSelectElement>('#stage').innerHTML='<option value="-1">Milestone</option>'+groups.map(g=>`<option value="${g.group}">${esc(g.name)}</option>`).join('')
+  $<HTMLSelectElement>('#status').innerHTML='<option value="">Status</option>'+statuses.map(([s,l])=>`<option value="${s}">${l} (${count(s)})</option>`).join('')
   $('#source').innerHTML=target(sourceURL()+'/launch/ORDER.md','Build plan / '+plan.sha.slice(0,8))+
     (inDocs?'<a href="/docs/components/dashboard" target="_top">Dashboard docs</a>':'<a href="../#build-order/BO-01">Earlier proposal</a>')
   timeTag()
@@ -84,15 +86,15 @@ function renderView(reset=true) {
 function render(reset=true) {
   const subset=critical?new Set(plan.critical):focus?new Set(chain(model.by,focus).keys()):null
   visible=filterTasks(model.data,{group,state,query,scope:subset})
-  $('#stage').value=group; $('#status').value=state
-  if($('#query').value!==query)$('#query').value=query
+  $<HTMLSelectElement>('#stage').value=String(group); $<HTMLSelectElement>('#status').value=state
+  if($<HTMLInputElement>('#query').value!==query)$<HTMLInputElement>('#query').value=query
   $('#critical').setAttribute('aria-pressed',String(critical))
   $('#critical').innerHTML=icon('path',16)+'Critical path'
   $('#modes').innerHTML=Object.entries(views).map(([s,l])=>`<button data-mode="${s}" aria-pressed="${mode===s}">${icon(s,16)}${l}</button>`).join('')
-  for(const e of $$('[data-stage]')) e.setAttribute('aria-current',String(+e.dataset.stage===group))
+  for(const e of $$('[data-stage]')) e.setAttribute('aria-current',String(Number(e.dataset.stage)===group))
   for(const e of $$('[data-status]')) e.setAttribute('aria-pressed',String(e.dataset.status===state))
   $('#active').hidden=!(group!==-1||state||query||critical||focus)
-  const terms=[group!==-1 && model.groups[group].name,states[state],critical && 'Longest path',focus && 'Chain for #'+focus].filter(Boolean)
+  const terms=[group!==-1 && model.groups[group].name,states[state as Ticket['state']],critical && 'Longest path',focus && 'Chain for #'+focus].filter(Boolean)
   $('#active').innerHTML=`<span>${visible.length} of ${model.data.length}${terms.length?' / '+esc(terms.join(' / ')):''}</span>
     <button data-reset>${icon('close',14)}Clear filters</button>`
   $('#announce').textContent=visible.length+' tickets in '+views[mode]
@@ -104,7 +106,7 @@ function render(reset=true) {
 function saveRoute(){
   const params=new URLSearchParams()
   for (const [key,value] of Object.entries({stage:group+1,status:state,q:query,path:critical?1:0,chain:focus,ticket:picked}))
-    if(value)params.set(key,value)
+    if(value)params.set(key,String(value))
   const next='#'+mode+(params.size?'?'+params:'')
   if(location.hash!==next)history.replaceState(null,'',next)
   if(window.parent!==window)window.parent.postMessage({type:'aiur-build-view',hash:next},location.origin)
@@ -117,35 +119,41 @@ function showRoute(){
   resetFilters()
   mode=Object.hasOwn(views,kind)?kind:'build'
   group=model.groups[Number(p.get('stage'))-1]?.group??-1
-  if(Object.hasOwn(states,p.get('status')))state=p.get('status')
+  const statusParam=p.get('status')||''
+  if(Object.hasOwn(states,statusParam))state=statusParam
   query=(p.get('q')||'').slice(0,120)
   critical=p.get('path')==='1'
-  focus=model.by.has(+p.get('chain'))?+p.get('chain'):0
-  picked=model.by.has(+p.get('ticket'))?+p.get('ticket'):0
+  focus=model.by.has(Number(p.get('chain')))?Number(p.get('chain')):0
+  picked=model.by.has(Number(p.get('ticket')))?Number(p.get('ticket')):0
   render()
   if(picked)openTicket(picked)
   else if(dialog.open)dialog.close()
 }
 
 
-function detailLinks(title,ids){
+function detailLinks(title:string,ids:number[]){
   if(!ids.length)return ''
   return `<section><h3>${title} <small>${ids.length}</small></h3><div class="rel-list">${ids.map(n=>{
-    const t=model.by.get(n)
+    const t=model.by.get(n)!
     return `<button data-pick="${n}" class="${t.state}">${icon(t.state,15)}<small>#${n}</small><span>${esc(t.title)}</span><span class="sr">${states[t.state]}</span></button>`
   }).join('')}</div></section>`
 }
-function openTicket(n){
+function openTicket(n:number){
   const t=model.by.get(n)
   if(!t)return
-  if(!dialog.open)copyFrom=document.activeElement
+  if(!dialog.open)copyFrom=document.activeElement instanceof HTMLElement ? document.activeElement : null
   picked=n
   const prs=[...t.prs,...t.landed]
-  const expl={
+  const expl:Record<Ticket["state"],string>={
     done:'GitHub closed this ticket as completed.', closed:'Closed without a completion record.',
     available:'Open to contributions. Listed prerequisites are complete. Check the issue for scope and availability.',
     draft:'A draft PR references this ticket. Review and completion are still outstanding.',
     review:'A PR references this ticket. The issue remains open.',
+    landed:'A PR merged. The issue is still open. Check the remaining acceptance criteria.',
+    paused:'Work is paused. Check the issue before resuming.',
+    feedback:'The ticket is awaiting review.',
+    rework:'The current change needs another pass.',
+    merging:'The change is waiting to land.',
     working:'GitHub marks work in progress.', blocked:'GitHub marks this ticket blocked. See the issue for the latest reason.',
     deferred:'Work on this interface is deferred until the owner reopens it.',
     planned:'In the plan, awaiting activation.', waiting:'Waiting on the prerequisites below.',
@@ -179,7 +187,7 @@ function close(){
   if(copyFrom?.isConnected)copyFrom.focus({preventScroll:true})
 }
 
-function zoom(value){
+function zoom(value:string){
   const viewport=$('.bo-scroll'), mapEl=$('.map')
   if(!viewport||!mapEl)return
   const x=(viewport.scrollLeft+viewport.clientWidth/2)/mapEl.offsetWidth
@@ -190,25 +198,25 @@ function zoom(value){
   after.scrollLeft=x*$('.map').offsetWidth-after.clientWidth/2
 }
 
-function showGroup(index){
+function showGroup(index:number){
   if(dialog.open)close()
   resetFilters()
   group=index
   render()
 }
 function hideTip(){ $('#tip').hidden=true }
-function showTip(el,event){
-  const t=model.by.get(+el.dataset.tip)
+function showTip(el:HTMLElement,event:PointerEvent | FocusEvent){
+  const t=model.by.get(Number(el.dataset.tip))!
   const tooltip=$('#tip')
   tooltip.innerHTML=`<span class="meta">#${t.n} / ${esc(t.name)}</span><strong>${esc(t.title)}</strong>${status(t)}`
   tooltip.hidden=false
-  const box=el.getBoundingClientRect(),x=event.clientX || box.left,y=event.clientY || box.top
+  const box=el.getBoundingClientRect(),x='clientX' in event?event.clientX:box.left,y='clientY' in event?event.clientY:box.top
   tooltip.style.left=Math.max(6,Math.min(innerWidth-tooltip.offsetWidth-8,x+15))+'px'
   tooltip.style.top=(y+tooltip.offsetHeight+22>innerHeight?y-tooltip.offsetHeight-15:y+15)+'px'
 }
 
 document.addEventListener('click',e=>{
-  const el=e.target.closest('button')
+  const el=e.target instanceof Element && e.target.closest('button')
   if(!el||!model)return
   const d=el.dataset
   if(d.pick)openTicket(+d.pick)
@@ -219,7 +227,7 @@ document.addEventListener('click',e=>{
   }
   else if(d.chain){
     close();resetFilters();focus=+d.chain;mode='dag';step=160;render()
-    const center=scope.querySelector('[data-id="'+focus+'"]')
+    const center=scope.querySelector<HTMLElement>('[data-id="'+focus+'"]')
     const pan=$('.bo-scroll')
     if(center&&pan){
       pan.scrollLeft=center.offsetLeft-pan.clientWidth/2+$('.axis').offsetWidth/2
@@ -235,20 +243,20 @@ document.addEventListener('click',e=>{
 })
 dialog.addEventListener('cancel',e=>{e.preventDefault();close()})
 dialog.addEventListener('click',e=>{if(e.target===dialog&&e.clientX<dialog.getBoundingClientRect().left)close()})
-$('#query').oninput=e=>{ query=e.target.value.slice(0,120);render() }
-$('#stage').onchange=e=>showGroup(+e.target.value)
-$('#status').onchange=e=>{state=e.target.value;render()}
+$<HTMLInputElement>('#query').oninput=e=>{ query=(e.target as HTMLInputElement).value.slice(0,120);render() }
+$<HTMLSelectElement>('#stage').onchange=e=>showGroup(Number((e.target as HTMLSelectElement).value))
+$<HTMLSelectElement>('#status').onchange=e=>{state=(e.target as HTMLSelectElement).value;render()}
 $('#critical').onclick=()=>{const next=!critical;resetFilters();critical=next;render()}
 document.addEventListener('keydown',e=>{
   if(!model||dialog.open||e.altKey||e.ctrlKey||e.metaKey)return
-  if(e.key==='/'&&e.target!==$('#query')){e.preventDefault();$('#query').focus()}
+  if(e.key==='/'&&e.target!==$<HTMLInputElement>('#query')){e.preventDefault();$<HTMLInputElement>('#query').focus()}
   if(e.key==='Escape'){resetFilters();render()}
 })
 let last=0
-function light(e){
+function light(e:PointerEvent | FocusEvent){
   if(!model||dialog.open)return
-  const el=e.target.closest('[data-id]')
-  const id=el?+el.dataset.id:0
+  const el=e.target instanceof Element ? e.target.closest<HTMLElement>('[data-id]') : null
+  const id=el?Number(el.dataset.id):0
   if(last===id)return
   last=id
   pathLight(model.by,id||focus)
@@ -275,39 +283,40 @@ async function update(passive=false){
   if(reading||!plan)return
   attempted=Date.now()
   reading=true
-  $('#refresh').disabled=true
+  $<HTMLButtonElement>('#refresh').disabled=true
   $('#stamp').textContent='Checking GitHub…'
   try{
     const next=await refresh(plan,snapshot)
     const nextModel=project(plan,next)
     const changed=JSON.stringify([snapshot.issues,snapshot.prs])!==JSON.stringify([next.issues,next.prs])
     snapshot=next;model=nextModel;synced=true
+    storage.write(cacheKey, JSON.stringify({sha:plan.sha,saved:next}))
     $('#warn').hidden=true
     if(changed||!passive){
       const scroll=$('#inside').scrollTop
-      const selected=document.activeElement?.dataset?.id
+      const selected=document.activeElement instanceof HTMLElement ? document.activeElement.dataset.id : undefined
       summarize()
       render(false)
       if(picked){openTicket(picked);$('#inside').scrollTop=scroll}
-      else if(selected)scope.querySelector('[data-id="'+selected+'"]')?.focus({preventScroll:true})
+      else if(selected)scope.querySelector<HTMLElement>('[data-id="'+selected+'"]')?.focus({preventScroll:true})
     }
   }catch(error){
-    $('#warn').textContent=(error.message==='limit'?'GitHub rate limit reached.':'GitHub refresh unavailable.')+
+    $('#warn').textContent=(error instanceof Error && error.message==='limit'?'GitHub rate limit reached.':'GitHub refresh unavailable.')+
       ' Showing the last complete snapshot.'
     $('#warn').hidden=false
   }finally{
-    reading=false;$('#refresh').disabled=false;timeTag()
+    reading=false;$<HTMLButtonElement>('#refresh').disabled=false;timeTag()
   }
 }
 async function start(){
   const response=await fetch('snapshot.json')
   const bundled=await response.json()
-  plan=bundled.plan;snapshot=bundled.saved
+  plan=bundled.plan;snapshot=resume(plan,bundled.saved,storage.read(cacheKey))
   model=project(plan,snapshot)
   summarize()
   showRoute()
   window.addEventListener('hashchange',showRoute)
-  $('#refresh').onclick=()=>update()
+  $<HTMLButtonElement>('#refresh').onclick=()=>update()
   // Visible dashboards only. Share the same cooldown for tab focus and the
   // freshness check to avoid repeated reads while switching windows.
   const check=()=>{
