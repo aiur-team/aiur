@@ -3,10 +3,12 @@ import test from 'node:test'
 
 // Sources: docs/research/2026-12-15-aiur-v1-component-review/implementation/components/BO-33.md, integration/reviews/27-39.md, integration/methods.json (V1-33-A),
 // integration/OPTIMIZE.md, components/group-delivery/src/measure.ts.
-// Domain of one ticket: seven kinds of facts with up to three times each, a copy, a second claim or a correction of the merge, a late record, a merge without a ticket, and both input orders.
+// Domain of one ticket: seven kinds of facts with up to four times each, a creation after the window, a copy, a second claim or a correction of the merge, a late record,
+// a merge without a ticket, and both input orders.
 // Domain of quiet time: eight hours, a limit of three, three possible signs of progress, two waits with every start and end, two windows and an end of the work.
 // Domain of idle slots: two half hours and two reports of 300 kinds each, with every pair in both orders and a mirror of the first.
-// Domain of the digest: one usage value with a correction, one retry with a mirror, two frozen versions, three readers, three levels of access, and every order.
+// Domain of the digest: one usage value with a correction, one retry with a mirror, one job with a known or missing ready time, one merge that can still be open,
+// one approval that covers two tickets, two frozen versions, three readers, three levels of access, and every order. The wait alone: every pair of five times.
 export const contract = {
   owner: 'BO-33',
   scope: 'Delivery times, quiet time, unused slots and one frozen digest, calculated from facts that others recorded.',
@@ -17,7 +19,8 @@ export const contract = {
     'The caller checks the reader before each view, not only when the digest was made.',
   ],
   invariants: [
-    'Every ticket of the cohort stays in the count: open, cancelled, closed without proof and unknown too.',
+    'Every ticket that existed in the window stays in the count: open, cancelled, closed without proof and unknown too.',
+    'A ticket that was created after the window is named apart. It is no gap and not part of the count.',
     'The closing merge and the verification are two different times. Neither replaces the other, and a close or a cancellation is neither.',
     'A missing or disputed time gives no value and stays visible. It is never zero and never "open".',
     'A record that was seen after the observation cutoff changes only a later digest.',
@@ -26,6 +29,8 @@ export const contract = {
     'A fact without a ticket makes that event unknown for each ticket that does not have it.',
     'Quiet time counts each hour once, however many waits and signals overlap.',
     'A physical slot counts once per moment, only while a funded task waits. A moment without a reliable report is a gap.',
+    'The wait before the queue is known only from two times in the right order. A missing or impossible one is unknown and named, never zero. Open work stays in the digest.',
+    'One approval of several tickets is one intervention, and the digest names its record. It is evidence and no cause.',
     'A frozen digest gives every reader the same numbers and reads no source. A reader with less access gets no totals, and one without access does not learn that the digest exists.',
   ],
   progress: 'If the facts of a ticket are complete and agree, one freeze gives its values. A gap closes only when a new record arrives and a new digest is frozen.',
@@ -39,7 +44,7 @@ export const contract = {
     'V1-33-A': 'measure: scope first, then one row per ticket with separate merge, verification, open age and outcome.',
     'V1-33-B': 'quietIntervals: the union of long silence and declared waits, cut to the window.',
     'V1-33-C': 'idleSlotHours: free physical slots and waiting tasks at the same moment, once per slot.',
-    'V1-33-D': 'step: freeze, view and checkpoint. The three readers have to be compared live. Here they get one value.',
+    'V1-33-D': 'step: freeze, view and checkpoint, with usage, retries, the wait before the queue, the merge and interventions. The three readers have to be compared live. Here they get one value.',
   },
 } as const
 
@@ -50,18 +55,18 @@ export type Outcome = 'open' | 'merged' | 'verified' | 'cancelled' | 'closed wit
 export type Line = { ticket: string, outcome: Outcome, mergeMs: number | null, verifyMs: number | null, openMs: number | null }
 export type Weaker = 'any merge closes' | 'verification is the merge' | 'close means verified' | 'cancelled is open' | 'missing creation is zero' | 'take the first claim' | 'copies are claims' |
   'late records count' | 'drop unfinished' | 'corrections are claims' | 'events after the cutoff' | 'order does not matter to time' |
-  'a reused record counts' | 'any correction removes' | 'half a window is enough' | 'seen before it happened' | 'a fact without a ticket is dropped'
+  'a reused record counts' | 'any correction removes' | 'half a window is enough' | 'seen before it happened' | 'a fact without a ticket is dropped' | 'a later ticket misses its creation'
 
 /** permits is asked before any fact is read. One foreign fact refuses the whole read. */
 export function measure(ask: Ask, facts: readonly Fact[], permits: (project: string, target: string) => boolean, weaker?: Weaker):
-  { lines: Line[], gaps: string[], excluded: number } | 'forbidden' | 'invalid-window' {
+  { lines: Line[], later: string[], gaps: string[], excluded: number } | 'forbidden' | 'invalid-window' {
   if (!ask.project.trim() || !ask.target.trim() || !permits(ask.project, ask.target)) return 'forbidden'
   if (!Number.isSafeInteger(ask.until) || ask.until <= 0 || !Number.isSafeInteger(ask.seenBy) || (ask.seenBy < ask.until && weaker !== 'half a window is enough')) return 'invalid-window'
   if (facts.some(fact => fact.project !== ask.project || fact.target !== ask.target)) return 'forbidden'
   const known = facts.filter(fact => fact.seen <= ask.seenBy || weaker === 'late records count')
   const same = (a: Fact, b: Fact) => weaker === 'any correction removes' || (a.ticket === b.ticket && a.kind === b.kind)
   const replaced = (fact: Fact) => known.some(other => other.corrects === fact.record && same(other, fact))
-  const gaps = new Set<string>(), lines: Line[] = [], records = new Map<string, Set<string>>()
+  const gaps = new Set<string>(), lines: Line[] = [], later: string[] = [], records = new Map<string, Set<string>>()
   // One record is one fact. With two contents nobody knows which one is true.
   for (const fact of known) records.set(fact.record, (records.get(fact.record) ?? new Set()).add(JSON.stringify([fact.ticket, fact.kind, fact.at, fact.corrects ?? null])))
   const usable = (fact: Fact) => fact.record.trim() !== '' && (records.get(fact.record)!.size === 1 || weaker === 'a reused record counts')
@@ -71,6 +76,9 @@ export function measure(ask: Ask, facts: readonly Fact[], permits: (project: str
   if (nameless.length) gaps.add('a fact without a ticket')
   for (const ticket of [...new Set(known.map(fact => fact.ticket))].filter(name => name.trim()).sort()) {
     const mine = known.filter(fact => fact.ticket === ticket && (!replaced(fact) || weaker === 'corrections are claims'))
+    const births = [...new Set(mine.filter(fact => fact.kind === 'created').map(when))], isLater = births.length === 1 && births[0] !== null && births[0] >= ask.until &&
+      weaker !== 'a later ticket misses its creation' && weaker !== 'events after the cutoff'
+    if (isLater && !mine.some(fact => fact.kind !== 'requested' && !((when(fact) ?? 0) >= ask.until))) { later.push(ticket); continue }
     // undefined: it did not happen before the cutoff. null: nobody can say when.
     const at = (kind: Kind) => {
       const claims = mine.filter(fact => fact.kind === kind || (weaker === 'any merge closes' && kind === 'merged' && fact.kind === 'intermediate'))
@@ -83,7 +91,8 @@ export function measure(ask: Ask, facts: readonly Fact[], permits: (project: str
       if (times[0] === null) gaps.add(ticket + ' no time for ' + kind)
       return times[0] !== undefined && times[0] !== null && times[0] >= ask.until && weaker !== 'events after the cutoff' ? undefined : times[0]
     }
-    const [requested, created, intermediate, merged, verified, cancelled, closed] = (['requested', 'created', 'intermediate', 'merged', 'verified', 'cancelled', 'closed'] as const).map(at)
+    const [requested, inWindow, intermediate, merged, verified, cancelled, closed] = (['requested', 'created', 'intermediate', 'merged', 'verified', 'cancelled', 'closed'] as const).map(at)
+    const created = isLater ? births[0] : inWindow
     const before = (a: number | null | undefined, b: number | null | undefined) => weaker !== 'order does not matter to time' && a != null && b != null && a < b
     const ended = [merged, verified, cancelled, closed].some(time => time !== undefined)
     if (created == null && weaker !== 'missing creation is zero') gaps.add(ticket + ' no creation')
@@ -91,9 +100,10 @@ export function measure(ask: Ask, facts: readonly Fact[], permits: (project: str
     // Only the disputed end loses its value.
     const noMerge = before(merged, created) || before(merged, intermediate), noProof = before(verified, created) || before(verified, merged) || before(verified, requested)
     const noEnd = before(cancelled, created) || before(closed, created) || (cancelled !== undefined && (merged !== undefined || verified !== undefined))
-    if (noMerge || noProof || noEnd) gaps.add(ticket + ' impossible order')
+    // Work inside the window on a ticket that did not exist yet.
+    if (isLater || noMerge || noProof || noEnd) gaps.add(ticket + ' impossible order')
     if (verified != null && requested == null) gaps.add(ticket + ' no request')
-    const unclear = noEnd || noMerge || noProof || [merged, verified, cancelled, closed].includes(null)
+    const unclear = isLater || noEnd || noMerge || noProof || [merged, verified, cancelled, closed].includes(null)
     const outcome: Outcome = unclear ? 'unknown' : cancelled !== undefined ? weaker === 'cancelled is open' ? 'open' : 'cancelled' : verified !== undefined ? 'verified' :
       merged !== undefined ? 'merged' :
       closed !== undefined ? weaker === 'close means verified' ? 'verified' : 'closed without proof' : from === null ? 'unknown' : 'open'
@@ -102,7 +112,7 @@ export function measure(ask: Ask, facts: readonly Fact[], permits: (project: str
       !noEnd ? verified - requested : null,
       openMs: outcome === 'open' && from !== null && (!ended || weaker) ? ask.until - from : null })
   }
-  return { lines: weaker === 'drop unfinished' ? lines.filter(line => line.outcome !== 'open') : lines, gaps: [...gaps].sort(), excluded: facts.length - known.length }
+  return { lines: weaker === 'drop unfinished' ? lines.filter(line => line.outcome !== 'open') : lines, later, gaps: [...gaps].sort(), excluded: facts.length - known.length }
 }
 
 const scope = { project: 'P', target: 'main' }, ask: Ask = { ...scope, until: 100, seenBy: 100 }, yes = () => true
@@ -126,6 +136,17 @@ test('BO-33 refused: a foreign fact, a reader without permission, two claims and
   assert.deepEqual([measure(ask, guarded, () => false), reads], ['forbidden', 0])
   for (const wrong of [{ project: 'Q' }, { target: 'next' }]) assert.equal(measure(ask, [fact('a', 'created', 0), fact('a', 'merged', 5, wrong)], yes), 'forbidden')
   assert.equal(measure({ ...ask, until: 0 }, [], yes), 'invalid-window')
+  for (const blank of [{ project: ' ' }, { target: '' }]) assert.equal(measure({ ...ask, ...blank }, [], yes), 'forbidden')
+  // The window ends just before 100. An end before the creation is no end.
+  assert.equal(report([fact('a', 'created', 0), fact('a', 'merged', 100)]).lines[0].outcome, 'open')
+  // Exactly 100 is after the window for a creation, for its merge and for a merge without a ticket.
+  const edge = [fact('a', 'created', 0), fact('b', 'created', 100), fact('b', 'merged', 100), fact(' ', 'merged', 100)]
+  assert.deepEqual([report(edge).lines.map(line => [line.ticket, line.outcome]), report(edge).later], [[['a', 'open']], ['b']])
+  // Created at 110 and already known at 130. That is a new ticket, not a missing creation.
+  const fresh = [fact('a', 'created', 0), fact('late', 'created', 110)], told130 = (weaker?: Weaker) => { const { lines, later, gaps } = report(fresh, { seenBy: 130 },
+    weaker); return [lines.length, later, gaps] }
+  assert.deepEqual([told130(), told130('a later ticket misses its creation')], [[1, ['late'], []], [2, [], ['late no creation']]])
+  for (const kind of ['cancelled', 'closed'] as const) assert.equal(report([fact('a', 'created', 20), fact('a', kind, 10)]).lines[0].outcome, 'unknown')
   const disputed = report([fact('a', 'created', 0), fact('a', 'merged', 70), fact('a', 'merged', 75)])
   assert.deepEqual([disputed.lines[0].outcome, disputed.lines[0].mergeMs, disputed.gaps], ['unknown', null, ['a two claims of merged']])
   // The record of the merge also claims something about another ticket.
@@ -158,8 +179,8 @@ test('BO-33 recovery: a correction and a second record seen after the cutoff cha
 
 function tickets(weaker?: Weaker) {
   let count = 0, wrong = 0
-  const seen: Record<string, number> = {}
-  for (const requested of [undefined, 0]) for (const created of [undefined, 0, 10]) for (const intermediate of [undefined, 20]) for (const merged of [undefined, null, 5, 70,
+  const seen: Record<string, number> = { later: 0, unknown: 0 }
+  for (const requested of [undefined, 0]) for (const created of [undefined, 0, 10, 110]) for (const intermediate of [undefined, 20]) for (const merged of [undefined, null, 5, 70,
     120]) for (const verified of [undefined, 60, 90])
     for (const cancelled of [undefined, 12]) for (const closed of [undefined, 80]) for (const extra of ['none', 'copy', 'claim', 'correction', 'late', 'nameless'] as const) {
       if (merged === undefined && !['none', 'nameless'].includes(extra)) continue
@@ -174,8 +195,18 @@ function tickets(weaker?: Weaker) {
       if (!facts.length) continue
       if (extra === 'nameless') facts.push(fact(' ', 'merged', 75))
       count++
-      const { lines, gaps } = report(facts, { seenBy: 130 }, weaker), line = lines[0]
-      if (lines.length !== 1 || JSON.stringify(report([...facts].reverse(), { seenBy: 130 }, weaker)) !== JSON.stringify({ lines, gaps, excluded: Number(extra === 'late') })) { wrong++; continue }
+      const { lines, later, gaps } = report(facts, { seenBy: 130 }, weaker), line = lines[0]
+      // Created at 110. Only its own work before 100 puts it in the count, and then nobody knows what is true.
+      const worked = [intermediate, verified, cancelled, closed].some(at => at !== undefined) || (merged !== undefined && merged !== 120) || extra === 'claim' || extra === 'correction'
+      if (later.join() !== (created === 110 && !worked ? 't' : '')) { wrong++; continue }
+      if (created === 110 && !worked) { seen.later++; if (lines.length || gaps.join() !== (extra === 'nameless' ? 'a fact without a ticket' : '')) wrong++; continue }
+      if (lines.length !== 1 || JSON.stringify(report([...facts].reverse(), { seenBy: 130 }, weaker)) !== JSON.stringify({ lines, later, gaps,
+        excluded: Number(extra === 'late') })) { wrong++; continue }
+      if (created === 110) {
+        if (line.outcome !== 'unknown' || line.mergeMs !== null || line.verifyMs !== null || line.openMs !== null || !gaps.length || gaps.includes('t no creation')) wrong++
+        seen.unknown++
+        continue
+      }
       // What a person reads in the records: the closing time that everybody agrees on, inside the window.
       const landing = extra === 'claim' || (extra === 'nameless' && merged === undefined) ? null : extra === 'correction' ? 75 : merged === 120 ? undefined : merged, stopped = cancelled !== undefined
       const sane = landing != null && landing >= (created ?? 0) && landing >= (intermediate ?? 0) && !stopped, proof = verified !== undefined && verified >= (landing ?? 0) && !stopped
@@ -194,7 +225,7 @@ function tickets(weaker?: Weaker) {
 }
 
 test('BO-33 bounded: every ticket of seven kinds of facts', () => {
-  assert.deepEqual(tickets(), { count: 3_742, wrong: 0, seen: { open: 40, merged: 224, verified: 496, cancelled: 120, 'closed without proof': 60, unknown: 2_802 } })
+  assert.deepEqual(tickets(), { count: 4_990, wrong: 0, seen: { later: 12, open: 40, merged: 224, verified: 496, cancelled: 120, 'closed without proof': 60, unknown: 4_038 } })
   // One verified delivery in a cohort of three. Dropping the open ticket would make it look like one of two.
   const three = [fact('a', 'created', 0), fact('a', 'merged', 70), fact('b', 'created', 10), fact('c', 'created', 0), fact('c', 'cancelled', 12)]
   assert.deepEqual([report(three).lines.length, report(three, {}, 'drop unfinished').lines.length], [3, 2])
@@ -244,6 +275,13 @@ test('BO-33 bounded: every pair of waits over eight hours, and 52 quiet hours wi
   const long: Quiet = { opened: 0, progress: [], waits: [[47, 50]], holes: [], window: [0, 52], limit: 48 }
   assert.deepEqual([quietIntervals(long), quietIntervals({ ...long, waits: [[47, 50], [48, 51]] })], [{ hung: true, hours: 5 }, { hung: true, hours: 5 }])
   assert.deepEqual([quietIntervals({ ...long, holes: [[20, 21]] }), quietIntervals({ ...long, waits: [[50, 47]] })], [{ hung: null, hours: null }, { hung: null, hours: null }])
+  // Exactly at the limit, at the end of the window and at the opening.
+  const at48 = { ...long, waits: [], window: [0, 48] } as const
+  assert.deepEqual([quietIntervals(at48), quietIntervals({ ...at48, window: [0, 47] })], [{ hung: true, hours: 0 }, { hung: false, hours: 0 }])
+  for (const same of [{ progress: [52] }, { progress: [60] }, { progress: [-1] }, { waits: [[47, 50], [30, 30]] }, { holes: [[52, 60]] }, { holes: [[-5, 0]] }] as Partial<Quiet>[])
+    assert.deepEqual(quietIntervals({ ...long, ...same }), { hung: true, hours: 5 })
+  for (const holes of [[[51, 60]], [[-5, 1]], [[51, null]]] as Quiet['holes'][]) assert.equal(quietIntervals({ ...long, holes }).hours, null)
+  for (const bad of [{ window: [5, 5] }, { limit: 0 }, { limit: -1 }] as Partial<Quiet>[]) assert.deepEqual(quietIntervals({ ...long, ...bad }), { hung: null, hours: null })
   for (const weaker of ['add overlaps', 'closed work is still quiet', 'count from the start of the silence', 'ignore waits', 'forget the window'] as const) assert.ok(quiet(weaker)[2] > 0, weaker)
   assert.equal(quietIntervals({ ...long, holes: [[20, 21]] }, 'ignore holes').hours, 5)
 })
@@ -300,29 +338,44 @@ test('BO-33 bounded: every pair of reports about two hosts in one hour', () => {
   assert.deepEqual(idle(), [90_000, 5_808, 0])
   const half: Seen = { host: 'H1', boot: 'b1', from: 0, to: 0.5, free: ['1', '2'], tasks: ['t1', 't2', 't3', 't4'] }
   assert.deepEqual([idleSlotHours([half, half], 0, 0.5), idleSlotHours([half, { ...half, from: 0.5, to: 1.5, tasks: null }], 0, 1.5)], [{ hours: 1, gap: 0 }, { hours: 1, gap: 1 }])
+  // Only the asked hour of a longer report counts.
+  assert.deepEqual(idleSlotHours([{ ...half, to: 3 }], 1, 2), { hours: 2, gap: 0 })
   for (const weaker of ['add the instances', 'every free slot', 'missing queue is empty', 'missing slots are none', 'ignore the boot', 'the first report wins',
     'an unknown host counts'] as const) assert.ok(idle(weaker)[2] > 0, weaker)
 })
 
-type Numbers = { usage: number | null, retries: number }
-type News = 'usage 9' | 'usage corrected to 12' | 'retry' | 'mirror of the retry'
+// waitMs: from ready to queued. mergedAt null: the work is still open. interventions: the records of the decisions of a person.
+type Numbers = { usage: number | null, retries: number, waitMs: number | null, mergedAt: number | null, interventions: string[], unknown: string[] }
+type News = 'usage 9' | 'usage corrected to 12' | 'retry' | 'mirror of the retry' | 'ready at 10' | 'merged at 70' | 'approval D of a and b'
+const queuedAt = 30
 export type State = { news: readonly News[], digests: readonly Numbers[], reads: number }
 export type Action = { do: 'news', what: News } | { do: 'freeze' } | { do: 'view', by: 'cli' | 'mcp' | 'panel', version: number, access: 'full' | 'narrow' | 'none' } | { do: 'checkpoint',
   version: number, access: 'full' | 'none' }
 export type WeakerDigest = 'a view reads again' | 'a view calculates again' | 'mirrors count' | 'missing usage is zero' | 'corrections add' |
-  'totals for a narrow reader' | 'the first permission lasts' | 'freeze replaces'
+  'totals for a narrow reader' | 'the first permission lasts' | 'freeze replaces' |
+  'a missing wait is zero' | 'an impossible wait counts' | 'each ticket counts its approval' | 'open work is merged at the freeze'
 export const start: State = { news: [], digests: [], reads: 0 }
 
+/** The wait of one job before its queue. Two times in the wrong order measure nothing. */
+export function waitBefore(ready: number | null, queued: number | null, weaker?: WeakerDigest) {
+  if (ready === null || queued === null) return weaker === 'a missing wait is zero' ? 0 : null
+  return ready <= queued || weaker === 'an impossible wait counts' ? queued - ready : null
+}
 /** The numbers of one digest. A correction replaces its value, and a mirror is not a second retry. */
 export function count(news: readonly News[], weaker?: WeakerDigest): Numbers {
   const nine = news.includes('usage 9'), twelve = news.includes('usage corrected to 12')
   const usage = twelve ? weaker === 'corrections add' && nine ? 21 : 12 : nine ? 9 : weaker === 'missing usage is zero' ? 0 : null
-  return { usage, retries: weaker === 'mirrors count' ? news.filter(item => item.includes('retry')).length : Number(news.some(item => item.includes('retry'))) }
+  const waitMs = waitBefore(news.includes('ready at 10') ? 10 : null, queuedAt, weaker), approvals = news.includes('approval D of a and b') ? ['D', 'D'] : []
+  // Each of the two tickets carries the record D.
+  const mergedAt = news.includes('merged at 70') ? 70 : weaker === 'open work is merged at the freeze' ? 100 : null
+  const interventions = weaker === 'each ticket counts its approval' ? approvals : [...new Set(approvals)]
+  return { waitMs, mergedAt, interventions, unknown: [usage === null && 'usage', waitMs === null && 'wait'].filter(name => name !== false), usage,
+    retries: weaker === 'mirrors count' ? news.filter(item => item.includes('retry')).length : Number(news.some(item => item.includes('retry'))) }
 }
 /** One new fact, one freeze, or one use of a digest. undefined: it is not possible now. */
 export function step(s: State, a: Action, weaker?: WeakerDigest): { state: State, answer: Numbers | 'forbidden' | 'private' | 'unavailable' | 'done' } | undefined {
   switch (a.do) {
-    case 'news': return s.news.includes(a.what) ? undefined : { state: { ...s, news: [...s.news, a.what] }, answer: 'done' }
+    case 'news': return s.news.includes(a.what) ? undefined : { state: { ...s, news: [...s.news, a.what].sort() }, answer: 'done' }
     case 'freeze': {
       if (s.digests.length === 2) return
       const next = count(s.news, weaker)
@@ -339,7 +392,8 @@ export function step(s: State, a: Action, weaker?: WeakerDigest): { state: State
   }
 }
 
-const actions: Action[] = [...(['usage 9', 'usage corrected to 12', 'retry', 'mirror of the retry'] as const).map(what => ({ do: 'news' as const, what })), { do: 'freeze' },
+const actions: Action[] = [...(['usage 9', 'usage corrected to 12', 'retry', 'mirror of the retry', 'ready at 10', 'merged at 70',
+  'approval D of a and b'] as const).map(what => ({ do: 'news' as const, what })), { do: 'freeze' },
   ...[0, 1].flatMap(version => [...(['full', 'none'] as const).map(access => ({ do: 'checkpoint' as const, version, access })), ...(['cli', 'mcp', 'panel'] as const).flatMap(by =>
     (['full', 'narrow', 'none'] as const).map(access => ({ do: 'view' as const, by, version, access })))])]
 
@@ -349,9 +403,14 @@ function broken(before: State, a: Action, after: State, answer: Numbers | string
   if (before.digests.some((digest, i) => JSON.stringify(after.digests[i]) !== JSON.stringify(digest)) ||
     (a.do === 'freeze' && after.digests.length <= before.digests.length)) return 'old digest changed'
   if (a.do === 'freeze') {
-    const { usage, retries } = after.digests.at(-1)!, late = before.news.includes('usage corrected to 12'), early = before.news.includes('usage 9')
+    const { usage, retries, waitMs, mergedAt, interventions, unknown } = after.digests.at(-1)!, late = before.news.includes('usage corrected to 12'), early = before.news.includes('usage 9')
     if (usage !== (late ? 12 : early ? 9 : null)) return early || late ? 'wrong usage' : 'missing usage has a number'
     if (retries !== (before.news.some(item => item.endsWith('retry')) ? 1 : 0)) return 'retry counted twice'
+    const ready = before.news.includes('ready at 10')
+    if (waitMs !== (ready ? 20 : null)) return 'missing wait has a number'
+    if (mergedAt !== (before.news.includes('merged at 70') ? 70 : null)) return 'open work is hidden'
+    if (interventions.join() !== (before.news.some(item => item.includes('approval')) ? 'D' : '')) return 'approval counted twice'
+    if (unknown.join() !== [!early && !late && 'usage', !ready && 'wait'].filter(Boolean).join()) return 'gap not named'
   }
   if ((a.do === 'view' || a.do === 'checkpoint') && a.access === 'none' && answer !== 'forbidden') return 'answer without permission'
   if (a.do === 'view' && typeof answer === 'object') {
@@ -360,7 +419,7 @@ function broken(before: State, a: Action, after: State, answer: Numbers | string
   }
 }
 
-function explore(weaker?: WeakerDigest) {
+function explore(weaker?: WeakerDigest, stopAt?: string) {
   const seen = new Set([JSON.stringify(start)]), queue = [start], answers = new Set<string>(), found = new Set<string>()
   let steps = 0
   for (const before of queue) for (const action of actions) {
@@ -370,7 +429,8 @@ function explore(weaker?: WeakerDigest) {
     answers.add(action.do + ' ' + (typeof next.answer === 'string' ? next.answer : 'numbers'))
     const fault = broken(before, action, next.state, next.answer), key = JSON.stringify(next.state)
     if (fault) found.add(fault)
-    else if (!seen.has(key)) { seen.add(key); queue.push(next.state) }
+    if (fault && fault === stopAt) return { states: seen.size, steps, answers, found }
+    if (!fault && !seen.has(key)) { seen.add(key); queue.push(next.state) }
   }
   return { states: seen.size, steps, answers, found }
 }
@@ -380,15 +440,28 @@ test('BO-33 recovery: a corrected usage of 12 needs a new digest, and twenty vie
   const go = (action: Action) => { const next = step(state, action); assert.ok(next); state = next.state; return next.answer }
   for (const action of [{ do: 'news', what: 'usage 9' }, { do: 'news', what: 'retry' }, { do: 'news', what: 'mirror of the retry' }, { do: 'freeze' },
     { do: 'news', what: 'usage corrected to 12' }, { do: 'freeze' }] as Action[]) go(action)
-  for (let i = 0; i < 20; i++) assert.deepEqual(go({ do: 'view', by: i % 2 ? 'cli' : 'panel', version: 1, access: 'full' }), { usage: 12, retries: 1 })
-  assert.deepEqual([go({ do: 'view', by: 'mcp', version: 0, access: 'full' }), go({ do: 'checkpoint', version: 1, access: 'full' }), state.reads], [{ usage: 9, retries: 1 }, 'done', 2])
+  const rest = { waitMs: null, mergedAt: null, interventions: [], unknown: ['wait'] }
+  for (let i = 0; i < 20; i++) assert.deepEqual(go({ do: 'view', by: i % 2 ? 'cli' : 'panel', version: 1, access: 'full' }), { usage: 12, retries: 1, ...rest })
+  assert.deepEqual([go({ do: 'view', by: 'mcp', version: 0, access: 'full' }), go({ do: 'checkpoint', version: 1, access: 'full' }), state.reads], [{ usage: 9, retries: 1, ...rest }, 'done', 2])
   assert.deepEqual([go({ do: 'view', by: 'mcp', version: 1, access: 'narrow' }), go({ do: 'view', by: 'mcp', version: 1, access: 'none' })], ['private', 'forbidden'])
+})
+
+test('BO-33 bounded: one frozen window with a wait before the queue, an open merge and one approval of two tickets', () => {
+  // The first digest does not know when the job was ready, and its work is still open. The second one knows both.
+  const early = count(['approval D of a and b', 'usage 9']), all = count(['approval D of a and b', 'usage 9', 'ready at 10', 'merged at 70'])
+  assert.deepEqual([early, all], [{ usage: 9, retries: 0, waitMs: null, mergedAt: null, interventions: ['D'], unknown: ['wait'] },
+    { usage: 9, retries: 0, waitMs: 20, mergedAt: 70, interventions: ['D'], unknown: [] }])
+  const waits = (weaker?: WeakerDigest) => {
+    const times = [null, 0, 10, 30, 40]
+    return times.flatMap(ready => times.filter(queued => waitBefore(ready, queued, weaker) !== (ready === null || queued === null || queued - ready < 0 ? null : queued - ready))).length
+  }
+  assert.deepEqual([waits(), waits('an impossible wait counts'), waits('a missing wait is zero')], [0, 6, 9])
 })
 
 test('BO-33 bounded: every order of news, freezes and views of two digests', () => {
   const { states, steps, answers, found } = explore()
   assert.deepEqual([...found], [])
-  assert.deepEqual([states, steps], [705, 16_349])
+  assert.deepEqual([states, steps], [9_960, 243_166])
   for (const outcome of ['view numbers', 'view private', 'view forbidden', 'view unavailable', 'checkpoint done', 'checkpoint unavailable', 'checkpoint forbidden',
     'freeze numbers']) assert.ok(answers.has(outcome), outcome)
 })
@@ -397,12 +470,14 @@ test('BO-33 negative control: each weaker rule breaks its promise', () => {
   for (const weaker of ['any merge closes', 'verification is the merge', 'close means verified', 'cancelled is open', 'missing creation is zero', 'take the first claim',
     'copies are claims', 'late records count',
     'drop unfinished', 'corrections are claims', 'events after the cutoff', 'order does not matter to time',
-      'a fact without a ticket is dropped'] as const) assert.ok(tickets(weaker).wrong > 0, weaker)
-  const expected: Record<WeakerDigest, string> = {
+      'a fact without a ticket is dropped',
+    'a later ticket misses its creation'] as const) assert.ok(tickets(weaker).wrong > 0, weaker)
+  const expected: Record<Exclude<WeakerDigest, 'an impossible wait counts'>, string> = {
     'a view reads again': 'a reader cost a source read', 'a view calculates again': 'readers differ', 'mirrors count': 'retry counted twice', 'missing usage is zero': 'missing usage has a number',
     'corrections add': 'wrong usage', 'totals for a narrow reader': 'totals for a narrow reader', 'the first permission lasts': 'answer without permission', 'freeze replaces': 'old digest changed',
+    'a missing wait is zero': 'missing wait has a number', 'each ticket counts its approval': 'approval counted twice', 'open work is merged at the freeze': 'open work is hidden',
   }
-  for (const [weaker, fault] of Object.entries(expected)) assert.ok(explore(weaker as WeakerDigest).found.has(fault), weaker)
+  for (const [weaker, fault] of Object.entries(expected)) assert.ok(explore(weaker as WeakerDigest, fault).found.has(fault), weaker)
   // An early merge of one part would report 20 ms for work that landed at 70.
   const split = [fact('a', 'created', 0), fact('a', 'intermediate', 20)]
   assert.deepEqual([report(split).lines[0].openMs, report(split, {}, 'any merge closes').lines[0].mergeMs], [100, 20])

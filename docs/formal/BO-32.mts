@@ -4,8 +4,8 @@ import test from 'node:test'
 // Sources: docs/research/2026-12-15-aiur-v1-component-review/implementation/components/BO-32.md, integration/reviews/27-39.md, integration/methods.json (V1-32-B),
 // integration/COORDINATION.md, launch/PROGRESS.md (local progress), components/run-snapshots/src/snapshot.ts.
 // Domain of the replay: four stored places with nine choices each (two attempts, a correction, a heartbeat, a resume, or nothing), every cut from 0 to 4, four end marks and two clocks.
-// Domain of the evidence: two checks of thirteen kinds at two places, exit zero, one or unknown, two cuts, and one merge with every single field wrong.
-// Domain of the readers: one saved log of six rows, one checkpoint, a lost connection, a lost host, a changed prefix, a new format, a clock that goes back, and every order.
+// Domain of the evidence: two checks of fourteen kinds at two places, exit zero, one or unknown, two cuts, and one merge with every single field wrong.
+// Domain of the readers: one saved log of six rows, one checkpoint, a lost connection, a lost host, a changed prefix, a new format, a clock that goes back, a changed permission, and every order.
 // Domain of the epochs: four places with six choices each (nothing, two numbers and one correction of the old epoch, two numbers of the new one),
 // waits or estimates, five times of the new epoch (one unknown, one equal) and every checkpoint.
 export const contract = {
@@ -15,6 +15,7 @@ export const contract = {
     'Run Telemetry (BO-31) gives each saved row one position that never changes. The numbers of a source start at 1 in each epoch. A number 0 is accepted but never demanded.',
     'A checker says which bytes it checked. The runner (BO-01) supplies the exit and the digest of the output.',
     'The caller checks before every read that the reader may see this project, also before a read from a checkpoint. The snapshot reads and never writes.',
+    'It also gives the present access generation, which changes with every change of that permission.',
   ],
   invariants: [
     'A later row, a later correction or another attempt never changes the answer for an earlier position.',
@@ -26,8 +27,9 @@ export const contract = {
     'An exit code never verifies an artifact. True and false need a check of this attempt, digest and scope, saved before the cut. The check names the bytes, so it can be older than the exit.',
     'A later check that does not name its attempt, bytes or scope makes the answer unknown.',
     'The scope of the check and the limit of the age come from this question, never from the checkpoint.',
-    'A checkpoint gives the same answer as a full replay, or it is not used.',
-    'Without the source an answer is at most as new as its checkpoint, partial and never fresh. A clock that went back makes the age unknown.',
+    'A checkpoint gives the same answer as a full replay, or it is not used. Only the ages can be less certain.',
+    'A checkpoint keeps the clock and the access generation of its save. Another generation makes it useless. A clock before its save makes every age unknown.',
+    'Without the source an answer is at most as new as its checkpoint, partial and never fresh.',
     'A confirmed start says nothing about activity, exit or result.',
   ],
   progress: 'When the source is reachable, one read gives the current answer for any saved position. While it is not, the last compatible checkpoint or "unavailable" is the answer.',
@@ -42,7 +44,7 @@ export const contract = {
   tickets: {
     'V1-32-A': 'snapshot: the cut, corrections, gaps per source, and the estimate with its own age.',
     'V1-32-B': 'qualifyReceipt and qualifyMerge: every named field has to match, and exit and verification stay separate.',
-    'V1-32-C': 'resumeProjection: scope, format, position and prefix of a checkpoint, and a dated answer without the source.',
+    'V1-32-C': 'resumeProjection: scope, format, access, position and prefix of a checkpoint, and a dated answer without the source.',
     'V1-32-D': 'step read: a replay and a resumed reader agree at every cut, and an empty machine knows only a confirmed start.',
   },
 } as const
@@ -65,7 +67,8 @@ export type Weaker = 'corrections reach back' | 'any attempt' | 'gaps in positio
   'future age is zero' | 'exit zero verifies' | 'any digest' | 'any check scope' | 'checks of any attempt' | 'checks after the cut' | 'the first check counts' | 'unfinished is a failure' |
   'a newer checkpoint' | 'any format' | 'any checkpoint scope' | 'ignore the prefix' | 'offline is current' | 'offline stays fresh' | 'a start means active' |
     'one number line for all epochs' | 'the question of the checkpoint' | 'an unnamed check is dropped' | 'the stream that was saved last is newest' | 'an event without a time is ignored' |
-  'only the last wait' | 'old waits count' | 'any end mark counts' | 'an impossible percent counts'
+  'only the last wait' | 'old waits count' | 'any end mark counts' | 'an impossible percent counts' |
+  'names joined by a space' | 'ignore the saved clock' | 'any access generation'
 
 const within = (a: Check | Scope, b: Scope) => a.project === b.project && a.run === b.run && a.attempt === b.attempt
 const aged = (observed: number | null, asOf: number, maxAge: number, weaker?: Weaker) => {
@@ -100,7 +103,8 @@ export function snapshot(input: Input, weaker?: Weaker): View | 'wrong-scope' | 
   if (![of.project, of.run, of.attempt].every(text => text.trim()) || (terminal && !within(terminal, of))) return 'wrong-scope'
   if (!Number.isSafeInteger(through) || through < 0 || through > last) return 'bad-position'
   const seen = input.rows.filter(row => mine(row) && (row.position <= through || (weaker === 'corrections reach back' && row.revision > 1)))
-  const stream = (row: { source: string, epoch: string }) => row.source + (weaker === 'one number line for all epochs' ? '' : ' ' + row.epoch)
+  const stream = (row: { source: string, epoch: string }) => weaker === 'names joined by a space' ? row.source + ' ' + row.epoch :
+    JSON.stringify(weaker === 'one number line for all epochs' ? [row.source] : [row.source, row.epoch])
   const current = new Map<string, Row>()
   for (const row of seen) {
     const key = JSON.stringify([stream(row), row.seq]), known = current.get(key)
@@ -157,7 +161,7 @@ test('BO-32 allowed: another attempt between two rows is no gap, and an estimate
   const { coverage, progress, freshness } = show({ rows, ends, through: 5, last: 5, asOf: 61 })
   assert.deepEqual([coverage, progress, freshness], ['complete', { percent: 40, age: 30, freshness: 'stale' }, 'fresh'])
   assert.equal(show({ rows, ends, through: 3, last: 5 }).progress!.percent, 60)
-  assert.equal(show({ rows: [begin, { ...runner, position: 3, seq: 3, kind: 'wait', reason: 'review', observed: 30 }], through: 3, last: 3 }).gaps[0], 'runner E1 2')
+  assert.equal(show({ rows: [begin, { ...runner, position: 3, seq: 3, kind: 'wait', reason: 'review', observed: 30 }], through: 3, last: 3 }).gaps[0], '["runner","E1"] 2')
   assert.equal(show({ rows: [begin, { ...runner, position: 2, seq: 2, kind: 'progress', percent: 100, observed: 40 }], through: 2, last: 2 }).verified, null)
 })
 
@@ -186,7 +190,8 @@ function replays(weaker?: Weaker) {
       // A resume ends every wait before it. A start is always number 1 here.
       const waits = three[2]?.kind === 'resume' ? [] : waited.filter(reason => reason !== null)
       if (view.phase !== (waits.length ? 'waiting' : three[0] || three[2]?.kind === 'resume' ? 'running' : null) || view.waits.join() !== waits.join() || view.unclear.length) wrong++
-      if (view.gaps.join() !== [1, 2, 3].filter(seq => seq <= most && !past.some(row => row.seq === seq)).map(seq => 'runner E1 ' + seq).join()) wrong++
+      if (view.started !== !!three[0]) wrong++
+      if (view.gaps.join() !== [1, 2, 3].filter(seq => seq <= most && !past.some(row => row.seq === seq)).map(seq => '["runner","E1"] ' + seq).join()) wrong++
       if ((view.coverage === 'complete') !== (marked && most === throughSeq && three.slice(0, throughSeq).every(Boolean))) wrong++
       if ((view.coverage === 'unavailable') !== !past.length) wrong++
       const honest = !estimate ? null : asOf < estimate.observed! ? 'unknown' : asOf - estimate.observed! <= 15 ? 'fresh' : 'stale'
@@ -203,7 +208,8 @@ function evidence(weaker?: Weaker) {
   let count = 0, wrong = 0
   const seen: Record<string, number> = {}
   const kinds: Partial<Check>[] = [{}, { result: 'fail' }, { result: 'unfinished' }, { digest: 'Y' }, { scope: 'lint' }, { attempt: 'y' }, { run: 's' }, { project: 'Q' },
-    { digest: 'Y', result: 'fail' }, { attempt: null }, { digest: null, result: 'fail' }, { scope: null, result: 'fail' }, { attempt: null, digest: 'Y' }]
+    { digest: 'Y', result: 'fail' }, { attempt: null }, { digest: null, result: 'fail' }, { scope: null, result: 'fail' }, { attempt: null, digest: 'Y' },
+    { digest: null, scope: 'lint' }]
   for (const first of kinds) for (const second of kinds) for (const at of [2, 3]) for (const through of [2, 3]) for (const exit of [0, 1, null]) {
     count++
     const checks = [{ ...passed, ...first }, { ...passed, ...second, position: at }], view = show({ terminal: exit === null ? null : { ...exited, exit }, checks, through, last: 3 }, weaker)
@@ -224,7 +230,7 @@ test('BO-32 refused: exit zero for X with a check for Y, a foreign merge, a wron
   assert.deepEqual([early('X'), early('Y'), show({ terminal: { ...exited, position: 3 }, checks: [passed], through: 2, last: 3 }).verified], [true, null, null])
   assert.deepEqual([only({ digest: 'Y' }), only({ result: 'fail' }), only({})], [[0, null], [0, false], [0, true]])
   const run = { repository: 'team/app', target: 'main', change: 'c1', from: 10, until: 20 }, merge: Merge = { repository: 'team/app', target: 'main', members: ['c1', 'c2'], at: 15 }
-  assert.deepEqual([qualifyMerge(merge, run), qualifyMerge(null, run)], [true, false])
+  assert.deepEqual([qualifyMerge(merge, run), qualifyMerge({ ...merge, at: 10 }, run), qualifyMerge({ ...merge, at: 20 }, run), qualifyMerge(null, run)], [true, true, true, false])
   for (const wrong of [{ repository: 'other/app' }, { target: 'next' }, { members: ['c2'] }, { at: 9 }, { at: 21 }]) assert.equal(qualifyMerge({ ...merge, ...wrong }, run), false)
   assert.equal(snapshot({ ...nothing, terminal: { ...exited, ...Y } }), 'wrong-scope')
   assert.equal(snapshot({ ...nothing, of: { ...X, run: ' ' } }), 'wrong-scope')
@@ -233,28 +239,37 @@ test('BO-32 refused: exit zero for X with a check for Y, a foreign merge, a wron
 
 test('BO-32 bounded: every replay of four places and every pair of two checks', () => {
   assert.deepEqual(replays(), { count: 156_520, wrong: 0, seen: { complete: 2_926, partial: 110_466, unavailable: 43_128 } })
-  assert.deepEqual(evidence(), { count: 2_028, wrong: 0, seen: { true: 126, false: 126, null: 1_776 } })
+  assert.deepEqual(evidence(), { count: 2_352, wrong: 0, seen: { true: 140, false: 140, null: 2_072 } })
 })
 
-export type Checkpoint = { of: Scope, format: number, position: number, prefix: string, input: Input }
+// at: the clock of the save. access: the generation of the permission at the save.
+export type Checkpoint = { of: Scope, format: number, at: number, access: number, position: number, prefix: string, input: Input }
 const format = 2
 const cut = (input: Input, position: number): Input => ({ ...input, last: position, rows: input.rows.filter(row => row.position <= position), ends: input.ends.filter(row => row.position <= position),
   checks: input.checks.filter(row => row.position <= position), terminal: input.terminal && input.terminal.position <= position ? input.terminal : null })
 const prefixOf = (input: Input, position: number) => { const { rows, ends, checks, terminal } = cut(input, position); return JSON.stringify([rows, ends, checks, terminal]) }
 /** A checkpoint keeps only what still counts at its position. A replaced revision is gone, so it cannot answer for an earlier cut. */
-export function checkpoint(input: Input, position: number): Checkpoint {
+export function checkpoint(input: Input, position: number, access: number): Checkpoint {
   const past = cut(input, position), rows = past.rows.filter(row => within(row, input.of) && !past.rows.some(other => within(other, row) && other.source === row.source &&
     other.epoch === row.epoch && other.seq === row.seq && other.revision > row.revision))
-  return { of: input.of, format, position, prefix: prefixOf(input, position), input: { ...past, rows } }
+  return { of: input.of, format, at: input.asOf, access, position, prefix: prefixOf(input, position), input: { ...past, rows } }
 }
 
 /** The whole read. source: null means that nobody can read the log now. */
-export function resumeProjection(ask: Pick<Input, 'of' | 'through' | 'asOf' | 'maxAge' | 'wants' | 'started'>, source: Input | null, saved: Checkpoint | null, weaker?: Weaker):
+export function resumeProjection({ access, ...ask }: Pick<Input, 'of' | 'through' | 'asOf' | 'maxAge' | 'wants' | 'started'> & { access: number },
+  source: Input | null, saved: Checkpoint | null, weaker?: Weaker):
   { from: 'checkpoint' | 'replay' | 'dated' | 'start only', view: View } | 'unavailable' | 'bad-position' | 'wrong-scope' {
-  const read = (input: Input, change: Partial<Input>) => snapshot({ ...input, ...ask, ...(weaker === 'the question of the checkpoint' && { wants: input.wants, maxAge: input.maxAge }),
+  const known = saved !== null && (within(saved.of, ask.of) || weaker === 'any checkpoint scope') && (saved.format === format || weaker === 'any format')
+  const back = known && ask.asOf < saved.at && weaker !== 'ignore the saved clock'
+  // The clock was later before. Nobody can measure an age with it now.
+  const undated = <T extends { age: number | null, freshness: string }>(part: T): T => back ? { ...part, age: null, freshness: 'unknown' } : part
+  const read = (input: Input, change: Partial<Input>) => {
+    const view = measured(input, change)
+    return typeof view === 'string' ? view : { ...undated(view), progress: view.progress && undated(view.progress) }
+  }
+  const measured = (input: Input, change: Partial<Input>) => snapshot({ ...input, ...ask, ...(weaker === 'the question of the checkpoint' && { wants: input.wants, maxAge: input.maxAge }),
     ...change }, weaker)
-  const fits = saved && (within(saved.of, ask.of) || weaker === 'any checkpoint scope') && (saved.format === format || weaker === 'any format') &&
-    (saved.position <= ask.through || weaker === 'a newer checkpoint') &&
+  const fits = known && (saved.access === access || weaker === 'any access generation') && (saved.position <= ask.through || weaker === 'a newer checkpoint') &&
     (!source || saved.prefix === prefixOf(source, saved.position) || weaker === 'ignore the prefix')
   if (source) {
     // After a checkpoint only the later rows are read again.
@@ -286,17 +301,21 @@ const log = (length: number, changed: boolean): Input => {
   return cut(all, length)
 }
 const logs = [false, true].map(changed => [0, 1, 2, 3, 4, 5, 6].map(length => log(length, changed)))
-export type State = { length: number, changed: boolean, link: 'up' | 'down' | 'lost', time: number, saved: { position: number, changed: boolean, format: number, of: 'x' | 'y' } | null }
-export type Action = { do: 'append' | 'save' | 'saveOther' | 'disconnect' | 'reconnect' | 'loseHost' | 'restoreOther' | 'newFormat' | 'later' | 'earlier' } | { do: 'read', through: number }
-export const start: State = { length: 0, changed: false, link: 'up', time: 20, saved: null }
+export type State = {
+  length: number, changed: boolean, link: 'up' | 'down' | 'lost', time: number, access: number
+  saved: { position: number, changed: boolean, format: number, of: 'x' | 'y', time: number, access: number } | null
+}
+export type Action = { do: 'append' | 'save' | 'saveOther' | 'disconnect' | 'reconnect' | 'loseHost' | 'restoreOther' | 'newFormat' | 'later' | 'earlier' | 'newAccess' } |
+  { do: 'read', through: number }
+export const start: State = { length: 0, changed: false, link: 'up', time: 20, access: 1, saved: null }
 
 /** One action on the log, the checkpoint or the connection, or one read. undefined: it is not possible now. */
 export function step(s: State, a: Action, weaker?: Weaker): { state: State, answer: ReturnType<typeof resumeProjection> | 'done' } | undefined {
   const to = (change: Partial<State>) => ({ state: { ...s, ...change }, answer: 'done' as const })
   switch (a.do) {
     case 'append': return s.length < 6 && s.link !== 'lost' ? to({ length: s.length + 1 }) : undefined
-    case 'save': return s.link === 'up' && s.length ? to({ saved: { position: s.length, changed: s.changed, format, of: 'x' } }) : undefined
-    case 'saveOther': return s.link === 'up' && s.length ? to({ saved: { position: s.length, changed: s.changed, format, of: 'y' } }) : undefined
+    case 'save': return s.link === 'up' && s.length ? to({ saved: { position: s.length, changed: s.changed, format, of: 'x', time: s.time, access: s.access } }) : undefined
+    case 'saveOther': return s.link === 'up' && s.length ? to({ saved: { position: s.length, changed: s.changed, format, of: 'y', time: s.time, access: s.access } }) : undefined
     case 'disconnect': return s.link === 'up' ? to({ link: 'down' }) : undefined
     case 'reconnect': return s.link === 'down' ? to({ link: 'up' }) : undefined
     // The machine and its log are gone. A new and empty machine asks.
@@ -306,35 +325,43 @@ export function step(s: State, a: Action, weaker?: Weaker): { state: State, answ
     case 'newFormat': return s.saved?.format === format ? to({ saved: { ...s.saved, format: 1 } }) : undefined
     case 'later': return s.time < 80 ? to({ time: s.time + 20 }) : undefined
     case 'earlier': return s.time > 20 ? to({ time: 20 }) : undefined
+    // The permission ended and came back. What was saved before belongs to the old one.
+    case 'newAccess': return s.access === 1 ? to({ access: 2 }) : undefined
     case 'read': {
       const { saved } = s, of = saved?.of === 'y' ? Y : X
-      let kept: Checkpoint | null = saved && checkpoint({ ...logs[Number(saved.changed)][saved.position], of }, saved.position)
+      let kept: Checkpoint | null = saved && checkpoint({ ...logs[Number(saved.changed)][saved.position], of, asOf: saved.time }, saved.position, saved.access)
       // Under the old format a place in the record had another meaning. Read as the new one it shows a wrong estimate.
       if (kept && saved?.format === 1) kept = { ...kept, format: 1, input: { ...kept.input, rows: kept.input.rows.map(row => row.kind === 'progress' ? { ...row, percent: 1 } : row) } }
-      return { state: s, answer: resumeProjection({ of: X, through: a.through, asOf: s.time, maxAge: 15, wants: 'tests', ...(s.link === 'lost' && { started: X }) },
+      return { state: s, answer: resumeProjection({ access: s.access, of: X, through: a.through, asOf: s.time, maxAge: 15, wants: 'tests', ...(s.link === 'lost' && { started: X }) },
         s.link === 'up' ? logs[Number(s.changed)][s.length] : null, kept, weaker) }
     }
   }
 }
 
-const actions: Action[] = [...(['append', 'save', 'saveOther', 'disconnect', 'reconnect', 'loseHost', 'restoreOther', 'newFormat', 'later', 'earlier'] as const).map(name => ({ do: name })),
+const actions: Action[] = [...(['append', 'save', 'saveOther', 'disconnect', 'reconnect', 'loseHost', 'restoreOther', 'newFormat', 'later', 'earlier',
+  'newAccess'] as const).map(name => ({ do: name })),
   ...[1, 3, 4, 5, 6].map(through => ({ do: 'read' as const, through }))]
 const percents = [null, null, null, 60, 40, 40, 40]
 
 // Written from the promises, on the real log. A full replay is the second reader. It never calls step.
 function broken(s: State, a: Action, answer: ReturnType<typeof resumeProjection> | 'done') {
   if (a.do !== 'read' || typeof answer === 'string') return a.do === 'read' && s.link === 'up' && a.through <= s.length ? 'no answer' : undefined
-  const { view } = answer
+  // This clock was already later when the checkpoint was saved.
+  const { view } = answer, back = s.saved?.of === 'x' && s.saved.format === 2 && s.time < s.saved.time
   if (view.position > a.through) return 'answer from later'
   if (s.link === 'up') {
-    try { assert.deepEqual(view, snapshot({ ...logs[Number(s.changed)][s.length], through: a.through, asOf: s.time })) } catch { return 'readers differ' }
-    return
+    const full = snapshot({ ...logs[Number(s.changed)][s.length], through: a.through, asOf: s.time }) as View, noAge = { age: null, freshness: 'unknown' }
+    const same = (one: View, two: View) => { try { assert.deepEqual(one, two); return true } catch { return false } }
+    if (!back) return same(view, full) ? undefined : 'readers differ'
+    return same(view, { ...full, ...noAge, progress: full.progress && { ...full.progress, ...noAge } }) ? undefined : 'age from a clock that went back'
   }
   if (view.coverage === 'complete') return 'false completeness'
   if (view.freshness === 'fresh' || view.progress?.freshness === 'fresh') return 'called current offline'
   if (s.link === 'lost' && (view.phase !== null || view.exit !== null || view.verified !== null || !view.started || view.freshness !== 'unknown')) return 'start shown as activity'
   if (!s.saved) return
   if (s.saved.of === 'y') return 'another attempt'
+  if (s.saved.access !== s.access) return 'old permission'
+  if (back && (view.age !== null || view.freshness !== 'unknown' || (view.progress && view.progress.freshness !== 'unknown'))) return 'age from a clock that went back'
   if (view.position !== s.saved.position) return 'false position'
   const at = view.position
   if (view.phase !== (at >= 5 ? 'waiting' : 'running') || view.waits.join() !== (at >= 5 ? 'review' : '')) return 'wrong phase'
@@ -342,7 +369,7 @@ function broken(s: State, a: Action, answer: ReturnType<typeof resumeProjection>
   // The estimate of row 3 or 4, and its real age.
   const percent = percents[view.position], seen = view.position === 3 ? 30 : 40
   if ((view.progress?.percent ?? null) !== (percent === 60 && s.saved.changed ? 70 : percent)) return 'wrong estimate'
-  if (view.progress && view.progress.age !== (s.time >= seen ? s.time - seen : null)) return 'wrong age'
+  if (view.progress && view.progress.age !== (s.time >= seen && !back ? s.time - seen : null)) return 'wrong age'
 }
 
 function explore(weaker?: Weaker, stopAt?: string) {
@@ -362,7 +389,7 @@ function explore(weaker?: Weaker, stopAt?: string) {
 }
 
 test('BO-32 recovery: a checkpoint at 5 answers from its own place, and an empty machine knows only the start', () => {
-  const full = logs[0][6], at5 = checkpoint(full, 5), ask = { of: X, through: 6, asOf: 80, maxAge: 15, wants: 'tests' }
+  const full = logs[0][6], at5 = checkpoint(full, 5, 1), ask = { access: 1, of: X, through: 6, asOf: 80, maxAge: 15, wants: 'tests' }
   const dated = resumeProjection(ask, null, at5), again = resumeProjection(ask, full, at5)
   assert.ok(typeof dated === 'object' && typeof again === 'object')
   assert.deepEqual([dated.from, dated.view.position, dated.view.phase, dated.view.coverage, dated.view.freshness, dated.view.exit], ['dated', 5, 'waiting', 'partial', 'stale', null])
@@ -375,8 +402,14 @@ test('BO-32 recovery: a checkpoint at 5 answers from its own place, and an empty
   assert.deepEqual(empty.view, { position: 0, phase: null, waits: [], started: true, progress: null, exit: null, verified: null, gaps: [], unclear: [], coverage: 'partial', age: null,
     freshness: 'unknown' })
   assert.equal(resumeProjection({ ...ask, started: Y }, null, null), 'unavailable')
+  // The row is from 10 and was saved at 40. At 20 the clock is wrong, and 10 is no age.
+  const early = (weaker?: Weaker, access = 1) => {
+    const answer = resumeProjection({ ...ask, access, through: 1, asOf: 20 }, null, checkpoint({ ...log(1, false), asOf: 40 }, 1, 1), weaker)
+    return typeof answer === 'object' ? [answer.view.age, answer.view.freshness] : answer
+  }
+  assert.deepEqual([early(), early('ignore the saved clock'), early(undefined, 2)], [[null, 'unknown'], [10, 'stale'], 'unavailable'])
   // The saved check was for tests. A question about lint gets no yes from it, and its own limit of age.
-  const lint = (weaker?: Weaker) => { const answer = resumeProjection({ ...ask, wants: 'lint' }, null, checkpoint(full, 6), weaker); return typeof answer === 'object' && answer.view.verified }
+  const lint = (weaker?: Weaker) => { const answer = resumeProjection({ ...ask, wants: 'lint' }, null, checkpoint(full, 6, 1), weaker); return typeof answer === 'object' && answer.view.verified }
   assert.deepEqual([lint(), lint('the question of the checkpoint')], [null, true])
 })
 
@@ -396,7 +429,7 @@ function epochs(weaker?: Weaker) {
     const best = (name: string) => [1, 2].flatMap(seq => saved.filter(row => row[0] === name && row[1] === seq).sort((a, b) => b[2] - a[2]).slice(0, 1)), old = best('E1'), late = best('E2')
     const both = old.length > 0 && late.length > 0, chosen = !both ? [...old, ...late] : time === null || time === 10 ? [] : time > 10 ? late : old
     const latest = late.length ? time === null ? null : Math.max(time, old.length ? 10 : 0) : old.length ? 10 : null, has = (rows: typeof old, seq: number) => rows.some(row => row[1] === seq)
-    const gaps = [!has(old, 1) && 'runner E1 1', !has(old, 2) && 'runner E1 2', has(late, 2) && !has(late, 1) && 'runner E2 1'].filter(Boolean)
+    const gaps = [!has(old, 1) && '["runner","E1"] 1', !has(old, 2) && '["runner","E1"] 2', has(late, 2) && !has(late, 1) && '["runner","E2"] 1'].filter(Boolean)
     count++
     if (kind === 'wait' ? view.waits.join() !== chosen.map(row => row.join('/')).join() || view.progress : view.waits.length || (view.progress?.percent ?? null) !== (chosen.length ?
       each.indexOf(chosen.at(-1)!) : null)) wrong++
@@ -404,7 +437,7 @@ function epochs(weaker?: Weaker) {
     if (view.gaps.join() !== gaps.join() || (view.coverage === 'complete') !== (!gaps.length && !late.length)) wrong++
     if (view.unclear.length) unknown++
     for (const position of [1, 2, 3, 4]) {
-      const again = resumeProjection(input, input, checkpoint(input, position), weaker)
+      const again = resumeProjection({ ...input, access: 1 }, input, checkpoint(input, position, 1), weaker)
       if (typeof again !== 'object' || again.from !== 'checkpoint' || JSON.stringify(again.view) !== JSON.stringify(view)) wrong++
     }
   }
@@ -426,10 +459,14 @@ test('BO-32 refused: a guess about the newest source, an old wait, a replaced en
   const closed = (ends: End[], weaker?: Weaker) => show({ rows: story, ends, ...at9 }, weaker).coverage
   assert.deepEqual([closed([mark(8, 6), mark(9, 5)]), closed([mark(9, 5), mark(8, 6)], 'any end mark counts'), closed([mark(9, 6), mark(8, 9)])], ['partial', 'complete', 'complete'])
   assert.equal(show({ rows: [row(1, 0, { kind: 'start' }), row(2, 1, { kind: 'beat' })], ends: [mark(3, 1)], ...at9 }).coverage, 'complete')
+  for (const percent of [0, 100]) assert.equal(show({ rows: [row(1, 1, { kind: 'progress', percent })], ...at9 }).progress!.percent, percent)
   for (const percent of [-1, 101, 1.5]) {
     const view = (weaker?: Weaker) => show({ rows: [row(1, 1, { kind: 'progress', percent: 30 }), row(2, 2, { kind: 'progress', percent })], ...at9 }, weaker).progress!.percent
     assert.deepEqual([view(), view('an impossible percent counts')], [null, percent])
   }
+  // Two streams whose names look alike when a space joins them. Event 2 of one does not complete the other.
+  const alike = [row(1, 1, { source: 'a b', epoch: 'c', kind: 'start' }), row(2, 2, { source: 'a', epoch: 'b c', kind: 'beat' })]
+  assert.deepEqual([show({ rows: alike, ...at9 }).gaps, show({ rows: alike, ...at9 }, 'names joined by a space').gaps], [['["a","b c"] 1'], []])
   // The runner reported an end without a code. The check still names the bytes.
   const { exit, verified } = show({ terminal: { ...exited, exit: null }, checks: [passed], ...at9 })
   assert.deepEqual([exit, verified], [null, true])
@@ -444,7 +481,7 @@ test('BO-32 bounded: two epochs with equal numbers stay apart, also after every 
 test('BO-32 bounded: every reachable state of one log, one checkpoint and one connection', () => {
   const { states, steps, answers, found } = explore()
   assert.deepEqual([...found], [])
-  assert.deepEqual([states, steps], [1_696, 18_496])
+  assert.deepEqual([states, steps], [19_072, 216_512])
   for (const outcome of ['checkpoint partial', 'checkpoint complete', 'replay partial', 'replay complete', 'dated partial', 'start only partial', 'read unavailable',
     'read bad-position']) assert.ok(answers.has(outcome), outcome)
 })
@@ -457,7 +494,8 @@ test('BO-32 negative control: each weaker rule breaks its promise', () => {
     'unfinished is a failure', 'an unnamed check is dropped'] as const) assert.ok(evidence(weaker).wrong > 0, weaker)
   const readers: Partial<Record<Weaker, string>> = { 'a newer checkpoint': 'readers differ', 'any format': 'readers differ', 'any checkpoint scope': 'another attempt',
     'ignore the prefix': 'readers differ',
-    'offline is current': 'false completeness', 'offline stays fresh': 'called current offline', 'a start means active': 'start shown as activity' }
+    'offline is current': 'false completeness', 'offline stays fresh': 'called current offline', 'a start means active': 'start shown as activity',
+    'ignore the saved clock': 'age from a clock that went back', 'any access generation': 'old permission' }
   for (const [weaker, fault] of Object.entries(readers)) assert.ok(explore(weaker as Weaker, fault).found.has(fault), weaker)
   // The process ended well, but the only check that passed looked at other bytes.
   const green = { terminal: exited, checks: [{ ...passed, digest: 'Y' }], through: 2, last: 2 }

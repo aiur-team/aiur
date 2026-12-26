@@ -12,6 +12,7 @@ export const contract = {
   scope: 'The observations of one run: what was captured live, what was imported later, and what is known to be missing.',
   assumptions: [
     'The producer gives each event its number before it is offered, starting at 1. A mirror keeps the original source, epoch and number.',
+    'Some sources also have a number 0. It is accepted but never demanded, as in BO-32.',
     'A replaced file gets a new file epoch, and the store saves a page together with its position.',
     'The runner (BO-01) keeps the end of the worker and the last event number outside this history.',
   ],
@@ -22,6 +23,7 @@ export const contract = {
     'A saved position never passes a line that was not saved. A line longer than the page stops its file and is reported. A new file starts at its own beginning.',
     'Each missing event stays visible. A history is complete only up to an end that the runner confirmed for this attempt.',
     'A refused record without a full origin keeps it incomplete when it can belong here. Records of another attempt fill no gap, and a number beyond that end is a contradiction.',
+    'The sink confirms the number of the last event that it saved, not how many it saved. A dropped event before that number stays missing.',
     'Accepted is not saved. A full or stopped sink never delays the worker and never changes its result.',
   ],
   progress: 'If each file ends its last line, no line is longer than a page and pages can be saved, repeated imports reach the end of each file. A missing event that no copy holds stays missing.',
@@ -35,7 +37,7 @@ export const contract = {
   tickets: {
     'V1-31-A': 'observe: identity, duplicate, correction, conflict and unattributed.',
     'V1-31-B': 'step import: a page and its position are saved together, an open last line waits and a new file starts over.',
-    'V1-31-C': 'step offer and flush: accepted, dropped, disabled and saved are four different answers.',
+    'V1-31-C': 'step make and flush: accepted, dropped, disabled and saved are four different answers, and the confirmed position is a number of an event.',
     'V1-31-D': 'step import from the mirror and coverage: a lost event is recovered once and the end of the worker never changes.',
   },
 } as const
@@ -140,7 +142,7 @@ const page = 6, room = 1, events = 4
 export type State = {
   // The worker, and what the runner knows about its end.
   made: number, ended: boolean, receipt: 'success' | null
-  // The live path. The sink says what it saved.
+  // The live path. saved is the number of the last event that the sink confirmed.
   waiting: readonly number[], capture: 'on' | 'off', saved: number
   // Per file: the number of replacements, the characters that exist now, and the saved positions of each epoch.
   file: Record<File, { epoch: number, length: number }>, position: Readonly<Record<string, number>>
@@ -150,7 +152,8 @@ export type Action =
   | { do: 'make' | 'flush' | 'stopCapture' | 'end' } | { do: 'grow' | 'replace', file: File } | { do: 'import', file: File, stops: 'never' | 'before the save' | 'after the save', most?: number }
 export type WeakerCoverage = 'an unattributed record is dropped' | 'any origin counts' | 'the end proves everything' | 'highest number means complete'
 export type Weaker = 'accepted is saved' | 'a full sink stops the worker' | 'number after acceptance' | 'an open line is finished' | 'skip a long line' | 'the position first' |
-  'one position for all epochs' | 'the end proves everything' | 'highest number means complete' | 'telemetry writes the receipt'
+  'one position for all epochs' | 'the end proves everything' | 'highest number means complete' | 'telemetry writes the receipt' |
+  'the sink counts its events'
 export const start: State = { made: 0, ended: false, receipt: null, waiting: [], capture: 'on', saved: 0,
   file: { journal: { epoch: 0, length: 0 }, mirror: { epoch: 0, length: 0 } }, position: {}, rows: [] }
 const record = (seq: number, revision = 1): Observation => ({ ...base, seq, revision, content: 'e' + seq + '.' + revision })
@@ -161,15 +164,15 @@ export function step(s: State, a: Action, weaker?: Weaker): { state: State, answ
   switch (a.do) {
     case 'make': {
       if (s.made === events || s.ended) return
-      const full = s.waiting.length === room, seq = weaker === 'number after acceptance' ? 1 + s.saved + s.waiting.length : s.made + 1
+      const full = s.waiting.length === room, seq = weaker === 'number after acceptance' ? 1 + Math.max(s.saved, ...s.waiting) : s.made + 1
       if (full && weaker === 'a full sink stops the worker') return to('blocked')
       const made = s.made + 1
       if (s.capture === 'off') return to('disabled', { made })
-      return full ? to('dropped', { made }) : to('accepted', { made, waiting: [...s.waiting, seq], ...(weaker === 'accepted is saved' && { saved: s.saved + 1 }) })
+      return full ? to('dropped', { made }) : to('accepted', { made, waiting: [...s.waiting, seq], ...(weaker === 'accepted is saved' && { saved: seq }) })
     }
     case 'flush': {
       const [next, ...waiting] = s.waiting
-      return next === undefined ? undefined : to('saved', { waiting, saved: weaker === 'accepted is saved' ? s.saved : s.saved + 1, rows: observe(s.rows, record(next)).rows })
+      return next === undefined ? undefined : to('saved', { waiting, saved: weaker === 'the sink counts its events' ? s.saved + 1 : next, rows: observe(s.rows, record(next)).rows })
     }
     case 'stopCapture': return s.capture === 'on' ? to('done', { capture: 'off', waiting: [] }) : undefined
     case 'end': return s.ended ? undefined : to('done', { ended: true, receipt: 'success' })
@@ -200,7 +203,7 @@ export function coverage(rows: readonly Row[], of: Pick<Observation, typeof orig
   const known = new Set(rows.filter(row => weaker === 'any origin counts' || origins.every(field => row[field] === of[field])).map(row => row.seq)), highest = Math.max(0, ...known)
   const missing = weaker === 'the end proves everything' && last !== null ? [] : Array.from({ length: Math.max(highest, last ?? 0) }, (_, i) => i + 1).filter(seq => !known.has(seq))
   if (weaker === 'highest number means complete') return { doubts, missing: missing.filter(seq => seq < highest), complete: missing.every(seq => seq > highest) }
-  return { doubts, missing, complete: last !== null && !missing.length && !doubts && [...known].every(seq => seq >= 1 && seq <= last) }
+  return { doubts, missing, complete: last !== null && !missing.length && !doubts && [...known].every(seq => seq <= last) }
 }
 // The files of this model name every origin.
 const cover = (s: State, weaker?: Weaker) => { const { missing, complete } = coverage(s.rows, base, s.ended ? s.made : null, [], weaker); return { missing, complete } }
@@ -227,8 +230,8 @@ test('BO-31 bounded: every set of numbers of two origins with every confirmed en
   // The second attempt lost event 2. The first attempt has one with the same number, and that one proves nothing.
   const rows = [{ ...record(1), attempt: 'child 2' }, record(1), record(2)].reduce<readonly Row[]>((all, event) => observe(all, event).rows, [])
   assert.deepEqual(coverage(rows, { ...base, attempt: 'child 2' }, 2, []), { doubts: 0, missing: [2], complete: false })
-  // A number that no producer gives, and an end of zero events.
-  assert.deepEqual([coverage(observe([], record(0)).rows, base, 0, []).complete, coverage([], base, 0, []).complete, coverage([], base, null, []).complete], [false, true, false])
+  // A number 0 is accepted and not demanded. Without a confirmed end nothing is complete.
+  assert.deepEqual([coverage(observe([], record(0)).rows, base, 0, []).complete, coverage([], base, 0, []).complete, coverage([], base, null, []).complete], [true, true, false])
 })
 
 const actions: Action[] = [...(['make', 'flush', 'stopCapture', 'end'] as const).map(name => ({ do: name })), ...(['journal', 'mirror'] as const).flatMap(file =>
@@ -244,7 +247,7 @@ function broken(before: State, a: Action, after: State, answer: string, weaker?:
   if (a.do !== 'end' && after.receipt !== before.receipt) return 'result changed'
   // A live row must be an event that the sink had, under the number that its producer gave it.
   if (a.do === 'make' && answer === 'accepted' && after.waiting.at(-1) !== after.made) return 'number moved'
-  if (after.saved > before.saved && after.rows.length === before.rows.length && !has(before, before.waiting[0])) return 'saved too early'
+  if (a.do === 'flush' ? after.saved !== before.waiting[0] || !has(after, after.saved) : after.saved !== before.saved) return a.do === 'flush' ? 'wrong position' : 'saved too early'
   // Every line before a saved position has to be in the history.
   for (const file of ['journal', 'mirror'] as const) for (let epoch = 0; epoch <= after.file[file].epoch; epoch++) {
     const text = files[file][epoch], position = after.position[file + '/' + epoch] ?? after.position[file] ?? 0
@@ -295,6 +298,9 @@ test('BO-31 allowed: a stalled sink accepts one, drops the next, and the worker 
   assert.deepEqual(answers, ['accepted', 'dropped', 'dropped', 'saved', 'done', 'disabled', 'done'])
   assert.deepEqual([state.saved, state.receipt, cover(state)], [1, 'success', { missing: [2, 3, 4], complete: false }])
   assert.equal(run([make]).state.saved, 0)
+  // Event 2 was dropped. After event 3 the sink confirms 3 and not 2, and 2 stays missing.
+  const third: Action[] = [make, make, { do: 'flush' }, make, { do: 'flush' }]
+  assert.deepEqual([run(third).state.saved, cover(run(third).state).missing, run(third, 'the sink counts its events').state.saved], [3, [2], 2])
 })
 
 test('BO-31 recovery: 1 and 3, then 2 from the mirror, and the missing 4 stays visible until its file arrives', () => {
@@ -320,7 +326,7 @@ test('BO-31 bounded: every reachable state of one worker, one sink, three files 
   const { states, steps, answers, found, whole, endings } = explore()
   assert.deepEqual([...found], [])
   // whole counts the states with a complete history. All files read in any order leave one and the same history.
-  assert.deepEqual([states, steps, whole, endings.size], [13_916, 146_055, 3_218, 1])
+  assert.deepEqual([states, steps, whole, endings.size], [12_768, 134_499, 2_728, 1])
   for (const outcome of ['make accepted', 'make dropped', 'make disabled', 'flush saved', 'import imported', 'import waiting', 'import oversized', 'import silence'])
     assert.ok(answers.has(outcome), outcome)
 })
@@ -329,7 +335,7 @@ test('BO-31 negative control: each weaker rule breaks its promise', () => {
   const expected: Record<Weaker, string> = {
     'accepted is saved': 'saved too early', 'a full sink stops the worker': 'worker delayed', 'number after acceptance': 'number moved', 'an open line is finished': 'line skipped',
     'skip a long line': 'line skipped', 'the position first': 'line skipped', 'one position for all epochs': 'line skipped', 'the end proves everything': 'false completeness',
-    'highest number means complete': 'false completeness', 'telemetry writes the receipt': 'result changed',
+    'highest number means complete': 'false completeness', 'telemetry writes the receipt': 'result changed', 'the sink counts its events': 'wrong position',
   }
   for (const [weaker, fault] of Object.entries(expected)) assert.ok(explore(weaker as Weaker, fault).found.has(fault), weaker)
   // The new file starts with an old number. A shared position reads past it and never comes back.
