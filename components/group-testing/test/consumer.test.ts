@@ -130,12 +130,14 @@ export function verifyCleanConsumer({ manager, source, services = {}, withhold =
 const voice = '@fixture/voice', store = '@fixture/store', skill = '# Status\n'
 const index = `
 async function load(name) {
-  try { return await import(name) } catch (error) {
-    if (error.code !== 'ERR_MODULE_NOT_FOUND') throw error
+  try { import.meta.resolve(name) } catch (error) {
+    if (error.code === 'ERR_MODULE_NOT_FOUND') return
+    throw error
   }
+  // A broken import inside a resolved peer must stay a load failure.
+  return import(name)
 }
 export async function status() {
-  await load('${voice}')
   return { status: 'ready' }
 }
 export async function speak() {
@@ -145,11 +147,16 @@ export async function publish() {
   return (await load('${store}'))?.default ?? { unavailable: '${store}' }
 }
 `
-const call = (name: string) => `import { ${name} } from '@fixture/tool'; console.log(JSON.stringify(await ${name}()))`
+const call = (name: string, peer?: string) => `
+  import assert from 'node:assert/strict'
+  import { ${name} } from '@fixture/tool'
+  const result = await ${name}()
+  assert.deepEqual(globalThis.loaded ?? [], result.unavailable ? [] : ${JSON.stringify(peer ? [peer] : [])}, 'peer evaluation')
+  console.log(JSON.stringify(result))`
 const probes: Probe[] = [
   { operation: 'status', run: call('status'), expect: { status: 'ready' } },
-  { operation: 'speak', run: call('speak'), expect: { spoken: true } },
-  { operation: 'publish', run: call('publish'), expect: { receipt: 'R' } },
+  { operation: 'speak', run: call('speak', voice), expect: { spoken: true } },
+  { operation: 'publish', run: call('publish', store), expect: { receipt: 'R' } },
   { operation: 'skill', expect: skill, run: `import { readFileSync } from 'node:fs'
     console.log(JSON.stringify(readFileSync(new URL(import.meta.resolve('@fixture/tool/skills/status/SKILL.md')), 'utf8')))` },
 ]
@@ -174,7 +181,7 @@ function fixture(t: TestContext, { types = './index.d.ts', code = index, extra =
   put('shared/flag.js', 'export default true\n')
   for (const [name, result] of [[voice, { spoken: true }], [store, { receipt: 'R' }]] as const) {
     put(name + '/package.json', { name, version: '1.0.0', type: 'module', exports: './index.js' })
-    put(name + '/index.js', 'export default ' + JSON.stringify(result))
+    put(name + '/index.js', `(globalThis.loaded ??= []).push('${name}'); export default ${JSON.stringify(result)}`)
   }
   return { source: join(root, 'tool'), services: { [voice]: join(root, voice), [store]: join(root, store) }, probes }
 }
@@ -201,6 +208,47 @@ for (const manager of ['npm', 'pnpm', 'yarn'] as const) {
     assert.deepEqual(offline.failed, [])
   })
 }
+
+test('a bare npm install checks actual files separately from the lock and status', t => {
+  const input = fixture(t)
+  const pkg = 'node_modules/@fixture/tool'
+  const files: Probe = {
+    operation: 'installed files',
+    run: `import { readdirSync, readFileSync } from 'node:fs'
+      import { join, relative, sep } from 'node:path'
+      const locked = Object.keys(JSON.parse(readFileSync('package-lock.json', 'utf8')).packages).filter(Boolean).sort()
+      const installed = readdirSync('node_modules', {recursive: true, withFileTypes: true})
+        .filter(file => !file.isDirectory())
+        .map(file => relative('.', join(file.parentPath, file.name)).split(sep).join('/'))
+        .filter(file => file !== 'node_modules/.package-lock.json').sort()
+      console.log(JSON.stringify({ locked, installed }))`,
+    expect: { locked: [pkg], installed: ['index.d.ts', 'index.js', 'package.json', 'skills/status/SKILL.md'].map(f => pkg + '/' + f) },
+  }
+  const bare = () => verifyCleanConsumer({ ...input, manager: 'npm', withhold: [voice, store], probes: [...probes, files] })
+  const clean = bare()
+  assert.deepEqual(clean.passed, [targets, 'status', 'skill', files.operation])
+  assert.deepEqual(clean.unavailable, ['speak', 'publish'])
+  writeFileSync(join(input.source, 'skills', 'unused.raw'), 'unselected')
+  const extra = bare()
+  assert.deepEqual(extra.failed, [files.operation])
+  assert.ok(extra.passed.includes('status'))
+})
+
+test('loading an unselected peer fails even when status returns the right value', t => {
+  const code = index.replace('return { status:', "await load('" + voice + "'); return { status:")
+  const result = verifyCleanConsumer({ ...fixture(t, { code }), manager: 'npm' })
+  assert.deepEqual(result.failed, ['status'])
+  assert.match(result.observations.find(row => row.id.operation === 'status')!.evidence, /peer evaluation/)
+})
+
+test('a broken import inside a selected peer stays a load failure', t => {
+  const input = fixture(t)
+  writeFileSync(join(input.services[voice], 'index.js'), "import './broken.js'")
+  const result = verifyCleanConsumer({ ...input, manager: 'npm' })
+  assert.deepEqual(result.failed, ['speak'])
+  assert.match(result.observations.find(row => row.id.operation === 'speak')!.evidence, /broken\.js/)
+  assert.ok(result.passed.includes('status'))
+})
 
 test('a missing manager leaves every case unverified', t => {
   const result = verifyCleanConsumer({ ...fixture(t), manager: 'pnpm', path: '' })

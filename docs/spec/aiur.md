@@ -54,6 +54,6 @@ Later, a creator chooses Stream Deck controls on a workstation. Setup previews t
 
 ## Release evidence
 
-Require a clean consumer outside this repository, direct and assembled calls with identical results, a lockfile replay, optional install and removal, a changed default, and a failed or interrupted setup. Measure download, generated code, startup, loaded handlers and network calls independently.
+Run the [clean consumer checks](../research/2026-12-26-component-packaging/README.md#what-a-clean-consumer-must-establish) outside this repository. Require identical direct and assembled results, a lockfile replay, optional install and removal, a changed default, and a failed or interrupted setup. Help must load zero handlers. A selected operation must load only its trusted requirements. Check each target against the exact release artifact.
 
 Read the [packaging study](../research/2026-12-15-aiur-v1-component-review/implementation/integration/ASSEMBLY.md) before choosing a registry name. The npm package named `aiur` belongs to a different project. Verify the publisher, package, version and executable before reuse. Avoid bare package execution from the network.
