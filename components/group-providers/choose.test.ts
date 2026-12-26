@@ -54,7 +54,7 @@ test('a suggestion from the lead cannot raise effort, lower the minimum or switc
   assert.deepEqual([preview.route, preview.effort], [a.route, 'medium'])
   held({ ...advice, minimum: 'high' })
   const alternative = { ...a, route: { ...a.route, id: 'api', billing: 'api', billingRef: 'corp' } } as const
-  const paid = { ...review, candidates: [alternative], paidRoutes: ['api'] } as const
+  const paid = { ...review, candidates: [alternative], paidRoutes: [alternative.route] } as const
   assert.deepEqual(chosen(paid).route, alternative.route)
   for (const billing of ['api', 'credits'] as const) {
     const metered = { ...alternative, route: { ...alternative.route, billing } }
@@ -64,6 +64,26 @@ test('a suggestion from the lead cannot raise effort, lower the minimum or switc
   held({ ...paid, pin: preview.route })
 })
 
+test('reusing a paid route ID cannot transfer approval to a new binding', () => {
+  const original = { ...a.route, billing: 'credits' } as const
+  const paid = { ...a, route: original }
+  held({ ...review, candidates: [paid], paidRoutes: [original.id] as unknown as Request['paidRoutes'] })
+  const approved = { ...review, paidRoutes: [{ ...original }] }
+  assert.deepEqual(chosen({ ...approved, candidates: [paid] }).route, original)
+  for (const change of [
+    { account: 'other' }, { billingRef: 'other' }, { billing: 'api' }, { provider: 'broker' }, { model: 'N' },
+  ] as const) {
+    const other = { ...paid, route: { ...original, ...change } }
+    held({ ...approved, candidates: [other] })
+    held({ ...approved, candidates: [other, paid] })
+    assert.deepEqual(chosen({ ...approved, candidates: [paid, other] }).route, original)
+  }
+})
+
+test('an empty pin does not silently remove the intended constraint', () => {
+  held({ ...review, pin: {} })
+})
+
 test('an admitted retry cannot silently change a login, host, payer, transport or effort', () => {
   const retry = chosen(job)
   for (const change of [
@@ -71,7 +91,7 @@ test('an admitted retry cannot silently change a login, host, payer, transport o
     { family: 'alias' }, { account: 'A' }, { billing: 'credits' }, { billingRef: 'other' },
   ] as const) {
     const route = { ...b.route, ...change }
-    held({ ...job, host: route.host, retry, candidates: [{ ...b, route }], paidRoutes: ['b'] })
+    held({ ...job, host: route.host, retry, candidates: [{ ...b, route }], paidRoutes: [route] })
   }
   held({ ...review, retry })
   held({ ...job, retry, pin: { id: 'a' } })
@@ -141,7 +161,7 @@ test('Smart prefers only interchangeable subscriptions with fresh surplus and ke
   }
   assert.equal(chosen({ ...request, candidates: [later, { ...b, surplus: later.surplus }], routePriority: ['b', 'a'] }).route.id, 'b')
   const paid = { ...sooner, route: { ...b.route, billing: 'api' } } as const
-  assert.equal(chosen({ ...request, candidates: [later, paid], paidRoutes: ['b'] }).route.id, 'a')
+  assert.equal(chosen({ ...request, candidates: [later, paid], paidRoutes: [paid.route] }).route.id, 'a')
 })
 
 test('twelve jobs with exhausted session and weekly windows need a new funding observation', () => {
@@ -268,7 +288,7 @@ test('an inherited grant or a malformed capability list cannot authorize a provi
   }
   held({ ...review, minimum: 'huge' as Request['minimum'] })
   const billed = { ...a, route: { ...a.route, billing: 'api' } } as const
-  held({ ...review, candidates: [billed], paidRoutes: 'abc' as unknown as string[] })
+  held({ ...review, candidates: [billed], paidRoutes: 'abc' as unknown as Request['paidRoutes'] })
 })
 
 test('neither order of contradictory current reports for the same route grants admission', () => {
@@ -286,8 +306,8 @@ test('a name shared by a family alias and an exact release cannot bypass a stale
 test('bounded selection matches the caller table across grants, pins, input order, priority and surplus', () => {
   // Expected survivors before grant and priority restrictions, written from the two account fixtures.
   const plans = [
-    { minimum: 'medium', pin: {}, allowed: 'ab' },
-    { minimum: 'high', pin: {}, allowed: 'b' },
+    { minimum: 'medium', pin: undefined, allowed: 'ab' },
+    { minimum: 'high', pin: undefined, allowed: 'b' },
     { minimum: 'medium', pin: { account: 'A', model: 'M' }, allowed: 'a' },
     { minimum: 'high', pin: { account: 'A', model: 'M' }, allowed: '' },
     { minimum: 'high', pin: { id: 'b' }, allowed: 'b' },

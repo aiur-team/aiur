@@ -11,7 +11,7 @@ type Candidate = {
 }
 type Request = {
   host: string, operation: string, minimum: Effort, candidates: readonly Candidate[], pin?: Partial<Route>,
-  retry?: { route: Route, effort: Effort }, writerFamily?: string | null, paidRoutes?: readonly string[],
+  retry?: { route: Route, effort: Effort }, writerFamily?: string | null, paidRoutes?: readonly Route[],
   routePriority?: readonly string[], allocation?: 'ordered' | 'smart', ceiling?: Effort, policy?: Policy,
 }
 type Exclusion = { id: string, reason: string }
@@ -170,8 +170,10 @@ function exclusion(item: Candidate, request: Request, effort: Effort, intent?: I
   if (intent && (route.model !== intent.model || route.provider !== intent.provider)) return 'model'
   if (route.host !== request.host) return 'host'
   if (!Object.hasOwn(item, 'granted') || item.granted !== true) return 'grant'
-  if (route.billing !== 'subscription' &&
-      (!Array.isArray(request.paidRoutes) || !request.paidRoutes.includes(route.id))) return 'payer'
+  if (route.billing !== 'subscription') {
+    const paid = request.paidRoutes
+    if (!Array.isArray(paid) || !paid.some(binding => validBinding(binding) && matches(route, binding))) return 'payer'
+  }
   if (item.blocked === 'unavailable' || item.blocked === 'authentication') return item.blocked
   if (item.blocked !== undefined) return 'unknown'
   if (item.funding !== 'funded') return item.funding === 'exhausted' ? 'exhausted' : 'unknown'
@@ -192,7 +194,8 @@ function reset(item: Candidate) {
  * @param request - Supply current facts for each exact binding. The host verifies the account,
  * canonical family, supported operations and funding for the requested effort. Supply surplus
  * forecasts with milliseconds until reset only for interchangeable subscriptions. Paid routes
- * need separate approval.
+ * require an independent approval for the full route, including account and billing reference.
+ * Keep those approvals separate from candidate reports. Omit pin when unrestricted.
  * Policy snapshots carry authorized fields and a decision reference for the verified scope and revisions.
  * A current override means the caller checked the delegation, actor, role, attempt and expiry.
  * @returns The exact proposal or a hold, with one reason for each exclusion. Recheck before launch.
@@ -204,7 +207,7 @@ export function chooseProvider(request: Request): Decision {
   const { candidates, routePriority, allocation, pin, minimum, retry } = request
   if (!named(request.host) || !named(request.operation) || !efforts.includes(minimum)) return hold('invalid request')
   if (allocation !== undefined && allocation !== 'ordered' && allocation !== 'smart') return hold('allocation')
-  if (pin !== undefined && !validBinding(pin, true)) return hold('pin')
+  if (pin !== undefined && (!validBinding(pin, true) || !Object.keys(pin).length)) return hold('pin')
   const intent = request.policy === undefined ? undefined : resolveModel(request.policy)
   if (typeof intent === 'string') return hold(intent)
   const effort = intent?.effort ?? minimum
