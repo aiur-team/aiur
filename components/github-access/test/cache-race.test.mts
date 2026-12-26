@@ -7,7 +7,7 @@ type Entry = { revision: string, validatedAtMs: number, generation: number }
 type Saved = { entries: Record<string, Entry>, generations: Record<string, number>, pending: Record<string, boolean> }
 type Fault = 'passiveFetch' | 'noSharing' | 'mixAccounts' | 'mixHosts' | 'inclusiveAge' | 'ignoreLimit' | 'forgetEdit' |
   'anyGeneration' | 'noSettlement' | 'cachedDecision' | 'lateAccess' | 'neverSave' | 'reuseUnresolved' | 'revive304' | 'noFence' | 'wrongDate' |
-  'assumeSettled' | 'ignoreAccess'
+  'assumeSettled' | 'ignoreAccess' | 'quietSuccess'
 
 // A small reference broker. Each fault removes one protection from it.
 function broker(host: Host, fault?: Fault): Broker {
@@ -76,7 +76,8 @@ function broker(host: Host, fault?: Fault): Broker {
       try {
         await host.gh({ host: target.host, account: target.account, method: 'PATCH', endpoint: 'repos/' + target.repo + '/issues/' + target.issue })
       } catch { return fault === 'assumeSettled' ? 'ok' : 'uncertain' }
-      bump(resource(target), false)
+      if (fault === 'quietSuccess') change(saved => { saved.pending[resource(target)] = false })
+      else bump(resource(target), false)
       return 'ok'
     },
     async reconcile(target) {
@@ -92,7 +93,7 @@ const runs = (['beforeRestart', 'afterReconcile'] as const).flatMap(oldReply =>
   (['body', '304'] as const).map(late => ({ oldReply, late })))
 
 test('no delayed reply survives a lost edit in either order, as a body or a 304', async () => {
-  for (const run of runs) assert.deepEqual(await raceEdit(broker, run), { failures: [], calls: 14 }, JSON.stringify(run))
+  for (const run of runs) assert.deepEqual(await raceEdit(broker, run), { failures: [], calls: 17 }, JSON.stringify(run))
 })
 
 test('each missing protection is named by the race', async () => {
@@ -115,6 +116,7 @@ test('each missing protection is named by the race', async () => {
     assumeSettled: 'a lost edit reply was reported as settled',
     ignoreAccess: 'a revoked reader kept a saved answer',
     neverSave: 'the settled answer never became reusable',
+    quietSuccess: 'a read during an edit survived its normal completion',
   }
   for (const [fault, failure] of Object.entries(expected)) {
     const found = new Set<string>()

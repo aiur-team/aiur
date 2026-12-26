@@ -134,6 +134,17 @@ export async function raceEdit(open: (host: Host) => Broker, { oldReply, late }:
   check(await shown(second) === 'B', 'the settled answer never became reusable')
   check(await cost(() => second.read(read({ purpose: 'decision' }))) === 1, 'a decision reused a saved answer')
 
+  // The same overlap when the edit reply arrives. Release the read after the edit completes.
+  const normal = await sim.hold(() => second.edit({ ...target, issue: 10 }))
+  const overlap = await sim.hold(() => second.read(read({ issue: 10 })))
+  for (const { release } of normal.blocked) await release()
+  check(await normal.result === 'ok', 'a completed edit was not reported as settled')
+  for (const { release } of overlap.blocked) await release(late)
+  await overlap.result
+  check(await shown(second, { issue: 10 }) !== 'A', 'a read during an edit survived its normal completion')
+  const next = await second.read(read({ issue: 10 }))
+  check(next.kind === 'ok' && next.revision === 'B', 'the refresh after a completed edit did not return it')
+
   // Access ends while a matching validator is still in flight.
   sim.at(60_000)
   const pending = await sim.hold(() => second.read(read()))
