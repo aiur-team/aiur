@@ -326,6 +326,10 @@ test('malformed journal payloads neither manufacture a complete empty conversati
     const malformed = { ...row(7), ...changed } as JournalRow
     assert.deepEqual(readExchange(query, history({ ...journal, rows: [malformed] })), gap)
   }
+  for (const item of [null, { ...row(7), source: undefined }, { ...row(7), source: {} }]) {
+    const rows = [row(6), item as JournalRow, row(8)]
+    assert.deepEqual(readExchange(query, history({ ...journal, rows })), gap)
+  }
   const missing = Array.from({ length: 201 }, (_, n) => ({ from: n, to: n }))
   assert.deepEqual(readExchange(query, history({ ...journal, missing, rows: [] })), gap)
   const broken = { grant: () => scope, load: () => false as unknown as Snapshot }

@@ -100,7 +100,12 @@ function page(scope: ReadScope, snapshot: Snapshot, before: number, limit: numbe
   let omitted = snapshot.complete !== true
   for (let i = 0; i < count; i++) {
     const row = rows[i]
-    if (!sameSource(scope.source, row.source)) continue
+    const source = row?.source
+    if (!source) return
+    if (!sameSource(scope.source, source)) {
+      if (!identify(source)) return
+      continue
+    }
     const { position, visibility } = row
     // A collision anywhere in this snapshot makes a scalar continuation unreliable.
     if (!validPosition(position) || seen.has(position)) return
@@ -127,7 +132,7 @@ function page(scope: ReadScope, snapshot: Snapshot, before: number, limit: numbe
  * Read the last 1–200 visible entries before an exclusive position or a prior cursor, oldest first.
  * @param query - Omit before to start at the end. Use next unchanged to move back.
  * @param history - A trusted grant and immutable saved export of up to 5,000 rows and 200 public ranges.
- * Missing, oversized or inconsistent journals yield an empty page with a visible omission.
+ * Missing, oversized or malformed journals (including rows with no source) yield an empty page with a visible omission.
  * @returns A page, denied on invalid requests or loss of access, or staleCursor on a mismatched snapshot.
  */
 export function readExchange(query: ExchangeQuery, history: History): ExchangePage | 'denied' | 'staleCursor' {
