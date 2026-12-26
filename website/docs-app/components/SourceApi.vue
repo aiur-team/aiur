@@ -1,20 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import index from '../../../docs/api.json'
+import sources, { type ApiFile } from 'virtual:aiur-api'
 import source from '../../v1-source.json'
 import { useReadingMode } from './reading-mode'
 
-type Entry = {
-  name: string
-  kind: string
-  line: number
-  summary: string
-  signature: string
-  parameters?: [string, string][]
-  returns?: string
-  throws?: string[]
-}
-const files = index.files as { path: string, entries: Entry[] }[]
 const props = defineProps<{ owners: readonly string[] }>()
 const { agent } = useReadingMode()
 const expanded = ref(agent.value)
@@ -22,8 +11,27 @@ const choice = ref('')
 const repository = 'https://github.com/aiur-team/aiur/blob/' + source.revision + '/'
 const calls = new Set(['function', 'constant'])
 
+const owners = computed(() => props.owners.filter(name => Object.hasOwn(sources, name)))
+const count = computed(() => owners.value.reduce((sum, name) => sum + sources[name].count, 0))
+const files = ref<ApiFile[]>([])
+const unavailable = ref(false)
+
+watch(() => expanded.value ? owners.value.join(',') : '', async (selection, _, onCleanup) => {
+  files.value = []
+  unavailable.value = false
+  if (!selection) return
+  let current = true
+  onCleanup(() => { current = false })
+  try {
+    const loaded = await Promise.all(owners.value.map(name => sources[name].load()))
+    if (current) files.value = loaded.flatMap(chunk => chunk.default)
+  } catch {
+    if (current) unavailable.value = true
+  }
+}, { immediate: true })
+
 const entries = computed(() => {
-  const rows = files.filter(file => props.owners.includes(file.path.split('/')[1]))
+  const rows = files.value
     .flatMap(file => file.entries.map(entry => ({
       ...entry, file: file.path.slice('components/'.length),
       url: repository + file.path + '#L' + entry.line,
@@ -45,14 +53,18 @@ watch(agent, value => { expanded.value = value })
 </script>
 
 <template>
-  <section v-if="entries.length" class="profile-topic source-api" data-section="source-api">
+  <section v-if="count" class="profile-topic source-api" data-section="source-api">
     <h2 id="source-api">
       <button type="button" :aria-expanded="expanded" :aria-controls="panel" @click="expanded = !expanded">
         Source API <small>Experimental</small>
-        <span>{{ entries.length }} {{ entries.length === 1 ? 'export' : 'exports' }}</span>
+        <span>{{ count }} {{ count === 1 ? 'export' : 'exports' }}</span>
       </button>
     </h2>
     <div v-show="expanded" :id="panel" class="source-panel">
+      <p v-if="unavailable" role="alert">
+        Reference unavailable. <a :href="repository + 'docs/api.json'" target="_blank" rel="noopener noreferrer">View source</a>
+      </p>
+      <p v-else-if="expanded && !entries.length" role="status">Loading declarations…</p>
       <div v-if="!agent && entries.length > 1" class="pick" role="group" aria-label="Source declarations">
         <button v-for="entry in entries" :key="entry.url" type="button" :aria-pressed="entry === selected"
                 @click="choice = entry.url">

@@ -69,7 +69,9 @@ Pass the full history of **one job** at a time. Resolve contradictory observatio
 
 Missing pages, disputed order, a changed domain or an unconfirmed rerun leave the current check unverified. The default history view makes no claim about the current PR.
 
-[Example from #9555](https://github.com/aiur-team/aiur/pull/9555) · [Revisions](https://github.com/aiur-team/aiur/compare/01dae92b9a...65b0cea5a)
+[Example from #9555](https://github.com/aiur-team/aiur/pull/9555) · [Revisions](https://github.com/aiur-team/aiur/compare/01dae92b9a02d2768f5bcee699c11d9e1b47ab4b..65b0cea5ae92d1f37305aca4b3406348a7c3eb4f)
+
+Compare the two recorded revisions directly. If a host drops an old revision, retain the saved trace and mark a fresh comparison unavailable.
 
 A queued worker could start after its deadline. In the revised model the same input is refused. The saved report covers 8,172 reachable states inside the declared bounds. A reviewer still needs to check that the implementation reads the current grant at the point of action.
 

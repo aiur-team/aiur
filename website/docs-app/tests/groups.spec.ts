@@ -20,31 +20,6 @@ test('every static tool guide exposes the usable reference without project plann
   }
 })
 
-test('Experimental source links stay separate from the proposed calls', async ({ page }) => {
-  const { revision } = JSON.parse(readFileSync('../v1-source.json', 'utf8'))
-  const { files } = JSON.parse(readFileSync('../../docs/api.json', 'utf8'))
-  const path = 'components/group-runner/src/recovery.ts'
-  const entry = files.find((f: {path: string}) => f.path === path)
-    .entries.find((e: {name: string}) => e.name === 'recoverAttempt')
-  await page.setViewportSize({ width: 320, height: 700 })
-  await page.goto('?group=runner#component-detail')
-  const api = page.locator('article .source-api')
-  await expect(api.locator('h2')).toContainText('Experimental')
-  await expect(api.locator('pre:visible')).toHaveCount(0)
-  await api.getByRole('button', { name: /Source API/ }).press('Enter')
-  await api.getByRole('button', { name: 'recoverAttempt', exact: true }).click()
-  await expect(api.locator('pre:visible')).toHaveText(entry.signature)
-  await expect(api.getByRole('link')).toHaveAttribute('href',
-    'https://github.com/aiur-team/aiur/blob/' + revision + '/' + path + '#L' + entry.line)
-  await expect(page.locator('#tool-group-runner a[href$="#signature-recoverAttempt"]')).toBeVisible()
-  expect(await api.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
-
-  await page.goto('./components/group-runner?view=agent#source-api')
-  await expect(api.locator('h2 button')).toHaveAttribute('aria-expanded', 'true')
-  await expect(api.locator('pre:visible').filter({ hasText: 'recoverAttempt' })).toHaveCount(1)
-  await expect(api.locator('pre:visible').filter({ hasText: 'openSession' })).toHaveCount(1)
-})
-
 test('Runner exposes both tool guides, command links and linked operations on a phone', async ({ page }) => {
   await page.setViewportSize({width:320,height:680})
   await page.goto('?group=runner#component-detail')

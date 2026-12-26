@@ -171,7 +171,7 @@ Keep the JSON outside the public tree. For archived diagrams and Runner’s sepa
 
 ## Source API
 
-[Source API](docs-app/components/SourceApi.vue) shows documented declarations from `docs/api.json` on V1. Keep experimental source and proposed interfaces separate. Link each declaration to its file and line on the exact reviewed revision. The maintainer regenerates the index on V1 before refreshing the site. The pin check compares the API fingerprint with Git blobs without running component code. Keep relative guide links inside the snapshot. Link to the V1 branch for files outside it.
+[Source API](docs-app/components/SourceApi.vue) shows documented declarations from `docs/api.json` on V1. The [source loader](docs-app/scripts/source-api.mjs) sends counts with the guide and loads declaration files for the selected owners when the reader opens the reference. Keep experimental source and proposed interfaces separate. Link each declaration to its file and line on the exact reviewed revision. The maintainer regenerates the index on V1 before refreshing the site. The pin check compares the API fingerprint with Git blobs without running component code. Keep relative guide links inside the snapshot. Link to the V1 branch for files outside it.
 
 ## Build dashboard
 

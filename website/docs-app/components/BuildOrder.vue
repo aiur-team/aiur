@@ -18,6 +18,8 @@ const board = ref<HTMLIFrameElement>()
 const src = ref('')
 const valid = (hash: string) => /^#(dag|list|build)(\?|$)/.test(hash) && hash.length <= 1800
 
+const isBoard = (hash: string) => !hash || hash === '#build-order' || valid(hash)
+
 // Keep only one dashboard slot mounted. Each view restores its own selection.
 function navigate() {
   if (location.pathname !== pagePath) return
@@ -26,6 +28,8 @@ function navigate() {
     lastVerify.value = verification.value = hash
     return
   }
+  // Page anchors such as the keyboard skip target must leave a mounted view alone.
+  if (!isBoard(hash) && (verification.value || src.value)) return
   verification.value = ''
   const route = valid(hash) ? hash : ''
   lastBoard.value = route || '#build-order'
@@ -33,7 +37,7 @@ function navigate() {
 }
 
 function saveProof(hash: string) {
-  if (location.pathname !== pagePath || !verification.value || !isVerify(location.hash)) return
+  if (location.pathname !== pagePath || !verification.value || isBoard(location.hash) || !isVerify(hash)) return
   // A saved choice updates the link without remounting or losing keyboard focus.
   lastVerify.value = hash
   if (location.hash !== hash) history.replaceState(history.state, '', hash)

@@ -12,7 +12,7 @@ for (const width of [320, 1440]) test('Verify loads saved examples in isolation 
   await expect(rules.getByRole('button', { name: 'PR review' })).toHaveAttribute('aria-pressed', 'true')
   await expect(page.locator('.av-qualifier')).toContainText('Saved result')
   await expect(page.getByRole('link', { name: 'Compare revisions' }))
-    .toHaveAttribute('href', /^https:\/\/github\.com\/aiur-team\/aiur\/compare\//)
+    .toHaveAttribute('href', 'https://github.com/aiur-team/aiur/compare/01dae92b9a02d2768f5bcee699c11d9e1b47ab4b..65b0cea5ae92d1f37305aca4b3406348a7c3eb4f')
   await expect(page.locator('.build-example iframe')).toHaveCount(0)
   for (const name of ['Setup', 'Events', 'Ownership', 'PR review', 'Runner']) {
     await rules.getByRole('button', { name }).click()
@@ -61,3 +61,29 @@ test('Switching views and browser history preserve both selections', async ({ pa
   await page.goForward()
   await expect(frame.locator('#query')).toHaveValue('#9184')
 })
+
+for (const hash of ['#verify?rule=runner', '#list?q=%239184']) {
+  test('Skip to content preserves the selection in ' + hash, async ({ page }) => {
+    await page.route('https://api.github.com/**', route => route.abort())
+    await page.goto('./v1/build-order' + hash)
+    const verify = hash.startsWith('#verify')
+    const runner = page.getByRole('button', { name: 'Runner', exact: true })
+    const query = page.frameLocator('.build-example iframe').locator('#query')
+    if (verify) await expect(runner).toHaveAttribute('aria-pressed', 'true')
+    else await expect(query).toHaveValue('#9184')
+
+    const skip = page.getByRole('link', { name: 'Skip to content' })
+    await skip.focus()
+    await page.keyboard.press('Enter')
+    await expect(page).toHaveURL(/#VPContent$/)
+    if (verify) {
+      await expect(runner).toHaveAttribute('aria-pressed', 'true')
+      await page.getByRole('button', { name: 'Setup', exact: true }).click()
+      await expect(page).toHaveURL(/#verify\?rule=setup$/)
+    } else {
+      await expect(query).toHaveValue('#9184')
+      await query.fill('#9185')
+      await expect(page).toHaveURL(/#list\?.*%239185/)
+    }
+  })
+}
