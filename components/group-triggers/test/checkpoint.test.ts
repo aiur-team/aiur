@@ -8,7 +8,7 @@ import { dueWindow, type Source } from '../windows.ts'
 const DAY = 86_400_000, MONDAY = Date.UTC(2026, 11, 21), NOON = MONDAY + DAY / 2
 type Mode = 'on' | 'watching' | 'off'
 type Operation = {
-  key: string, lock: string, target: string, rule: string, work: string
+  key: string, lock: string, target: string, work: string
   windowUtcMs: number, evidence: string, state: 'reserved' | 'running' | 'done' | 'refused'
 }
 type State = {
@@ -27,29 +27,31 @@ class Target {
   constructor(state: State, weaker?: Weaker) { this.state = state; this.weaker = weaker }
 
   look(rule: string, key: string, lock: string) {
-    const last = this.state.operations.findLast(o => o.lock === lock && o.state !== 'refused')
+    const last = this.state.operations.findLast(o => o.lock === lock && ['running', 'done'].includes(o.state))
     return { mode: this.state.modes[rule] ?? 'off', operation: this.#known(key, lock),
       checkpoint: last && { windowUtcMs: last.windowUtcMs, evidence: last.evidence } }
   }
 
   /** Return the operation that already exists, or save a new one. A watched rule saves nothing. */
-  reserve(wanted: Omit<Operation, 'state'>) {
+  reserve(wanted: Omit<Operation, 'state'>, rule: string) {
     const known = this.weaker === 'reserve trusts an old lookup' ? undefined : this.#known(wanted.key, wanted.lock)
     if (known) return known
     if (!this.#fresh(wanted)) return 'stale'
-    const mode = this.state.modes[wanted.rule]
-    if (mode !== 'on') return mode === 'watching' ? 'wouldStart' : 'ignored'
+    const refusal = this.#refusal(rule)
+    if (refusal) return refusal
     const operation: Operation = { ...wanted, state: 'reserved' }
     this.state.operations.push(operation)
     return operation
   }
 
-  start(key: string) {
+  /** Start with the permission of the rule that asks now, whoever made the reservation. */
+  start(key: string, rule: string) {
     const operation = this.state.operations.findLast(o => o.key === key)
     assert.ok(operation)
+    const refusal = this.weaker === 'permission is checked once' ? undefined : this.#refusal(rule)
+    if (refusal) return refusal
     if (operation.state !== 'reserved') return operation.state
-    const allowed = this.state.modes[operation.rule] === 'on' || this.weaker === 'permission is checked once'
-    operation.state = allowed && (this.#fresh(operation) || this.weaker === 'a late start is fine') ? 'running' : 'refused'
+    operation.state = this.#fresh(operation) || this.weaker === 'a late start is fine' ? 'running' : 'refused'
     if (operation.state === 'refused') return 'refused'
     this.state.effects.push('start ' + operation.target)
     return 'started'
@@ -62,9 +64,15 @@ class Target {
     operation.state = ran ? 'done' : 'refused'
   }
 
+  #refusal(rule: string) {
+    const mode = this.state.modes[rule]
+    return mode === 'on' ? undefined : mode === 'watching' ? 'wouldStart' : 'ignored'
+  }
+
   #known(key: string, lock: string) {
+    // Another reservation on this target is old. start refuses it, so it never ran and holds nothing.
     const known = this.state.operations.findLast(o => o.key === key ||
-      (o.lock === lock && this.weaker !== 'the lock holds for one window' && ['reserved', 'running'].includes(o.state)))
+      (o.lock === lock && o.state === 'running' && this.weaker !== 'the lock holds for one window'))
     return known && { ...known }
   }
 
@@ -96,11 +104,11 @@ async function driveCheckpoint(wake: Wake, link: Link): Promise<Outcome> {
       const due = dueWindow({ enabled: mode !== 'off', period: rule.period, nowMs, sources, ignoreBy: new Set(['retention']), checkpoint })
       if (typeof due === 'string') return say(due)
       if (due.gap) return say('gap')
-      found = await link.reserve({ key, lock, target, rule: rule.name, work: JSON.stringify([scope, subject, revision]), windowUtcMs, evidence: due.evidence })
+      found = await link.reserve({ key, lock, target, work: JSON.stringify([scope, subject, revision]), windowUtcMs, evidence: due.evidence }, rule.name)
     }
     if (typeof found === 'string') return say(found)
     if (found.key !== key) return say('unresolved', found.key)
-    return say(found.state === 'reserved' ? await link.start(key) : found.state)
+    return say(found.state === 'reserved' ? await link.start(key, rule.name) : found.state)
   } catch (error) {
     if (!(error instanceof Lost)) throw error
     return say('uncertain')
@@ -207,7 +215,7 @@ test('a revoked rule never reaches the worker, whenever the permission ends', as
     assert.ok(state.effects.lastIndexOf('start host-a') <= revoked, state.effects.join())
     for (const answer of answers) outcomes.add(answer)
   }, ({ state }) => { state.modes.pressure = 'off'; state.effects.push('revoked') })
-  for (const answer of ['started', 'refused', 'ignored']) assert.ok(outcomes.has(answer), answer)
+  for (const answer of ['started', 'ignored']) assert.ok(outcomes.has(answer), answer)
 })
 
 test('a connection lost at any call still gives one start after a restart', async () => {
@@ -223,6 +231,37 @@ test('a connection lost at any call still gives one start after a restart', asyn
     assert.deepEqual(await drive(again, timer, pressure), [ran ? 'running' : 'started', 'running'], label)
     assert.deepEqual(again.state.effects, ['start host-a'], label)
   }
+})
+
+test('a rule starts only with its own permission, also when another rule made the reservation', async () => {
+  // The first gateway reserves and stops before its start request leaves.
+  async function reserved(wake: Wake) {
+    const target = new Target(world())
+    const lose = async (call: Call) => { if (call === 'start') throw new Lost() }
+    assert.equal((await driveCheckpoint(wake, connect(target, lose, async () => {}))).answer, 'uncertain')
+    assert.equal(target.state.operations[0].state, 'reserved')
+    return restart(target)
+  }
+  const nightly = await reserved(timer)
+  for (const [mode, answer] of [['off', 'ignored'], ['watching', 'wouldStart']] as const) {
+    nightly.state.modes.pressure = mode
+    assert.deepEqual(await drive(nightly, pressure), [answer])
+    assert.deepEqual(nightly.state.effects, [])
+  }
+  assert.deepEqual(await drive(nightly, timer), ['started'])
+
+  // Revoking the rule that reserved does not take the day from the rule that is still allowed.
+  const revoked = await reserved(pressure)
+  revoked.state.modes.pressure = 'off'
+  assert.deepEqual(await drive(revoked, pressure, timer), ['ignored', 'started'])
+  assert.deepEqual(revoked.state.effects, ['start host-a'])
+
+  // Nobody came back on Monday. Tuesday goes on, and Monday's late request starts nothing.
+  const left = await reserved(timer), monday = left.state.operations[0].key
+  left.state.nowMs += DAY
+  assert.deepEqual(await drive(left, { ...timer, ...tuesday }), ['started'])
+  assert.equal(left.start(monday, 'nightly'), 'refused')
+  assert.deepEqual(left.state.effects, ['start host-a'])
 })
 
 /** Monday's cleanup of host-a ran, but its reply never came back. */
@@ -250,7 +289,7 @@ test('Tuesday starts nothing on a host whose Monday cleanup is unresolved, and a
   assert.deepEqual(await drive(ran, { ...next, sources: items('w1') }, next), ['unchanged', 'started'])
   // With proof that Monday never ran, the same evidence is due again.
   never.settle(key, false)
-  assert.equal(never.start(key), 'refused')
+  assert.equal(never.start(key, 'nightly'), 'refused')
   assert.deepEqual(await drive(never, { ...next, sources: items('w1') }), ['started'])
 })
 
