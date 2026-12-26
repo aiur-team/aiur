@@ -35,7 +35,8 @@ node scripts/ci/run.mts --base "$base"
 
 | Change | Selected work |
 | --- | --- |
-| One test | That case file and its type imports |
+| One test or an unchanged move inside its package | That case file and its type imports |
+| Removed component test | Remaining tests in that package. Removing the last case requires review. |
 | Component source | Affected callers and system tests across owners, public declarations, types, owner model and relevant handoffs |
 | Library or manifest | Pack affected libraries and exercise installed callers. Shared packaging tools check every package. |
 | Model or helper | That model, its types, the inventory and any test that reads the changed file |

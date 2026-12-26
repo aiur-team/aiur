@@ -56,9 +56,18 @@ function selectConsumers(before: Tree, head: Tree, changed: string[], reasons: s
     if (!component.test(path)) continue
     if (path.endsWith('/package.json')) continue
     const root = ownerRoot(head, path) ?? ownerRoot(before, path) ?? packageRoot(path)
-    const retired = componentCase.test(path) && !head.has(path)
-    if (!retired && (testLike.test(path) || path.endsWith('.md'))) continue
-    if (!retired && [...affected(before, [path]), ...affected(head, [path])]
+    if (componentCase.test(path) && !head.has(path)) {
+      const sameOwner = (file: string) => componentCase.test(file) && (ownerRoot(head, file) ?? packageRoot(file)) === root
+      const moved = changed.some(file => !before.has(file) && sameOwner(file) &&
+        head.get(file)?.oid === before.get(path)?.oid)
+      if (!moved) {
+        reasons.push('check remaining cases after removing ' + path)
+        for (const file of head.keys()) if (sameOwner(file)) impact.add(file)
+      }
+      continue
+    }
+    if (testLike.test(path) || path.endsWith('.md')) continue
+    if ([...affected(before, [path]), ...affected(head, [path])]
       .some(p => componentCase.test(p) && head.has(p))) continue
     reasons.push('inspect owner of ' + path)
     for (const file of head.keys()) if (file.startsWith(root)) impact.add(file)
