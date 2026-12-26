@@ -6,7 +6,7 @@ export type UnreadLink = Omit<CaseLink, 'source'> & { source: string }
 type Item = UnreadLink & { origin?: UnreadLink | null, proven?: boolean }
 type Page = { complete: boolean, items: readonly Item[] }
 
-/** An authenticated metadata adapter. Mark an original link proven only after verifying the forwarding chain. */
+/** An authenticated metadata adapter. A proven origin must be the verified first message in the chain. */
 export interface UnreadSource {
   /** Check current membership, and when given a link, access to that exact item. */
   allowed(project: string, link?: UnreadLink): boolean
@@ -40,6 +40,25 @@ function read(reader: UnreadSource, project: string) {
   }
 }
 
+// null hides a denied item. undefined marks incomplete coverage on the visible source.
+function visibleLink(item: Item, project: string, source: string, sources: Query['sources'], pages: Map<string, Page | undefined>) {
+  try {
+    const copy = reference(item)
+    if (!copy) return
+    if (copy.project !== project || copy.source !== source || !allowed(sources[source], project, copy)) return null
+    const first = item.proven === true ? item.origin : null
+    if (first == null) return copy
+    const origin = reference(first)
+    if (!origin) return
+    if (origin.project !== project) return null
+    if (!Object.hasOwn(sources, origin.source)) return
+    if (!pages.get(origin.source) || !allowed(sources[origin.source], project, origin)) return null
+    return origin
+  } catch {
+    return
+  }
+}
+
 /**
  * Preview unread links using fresh grants on every call. No counts or cursors are cached.
  * @param input - Select projects and their trusted metadata readers, keyed by source.
@@ -63,20 +82,11 @@ export function previewUnread({ projects, sources }: Query) {
     // A later read may have revoked an earlier membership. Remove it before joining any copies.
     for (const source of pages.keys()) if (!allowed(sources[source], project)) pages.delete(source)
     for (const [source, page] of pages) {
-      const reader = sources[source]
       let complete = page?.complete === true
       for (const item of page?.items ?? []) {
-        const copy = reference(item)
-        if (!copy) { complete = false; continue }
-        if (copy.project !== project || copy.source !== source || !allowed(reader, project, copy)) continue
-        let link = copy
-        if (item.proven === true && item.origin != null) {
-          const origin = reference(item.origin)
-          if (!origin) { complete = false; continue }
-          if (origin.project !== project || !pages.get(origin.source) ||
-              !allowed(sources[origin.source], project, origin)) continue
-          link = origin
-        }
+        const link = visibleLink(item, project, source, sources, pages)
+        if (link === undefined) complete = false
+        if (!link) continue
         rows.set(JSON.stringify([project, link.source, link.object, link.revision]), { link })
       }
       if (!complete) gaps.push({ project, source })

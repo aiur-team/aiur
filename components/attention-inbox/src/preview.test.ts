@@ -47,6 +47,23 @@ test('two previews count an attested forward once, retain an unrelated message a
   assert.deepEqual(effects, { acknowledged: 0, woke: 0, body: 0, cursor: 0 })
 })
 
+test('an unconfigured origin leaves a gap on the visible copy source only', () => {
+  const { sources: { chat } } = fixture()
+  const gaps = [{ project: 'P', source: 'chat' }]
+  assert.deepEqual(previewUnread({ projects, sources: { chat } }), { count: 1, rows: [{ link: second }], gaps })
+  chat.preview = () => ({ complete: true, items: [mirror] })
+  assert.deepEqual(previewUnread({ projects, sources: { chat } }), { ...empty, gaps })
+})
+
+test('a broken forwarding adapter cannot prevent unrelated previews or expose the source text', () => {
+  const { sources: { bus, chat } } = fixture()
+  const broken = { ...mirror, get origin(): never { throw new Error('Private details') } }
+  chat.preview = () => ({ complete: true, items: [broken, second] })
+  assert.deepEqual(previewUnread({ projects, sources: { chat, bus } }), {
+    count: 2, rows: [{ link: message }, { link: second }], gaps: [{ project: 'P', source: 'chat' }],
+  })
+})
+
 test('a forwarded reference grants no source access or private count after membership changes', () => {
   const { sources, seen, members } = fixture()
   assert.equal(previewUnread({ projects, sources }).count, 2)
