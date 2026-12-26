@@ -39,7 +39,8 @@ function changes(main: HTMLElement, selection: Proof, repository: string) {
     delta.append(element('strong','','What changed'), summary)
     if (/^[a-zA-Z0-9_-]+\/[a-zA-Z0-9_][a-zA-Z0-9._-]*$/.test(repository)) {
       const link = element('a','', 'Compare revisions')
-      link.href = 'https://github.com/' + repository + '/compare/' + previous + '...' + current
+      // Three dots would start at the common ancestor after a branch rewrite.
+      link.href = 'https://github.com/' + repository + '/compare/' + previous + '..' + current
       link.rel = 'noopener noreferrer'
       link.target = '_blank'
       delta.append(' ', link)
