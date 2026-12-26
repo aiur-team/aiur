@@ -8,17 +8,19 @@ export const contract = {
   scope: 'Two callers race to notify one assigned worker. Track one message through a settings change, lost acknowledgement, sibling replacement and explicit acceptance.',
   assumptions: [
     'The authority authenticates the actor, resolves actual capabilities and serializes settings and recipient intent at the effect. The shared record outlives the sender.',
-    'Each key includes source, channel, message, recipient, account, session and target attempt. The record pins its digest and route. Trusted replies supply the actual consuming turn.',
+    'Current send permission gates dispatch. Queue, deadline and turn facts come from trusted internal observers even if the sender can no longer send or read. Missed is an internal record, not a public alert.',
+    'Within one authenticated origin, source, channel, immutable message version ID and recipient identify a direction. The first admission pins the account, session, target attempt, digest and route. The authority serializes the direction index and its receipt together.',
+    'Only a complete authoritative lookup can establish first issuance. Missing receipt or uncertain lookup cannot. Trusted replies identify the actual consuming turn. Out-of-order acceptance needs replay after the matching turn.',
     'The worker explicitly acknowledges a task separately. A trusted clock supplies an immutable read deadline at tick 10. Consumption carries the observed turn time, and a deadline event means no matching turn was confirmed by that tick.',
   ],
   invariants: [
     'Only an eligible, current listener can wake. Chat and event settings remain separate. Self-reduction requires opt-in within the owner floor. Restoration announces newly held items once.',
-    'At most one dispatch per key. A timeout, sibling or second route cannot redirect it. Only authorized readers see status.',
+    'At most one dispatch per direction across attempts and logins. An obsolete preview cannot consume an eligible retry. A timeout, sibling or second route cannot redirect it. Only authorized readers see status.',
     'An endpoint receipt cannot imply consumption. Only the matching turn can support a separate acceptance. Late evidence preserves a missed read deadline.',
   ],
   progress: 'An eligible dispatch can be reconciled by key after a restart. Without matching evidence it stays unresolved. Report an overdue direction once.',
   exclusions: [
-    'The finite race uses one directed message. Manual reads, concurrent storage, provider identity, real turn delivery, separate task completion and public alerts need boundary tests.',
+    'The race explores one direction. Recovery varies the target and tests a second direction. Manual reads, concurrent storage, provider identity, real turn delivery, separate task completion and public alerts need boundary tests.',
     'V1-50-B requires owner opt-in for self-adjustment. This is a design obligation. The current settings helper alone cannot establish that consent.',
   ],
   tickets: {
@@ -43,14 +45,14 @@ const message: Preview = { mode: 'sync', target: 'idle', adapter: supported, add
 
 export function decide(p: Preview) {
   const { adapter, target, sender, event, addressed } = p
+  if (event === 'off' || (!event && p.mode === 'mute')) return 'quiet'
   if (!adapter.proven || target === 'pull') return 'unsupported'
   if (event) {
-    if (event === 'off') return 'quiet'
     if (event === 'queued') return adapter.queue ? 'queue' : 'unsupported'
     if (!adapter.wake || (target === 'active' && !adapter.queue)) return 'unsupported'
     return target === 'idle' ? 'wake' : 'next-turn'
   }
-  if (p.mode === 'mute' || sender === 'unknown') return 'quiet'
+  if (sender === 'unknown') return 'quiet'
   if (p.mode === 'async') {
     if (target === 'active' || !addressed) return 'quiet'
     return adapter.ping ? 'ping' : 'unsupported'
@@ -83,7 +85,7 @@ test('BO-50 · no stronger interrupt on an unsupported host. Event attention is 
     assert.equal(decide({ ...active, event: 'off' }), 'quiet')
     assert.equal(decide({ ...active, event: 'queued' }), 'queue')
     assert.equal(decide({ ...active, event: 'immediate' }), 'next-turn')
-    assert.equal(decide({ ...message, mode, adapter: { ...supported, proven: false } }), 'unsupported')
+    assert.equal(decide({ ...message, mode, adapter: { ...supported, proven: false } }), mode === 'mute' ? 'quiet' : 'unsupported')
   }
 })
 
@@ -151,26 +153,31 @@ type Authority = { allowed: boolean, target: Key, revision: number, preview: Pre
 type Transition = { receipt: Receipt, effect: 'none' | 'missed' | 'dispatch' | 'ping' }
 const original: Receipt = { key: intended, phase: 'ready', missed: false }
 const authority: Authority = { allowed: true, target: intended, revision: 1, preview: message }
-const send: Action = { kind: 'dispatch', caller: 1, key: intended, expectedRevision: 1 }
+const send = { kind: 'dispatch', caller: 1, key: intended, expectedRevision: 1 } satisfies Action
 const readBy = 10
-const read: Action = { kind: 'consumed', key: intended, turn: 't1', at: 9 }
+const read = { kind: 'consumed', key: intended, turn: 't1', at: 9 } satisfies Action
 const sibling: Key = { ...intended, attempt: 'Y', session: 'replacement' }
 const exact = (a: Key, b: Key) => (Object.keys(a) as (keyof Key)[]).every(key => a[key] === b[key])
 
 // Receipt is authority-private state. Callers must use status for disclosure.
 export function step(receipt: Receipt, action: Action, current: Authority): Transition {
   const unchanged = { receipt, effect: 'none' } as const
-  if (!current.allowed || action.kind === 'timeout') return unchanged
+  if (action.kind === 'timeout') return unchanged
   if (action.kind === 'deadline') {
     if (receipt.missed || receipt.turn) return unchanged
     return { receipt: { ...receipt, missed: true }, effect: 'missed' }
   }
   if (!('key' in action) || !exact(receipt.key, action.key)) return unchanged
   if (action.kind === 'dispatch') {
-    if (receipt.phase !== 'ready') return unchanged
-    const stale = current.revision !== action.expectedRevision || !exact(receipt.key, current.target)
+    if (!current.allowed || receipt.phase !== 'ready') return unchanged
     const policy = decide(current.preview)
-    if (stale || current.hold || policy === 'quiet' || policy === 'unsupported') {
+    // The current target or an intentional suppression can retire this notice.
+    // A stale preview alone cannot spend a dispatch or permanently freeze the key.
+    if (!exact(receipt.key, current.target) || current.hold || policy === 'quiet') {
+      return { receipt: { ...receipt, phase: 'held' }, effect: 'none' }
+    }
+    if (current.revision !== action.expectedRevision) return unchanged
+    if (policy === 'unsupported') {
       return { receipt: { ...receipt, phase: 'held' }, effect: 'none' }
     }
     if (policy === 'ping') return { receipt: { ...receipt, phase: 'ping-unknown' }, effect: 'ping' }
@@ -195,12 +202,48 @@ export function step(receipt: Receipt, action: Action, current: Authority): Tran
   return unchanged
 }
 
-// The operation ID is independent of the preferred transport and content.
-// A changed digest or transport must resolve the already pinned operation.
-// The authority separately prevents substituting a new session or attempt.
+// BO-50.md:115–124,190 and launch/PROGRESS.md:86–90. A stable direction
+// prevents a replacement login from presenting the same message as new.
+// A more specific key correlates receipts with exactly one delivery attempt.
+function directionKey(k: Key) {
+  return JSON.stringify([k.source, k.channel, k.message, k.recipient])
+}
+
 function recipientKey(k: Key) {
   return JSON.stringify([k.source, k.channel, k.message, k.recipient, k.account, k.session, k.attempt])
 }
+
+type Journal = { directions: ReadonlyMap<string, Key>, receipts: ReadonlyMap<string, Receipt> }
+type Lookup = 'authoritative' | 'reconcile' | 'uncertain'
+type Apply = (journal: Journal, key: Key, action: Action, current: Authority, lookup: Lookup) =>
+  { journal: Journal, effect: Transition['effect'] }
+const empty: Journal = { directions: new Map(), receipts: new Map() }
+
+// One serialized owner transition. Never expose this private journal to a caller.
+// Only dispatch can create. A timeout or a replay uses the existing direction.
+function durable(index: typeof directionKey): Apply {
+  return (journal, key, action, current, lookup) => {
+    const unchanged = { journal, effect: 'none' } as const
+    if (lookup === 'uncertain' || ('key' in action && !exact(action.key, key))) return unchanged
+    const direction = index(key)
+    const pin = journal.directions.get(direction)
+    const slot = recipientKey(key)
+    const saved = journal.receipts.get(slot)
+    if (pin) {
+      if (!exact(pin, key) || !saved || !exact(pin, saved.key)) return unchanged
+    } else if (lookup !== 'authoritative' || saved || action.kind !== 'dispatch' ||
+        !current.allowed || !exact(current.target, key)) return unchanged
+    const { receipt, effect } = step(saved ?? { key, phase: 'ready', missed: false }, action, current)
+    return {
+      journal: {
+        directions: pin ? journal.directions : new Map(journal.directions).set(direction, key),
+        receipts: new Map(journal.receipts).set(slot, receipt),
+      },
+      effect,
+    }
+  }
+}
+export const record = durable(directionKey)
 
 function recover(store: ReadonlyMap<string, Receipt>, key: Key, allowed: boolean) {
   if (!allowed) return 'denied'
@@ -298,12 +341,45 @@ test('BO-50 · an individual mismatch invalidates dispatch, receipt and disclosu
   assert.equal(step(original, send, { ...authority, revision: 2 }).effect, 'none')
 })
 
-test('BO-50 · negative control: checking only the login accepts a sibling turn', () => {
-  const issued = step(original, send, authority).receipt
-  const accountOnly = (r: Receipt, key: Key) => r.key.account === key.account
-  assert.equal(accountOnly(issued, sibling), true)
-  assert.equal(step(issued, { ...read, key: sibling }, authority).receipt.phase, 'unknown')
-  assert.equal(step(issued, read, authority).receipt.phase, 'consumed')
+function receiptOracle(transition: typeof step) {
+  const issued = transition(original, send, authority).receipt
+  const siblingRead = transition(issued, { ...read, key: sibling }, authority)
+  assert.equal(siblingRead.receipt.phase, 'unknown', 'sibling turn was counted')
+  assert.equal(transition(issued, read, authority).receipt.phase, 'consumed')
+  const revoked = { ...authority, allowed: false }
+  assert.equal(transition(original, send, revoked).effect, 'none')
+  const due = transition(issued, { kind: 'deadline' }, revoked)
+  assert.equal(due.effect, 'missed', 'permission loss erased the deadline')
+  const observed = transition(due.receipt, { ...read, at: 11 }, revoked)
+  assert.equal(observed.receipt.phase, 'consumed', 'permission loss erased a real turn')
+  assert.equal(observed.receipt.missed, true)
+  assert.equal(observed.effect, 'none')
+  assert.equal(status(observed.receipt, intended, false), 'denied')
+  const onTime = transition(issued, read, revoked)
+  assert.equal(onTime.receipt.phase, 'consumed')
+  assert.equal(transition(onTime.receipt, { kind: 'deadline' }, revoked).effect, 'none')
+  const raised: Authority = { ...authority, revision: 2, preview: { ...message, mode: 'steer' } }
+  const stale = transition(original, send, raised)
+  assert.equal(stale.effect, 'none')
+  const retry = transition(stale.receipt, { ...send, expectedRevision: 2 }, raised)
+  assert.equal(retry.effect, 'dispatch', 'stale preview froze an eligible retry')
+  assert.equal(transition(retry.receipt, { ...send, expectedRevision: 2 }, raised).effect, 'none')
+}
+
+test('BO-50 · one receipt oracle rejects account-only, stale-hold and evidence-loss variants', () => {
+  receiptOracle(step)
+  const accountOnly: typeof step = (r, a, g) => step(r,
+    a.kind === 'consumed' && a.key.account === r.key.account ? { ...a, key: r.key } : a, g)
+  const staleHold: typeof step = (r, a, g) => a.kind === 'dispatch' && a.expectedRevision !== g.revision
+    ? { receipt: { ...r, phase: 'held' }, effect: 'none' } : step(r, a, g)
+  const dropDeadline: typeof step = (r, a, g) => !g.allowed && a.kind === 'deadline'
+    ? { receipt: r, effect: 'none' } : step(r, a, g)
+  const dropTurn: typeof step = (r, a, g) => !g.allowed && a.kind === 'consumed'
+    ? { receipt: r, effect: 'none' } : step(r, a, g)
+  assert.throws(() => receiptOracle(accountOnly), /sibling turn was counted/)
+  assert.throws(() => receiptOracle(staleHold), /stale preview froze an eligible retry/)
+  assert.throws(() => receiptOracle(dropDeadline), /permission loss erased the deadline/)
+  assert.throws(() => receiptOracle(dropTurn), /permission loss erased a real turn/)
 })
 
 test('BO-50 · mute before dispatch holds the original message, and restoring attention cannot replay it', () => {
@@ -379,4 +455,104 @@ test('BO-50 · a fresh bridge cannot mint another delivery after the native send
   store.set(recipientKey(intended), step(sent, read, authority).receipt)
   assert.equal(recover(store, bridge, true), 'consumed')
   assert.equal(step(sent, { ...send, key: bridge }, { ...authority, target: bridge }).effect, 'none')
+})
+
+// Independent fixture table. Columns are human broadcast, agent broadcast,
+// addressed human and addressed agent. Capability masks cover all 32 hosts.
+// components/message-delivery/policy.ts:36–64 and integration/KHALA.md:106–126.
+function policyOracle(policy: typeof decide) {
+  const idle = {
+    mute: ['quiet', 'quiet', 'quiet', 'quiet'], async: ['quiet', 'quiet', 'ping', 'ping'],
+    sync: ['wake', 'quiet', 'wake', 'wake'], steer: ['wake', 'wake', 'wake', 'wake'],
+  } as const
+  const active = {
+    mute: ['quiet', 'quiet', 'quiet', 'quiet'], async: ['quiet', 'quiet', 'quiet', 'quiet'],
+    sync: ['queue', 'queue', 'queue', 'queue'], steer: ['steer', 'steer', 'steer', 'steer'],
+  } as const
+  const primitives = { quiet: 0, ping: 1, wake: 2, queue: 4, steer: 8, 'next-turn': 6 } as const
+  let checked = 0
+  for (let mask = 0; mask < 32; mask++) {
+    const adapter = {
+      ping: !!(mask & 1), wake: !!(mask & 2), queue: !!(mask & 4), steer: !!(mask & 8), proven: !!(mask & 16),
+    }
+    for (const target of ['active', 'idle', 'pull'] as const) for (const mode of modes)
+      for (const sender of ['human', 'agent', 'unknown'] as const) for (const addressed of [false, true])
+        for (const event of [undefined, 'off', 'queued', 'immediate'] as const) {
+          const p: Preview = { target, mode, sender, addressed, adapter, ...(event ? { event } : {}) }
+          const column = Number(sender === 'agent') + 2 * Number(addressed)
+          const effective = mode === 'steer' && !(mask & 8) ? 'sync' : mode
+          const chat = sender === 'unknown' ? 'quiet' : (target === 'active' ? active : idle)[effective][column]
+          const notices = { off: 'quiet', queued: 'queue', immediate: target === 'idle' ? 'wake' : 'next-turn' } as const
+          const action = event ? notices[event] : chat
+          const required = primitives[action]
+          const disabled = event === 'off' || (mode === 'mute' && event === undefined)
+          const expected = disabled ? 'quiet' : target === 'pull' || mask < 16 || (required & mask) !== required ? 'unsupported' : action
+          assert.equal(policy(p), expected, [target, event ?? 'chat', mode, 'requires', expected, 'mask', mask].join(' '))
+          checked++
+        }
+  }
+  assert.equal(checked, 9216)
+}
+
+test('BO-50 · all chat and event host combinations. The same table rejects six active or missing-adapter variants', () => {
+  policyOracle(decide)
+  const activeChat = (p: Preview) => p.target === 'active' && !p.event && p.adapter.proven
+  const forced: typeof decide = p => activeChat(p) && p.mode === 'sync' ? 'steer' : decide(p)
+  const fallthrough: typeof decide = p => activeChat(p) ? decide({ ...p, target: 'idle' }) : decide(p)
+  const pingBusy: typeof decide = p => activeChat(p) && p.mode === 'async' && p.addressed && p.adapter.ping ? 'ping' : decide(p)
+  const allowMissing = (cap: 'wake' | 'queue'): typeof decide => p => decide({ ...p, adapter: { ...p.adapter, [cap]: true } })
+  const forceImmediate: typeof decide = p => p.target === 'active' && p.event === 'immediate' && p.adapter.proven ? 'next-turn' : decide(p)
+  assert.throws(() => policyOracle(forced), /active chat sync requires unsupported/)
+  assert.throws(() => policyOracle(fallthrough), /active chat async requires quiet/)
+  assert.throws(() => policyOracle(pingBusy), /active chat async requires quiet/)
+  assert.throws(() => policyOracle(allowMissing('wake')), /idle immediate mute requires unsupported/)
+  assert.throws(() => policyOracle(allowMissing('queue')), /active queued mute requires unsupported/)
+  assert.throws(() => policyOracle(forceImmediate), /active immediate mute requires unsupported/)
+})
+
+function directionOracle(apply: Apply) {
+  const first = apply(empty, intended, send, authority, 'authoritative')
+  assert.equal(first.effect, 'dispatch')
+  const lost = apply(first.journal, intended, { kind: 'timeout' }, authority, 'reconcile').journal
+  const stale = { ...authority, target: sibling }
+  const acceptance = { kind: 'accepted', key: intended, turn: 't1' } as const
+  const premature = apply(lost, intended, acceptance, stale, 'reconcile').journal
+  assert.equal(recover(premature.receipts, intended, true), 'unknown')
+  const seen = apply(premature, intended, read, stale, 'reconcile').journal
+  assert.equal(recover(seen.receipts, intended, true), 'consumed')
+  const done = apply(seen, intended, acceptance, stale, 'reconcile').journal
+  assert.equal(recover(done.receipts, intended, true), 'accepted')
+
+  // Even a fully authorized *current* Y cannot replay X's direction.
+  let tried = 0
+  for (const journal of [lost, seen, done]) for (const account of ['A', 'B'] as const)
+    for (const session of ['original', 'replacement'] as const) for (const attempt of ['X', 'Y'] as const)
+      for (const route of ['native', 'bridge'] as const) for (const digest of ['original', 'changed'] as const) {
+        const key = { ...intended, account, session, attempt, route, digest }
+        const retried = apply(journal, key, { ...send, key, caller: 2 }, { ...authority, target: key }, 'authoritative')
+        assert.equal(retried.effect, 'none', 'replacement minted a second direction')
+        assert.deepEqual(retried.journal, journal, 'retry rewrote the original direction')
+        tried++
+      }
+  assert.equal(tried, 96)
+  for (const lookup of ['uncertain', 'reconcile'] as const)
+    assert.equal(apply(empty, intended, send, authority, lookup).effect, 'none', 'absence was inferred')
+  const gap = { ...lost, receipts: new Map<string, Receipt>() }
+  assert.equal(apply(gap, intended, send, authority, 'authoritative').effect, 'none', 'missing receipt was retried')
+  const next = { ...sibling, message: 'm8' } as const
+  const fresh = apply(done, next, { ...send, key: next }, { ...stale, target: next }, 'authoritative')
+  assert.equal(fresh.effect, 'dispatch', 'new message was stranded')
+  assert.equal(fresh.journal.directions.size, 2)
+  assert.equal(recover(fresh.journal.receipts, intended, true), 'accepted')
+  assert.equal(recover(fresh.journal.receipts, next, true), 'unknown')
+}
+
+test('BO-50 · one direction survives a lost reply and 96 recipient substitutions. Genuine new work still starts.', () => {
+  directionOracle(record)
+  const retryMissing: Apply = (j, k, a, g, l) =>
+    record(j.receipts.size ? j : empty, k, a, g, l)
+  const assumeFresh: Apply = (j, k, a, g) => record(j, k, a, g, 'authoritative')
+  assert.throws(() => directionOracle(durable(recipientKey)), /replacement minted a second direction/)
+  assert.throws(() => directionOracle(retryMissing), /missing receipt was retried/)
+  assert.throws(() => directionOracle(assumeFresh), /absence was inferred/)
 })

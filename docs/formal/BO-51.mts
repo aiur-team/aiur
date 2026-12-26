@@ -7,13 +7,13 @@ export const contract = {
   owner: 'BO-51',
   scope: 'Page one saved conversation, match a run event to visible evidence and separately describe the original session.',
   assumptions: [
-    'The reader authenticates a grant before storage lookup. The journal pins immutable sparse positions, recorded call references, omissions and a revision for each scoped snapshot.',
+    'The reader authenticates before lookup. The host preserves the read grant through disclosure or withholds the response. The journal pins immutable sparse positions, recorded call references, omissions and a revision for each scoped snapshot.',
     'The event owner supplies a stable run, attempt and child identity. Text marked displayable has already passed field-level redaction.',
     'A live status refers to the independently verified provider account and original session. Only Session Launcher can resolve a join reference.',
   ],
   invariants: [
-    'A changed grant or journal invalidates a cursor. A foreign account, repository, attempt or child cannot supply text, an anchor or a session.',
-    'Only a unique recorded link in a complete authorized attempt can support an exact citation. Causal and nearby context remain labeled. A gap reveals neither hidden counts nor contents.',
+    'A changed grant or journal invalidates a cursor. Positions must be unique nonnegative safe integers within this source. A foreign account, repository, attempt or child cannot supply text, an anchor or a session.',
+    'Only a unique recorded link in a complete authorized attempt can support an exact citation. Prefer that link across authorized earlier pages. A gap reveals neither hidden counts nor contents.',
     'A missing journal preserves only the authorized attempt and a gap. Reading never sends, attaches or starts an agent.',
   ],
   progress: 'A fresh read can find a newly linked entry. Compaction can remove it. A provider timeout leaves authorized history readable without a join reference.',
@@ -43,7 +43,7 @@ type Page = {
   state: 'read', attempt: Source['attempt'], gaps: boolean
   entries: { position: number, excerpt: string }[]
   match: 'exact' | 'ambiguous' | 'causal' | 'nearby' | 'missing'
-  citation?: { source: Source, position: number, event: 'e4' }
+  citation?: { source: Source, position: number, event: 'e4', earlierPage?: true }
   next?: Cursor
 }
 type Query = {
@@ -65,37 +65,62 @@ function same(a: Source, b: Source) {
 }
 const bound = (a: Scope, b: Scope) => same(a.source, b.source) && a.revision === b.revision && a.grant === b.grant
 
+type Rules = {
+  positions: (scoped: readonly Entry[]) => boolean,
+  order: (eligible: Entry[]) => Entry[],
+  search: (before: readonly Entry[], page: readonly Entry[]) => readonly Entry[],
+  linked: (entry: Entry, event: Query['event']) => boolean,
+}
+const validPosition = (n: number) => Number.isSafeInteger(n) && n >= 0
+const authorized: Rules = {
+  positions: rows => rows.every(e => validPosition(e.position)) &&
+    new Set(rows.map(e => e.position)).size === rows.length,
+  order: rows => rows.sort((a, b) => a.position - b.position),
+  search: before => before,
+  linked: (entry, event) => entry.recorded === event.id,
+}
+
 export function decide(q: Query, load: () => Snapshot | undefined): Page | 'denied' | 'staleCursor' {
+  return project(authorized, q, load)
+}
+
+function project(rules: Rules, q: Query, load: () => Snapshot | undefined): Page | 'denied' | 'staleCursor' {
   const { source } = q.scope
   if (!q.readGrant || !bound(q.scope, q.readGrant)) return 'denied'
-  if (!bound(q.scope, q.cursor)) return 'staleCursor'
+  if (!bound(q.scope, q.cursor) || !validPosition(q.cursor.before)) return 'staleCursor'
   const snapshot = load()
   const page: Page = { state: 'read', attempt: source.attempt, gaps: true, entries: [], match: 'missing' }
   if (!snapshot) return page
   if (!bound(q.scope, snapshot.scope)) return 'staleCursor'
 
   const scoped = snapshot.rows.filter(entry => same(source, entry.source))
+  // BO-51.md:137–157. A damaged source has no reliable order or position
+  // to cite. Use the same gap as a missing journal until the revision changes.
+  if (!rules.positions(scoped)) return page
   // Compute the omission bit on the snapshot. Let only authorized entries fill
   // the page or choose a cursor, otherwise short pages reveal hidden counts.
   page.gaps = !snapshot.complete || scoped.some(entry => entry.visibility === 'hidden')
-  const before = scoped.filter(entry => entry.visibility === 'visible' && entry.position < q.cursor.before)
-    .sort((a, b) => a.position - b.position)
+  const before = rules.order(scoped.filter(entry => entry.visibility === 'visible' && entry.position < q.cursor.before))
   const visible = before.slice(-q.limit)
   if (before.length > q.limit) page.next = { ...q.scope, before: visible[0].position }
   page.entries = visible.map(({ position, excerpt }) => ({ position, excerpt }))
   if (!same(q.event.source, source)) return page
-  const anchor = visible.find(entry => entry.recorded === q.event.id)
+  // The cursor bounds the search. The page size limits excerpts, not the
+  // strength of a link already visible to this reader in that earlier range.
+  const candidates = rules.search(before, visible)
+  const anchor = candidates.find(entry => rules.linked(entry, q.event))
   if (anchor) {
     // Refuse a citation on incomplete coverage. Do not reveal whether an
     // inaccessible entry was the duplicate, or indeed linked this event at all.
-    if (page.gaps || scoped.filter(entry => entry.recorded === q.event.id).length !== 1) {
+    if (page.gaps || scoped.filter(entry => rules.linked(entry, q.event)).length !== 1) {
       page.match = 'ambiguous'
     } else {
       page.match = 'exact'
       page.citation = { source, position: anchor.position, event: q.event.id }
+      if (!visible.includes(anchor)) page.citation.earlierPage = true
     }
-  } else if (visible.some(entry => entry.cause === q.event.id)) page.match = 'causal'
-  else if (visible.some(entry => entry.timestamp === q.event.timestamp)) page.match = 'nearby'
+  } else if (candidates.some(entry => entry.cause === q.event.id)) page.match = 'causal'
+  else if (candidates.some(entry => entry.timestamp === q.event.timestamp)) page.match = 'nearby'
   return page
 }
 
@@ -186,7 +211,7 @@ test('BO-51 · exhaust nine independent scope changes. Deny before lookup and ke
   assert.equal(reads, 1)
 })
 
-test('BO-51 · exhaust two record positions, five evidence classes and both arrival orders', () => {
+function anchorOracle(check: typeof decide) {
   const candidates: Entry[] = [
     { ...row, timestamp: 2 },
     row,
@@ -204,22 +229,31 @@ test('BO-51 · exhaust two record positions, five evidence classes and both arri
   let cases = 0
   for (const [i, a] of candidates.entries()) for (const [j, b] of candidates.entries()) {
     const second = { ...b, position: 8 }
-    for (const entries of [[a, second], [second, a]]) {
-      const page = inspect(entries)
-      assert.equal(page.match, expected[i][j])
+    for (const entries of [[a, second], [second, a]]) for (const limit of [2, 1] as const) {
+      const page = check({ ...query, limit }, () => ({ rows: entries, complete: true, scope }))
+      assert.ok(typeof page !== 'string')
+      const permitted = [...(i === 4 ? [] : [7]), ...(j === 4 ? [] : [8])]
+      assert.deepEqual(page.entries.map(e => e.position), permitted.slice(-limit), 'wrong journal order')
+      assert.equal(page.next?.before, permitted.length > limit ? 8 : undefined)
+      assert.equal(page.match, expected[i][j], 'wrong anchor for rows ' + i + '/' + j + ' at limit ' + limit)
       assert.equal(page.gaps, i === 4 || j === 4)
       assert.equal(page.citation?.position, expected[i][j] === 'exact' ? i === 3 ? 7 : 8 : undefined)
+      assert.equal(!!page.citation?.earlierPage, expected[i][j] === 'exact' && i === 3 && limit === 1)
       assert.doesNotMatch(JSON.stringify(page), /secret|private/)
       cases++
     }
   }
-  assert.equal(cases, 50)
-})
+  assert.equal(cases, 100)
+}
 
-test('BO-51 · negative control: the same timestamp on a sibling attempt invents an exact citation', () => {
+test('BO-51 · the same 100 anchor and order cases reject timestamp-only, page-only and unsorted projections', () => {
+  anchorOracle(decide)
+  const variant = (patch: Partial<Rules>): typeof decide => (q, load) => project({ ...authorized, ...patch }, q, load)
+  const timeOnly = variant({ linked: (entry, event) => entry.timestamp === event.timestamp })
+  assert.throws(() => anchorOracle(timeOnly), /wrong anchor for rows 0\/1 at limit 2/)
+  assert.throws(() => anchorOracle(variant({ order: entries => entries })), /wrong journal order/)
+  assert.throws(() => anchorOracle(variant({ search: (_, page) => page })), /wrong anchor for rows 1\/0 at limit 1/)
   const sibling: Entry = { ...row, source: { ...source, attempt: 'Y' }, recorded: 'e4' }
-  const timeOnly = (entries: Entry[]) => entries.some(e => e.timestamp === query.event.timestamp)
-  assert.equal(timeOnly([sibling]), true)
   assert.equal(inspect([sibling]).match, 'missing')
   assert.equal(inspect([sibling, { ...row, position: 8 }]).match, 'nearby')
 })
@@ -258,4 +292,71 @@ test('BO-51 · a gap discloses neither hidden count nor positions, even through 
   assert.deepEqual(inspect([...shared, unrelated], q), page)
   assert.deepEqual(inspect([...shared, hidden, { ...unrelated, position: 6 }, { ...hidden, position: 5 }], q), page)
   assert.deepEqual(inspect([hidden]), inspect([hidden, { ...hidden, position: 5 }, { ...hidden, position: 6 }]))
+})
+
+test('BO-51 · a nearby excerpt on the latest page cannot eclipse an older exact link', () => {
+  const linked: Entry = { ...row, recorded: 'e4', position: 6, excerpt: 'older' }
+  const q = { ...query, limit: 1 } as const
+  const page = inspect([row, linked], q)
+  assert.deepEqual(page, {
+    state: 'read', attempt: 'X', gaps: false, entries: [{ position: 7, excerpt: 'decision' }],
+    match: 'exact', citation: { source, event: 'e4', position: 6, earlierPage: true },
+    next: { ...scope, before: 7 },
+  })
+  assert.ok(page.next)
+  const earlier = inspect([row, linked], { ...q, cursor: page.next })
+  assert.deepEqual(earlier.entries, [{ position: 6, excerpt: 'older' }])
+  assert.deepEqual(earlier.citation, { source, event: 'e4', position: 6 })
+  const hidden: Entry = { ...linked, visibility: 'hidden' }
+  const masked = inspect([row, hidden], q)
+  assert.deepEqual(masked, inspect([row, { ...hidden, recorded: 'other', position: 5 }], q))
+  assert.equal(masked.match, 'nearby')
+  assert.equal(masked.gaps, true)
+  assert.equal(masked.citation, undefined)
+  assert.equal(masked.next, undefined)
+})
+
+function positionOracle(check: typeof decide) {
+  const q = { ...query, limit: 1 } as const
+  const gap: Page = { state: 'read', attempt: 'X', gaps: true, entries: [], match: 'missing' }
+  const anchor: Entry = { ...row, recorded: 'e4', excerpt: 'linked' }
+  const read = (rows: Entry[]) => check(q, () => ({ scope, rows, complete: true }))
+  // A scalar cursor cannot page through a tie. Validate under the exact source,
+  // before filtering either hidden rows or rows after the requested position.
+  for (const conflict of [row, anchor, { ...row, visibility: 'hidden' } as const]) {
+    assert.deepEqual(read([anchor, conflict]), gap, 'collision gave a position to two entries')
+    assert.deepEqual(read([conflict, anchor]), gap, 'permutation changed a collision')
+  }
+  const beyond = { ...row, position: 12 }
+  assert.deepEqual(read([anchor, beyond, beyond]), gap, 'partial window hid a collision')
+  const foreign = { ...row, source: { ...source, attempt: 'Y' } } as const
+  const intact = read([anchor])
+  assert.deepEqual(read([foreign, anchor, foreign]), intact, 'unrelated source invalidated a page')
+  assert.ok(typeof intact !== 'string' && intact.match === 'exact')
+  for (const bad of [-1, 2.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
+    assert.deepEqual(read([{ ...anchor, position: bad }]), gap, 'invalid position was admitted')
+    assert.equal(check({ ...q, cursor: { ...q.cursor, before: bad } }, () => assert.fail('invalid cursor reached storage')), 'staleCursor')
+  }
+  const fresh: Scope = { ...scope, revision: 2 }
+  const repaired: Snapshot = { scope: fresh, rows: [{ ...anchor, position: 0 }, row], complete: true }
+  assert.equal(check(q, () => repaired), 'staleCursor')
+  const renewed = { ...q, scope: fresh, readGrant: fresh, cursor: { ...fresh, before: 9 } }
+  const last = check(renewed, () => repaired)
+  assert.ok(typeof last !== 'string' && last.next && last.citation?.earlierPage === true)
+  const found = check({ ...renewed, cursor: last.next }, () => repaired)
+  assert.ok(typeof found !== 'string')
+  assert.deepEqual(found.entries, [{ position: 0, excerpt: 'linked' }])
+  assert.deepEqual(found.citation, { source, event: 'e4', position: 0 })
+  assert.equal(found.next, undefined)
+}
+
+test('BO-51 · a collision never gives an unreachable citation. A repaired revision can be paged.', () => {
+  positionOracle(decide)
+  const variant = (positions: Rules['positions']): typeof decide => (q, load) =>
+    project({ ...authorized, positions }, q, load)
+  const afterMasking = variant(rows => authorized.positions(rows.filter(r => r.visibility === 'visible')))
+  const uniqueOnly = variant(rows => new Set(rows.map(r => r.position)).size === rows.length)
+  assert.throws(() => positionOracle(variant(() => true)), /collision gave a position to two entries/)
+  assert.throws(() => positionOracle(afterMasking), /collision gave a position to two entries/)
+  assert.throws(() => positionOracle(uniqueOnly), /invalid position was admitted/)
 })

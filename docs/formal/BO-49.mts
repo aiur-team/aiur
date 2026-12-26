@@ -9,7 +9,8 @@ export const contract = {
   assumptions: [
     'Khala supplies stable server IDs, ordered messages, authenticated accounts and current membership. Rejoining changes the membership generation.',
     'A fixed audience requires atomic enforcement at publication and restricted history for later readers. A versioned roster alone is insufficient.',
-    'The sending client persists intent by key before submission. An authenticated lookup binds that key, digest and route to a server ID.',
+    'The sending client persists intent by key before submission. An authenticated lookup binds the key, digest, exact audience and original scope to a server ID.',
+    'On rejoin, current membership alone conveys no historical rights. A separate server grant is required to read that sender’s original receipt. This never grants old history or a new send.',
   ],
   invariants: [
     'Only messages for the current origin, account, room, thread and membership generation are visible. Losing access clears the roster and history.',
@@ -37,6 +38,7 @@ type Access = {
   scope: Scope, approved: boolean, signedIn: boolean, compatible: boolean
   roster: readonly Account[], listener: 'locked-async' | 'sync'
   post: boolean, reply: boolean, fixedHistory: boolean, lookup: boolean
+  historicalReceipt?: Scope
 }
 const ids = ['m1', 'm2', 'm3'] as const
 type Id = typeof ids[number]
@@ -87,19 +89,36 @@ const matches = (a: Post, b: Post) =>
 
 // This conversation requires a return route. Only 'submit' requests an effect.
 // A request consumes the key before any network operation, including a lost reply.
+type Rules = { exactPost: typeof matches, approvedPair: (readers: ReadonlySet<Account>) => boolean }
+const verified: Rules = {
+  exactPost: matches, approvedPair: readers => readers.size === 2 && readers.has('A') && readers.has('B'),
+}
+
 export function decide(grant: Access, post: Post, explicit: boolean, prior?: Delivery, receipt?: Receipt): Decision {
-  if (!canRead(grant) || !same(grant.scope, post.scope)) return 'denied'
+  return evaluate(verified, grant, post, explicit, prior, receipt)
+}
+
+function evaluate(rules: Rules, grant: Access, post: Post, explicit: boolean, prior?: Delivery, receipt?: Receipt): Decision {
+  if (!canRead(grant)) return 'denied'
+  const current = same(grant.scope, post.scope)
+  if (!current) {
+    // Submit and cursors always require the current epoch. A read-only recheck
+    // keeps the original tuple including its historical membership generation.
+    const historic = grant.historicalReceipt
+    if (!prior || explicit || !grant.lookup || !historic || !same(historic, post.scope) ||
+      grant.scope.membership <= post.scope.membership ||
+      !same(grant.scope, { ...post.scope, membership: grant.scope.membership })) return 'denied'
+  }
   if (prior) {
-    if (!matches(prior.submitted, post)) return 'conflict'
+    if (!rules.exactPost(prior.submitted, post)) return 'conflict'
     if (prior.id) return 'accepted'
-    return grant.lookup && receipt && matches(receipt, post) ? 'accepted' : 'uncertain'
+    return grant.lookup && receipt && rules.exactPost(receipt, post) ? 'accepted' : 'uncertain'
   }
   if (!explicit || !grant.post || post.audience === 'private') return 'denied'
   if (!grant.reply) return 'unsupported'
   if (post.audience === 'pair-AB') {
     if (!grant.fixedHistory) return 'unsupported'
-    const set = new Set(grant.roster)
-    if (set.size !== 2 || !set.has('A') || !set.has('B')) return 'denied'
+    if (!rules.approvedPair(new Set(grant.roster))) return 'denied'
   }
   return 'submit'
 }
@@ -159,15 +178,7 @@ test('BO-49 · exhaust two page subsets over six independently changing cursor f
   assert.equal(n, 8_192)
 })
 
-test('BO-49 · negative control: counts alone authorize a substitute reader', () => {
-  const changed: Access = { ...access, roster: ['A', 'C'] }
-  const sizeOnly = (g: Access) => g.roster.length === 2
-  assert.equal(sizeOnly(changed), true)
-  assert.equal(decide(changed, intent, true), 'denied')
-  assert.equal(decide({ ...access, roster: ['B', 'A'] }, intent, true), 'submit')
-})
-
-test('BO-49 · exhaust fixed audiences over all eight rosters and six independent access decisions', () => {
+function audienceOracle(check: typeof decide) {
   const eligible: number[] = []
   const accounts = ['A', 'B', 'C'] as const
   const scope: Scope = { ...local, origin: 'hosted' }
@@ -177,10 +188,25 @@ test('BO-49 · exhaust fixed audiences over all eight rosters and six independen
       approved: Boolean(bits & 8), signedIn: Boolean(bits & 16), compatible: Boolean(bits & 32),
       post: Boolean(bits & 64), reply: Boolean(bits & 128), fixedHistory: Boolean(bits & 256),
     }
-    if (decide(grant, { ...intent, scope }, true) === 'submit') eligible.push(bits)
+    if (check(grant, { ...intent, scope }, true) === 'submit') eligible.push(bits)
   }
   // A and B only, hosted approval, login, client, posting, reply and history.
-  assert.deepEqual(eligible, [0b111111011])
+  assert.deepEqual(eligible, [0b111111011], 'substitute reader admitted by roster size')
+  assert.equal(check({ ...access, roster: ['B', 'A'] }, intent, true), 'submit')
+  const prior = { submitted: intent }
+  const ack: Receipt = { ...intent, id: 'm1' }
+  const changed = { ...intent, audience: 'live-room-including-future-readers' } as const
+  assert.equal(check(access, intent, false, prior, ack), 'accepted')
+  assert.equal(check(access, intent, false, prior, { ...ack, ...changed }), 'uncertain', 'receipt changed the audience')
+  assert.equal(check(access, changed, true, prior, ack), 'conflict', 'key reused with different audience')
+}
+
+test('BO-49 · 512 audience decisions plus receipt checks reject count-only and audience-blind rules', () => {
+  audienceOracle(decide)
+  const variant = (patch: Partial<Rules>): typeof decide => (...args) => evaluate({ ...verified, ...patch }, ...args)
+  assert.throws(() => audienceOracle(variant({ approvedPair: set => set.size === 2 })), /substitute reader admitted/)
+  const noAudience = (a: Post, b: Post) => same(a.scope, b.scope) && a.key === b.key && a.digest === b.digest
+  assert.throws(() => audienceOracle(variant({ exactPost: noAudience })), /receipt changed the audience/)
 })
 
 test('BO-49 · two same-mode services cannot share a cursor, approval or acknowledgement', () => {
@@ -190,4 +216,29 @@ test('BO-49 · two same-mode services cannot share a cursor, approval or acknowl
   assert.equal(decide(next, intent, true), 'denied')
   const late: Receipt = { ...intent, scope: other, id: 'm2' }
   assert.equal(decide(access, intent, true, { submitted: intent }, late), 'uncertain')
+})
+
+test('BO-49 · rejoining permits one expressly authorized lookup of the original receipt, never its history or another post', () => {
+  const prior: Delivery = { submitted: intent }
+  const receipt: Receipt = { ...intent, id: 'm3' }
+  const joined: Scope = { ...local, membership: 2 }
+  const current: Access = { ...access, scope: joined }
+  assert.equal(decide(current, intent, false, prior, receipt), 'denied')
+  const authorized = { ...current, historicalReceipt: local }
+  assert.equal(decide(authorized, intent, false, prior), 'uncertain')
+  assert.equal(decide(authorized, intent, false, prior, receipt), 'accepted')
+  assert.equal(decide(authorized, intent, false, prior, { ...receipt, scope: joined }), 'uncertain')
+  assert.equal(decide(authorized, intent, false, prior, { ...receipt, audience: 'private' }), 'uncertain')
+  assert.equal(decide(authorized, intent, true, prior, receipt), 'denied')
+  assert.equal(decide(authorized, intent, true), 'denied')
+  assert.equal(decide(authorized, { ...intent, scope: joined }, true, prior, receipt), 'conflict')
+  assert.deepEqual(step(undefined, authorized, history)?.ids, [])
+  for (const change of [
+    { approved: false }, { compatible: false }, { lookup: false }, { roster: ['B'] },
+    { historicalReceipt: joined }, { scope: { ...joined, origin: 'hosted' }, signedIn: true },
+    { scope: { ...joined, connection: 'replacement' } }, { scope: { ...joined, account: 'B' } },
+    { scope: { ...joined, room: 'other' } }, { scope: { ...joined, thread: 'U' } },
+  ] as const) {
+    assert.equal(decide({ ...authorized, ...change }, intent, false, prior, receipt), 'denied')
+  }
 })
