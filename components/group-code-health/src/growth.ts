@@ -29,6 +29,15 @@ function tree(files: readonly File[]) {
 // Git's moved-block rule, ignore blocks under 20 letters or digits, since a lone
 // brace or import appearing elsewhere is not a move.
 function countMoved(removed: Run[], added: Run[]) {
+  // A diff can slide a block past an equal line, leaving that line at the other end.
+  function slid(x: Run, end: number, y: Run, start: number) {
+    let size = Math.min(end, y.lines.length - start)
+    while (size && !y.lines.slice(start, start + size).every((line, i) =>
+      line === x.lines[end - size + i] && !y.used[start + i] && !x.used[end - size + i])) size--
+    x.used.fill(true, end - size, end)
+    y.used.fill(true, start, start + size)
+    return size
+  }
   const places = new Map<string, [Run, number][]>()
   for (const run of removed) run.lines.forEach((line, i) => {
     if (weight(line)) places.set(line, [...places.get(line) ?? [], [run, i]])
@@ -51,7 +60,7 @@ function countMoved(removed: Run[], added: Run[]) {
     if (to.lines.slice(b, b + size).reduce((sum, line) => sum + weight(line), 0) < 20) continue
     from.used.fill(true, a, a + size)
     to.used.fill(true, b, b + size)
-    moved += size
+    moved += size + slid(from, a, to, b + size) + slid(to, b, from, a + size)
   }
   return moved
 }

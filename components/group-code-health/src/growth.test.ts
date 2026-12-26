@@ -71,6 +71,17 @@ test('an edit inside a moved block and a reorder within a file are told apart', 
   assert.deepEqual(delta([file('a.ts', ...x, ...y)], [file('a.ts', ...y, ...x)]), { ...none, moved: 5, files: ['a.ts'] })
 })
 
+test('a whole function moved between or within files leaves no separator behind as growth', () => {
+  const fn = (name: string, count: number) => ['function ' + name + '() {', ...body(name, count - 2), '}']
+  const [a, c, moved] = [fn('alpha', 6), fn('gamma', 6), fn('mover', 80)]
+  // The blank line goes with the function, whether it came before or after it.
+  assert.deepEqual(delta([file('a.ts', ...moved, '', ...a), file('c.ts', ...c)], [file('a.ts', ...a), file('c.ts', ...c, '', ...moved)]),
+    { ...none, moved: 81, files: ['a.ts', 'c.ts'] })
+  assert.deepEqual(delta([file('a.ts', ...a), file('c.ts', ...c, '', ...moved)], [file('a.ts', ...moved, '', ...a), file('c.ts', ...c)]),
+    { ...none, moved: 81, files: ['a.ts', 'c.ts'] })
+  assert.deepEqual(delta([file('a.ts', ...a, '', ...c)], [file('a.ts', ...c, '', ...a)]), { ...none, moved: 7, files: ['a.ts'] })
+})
+
 test('small wrappers accumulate against the accepted release and a pure move adds none', () => {
   const core = file('core.ts', ...body('core', 30))
   const wrap = (n: number) => file('wrap' + n + '.ts', 'export const w' + n + ' = () => core()')
