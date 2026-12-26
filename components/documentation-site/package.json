@@ -1,0 +1,14 @@
+{
+  "name": "@aiur/documentation-site",
+  "version": "0.0.0-local",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "files": [
+    "dist/catalog.js", "dist/catalog.d.ts",
+    "NOTICE"
+  ],
+  "exports": {
+    "./catalog": { "types": "./dist/catalog.d.ts", "import": "./dist/catalog.js" }
+  }
+}
