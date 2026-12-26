@@ -50,4 +50,28 @@ jobs:
           node-version: "24"
           package-manager-cache: false
       - run: node --test checks/*.test.mjs
-      - run: git diff --exit-code
+      - name: Run isolated component tests
+        env:
+          BASE_REV: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+          HEAD_REV: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tested=$(git rev-parse HEAD)
+          printf 'base=%s head=%s tested=%s run=%s attempt=%s\n' "${BASE_REV:?}" "${HEAD_REV:?}" "$tested" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT"
+          test "$tested" = "$GITHUB_SHA"
+          git cat-file commit HEAD | sed -n '1,/^$/s/^parent /tested-parent=/p'
+          git diff --exit-code HEAD --
+          dirty=$(git status --porcelain --ignored)
+          printf '%s\n' "$dirty"
+          test -z "$dirty"
+          env -i HOME="$(mktemp -d)" PATH="$PATH" COREPACK_ENABLE_NETWORK=0 npm_config_offline=true \
+            node scripts/test-components.mts
+      - name: Verify tests left a clean checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --exit-code HEAD --
+          dirty=$(git status --porcelain --ignored)
+          printf '%s\n' "$dirty"
+          test -z "$dirty"
