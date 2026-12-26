@@ -24,9 +24,11 @@ test('delegated roles link to the checked out guides from the repository root', 
     const text = role(name)
     assert.deepEqual([...text.matchAll(/^## (.+)$/gm)].map(match => match[1]), [name])
     assert(text.includes('](' + plan + 'launch/DELEGATION.md#changing-roles)'), name)
-    for (const [, file, section] of text.matchAll(/\]\(([^#)]+)(?:#([^)]+))?\)/g)) {
-      assert(!file.startsWith('https://github.com/aiur-team/aiur/blob/v1/'), file)
-      if (/^https?:\/\//.test(file)) continue
+    for (const [, link, section] of text.matchAll(/\]\(([^#)]+)(?:#([^)]+))?\)/g)) {
+      const branch = 'https://github.com/aiur-team/aiur/blob/v1/'
+      const file = link.startsWith(branch) ? link.slice(branch.length) : link
+      if (['CONTRIBUTING.md', 'CONTRIBUTORS.md', 'SECURITY.md'].includes(file))
+        assert.equal(link, branch + file, 'keep the V1 policy on the website mirror')
       assert(!file.includes(':') && !file.startsWith('/') && !file.includes('..'), file)
       const page = read(file)
       if (section) {
