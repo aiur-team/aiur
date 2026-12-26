@@ -9,7 +9,7 @@ export const contract = {
   assumptions: [
     'The authority authenticates the actor, resolves actual capabilities and serializes settings and recipient intent at the effect. The shared record outlives the sender.',
     'Current send permission gates dispatch. Queue, deadline and turn facts come from trusted internal observers even if the sender can no longer send or read. Missed is an internal record, not a public alert.',
-    'Within one authenticated origin, source, channel, immutable message version ID and recipient identify a direction. The first admission pins the account, session, target attempt, digest and route. The authority serializes the direction index and its receipt together.',
+    'Source, channel, immutable message version ID and recipient identify a direction within one authenticated origin. The owner queues an immutable original target before dispatch. Its account, session, attempt, digest and route are separate from the current assignment. The authority serializes the direction index and its receipt together.',
     'Only a complete authoritative lookup can establish first issuance. Missing receipt or uncertain lookup cannot. Trusted replies identify the actual consuming turn. Out-of-order acceptance needs replay after the matching turn.',
     'The worker explicitly acknowledges a task separately. A trusted clock supplies an immutable read deadline at tick 10. Consumption carries the observed turn time, and a deadline event means no matching turn was confirmed by that tick.',
   ],
@@ -149,10 +149,10 @@ type Receipt = {
   phase: 'ready' | 'held' | 'unknown' | 'queued' | 'consumed' | 'accepted' | 'ping-unknown' | 'pinged'
   turn?: Turn
 }
-type Authority = { allowed: boolean, target: Key, revision: number, preview: Preview, hold?: boolean }
+type Authority = { allowed: boolean, origin: Key, target: Key, revision: number, preview: Preview, hold?: boolean }
 type Transition = { receipt: Receipt, effect: 'none' | 'missed' | 'dispatch' | 'ping' }
 const original: Receipt = { key: intended, phase: 'ready', missed: false }
-const authority: Authority = { allowed: true, target: intended, revision: 1, preview: message }
+const authority: Authority = { allowed: true, origin: intended, target: intended, revision: 1, preview: message }
 const send = { kind: 'dispatch', caller: 1, key: intended, expectedRevision: 1 } satisfies Action
 const readBy = 10
 const read = { kind: 'consumed', key: intended, turn: 't1', at: 9 } satisfies Action
@@ -169,7 +169,7 @@ export function step(receipt: Receipt, action: Action, current: Authority): Tran
   }
   if (!('key' in action) || !exact(receipt.key, action.key)) return unchanged
   if (action.kind === 'dispatch') {
-    if (!current.allowed || receipt.phase !== 'ready') return unchanged
+    if (!current.allowed || receipt.phase !== 'ready' || !exact(receipt.key, current.origin)) return unchanged
     const policy = decide(current.preview)
     // The current target or an intentional suppression can retire this notice.
     // A stale preview alone cannot spend a dispatch or permanently freeze the key.
@@ -225,6 +225,7 @@ function durable(index: typeof directionKey): Apply {
   return (journal, key, action, current, lookup) => {
     const unchanged = { journal, effect: 'none' } as const
     if (lookup === 'uncertain' || ('key' in action && !exact(action.key, key))) return unchanged
+    if (action.kind === 'dispatch' && lookup !== 'authoritative') return unchanged
     const direction = index(key)
     const pin = journal.directions.get(direction)
     const slot = recipientKey(key)
@@ -232,7 +233,7 @@ function durable(index: typeof directionKey): Apply {
     if (pin) {
       if (!exact(pin, key) || !saved || !exact(pin, saved.key)) return unchanged
     } else if (lookup !== 'authoritative' || saved || action.kind !== 'dispatch' ||
-        !current.allowed || !exact(current.target, key)) return unchanged
+        !current.allowed || !exact(current.origin, key)) return unchanged
     const { receipt, effect } = step(saved ?? { key, phase: 'ready', missed: false }, action, current)
     return {
       journal: {
@@ -529,7 +530,7 @@ function directionOracle(apply: Apply) {
     for (const session of ['original', 'replacement'] as const) for (const attempt of ['X', 'Y'] as const)
       for (const route of ['native', 'bridge'] as const) for (const digest of ['original', 'changed'] as const) {
         const key = { ...intended, account, session, attempt, route, digest }
-        const retried = apply(journal, key, { ...send, key, caller: 2 }, { ...authority, target: key }, 'authoritative')
+        const retried = apply(journal, key, { ...send, key, caller: 2 }, { ...authority, origin: key, target: key }, 'authoritative')
         assert.equal(retried.effect, 'none', 'replacement minted a second direction')
         assert.deepEqual(retried.journal, journal, 'retry rewrote the original direction')
         tried++
@@ -540,7 +541,7 @@ function directionOracle(apply: Apply) {
   const gap = { ...lost, receipts: new Map<string, Receipt>() }
   assert.equal(apply(gap, intended, send, authority, 'authoritative').effect, 'none', 'missing receipt was retried')
   const next = { ...sibling, message: 'm8' } as const
-  const fresh = apply(done, next, { ...send, key: next }, { ...stale, target: next }, 'authoritative')
+  const fresh = apply(done, next, { ...send, key: next }, { ...stale, origin: next, target: next }, 'authoritative')
   assert.equal(fresh.effect, 'dispatch', 'new message was stranded')
   assert.equal(fresh.journal.directions.size, 2)
   assert.equal(recover(fresh.journal.receipts, intended, true), 'accepted')
@@ -555,4 +556,33 @@ test('BO-50 · one direction survives a lost reply and 96 recipient substitution
   assert.throws(() => directionOracle(durable(recipientKey)), /replacement minted a second direction/)
   assert.throws(() => directionOracle(retryMissing), /missing receipt was retried/)
   assert.throws(() => directionOracle(assumeFresh), /absence was inferred/)
+})
+
+function admissionOracle(apply: Apply) {
+  const newer = { ...authority, revision: 2 }
+  const ready = apply(empty, intended, send, newer, 'authoritative')
+  assert.equal(ready.effect, 'none')
+  const retry = { ...send, expectedRevision: 2 }
+  const readOnly = apply(ready.journal, intended, retry, newer, 'reconcile')
+  assert.equal(readOnly.effect, 'none', 'reconciliation dispatched the first body')
+  assert.equal(apply(readOnly.journal, intended, retry, newer, 'authoritative').effect, 'dispatch')
+
+  // integration/reviews/40-52.md:370. The origin's m7 names X. That fact
+  // outlives the settings preview, even if Y has already taken X's place.
+  const after = { ...newer, target: sibling, preview: { ...message, mode: 'mute' } } as const
+  const restored = { ...authority, target: sibling }
+  const redirect = { ...send, key: sibling }
+  const fromOld = apply(empty, intended, retry, after, 'authoritative')
+  assert.equal(fromOld.effect, 'none')
+  assert.equal(recover(fromOld.journal.receipts, intended, true), 'held', 'original attempt was forgotten')
+  assert.equal(apply(fromOld.journal, sibling, redirect, restored, 'authoritative').effect, 'none')
+  assert.equal(apply(empty, sibling, redirect, restored, 'authoritative').effect, 'none', 'stale dispatch replaced the original attempt')
+}
+
+test('BO-50 · first dispatch needs fresh authority. A replacement cannot claim an earlier queued direction.', () => {
+  admissionOracle(record)
+  const trustRead: Apply = (j, k, a, g, l) => record(j, k, a, g, l === 'reconcile' ? 'authoritative' : l)
+  const latestOnly: Apply = (j, k, a, g, l) => record(j, k, a, { ...g, origin: g.target }, l)
+  assert.throws(() => admissionOracle(trustRead), /reconciliation dispatched the first body/)
+  assert.throws(() => admissionOracle(latestOnly), /original attempt was forgotten/)
 })

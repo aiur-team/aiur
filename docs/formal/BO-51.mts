@@ -12,7 +12,7 @@ export const contract = {
     'A live status refers to the independently verified provider account and original session. Only Session Launcher can resolve a join reference.',
   ],
   invariants: [
-    'A changed grant or journal invalidates a cursor. Positions must be unique nonnegative safe integers within this source. A foreign account, repository, attempt or child cannot supply text, an anchor or a session.',
+    'A changed grant or journal invalidates a cursor. Scoped positions are unique nonnegative safe integers below the maximum, which is reserved for an exclusive cursor. A foreign account, repository, attempt or child cannot supply text, an anchor or a session.',
     'Only a unique recorded link in a complete authorized attempt can support an exact citation. Prefer that link across authorized earlier pages. A gap reveals neither hidden counts nor contents.',
     'A missing journal preserves only the authorized attempt and a gap. Reading never sends, attaches or starts an agent.',
   ],
@@ -71,9 +71,9 @@ type Rules = {
   search: (before: readonly Entry[], page: readonly Entry[]) => readonly Entry[],
   linked: (entry: Entry, event: Query['event']) => boolean,
 }
-const validPosition = (n: number) => Number.isSafeInteger(n) && n >= 0
+const validBound = (n: number) => Number.isSafeInteger(n) && n >= 0
 const authorized: Rules = {
-  positions: rows => rows.every(e => validPosition(e.position)) &&
+  positions: rows => rows.every(e => validBound(e.position) && e.position < Number.MAX_SAFE_INTEGER) &&
     new Set(rows.map(e => e.position)).size === rows.length,
   order: rows => rows.sort((a, b) => a.position - b.position),
   search: before => before,
@@ -87,7 +87,7 @@ export function decide(q: Query, load: () => Snapshot | undefined): Page | 'deni
 function project(rules: Rules, q: Query, load: () => Snapshot | undefined): Page | 'denied' | 'staleCursor' {
   const { source } = q.scope
   if (!q.readGrant || !bound(q.scope, q.readGrant)) return 'denied'
-  if (!bound(q.scope, q.cursor) || !validPosition(q.cursor.before)) return 'staleCursor'
+  if (!bound(q.scope, q.cursor) || !validBound(q.cursor.before)) return 'staleCursor'
   const snapshot = load()
   const page: Page = { state: 'read', attempt: source.attempt, gaps: true, entries: [], match: 'missing' }
   if (!snapshot) return page
@@ -337,6 +337,14 @@ function positionOracle(check: typeof decide) {
     assert.deepEqual(read([{ ...anchor, position: bad }]), gap, 'invalid position was admitted')
     assert.equal(check({ ...q, cursor: { ...q.cursor, before: bad } }, () => assert.fail('invalid cursor reached storage')), 'staleCursor')
   }
+  const sentinel = Number.MAX_SAFE_INTEGER
+  const high = { ...q, cursor: { ...q.cursor, before: sentinel } }
+  const highest = { ...anchor, position: sentinel - 1 }
+  assert.deepEqual(check(high, () => ({ scope, rows: [{ ...anchor, position: sentinel }], complete: true })),
+    gap, 'sentinel became an unreachable journal position')
+  const reached = check(high, () => ({ scope, rows: [highest], complete: true }))
+  assert.ok(typeof reached !== 'string')
+  assert.deepEqual(reached.citation, { source, event: 'e4', position: sentinel - 1 })
   const fresh: Scope = { ...scope, revision: 2 }
   const repaired: Snapshot = { scope: fresh, rows: [{ ...anchor, position: 0 }, row], complete: true }
   assert.equal(check(q, () => repaired), 'staleCursor')
@@ -356,7 +364,10 @@ test('BO-51 · a collision never gives an unreachable citation. A repaired revis
     project({ ...authorized, positions }, q, load)
   const afterMasking = variant(rows => authorized.positions(rows.filter(r => r.visibility === 'visible')))
   const uniqueOnly = variant(rows => new Set(rows.map(r => r.position)).size === rows.length)
+  const allowSentinel = variant(rows => rows.every(e => validBound(e.position)) &&
+    new Set(rows.map(r => r.position)).size === rows.length)
   assert.throws(() => positionOracle(variant(() => true)), /collision gave a position to two entries/)
   assert.throws(() => positionOracle(afterMasking), /collision gave a position to two entries/)
   assert.throws(() => positionOracle(uniqueOnly), /invalid position was admitted/)
+  assert.throws(() => positionOracle(allowSentinel), /sentinel became an unreachable journal position/)
 })
