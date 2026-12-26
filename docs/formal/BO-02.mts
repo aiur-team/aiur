@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import './BO-02/allowance.test.mts'
+export { probeDue, spend } from './BO-02/allowance.mts'
 
 // Sources: docs/research/2026-12-15-aiur-v1-component-review/implementation/components/BO-02.md, integration/FRESHNESS.md, integration/HANDOFFS.md, probe CACHE.md,
 // components/github-access/src and test/cache-race.mts.
 // Domain of the cache: one resource, texts A and B, one edit, two accounts of which one can lose access, two requests in flight, every order.
-// Domain of the allowance: five calls (two actors, one sweep, two pools), 0 to 3 core requests known or unknown, one GraphQL point, every order in one window.
+// Domain of the allowance: five calls (two actors, one sweep, two pools), 0 to 3 core requests known or unknown, one GraphQL point, a reply that takes longer than a minute, every order in one window.
 export const contract = {
   owner: 'BO-02',
   scope: 'Reads of one GitHub resource by two accounts around one edit, and the shared request allowance they spend.',
@@ -20,19 +22,21 @@ export const contract = {
     'A lost edit reply blocks reuse until the edit is seen on GitHub or refused. Seeing the old text does not settle it.',
     'Displaying costs no request. A decision always makes its own request.',
     'Copies and shared requests stay inside one account, and end with its access.',
-    'With a known allowance no admitted call finds it empty. An unknown allowance permits one call at a time.',
+    'With a known allowance no admitted call finds it empty. An unknown allowance permits one call at a time, and one more only after the last one had no reply for 60 seconds.',
+    'A call without a reply stays charged until its reply. A late reply returns only what that call itself had reserved, once.',
     'A header never returns allowance to calls already admitted. Core requests and GraphQL points are never mixed.',
   ],
   progress: 'After a settled edit, one refresh with access and allowance makes the new text reusable. An edit that vanished without a reply keeps the copy blocked until an owner settles it, while live reads still work.',
   exclusions: [
     'Real argument parsing by gh, GitHub validators and header timing (fixture tests and a live check).',
     'Which other resources an edit changes, such as a list that contains the issue.',
+    'A second quota window, and a call that has no reply for an hour. The merged code (admission.ts) then drops its charge and refuses its late reply as invalid.',
     'When to refresh (BO-17), what an issue means (BO-07) and whether to land (BO-11).',
   ],
   tickets: {
     'V1-02-A': 'classify: only a plain GET with access can be read. Purpose decides between a saved copy, a shared request and an own request.',
     'V1-02-B': 'step and reusable: fences, late replies, restart, accounts, ended access and the age limit.',
-    'V1-02-C': 'spend and waitUntil: one last request goes to one caller. Unknown use stays charged and a failed store grants nothing.',
+    'V1-02-C': 'spend, probeDue and waitUntil: one last request goes to one caller. Unknown use stays charged, also after a new probe, and a failed store grants nothing.',
     'V1-02-D': 'step: two displays cost nothing, two equal refreshes cost one request, two decisions cost two more.',
   },
 } as const
@@ -223,99 +227,6 @@ test('BO-02 bounded: a copy is reused only below both age limits', () => {
   }
   assert.equal(reused, 95)
   assert.deepEqual([reusable(29_000, 30_000), reusable(30_000, 30_000), reusable(29_000, 30_000, 5_000)], [true, false, false])
-})
-
-export type Pool = 'core' | 'points'
-type Call = { at: 'travelling' | 'handled' | 'settled', cost: number, header: number }
-export type Allowance = { github: Record<Pool, number>, left: Record<Pool, number | null>, calls: Partial<Record<Op, Call>> }
-// Actor a has two calls and may make one. Actor b also has a background sweep and a GraphQL call.
-const ops = { a1: ['a', 'core', false], a2: ['a', 'core', false], b1: ['b', 'core', false], sweep: ['b', 'core', true], b2: ['b', 'points', false] } as const
-export type Op = keyof typeof ops
-export type Spend = { do: 'admit', op: Op, store: boolean } | { do: 'handle', op: Op, cost: 0 | 1 } | { do: 'settle', op: Op, header: boolean } | { do: 'restart' }
-export type WeakerSpend = 'a header refunds' | 'a failed store grants' | 'restart restores the allowance' | 'unknown means free' | 'one pool' | 'the sweep takes the last request'
-const actorLimit = { a: 1, b: 2 }, keepForPeople = 1
-
-export function spend(s: Allowance, a: Spend, weaker?: WeakerSpend): { state: Allowance, answer: string } | undefined {
-  const names = Object.keys(ops) as Op[]
-  if (a.do === 'restart') return { state: weaker === 'restart restores the allowance' ? { ...s, left: { ...s.left, core: 2 } } : s, answer: 'done' }
-  const [actor, pool, background] = ops[a.op], call = s.calls[a.op], left = s.left[pool]
-  const to = (answer: string, next?: Call, remaining = left) =>
-    ({ answer, state: next ? { ...s, calls: { ...s.calls, [a.op]: next }, left: { ...s.left, [pool]: remaining } } : s })
-  const open = names.filter(name => ops[name][1] === pool && s.calls[name] && s.calls[name].at !== 'settled')
-  switch (a.do) {
-    case 'admit': {
-      if (!a.store && weaker !== 'a failed store grants') return to('unavailable')
-      if (call) return to('duplicate')
-      const sent: Call = { at: 'travelling', cost: 1, header: 0 }
-      if (!a.store) return to('admitted', sent)
-      if (names.filter(name => s.calls[name] && ops[name][0] === actor && ops[name][1] === pool).length >= actorLimit[actor]) return to('actor limit')
-      if (left === null) return open.length && weaker !== 'unknown means free' ? to('unknown') : to('admitted', sent)
-      if (left < 1) return to('empty')
-      if (background && left - 1 < keepForPeople && weaker !== 'the sweep takes the last request') return to('kept for people')
-      const next = to('admitted', sent, left - 1)
-      if (weaker === 'one pool') next.state.left = { core: left - 1, points: left - 1 }
-      return next
-    }
-    case 'handle': {
-      if (call?.at !== 'travelling') return
-      const limited = s.github[pool] === 0, cost = limited ? 0 : a.cost, header = s.github[pool] - cost
-      const next = to(limited ? 'limited' : 'done', { at: 'handled', cost, header })
-      return { ...next, state: { ...next.state, github: { ...s.github, [pool]: header } } }
-    }
-    case 'settle': {
-      if (call?.at !== 'handled') return
-      // Only this call's own unused part comes back. Others may still be on their way.
-      const own = left === null ? null : left + 1 - call.cost, seen = Math.max(0, call.header - (open.length - 1))
-      const known = !a.header ? own : weaker === 'a header refunds' ? call.header : own === null ? seen : Math.min(own, seen)
-      return to('settled', { ...call, at: 'settled' }, known)
-    }
-  }
-}
-
-function brokenSpend(before: Allowance, a: Spend, after: Allowance, answer: string) {
-  if (a.do === 'restart') return JSON.stringify(after) === JSON.stringify(before) ? undefined : 'forgotten'
-  const [, pool, background] = ops[a.op], other = pool === 'core' ? 'points' : 'core'
-  if (after.left[other] !== before.left[other]) return 'mixed units'
-  if (answer === 'limited' && before.left[pool] !== null) return 'sent without allowance'
-  if (a.do !== 'admit' || answer !== 'admitted') return
-  if (!a.store) return 'granted without the store'
-  const waiting = (Object.keys(ops) as Op[]).filter(name => ops[name][1] === pool && before.calls[name] && before.calls[name].at !== 'settled').length
-  if (before.left[pool] === null && waiting) return 'two calls on an unknown allowance'
-  if (background && before.left[pool] === 1) return 'last request to a sweep'
-}
-
-function exploreSpend(weaker?: WeakerSpend) {
-  const queue: Allowance[] = [0, 1, 2, 3].flatMap(core => [core, null].map(left => ({ github: { core, points: 1 }, left: { core: left, points: 1 }, calls: {} })))
-  const spends: Spend[] = [{ do: 'restart' }, ...(Object.keys(ops) as Op[]).flatMap((op): Spend[] => [{ do: 'admit', op, store: true }, { do: 'admit', op, store: false },
-    { do: 'handle', op, cost: 0 }, { do: 'handle', op, cost: 1 }, { do: 'settle', op, header: true }, { do: 'settle', op, header: false }])]
-  const key = ({ github, left, calls }: Allowance) => JSON.stringify([github, left, Object.keys(ops).map(op => calls[op as Op] ?? 0)])
-  const seen = new Set(queue.map(key)), answers = new Set<string>(), found = new Set<string>()
-  let steps = 0
-  for (const before of queue) for (const action of spends) {
-    const next = spend(before, action, weaker)
-    if (!next) continue
-    steps++
-    answers.add(next.answer)
-    const fault = brokenSpend(before, action, next.state, next.answer), name = key(next.state)
-    if (fault) found.add(fault)
-    else if (!seen.has(name)) { seen.add(name); queue.push(next.state) }
-  }
-  return { states: seen.size, steps, answers, found }
-}
-
-test('BO-02 bounded: five calls from two actors never spend an allowance that is not there', () => {
-  const { states, steps, answers, found } = exploreSpend()
-  assert.deepEqual([...found], [])
-  assert.deepEqual([states, steps], [16_620, 234_600])
-  for (const outcome of ['admitted', 'duplicate', 'actor limit', 'empty', 'unknown', 'kept for people', 'unavailable', 'limited', 'settled']) assert.ok(answers.has(outcome), outcome)
-})
-
-test('BO-02 negative control: each weaker allowance rule breaks its promise', () => {
-  const expected: Record<WeakerSpend, string> = {
-    'a header refunds': 'sent without allowance', 'a failed store grants': 'granted without the store', 'restart restores the allowance': 'forgotten',
-    'unknown means free': 'two calls on an unknown allowance', 'one pool': 'mixed units', 'the sweep takes the last request': 'last request to a sweep',
-  }
-  for (const [weaker, fault] of Object.entries(expected)) assert.ok(exploreSpend(weaker as WeakerSpend).found.has(fault), weaker)
 })
 
 // Wait for the latest hint. A reset says nothing about a refusal while allowance is left.
