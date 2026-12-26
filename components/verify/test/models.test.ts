@@ -77,6 +77,22 @@ test('a passing neighbor cannot cover a missing, incomplete or failed check', t 
   assert.equal(fixture(t, [pass, "test('broken', () => { throw Error('counterexample') })"]).status, 1)
 })
 
+test('a passing root cannot hide a disconnected test helper', t => {
+  const link = "import './0/decision.test.mts'\n"
+  const helpers = { 'decision.test.mts': pass }
+  const good = fixture(t, [link + pass], { helpers })
+  assert.equal(good.status, 0)
+  assert.equal(good.results[0].passed, 2)
+  for (const root of [pass, link + pass]) {
+    const missing = fixture(t, [root, pass], { helpers: root === pass ? helpers : { 'decision.test.mts': '' } })
+    assert.equal(missing.status, 2)
+    assert.match(missing.errors.join(' '), /No checks in .*decision\.test\.mts/)
+  }
+  const failed = fixture(t, [link + pass], { helpers: { 'decision.test.mts': "test('broken', () => { throw Error('bad') })" } })
+  assert.equal(failed.status, 1)
+  assert.equal(failed.results[0].failed, 1)
+})
+
 test('a root includes checks and content from its own sibling directory', t => {
   const run = (helper: string) => fixture(t, [split, pass], { helpers: {
     'tests.mts': "import './helper.mts'\n" + pass, 'helper.mts': helper,

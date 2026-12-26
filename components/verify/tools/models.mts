@@ -58,6 +58,7 @@ async function collect(files: readonly string[], sources: Map<string, Result>, i
       }
     }
   } })
+  const unobserved = new Set([...sources.keys()].filter(path => path.endsWith('.test.mts')))
   let passed = 0, summaries = 0
   for await (const { type, data } of stream) {
     if (type === 'test:summary') {
@@ -66,18 +67,22 @@ async function collect(files: readonly string[], sources: Map<string, Result>, i
       if (c.cancelled || c.skipped || c.todo || (!failures.length &&
         (!data.success || c.tests !== passed || c.passed !== passed))) errors.push('Incomplete model run')
     } else if (type === 'test:pass' || type === 'test:fail') {
-      const row = data.file && sources.get(data.file)
-      if (!row || data.skip !== undefined || data.todo !== undefined) {
+      const { file } = data
+      const row = file && sources.get(file)
+      if (!file || !row || data.skip !== undefined || data.todo !== undefined) {
         errors.push('Unverified check: ' + data.file + ' ' + data.name)
       } else if (type === 'test:fail') {
+        unobserved.delete(file)
         row.failed++
         failures.push(row.file + ' ' + data.name + ': ' + data.details.error?.message)
       } else if (data.details.type !== 'suite') {
+        unobserved.delete(file)
         row.passed++
         passed++
       }
     }
   }
+  for (const path of unobserved) errors.push('No checks in ' + path)
   if (summaries !== 1) errors.push('Missing or repeated summary')
   return { errors, failures }
 }

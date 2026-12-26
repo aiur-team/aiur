@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-// Sources: docs/research/2026-12-15-aiur-v1-component-review/implementation/components/BO-30.md, integration/reviews/27-39.md, integration/HOST-CAPACITY.md (ticket checks).
+// Sources: docs/research/2026-12-15-aiur-v1-component-review/implementation/components/BO-30.md, integration/reviews/27-39.md,
+// integration/HOST-CAPACITY.md (ticket checks), integration/IMPACT.md (several slots open at once and the proposed tie preference).
 // No merged code exists for this owner yet.
 // Domain of the choice: two tasks of two projects with five service values (one missing), four weights, two urgencies, three impacts, one earlier pass, both queue orders.
+// The sweep starts both projects at zero occupancy. Separate placement examples vary occupied slots in both task orders.
 // Two hosts with three priorities, four slot counts, three handoff facts, freshness, one capability, a pin, and money for both, for one or for neither of them. Bursts of ten slots on two hosts.
 // Domain of the dispatch: tasks T (ranked first) and U, one slot, two callers, two queue revisions, two attempts for T, a pause, a question that opens and closes,
 // a withdrawn grant or an ended offer, a lost launch and every order of these. U has one attempt. A lost launch can still arrive late, or it ran and ended unseen.
@@ -14,6 +16,7 @@ export const contract = {
   assumptions: [
     'Tickets (BO-09), Host Capacity (BO-28), Spend Limits (BO-25) and Work Claims (BO-03) supply current facts. The scheduler never derives them from labels.',
     'Service of all projects is measured over the same time window, in whole units. Whoever measures it (BO-28) reports 0 for a new project. Until then that project starts nothing.',
+    'Release counts, when supplied, come from one trusted Build Order snapshot. The caller identifies the oldest fitting waiter already passed once.',
     'Admission reads all facts and saves claim, slot and dispatch key in one step. The launcher checks the same facts again when the launch arrives.',
     'One gateway has one funded route per task. A caller keeps every key that it has sent.',
     'A withdrawn grant or an ended offer never returns. A new one has a new name and needs a new plan.',
@@ -22,6 +25,7 @@ export const contract = {
   invariants: [
     'Only an eligible task on a fresh, fitting host with a known free slot is chosen, and only with money for this task on this host. Unknown is never free.',
     'Within the highest urgency the project with the least service for its weight goes first, compared exactly. Missing service gives no winner.',
+    'Equal service per weight favors lower occupancy per weight. Only a further tie reaches wait protection, comparable release counts, queue order and stable work key.',
     'Among usable hosts the lowest stated priority wins, then more slots, then the fixed order of the identity. The order of the input never matters.',
     'A burst charges each choice for the preview only. Measured service and grants stay unchanged.',
     'The place goes to the task that is first at the admission, whoever asks first. A place that was given stays given.',
@@ -34,11 +38,12 @@ export const contract = {
     'A stop after the worker has started (BO-01) and the measurement of service (BO-28).',
     'Fairness over long times. Only the next choice and one burst are judged. A replay with real durations has to show the waits.',
     'Repair reserves, the budget of CI runners and the order of repairs, blockers and pull requests. They arrive here only as urgency and funding.',
+    'The link from real placement to dispatch. The one-slot dispatch starts with T ranked ahead of U and does not measure service or capacity.',
     'Whether a handoff on the same machine saves time.',
   ],
   tickets: {
     'V1-30-A': 'place: excludes with a reason, never writes, and an offline GPU does not stop an independent test.',
-    'V1-30-B': 'rankWork and burst: exact products, a stable tie rule and provisional service.',
+    'V1-30-B': 'rankWork and burst: hold on missing service, accept measured zero, compare weighted occupancy before impact and charge provisional service.',
     'V1-30-C': 'rankHosts: priority, slots, near handoff and identity in bytes, for each order of the input.',
     'V1-30-D': 'step: admission and arrival check the current facts, and a lost reply is recovered by its key.',
   },
@@ -59,7 +64,7 @@ export type Facts = {
 export type Weaker = 'round the ratio' | 'missing service is zero' | 'service before urgency' | 'compare raw service' | 'impact before service' | 'partial impact counts' | 'forget the pass' |
   'first in the list wins' | 'unknown slots are free' | 'old offers count' | 'capability is a preference' | 'unset priority first' | 'slots before priority' | 'ignore the handoff' |
   'move a pinned task' | 'unknown eligibility is ready' | 'unknown funding is enough' | 'no provisional charge' | 'inherited names count' |
-  'money for any host is enough' | 'round the occupancy'
+  'money for any host is enough' | 'round the occupancy' | 'occupancy after impact'
 
 // A name from outside can be 'constructor'. Only a value that was really given counts.
 const own = <T,>(values: Readonly<Record<string, T>>, key: string, weaker?: Weaker): T | undefined => Object.hasOwn(values, key) || weaker === 'inherited names count' ? values[key] : undefined
@@ -86,8 +91,8 @@ export function rankWork(tasks: readonly Task[], facts: Pick<Facts, 'weights' | 
     return left < right ? -1 : left > right ? 1 : 0
   }
   const pass = (a: Task, b: Task) => weaker === 'forget the pass' ? 0 : Number(b.passed ?? false) - Number(a.passed ?? false)
-  return [...group].sort((a, b) => first(weaker === 'impact before service' ? impact(a, b) : 0, service(a, b), pass(a, b), impact(a, b),
-    occupancy(a, b),
+  return [...group].sort((a, b) => first(weaker === 'impact before service' ? impact(a, b) : 0, service(a, b),
+    ...(weaker === 'occupancy after impact' ? [pass(a, b), impact(a, b), occupancy(a, b)] : [occupancy(a, b), pass(a, b), impact(a, b)]),
     ...(weaker === 'first in the list wins' ? [] : [a.order - b.order, bytes(a.project, b.project), bytes(a.id, b.id)])))[0]
 }
 
@@ -150,7 +155,10 @@ const everywhere = Object.fromEntries(['A', 'B', 'a', 'gpu', 'cpu', '\u{1f600}',
 const job = (project: string, id: string, more: Partial<Task> = {}): Task => ({ project, id, urgency: 1, order: 1, eligible: true, funded: everywhere, needs: [], ...more })
 const host = (gateway: string, more: Partial<Offer> = {}): Offer => ({ gateway, instance: 'i', fresh: true, priority: 1, slots: 1, has: [], ...more })
 const facts = (more: Partial<Facts>): Facts => ({ tasks: [], offers: [host('A')], weights: { a: 7, b: 3 }, service: { a: 0n, b: 0n }, occupied: {}, limits: {}, ...more })
-const winner = (more: Partial<Facts>) => { const next = place(facts(more)); return 'hold' in next ? next.hold : next.task.project + next.task.id + '@' + next.offer.gateway }
+const winner = (more: Partial<Facts>, weaker?: Weaker) => {
+  const next = place(facts(more), weaker)
+  return 'hold' in next ? next.hold : next.task.project + next.task.id + '@' + next.offer.gateway
+}
 
 test('BO-30 allowed: an offline GPU keeps its pinned task waiting, and a funded test takes the live host', () => {
   const offers = [host('gpu', { fresh: false, has: ['gpu'] }), host('cpu')], pinned = job('a', '1', { urgency: 9, needs: ['gpu'], pin: { gateway: 'gpu', instance: 'i' } })
@@ -164,6 +172,28 @@ test('BO-30 allowed: an offline GPU keeps its pinned task waiting, and a funded 
   const split = facts({ tasks: [job('a', '1', { needs: ['gpu'], funded: { X: true } })], offers: [host('X', { fresh: false, has: ['gpu'] }), host('Y', { has: ['gpu'] })] })
   assert.deepEqual(place(split), { hold: 'none-eligible', excluded: ['["a","1"] no host: ["X","i"] stale, ["Y","i"] funding unknown'] })
   assert.ok('task' in place(split, 'money for any host is enough'))
+})
+
+test('BO-30 allowed: weighted occupancy decides before wait protection and impact in either input order', () => {
+  const a = job('a', '1', { order: 2, releases: 3 }), b = job('b', '1', { order: 1, releases: 0 })
+  for (const tasks of [[a, b], [b, a]]) {
+    const busy = { tasks, weights: { a: 1, b: 1 }, service: { a: 1n, b: 1n }, occupied: { a: 1, b: 0 } }
+    assert.equal(winner(busy), 'b1@A')
+    assert.equal(winner(busy, 'occupancy after impact'), 'a1@A')
+    assert.equal(winner({ ...busy, service: { b: 1n } }), 'incomplete-service')
+    assert.equal(winner({ ...busy, service: { a: 0n, b: 1n } }), 'a1@A')
+
+    // At equal weighted service, 2/7 is less than 1/3. At 7/7 and 3/3 the releases can break the tie.
+    const weighted = { tasks, weights: { a: 3, b: 7 }, service: { a: 3n, b: 7n } }
+    assert.equal(winner({ ...weighted, occupied: { a: 1, b: 2 } }), 'b1@A')
+    const tied = { ...weighted, occupied: { a: 3, b: 7 } }
+    assert.equal(winner(tied), 'a1@A')
+    const waiting = { ...tied, tasks: tasks.map(task => task === b ? { ...b, passed: true } : task) }
+    assert.equal(winner(waiting), 'b1@A')
+    const outsideTie = { ...waiting, occupied: { a: 2, b: 7 } }
+    assert.equal(winner(outsideTie), 'a1@A')
+    assert.equal(winner(outsideTie, 'occupancy after impact'), 'b1@A')
+  }
 })
 
 test('BO-30 refused: unknown facts, double identities, missing service and a used shared limit', () => {

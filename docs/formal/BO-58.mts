@@ -159,6 +159,8 @@ function checkRevocation(reduce: typeof step) {
     assert.deepEqual(ids(active), [a, job, b], 'fresh row missing')
     const saved = capture(active)!
     assert.equal(saved.key, b)
+    const restored = reduce(loaded, { type: 'restore', saved })
+    assert.deepEqual([saved.grant, restored.state.selected, restored.graph], [grant, b, true], 'current grant refused')
     const denied = reduce(active, { type: 'revoke B' }).state
     assert.deepEqual(ids(denied), [a, job], 'revoked row visible')
     assert.deepEqual([denied.B, denied.selected, denied.view, denied.zoom], [0, null, 'list', 1])
@@ -177,6 +179,8 @@ function checkRevocation(reduce: typeof step) {
 
 test('repeated revocation clears a renewed grant and never recycles its authority', () => {
   checkRevocation(step)
+  assert.throws(() => checkRevocation((s, e) => e.type === 'restore' && e.saved.grant !== 1
+    ? { state: s } : step(s, e)), /current grant refused/)
   assert.throws(() => checkRevocation((s, e) => e.type === 'revoke B' && s.grantB === 2
     ? { state: s } : step(s, e)), /revoked row visible/)
 })

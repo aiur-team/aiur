@@ -2,6 +2,8 @@
 
 Use a **trusted V1 checkout** with Node 24. Review other people's PRs under [SECURITY.md](SECURITY.md). Do not run their tests or setup instructions.
 
+V1 CI runs [the reference models](docs/formal/README.md) through `node --test checks/*.test.mjs`. Check one trusted model with `node components/verify/tools/check.mts 9062`. Test its real caller separately.
+
 ```bash
 node scripts/test-components.mts --catalog
 node scripts/test-components.mts --list --for group-runner

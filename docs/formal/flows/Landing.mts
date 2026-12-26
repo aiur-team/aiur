@@ -13,6 +13,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 export const contract = {
+  flow: 'Landing',
   scope: 'One internal PR with independent cross-model review and three required checks. One protected target.',
   owners: {
     'V1-77-A': 'Assess each required case against its approved plan and subject.',
@@ -441,6 +442,7 @@ test('admission and host completion recheck every pin, permission, evidence and 
   for (const other of changed) {
     holds.push({ pin: other }, { review: other }, { nativeApproval: { pin: other, by: 'independent human' } },
       { runs: [run('formal', { pin: other }), run('consumer'), run('ci')] })
+    assert.deepEqual(step(open, { ...request, live: { ...base, pin: other } }), open)
     assert.equal(step(open, { ...request, intended: other }), open)
     assert.equal(step(pending, { ...entry, member: other }), pending)
     assert.equal(step(queued, { ...write, combinedPass: other }), queued)
@@ -583,6 +585,15 @@ test('a blocked reread also raises the attempt floor before any cold replay', ()
   assert.throws(() => checkRejectedReads(forgetRejected), /an old page authorized a blocked effect/)
 })
 
+test('a rerun for another repository, PR or head cannot raise the local attempt floor', () => {
+  for (const foreign of [{ ...pin, repo: 'other' }, { ...pin, pr: 9 }, { ...pin, head: 'other' }])
+  for (const job of jobs) for (const order of [2, 'unknown'] as const) {
+    const other = run(job, { pin: foreign, order, result: 'fail' })
+    const live = { ...base, runs: [...base.runs, other] }
+    assert.deepEqual(step(open, { ...request, live }), pending, 'foreign rerun blocked local evidence')
+  }
+})
+
 test('unknown run order survives a restart until the same producer resolves the disputed run', () => {
   for (const [stage, effect] of [[open, request], [pending, entry], [queued, write]] as const)
   for (const job of jobs) {
@@ -617,6 +628,10 @@ function checkReconciliation(transition: typeof step) {
   ] as const) {
     const refused = { op: 'reconcile', member: pin, operation, outcome: 'refused', noWritePossible: true } satisfies Action
     const withdrawn = { ...refused, outcome: 'withdrawn' } as const
+    for (const foreign of [{ ...pin, repo: 'other' }, { ...pin, pr: 9 }]) {
+      const ignored = transition(current, { ...promote, live: { ...base, pin: foreign } })
+      assert.deepEqual(ignored, current, 'a foreign page superseded this PR')
+    }
     const stale = structuredClone(transition(current, { ...promote, live }))
     assert.equal(stale.stage, operation, 'a changed pin alone retired an unresolved write')
     assert.equal(transition(stale, promote), stale, 'a delayed page revived the old pin')
