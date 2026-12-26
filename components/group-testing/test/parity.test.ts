@@ -56,9 +56,16 @@ export function compareClients({ digest, direct, clients, cases, world = () => n
 
   function call(client: Client, steps: readonly Input[]) {
     const w = world()
-    const replies = steps.map(step => client.call!(w, step))
+    let leaked = false
+    const replies = steps.map(step => {
+      const before = w.effects.length, reply = client.call!(w, step)
+      if (!reply.ok && w.effects.length > before) leaked = true
+      return reply
+    })
     w.drain()
-    return { replies, effects: w.effects }
+    // A deferred effect has no step, so it counts only when every step was rejected.
+    if (w.effects.length && replies.every(reply => !reply.ok)) leaked = true
+    return { replies, effects: w.effects, leaked }
   }
   function idle(client: Client, viewers: number) {
     const w = world()
@@ -74,7 +81,7 @@ export function compareClients({ digest, direct, clients, cases, world = () => n
       if (reply.exit !== undefined && (reply.exit === 0) !== reply.ok) found.push('exit status contradicts the reply')
     })
     if (!isDeepStrictEqual(mine.effects, ref.effects)) found.push('effects differ')
-    if (mine.effects.length && mine.replies.every(reply => !reply.ok)) found.push('rejection had an effect')
+    if (mine.leaked) found.push('rejection had an effect')
     return { found, unknown: [] as string[] }
   }
   function compareIdle(client: Client, { viewers, resetAt, limits }: Extract<Case, { viewers: number }>) {
@@ -87,12 +94,14 @@ export function compareClients({ digest, direct, clients, cases, world = () => n
       const caughtUp = sent.filter(a => a.at === resetAt).map(a => a.account + ' ' + a.what)
       if (new Set(caughtUp).size < caughtUp.length) found.push('repeated catch-up')
       if (w.effects.some(e => e.evidenceAt !== undefined && e.evidenceAt !== e.at)) found.push('started on stale evidence')
+      if (!w.attempts.length) unknown.push('no active poller was recorded')
       if (w.attempts.some(a => !a.cause)) unknown.push('request without a cause')
       if (!isDeepStrictEqual(w.effects, ref.effects)) found.push('effects differ')
     }
     // Matching totals can hide a view that replaced a scheduled read.
     if (busy.attempts.some(a => a.cause === 'viewer')) found.push('viewer caused a request')
     if (busy.attempts.length !== quiet.attempts.length) found.push('viewers changed traffic')
+    if (viewers && !busy.displays.length) unknown.push('no view was recorded')
     if (busy.displays.some(d => d.observedAt === undefined)) found.push('undated display')
     if (!isDeepStrictEqual(busy.displays, ref.displays)) found.push('display differs')
     // Silence proves nothing unless the same recorder can see a known request.
@@ -227,6 +236,10 @@ test('rejections match with zero effects, a retry keeps one receipt and exit sta
     'wrongExit/replay': ['exit status contradicts the reply'],
     'vague/denied': ['error differs'],
   })
+  // An allowed write beside the rejection cannot hide a leak that direct shares.
+  const mixed: Case = { name: 'mixed', steps: [{ action: 'write', op: 'W', allowed: true }, { action: 'write', op: 'V' }] }
+  assert.deepEqual(compareClients({ digest: 'D', direct: leaky, clients: { copy: leaky }, cases: [mixed] }).reasons,
+    { 'direct/mixed': ['rejection had an effect'], 'copy/mixed': ['rejection had an effect'] })
 })
 
 test('a game and a newsroom may word one package differently but neither may add a write', () => {
@@ -288,6 +301,18 @@ test('equal totals cannot hide a viewer, an overspend, a missing cause or a dead
   const untraced = compare({ untraced: { idle: factory({ cause: 'none' }) } }, [quiet])
   assert.deepEqual(untraced.unverified, ['untraced/idle'])
   assert.deepEqual(untraced.reasons, { 'untraced/idle': ['request without a cause'] })
+
+  // Its traffic bypasses the recorder while its effects and displays match.
+  const hidden: Client = { idle: (w, viewers) => {
+    const other = new World()
+    factory()(other, viewers)
+    w.effects.push(...other.effects)
+    w.displays.push(...other.displays)
+  } }
+  assert.deepEqual(compare({ hidden }, [quiet]).reasons, { 'hidden/idle': ['no active poller was recorded'] })
+  const unseen: Client = { idle: w => factory()(w, 0) }
+  assert.deepEqual(compareClients({ digest: 'D', direct: unseen, clients: {}, cases: [quiet] }).reasons,
+    { 'direct/idle': ['no view was recorded'] })
 
   const dead = compare({ cli }, [quiet], { world: () => new World(false) })
   assert.deepEqual([dead.passed, dead.failed, dead.unverified], [[], [], ['direct/idle', 'cli/idle']])
