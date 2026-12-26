@@ -5,7 +5,7 @@ import { snapshot, type Request, type RunEvent, type Snapshot } from './snapshot
 const x = { project: 'game', run: 'r1', attempt: 'X' }, y = { ...x, attempt: 'Y' }
 const event = (position: number, seq: number, kind: string, change: Partial<RunEvent> = {}): RunEvent =>
   ({ scope: x, source: 'runner', epoch: 'e1', seq, revision: 1, position, occurredMs: seq * 1000, kind, ...(kind === 'wait' && { reason: 'review' }), ...change })
-const end = (position: number, throughSeq: number, change = {}) => ({ position, source: 'runner', epoch: 'e1', throughSeq, ...change })
+const end = (position: number, throughSeq: number, change = {}) => ({ scope: x, position, source: 'runner', epoch: 'e1', throughSeq, ...change })
 function show(events: RunEvent[], change: Partial<Request> = {}) {
   const result = snapshot({ ...x, through: 100, asOfMs: 10_000, maxAgeMs: 5000, events, terminal: null, ...change })
   assert.ok(typeof result !== 'string', String(result))
@@ -34,6 +34,16 @@ test('another attempt between two events is not a gap', () => {
   // The same attempt name in another project or run is not this attempt either.
   for (const change of [{ project: 'other' }, { run: 'r2' }]) {
     assert.equal(show([event(1, 1, 'start', { scope: { ...x, ...change } })]).coverage, 'unavailable')
+  }
+})
+
+test('the end of another attempt cannot complete this one', () => {
+  // X and Y share a source and an epoch, and both sent two events.
+  const events = [event(1, 1, 'start'), event(2, 1, 'start', { scope: y }), event(3, 2, 'wait'), event(4, 2, 'wait', { scope: y })]
+  for (const scope of [y, { ...x, run: 'r2' }, { ...x, project: 'other' }]) {
+    assert.deepEqual(show(events, { ends: [end(5, 2, { scope })] }).reasons, ['no end from runner e1'])
+    // It cannot make a complete attempt look unfinished either.
+    assert.equal(show(events, { ends: [end(5, 2), end(6, 9, { scope })] }).coverage, 'complete')
   }
 })
 

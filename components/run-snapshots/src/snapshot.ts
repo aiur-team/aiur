@@ -13,8 +13,8 @@ export type RunEvent = {
 }
 export type Request = Scope & {
   through: number, asOfMs: number, maxAgeMs: number, events: readonly RunEvent[]
-  // The source said it sent nothing after `throughSeq`.
-  ends?: readonly { position: number, source: string, epoch: string, throughSeq: number }[]
+  // The source said it sent nothing after `throughSeq` for this attempt.
+  ends?: readonly { scope: Scope, position: number, source: string, epoch: string, throughSeq: number }[]
   terminal: { scope: Scope, position: number, exit: number | null } | null
 }
 type Freshness = 'fresh' | 'stale' | 'unknown'
@@ -89,7 +89,8 @@ export function snapshot(request: Request): Snapshot | 'wrong-scope' | 'bad-posi
     reasons.push(`missing ${from === to ? from : from + '-' + to} from ${source} ${epoch}`)
   }
   const finished = new Map<string, number>()
-  for (const { position, source, epoch, throughSeq } of [...ends].sort((a, b) => a.position - b.position)) {
+  for (const { scope, position, source, epoch, throughSeq } of [...ends].sort((a, b) => a.position - b.position)) {
+    if (!mine(scope)) continue
     if (!counter(throughSeq)) throw new TypeError('invalid end')
     if (position <= through) finished.set(label(source, epoch), throughSeq)
   }
