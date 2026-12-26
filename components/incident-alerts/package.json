@@ -6,9 +6,13 @@
   "type": "module",
   "files": [
     "dist/signal.js", "dist/signal.d.ts",
+    "dist/recovery.js", "dist/recovery.d.ts",
+    "dist/notices.js", "dist/notices.d.ts",
     "NOTICE"
   ],
   "exports": {
-    "./signal": { "types": "./dist/signal.d.ts", "import": "./dist/signal.js" }
+    "./signal": { "types": "./dist/signal.d.ts", "import": "./dist/signal.js" },
+    "./recovery": { "types": "./dist/recovery.d.ts", "import": "./dist/recovery.js" },
+    "./notices": { "types": "./dist/notices.d.ts", "import": "./dist/notices.js" }
   }
 }
