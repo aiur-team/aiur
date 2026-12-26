@@ -25,6 +25,7 @@ export const contract = {
     'Partial search, an absent field, a ticket outside the searched scope, unknown owner or unknown coverage gives incomplete. It never means that no work exists.',
     'A changed scope, project, action, reason, proposal, actor, ticket, revision or owner generation gives stale, also when the first owner came back.',
     'One project and work key get at most one ticket, whatever happens to a reply or a host. The same title elsewhere is other work.',
+    'A submission needs a full look at exactly its own project since the last reply and since the host was lost. A look at another project does not count.',
     'Every look, read and edit needs a current grant for that project. An edit lands only on the reviewed revision and owner generation. Its owner gets one message.',
     'The source closes only after every requirement, decision and link was read back from the survivor. A dependent never waits for nothing.',
     'A cycle, a missing decision or a changed ticket stops the transfer and leaves the source open.',
@@ -62,7 +63,8 @@ export type WeakerPlan = 'similar words match' | 'partial search is enough' | 'u
   'one shared need combines' |
   'keep only outcomes of matches' | 'name a ticket for each need' | 'an absent field is fine' |
   'another project may be changed' | 'another project never counts' |
-  'cite every match' | 'take covered needs again' | 'every match is a duplicate' | 'hide related work' | 'ignore the project' | 'ignore the action' | 'ignore the reason' | 'a ticket outside the scope is fine'
+  'cite every match' | 'take covered needs again' | 'every new ticket needs a reason' |
+  'every match is a duplicate' | 'hide related work' | 'ignore the project' | 'ignore the action' | 'ignore the reason' | 'a ticket outside the scope is fine'
 
 const name = (ticket: Ticket) => JSON.stringify([ticket.project, ticket.ref])
 const holder = (claim: Claim) => claim && claim !== 'unknown' ? claim.holder : ''
@@ -113,7 +115,7 @@ export function plan(proposal: Proposal, reviewed: { by: Proposal, search: Searc
   const verified = (ticket: Ticket, need: Need) => ticket.covers[need] === 'verified' || (weaker === 'promised is verified' && ticket.covers[need] === 'promised')
   if (needs.every(need => counted.some(ticket => verified(ticket, need)))) return { is: 'cite',
     cited: counted.filter(ticket => weaker === 'cite every match' ? covers(ticket) : needs.some(need => verified(ticket, need))).map(name) }
-  if (proposal.create && counted.some(covers)) return proposal.reason?.trim() || weaker === 'no reason needed' ? propose('create', [], [...needs]) : { is: 'reasonRequired' }
+  if (proposal.create && (counted.some(covers) || weaker === 'every new ticket needs a reason')) return proposal.reason?.trim() || weaker === 'no reason needed' ? propose('create', [], [...needs]) : { is: 'reasonRequired' }
   // Tickets with the same needs are a duplicate for a person to review. One group at a time, and a partial overlap is not one.
   const twins = matches.filter(ticket => matches.some(other => other !== ticket && covers(other) === covers(ticket))), group = twins.filter(ticket => covers(ticket) === covers(twins[0]))
   if (weaker === 'one shared need combines' && needs.some(need => matches.filter(ticket => has(ticket, need)).length > 1)) return propose('consolidate', matches)
@@ -252,6 +254,7 @@ test('BO-08 negative control: each weaker review proposes something wrong', () =
     'promised is verified': 'promise taken as a result', 'one shared need combines': 'partial overlap combined',
     'keep only outcomes of matches': 'outcome dropped', 'name a ticket for each need': 'wrong producers', 'another project may be changed': 'other project changed',
     'another project never counts': 'finished work done again', 'cite every match': 'wrong source named', 'take covered needs again': 'covered need taken again',
+    'every new ticket needs a reason': 'reason asked for nothing',
       'every match is a duplicate': 'partial overlap combined',
     'hide related work': 'related work hidden', 'ignore the project': 'old review used', 'ignore the action': 'old review used', 'ignore the reason': 'old review used',
       'a ticket outside the scope is fine': 'gap taken as an answer',
@@ -264,28 +267,37 @@ export type Project = 'g1' | 'g2'
 type Item = { revision: number, generation: number, needs: readonly Host[], messages: Partial<Record<Host, 'owed' | number>> }
 type Request = { host: Host, project: Project, kind: 'create' | 'extend', revision: number, generation: number, at: 'travelling' | 'handled' }
 export type State = { keyed: boolean, granted: Record<Project, boolean>, tickets: Record<Project, Item | null>, requests: readonly Request[]
-  // What each host last saw for g1. null: nothing reliable.
-  saw: Record<Host, 'none' | { revision: number, generation: number, mine: boolean } | null> }
-export type Action = { do: 'look', host: Host, full: boolean } | { do: 'submit', host: Host, project: Project } | { do: 'arrive' | 'vanish' | 'reply', at: number }
+  // What each host last saw in each project. null: nothing reliable.
+  saw: Record<Host, Record<Project, Seen>> }
+type Seen = 'none' | { revision: number, generation: number, mine: boolean } | null
+export type Action = { do: 'look', host: Host, project: Project, full: boolean } | { do: 'submit', host: Host, project: Project } | { do: 'arrive' | 'vanish' | 'reply', at: number }
   | { do: 'message', host: Host } | { do: 'host lost', host: Host } | { do: 'new owner' } | { do: 'revoke', project: Project }
 export type Weaker = 'create without a key' | 'nothing found means create again' | 'title is the key' | 'partial look is enough' | 'late write ignores the grant' |
   'ignore the generation at the edit' | 'ignore the revision at the edit' |
-  'send the message again' | 'submit without a grant' | 'look without a grant' | 'one grant fits all' | 'message without a grant'
+  'send the message again' | 'submit without a grant' | 'look without a grant' | 'one grant fits all' | 'message without a grant' |
+  'no look at another project' | 'one look fits all projects'
 
-const begin = (keyed: boolean): State => ({ keyed, granted: { g1: true, g2: true }, tickets: { g1: null, g2: null }, requests: [], saw: { h1: null, h2: null } })
+const blind: Record<Project, Seen> = { g1: null, g2: null }
+const begin = (keyed: boolean): State => ({ keyed, granted: { g1: true, g2: true }, tickets: { g1: null, g2: null }, requests: [], saw: { h1: blind, h2: blind } })
 
 /** Makes one step of a host, the tracker or an owner. Undefined means that this cannot happen now. */
 export function step(s: State, a: Action, weaker?: Weaker): { state: State, answer: string } | undefined {
   const to = (answer: string, change: Partial<State> = {}) => ({ answer, state: { ...s, ...change } })
-  const see = (host: Host, item: Item | null) => ({ ...s.saw, [host]: item ? { revision: item.revision, generation: item.generation, mine: item.needs.includes(host) } : 'none' as const })
+  const see = (host: Host, project: Project, seen: Seen) =>
+    seen === s.saw[host][project] ? {} : { saw: { ...s.saw, [host]: { ...s.saw[host], [project]: seen } } }
   const may = (project: Project) => s.granted[project] || (weaker === 'one grant fits all' && (s.granted.g1 || s.granted.g2))
   switch (a.do) {
-    case 'look': return !may('g1') && weaker !== 'look without a grant' ? to('denied', { saw: { ...s.saw, [a.host]: null } }) : a.full || weaker === 'partial look is enough' ? to(a.full &&
-      s.tickets.g1 ? 'found' : 'none', { saw: see(a.host,
-      a.full ? s.tickets.g1 : null) }) : to('incomplete', { saw: { ...s.saw, [a.host]: null } })
+    case 'look': {
+      if (a.project === 'g2' && s.tickets.g2) return
+      if (!may(a.project) && weaker !== 'look without a grant') return to('denied', see(a.host, a.project, null))
+      if (!a.full && weaker !== 'partial look is enough') return to('incomplete', see(a.host, a.project, null))
+      const item = a.full ? s.tickets[a.project] : null
+      return to(item ? 'found' : 'none', see(a.host, a.project, item ? { revision: item.revision, generation: item.generation, mine: item.needs.includes(a.host) } : 'none'))
+    }
     case 'submit': {
       if (!may(a.project) && weaker !== 'submit without a grant') return to('denied')
-      const saw = a.project === 'g1' ? s.saw[a.host] : 'none'
+      const own = s.saw[a.host][a.project]
+      const saw = own ?? (weaker === 'no look at another project' && a.project === 'g2' ? 'none' : weaker === 'one look fits all projects' ? s.saw[a.host].g1 : null)
       if (!saw) return to('incomplete')
       if (saw !== 'none' && saw.mine) return to('already there')
       if (saw === 'none' && !s.keyed && weaker !== 'create without a key') return to('proposal only')
@@ -314,7 +326,7 @@ export function step(s: State, a: Action, weaker?: Weaker): { state: State, answ
     }
     case 'vanish': return s.requests[a.at]?.at === 'travelling' ? to('nothing', { requests: s.requests.filter((_, i) => i !== a.at) }) : undefined
     // A reply only tells its host to look again. A lost reply is a host that never looks.
-    case 'reply': return s.requests[a.at]?.at === 'handled' ? to('look again', { requests: s.requests.filter((_, i) => i !== a.at), saw: { ...s.saw, [s.requests[a.at].host]: null } }) : undefined
+    case 'reply': return s.requests[a.at]?.at === 'handled' ? to('look again', { requests: s.requests.filter((_, i) => i !== a.at), ...see(s.requests[a.at].host, s.requests[a.at].project, null) }) : undefined
     case 'message': {
       const item = s.tickets.g1, owed = item?.messages[a.host]
       if (!item || owed === undefined) return
@@ -322,7 +334,7 @@ export function step(s: State, a: Action, weaker?: Weaker): { state: State, answ
       if (owed !== 'owed' && weaker !== 'send the message again') return to('already told')
       return to('told', { tickets: { ...s.tickets, g1: { ...item, messages: { ...item.messages, [a.host]: owed === 'owed' ? 1 : owed + 1 } } } })
     }
-    case 'host lost': return to('done', { saw: { ...s.saw, [a.host]: null } })
+    case 'host lost': return to('done', { saw: { ...s.saw, [a.host]: blind } })
     case 'new owner': return s.tickets.g1 && s.tickets.g1.generation === 1 ? to('done', { tickets: { ...s.tickets, g1: { ...s.tickets.g1, generation: 2 } } }) : undefined
     // A grant for g2 has no use once its ticket is there.
     case 'revoke': return s.granted[a.project] && !(a.project === 'g2' && s.tickets.g2) ? to('done', { granted: { ...s.granted, [a.project]: false } }) : undefined
@@ -330,21 +342,21 @@ export function step(s: State, a: Action, weaker?: Weaker): { state: State, answ
 }
 
 const hosts = ['h1', 'h2'] as const
-const actions: Action[] = [...hosts.flatMap((host): Action[] => [{ do: 'look', host, full: true }, { do: 'submit', host, project: 'g1' }, { do: 'message', host }]),
+const actions: Action[] = [...hosts.flatMap((host): Action[] => [{ do: 'look', host, project: 'g1', full: true }, { do: 'submit', host, project: 'g1' }, { do: 'message', host }]),
   // Both leave a host without reliable knowledge.
-  { do: 'look', host: 'h1', full: false }, { do: 'host lost', host: 'h2' },
+  { do: 'look', host: 'h1', project: 'g1', full: false }, { do: 'host lost', host: 'h2' }, { do: 'look', host: 'h1', project: 'g2', full: true },
   { do: 'submit', host: 'h1', project: 'g2' }, ...[0, 1].flatMap(at => (['arrive', 'vanish', 'reply'] as const).map(name => ({ do: name, at }))), { do: 'new owner' }, { do: 'revoke',
     project: 'g1' }, { do: 'revoke', project: 'g2' }]
 
 // Written from the promises, on the tickets that exist. It never calls step.
 function broken(before: State, a: Action, after: State, answer: string) {
   if (answer === 'sent' && a.do === 'submit' && !before.granted[a.project]) return 'write without a grant'
-  if (a.do === 'look' && !before.granted.g1 && after.saw[a.host]) return 'read without a grant'
-  if (answer === 'sent' && a.do === 'submit' && a.project === 'g1' && !before.saw[a.host]) return 'sent on a partial search'
-  if (a.do === 'look' && !a.full && after.saw[a.host]) return 'sent on a partial search'
+  if (a.do === 'look' && !before.granted[a.project] && after.saw[a.host][a.project]) return 'read without a grant'
+  if (answer === 'sent' && a.do === 'submit' && !before.saw[a.host][a.project]) return 'sent without a look at this project'
+  if (a.do === 'look' && !a.full && after.saw[a.host][a.project]) return 'sent on a partial search'
   for (const project of ['g1', 'g2'] as const) {
     const old = before.tickets[project], now = after.tickets[project]
-    if (JSON.stringify(old) === JSON.stringify(now)) continue
+    if (old === now || JSON.stringify(old) === JSON.stringify(now)) continue
     if (['arrive', 'message'].includes(a.do) && !before.granted[project]) return 'write without a grant'
     if (a.do === 'arrive' && before.requests[a.at].project !== project) return 'wrong project'
     if (now?.generation === 9) return 'second ticket'
@@ -358,7 +370,10 @@ function broken(before: State, a: Action, after: State, answer: string) {
 }
 
 function explore(keyed: boolean, weaker?: Weaker, stopAt?: string) {
-  const first = begin(keyed), seen = new Set([JSON.stringify(first)]), queue = [first], answers = new Set<string>(), found = new Set<string>()
+  // Most parts of a state stay the same object, so the text of each part is kept.
+  const texts = new WeakMap<object, string>(), text = (part: object) => { const old = texts.get(part) ?? JSON.stringify(part); texts.set(part, old); return old }
+  const name = (s: State) => text(s.granted) + text(s.tickets) + text(s.requests) + text(s.saw)
+  const first = begin(keyed), seen = new Set([name(first)]), queue = [first], answers = new Set<string>(), found = new Set<string>()
   let steps = 0, complete = 0
   for (const before of queue) for (const action of actions) {
     if (stopAt && found.has(stopAt)) break
@@ -370,7 +385,7 @@ function explore(keyed: boolean, weaker?: Weaker, stopAt?: string) {
     if (fault) { found.add(fault); continue }
     // A refusal keeps every part, so there is no new state to look up.
     if ((Object.keys(before) as (keyof State)[]).every(part => before[part] === next.state[part])) continue
-    const key = JSON.stringify(next.state)
+    const key = name(next.state)
     if (!seen.has(key)) { seen.add(key); queue.push(next.state); if (next.state.tickets.g1?.needs.length === 2 && next.state.tickets.g2) complete++ }
   }
   return { states: seen.size, steps, answers, complete, found }
@@ -386,7 +401,7 @@ function run(path: Action[], weaker?: Weaker, keyed = true) {
   })
   return { state, answers }
 }
-const look = (host: Host): Action => ({ do: 'look', host, full: true }), submit = (host: Host, project: Project = 'g1'): Action => ({ do: 'submit', host, project })
+const look = (host: Host, project: Project = 'g1'): Action => ({ do: 'look', host, project, full: true }), submit = (host: Host, project: Project = 'g1'): Action => ({ do: 'submit', host, project })
 const arrive = (at = 0): Action => ({ do: 'arrive', at }), reply: Action = { do: 'reply', at: 0 }
 
 test('BO-08 allowed: extend recovery by the missing restore, and keep the export that shares its file', () => {
@@ -397,19 +412,26 @@ test('BO-08 allowed: extend recovery by the missing restore, and keep the export
   assert.deepEqual(plan(by, { by, search }, search), { is: 'extend', targets: ['["A","9"]'], related: [], missing: ['restore'], preserve: ['export check', 'decision D1'] })
   // Both hosts saw nothing. One ticket is made, the other host finds and extends it once.
   const { state, answers } = run([look('h1'), look('h2'), submit('h1'), submit('h2'), arrive(0), arrive(1), reply, reply, look('h2'), submit('h2'), arrive(), { do: 'message',
-    host: 'h2' }, { do: 'message', host: 'h2' }, submit('h1', 'g2'), arrive(1)])
-  assert.deepEqual([answers[4], answers[5], ...answers.slice(10)], ['created', 'exists', 'extended', 'told', 'already told', 'sent', 'created'])
+    host: 'h2' }, { do: 'message', host: 'h2' }, look('h1', 'g2'), submit('h1', 'g2'), arrive(1)])
+  assert.deepEqual([answers[4], answers[5], ...answers.slice(10)], ['created', 'exists', 'extended', 'told', 'already told', 'none', 'sent', 'created'])
   assert.deepEqual([state.tickets.g1!.needs, state.tickets.g1!.messages, state.tickets.g2!.needs], [['h1', 'h2'], { h2: 1 }, ['h1']])
 })
 
 test('BO-08 refused: no keyed creation, a partial look, a new owner and an ended grant', () => {
   assert.deepEqual(run([look('h1'), submit('h1')], undefined, false).answers.at(-1), 'proposal only')
-  assert.deepEqual(run([{ do: 'look', host: 'h1', full: false }, submit('h1')]).answers, ['incomplete', 'incomplete'])
+  assert.deepEqual(run([{ do: 'look', host: 'h1', project: 'g1', full: false }, submit('h1')]).answers, ['incomplete', 'incomplete'])
   const made: Action[] = [look('h1'), submit('h1'), arrive(), reply, look('h2'), submit('h2')]
   assert.equal(run([...made, { do: 'new owner' }, arrive()]).answers.at(-1), 'stale')
   assert.equal(run([...made, { do: 'revoke', project: 'g1' }, arrive()]).answers.at(-1), 'denied')
   // An ended grant also ends the next look, and the other project keeps its own grant.
-  assert.deepEqual(run([look('h1'), { do: 'revoke', project: 'g1' }, look('h1'), submit('h1'), submit('h1', 'g2')]).answers, ['none', 'done', 'denied', 'denied', 'sent'])
+  assert.deepEqual(run([look('h1'), { do: 'revoke', project: 'g1' }, look('h1'), submit('h1'), look('h1', 'g2'), submit('h1', 'g2')]).answers,
+    ['none', 'done', 'denied', 'denied', 'none', 'sent'])
+  // A look at one project says nothing about the other. After a reply the host looks again.
+  const crossed = [look('h1'), submit('h1', 'g2')], back = [look('h1', 'g2'), submit('h1')]
+  assert.deepEqual([crossed, back, [submit('h1', 'g2')]].map(path => run(path).answers.at(-1)), ['incomplete', 'incomplete', 'incomplete'])
+  assert.deepEqual([run(crossed, 'one look fits all projects').answers[1], run([submit('h1', 'g2')], 'no look at another project').answers[0]], ['sent', 'sent'])
+  assert.deepEqual(run([look('h1', 'g2'), submit('h1', 'g2'), { do: 'revoke', project: 'g2' }, arrive(), reply, submit('h1', 'g2')]).answers.slice(3), ['denied', 'look again', 'denied'])
+  assert.deepEqual(run([look('h1'), look('h1', 'g2'), submit('h1'), arrive(), reply, submit('h1'), submit('h1', 'g2')]).answers.slice(5), ['incomplete', 'sent'])
 })
 
 test('BO-08 recovery: the first host is lost after the create, and the second finds the same ticket', () => {
@@ -423,7 +445,7 @@ test('BO-08 recovery: the first host is lost after the create, and the second fi
 test('BO-08 bounded: every order of two submissions, lost hosts and lost replies', () => {
   const keyed = explore(true), plain = explore(false)
   assert.deepEqual([...keyed.found, ...plain.found], [])
-  assert.deepEqual([keyed.states, keyed.steps, keyed.complete, plain.states, plain.steps], [33_344, 347_810, 6_616, 16, 128])
+  assert.deepEqual([keyed.states, keyed.steps, keyed.complete, plain.states, plain.steps], [53_816, 621_336, 7_072, 32, 288])
   for (const outcome of ['submit sent', 'submit denied', 'submit incomplete', 'submit already there', 'arrive created', 'arrive exists', 'arrive extended', 'arrive stale',
     'arrive denied', 'look denied', 'message told', 'message already told', 'message denied'])
     assert.ok(keyed.answers.has(outcome), outcome)
@@ -436,7 +458,8 @@ test('BO-08 negative control: each weaker submission breaks its promise', () => 
     'late write ignores the grant': 'write without a grant', 'ignore the generation at the edit': 'edit on an old review', 'ignore the revision at the edit': 'edit on an old review',
       'send the message again': 'owner told twice',
     'submit without a grant': 'write without a grant', 'look without a grant': 'read without a grant', 'one grant fits all': 'read without a grant',
-    'message without a grant': 'write without a grant' }
+    'message without a grant': 'write without a grant',
+    'no look at another project': 'sent without a look at this project', 'one look fits all projects': 'sent without a look at this project' }
   for (const [weaker, fault] of Object.entries(expected)) assert.ok(explore(weaker !== 'create without a key', weaker as Weaker, fault).found.has(fault), weaker)
 })
 
