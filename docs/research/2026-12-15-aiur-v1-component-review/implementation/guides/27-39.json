@@ -72,7 +72,7 @@
     "features": [
       ["Help open PRs land first","Give available workers existing fixes and reviews before starting new tickets."],
       ["Pace work across projects","Check landing rate, CI capacity and each project’s share. Keep independent queues moving."],
-      ["Preview the next placement","Prefer a GPU gateway for graphics. Require a GPU only for steps that need it. Reroute other work."]
+      ["Preview the next placement","Compare compatible hosts before launch. Keep restricted jobs in place and respect spending limits."]
     ],
     "diagram": {
       "input": ["ticket","Ready work"],
@@ -134,7 +134,7 @@
   {
     "id": "BO-33",
     "features": [
-      ["Record delivery by branch","Keep arrivals, merges, unfinished work and CI time with their timestamps and sources."],
+      ["Record delivery costs","Track PRs, unfinished work and CI time. Count shared setup once and show gaps in usage."],
       ["Trace a stalled task","Read the sequence of pauses, inputs and starts. Follow a source link or see where records are missing."],
       ["Record app metrics at the source","With opt-in, count editor loads and failures by product, project and version in the app’s own store."]
     ],
@@ -159,7 +159,7 @@
   {
     "id": "BO-34",
     "features": [
-      ["Identify the failing step","Trace a red summary to the job and logs for the exact commit and attempt."],
+      ["Find where the run stopped","Distinguish a provider refusal, a setup problem and a failed test for the exact attempt."],
       ["Separate unrelated failures","Compare with the target. A shared failure can coexist with a new regression in the same run."],
       ["Suggest one confirming check","Link the evidence and explain what would distinguish the likely causes."]
     ],
@@ -181,7 +181,7 @@
   {
     "id": "BO-35",
     "features": [
-      ["Group related failures","Group repeated failures or a growing backlog by project, branch and cause."],
+      ["Group related failures","Group runs by project, resource and cause. Two faults can share a test name."],
       ["Identify who can help","Show affected runs, the owner, next action and next check. Count repeat reports once."],
       ["Confirm recovery","See when service returned and whether anyone verified the fix."]
     ],
@@ -205,7 +205,7 @@
   {
     "id": "BO-36",
     "features": [
-      ["Gather open cases","See outstanding decisions and incidents even when the Executor is offline."],
+      ["Gather open cases","Recover open decisions and incidents after a restart. Keep answered revisions out of the inbox."],
       ["Claim a case","One responder takes the case. Only an authorized Command answers a Request."],
       ["Preview unread items","See one entry for a forwarded message without marking the original as read."]
     ],
@@ -274,7 +274,7 @@
     "id": "BO-39",
     "features": [
       ["Find a worker","Group local and cloud attempts by ticket. Distinguish queued jobs, live workers and missing evidence."],
-      ["Track queues across projects","Compare the oldest open PR with work that can move now. Flag missing or stale reports."],
+      ["Track work across projects","See waiting work even without a live session. Check its owner, next action, deadline and report age."],
       ["Flag competing claims","Flag conflicts when current reports disagree about ownership or release."]
     ],
     "diagram": {

@@ -24,6 +24,7 @@ Name an existing consumer to run that last check. Create a separate integration 
 ```text
 Goal       One sound per confirmed hit in the playable arena. No sound on a miss.
 Reuse      Combat C owns hit confirmation. Animation A owns contact timing.
+Method     Approved audio check v3. Require one sound on hit and none on miss.
 Evidence   C active on host B, no published head. A ready on revision 7.
 Do now     Mix the clip. Test hit, replay and miss with the approved sample.
 Wait       Wiring needs C's hit event. Inspect a ready PR. Ship on verified landing.
@@ -35,6 +36,23 @@ These are example facts. Scope each reference by repository, project, immutable 
 - **Before filing and again before work.** Use existing project bindings, ticket and PR reads, [fleet observations](../components/BO-39.md) and shared claims. Include planned work with no session, and in-progress work across participating machines with no PR. Reuse the existing repository mirror. A missing peer or restricted source can never prove absence. Show unknown coverage without leaking hidden names or counts. A new viewer creates no upstream scan.
 - **When scope changes.** Repeat just the affected comparison on a new requirement, newly identified dependency, conflicting ownership, changed contract or head, or a restart. Give active consumers a short change notice. A new requirement can arrive between initial intake and launch. Bind contested scope to a fresh compare-and-apply decision. If the agent sees an overlooked overlap it can submit the same proposal mid-turn.
 - **If the set is large.** Show exact related producers first, then the nearest plausible candidates, with a path to the complete authorized view. Truncating the display must not truncate the eligibility check. Do not maintain a second search service, broadcast every ticket to all agents or add a mandatory model call.
+
+## Before writing a helper
+
+**First look for the result.** Can another agent already supply this check, wait or artifact for these exact inputs? Follow the existing producer or reuse valid evidence. Require matching revision, scope, environment, freshness, trust and policy. Keep any required independent check. A different revision may need another run of the same operation. A different audience needs its own authorization.
+
+1. **Find the method once.** From the worker brief open the approved project entry or native feature. When unclear, use [Skill Directory](../components/BO-42.md#v1-42-b) for one qualified operation and its proof. Check the owner, version, supported host, trust and access. A missing entry or denied lookup proves no absence. Never execute a pasted script or load an entire catalog to discover one action.
+2. **Vary the inputs.** Keep the method in the owning component or project. Supply the target, revision, allowed inputs and caller-specific limits separately. Each consumer retains its own grant, deadline and receipt. Share compatible reads. Changing the ticket number should require no edits to the method. A mechanism already owned by the host needs no Aiur wrapper unless the caller lacks a required guarantee.
+3. **Close the gap once.** If an approved method is hard to find, fix its link. If a feature is missing, route one example and a failing case through [the same intake and owner check](#decide-whether-to-share-wait-or-continue). Two agents needing the feature should find the same proposal. Prefer removing the work, then a native capability, then a short guide. Put repeatable logic or a required guard in the existing owner's reviewed operation. For an authorized build, link the missing method to its existing owner’s ticket and publish one tested example through the regular review path. Keep a local workaround scoped until reviewed. Withdraw superseded copies after the replacement passes and outstanding waits are reconciled.
+
+| Need | Reference the next worker gets |
+| --- | --- |
+| Set up a listener or check a PR | [Wait condition](#a-wait-that-outlives-its-caller), [funded reader](FRESHNESS.md#share-only-compatible-work) and existing result if current. No personal poller or list of PRs. |
+| Run a suite or check a push | [Project test entry](LANDING.md#before-a-managed-push), trusted recipe revision, declared environment and expected proof. CI remains authoritative for required checks. |
+| Resume a research question | Reuse a permitted [prior answer](../components/BO-55.md#v1-55-b) with its source revision, assumptions and expiry. After compaction, require zero repeated searches for an unchanged, covered answer. Refresh only a changed premise. |
+| Recreate a review page, setup, deployment check or handoff | Link to the [decision](REQUEST.md#project-an-answer), [approved setup](../components/BO-54.md#design), [target check](../launch/POST-MERGE.md#joint-verification) or [current work](COORDINATION.md#recover-the-current-work). Pass only permitted references. |
+
+**Second caller test.** A fresh worker on another authorized host finds the same reviewed entry without chat, changes the subject and obtains the right proof with zero new helper definitions. Change the pinned method or revoke access. Expect revalidation or an explicit gap, never reuse of a stale result. [Measure the whole cost](OPTIMIZE.md#the-cost-of-rebuilding-a-method) before claiming savings.
 
 ## Decide whether to share, wait or continue
 
@@ -70,6 +88,20 @@ When an outside tracker writer bypasses the plan owner, reconcile the combined e
 
 Use [the existing shared authority](COORDINATION.md#minimal-shared-evidence). In an embedded product its workflow host can own the entire continuation. The factory needs one durable record of what remains and one authorized admission. Avoid duplicating a host timer, queue or database. A safe recovery must work without the Executor, a chat product or the original laptop.
 
+### A wait that outlives its caller
+
+One illustrative request is “Watch PR P at head H for required checks, return the result to step S by 16:00 UTC.” This describes inputs to the existing workflow host. No shell callback or new CLI command. For an unattended wait require an authorized owner, one typed condition, scoped source and revision, consumer and generation, completion operation, deadline, notification target and the recovery path above. Distinguish a deadline to check from permission to act. A supervised one-shot read needs none of this machinery.
+
+| When | Owner and outcome |
+| --- | --- |
+| A child must wait | Workflow confirms the saved step is recoverable independently of this session before detaching. [Runner](../components/BO-01.md#v1-01-c) records the actual attempt and stop evidence. The host renews its watch without a model. No actionable change means no parent turn. Coalesce routine park notices where supported. Expose unavoidable harness wakes and count them. |
+| Two subscribers or a replacement arrive | Share compatible observations. Keep separate consumer conditions, deadlines and grants. One subscription ending cannot cancel another. One [occurrence](../components/BO-18.md#v1-18-b) can request a check. Apply the admission rule above per current step. |
+| Result, failure or deadline | Check current evidence first. Deliver a material result or request one decision under [event attention](../launch/PROGRESS.md#event-attention). A missed deadline with no resolution opens one scoped [incident](../components/BO-35.md#v1-35-a) with owner and next check. A timeout never implies consent, a retry or release of a claim. |
+| The host disappears | A permitted existing timer or event consumer outside the failed session checks overdue obligations and reconciles the original key. Planned sleep before the due time is healthy. Distinguish stopped, unreachable and unknown. Without an independent path, mark manual recovery required before parking. Never promise an automatic wake. |
+| A helper exits | Record which outputs arrived and recover the rest by the original key. Keep the only recoverable copy until each required output is collected or an authorized owner resolves the loss. Verify the requested output independently. An exit or chat message alone proves neither collection nor delivery. |
+
+Race a completion during registration against an expired listener, a repeated hook, a container loss and the deadline. Coalesce concurrent checks of the same version. Expect no second admission and no model turn for renewal. Repeat with only half the output, then a replaced head. Keep both unverified. Show overdue and unobservable work in the [same scoped view](COORDINATION.md#recover-the-current-work).
+
 ### Can a second machine recover the clip?
 
 The saved wait can survive even when the only copy of the clip was on a lost disk. Before offering automatic handoff, [Workflow Engine](../components/BO-19.md#v1-19-b) needs an approved reference to the exact revision and digest of the finished output, or verified reproducible inputs. Reuse the host's existing artifact store or repository. Save only the permitted reference and evidence. Never upload private edits just to enable handoff.
@@ -103,4 +135,4 @@ Use the [paired trial design](../../BENCHMARK.md). Compare direct delegation, th
 
 ## Where to start
 
-[36 ticket examples](handoffs.json) apply inside existing scopes across 26 proposals. Begin with the supplied context fixture in #9062 and preserve recovery in #9063. At #9088 and #9211 exercise discovery and the exact edge. At #9095 and #9133 require the cross-host consumer. Simulate peers in unit work. No additional package, active issue, background service or change to the [pilot sequence](../launch/PILOT.md).
+[49 ticket examples](handoffs.json) apply inside existing scopes across 34 proposals. Begin with the supplied context fixture in #9062 and preserve recovery in #9063. At #9088 and #9211 exercise discovery and the exact edge. At #9095 and #9133 require the cross-host consumer. Simulate peers in unit work. No additional package, active issue, background service or change to the [pilot sequence](../launch/PILOT.md).

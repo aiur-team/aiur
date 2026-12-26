@@ -26,13 +26,25 @@ The skill links describe the planned actions. No installed slash command is assu
 ## Why this order
 
 1. **Runner first.** Reserve the key (#9061), bind the receiving role (#9062), recover the original attempt (#9063), then verify one packed handoff (#9064). Binding moves ahead of recovery because a worker missing required context must never take its first turn. Both middle tickets use fixtures. Both remain required for the consumer.
-2. **Record a baseline immediately.** Waiting until positions 98 and 110 loses evidence about earlier work. Use [Run Telemetry](../components/BO-31.md#v1-31-a) and [Analytics](../components/BO-33.md#v1-33-a) with the first component checks. Keep [the performance record](https://github.com/aiur-team/aiur/blob/v1/CONTRIBUTING.md#measure-a-change) current at each improvement. The two extra owner switches buy a baseline. No hard edges, pilot assignments or approved donation scopes change.
+2. **Record a baseline immediately.** Waiting for the full reporting stack loses evidence about earlier work. Use [Run Telemetry](../components/BO-31.md#v1-31-a) and [Analytics](../components/BO-33.md#v1-33-a) with the first component checks. Keep [the performance record](https://github.com/aiur-team/aiur/blob/v1/CONTRIBUTING.md#measure-a-change) current at each improvement. The two extra owner switches buy a baseline. No hard edges, pilot assignments or approved donation scopes change.
 3. **Pull forward five small units if the files stop sufficing.** #9211 and #9212 validate the saved order and structural waves. #9215 resolves one skill's pinned content. #9219 and #9220 index and route one action. Use this very plan and the same handoff example as fixtures. Do not require installation, automatic discovery or a live scheduler.
 4. **Keep a direct path to the creator.** If those files already work, skip those five units. After #9064, use #9116 as the first supervised fixture. #9117, #9251 and #9253 complete the local review exercise. This eight-ticket subset does not prove a live preview. The full three consumer proofs have 23 distinct prerequisites and outcomes including themselves.
 5. **Protect GitHub and the base early.** #9065–#9068 isolate funded upstream work. #9243 pins the dashboard route and existing UI before later integration. Keep the [zero-viewer-cost invariant](../integration/BUDGET.md) from the first snapshot. Use existing tracker and merge safeguards now.
 6. **Expand only when the next need is visible.** A collision promotes intake or claims. A failed required check promotes diagnosis. A second consumer can justify packaging common evidence. Work down the [remaining blocks](ORDER.md) one result at a time. The last row is full coverage only.
 
 The five units span three owners. If only skill lookup is painful, pick that pair directly. If a missing role file is the problem, #9215 alone may suffice. No need to implement unrelated contracts, skills or the rest of any owner. The complete integration proofs for all three tools require 16 tickets including Shared Contracts.
+
+## If the next worker repeats setup
+
+**23 December coordination review.** [Three audits](../../../2026-12-23-coordination-overhead/SYNTHESIS.md) found different agents rebuilding the same waits and losing them when their sessions ended. Keep direct delivery first. Move the 18 [event, wait and alert tickets](ORDER.md#connect-dependent-work) from positions 130–147 to 100–117, immediately after reusable guidance. The 30 remaining [observation and account tickets](ORDER.md#see-actual-work) move from 100–129 to 118–147. Run Telemetry and Analytics stay at 5 and 6 so we can compare outcomes from the start. [Inbox and Executor](ORDER.md#see-actual-work) stay at 148–154. No additional owner switches or graph edges. Keep the first 99 positions, the eight-ticket pilot, live assignments and holds.
+
+| First observed failure | Smallest response within an authorized scope |
+| --- | --- |
+| Another agent writes the same listener, check or test launcher | Start with the [existing operation](../integration/HANDOFFS.md#before-writing-a-helper). Fix one missing route at #9220 or the owner's binding. Use #9221 only for an explicit workflow review. |
+| A job waits on a dead list, old retry or missing queue entry | Use #9092 → #9093 for current eligibility. Try #9096 → #9098 and #9188 → #9189 for the latest attempt. #9100 → #9102 checks landing. Keep the full #9103 consumer behind its recorded inputs. |
+| An authorized wait must survive a lost caller | Start from #9124 → #9125 for catch-up, #9127 → #9128 for coalescing or #9130 → #9131 for a saved step. Choose the missing operation. Exercise the corresponding consumer before claiming integration. |
+
+These are entry points. Use `node docs/v1.mts order <issue>` for **all** hard prerequisites. Before the first shared run use the existing reader, authorization and capacity checks or stay supervised. Keep basic usage evidence and strict spend protection from the first attempt even when the wider reporting packages move later. Stop at the smallest verified result.
 
 ## Why a topological sort is insufficient
 

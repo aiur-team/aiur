@@ -79,11 +79,43 @@ Missing pages or conflicting sources hold only the affected action. At the first
 
 **Notify early, compose late.** Invalidate affected evidence immediately. Preserve the reviewed head when only the base moves. Refresh the integration candidate at the front after holds clear. Use a reviewed isolated recipe to regenerate lists, lockfiles or derived files from source and verify the result. Route ambiguous conflicts to the owner. Never mass-rebase waiting PRs. Parallelize preparation and independent tests. Serialize writes per target.
 
+### Before a managed push
+
+The project owns one reviewed fast-check entry and its selection rules. Use it locally and in CI where compatible. Derive required checks from the live trusted policy. Name missing or server-only coverage. Never execute a proposed change’s scripts in a privileged review. If two jobs change a generated file, use the existing regeneration rule above.
+
+For a permitted new head, collect the actual results for that tree, recipe, environment and [external inputs](#pin-inputs-across-repositories) before publishing. A started, unread or failed required local check cannot pass. For creation bind the repository, intended ref or PR target, operation key and expected absence. Confirm the returned identity before proceeding. Updates require the existing ref or PR identity and expected remote head. The publisher guards the live base, scope, holds, grant and [publication place](#dispatch-and-publish) through the write. If the base vanished, reconcile the intended replacement and invalidate affected checks. A draft is still a publication. Hold on a changed or unsupported precondition. Keep edits. Workspace Manager verifies the checkout and owns [retention](RETENTION.md#proposed-v1-process), never publication rights.
+
+**Test a shared recipe.** Add a required [nested test](OGM-CI.md#recheck-at-core-306fc8f) to the trusted selection. The second worker finds the current entry and proves that the test ran. A copied top-level file list, stale success or unread failure cannot authorize the push. Recheck the changed tree through the approved route.
+
+### Pin inputs across repositories
+
+The consuming repository records each required external input by authorized source and immutable revision or digest. [PR Check](../components/BO-10.md#v1-10-a) binds the resolved set and trusted producer to evidence scope. Compare a PR, its composed candidate and the target control against the **same** set. A missing or substituted input makes the affected proof incomplete. A passing check from a different set cannot clear it.
+
+Use [one approved updater](UPDATES.md#dependency-updates) for a proposed advance. Validate the changed pair in its own reviewed change. If a check on the prospective pair fails, report incompatibility and pin age to the owner without restarting unrelated PRs. If drift coverage is absent, show unknown. Try a one-day detection bound in the fixture. A pinned build alone cannot demonstrate [live compatibility](../launch/POST-MERGE.md#joint-verification).
+
 ## Protect queued checks
 
 Before dispatch, push or rerun, inspect fresh queue depth, head, newest attempts, required jobs, job fan-out and runner availability. Reserve capacity for the next eligible landing. Leave queued and green heads alone. Coalesce verified fixes into one push. A proven conflict can justify a replacement once safe. Wait for running work and never rerun an attempt merely because it is queued.
 
 Before an intentional cancellation, [Workflow](../components/BO-19.md#v1-19-b) records actor, cause, target, head, operation, budget and successor or explicit terminal stop. A new head supersedes the old one. Reconcile an outside cancellation from provider history. A cancellation never supplies passing evidence. An authorized lost run can resume once by key after reconciliation. A human stop, stale head, uncertain receipt or exhausted budget allows no restart. Default retry allowance is zero. Compare cancellations against a 10% trial target without sacrificing landings or required checks.
+
+### Before a delayed retry
+
+**Use the intended revision.** A saved run ID is evidence only. For a permitted retry, Workflow resolves the scoped repository, PR, expected head and required check against current base, candidate, producer, attempt order and concurrency group. [PR Check](../components/BO-10.md#v1-10-c) reports the latest evidence. [CI Diagnosis](../components/BO-34.md#v1-34-b) supplies a cause. Both stay read-only.
+
+If an old failure at H1 is retried after H2 starts, the provider may cancel H2 even though the request names H1. Refuse the retry. Repeat with a newer queued attempt on H1, changed inputs, already green work and an unordered history. Expect zero submissions. A live or unknown competing run also blocks the effect. The existing authorized provider path must exclude this race **through submission**. A provider offering only a read followed by an unconditional restart cannot support this guarantee. Return the evidence for review. No new CI write grant.
+
+Keep the tested inputs fixed. Require [new evidence](../launch/REVIEW-CYCLE.md#decide-when-to-review-again) that changes the retry decision, such as verified runner recovery after a confirmed infrastructure failure. Recheck permission, allowance and capacity. Commit the debit and replacement intent together. Race a timer with a hook and lose the reply. Reconcile by operation key and require one authorized successor. The same failure alone never qualifies.
+
+### Recover a removed entry
+
+On ejection or a missing group, [Merge Queue](../components/BO-11.md#v1-11-c) reconciles the original admission, current membership, PR state, exact head and target history. Keep ambiguity pending. Confirm each landing as below. For a proven exit with no landing, [Tickets](#keep-an-owner) retains one responsible owner, next action and due check.
+
+| Current evidence | Next action |
+| --- | --- |
+| Draft, hold, invalid base or conflict | Show the actual blocker. Reconcile a removal only through the selected queue under its own policy. Save the repair for the existing owner. |
+| Green but no longer in the queue | Explain the exit. Recheck the complete live admission rule before any permitted resubmission. Never loop on an absent entry. |
+| Failed group | [Diagnose the cause](#classify-a-run-that-never-tested). Use one incident for a proven shared fault. After recovery reconsider only members still eligible. Keep unrelated regressions visible. |
 
 ## Land a batch
 
@@ -106,6 +138,12 @@ Print a safe, plain reason for each failed gate, including observed value, unit,
 Reuse [one base incident](../launch/POST-MERGE.md#repair-a-red-build) across affected PRs and advancing tips while the same fault persists. Give one authorized repair top priority. Notification remains the default. Never penalize an author for a proven baseline fault or pass a red gate.
 
 Within one hour, prove a [test defect](TEST-HEALTH.md) or escalate. A fail then pass or a failure on the target alone cannot justify quarantine. Require owner authorization, equivalent independent protection, a repair issue, owner and expiry. Continue shadow runs. Restore the original requirement on expiry, changed symptoms, lost substitute or verified repair. Never auto-quarantine.
+
+### Classify a run that never tested
+
+[CI Diagnosis](../components/BO-34.md#v1-34-b) separates scheduling, setup and test execution on the exact attempt. A trusted provider billing refusal for the selected run and attempt plus evidence that no step ran supports **never started**. Use run-level evidence when the provider created no job. Empty pages, denied access or a timeout alone leave the cause unknown. A measured download stall during setup is a different infrastructure fault. Keep prior and independent test failures in view.
+
+[Incident Alerts](../components/BO-35.md#v1-35-a) groups by authorized project, affected resource, proven cause and active episode. Replay 28 refusals under one binding. Expect one open incident and zero retries until evidence of recovery. Keep different bindings isolated. A shared test name is a lead only. Compare phase, signature, input set, environment and control. Two different causes under one name need separate follow-up. A common cause gets one repair owner. Re-evaluate the current required checks before declaring recovery. [Test defect rules](TEST-HEALTH.md) still apply.
 
 ## Recover the project
 

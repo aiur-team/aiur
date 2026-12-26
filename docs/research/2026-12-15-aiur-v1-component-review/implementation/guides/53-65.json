@@ -91,7 +91,7 @@
   {
     "id": "BO-57",
     "features": [
-      ["Check the live version","Match the running build and the traffic it serves to the approved rollout."],
+      ["Check the live versions","Verify the running builds and their exposure together. Recheck each version after the test."],
       ["Test a real task","Check the exact build from a separate session with ordinary user permissions."],
       ["Verify a rollback","After a restore, check the prior version and repeat the same task."]
     ],
@@ -200,7 +200,7 @@
   {
     "id": "BO-62",
     "features": [
-      ["Diagnose stalled work","An Executor usually runs the skill to compare similar runs and check competing causes of slow delivery."],
+      ["Find repeated work","Trace slow steps and compare the cost of writing, finding and maintaining a shared helper."],
       ["Find unused capacity","Check which waiting tasks could actually use a free worker. Exclude holds and flag missing evidence."],
       ["Investigate an app failure","Use the app’s own evidence to propose an editor fix. Explain how to test the change and roll it back."]
     ],
