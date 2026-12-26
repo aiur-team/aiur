@@ -1,15 +1,22 @@
-import { lstatSync, readdirSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { lstatSync, readdirSync, readFileSync } from 'node:fs'
+import { posix, relative, sep } from 'node:path'
 import { run } from 'node:test'
 
 // Discover without importing anything. The repository checks already run
 // Donate's .mjs tests. Do not follow links into a checkout or dependencies.
+const unselected: string[] = []
 function discover(dir: string): string[] {
   if (!lstatSync(dir).isDirectory()) throw Error('Expected a regular components directory')
   return readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
-    const path = join(dir, entry.name)
+    const path = posix.join(dir, entry.name)
     if (entry.isDirectory() && entry.name !== 'node_modules') return discover(path)
-    return entry.isFile() && /\.test\.m?ts$/.test(entry.name) ? [path] : []
+    if (entry.isFile() && /\.test\.m?ts$/.test(entry.name)) return [path]
+    if (/\.test\.[cm]?[jt]sx?$/.test(entry.name)) {
+      const registered = entry.isFile() && dir === 'components/donate' && entry.name.endsWith('.mjs') &&
+        readFileSync('checks/donate.test.mjs', 'utf8').split('\n').includes("import '../" + path + "'")
+      if (!registered) unselected.push(path)
+    }
+    return []
   })
 }
 
@@ -18,6 +25,7 @@ if (args.length > 1 || args.length && args[0] !== '--list') {
   throw Error('Usage: node scripts/test-components.mts [--list]')
 }
 const files = discover('components').sort()
+if (unselected.length) throw Error('Unselected component tests: ' + JSON.stringify(unselected))
 if (!files.length) throw Error('No component tests selected')
 for (const file of files) console.log('selected', JSON.stringify(file))
 if (args.length) process.exit(0)
@@ -36,7 +44,7 @@ let finished = false
 const stream = run({ files, isolation: 'process', concurrency: 4, timeout: 90_000 })
 stream.on('test:pass', ({ file, name, skip, todo }) => {
   if (!skip && !todo) return
-  const path = file && relative('.', file)
+  const path = file && relative('.', file).split(sep).join('/')
   if (path && !todo && optional(path, name, skip)) optionalSkips++
   console.log('unverified', JSON.stringify({ path, name, skip, todo }))
 })
@@ -48,7 +56,7 @@ stream.on('test:summary', ({ file, counts, success }) => {
     finished = success
     return
   }
-  const path = relative('.', file)
+  const path = relative('.', file).split(sep).join('/')
   if (!missing.has(path)) throw Error('Unexpected or duplicate test summary for ' + path)
   // Node also reports an empty script as one passing file at the top level.
   // Only accept the nested test runner's counts for that exact file.
