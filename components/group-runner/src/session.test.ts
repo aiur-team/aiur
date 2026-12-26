@@ -138,11 +138,12 @@ test('resume sends only what changed or was lost and keeps the turn count', asyn
   assert.deepEqual(f.log, ['restrict', 'deliver ' + brief.body])
   f.receipts = []
   f.log.length = 0
-  await ready(f)
+  const latest = await ready(f)
   assert.equal(disclosed(f), 2, 'compaction lost both')
+  assert.deepEqual(await again.turn('old brief'), { kind: 'stopped', reason: 'stale' })
   f.now = 4000
   f.spent = '1 USD'
-  assert.equal((await again.turn('two')).kind, 'done')
+  assert.equal((await latest.turn('two')).kind, 'done')
   assert.equal(f.turns[1].remainingMs, 6000)
   assert.deepEqual(await (await ready(f)).turn('three'), { kind: 'stopped', reason: 'turns' })
   const more = await ready(f, { limits: { ...run.limits, turns: 5 } })
@@ -216,4 +217,37 @@ test('missed progress intervals leave one request on the next ordinary turn', as
   assert.equal(f.turns.at(-1)!.remainingMs, 1000, 'an estimate adds no time')
   const off = await ready(fixture())
   for (const request of ['a1/1', undefined as unknown as string]) assert.equal(off.report({ ...reply, request }), false, 'nothing was requested')
+})
+
+test('a failed permission check retires every earlier handle, including an optional load in flight', async () => {
+  const f = fixture()
+  const stale = await ready(f, { progressIntervalMs: 1 })
+  f.now = 2
+  await stale.turn('first')
+  const loading = stale.loadOptional('layout')
+  f.inherited.push('remote-write')
+  f.canRestrict = false
+  const resumed = await f.open()
+  assert.equal(resumed.kind, 'unsupported')
+  assert.deepEqual(await stale.turn('must stay private'), { kind: 'stopped', reason: 'stale' })
+  assert.equal(await loading, false)
+  assert.equal(await stale.loadOptional('layout'), false)
+  assert.equal(stale.report({ attempt: 'a1', request: 'a1/1', percent: 80, step: 'late' }), false)
+  assert.equal(f.turns.length, 1)
+  assert.equal(disclosed(f), 2)
+  f.canRestrict = true
+  assert.equal((await (await ready(f)).turn('allowed')).kind, 'done')
+  assert.equal(f.opened, 1)
+})
+
+test('a different account cannot evict a valid session and a late optional load discloses nothing', async () => {
+  const f = fixture()
+  const handle = await ready(f, { optional: [{ ...run.optional[0], load: async () => {
+    f.now = run.limits.deadlineMs
+    return H3.body
+  } }] })
+  assert.equal((await f.open({ binding: { ...binding, account: 'other' } })).kind, 'conflict')
+  assert.equal((await handle.turn('still current')).kind, 'done')
+  assert.equal(await handle.loadOptional('layout'), false)
+  assert.equal(disclosed(f), 2)
 })
