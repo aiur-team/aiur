@@ -51,3 +51,32 @@ test('A trusted to-do event can lead to one grant. Text, a foreign label or an u
   assert.deepEqual(await offer('one'), first)
   assert.equal(state.leases.size, 1)
 })
+
+test('A step that is listed twice reaches no claim until the list is repaired. Another ticket goes on.', async () => {
+  type Steps = Parameters<typeof decide>[0]['evidence']['steps']
+  const x = { id: 'X' }, stopped = { id: 'X', paused: 'owner' }
+  const next = (ref: string, steps: Steps) => decide({ ref, revision: 'r1', scope: 'team/repo', generation: 'g1', atMs: 2,
+    evidence: { complete: true, closed: false, confirmedLaunch: false, attempt: 'none', owner: 'free', ready: true,
+      automatic: true, granted: true, competingOffer: false, labels: [], steps, children: [], prs: [], proof: null } }).key
+  // The wrong guard asks only whether some entry is free.
+  const anyFree = (ref: string, steps: Steps) => steps.some(step => !step.paused) ? ref + '/start' : undefined
+  async function dispatch(choose: typeof next, lists: Steps[]) {
+    const state: RepositoryState = { leases: new Map(), receipts: new Map() }
+    const store: ConditionalStore = { transact: (_, apply) => apply(state, 2) }
+    const claims: number[] = []
+    for (const [i, steps] of lists.entries()) {
+      for (const [ref, list] of [['T1', steps], ['T2', [{ id: 'build' }]]] as const) {
+        const key = choose(ref, list)
+        if (key) await claim({ repoId: 'team/repo', workKey: ref, scopes: [ref], holder: 'one', op: key + '/' + i,
+          action: 'acquire', expectedGeneration: '0', ttlMs: 10 }, store)
+      }
+      claims.push(state.leases.size)
+    }
+    return claims
+  }
+  for (const twice of [[stopped, x], [x, stopped]]) {
+    // T2 gets its claim at once. T1 waits while X is disputed or paused, and gets one after both are cleared.
+    assert.deepEqual(await dispatch(next, [twice, [stopped], [x]]), [1, 1, 2])
+    assert.deepEqual(await dispatch(anyFree, [twice, [stopped], [x]]), [2, 2, 2])
+  }
+})
