@@ -52,6 +52,18 @@ test('a refusal defers through the latest hint and a shorter hint never shortens
   assert.deepEqual(f.settle('z', { limited: true, resetAtMs: 50 * s, retryAfterMs: 5 * s }), { kind: 'settled', cooldownUntilMs: 50 * s })
 })
 
+test('a refusal with allowance left waits for the retry delay, not the hourly reset', () => {
+  // A secondary limit also carries the reset of the healthy primary window.
+  const f = fixture(), healthy = { limited: true, remaining: 4000, resetAtMs: hour }
+  f.admit({ op: 'x' })
+  assert.deepEqual(f.settle('x', { ...healthy, retryAfterMs: 90 * s }), { kind: 'settled', cooldownUntilMs: 90 * s })
+  f.at(90 * s)
+  f.admit({ op: 'y' })
+  assert.deepEqual(f.settle('y', healthy), { kind: 'settled', cooldownUntilMs: 150 * s })
+  f.at(150 * s)
+  assert.equal(f.admit().kind, 'admitted')
+})
+
 test('two instances and two actors racing for the last request admit exactly one across a restart', async () => {
   const f = fixture()
   f.observe(1, hour)
