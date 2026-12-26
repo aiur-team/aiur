@@ -146,12 +146,13 @@ export async function openSession(run: Run, provider: Provider, store: Store, cl
       const reply = await provider.turn(session, input).catch(() => null)
       // The turn may have run. Leave it open so nobody sends it again.
       if (!reply) return uncertain
-      const deliver = store.transact(attempt, saved => {
-        if (saved?.handle !== handle || !saved.turnOpen || saved.turns !== claim.turns + 1) return { result: false }
-        return { result: !saved.retired, save: { ...saved, turnOpen: false, spent: reply.spent } }
+      type Done = { kind: 'done', retired: true } | { kind: 'done', output: string }
+      return store.transact<typeof uncertain | Done>(attempt, saved => {
+        if (saved?.handle !== handle || !saved.turnOpen || saved.turns !== claim.turns + 1) return { result: uncertain }
+        // A confirmed turn must not look retryable. A retired caller recovers the output with fresh access.
+        const result: Done = saved.retired ? { kind: 'done', retired: true } : { kind: 'done', output: reply.output }
+        return { result, save: { ...saved, turnOpen: false, spent: reply.spent } }
       })
-      if (!deliver) return uncertain
-      return { kind: 'done', output: reply.output } as const
     },
     // An estimate is display only. It never adds time, turns or money.
     report(progress: Progress) {

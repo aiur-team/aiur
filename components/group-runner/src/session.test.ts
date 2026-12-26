@@ -261,7 +261,7 @@ test('a resume during a live turn retires the sender without losing accounting f
   f.inherited.push('remote-write')
   f.canRestrict = false
   assert.deepEqual(await f.open(), { kind: 'uncertain' })
-  assert.deepEqual(await active, { kind: 'uncertain' })
+  assert.deepEqual(await active, { kind: 'done', retired: true }, 'do not resend or expose the reply')
   assert.deepEqual([f.saved().turnOpen, f.saved().spent], [false, '2 USD'])
   assert.deepEqual(await stale.turn('two'), { kind: 'stopped', reason: 'stale' })
   assert.equal(await stale.loadOptional('layout'), false)
