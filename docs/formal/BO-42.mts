@@ -5,8 +5,8 @@ import test from 'node:test'
 // Sources: components/BO-42.md, reviews V1-42-A to V1-42-D and the V1-42-A row
 // of methods.json.
 // Domains: 1,521 catalogs of three operations in all six orders, where an alias
-// can equal a qualified ID; 5,832 guide graphs; 72 comparisons with a native
-// path; 1,152 requests to use an operation.
+// can equal an operation ID; 5,832 guide graphs; 72 comparisons with a native
+// path; 1,536 requests to use an operation.
 export const contract = {
   owner: 'BO-42',
   scope: 'Which guide a name finds, which guides are loaded with it, when an extra tool is worth suggesting, and what a result never allows.',
@@ -16,13 +16,13 @@ export const contract = {
     'Setup and saved time in a workflow review are measured by the project, not guessed.',
   ],
   invariants: [
-    'A qualified ID contains a dot. It finds that operation or nothing, whatever is added or removed, even if an alias has the same text.',
+    'A lookup by operation finds that operation or nothing, whatever is added or removed, even if an alias has the same text. Only a search looks at aliases.',
     'A shared alias lists every match in a fixed order and loads no guide.',
     'Two definitions of one ID make the catalog invalid.',
     'Each required guide is loaded once. Optional guides are never opened on their own.',
     'A missing required guide or a circle of required guides is reported before anything runs.',
     'A tool is suggested only if the host supports it, nothing native covers it, and it saves more than it costs.',
-    'Finding an operation allows nothing. Use needs one exact, installed and compatible operation, all its required guides, and a grant for that operation checked afterwards.',
+    'Finding an operation allows nothing. Use needs one exact, installed and compatible operation, all its required guides, and the current permission for the same operation, version, effect and subject. An earlier lookup or permission proves nothing.',
   ],
   progress: 'A declared ID in a valid catalog is always found, installed or not.',
   exclusions: [
@@ -34,21 +34,23 @@ export const contract = {
     'V1-42-A': 'find: exact IDs are stable, aliases list all matches, and conflicting definitions are refused.',
     'V1-42-B': 'load: required guides once, optional ones left closed, gaps named first.',
     'V1-42-C': 'review: an empty shortlist unless a supported tool beats the native path and doing nothing.',
-    'V1-42-D': 'use: a found operation still needs the right version, its helpers and a fresh grant of its own.',
+    'V1-42-D': 'use: a found operation still needs the right version, its helpers and the current permission for its own subject.',
   },
 } as const
 
-export type Entry = { id: string, major: number, alias: string | null, effect: 'read' | 'change', hosted: boolean, installed: boolean }
+export type Entry = { id: string, major: number, alias: string | null, effect: 'read' | 'change', hosted: boolean, installed: number | null }
 export type Found = Pick<Entry, 'id' | 'effect'> & { availability: 'installed' | 'available' | 'incompatible' }
-const describe = ({ id, effect, hosted, installed }: Entry): Found => ({ id, effect, availability: !hosted ? 'incompatible' : installed ? 'installed' : 'available' })
+const describe = ({ id, major, effect, hosted, installed }: Entry): Found => ({ id, effect, availability: hosted && installed === null ? 'available' : hosted && installed === major ? 'installed' : 'incompatible' })
 
-export function find(catalog: readonly Entry[], query: string): { exact: Found } | { choose: Found[] } | 'no match' | 'invalid catalog' {
+// The caller says which one it means. Nothing is guessed from the spelling.
+export type Query = { operation: string } | { search: string }
+export function find(catalog: readonly Entry[], query: Query): { exact: Found } | { choose: Found[] } | 'no match' | 'invalid catalog' {
   if (new Set(catalog.map(entry => entry.id)).size !== catalog.length) return 'invalid catalog'
-  const exact = catalog.find(entry => entry.id === query)
+  const text = 'operation' in query ? query.operation : query.search, exact = catalog.find(entry => entry.id === text)
   if (exact) return { exact: describe(exact) }
   // A removed operation is gone. Its name does not pass to an alias.
-  if (query.includes('.')) return 'no match'
-  const named = catalog.filter(entry => entry.alias === query).sort((a, b) => a.id < b.id ? -1 : 1)
+  if ('operation' in query) return 'no match'
+  const named = catalog.filter(entry => entry.alias === text).sort((a, b) => a.id < b.id ? -1 : 1)
   return named.length ? { choose: named.map(describe) } : 'no match'
 }
 
@@ -71,43 +73,45 @@ export function load(start: string, links: Links, present: ReadonlySet<string>):
 export type Candidate = { supported: boolean, native: boolean, savedMinutes: number, addedMinutes: number, measured: boolean }
 export const review = (candidate: Candidate) => candidate.supported && !candidate.native && candidate.measured && candidate.savedMinutes > candidate.addedMinutes
 
-// The grant names one operation, and was checked at a moment.
-export type Session = { major: number, present: ReadonlySet<string>, grant: { id: string, atMs: number } | null }
-export function use(catalog: readonly Entry[], query: string, foundAtMs: number, links: Links, session: Session) {
+// What BO-20 says about this session at the moment of use.
+export type Permission = { operation: string, major: number, effect: 'read' | 'change', subject: string, revision: number }
+export type Session = { major: number, present: ReadonlySet<string>, subject: string, revision: number, permission: Permission | null }
+export function use(catalog: readonly Entry[], query: Query, links: Links, { major, present, subject, revision, permission }: Session) {
   const found = find(catalog, query)
   if (typeof found === 'string') return found
   if ('choose' in found) return 'choose one'
-  const { id, availability } = found.exact
+  const { id, effect, availability } = found.exact
   if (availability !== 'installed') return availability === 'available' ? 'not installed' : 'incompatible'
-  if (catalog.find(entry => entry.id === id)!.major !== session.major) return 'incompatible'
-  const guides = load(id, links, session.present)
+  if (catalog.find(entry => entry.id === id)!.major !== major) return 'incompatible'
+  const guides = load(id, links, present)
   if (guides === 'circle' || guides.missing.length) return 'guide missing'
-  return session.grant?.id === id && session.grant.atMs > foundAtMs ? 'allowed' : 'not granted'
+  return permission && permission.operation === id && permission.major === major && permission.effect === effect && permission.subject === subject && permission.revision === revision
+    ? 'allowed' : 'not permitted'
 }
 
 function* choices<T>(options: readonly T[], length: number): Generator<T[]> {
   if (!length) { yield []; return }
   for (const rest of choices(options, length - 1)) for (const option of options) yield [...rest, option]
 }
-const status: Entry = { id: 'project.status', major: 1, alias: 'pause', effect: 'read', hosted: true, installed: true }
-const control: Entry = { id: 'project.pause', major: 1, alias: 'pause', effect: 'change', hosted: true, installed: false }
+const status: Entry = { id: 'project.status', major: 1, alias: 'pause', effect: 'read', hosted: true, installed: 1 }
+const control: Entry = { id: 'project.pause', major: 1, alias: 'pause', effect: 'change', hosted: true, installed: null }
 
 test('allowed: an exact ID keeps its guide after another tool takes the same alias', () => {
-  const alone = find([status], 'project.status')
+  const alone = find([status], { operation: 'project.status' })
   assert.deepEqual(alone, { exact: { id: 'project.status', effect: 'read', availability: 'installed' } })
-  assert.deepEqual(find([control, status], 'project.status'), alone)
+  assert.deepEqual(find([control, status], { operation: 'project.status' }), alone)
   assert.deepEqual(load('a', { a: [{ to: 'rule', required: true }, { to: 'b', required: true }], b: [{ to: 'rule', required: true }], rule: [] }, new Set(['a', 'b', 'rule'])),
     { loaded: ['a', 'b', 'rule'], missing: [] })
 })
 
 test('refused: a shared alias, a repeated ID, an unknown name and a circle', () => {
-  assert.deepEqual(find([status, control], 'pause'), { choose: [{ id: 'project.pause', effect: 'change', availability: 'available' }, { id: 'project.status', effect: 'read', availability: 'installed' }] })
-  assert.equal(find([status, { ...status, effect: 'change' }], 'project.status'), 'invalid catalog')
-  assert.equal(find([status, status], 'project.status'), 'invalid catalog')
-  assert.equal(find([status], 'project.stop'), 'no match')
+  assert.deepEqual(find([status, control], { search: 'pause' }), { choose: [{ id: 'project.pause', effect: 'change', availability: 'available' }, { id: 'project.status', effect: 'read', availability: 'installed' }] })
+  assert.equal(find([status, { ...status, effect: 'change' }], { operation: 'project.status' }), 'invalid catalog')
+  assert.equal(find([status, status], { operation: 'project.status' }), 'invalid catalog')
+  assert.equal(find([status], { operation: 'project.stop' }), 'no match')
   // The read is gone. A change with the same text as alias does not take its place.
-  assert.equal(find([{ ...control, alias: 'project.status' }], 'project.status'), 'no match')
-  assert.deepEqual(find([status, { ...control, alias: 'project.status' }], 'project.status'), find([status], 'project.status'))
+  assert.equal(find([{ ...control, alias: 'project.status' }], { operation: 'project.status' }), 'no match')
+  assert.deepEqual(find([status, { ...control, alias: 'project.status' }], { operation: 'project.status' }), find([status], { operation: 'project.status' }))
   assert.equal(load('a', { a: [{ to: 'b', required: true }], b: [{ to: 'a', required: true }] }, new Set(['a', 'b'])), 'circle')
   // One minute saved, two minutes added.
   assert.equal(review({ supported: true, native: false, savedMinutes: 1, addedMinutes: 2, measured: true }), false)
@@ -119,18 +123,24 @@ test('recovery: a missing helper is named, then loads once it is there, and a lo
   assert.deepEqual(load('a', links, new Set(['a', 'extra', 'helper'])), { loaded: ['a', 'helper'], missing: [] })
   // A guide without any links of its own is fine.
   assert.deepEqual(load('leaf', {}, new Set(['leaf'])), { loaded: ['leaf'], missing: [] })
-  const needs = { 'project.status': [{ to: 'helper', required: true }] }, session: Session = { major: 1, present: new Set(['project.status', 'helper']), grant: { id: 'project.status', atMs: 6 } }
-  assert.equal(use([status], 'project.status', 5, needs, session), 'allowed')
-  assert.equal(use([status, control], 'pause', 5, needs, session), 'choose one')
-  assert.equal(use([status], 'project.status', 7, needs, session), 'not granted')
-  assert.equal(use([status], 'project.status', 5, needs, { ...session, present: new Set(['project.status']) }), 'guide missing')
-  assert.equal(use([status], 'project.status', 5, needs, { ...session, major: 2 }), 'incompatible')
+  // The installed version is older than the one the directory describes.
+  assert.deepEqual(find([{ ...status, major: 2 }], { operation: 'project.status' }), { exact: { id: 'project.status', effect: 'read', availability: 'incompatible' } })
+  const needs = { 'project.status': [{ to: 'helper', required: true }] }, operation = 'project.status'
+  const permission: Permission = { operation, major: 1, effect: 'read', subject: 'project A', revision: 7 }
+  const session: Session = { major: 1, present: new Set([operation, 'helper']), subject: 'project A', revision: 7, permission }
+  assert.equal(use([status], { operation }, needs, session), 'allowed')
+  assert.equal(use([status, control], { search: 'pause' }, needs, session), 'choose one')
+  assert.equal(use([status], { operation }, needs, { ...session, present: new Set([operation]) }), 'guide missing')
+  // The permission was changed or ended, then given again for this subject.
+  assert.equal(use([status], { operation }, needs, { ...session, revision: 8 }), 'not permitted')
+  assert.equal(use([status], { operation }, needs, { ...session, subject: 'project B' }), 'not permitted')
+  assert.equal(use([status], { operation }, needs, { ...session, revision: 8, permission: { ...permission, revision: 8 } }), 'allowed')
 })
 
 function checkFinds(rule: typeof find) {
   const ids = ['x.read', 'y.pause', 'z.log']
   // The other two may also carry the first one's ID as their alias.
-  const versions = (id: string): (Entry | null)[] => [null, ...[null, 'pause', ...id === ids[0] ? [] : [ids[0]]].flatMap(alias => [...choices([false, true], 2)].map(([hosted, installed]) => ({ id, major: 1, alias, effect: id === 'y.pause' ? 'change' as const : 'read' as const, hosted, installed })))]
+  const versions = (id: string): (Entry | null)[] => [null, ...[null, 'pause', ...id === ids[0] ? [] : [ids[0]]].flatMap(alias => [...choices([false, true], 2)].map(([hosted, present]) => ({ id, major: 1, alias, effect: id === 'y.pause' ? 'change' as const : 'read' as const, hosted, installed: present ? 1 : null })))]
   let catalogs = 0
   for (const x of versions(ids[0])) for (const y of versions(ids[1])) for (const z of versions(ids[2])) {
     const entries = [x, y, z], sorted = entries.filter(entry => entry !== null)
@@ -139,12 +149,16 @@ function checkFinds(rule: typeof find) {
       for (const [index, id] of ids.entries()) {
         const own = entries[index]
         // The answer is the one this entry gives in a catalog of its own.
-        assert.deepEqual(rule(catalog, id), own ? { exact: { id, effect: own.effect, availability: !own.hosted ? 'incompatible' : own.installed ? 'installed' : 'available' } } : 'no match')
+        assert.deepEqual(rule(catalog, { operation: id }), own ? { exact: { id, effect: own.effect, availability: !own.hosted ? 'incompatible' : own.installed === 1 ? 'installed' : 'available' } } : 'no match')
       }
-      const shared = sorted.filter(entry => entry.alias === 'pause').map(entry => entry.id), result = rule(catalog, 'pause')
+      const shared = sorted.filter(entry => entry.alias === 'pause').map(entry => entry.id), result = rule(catalog, { search: 'pause' })
       assert.deepEqual(typeof result === 'string' ? [] : 'choose' in result ? result.choose.map(entry => entry.id) : 'exact', shared)
-      assert.equal(rule(catalog, 'q'), 'no match')
-      if (sorted.length) assert.equal(rule([...catalog, { ...sorted[0], hosted: !sorted[0].hosted }], 'q'), 'invalid catalog')
+      assert.equal(rule(catalog, { search: 'q' }), 'no match')
+      // A search for the first ID finds it, or lists whoever uses it as an alias.
+      const text = rule(catalog, { search: ids[0] }), using = sorted.filter(entry => entry.alias === ids[0]).map(entry => entry.id)
+      if (entries[0]) assert.deepEqual(text, rule(catalog, { operation: ids[0] }))
+      else assert.deepEqual(typeof text === 'string' ? [] : 'choose' in text ? text.choose.map(entry => entry.id) : 'exact', using)
+      if (sorted.length) assert.equal(rule([...catalog, { ...sorted[0], hosted: !sorted[0].hosted }], { search: 'q' }), 'invalid catalog')
     }
     catalogs++
   }
@@ -183,18 +197,20 @@ function checkReviews(rule: typeof review) {
 function checkUses(rule: typeof use) {
   let cases = 0
   const other: Entry = { ...control, id: 'y.pause' }
-  for (const query of ['x.read', 'pause', 'z.log']) for (const grant of ['x.read', 'y.pause', null]) for (const [hosted, installed, version, helper, circle, fresh, beside] of choices([false, true], 7)) {
-    const entry: Entry = { ...status, id: 'x.read', major: version ? 1 : 2, hosted, installed }
-    const links = { 'x.read': [{ to: 'helper', required: true }], helper: circle ? [{ to: 'x.read', required: true }] : [] }
-    const session: Session = { major: 1, present: new Set(['x.read', ...helper ? ['helper'] : []]), grant: grant === null ? null : { id: grant, atMs: fresh ? 6 : 4 } }
-    const result = rule(beside ? [other, entry] : [entry], query, 5, links, session)
-    // A second operation beside it never changes the outcome of an exact name.
-    const whole = hosted && installed && version && helper && !circle && fresh && grant === 'x.read'
-    assert.equal(result === 'allowed', query === 'x.read' && whole)
-    if (query === 'pause') assert.equal(result, 'choose one')
-    if (query === 'z.log') assert.equal(result, 'no match')
-    cases++
-  }
+  for (const query of [{ operation: 'x.read' }, { search: 'pause' }, { operation: 'pause' }]) for (const [hosted, installed, current, helper, beside] of choices([false, true], 5))
+    for (const wrong of ['nothing', 'permission', 'operation', 'major', 'effect', 'subject', 'revision', 'asked major']) for (const circle of [false, true]) {
+      const entry: Entry = { ...status, id: 'x.read', major: 1, hosted, installed: installed ? current ? 1 : 2 : null }
+      const links = { 'x.read': [{ to: 'helper', required: true }], helper: circle ? [{ to: 'x.read', required: true }] : [] }
+      // Exactly one thing about the permission is off, or nothing is.
+      const permission: Permission = { operation: wrong === 'operation' ? 'y.pause' : 'x.read', major: wrong === 'major' || wrong === 'asked major' ? 2 : 1, effect: wrong === 'effect' ? 'change' : 'read', subject: wrong === 'subject' ? 'B' : 'A', revision: wrong === 'revision' ? 6 : 7 }
+      const session: Session = { major: wrong === 'asked major' ? 2 : 1, present: new Set(['x.read', ...helper ? ['helper'] : []]), subject: 'A', revision: 7, permission: wrong === 'permission' ? null : permission }
+      const result = rule(beside ? [other, entry] : [entry], query, links, session)
+      const whole = hosted && installed && current && helper && !circle && wrong === 'nothing'
+      assert.equal(result === 'allowed', 'operation' in query && query.operation === 'x.read' && whole)
+      if ('search' in query) assert.equal(result, 'choose one')
+      if ('operation' in query && query.operation === 'pause') assert.equal(result, 'no match')
+      cases++
+    }
   return cases
 }
 
@@ -203,14 +219,14 @@ test('exhaustive: all 1,521 catalogs in every order, and all 5,832 guide graphs'
   assert.equal(checkLoads(load), 3 ** 6 * 2 ** 3)
 })
 
-test('exhaustive: 72 comparisons with a native path and 1,152 requests to use an operation', () => {
-  assert.deepEqual([checkReviews(review), checkUses(use)], [2 ** 3 * 9, 3 * 3 * 2 ** 7])
+test('exhaustive: 72 comparisons with a native path and 1,536 requests to use an operation', () => {
+  assert.deepEqual([checkReviews(review), checkUses(use)], [2 ** 3 * 9, 3 * 2 ** 5 * 8 * 2])
 })
 
 test('negative control: each check catches a real weaker rule', () => {
   const caught = (run: () => unknown) => assert.throws(run, assert.AssertionError)
   // Letting an alias answer for an ID, and picking the first match.
-  caught(() => checkFinds((catalog, query) => find(catalog, query === 'x.read' && catalog.some(entry => entry.alias === 'pause') ? 'pause' : query)))
+  caught(() => checkFinds((catalog, query) => find(catalog, 'operation' in query && query.operation === 'x.read' && catalog.some(entry => entry.alias === 'pause') ? { search: 'pause' } : query)))
   caught(() => checkFinds((catalog, query) => { const result = find(catalog, query); return typeof result !== 'string' && 'choose' in result ? { exact: result.choose[0] } : result }))
   // Listing matches in the order they were declared.
   caught(() => checkFinds((catalog, query) => { const result = find(catalog, query); return typeof result !== 'string' && 'choose' in result ? { choose: catalog.flatMap(entry => result.choose.find(found => found.id === entry.id) ?? []) } : result }))
@@ -219,10 +235,16 @@ test('negative control: each check catches a real weaker rule', () => {
   caught(() => checkLoads((start, links, present) => { const result = load(start, links, present); return result === 'circle' ? result : { ...result, missing: [] } }))
   // Suggesting a tool for its saving alone, and using a grant from before.
   caught(() => checkReviews(candidate => review({ ...candidate, addedMinutes: 0 })))
-  caught(() => checkUses((catalog, query, _found, links, session) => use(catalog, query, 0, links, session)))
-  // Using a grant for something else, and starting with a missing helper.
-  caught(() => checkUses((catalog, query, found, links, session) => use(catalog, query, found, links, { ...session, grant: session.grant && { ...session.grant, id: query } })))
-  caught(() => checkUses((catalog, query, found, _links, session) => use(catalog, query, found, {}, session)))
+  // Accepting a permission for another operation, version, effect or subject, or an old one.
+  for (const key of ['operation', 'major', 'effect', 'subject', 'revision'] as const) {
+    caught(() => checkUses((catalog, query, links, session) => {
+      const right = { operation: 'x.read', major: session.major, effect: 'read' as const, subject: session.subject, revision: session.revision }
+      return use(catalog, query, links, { ...session, permission: session.permission && { ...session.permission, [key]: right[key] } })
+    }))
+  }
+  // Starting with a missing helper, and ignoring the installed version.
+  caught(() => checkUses((catalog, query, _links, session) => use(catalog, query, {}, session)))
+  caught(() => checkUses((catalog, query, links, session) => use(catalog.map(entry => ({ ...entry, installed: entry.installed && entry.major })), query, links, session)))
   // Letting an alias answer for an ID that was removed.
-  caught(() => checkFinds((catalog, query) => { const result = find(catalog, query), named = catalog.filter(entry => entry.alias === query); return result === 'no match' && named.length ? { choose: named.map(({ id, effect }) => ({ id, effect, availability: 'installed' as const })) } : result }))
+  caught(() => checkFinds((catalog, query) => { const result = find(catalog, 'operation' in query ? { search: query.operation } : query); return result }))
 })

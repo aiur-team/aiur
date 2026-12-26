@@ -7,8 +7,8 @@ import test from 'node:test'
 // Domains: 2,955 lists of up to three claim reports over four generations, two
 // of them above the exact range of a JavaScript number, and two invalid ones;
 // 6,480 groups of machines with two attempts, a waiting item and names that
-// contain a slash; 5,832 lists of three decisions; 27 clock readings; 3,600
-// complete reads of one item from two machines.
+// contain a slash; 5,832 lists of three decisions; 27 clock readings; 14,400
+// complete reads of one item from two machines, connected or not.
 export const contract = {
   owner: 'BO-39',
   scope: 'What a read-only view may say about ownership, work and age when machines disagree, disappear or lose access.',
@@ -23,7 +23,7 @@ export const contract = {
     'The answer does not depend on the order of the machines.',
     'Every permitted attempt appears once under its own project. A waiting item without a worker keeps its row and deadline.',
     'A machine without access adds nothing: no row, claim, decision, age or name.',
-    'Only evidence about the same project and work ID is compared. The age of a claim and the age of progress are separate.',
+    'Only evidence about the same project and work ID is compared. Each source keeps its own age, for claims and for progress. A lost connection keeps the last known report, and marks it.',
     'A machine that cannot be reached is listed as missing. It is never shown as idle.',
     'Active, paused and blocked come from the newest shared decision and are shown together. Two different decisions at one revision show neither.',
   ],
@@ -85,17 +85,18 @@ export function decision(copies: readonly Decision[]): Decision | null {
   return newest.length && newest.every(copy => text(copy) === text(newest[0])) ? newest[0] : null
 }
 
-export type Fact = { access: boolean, project: string, work: string } & (
+export type Fact = { source: string, connected: boolean, access: boolean, project: string, work: string } & (
   { kind: 'claim', atMs: number, report: Report } | { kind: 'progress', atMs: number } | { kind: 'decision', decision: Decision })
 // One item. It takes saved input only, so showing it again asks nobody.
 export function decide(item: { project: string, work: string }, facts: readonly Fact[], asOfMs: number) {
   const mine = facts.filter(fact => fact.access && fact.project === item.project && fact.work === item.work)
-  const claims = mine.filter(fact => fact.kind === 'claim'), claim = classify(claims.map(fact => fact.report))
-  // The claim is as old as the latest report at the generation that decided.
-  const deciding = 'generation' in claim ? claims.filter(fact => fact.report.generation === claim.generation).map(fact => fact.atMs) : []
-  const progress = mine.filter(fact => fact.kind === 'progress').map(fact => fact.atMs)
+    .sort((a, b) => a.source < b.source ? -1 : 1)
+  const claims = mine.filter(fact => fact.kind === 'claim')
   return {
-    claim, claimAgeMs: age(asOfMs, deciding.length ? Math.max(...deciding) : null), progressAgeMs: age(asOfMs, progress.length ? Math.max(...progress) : null),
+    claim: classify(claims.map(fact => fact.report)),
+    // One age for all would make an old report look as new as the latest one.
+    claimSources: claims.map(({ source, connected, atMs, report }) => ({ source, connected, ...report, ageMs: age(asOfMs, atMs) })),
+    progressSources: mine.filter(fact => fact.kind === 'progress').map(({ source, connected, atMs }) => ({ source, connected, ageMs: age(asOfMs, atMs) })),
     decision: decision(mine.filter(fact => fact.kind === 'decision').map(fact => fact.decision)),
   }
 }
@@ -124,14 +125,23 @@ test('refused: a tie, a tied release and a broken generation name no owner', () 
 })
 
 test('refused: without access there is no claim, decision or age', () => {
-  const item = { project: 'a', work: '42' }, about = { ...item, access: true }
+  const item = { project: 'a', work: '42' }, about = { ...item, source: 'm1', connected: true, access: true }
   const facts: Fact[] = [{ ...about, kind: 'claim', atMs: 1, report: at('6', 'X') }, { ...about, kind: 'progress', atMs: 4 },
     { ...about, kind: 'decision', decision: { revision: 1, active: true, paused: true, blocked: true } }]
-  assert.deepEqual(decide(item, facts, 5), { claim: { claim: 'reported', owner: 'X', generation: '6' }, claimAgeMs: 4, progressAgeMs: 1, decision: { revision: 1, active: true, paused: true, blocked: true } })
-  const nothing = { claim: { claim: 'unknown', partial: false }, claimAgeMs: null, progressAgeMs: null, decision: null }
+  assert.deepEqual(decide(item, facts, 5), { claim: { claim: 'reported', owner: 'X', generation: '6' }, claimSources: [{ source: 'm1', connected: true, generation: '6', owner: 'X', ageMs: 4 }],
+    progressSources: [{ source: 'm1', connected: true, ageMs: 1 }], decision: { revision: 1, active: true, paused: true, blocked: true } })
+  const nothing = { claim: { claim: 'unknown', partial: false }, claimSources: [], progressSources: [], decision: null }
   assert.deepEqual(decide(item, facts.map(fact => ({ ...fact, access: false })), 5), nothing)
   assert.deepEqual(decide({ project: 'b', work: '42' }, facts, 5), nothing)
   assert.deepEqual(decide({ project: 'a', work: '43' }, facts, 5), nothing)
+})
+
+test('refused: a late release does not make an old claim look new', () => {
+  const about = { project: 'a', work: '42', access: true, kind: 'claim' as const }
+  const result = decide({ project: 'a', work: '42' }, [{ ...about, source: 'm1', connected: false, atMs: 1, report: at('6', 'X') }, { ...about, source: 'm2', connected: true, atMs: 9, report: at('6') }], 10)
+  assert.equal(result.claim.claim, 'conflict')
+  // The lost machine keeps its last report, with its own age and the mark.
+  assert.deepEqual(result.claimSources.map(({ source, connected, ageMs }) => [source, connected, ageMs]), [['m1', false, 9], ['m2', true, 1]])
 })
 
 test('recovery: a lost machine stays named until it reports, and a newer generation settles a conflict', () => {
@@ -203,11 +213,11 @@ function checkDecisions(rule: typeof decision) {
 function checkReads(rule: typeof decide) {
   const item = { project: 'a', work: '42' }, reports = [null, at('9', 'X'), at('10', 'X'), at('10', 'Y'), at('10')]
   const decisions = [null, { revision: 1, active: true, paused: true, blocked: false }, { revision: 2, active: true, paused: false, blocked: true }]
-  const options = [false, true].flatMap(access => ['a', 'b'].flatMap(project => reports.flatMap(report => decisions.map(decision => ({ access, project, report, decision })))))
+  const options = [false, true].flatMap(connected => [false, true].flatMap(access => ['a', 'b'].flatMap(project => reports.flatMap(report => decisions.map(decision => ({ connected, access, project, report, decision }))))))
   let reads = 0
   for (const pair of choices(options, 2)) {
-    const facts = pair.flatMap(({ access, project, report, decision }, index): Fact[] => {
-      const about = { access, project, work: '42' }
+    const facts = pair.flatMap(({ connected, access, project, report, decision }, index): Fact[] => {
+      const about = { source: 'm' + index, connected, access, project, work: '42' }
       return [...report ? [{ ...about, kind: 'claim' as const, atMs: index + 1, report }] : [], { ...about, kind: 'progress', atMs: index + 3 }, ...decision ? [{ ...about, kind: 'decision' as const, decision }] : []]
     })
     const use = pair.map(({ access, project }) => access && project === 'a'), claims = pair.map(({ report }, index) => use[index] ? report : null)
@@ -215,8 +225,10 @@ function checkReads(rule: typeof decide) {
     const owners = new Set(names.filter(Boolean)), result = rule(item, facts, 9)
     assert.equal(result.claim.claim, owners.size > 1 ? 'conflict' : !owners.size ? 'unknown' : owners.has('null') ? 'released' : 'reported')
     if (result.claim.claim === 'reported') assert.ok(owners.has(result.claim.owner) && result.claim.generation === top)
-    assert.equal(result.claimAgeMs, names[1] ? 7 : names[0] ? 8 : null)
-    assert.equal(result.progressAgeMs, use[1] ? 5 : use[0] ? 6 : null)
+    // Every permitted report is listed with the age and state of its own source.
+    assert.deepEqual(result.claimSources, claims.flatMap((report, index) => report ? [{ source: 'm' + index, connected: pair[index].connected, ...report, ageMs: [8, 7][index] }] : []))
+    assert.deepEqual(result.progressSources, use.flatMap((used, index) => used ? [{ source: 'm' + index, connected: pair[index].connected, ageMs: [6, 5][index] }] : []))
+    assert.deepEqual(rule(item, facts.toReversed(), 9), result)
     const revisions = pair.map(({ decision }, index) => use[index] ? decision?.revision ?? 0 : 0)
     assert.deepEqual(result.decision, decisions[Math.max(...revisions)])
     reads++
@@ -224,11 +236,11 @@ function checkReads(rule: typeof decide) {
   return reads
 }
 
-test('exhaustive: 2,955 claim lists, 6,480 groups of machines, 5,832 decision lists and 3,600 reads', () => {
+test('exhaustive: 2,955 claim lists, 6,480 groups of machines, 5,832 decision lists and 14,400 reads', () => {
   assert.equal(checkClaims(classify), 1 + 14 + 14 ** 2 + 14 ** 3)
   assert.equal(checkFleets(fleet), 36 ** 2 * 5)
   assert.equal(checkDecisions(decision), 18 ** 3)
-  assert.equal(checkReads(decide), 60 ** 2)
+  assert.equal(checkReads(decide), 120 ** 2)
 })
 
 test('exhaustive: 27 clock readings give an age only for a known past time', () => {
@@ -261,6 +273,7 @@ test('negative control: each check catches a real weaker rule', () => {
   // Using facts from a machine without access, or about another project.
   caught(() => checkReads((item, facts, now) => decide(item, facts.map(fact => ({ ...fact, access: true })), now)))
   caught(() => checkReads((item, facts, now) => decide(item, facts.map(fact => ({ ...fact, project: 'a' })), now)))
-  // Showing the age of progress as the age of the claim.
-  caught(() => checkReads((item, facts, now) => { const result = decide(item, facts, now); return { ...result, claimAgeMs: result.progressAgeMs } }))
+  // One shared age for every source, and hiding a machine that lost its connection.
+  caught(() => checkReads((item, facts, now) => { const result = decide(item, facts, now), ages = result.claimSources.map(source => source.ageMs ?? 0); return { ...result, claimSources: result.claimSources.map(source => ({ ...source, ageMs: Math.min(...ages) })) } }))
+  caught(() => checkReads((item, facts, now) => decide(item, facts.filter(fact => fact.connected), now)))
 })
