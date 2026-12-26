@@ -189,14 +189,8 @@ test('a repair needs a listed step that no person paused, while any step is paus
     }
   }
   assert.equal(fix([paused, free], 'docs').action, 'repair')
-  // Without a pause there is nothing to prove. Two entries of one step count as paused if one is.
+  // Without a pause there is nothing to prove.
   for (const step of ['docs', undefined, 'dosc']) assert.equal(fix([free], step).action, 'repair')
-  assert.equal(fix([paused, { id: 'export' }], 'export').action, 'none')
-  // A step without a name identifies nothing, even when the finding is blank in the same way.
-  for (const blank of ['', ' ']) {
-    assert.equal(fix([paused, { id: blank }], blank).reason, 'repair waits for a paused step')
-    assert.equal(fix([paused, { id: blank }, free], 'docs').action, 'repair')
-  }
   // The proof replaces no other check.
   const stale = [{ head: 'old' }, { base: 'old' }, { handled: true }, { actionable: false }]
   for (const change of stale) {
@@ -224,4 +218,32 @@ test('a withheld repair does not hide an independent repair or a review by a per
   }
   // The withheld finding is still open, so nobody is asked to review its own head.
   assert.equal(project({ ...active, steps: [paused], prs: [{ ...mine, state: 'readyForReview' }] }).action, 'none')
+})
+
+test('a step without a name or listed twice withholds the ticket until the list is repaired', () => {
+  const x = { id: 'X' }, stopped = { id: 'X', paused: 'owner' }, unnamed = {} as { id: string }
+  const review = { ...pull, state: 'readyForReview' } as const, repair = { ...pull, finding: { ...finding, step: 'docs' } }
+  // The same facts with a sound list lead to each of the four actions.
+  const cases = [['start', {}], ['attach', active], ['requestReview', { ...active, prs: [review] }],
+    ['repair', { ...active, prs: [repair] }]] as const
+  for (const [action, facts] of cases) {
+    for (const steps of [[stopped, x], [x, stopped], [x, x], [{ id: '' }], [{ id: ' ' }], [unnamed], [unnamed, unnamed]]) {
+      for (const list of [steps, [...steps, free], [free, ...steps]]) {
+        const view = project({ ...facts, steps: list })
+        assert.deepEqual([view.action, view.key, view.reason, view.eligible, view.runnable],
+          ['none', undefined, 'reconcile missing evidence', null, []])
+        assert.deepEqual(view.coverage, { complete: false, gaps: ['step identity'] })
+        assert.deepEqual(view.pauses, list.includes(stopped) ? [{ step: 'X', reason: 'owner' }] : [])
+      }
+    }
+    // The next read has one entry for X. Its pause, or another step's unknown prerequisite, holds only that step.
+    for (const held of [stopped, { id: 'X', prerequisites: [{ id: 'native', delivered: null }] }]) {
+      const view = project({ ...facts, steps: [held, free] })
+      assert.deepEqual([view.action, view.runnable], [action, ['docs']])
+    }
+  }
+  // A hold on the ticket keeps its own reason beside the gap.
+  const held = project({ steps: [stopped, x], labels: ['aiur:paused'] })
+  assert.deepEqual([held.reason, held.eligible, held.coverage.gaps], ['ticket held', false, ['step identity']])
+  assert.deepEqual(held.pauses, [{ reason: 'aiur:paused' }, { step: 'X', reason: 'owner' }])
 })

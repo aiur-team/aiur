@@ -66,7 +66,8 @@ type Action = 'start' | 'attach' | 'requestReview' | 'repair' | 'close' | 'none'
  * Preview the next ticket action without claiming work or changing the tracker.
  * @param snapshot - Use a single revision. Time can clear only a timed deferral.
  * @returns An action, its reason and any gaps. A gap in one step's prerequisites stops only that step, so an
- * action can come with incomplete coverage. Recheck authority before acting.
+ * action can come with incomplete coverage. A step without a name or listed twice stops the whole ticket, and
+ * no step is runnable until the list is repaired. Recheck authority before acting.
  */
 export function decide(snapshot: Snapshot) {
   const { ref, generation, scope, atMs, evidence: e } = snapshot
@@ -79,6 +80,9 @@ export function decide(snapshot: Snapshot) {
   if (e.owner === 'unknown') gaps.push('ownership')
   if (e.attempt === 'unknown') gaps.push('attempt')
   if (e.children.includes(null)) gaps.push('child delivery')
+  const names = e.steps.map(step => step.id)
+  const distinct = names.every(name => name?.trim()) && new Set(names).size === names.length
+  if (!distinct) gaps.push('step identity')
   if (e.labels.includes('aiur:paused')) pauses.push({ reason: 'aiur:paused' })
   if (e.labels.includes('aiur:blocked')) blockers.push({ reason: 'aiur:blocked' })
   const held = pauses.length > 0 || blockers.length > 0
@@ -96,7 +100,7 @@ export function decide(snapshot: Snapshot) {
     for (const q of step.requests ?? []) {
       if (q.required && !q.answered) blockers.push({ step: step.id, reason: 'request:' + q.id })
     }
-    if (!held && before === pauses.length + blockers.length) runnable.push(step.id)
+    if (!held && distinct && before === pauses.length + blockers.length) runnable.push(step.id)
   }
 
   const pending = e.prs.filter(pr => pr.state !== 'merged')
@@ -123,9 +127,9 @@ export function decide(snapshot: Snapshot) {
   if (pending.length) {
     if (e.owner !== 'self' || !e.confirmedLaunch) return result('none', 'recover PR owner')
     // While a person pauses any step, a repair needs a listed step that is not paused.
-    // An unlisted name can be misspelled, and a blank one names no step, so neither proves anything.
-    const paused = new Set(e.steps.filter(step => step.paused).map(step => step.id))
-    const independent = (id?: string) => !paused.size || (!!id?.trim() && !paused.has(id) && e.steps.some(step => step.id === id))
+    // An unlisted name can be misspelled, so it proves nothing.
+    const paused = e.steps.some(step => step.paused)
+    const independent = (id?: string) => !paused || e.steps.some(step => step.id === id && !step.paused)
     let withheld = false
     for (const pr of pending) {
       const f = pr.finding
