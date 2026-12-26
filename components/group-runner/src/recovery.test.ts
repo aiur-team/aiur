@@ -1,0 +1,329 @@
+import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import test, { type TestContext } from 'node:test'
+import { reserveAttempt } from './attempt.ts'
+import { openSession, type Provider, type Saved, type Store } from './session.ts'
+import { recoverAttempt, type Receipt, type Recovery } from './recovery.ts'
+
+const payload = { inputHash: 'input', revision: 'main-A', deadlineMs: 600_000, limitRef: 'limit-1' }
+const scope = { work: 'T', generation: '4', child: 'A' }
+
+// Use the real reservation database across a disconnect. Only the session store and owner are simulated.
+function fixture(t: TestContext, local = false) {
+  const dir = mkdtempSync(join(tmpdir(), 'recover-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const path = join(dir, 'runs.db')
+  const db = new DatabaseSync(path)
+  const intent = { key: 'K', intentDigest: 'first', coordinated: local ? undefined : scope }
+  const saved = reserveAttempt(intent, db)
+  assert.equal(typeof saved, 'object')
+  if (typeof saved !== 'object') throw Error('reservation failed')
+  const { attempt } = saved
+  const grant = { ...scope, attempt, owned: true, holdsClear: true, host: true, spend: true }
+  assert.deepEqual(reserveAttempt(intent, db, { attempt, grant, payload }), { attempt, admitted: true })
+  reserveAttempt({ key: 'not-admitted', intentDigest: 'different' }, db)
+  db.close()
+  const reservations = new DatabaseSync(path, { readOnly: true })
+  t.after(() => reservations.close())
+  const binding = { attempt, route: 'cloud', account: 'A', model: 'M', role: 'worker' }
+  const session: Saved = { binding, session: 'S', turns: 1, turnOpen: true, delivered: [] }
+  const sessions: Store = { transact(id, decide) {
+    const row = decide(id === attempt ? structuredClone(session) : undefined)
+    assert.equal(row.save, undefined)
+    return row.result
+  } }
+  const event = (cursor: number, percent: number | null) =>
+    ({ cursor, eventId: 'e' + cursor, attempt, step: 'build', percent, observedMs: 10 * cursor })
+  const correction = { ...event(5, 40), requestId: 'tick-1' }
+  const record: Receipt = {
+    binding, generation: local ? undefined : scope.generation, ...payload, session: 'S', turn: 1, disposition: 'Started',
+    events: [event(4, 60), correction, { ...correction }],
+  }
+  const calls: string[] = []
+  const source: Recovery = {
+    reservations, sessions, access: () => 'result',
+    async lookup(which) { calls.push(which.attempt); return record },
+    async cancel() { calls.push('cancel') },
+  }
+  return { source, record, session, attempt, calls, correction, event }
+}
+
+test('a cold reader resolves the original key and receives a downward correction once', async t => {
+  const { source, correction, attempt, calls } = fixture(t)
+  const result = await recoverAttempt('K', 4, source)
+  assert.notEqual(result, 'uncertain')
+  if (result === 'uncertain') return
+  assert.deepEqual(result.events, [correction])
+  assert.equal(result.attempt, attempt)
+  assert.equal(result.disposition, 'Started')
+  const again = await recoverAttempt('K', 5, source)
+  assert.deepEqual(again, { ...result, events: [] })
+  assert.deepEqual(calls, [attempt, attempt])
+})
+
+test('lost owner, empty lookup or old turn leaves the original pending, even with a matching handle', async t => {
+  const { source, record, session } = fixture(t)
+  for (const invalid of [{ stopped: true }, { exit: 0 }, { outcome: 'answer' }]) {
+    const lookup = async () => Object.assign({}, record, invalid)
+    assert.equal(await recoverAttempt('K', 4, { ...source, lookup }), 'uncertain')
+  }
+  for (const patch of [{ account: 'B' }, { route: 'local' }, { role: 'reviewer' }, { model: 'new' }, { attempt: 'next' }]) {
+    const binding = { ...record.binding, ...patch }
+    assert.equal(await recoverAttempt('K', 4, { ...source, lookup: async () => ({ ...record, binding }) }), 'uncertain')
+  }
+  for (const patch of [{ generation: '3' }, { session: 'new thread' }, { turn: 0 }, { deadlineMs: 900_000 },
+    { revision: 'other' }, { inputHash: 'changed' }, { limitRef: 'fresh' }]) {
+    assert.equal(await recoverAttempt('K', 4, { ...source, lookup: async () => ({ ...record, ...patch }) }), 'uncertain')
+  }
+  const missing = { ...source, lookup: async () => undefined }
+  assert.deepEqual(await Promise.all([recoverAttempt('K', 4, missing), recoverAttempt('K', 4, missing)]),
+    ['uncertain', 'uncertain'])
+  assert.equal(await recoverAttempt('K', 4, { ...source, lookup: async () => { throw Error('offline') } }), 'uncertain')
+  const delayed = await recoverAttempt('K', 5, source)
+  assert.notEqual(delayed, 'uncertain')
+  assert.equal(session.turnOpen, true)
+  assert.equal(await recoverAttempt('K', 5, { ...source, lookup: async () => {
+    session.turns++
+    return record
+  } }), 'uncertain')
+})
+
+test('an untrusted or revoked reader cannot recover a result or trigger a second launch', async t => {
+  const { source, record, calls, attempt } = fixture(t)
+  for (const cursor of [-1, NaN, 1.2, Number.MAX_SAFE_INTEGER + 1])
+    assert.equal(await recoverAttempt('K', cursor, source), 'uncertain')
+  assert.equal(await recoverAttempt('other', 0, source), 'uncertain')
+  assert.equal(await recoverAttempt('not-admitted', 0, source), 'uncertain')
+  assert.equal(await recoverAttempt('K', 0, { ...source, access: () => undefined }), 'uncertain')
+  assert.deepEqual(calls, [])
+  // The submitting provider cannot grant access. Recheck the trusted reader after the wait.
+  let permitted = true
+  source.access = (id, gen) => permitted && id === attempt && gen === '4' ? 'result' : undefined
+  source.lookup = async () => { permitted = false; return record }
+  assert.equal(await recoverAttempt('K', 4, source), 'uncertain')
+})
+
+test('only an authorized result reader sees private references, even if permission changes mid-read', async t => {
+  const { source, record, attempt } = fixture(t)
+  Object.assign(record, { answerRef: 'private', outputDigest: 'artifact', prompt: 'prompt', chat: 'chat' })
+  Object.assign(record.events[1], { contents: 'secret' })
+  const observed: string[] = []
+  source.lookup = async (_, after, access) => { observed.push(access + ':' + after); return record }
+  assert.deepEqual(await recoverAttempt('K', 5, { ...source, access: () => 'status' }),
+    { attempt, disposition: 'Started', events: [] })
+  assert.deepEqual(observed, ['status:5'])
+  for (const direction of ['upgrade', 'downgrade']) {
+    let before = true
+    source.access = () => before === (direction === 'upgrade') ? 'status' : 'result'
+    source.lookup = async () => { before = false; return record }
+    assert.deepEqual(await recoverAttempt('K', 4, source), { attempt, disposition: 'Started', events: [] })
+  }
+  source.access = () => 'result'
+  const result = await recoverAttempt('K', 4, source)
+  assert.equal(/secret|prompt|chat|contents/.test(JSON.stringify(result)), false)
+  assert.equal(await recoverAttempt('K', 0, { ...source, access: () => true as never }), 'uncertain')
+})
+
+test('conflicting IDs, unordered cursors, malformed estimates and foreign runs are not a replay', async t => {
+  const { source, record, correction, event } = fixture(t)
+  for (const bad of [event(3, 40), event(5, 100), { ...correction, step: 'other' }, { ...correction, eventId: 'e6' },
+    { ...correction, cursor: 6 }, { ...event(6, 50), attempt: 'other' }, event(6, -1), event(6, 101),
+    event(6, 1.5), event(5.5, 50), { ...event(6, null), step: ' ' }, { ...event(6, null), observedMs: -1 }]) {
+    record.events = [correction, bad]
+    assert.equal(await recoverAttempt('K', 4, source), 'uncertain', JSON.stringify(bad))
+  }
+  record.events = [event(6, null), event(8, 0)]
+  const recovered = await recoverAttempt('K', 5, source)
+  assert.deepEqual(recovered !== 'uncertain' && recovered.events, record.events)
+})
+
+test('a queued create can start late, while a cancellation request is never a stop receipt', async t => {
+  const { attempt, session, source, record, calls } = fixture(t)
+  session.turns = 0
+  session.turnOpen = false
+  delete session.session
+  record.turn = 0
+  record.events = []
+  record.disposition = 'Queued'
+  delete record.session
+  assert.equal(await recoverAttempt('K', 0, source), 'uncertain')
+  record.requestRef = 'opaque'
+  const queued = { attempt, disposition: 'Queued', requestRef: 'opaque', events: [] }
+  assert.deepEqual(await recoverAttempt('K', 0, source), queued)
+  Object.assign(record, { cancelRequested: true })
+  assert.deepEqual(await recoverAttempt('K', 0, source), queued)
+  record.disposition = 'Started'
+  assert.equal(await recoverAttempt('K', 0, source), 'uncertain')
+  record.session = 'original'
+  assert.deepEqual(await recoverAttempt('K', 0, source), { ...queued, disposition: 'Started' })
+  record.disposition = 'Terminal'
+  assert.equal(await recoverAttempt('K', 0, source), 'uncertain')
+  record.stopped = true
+  assert.deepEqual(await recoverAttempt('K', 0, source), { ...queued, disposition: 'Terminal' })
+  assert.equal(await recoverAttempt('K', 0, { ...source, cancel: undefined as never }), 'uncertain')
+  assert.equal(calls.includes('cancel'), false)
+  assert.equal(session.session, undefined)
+})
+
+test('only explicit non-start distinguishes retryable throttling from denial', async t => {
+  const { attempt, session, source, record } = fixture(t)
+  record.disposition = 'ProvenNonStart'
+  record.nonStart = 'retryable'
+  assert.equal(await recoverAttempt('K', 0, source), 'uncertain')
+  session.turns = record.turn = 0
+  session.turnOpen = false
+  delete session.session
+  delete record.session
+  record.events = []
+  for (const nonStart of ['retryable', 'denied'] as const) {
+    record.nonStart = nonStart
+    assert.deepEqual(await recoverAttempt('K', 0, source),
+      { attempt, disposition: 'ProvenNonStart', nonStart, events: [] })
+  }
+  delete record.nonStart
+  assert.equal(await recoverAttempt('K', 0, source), 'uncertain')
+})
+
+test('answer, independently recorded exit and remaining output arrive at the same cursor', async t => {
+  const { attempt, source, record } = fixture(t)
+  record.answerRef = 'Q'
+  record.outcome = 'answer'
+  const answer = { attempt, events: [], disposition: 'Started', outcome: 'answer', answerRef: 'Q' }
+  assert.deepEqual(await recoverAttempt('K', 5, source), answer)
+  record.disposition = 'Terminal'
+  record.exit = 7
+  const exited = { ...answer, disposition: 'Terminal', exit: 7 }
+  assert.deepEqual(await recoverAttempt('K', 5, source), exited)
+  record.outputDigest = 'output'
+  Object.assign(record, { verified: true, delivered: true })
+  assert.deepEqual(await recoverAttempt('K', 5, source), { ...exited, outputDigest: 'output' })
+})
+
+test('a tool limit, turn exception or final answer each describe the loop, never delivery', async t => {
+  for (const outcome of ['tool-limit', 'turn-exception', 'answer'] as const) {
+    const { attempt, source, record } = fixture(t)
+    const detail = outcome === 'answer' ? { answerRef: 'A' } : {}
+    Object.assign(record, { disposition: 'Terminal', outcome, exit: 0 }, detail)
+    assert.deepEqual(await recoverAttempt('K', 5, source),
+      { attempt, events: [], disposition: 'Terminal', exit: 0, outcome, ...detail })
+  }
+})
+
+test('a changed handle, session or turn during lookup cannot reveal a later result', async t => {
+  const { source, record, session } = fixture(t)
+  for (const update of [{ retired: true }, { handle: 'new' }, { turns: 2 }, { session: 'S2' }]) {
+    const copy = structuredClone(session)
+    source.lookup = async () => {
+      Object.assign(session, update)
+      return { ...record, session: session.session, turn: session.turns, answerRef: 'later' }
+    }
+    assert.equal(await recoverAttempt('K', 5, source), 'uncertain')
+    delete session.retired
+    delete session.handle
+    Object.assign(session, copy)
+  }
+})
+
+test('two reconnects, one delivery or loss, each lookup reachable or down (48 histories)', async t => {
+  const { source, record, session, attempt, calls } = fixture(t)
+  session.turnOpen = false
+  session.turns = record.turn = 0
+  delete session.session
+  record.events = []
+  const confirmed = { attempt, disposition: 'Started', events: [] }
+  for (const order of ['SAB', 'SBA', 'ASB', 'BSA', 'ABS', 'BAS']) {
+    for (const delivered of [true, false]) for (const offline of ['', 'A', 'B', 'AB']) {
+      let started = false
+      const reads = []
+      for (const action of order) {
+        if (action === 'S') started = delivered
+        else {
+          const lookup: Recovery['lookup'] = async binding => {
+            calls.push(binding.attempt)
+            if (offline.includes(action)) throw Error('offline')
+            return started ? record : undefined
+          }
+          reads.push(recoverAttempt('K', 0, { ...source, lookup }))
+        }
+      }
+      const expected = [...order.replace('S', '')].map(reader =>
+        delivered && !offline.includes(reader) && order.indexOf('S') < order.indexOf(reader)
+          ? confirmed : 'uncertain')
+      assert.deepEqual(await Promise.all(reads), expected, JSON.stringify({ order, delivered, offline }))
+      assert.deepEqual(calls.splice(0), [attempt, attempt])
+    }
+  }
+})
+
+test('the real session stays busy on a lost turn even when its receipt becomes readable', async t => {
+  const { source, record } = fixture(t)
+  let row: Saved | undefined, opens = 0, sends = 0
+  source.sessions = { transact(_key, decide) {
+    const { result, save } = decide(row)
+    if (save) row = save
+    return result
+  } }
+  const provider: Provider = {
+    async open() { opens++; return 'S' },
+    async find() { return 'S' },
+    async restrict(session) {
+      return { session, ...record.binding, revision: record.revision, tools: [], callsPerTurn: 1, uploadApproved: true }
+    },
+    async receipts() { return [] },
+    async deliver() { assert.fail('no guide requested') },
+    async turn() { sends++; throw Error('reply lost') },
+  }
+  const run = {
+    binding: record.binding, revision: record.revision, step: 'build', hosted: true, progressIntervalMs: 0,
+    required: [], optional: [], maxGuideBytes: 0, tools: { required: [], permitted: [] },
+    limits: { turns: 2, callsPerTurn: 1, deadlineMs: record.deadlineMs, spendCap: record.limitRef },
+  }
+  const start = () => openSession(run, provider, source.sessions, () => 10)
+  const handle = await start()
+  assert.equal(handle.kind, 'ready')
+  assert.deepEqual(await handle.turn('once'), { kind: 'uncertain' })
+  assert.equal(await recoverAttempt('K', 0, { ...source, lookup: async () => undefined }), 'uncertain')
+  assert.notEqual(await recoverAttempt('K', 0, source), 'uncertain')
+  assert.deepEqual(await start(), { kind: 'uncertain' })
+  assert.deepEqual([opens, sends], [1, 1])
+})
+
+test('a standalone reservation needs no grant generation or tracker', async t => {
+  const { source, attempt, record } = fixture(t, true)
+  assert.deepEqual(await recoverAttempt('K', 5, source), { attempt, disposition: 'Started', events: [] })
+  record.generation = 'not local'
+  assert.equal(await recoverAttempt('K', 5, source), 'uncertain')
+})
+
+test('the owner can prove a worker exited before receiving the final send', async t => {
+  const { attempt, source, record, session } = fixture(t)
+  session.turns = 2
+  record.answerRef = 'previous-turn'
+  assert.equal(await recoverAttempt('K', 5, source), 'uncertain')
+  record.disposition = 'Terminal'
+  record.exit = 1
+  assert.deepEqual(await recoverAttempt('K', 5, source), {
+    attempt, disposition: 'Terminal', exit: 1, events: [], unconfirmedTurn: 2,
+  })
+  assert.equal(session.turnOpen, true)
+  session.turnOpen = false
+  assert.equal(await recoverAttempt('K', 5, source), 'uncertain')
+})
+
+test('owner-reported retention bounds distinguish an expired or future cursor from a quiet stream', async t => {
+  const { source, record, event } = fixture(t)
+  record.events = [event(9, 10)]
+  record.window = { from: 7, through: 9 }
+  for (const [cursor, gap] of [[4, 'expired'], [99, 'ahead']] as const) {
+    const result = await recoverAttempt('K', cursor, source)
+    assert.notEqual(result, 'uncertain')
+    if (result !== 'uncertain') assert.deepEqual([result.gap, result.events], [gap, []])
+  }
+  const ok = await recoverAttempt('K', 7, source)
+  assert.deepEqual(ok !== 'uncertain' && ok.events, record.events)
+  record.window = { from: 10, through: 9 }
+  assert.equal(await recoverAttempt('K', 8, source), 'uncertain')
+})
