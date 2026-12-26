@@ -169,6 +169,7 @@
         {"component": "workflows", "owner": "BO-19", "actor": "Reviewer", "kind": "Agent", "title": "Pause while the writer makes fixes", "detail": "Save the findings and release the reviewer’s slot. There is no need to poll the branch."},
         {"component": "listeners", "owner": "BO-50", "actor": "System", "kind": "Listener", "title": "Deliver new commits and replies", "detail": "Notify the reviewer’s subscription of fixes or replies. Merge duplicate notifications while the reviewer waits.", "via": "deliver"},
         {"component": "workflows", "owner": "BO-19", "actor": "System", "kind": "Listener", "title": "Recheck the handoff after all replies", "detail": "Wait for the previous reviewer to stop, the complete report and a verified new commit addressing every finding. Recheck access and budget before restarting.", "via": "resumeStep"},
+        {"component": "verify", "owner": "verify", "actor": "Reviewer", "kind": "CLI", "title": "Inspect the rule and its limits", "detail": "Match the saved check to the revision. If it covers a model, find the same decision in the changed code.", "via": "aiur verify show"},
         {"component": "review", "owner": "BO-14", "actor": "Reviewer", "kind": "Agent", "title": "Review the full diff and each fix", "detail": "A fresh reviewer checks the current revision against the criteria, then each finding, test and reply. Preserve any unresolved objections."}
       ] },
       { "label": "Writer", "actions": [
@@ -177,6 +178,7 @@
         {"component": "listeners", "owner": "BO-50", "actor": "System", "kind": "Listener", "title": "Deliver comments as they arrive", "detail": "Deliver current findings between turns. A comment is input and cannot grant permission to run a command.", "via": "deliver"},
         {"component": "workflows", "owner": "BO-19", "actor": "System", "kind": "Listener", "title": "Resume the writer for actionable findings", "detail": "Recheck the wait, claim and budget. Combine pending findings into one wake.", "via": "resumeStep"},
         {"component": "tests", "owner": "BO-77", "actor": "Writer", "kind": "Agent", "title": "Reproduce the issue and test the fix", "detail": "Add regression coverage for each confirmed problem. Work can start while other comments are still arriving."},
+        {"component": "verify", "owner": "verify", "actor": "Writer", "kind": "Skill", "title": "Replay the failing input on the fix", "detail": "Check the rule across the agreed range. Confirm that the earlier version still fails on the same input.", "via": "/aiur-verify"},
         {"component": "github", "owner": "BO-17", "actor": "Writer", "kind": "Agent", "title": "Check CI, push fixes together and reply", "detail": "Combine verified fixes in one push. Leave healthy queued or green revisions alone. Tie each reply to its exact change."},
         {"component": "workflows", "owner": "BO-19", "actor": "Writer", "kind": "Agent", "title": "Wait for the verdict and required checks", "detail": "Keep the current claim and listen for feedback. A new finding or actionable check failure can resume the same writer."}
       ] }

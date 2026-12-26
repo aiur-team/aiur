@@ -94,6 +94,32 @@
     "record": "Source checks and package checks work independently. Tests reports only what the evidence covers."
   },
   {
+    "name": "Verify",
+    "task": "Review a fix for late worker starts",
+    "steps": [
+      {
+        "by": "Caller",
+        "title": "Choose the rule",
+        "action": "A job enters the queue on time. It must still have permission to start when the worker is ready."
+      },
+      {
+        "by": "Host",
+        "title": "Compare the same input",
+        "action": "Only the earlier model starts the expired job. The revised model refuses it and still lets an eligible job start.",
+        "aside": [
+          "The latest run is incomplete",
+          "Leave the result unverified until all required cases have run. Keep any failure visible."
+        ]
+      },
+      {
+        "by": "Caller",
+        "title": "Check the real worker",
+        "action": "Find where the provider checks permission and time just before launch. Test a delay there."
+      }
+    ],
+    "record": "The revised model covered 8,172 reachable states. Provider timing remains outside that check."
+  },
+  {
     "name": "Merge",
     "task": "Land approved changes through one protected path",
     "steps": [

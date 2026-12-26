@@ -1,6 +1,6 @@
 # Donate
 
-**22 December 2026** | [Measure](../research/2026-12-15-aiur-v1-component-review/implementation/integration/GROUPS.md#donate) | [Donor guide](../research/2026-12-17-volunteer-agents/GUIDE.md) | [Research](../research/2026-12-17-volunteer-agents/README.md) | [Helper #9400](https://github.com/aiur-team/aiur/issues/9400)
+**22 December 2026** | [Measure](../research/2026-12-15-aiur-v1-component-review/implementation/integration/GROUPS.md#donate) | [Donor guide](../research/2026-12-17-volunteer-agents/GUIDE.md) | [Research](../research/2026-12-17-volunteer-agents/README.md) | [Helper #9400](https://github.com/aiur-team/aiur/issues/9400) | [Reference model](https://github.com/aiur-team/aiur/blob/v1/docs/formal/Donate.mts)
 
 Donate helps a person put spare subscription capacity toward a project they choose. The project offers bounded work. The donor keeps their account, chooses when to help and decides what to share.
 

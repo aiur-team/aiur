@@ -17,6 +17,7 @@ import GuideChecks from './GuideChecks.vue'
 import GuideConnections from './GuideConnections.vue'
 import GuideConfig from './GuideConfig.vue'
 import GuideSignatures from './GuideSignatures.vue'
+import SourceApi from './SourceApi.vue'
 import GuideInterfaces from './GuideInterfaces.vue'
 import ReviewNav from './ReviewNav.vue'
 import RunReceipt from './RunReceipt.vue'
@@ -171,6 +172,7 @@ function select(slug: string) {
       <GuideSignatures :guide="guide" :aliases="hasInterfaces ? [] : ['interfaces', ...interfaceAliases]" />
 
       <GuideSignatures v-if="guide.workflow" :guide="guide.workflow" account />
+      <SourceApi :owners="[guide.slug]" />
 
       <GuideTopic class="extra-detail" section="determinism" title="Determinism" :hint="row.balance"
                   :aliases="['who-decides']">

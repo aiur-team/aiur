@@ -247,11 +247,17 @@ const groupCards = json('implementation/integration/groups.json').map(({ name, c
   const { id, icon, level, skill, cli, interfaces } = capability
   assert(id && !ids.has(id) && summary && features && diagram && cli, name + ' standalone card')
   assert(Number.isInteger(level) && levels[level - 1])
-  assert(interfaces.includes('CLI') && interfaces.every(key => ['Skill', 'CLI'].includes(key)))
   const showSkill = interfaces.includes('Skill')
-  if (id === 'aiur') {
-    assert(showSkill && skill === '/aiur-init' && cli === 'aiur --help', 'Reuse Setup and CLI entry points')
-  } else if (showSkill) assert(skill && skill.startsWith('/aiur '), name + ' needs a skill route')
+  if (id === 'verify') {
+    assert.deepEqual(interfaces, ['Skill', 'CLI', 'Dashboard'])
+    assert.equal(skill, '/aiur-verify')
+    assert.equal(cli, 'aiur verify show')
+  } else {
+    assert(interfaces.includes('CLI') && interfaces.every(key => ['Skill', 'CLI'].includes(key)))
+    if (id === 'aiur') {
+      assert(showSkill && skill === '/aiur-init' && cli === 'aiur --help', 'Reuse Setup and CLI entry points')
+    } else if (showSkill) assert(skill && skill.startsWith('/aiur '), name + ' needs a skill route')
+  }
   return { ...card, capability: { id, icon, level, ...(showSkill && { skill }), cli, interfaces } }
 })
 if (process.argv.includes('--write')) data.groups = groupCards

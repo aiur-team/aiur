@@ -244,6 +244,7 @@ function brief(t:Ticket) {
     groupContext(component),surfaces(component),registryContext(component),providerGuide(component),
     lang.why+' '+lang.deps,
     lang.test?'Shell check · '+lang.test+' Keep filed paths until a scope change is approved.':'',
+    'Package delivery only · TESTING.md#check-a-package · Check installed files, types, emitted assets and runtime effects separately.',
     reuseGuidance(section('Existing owner and reuse target'))+'\n'+(lang.boundary ?? source.boundary ?? section('Contract and invariants')),
     'Proposed first step · '+option.review.start,
     'Dependency option · '+option.route+' · '+trial+'\n'+row.decision,
@@ -429,6 +430,7 @@ function check() {
     if(providerNotes[t.component])assert(text.includes(providerNotes[t.component]), t.id+' provider boundary')
     const {language:lang,review:direction}=route(t.component).option
     assert(text.includes(direction.start),t.id+' starting point')
+    assert(text.includes('TESTING.md#check-a-package'),t.id+' missing consumer checks')
     for(const line of [lang.deps,lang.why,lang.test ?? decision])assert(text.includes(line),t.id+' language')
     assert(text.includes(decision) && text.includes('node docs/v1.mts '+t.component) && text.includes(support))
     const [input,result]=examples[+t.component.slice(3)-1].cases[t.id]
@@ -478,12 +480,17 @@ const lookup=['reuse','review','order'].includes(command)
 if(extra.length>Number(lookup || command==='role' || command==='groups'))throw new Error('Choose one component or one ticket.')
 const key=canonical(command)
 if(lookup && extra.length)extra[0]=canonical(extra[0])
+const requested=lookup ? extra[0] : key
 const addition=lookup?readLoginProfiles(extra[0],key):readLoginProfiles(key)
 if(addition)console.log(addition)
+else if(/^#?\d+$/.test(requested ?? '') && !ticketFor(requested)){
+  console.error('No V1 packet for this number. Use the original implementation ticket or packet ID. Find it with node docs/v1.mts order.')
+  process.exitCode=2
+}
 else if(key==='--check')check()
 else if(key==='groups')console.log(groupLookup(extra[0]))
 else if(key==='order')console.log(order(extra[0]))
-else if(key==='role')console.log(role(extra[0]))
+else if(key==='role')console.log(role(extra[0],dir+'/launch'))
 else if(key==='review')console.log(extra.length?review(extra[0]):readFileSync(join(root,'REVIEW.md'),'utf8').trim())
 else if(key==='reuse')console.log(extra.length?reuse(extra[0]):readFileSync(join(root,'launch/V0-REUSE.md'),'utf8').trim())
 else console.log(describe(key))

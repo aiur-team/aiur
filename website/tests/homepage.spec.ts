@@ -31,7 +31,7 @@ test('keyboard selection opens an inline proposal and Back preserves the categor
   await page.goto('/#components')
   await expect(page.locator('#results .mapChip')).toHaveCount(ratings.length)
   await expect(page.locator('#mapLegend [data-family]')).toHaveText([/Plan/, /Orchestrate/, /Ship/, /Measure/, /Message/, /Integrate/])
-  for (const [id, count] of Object.entries({ plan: 6, run: 9, ship: 6, usage: 7, connect: 6, extend: 13 })) {
+  for (const [id, count] of Object.entries({ plan: 6, run: 9, ship: 7, usage: 7, connect: 6, extend: 13 })) {
     await expect(page.locator(`#stackMap .mapChip[data-family="${id}"]`)).toHaveCount(count)
   }
   const category = page.locator('#mapLegend [data-legend=connect]')
@@ -294,14 +294,16 @@ test('category cross clears a filter without moving the map or the controls', as
 test('a category highlights matching components on the stack and map, and the link keeps it', async ({ page }) => {
   await page.goto('/#components')
   const chips = page.locator('#results .mapChip:not([data-muted])')
+  const shipping = ratings.filter(item => item.category === 'ship').length
   await page.locator('#mapLegend [data-legend=ship]').click()
-  await expect(chips).toHaveCount(6)
-  await expect(chips.and(page.locator('[data-family=ship]'))).toHaveCount(6)
-  await expect(page.locator('#mapSvg .mapNode.near')).toHaveCount(6)
-  await expect(page.locator('#tally')).toHaveText('6 components')
+  await expect(chips.and(page.locator('[data-entry=verify]'))).toHaveCount(1)
+  await expect(chips).toHaveCount(shipping)
+  await expect(chips.and(page.locator('[data-family=ship]'))).toHaveCount(shipping)
+  await expect(page.locator('#mapSvg .mapNode.near')).toHaveCount(shipping)
+  await expect(page.locator('#tally')).toHaveText(shipping + ' components')
   await expect(page).toHaveURL(/category=ship/)
   await page.reload()
-  await expect(chips).toHaveCount(6)
+  await expect(chips).toHaveCount(shipping)
   const queue = page.locator('#results [data-entry="merge-queue"]')
   await expect(queue.locator('span')).toBeVisible()
   await queue.click()
@@ -311,7 +313,7 @@ test('a category highlights matching components on the stack and map, and the li
   await expect(queue.locator('span')).toBeHidden()
   await expect(page.locator('#mapLegend [data-legend=ship]')).toHaveAttribute('aria-pressed', 'true')
   await page.keyboard.press('Escape')
-  await expect(chips).toHaveCount(6)
+  await expect(chips).toHaveCount(shipping)
   await expect(page.locator('#mapLegend [data-legend=ship]')).toHaveAttribute('aria-pressed', 'true')
   await expect(queue).toBeFocused()
   await expect(page.locator('#finder')).toBeHidden()
@@ -405,7 +407,7 @@ test('map dots pin a full tooltip without moving the page or needing another mou
 
 test('map dots outside the filtered choices can replace a pinned component', async ({ page }) => {
   await page.goto('/?category=ship#components')
-  await expect(page.locator('#results .mapChip:not([data-muted])')).toHaveCount(6)
+  await expect(page.locator('#results .mapChip:not([data-muted])')).toHaveCount(ratings.filter(item => item.category === 'ship').length)
   const chip = page.locator('[data-entry="group-runner"]')
   await expect(chip).toHaveAttribute('data-muted')
   await page.locator('[data-id="merge-queue"] circle').click()

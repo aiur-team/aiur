@@ -84,7 +84,7 @@ test('each public tool has one group, static page, matrix row and search entry',
   expect(index.scope).toContain('V1 proposals')
   expect(index.components).toEqual(JSON.parse(JSON.stringify(components)))
   for (const list of [components, rows]) expect(list).toHaveLength(76)
-  expect(cards).toHaveLength(47)
+  expect(cards).toHaveLength(48)
   expect(index.groups).toEqual(groups)
   expect(index.productLinks).toEqual(productLinks)
   expect(groups.map(({dependencies, dependents, ...card}) => card)).toEqual(directory.groups)
@@ -162,7 +162,7 @@ test('Khala separates channel audiences, listener attention and hosted delivery'
 test('directory remembers filters, matrix sorts and graph follows links', async ({ page }) => {
   await page.goto('components/')
   await expect(page.locator('.catalog-family')).toHaveCount(6)
-  await expect(page.locator('.atlas-intro')).toContainText('47 components across 6 categories.')
+  await expect(page.locator('.atlas-intro')).toContainText('48 components across 6 categories.')
   await page.goto('components/?method=Compare+Gas+City+%26+Beads')
   await expect(page.getByLabel('Research method')).toHaveCount(0)
   await expect(page.locator('.atlas-card')).toHaveCount(6)
@@ -296,7 +296,7 @@ test('static guides include the feature, interface and recovery references with 
     expect(html, 'Worked example for ' + g.name).toContain(marker)
     const flow = html.split(marker)[1].split('</section>')[0]
     if (group.slug === 'cli') {
-      check(flow, ['Command reference', 'planned,', 'proposed', 'Flags', 'aiur order show', '--stdin --json', 'aiur ticket block', 'aiur donate watch', 'aiur updates check'])
+      check(flow, ['Command reference', 'planned,', 'proposed', 'Flags', 'aiur order show', '--stdin --json', 'aiur ticket block', 'aiur donate watch', 'aiur updates check', 'aiur verify show'])
       expect(flow).not.toContain('data-step=')
     } else {
       const steps = example.steps.filter(step => group.members.length === 1 || step.tool === g.slug)

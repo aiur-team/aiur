@@ -109,7 +109,7 @@ A second machine can recover the original [attempt](/components/group-runner#rec
 
 A proof can show that coins never disappear. That alone would also pass a game that refuses every transfer. Require valid moves to succeed and rejected moves to leave both balances unchanged.
 
-The proposed [Component Tests](/components/group-testing#proposed-skill) skill `/aiur-component-test formal` uses the same procedure for Aiur and your project. Keep the rule, checker and limits in your repository. Start with a passing example and a failure. Add a formal check only for a remaining risk or a project requirement.
+[Verify](/?group=verify#component-detail) uses the same [skill](/v1/skills#aiur-verify) for Aiur and your project. Keep the rule, checker and limits in your repository. Start with a passing example and a failure. Add a formal check only for a remaining risk or a project requirement.
 
 ### What does this build prove?
 

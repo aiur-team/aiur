@@ -5,6 +5,7 @@ import Walkthrough from './Walkthrough.vue'
 import AiurDetails from './AiurDetails.vue'
 import DonateDetails from './DonateDetails.vue'
 import UpdatesDetails from './UpdatesDetails.vue'
+import VerifyDetails from './VerifyDetails.vue'
 import { groupProviders, providerTags } from '../../src/home/provider-tags.js'
 import { data } from './directory.data'
 import { commandLink, groupRating, guideLink, referenceLink, type Group } from './guide-route'
@@ -14,6 +15,7 @@ import GuideConnections from './GuideConnections.vue'
 import GuideDiagram from './GuideDiagram.vue'
 import DonatePrompt from './DonatePrompt.vue'
 import GuideChecks from './GuideChecks.vue'
+import SourceApi from './SourceApi.vue'
 import SkillTag from './SkillTag.vue'
 import './profile.css'
 
@@ -106,7 +108,7 @@ const rating = computed(() => groupRating(props.group, tools.value))
           </div>
           <GuideConnections :group="group" />
         </div>
-        <GuideTopic section="signatures" :title="tools.some(t => t.callable) ? 'Function reference' : 'Inputs and outputs'">
+        <GuideTopic section="signatures" hint="Proposed" :title="tools.some(t => t.callable) ? 'Function reference' : 'Inputs and outputs'">
           <section v-for="tool in tools" :key="tool.slug" :data-section="'tool-'+tool.slug"
                    :id="'tool-'+tool.slug" class="tool-section">
             <h3>
@@ -129,8 +131,10 @@ const rating = computed(() => groupRating(props.group, tools.value))
             </dl>
           </section>
         </GuideTopic>
+        <SourceApi :owners="group.members" />
         <GuideChecks class="extra-detail" :tools="tools" />
       </template>
+      <SourceApi v-if="group.capability" :owners="[group.capability.id]" />
       <DonateDetails v-if="group.capability?.id === 'donate'" :helper="group.capability" :agent="agent" />
       <template v-else>
         <section v-if="group.capability" class="capability-topics">
@@ -138,6 +142,7 @@ const rating = computed(() => groupRating(props.group, tools.value))
                        @select="emit('select',$event)" />
           <UpdatesDetails v-else-if="group.capability.id === 'updates'" :capability="group.capability" :agent="agent"
                           @select="emit('select',$event)" />
+          <VerifyDetails v-else-if="group.capability.id === 'verify'" :capability="group.capability" :agent="agent" />
           <GuideConnections :group="group" />
         </section>
         <Walkthrough :group="group" @select="emit('select',$event)" />

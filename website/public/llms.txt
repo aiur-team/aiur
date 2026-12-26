@@ -13,11 +13,12 @@ For [Donate](https://aiur.team/docs/donate), read the [agent guide](https://aiur
 - [Component directory](https://aiur.team/docs/?view=agent#browse) and [JSON index](https://aiur.team/docs/components.json) help find a guide by task or name.
 - [Agent Runner](https://aiur.team/docs/components/group-runner?view=agent) shows the proposed interface and what to do after a disconnect. Add ?view=agent to a component URL for operating details.
 - [Project guidance](https://aiur.team/docs/v1/project-guidance) explains preferences, permissions and decisions. An agent opens a Request. A user or an authorized Executor answers with a Command.
+- [Build Order](https://aiur.team/docs/v1/build-order) shows ticket progress and dependencies. [Verify](https://aiur.team/docs/v1/build-order#verify) shows the rules and limits of saved checks.
 - [Verification](https://aiur.team/docs/v1/verification) shows how to check a change across several agents.
 
-The directory lists 46 components. In the JSON index, use `members` to find the tools in a group such as [Voice](https://aiur.team/docs/?group=voice&view=agent#component-detail). Donate and [Updates](https://aiur.team/docs/?group=updates&view=agent#component-detail) have empty `members`. Read their `capability` records and check permissions before acting.
+Use `members` in the JSON index to find the tools in a group such as [Voice](https://aiur.team/docs/?group=voice&view=agent#component-detail). For groups with no members, read `capability`. Check permissions before acting.
 
-For signatures, inputs and returns, read a tool’s `calls` list or `capability.guide.calls` for Updates. See the [Runner reference](https://aiur.team/docs/components/group-runner#signatures). Skill examples describe the data an agent needs.
+For signatures, inputs and returns, read a tool’s `calls` list or `capability.guide.calls` for Updates. See the [Runner reference](https://aiur.team/docs/components/group-runner#signatures). A guide’s Source API links to declarations at a specific revision. Check the package and entry before importing one.
 
 V1 signatures, skill names, commands and .aiur/v1.yaml examples are proposals. Check the installed version and the user’s authorization before acting. For a workflow question, identify one delay and compare the smallest useful change with the native tools already available.
 

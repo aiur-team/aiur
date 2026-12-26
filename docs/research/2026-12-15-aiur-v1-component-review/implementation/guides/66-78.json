@@ -252,7 +252,7 @@
     "features": [
       ["Test the packaged release","Install the same package in clean projects with different package managers."],
       ["Compare client behavior","Check outputs, errors and unexpected writes for the same task."],
-      ["Check a project rule","State the rule and assumptions. Replay a counterexample against the package. Flag missing live evidence."]
+      ["Match evidence","Check the project, package, rule and proof kind. Flag missing live evidence."]
     ],
     "diagram": {
       "input": ["cube","Package"],
@@ -260,7 +260,7 @@
       "work": ["computer-desktop","Clean installs"],
       "outputs": [["check","Passed"],["x-mark","Failed"],["question-mark-circle","Unverified"]]
     },
-    "judgment": ["Pick real consumer scenarios","Choose a rule worth proving"],
+    "judgment": ["Pick real consumer scenarios","Pick the required environments"],
     "rules": ["Match the package and check scope","Compare behavior across clients","Flag missing live checks"],
     "config": {"section": "testing", "entries": [
       ["consumers",["npm","pnpm"],"Install the package in clean npm and pnpm projects."],

@@ -57,7 +57,7 @@ Review the [options](../docs/research/2026-12-17-reuse-options/REPORT.md) agains
 
 The [order selector](docs-app/components/ReviewNav.vue) steps through individual tools in the [reviewed order](../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/order.json). The specification owns any conditional prerequisites. Reading a page never activates work.
 
-Keep the original 78 proposals, 113 capabilities and 285 filed tickets together in the dated audit. The [catalog](../docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/GROUPS.md) has 47 guides. Of these, 44 group 76 tools. Aiur, Donate and Updates compose existing capabilities. Only Donate offers a [local helper](https://github.com/aiur-team/aiur/tree/v1/components/donate) in the guide. The matrix and full guides still describe one tool at a time. The [publication rule](../docs/research/2026-12-15-aiur-v1-component-review/implementation/tools/presentation.mjs) keeps BO-70 and BO-71 out of navigation, diagrams and public builds until the owner requests each client. [Model Registry](../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/MODEL-REGISTRY.md) owns the optional account capability, bringing the total to 114.
+Keep the original 78 proposals, 113 capabilities and 285 filed tickets together in the dated audit. The [catalog](../docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/GROUPS.md) has 48 guides. Of these, 44 group 76 tools. Aiur, Donate, Updates and Verify compose existing capabilities. Only Donate offers a [local helper](https://github.com/aiur-team/aiur/tree/v1/components/donate) in the guide. The matrix and full guides still describe one tool at a time. The [publication rule](../docs/research/2026-12-15-aiur-v1-component-review/implementation/tools/presentation.mjs) keeps BO-70 and BO-71 out of navigation, diagrams and public builds until the owner requests each client. [Model Registry](../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/MODEL-REGISTRY.md) owns the optional account capability, bringing the total to 114.
 
 Read the [account actions](../docs/research/2026-12-15-aiur-v1-component-review/implementation/additions/login-profiles/component.json) into its existing guide and [homepage card](scripts/check-homepage.mjs). Keep local bindings out of project YAML. Preserve old account links and add matching [signature notes](docs-app/components/signatures/) for public operations.
 
@@ -83,13 +83,16 @@ The [V1 specifications](https://github.com/aiur-team/aiur/blob/v1/V1.md) own the
 ```sh
 git fetch origin refs/heads/v1:refs/remotes/origin/v1
 git log -1 --oneline origin/v1
+git restore --source=origin/v1 -- docs/api.json
 R=docs/research/2026-12-15-aiur-v1-component-review
-git restore --source=origin/v1 -- V1.md docs/v1.mts docs/spec/volunteer-agents.md docs/spec/updates.md docs/spec/aiur.md \
+git restore --source=origin/v1 -- V1.md docs/v1.mts docs/spec/volunteer-agents.md docs/spec/updates.md docs/spec/aiur.md docs/spec/verify.md \
   "$R" ":(exclude)$R/library" docs/research/2026-12-17-reuse-options \
   docs/research/2026-12-17-volunteer-agents docs/research/2026-12-23-coordination-overhead
 git restore --source=origin/v1 -- "$R/library/src/catalog.json" \
   "$R/library/src/policies.json" "$R/library/src/home/trials.js" \
   "$R/library/src/home/factories.js" "$R/library/src/factory-trial.js"
+git restore --source=origin/v1 -- components/verify/src/page.ts components/verify/src/view.ts \
+  components/verify/src/page.css components/verify/examples/public.json
 node website/scripts/check-v1-source.mjs --pin
 (cd website && npx --no-install tsx scripts/build-order.mts --plan)
 node website/scripts/check-homepage.mjs --write
@@ -116,7 +119,7 @@ Keep the three examples and component names in the pinned source. [FactoryOvervi
 links to the same guides as the directory. [JourneyProtocol](docs-app/components/JourneyProtocol.vue) draws an activity
 diagram with expandable stages, inline decisions and parallel work. On narrow screens, paths stack under the same decision.
 Edit [actions](docs-app/components/activities.json) for a change to an example. The [build check](docs-app/scripts/activities.ts)
-matches each action to its owner and checks the planned skills and CLI commands. Full factory uses 45 of 47 groups.
+matches each action to its owner and checks the planned skills and CLI commands. Full factory uses 46 of 48 groups.
 SDK and MCP have separate guides. This example needs neither a custom client nor a tool server.
 
 Use the [factory handoffs](../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/FACTORY-REFERENCE.md)
@@ -166,7 +169,13 @@ The [guide loader](docs-app/scripts/architectures.ts) checks node identity, conn
 
 Keep the JSON outside the public tree. For archived diagrams and Runner’s separate reference, regenerate the corresponding [static SVGs](public/diagrams/) in the same change. Leave standalone HTML and tool receipts in scratch. Check the captions, keyboard links and phone layout in light and dark themes. The handbook builds offline from these files.
 
+## Source API
+
+[Source API](docs-app/components/SourceApi.vue) shows documented declarations from `docs/api.json` on V1. The [source loader](docs-app/scripts/source-api.mjs) sends counts with the guide and loads declaration files for the selected owners when the reader opens the reference. Keep experimental source and proposed interfaces separate. Link each declaration to its file and line on the exact reviewed revision. The maintainer regenerates the index on V1 before refreshing the site. The pin check compares the API fingerprint with Git blobs without running component code. Keep relative guide links inside the snapshot. Link to the V1 branch for files outside it.
+
 ## Build dashboard
+
+`/docs/v1/build-order#verify` opens [Verify](docs-app/components/VerifyDashboard.vue) on a saved PR review. Share a selected rule and path with a fragment like `#verify?rule=runner&path=challenge`. Mirror only the read-only view, its stylesheet and the public examples from the same pinned tree. [Validate saved history](docs-app/components/verify-history.data.ts) before bundling. Publish reviewed summaries and traces only. Keep checker code on V1 and current PR status in Tests.
 
 [Build order](docs-app/v1/build-order.md) doubles as a Dashboard example and the progress view for Aiur itself. The [TypeScript modules](src/build-order/) compile into [public/build](public/build/) before the website build. Run `npm run compile:build-order` after editing them during development. Publish the built `dist/build` folder alongside the shared `aiur-style` assets. The docs and the standalone page use the same browser modules.
 

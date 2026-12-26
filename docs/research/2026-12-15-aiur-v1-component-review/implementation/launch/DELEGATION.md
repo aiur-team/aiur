@@ -12,13 +12,25 @@ Use the [directional matrix](CLOUD.md#who-can-message-whom) for evidence about a
 
 ## Local delegation
 
-**The top-level agent decides.** Any lead can work directly or delegate within the assignment. Use the latest instructions, results and remaining limits to choose which questions need help, how many helpers to use and when to stop. Skip a planned helper if the answer has arrived. Ask the owner only for a reserved decision or a change outside the grant. [Supervised Donate](../../../../../components/donate/SKILL.md) permits no automatic delegation.
+**The top-level agent decides.** Any lead can work directly or delegate within the assignment. Use the latest instructions, results and remaining limits to choose which questions need help, how many helpers to use and when to stop. Skip a planned helper if the answer has arrived. Ask the owner only for a reserved decision or a change outside the grant. [Supervised Donate](https://github.com/aiur-team/aiur/blob/v1/components/donate/SKILL.md) permits no automatic delegation.
 
 Give each subagent a distinct result, the [current role and guides](#changing-roles), permitted evidence, tools, deadline and share of the original budget. Further delegation needs authority within that scope. Recheck changed inputs before acting on a reply. The lead verifies the combined result.
 
 **Keep factory features available.** A direct task needs no Executor. In coordinated work, keep [claims and child attempts](../integration/COORDINATION.md#minimal-shared-evidence), [placement across gateways](../integration/GATEWAYS.md#project-affinity), [saved waits](PROGRESS.md#wait-for-a-commit) and [independent review](REVIEW-CYCLE.md) with their existing owners. A local choice cannot bypass those checks or create a second retry loop.
 
 **Replay.** Give the lead permission to delegate. Supply a fresh answer before one helper starts. Race a listener for the remaining assignment and disconnect the lead. Expect one attempt, the original wait and review requirements, and no duplicate start on reconnect.
+
+### Hand off one check
+
+Use the trusted base. Send the [role brief](ROLES.md) and identify both the change under review and the original implementation ticket or packet. The original selects the spec. A follow-up or umbrella issue explains why the work is needed. Name the disputed behavior without handing the reviewer a conclusion. Include permissions, approved evidence, scope and where to reply. For incoming PRs supply the exact triage revision and restrictions. Repeat triage when it moves.
+
+**Lead before launch.** When the step requires Verify, select its trusted entry and declare the linked procedure as required. Check the grants and pass the resolved text and digests with the role, packet and assignment. A link alone does not load a guide. A ready handle covers only the inputs its caller supplied. If a receipt is missing, retry the same step and withhold the first turn. [Run the offline handoff](https://github.com/aiur-team/aiur/blob/v1/components/group-runner/test/handoff.test.mts).
+
+1. **Worker** confirms the base, active role, required skills and tools. Report a missing guide before relying on it. Read the local [skill index](https://github.com/aiur-team/aiur/blob/v1/CONTRIBUTORS.md) for the current action. Use the [Verify guide](https://github.com/aiur-team/aiur/blob/v1/components/verify/SKILL.md) when a rule needs a stronger check.
+2. **Worker** returns the guide paths used, target revision, assertion, smallest distinguishing input, observed result and scope limits. Keep a model outcome separate from product behavior. For read-only review return the path, lines and reasoning. Never run an untrusted revision.
+3. **Lead** compares the reported route with the approved guides. Check actual delivery where receipts exist. Independently replay a distinguishing case on the same trusted revision when allowed. Otherwise record the inspection and unresolved check. Route mismatches to the owner of the decision, skill or tool. Try the corrected route with a fresh worker.
+
+[Observed handoffs and limits](https://github.com/aiur-team/aiur/blob/v1/docs/research/2026-12-26-worker-handoffs/README.md).
 
 ## Choose a worker
 
@@ -166,9 +178,23 @@ Derive a **skill grant manifest** from the approved [profile](../../AGENT-ROLES.
 
 **Enforce in code.** Check required access and size before launch. `runner.preload_max_bytes` bounds distinct automatically loaded guide bodies in UTF-8 bytes. Also check the full brief against the target’s remaining context. On overflow report the gap and hold the affected step. A pointer cannot stand in for required content. Never let a ticket’s [V0 `Skills only:` override](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/agent_skills/preload.ex#L245-L256) drop a project requirement.
 
-[Runner](../components/BO-01.md#v1-01-b) accepts a verifiable native load or supplies the pinned bytes directly. Require a receipt for the actual session, step, scope, effective revision and digests before its first turn. After compaction or reconnect, resend only what the session cannot confirm. A manifest entry grants no tool rights. Enforce file and tool boundaries at execution and check [outcome evidence](../components/BO-10.md#interfaces) separately.
+[Runner](../components/BO-01.md#v1-01-b) accepts a verifiable native load or supplies the pinned bytes directly. Require a receipt for the actual session, step, scope, effective revision and digests before each turn. After compaction or reconnect, resend only what the session cannot confirm. A manifest entry grants no tool rights. Enforce file and tool boundaries at execution and check [outcome evidence](../components/BO-10.md#interfaces) separately.
+
+**Session boundary.** An authorized refresh retires the matching handle even if its new brief fails locally. Settle outstanding cost once and withhold the old reply. Runner checks actual receipts again after optional reading. The provider must enforce current access and possession when it acts. It cannot turn an old receipt into new evidence by copying a query’s scope.
 
 **Replay.** Supply the same guide through a shared brief and two roles. Deliver it once and leave an optional branch unread. Change a required child without renaming it and compact the remote session. The old [name-only record](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/agent_skills/delivered.ex#L11-L41) cannot unlock a turn. Require fresh evidence for the new bytes or keep that step pending.
+
+### Profiled worker
+
+[Runner’s profiled caller](https://github.com/aiur-team/aiur/blob/v1/components/group-runner/src/profile.ts) accepts an authorized assignment for one step. The caller supplies the effective profile and its current revision from the project, separately from the ticket. Bind it to the checkout. Resolve instruction precedence and narrow the permitted tools before calling Runner. A required tool never expands permission. Verify the full chain against the observed installation.
+
+1. Deliver the effective instructions in order. Retain every source when two layers use the same text.
+2. Resolve the declared operations in [Discovery](../components/BO-42.md). [Skills](../components/BO-41.md) checks each required child, grant and file digest. An extra pin is rejected even when it shares a path.
+3. Send the task only after the session confirms all required bodies. Recheck on each turn. An optional read can displace a required guide. Recover that guide before continuing.
+
+Recheck required grants before each delivery and inside the turn reservation, after the last receipt check. Revocation holds the ticket without spending a turn. The provider still enforces authorization at the point of use.
+
+[Replay the offline example](https://github.com/aiur-team/aiur/blob/v1/components/group-runner/test/profile.test.mts) with the code role and Verify. Assignment selection, live provider enforcement and proof of the work remain separate. The standalone caller still accepts direct instructions without the directory.
 
 ## Changing roles
 

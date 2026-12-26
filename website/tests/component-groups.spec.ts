@@ -17,17 +17,21 @@ test('each public tool appears once and every stack path and product example has
   const ids = groups.components.map(g => g.id)
   const tools = data.components.map(c => c.id)
   expect(ids).toHaveLength(ratings.length)
-  expect(data.groups).toHaveLength(47)
+  expect(data.groups).toHaveLength(48)
   for (const item of data.groups) {
     expect(item).not.toHaveProperty('boundary')
     expect(item).not.toHaveProperty('choice')
   }
   expect(tools).toHaveLength(76)
   expect([...groups.tools.keys()]).toEqual(tools)
-  expect(groups.components.filter(g => !g.members.length).map(g => g.id)).toEqual(['aiur', 'donate', 'updates'])
+  expect(groups.components.filter(g => !g.members.length).map(g => g.id)).toEqual(['aiur', 'verify', 'donate', 'updates'])
   expect(data.groups.find(g => g.category === 'run')?.capability).toEqual({
     id: 'aiur', icon: 'aiur', level: 4,
     skill: '/aiur-init', cli: 'aiur --help', interfaces: ['Skill', 'CLI']
+  })
+  expect(data.groups.find(g => g.name === 'Verify')?.capability).toEqual({
+    id: 'verify', icon: 'shield-check', level: 4,
+    skill: '/aiur-verify', cli: 'aiur verify show', interfaces: ['Skill', 'CLI', 'Dashboard']
   })
   expect(data.groups.find(g => g.name === 'Donate')?.capability).toEqual({
     id: 'donate', icon: 'user-group', level: 4,
@@ -63,6 +67,7 @@ test('each public tool appears once and every stack path and product example has
   expect(groups.graph.updates).toEqual(['group-workflow', 'research-spike', 'request'])
   expect(groups.graph.donate).toEqual(['group-usage', 'spend-limits', 'group-runner'])
   expect(groups.graph['group-testing']).toEqual([])
+  expect(groups.graph.verify).toEqual(['group-testing', 'dashboard'])
   for (const [a,b] of connections) {
     const from = groups.owner.get(a)!
     const to = groups.owner.get(b)!

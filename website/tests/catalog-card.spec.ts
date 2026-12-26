@@ -8,9 +8,10 @@ test.use({ contextOptions: { reducedMotion: 'reduce' } })
 test('card controls wrap through filtered results, update the map and restore focus', async ({ page }) => {
   await page.goto('/?category=ship#components')
   const cards = page.locator('#results .mapChip:not([data-muted])')
-  await expect(cards).toHaveCount(6)
+  const ship = ratings.filter(item => item.category === 'ship').map(item => item.id)
+  await expect(cards).toHaveCount(ship.length)
   const ids = await cards.evaluateAll(nodes => nodes.map(el => el.getAttribute('data-entry')!))
-  expect(ids).toHaveLength(6)
+  expect(ids.toSorted()).toEqual(ship.toSorted())
   const chip = (id: string) => cards.and(page.locator(`[data-entry="${id}"]`))
   const previous = page.getByRole('button', {name:'Previous component'})
   const next = page.getByRole('button', {name:'Next component'})
@@ -144,7 +145,7 @@ test('All tool and standalone links lead to compact cards with the right diagram
       links:ids.map(id=>({id,href:readMore(id)})),providers
     }
   })
-  expect(cards.flatMap(c=>c.links.map(l=>l.id)).sort()).toEqual([...tools.keys(),'aiur','donate','updates'].sort())
+  expect(cards.flatMap(c=>c.links.map(l=>l.id)).sort()).toEqual([...tools.keys(),'aiur','donate','updates','verify'].sort())
   for(const width of [320,1440]){
     await page.setViewportSize({width,height:850})
     await page.goto('/#components')

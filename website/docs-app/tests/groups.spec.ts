@@ -70,7 +70,7 @@ test('Runner and Tests separate optional checks from direct tests for each tool 
     }
     await expect(panel.getByRole('link', { name: 'Plan a check for your own code' }))
       .toHaveAttribute('href', '/docs/v1/verification#formal-verification')
-    await expect(panel.locator('code')).toHaveText('/aiur-component-test formal')
+    await expect(panel.locator('code')).toHaveText('/aiur-verify')
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
     await mode.getByRole('button',{name:'Human'}).press('Enter')
     await expect(panel).toBeHidden()
@@ -98,8 +98,8 @@ test('the grouped index matches each homepage promise, diagram and tool exactly 
     expect(group.dependencies).toEqual([...new Set(peers.filter(([from]) => from === group.slug).map(([,to]) => to))])
     expect(group.dependents).toEqual([...new Set(peers.filter(([,to]) => to === group.slug).map(([from]) => from))])
   }
-  expect(groups).toHaveLength(47)
-  expect(groups.filter(g => !g.members.length).map(g => g.slug).sort()).toEqual(['aiur','donate','updates'])
+  expect(groups).toHaveLength(48)
+  expect(groups.filter(g => !g.members.length).map(g => g.slug).sort()).toEqual(['aiur','donate','updates','verify'])
   expect(groups.find(g => g.slug === 'aiur').capability).toMatchObject({
     interfaces: ['Skill', 'CLI'], skill: '/aiur-init', cli: 'aiur --help',
     uses: ['project-setup','cli','executor-fallback']
@@ -185,10 +185,33 @@ test('a single-tool group exposes its reference directly under the product name'
   await expect(page).toHaveURL(/\?group=models#component-detail$/)
 })
 
+test('Verify explains a bounded result and links to the saved Dashboard example', async ({ page }) => {
+  await page.setViewportSize({width:320,height:720})
+  await page.goto('components/?q=formal+verification')
+  const card = page.locator('.atlas-card')
+  await expect(card).toHaveAttribute('href','/docs/?group=verify#component-detail')
+  await card.click()
+  const guide = page.getByRole('article',{name:'Verify',exact:true})
+  const diagram = guide.locator('[data-diagram=verify]')
+  await expect(diagram).toContainText('Revised model')
+  await expect(diagram).toContainText('Weaker model')
+  await expect(guide.locator('.walkthrough[data-example=verify]')).toContainText('Provider timing')
+  const interfaces = guide.locator('[data-section=interfaces]')
+  await expect(interfaces.locator('a[href="/docs/v1/skills#aiur-verify"]')).toHaveText('/aiur-verify')
+  await expect(interfaces.locator('a[href="/docs/components/cli#command-verify-show"]')).toHaveText('aiur verify show')
+  await expect(interfaces.locator('a[href="/docs/v1/build-order#verify"]')).toBeVisible()
+  await expect(guide.locator('[data-section=configuration]')).toContainText('Unverified')
+  await guide.locator('#signature-inspect').click()
+  await expect(guide.locator('.call-shape[open] pre')).toContainText('inspect(approved, captures, selection?)')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+  await page.goto('./?group=verify&view=agent#component-detail')
+  await expect(interfaces.locator('a[href="/docs/v1/build-order?view=agent#verify"]')).toBeVisible()
+})
+
 test('Updates shows the project policy without inheriting Donate setup or permissions', async ({ page }) => {
   await page.setViewportSize({width:320, height:720})
   await page.goto('components/?category=extend&balance=Code-led&q=provider+updates')
-  await expect(page.locator('.results [role=status]')).toHaveText('1 of 47 components')
+  await expect(page.locator('.results [role=status]')).toHaveText('1 of 48 components')
   const card = page.locator('.atlas-card')
   await expect(card).toHaveAttribute('href', '/docs/?group=updates#component-detail')
   await card.click()
@@ -246,7 +269,7 @@ test('Updates sends authors to the ordinary review and merge controls', async ({
 test('Donate is searchable and pairs donor reserves with project offers before work', async ({ page }) => {
   await page.setViewportSize({width:320, height:720})
   await page.goto('components/?category=usage&balance=Code-led&q=donate')
-  await expect(page.locator('.results [role=status]')).toHaveText('1 of 47 components')
+  await expect(page.locator('.results [role=status]')).toHaveText('1 of 48 components')
   const card = page.locator('.atlas-card')
   await expect(card).toHaveAttribute('href', '/docs/donate')
   await card.click()
@@ -368,7 +391,7 @@ test('the docs directory filters groups by their rounded rating and individual t
 test('Runner averages to Code-led while its tool guides retain Code and Skill-led', async ({ page }) => {
   await page.goto('components/?category=run&balance=Code-led')
   const cards = page.locator('.atlas-card')
-  await expect(page.locator('.results [role=status]')).toHaveText('2 of 47 components')
+  await expect(page.locator('.results [role=status]')).toHaveText('2 of 48 components')
   await expect(cards.first()).toHaveAttribute('href', '/docs/?group=aiur#component-detail')
   await expect(cards.last()).toHaveAttribute('href', '/docs/?group=runner#component-detail')
   await cards.last().click()
@@ -399,7 +422,8 @@ test('Voice has one diagram and a separate, linkable reference for each operatio
   await expect(example).toContainText('Dictation and playback also work alone')
   await expect(voice.getByRole('tablist')).toHaveCount(0)
   await expect(voice.locator('[data-diagram=voice] .map-point')).toHaveCount(4)
-  await expect(voice.locator('button,select')).toHaveCount(1)
+  await expect(voice.locator('button:not(.source-api button),select')).toHaveCount(1)
+  await expect(voice.getByRole('button', { name: /Source API/ })).toHaveAttribute('aria-expanded', 'false')
   await expect(voice.getByRole('button', {name:'Close component details'})).toBeVisible()
   await expect(voice.locator('.group-features li')).toHaveText(listings.find(g => g.name === 'Voice').features)
   await expect(voice.locator('.providerTag')).toHaveText(['ElevenLabs','OpenAI'])
@@ -446,7 +470,7 @@ for (const width of [320, 1366]) {
     await page.goto('components/')
     await expect(page.locator('.guide-heading')).toContainText('All components')
     const cards = page.locator('.atlas-card')
-    await expect(cards).toHaveCount(47)
+    await expect(cards).toHaveCount(48)
     await page.evaluate(() => document.fonts.ready)
     const bounds = await cards.evaluateAll(items => items.map(el => ({
       height: el.getBoundingClientRect().height, overflow: el.scrollWidth - el.clientWidth

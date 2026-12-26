@@ -37,7 +37,7 @@ test('every guide has its own check plan and only relevant guides propose the fo
     const html = pageHtml('components/' + row.slug)
     const checks = html.split('data-section="checks"')[1].split('data-section="recovery"')[0]
     expect(checks.includes('Optional ' + (method === 'TLC' ? 'TLA+ with TLC' : method)), row.slug).toBe(!!when)
-    expect(checks.includes('/aiur-component-test formal'), row.slug).toBe(!!when)
+    expect(checks.includes('/aiur-verify'), row.slug).toBe(!!when)
     const link = 'href="/docs/v1/verification#formal-verification"'
     expect(checks.split(link).length - 1, row.slug).toBe(choice.when ? 1 : 0)
     if (choice.when) expect(html, row.slug).toContain(choice.when)
@@ -49,7 +49,7 @@ test('a formal report cannot mask an untested save or failing package', async ({
   await page.goto('components/group-testing#checks')
   const main = page.locator('main')
   const check = main.locator('[data-section=checks] .project-check')
-  await expect(check.locator('code')).toHaveText('/aiur-component-test formal')
+  await expect(check.locator('code')).toHaveText('/aiur-verify')
   await check.getByRole('link', { name: 'Plan a check for your own code' }).click()
   await expect(page).toHaveURL(/\/v1\/verification#formal-verification$/)
   const picker = main.getByRole('group', { name: 'Sample release report' })
@@ -139,7 +139,7 @@ test('component names and skill aliases find the correct guide', async ({ page }
     ['build-activity-board', 'Build UI', 'Build Activity Board'],
     ['conversation-widget', 'Chat', 'Conversation Widget'],
     ['group-chat', 'Shared Chat'],
-    ['group-testing', 'Component Tests', 'formal verification', '/aiur-component-test formal'],
+    ['group-testing', 'Component Tests'],
     ['elevenlabs-adapter', 'Voice Adapters', 'ElevenLabs Adapter', '/aiur-voice adapters', '/aiur-voice elevenlabs']
   ]) {
     for (const term of [name, ...aliases]) {
@@ -239,7 +239,7 @@ test('the guide restores a search after an inline review', async ({page}) => {
   const search = catalog.getByRole('searchbox')
   const list = catalog.locator('a[data-entry]')
   await expect(list).toHaveCount(0)
-  await expect(page.locator('.group-nav section a')).toHaveCount(47)
+  await expect(page.locator('.group-nav section a')).toHaveCount(48)
   await page.locator('#overview').evaluate(el => el.setAttribute('data-retained','yes'))
   await search.fill('Host Capacity')
   await expect(list).toHaveCount(1)

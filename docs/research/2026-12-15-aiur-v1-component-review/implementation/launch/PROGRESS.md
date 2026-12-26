@@ -73,6 +73,16 @@ Include a compact listener summary in the [initial brief](DELEGATION.md#worker-b
 
 An unsupported wake can fall back to queued with a visible reason if the caller accepts that delay. Refusal or uncertain submission forbids another route. Suppress pending automatic notices on switching off. Never replay an interruption burst on restore. A queue receipt cannot prove consumption by the intended attempt and turn.
 
+### Listener recovery
+
+[Message Delivery](../components/BO-50.md#v1-50-b) owns the preference. Its caller supplies the durable authority for each listener and channel, run or watch.
+
+1. Read policy, current or inherited revision, cumulative unique holds and unread count together. Reads reduce only the unread suffix. Restore attention with one notice for newly held items still unread. A mode change requires a nonnegative safe integer revision and a distinct safe successor.
+2. Before sending, atomically move the stored offer to a dispatch record by scope and **notice revision**. An intervening mode change can preserve that offer with an older number. A returned preview grants no send. Cancel only unclaimed notices. After a crash reconcile an uncertain send against its original record under [delivery receipts](../components/BO-50.md#v1-50-c). Keep its count covered.
+3. On inconsistent counters or exhausted revisions, the owner can stop delivery at the authority even when an edit is unavailable. Fence the old scope, recover outstanding receipts and carry forward the unread backlog and coverage under a fresh scope. Never reset a live revision or replay uncertain sends.
+
+The settings fixture simulates the authority. Durable storage, stop and recovery are caller obligations.
+
 Keep [chat modes](../integration/KHALA.md#one-listener-contract), local percentage requests and workflow recovery independent. Event attention cannot lift a pause, hide a stop, grant spending or bypass admission. A parked worker stays parked even on immediate. Its authorized workflow can reconsider a saved wait even with notices off. Deliver any eligible notice with the continuation, without a second turn.
 
 ## Choose a channel
@@ -99,7 +109,7 @@ For a child reporting only that it is still waiting, use the [workflow host's qu
 1. **Name the actual missing result.** Bind just the dependent step. Check the current graph for cycles, including concurrent edits. Show the path or missing coverage. Preserve independent steps and respect any whole-ticket hold. A worker can stop its unsafe action without editing the shared tracker.
 2. **Park safely.** [Workflow Engine](../components/BO-19.md#v1-19-b) owns one saved continuation. Record consumer generation, step and wait revision, producer identity and generation, repository, ref, last checked commit, required milestone and test, completed outputs and digests, remaining limits and cursor. Register, save and reread the source. Preserve a pending recheck across that race. Confirm the worker and tools stopped before releasing capacity. No polling turns or retries while blocked.
 3. **Wake the check first.** [Triggers](../components/BO-18.md#v1-18-c) coalesces pushes and recovery signals. Reconcile the exact current ref and commit against the authorized producer and gather trusted evidence of the promised behavior there. A missing export, deleted ref, wrong fork, stale generation, incomplete read or unavailable budget leaves the wait armed. Invalidate affected evidence on a rewrite. Recover a lost signal by replay or a complete bounded sweep. Report a manual recovery requirement if the host cannot recover.
-4. **Resume once.** Recheck every prerequisite, hold, claim, original attempt, permission, deadline, spend and capacity at [admission](../integration/COORDINATION.md#minimal-shared-evidence). Reserve conditionally against the same wait revision and accepted input digest across hosts. Reconcile an uncertain launch by its original key. Restore verified outputs and confirm the intended step actually continued. Recheck changed inputs before use. Preserve any stronger PR, review or landing condition for delivery. Follow [trusted review policy](../../../../../SECURITY.md) on every revision.
+4. **Resume once.** Recheck every prerequisite, hold, claim, original attempt, permission, deadline, spend and capacity at [admission](../integration/COORDINATION.md#minimal-shared-evidence). Reserve conditionally against the same wait revision and accepted input digest across hosts. Reconcile an uncertain launch by its original key. Restore verified outputs and confirm the intended step actually continued. Recheck changed inputs before use. Preserve any stronger PR, review or landing condition for delivery. Follow [trusted review policy](https://github.com/aiur-team/aiur/blob/v1/SECURITY.md) on every revision.
 
 ## Replay the handoff
 

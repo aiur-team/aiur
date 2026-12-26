@@ -48,6 +48,16 @@ Use the existing ticket ownership record as the first candidate for a small, con
 - Per-ticket conditional writes cannot exclude two tickets promising the same manifest. [The offline experiment](REPLAY.md) reproduces this failure. Reserve the whole set of overlapping writes under one repository authority or prove disjoint work before admission. Fail a contested set as a unit. Permit independent preparation with isolated outputs. A shared manifest edit needs one designated writer. Measure false conflicts before adopting finer locks.
 - During a strict pause, one child can stop while another is partitioned. [V1-37-C](reviews/27-39.md#v1-37-c) retains uncertain occupancy. Unaffected work with proven free resources continues. A receipt for the control is distinct from acknowledgment by each child.
 
+### Child ownership at admission
+
+[Work Claims](../components/BO-03.md#v1-03-a) owns the clock, generation, scope and child deadline. Runner checks `ownsChild` before a coordinated start. Host, budget, queue holds and protected writes retain their own checks.
+
+- Serialize by repository. Sample the authority clock under the lock. Persist the latest valid millisecond reading with leases and receipts even on a refusal or replay. A missing, unsafe or earlier reading cannot grant work. Exact retries can still return history.
+- Require the same holder, generation, child and covered scopes. Both the parent and the original child grant must still be live. Renewing the parent never extends a child. Transfer starts a new generation. Expiry alone cannot prove that a child stopped or free its scope for another child.
+- A store must supply milliseconds and return its decision synchronously. A future reading, including one in the wrong unit, can block that repository. Pause its writers. Only the operator may repair the clock after reconciling all leases, grants and receipts with their destinations. Never lower the clock automatically.
+- After confirmed cleanup, release or transfer the parent before granting the same child scope in a new generation. The old generation cannot reuse it.
+- Restore the clock and child evidence on restart. Initialize a missing clock only for an empty store. Reconcile older records with the authority before admitting more work. Never infer a child deadline from today's parent or treat a previous success as permission to write.
+
 ### Reading the operation sketches
 
 These names describe evidence in a particular call. They require no common service or new database. Pass only the facts for the selected case. If the caller can already supply the data, keep the decision local and pure.

@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { graph, root, read, sources, byId, history, inventory, plan, schedule, filedReuse, reuseGuidance } from './graph.mts'
 import {groups,loadOptions,describeLanguage,modes,shapes} from '../../../2026-12-17-reuse-options/reuse.mts'
-import {byTicket} from '../integration/model.mts'
+import {byTicket,modelLink} from '../integration/model.mts'
 import {current,githubCases} from '../integration/acceptance.mts'
 import {skillTree} from '../integration/skill-tree.mts'
 import {note as verificationNote, verificationCue, probes, workflowNote, handoffNote} from '../integration/methods.mts'
@@ -86,6 +86,7 @@ for(const s of sources){
   const context=existing ? `Check [prior work](../OVERLAP.md) (${existing}) first. Reuse any passing behavior. Limit this ticket to the V1 example.` : filedReuse
   const heading=`${id} · ${view.name}`
   const hold=deferredNotice(id)
+  const model=hold?'':modelLink(id)
   const original=view.name===t.title?'':'Filed as '+t.title
   if(original)renamed.set(id,heading)
   rows.push(`| [${heading}](components/${id}.md)${original?' · '+original:''}${hold?' · Deferred indefinitely':''} | ${s.level} · ${describeLanguage(language)} | ${a.current} / ${a.ready} | ${group.map(r=>r.tracker?issue(r.tracker):link(r.id,'tickets/')).join(' ')} |`)
@@ -143,8 +144,8 @@ Refresh owner and callers on pickup. Use a fixture for unavailable peers. Stop o
       .split('\n')
     const boundary=byTicket.get(r.id)!
     const peer='[Review with '+boundary.peer+'](../integration/'+boundary.path+')'
-    const verification=verificationNote(r.id).replace('/aiur-component-test formal',
-      '[/aiur-component-test formal](../integration/VERIFICATION.md#one-procedure-for-any-repository)')
+    const verification=verificationNote(r.id).replace('/aiur-verify',
+      '[/aiur-verify](../integration/VERIFICATION.md#one-procedure-for-any-repository)')
     const studies=probes[r.id]?.map(path=>'['+path.split('.')[0]+'](../../../2026-12-17-reuse-options/probes/'+path+')')
     const evidence=studies?'Prior experiments · '+studies.join(' · ')+'\n\n':''
     const workflow=workflowNote(r.id)
@@ -160,7 +161,7 @@ Refresh owner and callers on pickup. Use a fixture for unavailable peers. Stop o
 
 **${title}** · ${r.kind} · ${code(r.owner_paths[0])} → ${code(symbol)}
 
-${r.tracker?issue(r.tracker)+' · '+code('node docs/v1.mts '+r.tracker)+' · ':''}[Decision](#design) · [Interface](#interfaces) · ${peer} · [Original filing](../tickets/${r.id}.md)
+${r.tracker?issue(r.tracker)+' · '+code('node docs/v1.mts '+r.tracker)+' · ':''}[Decision](#design) · [Interface](#interfaces) · ${peer} · [Original filing](../tickets/${r.id}.md)${model}
 
 [${position.summary}](../launch/ORDER.md#${position.anchor})${hold?'':' · [Select the active role](../launch/ROLES.md)'}
 
@@ -174,9 +175,9 @@ ${verification?'**[Verification choice](../integration/ASSURANCE.md)** · '+veri
   const integrations=id==='BO-77' ? 'The final report collects consumer proofs from '+upstreams.map(u=>link(u.id)).join(', ')+'. Narrow pilots take only their declared cases.' : ownership
   save('components/'+id+'.md',`# ${heading}
 
-${groupLink(id)}${original?original+' · ':''}[All components](../README.md) · [Original brief](../../${inv.proposal}) · [Earlier research](../../${inv.study}) · [Scope rule](../LEAN.md)
+${groupLink(id)}${original?original+' · ':''}[All components](../README.md) · [Original brief](../../${inv.proposal}) · [Earlier research](../../${inv.study}) · [Scope rule](../LEAN.md)${model}
 
-${hold?'**'+hold+'** Research only. Proposed':'**Proposed V1 design.** Read one linked ticket. Ship through the'} [Aiur package wrapper](../requirements.md#component-packages) for ${code(t.component)}. Both [implementation options](../../../2026-12-17-reuse-options/guide/${groups[Math.floor((Number(id.slice(3))-1)/13)]}.md#${id.toLowerCase()}) await operator review.
+${hold?'**'+hold+'** Research only. Proposed':'**Proposed V1 design.** Read one linked ticket. Ship through the'} [Aiur package wrapper](../requirements.md#component-packages) for ${code(t.component)}. [Consumer checks](${anchor}/blob/v1/docs/research/2026-12-26-component-packaging/README.md#what-a-clean-consumer-must-establish). Both [implementation options](../../../2026-12-17-reuse-options/guide/${groups[Math.floor((Number(id.slice(3))-1)/13)]}.md#${id.toLowerCase()}) await operator review.
 
 ## Outcome
 

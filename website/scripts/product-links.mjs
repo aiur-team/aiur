@@ -80,6 +80,8 @@ const examples = [
   ["updates", "group-triggers", "A scheduled workflow checks each source before deciding whether an agent is needed.", "../../../spec/updates.md#check-for-changes"],
   ["updates", "research-spike", "Research checks what changed and whether the project could use the new capability.", "../../../spec/updates.md#investigate-a-change"],
   ["updates", "request", "The project owner decides whether to adopt a new feature through Request.", "../../../spec/updates.md#ask-the-owner"],
+  ["verify", "group-testing", "Tests matches each report to the exact cases the project requires.", "../../../spec/verify.md#boundaries"],
+  ["verify", "dashboard", "The optional Dashboard view shows saved checks for the selected project.", "../../../spec/verify.md#dashboard"],
   ["voice-conversation", "request", "Voice submits a spoken choice only after you confirm the current draft and question.", "components/BO-75.md#v1-75-b"],
   ["web-api-host", "request", "The API sends a confirmed choice to the matching Request under the responder’s permissions.", "integration/INTERFACES.md#four-library-examples"],
   ["web-api-host", "group-usage", "The API returns ticket usage only for the project the caller can read.", "components/BO-46.md#v1-46-a"],

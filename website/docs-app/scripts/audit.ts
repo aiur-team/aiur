@@ -253,10 +253,6 @@ export function assemble(root: string) {
     const aliases = new Set<string>()
     if (name !== t.title) aliases.add(t.title)
     if (skill !== t.skill) aliases.add(t.skill)
-    if (t.id === formalSkill.owner) {
-      aliases.add(formalSkill.name)
-      aliases.add('formal verification')
-    }
     const group = catalog.groups.find(g => g.id === t.component)
     if (group) group.boundary = currentText(group.boundary)
     t.mcp.note = currentText(t.mcp.note)
@@ -313,7 +309,8 @@ export function assemble(root: string) {
     const plan = {
       aiur: { spec: 'docs/spec/aiur.md', issue: 9422, anchor: '#factory-profile', title: 'Factory package and setup (on hold)' },
       donate: { spec: 'docs/spec/volunteer-agents.md', issue: 9400, anchor: '#first-release', title: 'Track the Donate helper' },
-      updates: { spec: 'docs/spec/updates.md', issue: 9419, anchor: '#check-for-changes', title: 'Track provider and project updates' }
+      updates: { spec: 'docs/spec/updates.md', issue: 9419, anchor: '#check-for-changes', title: 'Track provider and project updates' },
+      verify: { spec: 'docs/spec/verify.md', issue: 9544, anchor: '#pr-review', title: 'Check a rule and review its evidence' }
     }[id]
     assert(!plans[id] && plan && spec === plan.spec && ticket === plan.issue, 'Invalid plan for ' + name)
     plans[id] = { name, spec: repository + '/blob/v1/' + spec + plan.anchor, issues: [

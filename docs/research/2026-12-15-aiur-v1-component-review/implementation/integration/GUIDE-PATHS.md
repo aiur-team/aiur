@@ -1,6 +1,6 @@
 # Show how a component works
 
-**Proposal for the public guides.** A visitor should be able to follow one task without learning package names first. Keep all 47 product destinations. [Aiur](GROUPS.md#aiur) explains the proposed factory package. [Updates](GROUPS.md#updates) describes a planned comparison and owner decision. [Donate](GROUPS.md#donate) links to the existing owners it uses. It has a separate preview ticket and a guide of its own. A walkthrough explains how to use the product. The [component guides](../guides/) and the [published operations](../components/BO-56.md#v1-56-a) remain authoritative.
+**Proposal for the public guides.** A visitor should be able to follow one task without learning package names first. Keep all 48 product destinations. [Verify](GROUPS.md#verify) shows one rule and its evidence. [Aiur](GROUPS.md#aiur) explains the proposed factory package. [Updates](GROUPS.md#updates) describes a planned comparison and owner decision. [Donate](GROUPS.md#donate) links to the existing owners it uses. It has a separate preview ticket and a guide of its own. A walkthrough explains how to use the product. The [component guides](../guides/) and the [published operations](../components/BO-56.md#v1-56-a) remain authoritative.
 
 ## Three levels
 
