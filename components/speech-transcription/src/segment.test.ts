@@ -32,6 +32,30 @@ test('replace previews, append once per segment and refuse settled changes', () 
   assert.deepEqual(empty.committed, [])
 })
 
+test('a new segment cannot commit ahead of the active preview', () => {
+  const { state } = accept(empty, oak)
+  const pine = { ...commit, segment: '2', seq: 2, text: 'Pine' }
+  assert.equal(applySegment(state, pine), 'conflict')
+  assert.deepEqual(state, { ...empty, next: 2, preview: { segment: '1', text: 'Oak' } })
+
+  const first = accept(state, { ...commit, seq: 2 })
+  assert.equal(first.appended, 'Elm')
+  assert.equal(first.state.preview, null)
+  const second = accept(first.state, { ...pine, seq: 3 })
+  assert.equal(second.appended, 'Pine')
+  assert.deepEqual(second.state.committed, [{ segment: '1', text: 'Elm' }, { segment: '2', text: 'Pine' }])
+})
+
+test('a replay or duplicate of a settled segment leaves another preview intact', () => {
+  const original = { ...commit, seq: 1 }
+  const settled = accept(empty, original)
+  const { state } = accept(settled.state, { ...oak, segment: '2', seq: 2 })
+  assert.equal(applySegment(state, original), 'stale')
+  const repeat = accept(state, commit)
+  assert.equal(repeat.appended, undefined)
+  assert.deepEqual(repeat.state, { ...state, next: 4 })
+})
+
 test('a gap preserves the draft until the missing event arrives', () => {
   const { state } = accept(empty, oak)
   assert.equal(applySegment(state, commit), 'gap')

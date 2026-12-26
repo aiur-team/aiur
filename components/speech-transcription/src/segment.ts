@@ -38,16 +38,13 @@ export function applySegment(state: Transcript, event: TranscriptEvent):
     return { state: { ...state, next } }
   }
 
+  if (state.preview && state.preview.segment !== segment) return 'conflict'
   const item = { segment, text }
   if (kind === 'preview') {
-    if (state.preview && state.preview.segment !== segment) return 'conflict'
     return { state: { ...state, next, preview: item } }
   }
   return {
-    state: {
-      ...state, next, committed: [...state.committed, item],
-      preview: state.preview?.segment === segment ? null : state.preview,
-    },
+    state: { ...state, next, committed: [...state.committed, item], preview: null },
     appended: text,
   }
 }
