@@ -9,6 +9,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 export const contract = {
+  flow: 'Resume',
   scope: 'One private direction, one dependent step and two possible continuation hosts. The exhaustive graph fixes one producer revision. Named traces also cover a second revision and delayed reads of the first.',
   owners: {
     'V1-19-B': 'Save the step, condition, output references, deadline and original attempt before detaching.',

@@ -1,6 +1,6 @@
-import './BO-69/traces.mts'
-import './BO-69/search.mts'
-import './BO-69/controls.mts'
+import './BO-69/traces.test.mts'
+import './BO-69/search.test.mts'
+import './BO-69/controls.test.mts'
 
 // Push Relay. A model of its decisions, not a check of shipped code.
 // Sources: components/BO-69.md, reviews V1-69-A to V1-69-C and the V1-69-C row

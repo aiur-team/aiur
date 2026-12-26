@@ -1,50 +1,90 @@
-// Local contributor tool for trusted V1 checkouts. No discovery from a PR or remote service.
-import { checkModels } from './models.mts'
-import { existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs'
+// Local contributor tool for reviewed V1 checkouts. Routes come only from the catalog.
+import { lstatSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
+import { checkModels } from './models.mts'
 
-const root = realpathSync(join(import.meta.dirname, '../../..'))
-const dir = join(root, 'docs/formal')
-const plan = join(root, 'docs/research/2026-12-15-aiur-v1-component-review/implementation')
-const read = (file: string) => JSON.parse(readFileSync(join(plan, file), 'utf8'))
-const tickets: { id: string, tracker: number, component: string }[] = read('graph.json').tickets
-const groups: { name: string, choice: string, capability?: { ticket: number } }[] = read('integration/groups.json')
-const bindings = new Map<string, string>()
-for (const { id, tracker, component } of tickets) {
-  if (component === 'BO-70' || component === 'BO-71') continue
-  bindings.set(id, component)
-  bindings.set(String(tracker), component)
+const dir = join(import.meta.dirname, '../../../docs/formal')
+const readCatalog = () => import('../../../docs/formal/catalog.mts')
+type Inspect = (id: string, model: Record<string, unknown>) => void | Promise<void>
+
+/** Check one selection of catalog IDs, validating each contract during its only import. */
+export async function checkSelection(ids: readonly string[], inspect?: Inspect) {
+  const { catalog, files, flows, validate, validateFlow } = await readCatalog()
+  const paths = new Map([...files].map(([id, file]) => [join(dir, file), id]))
+  const selected = ids.map(id => {
+    const path = files.get(id)
+    if (!path) throw Error('Unknown model: ' + id)
+    return join(dir, path)
+  })
+  return checkModels(selected, (file, model) => {
+    const id = paths.get(file)
+    if (!id) throw Error('Unexpected model: ' + file)
+    const flow = flows.find(name => name === id)
+    if (flow) validateFlow(flow, model)
+    else {
+      const row = catalog.find(entry => entry.id === id && !entry.held)
+      if (!row) throw Error('Missing contract: ' + id)
+      validate(row, model)
+    }
+    return inspect?.(id, model)
+  })
 }
-for (const group of groups) {
-  if (group.choice === 'composition' && group.capability) bindings.set(String(group.capability.ticket), group.name)
+
+type Contract = {
+  scope: string
+  exclusions: string[]
+  tickets?: Record<string, string>
 }
-const login = read('additions/login-profiles/component.json')
-for (const { id } of login.tickets) bindings.set(id, login.id)
-const files = new Map<string, string>()
-for (const name of new Set(bindings.values())) {
-  if (!/^(BO-\d\d|[A-Z][a-zA-Z]+)$/.test(name)) continue
-  const file = join(dir, name + '.mts')
-  if (existsSync(file) && lstatSync(file).isFile() && realpathSync(file) === file) files.set(name, file)
+
+function describe(contract: Contract, packet?: string) {
+  const lines = ['Scope · ' + contract.scope]
+  if (packet && contract.tickets) lines.push(packet + ' · ' + contract.tickets[packet])
+  lines.push('Exclusions · ' + contract.exclusions.join(' '))
+  return lines.map(line => line.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' ')).join('\n')
+}
+
+function unverified(reason: string) {
+  console.error('Unverified. ' + reason)
+  return 2
+}
+
+function available(file: string) {
+  return lstatSync(file, { throwIfNoEntry: false })?.isFile() && realpathSync(file) === file
 }
 
 async function main(args: string[]) {
-  if (args.length !== 1) return 2
+  if (args.length !== 1) return unverified('Use --list or one model, issue or packet ID.')
+  const routes = await readCatalog().catch(() => undefined)
+  if (!routes) return unverified('The catalog is missing or invalid. Check the reviewed V1 checkout.')
+  const { bindings, files, heldAliases, obligations } = routes
   if (args[0] === '--list') {
-    console.log([...files.keys()].sort().join('\n'))
+    const offered = [...files].filter(([, file]) => available(join(dir, file)))
+    if (offered.length !== files.size) console.error('Partial checkout. Found ' + offered.length + ' of ' + files.size + ' reviewed models.')
+    console.log(offered.map(([id]) => id).sort().join('\n'))
     return 0
   }
-  const name = bindings.get(args[0]) ?? args[0]
-  const file = files.get(name)
-  if (!file) return 2
-  const { status, results, errors } = await checkModels([file])
+  const id = bindings.get(args[0])
+  if (!id) {
+    if (heldAliases.has(args[0])) return unverified('This component is on hold. No model was run.')
+    return unverified('No model route. Use --list or the original implementation ticket or packet.')
+  }
+  const file = files.get(id)
+  if (!file || !available(join(dir, file))) return unverified(id + ' has no reviewed source in this checkout.')
+  let details = ''
+  const { status, results, errors } = await checkSelection([id], (_, model) => {
+    details = describe(model.contract as Contract, obligations.get(args[0]))
+  })
   for (const error of errors) console.error(error)
+  if (status === 2) return unverified('Incomplete check. Inspect the source and test summary.')
   if (status !== 0) return status
   const { sha256, passed } = results[0]
-  console.log(name + ' · reference model · sha256 ' + sha256)
-  console.log(passed + ' passed · Implementation remains unchecked by this run.')
+  console.log(id + ' · reference model · sha256 ' + sha256)
+  console.log('Contract · docs/formal/' + files.get(id))
+  console.log(details)
+  console.log('From the trusted V1 root · Named checks · node --test --test-isolation=none docs/formal/' + file)
+  console.log(passed + ' passed across the whole model · Implementation remains unchecked by this run.')
   return 0
 }
 
-const status = await main(process.argv.slice(2))
-if (status === 2) console.error('Unverified. Use --list or give one available model name, packet or issue number.')
-process.exitCode = status
+if (import.meta.main === undefined) throw Error('Use Node 24.2 or newer')
+if (import.meta.main) process.exitCode = await main(process.argv.slice(2))

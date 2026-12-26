@@ -1,6 +1,6 @@
-import './BO-78/traces.mts'
-import './BO-78/search.mts'
-import './BO-78/controls.mts'
+import './BO-78/traces.test.mts'
+import './BO-78/search.test.mts'
+import './BO-78/controls.test.mts'
 
 // Executor. A model of its decisions, not a check of the shipped guide.
 // Sources: components/BO-78.md, reviews V1-78-A to V1-78-C and the V1-78-C row

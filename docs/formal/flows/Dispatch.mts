@@ -7,6 +7,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 export const contract = {
+  flow: 'Dispatch',
   scope: 'One ready ticket, two writer generations, one overlapping step, one host slot and one allowance reservation.',
   owners: {
     'V1-09-D': 'Read the current ticket, standing grant, holds and prerequisites.',
@@ -125,6 +126,22 @@ test('recheck current authority at submission, start and protected write', () =>
   assert.equal(run(...prepare, 'hold', 'renew hold', 'release 1', 'submit').sends, 0)
   assert.equal(run(...prepare, 'hold', 'block', 'release 1', 'submit').sends, 0)
   assert.equal(run(...prepare, 'invalidate', 'refresh', 'submit').remote, 'in transit')
+})
+
+test('refresh cannot undo revocation and a release must match the active hold', () => {
+  for (const change of ['block', 'invalidate'] as const) {
+    const revoked = run(...prepare, 'revoke', change, 'refresh', 'submit')
+    assert.deepEqual([revoked.gate, revoked.sends], ['revoked', 0], 'lost revocation')
+    assert.equal(run(...prepare, change, 'refresh', 'submit').sends, 1)
+  }
+  for (const early of ['release 1', 'release 2'] as const) {
+    const later = run(...prepare, early, 'hold', 'submit')
+    assert.deepEqual([later.hold, later.sends], [1, 0], 'early release suppressed the next hold')
+  }
+  const held = run(...prepare, 'hold', 'release 2', 'submit')
+  assert.deepEqual([held.hold, held.sends], [1, 0], 'wrong hold released')
+  assert.equal(step(step(held, 'release 1'), 'submit').sends, 1)
+  assert.equal(run(...prepare, 'hold', 'renew hold', 'release 2', 'submit').sends, 1)
 })
 
 test('an independent reader recovers by the original key after host loss', () => {
