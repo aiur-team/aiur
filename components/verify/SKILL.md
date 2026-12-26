@@ -11,7 +11,7 @@ On a trusted Aiur V1 checkout, use the **original implementation ticket** or pac
 
 1. Find the obligation with `node docs/v1.mts 9252` (or `V1-50-B`). Choose the corresponding model with `node components/verify/tools/check.mts 9252`. Substitute your own ticket. For a composition, use its model name from `--list`.
 2. Inspect the contract in `docs/formal/<model>.mts`. Match the ticket, scope, assumptions, invariants and exclusions to your question. A passing model may omit your rule. Identify the specific check or report **outside scope**. An unavailable model stays **unverified**. A failed check needs investigation.
-3. Compare with [the actual component](https://github.com/aiur-team/aiur/blob/v1/TESTING.md) when permitted. Report model and implementation results separately, including the revision, input, observed outcome and what remains unknown. Do not run untrusted code to fill a gap.
+3. Compare with [the actual component](https://github.com/aiur-team/aiur/blob/v1/TESTING.md) when permitted. Report model and implementation results separately, including the revision, input, observed outcome and what remains unknown. A model check never substitutes for the component test. Do not run untrusted code to fill a gap.
 
 Outside Aiur, use the project's own checks.
 

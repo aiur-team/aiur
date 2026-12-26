@@ -73,7 +73,9 @@ test('a delegated verification routes from the original ticket to trusted skills
   const cli = (...args) => execFileSync(process.execPath, [join(root, 'docs/v1.mts'), ...args], {encoding: 'utf8'})
   const lead = cli('role', 'lead')
   assert.match(lead, /implementation ticket/i)
-  assert.match(lead, /replay/i)
+  assert.match(lead, /exact trusted revision, run the relevant check and replay/i)
+  assert.match(cli('role', 'review'), /SECURITY\.md\) everywhere/)
+  assert.match(lead, /Verify delivery before acting/)
   for (const name of ['code', 'review']) {
     const brief = cli('role', name)
     assert(brief.includes('.agents/skills/aiur-verify/SKILL.md'))
