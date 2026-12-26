@@ -4,7 +4,7 @@ import test from 'node:test'
 // Sources: docs/research/2026-12-15-aiur-v1-component-review/implementation/components/BO-33.md, integration/reviews/27-39.md, integration/methods.json (V1-33-A),
 // integration/OPTIMIZE.md, components/group-delivery/src/measure.ts.
 // Domain of one ticket: seven kinds of facts with up to four times each, a creation after the window, two claimed creations around or after the ends, two partial merges,
-// a copy, a second claim or a correction of the merge, a late record, a merge without a ticket, and both input orders.
+// two merges after the window, a copy, a second claim or a correction of the merge, a late record, a merge without a ticket, and both input orders.
 // Domain of quiet time: eight hours, a limit of three, three possible signs of progress, two waits with every start and end, two windows and an end of the work.
 // Domain of idle slots: two half hours and two reports of 300 kinds each, with every pair in both orders and a mirror of the first.
 // Domain of the digest: one usage value with a correction, one retry with a mirror, one job with a known or missing ready time, one merge that can still be open,
@@ -26,7 +26,7 @@ export const contract = {
     'A closing merge before the last partial merge is impossible. Partial merges are separate events, not two claims.',
     'An impossible merge or proof loses only itself. Another valid end still decides. A cancellation beside a merge or a proof, and one or a close before the creation, stay unknown.',
     'The closing merge and the verification are two different times. Neither replaces the other, and a close or a cancellation is neither.',
-    'A missing or disputed time gives no value and stays visible. It is never zero and never "open".',
+    'A missing or disputed time gives no value and stays visible. It is never zero and never "open". Claims that are all after the window are no dispute: the end is not in it.',
     'A record that was seen after the observation cutoff changes only a later digest.',
     'No report is made for a window that was not observed to its end, and a fact that was seen before it happened gives no time.',
     'A correction replaces only a fact of its own ticket and kind. A foreign one, or two that replace each other, make the time unknown and never remove it.',
@@ -43,7 +43,8 @@ export const contract = {
     'Failures of a ticket. The merged code counts them, and an early one keeps the line of a ticket that was created later.',
     'Work that crosses the start of the window, and samples of a product. The tests of the merged code cover them.',
     'Time per host of idle slots when a task fits only one host. Here every waiting task fits every reported slot.',
-    'Agreement with the merged code on damaged records. Here a disputed end beside another end is unknown, and so is the event of a fact without a ticket. The code still gives a state.',
+    'Agreement with the code on damaged records. A disputed end beside another end is unknown here, and so is the event of a fact without a ticket. The code can give a state and a duration.',
+    'With one claim of an end in the window and one after it, the answer here is unknown. The code takes the one in the window.',
     'The code also reads the time of a damaged creation, sets no limit on when a record was seen, and expects that BO-31 has applied the corrections. This model applies them.',
     'Tamper protection. The digest name is not a signature.',
   ],
@@ -64,7 +65,7 @@ export type Weaker = 'any merge closes' | 'verification is the merge' | 'close m
   'late records count' | 'drop unfinished' | 'corrections are claims' | 'events after the cutoff' | 'order does not matter to time' |
   'a reused record counts' | 'any correction removes' | 'half a window is enough' | 'seen before it happened' | 'a fact without a ticket is dropped' | 'a later ticket misses its creation' |
   'two creations allow any end' | 'the first claim starts the clock' | 'one impossible end loses all' | 'a partial merge is no work' | 'a ticket without an early record is reported' |
-  'parts are claims'
+  'parts are claims' | 'late claims dispute'
 
 /** permits is asked before any fact is read. One foreign fact refuses the whole read. */
 export function measure(ask: Ask, facts: readonly Fact[], permits: (project: string, target: string) => boolean, weaker?: Weaker):
@@ -105,6 +106,9 @@ export function measure(ask: Ask, facts: readonly Fact[], permits: (project: str
         if (times.includes(null)) gaps.add(ticket + ' no time for ' + kind)
         return times.filter(time => time !== null).filter(time => time < ask.until || weaker === 'events after the cutoff').sort((a, b) => b - a)[0]
       }
+      // Whichever claim is true, it did not happen in the window. A creation has its own rule above.
+      if (kind !== 'created' && times.every(time => time !== null && time >= ask.until) &&
+        weaker !== 'late claims dispute' && weaker !== 'events after the cutoff') return undefined
       if (weaker === 'copies are claims' ? claims.length > 1 : times.length > 1 && weaker !== 'take the first claim') { gaps.add(ticket + ' two claims of ' + kind); return null }
       if (times[0] === null) gaps.add(ticket + ' no time for ' + kind)
       return times[0] !== undefined && times[0] !== null && times[0] >= ask.until && weaker !== 'events after the cutoff' ? undefined : times[0]
@@ -199,6 +203,13 @@ test('BO-33 refused: a foreign fact, a reader without permission, two claims and
   assert.deepEqual([parts([20, 80]), parts([50, 20]), parts([20, 100]), parts([20, null])],
     [['unknown', null, 'a impossible order'], ['merged', 70], ['merged', 70], ['merged', 70, 'a no time for intermediate']])
   assert.deepEqual(parts([20, 80], 'parts are claims'), ['merged', 70, 'a two claims of intermediate'])
+  // Two claims after the window, also exactly at its end, are no end in it. With one of them inside nobody knows.
+  const pair = (kind: Kind, times: number[], more: Fact[] = [], weaker?: Weaker) => { const { lines: [{ outcome, mergeMs, openMs }], gaps } = report([fact('a', 'created', 0), ...more,
+    ...times.map(at => fact('a', kind, at))], { seenBy: 130 }, weaker); return [outcome, mergeMs, openMs, ...gaps] }
+  const merged60 = [fact('a', 'merged', 60)]
+  assert.deepEqual([pair('merged', [100, 120]), pair('closed', [110, 120], merged60), pair('merged', [90, 110])],
+    [['open', null, 100], ['merged', 60, null], ['unknown', null, null, 'a two claims of merged']])
+  assert.deepEqual([pair('merged', [110, 120], [], 'late claims dispute')[0], pair('closed', [110, 120], merged60, 'late claims dispute')[0]], ['unknown', 'unknown'])
   // Only the impossible end is lost. The other one, or a close, still decides. Without one the state is unknown.
   const ends = (some: Partial<Record<Kind, number>>, weaker?: Weaker) => { const facts = Object.entries({ requested: 0, created: 10, ...some }).map(([kind, at]) => fact('a', kind as Kind, at))
     const { lines: [{ outcome, mergeMs, verifyMs }], gaps } = report(facts, {}, weaker); assert.deepEqual(gaps, ['a impossible order']); return [outcome, mergeMs, verifyMs] }
@@ -220,12 +231,13 @@ function tickets(weaker?: Weaker) {
   const seen: Record<string, number> = { 'left out': 0, later: 0 }
   for (const requested of [undefined, 0]) for (const births of [[], [0], [10], [110], [10, 65], [110, 120]]) for (const parts of [[], [20], [20, 80]]) for (const merged of [undefined, null, 5, 70,
     120]) for (const verified of [undefined, 60, 90])
-    for (const cancelled of [undefined, 12]) for (const closed of [undefined, 80]) for (const extra of ['none', 'copy', 'claim', 'correction', 'late', 'nameless'] as const) {
-      if (merged === undefined && !['none', 'nameless'].includes(extra)) continue
+    for (const cancelled of [undefined, 12]) for (const closed of [undefined, 80]) for (const extra of ['none', 'copy', 'claim', 'correction', 'late', 'nameless', 'later claim'] as const) {
+      if ((merged === undefined && !['none', 'nameless'].includes(extra)) || (extra === 'later claim' && merged !== 120)) continue
       if (weaker && wrong) return { count, wrong, seen }
       const facts = Object.entries({ requested, merged, verified, cancelled, closed }).flatMap(([kind, at]) =>
         at === undefined ? [] : [fact('t', kind as Kind, at)])
       facts.push(...births.map(at => fact('t', 'created', at)), ...parts.map(at => fact('t', 'intermediate', at)))
+      if (extra === 'later claim') facts.push(fact('t', 'merged', 110))
       const first = facts.find(({ kind }) => kind === 'merged')
       if (extra === 'copy') facts.push({ ...first! })
       if (extra === 'claim') facts.push(fact('t', 'merged', 75))
@@ -259,8 +271,8 @@ function tickets(weaker?: Weaker) {
 }
 
 test('BO-33 bounded: every ticket of seven kinds of facts', () => {
-  assert.deepEqual(tickets(), { count: 11_230, wrong: 0, seen: { 'left out': 16, later: 12, open: 60, merged: 544, verified: 1_248, cancelled: 240,
-    'closed without proof': 328, unknown: 8_782 } })
+  assert.deepEqual(tickets(), { count: 11_662, wrong: 0, seen: { 'left out': 19, later: 14, open: 72, merged: 544, verified: 1_344, cancelled: 288,
+    'closed without proof': 352, unknown: 9_029 } })
   // One verified delivery in a cohort of three. Dropping the open ticket would make it look like one of two.
   const three = [fact('a', 'created', 0), fact('a', 'merged', 70), fact('b', 'created', 10), fact('c', 'created', 0), fact('c', 'cancelled', 12)]
   assert.deepEqual([report(three).lines.length, report(three, {}, 'drop unfinished').lines.length], [3, 2])
@@ -525,7 +537,7 @@ test('BO-33 negative control: each weaker rule breaks its promise', () => {
     'drop unfinished', 'corrections are claims', 'events after the cutoff', 'order does not matter to time',
       'a fact without a ticket is dropped',
     'a later ticket misses its creation', 'two creations allow any end', 'the first claim starts the clock', 'one impossible end loses all', 'a partial merge is no work',
-    'a ticket without an early record is reported', 'parts are claims'] as const) assert.ok(tickets(weaker).wrong > 0, weaker)
+    'a ticket without an early record is reported', 'parts are claims', 'late claims dispute'] as const) assert.ok(tickets(weaker).wrong > 0, weaker)
   const expected: Record<Exclude<WeakerDigest, 'an impossible wait counts'>, string> = {
     'a view reads again': 'a reader cost a source read', 'a view calculates again': 'readers differ', 'mirrors count': 'retry counted twice', 'missing usage is zero': 'missing usage has a number',
     'corrections add': 'wrong usage', 'totals for a narrow reader': 'totals for a narrow reader', 'the first permission lasts': 'answer without permission', 'freeze replaces': 'old digest changed',
