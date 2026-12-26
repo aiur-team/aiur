@@ -20,7 +20,7 @@ export const contract = {
     'A link in the PR text can add a requirement. It never removes one, and a link to another project does nothing.',
     'A person counts only if listed now, independent of the author, and for this head. Outside work needs the owner.',
     'A finding at or above the threshold, or a binding one, stays open until a listed independent person dismisses this exact evidence with a reason.',
-    'An open objection of a listed person, a check that is not green, or a queue that keeps old approvals blocks in every case where it applies.',
+    'An open objection of a listed person, also of the author, a check that is not green, or a queue that keeps old approvals blocks in every case where it applies.',
     'Missing pages, an unknown risk or a missing evaluator never clear anything. A landing uses the rules and facts of that moment.',
   ],
   progress: 'If a listed independent person approves this head, dismisses the open findings and resolves the objection, the worker reviews its own work, and the checks are green, no reason is left at that moment.',
@@ -53,7 +53,7 @@ export type Weaker = 'a link can relax' | 'links of any project' | 'rules of any
   'exception for any PR' | 'exception beats human-only' | 'any reviewer for outside work' | 'the author counts' | 'any head' |
   'anybody counts' | 'no attestation' | 'no handoff' | 'above the threshold only' | 'forget binding' | 'keep the dismissal by ID' | 'no rationale' |
   'the author dismisses' | 'unknown risk is low' | 'skip a missing page' |
-  'forget objections' | 'unknown checks are green' | 'queue keeps approvals'
+  'forget objections' | 'an author cannot object' | 'unknown checks are green' | 'queue keeps approvals'
 
 /** The whole decision. An empty list of reasons means that no review requirement is open. */
 export function review(i: Input, weaker?: Weaker): Decision {
@@ -91,7 +91,8 @@ export function review(i: Input, weaker?: Weaker): Decision {
     const cleared = dismissal && person(dismissal.by, true) && (dismissal.digest === digest || weaker === 'keep the dismissal by ID') && (dismissal.rationale.trim() || weaker === 'no rationale')
     if (!cleared) reasons.push('finding ' + id)
   }
-  if (weaker !== 'forget objections' && i.objections.some(by => person(by))) reasons.push('open objection')
+  // An author cannot approve their own work, but a listed author can hold it.
+  if (weaker !== 'forget objections' && i.objections.some(by => (policy.humans.includes(by) || weaker === 'anybody counts') && !(weaker === 'an author cannot object' && by === author))) reasons.push('open objection')
   if (i.checks !== 'green' && !(i.checks === 'unknown' && weaker === 'unknown checks are green')) reasons.push('checks ' + i.checks)
   return { mode, source, reasons }
 }
@@ -148,11 +149,12 @@ function brokenFinding(i: Input, result: Decision) {
   if (result === 'incompleteEvidence') return 'gave up'
   const matters = finding && (finding.binding || finding.risk! + 1 > i.policy.threshold), answer = finding?.dismissal
   const answered = answer?.by === 'reviewer' && answer.digest === 'd2' && answer.rationale === 'why'
-  const calm = i.objections.every(by => by !== 'reviewer') && i.checks === 'green' && !(i.policy.mode === 'required' && i.queued && !i.queueDropsOldApprovals)
+  const objects = i.objections.some(by => by === 'reviewer' || by === 'writer')
+  const calm = !objects && i.checks === 'green' && !(i.policy.mode === 'required' && i.queued && !i.queueDropsOldApprovals)
   const settled = (!matters || answered) && calm
   if (settled !== (result.reasons.length === 0)) return settled ? 'blocked for no reason' : 'cleared too early'
   const open = [...(i.policy.mode === 'required' && i.queued && !i.queueDropsOldApprovals ? ['queue that drops old approvals'] : []), ...(matters && !answered ? ['finding F'] : []),
-    ...(i.objections.includes('reviewer') ? ['open objection'] : []), ...(i.checks === 'green' ? [] : ['checks ' + i.checks])]
+    ...(objects ? ['open objection'] : []), ...(i.checks === 'green' ? [] : ['checks ' + i.checks])]
   if (result.reasons.join() !== open.join()) return 'wrong reason'
 }
 function findings(weaker?: Weaker) {
@@ -266,6 +268,9 @@ test('BO-14 recovery: new evidence, new rules or a new head each need a new answ
   assert.equal(run(['self-review', 'approve', 'dismiss', 'push']), 'blocked')
   assert.equal(run(['self-review', 'approve', 'dismiss', 'require people', 'remove reviewer']), 'blocked')
   assert.equal(run(['self-review', 'dismiss', 'object']), 'blocked')
+  // The author reviewed their own work and still objects. Nobody else has to object.
+  const own = { ticket: '42', attestedHead: 'h', handoffHead: 'h' }
+  assert.deepEqual([explain(own).reasons, explain({ ...own, objections: ['writer'] }).reasons], [[], ['open objection']])
   assert.equal(run(['self-review', 'dismiss', 'object', 'resolve']), 'clear')
 })
 
@@ -278,7 +283,7 @@ test('BO-14 bounded: every rule, ticket, set of links, origin, approval and own 
 test('BO-14 bounded: every finding, dismissal, threshold, objection, check, queue and gap', () => {
   const { found, ...tally } = findings()
   assert.deepEqual([...found], [])
-  assert.deepEqual(tally, { count: 61_560, clear: 780, incomplete: 49_950 })
+  assert.deepEqual(tally, { count: 61_560, clear: 585, incomplete: 49_950 })
 })
 
 test('BO-14 bounded: every reachable state of one pull request before landing', () => {
@@ -328,7 +333,7 @@ test('BO-14 negative control: each weaker rule clears something that it should h
     'any reviewer for outside work': 'cleared without review', 'the author counts': 'cleared without review', 'any head': 'cleared without review', 'anybody counts': 'cleared without review',
     'no attestation': 'cleared without review', 'no handoff': 'cleared without review' }
   for (const [weaker, fault] of Object.entries(mode)) assert.ok(modes(weaker as Weaker, fault).found.has(fault), weaker)
-  for (const weaker of ['above the threshold only', 'forget binding', 'keep the dismissal by ID', 'no rationale', 'the author dismisses', 'forget objections',
+  for (const weaker of ['above the threshold only', 'forget binding', 'keep the dismissal by ID', 'no rationale', 'the author dismisses', 'forget objections', 'an author cannot object',
     'unknown checks are green', 'queue keeps approvals'] as const)
     assert.ok(findings(weaker).found.has('cleared too early'), weaker)
   for (const weaker of ['unknown risk is low', 'skip a missing page'] as const) assert.ok(findings(weaker).found.has('cleared on missing facts'), weaker)

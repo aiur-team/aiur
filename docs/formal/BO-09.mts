@@ -3,7 +3,7 @@ import test from 'node:test'
 import './BO-09/controls.test.mts'
 import './BO-09/next-action.test.mts'
 import { applyControl, brokenControl, free, type Control, type Holds, type Key, type WeakerControl } from './BO-09/controls.mts'
-import { decide, plain } from './BO-09/next-action.mts'
+import { decide, plain, type Pull } from './BO-09/next-action.mts'
 export { applyControl } from './BO-09/controls.mts'
 export { decide } from './BO-09/next-action.mts'
 
@@ -12,7 +12,7 @@ export { decide } from './BO-09/next-action.mts'
 // Domain of the next action: open, closed or unknown, launched or not, 6 attempt states, 4 owners, 3 sets of labels, 10 lists of up to two steps
 // from 7 kinds, 7 pull requests, and one of 12 other facts changed or none.
 // A held ticket is combined only with a gap in the facts.
-// Domain of the holds: ticket T with two pauses, a resume for each, one block and one unblock, each arriving at any time and any number of times,
+// Domain of the holds: ticket T with one pull request that can be opened at any time, two pauses, a resume for each, one block and one unblock, each arriving at any time and any number of times,
 // a key used for another control or by another person, two dispatchers, one start request, an ended lease, an ended grant, a cancellation
 // and a reopening, every order.
 // Domain of the controls alone: also a second block with its own unblock, and the first key on ticket U.
@@ -32,7 +32,7 @@ export const contract = {
     'A worker starts only for an open ticket that was never launched, with no hold and a live grant, also when the request arrives late. A finished worker still counts.',
     'A held ticket is not closed as delivered. A person with the grant may still cancel it.',
     'An uncertain start blocks every other start. An ended lease proves nothing about the worker.',
-    'An existing pull request is continued, not started again. A finding on an old head asks for no repair.',
+    'An existing pull request is continued. No worker starts beside it, also if it was linked after the first look or after the request. A finding on an old head asks for no repair.',
     'Delivered means that each linked pull request of this generation landed, or that a verified check found nothing to change. A cancelled ticket is closed and not delivered, and releases nobody.',
     'Missing facts stop effects, and they never hide a known hold.',
   ],
@@ -68,6 +68,7 @@ export type Action = Control | { do: 'reuse key', key: 'p1', as: 'unblock' | 'ot
 export type WeakerStep = WeakerControl | 'key without the control' | 'key without the person' |
   'trust the first look' | 'start after a pause' | 'a new lease may start' |
   'close on an old proof' | 'trust the saved list' | 'an unreadable list is empty' | 'close without a condition' | 'a cancel releases' | 'close again when unsure' |
+  'offer beside a pull request' | 'send beside a pull request' | 'accept beside a pull request' |
   'close without a grant' | 'cancel any generation' | 'close a held ticket' | 'a finished worker is forgotten' | 'start on a closed ticket' | 'start for an old generation'
 const nothing: Launch = { at: 'none', known: 'none', starts: 0 }
 export const start: State = { ...free, leaseOver: false, saw: { A: false, B: false },
@@ -92,19 +93,23 @@ export function step(s: State, a: Action, weaker?: WeakerStep): { state: State, 
       const next = decide({ ...plain, granted: s.granted, closed: s.end !== 'open',
         attempt: s.launch.known === 'none' ? 'none' : s.launch.known === 'running' ? 'running' : s.launch.known === 'finished' ? 'stopped' : 'unknown',
         launched: s.launch.known === 'running' || s.launch.known === 'finished',
-        labels: [...(s.pause.on ? ['aiur:paused'] : []), ...(s.block.on ? ['aiur:blocked'] : [])] })
+        labels: [...(s.pause.on ? ['aiur:paused'] : []), ...(s.block.on ? ['aiur:blocked'] : [])],
+        pulls: weaker === 'offer beside a pull request' ? [] : (['a', 'b'] as const).flatMap((id): Pull[] =>
+          s.pulls[id] === 'none' ? [] : [{ id, head: 'h', base: 'b', state: s.pulls[id] === 'open' ? 'review' : 'merged' }]) })
       return to(next.action, { saw: { ...s.saw, [a.who]: next.action === 'start' } })
     }
     case 'start': {
       if (!s.saw[a.who]) return
       const saw = { ...s.saw, [a.who]: false }
       if (held && weaker !== 'trust the first look') return to('held', { saw })
+      if (mine.length && weaker !== 'send beside a pull request') return to('pull request exists', { saw })
       if (s.launch.known !== 'none' && !(weaker === 'a new lease may start' && s.leaseOver)) return to(s.launch.known, { saw })
       return to('sent', { saw, launch: { ...s.launch, at: 'travelling', known: 'uncertain' } })
     }
     case 'accept':
       if (s.launch.at !== 'travelling') return
       if (held && weaker !== 'start after a pause' && weaker !== 'trust the first look') return to('done', { launch: { ...s.launch, at: 'refused' } })
+      if (mine.length && weaker !== 'accept beside a pull request') return to('done', { launch: { ...s.launch, at: 'refused' } })
       return to('done', { launch: { ...s.launch, at: 'running', starts: s.launch.starts + 1 } })
     case 'finish': return s.launch.at === 'running' ? to('done', { launch: { ...s.launch, at: 'finished' } }) : undefined
     case 'lose': return s.launch.at === 'travelling' ? to('silence', { launch: { ...s.launch, at: 'lost' } }) : undefined
@@ -146,6 +151,11 @@ function broken(before: State, a: Action, after: State, answer: string) {
   if (hold) return hold
   if (a.do === 'reuse key' && answer !== 'conflict') return 'false receipt'
   if (after.launch.starts > 1) return 'two workers'
+  if (before.pulls.a !== 'none' || before.pulls.b !== 'none') {
+    if (after.launch.starts > before.launch.starts) return 'worker beside a pull request'
+    if (a.do === 'start' && answer === 'sent') return 'request beside a pull request'
+    if (a.do === 'see' && answer === 'start') return 'start offered beside a pull request'
+  }
   if (after.launch.starts > before.launch.starts && (before.pause.on || before.block.on || !before.granted)) return 'started while held'
   if (after.launch.starts > before.launch.starts && (before.end !== 'open' || before.generation !== 1)) return 'started for a ticket that ended'
   if (after.closes > 1) return 'closed twice'
@@ -163,7 +173,7 @@ const control = (...keys: Key[]): Action[] => keys.map(key => ({ do: 'control', 
 const groups: Record<'holds' | 'end', Action[]> = {
   holds: [...control('p1', 'p2', 'r1', 'r2', 'b1', 'u1'), { do: 'reuse key', key: 'p1', as: 'unblock' }, { do: 'reuse key', key: 'p1', as: 'other person' },
     ...(['A', 'B'] as const).flatMap(who => (['see', 'start', 'recover'] as const).map(name => ({ do: name, who }))),
-    ...(['accept', 'lose', 'finish', 'lease ends', 'revoke', 'reopen'] as const).map(name => ({ do: name })), { do: 'cancel', generation: 1 }],
+    ...(['accept', 'lose', 'finish', 'lease ends', 'revoke', 'reopen'] as const).map(name => ({ do: name })), { do: 'cancel', generation: 1 }, { do: 'open', pull: 'a' }],
   end: [...control('p1', 'r1', 'b1', 'u1'), ...(['a', 'b', 'c'] as const).flatMap(pull => (['open', 'land'] as const).map(name => ({ do: name, pull }))),
     ...[true, false].flatMap((yes): Action[] => [{ do: 'prove', listing: yes }, { do: 'close', conditional: yes }]),
     { do: 'cancel', generation: 1 }, { do: 'cancel', generation: 2 }, ...(['reopen', 'read back', 'release', 'revoke'] as const).map(name => ({ do: name }))],
@@ -216,6 +226,12 @@ test('BO-09 recovery: a lost start reply and a lost close reply are each found o
   assert.deepEqual([race.answers.slice(2), race.state.launch.starts], [['sent', 'uncertain', 'uncertain', 'done', 'none', 'done', 'attach', 'none'], 1])
   assert.deepEqual(run([...by('A', 'see'), ...control('p1'), ...by('A', 'start')]).answers.at(-1), 'held')
   assert.equal(run([...by('A', 'see', 'start'), ...control('p1'), { do: 'accept' }]).state.launch.starts, 0)
+  // A pull request was linked before the look, after the look, or after the request. No worker starts beside it.
+  const linked: Action = { do: 'open', pull: 'a' }
+  for (const path of [[linked], [linked, { do: 'land', pull: 'a' }]] as Action[][]) assert.equal(run([...path, ...by('A', 'see')]).answers.at(-1), 'none')
+  assert.deepEqual(run([...by('A', 'see'), linked, ...by('A', 'start')]).answers.at(-1), 'pull request exists')
+  const beside = run([...by('A', 'see', 'start'), linked, { do: 'accept' }, ...by('A', 'recover', 'see')])
+  assert.deepEqual([beside.answers.slice(-2), beside.state.launch.starts], [['not started', 'none'], 0])
   // The worker started and finished before anybody saw it. It still counts.
   const over = run([...by('A', 'see'), ...by('B', 'see'), ...by('A', 'start'), { do: 'accept' }, { do: 'finish' }, ...by('A', 'recover'), ...by('B', 'start', 'see')])
   assert.deepEqual(over.answers.slice(-3), ['finished', 'finished', 'none'])
@@ -226,8 +242,8 @@ test('BO-09 recovery: a lost start reply and a lost close reply are each found o
 test('BO-09 bounded: every order of controls, starts and ends', () => {
   const { holds, end } = everything
   assert.deepEqual([...holds.found, ...end.found], [])
-  assert.deepEqual([holds.states, holds.steps, end.states, end.steps], [13_908, 187_751, 4_158, 49_509])
-  for (const outcome of ['control resumed', 'control stale', 'control unblocked', 'control denied', 'reuse key conflict', 'see start', 'see none', 'start sent', 'start held', 'start uncertain',
+  assert.deepEqual([holds.states, holds.steps, end.states, end.steps], [27_828, 380_273, 4_158, 49_509])
+  for (const outcome of ['control resumed', 'control stale', 'control unblocked', 'control denied', 'reuse key conflict', 'see start', 'see none', 'start sent', 'start held', 'start pull request exists', 'start uncertain',
     'recover attach', 'recover uncertain', 'recover not started', 'recover finished']) assert.ok(holds.answers.has(outcome), outcome)
   for (const outcome of ['prove proven', 'prove no proof', 'close silence', 'close stale', 'close held', 'close unsupported', 'close already closed', 'cancel silence',
     'read back delivered', 'read back cancelled', 'release released',
@@ -238,7 +254,7 @@ test('BO-09 bounded: every order of controls, starts and ends', () => {
 test('BO-09 progress: a free ticket starts one worker, and a landed ticket closes once', () => {
   let starts = 0, ends = 0
   for (const from of everything.holds.all) {
-    if (from.pause.on || from.block.on || !from.granted || from.end !== 'open' || from.generation !== 1 || from.launch.known !== 'none') continue
+    if (from.pause.on || from.block.on || !from.granted || from.end !== 'open' || from.generation !== 1 || from.launch.known !== 'none' || from.pulls.a !== 'none') continue
     starts++
     let state = from
     const answers = [...by('A', 'see', 'start'), { do: 'accept' } as Action, ...by('B', 'recover')].map(action => {
@@ -262,7 +278,8 @@ test('BO-09 progress: a free ticket starts one worker, and a landed ticket close
 test('BO-09 negative control: each weaker rule breaks its promise', () => {
   const expected: Record<Exclude<WeakerStep, WeakerControl>, string> = {
     'key without the control': 'false receipt', 'key without the person': 'false receipt', 'trust the first look': 'started while held',
-    'start after a pause': 'started while held', 'a new lease may start': 'two workers', 'a finished worker is forgotten': 'two workers',
+    'start after a pause': 'started while held', 'offer beside a pull request': 'start offered beside a pull request',
+    'send beside a pull request': 'request beside a pull request', 'accept beside a pull request': 'worker beside a pull request', 'a new lease may start': 'two workers', 'a finished worker is forgotten': 'two workers',
     'close on an old proof': 'false delivery', 'trust the saved list': 'false delivery', 'an unreadable list is empty': 'false delivery', 'close without a condition': 'false delivery',
     'a cancel releases': 'released without delivery',
     'close again when unsure': 'closed twice', 'close without a grant': 'closed without a grant', 'cancel any generation': 'newer ticket cancelled', 'close a held ticket': 'closed while held',
