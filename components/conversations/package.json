@@ -1,0 +1,14 @@
+{
+  "name": "@aiur/conversations",
+  "version": "0.0.0-local",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "files": [
+    "dist/history.js", "dist/history.d.ts",
+    "NOTICE"
+  ],
+  "exports": {
+    "./history": { "types": "./dist/history.d.ts", "import": "./dist/history.js" }
+  }
+}
