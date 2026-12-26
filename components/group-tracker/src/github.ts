@@ -1,0 +1,126 @@
+import type { Page, read } from './tracker.ts'
+
+type Request = Parameters<typeof read>[0]
+type Reply = { status: number, etag?: string, link?: string, body: unknown }
+export type Launch = { incarnation: string, status: 'confirmed' | 'uncertain', atMs: number }
+export type HistoryItem = { id: string, event: string, at?: string, actorId?: number, label?: string }
+export type GitHubBinding = {
+  host: string
+  repo: string // owner/name, chosen by the caller and never inferred from a checkout
+  // An authorized GET through the caller's own budget. It can replay a saved response.
+  get(path: string): Promise<Reply>
+  // The latest launch recorded by the shared claim authority, or null if there is none.
+  launch?(ticket: { host: string, repo: string, number: string }): Promise<Launch | null>
+  pickup?: { label: string, publicOffer: string, trusted(actorId: number): boolean }
+  // Supply this only if the destination checks the expected label event during the edit.
+  // GitHub's own label endpoint does not.
+  guarded?: {
+    controls: readonly string[]
+    authorized(label: string): boolean
+    removeLabel(edit: { path: string, label: string, expectedRevision: string }): Promise<{ receipt: string, revision: string } | 'stale'>
+  }
+}
+export type ChangeResult = { kind: 'changed', receipt: string, revision: string } | { kind: 'unsupported' | 'stale' | 'uncertain' }
+
+const pageSize = 100, maxPages = 10
+const object = (value: unknown): Record<string, any> | undefined =>
+  value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, any> : undefined
+const text = (value: unknown) => typeof value === 'string' && value.trim() ? value : undefined
+const same = (a: string | undefined, b: string) => a?.toLowerCase() === b.toLowerCase()
+
+export function githubTracker(binding: GitHubBinding) {
+  const { host, repo, get, launch, pickup, guarded } = binding
+  if (!host || !/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new TypeError('Invalid GitHub repository')
+  const lost = new Set<string>()
+  const issuePath = (number: string) => 'repos/' + repo + '/issues/' + number
+
+  // Keep the pages that arrived. Only an unbroken read to the end is complete.
+  async function events(number: string) {
+    const items: HistoryItem[] = []
+    for (let page = 1; page <= maxPages; page++) {
+      const reply = await get(issuePath(number) + '/events?per_page=' + pageSize + '&page=' + page).catch(() => undefined)
+      if (reply?.status !== 200 || !Array.isArray(reply.body)) return { items, coverage: 'unknown' as const }
+      for (const raw of reply.body) {
+        const row = object(raw)
+        if (!Number.isSafeInteger(row?.id) || !text(row?.event)) return { items, coverage: 'unknown' as const }
+        items.push({ id: String(row!.id), event: row!.event, at: text(row!.created_at), actorId: row!.actor?.id, label: text(row!.label?.name) })
+      }
+      if (reply.body.length < pageSize && !/rel="?next"?/.test(reply.link ?? ''))
+        return { items: items.sort((a, b) => Number(a.id) - Number(b.id)), coverage: 'complete' as const }
+    }
+    return { items, coverage: 'partial' as const }
+  }
+  const lastLabel = (items: HistoryItem[], label: string) =>
+    items.findLast(item => (item.event === 'labeled' || item.event === 'unlabeled') && same(item.label, label))
+
+  // Pass this to read() from tracker.ts. A null page never means the ticket is closed.
+  async function fetchPage(request: Request): Promise<Page | null> {
+    const { provider, instance, project, nativeId } = request
+    if (provider !== 'github' || instance !== host || project !== repo || !/^[1-9]\d*$/.test(nativeId) ||
+        request.cursor !== undefined) return null
+    const reply = await get(issuePath(nativeId)), issue = object(reply.body), revision = text(reply.etag)
+    // GitHub serves pull requests here too, and a transferred issue can answer from another repository.
+    if (reply.status !== 200 || !issue || !revision || 'pull_request' in issue || String(issue.number) !== nativeId ||
+        !text(issue.repository_url)?.toLowerCase().endsWith('/repos/' + repo.toLowerCase()) ||
+        !text(issue.state) || !Array.isArray(issue.labels)) return null
+
+    const names = issue.labels.map((label: any) => text(typeof label === 'string' ? label : label?.name))
+    const labels = names.filter(name => name !== undefined)
+    const history = await events(nativeId), items = [...history.items]
+    // The two reads are separate. Use an incarnation only when they agree on the state.
+    const turn = items.findLast(item => item.event === 'closed' || item.event === 'reopened')
+    const agrees = (turn?.event === 'closed' ? 'closed' : 'open') === issue.state
+    const generation = history.coverage !== 'complete' || !agrees ? undefined
+      : items.findLast(item => item.event === 'reopened')?.id ?? 'created'
+
+    let started: 'confirmed' | 'uncertain' | 'previous' | 'none' | 'unknown' = 'unknown'
+    if (launch) try {
+      const found = await launch({ host, repo, number: nativeId })
+      if (!found) started = 'none'
+      else {
+        items.push({ id: found.incarnation, event: 'launch-' + found.status, at: new Date(found.atMs).toISOString() })
+        if (generation) started = found.incarnation === generation ? found.status : 'previous'
+      }
+    } catch { /* An unreachable authority leaves the start unknown. */ }
+
+    const values: Record<string, unknown> = {
+      title: issue.title, body: issue.body, url: issue.html_url, author: issue.user?.login, nodeId: issue.node_id, launch: started,
+    }
+    if (pickup && generation) {
+      const has = (label: string) => labels.some(name => same(name, label))
+      const applied = lastLabel(history.items, pickup.label)
+      values.ready = issue.state === 'open' && has(pickup.label) && !has(pickup.publicOffer) &&
+        applied?.event === 'labeled' && applied.actorId !== undefined && pickup.trusted(applied.actorId)
+    }
+    return {
+      provider, instance, project, nativeId, revision, values, generation,
+      state: issue.state === 'open' && started === 'confirmed' ? 'in_progress' : issue.state,
+      reason: text(issue.state_reason),
+      labels: { items: labels, coverage: labels.length === names.length && names.length < pageSize ? 'complete' : 'partial' },
+      history: { items, coverage: history.coverage },
+      capabilities: guarded ? ['remove-control-label'] : [],
+    }
+  }
+
+  // expectedRevision is the ID of the labeled event the caller saw in history.
+  async function removeControl(edit: { nativeId: string, label: string, expectedRevision: string }): Promise<ChangeResult> {
+    const { nativeId, label, expectedRevision } = edit
+    if (!guarded || !guarded.controls.includes(label) || !guarded.authorized(label) || !/^[1-9]\d*$/.test(nativeId)) return { kind: 'unsupported' }
+    const history = await events(nativeId)
+    if (history.coverage !== 'complete') return { kind: 'unsupported' }
+    const current = lastLabel(history.items, label)
+    if (current?.event !== 'labeled' || current.id !== expectedRevision) return { kind: 'stale' }
+    // After a lost reply, wait for the label history to move instead of sending again.
+    const key = nativeId + ' ' + expectedRevision
+    if (lost.has(key)) return { kind: 'uncertain' }
+    lost.add(key)
+    try {
+      const result = await guarded.removeLabel({ path: issuePath(nativeId) + '/labels/' + encodeURIComponent(label), label, expectedRevision })
+      lost.delete(key)
+      return result === 'stale' ? { kind: 'stale' } : { kind: 'changed', ...result }
+    } catch {
+      return { kind: 'uncertain' }
+    }
+  }
+  return { fetchPage, removeControl }
+}
