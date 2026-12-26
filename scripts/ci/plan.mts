@@ -32,6 +32,7 @@ function checksFor(diff: string[], head: Tree, all: string[]) {
     if (/^(?:components|checks|scripts|docs\/formal)\//.test(path)) add('source')
     if (path.endsWith('.md') || !head.has(path)) add('links')
     if (/^\.agents\/skills\/|\/SKILL\.md$/.test(path)) add('evidence', 'skills','runtime-plan','source','verification')
+    if (path === 'V1.md') add('plan')
     if (['LICENSE','NOTICE'].includes(path)) add('branch')
     if (['README.md','components/donate/PR.md'].includes(path)) add('evidence')
     if (/^(?:AGENTS|CLAUDE|CONTRIBUTING|CONTRIBUTORS|V1|TESTING|SECURITY)\.md$/.test(path)
@@ -67,12 +68,13 @@ export function plan(before: Tree | undefined, head: Tree, changes?: string[]) {
   const paths = [...head.keys()]
   const allChecks = paths.filter(path => repository.test(path))
   const diff = sorted(changes ?? [])
+  let removal: string | undefined
   for (const removed of diff.filter(path => before?.has(path) && !head.has(path))) {
-    if (repository.test(removed)) throw Error('Review removal of a repository test: ' + removed)
+    if (repository.test(removed)) removal = 'removed repository test ' + removed
     if (componentCase.test(removed) && !paths.some(file => file.startsWith(packageRoot(removed)) && componentCase.test(file)))
       throw Error('Review removal of the last test under ' + packageRoot(removed))
   }
-  const full = !before || !changes ? 'audit or unavailable base' : diff.map(broadReason).find(Boolean)
+  const full = !before || !changes ? 'audit or unavailable base' : removal ?? diff.map(broadReason).find(Boolean)
   const reasons = full ? [full] : ['changed files, their callers and declared inputs']
   const impact = full ? new Set(paths) : selectConsumers(before!, head, diff, reasons)
   const repo = full ? new Set(allChecks) : checksFor(diff, head, allChecks)
@@ -97,10 +99,9 @@ export function plan(before: Tree | undefined, head: Tree, changes?: string[]) {
   const bash = sorted([...runs].filter(path => script.test(path)))
   const apiTools = !!full || diff.some(path => path.startsWith('scripts/api-docs'))
   const api = sources(process.cwd()).filter(path => apiTools || runs.has(path))
-  const testPlanner = !!full
   if (!full && !tests.length && !types.length && !models.length && !repo.size && !bash.length && !api.length && !apiTools) {
     repo.add('checks/links.test.mjs')
     reasons.push(diff.length ? 'no executable owner for these inputs' : 'identical trees')
   }
-  return { full, reasons, checks: sorted(repo), types, tests, models, api, apiTools, bash, testPlanner }
+  return { full, reasons, checks: sorted(repo), types, tests, models, api, apiTools, bash }
 }

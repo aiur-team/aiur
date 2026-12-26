@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { validateInputs } from './inputs.mts'
 import { plan } from './plan.mts'
 import { compare, snapshot } from './revisions.mts'
 
@@ -133,4 +134,27 @@ test('donation registration is checked exactly once and focused changes remain n
   assert.ok(!notice.checks.includes('checks/donate.test.mjs'))
   assert.ok(select('scripts/api-docs/inspect.mts').api.length > 30)
   assert.ok(select('NOTICE').checks.includes('checks/branch.test.mjs'))
+})
+
+test('the dispatch guide retains its pilot order check', () => {
+  assert.ok(select('V1.md').checks.includes('checks/plan.test.mjs'))
+})
+
+test('a renamed fixture or its reader needs a new declaration', () => {
+  validateInputs(current)
+  for (const path of ['components/group-skills/features.test.mts', '.agents/skills/aiur-tdd/SKILL.md']) {
+    const moved = new Map(current)
+    moved.delete(path)
+    assert.throws(() => validateInputs(moved), /Missing declared/)
+  }
+})
+
+test('a removed repository case is visible as a full review of the remaining coverage', () => {
+  const old = new Map(current)
+  const file = 'checks/retiring.test.mjs'
+  old.set(file, { oid: 'old', code: '' })
+  const p = plan(old, current, [file])
+  assert.match(p.full ?? '', /removed repository test/)
+  assert.ok(!p.checks.includes(file))
+  assert.ok(p.checks.includes('checks/plan.test.mjs'))
 })

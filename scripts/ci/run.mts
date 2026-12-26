@@ -42,8 +42,8 @@ function execute() {
   if (errors.length) throw Error(errors.join('\n'))
   const repository = [...checks]
   if (apiTools) repository.push('scripts/api-docs.test.mts')
-  if (selection.testPlanner) repository.push('scripts/ci/plan.test.mts')
-  if (repository.length) node('scripts/test-components.mts', '--checks', ...repository)
+  repository.push('scripts/ci/plan.test.mts')
+  node('scripts/test-components.mts', '--checks', ...repository)
   if (models.length) node('checks/verify-models.mjs', ...models)
   if (tests.length) node('scripts/test-components.mts', '--require-managers', ...(full ? [] : ['--selected', ...tests]))
 }
