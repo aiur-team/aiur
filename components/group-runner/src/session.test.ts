@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import test from 'node:test'
-import { openSession, type Effective, type Guide, type Provider, type Run, type Saved, type Store, type TurnInput } from './session.ts'
+import { openSession, type Effective, type Guide, type GuideReceipt, type Provider, type Run, type Saved, type Store, type TurnInput } from './session.ts'
 
 const guide = (body: string): Guide => ({ body, digest: createHash('sha256').update(body).digest('hex') })
 const H1 = guide('Role: read and report'), H2 = guide('Brief: Ann owns the parser. Start with the failing test.'), H3 = guide('Optional layout advice')
 const binding = { attempt: 'a1', route: 'local', account: 'team', model: 'm1', role: 'reviewer' }
+// Native receipt for ["a1","local","team","m1","reviewer","R"].
+const scope = '481713008733043a7c02c4474b020526ce19a7bf5a4c323389176fc36296d406'
 const run: Run = {
   binding, step: 'review', revision: 'R', required: [H1, H2], maxGuideBytes: 1000, hosted: false, progressIntervalMs: 0,
   optional: [{ id: 'layout', digest: H3.digest, about: 'Layout advice', load: async () => H3.body }],
@@ -18,7 +20,7 @@ function fixture() {
   const saved = new Map<string, string>()
   const f = {
     now: 0, expireOnGuide: false, opened: 0, inherited: ['read'] as string[], canRestrict: true, effective: {} as Partial<Effective>, sessions: ['s1', 's2'],
-    receipts: [] as { session: string, step: string, digest: string }[], silent: [] as string[],
+    receipts: [] as GuideReceipt[], silent: [] as string[],
     log: [] as string[], turns: [] as TurnInput[], lose: '' as '' | 'open' | 'turn', spent: undefined as string | undefined,
     saved: () => JSON.parse(saved.get('a1')!) as Saved,
     open: (more: Partial<Run> = {}) => openSession({ ...run, ...more }, provider, store, () => f.now),
@@ -32,10 +34,10 @@ function fixture() {
       return { session, role: 'reviewer', model: 'm1', revision: 'R', tools, callsPerTurn: rules.callsPerTurn, ...f.effective }
     },
     async receipts() { return f.receipts },
-    async deliver(session, step, { digest, body }) {
+    async deliver(session, step, { digest, body }, scope) {
       f.log.push('deliver ' + body)
       if (f.expireOnGuide) f.now = run.limits.deadlineMs
-      if (!f.silent.includes(digest)) f.receipts.push({ session, step, digest })
+      if (!f.silent.includes(digest)) f.receipts.push({ session, step, digest, scope })
     },
     async turn(session, input) {
       assert.deepEqual([f.saved().session, f.saved().turnOpen], [session, true], 'saved before the turn')
@@ -267,8 +269,9 @@ test('a missing tool starts no turn, and the exact required guides unlock one', 
   f.inherited = ['read', 'search']
   // H1 is confirmed twice and an optional guide once. Three receipts do not stand in for H2.
   f.silent = [H2.digest]
-  f.receipts = [H1, H1, H3].map(({ digest }) => ({ session: 's1', step: 'review', digest }))
+  f.receipts = [H1, H1, H3].map(({ digest }) => ({ session: 's1', step: 'review', digest, scope }))
   assert.deepEqual(await f.open(), { kind: 'pending', session: 's1', missing: [H2.digest] })
+  assert.equal(disclosed(f), 1, 'reuse the native receipt for H1')
   assert.deepEqual([f.turns.length, f.saved().delivered], [0, []])
   f.silent = []
   const session = await ready(f)
@@ -325,10 +328,54 @@ test('one shared guide is sent once, and another session needs its own receipt',
   assert.deepEqual([disclosed(f), a.optional], [2, []])
   const b = fixture()
   b.sessions = ['s2']
-  b.receipts = [...f.receipts, { session: 's2', step: 'plan', digest: H1.digest }]
+  b.receipts = [...f.receipts, { session: 's2', step: 'plan', digest: H1.digest, scope }]
   b.silent = [H1.digest]
   assert.deepEqual(await b.open(shared), { kind: 'pending', session: 's2', missing: [H1.digest] })
   assert.equal(b.turns.length, 0)
+})
+
+test('the same session, step and digest under a different binding cannot unlock a turn', async () => {
+  for (const change of [{ attempt: 'a0' }, { route: 'cloud' }, { account: 'other' }, { model: 'm2' }, { role: 'builder' }]) {
+    const previous = fixture(), current = fixture()
+    previous.effective = { model: change.model ?? binding.model, role: change.role ?? binding.role }
+    await ready(previous, { binding: { ...binding, ...change } })
+    current.receipts = previous.receipts.slice()
+    current.silent = [H2.digest]
+    assert.deepEqual(await current.open(), { kind: 'pending', session: 's1', missing: [H2.digest] }, JSON.stringify(change))
+    assert.deepEqual([disclosed(current), current.turns.length], [2, 0])
+    current.silent = []
+    const resumed = await ready(current)
+    assert.equal(disclosed(current), 3, 'only H2 still needs delivery')
+    assert.equal((await resumed.turn('go')).kind, 'done')
+  }
+})
+
+test('a new revision requires fresh receipts even for unchanged instructions', async () => {
+  const f = fixture(), first = await ready(f)
+  assert.equal(await first.loadOptional('layout'), true)
+  const next = { revision: 'S', required: [H1, H3] }
+  f.effective.revision = 'S'
+  f.silent = [H1.digest, H3.digest]
+  assert.deepEqual(await f.open(next), { kind: 'pending', session: 's1', missing: f.silent })
+  assert.deepEqual(f.receipts.map(row => row.scope), [scope, scope, scope])
+  assert.deepEqual(await first.turn('stale'), { kind: 'stopped', reason: 'stale' })
+  assert.deepEqual([f.opened, disclosed(f), f.turns.length], [1, 5, 0])
+  f.silent = []
+  const latest = await ready(f, next)
+  assert.equal((await latest.turn('go')).kind, 'done')
+  assert.deepEqual([f.opened, disclosed(f), f.turns.length], [1, 7, 1])
+})
+
+test('exact current native receipts skip delivery, but a missing scope cannot be trusted', async () => {
+  const f = fixture()
+  f.receipts = [H1, H2].map(({ digest }) => ({ session: 's1', step: 'review', digest, scope }))
+  const first = await ready(f)
+  assert.equal(disclosed(f), 0)
+  assert.equal((await first.turn('go')).kind, 'done')
+  Reflect.deleteProperty(f.receipts[1], 'scope')
+  f.silent = [H2.digest]
+  assert.deepEqual(await f.open(), { kind: 'pending', session: 's1', missing: [H2.digest] })
+  assert.deepEqual([disclosed(f), f.turns.length], [1, 1])
 })
 
 test('resume sends only what changed or was lost and keeps the turn count', async () => {
@@ -442,6 +489,77 @@ test('a failed permission check retires every earlier handle, including an optio
   assert.equal(f.opened, 1)
 })
 
+test('a locally rejected refresh retires the matching handle before any provider call', async () => {
+  const cases: [Partial<Run>, string][] = [
+    [{ required: [{ ...H2, body: 'updated brief' }] }, 'guide ' + H2.digest],
+    [{ maxGuideBytes: 1 }, 'guide size'],
+    [{ limits: { ...run.limits, turns: -1 } }, 'limits'],
+    [{ limits: { ...run.limits, deadlineMs: 1 } }, 'deadline'],
+    [{ tools: { required: ['write'], permitted: ['read'] } }, 'tool write'],
+  ]
+  for (const [change, reason] of cases) {
+    let loads = 0
+    const advice = { ...run.optional[0], async load() { loads++; return H3.body } }
+    const f = fixture(), stale = await ready(f, { progressIntervalMs: 1, optional: [advice] })
+    f.now = 2
+    await stale.turn('first')
+    const before = f.saved(), loading = stale.loadOptional('layout')
+    f.log.length = 0
+    const noCalls = new Proxy(f.provider, { get() { assert.fail('invalid refresh contacted the provider') } })
+    assert.deepEqual(await openSession({ ...run, ...change }, noCalls, f.store, () => f.now), { kind: 'unsupported', unmet: [reason] })
+    assert.deepEqual(f.saved(), { ...before, retired: true }, reason)
+    assert.equal(await loading, false)
+    assert.equal(await stale.loadOptional('layout'), false)
+    assert.equal(loads, 1, 'the retired handle cannot start another read')
+    assert.equal(stale.report({ attempt: 'a1', request: 'a1/1', percent: 80, step: 'late' }), false)
+    assert.deepEqual(await stale.turn('private'), { kind: 'stopped', reason: 'stale' })
+    assert.deepEqual(f.log, [])
+    const updated = guide('updated brief')
+    const resumed = await ready(f, { required: [H1, updated] })
+    assert.deepEqual(f.log, ['restrict', 'deliver ' + updated.body])
+    assert.equal((await resumed.turn('second')).kind, 'done')
+    assert.deepEqual(f.turns.map(t => t.prompt), ['first', 'second'])
+  }
+})
+
+test('an invalid request neither creates an attempt nor retires another binding', async () => {
+  const f = fixture(), current = await ready(f), before = f.saved()
+  for (const change of [{ attempt: 'a2' }, { route: 'cloud' }, { account: 'other' }, { model: 'm2' }, { role: 'builder' }]) {
+    assert.deepEqual(await f.open({ binding: { ...binding, ...change }, maxGuideBytes: NaN }),
+      { kind: 'unsupported', unmet: ['guide size'] })
+  }
+  assert.equal(f.store.transact('a2', saved => ({ result: saved })), undefined)
+  assert.deepEqual(f.saved(), before)
+  assert.equal((await current.turn('still current')).kind, 'done')
+})
+
+function pauseTurn(f: ReturnType<typeof fixture>) {
+  const started = Promise.withResolvers<void>(), release = Promise.withResolvers<void>()
+  const send = f.provider.turn
+  f.provider.turn = async (...args) => {
+    const result = await send(...args)
+    started.resolve()
+    await release.promise
+    return result
+  }
+  return { started: started.promise, finish: release.resolve }
+}
+
+test('an invalid refresh with a turn in flight withholds the reply and keeps its cost', async () => {
+  const f = fixture(), stale = await ready(f)
+  f.spent = '2 USD'
+  const pause = pauseTurn(f), active = stale.turn('one')
+  await pause.started
+  assert.deepEqual(await f.open({ maxGuideBytes: NaN }), { kind: 'unsupported', unmet: ['guide size'] })
+  pause.finish()
+  assert.deepEqual(await active, { kind: 'done', retired: true })
+  assert.deepEqual([f.saved().turns, f.saved().turnOpen, f.saved().spent], [1, false, '2 USD'])
+  assert.deepEqual(await stale.turn('private'), { kind: 'stopped', reason: 'stale' })
+  assert.equal((await (await ready(f)).turn('two')).kind, 'done')
+  assert.equal(f.turns[1].spent, '2 USD')
+  assert.deepEqual(f.turns.map(t => t.prompt), ['one', 'two'])
+})
+
 test('a different account cannot evict a valid session and a late optional load discloses nothing', async () => {
   const f = fixture()
   const handle = await ready(f, { optional: [{ ...run.optional[0], load: async () => {
@@ -458,10 +576,12 @@ test('a resume during a live turn retires the sender without losing accounting f
   const f = fixture()
   const stale = await ready(f)
   f.spent = '2 USD'
-  const active = stale.turn('one')
+  const pause = pauseTurn(f), active = stale.turn('one')
+  await pause.started
   f.inherited.push('remote-write')
   f.canRestrict = false
   assert.deepEqual(await f.open(), { kind: 'uncertain' })
+  pause.finish()
   assert.deepEqual(await active, { kind: 'done', retired: true }, 'do not resend or expose the reply')
   assert.deepEqual([f.saved().turnOpen, f.saved().spent], [false, '2 USD'])
   assert.deepEqual(await stale.turn('two'), { kind: 'stopped', reason: 'stale' })
@@ -493,4 +613,78 @@ test('a deadline reached during required delivery blocks both the next guide and
     assert.deepEqual(await f.open({ required }), { kind: 'unsupported', unmet: ['deadline'] })
     assert.equal(disclosed(f), 1)
   }
+})
+
+test('loading optional advice cannot evict a required guide and still admit a turn', async () => {
+  const f = fixture(), session = await ready(f)
+  const send = f.provider.deliver, started = Promise.withResolvers<void>(), finish = Promise.withResolvers<void>()
+  f.provider.deliver = async (...args) => {
+    started.resolve()
+    await finish.promise
+    await send(...args)
+    if (args[2].digest === H3.digest) f.receipts = f.receipts.filter(row => row.digest !== H2.digest)
+  }
+  const loading = session.loadOptional('layout')
+  await started.promise
+  assert.deepEqual(await session.turn('too early'), { kind: 'stopped', reason: 'busy' })
+  finish.resolve()
+  assert.equal(await loading, true)
+  assert.deepEqual(await session.turn('hold this task'), { kind: 'stopped', reason: 'instructions' })
+  assert.deepEqual([f.saved().turns, f.turns.length, f.saved().turnOpen], [0, 0, false])
+  f.log = []
+  const refreshed = await ready(f)
+  assert.deepEqual(f.log, ['restrict', 'deliver ' + H2.body])
+  assert.equal((await refreshed.turn('ok')).kind, 'done')
+  assert.deepEqual(f.turns.map(t => t.prompt), ['ok'])
+})
+
+test('an unavailable receipt or a deadline during validation costs no turns', async () => {
+  const f = fixture(), session = await ready(f)
+  f.provider.receipts = async () => { throw new Error('offline') }
+  assert.deepEqual(await session.turn('wait'), { kind: 'stopped', reason: 'instructions' })
+  f.provider.receipts = async () => {
+    f.now = run.limits.deadlineMs
+    return f.receipts
+  }
+  assert.deepEqual(await session.turn('too late'), { kind: 'stopped', reason: 'deadline' })
+  assert.deepEqual([f.saved().turns, f.turns.length], [0, 0])
+})
+
+test('a new handle supersedes an outstanding receipt check before a task is disclosed', async () => {
+  const f = fixture(), session = await ready(f)
+  const wait = Promise.withResolvers<readonly GuideReceipt[]>()
+  const read = f.provider.receipts
+  f.provider.receipts = () => wait.promise
+  const pending = session.turn('withhold')
+  assert.deepEqual(await session.turn('concurrent'), { kind: 'stopped', reason: 'busy' })
+  assert.equal(await session.loadOptional('layout'), false)
+  f.provider.receipts = read
+  const next = await ready(f)
+  wait.resolve(f.receipts)
+  assert.deepEqual(await pending, { kind: 'stopped', reason: 'stale' })
+  assert.equal((await next.turn('current')).kind, 'done')
+  assert.deepEqual(f.turns.map(t => t.prompt), ['current'])
+})
+
+test('the native receipt lookup gets the current step and scope, never the missing content', async () => {
+  const f = fixture(), seen: unknown[] = []
+  f.provider.receipts = async (session, query) => {
+    seen.push({ session, ...query })
+    return [H1, H2].map(({ digest }) => ({ session, scope, step: 'review', digest }))
+  }
+  const worker = await ready(f)
+  assert.equal((await worker.turn('ok')).kind, 'done')
+  assert.ok(seen.length >= 2)
+  for (const row of seen) assert.deepEqual(row, { session: 's1', step: 'review', scope })
+  assert.equal(disclosed(f), 0)
+})
+
+test('an incomplete identity cannot retire a matching account or disclose content', async () => {
+  const f = fixture(), current = await ready(f), before = f.saved()
+  for (const bad of [null, undefined, 0, '  ']) {
+    assert.deepEqual(await f.open({ binding: { ...binding, role: bad as string } }),
+      { kind: 'unsupported', unmet: ['binding'] })
+  }
+  assert.deepEqual(f.saved(), before)
+  assert.equal((await current.turn('still current')).kind, 'done')
 })

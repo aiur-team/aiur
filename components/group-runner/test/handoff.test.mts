@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { findGuide } from '../../group-discovery/catalog.ts'
 import { planSkills } from '../../group-skills/manifest.ts'
-import { openSession, type Guide, type Provider, type Run, type Saved, type Store } from '../src/session.ts'
+import { openSession, type Guide, type GuideReceipt, type Provider, type Run, type Saved, type Store } from '../src/session.ts'
 
 const root = new URL('../../../', import.meta.url)
 const read = (path: string) => readFileSync(new URL(path, root))
@@ -62,7 +62,7 @@ function handoff(guides: Guide[]) {
     if (save) saved = save
     return result
   } }
-  const receipts: { session: string, step: string, digest: string }[] = []
+  const receipts: GuideReceipt[] = []
   const inbox: string[] = [], sent: string[] = []
   const state = { starts: 0, turns: 0, hold: '' }
   const provider: Provider = {
@@ -70,17 +70,20 @@ function handoff(guides: Guide[]) {
     async find() { return null },
     async restrict(session) { return { session, role: 'code', model: 'reader', revision, tools: ['read'], callsPerTurn: 1 } },
     async receipts() { return receipts },
-    async deliver(session, step, { body }) {
+    async deliver(session, step, { body }, scope) {
       const digest = sha(body)
       sent.push(digest)
-      if (digest === state.hold) return
+      if (digest === state.hold) {
+        receipts.push({ session, step: 'previous', digest, scope })
+        return
+      }
       inbox.push(body)
-      receipts.push({ session, step, digest })
+      receipts.push({ session, step, digest, scope })
     },
     async turn() { state.turns++; return { output: identifyTask(inbox) } },
   }
   const open = () => openSession(run, provider, store, () => 0)
-  return { open, required, state, receipts, inbox, sent, delivered: () => saved?.delivered }
+  return { open, required, state, inbox, sent, delivered: () => saved?.delivered }
 }
 
 test('a reference in the code role does not by itself deliver Verify', async () => {
@@ -94,7 +97,6 @@ test('the code worker identifies the original packet after Runner retries only t
   const guides = selectVerify()
   const f = handoff(guides)
   f.state.hold = guides[1].digest
-  f.receipts.push({ session: 's', step: 'previous', digest: f.state.hold })
   assert.deepEqual(await f.open(), { kind: 'pending', session: 's', missing: [f.state.hold] })
   assert.deepEqual([f.state.starts, f.state.turns, f.delivered()], [1, 0, []])
   assert.match(identifyTask(f.inbox), /missing guide$/)
