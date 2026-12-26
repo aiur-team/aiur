@@ -37,3 +37,25 @@ test('evidence kinds match the verification procedure', () => {
   assert.deepEqual(kinds, [...coverage.matchAll(/`(\w+)`/g)].map(m => m[1]))
   for (const kind of kinds) assert(read('components/donate/PR.md').includes('`' + kind + '`'), kind)
 })
+
+test('a fresh V1 checkout leads a writer and an independent reviewer to local, instruction-only skills', () => {
+  const route = read('CONTRIBUTORS.md')
+  const role = name => execFileSync(process.execPath, [join(root, 'docs/v1.mts'), 'role', name], { encoding: 'utf8' })
+  assert.match(read('CLAUDE.md'), /^@AGENTS\.md/m)
+  for (const text of [guide, read('AGENTS.md'), role('code'), role('review')]) assert(text.includes('CONTRIBUTORS.md'))
+  for (const skill of ['ponytail', 'aiur-tdd', 'aiur-code-review', 'aiur-typescript', 'aiur-bash', 'aiur-rust']) {
+    const path = '.agents/skills/' + skill + '/SKILL.md'
+    assert(route.includes('](' + path + ')'), skill)
+    const header = read(path).split('---\n')[1]
+    assert(header.includes('name: ' + skill + '\n') && header.includes('description: '))
+    assert.doesNotMatch(header, /^(hooks|allowed-tools|context|agent):/m)
+  }
+})
+
+test('a static brief distinguishes owner-directed work and live donor authorization', () => {
+  const brief = execFileSync(process.execPath, [join(root, 'docs/v1.mts'), '9063'], { encoding: 'utf8' })
+  assert.match(brief, /Maintainer.*owner.*scope/)
+  assert.match(brief, /Donor.*Donate only with a current offer/)
+  assert.match(brief, /live donate:open label.*Draft fork PR only.*Human owner/)
+  assert.match(brief, /CONTRIBUTORS.md/)
+})

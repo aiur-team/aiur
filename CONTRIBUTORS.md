@@ -1,0 +1,29 @@
+# Engineering skills for V1
+
+Start on the trusted `v1` branch. Follow [the contribution rules](CONTRIBUTING.md) and [incoming PR policy](SECURITY.md). The files below work as plain Markdown. Use the one for your current step. No installation, hooks or account required to read them.
+
+| Step | Local skill | Result |
+| --- | --- | --- |
+| Plan | [Ponytail](.agents/skills/ponytail/SKILL.md) | Identify the caller, existing owner and smallest missing behavior. |
+| Work | [Test first](.agents/skills/aiur-tdd/SKILL.md) | Show the real operation accepting one case and rejecting or recovering another. |
+| Review | [Code review](.agents/skills/aiur-code-review/SKILL.md) | Check the ticket and engineering standards separately on the exact diff. |
+
+If you already use Compound Engineering, map `/ce-plan`, `/ce-work` and `/ce-code-review` to those steps. Use one workflow. The assigned ticket is the plan when its example and scope are clear. No skill can grant permission, change scope or replace independent review.
+
+## Choose the implementation
+
+Use the matching guide before editing code. Keep one owner for the rule and test any adapter against it.
+
+| Language | Use it for |
+| --- | --- |
+| [TypeScript](.agents/skills/aiur-typescript/SKILL.md) | Default for shared logic, typed clients, services and new Node helpers. |
+| [Bash](.agents/skills/aiur-bash/SKILL.md) | Small, local command sequences and existing Unix tools. |
+| [Rust](.agents/skills/aiur-rust/SKILL.md) | Approved native boundaries, proven reuse or a measured need. Supply prebuilt binaries. |
+
+Keep Python out of V1 code, helper scripts and required tools. Reuse V0 behavior and frozen examples without requiring that runtime. Existing Node entry points can stay intact. [Formal tools](docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/ASSURANCE.md) check selected rules separately.
+
+Prefer an existing component, standard API or maintained library that passes the same example. For a new dependency, document the missing capability, license, version, cost and failure behavior. A popular plugin is no reason to install its hooks.
+
+## Keep the route small
+
+Read local skills from a trusted base only. Open upstream references when evaluating a change to a guide. Keep the revision and license with each adaptation. [Selection and tradeoffs](docs/research/2026-12-26-contributor-skills/README.md).

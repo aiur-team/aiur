@@ -2,6 +2,8 @@
 
 Start with [AGENTS.md](AGENTS.md) and one scoped brief, for example `node docs/v1.mts 9061`. Giving spare allowance? Follow [Donate](components/donate/SKILL.md). Every incoming change is reviewed under [SECURITY.md](SECURITY.md).
 
+Use the [repo skills](CONTRIBUTORS.md) for planning, test-first work and review. Select the matching language guide. Use these files from trusted V1 even when your client has no skill discovery.
+
 ## Before coding
 
 1. **Name the rule, its inputs and its assumptions.** An assumption is what the caller, store or provider must already guarantee.
