@@ -55,6 +55,8 @@ The reference snapshot is `e63156404f94ce45bbbd722527109d51371b9dcc`. See `scrip
 
 **Replay.** Start from a true advisory and passing CI. Replace the head, withdraw the advisory, change the base, add a workflow file, revoke authority or require human landing. Each change cancels the prior decision. Re-run with a forged title and no advisory. Expect no automatic action. Repeat an accepted enqueue after losing its response. Observe one entry.
 
+For external CI inputs follow the [consuming repository's pin](LANDING.md#pin-inputs-across-repositories). An existing updater can own that change. Keep current validation and a proposed compatibility check separate.
+
 ## Project decisions
 
 | Change | Expected outcome |

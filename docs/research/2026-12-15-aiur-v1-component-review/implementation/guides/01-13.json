@@ -4,7 +4,7 @@
     "features": [
       ["Prepare the first turn","Combine shared instructions with the ticket role. Load required skills and list optional guides."],
       ["Enforce run limits","Check tools and permissions. On entry or resume, show time left, the spend cap and any verified balance."],
-      ["Reconnect or stop the same run","Find the original run by task key. Replay missed events or confirm the worker and its tools stopped."]
+      ["Recover the same run","Find the run by task key. Check which outputs arrived and whether the worker and its tools stopped."]
     ],
     "diagram": {
       "input": ["chat-bubble-bottom-center-text","Prompt"],
@@ -32,7 +32,7 @@
     "id": "BO-02",
     "features": [
       ["Browse without using quota","Show the age of saved details and mark any missing sections unavailable."],
-      ["Share one refresh across agents","Agents with matching permissions can share one refresh of the same issue."],
+      ["Share a refresh","Workers and approved scripts can share a current read when access, scope and freshness match."],
       ["Recheck before acting","Every merge decision needs its own live check within the API budget."]
     ],
     "diagram": {
@@ -57,7 +57,7 @@
     "features": [
       ["Prevent competing claims","Give one worker the claim when two machines ask for the same ticket."],
       ["Renew or transfer ownership","Extend a live claim or name the worker who will take over."],
-      ["Protect published results","Check the active owner and reserved place again before opening a PR. Reject a stale writer."]
+      ["Protect published results","Recheck the writer, grant and reserved place when publishing. A new stop protects drafts too."]
     ],
     "diagram": {
       "input": ["user-group","Workers"],
@@ -184,7 +184,7 @@
     "id": "BO-09",
     "features": [
       ["Start eligible work","Check holds, ownership and the target branch’s backlog before automatic or manual pickup."],
-      ["Track pauses and blockers","Clear a pause while keeping any unmet dependencies visible."],
+      ["See why work is on hold","Find the hold owner, reason and expiry. A missing owner leaves independent stops in place."],
       ["Keep a PR owner until landing","Recover the branch, reviews and next action when a worker stops. Transfer only after a safe handoff."]
     ],
     "diagram": {
@@ -208,7 +208,7 @@
   {
     "id": "BO-10",
     "features": [
-      ["Match evidence to the change","Check which commit, pull request and files each report covers."],
+      ["Match proof to the change","Check the revision, trusted producer, required files and pinned inputs from other repositories."],
       ["Check the latest test attempt","Keep the current attempt visible. A cancelled or running check cannot supply passing evidence."],
       ["Verify attached reports","Match the saved file, approved rule and checker settings to the trusted job."]
     ],
@@ -225,7 +225,7 @@
       ["artifacts",["screenshot"],"Require a screenshot of the current revision."]
     ]},
     "example": ["Push a layout fix after attaching a screenshot, then rerun the tests.","The report shows current test results and asks for a new screenshot."],
-    "recovery": ["The attached report cannot be retrieved","Mark the evidence as unknown and check the original file when storage is available."]
+    "recovery": ["An old failure resurfaces during a newer run","Show the latest attempt. Leave the running check alone and mark conflicting evidence unknown."]
   },
   {
     "id": "BO-11",
@@ -251,13 +251,13 @@
       ["allow_author_merge",false,"Keep the writing agent from merging or queuing its own PR. Enabling this never permits self-approval."]
     ]},
     "example": ["Two approved fixes target a personal repository without a queue.","Test one protected PR, ask the owner to merge and confirm both changes on main."],
-    "recovery": ["The queue never confirmed the submission","Check the original request and target history. Leave an uncertain submission on hold."]
+    "recovery": ["A green PR leaves the queue","Check the original submission and target history. Keep the owner informed if the PR still needs work."]
   },
   {
     "id": "BO-12",
     "features": [
       ["Check package boundaries","Trace a private import through aliases. Flag unverified edges and missing coverage."],
-      ["Spot competing implementations","Show both locations when two packages claim the same operation."],
+      ["Spot competing implementations","Distinguish callers of a shared check from two packages both claiming to own it."],
       ["Measure new code","Count new lines separately from moved or generated code."]
     ],
     "diagram": {
