@@ -1,0 +1,58 @@
+import { createHash } from 'node:crypto'
+import { windowStart, type Period } from './plan.ts'
+
+export type Source = {
+  name: string
+  // Everything the source holds now, with who wrote it. null when the source is
+  // missing, or when part of it could not be read.
+  items: readonly { id: string, digest: string, by: string }[] | null
+}
+// Saved by the caller together with the reserved action, never before it.
+export type Checkpoint = { windowUtcMs: number, evidence: string }
+export type Wake = {
+  enabled: boolean
+  // Without a period, every change is due and all of them share window zero.
+  period?: Period
+  nowMs: number
+  sources: readonly Source[]
+  // The writers whose own records are no new work, such as this trigger's audit.
+  ignoreBy: ReadonlySet<string>
+  checkpoint?: Checkpoint
+  // True while a draft or a hold forbids the action.
+  held?: boolean
+}
+
+const text = (value: unknown) => typeof value === 'string' && value.trim() !== '' && value.isWellFormed()
+
+// Preview only. Late wakeups give the newest window, never one action for each
+// missed window. Pass the result to planAction, whose target reserves the work.
+export function dueWindow({ enabled, period, nowMs, sources, ignoreBy, checkpoint, held = false }: Wake) {
+  if (enabled !== true) return 'ignored'
+  const saved = checkpoint && { ...checkpoint }, seen = new Map<string, [string, string][] | null>()
+  for (const { name, items } of sources) {
+    if (!text(name) || seen.has(name)) return 'invalidInput'
+    const found = new Map<string, string>(), versions = new Map<string, string>()
+    let complete = items !== null
+    for (const { id, digest, by } of items ?? []) {
+      // Two versions of one item mean the source changed while it was read,
+      // whoever wrote them.
+      if (![id, digest, by].every(text) || (versions.get(id) ?? digest) !== digest) complete = false
+      versions.set(id, digest)
+      if (!ignoreBy.has(by)) found.set(id, digest)
+    }
+    seen.set(name, complete ? [...found].sort(([a], [b]) => a < b ? -1 : 1) : null)
+  }
+  const windowUtcMs = period === undefined ? 0 : windowStart(period, nowMs)
+  if (!seen.size || typeof held !== 'boolean' || ![nowMs, windowUtcMs, saved?.windowUtcMs ?? 0].every(Number.isSafeInteger) || (saved && !text(saved.evidence))) return 'invalidInput'
+
+  // An unread source could hide a change, so this is not the same as no change.
+  const gap = [...seen].filter(([, items]) => !items).map(([name]) => name).sort()
+  if (gap.length) return { gap }
+  // The clock may also have moved back behind the last window.
+  if (period !== undefined && saved && windowUtcMs <= saved.windowUtcMs) return 'notDue'
+  const evidence = createHash('sha256').update(JSON.stringify([...seen].sort(([a], [b]) => a < b ? -1 : 1))).digest('hex')
+  if (saved ? evidence === saved.evidence : [...seen.values()].every(items => !items!.length)) return 'unchanged'
+  // Nothing is saved while held, so the same work is due once the hold ends.
+  if (held) return 'held'
+  return { gap: undefined, windowUtcMs, evidence }
+}
