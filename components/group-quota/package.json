@@ -6,9 +6,13 @@
   "type": "module",
   "files": [
     "dist/windows.js", "dist/windows.d.ts",
+    "dist/accounts.js", "dist/accounts.d.ts",
+    "dist/forecast.js", "dist/forecast.d.ts",
     "NOTICE"
   ],
   "exports": {
-    "./windows": { "types": "./dist/windows.d.ts", "import": "./dist/windows.js" }
+    "./windows": { "types": "./dist/windows.d.ts", "import": "./dist/windows.js" },
+    "./accounts": { "types": "./dist/accounts.d.ts", "import": "./dist/accounts.js" },
+    "./forecast": { "types": "./dist/forecast.d.ts", "import": "./dist/forecast.js" }
   }
 }
