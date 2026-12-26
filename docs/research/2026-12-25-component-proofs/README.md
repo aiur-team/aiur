@@ -80,7 +80,7 @@ Lean and TLC run on the files in this folder. The components run in a container 
 ```bash
 set -eu
 here=docs/research/2026-12-25-component-proofs   # from the repository root
-# Set LEAN, JAVA, TLA_JAR and an empty OUT first.
+# First set LEAN, JAVA, TLA_JAR and an empty folder OUT, all as absolute paths.
 bash $here/proofs.sh "$LEAN" "$OUT/proofs"
 bash $here/models.sh "$JAVA" "$TLA_JAR" "$OUT/models"
 "$LEAN" --run $here/ReviewLinks.lean > "$OUT/review.table"
