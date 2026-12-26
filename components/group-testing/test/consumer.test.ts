@@ -105,7 +105,8 @@ export function verifyCleanConsumer({ manager, source, services = {}, withhold =
     const home = realpathSync(join(project, 'node_modules', name))
     assert.ok(home.startsWith(project + sep), 'The package resolved outside the clean project.')
     // JavaScript imports succeed even when a declared types target is missing.
-    const missing = leaves(JSON.parse(readFileSync(join(home, 'package.json'), 'utf8')).exports)
+    const manifest = JSON.parse(readFileSync(join(home, 'package.json'), 'utf8'))
+    const missing = leaves(['exports', 'types', 'typings', 'bin'].map(field => manifest[field]))
       .filter(target => !globSync(target.replace('*', '**'), { cwd: home }).length)
     observe(targets, missing.length ? 'fail' : 'pass', missing.length ? 'missing ' + missing.join(', ') : 'all present')
 
@@ -156,7 +157,7 @@ const all = [targets, 'status', 'speak', 'publish', 'skill']
 
 // A disposable package with one optional and one required service. Both are
 // optional peers, so a manager never fetches them for a caller that needs neither.
-function fixture(t: TestContext, { types = './index.d.ts', code = index } = {}) {
+function fixture(t: TestContext, { types = './index.d.ts', code = index, extra = {} } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'aiur-source-'))
   t.after(() => rmSync(root, { recursive: true, force: true }))
   function put(file: string, text: string | object) {
@@ -166,7 +167,7 @@ function fixture(t: TestContext, { types = './index.d.ts', code = index } = {}) 
   const peers = { [voice]: '1.0.0', [store]: '1.0.0' }
   put('tool/package.json', { name: '@fixture/tool', version: '1.0.0', type: 'module', files: ['index.js', 'index.d.ts', 'skills'],
     exports: { '.': { types, default: './index.js' }, './skills/*': './skills/*' },
-    peerDependencies: peers, peerDependenciesMeta: { [voice]: { optional: true }, [store]: { optional: true } } })
+    peerDependencies: peers, peerDependenciesMeta: { [voice]: { optional: true }, [store]: { optional: true } }, ...extra })
   put('tool/index.js', code)
   put('tool/index.d.ts', 'export function status(): Promise<{ status: string }>\n')
   put('tool/skills/status/SKILL.md', skill)
@@ -231,4 +232,8 @@ test('a missing declaration target fails its own pack while the JavaScript impor
   assert.equal(bad.observations[0].evidence, 'missing ./dist/missing.d.ts')
   assert.notEqual(bad.digest, good.digest)
   assert.ok(bad.observations.every(row => row.digest === bad.digest))
+  // Top-level types and commands are declared targets too.
+  const outside = verifyCleanConsumer({ ...fixture(t, { extra: { types: './old.d.ts', bin: { tool: './cli.js' } } }), manager: 'npm' })
+  assert.deepEqual(outside.failed, [targets])
+  assert.equal(outside.observations[0].evidence, 'missing ./old.d.ts, ./cli.js')
 })
