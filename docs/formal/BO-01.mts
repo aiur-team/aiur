@@ -1,0 +1,257 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+
+// Sources: docs/research/2026-12-15-aiur-v1-component-review/implementation/components/BO-01.md, launch/PROVIDERS.md, integration/HANDOFFS.md, integration/HARNESS.md,
+// docs/research/2026-12-25-component-proofs/README.md (finding 2), probe RUNNER.md, components/group-runner/src and examples/delegate.mts.
+// Domain: one attempt, intents A and B, payloads P and Q, one end of all grants, one deadline, three tool reports, two guides, two turns,
+// twelve ways to end, three kinds of reader, and every order of these actions. Events: lists of up to three from two IDs, three cursors, two values.
+export const contract = {
+  owner: 'BO-01',
+  scope: 'One reserved attempt, from its launch request to a verified result. Several callers may launch, recover and read it.',
+  assumptions: [
+    'Reservation, payload binding and turn records are durable, and each is saved in one step.',
+    'The provider checks the current grant and the deadline in the same step that starts the worker, and again for each guide and turn.',
+    'A positive lookup, a refusal or an exit comes from the provider for this exact attempt. An empty lookup proves nothing.',
+    'The session itself reports its effective tools after they were restricted.',
+  ],
+  invariants: [
+    'At most one worker starts for an attempt, whatever happens to a reply.',
+    'No worker starts, no guide is delivered and no turn begins without a current grant or after the deadline.',
+    'The intent and the payload never change after they are bound.',
+    'Guides reach a session only while its confirmed tools are exactly the permitted ones, and a turn also needs every guide.',
+    'One turn at a time, within the turn limit and the deadline. A progress interval never starts a turn.',
+    'A reader reports a non-start only after a refusal, and learns private results only with result access.',
+    'Exit zero alone verifies nothing. A verified result has the requested output and an unchanged subject.',
+  ],
+  progress: 'If the request arrives with a live grant, the tools are exact, both guides are delivered and the turn ends before the deadline, one verified result is reachable. A lost request stays uncertain and needs a person or the provider to settle it.',
+  exclusions: [
+    'How a real provider stores, finds or refuses a request (live check of the selected adapter).',
+    'Cleanup of the worker process (BO-13), spend (BO-25), role content (BO-41) and delivery evidence (BO-10).',
+    'Whether the output is good. The caller names the expected output.',
+  ],
+  tickets: {
+    'V1-01-A': 'reserve and launch: repeating either with the same input sends nothing. A changed intent or payload conflicts.',
+    'V1-01-B': 'confirm, guide and turn: no guide before exact tools, no turn before both guides, one progress question per ordinary turn.',
+    'V1-01-C': 'recover and eventsAfter: recovery only reads. It reports uncertain unless the provider has positive evidence, and never repeats an event.',
+    'V1-01-D': 'accept: a result is verified only with a confirmed exit zero, the requested output and an unchanged subject.',
+  },
+} as const
+
+export type State = {
+  intent: 'A' | 'B' | null, payload: 'P' | 'Q' | null
+  // Ownership, holds, host and spend grants together. Once ended they stay ended.
+  granted: boolean, expired: boolean
+  // Requests still on their way to the provider. It may have confirmed one as queued.
+  travelling: number, queued: boolean, refused: boolean, started: number
+  tools: 'unknown' | 'exact' | 'wider' | 'missing', guides: readonly string[]
+  turns: number, open: number, asks: boolean
+  end: { exit: 0 | 1, output: 'right' | 'wrong' | 'none', subject: 'same' | 'edited' } | null
+}
+export type Action =
+  | { do: 'reserve', intent: 'A' | 'B' } | { do: 'launch', payload: 'P' | 'Q' }
+  | { do: 'revoke' | 'expire' | 'queue' | 'arrive' | 'lose' | 'refuse' | 'tick' | 'turn' | 'turnEnds' | 'accept' }
+  | { do: 'confirm', tools: 'exact' | 'wider' | 'missing' } | { do: 'guide', guide: 'H1' | 'H2' }
+  | { do: 'recover', access: 'result' | 'status' | 'none', reachable: boolean }
+  | { do: 'end', exit: 0 | 1, output: 'right' | 'wrong' | 'none', subject: 'same' | 'edited' }
+export type Answer = { is: string, exit?: number, output?: string, asksProgress?: boolean }
+export type Weaker = 'send again on repeat' | 'send again when not found' | 'trust the admitted grant' |
+  'guides before tools' | 'second prompt after a lost reply' | 'interval starts a turn' | 'not found means not started' | 'exit zero is enough' |
+  'start after the deadline' | 'guide after the grant ended' | 'any exit is enough'
+
+export const start: State = { intent: null, payload: null, granted: true, expired: false, travelling: 0, queued: false, refused: false,
+  started: 0, tools: 'unknown', guides: [], turns: 0, open: 0, asks: false, end: null }
+const turnLimit = 2
+
+// The next state and what the caller learns. undefined: this cannot happen now.
+export function step(s: State, a: Action, weaker?: Weaker): { state: State, answer: Answer } | undefined {
+  const to = (change: Partial<State>, is: string, more: Omit<Answer, 'is'> = {}) => ({ state: { ...s, ...change }, answer: { is, ...more } })
+  const running = s.started > 0 && !s.end
+  const beginTurn = () => to({ turns: s.turns + 1, open: s.open + 1, asks: false }, 'turn', { asksProgress: s.asks })
+  switch (a.do) {
+    case 'reserve': return s.intent === null ? to({ intent: a.intent }, 'reserved') : to({}, s.intent === a.intent ? 'reserved' : 'conflict')
+    case 'launch':
+      if (!s.intent) return to({}, 'denied')
+      if (s.payload !== null) return s.payload !== a.payload ? to({}, 'conflict')
+        : to(weaker === 'send again on repeat' ? { travelling: s.travelling + 1 } : {}, 'already launched')
+      return s.granted && !s.expired ? to({ payload: a.payload, travelling: 1 }, 'sent') : to({}, 'denied')
+    case 'revoke': return s.granted ? to({ granted: false }, 'done') : undefined
+    case 'expire': return s.expired ? undefined : to({ expired: true }, 'done')
+    case 'queue': return s.travelling && !s.queued ? to({ queued: true }, 'done') : undefined
+    case 'arrive':
+      if (!s.travelling) return
+      return (s.granted || weaker === 'trust the admitted grant') && (!s.expired || weaker === 'start after the deadline') ? to({ travelling: s.travelling - 1, queued: false, started: s.started + 1 }, 'started')
+        : to({ travelling: s.travelling - 1, queued: false, refused: true }, 'denied')
+    case 'lose': return s.travelling ? to({ travelling: s.travelling - 1, queued: false }, 'silence') : undefined
+    case 'refuse': return s.travelling ? to({ travelling: s.travelling - 1, queued: false, refused: true }, 'denied') : undefined
+    case 'recover': {
+      if (a.access === 'none' || !a.reachable || s.payload === null) return to({}, 'uncertain')
+      if (s.end) return to({}, 'Terminal', a.access === 'result' ? { exit: s.end.exit, output: s.end.output } : {})
+      if (s.started) return to({}, 'Started')
+      if (s.refused) return to({}, 'ProvenNonStart')
+      if (s.queued) return to({}, 'Queued')
+      if (weaker === 'send again when not found') return to({ travelling: s.travelling + 1 }, 'uncertain')
+      return to({}, weaker === 'not found means not started' ? 'ProvenNonStart' : 'uncertain')
+    }
+    case 'confirm': return running ? to({ tools: a.tools }, a.tools === 'exact' ? 'confirmed' : 'unsupported') : undefined
+    case 'guide':
+      if (!running) return
+      if ((!s.granted || s.expired) && weaker !== 'guide after the grant ended') return to({}, 'stopped')
+      if (s.tools !== 'exact' && weaker !== 'guides before tools') return to({}, 'unsupported')
+      return to({ guides: [...new Set([...s.guides, a.guide])].sort() }, 'delivered')
+    case 'tick':
+      if (!running) return
+      return weaker === 'interval starts a turn' ? beginTurn() : to({ asks: true }, 'noted')
+    case 'turn':
+      if (!running) return
+      if (s.open && weaker !== 'second prompt after a lost reply') return to({}, 'uncertain')
+      if (!s.granted || s.expired || s.turns === turnLimit) return to({}, 'stopped')
+      return s.tools === 'exact' && s.guides.length === 2 ? beginTurn() : to({}, 'unsupported')
+    case 'turnEnds': return running && s.open ? to({ open: s.open - 1 }, 'done') : undefined
+    case 'end': return running ? to({ end: { exit: a.exit, output: a.output, subject: a.subject }, open: 0 }, 'done') : undefined
+    case 'accept': return to({}, (s.end?.exit === 0 || (s.end && weaker === 'any exit is enough')) && (weaker === 'exit zero is enough' || (s.end.output === 'right' && s.end.subject === 'same')) ? 'verified' : 'unverified')
+  }
+}
+
+export type Event = { cursor: number, id: string, percent: number | null }
+// New events in order. A repeated ID with other content is no reliable history.
+export function eventsAfter(events: readonly Event[], after: number): Event[] | 'uncertain' {
+  const seen = new Map<string, Event>()
+  let last = 0
+  for (const event of events) {
+    const prior = seen.get(event.id)
+    if (event.cursor < last || (prior ? prior.cursor !== event.cursor || prior.percent !== event.percent : event.cursor === last)) return 'uncertain'
+    seen.set(event.id, event)
+    last = event.cursor
+  }
+  return [...seen.values()].filter(event => event.cursor > after)
+}
+
+const actions: Action[] = [
+  ...(['A', 'B'] as const).map(intent => ({ do: 'reserve' as const, intent })), ...(['P', 'Q'] as const).map(payload => ({ do: 'launch' as const, payload })),
+  ...(['revoke', 'expire', 'queue', 'arrive', 'lose', 'refuse', 'tick', 'turn', 'turnEnds', 'accept'] as const).map(name => ({ do: name })),
+  ...(['exact', 'wider', 'missing'] as const).map(tools => ({ do: 'confirm' as const, tools })), ...(['H1', 'H2'] as const).map(guide => ({ do: 'guide' as const, guide })),
+  ...(['result', 'status', 'none'] as const).flatMap(access => [true, false].map(reachable => ({ do: 'recover' as const, access, reachable }))),
+  ...([0, 1] as const).flatMap(exit => (['right', 'wrong', 'none'] as const).flatMap(output => (['same', 'edited'] as const).map(subject => ({ do: 'end' as const, exit, output, subject })))),
+]
+
+// Written from the promises, on what really happened. It never calls step.
+function broken(before: State, a: Action, after: State, answer: Answer) {
+  const began = after.turns > before.turns, told = after.guides.length > before.guides.length
+  if (after.started > 1) return 'two workers'
+  if (after.travelling > before.travelling && (a.do !== 'launch' || before.payload)) return 'sent twice'
+  const effect = after.started > before.started || began || told
+  if (effect && !before.granted) return 'no grant'
+  if (effect && before.expired) return 'after the deadline'
+  if ((before.intent && after.intent !== before.intent) || (before.payload && after.payload !== before.payload)) return 'rebound'
+  if (told && before.tools !== 'exact') return 'guide leaked'
+  if (began && (a.do !== 'turn' || after.turns > 2)) return 'turn not allowed'
+  if (began && (before.tools !== 'exact' || !before.guides.includes('H1') || !before.guides.includes('H2'))) return 'turn unprepared'
+  if (after.open > 1) return 'two prompts'
+  if (answer.is === 'ProvenNonStart' && (before.travelling > 0 || before.started > 0 || !before.refused)) return 'false non-start'
+  if (a.do === 'recover' && a.access !== 'result' && (answer.output !== undefined || answer.exit !== undefined)) return 'private result shown'
+  if (answer.is === 'verified' && JSON.stringify(before.end) !== '{"exit":0,"output":"right","subject":"same"}') return 'false delivery'
+}
+
+function explore(weaker?: Weaker) {
+  const seen = new Set([JSON.stringify(start)]), queue = [start], answers = new Set<string>(), found = new Set<string>()
+  let steps = 0
+  for (const before of queue) for (const action of actions) {
+    const next = step(before, action, weaker)
+    if (!next) continue
+    steps++
+    answers.add(action.do + ' ' + next.answer.is)
+    const fault = broken(before, action, next.state, next.answer), key = JSON.stringify(next.state)
+    if (fault) found.add(fault)
+    // Stop behind a fault. A weaker rule could otherwise run without end.
+    else if (!seen.has(key)) { seen.add(key); queue.push(next.state) }
+  }
+  return { states: seen.size, steps, answers, found: [...found].sort() }
+}
+
+function run(...path: Action[]) {
+  let state = start
+  const answers = path.map(action => {
+    const next = step(state, action)
+    assert.ok(next, action.do)
+    state = next.state
+    return next.answer
+  })
+  return { state, answers: answers.map(({ is }) => is), last: answers.at(-1)! }
+}
+const launched: Action[] = [{ do: 'reserve', intent: 'A' }, { do: 'launch', payload: 'P' }]
+const ready: Action[] = [...launched, { do: 'arrive' }, { do: 'confirm', tools: 'exact' }, { do: 'guide', guide: 'H1' }, { do: 'guide', guide: 'H2' }]
+const read: Action = { do: 'recover', access: 'result', reachable: true }
+
+test('BO-01 allowed: one launch, two progress intervals, one question, one verified result', () => {
+  const { state, answers } = run(...ready, { do: 'tick' }, { do: 'tick' }, { do: 'turn' })
+  assert.deepEqual([answers.at(-1), state.started, state.turns], ['turn', 1, 1])
+  assert.equal(run(...ready, { do: 'tick' }, { do: 'tick' }, { do: 'turn' }).last.asksProgress, true)
+  const next = run(...ready, { do: 'tick' }, { do: 'turn' }, { do: 'turnEnds' }, { do: 'turn' })
+  assert.equal(next.last.asksProgress, false)
+  assert.equal(run(...ready, { do: 'turn' }, { do: 'end', exit: 0, output: 'right', subject: 'same' }, { do: 'accept' }).last.is, 'verified')
+})
+
+test('BO-01 refused: changed input, ended grant, missing tool, missing guide, edited subject', () => {
+  assert.equal(run(...launched, { do: 'reserve', intent: 'B' }).last.is, 'conflict')
+  assert.equal(run(...launched, { do: 'launch', payload: 'Q' }).last.is, 'conflict')
+  assert.deepEqual(run(launched[0], { do: 'revoke' }, launched[1]).answers.at(-1), 'denied')
+  assert.equal(run(...launched, { do: 'revoke' }, { do: 'arrive' }).state.started, 0)
+  assert.deepEqual(run(...launched, { do: 'arrive' }, { do: 'confirm', tools: 'missing' }, { do: 'turn' }).state.turns, 0)
+  assert.equal(run(...launched, { do: 'arrive' }, { do: 'confirm', tools: 'exact' }, { do: 'guide', guide: 'H1' }, { do: 'turn' }).last.is, 'unsupported')
+  assert.deepEqual(run(...launched, { do: 'expire' }, { do: 'arrive' }, read).answers.slice(-2), ['denied', 'ProvenNonStart'])
+  for (const stop of ['revoke', 'expire'] as const) assert.equal(run(...ready.slice(0, -1), { do: stop }, ready.at(-1)!).last.is, 'stopped')
+  for (const end of [{ exit: 0, output: 'none', subject: 'same' }, { exit: 0, output: 'right', subject: 'edited' }, { exit: 1, output: 'right', subject: 'same' }] as const)
+    assert.equal(run(...ready, { do: 'turn' }, { do: 'end', ...end }, { do: 'accept' }).last.is, 'unverified')
+})
+
+test('BO-01 recovery: an empty lookup before a late start stays uncertain, then finds the one worker', () => {
+  const { state, answers } = run(...launched, read, read, launched[1], { do: 'arrive' }, read)
+  assert.deepEqual(answers.slice(2), ['uncertain', 'uncertain', 'already launched', 'started', 'Started'])
+  assert.equal(state.started, 1)
+  assert.deepEqual(run(...launched, { do: 'lose' }, read).last.is, 'uncertain')
+  assert.deepEqual(run(...launched, { do: 'refuse' }, read).last.is, 'ProvenNonStart')
+  assert.deepEqual(run(...ready, { do: 'turn' }, { do: 'end', exit: 0, output: 'right', subject: 'same' }, { do: 'recover', access: 'status', reachable: true }).last, { is: 'Terminal' })
+})
+
+test('BO-01 bounded: every reachable state of one attempt keeps every promise', () => {
+  const { states, steps, answers, found } = explore()
+  assert.deepEqual(found, [])
+  assert.deepEqual([states, steps], [8_172, 113_568])
+  // Each outcome is reachable, so no promise holds only because nothing happens.
+  for (const outcome of ['arrive started', 'arrive denied', 'turn turn', 'turn uncertain', 'turn stopped', 'turn unsupported', 'recover Started', 'recover Terminal',
+    'recover ProvenNonStart', 'recover Queued', 'recover uncertain', 'accept verified', 'accept unverified']) assert.ok(answers.has(outcome), outcome)
+})
+
+test('BO-01 negative control: each weaker rule breaks the promise it was meant to keep', () => {
+  const expected: Record<Weaker, string> = {
+    'send again on repeat': 'sent twice', 'send again when not found': 'sent twice', 'trust the admitted grant': 'no grant', 'guides before tools': 'guide leaked',
+    'second prompt after a lost reply': 'two prompts', 'interval starts a turn': 'turn not allowed', 'not found means not started': 'false non-start', 'exit zero is enough': 'false delivery',
+    'start after the deadline': 'after the deadline', 'guide after the grant ended': 'no grant', 'any exit is enough': 'false delivery',
+  }
+  for (const [weaker, fault] of Object.entries(expected)) assert.ok(explore(weaker as Weaker).found.includes(fault), weaker)
+  // The visible harm of a second send: the first request was only late.
+  let state = start
+  for (const action of [...launched, read, { do: 'arrive' }, { do: 'arrive' }] as Action[]) state = step(state, action, 'send again when not found')!.state
+  assert.equal(state.started, 2)
+})
+
+test('BO-01 bounded: every list of up to three events is replayed once or refused', () => {
+  const events: Event[] = [1, 2, 3].flatMap(cursor => ['x', 'y'].flatMap(id => [0, null].map(percent => ({ cursor, id, percent }))))
+  let lists: Event[][] = [[]], count = 0, replayed = 0
+  for (let size = 0; size <= 3; size++) {
+    for (const list of lists) for (const after of [0, 1, 2, 3]) {
+      count++
+      const result = eventsAfter(list, after)
+      // One ID is one event, and one cursor is one ID, in order.
+      const reliable = list.every((a, i) => list.slice(i + 1).every(b => a.cursor <= b.cursor && (a.id === b.id) === (a.cursor === b.cursor) && (a.id !== b.id || a.percent === b.percent)))
+      assert.equal(result !== 'uncertain', reliable, JSON.stringify(list))
+      if (result === 'uncertain') continue
+      replayed++
+      assert.deepEqual(result.map(event => event.id), [...new Set(list.filter(event => event.cursor > after).map(event => event.id))])
+    }
+    lists = lists.flatMap(list => events.map(event => [...list, event]))
+  }
+  assert.deepEqual([count, replayed], [7_540, 436])
+  const four = { cursor: 4, id: 'd', percent: 10 }, five = { cursor: 5, id: 'e', percent: 20 }
+  assert.deepEqual(eventsAfter([four, five, five], 4), [five])
+})
