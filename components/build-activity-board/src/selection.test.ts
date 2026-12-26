@@ -363,3 +363,16 @@ test('no grants or omitted sources cannot describe a complete build', () => {
     assert.deepEqual(result.sources[0].reasons, [section + ' unavailable'])
   }
 })
+
+test('an unavailable list leaves other sections readable for an untyped dashboard client', () => {
+  for (const section of ['tickets', 'jobs', 'graph', 'attempts'] as const) {
+    for (const value of [undefined, null, {}]) {
+      const snapshot = { ...north, [section]: value } as unknown as Input['snapshots'][number]
+      const result = projectActivity({ ...input, access: [A], snapshots: [snapshot] })
+      assert.equal(result.complete, false)
+      assert.deepEqual(result.sources[0].reasons, [section + ' unavailable'])
+      const expected = [northKey, jobKey].filter(key => key.kind + 's' !== section)
+      assert.deepEqual(result.rows.map(row => row.identity), expected)
+    }
+  }
+})

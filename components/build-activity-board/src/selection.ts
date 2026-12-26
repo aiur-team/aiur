@@ -81,11 +81,15 @@ function causes(items: readonly Cause[]) {
   return items.map(({ reason, step }) => step === undefined ? { reason } : { reason, step })
 }
 
+function list<T>(section: readonly T[] | undefined): readonly T[] {
+  return Array.isArray(section) ? section : []
+}
+
 function evidence(page: Snapshot) {
   const graph = new Map<string, Dependency | undefined>()
   const attempts = new Map<string, Pick<Attempt, 'stalled' | 'provider'>>()
   if (!page.unavailable?.includes('graph')) {
-    for (const edge of page.graph ?? []) {
+    for (const edge of list(page.graph)) {
       if (!current(page, edge)) continue
       const ref = key('ticket', edge)
       const known = ['clear', 'unmet', 'outside', 'incomplete'].includes(edge.dependency)
@@ -93,7 +97,7 @@ function evidence(page: Snapshot) {
     }
   }
   if (!page.unavailable?.includes('attempts')) {
-    for (const attempt of page.attempts ?? []) {
+    for (const attempt of list(page.attempts)) {
       if (!current(page, attempt)) continue
       const ref = key(attempt.kind, attempt), prior = attempts.get(ref)
       const provider = named(attempt.provider) && (!prior || prior.provider === attempt.provider) ? attempt.provider : null
@@ -107,8 +111,8 @@ function evidence(page: Snapshot) {
 function assemble(page: Snapshot, fresh: boolean) {
   const { graph, attempts } = evidence(page)
   const members = [
-    ...page.tickets.map(item => ({ kind: 'ticket', item, ticket: item } as const)),
-    ...(page.jobs ?? []).map(item => ({ kind: 'job', item, ticket: undefined } as const)),
+    ...list(page.tickets).map(item => ({ kind: 'ticket', item, ticket: item } as const)),
+    ...list(page.jobs).map(item => ({ kind: 'job', item, ticket: undefined } as const)),
   ]
   const seen = new Map<string, string>()
   const rows = []
