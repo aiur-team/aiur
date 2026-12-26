@@ -57,6 +57,8 @@ One scheduling pass can yield several independent placements. Bind each attempt 
 
 Runner [assembles the brief](DELEGATION.md#worker-brief) from the assigned role and confirms [skill delivery](DELEGATION.md#skill-delivery) before work. Tie the returned session and chat to that ticket and attempt. Preserve previous attempts on resume. A late reply from a superseded generation cannot take over the active ticket. Authorized helpers stay under the same grant and cannot create another writer.
 
+Before admitting a child, [check the live grant](../integration/COORDINATION.md#child-ownership-at-admission). Resuming a ticket or replaying a receipt cannot extend the child's deadline.
+
 **GitHub state across workers.** [GitHub Access](../components/BO-02.md#v1-02-a) shares identical reads only within the same effective visibility, account, repository, resource and query. Parallel workers reuse a recent permitted response or join one in-flight refresh. Keep the source revision and age visible. [Repo Events](../components/BO-17.md#v1-17-a) schedules refreshes from changes or a recovery sweep. An edit invalidates an older response, including a late fill after restart. Drop access on permission loss. A passive view reads locally. For a claim, review or merge, [obtain a live read for that decision](../integration/FRESHNESS.md). It cannot join a background refresh. Hold only the affected decision if evidence is missing. This cache is independent of the checkout cache.
 
 ## Gateway snapshot

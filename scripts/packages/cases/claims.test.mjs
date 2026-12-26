@@ -2,14 +2,17 @@ import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
 import { reserveAttempt } from '@aiur/group-runner/attempt'
-import { claim } from '@aiur/work-claims/claim'
+import * as ownership from '@aiur/work-claims/claim'
+import { changeHolder } from '@aiur/work-claims/transfer'
 
 test('Runner requires a child grant from Work Claims and separate spend permission', t => {
   const db = new DatabaseSync(':memory:')
   t.after(() => db.close())
   // Simulate a single repository, authority clock and host permissions. No worker starts.
   const state = { leases: new Map(), receipts: new Map() }
-  const now = 100
+  assert.deepEqual(Object.keys(ownership), ['claim', 'ownsChild'])
+  const { claim, ownsChild } = ownership
+  let now = 100
   const store = { transact: (_, decide) => decide(state, now) }
   const request = { repoId: 'game', workKey: '42', holder: 'owner', scopes: ['assets'],
     action: 'acquire', op: 'parent', expectedGeneration: '0', ttlMs: 50 }
@@ -20,17 +23,21 @@ test('Runner requires a child grant from Work Claims and separate spend permissi
   const { attempt } = reserveAttempt(intent, db)
   const payload = { inputHash: 'X', revision: 'R', deadlineMs: 500, limitRef: 'L' }
   function admit(spend) {
-    const active = state.leases.get(coordinated.work)
-    const owned = active.holder === request.holder && active.generation === coordinated.generation &&
-      active.expiresAtMs > now && active.children.has(coordinated.child)
+    const owned = ownsChild(child, store)
     const grant = { ...coordinated, attempt, owned, holdsClear: true, host: true, spend }
     return reserveAttempt(intent, db, { attempt, payload, grant })
   }
-  const child = { ...request, expectedGeneration: lease.generation, child: coordinated.child, op: 'child' }
+  const child = { ...request, expectedGeneration: lease.generation, child: coordinated.child, op: 'child', ttlMs: 1 }
   assert.equal(claim({ ...child, holder: 'rival', op: 'steal' }, store), 'lost')
   assert.equal(admit(true), 'denied')
-  assert.deepEqual(claim(child, store), lease)
+  assert.deepEqual(claim(child, store), { generation: '1', expiresAtMs: 101 })
   assert.equal(admit(false), 'denied')
   assert.deepEqual(admit(true), { attempt, admitted: true })
   assert.deepEqual(admit(false), { attempt, admitted: false })
+  const renewal = { ...request, action: 'renew', expectedGeneration: '1', op: 'renew', ttlMs: 100 }
+  assert.deepEqual(changeHolder(renewal, store), { generation: '1', expiresAtMs: 200 })
+  now = 101
+  assert.equal(ownsChild(child, store), false)
+  now = 100
+  assert.equal(ownsChild(child, store), false)
 })

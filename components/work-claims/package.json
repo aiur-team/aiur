@@ -6,6 +6,7 @@
   "type": "module",
   "files": [
     "dist/claim.js", "dist/claim.d.ts",
+    "dist/lease-store.js", "dist/lease-store.d.ts",
     "dist/transfer.js", "dist/transfer.d.ts",
     "NOTICE"
   ],
