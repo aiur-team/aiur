@@ -14,7 +14,7 @@ export const contract = {
   ],
   invariants: [
     'Unselected or unauthorized requests never call the owner. A late denial reveals no result.',
-    'A denied response after a possible edit reports unknown. Reconcile with the caller’s original operation key before any retry.',
+    'A lost or denied response after a possible edit reports unknown. Reconcile with the caller’s original operation key before any retry.',
     'No snapshot or buffered frame crosses the boundary under an obsolete grant.',
     'Only an activity grant can subscribe, resume or receive a frame. Each page receives contiguous owner IDs once. Disconnect releases its producer without a final flush.',
   ],
@@ -41,7 +41,7 @@ type Grant = Readonly<{
 type Route = readonly [methodVersionPath: string, purpose: Grant['purpose']]
 type Request = Omit<Grant, 'purpose' | 'revision' | 'viewer'> & { viewer: Grant['viewer'] | null, route: string, key?: string }
 type Owner = (source: 'saved' | 'action' | 'tracker', scope: Grant, key?: string) =>
-  { revision: string, count: number, internal: string } | { error: 'stale' }
+  { revision: string, count: number, internal: string } | { error: 'stale' } | undefined
 const usage: Route = ['GET v1 /usage', 'usage']
 const activity: Route = ['GET v1 /activity', 'activity']
 const edit: Route = ['POST v1 /priority', 'edit']
@@ -123,6 +123,28 @@ test('revocation after commit conceals the response and preserves the original r
   assert.deepEqual(denied, { status: 403, cache: 'no-store' })
 })
 
+test('a lost owner reply keeps the original edit key, hides read errors and never repeats the call', () => {
+  const routes = mount([usage, edit])
+  for (const editing of [true, false]) for (const lost of ['timeout', 'exception'])
+  for (const revoked of [false, true]) {
+    const auth: Grant = editing ? { ...ada, purpose: 'edit' } : ada
+    const req: Request = { viewer: 'Ada', repo: 'R', ticket: '42', route: editing ? edit[0] : usage[0], key: 'A' }
+    const calls: unknown[] = []
+    const result = decide(routes, req, auth, revoked ? null : auth, (source, grant, key) => {
+      calls.push([source, grant, key])
+      req.key = 'replacement'
+      if (lost === 'exception') throw Error('private owner details')
+      return undefined
+    })
+    assert.deepEqual(calls, [[editing ? 'action' : 'saved', auth, editing ? 'A' : undefined]])
+    const status = revoked ? 403 : 502
+    assert.deepEqual(result, editing
+      ? { status, cache: 'no-store', key: 'A', outcome: 'unknown' }
+      : revoked ? { status, cache: 'no-store' } : { status, cache: 'no-store', error: 'owner unavailable' })
+  }
+})
+
+/** Make one scoped owner call, then check the live grant before projecting a record or error. */
 export function decide(routes: ReadonlyMap<string, Grant['purpose']>, req: Request, before: Grant | null,
   atWrite: Grant | null, invoke: Owner) {
   const cache = 'no-store'
@@ -133,12 +155,22 @@ export function decide(routes: ReadonlyMap<string, Grant['purpose']>, req: Reque
       before.ticket !== req.ticket || before.purpose !== purpose) return { status: 403, cache }
   const key = purpose === 'edit' ? req.key : undefined
   if (purpose === 'edit' && !key?.trim()) return { status: 400, cache }
-  const record = invoke(purpose === 'edit' ? 'action' : 'saved', before, key)
+  let record: ReturnType<Owner>
+  try {
+    record = invoke(purpose === 'edit' ? 'action' : 'saved', before, key)
+  } catch {
+    record = undefined
+  }
   // The operation key belongs to the caller. A response denial cannot undo the
   // owner's edit, or disclose whether it succeeded. Never send a second edit.
   if (!atWrite || !same(before, atWrite)) return key
     ? { status: 403, cache, key, outcome: 'unknown' }
     : { status: 403, cache }
+  // In this HTTP fixture 502 means no usable reply. The owner may have
+  // committed before a timeout or exception. Never expose raw exception text.
+  if (!record) return key
+    ? { status: 502, cache, key, outcome: 'unknown' }
+    : { status: 502, cache, error: 'owner unavailable' }
   const operation = key ? { key } : {}
   if ('error' in record) return { status: 409, cache, error: record.error, ...operation }
   return { status: 200, cache, count: record.count, revision: record.revision, ...operation }
@@ -180,6 +212,7 @@ function stop(p: Page, state: 'closed' | 'denied' | 'resync'): Page {
   return { ...p, state, subscribed: false, buffered: null, answered: false }
 }
 
+/** Apply a single stream event, validating the live activity grant again at each flush. */
 export function step(p: Page, action: Action, atWrite?: Grant | null): Page {
   if (p.state !== 'open') return p
   if (action === 'disconnect') return stop(p, 'closed')
