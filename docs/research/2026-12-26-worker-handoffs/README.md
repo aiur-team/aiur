@@ -40,4 +40,4 @@ node components/verify/tools/check.mts 9324
 node scripts/test-components.mts --for speech-transcription
 ```
 
-[The comparison](../../../components/verify/test/segment.test.ts) pins source and test bytes. The allowed row commits the open segment. A deliberately faulty reducer accepts a rival commit instead of refusing it. Verify must return the first wrong input, expected result and observed state. The regression passes only if that faulty result is caught.
+[The comparison](../../../components/verify/test/segment.test.ts) records the digests of the source and test bytes used in each run. It does not check them against an earlier revision. The allowed row commits the open segment. A deliberately faulty reducer accepts a rival commit instead of refusing it. Verify must return the first wrong input, expected result and observed state. The regression passes only if that faulty result is caught.
