@@ -12,9 +12,9 @@ The [local test runner](https://github.com/aiur-team/aiur/blob/v1/CONTRIBUTING.m
 | --- | --- |
 | `component-checks/wall` v1 | Elapsed ms from Node’s test runner for one invocation, including concurrent tests. Excludes repository checks and time waiting in CI. |
 | `component-checks/file` v1 | Elapsed ms reported by each test file. Report the observed mean and the timed and selected file counts. A missing file remains eligible. |
-| Identity | Tested commit, selected test and runner content digest, Node and platform, attempt, original file and evidence digest. Keep environment and cold or warm state with the comparison. |
+| Identity | Tested commit, hosted base and head, attempt, runner and per-file fingerprints, Node, platform, available parallelism and declared cache state. Compare a single unchanged file separately from a changing suite. |
 | Guard | All selected checks pass at a clean, unchanged revision. Keep failures, unavailable managers, incomplete runs and reruns. A green job with skipped coverage cannot establish a speedup. |
-| Limits | Logs record observations. They do not prove equivalent hardware, unchanged external inputs, actual exposure or causation. Preserve both original exports outside short-lived CI retention. |
+| Limits | Test file hashes exclude imported helpers and data such as the build graph. Record those inputs separately. Verify comparable hardware, load and cache state. Keep both exports beyond CI retention. These timings alone cannot establish causation. |
 
 ## Freeze a study
 

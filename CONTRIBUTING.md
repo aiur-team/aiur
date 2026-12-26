@@ -19,7 +19,7 @@ On a trusted Node 24 checkout run `node --test checks/*.test.mjs` for repository
 
 For a performance claim, name the metric and unit, direction, threshold, workload, cutoff and required correctness checks **before** editing. Save the baseline on the old revision. Repeat on the new revision under the same conditions, including cold or warm state. Keep failures, incomplete cases, reruns and unknown usage. Report both revisions and coverage. A faster result with missing work or worse correctness is inconclusive.
 
-**Save an ordinary run** outside the checkout. GitHub already logs these records. Keep the original logs private. To share measurements, use the filtered export.
+**Use a clean checkout.** Save each run outside it. Even ignored build files prevent a clean baseline. Set `AIUR_CHECK_CACHE=cold` or `warm` only when known. This records your declaration without warming or clearing anything. Keep raw logs private. Share the filtered export.
 
 ```bash
 set -o pipefail
@@ -29,7 +29,9 @@ node components/group-delivery/checks.mts "$run"
 node components/group-delivery/checks.mts --json "$run"
 ```
 
-The summary reports elapsed milliseconds for the suite and coverage by file. File timings overlap. Never sum them. The export binds the revision, workload, environment, run and attempt. A failed run still has a report. Keep interrupted logs and every retry. Missing time stays unknown. See [the measurement contract](docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/EXPERIMENTS.md#ordinary-component-checks).
+The summary shows seconds. JSON records milliseconds. File timings overlap. Never sum them. Keep interrupted logs and every retry. Each local invocation gets a new ID. The operator keeps them together. A failed run still has a report.
+
+For trusted GitHub runs save the **Run isolated component tests** step. It includes base, head, tested commit and attempt. Hosted runs with skipped managers show coverage and trends only. A rerun alone cannot establish an improvement. See [the measurement contract](docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/EXPERIMENTS.md#ordinary-component-checks).
 
 Telemetry records observations. Analytics reads a frozen scope. Experiments owns assignment, comparisons and uncertainty. Historical timing alone cannot establish that a change caused an improvement. Running ordinary checks grants no permission to start a study.
 

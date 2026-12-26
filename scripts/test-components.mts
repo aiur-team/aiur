@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import { lstatSync, readdirSync, readFileSync, realpathSync } from 'node:fs'
+import { availableParallelism } from 'node:os'
 import { dirname, posix, relative, sep } from 'node:path'
 import { run } from 'node:test'
 
@@ -29,8 +30,10 @@ if (args.length > 1 || args.length && args[0] !== '--list') {
 const files = discover('components').sort()
 if (unselected.length) throw Error('Unselected component tests: ' + JSON.stringify(unselected))
 if (!files.length) throw Error('No component tests selected')
-for (const file of files) console.log('selected', JSON.stringify(file))
-if (args.length) process.exit(0)
+if (args.length) {
+  for (const file of files) console.log('selected', JSON.stringify(file))
+  process.exit(0)
+}
 
 // The fixture explicitly treats unavailable secondary managers as unverified.
 // npm is required. No other skipped test can satisfy this job.
@@ -56,11 +59,19 @@ function revision() {
 }
 
 const fingerprint = (file: string) => createHash('sha256').update(readFileSync(file)).digest('hex')
-const workload = createHash('sha256').update(fingerprint(import.meta.filename))
-for (const file of files) workload.update(JSON.stringify([file, fingerprint(file)]))
+const runner = fingerprint(import.meta.filename)
+const workload = createHash('sha256').update(runner)
+for (const file of files) {
+  const entry = JSON.stringify([file, fingerprint(file)])
+  console.log('selected', entry)
+  workload.update(entry)
+}
+const state = process.env.AIUR_CHECK_CACHE
+const cache = state === 'warm' || state === 'cold' ? state : 'unknown'
 const settings = { concurrency: 4, timeout: 90_000 }
-const start = { format: 1, ...revision(), run: randomUUID(), files: files.length, workload: workload.digest('hex'),
-  runtime: { node: process.version, platform: process.platform, arch: process.arch, ...settings }, startedMs: Date.now() }
+const start = { format: 1, runner, ...revision(), run: randomUUID(), files: files.length, workload: workload.digest('hex'),
+  runtime: { node: process.version, platform: process.platform, arch: process.arch, parallelism: availableParallelism(), cache, ...settings },
+  startedMs: Date.now() }
 console.log('baseline', JSON.stringify(start))
 
 const missing = new Set(files)
@@ -98,9 +109,10 @@ stream.on('test:summary', ({ file, counts, success, duration_ms }) => {
 process.exitCode = 1
 stream.on('end', () => {
   const success = finished && passed > 0 && !failed && !cancelled && !todo && skipped === optionalSkips && !missing.size
+  const endedMs = Date.now()
   const after = revision()
   console.log('components', JSON.stringify({ files: files.length, passed, failed, skipped, cancelled, todo,
-    optionalSkips, missing: [...missing], durationMs, run: start.run, success, endedMs: Date.now(),
+    optionalSkips, missing: [...missing], durationMs, run: start.run, success, endedMs,
     clean: start.clean && after.clean && start.revision === after.revision }))
   if (success) process.exitCode = 0
 })

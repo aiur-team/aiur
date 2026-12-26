@@ -5,8 +5,8 @@ import { measure, type Fact } from './measure.ts'
 const fields = ['passed', 'failed', 'skipped', 'cancelled', 'todo'] as const
 type Counts = Record<typeof fields[number], number>
 type Start = {
-  format: number, revision: string | null, run: string, files: number, clean: boolean, startedMs: number, workload: string,
-  runtime: { node: string, arch: string, platform: string, concurrency: number, timeout: number }
+  format: number, runner: string, revision: string | null, run: string, files: number, clean: boolean, startedMs: number, workload: string,
+  runtime: { parallelism: number, cache: 'cold' | 'warm' | 'unknown', node: string, arch: string, platform: string, concurrency: number, timeout: number }
 }
 type Result = Counts & { path: string, tests: number, observedMs: number, durationMs: number }
 type End = Counts & { files: number, durationMs: number | null, run: string, clean: boolean,
@@ -23,7 +23,7 @@ const total = (row: Counts) => fields.reduce((n, key) => n + row[key], 0)
 // stdout, checkout paths or error text as evidence or echo them to a caller.
 export function readChecks(log: string) {
   if (Buffer.byteLength(log) > 4 * 1024 * 1024) throw Error('Expected one component test step up to 4 MiB')
-  const selected = new Map<string, number>()
+  const selected = new Map<string, { seq: number, fingerprint: string }>()
   const records = new Map<string, Result>()
   const store: Store = new Map()
   let start: Start | undefined, end: End | undefined, job: Source | undefined
@@ -41,20 +41,28 @@ export function readChecks(log: string) {
     const [, kind, payload] = row
     if (end) throw Error('Expected one run')
     if (kind === 'selected') {
-      const path = JSON.parse(payload)
+      const entry = JSON.parse(payload)
+      if (!Array.isArray(entry) || entry.length !== 2 || typeof entry[1] !== 'string' || !/^[a-f0-9]{64}$/.test(entry[1]))
+        throw Error('Missing file identity')
+      const [path, fingerprint] = entry
       if (start || selected.size >= 4096 || selected.has(path) || typeof path !== 'string' || path.length > 512 ||
           !/^components\/(?:[\w.-]+\/)*[\w.-]+\.test\.m?ts$/.test(path) || path.split('/').includes('..'))
         throw Error('Invalid check selection')
-      selected.set(path, selected.size)
+      selected.set(path, { seq: selected.size, fingerprint })
     } else if (kind === 'baseline') {
       if (start) throw Error('Expected one run')
       const header: Start = JSON.parse(payload)
       const { format, revision, files, run, workload, startedMs, runtime } = header
-      if (format !== 1 || !count(startedMs) || !files || files !== selected.size || typeof workload !== 'string' ||
+      if (format !== 1 || typeof header.runner !== 'string' || !/^[a-f0-9]{64}$/.test(header.runner) ||
+          !count(runtime.parallelism) || !runtime.parallelism || !['unknown', 'cold', 'warm'].includes(runtime.cache) ||
+          !count(startedMs) || !files || files !== selected.size || typeof workload !== 'string' ||
           typeof run !== 'string' || !/^[a-f0-9-]{36}$/.test(run) || !/^[a-f0-9]{64}$/.test(workload) ||
           (revision !== null && (typeof revision !== 'string' || !/^[a-f0-9]{40}(?:[a-f0-9]{24})?$/.test(revision))) ||
           ![runtime.arch, runtime.platform, runtime.node].every(s => typeof s === 'string' && /^[\w.-]{1,64}$/.test(s)) ||
           !count(runtime.timeout) || !runtime.timeout || !count(runtime.concurrency) || !runtime.concurrency) throw Error('Invalid baseline')
+      const calculated = createHash('sha256').update(header.runner)
+      for (const [path, entry] of selected) calculated.update(JSON.stringify([path, entry.fingerprint]))
+      if (calculated.digest('hex') !== workload) throw Error('Inconsistent workload fingerprint')
       if (job && job.tested !== revision) throw Error('Different tested revision')
       start = header
     } else if (!start) throw Error('Missing baseline')
@@ -66,7 +74,7 @@ export function readChecks(log: string) {
       end = summary
     } else {
       const item: Result = JSON.parse(payload)
-      const seq = selected.get(item.path)
+      const seq = selected.get(item.path)?.seq
       if (seq === undefined || !valid(item) || !count(item.observedMs) || item.observedMs < start.startedMs || !count(item.tests) || !duration(item.durationMs))
         throw Error('Invalid check result')
       const status = observe({ scope: { project: 'aiur', run: job?.run ?? start.run, attempt: job?.attempt ?? start.run },
@@ -80,15 +88,15 @@ export function readChecks(log: string) {
   if (!start) throw Error('Missing baseline')
   const { runtime, revision, workload, run: capture, startedMs } = start
   const run = job?.run ?? capture, attempt = job?.attempt ?? capture
-  const { node, arch, platform, timeout, concurrency } = runtime
-  const environment = { node, arch, platform, timeout, concurrency }
+  const { node, arch, platform, timeout, concurrency, parallelism, cache } = runtime
+  const environment = { node, arch, platform, timeout, concurrency, parallelism, cache }
   const totals = { passed: 0, failed: 0, skipped: 0, cancelled: 0, todo: 0 }
-  const items = Array.from(selected, ([path, seq]) => {
+  const items = Array.from(selected, ([path, { seq, fingerprint }]) => {
     const item = records.get(path)
     if (item) for (const key of fields) totals[key] += item[key]
     const result = !item || item.tests === 0 || item.tests !== total(item) ? 'unknown'
       : item.failed ? 'fail' : item.cancelled || item.todo ? 'unknown' : item.skipped ? 'skipped' : 'pass'
-    return { path, source: [run, attempt, seq].join('/'), result,
+    return { path, fingerprint, source: [run, attempt, seq].join('/'), result,
       tests: item?.tests ?? null, durationMs: item?.durationMs ?? null, observedMs: item?.observedMs ?? startedMs }
   })
   const elapsed = end?.durationMs ?? null
@@ -104,6 +112,8 @@ export function readChecks(log: string) {
   if (endedMs !== null && latest > endedMs) throw Error('Result after summary')
   facts.push({ scope, kind: 'sample', ...suite, source: capture, subject: capture,
     occurredMs: endedMs ?? startedMs, observedMs: endedMs ?? latest, value: elapsed })
+  // The operator supplied this local log. Bind the read to that one
+  // export. Multi-user applications must authenticate before any file read.
   const report = measure({ scope, fromMs: startedMs, untilMs: (endedMs ?? latest) + 1, definitions: [files, suite],
     evidenceDigest, facts }, requested => requested === scope)
   if (typeof report === 'string') throw Error(report)
@@ -114,7 +124,11 @@ export function readChecks(log: string) {
     !fields.every(key => end[key] === totals[key])) gaps.push('Failed or inconsistent summary')
   if (items.some(row => row.result !== 'pass')) gaps.push('Incomplete or failing checks')
   if (!elapsed) gaps.push('No positive elapsed time')
+  if (job && attempt !== '1') gaps.push('Hosted rerun. Retain previous attempts')
+  if (end && elapsed && (Math.abs(end.endedMs - startedMs - elapsed) > Math.max(100, elapsed * 0.05) ||
+      items.some(item => (item.durationMs ?? 0) > elapsed + 1))) gaps.push('Inconsistent durations')
   return { run, attempt, revision, capture, workload, environment, startedMs, endedMs, evidenceDigest,
+    base: job?.base ?? null, head: job?.head ?? null, runner: start.runner,
     cohortDigest: report.cohortDigest, eligible: !gaps.length, totals, items, gaps,
     files: report.rows[0], wall: report.rows[1], durationMs: report.rows[1].value }
 }

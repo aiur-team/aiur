@@ -1,5 +1,6 @@
 // Structured records only. The importer does not run the application under test.
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -9,14 +10,17 @@ import { readChecks } from './src/checks.ts'
 
 const a = 'components/example/task.test.ts', b = 'components/example/features.test.mts'
 const run = '92561ff9-b8b7-4718-974a-a7ea76a4fe13'
-const runtime = { node: 'v24.22.3', platform: 'linux', arch: 'x64', concurrency: 4, timeout: 90000 }
-const start = { format: 1, revision: 'a'.repeat(40), clean: true, files: 2, workload: 'b'.repeat(64), startedMs: 1000, run, runtime }
+const runtime = { parallelism: 2, cache: 'warm', node: 'v24.22.3', platform: 'linux', arch: 'x64', concurrency: 4, timeout: 90000 }
+const runner = '8'.repeat(64)
+const inputs = [[a, '1'.repeat(64)], [b, '2'.repeat(64)]]
+const workload = createHash('sha256').update(runner + inputs.map(entry => JSON.stringify(entry)).join('')).digest('hex')
+const start = { format: 1, runner, revision: 'a'.repeat(40), clean: true, files: 2, workload, startedMs: 1000, run, runtime }
 const counts = { passed: 1, failed: 0, skipped: 0, cancelled: 0, todo: 0 }
 const file = { tests: 1, observedMs: 1050, ...counts, durationMs: 35 }
 const end = { ...counts, passed: 2, files: 2, clean: true, success: true, missing: [],
   run, durationMs: 90, endedMs: 1100, optionalSkips: 0 }
 const line = (key: string, data: unknown) => key + ' ' + JSON.stringify(data)
-const first = [line('selected', a), line('selected', b), line('baseline', start), line('result', { path: a, ...file })]
+const first = [...inputs.map(pair => line('selected', pair)), line('baseline', start), line('result', { path: a, ...file })]
 const second = line('result', { path: b, ...file, durationMs: 45 })
 const lines = [...first, second, line('components', end)]
 
@@ -66,6 +70,11 @@ test('Keep the hosted attempt and exact tested revision. A rerun has a separate 
   const original = readChecks(log(1))
   assert.equal(original.attempt, '1')
   assert.equal(original.run, '123')
+  assert.equal(original.base, 'c'.repeat(40))
+  assert.equal(original.head, 'd'.repeat(40))
+  assert.equal(original.revision, start.revision)
+  assert.equal(original.items[1].fingerprint, inputs[1][1])
+  assert.equal(readChecks(log(2)).eligible, false)
   assert.notEqual(original.evidenceDigest, readChecks(log(2)).evidenceDigest)
   assert.throws(() => readChecks(log(1, 'e'.repeat(40))), /revision/)
 })
@@ -90,10 +99,22 @@ test('A clean local run exports timing and coverage. Uncommitted edits invalidat
   assert.equal(result.revision, call('git', 'rev-parse', 'HEAD'))
   assert.equal(result.eligible, true)
   assert.equal(result.files.observed, 1)
+  assert.equal(result.environment.cache, 'unknown')
+  assert.ok(result.environment.parallelism > 0)
   assert.equal(result.totals.passed, 1)
   writeFileSync(file, good + "\ntest('extra', () => {})")
   const changed = readChecks(call(process.execPath, script))
   assert.equal(changed.eligible, false)
   assert.notEqual(changed.workload, result.workload)
+  assert.notEqual(changed.items[0].fingerprint, result.items[0].fingerprint)
   assert.equal(changed.totals.passed, 2)
+})
+
+test('The runner duration must agree with file and clock observations. Selection changes break the fingerprint.', () => {
+  for (const change of [{ durationMs: 10 }, { durationMs: 10000 }, { endedMs: start.startedMs + 18000 }]) {
+    const report = readChecks([...first, second, line('components', { ...end, ...change })].join('\n'))
+    assert.equal(report.eligible, false)
+    assert.ok(report.gaps.includes('Inconsistent durations'))
+  }
+  assert.throws(() => readChecks(lines.join('\n').replace(inputs[1][1], '0'.repeat(64))), /workload/)
 })
