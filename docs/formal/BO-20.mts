@@ -6,9 +6,9 @@ export { start, step, type Action, type State } from './BO-20/message.mts'
 // Sources: docs/research/2026-12-15-aiur-v1-component-review/implementation/components/BO-20.md, integration/reviews/14-26.md, integration/methods.json (V1-20-C),
 // launch/CLOUD.md, components/capability-routing/SKILL.md, references/session-probes.md and examples/late-receipt.md.
 // Domain of the choice: 3 requests (text, text and wake, image), 7 earlier results of the message, one of them a word that nobody knows, and one native and one bridge offer.
-// Each offer is absent or has one of 8 sets of abilities and at most one of 9 defects.
-// Domain of the message: M7 of account P, one listing that can expire or be read again, one upgrade, one login change, access to both routes
-// that can end or come back, and every order of these actions with at most three submissions.
+// Each offer is absent or has one of 8 sets of abilities and at most one of 10 defects. The native session may also have a newer listing without any operation.
+// Domain of the message: M7 of account P, one listing that can expire or be read again, one upgrade or one withdrawn operation, login changes,
+// a permission of the caller and access to both routes that can end or come back, in every order. At most two submissions follow from the rules.
 export const contract = {
   owner: 'BO-20',
   scope: 'Whether one operation of one account can use its own session, a permitted bridge or no route, and what may follow after a lost reply.',
@@ -20,8 +20,10 @@ export const contract = {
   ],
   invariants: [
     'One offer alone must meet every need. Abilities of two sessions or channels are never added together.',
+    'The newest listing of one session counts, also when an older one has not ended. Each listing is explained on its own.',
     'A missing fact is reported as missing. An expired listing, or one without an end, proves nothing.',
-    'After a submission no route sends the message again, unless the provider proved that it did nothing because it lacks the feature.',
+    'After a submission no route sends the message again, unless the provider proved that it did nothing because it lacks the feature. That answer also ends the listing it contradicts.',
+    'The permission of the caller is read again before each submission. After the message left, only the provider can still refuse it.',
     'A refusal ends routing. No other route, login or later grant changes that.',
     'A bridge is used only when no session of the caller fits, and only with its own permission for this recipient and content.',
     'Reading a listing, choosing a route and reading a receipt never send anything.',

@@ -5,11 +5,12 @@ export { start, step, type Action, type State } from './BO-19/run.mts'
 
 // Sources: docs/research/2026-12-15-aiur-v1-component-review/implementation/components/BO-19.md, integration/reviews/14-26.md, integration/methods.json (V1-19-B),
 // integration/HANDOFFS.md, integration/LANDING.md, probe GRAPHS.md, components/group-workflow/graph.ts and instance.ts.
-// Domain of the run: steps A and B, then C, in four groups. Holds come and go at any moment, and each start has a deadline that can pass at any moment.
+// Domain of the run: steps A and B, then C, in five groups. Holds come and go at any moment, and each start has a deadline that can pass at any moment.
 // "race": two hosts, one retry. "input": one host, one retry, the input changes once, so at most three attempts. "repeat": one host, two retries, two kinds of
-// failure. "gate": B has passed once and passes again after a change of its input, and two Requests, two holds, the export, A and the start of C come in every order.
+// failure. "gate": B has passed once and passes again after a change of its input, and two Requests, two holds, the export, A, two admissions and the start of C come
+// in every order. "agent": one output, and each Request can be answered by a person and by an agent. The run can stop.
 // Graphs: all 512 ways to connect three steps, each with 8 sets of finished steps. Checkpoints: lists of up to three rows from 2 projects, 2 owners
-// and 4 states of the next window.
+// and 6 windows: four answers of the first digest, and a correction in which nobody or somebody used the change. Four reads in a row see every order of these windows.
 export const contract = {
   owner: 'BO-19',
   scope: 'One saved run of three steps: who may start which attempt, what a result releases, and what survives a restart.',
@@ -28,13 +29,15 @@ export const contract = {
     'All hosts together never use more than the permitted retries, also after a restart or a changed input.',
     'Two attempts of one step never run at the same time.',
     'A result counts only for its own attempt. A result for replaced input releases nothing.',
-    'C starts once, when A and the current B are verified, both Requests were approved by a person for that exact output, its export exists and both holds are gone.',
-    'All of this is checked again when C arrives.',
+    'C starts once, when A and the current B are verified, both Requests were approved by a person for that exact output, the export of that output exists and both holds are gone.',
+    'All of this is checked again when C arrives. An admission names one input and one attempt of B. It starts C once, and never for newer work. A start that came too late uses it up.',
     'Verified work is never repeated.',
     'A plan with a loop, an unknown step, a missing name or a self review starts nothing.',
-    'A repeated finding has one owner in its project. Without the next window its check stays open.',
+    'A repeated finding has one owner in its project. It is fixed only when each copy was measured and is clean. A copy without the next window keeps the check open.' +
+      ' A corrected digest replaces the first one. If nobody used the change, the check opens again, with the same owner and without a second Request.',
   ],
-  progress: 'If B fails once in a way worth a retry and then passes, a restarted host reaches C with one approval of each Request. A lost start, or one that is overdue and never started, needs BO-01 or a person.',
+  progress: 'If B fails once in a way worth a retry and then passes, a restarted host reaches C with one approval of each Request.' +
+    ' A lost start, or one that is overdue and never started, needs BO-01 or a person.',
   exclusions: [
     'How a store compares versions, how a provider finds an attempt, and real stop evidence (caller test with BO-01).',
     'A change of input after C started. The step that opens the PR checks its approval again (BO-09, BO-10).',
@@ -47,7 +50,8 @@ export const contract = {
   tickets: {
     'V1-19-A': 'plan and definition: the first steps of a graph, or the reason why nothing starts. A changed reviewer changes the definition. The written order does not.',
     'V1-19-B': 'step with read, resume, arrive, lookup and receipt: two hosts race, and one attempt and one debit result. A timeout spends nothing, and every start passes the holds.',
-    'V1-19-C': 'checkpoint: one owner for each finding of a project. Missing evidence stays open and is neither fixed nor failed.',
-    'V1-19-D': 'step with release and arriveC: an old approval, one of two Requests, one of two holds or a missing export keep C waiting. A and B are not repeated.',
+    'V1-19-C': 'checkpoint: one owner for each finding of a project. Missing evidence stays open and is neither fixed nor failed. A correction to zero uses opens a verified check again.',
+    'V1-19-D': 'step with release and arriveC: an old approval, one of two Requests, one of two holds or a missing export keep C waiting.' +
+      ' A start that was admitted for the old output is refused, and new work needs a new admission. A and B are not repeated.',
   },
 } as const

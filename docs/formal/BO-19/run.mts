@@ -5,27 +5,32 @@ type Attempt = { input: number, truth: 'sent' | 'lost' | 'running' | Outcome, kn
   failure: 'f1' | 'f2' | null, overdue: boolean }
 export type Host = 'x' | 'y'
 export type Work = 'start' | 'retry' | 'offer' | 'check' | 'done' | 'overdue' | 'stop'
+// One permission to start C. It names the exact work that it was given for, and it can be used once.
+export type Admission = { input: number, attempt: number, open: boolean, overdue: boolean }
 export type State = {
   a: 'idle' | 'running' | 'verified', aStarts: number
   input: number, b: readonly Attempt[], retries: number, retriesLeft: number
   // What a host read. old: the store has moved to a newer version since.
   read: Record<Host, { work: Work, old: boolean } | null>
   // Each Command: Request, attempt of B whose output was shown, and who answered.
-  commands: readonly string[], paused: boolean, blocked: boolean, exported: boolean
-  stopped: boolean, cSent: boolean, cOverdue: boolean, cStarts: number
+  commands: readonly string[], paused: boolean, blocked: boolean
+  // The attempt of B whose output is exported now. 0: there is no export.
+  exported: number, stopped: boolean, released: readonly Admission[], cStarts: number
 }
 export type Action =
-  | { do: 'startA' | 'verifyA' | 'arrive' | 'lose' | 'timeout' | 'lookup' | 'changeInput' | 'restart' | 'stop' | 'deadline' | 'deadlineC' | 'pause' | 'block' | 'export' | 'arriveC' }
+  | { do: 'startA' | 'verifyA' | 'arrive' | 'lose' | 'timeout' | 'lookup' | 'changeInput' | 'restart' | 'stop' | 'deadline' | 'deadlineC' | 'pause' | 'block' }
   | { do: 'read' | 'resume', host: Host } | { do: 'finish', as: 'verified' | 'final' | 'f1' | 'f2' } | { do: 'cancel', restartPlan: boolean }
   | { do: 'receipt', attempt: number } | { do: 'approve', request: 'R1' | 'R2', output: number, by: 'person' | 'agent' } | { do: 'release', admitted: boolean }
+  | { do: 'export', output: number } | { do: 'arriveC', admission: number }
 export type Weaker = 'a timeout is a failure' | 'commit without the version' | 'save the debit later' | 'restart refills the retries' | 'restart repeats finished work' |
   'any receipt is for the current attempt' | 'restart every cancelled check' | 'count Commands' | 'approval of any output' | 'an agent may approve' | 'look at the pause only' |
   'look at the blocker only' | 'any verified B releases' | 'do not look at A' | 'do not look at the export' | 'a late worker starts after the stop' |
   'a late worker starts after the deadline' | 'a late worker uses old input' | 'a late worker starts during a hold' |
   'C trusts the check at sending' | 'C starts after its deadline' | 'the first start skips the holds' | 'a retry skips the holds' | 'a second offer skips the holds' | 'offer an overdue attempt again' |
-  'a second offer for everyone' | 'repeat the same failure'
+  'a second offer for everyone' | 'repeat the same failure' | 'an old admission counts for new work' | 'a used admission counts again' | 'any export counts' |
+  'a refused start gets new time'
 export const start: State = { a: 'idle', aStarts: 0, input: 1, b: [], retries: 1, retriesLeft: 1, read: { x: null, y: null },
-  commands: [], paused: false, blocked: false, exported: true, stopped: false, cSent: false, cOverdue: false, cStarts: 0 }
+  commands: [], paused: false, blocked: false, exported: 0, stopped: false, released: [], cStarts: 0 }
 
 type Next = { state: State, answer: string }
 const to = (s: State, answer: string, change: Partial<State> = {}): Next => ({ answer, state: { ...s, ...change } })
@@ -116,21 +121,39 @@ function missing(s: State, weaker?: Weaker) {
       (by === 'person' || weaker === 'an agent may approve')
   })
   if (weaker === 'count Commands' ? s.commands.length < 2 : !answered('R1') || !answered('R2')) return 'waits for approval'
-  if (!s.exported && weaker !== 'do not look at the export') return 'waits for export'
+  const exported = weaker === 'any export counts' ? s.exported > 0 : s.exported === s.b.indexOf(output) + 1
+  if (!exported && weaker !== 'do not look at the export') return 'waits for export'
   if (isHeld(s, weaker) || s.stopped) return 'held'
 }
 
+const isFor = (item: Admission, s: State) => item.input === s.input && item.attempt === s.b.length
+const closed = (s: State) => s.released.map(item => ({ ...item, open: false }))
+
+// A run gets at most two admissions here. A newer one replaces an open one that was given for older work.
 function release(s: State, admitted: boolean, weaker?: Weaker) {
-  const reason = s.cSent || s.cStarts ? 'already sent' : missing(s, weaker)
+  const last = s.released.at(-1), reason = s.cStarts || (last?.open && isFor(last, s)) ? 'already sent' : missing(s, weaker)
   if (reason) return to(s, reason)
-  return admitted ? to(s, 'sent', { cSent: true }) : to(s, 'not admitted')
+  if (!admitted) return to(s, 'not admitted')
+  if (s.released.length === 2) return
+  return to(s, 'sent', { released: [...closed(s), { input: s.input, attempt: s.b.length, open: true, overdue: false }] })
 }
 
-function arriveC(s: State, weaker?: Weaker) {
-  if (!s.cSent) return
-  const late = s.cOverdue && weaker !== 'C starts after its deadline'
+// The start names its admission. An admission for older work starts nothing, also when newer work is approved by now.
+function arriveC(s: State, admission: number, weaker?: Weaker) {
+  const item = s.released[admission - 1]
+  if (!item) return
+  if (!item.open && weaker !== 'a used admission counts again') return to(s, 'stale')
+  if (!isFor(item, s) && weaker !== 'an old admission counts for new work') return to(s, 'stale', { released: closed(s) })
+  const late = item.overdue && weaker !== 'C starts after its deadline'
   const reason = weaker === 'C trusts the check at sending' ? undefined : late ? 'overdue' : missing(s, weaker)
-  return reason ? to(s, reason, { cSent: false, cOverdue: false }) : to(s, 'started', { cSent: false, cOverdue: false, cStarts: s.cStarts + 1 })
+  // The refusal uses this admission up. A new try needs a new admission with its own deadline.
+  if (reason === 'overdue' && weaker === 'a refused start gets new time') return to(s, reason, { released: s.released.map(old => ({ ...old, overdue: false })) })
+  return reason ? to(s, reason, { released: closed(s) }) : to(s, 'started', { released: closed(s), cStarts: s.cStarts + 1 })
+}
+
+function deadlineC(s: State) {
+  const last = s.released.at(-1)
+  return last?.open && !last.overdue ? to(s, 'done', { released: [...s.released.slice(0, -1), { ...last, overdue: true }] }) : undefined
 }
 
 function restart(s: State, weaker?: Weaker) {
@@ -166,7 +189,7 @@ export function step(s: State, action: Action, weaker?: Weaker): Next | undefine
     case 'stop': return s.stopped ? undefined : to(s, 'done', { stopped: true })
     // The time of the newest attempt is over. A worker that already runs may still finish.
     case 'deadline': return last && !last.overdue ? turnLast(s, { overdue: true }, 'done') : undefined
-    case 'deadlineC': return s.cSent && !s.cOverdue ? to(s, 'done', { cOverdue: true }) : undefined
+    case 'deadlineC': return deadlineC(s)
     case 'approve': {
       if (s.b[action.output - 1]?.truth !== 'verified') return
       const command = [action.request, action.output, action.by].join('/')
@@ -174,8 +197,8 @@ export function step(s: State, action: Action, weaker?: Weaker): Next | undefine
     }
     case 'pause': return to(s, 'done', { paused: !s.paused })
     case 'block': return to(s, 'done', { blocked: !s.blocked })
-    case 'export': return to(s, 'done', { exported: !s.exported })
+    case 'export': return !action.output || s.b[action.output - 1]?.truth === 'verified' ? to(s, 'done', { exported: action.output }) : undefined
     case 'release': return release(s, action.admitted, weaker)
-    case 'arriveC': return arriveC(s, weaker)
+    case 'arriveC': return arriveC(s, action.admission, weaker)
   }
 }

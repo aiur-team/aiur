@@ -11,18 +11,21 @@ function broken(before: State, action: Action, after: State) {
     if (before.sent.some(({ truth }) => truth === 'refused')) return 'sent around a refusal'
     if (before.sent.some(({ truth }) => truth !== 'unsupported')) return 'sent again without proof'
     if (before.login !== 'P') return 'sent as another account'
+    if (!before.granted) return 'sent without permission'
     const { by } = after.sent.at(-1)!
-    if (!before.listing || before.listing.ended || !before.listing.open[by] || (by === 'native' && before.listing.upgraded)) return 'sent without current support'
-    if (by === 'bridge' && !before.listing.upgraded && before.listing.open.native) return 'bridge without need'
+    if (before.sent.some(old => old.by === by && old.truth === 'unsupported')) return 'sent again by a route that cannot do it'
+    if (!before.listing || before.listing.ended || !before.listing.open[by] || (by === 'native' && before.listing.native !== 'fits')) return 'sent without current support'
+    if (by === 'bridge' && before.listing.native === 'fits' && before.listing.open.native) return 'bridge without need'
   }
   const now = after.sent.at(-1)
-  if (now?.truth === 'accepted' && before.sent.at(-1)?.truth === 'travelling' && (!before.open[now.by] || (now.by === 'native' && before.upgraded))) return 'delivered without access'
+  if (now?.truth === 'accepted' && before.sent.at(-1)?.truth === 'travelling' && (!before.open[now.by] || (now.by === 'native' && before.native !== 'fits'))) return 'delivered without access'
   if (after.prior !== before.prior && after.prior !== 'unknown' && after.prior !== before.sent.at(-1)?.truth) return 'false result'
 }
 
-const actions: Action[] = [...(['list', 'end', 'choose', 'submit', 'arrive', 'lose', 'reply', 'upgrade', 'login', 'own history', 'original receipt', 'old reply'] as const).map(name => ({ do: name })),
+const actions: Action[] = [...(['list', 'end', 'choose', 'submit', 'arrive', 'lose', 'reply', 'upgrade', 'withdraw', 'grant', 'login',
+   'own history', 'original receipt', 'old reply'] as const).map(name => ({ do: name })),
   { do: 'toggle', kind: 'native' }, { do: 'toggle', kind: 'bridge' }]
-function explore(weaker?: Weaker) {
+function explore(weaker?: Weaker, stopAt?: string) {
   const seen = new Set([JSON.stringify(start)]), queue = [start], answers = new Set<string>(), found = new Set<string>()
   let steps = 0, most = 0
   for (const before of queue) for (const action of actions) {
@@ -32,7 +35,8 @@ function explore(weaker?: Weaker) {
     answers.add(action.do + ' ' + next.answer)
     const fault = broken(before, action, next.state), key = JSON.stringify(next.state)
     if (fault) found.add(fault)
-    else if (!seen.has(key)) { seen.add(key); queue.push(next.state); most = Math.max(most, next.state.sent.length) }
+    if (fault && fault === stopAt) return { states: seen.size, steps, most, answers, found: [fault] }
+    if (!fault && !seen.has(key)) { seen.add(key); queue.push(next.state); most = Math.max(most, next.state.sent.length) }
   }
   return { states: seen.size, steps, most, answers, found: [...found].sort() }
 }
@@ -67,12 +71,20 @@ test('BO-20 recovery: M7 has no reply, the login changes and a bridge appears, a
   const twice = run([...sent, { do: 'upgrade' }, bridge, ...does('arrive', 'reply', 'list', 'choose', 'submit', 'old reply', 'choose', 'arrive', 'reply')])
   assert.deepEqual([twice.answers.slice(10), twice.state.sent.length], [['about an earlier one', 'check receipt', 'silence', 'accepted'], 2])
   assert.deepEqual(run([...does('list', 'choose', 'end', 'submit')]).answers.at(-1), 'choose again')
+  // The client changed while the message travelled. The old listing is refuted, so nothing is sent before a new one is read.
+  for (const change of ['upgrade', 'withdraw'] as const)
+    assert.deepEqual(run([...sent, ...does(change, 'arrive', 'reply', 'choose', 'list', 'choose')]).answers.slice(5), ['unsupported', 'unavailable', 'listed', 'unavailable'])
+  // The permission ended, or a newer listing no longer has the operation, between the choice and the submission.
+  assert.equal(run(does('list', 'choose', 'grant', 'submit')).answers.at(-1), 'choose again')
+  assert.equal(run(does('list', 'choose', 'withdraw', 'list', 'submit')).answers.at(-1), 'choose again')
+  // After the message left, only the provider can still stop it.
+  assert.equal(run([...sent, ...does('grant', 'arrive', 'reply')]).answers.at(-1), 'accepted')
 })
 
 test('BO-20 bounded: every reachable history of one message keeps every promise', () => {
   const { states, steps, most, answers, found } = explore()
   assert.deepEqual(found, [])
-  assert.deepEqual([states, steps, most], [5_032, 39_548, 3])
+  assert.deepEqual([states, steps, most], [12_272, 108_728, 2])
   for (const outcome of ['choose native', 'choose bridge', 'choose check receipt', 'choose stop', 'choose unavailable', 'submit submitted', 'submit choose again', 'reply accepted', 'reply refused',
     'reply unsupported', 'original receipt unknown', 'original receipt accepted', 'own history nothing found']) assert.ok(answers.has(outcome), outcome)
 })
@@ -82,9 +94,10 @@ test('BO-20 negative control: each weaker rule breaks the promise it was meant t
     'resend by the bridge after a timeout': 'sent again without proof', 'another route after a refusal': 'sent around a refusal', 'empty history means not sent': 'false result',
     'submit the old choice': 'sent without current support', 'keep the choice after a new login': 'sent as another account', 'a listing is a test message': 'a check sent something',
     'the provider trusts the listing': 'delivered without access', 'an accepted message may be sent again': 'sent again without proof',
-    'any reply settles the message': 'false result',
+    'any reply settles the message': 'false result', 'keep a refuted listing': 'sent again by a route that cannot do it',
+    'the permission of the choice still counts': 'sent without permission',
   }
-  for (const [weaker, fault] of Object.entries(expected)) assert.ok(explore(weaker as Weaker).found.includes(fault), weaker)
+  for (const [weaker, fault] of Object.entries(expected)) assert.ok(explore(weaker as Weaker, fault).found.includes(fault), weaker)
   // The visible harm: the first message was only slow, and the recipient reads it twice.
   const slow: Action[] = [...does('list', 'choose', 'submit'), bridge, { do: 'upgrade' }, ...does('list', 'choose')]
   assert.equal(run(slow).answers.at(-1), 'check receipt')

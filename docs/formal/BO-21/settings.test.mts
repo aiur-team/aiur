@@ -10,7 +10,7 @@ const preference = (slots: unknown, change = {}) => ({ id: 'r', project: 'garden
 
 test('BO-21 allowed: the project beats the profile, and a run beats both', () => {
   const first = good(resolve(input({ profile: { workspace: { slots: 2 }, provider: 'broken' } })))
-  assert.deepEqual([first.values['workspace.slots'], first.from['workspace.slots'], first.ignored], [3, ['default', 'profile', 'project'], ['provider']])
+  assert.deepEqual([first.values['workspace.slots'], first.from['workspace.slots'].map(({ layer }) => layer), first.ignored], [3, ['default', 'profile', 'project'], ['provider']])
   assert.equal(good(resolve(input({ run: preference(4) }))).values['workspace.slots'], 4)
   assert.equal(first.revision, good(resolve(input({ owners: [review, workspace()], profile: {} }))).revision)
   assert.notEqual(first.revision, good(resolve(input({ owners: [{ ...workspace(), fields: { ...workspace().fields, idle: { default: 48, valid: count } } }, review] }))).revision)
@@ -30,17 +30,22 @@ test('BO-21 refused: a value above the cap, a misspelled key, null, a locked rul
   assert.deepEqual(resolve(input({ owners: [workspace(0)] })), { error: 'wrong value', key: 'workspace.slots', by: 'default' })
   assert.deepEqual([resolve(input({ profile: { workspace: 'two' } })).error, resolve(input({ profile: { workspace: [2] } })).error,
     resolve(input({ profile: { workspace: null } })).error], ['wrong value', 'wrong value', 'wrong value'])
+  // A cap and a floor of the same number leave exactly that number.
+  assert.equal(resolve(input({ bounds: [{ key: 'workspace.slots', by: 'machine', max: 3 }, { key: 'workspace.slots', by: 'team', min: 3 }] })).error, undefined)
   // Of two caps the smaller one counts, in both orders. A limit of an unused package says nothing here.
   const caps: Bound[] = [{ key: 'workspace.slots', by: 'machine', max: 9 }, { key: 'workspace.slots', by: 'team', max: 2 }]
   for (const bounds of [caps, [...caps].reverse()]) assert.deepEqual(resolve(input({ bounds })), { error: 'outside limit', key: 'workspace.slots', by: 'team' })
-  assert.equal(resolve(input({ bounds: [{ key: 'provider.size', by: 'machine', max: 1 }] })).error, undefined)
+  // A misspelled package name looks like a package that is not in use. The limit is listed, so a person can see that it protects nothing.
+  const typing = good(resolve(input({ projectValues: { workspace: { slots: 9 } }, bounds: [{ key: 'workspce.slots', by: 'machine', max: 4 }] })))
+  assert.deepEqual([typing.values['workspace.slots'], typing.ignored], [9, ['workspce.slots']])
   // The run preference has no end, so nobody knows whether it still counts.
   const endless = { ...preference(4), endsMs: undefined as unknown as number }
   assert.equal(good(resolve(input({ run: endless }))).values['workspace.slots'], 3)
   const settings = good(resolve(input({ profile: { workspace: { slots: 777 } }, projectValues: { workspace: { slots: 555 } }, bounds: [{ key: 'workspace.slots', by: 'machine', max: 999 }] })))
   const about = (weaker?: 'show the replaced value' | 'show the limit') => JSON.stringify(explain(settings, 'workspace.slots', new Set(['workspace.slots']), weaker))
   assert.deepEqual(JSON.parse(about()), { key: 'workspace.slots', layer: 'project', replaced: ['default', 'profile'], limitedBy: [{ by: 'machine' }], hidden: true })
-  assert.deepEqual([about(), about('show the replaced value'), about('show the limit')].map(text => /777|555|999/.test(text)), [false, true, true])
+  // 777 was replaced, 555 is used and 999 is the limit.
+  assert.deepEqual([about(), about('show the replaced value'), about('show the limit')].map(text => text.match(/777|555|999/g)), [null, ['777'], ['999']])
 })
 
 function layers(weaker?: Weaker) {
@@ -53,7 +58,8 @@ function layers(weaker?: Weaker) {
       const result = resolve(input({ profile: { ...section(profile), ...(broken && { provider: 'broken' }) }, projectValues: section(project, misspelled ? { [broken ? 'constructor' : 'slot']: 1 } : {}),
         run: { id: kind === 'other run' ? 'q' : 'r', project: kind === 'other project' ? 'yard' : 'garden', endsMs: kind === 'at its end' ? 10 : 20,
           values: { ...section(own), ...(unlocks && { review: { required: false } }) } },
-        bounds: [...(cap ? [{ key: 'workspace.slots', by: 'machine', max: cap }] : []), ...(floor ? [{ key: 'workspace.slots', by: 'team', min: floor }] : [])] }), weaker)
+        bounds: [...(cap ? [{ key: 'workspace.slots', by: 'machine', max: cap }] : []), ...(broken ? [{ key: 'workspce.slots', by: 'machine', max: 1 }] : []),
+          ...(floor ? [{ key: 'workspace.slots', by: 'team', min: floor }] : [])] }), weaker)
       // Judged on how the input was built.
       const heard = kind === 'now' ? [own, project, profile] : [project, profile], winner = heard.find(value => value !== 'absent') ?? 1
       const wrong = heard.includes(null) || misspelled || (unlocks && kind === 'now') || Number(winner) > (cap ?? 9) || Number(winner) < (floor ?? 1)
@@ -61,7 +67,7 @@ function layers(weaker?: Weaker) {
         accepted++
         if (wrong) faults.add('accepted')
         else if (result.values['workspace.slots'] !== winner || result.values['review.required'] !== true) faults.add('wrong winner')
-        else if (result.ignored.includes('provider') !== broken) faults.add('unused section lost')
+        else if (result.ignored.join() !== (broken ? 'provider,workspce.slots' : '')) faults.add('unused section lost')
       } else { refused++; if (!wrong) faults.add('refused without reason') }
     }
   return { accepted, refused, faults: [...faults] }
@@ -74,7 +80,7 @@ test('BO-21 bounded: every combination of layers, limits and mistakes', () => {
 test('BO-21 negative control: each weaker rule for values breaks the promise it was meant to keep', () => {
   const values: Record<Weaker, string> = {
     'profile beats project': 'wrong winner', 'any run': 'wrong winner', 'any project': 'wrong winner', 'the end still counts': 'wrong winner', 'ignore unknown keys': 'accepted',
-    'null is absent': 'accepted', 'inherited names count': 'accepted',
+    'null is absent': 'accepted', 'inherited names count': 'accepted', 'hide an unused limit': 'unused section lost',
     'check every section': 'refused without reason', 'a run may unlock': 'accepted', 'no cap': 'accepted', 'no floor': 'accepted', 'cut to the cap': 'accepted', 'check only the winner': 'accepted',
   }
   for (const [weaker, fault] of Object.entries(values)) assert.ok(layers(weaker as Weaker).faults.includes(fault), weaker)

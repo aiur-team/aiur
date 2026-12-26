@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { step, type Action, type Weaker } from './run.mts'
-import { approve, approved, arriveC, block, checked, explore, firstOf, go, pause, read, readY, release, resume, resumeY, run, type Group } from './search.mts'
+import { approve, approved, arriveC, block, checked, explore, exportOf, firstOf, go, pause, read, readY, release, resume, resumeY, run, type Group } from './search.mts'
 
 test('BO-19 allowed: C starts once, after two approvals', () => {
   const { answers, state } = run([...approved, release, release, arriveC, release])
@@ -9,12 +9,12 @@ test('BO-19 allowed: C starts once, after two approvals', () => {
 })
 
 test('BO-19 refused: an old approval, one of two Requests, one of two holds and a lost export', () => {
-  const waits = run([...checked, approve('R1'), approve('R1'), approve('R2', 1, 'agent'), release, approve('R2'), { do: 'export' }, release])
-  assert.deepEqual([waits.answers.at(-4), waits.answers.at(-1), waits.state.cStarts], ['waits for approval', 'waits for export', 0])
+  const waits = run([...checked, approve('R1'), approve('R1'), approve('R2', 1, 'agent'), release, approve('R2'), release])
+  assert.deepEqual([waits.answers.at(-3), waits.answers.at(-1), waits.state.cStarts], ['waits for approval', 'waits for export', 0])
   assert.deepEqual(run([...approved, pause, block, pause, release, block, { do: 'release', admitted: false }, release]).answers.slice(-4), ['held', 'done', 'not admitted', 'sent'])
   // C was sent in time, but its input changed before it arrived. The new output needs its own approval.
   const changed = run([...approved, release, { do: 'changeInput' }, arriveC, ...go('verified'), release])
-  assert.deepEqual([changed.answers.at(-7), changed.answers.at(-1), changed.state.aStarts, changed.state.cStarts], ['waits for work', 'waits for approval', 1, 0])
+  assert.deepEqual([changed.answers.at(-7), changed.answers.at(-1), changed.state.aStarts, changed.state.cStarts], ['stale', 'waits for approval', 1, 0])
 })
 
 test('BO-19 recovery: two hosts race for one retry, a timeout spends nothing and an old receipt changes nothing', () => {
@@ -39,22 +39,41 @@ test('BO-19 recovery: two hosts race for one retry, a timeout spends nothing and
   const twice = (second: 'f1' | 'f2') => { let state = firstOf('repeat'); for (const action of [...go('f1'), ...go(second), read]) state = step(state, action)!.state; return state.read.x!.work }
   assert.deepEqual([twice('f1'), twice('f2')], ['stop', 'retry'])
   // C was approved and sent, and then a hold came or its deadline passed.
-  for (const name of ['pause', 'block', 'deadlineC', 'export', 'stop'] as const) assert.equal(run([...approved, release, { do: name }, arriveC]).state.cStarts, 0, name)
+  for (const name of ['pause', 'block', 'deadlineC', 'stop'] as const) assert.equal(run([...approved, release, { do: name }, arriveC]).state.cStarts, 0, name)
+  assert.equal(run([...approved, release, exportOf(0), arriveC]).state.cStarts, 0)
+  // C was admitted for the first output. By the time that start arrives, the second output is finished, exported and approved. It needs its own admission.
+  const newer: Action = { do: 'arriveC', admission: 2 }
+  const moved = [...approved, release, { do: 'changeInput' } as Action, ...go('verified'), exportOf(2), approve('R1', 2), approve('R2', 2)]
+  assert.deepEqual(run([...moved, arriveC, release, arriveC, newer, newer]).answers.slice(-5), ['stale', 'sent', 'stale', 'started', 'stale'])
+  assert.deepEqual(run([...moved, release, arriveC, newer]).answers.slice(-3), ['sent', 'stale', 'started'])
+  assert.deepEqual([run([...moved, arriveC]).state.cStarts, run([...moved, arriveC], 'an old admission counts for new work').state.cStarts], [0, 1])
+  // The export of the first output is no export of the second one.
+  assert.equal(run([...approved, { do: 'changeInput' }, ...go('verified'), approve('R1', 2), approve('R2', 2), release]).answers.at(-1), 'waits for export')
   const cancelled = (restartPlan: boolean) => run([read, resume, { do: 'arrive' }, { do: 'cancel', restartPlan }, { do: 'lookup' }, { do: 'restart' }, read]).answers.at(-1)
   assert.deepEqual([cancelled(true), cancelled(false)], ['retry', 'stop'])
 })
 
-test('BO-19 bounded: every reachable state of four groups keeps every promise', () => {
-  const all = (['race', 'input', 'repeat', 'gate'] as const).map(group => explore(group))
+test('BO-19 recovery: a start of C that came too late needs a new admission before it is tried again', () => {
+  const late: Action[] = [...approved, release, { do: 'deadlineC' }, arriveC], refused: Action = { do: 'release', admitted: false }, newer: Action = { do: 'arriveC', admission: 2 }
+  // Release, deadline, arrival, release, arrival. The second arrival carries the second admission.
+  assert.deepEqual(run([...late, release, newer]).answers.slice(-5), ['sent', 'done', 'overdue', 'sent', 'started'])
+  // The same start again, also after the new release, and a try that nobody admitted.
+  const again = run([...late, arriveC, refused, arriveC, release, arriveC])
+  assert.deepEqual([again.answers.slice(-5), again.state.cStarts], [['stale', 'not admitted', 'stale', 'sent', 'stale'], 0])
+  assert.equal(run([...late, arriveC], 'a refused start gets new time').state.cStarts, 1)
+})
+
+test('BO-19 bounded: every reachable state of five groups keeps every promise', () => {
+  const all = (['race', 'input', 'repeat', 'gate', 'agent'] as const).map(group => explore(group))
   assert.deepEqual(all.flatMap(({ found }) => [...found]), [])
-  assert.deepEqual(all.map(({ states, steps }) => [states, steps]), [[9_796, 81_578], [7_958, 69_678], [3_206, 26_438], [20_912, 297_840]])
+  assert.deepEqual(all.map(({ states, steps }) => [states, steps]), [[9_796, 81_578], [7_958, 69_678], [3_206, 26_438], [11_016, 169_588], [528, 4_408]])
   const answers = new Set(all.flatMap(item => [...item.answers]))
   for (const outcome of ['resume started', 'resume retried', 'resume offered again', 'resume held', 'resume overdue', 'resume stale', 'resume stop', 'resume check',
     'arrive refused', 'timeout unknown',
     'lookup running', 'lookup cancelled', 'lookup notStarted', 'receipt already known', 'read done', 'startA held',
     'release sent', 'release already sent', 'release waits for work', 'release waits for approval',
     'release waits for export', 'release held', 'release not admitted', 'arriveC started', 'arriveC held',
-    'arriveC overdue', 'arriveC waits for work', 'arriveC waits for export']) assert.ok(answers.has(outcome), outcome)
+    'arriveC overdue', 'arriveC stale', 'arriveC waits for export']) assert.ok(answers.has(outcome), outcome)
 })
 
 test('BO-19 negative control: each weaker rule breaks the promise it was meant to keep', () => {
@@ -67,9 +86,11 @@ test('BO-19 negative control: each weaker rule breaks the promise it was meant t
     'a late worker starts during a hold': ['race', 'start during a hold'], 'a late worker uses old input': ['input', 'old input used'], 'the first start skips the holds': ['race', 'start during a hold'],
     'a retry skips the holds': ['race', 'start during a hold'], 'a second offer skips the holds': ['race', 'start during a hold'], 'offer an overdue attempt again': ['race', 'start after the deadline'],
     'a second offer for everyone': ['race', 'offered while it may run'], 'repeat the same failure': ['repeat', 'same failure tried again'], 'count Commands': ['gate', 'C without approval'],
-    'approval of any output': ['gate', 'C without approval'], 'an agent may approve': ['gate', 'C without approval'],
+    'approval of any output': ['gate', 'C without approval'], 'an agent may approve': ['agent', 'C without approval'],
     'look at the pause only': ['gate', 'start during a hold'], 'look at the blocker only': ['gate', 'start during a hold'],
-    'any verified B releases': ['gate', 'C before its work'], 'do not look at A': ['gate', 'C before its work'], 'do not look at the export': ['gate', 'C without export'],
+    'an old admission counts for new work': ['gate', 'C under an old admission'], 'a used admission counts again': ['gate', 'C under a used admission'],
+    'any export counts': ['gate', 'C without export'], 'a refused start gets new time': ['gate', 'deadline forgotten'], 'any verified B releases': ['gate', 'C before its work'],
+    'do not look at A': ['gate', 'C before its work'], 'do not look at the export': ['gate', 'C without export'],
     'C trusts the check at sending': ['gate', 'C without export'], 'C starts after its deadline': ['gate', 'start after the deadline'],
   }
   for (const [weaker, [group, fault]] of Object.entries(expected))

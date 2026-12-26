@@ -4,8 +4,8 @@ import { start, step, view, type Action, type Looser, type State } from './worke
 
 // Written from the promises, on what the worker really applied. It never calls step or view.
 function broken(before: State, action: Action, after: State, answer: string, shown: string) {
-  const real = after.sent && after.applied[after.sent.boot], wish = after.overrideEnded ? after.slotsDefault : 3
-  if (shown === 'confirmed' && (!real || real.boot !== after.sent!.boot || real.issue !== after.sent!.issue || real.slots !== wish)) return 'false confirmation'
+  const real = after.applied[after.boot], wish = after.overrideEnded ? after.slotsDefault : 3
+  if (shown === 'confirmed' && (!real || after.sent?.boot !== after.boot || real.boot !== after.boot || real.issue !== after.sent!.issue || real.slots !== wish)) return 'false confirmation'
   if (shown !== 'refused' && wish > after.cap) return 'cap hidden'
   if (after.confirmed && after.confirmed !== before.confirmed && !Object.values(after.applied).includes(after.confirmed)) return 'invented answer'
   if (action.do === 'admit' && answer === 'starts') {
@@ -60,6 +60,10 @@ test('BO-21 recovery: a restart, a changed default and an ended override need a 
   const back = run(...ready, ...does('override ends', 'change default', 'restart', 'hello'), answer(0), admit(0), { do: 'apply' }, answer(1), admit(1), answer(0))
   assert.deepEqual(back.answers.slice(6), ['sent', 'ignored', 'waits', 'applied', 'confirmed', 'starts', 'ignored'])
   assert.deepEqual([back.shown, back.state.confirmed!.boot], ['confirmed', 2])
+  // Boot 1 is gone. Its answer confirms nothing for boot 2, before or after the restart. The last proven answer stays as history.
+  const late = run(...does('hello', 'apply', 'restart'), answer(0)), gone = run(...ready, { do: 'restart' })
+  assert.deepEqual([late.answers.at(-1), late.shown, late.state.confirmed], ['ignored', 'disconnected', null])
+  assert.deepEqual([gone.shown, gone.state.confirmed?.boot, run(...ready, { do: 'restart' }, admit(0)).answers.at(-1)], ['disconnected', 1, 'no worker'])
   const lower = run(...ready, { do: 'cap drops' }, { do: 'send' }, admit(1), admit(2))
   assert.deepEqual([lower.answers.slice(4), lower.shown, lower.state.confirmed!.slots], [['refused', 'starts', 'waits'], 'refused', 3])
   // The wanted number went from 3 to 1 and to 2. The worker may still use 1.
@@ -70,10 +74,10 @@ test('BO-21 recovery: a restart, a changed default and an ended override need a 
 test('BO-21 bounded: every reachable history of one worker keeps every promise', () => {
   const { states, steps, answers, found } = explore()
   assert.deepEqual([...found], [])
-  assert.deepEqual([states, steps], [11_040, 163_560])
+  assert.deepEqual([states, steps], [11_060, 163_890])
   for (const outcome of ['send sent', 'send refused', 'send already sent', 'hello sent', 'hello refused', 'answer confirmed', 'answer ignored',
     'foreign answer ignored', 'admit starts', 'admit waits', 'admit no worker',
-    'view confirmed', 'view pending', 'view refused']) assert.ok(answers.has(outcome), outcome)
+    'view disconnected', 'view confirmed', 'view pending', 'view refused']) assert.ok(answers.has(outcome), outcome)
 })
 
 test('BO-21 negative control: each weaker rule for the worker breaks the promise it was meant to keep', () => {
@@ -82,6 +86,7 @@ test('BO-21 negative control: each weaker rule for the worker breaks the promise
     'ignore the revision': 'invented answer', 'keep the old boot confirmed': 'false confirmation', 'an old confirmation is enough': 'false confirmation',
     'a higher number counts at once': 'more than the worker uses',
     'the cap waits for the worker': 'above the cap', 'a new boot uses the old number': 'more than the worker uses', 'forget what was sent between': 'more than the worker uses',
+    'a confirmation outlives its connection': 'false confirmation', 'an answer counts after its connection': 'false confirmation',
   }
   for (const [looser, fault] of Object.entries(workers)) assert.ok(explore(looser as Looser, fault).found.has(fault), looser)
   // The visible harm: the old boot answers for the new one, and the page says that the new settings are in use.
