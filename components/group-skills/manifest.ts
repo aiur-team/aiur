@@ -16,6 +16,8 @@ export type Entry = {
 type Input = {
   client: string
   selected: readonly string[]
+  /** For a closed assignment, reject every ID outside its selected dependency graph. */
+  requireAll?: boolean
   manifest: readonly Entry[]
   files: ReadonlyMap<string, Uint8Array>
   grants: ReadonlySet<string>
@@ -94,6 +96,9 @@ export function planSkills(input: Input): Plan {
     }
   }
 
+  if (input.requireAll) for (const id of entries.keys()) {
+    if (!included.has(id)) return failure('unselected', id)
+  }
   const stage = []
   let total = 0
   for (const key of [...destinations.keys()].sort()) {

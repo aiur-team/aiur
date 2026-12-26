@@ -76,3 +76,11 @@ test('other steps can check an old path by the same rule', () => {
   for (const path of ['aiur-a/SKILL.md', 'shared/guide.v2.md']) assert.ok(portable(path), path)
   for (const path of ['../notes', '/etc/x', 'a//b', 'a\\b', 'a./b', 'a/con.md', '']) assert.equal(portable(path), false, path)
 })
+
+test('a closed assignment forbids unused entries even when another ID has the same bytes and path', () => {
+  const pins = [manifest[0], guide, rule]
+  const candidate = { ...input, manifest: [...pins, { ...rule, id: 'other' }] }
+  assert.equal(planSkills(candidate).stage?.length, 3)
+  assert.deepEqual(planSkills({ ...candidate, requireAll: true }), { error: 'unselected', at: 'other' })
+  assert.deepEqual(planSkills({ ...input, manifest: pins, requireAll: true }), planSkills(candidate))
+})

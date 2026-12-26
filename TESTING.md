@@ -33,6 +33,7 @@ If Node reports only a file name or omits case totals, the run is unverified. Fo
 | [Telemetry](components/group-telemetry/features.test.mts) | Measure a delivery once across two copies | Dispute the same revision in either order |
 | [Analytics](components/group-delivery/features.test.mts) | Compare actual runner timing and coverage | Omit a result or change the selection |
 | [Usage](components/group-usage/features.test.mts) | Send observed totals to Analytics | Distinguish zero from missing usage |
+| [Profiled worker](components/group-runner/test/profile.test.mts) | Resolve the active role and required guide files for one turn | Evict Verify during an optional read |
 | [Worker handoff](components/group-runner/test/handoff.test.mts) | Deliver a real code role, ticket and Verify guide | Substitute a receipt from an older step |
 | [Verify](components/verify/test/segment.test.ts) | Compare a speech commit with eight independent rows | Let a rival segment replace an open preview |
 | [Contracts](components/shared-contracts/features.test.mts) | Grade a transcript result against its required cases | Require live evidence from a fixture |
