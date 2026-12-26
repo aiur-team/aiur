@@ -6,9 +6,13 @@
   "type": "module",
   "files": [
     "dist/history.js", "dist/history.d.ts",
+    "dist/anchors.js", "dist/anchors.d.ts",
+    "dist/session.js", "dist/session.d.ts",
     "NOTICE"
   ],
   "exports": {
-    "./history": { "types": "./dist/history.d.ts", "import": "./dist/history.js" }
+    "./history": { "types": "./dist/history.d.ts", "import": "./dist/history.js" },
+    "./anchors": { "types": "./dist/anchors.d.ts", "import": "./dist/anchors.js" },
+    "./session": { "types": "./dist/session.d.ts", "import": "./dist/session.js" }
   }
 }
