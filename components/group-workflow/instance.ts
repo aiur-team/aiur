@@ -1,0 +1,104 @@
+import { advance, type Step } from './graph.ts'
+
+// Each entry is one attempt, saved before it starts. A new entry is also the
+// charge for a retry, so the two can never be saved apart.
+export type Attempt = {
+  key: string, deadlineMs: number
+  verified?: boolean
+  // Set when this attempt failed for certain, with a digest of what failed.
+  failure?: string
+  // Set when the step ends without another attempt.
+  ended?: 'notRetryable' | 'noRetries' | 'sameFailure'
+}
+export type Run = {
+  id: string, version: number
+  // The digest of the approved workflow, from advance.
+  definition: string
+  attempts: Record<string, readonly Attempt[]>
+  // Set when a person or a newer run ended this one.
+  stopped?: boolean
+}
+// key names the attempt that this answer is about.
+export type Outcome = { key: string } & (
+  | { state: 'verified' }
+  // Still working, or waiting for something that is not there yet.
+  | { state: 'running' }
+  | { state: 'failed', retryable: boolean, evidence: string }
+  // The runner is certain that this key never started.
+  | { state: 'notStarted' }
+  | { state: 'unknown' })
+export type Ports = {
+  load(): Promise<Run>
+  // Save next only while the stored version is still expected.
+  commit(next: Run, expected: number): Promise<boolean>
+  // Ask the runner that owns this attempt. It must check the proof itself.
+  lookup(key: string): Promise<Outcome>
+  // Current permission, holds, budget and capacity for this step.
+  mayStart(step: string): Promise<boolean>
+}
+
+const text = (value: unknown) => typeof value === 'string' && value.trim() !== '' && value.isWellFormed()
+
+// Continue one step after a restart, on any host. This starts nothing. The
+// runner must start a key at most once, however often it is asked.
+export async function resumeStep(input: { steps: readonly Step[], step: string, available: ReadonlySet<string>, deadlineMs: number, nowMs: number }, ports: Ports) {
+  const { steps, step, available, deadlineMs, nowMs } = structuredClone(input)
+  const run = structuredClone(await ports.load()), { definition, attempts } = run
+  if (run.stopped) return { status: 'stopped' as const }
+  const people = new Map(steps.map(({ id, by }) => [id, by.id]))
+  const receipts = Object.entries(attempts).filter(([, list]) => list.at(-1)?.verified).map(([id]) => ({ step: id, by: people.get(id) ?? '', definition }))
+  const plan = advance({ steps, available, receipts })
+  // Also when nothing is verified yet, the steps must be the approved ones.
+  if (plan.error === 'stale' || (!plan.error && plan.definition !== definition)) return { status: 'stale' as const }
+  if (plan.error || !people.has(step) || ![deadlineMs, nowMs].every(Number.isSafeInteger)) return { status: 'invalid' as const }
+
+  const { waiting, held } = plan, list = Object.hasOwn(attempts, step) ? attempts[step] : [], last = list.at(-1)
+  if (last?.verified) return { status: 'verified' as const }
+  if (last?.ended) return { status: 'failed' as const, reason: last.ended }
+
+  async function save(next: readonly Attempt[]) {
+    const changed = { ...run, version: run.version + 1, attempts: { ...attempts, [step]: next } }
+    try { return await ports.commit(changed, run.version) }
+    // The reply was lost. Read back whether exactly this was saved.
+    catch { return JSON.stringify(await ports.load()) === JSON.stringify(changed) }
+  }
+  // Every offer passes the same holds, also a second offer of the same key.
+  async function hold(deadline: number) {
+    if (nowMs >= deadline) return 'overdue' as const
+    return held.find(item => item.step === step)?.reason ?? (await ports.mayStart(step) === true ? undefined : 'notAllowed' as const)
+  }
+  // A retry gets a new key. The key is the same on every host, so a repeated
+  // request after a crash names the same attempt.
+  async function start(before: readonly Attempt[]) {
+    const block = await hold(deadlineMs)
+    if (block) return { status: 'held' as const, reason: block }
+    const attempt = { key: JSON.stringify([run.id, definition, step, before.length + 1]), deadlineMs }
+    return await save([...before, attempt]) ? { status: 'start' as const, ...attempt } : { status: 'stale' as const }
+  }
+
+  if (!last) {
+    const needs = waiting.find(item => item.step === step)?.needs
+    return needs ? { status: 'waiting' as const, needs } : start([])
+  }
+
+  const { key } = last, outcome = structuredClone(await ports.lookup(key))
+  // An answer about an earlier attempt says nothing about this one.
+  if (outcome.key !== key) return { status: 'invalidReceipt' as const }
+  if (outcome.state === 'verified') return await save([...list.slice(0, -1), { ...last, verified: true }]) ? { status: 'verified' as const } : { status: 'stale' as const }
+  if (outcome.state === 'notStarted') {
+    // An expired attempt keeps its key, so a late answer about it still counts.
+    const block = await hold(last.deadlineMs)
+    return block ? { status: 'held' as const, reason: block } : { status: 'start' as const, key, deadlineMs: last.deadlineMs }
+  }
+  if (outcome.state === 'failed') {
+    const { retryable, evidence } = outcome
+    if (typeof retryable !== 'boolean' || !text(evidence)) return { status: 'invalidReceipt' as const }
+    const ended: Attempt['ended'] = !retryable ? 'notRetryable' : list.length > steps.find(({ id }) => id === step)!.retries ? 'noRetries'
+      : list.some(({ failure }) => failure === evidence) ? 'sameFailure' : undefined
+    const failed = [...list.slice(0, -1), { ...last, failure: evidence, ...(ended ? { ended } : {}) }]
+    if (!ended) return start(failed)
+    return await save(failed) ? { status: 'failed' as const, reason: ended } : { status: 'stale' as const }
+  }
+  // No answer, or still working. Neither one costs a retry, even past the deadline.
+  return { status: outcome.state === 'running' ? 'running' as const : 'unknown' as const, key, deadlineMs: last.deadlineMs, overdue: nowMs >= last.deadlineMs }
+}
