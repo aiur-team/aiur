@@ -48,7 +48,7 @@ function ticket(subject: string, facts: Fact[], bad: Set<Fact>, gaps: string[], 
   const at = (kind: Boundary) => {
     const matches = facts.filter(f => f.kind === kind)
     // Under every claim it is not in the window. With an earlier one beside it, the record is ambiguous.
-    if (matches.every(f => f.occurredMs >= until)) return undefined
+    if (matches.every(f => time(f.occurredMs) && f.occurredMs >= until)) return undefined
     if (matches.some(f => bad.has(f))) return null
     const times = new Set(matches.map(f => f.occurredMs))
     if (times.size <= 1) return matches[0]?.occurredMs
@@ -166,7 +166,7 @@ export function measure(query: Query, permits: (scope: Scope) => boolean) {
     (f.occurredMs < untilMs && (f.kind !== 'sample' || f.occurredMs >= fromMs))))
   const groups = Map.groupBy(available.filter(f => f.kind !== 'sample'), f => f.subject)
   const creations = Map.groupBy([...unique.values()].filter(f => f.kind === 'created'), f => f.subject)
-  const afterwards = Map.groupBy([...unique.values()].filter(f => f.occurredMs >= untilMs &&
+  const afterwards = Map.groupBy([...unique.values()].filter(f => time(f.occurredMs) && f.occurredMs >= untilMs &&
     !['sample', 'created', 'intermediate', 'failed'].includes(f.kind)), f => f.subject)
   const later: string[] = []
   const tickets = Array.from(groups).flatMap(([subject, known]) => {

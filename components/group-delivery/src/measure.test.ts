@@ -381,3 +381,17 @@ test('another valid end decides beside a disputed one, a proof before a merge an
     assert.ok(report.gaps.includes('a: ambiguous ' + disputed))
   }
 })
+
+test('an end with an unusable time never leaves its ticket open, and a damaged later claim still disputes', () => {
+  const created = event('a', 'created', 0)
+  // A time in nanoseconds is a number after the cutoff, but not a time.
+  for (const at of [Number.MAX_SAFE_INTEGER + 1, 1.8e18, Infinity, 110.5]) {
+    const report = result([created, event('a', 'merged', at)])
+    assert.deepEqual([report.tickets[0].status, report.unfinished, report.gaps], ['unknown', [], ['invalid source or time']], String(at))
+  }
+  const early = { ...event('a', 'merged', 110), observedMs: 5 }
+  const report = result([created, event('a', 'merged', 60), early])
+  assert.deepEqual([report.tickets[0].status, report.tickets[0].mergeMs], ['unknown', null])
+  // Alone it is still a time after the window.
+  assert.equal(result([created, early]).tickets[0].status, 'open')
+})
