@@ -6,9 +6,11 @@
   "type": "module",
   "files": [
     "dist/preview.js", "dist/preview.d.ts",
+    "dist/apply.js", "dist/apply.d.ts",
     "NOTICE"
   ],
   "exports": {
-    "./preview": { "types": "./dist/preview.d.ts", "import": "./dist/preview.js" }
+    "./preview": { "types": "./dist/preview.d.ts", "import": "./dist/preview.js" },
+    "./apply": { "types": "./dist/apply.d.ts", "import": "./dist/apply.js" }
   }
 }
