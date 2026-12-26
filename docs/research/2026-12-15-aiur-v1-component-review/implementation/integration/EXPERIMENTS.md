@@ -18,7 +18,7 @@ The [local test runner](https://github.com/aiur-team/aiur/blob/v1/CONTRIBUTING.m
 
 ### Timing targets
 
-A [local timing check](https://github.com/aiur-team/aiur/blob/v1/CONTRIBUTING.md#check-a-timing-target) answers a narrow question about an ordinary test workload. It starts no study. Before editing, bind the metric, minimum reduction, cutoff, exact baseline evidence and all-pass requirement. Use 2–24 sequential observations per revision. Each candidate records a digest of the same goal before starting.
+A [local timing check](https://github.com/aiur-team/aiur/blob/v1/CONTRIBUTING.md#check-a-timing-target) answers a narrow question about an ordinary test workload. It starts no study. Before editing, bind the metric, minimum reduction, cutoff, exact baseline evidence and all-pass requirement. Use 2–24 sequential observations per revision. Prefer at least four. Baselines must fit in the same time window immediately before the goal. Keep at least as many candidate runs, including extra attempts. Each candidate records a digest of the same goal before starting.
 
 | Result | Interpretation |
 | --- | --- |
@@ -26,9 +26,9 @@ A [local timing check](https://github.com/aiur-team/aiur/blob/v1/CONTRIBUTING.md
 | Missed | Even the fastest candidate misses against the slowest baseline. |
 | Inconclusive | Results overlap the target, or identity, timing or correctness evidence is incomplete. |
 
-With 100 and 110 ms baselines, 80 and 90 ms meet a 10% target. A 70 and 110 ms pair is inconclusive. Do not drop the slow run. An unchanged file may be assessed separately when other tests change. Report contention, changed fixtures and any earlier failures. File-level measurements cannot establish an improvement for the full suite.
+With 100 and 110 ms baselines, 80 and 90 ms meet a 10% target. A 70 and 110 ms pair is inconclusive. Do not drop the slow run. An unchanged file may be assessed separately when other tests change. All previous files must still pass at least as many tests. Report contention, changed fixtures and any earlier failures. File-level measurements cannot establish an improvement for the full suite.
 
-A digest detects drift within the supplied records. It does not attest to the host or find omitted local runs. No result authorizes rollout. Use the study design below to investigate causes or estimate uncertainty.
+A digest detects drift within the supplied records. Host identity, omitted local runs and when editing began remain unverified. For important decisions, repeat on the old revision afterward to check for changing load. When editing the reader, compare from the trusted old revision. No result authorizes rollout. Use the study design below to investigate causes or estimate uncertainty.
 
 ## Freeze a study
 

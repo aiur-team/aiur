@@ -67,3 +67,35 @@ test('A preselected file can stay comparable when an unrelated test joins the su
   const skipped = capture(4, 40, goal, { extra: true, skipped: true })
   assert.equal(checkGoal(goal, before, [amended[0], skipped]).outcome, 'inconclusive')
 })
+
+test('Two matching candidate logs must still match the reference workload and use a new revision', () => {
+  const goal = plan()
+  for (const change of [{ revision: old }, { cache: 'cold' }, { parallelism: 8 }, { file: 'different' },
+    { tests: 1 }, { extra: true }]) {
+    const runs = [3, 4].map(id => capture(id, 50, goal, change))
+    assert.equal(checkGoal(goal, before, runs).outcome, 'inconclusive', JSON.stringify(change))
+  }
+  const last = capture(4, 60, goal)
+  for (const first of [capture(3, 60, goal, { at: 3000 }), capture(2, 60, goal)])
+    assert.equal(checkGoal(goal, before, [first, last]).outcome, 'inconclusive')
+})
+
+test('Count every after-run, require at least as many as before and bound baseline age', () => {
+  const control = [...before, capture(3, 108)]
+  const target = { subject: 'suite', percent: 10, createdMs: 4000, untilMs: 10000 }
+  const goal = freezeGoal(control, target)
+  const check = (...ms: number[]) => checkGoal(goal, control, ms.map((t, i) => capture(i + 4, t, goal)))
+  assert.equal(check(80, 85).outcome, 'inconclusive')
+  const met = check(80, 85, 90, 70)
+  assert.equal(met.outcome, 'met')
+  assert.deepEqual(met.runs, { before: 3, after: 4 })
+  assert.equal(check(80, 85, 90, 120).outcome, 'inconclusive')
+  assert.throws(() => freezeGoal(control, { ...target, createdMs: 7000 }))
+})
+
+test('Timing one file cannot hide lost coverage elsewhere', () => {
+  const control = [1, 2].map(id => capture(id, 100, undefined, { extra: true }))
+  const goal = freezeGoal(control, { subject: file, percent: 10, createdMs: 4000, untilMs: 10000 })
+  const runs = [3, 4].map(id => capture(id, 50, goal))
+  assert.equal(checkGoal(goal, control, runs).outcome, 'inconclusive')
+})

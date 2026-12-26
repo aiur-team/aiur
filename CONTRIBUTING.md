@@ -40,18 +40,23 @@ Telemetry records observations. Analytics reads a frozen scope. Experiments owns
 Before an edit, pick the suite or one test path. Specify the smallest useful reduction and hours until cutoff. Here the target is 10% within 24 hours on an already warmed setup. Use a fresh directory for each comparison. Run each command serially.
 
 ```bash
-set -eu
 out=$(mktemp -d)
+printf 'Keep the logs in %s\n' "$out"
 checks=components/group-delivery/checks.mts
 export AIUR_CHECK_CACHE=warm
-node scripts/test-components.mts > "$out/b1"
-node scripts/test-components.mts > "$out/b2"
-node "$checks" --goal 10 24 suite "$out/b1" "$out/b2" > "$out/goal"
+for i in 1 2 3 4; do
+  node scripts/test-components.mts > "$out/b$i" || break
+done
+node "$checks" --goal 10 24 suite "$out"/b{1..4} > "$out/goal"
+```
 
-# After committing the change, repeat with matching inputs and cache state.
-node scripts/test-components.mts --against "$out/goal" > "$out/a1"
-node scripts/test-components.mts --against "$out/goal" > "$out/a2"
-node "$checks" --compare "$out/goal" "$out/b1" "$out/b2" -- "$out/a1" "$out/a2"
+Stop on any error. Commit the change, then repeat on the same machine and cache state.
+
+```bash
+for i in 1 2 3 4; do
+  node scripts/test-components.mts --against "$out/goal" > "$out/a$i" || break
+done
+node "$checks" --compare "$out/goal" "$out"/b{1..4} -- "$out"/a{1..4}
 ```
 
 Replace `suite` with a stable test path to time a specific feature. Keep **all** attempts. Preserve the goal, logs, hardware class, fixtures and helper revisions. See [how to read the result](docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/EXPERIMENTS.md#timing-targets). Use a matching product or delivery metric when the expected benefit is outside the checks.

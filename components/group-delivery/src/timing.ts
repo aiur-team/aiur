@@ -33,7 +33,8 @@ function series(runs: Run[], subject: string) {
 export function freezeGoal(before: Run[], { subject, percent, createdMs, untilMs }: Target) {
   if (!Number.isFinite(percent) || percent <= 0 || percent >= 100 ||
       !Number.isSafeInteger(createdMs) || !Number.isSafeInteger(untilMs) || untilMs <= createdMs ||
-      before.some(run => run.endedMs === null || run.endedMs > createdMs)) throw Error('Invalid timing goal')
+      before.some(run => createdMs - run.startedMs > untilMs - createdMs ||
+        run.endedMs === null || run.endedMs > createdMs)) throw Error('Invalid timing goal')
   const baseline = series(before, subject)
   return JSON.stringify({ version: 1, metric: subject === 'suite' ? 'component-checks/wall' : 'component-checks/file',
     unit: 'ms', direction: 'lower', guard: 'all-pass', subject, percent, createdMs, untilMs,
@@ -41,12 +42,13 @@ export function freezeGoal(before: Run[], { subject, percent, createdMs, untilMs
 }
 
 export function checkGoal(text: string, before: Run[], after: Run[]) {
-  const inconclusive = (reason: string) => ({ outcome: 'inconclusive', reason, minimumReductionPct: null } as const)
+  const runs = { before: before.length, after: after.length }
+  const inconclusive = (reason: string) => ({ outcome: 'inconclusive', runs, reason, minimumReductionPct: null } as const)
   try {
     const plan: Target = JSON.parse(text)
     if (freezeGoal(before, plan) !== text) return inconclusive('Goal or reference evidence changed')
     const digest = sha(text)
-    if (after.length !== before.length || after.some(r => r.goal !== digest || r.startedMs < plan.createdMs ||
+    if (after.length < before.length || after.some(r => r.goal !== digest || r.startedMs < plan.createdMs ||
       r.endedMs === null || r.endedMs > Math.min(plan.untilMs, Date.now()) || before.some(b => b.capture === r.capture)))
       return inconclusive('Missing, reused, unbound or out-of-window run')
 
@@ -54,12 +56,24 @@ export function checkGoal(text: string, before: Run[], after: Run[]) {
     if (left.revision === right.revision || left.signature !== right.signature)
       return inconclusive('Need distinct revisions and matching workloads and environments')
 
+    if (plan.subject !== 'suite') {
+      // Timing one unchanged file permits additions elsewhere, never a smaller test suite.
+      const required = new Map<string, number>()
+      for (const run of before) for (const item of run.items)
+        required.set(item.path, Math.max(required.get(item.path) ?? 0, item.tests!))
+      for (const run of after) {
+        const coverage = new Map(run.items.map(t => [t.path, t.tests!]))
+        for (const [path, count] of required)
+          if ((coverage.get(path) ?? 0) < count) return inconclusive('Lost test coverage')
+      }
+    }
     const fastest = Math.min(...left.timings), slowest = Math.max(...left.timings)
     const minimumReductionPct = 100 * (fastest - Math.max(...right.timings)) / fastest
     const bestReductionPct = 100 * (slowest - Math.min(...right.timings)) / slowest
     const outcome = minimumReductionPct >= plan.percent ? 'met' : bestReductionPct < plan.percent ? 'missed' : 'inconclusive'
-    return { outcome, minimumReductionPct, bestReductionPct, targetPct: plan.percent, before: left,
-      after: right, goal: digest, sources: after.map(run => run.evidenceDigest), interpretation: 'observed timings only' }
+    return { outcome, runs, minimumReductionPct, bestReductionPct, targetPct: plan.percent, before: left,
+      after: right, goal: digest, sources: after.map(run => run.evidenceDigest), interpretation:
+        'Observed timings only. Hardware, omitted runs and when edits began are unverified.' }
   } catch {
     return inconclusive('Invalid goal, incomplete checks or inconsistent runs')
   }
