@@ -15,6 +15,7 @@ export const contract = {
     'The owner keeps one receipt per key and compares the content on every repeat.',
     'The transport knows for certain when nothing was sent. Anything else counts as possibly sent.',
     'The key, its project and its content are saved before the first request, where every client of this caller can read them.',
+    'Looking up a receipt needs current permission for the project where the key was sent, also after the caller moved to another one. Without it the lookup fails and the key stays uncertain.',
   ],
   invariants: [
     'Wrong input, an undeclared version, a missing platform or an early cancellation sends nothing.',
@@ -142,6 +143,10 @@ test('recovery: a second client reads the receipt of the first without writing a
   const lost = run([submit(0, 'x', 'reply lost')])
   assert.deepEqual(lost.told, ['uncertain', 'nothing'])
   assert.deepEqual(step(lost, { type: 'read', by: 1, answer: true }), { ...lost, told: ['uncertain', 'x'] })
+  // Moving to B changes nothing. If the permission for A is gone, the read has no answer.
+  const away = run([submit(0, 'x', 'reply lost'), { type: 'switch' }])
+  assert.deepEqual(step(away, { type: 'read', by: 0, answer: false }), away)
+  assert.equal(step(away, { type: 'read', by: 0, answer: true }).told[0], 'x')
   // Nothing found is not the same as nothing done. The request is still on its way.
   const late = run([submit(0, 'x', 'late'), { type: 'read', by: 0, answer: true }])
   assert.equal(late.told[0], 'uncertain')

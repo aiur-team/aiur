@@ -4,8 +4,8 @@ import test from 'node:test'
 // CLI. A model of its decisions, not a check of shipped code.
 // Sources: components/BO-45.md, reviews V1-45-A to V1-45-D and the V1-45-B row
 // of methods.json.
-// Domains: 2,197 sets of three commands with shared shortcuts, private entries
-// and reserved flags, in two orders; 15,550 runs of command lines of up to four
+// Domains: 50,653 sets of three commands where two share a name, with private
+// entries, reserved flags, two versions and shortcuts that look like a name; 15,550 runs of command lines of up to four
 // arguments with every kind of owner answer; 256 results to print.
 export const contract = {
   owner: 'BO-45',
@@ -17,7 +17,8 @@ export const contract = {
   ],
   invariants: [
     'Help and name lookup load no handler.',
-    'A qualified name means its one declared command. A shared shortcut lists all of them and runs none.',
+    'A name with a dot is qualified. It means its one declared command in a supported version, or nothing. No shortcut can stand in for it, also after it was removed.',
+    'Two supported declarations of one name disable that name only. A shared shortcut lists its commands and runs none.',
     'A command that claims --json or --help is left out alone. The others keep working.',
     'A repeated single value, an unknown argument, or not exactly one input ends with status 2 before anything is read or loaded.',
     'One valid command loads one owner and calls it at most once, with the project and key it was given.',
@@ -38,12 +39,15 @@ export const contract = {
   },
 } as const
 
-export type Command = { name: string, shortcut: string | null, callable: boolean, flags: readonly string[] }
-const usable = (command: Command) => command.callable && !command.flags.some(flag => flag === '--json' || flag === '--help')
-export function resolve(commands: readonly Command[], name: string): { command: string } | { choose: string[] } | 'unknown' {
-  const ready = commands.filter(usable), exact = ready.find(command => command.name === name)
-  if (exact) return { command: exact.name }
-  const named = ready.filter(command => command.shortcut === name).map(command => command.name).sort()
+export type Command = { name: string, major: number, shortcut: string | null, callable: boolean, flags: readonly string[] }
+const usable = (command: Command) => command.callable && command.major === 1 && !command.flags.some(flag => flag === '--json' || flag === '--help')
+export function resolve(commands: readonly Command[], word: string): { command: string } | { choose: string[] } | 'unknown' | 'declared twice' {
+  const ready = commands.filter(usable), twice = (command: Command) => ready.filter(other => other.name === command.name).length > 1
+  const exact = ready.find(command => command.name === word)
+  if (exact) return twice(exact) ? 'declared twice' : { command: exact.name }
+  // A qualified name that is gone stays gone, even if a shortcut looks like it.
+  if (word.includes('.')) return 'unknown'
+  const named = ready.filter(command => command.shortcut === word && !twice(command)).map(command => command.name).sort()
   return named.length > 1 ? { choose: named } : named.length ? { command: named[0] } : 'unknown'
 }
 
@@ -84,7 +88,7 @@ function* choices<T>(options: readonly T[], length: number): Generator<T[]> {
   if (!length) { yield []; return }
   for (const rest of choices(options, length - 1)) for (const option of options) yield [...rest, option]
 }
-const command = (name: string, change: Partial<Command> = {}): Command => ({ name, shortcut: 'show', callable: true, flags: [], ...change })
+const command = (name: string, change: Partial<Command> = {}): Command => ({ name, major: 1, shortcut: 'show', callable: true, flags: [], ...change })
 
 test('allowed: a saved order on standard input reaches one owner once', () => {
   assert.deepEqual(run(['--stdin', '--json'], 'A', 'succeeds'), { reads: ['stdin'], loads: 1, calls: [{ project: 'A', key: null, input: 'stdin' }], status: 0, code: 'ok' })
@@ -98,6 +102,15 @@ test('refused: two inputs, two files, and a shortcut that two owners use', () =>
   assert.deepEqual(resolve([command('request.show'), command('graph.show')], 'show'), { choose: ['graph.show', 'request.show'] })
   // The library entry and the one that claims --json are left out alone.
   assert.equal(resolve([command('lib.show', { callable: false }), command('bad.show', { flags: ['--json'] })], 'bad.show'), 'unknown')
+  assert.equal(resolve([command('bad.show', { flags: ['--help'] })], 'show'), 'unknown')
+  // graph.show was removed. A shortcut with its text belongs to someone else.
+  const other = command('request.answer', { shortcut: 'graph.show' })
+  assert.equal(resolve([other], 'graph.show'), 'unknown')
+  assert.deepEqual(resolve([other], 'request.answer'), { command: 'request.answer' })
+  // Two owners claim one name. Only that name stops working. An old version does not count.
+  const twice = [command('graph.show'), command('graph.show'), command('quota.show')]
+  assert.deepEqual([resolve(twice, 'graph.show'), resolve(twice, 'show')], ['declared twice', { command: 'quota.show' }])
+  assert.deepEqual(resolve([command('graph.show'), command('graph.show', { major: 2 })], 'graph.show'), { command: 'graph.show' })
 })
 
 test('recovery: one file works after the usage error, and a broken Request owner leaves the graph alone', () => {
@@ -110,17 +123,19 @@ test('recovery: one file works after the usage error, and a broken Request owner
 })
 
 function checkNames(rule: typeof resolve) {
-  const names = ['a.show', 'b.show', 'c.graph'], shapes = [null, 'show', 'graph'].flatMap(shortcut => [false, true].flatMap(callable => [[], ['--json']].map(flags => ({ shortcut, callable, flags }))))
+  // The first two claim the same name.
+  const names = ['a.show', 'a.show', 'b.show'], shapes = [null, 'show', 'a.show'].flatMap(shortcut => [false, true].flatMap(callable => [[], ['--json'], ['--help']].flatMap(flags => [1, 2].map(major => ({ shortcut, callable, flags, major })))))
+  const good = new Set(shapes.filter(shape => shape.callable && shape.major === 1 && shape.flags.length === 0))
   let sets = 0
   for (const picked of choices([null, ...shapes], 3)) {
     const commands = picked.flatMap((shape, index) => shape ? [{ name: names[index], ...shape }] : [])
-    const works = names.filter((_, index) => picked[index]?.callable && !picked[index]!.flags.length)
-    for (const name of names) assert.deepEqual(rule(commands, name), works.includes(name) ? { command: name } : 'unknown')
-    for (const shortcut of ['show', 'graph', 'x']) {
-      const using = works.filter(name => picked[names.indexOf(name)]!.shortcut === shortcut)
-      assert.deepEqual(rule(commands, shortcut), !using.length ? 'unknown' : using.length === 1 ? { command: using[0] } : { choose: using })
-      assert.deepEqual(rule(commands.toReversed(), shortcut), rule(commands, shortcut))
-    }
+    const [first, second, third] = picked.map(shape => shape !== null && good.has(shape)), one = first !== second
+    assert.deepEqual(rule(commands, 'a.show'), first && second ? 'declared twice' : one ? { command: 'a.show' } : 'unknown')
+    assert.deepEqual(rule(commands, 'b.show'), third ? { command: 'b.show' } : 'unknown')
+    const using = [...one && picked[first ? 0 : 1]!.shortcut === 'show' ? ['a.show'] : [], ...third && picked[2]!.shortcut === 'show' ? ['b.show'] : []]
+    assert.deepEqual(rule(commands, 'show'), !using.length ? 'unknown' : using.length === 1 ? { command: using[0] } : { choose: using })
+    assert.equal(rule(commands, 'x'), 'unknown')
+    for (const word of ['a.show', 'show']) assert.deepEqual(rule(commands.toReversed(), word), rule(commands, word))
     sets++
   }
   return sets
@@ -163,8 +178,8 @@ function checkOutput(rule: typeof emit) {
   return results
 }
 
-test('exhaustive: 2,197 sets of commands and 256 results', () => {
-  assert.equal(checkNames(resolve), 13 ** 3)
+test('exhaustive: 50,653 sets of commands and 256 results', () => {
+  assert.equal(checkNames(resolve), 37 ** 3)
   assert.equal(checkOutput(emit), 2 ** 5 * 4 * 2)
   assert.deepEqual(emit({ ok: false, code: 'stale' }, [], true), { stdout: '{"ok":false,"code":"stale"}\n', stderr: '', status: 1 })
 })
@@ -191,6 +206,11 @@ test('negative control: each check catches a real weaker rule, for the expected 
   // Running the first of two shortcuts, and dropping every command for one bad flag.
   assert.throws(() => checkNames((commands, name) => { const found = resolve(commands, name); return typeof found !== 'string' && 'choose' in found ? { command: found.choose[0] } : found }), assert.AssertionError)
   assert.throws(() => checkNames((commands, name) => commands.some(item => item.flags.length) ? 'unknown' : resolve(commands, name)), assert.AssertionError)
+  // Letting a shortcut replace a removed name, taking the first of two owners, and accepting any version.
+  assert.throws(() => checkNames((commands, word) => { const found = resolve(commands, word), named = commands.filter(item => item.shortcut === word); return found === 'unknown' && named.length === 1 ? { command: named[0].name } : found }), assert.AssertionError)
+  assert.throws(() => checkNames((commands, word) => { const found = resolve(commands, word); return found === 'declared twice' ? { command: word } : found }), assert.AssertionError)
+  assert.throws(() => checkNames((commands, word) => resolve(commands.map(item => ({ ...item, major: 1 })), word)), assert.AssertionError)
+  assert.equal(checkNames((commands, word) => structuredClone(resolve(commands, word))), 37 ** 3)
   // Printing a warning into the result, showing one reason, and more than one line.
   assert.throws(() => checkOutput((outcome, warnings, json) => { const printed = emit(outcome, warnings, json); return { ...printed, stdout: warnings.join('') + printed.stdout } }), /warning in the wrong place/)
   assert.throws(() => checkOutput((outcome, warnings, json) => emit(outcome.ok ? { ...outcome, value: { ...outcome.value, reasons: outcome.value.reasons.slice(0, 1) } } : outcome, warnings, json)), /lost a field/)
