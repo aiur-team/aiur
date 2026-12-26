@@ -17,7 +17,7 @@ const run: Run = {
 function fixture() {
   const saved = new Map<string, string>()
   const f = {
-    now: 0, opened: 0, inherited: ['read'] as string[], canRestrict: true, effective: {} as Partial<Effective>, sessions: ['s1', 's2'],
+    now: 0, expireOnGuide: false, opened: 0, inherited: ['read'] as string[], canRestrict: true, effective: {} as Partial<Effective>, sessions: ['s1', 's2'],
     receipts: [] as { session: string, step: string, digest: string }[], silent: [] as string[],
     log: [] as string[], turns: [] as TurnInput[], lose: '' as '' | 'open' | 'turn', spent: undefined as string | undefined,
     saved: () => JSON.parse(saved.get('a1')!) as Saved,
@@ -34,6 +34,7 @@ function fixture() {
     async receipts() { return f.receipts },
     async deliver(session, step, { digest, body }) {
       f.log.push('deliver ' + body)
+      if (f.expireOnGuide) f.now = run.limits.deadlineMs
       if (!f.silent.includes(digest)) f.receipts.push({ session, step, digest })
     },
     async turn(session, input) {
@@ -250,4 +251,45 @@ test('a different account cannot evict a valid session and a late optional load 
   assert.equal((await handle.turn('still current')).kind, 'done')
   assert.equal(await handle.loadOptional('layout'), false)
   assert.equal(disclosed(f), 2)
+})
+
+test('a resume during a live turn retires the sender without losing accounting for that turn', async () => {
+  const f = fixture()
+  const stale = await ready(f)
+  f.spent = '2 USD'
+  const active = stale.turn('one')
+  f.inherited.push('remote-write')
+  f.canRestrict = false
+  assert.deepEqual(await f.open(), { kind: 'uncertain' })
+  assert.deepEqual(await active, { kind: 'uncertain' })
+  assert.deepEqual([f.saved().turnOpen, f.saved().spent], [false, '2 USD'])
+  assert.deepEqual(await stale.turn('two'), { kind: 'stopped', reason: 'stale' })
+  assert.equal(await stale.loadOptional('layout'), false)
+  assert.deepEqual(await f.open(), { kind: 'unsupported', unmet: ['extra tool remote-write'] })
+  f.canRestrict = true
+  const resumed = await ready(f)
+  assert.equal((await resumed.turn('new check')).kind, 'done')
+  assert.deepEqual(f.turns.map(t => t.prompt), ['one', 'new check'])
+  assert.equal(f.turns[1].spent, '2 USD')
+  assert.equal(f.opened, 1)
+})
+
+test('a lost turn reply prevents optional disclosure, including a load already in flight', async () => {
+  const f = fixture()
+  const session = await ready(f)
+  const loading = session.loadOptional('layout')
+  f.lose = 'turn'
+  assert.deepEqual(await session.turn('one'), { kind: 'uncertain' })
+  assert.equal(await loading, false)
+  assert.equal(await session.loadOptional('layout'), false)
+  assert.equal(disclosed(f), 2)
+})
+
+test('a deadline reached during required delivery blocks both the next guide and readiness', async () => {
+  for (const required of [[H1], [H1, H2]]) {
+    const f = fixture()
+    f.expireOnGuide = true
+    assert.deepEqual(await f.open({ required }), { kind: 'unsupported', unmet: ['deadline'] })
+    assert.equal(disclosed(f), 1)
+  }
 })
