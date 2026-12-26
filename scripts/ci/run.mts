@@ -1,0 +1,52 @@
+import { execFileSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
+import { dirname, isAbsolute, join } from 'node:path'
+import { inspect, ts } from '../api-docs/inspect.mts'
+import { plan } from './plan.mts'
+import { baseTree, compare, snapshot } from './revisions.mts'
+
+const args = process.argv.slice(2)
+const list = args[0] === '--list'
+if (list) args.shift()
+const audit = args.length === 1 && args[0] === '--all'
+if (!audit && (args.length !== 2 || args[0] !== '--base')) {
+  throw Error('Use node scripts/ci/run.mts [--list] --base FULL_SHA or --all')
+}
+
+const tree = snapshot('HEAD')
+const before = audit ? undefined : baseTree(args[1])
+const changed = before && compare(before, tree)
+const selection = plan(before, tree, changed)
+
+function types(files: string[]) {
+  const compiler = process.env.AIUR_TYPESCRIPT
+  if (!compiler || !isAbsolute(compiler)) throw Error('Set AIUR_TYPESCRIPT to the locked compiler')
+  const program = ts.createProgram(files, {
+    strict: true, noEmit: true, erasableSyntaxOnly: true, allowImportingTsExtensions: true,
+    module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler,
+    paths: { typescript: [join(dirname(compiler), 'typescript.d.ts')] },
+    types: ['node'], typeRoots: [join(dirname(compiler), '../../@types')],
+  })
+  const diagnostics = ts.getPreEmitDiagnostics(program)
+  if (diagnostics.length) throw Error(ts.formatDiagnostics(diagnostics.slice(0, 30), {
+    getCanonicalFileName: file => file, getCurrentDirectory: () => process.cwd(), getNewLine: () => '\n',
+  }))
+}
+
+function execute() {
+  const node = (...args: string[]) => execFileSync(process.execPath, args, { stdio: 'inherit' })
+  const { api, apiTools, bash, checks, full, models, tests } = selection
+  if (selection.types.length) types(selection.types)
+  for (const path of bash) execFileSync('bash', ['-n', '--', path], { stdio: 'inherit' })
+  const errors = api.flatMap(file => inspect(file, readFileSync(file, 'utf8')).errors)
+  if (errors.length) throw Error(errors.join('\n'))
+  const repository = [...checks]
+  if (apiTools) repository.push('scripts/api-docs.test.mts')
+  if (selection.testPlanner) repository.push('scripts/ci/plan.test.mts')
+  if (repository.length) node('scripts/test-components.mts', '--checks', ...repository)
+  if (models.length) node('checks/verify-models.mjs', ...models)
+  if (tests.length) node('scripts/test-components.mts', '--require-managers', ...(full ? [] : ['--selected', ...tests]))
+}
+
+console.log(JSON.stringify({ base: args[1], changed, ...selection }))
+if (!list) execute()

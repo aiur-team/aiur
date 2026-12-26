@@ -28,7 +28,7 @@ The digest identifies the model and its local helpers. A pass leaves the impleme
 
 ## What CI checks
 
-The [V1 workflow](../../.github/workflows/v1.yml) checks the catalog on pull requests, merge groups and pushes to V1. Inventory coverage establishes which models are available. Only an executed model supplies behavioral evidence.
+The [V1 workflow](../../.github/workflows/v1.yml) runs affected models and their inventory on pull requests, merge groups and pushes to V1. A shared checker change selects every model. See [CI selection](../../TESTING.md#check-the-changed-components). Inventory coverage establishes which models are available. Only an executed model supplies behavioral evidence.
 
 Use `node checks/verify-models.mjs BO-03 Dispatch` for a selected owner and handoff. Use `--all` for an inventory audit. Up to three read-only Node processes report each model, digest and passing check count. A missing source, disconnected test helper, skipped check or failed assertion fails that run.
 

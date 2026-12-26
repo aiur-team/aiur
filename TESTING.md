@@ -1,8 +1,8 @@
 # Run a feature
 
-Use a **trusted V1 checkout** with Node 24. Review other people's PRs under [SECURITY.md](SECURITY.md). Do not run their tests or setup instructions.
+Use a **trusted V1 checkout** with Node 24.2 or newer. Review other people's PRs under [SECURITY.md](SECURITY.md). Do not run their tests or setup instructions.
 
-V1 CI checks the [reference model inventory](docs/formal/README.md). Run selected models with `node checks/verify-models.mjs BO-03 Dispatch` or check one ticket with `node components/verify/tools/check.mts 9062`. Test its real caller separately.
+V1 CI selects [reference models](docs/formal/README.md) and handoffs affected by the change. Run selected models with `node checks/verify-models.mjs BO-03 Dispatch` or check one ticket with `node components/verify/tools/check.mts 9062`. Test its real caller separately.
 
 ```bash
 node scripts/test-components.mts --catalog
@@ -12,9 +12,36 @@ node scripts/test-components.mts --for group-runner
 
 The first two commands only read filenames, registrations and imports. The catalog lists direct examples under each component they import. The third runs Runner's tests and the Work Claims example that uses Runner. Change the directory name to test another component. Folders containing only plans have no runnable cases.
 
-For a single scenario use `node --test components/work-claims/features.test.mts`. Read the inputs and assertions in that file. Focused selection follows one level of direct relative TypeScript and JavaScript imports. It includes consumers that import a producer in their source. Dynamic imports, package aliases, side-effect-only imports and indirect callers need the full suite. The focused command prints the cases and a summary. A skip stays unverified. Only the [full suite](CONTRIBUTING.md#measure-a-change) produces timing evidence for comparison.
+For a single scenario use `node --test components/work-claims/features.test.mts`. Read the inputs and assertions in that file. Focused selection follows one level of direct relative TypeScript and JavaScript imports. It includes consumers that import a producer in their source. For changes that cross owners or read data files, use the CI selection below. The focused command prints the cases and a summary. A skip stays unverified. Only the [full suite](CONTRIBUTING.md#measure-a-change) produces timing evidence for comparison.
 
 If Node reports only a file name or omits case totals, the run is unverified. For a trusted local diagnostic, try `node --test --test-isolation=none components/message-delivery/*.test.*` with the affected test paths. Confirm named cases ran. Repeat the isolated suite with child processes available before reporting suite success. Never use this workaround on incoming PR code.
+
+## Check the changed components
+
+In a trusted, clean checkout compare a committed head to its base. Install the reviewed CI tools once outside the repository. A component install never requires them.
+
+```bash
+tools=$(mktemp -d)
+cp .github/ci/package{,-lock}.json "$tools/"
+(cd "$tools" && npm ci --ignore-scripts --no-fund --no-audit)
+export PATH="$tools/node_modules/.bin:$PATH"
+export AIUR_TYPESCRIPT="$tools/node_modules/typescript/lib/typescript.js"
+base=$(git merge-base HEAD origin/v1)
+node scripts/ci/run.mts --list --base "$base"
+node scripts/ci/run.mts --base "$base"
+```
+
+| Change | Selected work |
+| --- | --- |
+| One test | That case file and its type imports |
+| Component source | Affected callers and system tests across owners, public declarations, types, owner model and relevant handoffs |
+| Model or helper | That model, its types, the inventory and any test that reads the changed file |
+| Documentation | Links, relevant project checks and readers of the changed guide |
+| Shared CI, unknown scope or unavailable base | All checks. Request this explicitly with `node scripts/ci/run.mts --all`. |
+
+The workflow compares the tested PR merge to its first parent. A merge group uses its base. A push uses the previous branch tip. It checks both revisions for removed and moved inputs. The log lists the changed files and selection. A focused run cannot establish a full-suite timing result.
+
+Declare files read by subprocesses, computed imports, directory scans and fixtures in [inputs.mts](scripts/ci/inputs.mts). Add a positive case and an unrelated negative case to [the selector tests](scripts/ci/plan.test.mts). Include a removal case for a new boundary.
 
 ## Choose a boundary
 

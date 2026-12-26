@@ -1,0 +1,48 @@
+export const review = 'docs/research/2026-12-15-aiur-v1-component-review/'
+export const design = review + 'implementation/'
+const reuse = 'docs/research/2026-12-17-reuse-options/'
+const volunteers = 'docs/research/2026-12-17-volunteer-agents/'
+const catalog = [
+  review + 'inventory.json', design + 'graph.json', design + 'integration/groups.json',
+  design + 'additions/login-profiles/component.json',
+]
+
+const fixtures: Record<string, string[]> = {
+  'group-runner/features.test.mts': ['components/group-runner/examples/peer.mts'],
+  'group-runner/examples/delegate.test.mts': ['components/group-runner/examples/delegate.mts'],
+  'group-skills/features.test.mts': ['.agents/skills/aiur-tdd/SKILL.md', '.agents/skills/aiur-typescript/SKILL.md'],
+  'group-build-order/features.test.mts': [design + 'graph.json'],
+  'group-delivery/features.test.mts': ['scripts/test-components.mts'],
+  'verify/test/native.test.ts': ['components/verify/tools/native.bash'],
+  'verify/test/models.test.ts': ['components/verify/tools/models.mts'],
+  'verify/test/page.test.ts': ['components/verify/examples/public.json', 'components/verify/src/page.css'],
+  'verify/test/tool.test.ts': ['components/verify/tools/check.mts'],
+  'donate/feedback.test.mjs': ['components/donate/review.sh'],
+  'donate/cli.test.mjs': ['components/donate/test-services.mjs', 'components/donate/SKILL.md'],
+  'donate/plan.mjs': ['components/donate/project.json', ...['graph.json','tracker.json','tools/allowed-paths.mjs',
+    'launch/order.json','launch/donate-scopes.json'].map(path => design + path)],
+}
+
+function readsPacket(path: string) {
+  if (path.startsWith(review)) {
+    const key = path.slice(review.length)
+    return /^(?:(?:plan|inventory)\.json|audit\/.*\.json|implementation\/(?:.*\.m[jt]s|(?:graph|tracker)\.json|sources\/.*\.json|tickets\/V1-01-B\.md))$/.test(key)
+      || /^implementation\/(?:integration\/.*\.json|launch\/(?:ROLES\.md|.*\.json)|integration\/(?:reviews\/01-13|SKILLS|steering\/README)\.md)$/.test(key)
+  }
+  return path.startsWith(reuse) && /\.(?:json|mts)$/.test(path)
+}
+
+/** Include inputs opened by path, data files and subprocesses. Check both trees for directory membership. */
+export function addFileReads(path: string, edge: (from: string, to: string) => void) {
+  const feeds = (relative: string) => edge(path, 'components/' + relative)
+  for (const [consumer, inputs] of Object.entries(fixtures)) if (inputs.includes(path)) feeds(consumer)
+  if (catalog.includes(path)) edge(path, 'docs/formal/catalog.mts')
+  if (readsPacket(path) || catalog.includes(path)) edge(path, 'docs/v1.mts')
+  if (['docs/v1.mts', 'components/verify/SKILL.md', '.agents/skills/aiur-verify/SKILL.md'].includes(path)) {
+    feeds('group-runner/test/profile.test.mts')
+    feeds('group-runner/test/handoff.test.mts')
+  }
+  if (/^docs\/formal\/(?:BO-77|BO-01|Aiur|flows\/Resume)(?:\.mts|\/)/.test(path)) feeds('verify/test/tool.test.ts')
+  if (path.startsWith(volunteers) && path.endsWith('.md')) feeds('donate/cli.test.mjs')
+  if (/^components\/donate\/(?!.*\.test\.)[^/]+\.mjs$/.test(path)) feeds('donate/cli.test.mjs')
+}
