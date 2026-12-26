@@ -6,7 +6,7 @@ import test from 'node:test'
 // Domain: publish: two seed keys, two builders for the first and one for the second, one host slot that another worker can take, an approval that ends and returns, one deadline,
 // one change of the inputs, two results of a setup, a helper that outlives its launcher, one death for each builder, also just before or after the rename, one damaged file, and every order
 // of these actions.
-// Restore: every list of up to two files from fifteen kinds, with a right or wrong key, a right or wrong manifest, and open or closed at the start and at the write. Keys: each of nine
+// Restore: a checkout with two own files, one of them in a folder, and every list of up to two files from seventeen kinds, with a right or wrong key, a right or wrong manifest, and open or closed at the start and at the write. Keys: each of nine
 // inputs changed or missing.
 export const contract = {
   owner: 'BO-27',
@@ -22,7 +22,7 @@ export const contract = {
     'A seed becomes visible only when it is whole, verified, and built from the inputs of its key.',
     'One builder for each key, and never more setups on the host than it has slots. A slow builder and a helper without its launcher keep the lock and the slot.',
     'Nothing is built, shown, used or written while the approval is missing or after the deadline. The check comes again right before each of these effects.',
-    'A checkout gets only declared, regular files inside its own folder, never over a file that is already there, and the copied bytes are the ones that were verified. Otherwise it stays as it was.',
+    'A checkout gets only declared, regular files inside its own folder, never over a file or a folder name that is already there, and the copied bytes are the ones that were verified. Otherwise it stays as it was. The answer names each part that is left out.',
     'A change in one checkout never reaches the seed or another checkout.',
   ],
   progress: 'From every reachable state, once helpers without a launcher end and the other worker leaves, each caller gets a seed or the reason for a normal setup, and no lock or slot stays.',
@@ -60,6 +60,7 @@ export type Entry = { path: string, kind: 'file' | 'link' | 'folder of paths' | 
 export type Seed = { key: string, manifest: string, entries: readonly Entry[] }
 export type WeakerRestore = 'any key' | 'any manifest' | 'follow links' | 'any path' | 'trust the bytes' | 'verify before the copy' | 'share the files' | 'write while checking'
   | 'names can reach the prototype' | 'skip a missing file' | 'copy bound folders' | 'do not ask at the start' | 'do not ask before the write' | 'overwrite own files' | 'one name for a file and a folder'
+  | 'look only inside the seed' | 'hide what is left out'
 // Approved recipe and time left, asked before the work and again before the first write.
 export type Open = { atStart: boolean, atWrite: boolean }
 const digest = (bytes: string) => 'digest of ' + bytes
@@ -67,22 +68,23 @@ const manifestOf = (entries: readonly Entry[]) => digest(JSON.stringify(entries.
 // A file may be called __proto__. A plain assignment would not make a file of it.
 const put = (folder: Record<string, Cell>, path: string, value: Cell) => Object.defineProperty(folder, path, { value, enumerable: true, writable: true, configurable: true })
 /** Copies a verified seed into the checkout, or leaves the checkout untouched. */
-export function restoreSeed(inputs: Inputs, seed: Seed | null, manifest: string, checkout: Record<string, Cell>, open: Open, weaker?: WeakerRestore): 'restored' | { cold: string } {
+export function restoreSeed(inputs: Inputs, seed: Seed | null, manifest: string, checkout: Record<string, Cell>, open: Open, weaker?: WeakerRestore): { skipped: string[] } | { cold: string } {
   const key = seedKey(inputs)
   if (key === 'unknown input') return { cold: key }
   if (!open.atStart && weaker !== 'do not ask at the start') return { cold: 'not open' }
   if (!seed || (seed.key !== key && weaker !== 'any key')) return { cold: 'no seed' }
   if ((seed.manifest !== manifest || manifestOf(seed.entries) !== manifest) && weaker !== 'any manifest') return { cold: 'invalid' }
-  const staging: Record<string, Cell> = weaker === 'write while checking' ? checkout : {}, names = new Set<string>()
+  const staging: Record<string, Cell> = weaker === 'write while checking' ? checkout : {}, names = new Set<string>(), skipped: string[] = []
+  const clash = (a: string, b: string) => a.startsWith(b + '/') || b.startsWith(a + '/')
   for (const { path, kind, digest: expected, cell } of seed.entries) {
-    // A folder that contains absolute paths only works where it was built.
-    if (kind === 'folder of paths' && weaker !== 'copy bound folders') continue
+    // A folder that contains absolute paths only works where it was built. The caller must make it again.
+    if (kind === 'folder of paths' && weaker !== 'copy bound folders') { if (weaker !== 'hide what is left out') skipped.push(path); continue }
     if (kind !== 'file' && weaker !== 'follow links' && weaker !== 'copy bound folders') return { cold: 'invalid' }
     if ((names.has(path) || path.split('/').some(part => ['', '.', '..'].includes(part))) && weaker !== 'any path') return { cold: 'invalid' }
     // A name can be a file or a folder, never both. Work that is already there stays.
-    const nested = [...names].some(name => name.startsWith(path + '/') || path.startsWith(name + '/'))
-    if (nested && weaker !== 'one name for a file and a folder') return { cold: 'invalid' }
+    if ([...names].some(name => clash(name, path)) && weaker !== 'one name for a file and a folder') return { cold: 'invalid' }
     if (Object.hasOwn(checkout, path) && weaker !== 'overwrite own files' && weaker !== 'write while checking') return { cold: 'occupied' }
+    if (weaker !== 'look only inside the seed' && weaker !== 'write while checking' && Object.keys(checkout).some(name => clash(name, path))) return { cold: 'occupied' }
     names.add(path)
     if (!cell) { if (weaker === 'skip a missing file') continue; return { cold: 'invalid' } }
     const copy = weaker === 'share the files' ? cell : { bytes: weaker === 'verify before the copy' ? cell.later ?? cell.bytes : cell.bytes }
@@ -92,7 +94,7 @@ export function restoreSeed(inputs: Inputs, seed: Seed | null, manifest: string,
   }
   if (!open.atWrite && weaker !== 'do not ask before the write') return { cold: 'not open' }
   for (const [path, copy] of Object.entries(staging)) put(checkout, path, copy)
-  return 'restored'
+  return { skipped }
 }
 
 // b1 and b2 want key 0, b3 wants key 1.
@@ -249,7 +251,7 @@ test('BO-27 allowed: one setup, fifteen hits and sixteen private copies', () => 
   }
   assert.deepEqual([hits, state.places[0].shown], [15, 1])
   const seed = seedOf([file('dep/index.js')]), checkouts = Array.from({ length: 16 }, () => ({}) as Record<string, Cell>)
-  for (const checkout of checkouts) assert.equal(restoreSeed(inputs, seed, seed.manifest, checkout, open), 'restored')
+  for (const checkout of checkouts) assert.equal('skipped' in restoreSeed(inputs, seed, seed.manifest, checkout, open), true)
   checkouts[0]['dep/index.js'].bytes = 'edited'
   assert.deepEqual([checkouts.filter(checkout => checkout['dep/index.js'].bytes === 'good').length, seed.entries[0].cell], [15, { bytes: 'good' }])
 })
@@ -263,6 +265,13 @@ test('BO-27 refused: another compiler, a missing recipe, a full host, a link and
   const fine = seedOf([file('a')]), swapped = { ...fine, entries: [file('b')] }
   for (const [seed, manifest] of [[swapped, fine.manifest], [{ ...fine, manifest: 'other' }, fine.manifest], [fine, 'other']] as const)
     assert.deepEqual(restoreSeed(inputs, seed, manifest, {}, open), { cold: 'invalid' })
+  // dep is a file in one checkout and a folder in the other. The seed uses it in the other way.
+  for (const [mine, theirs] of [['dep', 'dep/index.js'], ['dep/x', 'dep']]) {
+    const seed = seedOf([file('first'), file(theirs)]), checkout = { [mine]: { bytes: 'work' } }
+    assert.deepEqual([restoreSeed(inputs, seed, seed.manifest, checkout, open), checkout], [{ cold: 'occupied' }, { [mine]: { bytes: 'work' } }])
+  }
+  const bound = seedOf([file('a'), file('venv', { kind: 'folder of paths' })])
+  assert.deepEqual(restoreSeed(inputs, bound, bound.manifest, {}, open), { skipped: ['venv'] })
   // Two different keys still share the one slot.
   assert.deepEqual(run([...act(0, 'ask', 'take slot', 'build'), ...act(2, 'ask', 'take slot')]).answers.slice(-2), ['locked', 'cold: busy'])
   for (const bad of [file('dep', { kind: 'link' }), file('../sibling/dep'), file('/etc/dep'), file('dep', { cell: { bytes: 'other' } }), file('dep', { cell: null })]) {
@@ -314,18 +323,18 @@ test('BO-27 bounded: every single change of the build inputs', () => {
 function restores(weaker?: WeakerRestore) {
   const kinds = (): Entry[] => [file('a'), file('b'), file('a', { cell: { bytes: 'good', later: 'bad' } }), file('b', { cell: { bytes: 'bad' } }),
     file('b', { cell: { bytes: 'bad', later: 'good' } }), file('a', { cell: null }), file('a', { kind: 'link' }),
-    file('../x'), file('/x'), file('b//c'), file('out', { kind: 'folder of paths' }), file('mine'), file('a/b'), file('b', { kind: 'device' }), file('__proto__')]
+    file('../x'), file('/x'), file('b//c'), file('out', { kind: 'folder of paths' }), file('mine'), file('a/b'), file('b', { kind: 'device' }), file('__proto__'), file('mine/x'), file('own')]
   const faults = new Set<string>(), counts: Record<string, number> = {}
-  for (let i = -1; i < 15; i++) for (let j = -1; j < 15; j++) for (const keyFits of [true, false]) for (const manifestFits of [true, false]) for (const atStart of [true,
+  for (let i = -1; i < 17; i++) for (let j = -1; j < 17; j++) for (const keyFits of [true, false]) for (const manifestFits of [true, false]) for (const atStart of [true,
     false]) for (const atWrite of [true, false]) {
     if (i < 0 && j >= 0) continue
-    const entries = [i, j].filter(n => n >= 0).map(n => kinds()[n]), seed = seedOf(entries, keyFits ? undefined : 'other'), checkout: Record<string, Cell> = { mine: { bytes: 'work' } }
-    const result = restoreSeed(inputs, seed, manifestFits ? seed.manifest : 'other', checkout, { atStart, atWrite }, weaker), name = result === 'restored' ? result : result.cold
+    const entries = [i, j].filter(n => n >= 0).map(n => kinds()[n]), seed = seedOf(entries, keyFits ? undefined : 'other'), checkout: Record<string, Cell> = { mine: { bytes: 'work' }, 'own/x': { bytes: 'work' } }
+    const result = restoreSeed(inputs, seed, manifestFits ? seed.manifest : 'other', checkout, { atStart, atWrite }, weaker), name = 'skipped' in result ? 'restored' : result.cold
     counts[name] = (counts[name] ?? 0) + 1
     // Look only at the folder afterwards, and at the seed after an edit.
-    const added = Object.keys(checkout).filter(path => path !== 'mine')
-    if (checkout.mine.bytes !== 'work') faults.add('own work changed')
-    if (result !== 'restored') {
+    const added = Object.keys(checkout).filter(path => path !== 'mine' && path !== 'own/x')
+    if (checkout.mine.bytes !== 'work' || checkout['own/x'].bytes !== 'work') faults.add('own work changed')
+    if ('cold' in result) {
       if (added.length) faults.add('half a restore')
       const plain = entries.every(entry => (['a', 'b'].includes(entry.path) && entry.kind === 'file' && entry.cell?.bytes === 'good') || entry.path === 'out')
       if (plain && new Set(entries.map(entry => entry.path)).size === entries.length && keyFits && manifestFits && atStart && atWrite) faults.add('needless cold start')
@@ -334,8 +343,11 @@ function restores(weaker?: WeakerRestore) {
     if (!keyFits || !manifestFits) faults.add('files of another build')
     if (!atStart) faults.add('started when it was closed')
     if (!atWrite) faults.add('wrote when it was closed')
-    if (added.includes('a') && added.includes('a/b')) faults.add('one name is a file and a folder')
-    if (added.some(path => !['a', 'b', 'a/b', 'out', '__proto__'].includes(path))) faults.add('file outside the checkout')
+    // Every folder above a file must not be a file itself.
+    const above = Object.keys(checkout).flatMap(path => path.split('/').slice(0, -1).map((_, n, parts) => parts.slice(0, n + 1).join('/')))
+    if (above.some(folder => Object.hasOwn(checkout, folder))) faults.add('one name is a file and a folder')
+    if (result.skipped.length !== entries.filter(entry => entry.path === 'out' && !added.includes('out')).length) faults.add('missing part not named')
+    if (added.some(path => !['a', 'b', 'a/b', 'out', '__proto__', 'mine/x', 'own'].includes(path))) faults.add('file outside the checkout')
     if (added.includes('out')) faults.add('folder with foreign paths')
     if (entries.some(entry => entry.kind === 'link' || entry.kind === 'device')) faults.add('followed a link')
     if (added.some(path => checkout[path].bytes !== 'good')) faults.add('wrong bytes')
@@ -346,12 +358,12 @@ function restores(weaker?: WeakerRestore) {
   return { faults: [...faults], counts }
 }
 test('BO-27 bounded: every small seed that a checkout can meet', () => {
-  assert.deepEqual(restores(), { faults: [], counts: { restored: 32, 'not open': 1960, invalid: 856, 'no seed': 964, occupied: 44 } })
+  assert.deepEqual(restores(), { faults: [], counts: { restored: 32, 'not open': 2488, invalid: 1020, 'no seed': 1228, occupied: 144 } })
   const expected: Record<WeakerRestore, string> = {
     'any key': 'files of another build', 'any manifest': 'files of another build', 'follow links': 'followed a link', 'any path': 'file outside the checkout', 'trust the bytes': 'wrong bytes',
       'verify before the copy': 'wrong bytes',
     'share the files': 'edit reached the seed', 'write while checking': 'half a restore', 'skip a missing file': 'missing file', 'copy bound folders': 'folder with foreign paths',
-      'do not ask at the start': 'started when it was closed', 'do not ask before the write': 'wrote when it was closed', 'overwrite own files': 'own work changed', 'names can reach the prototype': 'missing file',
+      'do not ask at the start': 'started when it was closed', 'do not ask before the write': 'wrote when it was closed', 'overwrite own files': 'own work changed', 'look only inside the seed': 'one name is a file and a folder', 'hide what is left out': 'missing part not named', 'names can reach the prototype': 'missing file',
         'one name for a file and a folder': 'one name is a file and a folder',
   }
   for (const [weaker, fault] of Object.entries(expected)) assert.ok(restores(weaker as WeakerRestore).faults.includes(fault), weaker)

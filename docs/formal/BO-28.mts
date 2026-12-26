@@ -4,7 +4,7 @@ import test from 'node:test'
 // Sources: docs/research/2026-12-15-aiur-v1-component-review/implementation/components/BO-28.md, integration/HOST-CAPACITY.md, integration/reviews/27-39.md,
 // integration/methods.json (V1-28-C), and BO-13.mts for the count of a process tree. No code of this owner is merged yet.
 // Domain: one machine with 4 GiB, 1 GiB protected, and one or two worker slots. Sessions s1 and s2 of two projects that use two names for the machine, and one build
-// inside each. Each needs 1 GiB. A changed request asks for 2. One reboot, an approval that ends and returns, one deadline, a helper that outlives its parent, samples that
+// inside each. Each needs 1 GiB. A changed request asks for 2. A sample finds each worker at its whole amount or at half of it. One reboot, an approval that ends and returns, one deadline, a helper that outlives its parent, samples that
 // are missing, old or from another boot, counts that work or cannot be read, and every order of these actions. Two slots leave out what oneSlotOnly names. Headroom: two readers
 // with 0 to 4 units, no limit or no reading.
 export const contract = {
@@ -13,11 +13,12 @@ export const contract = {
   assumptions: [
     'One local store makes each decision in one step, and every launcher on the machine asks it.',
     'The machine knows that two names mean the same budget. BO-13 seals and counts the tree of exactly one grant.',
-    'A sample names the grants whose use it already contains. If it does not name one, that use counts again.',
+    'A sample says how much each grant used at that moment. What it does not say counts as not used yet.',
     'A worker stays inside its reserved amount (BO-13 enforces it). Other programs stay inside the protected part.',
   ],
   invariants: [
     'Open grants and living process trees together never exceed the worker slots or the memory that is left for workers.',
+    'What a worker reserved and did not use yet stays promised, also when the sample already shows the worker.',
     'Only a recent sample of the same boot can support a new grant. A missing required reading is unknown. It is not zero use and not unlimited.',
     'One dispatch gets one grant. A repeat returns it, and a changed request is a conflict.',
     'A step needs the living grant of its own session. It takes memory but no second worker slot.',
@@ -72,7 +73,9 @@ export function fit(slotsLeft: Reading, needs: readonly Need[], weaker?: WeakerF
 
 // s1 and s2 are sessions. b1 runs inside s1 and b2 inside s2.
 export type Id = 0 | 1 | 2 | 3
-const parentOf = [null, null, 0, 1] as const, usable = 3
+const parentOf = [null, null, 0, 1] as const
+// Memory in halves of a GiB.
+const need = 2, kept = 2, usable = 6
 type Job = {
   grant: 'none' | 'open' | 'released', count: number, boot: 0 | 1
   tree: 'none' | 'running' | 'helper only' | 'gone', starts: number
@@ -81,13 +84,13 @@ type Job = {
 }
 export type State = {
   boot: 0 | 1, over: null | 'approval' | 'deadline', jobs: readonly Job[]
-  // Which trees used memory when the sample was taken.
-  sample: null | { saw: readonly Id[], boot: 0 | 1, old: boolean }
+  // Which trees used memory when the sample was taken, and whether they used half or all of their amount.
+  sample: null | { saw: readonly Id[], half: boolean, boot: 0 | 1, old: boolean }
 }
 type Odd = 'other name' | 'more memory' | 'old boot' | 'wrong parent' | 'store is busy'
 export type Action = { do: 'admit', job: Id, odd?: Odd } | { do: 'count', job: Id, readable: boolean } | { do: 'release' | 'settle' | 'launch' | 'parent exits' | 'tree ends' | 'recover', job: Id }
-  | { do: 'sample' | 'sample gets old' | 'sample is lost' | 'reboot' | 'approval ends' | 'approval returns' | 'deadline passes' }
-export type Weaker = 'names are machines' | 'an old sample counts' | 'a sample of another boot counts' | 'no sample needed' | 'forget what the sample did not see' | 'a repeat grants again'
+  | { do: 'sample' | 'sample at half use' | 'sample gets old' | 'sample is lost' | 'reboot' | 'approval ends' | 'approval returns' | 'deadline passes' }
+export type Weaker = 'names are machines' | 'an old sample counts' | 'a sample of another boot counts' | 'no sample needed' | 'forget what the sample did not see' | 'a seen worker does not grow' | 'a repeat grants again'
   | 'a changed request is a repeat' |
   'a step needs no parent' | 'a step fits any parent' | 'a step counts as a worker' | `${'admit' | 'launch'} after the ${'approval' | 'deadline'}` | 'launch after a reboot' | 'launch again'
     | 'the parent is enough' | 'unread means empty' | 'count any grant' | 'start after the count' | 'release without a count' | 'settle in the same boot' | 'a restart frees at once' |
@@ -102,7 +105,10 @@ export function step(s: State, a: Action, slots: number, weaker?: Weaker): { sta
   const all = (change: Partial<State>) => ({ answer: 'done', state: { ...s, ...change } })
   if (!('job' in a)) {
     switch (a.do) {
-      case 'sample': return all({ sample: { saw: ([0, 1, 2, 3] as const).filter(i => alive(s.jobs[i])), boot: s.boot, old: false } })
+      case 'sample': case 'sample at half use': {
+        const saw = ([0, 1, 2, 3] as const).filter(i => alive(s.jobs[i]))
+        return a.do === 'sample' || saw.length ? all({ sample: { saw, half: a.do !== 'sample', boot: s.boot, old: false } }) : undefined
+      }
       case 'sample gets old': return s.sample && !s.sample.old ? all({ sample: { ...s.sample, old: true } }) : undefined
       case 'sample is lost': return s.sample ? all({ sample: null }) : undefined
       // A reboot ends every process.
@@ -139,11 +145,14 @@ export function step(s: State, a: Action, slots: number, weaker?: Weaker): { sta
       const good = sample && (!sample.old || weaker === 'an old sample counts') && (sample.boot === s.boot || weaker === 'a sample of another boot counts')
       if (!good && weaker !== 'no sample needed') return to('unknown')
       const known = (i: number) => weaker !== 'names are machines' || i % 2 === a.job % 2
-      const promised = s.jobs.filter((other, i) => known(i) && open(other) && !sample?.saw.includes(i as Id) && weaker !== 'forget what the sample did not see').length
+      const used = (i: number) => sample?.saw.includes(i as Id) ? sample.half ? need / 2 : need : 0
+      // Each open grant may still grow from its measured use to its whole amount.
+      const grows = (i: number) => used(i) ? weaker === 'a seen worker does not grow' ? 0 : need - used(i) : weaker === 'forget what the sample did not see' ? 0 : need
+      const promised = s.jobs.reduce((sum, other, i) => known(i) && open(other) ? sum + grows(i) : sum, 0)
       const workers = s.jobs.filter((other, i) => known(i) && open(other) && (parentOf[i] === null || weaker === 'a step counts as a worker')).length
-      const seen = sample ? sample.saw.filter(known).length : 0
+      const seen = sample ? sample.saw.filter(known).reduce<number>((sum, i) => sum + used(i), 0) : 0
       const result = fit(parent === null || weaker === 'a step counts as a worker' ? slots - workers : 'no limit',
-        [{ resource: 'memory', amount: a.odd === 'more memory' ? 2 : 1, readings: [usable + 1 - seen, 'no limit'], unseen: promised, protected: 1 }])
+        [{ resource: 'memory', amount: a.odd === 'more memory' ? 2 * need : need, readings: [usable + kept - seen, 'no limit'], unseen: promised, protected: kept }])
       if ('hold' in result) return to(result.hold)
       // Only the usual amount is granted in this domain, so that the state stays small.
       return a.odd === 'more memory' ? to('would fit') : to('granted', { grant: 'open', count: 1, boot: a.odd === 'old boot' ? 0 : s.boot })
@@ -219,7 +228,7 @@ function broken(before: State, a: Action, after: State, answer: string, slots: n
   if (a.do === 'admit' && a.job > 1 && answer === 'full') return 'step waits for a worker slot'
 }
 const ids = [0, 1, 2, 3] as const
-const actions: Action[] = [...(['sample', 'sample gets old', 'sample is lost', 'reboot', 'approval ends', 'approval returns', 'deadline passes'] as const).map(name => ({ do: name })),
+const actions: Action[] = [...(['sample', 'sample at half use', 'sample gets old', 'sample is lost', 'reboot', 'approval ends', 'approval returns', 'deadline passes'] as const).map(name => ({ do: name })),
   ...ids.flatMap((job): Action[] => [
   { do: 'admit', job }, ...(['other name', 'more memory', 'old boot', 'wrong parent', 'store is busy'] as const).map(odd => ({ do: 'admit' as const, job, odd })),
   ...(['launch', 'parent exits', 'tree ends', 'recover', 'release', 'settle'] as const).map(name => ({ do: name, job })), { do: 'count', job, readable: true }, { do: 'count', job, readable: false },
@@ -230,13 +239,13 @@ const code = (job: Job) => String.fromCharCode(48 + ((((phases.indexOf(job.grant
 const keyOf = ({ jobs, sample, boot, over }: State) => {
   const text = (list: readonly number[]) => list.map(i => code(jobs[i]) + bit(!!sample?.saw.includes(i as Id))).join('')
   const one = text([0, 1, 2, 3]), two = text([1, 0, 3, 2])
-  return (one < two ? one : two) + (sample ? sample.boot + '' + bit(sample.old) : '--') + boot + over
+  return (one < two ? one : two) + (sample ? sample.boot + '' + bit(sample.old) + bit(sample.half) : '--') + boot + over
 }
-// These rules do not depend on the number of slots. One slot tests them, and two slots leave them out.
-const oneSlotOnly = (a: Action) => a.do === 'deadline passes' || a.do === 'sample is lost' || a.do === 'recover' || (a.do === 'count' && !a.readable) || (a.do === 'admit' && !!a.odd)
+// These rules do not depend on the number of slots. One slot tests them, and two slots leave them out. With one slot the memory never runs out, so half use is tested with two.
+const oneSlotOnly = (a: Action) => a.do === 'deadline passes' || a.do === 'sample is lost' || a.do === 'sample gets old' || a.do === 'recover' || (a.do === 'count' && !a.readable) || (a.do === 'admit' && !!a.odd)
 function explore(slots: number, weaker?: Weaker, stopAt?: string) {
   const queue = [start], seen = new Set([keyOf(start)]), answers = new Set<string>(), found = new Set<string>()
-  const list = slots > 1 && !weaker ? actions.filter(action => !oneSlotOnly(action)) : actions
+  const list = actions.filter(action => slots > 1 ? weaker || !oneSlotOnly(action) : action.do !== 'sample at half use')
   let steps = 0
   for (const before of queue) for (const action of list) {
     const next = step(before, action, slots, weaker)
@@ -351,7 +360,7 @@ test('BO-28 bounded: every pair of readings against every small request', () => 
 test('BO-28 bounded: every reachable state of two sessions and their builds', () => {
   const one = explore(1), two = explore(2)
   assert.deepEqual([one.found, two.found], [[], []])
-  assert.deepEqual([one.states, one.steps, two.states, two.steps], [39_093, 2_046_461, 51_088, 1_202_068])
+  assert.deepEqual([one.states, one.steps, two.states, two.steps], [39_093, 2_046_461, 42_846, 1_007_470])
   for (const outcome of ['admit granted', 'admit same grant', 'admit ended before', 'admit conflict', 'admit unknown', 'admit full', 'admit no parent', 'admit old boot', 'admit busy',
     'admit not allowed', 'admit would fit', 'launch started', 'launch old boot',
     'launch no parent', 'launch not allowed', 'launch sealed', 'count empty', 'count still alive', 'count unknown', 'count stale', 'release released', 'release no proof', 'settle settled',
@@ -369,12 +378,12 @@ test('BO-28 bounded: every reachable state of two sessions and their builds', ()
     act({ do: 'approval returns' })
     for (const job of unused) { fresh++; assert.equal(act(admit(job)), 'granted') }
   }
-  assert.equal(fresh, 1360)
+  assert.equal(fresh, 1020)
 })
 
 test('BO-28 negative control: each weaker machine breaks its promise', () => {
   const expected: Record<Weaker, string> = {
-    'names are machines': 'more workers than slots', 'forget what the sample did not see': 'more memory than there is', 'an old sample counts': 'granted on an old reading',
+    'names are machines': 'more workers than slots', 'forget what the sample did not see': 'more memory than there is', 'a seen worker does not grow': 'more memory than there is', 'an old sample counts': 'granted on an old reading',
       'a sample of another boot counts': 'granted on a reading of another boot',
       'no sample needed': 'granted without a reading',
     'a repeat grants again': 'two grants for one dispatch', 'a changed request is a repeat': 'receipt for another request', 'a step needs no parent': 'step without its session',
@@ -387,7 +396,12 @@ test('BO-28 negative control: each weaker machine breaks its promise', () => {
         'a restart frees at once': 'more workers than slots',
     'release the whole project': 'released another grant', 'grant while busy': 'granted outside the store', 'grant for an old boot': 'granted for another boot',
   }
-  for (const [weaker, fault] of Object.entries(expected)) assert.ok(explore(weaker.startsWith('forget') ? 2 : 1, weaker as Weaker, fault).found.includes(fault), weaker)
+  for (const [weaker, fault] of Object.entries(expected)) assert.ok(explore(['forget what the sample did not see', 'a seen worker does not grow'].includes(weaker) ? 2 : 1, weaker as Weaker, fault).found.includes(fault), weaker)
+  // Three workers reserved all the memory and use half of it. The other half is still theirs.
+  const half = [sample, admit(0), admit(1), ...act(0, 'launch'), ...act(1, 'launch'), admit(2), ...act(2, 'launch'), { do: 'sample at half use' } as Action, admit(3)]
+  assert.deepEqual([run(2, half).answers.at(-1), run(2, half, 'a seen worker does not grow').answers.at(-1)], ['pressure', 'granted'])
+  // In numbers: 8 GiB, a worker reserved 4 and uses a half, and 1 is protected. A second worker with 4 waits.
+  assert.deepEqual([fit(4, [memory(4, 7.5, 3.5, 1)]), fit(4, [memory(4, 7.5, 0, 1)])], [{ hold: 'pressure', resource: 'memory' }, { fits: 1 }])
   // The parent of s1 exited and its helper still works. Its slot goes to s2, and two workers share one place.
   const helper = [sample, admit(0), ...act(0, 'launch', 'parent exits'), count(0), ...act(0, 'release'), admit(1)]
   assert.deepEqual([run(1, helper).answers.slice(-3), run(1, helper, 'the parent is enough').answers.slice(-3)], [['still alive', 'no proof', 'full'], ['empty', 'released', 'granted']])

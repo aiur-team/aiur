@@ -21,17 +21,17 @@ export const contract = {
     'Two attempts never get the same folder or one inside the other.',
     'A borrowed folder, an unfinished checkout or the folder of another attempt is never moved or removed.',
     'Nothing goes to the trash or is removed while a helper lives, a hold exists, the rest period runs or the policy only reports.',
-    'Work that exists only in the folder is never moved to the trash or removed. An ignored file, an unpushed commit and work after the last save count too.',
+    'Work that exists only in the folder is never moved to the trash or removed. An ignored file, an unpushed commit, work after the last save and work in the trash count too.',
     'A move frees no space. After a crash both places are inspected, and only a matching identity settles the record.',
   ],
   progress: 'A finished checkout that is still in its place or in the trash can be purged from every reachable state, once the helper stops, the work is saved, '
-    + 'the hold ends, the policy applies and both rest periods pass. One exception: unsaved work in the trash waits while a newcomer has its path.',
+    + 'the hold ends, the policy applies and both rest periods pass.',
   exclusions: [
     'Changes by a process that ignores the host lock (live check on the real file system).',
     'Choosing trash by age and byte budget, and disk pressure. They only decide what to try next.',
     'Isolation from a hostile worker (BO-13) and the content of a seed (BO-27).',
     'Where Git can hide work: stashes, private refs, a paused rebase, hidden index entries. The merged tests of cleanup.ts cover them.',
-    'Trash that was used after the move. The merged cleanup keeps it until it is staged again. Here it can also be purged after a new rest period.',
+    'Trash that was used after the move. The merged cleanup keeps it until it is staged again. Here it can also be purged after the new work is saved and a new rest period passed.',
     'Whether the merged prepare sees another user of a borrowed folder. It checks only the content, so its caller must check the roots.',
     'Saving outputs. This owner only refuses while they are not saved.',
   ],
@@ -162,8 +162,13 @@ export function step(s: State, a: Action, weaker?: Weaker): { state: State, answ
       return where ? to('done', { [where]: { ...s[where]!, helper: false }, rested: false }) : undefined
     }
     // Interrupted setup can leave files too. New work after a save is not in the saved copy.
-    case 'work': return mine && (mine.work === 'nothing' || mine.saved) && (mine.helper || !mine.finished) ? edit({ work: a.kind, saved: false }, { rested: false }) : undefined
-    case 'save': return mine && mine.work !== 'nothing' && !mine.saved ? edit({ saved: true, receipt: true }) : undefined
+    case 'work': return mine && (mine.work === 'nothing' || mine.saved) && (mine.helper || !mine.finished) ? edit({ work: a.kind, saved: false }, { rested: false })
+      : s.trash?.helper && (s.trash.work === 'nothing' || s.trash.saved) ? to('done', { trash: { ...s.trash, work: a.kind, saved: false }, rested: false }) : undefined
+    // Work that a person did in the trash is saved from there.
+    case 'save': {
+      const where = mine && mine.work !== 'nothing' && !mine.saved ? 'path' : s.trash && s.trash.work !== 'nothing' && !s.trash.saved ? 'trash' : null
+      return where ? to('done', { [where]: { ...s[where]!, saved: true, receipt: true } }) : undefined
+    }
     case 'copy lost': {
       const where = s.path?.saved ? 'path' : s.trash?.saved ? 'trash' : null
       return where ? to('done', { [where]: { ...s[where]!, saved: false } }) : undefined
@@ -305,6 +310,9 @@ test('BO-26 recovery: an interrupted setup stays, and a lost reply after the mov
   // A crash in a restore: before the move the folder is in the trash, after it the folder is back.
   const restore = (crash: 'before' | 'after') => run([...simple('finish setup', 'wait'), cleanup, { do: 'restore', crash }, ...simple('reconcile')])
   assert.deepEqual([restore('before').answers.at(-1), restore('after').answers.at(-1)], ['staged', 'ready'])
+  // A person opens the folder in the trash and edits a file there. The edit is not lost.
+  const late: Action[] = [...simple('finish setup', 'wait'), cleanup, ...simple('helper starts'), { do: 'work', kind: 'edit' }, ...simple('helper stops', 'wait'), purge]
+  assert.deepEqual([run(late).answers.at(-1), run([...late, ...simple('save'), purge]).answers.at(-1), run(late, 'purge without checking work').answers.at(-1)], ['preserved: edit', 'purged', 'purged'])
   // The policy changes between two effects. A request with the first revision does nothing.
   assert.deepEqual(run([...simple('finish setup', 'wait'), cleanup, ...simple('wait', 'next policy'), { do: 'purge', policy: 1 }, ...simple('next policy'), purge, { do: 'purge',
     policy: 2 }]).answers.filter(answer => answer !== 'done'),
@@ -329,7 +337,7 @@ test('BO-26 bounded: every request for a folder', () => {
 test('BO-26 bounded: every reachable state of one checkout, its trash and a newcomer', () => {
   const { states, steps, answers, found } = explore()
   assert.deepEqual(found, [])
-  assert.deepEqual([states, steps], [1_470, 73_358])
+  assert.deepEqual([states, steps], [1_830, 92_300])
   for (const outcome of ['cleanup staged', 'cleanup unknown', 'cleanup preserved: helper', 'cleanup preserved: unpushed commit', 'cleanup preserved: hold', 'cleanup preserved: rest',
     'cleanup preserved: unread fact', 'cleanup preserved: unfinished setup',
     'purge purged', 'purge unknown', 'purge preserved: edit', 'purge preserved: mode', 'restore restored', 'restore occupied', 'restore in use', 'cleanup preserved: identity',
@@ -343,19 +351,17 @@ test('BO-26 bounded: every finished checkout that is still in its place can be r
     let state = from
     const act = (action: Action) => { state = step(state, action)?.state ?? state }
     while (state.policy < 2) act({ do: 'next policy' })
-    for (const name of ['reconcile', 'helper stops', 'save', 'end hold', 'wait'] as const) act({ do: name })
-    // A copy that is lost during the grace period needs a restore first.
-    if (state.trash && state.trash.work !== 'nothing' && !state.trash.saved && !state.path) for (const name of ['restore', 'save', 'wait'] as const) act({ do: name })
+    for (const name of ['reconcile', 'helper stops', 'helper stops', 'save', 'save', 'end hold', 'wait'] as const) act({ do: name })
     act({ do: 'cleanup', policy: 2 })
     act({ do: 'wait' })
     act({ do: 'purge', policy: 2 })
-    const inPlace = from.trash ? !(from.path && from.trash.work !== 'nothing' && !from.trash.saved) : from.path?.of === 'attempt 1' && from.path.finished
+    const inPlace = from.trash ? true : from.path?.of === 'attempt 1' && from.path.finished
     const expected = from.purged || (inPlace && from.record !== 'unclear')
     assert.equal(state.purged, !!expected, JSON.stringify(from))
     if (expected) retired++
     else kept++
   }
-  assert.deepEqual([retired, kept], [990, 480])
+  assert.deepEqual([retired, kept], [1602, 228])
 })
 
 test('BO-26 negative control: each weaker rule breaks its promise', () => {
