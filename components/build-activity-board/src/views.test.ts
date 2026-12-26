@@ -1,0 +1,296 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { mountActivityViews, type ActivityIdentity, type ActivityOptions, type GraphContext } from './views.ts'
+
+// A simulated DOM with the few parts that the board uses. A real browser is checked separately.
+let active: Item | undefined
+class Item {
+  children: Item[] = []; parentElement: Item | null = null; className = ''; text = ''; scrollTop = 0; scrollLeft = 0
+  attrs = new Map<string, string>(); styles = new Map<string, string>(); events = new EventTarget(); box = { top: 0, bottom: 0, left: 0, right: 0 }
+  style = { setProperty: (key: string, value: string) => { this.styles.set(key, value) } }
+  tagName: string
+  constructor(tagName = 'main') { this.tagName = tagName }
+  get ownerDocument() { return { createElement: (tag: string) => new Item(tag) } }
+  get textContent(): string { return this.text + this.children.map(item => item.textContent).join(' ') }
+  set textContent(value: string) { this.replaceChildren(); this.text = value }
+  setAttribute(key: string, value: string) { this.attrs.set(key, value) }
+  append(...items: Item[]) { for (const item of items) { item.remove(); item.parentElement = this; this.children.push(item) } }
+  remove() {
+    if (this.all().includes(active!)) active = undefined
+    if (this.parentElement) this.parentElement.children = this.parentElement.children.filter(item => item !== this)
+    this.parentElement = null
+  }
+  replaceChildren(...items: Item[]) { for (const item of [...this.children]) item.remove(); this.append(...items) }
+  all(): Item[] { return [this, ...this.children.flatMap(item => item.all())] }
+  getRootNode() { return { activeElement: active ?? null } }
+  getBoundingClientRect() { return this.box }
+  focus() { active = this }
+  addEventListener(type: string, listener: (event: Event) => void, options?: AddEventListenerOptions) { this.events.addEventListener(type, listener, options) }
+  /** Send one event upwards, as a browser does. */
+  fire(type: string, key?: string) {
+    const event = Object.assign(new Event(type, { cancelable: true }), { key })
+    Object.defineProperty(event, 'target', { value: this })
+    for (let node: Item | null = this; node; node = node.parentElement) node.events.dispatchEvent(event)
+    return event
+  }
+}
+
+const A = { repository: 'org/A', grant: 'a1', revision: 'r1' }
+const ticket = (id: string, more = {}) => ({ id, generation: 'one', title: 'Title ' + id, lifecycle: 'Active' as 'Open' | 'Active' | 'Done', lane: 'L', pauses: [], blockers: [], ...more })
+const data = (tickets = [ticket('8'), ticket('9')], frame = A) => ({
+  access: [frame], asOfMs: 100, maxAgeMs: 20,
+  snapshots: [{ ...frame, observedMs: 90, coverage: 'complete' as const, tickets, jobs: [], graph: [], attempts: [] }],
+})
+const identity = (id: string, more = {}): ActivityIdentity => ({ repository: 'org/A', grant: 'a1', kind: 'ticket', id, generation: 'one', ...more })
+
+function open(options: Partial<ActivityOptions> = {}) {
+  active = undefined
+  const host = new Item(), opened: unknown[] = [], states: unknown[] = []
+  const board = mountActivityViews(host as unknown as HTMLElement, { ...data(), onOpen: (item, view) => { opened.push([view, item.kind, item.id]) }, onState: state => { states.push(state) }, ...options })
+  assert.ok(typeof board !== 'string')
+  const cards = () => host.all().filter(item => item.attrs.get('tabindex') === '0')
+  const card = (id: string) => {
+    const found = cards().filter(item => item.attrs.get('aria-label')!.startsWith('#' + id + ' '))
+    assert.equal(found.length, 1, id)
+    return found[0]
+  }
+  return { host, board, opened, states, cards, card, selected: () => cards().filter(item => item.attrs.has('aria-current')).map(item => item.attrs.get('aria-label')!.split(' ')[0]),
+    find: (className: string) => host.all().filter(item => item.className.split(' ').includes(className)) }
+}
+const focused = () => active?.attrs.get('aria-label')?.split(' ')[0]
+
+test('timeline to board keeps the ticket, its text and the focus when the picture is missing', () => {
+  const picture = new Item('img'), asked: string[] = []
+  const { board, card, opened, selected, find, cards } = open({ state: { view: 'timeline' }, times: () => ({ startMs: 10, endMs: null }),
+    media: ({ identity: { id } }) => { asked.push(id); if (id === '9') throw Error('no picture'); return picture as unknown as HTMLElement } })
+  assert.equal(find('bd-media').length, 1)
+  picture.fire('error')
+  assert.equal(find('bd-media').length, 0)
+  card('8').focus()
+  assert.equal(card('8').fire('keydown', 'Enter').defaultPrevented, true)
+  assert.deepEqual(opened, [['timeline', 'ticket', '8']])
+  assert.equal(board.setView('kanban'), true)
+  assert.deepEqual([focused(), selected()], ['#8', ['#8']])
+  assert.match(card('8').textContent, /#8 Title 8/)
+  assert.equal(cards().length, 2)
+  // A new view or order asks for no picture again. New data does.
+  assert.deepEqual(asked, ['8', '9'])
+  board.update(data())
+  assert.deepEqual(asked, ['8', '9', '8', '9'])
+})
+
+test('focus and selection follow ticket 8 when 9 takes its place, and stop at another generation', () => {
+  const { board, card, selected, host } = open({ state: { view: 'kanban' } })
+  card('8').focus()
+  card('8').fire('click')
+  board.update(data([ticket('9'), ticket('8')]))
+  board.setView('list')
+  assert.deepEqual([focused(), selected()], ['#8', ['#8']])
+  // The same number, filed again, is other work.
+  board.update(data([ticket('9'), ticket('8', { generation: 'two' })]))
+  assert.deepEqual([focused(), selected()], ['List', []])
+  // A card that the board does not own does not get or lose the focus.
+  const outside = new Item('button')
+  outside.focus()
+  board.setView('kanban')
+  assert.equal(active, outside)
+  assert.ok(host.children.length === 1)
+})
+
+test('another view scrolls the board to the focused or selected ticket', () => {
+  const { board, card, find } = open({ times: () => ({ startMs: 1, endMs: 2 }) })
+  card('9').fire('click')
+  const [viewport] = find('activity-viewport')
+  viewport.box = { top: 0, bottom: 50, left: 0, right: 50 }
+  const place = Item.prototype.getBoundingClientRect
+  Item.prototype.getBoundingClientRect = function () { return this === viewport ? this.box : { top: 70, bottom: 90, left: -20, right: 10 } }
+  try {
+    viewport.scrollTop = 5
+    board.setView('timeline')
+    assert.deepEqual([viewport.scrollTop, viewport.scrollLeft], [70, -20])
+    // The same view keeps the place of the reader.
+    viewport.scrollTop = 33
+    board.update(data())
+    assert.equal(viewport.scrollTop, 33)
+    // Each view remembers its own place.
+    viewport.box = { top: 0, bottom: 90, left: -30, right: 10 }
+    board.setView('list')
+    assert.equal(viewport.scrollTop, 5)
+    board.setView('timeline')
+    assert.equal(viewport.scrollTop, 33)
+  } finally { Item.prototype.getBoundingClientRect = place }
+})
+
+test('a card says every hold, and unknown evidence is not shown as ready', () => {
+  const held = ticket('8', { pauses: [{ reason: 'test runs' }], blockers: [{ reason: 'request:Q', step: 'ship' }] })
+  const rows = data([held, ticket('9'), ticket('7', { lifecycle: 'Done' })]), frame = { ...A, id: '9', generation: 'one' }
+  const graph = [{ ...frame, dependency: 'unmet' as const, impact: { revision: 'r1', authorized: true, count: 3 } }]
+  const attempts = [{ ...frame, kind: 'ticket' as const, stalled: true, provider: null }]
+  const { card, board, host, find } = open({ ...rows, snapshots: [{ ...rows.snapshots[0], graph, attempts }], state: { view: 'kanban' } })
+  const words = (id: string) => card(id).children.map(item => item.text)
+  assert.deepEqual(words('8'), ['#8 Title 8', 'Paused: test runs', 'Blocked: request:Q (ship)', 'Dependencies unknown'])
+  assert.deepEqual(words('9'), ['#9 Title 9', 'Waits for other work', 'No progress', '3 waiting for this'])
+  assert.deepEqual(words('7'), ['#7 Title 7'])
+  assert.deepEqual(find('completed'), [card('7')])
+  // Without jobs there is no column for other work.
+  assert.equal(find('kb-col').length, 3)
+  assert.match(card('8').attrs.get('aria-label')!, /Active, Paused: test runs, Blocked: request:Q \(ship\)/)
+  // The source says how old it is, and why it cannot be trusted.
+  assert.match(host.textContent, /org\/A · 0s old/)
+  board.update({ ...rows, asOfMs: 5000 })
+  assert.match(host.textContent, /org\/A · 4s old · stale sample/)
+})
+
+test('a changed grant or unreadable data leaves no row and no selection behind', () => {
+  const { board, card, cards, opened, host, selected } = open()
+  const old = card('8')
+  old.fire('click')
+  assert.equal(board.update({ ...data(), access: [{ ...A, grant: 'a2' }] }), true)
+  assert.deepEqual([cards().length, board.capture()!.selected], [0, null])
+  assert.doesNotMatch(host.textContent, /Title/)
+  old.fire('click')
+  old.fire('keydown', 'Enter')
+  assert.equal(opened.length, 1)
+  assert.equal(board.update({ ...data(), access: null as never }), false)
+  assert.deepEqual([cards().length, board.capture(), board.setView('kanban')], [0, null, false])
+  assert.match(host.textContent, /unavailable/)
+  assert.equal(board.update(data()), true)
+  assert.deepEqual([cards().length, selected()], [2, []])
+  const empty = new Item()
+  assert.equal(mountActivityViews(empty as unknown as HTMLElement, { ...data(), access: null as never }), 'invalid_snapshot')
+  assert.equal(empty.children.length, 0)
+})
+
+test('a saved link restores view, filter and ticket under the current access, or changes nothing', () => {
+  const { board, card, selected, states } = open()
+  board.setScope({ lane: 'L' })
+  card('9').fire('click')
+  board.setView('kanban')
+  const saved = JSON.parse(JSON.stringify(board.capture()))
+  assert.deepEqual(saved, { view: 'kanban', scope: { lane: 'L' }, selected: identity('9') })
+  assert.deepEqual(states.at(-1), saved)
+  board.setScope({})
+  board.setView('list')
+  const here = board.capture()
+  for (const bad of [{ ...saved, selected: identity('5') }, { ...saved, selected: identity('9', { generation: 'two' }) }, { ...saved, selected: identity('9', { grant: 'old' }) },
+    { ...saved, scope: { lane: 4 } }, { view: 'pie', scope: {}, selected: null }, { view: 'list', scope: { lane: 4 }, selected: null }, { view: 'list', scope: {} }, null]) {
+    const count = states.length
+    assert.equal(board.restore(bad), false, JSON.stringify(bad))
+    assert.deepEqual([board.capture(), states.length], [here, count])
+  }
+  assert.equal(board.restore(saved), true)
+  assert.deepEqual([board.capture(), selected()], [saved, ['#9']])
+  assert.equal(board.restore({ view: 'list', scope: {}, selected: null }), true)
+  assert.deepEqual(selected(), [])
+  // The caller cannot change the board through a captured state.
+  board.capture()!.scope.lane = 'other'
+  assert.deepEqual(board.capture()!.scope, {})
+})
+
+test('the timeline follows real time, shortens idle time and lists work without a time', () => {
+  const HOUR = 3_600_000, spans: Record<string, [number, number]> = { 1: [0, 2], 2: [1, 3], 3: [6, 7], 4: [100, 102], 6: [9, 8], 8: [102, 102] }
+  const tickets = ['1', '2', '3', '4', '5', '6', '7', '8'].map(id => ticket(id))
+  const { card, find } = open({ ...data(tickets), state: { view: 'timeline' }, times: ({ id }) => {
+    if (id === '7') throw Error('no times')
+    return spans[id] && { startMs: spans[id][0] * HOUR, endMs: spans[id][1] * HOUR }
+  } })
+  const at = (id: string) => ['top', 'height', 'left'].map(name => parseFloat(card(id).styles.get(name)!))
+  // 36 pixels an hour under a heading of 28. Three idle hours keep their size, and 93 become 30 pixels.
+  // Work that starts when other work ends uses the same place, and one moment still gets a card.
+  assert.deepEqual(['1', '2', '3', '4', '8'].map(at), [[28, 70, 0], [64, 70, 50], [244, 34, 0], [310, 70, 0], [382, 32, 0]])
+  const [rest] = find('activity-unplaced')
+  assert.deepEqual(['5', '6', '7'].map(id => card(id).parentElement), [rest, rest, rest])
+  assert.equal(find('activity-lane')[0].styles.get('height'), '416px')
+  // Running work ends at the time of the data.
+  const { card: live } = open({ ...data([ticket('1'), ticket('2')]), asOfMs: 4 * HOUR, state: { view: 'timeline' }, times: ({ id }) => ({ startMs: id === '1' ? 0 : HOUR, endMs: null }) })
+  assert.deepEqual(['1', '2'].map(id => live(id).styles.get('height')), ['142px', '106px'])
+})
+
+test('Done opens in steps of 40 and keeps the keyboard at the first new card', () => {
+  const { find, cards, board } = open({ ...data(Array.from({ length: 90 }, (_, i) => ticket(String(i + 1), { lifecycle: 'Done' }))), state: { view: 'kanban' } })
+  assert.deepEqual([cards().length, find('kb-more')[0].text], [40, 'Show 40 more'])
+  find('kb-more')[0].fire('click')
+  assert.deepEqual([cards().length, focused(), find('kb-more')[0].text], [80, '#41', 'Show 10 more'])
+  board.setView('list')
+  assert.equal(cards().length, 90)
+  board.setView('kanban')
+  find('kb-more')[0].fire('click')
+  assert.deepEqual([cards().length, find('kb-more').length], [90, 0])
+})
+
+test('a job is its own work, and a link of the host in a card keeps its action', () => {
+  const link = new Item('a'), jobs = [{ id: '8', generation: 'one', title: 'Export' }], base = data()
+  const { cards, opened, find, card, board } = open({ ...base, snapshots: [{ ...base.snapshots[0], jobs }], state: { view: 'kanban' }, media: ({ identity: { id } }) => id === '9' ? link as unknown as HTMLElement : undefined })
+  assert.deepEqual(find('kb-h').map(item => item.textContent), ['To do0', 'In progress2', 'Done0', 'Other work1'])
+  assert.equal(link.fire('click').defaultPrevented, false)
+  card('9').fire('keydown', 'Tab')
+  assert.deepEqual(opened, [])
+  cards().find(item => item.attrs.get('aria-label')!.startsWith('Job 8'))!.fire('keydown', ' ')
+  assert.deepEqual(opened, [['kanban', 'job', '8']])
+  assert.deepEqual(find('kb-col').map(item => item.attrs.get('aria-label')), ['To do, 0 items', 'In progress, 2 items', 'Done, 0 items', 'Other work, 1 item'])
+  // A click beside the cards, and a failed picture that is not a card's, do nothing.
+  find('kb')[0].fire('click')
+  find('kb')[0].fire('error')
+  board.setView('list')
+  assert.deepEqual(cards().map(item => item.children[0].text), ['#8', '#9', 'Job 8'])
+  assert.equal(opened.length, 1)
+})
+
+test('no graph is needed, and a removed or replaced graph can do nothing', () => {
+  const seen: GraphContext[] = [], ended: string[] = []
+  const graph = (name: string) => ({ render(context: GraphContext) { seen.push(context) }, hide() { ended.push(name) } })
+  const { board, selected, card, opened, find } = open({ state: { view: 'graph' } })
+  assert.deepEqual([board.capture()!.view, board.setView('graph'), board.setView('pie' as never)], ['list', false, false])
+  card('9').fire('click')
+  const detach = board.attachGraph(graph('first'))
+  assert.equal(seen.length, 0)
+  assert.equal(board.setView('graph'), true)
+  assert.deepEqual([seen[0].selected, seen[0].rows.length], [identity('9'), 2])
+  board.update(data())
+  assert.equal(seen[1].host, seen[0].host)
+  const origin = new Item() as unknown as HTMLElement
+  seen[1].select(identity('8'))
+  seen[1].open(identity('9'), origin)
+  seen[1].open(identity('5'), origin)
+  assert.deepEqual([board.capture()!.selected, opened], [identity('9'), [['list', 'ticket', '9'], ['graph', 'ticket', '9']]])
+  detach()
+  detach()
+  for (const { select, open } of seen) { select(identity('8')); open(identity('8'), origin) }
+  assert.deepEqual([board.capture()!.view, selected(), ended, opened.length, find('activity-graph').length], ['list', ['#9'], ['first'], 2, 0])
+  // Leaving the graph hides it. A call from an earlier visit does nothing on the next one.
+  const visits = graph('visits'), remove = board.attachGraph(visits), start = seen.length
+  board.setView('graph')
+  board.setView('kanban')
+  seen[start].select(identity('8'))
+  board.setView('graph')
+  seen[start].select(identity('8'))
+  assert.deepEqual([board.capture()!.selected, ended], [identity('9'), ['first', 'visits']])
+  // The keyboard goes from the graph to the selected ticket.
+  ;(seen.at(-1)!.host as unknown as Item).focus()
+  remove()
+  assert.deepEqual([focused(), ended.splice(1)], ['#9', ['visits', 'visits']])
+  // Only the last attached graph is active.
+  const before = seen.length, old = board.attachGraph(graph('second'))
+  board.setView('graph')
+  board.attachGraph(graph('third'))
+  assert.deepEqual([seen.length - before, ended], [2, ['first', 'second']])
+  old()
+  seen[before].select(identity('8'))
+  assert.deepEqual([board.capture()!.view, board.capture()!.selected, ended.length], ['graph', identity('9'), 2])
+  board.dispose()
+  seen.at(-1)!.select(identity('8'))
+  assert.deepEqual(ended, ['first', 'second', 'third'])
+})
+
+test('after disposal the board is gone and late calls do nothing', () => {
+  const { board, host, card, opened, states } = open()
+  const old = card('8'), count = states.length
+  board.dispose()
+  board.dispose()
+  old.fire('click')
+  assert.deepEqual([host.children, board.setView('kanban'), board.setScope({}), board.update(data()), board.capture()], [[], false, false, false, null])
+  assert.equal(board.restore({ view: 'list', scope: {}, selected: null }), false)
+  const ended: number[] = []
+  board.attachGraph({ render() { ended.push(0) }, hide() { ended.push(1) } })()
+  assert.deepEqual([opened, states.length, ended], [[], count, []])
+})
