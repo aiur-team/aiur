@@ -25,7 +25,7 @@ function librarySearch(file: string) {
   }
   if (file.endsWith('/donate.md')) return [{titles:['Donate'], text:'Help build Aiur with spare tokens. Choose your allowance and open a draft pull request.'}]
   if (file.replaceAll('\\','/').endsWith('/v1/overview.md')) return overviewSearch(root)
-  if (file.endsWith('/v1/build-order.md')) return [{ titles: ['Build order'], text: 'Dashboard example. Follow V1 tickets, pull requests, milestones, progress and the dependency graph (DAG).' }]
+  if (file.endsWith('/v1/build-order.md')) return [{ titles: ['Build Order'], text: 'Dashboard example. Follow V1 tickets, pull requests, milestones, progress and the dependency graph (DAG).' }]
   if (file.endsWith('/v1/legacy.md')) return [{titles:['Aiur V0'], text:'Original software factory, dashboard, setup and V0 operating guides'}]
   if (file.endsWith('/v1/quick-start.md')) return [{titles:['Getting started'], text:'Aiur V1 is coming soon, one component at a time'}]
   const slug = file.replaceAll('\\', '/').match(/\/components\/([^/]+)\.md$/)?.[1]
@@ -80,7 +80,7 @@ const handbook = [
     items: [
       { text: 'Overview', link: '/v1/overview' },
       { text: 'Getting started', link: '/v1/quick-start' },
-      { text: 'Build order', link: '/v1/build-order' },
+      { text: 'Build Order', link: '/v1/build-order' },
       { text: 'All skills', link: '/v1/skills' }
     ]
   }

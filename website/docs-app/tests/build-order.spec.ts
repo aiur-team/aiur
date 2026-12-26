@@ -92,7 +92,7 @@ for (const width of [1440, 320]) test('Standalone dashboard and architecture gui
   await page.route('https://api.github.com/**', route=>route.fulfill({json:[]}))
   await page.goto('./build/index.html')
   await expect(page.locator('.tile')).toHaveCount(total)
-  await expect(page.getByRole('heading',{level:1})).toHaveText('Build order')
+  await expect(page.getByRole('heading',{level:1})).toHaveText('Build Order')
   await expect(page.getByRole('link',{name:'How this works'})).toHaveAttribute('href','guide/index.html')
   await page.locator('#refresh').click()
   await expect(page.locator('#stamp')).toContainText('Updated')

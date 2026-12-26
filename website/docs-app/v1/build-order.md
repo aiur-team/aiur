@@ -1,5 +1,5 @@
 ---
-title: Build order
+title: Build Order
 description: Follow the Aiur V1 build. Inspect ticket progress, pull requests and the dependency graph.
 layout: page
 ---
