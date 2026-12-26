@@ -2,9 +2,9 @@ const modes = ['mute', 'async', 'sync', 'steer'] as const
 type Mode = typeof modes[number]
 type Action = 'none' | 'ping' | 'wake' | 'queue' | 'steer' | 'nextTurn'
 
-/** Authenticated actor, normalized addressing, listener settings and verified delivery capabilities for one preview. */
+/** Preview one listener’s delivery options. Set selfMinimum to allow the listener to lower chat attention. */
 export type Preview = {
-  settings: { channel: string, listener: string, mode: Mode, locked: boolean, revision: number }
+  settings: { channel: string, listener: string, mode: Mode, locked: boolean, revision: number, selfMinimum?: Mode }
   channel: string
   listener: string
   actor: 'owner' | 'self'
@@ -32,9 +32,12 @@ export function previewMode(input: Preview) {
     return result('none', 'outside listener scope', null)
   }
   if (!modes.includes(requested) || !modes.includes(settings.mode)) return result('none', 'unknown mode', null)
-  if (actor === 'self' && requested !== settings.mode &&
-      (settings.locked || modes.indexOf(requested) > modes.indexOf(settings.mode))) {
-    return result('none', settings.locked ? 'owner lock' : 'cannot increase attention', settings.mode)
+  if (actor === 'self' && requested !== settings.mode) {
+    const { mode, locked, selfMinimum } = settings
+    if (locked !== false) return result('none', 'owner lock', mode)
+    if (modes.indexOf(requested) > modes.indexOf(mode)) return result('none', 'cannot increase attention', mode)
+    if (!selfMinimum || !modes.includes(selfMinimum)) return result('none', 'self adjustment disabled', mode)
+    if (modes.indexOf(requested) < modes.indexOf(selfMinimum)) return result('none', 'below owner minimum', mode)
   }
   if (attention === 'off' || (attention === undefined && requested === 'mute')) {
     return result('none', 'quiet')

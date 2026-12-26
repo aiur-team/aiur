@@ -57,8 +57,22 @@ test('channel, listener, locks and self-demotion constrain the preview', () => {
   assert.equal(previewMode({ ...base, channel: 'elsewhere' }).wake, false)
   assert.equal(previewMode({ ...base, listener: 'other' }).wake, false)
   assert.equal(previewMode({ ...base, actor: 'self', requested: 'steer' }).wake, false)
-  assert.equal(previewMode({ ...base, actor: 'self' }).action, 'ping')
+  assert.equal(previewMode({ ...base, actor: 'self' }).action, 'none')
+  const allowed = { ...base.settings, selfMinimum: 'async' as const }
+  assert.equal(previewMode({ ...base, settings: allowed, actor: 'self' }).action, 'ping')
   assert.equal(base.settings.mode, 'sync')
+})
+
+test('self-adjustment needs explicit permission and stays within the current owner floor', () => {
+  const order = ['mute', 'async', 'sync', 'steer'] as const
+  for (const mode of order) for (const requested of order) for (const selfMinimum of [...order, undefined]) {
+    for (const locked of [false, true]) {
+      const settings = { ...base.settings, mode, selfMinimum, locked }
+      const result = previewMode({ ...base, settings, actor: 'self', requested, target: 'pull' })
+      const allowed = !locked && selfMinimum && order.slice(order.indexOf(selfMinimum), order.indexOf(mode)).includes(requested)
+      assert.equal(result.effective, allowed ? requested : mode, JSON.stringify({ settings, requested }))
+    }
+  }
 })
 
 test('busy sessions never start another turn, progress stays separate from chat', () => {
