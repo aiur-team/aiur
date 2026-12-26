@@ -14,7 +14,7 @@ function isTest(path) {
   if (/\.d\.[cm]?ts$/.test(name)) return false
   // A generated label cannot exempt a suite selected by the repository runners.
   if (/^checks\/[^/]+\.test\.mjs$/.test(path)) return true
-  if (path.startsWith('components/') && /\.test\.m?ts$/.test(name)) return true
+  if (path.startsWith('components/') && /\.test\.m?ts$|\/test\/.+\.spec\.m?ts$/.test(path)) return true
   if (path.startsWith('docs/formal/')) return true
   if (path.split('/').some(part => skipped.has(part)) || /(?:^|\.)(?:generated|vendor)\./.test(name)) return false
   if (path.startsWith('checks/')) return true
@@ -73,7 +73,8 @@ test('a line ending completes a line and a second ending adds a blank line', () 
 
 test('include test helpers and composition models without imposing a production limit', () => {
   for (const path of ['components/a/src/x.test.ts', 'components/a/test/helper.mts', 'components/a/test-services.mjs',
-    'components/a/generated/a.test.ts', 'components/a/src/cache.generated.test.mts', 'checks/job.generated.test.mjs',
+    'components/a/generated/a.test.ts', 'components/a/test/file.generated.spec.ts',
+    'components/a/src/cache.generated.test.mts', 'checks/job.generated.test.mjs',
     'docs/research/demo/benchmark/pilot.test.mts', 'docs/research/demo/tools/test-view.mjs',
     'docs/formal/BO-02/aux.generated.mts',
     'components/a/tests/cli.rs', 'components/a/src/helper_tests.rs', 'checks/test.cjs', 'scripts/setup.test.bash',

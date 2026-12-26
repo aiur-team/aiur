@@ -83,14 +83,43 @@ test('one new nested failure, absent or empty files, skips and todos cannot turn
   }
 })
 
+test('a component spec fails through the runner and only follows its own imports', t => {
+  const { cwd, put, run } = fixture(t)
+  const path = 'components/chat/test/embed.spec.ts'
+  put('delivery/settings.ts', 'export const enabled = false')
+  put('chat/test/embed.spec.ts', [
+    "import test from 'node:test'",
+    "import { enabled } from '../../delivery/settings.ts'",
+    "test('embed sees delivery', () => { if (!enabled) throw Error('delivery sentinel') })",
+  ].join('\n'))
+  put('chat/unrelated.test.ts', good)
+  const plan = run('--list', '--for', 'delivery')
+  assert.equal(plan.code, 0, plan.output)
+  assert.ok(plan.output.includes(path))
+  assert.doesNotMatch(plan.output, /unrelated/)
+  for (const args of [[], ['--selected', path]]) {
+    const broken = run(...args)
+    assert.equal(broken.code, 1, broken.output)
+    assert.match(broken.output, /delivery sentinel/)
+  }
+  put('delivery/settings.ts', 'export const enabled = true')
+  const selected = run('--selected', path)
+  assert.equal(selected.code, 0, selected.output)
+  assert.match(selected.output, /"passed":1/)
+  symlinkSync(join(cwd, path), join(cwd, 'components/chat/test/linked.spec.ts'))
+  assert.equal(run('--list').code, 1)
+})
+
 test('report an unselected test instead of silently accepting it', t => {
   const { cwd, put, run } = fixture(t)
   const target = put('good.test.ts', good)
   put('elsewhere/new.test.mjs', 'process.exit(2)')
+  put('test/other.spec.cjs', 'process.exit(2)')
   symlinkSync(target, join(cwd, 'components/broken.test.ts'))
   const result = run('--list')
   assert.equal(result.code, 1)
   assert.match(result.output, /new.test.mjs/)
+  assert.match(result.output, /other.spec.cjs/)
   assert.match(result.output, /broken.test.ts/)
 })
 

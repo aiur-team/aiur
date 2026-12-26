@@ -109,15 +109,21 @@ test('A clean local run exports timing and coverage. Uncommitted edits invalidat
   const file = join(repo, 'components', 'feature.test.mts')
   const good = "import test from 'node:test'; test('local', () => {})"
   writeFileSync(file, good)
+  const specs = join(repo, 'components', 'chat', 'test')
+  mkdirSync(specs, { recursive: true })
+  writeFileSync(join(specs, 'embed.spec.ts'), good)
   call('git', 'add', '.')
   call('git', '-c', 'user.name=example', '-c', 'user.email=example@invalid', 'commit', '-qm', 'fixture')
-  const result = readChecks(call(process.execPath, script))
+  const log = call(process.execPath, script)
+  assert.throws(() => readChecks(log.replaceAll('chat/test/', 'chat/../')), /Invalid check selection/)
+  const result = readChecks(log)
+  assert.ok(result.items.some(item => item.path === 'components/chat/test/embed.spec.ts'))
   assert.equal(result.revision, call('git', 'rev-parse', 'HEAD'))
   assert.equal(result.eligible, true)
-  assert.equal(result.files.observed, 1)
+  assert.equal(result.files.observed, 2)
   assert.equal(result.environment.cache, 'unknown')
   assert.ok(result.environment.parallelism > 0)
-  assert.equal(result.totals.passed, 1)
+  assert.equal(result.totals.passed, 2)
   assert.equal(result.goal, null)
   // Bind the exact file before the first test. Even whitespace changes its identity.
   const plan = join(repo, '.git', 'target.json')
@@ -130,8 +136,9 @@ test('A clean local run exports timing and coverage. Uncommitted edits invalidat
   const changed = readChecks(call(process.execPath, script))
   assert.equal(changed.eligible, false)
   assert.notEqual(changed.workload, result.workload)
-  assert.notEqual(changed.items[0].fingerprint, result.items[0].fingerprint)
-  assert.equal(changed.totals.passed, 2)
+  const fingerprint = (row: typeof result) => row.items.find(item => item.path === 'components/feature.test.mts')!.fingerprint
+  assert.notEqual(fingerprint(changed), fingerprint(result))
+  assert.equal(changed.totals.passed, 3)
 })
 
 test('The runner duration must agree with file and clock observations. Selection changes break the fingerprint.', () => {

@@ -9,7 +9,7 @@ import type { Tree } from './revisions.mts'
 const generatorTest = 'scripts/api-docs.test.mts'
 const repository = /^checks\/[^/]+\.test\.mjs$/
 const component = /^components\/[a-z][a-z0-9-]*\//
-const testLike = /\.test\.[cm]?[jt]sx?$/
+const testLike = /\.(?:test|spec)\.[cm]?[jt]sx?$/
 const typed = /^(?:components|docs\/formal|scripts\/(?:ci|api-docs|packages))\/.*\.m?ts$|^scripts\/[^/]+\.mts$/
 const script = /\.(?:sh|bash)$/
 const sorted = (values: Iterable<string>) => [...new Set(values)].sort()

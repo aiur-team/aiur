@@ -64,7 +64,7 @@ export function packagesFor(tree: Tree, impact: Set<string>, api: string[], all:
     if (!file.startsWith('components/')) continue
     if (before && manifest.test(file)) checkPublicEntries(before, tree, file)
     if (file.endsWith('.css') || manifest.test(file)) files.push(file)
-    if (!tree.has(file) && file.endsWith('.ts') && !file.endsWith('.test.ts')) {
+    if (!tree.has(file) && file.endsWith('.ts') && !/\.(?:test|spec)\.ts$/.test(file)) {
       const remaining = ownerRoot(tree, file)
       if (remaining) files.push(remaining + 'package.json')
     }

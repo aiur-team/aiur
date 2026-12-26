@@ -4,7 +4,7 @@ import type { Tree } from './revisions.mts'
 import { addManifestReads } from './packages.mts'
 import { addFileReads } from './inputs.mts'
 
-export const componentCase = /^components\/.+\.test\.m?[jt]s$/
+export const componentCase = /^components\/(?:.+\.test\.m?[jt]s|.+\/test\/.+\.spec\.m?ts)$/
 export const componentSource = /^components\/.+\.[cm]?[jt]sx?$/
 export const packageRoot = (path: string) => path.split('/').slice(0, 2).join('/') + '/'
 type Edge = (input: string, consumer: string) => void

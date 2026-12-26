@@ -10,6 +10,8 @@ node scripts/test-components.mts --list --for group-runner
 node scripts/test-components.mts --for group-runner
 ```
 
+Use `.test.ts` or `.test.mts` for Node cases. A component's `test/` directory also accepts `.spec.ts` and `.spec.mts` with the same Node test interface. A browser driver needs its own explicit setup.
+
 The first two commands only read filenames, registrations and imports. The catalog lists direct examples under each component they import. The third runs Runner's tests and the Work Claims example that uses Runner. Change the directory name to test another component. Folders containing only plans have no runnable cases.
 
 For a single scenario use `node --test components/work-claims/features.test.mts`. Read the inputs and assertions in that file. Focused selection follows one level of direct relative TypeScript and JavaScript imports. It includes consumers that import a producer in their source. For changes that cross owners or read data files, use the CI selection below. The focused command prints the cases and a summary. A skip stays unverified. Only the [full suite](CONTRIBUTING.md#measure-a-change) produces timing evidence for comparison.
