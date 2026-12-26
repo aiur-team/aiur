@@ -184,6 +184,16 @@ Derive a **skill grant manifest** from the approved [profile](../../AGENT-ROLES.
 
 **Replay.** Supply the same guide through a shared brief and two roles. Deliver it once and leave an optional branch unread. Change a required child without renaming it and compact the remote session. The old [name-only record](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/agent_skills/delivered.ex#L11-L41) cannot unlock a turn. Require fresh evidence for the new bytes or keep that step pending.
 
+### Profiled worker
+
+[Runner’s profiled caller](https://github.com/aiur-team/aiur/blob/v1/components/group-runner/src/profile.ts) accepts an authorized assignment for one step. The caller supplies the effective profile and its current revision from the project, separately from the ticket. Bind it to the checkout. The assignment identifies the actual role, tools and required guides. Verify the full chain against the observed installation.
+
+1. Deliver the effective instructions in order. Retain every source when two layers use the same text.
+2. Resolve the declared operations in [Discovery](../components/BO-42.md). [Skills](../components/BO-41.md) checks each required child, grant and file digest. A name or link alone cannot satisfy the profile.
+3. Send the task only after the session confirms all required bodies. Recheck on each turn. An optional read can displace a required guide. Recover that guide before continuing.
+
+[Replay the offline example](https://github.com/aiur-team/aiur/blob/v1/components/group-runner/test/profile.test.mts) with the code role and Verify. Assignment selection, live provider enforcement and proof of the work remain separate. The standalone caller still accepts direct instructions without the directory.
+
 ## Changing roles
 
 One ticket can span design, implementation and review. A task lead or an agent can notice a new specialty when the intended result changes. Recheck on the next affected step, including in the same session. Skip repeated classification on ordinary turns.

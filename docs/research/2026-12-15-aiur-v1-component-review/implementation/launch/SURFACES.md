@@ -20,7 +20,8 @@ For a reviewer, the proposed `agent.resolveRole` check can show which instructio
 | Proposed surface or step | Actual assignment in the plan | Smallest check and limit |
 | --- | --- | --- |
 | Reserve before launch | [A · #9061](../components/BO-01.md#v1-01-a) · `src/attempt.ts` → `reserveAttempt` | Repeat one key and intent. Expect one reservation, zero launches. Changed intent conflicts. |
-| `openSession` provider binding | [B · #9062](../components/BO-01.md#v1-01-b) · `src/session.ts` → `openSession` | A fake session missing a required tool receives zero turns. Require delivery receipts for the current session before its first turn. |
+| `openSession` provider binding | [B · #9062](../components/BO-01.md#v1-01-b) · `src/session.ts` → `openSession` | A fake session missing a required tool receives zero turns. Require current receipts before each prompt. |
+| Profiled worker | [B · #9613](DELEGATION.md#profiled-worker) · `src/profile.ts` → `runProfiledTurn` | Load the approved role and required skill graph before a ticket. Withhold a required child and require zero turns. |
 | `agent.resolveRole` preview | B checks the supplied role. No independent export is assigned. | Preview missing tools without opening a session. A preview cannot attest delivery or grant access. |
 | Recover the original attempt | [C · #9063](../components/BO-01.md#v1-01-c) · `src/recovery.ts` → `recoverAttempt` | After cursor 4, return 5 once for events 4, 5, 5. Lost authority returns `uncertain` without relaunch. |
 | `agent.run` public operation ID · `aiur agent run` | [D · #9064](../components/BO-01.md#v1-01-d) · `examples/delegate.mts` → `reproduceFailure` · example only | From outside the package, recover the same attempt after disconnect. Count one launch. Exit zero with a missing output fails verification. |
