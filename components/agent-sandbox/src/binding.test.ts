@@ -119,5 +119,10 @@ test('a failed save starts nothing and a lost start reply is never repeated', as
   assert.deepEqual(await f.bind(), { kind: 'uncertain' })
   f.fail = ''
   assert.deepEqual(await f.bind(), { kind: 'used', mine: true })
+  // The binding expires or its controls change before the retry. The worker may still be running.
+  for (const change of [{ nowMs: 4000 }, { observed: null }, { observed: { ...observed, effective: { ...profile, network: 'approved' } } }] as Partial<Live>[]) {
+    Object.assign(f.live, { observed, nowMs: 200 }, change)
+    assert.deepEqual(await f.bind(), { kind: 'used', mine: true }, JSON.stringify(change))
+  }
   assert.equal(f.started.length, 1)
 })

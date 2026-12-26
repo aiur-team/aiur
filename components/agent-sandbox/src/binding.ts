@@ -36,10 +36,12 @@ export async function bindWorker({ request, prepared, attempt }: {
   let decision: Bound | { kind: 'spent', use: Workload }
   try {
     decision = await host.admit(binding, live => {
+      // Check this first. A later expiry or control change must not hide a worker that may be running.
+      if (live.usedBy === attempt) return { result: { kind: 'used', mine: true } }
       const now = prepare(request, live.observed, live.nowMs)
       if (now.kind !== 'bound') return { result: now }
       if (now.binding !== binding || now.effectiveHash !== prepared.effectiveHash || live.attempt !== attempt) return { result: { kind: 'stale' } }
-      if (live.usedBy !== undefined) return { result: { kind: 'used', mine: live.usedBy === attempt } }
+      if (live.usedBy !== undefined) return { result: { kind: 'used', mine: false } }
       const use = { binding, attempt, effectiveHash: now.effectiveHash, expiresAtMs: now.expiresAtMs }
       return { result: { kind: 'spent', use }, use }
     })
