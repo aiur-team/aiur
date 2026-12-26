@@ -29,13 +29,13 @@ test('same ticket number, separate repository grants and retained identities', (
   const lookup = { ...query, repository: 'other' }
   const denied = ledger(sample(120), {
     id: 'B', compacted: false,
-    get index(): never { assert.fail('read forbidden index') },
-    get cells(): never { assert.fail('read forbidden cells') },
+    get index(): never { return assert.fail('read forbidden index') },
+    get cells(): never { return assert.fail('read forbidden cells') },
   })
   assert.equal(usage.ticket(lookup, denied), 'forbidden')
   const permitted = { ...ledger(), permits: () => true }
   assert.equal(usage.ticket(lookup, permitted), 'noRecord')
-  const compacted = { ...other, index: null, get cells(): never { assert.fail('read orphan cells') } }
+  const compacted = { ...other, index: null, get cells(): never { return assert.fail('read orphan cells') } }
   assert.equal(usage.ticket(lookup, { ...ledger(sample(120), compacted), permits: () => true }), 'compacted')
 })
 

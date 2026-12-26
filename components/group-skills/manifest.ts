@@ -21,8 +21,13 @@ type Input = {
   maxBytes: number
 }
 
-function failure(error: string, at: string) {
-  return { error, at } as const
+// Only one side carries values, so a caller can check error or stage directly.
+export type Plan =
+  | { error: string, at: string, stage?: undefined, optional?: undefined }
+  | { error?: undefined, stage: { path: string, sha256: string, owners: string[] }[], optional: string[] }
+
+function failure(error: string, at: string): Plan {
+  return { error, at }
 }
 
 function portable(path: string) {
@@ -33,7 +38,7 @@ function portable(path: string) {
 
 // The trusted manifest pins root bytes and dependency IDs. Aliases are display
 // labels only. No filesystem lookup or installation is part of this preview.
-export function planSkills(input: Input) {
+export function planSkills(input: Input): Plan {
   const entries = new Map<string, Entry>()
   const actions = new Map<string, Entry>()
   for (const entry of input.manifest) {
@@ -103,5 +108,5 @@ export function planSkills(input: Input) {
       return failure('digestMismatch', path)
     stage.push({ path, sha256, owners: [...owners] })
   }
-  return { stage, optional: [...optional].filter(id => !included.has(id)).sort() } as const
+  return { stage, optional: [...optional].filter(id => !included.has(id)).sort() }
 }
