@@ -39,6 +39,7 @@ function connect(file: string, { project, user }: Caller) {
 type Step = { id: string, request?: string }
 /**
  * Decide what a workflow may do after a restart, only by reading. A step waits for its own request and for nothing else.
+ * A plan that links a step to the question of another step is out of date, and gets no decision from it.
  * `changed` names answers that differ from the choice that shipped provisionally, with one stable key each.
  */
 function resumeReview(reads: Authority, steps: readonly Step[]) {
@@ -47,7 +48,9 @@ function resumeReview(reads: Authority, steps: readonly Step[]) {
     if (request === undefined) { runnable.push(id); continue }
     const question = questions.read(reads, request)
     if (typeof question === 'string') { waiting.push({ step: id, reason: question }); continue }
-    const { revision, command, evidenceHash, blocking, provisionalOption } = question
+    const { revision, command, evidenceHash, blocking, provisionalOption, requiredEffect } = question
+    // An answer releases only the step that its question names.
+    if (blocking && requiredEffect?.step !== id) { waiting.push({ step: id, reason: 'question for ' + requiredEffect?.step }); continue }
     if (command) decisions.push({ request, revision, evidenceHash, ...command })
     if (!blocking && command && command.choice !== provisionalOption) changed.push({ key: JSON.stringify([request, revision]), choice: command.choice })
     if (!blocking || command?.choice === 'approve') runnable.push(id)
@@ -254,6 +257,21 @@ test('an answer that asks for changes keeps its step waiting, and one approval r
   assert.deepEqual([resume('creator', 'P', steps).waiting, stillOpen()], [[{ step: 'publish', reason: 'open' }], [['design', 2]]])
   answers.respond(writes, { request_id: 'design', revision: 2, choice: 'approve', key: 'c' })
   assert.deepEqual(resume('creator', 'P', steps).runnable, ['publish', 'credits', 'audio'])
+})
+
+test('an approval never releases another step that an old plan links to it', t => {
+  const { as, open, resume } = setup(t)
+  open()
+  const old = [{ id: 'delete assets', request: 'design' }, { id: 'publish', request: 'design' }]
+  const wait = { step: 'delete assets', reason: 'question for publish' }
+  assert.deepEqual(resume('creator', 'P', old).waiting, [wait, { step: 'publish', reason: 'open' }])
+  answers.respond(as('creator').writes, { request_id: 'design', revision: 1, choice: 'approve', key: 'a' })
+  const { runnable, waiting, decisions } = resume('creator', 'P', old)
+  assert.deepEqual([runnable, waiting, decisions.length], [['publish'], [wait], 1])
+  // A new revision can move the question to another step. The old step then waits, even after the approval.
+  open(2, { requiredEffect: { step: 'delete assets', reason: 'needs sign-off' } })
+  answers.respond(as('creator').writes, { request_id: 'design', revision: 2, choice: 'approve', key: 'b' })
+  assert.deepEqual([resume('creator', 'P', old).runnable, resume().waiting], [['delete assets'], [{ step: 'publish', reason: 'question for delete assets' }]])
 })
 
 test('after a provisional delivery the same answer creates nothing, and another answer creates one follow-up', t => {
