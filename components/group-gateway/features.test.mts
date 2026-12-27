@@ -40,6 +40,7 @@ const receipt = {
 /** Simulated wire, journal and owner. Receipt retention and the receiver share a clock that only moves forward. */
 async function deliver(start: State, end: State) {
   let live = start, sends = 0, reads = 0, effects = 0
+  let starts = 0, finishes = 0
   let record: CallRecord | undefined
   const receiver: Receiver = {
     gateway: 'A', machine: () => ({ ...binding, boot: String(live.boot) }),
@@ -62,8 +63,16 @@ async function deliver(start: State, end: State) {
     },
     journal: {
       async read() { return record },
-      async begin(_, row) { if (record) return false; record = row; return true },
-      async finish(_, outcome) { assert.ok(record); assert.equal(record.outcome, null); record.outcome = outcome },
+      async begin(_, row) {
+        starts++
+        if (record) return false
+        record = row
+        return true
+      },
+      async finish(_, outcome) {
+        finishes++
+        if (record) record.outcome = outcome
+      },
     },
   }
   async function ask() {
@@ -77,11 +86,13 @@ async function deliver(start: State, end: State) {
   const saved = record.outcome?.status ?? null
   const again = await ask()
   assert.equal(record.outcome?.status ?? null, saved)
-  assert.deepEqual([sends, reads, effects], [1, 1, 0])
+  // The sender tolerates journal errors, so check writes outside the callback.
+  assert.deepEqual([starts, finishes, sends, reads, effects], [1, Number(saved !== null), 1, 1, 0])
   return { first, saved, again }
 }
 
 test('Gateway matches BO-38 if a grant or receipt expires while checking a rejected delivery', async () => {
+  let orders = 0
   const counts = { done: 0, refused: 0, unknown: 0, denied: 0 }
   const send = { do: 'send', content: '{}' } as const
   const sent = play(['discover', send]).state
@@ -91,7 +102,13 @@ test('Gateway matches BO-38 if a grant or receipt expires while checking a rejec
       // A committed pause already advanced the generation.
       const start = reason === 'local change' && base.proof ? base : step(base, { do: reason })?.state
       assert.ok(start)
+      const seen = new Set<string>()
       for (const { state, order } of during(start)) {
+        orders++
+        // The receiver observes the state on entry and at read completion only.
+        const key = JSON.stringify(state)
+        if (seen.has(key)) continue
+        seen.add(key)
         const first = expected(state)
         counts[first]++
         const saved = first === 'done' || first === 'refused' ? first : null
@@ -99,5 +116,6 @@ test('Gateway matches BO-38 if a grant or receipt expires while checking a rejec
       }
     }
   }
-  assert.deepEqual(counts, { done: 26, refused: 15, unknown: 60, denied: 335 })
+  assert.equal(orders, 436)
+  assert.deepEqual(counts, { done: 16, refused: 12, unknown: 20, denied: 48 })
 })
