@@ -39,10 +39,21 @@ const cap = (max: number): Bound => ({ key: 'workspace.slots', by: 'machine', re
 const to = (worker: string, boot = '1'): Boot => ({ project: 'garden', run: 'r', worker, boot })
 
 function host(projectSlots = 2) {
-  const now = { ms: 100, owners: [workspace(), review], bounds: [cap(4)], projectSlots, run: undefined as Input['run'] }
+  type Refused = { revision: string, error: string, key: string, layer: string }
+  const now = { ms: 100, owners: [workspace(), review], bounds: [cap(4)], projectSlots, file: 'file-7', run: undefined as Input['run'], refused: undefined as Refused | undefined }
+  const resolve = (slots: unknown, file: string, run = now.run) => resolveSettings({ project: 'garden', owners: now.owners, activeRun: 'r', nowMs: now.ms, run,
+    profile: { revision: 'p1', values: {} }, projectValues: { revision: file, values: { workspace: { slots } } } })
+  // Keep the settings in use when a new file is refused, and remember why.
+  function reload(slots: unknown, file: string) {
+    const result = resolve(slots, file)
+    now.refused = result.error === undefined ? undefined : { revision: file, error: result.error, key: result.key, layer: result.layer }
+    if (now.refused) return false
+    now.projectSlots = slots as number
+    now.file = file
+    return true
+  }
   const settings = () => {
-    const result = resolveSettings({ project: 'garden', owners: now.owners, activeRun: 'r', nowMs: now.ms, run: now.run,
-      profile: { revision: 'p1', values: {} }, projectValues: { revision: 'file-7', values: { workspace: { slots: now.projectSlots } } } })
+    const result = resolve(now.projectSlots, now.file)
     assert.ok(result.error === undefined)
     return result
   }
@@ -55,7 +66,7 @@ function host(projectSlots = 2) {
     const current = isConfirmed(row) && row.sent.revision === settings().revision
     return running < (current ? Number(wanted.value) : Math.min(Number(wanted.value), lastSlots))
   }
-  return { now, settings, explain, mayStart }
+  return { now, resolve, reload, settings, explain, mayStart }
 }
 const override = (value: number, expiresMs: number) => ({ id: 'r', project: 'garden', revision: 'pref-1', expiresMs, values: { workspace: { slots: value } } })
 
@@ -133,6 +144,63 @@ test('a row of another project, run or worker is not reused for the same boot na
     assert.deepEqual([next.sent.issue, next.confirmed, isConfirmed(next)], [1, undefined, false], part)
     assert.equal(next[part as 'project'], 'other')
   }
+})
+
+test('a refused reload is shown beside the last confirmed value, and the lower limit already counts', () => {
+  const h = host(4)
+  let row = send(undefined, to('B'), h.settings().revision)
+  const first = answer(row)
+  row = confirmSettings(row, first)
+  assert.equal(h.mayStart(row, 3, 4), true)
+
+  // The machine limit falls to two while a broken file arrives.
+  h.now.bounds = [cap(2)]
+  for (const slots of ['four', null, 2.5, { max: 2 }]) {
+    assert.equal(h.reload(slots, 'file-8'), false)
+    assert.deepEqual(h.now.refused, { revision: 'file-8', error: 'invalidValue', key: 'workspace.slots', layer: 'project' })
+  }
+  // B still runs four, and the page says so. Four of file-7 is above the limit of right now.
+  assert.deepEqual([isConfirmed(row), row.confirmed], [true, { boot: '1', issue: 1, revision: first.revision }])
+  const kept = h.explain('workspace.slots')
+  assert.equal(kept.error, 'exceedsLimit')
+  assert.deepEqual([kept.value, kept.revision, kept.limits], [4, 'file-7', [{ kind: 'max', by: 'machine', revision: 'm2', value: 2 }]])
+  assert.deepEqual([0, 1, 2, 3].map(running => h.mayStart(row, running, 4)), [false, false, false, false])
+  // The confirmation alone would admit a third.
+  assert.equal(isConfirmed(row) && 2 < Number(kept.value), true)
+
+  // Back under a new boot, B is pending. Neither its old answer nor the refused file helps.
+  row = send(row, to('B', '2'), h.settings().revision)
+  assert.equal(confirmSettings(row, first), row)
+  assert.deepEqual([isConfirmed(row), row.confirmed?.boot, h.mayStart(row, 1, 4)], [false, '1', false])
+
+  // A valid file replaces both. Two may run at once, the third waits, also after the new answer.
+  assert.equal(h.reload(2, 'file-9'), true)
+  const replaced = h.explain('workspace.slots')
+  assert.ok(replaced.error === undefined)
+  assert.deepEqual([h.now.refused, replaced.value, replaced.revision], [undefined, 2, 'file-9'])
+  row = send(row, to('B', '2'), h.settings().revision)
+  assert.deepEqual([isConfirmed(row), h.mayStart(row, 1, 4), h.mayStart(row, 2, 4)], [false, true, false])
+  assert.equal(confirmSettings(row, first), row)
+  row = confirmSettings(row, answer(row))
+  assert.deepEqual([isConfirmed(row), h.mayStart(row, 1, 4), h.mayStart(row, 2, 4)], [true, true, false])
+})
+
+test('a refused reload leaves the preference, its source and the required review as they were', () => {
+  const h = host()
+  h.now.run = override(1, 200)
+  const shown = () => (['workspace.slots', 'review.required'] as const).map(key => {
+    const { error, value, layer, revision } = { value: undefined, layer: undefined, revision: undefined, ...h.explain(key) }
+    return [error, value, layer, revision]
+  })
+  const before = shown(), revision = h.settings().revision
+  assert.deepEqual(before, [[undefined, 1, 'run', 'pref-1'], [undefined, true, 'default', 'v1']])
+  assert.equal(h.reload('four', 'file-8'), false)
+  assert.deepEqual([shown(), h.settings().revision], [before, revision])
+  // A preference still cannot remove the review.
+  const { error, key, layer } = h.resolve(2, 'file-7', { ...override(1, 200), values: { review: { required: false } } }) as { error: string, key: string, layer: string }
+  assert.deepEqual([error, key, layer], ['lockedKey', 'review.required', 'run'])
+  h.now.ms = 200
+  assert.deepEqual(shown()[0], [undefined, 2, 'project', 'file-7'])
 })
 
 test('after a reconnect the preference shows its source and the review stays required', () => {
