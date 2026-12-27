@@ -6,12 +6,26 @@
   "type": "module",
   "files": [
     "dist/speak.js", "dist/speak.d.ts",
+    "dist/wav.js", "dist/wav.d.ts",
     "NOTICE"
   ],
   "exports": {
-    "./speak": { "types": "./dist/speak.d.ts", "import": "./dist/speak.js" }
+    "./speak": { "types": "./dist/speak.d.ts", "import": "./dist/speak.js" },
+    "./wav": { "types": "./dist/wav.d.ts", "import": "./dist/wav.js" }
   },
   "aiurTypes": {
-    "./speak": "web+node"
+    "./speak": "web+node",
+    "./wav": "node"
+  },
+  "engines": {
+    "node": ">=24.2.0"
+  },
+  "peerDependencies": {
+    "@types/node": "^24.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@types/node": {
+      "optional": true
+    }
   }
 }
