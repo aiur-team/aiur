@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { decide, type Snapshot } from './decide.ts'
+import { sampleIntake } from './intake.ts'
 
 const ticket: Snapshot = {
   ref: 'R/1', revision: 'r1', generation: 'g1', scope: 'R', atMs: 10,
@@ -96,10 +97,45 @@ test('intake advice counts a draft and its reservation once and requires sustain
   } as const
   const severe = { ...intake, places: ['a', 'b', 'c', 'd'], stalled: true, progress: false }
   assert.equal(project({ intake: severe }).intake?.mode, 'stop')
+  const configured = { ...severe, mode: 'observe', diagnosing: true }
+  assert.deepEqual(project({ intake: configured }).intake, project({ intake: severe }).intake)
   assert.equal(project({ intake: { ...severe, previous: 'stop', progress: true } }).intake?.mode, 'finish')
   assert.equal(project({ intake }).intake?.mode, 'finish')
   assert.equal(project({ intake: { ...intake, calmSamples: 2 } }).intake?.mode, 'normal')
   assert.equal(project({ intake: { ...intake, previous: 'stop', complete: false } }).intake?.mode, 'stop')
+})
+
+test('a measured zero cannot release a pressure stop in the existing ticket preview', () => {
+  const intake = {
+    target: 'R/main', revision: 'settings-4', previous: 'stop', places: [], window: 0,
+    conflicts: 0, complete: true, calmSamples: 2, stalled: false, progress: true,
+    baseIncident: false, overdue: false, arrivalsAheadTwice: false,
+  } as const
+  assert.deepEqual(project({ intake }).intake, {
+    target: 'R/main', revision: 'settings-4', mode: 'stop', reasons: ['no fresh capacity'],
+  })
+})
+
+test('the ticket projects the target settings and reasons without changing pickup, authority or a hold', () => {
+  const sample = {
+    target: 'R/main', revision: 'settings-4', atMs: 0, sampleMs: 10, horizonMs: 100,
+    window: 10, arrivals: 2, landed: 2, complete: true, places: ['a', 'a', 'b', 'c'],
+    conflicts: 3, oldestActionableMs: 0, baseIncident: false, progress: false,
+  }
+  const limits = { conflictRatio: .2, severeConflictRatio: .2, minimumStallMs: 10, landingIntervals: 1 }
+  const first = sampleIntake(undefined, sample, limits)
+  assert.equal(first.mode, 'finish')
+  const intake = sampleIntake(first, { ...sample, atMs: 10 }, limits)
+  assert.equal(intake.count, 3)
+  assert.equal(intake.mode, 'stop')
+  assert.deepEqual(project({ intake }).intake, {
+    target: 'R/main', revision: 'settings-4', mode: 'stop', reasons: ['severe pressure without progress'],
+  })
+  for (const change of [{}, { granted: false }, { labels: ['aiur:paused'] }]) {
+    const { intake: advice, ...result } = project({ ...change, intake })
+    assert.deepEqual({ ...result, intake: undefined }, project(change))
+    assert.equal(advice?.mode, 'stop')
+  }
 })
 
 test('a known ticket hold wins over missing evidence without erasing the gap', () => {
