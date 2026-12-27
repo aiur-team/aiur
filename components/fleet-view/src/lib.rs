@@ -136,6 +136,8 @@ pub struct Row<'a> {
     pub sources: BTreeSet<Evidence<'a>>,
     /// Latest child evidence by scoped attempt.
     pub children: BTreeMap<&'a str, Child<'a>>,
+    /// Attempts with incompatible origin gateways. Never infer ownership or a stop from these.
+    pub conflicting_children: BTreeSet<&'a str>,
     /// Every distinct claim with its own dated sources. No entry means missing history.
     pub claims: BTreeMap<Claim<'a>, BTreeSet<Evidence<'a>>>,
 }
@@ -151,7 +153,7 @@ pub struct Fleet<'a> {
     pub missing: BTreeSet<Source<'a>>,
     /// A requested source is missing, incomplete, stale or inconsistent.
     pub partial: bool,
-    /// Shared readings with age in milliseconds, absent on disagreement.
+    /// Freshest reading and age per budget. None if unavailable or the newest readings conflict.
     pub capacity: BTreeMap<&'a str, Option<(Capacity<'a>, u64)>>,
 }
 
@@ -184,7 +186,15 @@ impl<'a> Row<'a> {
         self.deadline_ms = self.deadline_ms.into_iter().chain(item.deadline_ms).min();
     }
 
-    fn child(&mut self, child: Child<'a>) {
+    fn record_child(&mut self, child: Child<'a>) -> bool {
+        if self.conflicting_children.contains(child.attempt) {
+            return false;
+        }
+        if self.children.get(child.attempt).is_some_and(|c| c.gateway != child.gateway) {
+            self.children.remove(child.attempt);
+            self.conflicting_children.insert(child.attempt);
+            return false;
+        }
         let saved = self.children.entry(child.attempt).or_insert(child);
         // A late mirror can have a newer timestamp and still lack the stop receipt.
         let stopped = saved.stop_ack_ms.max(child.stop_ack_ms);
@@ -192,24 +202,40 @@ impl<'a> Row<'a> {
             *saved = child;
         }
         saved.stop_ack_ms = stopped;
+        true
     }
 }
 
 impl<'a> Fleet<'a> {
-    fn record_capacity(&mut self, sample: Capacity<'a>, current: bool, now: u64, stale: u64) {
+    fn record_capacity(
+        &mut self,
+        sample: Capacity<'a>,
+        current: bool,
+        now: u64,
+        stale: u64,
+        newest: &mut BTreeMap<&'a str, u64>,
+    ) {
         if sample.budget.trim().is_empty() {
             self.partial = true;
             return;
         }
-        let reading = now
-            .checked_sub(sample.observed_ms)
-            .filter(|age| current && *age <= stale)
-            .map(|age| (sample, age));
-        let shared = self.capacity.entry(sample.budget).or_insert(reading);
-        if *shared != reading {
-            *shared = None;
+        let shared = self.capacity.entry(sample.budget).or_default();
+        let Some(age) = now.checked_sub(sample.observed_ms).filter(|age| current && *age <= stale)
+        else { return };
+        let reading = Some((sample, age));
+        match newest.get(sample.budget).copied() {
+            Some(t) if t > sample.observed_ms => {}
+            Some(t) if t == sample.observed_ms => {
+                // A third mirror of either side cannot settle a same-time disagreement.
+                if *shared != reading {
+                    *shared = None;
+                }
+            }
+            _ => {
+                newest.insert(sample.budget, sample.observed_ms);
+                *shared = reading;
+            }
         }
-        self.partial |= shared.is_none();
     }
 }
 
@@ -224,8 +250,11 @@ pub fn fleet<'a>(
     stale_ms: u64,
 ) -> Fleet<'a> {
     let mut view = Fleet::default();
+    let mut uncertain = BTreeSet::new();
+    let mut capacity_dates = BTreeMap::new();
     for &source in scope {
         if source.project.trim().is_empty() || source.gateway.trim().is_empty() {
+            uncertain.insert(source.project);
             view.partial = true;
             continue;
         }
@@ -235,12 +264,17 @@ pub fn fleet<'a>(
     let allowed = view.missing.clone();
     let mut latest = BTreeMap::new();
     for page in peers.iter().filter(|p| allowed.contains(&p.source)) {
-        let date = latest.entry(page.source).or_insert(0);
-        *date = page.observed_ms.max(*date);
+        let key = (page.observed_ms <= as_of_ms, page.observed_ms);
+        if !key.0 {
+            uncertain.insert(page.source.project);
+            view.partial = true;
+        }
+        let date = latest.entry(page.source).or_insert(key);
+        *date = key.max(*date);
     }
     for page in peers {
         let source = page.source;
-        if latest.get(&source) != Some(&page.observed_ms) {
+        if latest.get(&source) != Some(&(page.observed_ms <= as_of_ms, page.observed_ms)) {
             continue;
         }
         let stamp = page.evidence(page.observed_ms, as_of_ms, stale_ms);
@@ -253,7 +287,7 @@ pub fn fleet<'a>(
             view.empty.remove(source.project);
         }
         if let Some(sample) = page.capacity {
-            view.record_capacity(sample, stamp.fresh, as_of_ms, stale_ms);
+            view.record_capacity(sample, stamp.fresh, as_of_ms, stale_ms, &mut capacity_dates);
         }
         for &item in page.items {
             if item.work.trim().is_empty() {
@@ -267,18 +301,24 @@ pub fn fleet<'a>(
                 sources: BTreeSet::new(),
                 claims: BTreeMap::new(),
                 children: BTreeMap::new(),
+                conflicting_children: BTreeSet::new(),
             });
             row.observe(stamp, item);
             if let Some((claim, at)) = item.claim {
                 let evidence = page.evidence(at, as_of_ms, stale_ms);
-                view.partial |= claim.exact_generation().is_none();
+                view.partial |= claim.exact_generation().is_none() || at > as_of_ms;
                 row.claims.entry(claim).or_default().insert(evidence);
             }
             if let Some(child) = item.child {
                 let origin = Source { gateway: child.gateway, ..source };
-                if allowed.contains(&origin) && !child.attempt.trim().is_empty() {
-                    row.child(child);
-                } else {
+                if !allowed.contains(&origin) || child.attempt.trim().is_empty()
+                    || child.observed_ms > as_of_ms
+                    || child.stop_ack_ms.is_some_and(|at| at > as_of_ms)
+                {
+                    view.partial = true;
+                    continue;
+                }
+                if !row.record_child(child) {
                     view.partial = true;
                 }
             }
@@ -287,7 +327,8 @@ pub fn fleet<'a>(
     for source in &view.missing {
         view.empty.remove(source.project);
     }
-    view.partial |= !view.missing.is_empty();
+    view.empty.retain(|project| !uncertain.contains(project));
+    view.partial |= !view.missing.is_empty() || view.capacity.values().any(Option::is_none);
     view
 }
 

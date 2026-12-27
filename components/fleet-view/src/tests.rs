@@ -391,7 +391,7 @@ fn current_progress_wins_without_making_a_disconnected_claimant_the_worker() {
 }
 
 #[test]
-fn incompatible_or_stale_capacity_is_unknown_in_both_orders() {
+fn only_disagreement_at_the_newest_usable_time_hides_a_shared_capacity() {
     let sample = Capacity {
         budget: "same",
         session_ceiling: 6,
@@ -401,14 +401,72 @@ fn incompatible_or_stale_capacity_is_unknown_in_both_orders() {
     let first = PeerSnapshot { capacity: Some(sample), ..page(A, &[QUEUE]) };
     for other in [
         Capacity { session_ceiling: 2, ..sample },
+        Capacity { observed_ms: 88, ..sample },
         Capacity { observed_ms: 0, ..sample },
         Capacity { observed_ms: 101, ..sample },
     ] {
         let second = PeerSnapshot { capacity: Some(other), ..page(PEER, &[QUEUE]) };
         let result = fleet(&[A, PEER], &[first, second], 100, 20);
         assert_eq!(result, fleet(&[A, PEER], &[second, first], 100, 20));
-        assert!(result.partial);
-        assert_eq!(result.capacity, BTreeMap::from([("same", None)]));
+        if other.observed_ms == sample.observed_ms {
+            assert!(result.partial);
+            assert_eq!(result.capacity["same"], None);
+        } else {
+            assert_eq!(result.capacity["same"], Some((sample, 11)));
+            assert!(!result.partial);
+        }
+        let newest = Capacity { observed_ms: 90, ..sample };
+        let third = PeerSnapshot { capacity: Some(newest), ..page(B, &[]) };
+        for pages in [[first, second, third], [third, second, first], [second, third, first]] {
+            let view = fleet(&[A, PEER, B], &pages, 100, 20);
+            assert_eq!(view.capacity["same"], Some((newest, 10)));
+            assert!(!view.partial);
+        }
+    }
+    let lost = PeerSnapshot { connected: false, capacity: Some(sample), ..page(PEER, &[]) };
+    for pages in [[lost, first], [first, lost]] {
+        let view = fleet(&[A, PEER], &pages, 100, 20);
+        assert!(view.partial);
+        assert_eq!(view.capacity["same"], Some((sample, 11)));
+    }
+}
+
+#[test]
+fn an_unusable_peer_cannot_establish_an_empty_project() {
+    let bad = Source { gateway: " ", ..A };
+    for scope in [[bad, A, B], [A, B, bad]] {
+        let view = fleet(&scope, &[page(A, &[]), page(B, &[])], 100, 20);
+        assert!(view.partial);
+        assert_eq!(view.empty, BTreeSet::from(["B"]));
+    }
+}
+
+#[test]
+fn conflicting_child_owners_cannot_claim_each_others_stop() {
+    let a = [running(Child { stop_ack_ms: Some(88), ..ONE })];
+    for observed_ms in [80, 88, 96] {
+        let b = [running(Child { gateway: "two", observed_ms, ..ONE })];
+        let first = page(A, &a);
+        let second = page(PEER, &b);
+        let view = fleet(&[A, PEER], &[first, second, first], 100, 20);
+        assert_eq!(view, fleet(&[A, PEER], &[second, first], 100, 20));
+        assert!(view.partial);
+        assert!(!view.rows[&("A", "42")].children.contains_key("c1"));
+        assert_eq!(view.rows[&("A", "42")].conflicting_children, BTreeSet::from(["c1"]));
+    }
+}
+
+#[test]
+fn a_future_report_does_not_replace_current_evidence() {
+    let items = [running(ONE)];
+    let page_a = page(A, &items);
+    let later = PeerSnapshot { observed_ms: 101, ..page(A, &[]) };
+    let bad = [running(Child { observed_ms: 101, stop_ack_ms: Some(101), ..ONE })];
+    let page_b = page(PEER, &bad);
+    for pages in [[page_a, page_b, later], [later, page_b, page_a]] {
+        let view = fleet(&[A, PEER], &pages, 100, 20);
+        assert!(view.partial);
+        assert_eq!(view.rows[&("A", "42")].children["c1"], ONE);
     }
 }
 
