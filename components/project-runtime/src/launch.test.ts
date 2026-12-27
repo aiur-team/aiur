@@ -25,6 +25,7 @@ function machine(t: TestContext, capacity = 1) {
     revision: 'tip', snapshot: 'writers/v1', binding: 'box', access: 'creator/1',
   }
   const slots = new Map<string, string>()
+  const abandoned = new Set<string>()
   const saved = new Map<string, Launch>()
   const starts: Launch[] = []
   const stages: string[] = []
@@ -42,11 +43,14 @@ function machine(t: TestContext, capacity = 1) {
       return decide({
         ...row, ...facts, claim: row === a ? facts.claim : null, attempt,
         grant: attempt ? slots.get(attempt) : undefined,
+        binding: attempt ? facts.binding + '/' + slots.get(attempt) : undefined,
       })
     },
     grant: {
       acquire(job) {
         stages.push('grant')
+        const previous = slots.get(job.attempt)
+        if (previous && abandoned.has(previous) && !saved.has(job.intent.key)) slots.delete(job.attempt)
         if (slots.size >= capacity || slots.has(job.attempt)) return
         const grant = 'slot' + ++serial
         slots.set(job.attempt, grant)
@@ -58,11 +62,11 @@ function machine(t: TestContext, capacity = 1) {
     },
     async workspace(job) {
       stages.push('workspace')
-      return { attempt: job.attempt, path: '/checkout/' + job.attempt, head: job.resume ?? job.revision }
+      return { attempt: job.attempt, grant: job.grant, path: '/checkout/' + job.attempt + '/' + job.grant, head: job.resume ?? job.revision }
     },
     async isolation(job) {
       stages.push('isolation')
-      return { attempt: job.attempt, binding: 'box' }
+      return { attempt: job.attempt, grant: job.grant, binding: 'box/' + job.grant }
     },
     runner: {
       find(intent) { return saved.get(intent.key) },
@@ -90,7 +94,7 @@ function machine(t: TestContext, capacity = 1) {
       async lookup() { return undefined },
     },
   }
-  return { a, b, scope, ports, starts, slots, stages, registry, facts, saved }
+  return { a, b, scope, ports, starts, slots, stages, registry, facts, saved, abandoned }
 }
 
 test('two projects share a single slot and keep distinct histories for ticket 42', async t => {
@@ -239,7 +243,7 @@ test('target or parallel writers change after checkout, refresh on retry and pre
   const checkout = { head: 'draft', edits: 'fix in progress' }
   ports.workspace = async job => {
     if (job.resume !== checkout.head) Object.assign(checkout, { head: job.revision, edits: '' })
-    return { attempt: job.attempt, path: '/existing', head: checkout.head }
+    return { attempt: job.attempt, grant: job.grant, path: '/existing', head: checkout.head }
   }
   await bindAttempt(scope(), { ...task, key: 'resume', resume: 'draft' }, ports)
   assert.equal(starts[1].head, 'draft')
@@ -289,18 +293,30 @@ test('changed actor, stale or failed preparation and explicit refusal release un
   const workspace = ports.workspace, isolation = ports.isolation
   ports.workspace = async () => { throw Error('checkout interrupted') }
   assert.equal(await bindAttempt(scope(), task, ports), 'unavailable')
-  ports.workspace = async job => ({ attempt: job.attempt, head: 'old', path: '/old' })
+  ports.workspace = async job => ({ attempt: job.attempt, grant: job.grant, head: 'old', path: '/old' })
   assert.equal(await bindAttempt(scope(), task, ports), 'stale')
-  ports.workspace = async job => ({ attempt: 'other', head: job.revision, path: '/wrong' })
+  ports.workspace = async job => ({ attempt: 'other', grant: job.grant, head: job.revision, path: '/wrong' })
   assert.equal(await bindAttempt(scope(), task, ports), 'stale')
   ports.workspace = workspace
-  ports.isolation = async () => ({ attempt: 'other', binding: 'box' })
+  ports.isolation = async job => ({ attempt: 'other', grant: job.grant, binding: 'box' })
   assert.equal(await bindAttempt(scope(), task, ports), 'stale')
   ports.isolation = isolation
   ports.runner.admit = () => 'denied'
   assert.equal(await bindAttempt(scope(), task, ports), 'denied')
   assert.equal(slots.size, 0)
   assert.deepEqual(starts, [])
+})
+
+test('checkout and isolation receipts cannot cross between grants of the same reserved attempt', async t => {
+  for (const step of ['workspace', 'isolation']) {
+    const { ports, scope, slots, starts } = machine(t)
+    const workspace = ports.workspace, isolation = ports.isolation
+    if (step === 'workspace') ports.workspace = async job => ({ ...(await workspace(job))!, grant: 'retired' })
+    else ports.isolation = async job => ({ ...(await isolation(job))!, grant: 'retired' })
+    assert.equal(await bindAttempt(scope(), task, ports), 'stale')
+    assert.deepEqual(starts, [])
+    assert.equal(slots.size, 0)
+  }
 })
 
 test('a lost unused-grant release is unavailable, never a successful stop or permission to start', async t => {
@@ -310,6 +326,29 @@ test('a lost unused-grant release is unavailable, never a successful stop or per
   assert.equal(await bindAttempt(scope(), task, ports), 'unavailable')
   assert.equal(slots.size, 1)
   assert.deepEqual(starts, [])
+})
+
+test('restart reclaims an abandoned preparation only with exact death and non-admission evidence', async t => {
+  const { scope, ports, slots, starts, abandoned, saved } = machine(t)
+  const workspace = ports.workspace, release = ports.grant.release
+  ports.workspace = async () => undefined
+  ports.grant.release = () => { throw Error('interrupted before cleanup') }
+  assert.equal(await bindAttempt(scope(), task, ports), 'unavailable')
+  const [[attempt, grant]] = slots
+  assert.equal(saved.size, 0)
+
+  ports.workspace = workspace
+  ports.grant.release = release
+  assert.equal(await bindAttempt(scope(), task, ports), 'wait')
+  abandoned.add(grant)
+  await bindAttempt(scope(), task, ports)
+  assert.equal(starts[0].attempt, attempt)
+  assert.notEqual(starts[0].grant, grant)
+  abandoned.add(starts[0].grant)
+  const retry = await bindAttempt(scope(), task, ports)
+  assert.ok(typeof retry === 'object' && retry.kind === 'unknown')
+  assert.equal(starts.length, 1)
+  assert.equal(slots.get(attempt), starts[0].grant)
 })
 
 test('an already-used admission cannot free an occupied grant or make another start', async t => {
@@ -330,7 +369,13 @@ test('delayed preparation cannot release the grant of a replacement for the same
   const { ports, scope, a, slots, starts } = machine(t)
   const wait = Promise.withResolvers<void>()
   const prepare = ports.workspace
-  ports.workspace = async job => { await wait.promise; return prepare(job) }
+  const paths: string[] = []
+  ports.workspace = async job => {
+    await wait.promise
+    const checkout = await prepare(job)
+    if (checkout) paths.push(checkout.path)
+    return checkout
+  }
   const old = bindAttempt(scope(), task, ports)
   const [attempt] = slots.keys()
   assert.equal(await bindAttempt(scope(), task, ports), 'wait')
@@ -341,6 +386,8 @@ test('delayed preparation cannot release the grant of a replacement for the same
   wait.resolve()
   assert.equal(await old, 'stale')
   assert.equal(starts.length, 1)
+  assert.equal(paths.length, 1)
+  assert.notEqual(starts[0].path, paths[0])
   assert.equal(starts[0].attempt, attempt)
   assert.equal(slots.get(attempt), starts[0].grant)
 })

@@ -13,8 +13,8 @@ type Intent = Readonly<{ key: string, intentDigest: string }>
 type Job = ProjectInstance & Readonly<Dispatch & { intent: Intent, history: string }>
 type Reserved = Job & { readonly attempt: string }
 type Preparation = Reserved & Readonly<{ grant: string, revision: string, snapshot: string }>
-type Checkout = Readonly<{ attempt: string, path: string, head: string }>
-type Isolation = Readonly<{ attempt: string, binding: string }>
+type Checkout = Readonly<{ attempt: string, grant: string, path: string, head: string }>
+type Isolation = Readonly<{ attempt: string, grant: string, binding: string }>
 
 /** Original admitted scope and immutable inputs for one worker. Retain these across reloads. */
 export type Launch = Preparation & Checkout & Isolation
@@ -44,14 +44,21 @@ export interface LaunchPorts {
    */
   gate<T>(job: Job | Launch, decide: (live: Live | undefined) => T): T
   grant: {
-    /** Take one fresh exclusive slot for this reservation, or return undefined if busy or full. */
+    /**
+     * Acquire a fresh grant, or return undefined while busy or uncertain. On retry the grant owner
+     * may retire an earlier preparation only under the gate after proving its exact holder and helpers
+     * stopped and Runner never admitted it. Never reuse that preparation's grant or binding.
+     */
     acquire(job: Reserved): string | undefined
     /** Idempotently free only this attempt's exact grant after non-start or confirmed stop. */
     release(job: Preparation): void
   }
-  /** Prepare a new checkout at revision. For resume, preserve edits and reconcile with revision before publishing. */
+  /**
+   * Prepare a private path per attempt and grant. Fence writes on the current grant. A delayed callback
+   * must never modify a replacement checkout. For resume preserve existing edits and reconcile with revision.
+   */
   workspace(job: Preparation): Promise<Checkout | undefined>
-  /** Prepare an attempt-specific binding, without starting a worker. */
+  /** Bind only this grant and private checkout. Fence preparation as above. Start nothing. */
   isolation(job: Preparation & Checkout): Promise<Isolation | undefined>
   runner: {
     /** Look up the saved intent by scoped key. Only proven absence returns undefined. */
@@ -164,10 +171,10 @@ export async function bindAttempt(
   let spent: Launch | undefined
   try {
     const checkout = await ports.workspace(prepared)
-    if (checkout?.attempt !== attempt || checkout.head !== (resume ?? revision) || !named(checkout.path)) return 'stale'
+    if (checkout?.attempt !== attempt || checkout.grant !== grant || checkout.head !== (resume ?? revision) || !named(checkout.path)) return 'stale'
     const checked = Object.freeze({ ...prepared, head: checkout.head, path: checkout.path })
     const isolation = await ports.isolation(checked)
-    if (isolation?.attempt !== attempt || !named(isolation.binding)) return 'stale'
+    if (isolation?.attempt !== attempt || isolation.grant !== grant || !named(isolation.binding)) return 'stale'
     const launch = Object.freeze({ ...checked, binding: isolation.binding })
     return await authorized(scope, launch, ports, live => {
       const reason = blocked(job, live)
