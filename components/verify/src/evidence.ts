@@ -64,12 +64,11 @@ export function inspect(approved: Plan, captures: readonly Capture[], selection:
     row.producer === plan.producer && row.digest === digest && row.id.operation === id.operation && row.id.environment === id.environment)
   const mismatch = selectionError(related, id, selection)
   if (mismatch) return unknown(mismatch)
-  const observations = related.filter(row => isDeepStrictEqual(row.id, id))
-  if (!observations.length) return unknown('No matching report')
-  const assessment = assess({ digest, required: [id], observations })
+  if (!related.length) return unknown('No matching report')
+  const assessment = assess({ digest, required: [id], observations: related })
   if (assessment === 'invalid_evidence' || assessment.unverified.length) return unknown('No conclusive result')
   // After assess accepts the order, there is one current report for this case.
-  const current = observations.reduce((a, b) => (a.order ?? 0) > (b.order ?? 0) ? a : b)
+  const current = assessment.history.reduce((a, b) => (a.order ?? 0) > (b.order ?? 0) ? a : b)
   return summarize(base, reports.get(current.observationId)!, assessment.failed.length > 0)
 }
 
@@ -79,9 +78,15 @@ function selectionError(related: Observation[], id: CaseId, selection: Selection
     if (!wanted) return 'No confirmed current attempt'
     const chosen = related.find(row => row.observationId === wanted.observationId && row.attempt === wanted.attempt)
     if (!chosen || !isDeepStrictEqual(chosen.id, id)) return 'Current report missing or scope changed'
-    if (related.some(row => row !== chosen && (row.attempt === chosen.attempt || row.order === undefined ||
-        chosen.order === undefined || !Number.isSafeInteger(row.order) || row.order >= chosen.order))) {
-      return 'Cannot confirm the selected attempt'
+    const prior = new Set<string>()
+    for (const row of related) {
+      if (row === chosen) continue
+      if (row.attempt === chosen.attempt || row.order === undefined || chosen.order === undefined ||
+          !Number.isSafeInteger(row.order) || row.order >= chosen.order) return 'Cannot confirm the selected attempt'
+      // A changed domain can hide a disputed attempt from the current case's verdict.
+      const key = JSON.stringify([row.attempt, row.id.kind, row.id.checkRef])
+      if (prior.has(key)) return 'Conflicting reports for an earlier attempt'
+      prior.add(key)
     }
   } else if (related.some(row => !isDeepStrictEqual(row.id, id))) {
     return 'Select one historical check and domain'

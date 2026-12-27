@@ -137,6 +137,31 @@ test('a smaller rerun cannot expose an old pass as evidence for the current PR',
   assert.equal(inspect(plan, [previous, { ...smaller, row: { ...smaller.row, producer: 'stranger' } }]).status, 'passed')
 })
 
+test('PR review preserves an earlier dispute when the approved scope changes', () => {
+  const old = good({ ...plan, cases: 3, bounds: 'Three starting balances' }), latest = good()
+  Object.assign(old.row, { attempt: 'job/1', order: 1 })
+  Object.assign(latest.row, { attempt: 'job/2', order: 2, observationId: 'latest', evidence: 'new' })
+  const selection = { view: 'pr' as const, selected: latest.row }
+  const project = (...reports: Capture[]) => inspect(plan, reports, selection)
+  for (const result of ['pass', 'fail'] as const) {
+    const rival = { ...old, row: { ...old.row, result, observationId: 'other', evidence: 'second upload' } }
+    for (const [a, b] of [[old, rival], [rival, old]]) {
+      for (const rows of [[a, b, latest], [a, latest, b], [latest, a, b]]) {
+        assert.equal(project(...rows).status, 'unverified')
+      }
+    }
+    assert.equal(project(rival, latest).status, 'passed')
+    assert.equal(project(old, structuredClone(old), latest).status, 'passed')
+    const separate = caseFor({ ...plan, cases: 2, bounds: 'Two starting balances' })
+    for (const change of [{ producer: 'different' }, { digest: 'other revision' }, { id: separate }, { attempt: 'another/1' }]) {
+      assert.equal(project(old, { ...rival, row: { ...rival.row, ...change } }, latest).status, 'passed')
+    }
+  }
+  for (const bad of [{ attempt: '' }, { order: -1 }]) {
+    assert.equal(project({ ...old, row: { ...old.row, ...bad } }, latest).status, 'unverified')
+  }
+})
+
 test('one observation ID cannot describe two rules, even if one capture matches', () => {
   const a = good(), b = good({ ...plan, bounds: 'a different domain' })
   assert.equal(inspect(plan, [a, b]).status, 'unverified')

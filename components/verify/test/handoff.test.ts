@@ -39,10 +39,25 @@ function evaluate(flags: Flags) {
   return counts === '1,1,1,0' ? 'prepare' : counts === '0,0,0,1' ? 'defer' : 'mixed'
 }
 
+const ignorePin = (flags: Flags) => evaluate({ ...flags, pinned: false })
+const table = { plan, rows, positive: 'can upgrade', control: { label: 'pinned', wrong: 'prepare', run: ignorePin },
+  trace: { observationId: 'now', attempt: 'job/2', evidence: 'all', order: 2 } }
+
+test('Setup → Verify → Tests: restoring the full table cannot resolve two uploads for an earlier attempt', () => {
+  const prior = { ...table, plan: { ...plan, cases: 3, bounds: 'One flag at a time.' }, rows: rows.slice(0, 3),
+    trace: { observationId: 'prior', attempt: 'job/1', evidence: 'subset', order: 1 } }
+  const old = checkTable(prior, evaluate)
+  const rival = checkTable({ ...prior, trace: { ...prior.trace, observationId: 'rival', evidence: 'other' } }, ignorePin)
+  const current = checkTable(table, evaluate)
+  assert.deepEqual(rival.failure, { input: 'pinned', expected: 'defer', actual: 'prepare' })
+  const selected = { view: 'pr' as const, selected: current.row }
+  const disputed = inspect(plan, [rival, current, old], selected)
+  assert.equal(disputed.status, 'unverified')
+  assert.equal(disputed.failure, undefined)
+  assert.equal(inspect(plan, [rival, current], selected).status, 'passed')
+})
+
 test('Setup → Verify → Tests: a pinned upgrade cannot leave a settings edit behind', () => {
-  const ignorePin = (flags: Flags) => evaluate({ ...flags, pinned: false })
-  const table = { plan, rows, positive: 'can upgrade', control: { label: 'pinned', wrong: 'prepare', run: ignorePin },
-    trace: { observationId: 'local', attempt: 'first', evidence: 'local-setup-table' } }
   const current = checkTable(table, evaluate)
   const result = assess({ digest: plan.digest, required: [caseFor(plan)], observations: [current.row] })
   assert.ok(result !== 'invalid_evidence')

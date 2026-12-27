@@ -13,6 +13,7 @@ export const contract = {
   ],
   invariants: [
     'A historical example cannot report a PR result. A different producer, changed plan or stale attempt contributes no trace or positive claim.',
+    'One job can change its domain between attempts. A dispute within one earlier domain prevents a positive claim until that attempt has one canonical report.',
     'A positive display needs each approved input exactly once, an exercised witness, the intended failure of the broken variant and no unresolved premise.',
     'A real counterexample takes precedence over an intentional fault. Show scope, evidence kind, limits and relevant warnings even when native checks passed.',
   ],
@@ -39,7 +40,7 @@ type Plan = {
   domain: 'four' | 'two'
   outside: 'host' | 'storage'
 }
-type Observation = { observationId: 'run-1' | 'run-2', attempt: 1 | 2 }
+type Observation = { observationId: 'run-1' | 'run-2' | 'other', attempt: 1 | 2 }
 type Selection = (Observation & { view: 'history' | 'PR' }) | { view: 'PR', attempt: 'waiting' | 'unknown' }
 type Report = Observation & {
   plan: Plan
@@ -102,6 +103,34 @@ export function decide(plan: Approved, selection: Selection, allowed: boolean, r
   }
   return result
 }
+
+test('Verify · a changed domain does not clear competing reports for one prior attempt', () => {
+  const latest: Report = { ...green, observationId: 'run-2', attempt: 2 }
+  const selection = { view: 'PR', observationId: latest.observationId, attempt: latest.attempt } as const
+  const projected = (history: Report[], currentOnly = false) => {
+    const reports = history.filter(r => !currentOnly || r.plan.domain === rule.domain)
+    const conflict = reports.some(a => reports.some(b =>
+      a.attempt === b.attempt && a.plan.domain === b.plan.domain && a.observationId !== b.observationId))
+    const selected = reports.find(r => r.observationId === selection.observationId)
+    return decide(rule, selection, true, conflict && selected ? { ...selected, assessment: 'invalid' } : selected)
+  }
+  let checked = 0, hidden = 0
+  for (const domain of ['two', 'four'] as const) for (const assessment of ['passed', 'failed'] as const) {
+    const first = { ...green, plan: { ...rule, domain } }
+    const rival: Report = { ...first, observationId: 'other', assessment }
+    for (const [a, b] of [[first, rival], [rival, first]]) {
+      for (const history of [[a, b, latest], [a, latest, b], [latest, a, b]]) {
+        const result = projected(history)
+        assert.equal(result?.status, 'unverified')
+        assert.equal(result?.path, undefined)
+        if (projected(history, true)?.status === 'qualified') hidden++
+        checked++
+      }
+      assert.equal(projected([a, latest, a])?.status, 'qualified')
+    }
+  }
+  assert.deepEqual({ checked, hidden }, { checked: 24, hidden: 12 })
+})
 
 test('Verify · keep historical success separate while the selected job waits, shrinks and recovers', () => {
   const old = decide(rule, { ...current, view: 'history' }, true, green)
