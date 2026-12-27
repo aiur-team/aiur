@@ -304,3 +304,12 @@ test('a step without a name or listed twice withholds the ticket until the list 
   assert.deepEqual([held.reason, held.eligible, held.coverage.gaps], ['ticket held', false, ['step identity']])
   assert.deepEqual(held.pauses, [{ reason: 'aiur:paused' }, { step: 'X', reason: 'owner' }])
 })
+
+test('a malformed clock never expires a ticket stop or a step deferral', () => {
+  const step = { id: 'build', deferred: 'waiting', deferredUntilMs: 8 }
+  const timed = { actor: 'operator', reason: 'wait', version: 't', untilMs: 8, ownerExited: false }
+  for (const invalid of [-1, 1.5, NaN, Infinity]) {
+    assert.equal(decide({ ...ticket, atMs: invalid, holds: { timed } }).action, 'none')
+    assert.deepEqual(project({ steps: [{ ...step, deferredUntilMs: invalid }, { id: 'separate' }] }).runnable, ['separate'])
+  }
+})
