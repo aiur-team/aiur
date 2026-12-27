@@ -6,9 +6,13 @@
   "type": "module",
   "files": [
     "dist/study.js", "dist/study.d.ts",
+    "dist/trials.js", "dist/trials.d.ts",
+    "dist/summary.js", "dist/summary.d.ts",
     "NOTICE"
   ],
   "exports": {
-    "./study": { "types": "./dist/study.d.ts", "import": "./dist/study.js" }
+    "./study": { "types": "./dist/study.d.ts", "import": "./dist/study.js" },
+    "./trials": { "types": "./dist/trials.d.ts", "import": "./dist/trials.js" },
+    "./summary": { "types": "./dist/summary.d.ts", "import": "./dist/summary.js" }
   }
 }
