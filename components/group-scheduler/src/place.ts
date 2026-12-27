@@ -80,9 +80,14 @@ function limits(host: Host) {
   return [{ id: host.budget, sampleId: host.sampleId, remaining: host.slots }, ...(host.limits ?? [])]
 }
 
-function conflicts(offers: readonly Host[]) {
+function current(host: Host, atMs: number) {
+  return host.observedMs <= atMs && atMs < host.validUntilMs
+}
+
+function conflicts(offers: readonly Host[], atMs: number) {
   const seen = new Map<string, Limit>(), disputed = new Set<string>()
   for (const host of offers) {
+    if (!current(host, atMs)) continue
     for (const limit of limits(host)) {
       const first = seen.get(limit.id)
       if (first && (first.sampleId !== limit.sampleId || first.remaining !== limit.remaining)) disputed.add(limit.id)
@@ -95,7 +100,7 @@ function conflicts(offers: readonly Host[]) {
 function check(task: Task, host: Host, route: Route | undefined, atMs: number, disputed: Set<string>) {
   const reasons: { reason: string, detail?: string }[] = []
   if (task.pin && !matches(task.pin, host)) reasons.push({ reason: 'pinned elsewhere' })
-  if (host.observedMs > atMs || host.validUntilMs <= atMs) reasons.push({ reason: 'stale' })
+  if (!current(host, atMs)) reasons.push({ reason: 'stale' })
   for (const cap of new Set(task.requires.toSorted())) {
     if (!host.capabilities.includes(cap)) reasons.push({ reason: 'missing capability', detail: cap })
   }
@@ -162,7 +167,7 @@ export function place(input: Input): Result {
   const tasks: Task[] = [...input.tasks], offers: Host[] = [...input.offers]
   if (!tasks.every(validTask) || !offers.every(validHost) ||
       new Set(offers.map(identity)).size !== offers.length || new Set(tasks.map(t => t.work)).size !== tasks.length) return invalid
-  const disputed = conflicts(offers)
+  const disputed = conflicts(offers, input.atMs)
   const excluded: Reason[] = []
   const ready = new Map<Task, Pair[]>()
   offers.sort((a, b) => compare(identity(a), identity(b)))

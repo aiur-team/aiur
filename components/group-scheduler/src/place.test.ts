@@ -99,6 +99,21 @@ test('full builds wait independently while review fits and a portable build can 
   assert.equal(place(snapshot([{ ...parent, parentGrant: 'other' }], [full])).hold, 'none-eligible')
 })
 
+test('only current reports can dispute a shared capacity observation', () => {
+  const fresh = host('B', { budget: 'shared', sampleId: 's2' })
+  const work = task('test', { routes: [route('A'), route('B')] })
+  for (const window of [{ validUntilMs: 5 }, { observedMs: 6 }]) {
+    const stale = host('A', { budget: 'shared', slots: 0, ...window })
+    for (const offers of [[stale, fresh], [fresh, stale]]) {
+      const result = place(snapshot([work], offers))
+      assert.ok('gateway' in result)
+      assert.equal(result.gateway, 'B')
+      assert.ok(result.excluded.some(e => e.target?.gateway === 'A' && e.reason === 'stale'))
+      assert.ok(!result.excluded.some(e => e.reason === 'conflicting limit'))
+    }
+  }
+})
+
 test('aliases cannot multiply capacity or hide conflicting samples, independent budgets stay available', () => {
   const provider = { id: 'provider', sampleId: 'q1', remaining: 1 }
   const a = host('A', { budget: 'shared', limits: [provider, provider] })
