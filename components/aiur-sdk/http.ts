@@ -90,7 +90,7 @@ export function httpTransport<I, O>(binding: Binding<I, O>, port: HttpPort) {
     const invalid = { status: 'invalidReply', key, target } as const
     const visible = () => !signal?.aborted && current('receive')
     const submit = async (): Promise<O | Failure> => {
-      const response = await send(request, target)
+      const response = await send.call(port, request, target)
       if (response === 'notSent') return response
       const { status } = response
       if (!visible() || response.redirected || (response.url && response.url !== target.url) ||

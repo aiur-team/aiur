@@ -29,6 +29,7 @@ function fixture(t: TestContext) {
   t.after(() => rmSync(root, { recursive: true, force: true }))
   const file = join(root, 'usage tool.mjs')
   writeFileSync(file, `#!${process.execPath}
+import { spawn } from 'node:child_process'
 import { appendFileSync, readFileSync } from 'node:fs'
 appendFileSync('started', 'x')
 const input = readFileSync(0, 'utf8')
@@ -43,6 +44,17 @@ switch (ticket) {
   case 'bytes': process.stdout.write(Buffer.concat([Buffer.from('{"used":1,"x":"'), Buffer.from([255]), Buffer.from('"}')])); break
   case 'shape': console.log('{"used":"12"}'); break
   case 'lost': console.log(valid); process.exitCode = 7; break
+  case 'holder':
+    spawn(process.execPath, ['-e', \`
+      const fs = require('node:fs')
+      fs.writeFileSync('ready', 'x')
+      const done = setInterval(() => { if (!fs.existsSync('ready')) process.exit(0) }, 20)
+      setTimeout(() => {
+        clearInterval(done)
+        if (fs.existsSync('ready')) fs.writeFileSync('expired', 'x')
+      }, 2000)
+    \`], { stdio: ['ignore', 'inherit', 'ignore'] })
+    break
   case 'wait': appendFileSync('ready', 'x'); setInterval(() => {}, 10000); break
   case 'refused': console.log(JSON.stringify('forbidden')); break
   default: console.log(JSON.stringify({used: ticket === '42' ? 12 : 0}))
@@ -134,6 +146,18 @@ test('one stdout result only. Diagnostics, extra results, invalid UTF-8 and over
   assert.equal(await read({ ticket: 'lost' }, scope), 'unavailable')
   assert.equal(decodes, 2)
   assert.equal(f.started(), 'xxxxxxx')
+})
+
+test('a helper holding stdout cannot hold an aborted change open', async t => {
+  const f = fixture(t)
+  const controller = new AbortController()
+  const event = watch(f.root, (_, name) => { if (name === 'ready') controller.abort() })
+  t.after(() => event.close())
+  const write = nativeTransport({ ...codecs, effect: 'change' }, [{ ...f.tool, effect: 'change' }])
+  const result = await write({ ticket: 'holder' }, { project: 'A', key: 'k8' }, controller.signal)
+  assert.equal(controller.signal.aborted, true)
+  assert.deepEqual(result, { status: 'uncertain', project: 'A', key: 'k8' })
+  assert.equal(existsSync(join(f.root, 'expired')), false)
 })
 
 test('keyed cancellation after the executable read its input preserves the original scope and never respawns', async t => {

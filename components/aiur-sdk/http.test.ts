@@ -25,6 +25,19 @@ const binding = {
     return { receipt: value.receipt }
   },
 }
+test('a host method uses its own authenticated session for the request', async () => {
+  const port = {
+    target, submitted: 0,
+    current() { return this.target },
+    async request() {
+      this.submitted++
+      return Response.json({ receipt: 'r1' })
+    },
+  }
+  assert.deepEqual(await httpTransport(binding, port)(input, key), { receipt: 'r1' })
+  assert.equal(port.submitted, 1)
+})
+
 const uncertain = { status: 'uncertain', key, target }
 
 // Real route selection and declaration validation. A local owner simulates rework and its durable receipt.

@@ -37,17 +37,26 @@ function exchange(file: string, payload: string, signal?: AbortSignal): Promise<
   return new Promise(resolve => {
     const child = spawn(file, [], {
       cwd: dirname(file), env: {}, shell: false, windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'],
-      signal, timeout: 15_000, killSignal: 'SIGKILL',
     })
     let started = false, failed = false, size = 0
     const chunks: Buffer[] = []
-    const stop = () => { failed = true; child.kill('SIGKILL') }
+    function stop() {
+      if (failed) return
+      failed = true
+      child.kill('SIGKILL')
+      // A surviving helper can hold a copy of stdout past the selected tool's exit.
+      child.stdin.destroy()
+      child.stdout.destroy()
+      resolve(size > limit ? 'invalidReply' : 'lost')
+    }
+    const timer = setTimeout(stop, 15_000)
+    signal?.addEventListener('abort', stop, { once: true })
     child.on('error', () => { failed = true })
     child.stdin.on('error', stop)
     child.stdout.on('error', stop)
     child.once('spawn', () => {
       started = true
-      child.stdin.end(payload)
+      if (!failed) child.stdin.end(payload)
     })
     child.stdout.on('data', (chunk: Buffer) => {
       size += chunk.length
@@ -55,6 +64,8 @@ function exchange(file: string, payload: string, signal?: AbortSignal): Promise<
       else chunks.push(chunk)
     })
     child.once('close', code => {
+      clearTimeout(timer)
+      signal?.removeEventListener('abort', stop)
       if (!started) return resolve('notSent')
       if (size > limit) return resolve('invalidReply')
       if (failed || code !== 0 || signal?.aborted) return resolve('lost')
