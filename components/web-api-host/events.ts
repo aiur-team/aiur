@@ -62,7 +62,7 @@ function projectFields(fields: Frame['fields'], projection: readonly string[]) {
  * opaque cursor parameter through trusted host storage, or the authorized snapshot when absent. Issue
  * opaque handles for subsequent positions. The producer must honor abort and close synchronously.
  * Serialize current() with each enqueue and signal revoked on access changes, even while idle.
- * @returns One projected record per owner event. A gap, oversized frame or more than 1,000 consecutive
+ * @returns One projected record per owner event. A gap, foreign or oversized frame, or over 1,000 consecutive
  * duplicates requires a fresh snapshot. The default frame limit is 64 KiB.
  */
 export function streamAuthorized(input: Feed): Response {
@@ -141,7 +141,7 @@ export function streamAuthorized(input: Feed): Response {
           const event = await producer.next()
           if (!allowed() || event === null) return stop()
           if (event === 'gap' || event.streamGeneration !== streamGeneration) return gap()
-          if (event.project !== project || event.query !== query) return stop()
+          if (event.project !== project || event.query !== query) return gap()
           const { sequence, eventId } = event
           if (!Number.isSafeInteger(sequence) || sequence < 1 || !text(eventId)) return gap()
           if (sequence <= through) {

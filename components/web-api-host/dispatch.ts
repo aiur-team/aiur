@@ -44,6 +44,7 @@ function projectReply(reply: Reply, projection: readonly string[], key?: string)
  * @param input - Pass mountHttp's request, scope and route, the resolved project and ticket, and the original
  * key for a mutation. Supply a synchronous live grant check serialized with dispatch and response handoff.
  * Owners enforce domain authority and supply safe error codes and JSON values for each projected field.
+ * Owners may omit optional projected fields. Aborting before the call rejects with the request's abort reason.
  * @returns A no-store Fetch response. Reconcile an unknown edit under its original key before retrying.
  */
 export async function dispatchScoped(input: Dispatch): Promise<Response> {

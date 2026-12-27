@@ -356,7 +356,7 @@ test('foreign frames never cross the boundary, damaged or oversized rows require
       },
     })
     const bytes = await response.text()
-    assert.equal(bytes, ['project', 'query'].includes(issue) ? '' : '{"error":"resync"}\n')
+    assert.equal(bytes, '{"error":"resync"}\n')
     assert.deepEqual(calls, ['open', 'close'])
   }
 })
