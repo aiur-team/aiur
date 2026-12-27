@@ -29,7 +29,9 @@ export interface PublicationLease {
   /**
    * Share records across publishers, revisions and channels using the registry's version identity.
    * For npm and crates.io neither build metadata nor a platform label separates versions.
-   * Null proves no unresolved send. An open upload can land late. Only proven refusal may clear it.
+   * Null proves no unresolved send. A previous upload may land late. Only the current publisher
+   * may retire an open attempt, after proof it was never sent or could not have been accepted.
+   * A missing version alone cannot settle a crash between reservation and upload.
    */
   previous(target: ArtifactTarget): { kind: 'open' | 'rejected', digest: string } | null
   /** Persist the digest and state before returning true. Reject stale writers and overlapping sends. */
@@ -37,6 +39,8 @@ export interface PublicationLease {
   /**
    * Fence submission at the effect and check the packed bytes. Both refused (retryable) and rejected
    * (deterministic input failure) must prove no acceptance. A timeout is unknown.
+   * A version can become visible before channel promotion. If it needs another published artifact,
+   * the host must withhold the upload until it verifies that dependency or return refused.
    */
   upload(target: ArtifactTarget): Promise<Upload>
   /**
