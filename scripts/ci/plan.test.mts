@@ -298,6 +298,27 @@ test('the Rust check refuses missing or linked caches and inherited settings bef
   }
 })
 
+test('a damaged archive in a populated Rust cache fails before Cargo starts', () => {
+  const root = mkdtempSync(resolve(tmpdir(), 'wire-damaged-'))
+  const path = process.env.PATH
+  try {
+    const registry = 'index.crates.io-1949cf8c6b5b557f'
+    const cache = resolve(root, 'registry/cache', registry)
+    mkdirSync(cache, { recursive: true })
+    mkdirSync(resolve(root, 'registry/index', registry), { recursive: true })
+    // No compiler on PATH. Refusal has to come from staging, even on a Node-only run.
+    process.env.PATH = root
+    writeFileSync(resolve(cache, 'itoa-1.0.19.crate'), 'x')
+    assert.throws(() => checkWire(false, root), /Checksum mismatch.*itoa/)
+    writeFileSync(resolve(cache, 'unplanned-1.crate'), 'x')
+    assert.throws(() => checkWire(false, root), /Unexpected Rust archive/)
+  } finally {
+    if (path === undefined) delete process.env.PATH
+    else process.env.PATH = path
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
 test('a removed repository case is visible as a full review of the remaining coverage', () => {
   const old = new Map(current)
   const file = 'checks/retiring.test.mjs'

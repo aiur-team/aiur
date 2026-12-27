@@ -90,6 +90,8 @@ fn fixture_matches(outcome: &Outcome, expected: &Value) -> bool {
 fn original_wire_bytes() {
     let fixtures: Value = serde_json::from_str(ORIGINAL).unwrap();
     assert_eq!(fixtures["supportedMajor"], 1);
+    assert_eq!(fixtures["declaration"]["major"], 1);
+    assert_eq!(fixtures["declaration"]["errorCodes"], json!(["denied"]));
     let cases = fixtures["cases"].as_array().unwrap();
     let mut required = BTreeSet::from([
         "old success",
@@ -129,15 +131,19 @@ fn original_wire_bytes() {
 #[test]
 fn floating_point_loses_a_revision() {
     let fixtures: Value = serde_json::from_str(ORIGINAL).unwrap();
-    let expected = &fixtures["cases"]
+    let case = &fixtures["cases"]
         .as_array()
         .unwrap()
         .iter()
         .find(|c| c["name"] == "old success")
-        .unwrap()["expect"];
-    let rounded = LARGE.parse::<f64>().unwrap().to_string();
+        .unwrap();
+    let expected = &case["expect"];
+    let wire = case["wire"].as_str().unwrap().as_bytes();
+    let parsed: Value = serde_json::from_slice(wire).unwrap();
+    let raw = parsed["result"]["revision"].as_str().unwrap();
+    let rounded = raw.parse::<f64>().unwrap().to_string();
     assert_eq!(rounded, "9007199254740992");
-    assert!(fixture_matches(&Revision(LARGE.into()), expected));
+    assert!(fixture_matches(&decode(wire), expected));
     assert!(!fixture_matches(&Revision(rounded), expected));
 }
 

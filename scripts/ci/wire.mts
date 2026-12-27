@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, isAbsolute, join } from 'node:path'
 import { wireFixture, wireFolder } from './inputs.mts'
@@ -33,6 +33,9 @@ function stage(folder: string) {
 
 function restore(home: string, source?: string) {
   if (!source || !isAbsolute(source)) throw Error('Missing Rust wire evidence. Prepare AIUR_WIRE_HOME as described in TESTING.md.')
+  if (!lstatSync(source).isDirectory() || !lstatSync(join(source, 'registry')).isDirectory()) {
+    throw Error('Expected a private Cargo home and registry without links')
+  }
   for (const name of ['cache', 'index']) {
     cpSync(join(source, 'registry', name), join(home, 'registry', name), {
       recursive: true,
@@ -43,6 +46,26 @@ function restore(home: string, source?: string) {
       },
     })
   }
+}
+
+// Parse only the pinned Cargo v4 lock above. A prefilled cache can bypass Cargo's download check.
+function verifyArchives(home: string, folder: string) {
+  const lock = readFileSync(join(folder, 'Cargo.lock'), 'utf8')
+  const entry = /^name = "([\w-]+)"\nversion = "([\w.+-]+)"\nsource = "registry\+https:\/\/github\.com\/rust-lang\/crates\.io-index"\nchecksum = "([0-9a-f]{64})"$/gm
+  const expected = new Map([...lock.matchAll(entry)].map(([, name, version, sha]) => [name + '-' + version + '.crate', sha]))
+  if (expected.size !== 11) throw Error('Review the Rust wire lock format and dependency count')
+
+  const root = join(home, 'registry', 'cache')
+  const registries = readdirSync(root)
+  if (registries.length !== 1 || !/^index\.crates\.io-[0-9a-f]+$/.test(registries[0])) throw Error('Expected one crates.io cache')
+  const cache = join(root, registries[0])
+  const files = readdirSync(cache)
+  if (files.some(name => !expected.has(name))) throw Error('Unexpected Rust archive')
+  for (const file of files) {
+    const sha = createHash('sha256').update(readFileSync(join(cache, file))).digest('hex')
+    if (sha !== expected.get(file)) throw Error('Checksum mismatch for ' + file)
+  }
+  if (files.length !== expected.size) throw Error('Incomplete Rust archive cache')
 }
 
 const required = ['original_wire_bytes', 'floating_point_loses_a_revision', 'bounded_variants', 'original_major_spelling_and_unique_fields']
@@ -76,6 +99,7 @@ export function checkWire(fetch: boolean, source?: string) {
       restore(home, source)
     }
 
+    verifyArchives(home, folder)
     mkdirSync(dirname(join(work, wireFixture)), { recursive: true })
     for (const { path, data } of files) writeFileSync(join(work, path), data)
     const output = execFileSync('cargo', ['test', '--frozen', ...manifest, '--test', 'versions', '--', '--format', 'pretty'], {
