@@ -68,6 +68,7 @@ function turnStatus(value: unknown, turnId: string) {
 /**
  * Translate one bound stream, without retry or fallback. The host supplies stable segment and seq on
  * Scribe frames, HTTP status and byte body per speech chunk, or the selected Realtime item's frames.
+ * A transcription stream ending after a preview does not commit that text. Require the segment's explicit commit.
  * An itemless response ending belongs to that single turn. Success requires a completed status without errors.
  * @param binding - A fresh authorized port for this exact turn. Its transport must settle on abort.
  * @param input - The requested operation and turn ID. For conversation, use the output item ID.
