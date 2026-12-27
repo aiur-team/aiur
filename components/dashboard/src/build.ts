@@ -1,0 +1,300 @@
+import type { Scope } from '../shell.ts'
+import { kanban, step, type Board, type Projection, type Ticket } from './build-board.ts'
+import { controls, toolbar, type Filters, type View } from './build-controls.ts'
+import { node } from './build-dom.ts'
+import { shell, usageUnavailable, type Page, type Theme } from './build-shell.ts'
+
+/** Full viewer identity plus non-secret planning identifiers. Rotate epoch on each mount or executor change. */
+export type BuildBinding = Scope & { executor: string, epoch: string, grant: string }
+/** Host pins the generation and revisions independently and caps expiry to the oldest accepted read. */
+export type BuildStamp = BuildBinding & {
+  generation: number, queueRevision: string, orderRevision: string, expiresAtMs: number
+}
+type Context = { root: HTMLElement, signal: AbortSignal, current(): boolean }
+type TicketContext = Context & {
+  key: { project: string, repository: string, ticket: string, generation: string }, title: string, close(): void
+}
+/** The mounted view can add scoped controls and request a fresh, authorized render. */
+export type BuildView = Context & {
+  board: Board
+  stamp: Readonly<BuildStamp>
+  lifetime: AbortSignal
+  interactive: boolean
+  hue(lane?: string): number
+  accepts(stamp: BuildStamp): boolean
+  asOfMs: number
+  toolbar?: { left: HTMLElement, right: HTMLElement }
+  change(mutate: () => void, focus?: string): void
+  filter(key: 'feature' | 'lane', value: string): void
+  open(id: string, generation: string, origin: HTMLElement): void
+}
+type Slot = (context: BuildView) => void
+type Selection = { id: string, generation: string }
+type Render = { stamp: BuildStamp, all: Board, board: Board }
+
+/**
+ * Bind local reads already authorized for this viewer. Do not pass credentials or raw tracker records.
+ * Call refresh when the pinned generation changes. Abort on revocation, even for a later return to this account.
+ */
+export type BuildHost = {
+  path: '/' | '/build'
+  binding: BuildBinding
+  signal: AbortSignal
+  now(): number
+  current(): BuildStamp | null
+  read(filter: Filters): { stamp: BuildStamp, result: Projection } | null
+  theme?: Theme
+  view?: View
+  views?: Partial<Record<Exclude<View, 'Kanban'>, Slot>>
+  panels?: Partial<Record<'usage' | 'workers' | 'status', Slot>>
+  ticket?: (context: TicketContext) => void
+  links?: Partial<Record<Page, () => void>>
+}
+const fields = ['actor','account','project','repository','grantRevision','executor','epoch','grant'] as const
+const named = (s: unknown) => typeof s === 'string' && !!s.trim()
+const count = (n: number) => Number.isSafeInteger(n) && n >= 0
+const same = (a: BuildBinding, b: BuildBinding) =>
+  fields.every(k => named(a[k]) && a[k] === b[k]) && a.instance === b.instance &&
+  (a.instance === undefined || named(a.instance))
+const matches = (a: BuildStamp, b: BuildStamp | null) => b && same(a,b) && a.generation === b.generation &&
+  a.expiresAtMs === b.expiresAtMs && a.orderRevision === b.orderRevision && a.queueRevision === b.queueRevision
+
+function read(host: BuildHost, stamp: BuildStamp, filter: Filters) {
+  const value = host.read({ ...filter })
+  if (!value || !matches(stamp, value.stamp)) return
+  const board = value.result
+  if (board.kind !== 'ready' || stamp.epoch !== board.epoch || stamp.generation !== board.generation ||
+      board.orderRevision !== stamp.orderRevision || board.queueRevision !== stamp.queueRevision) return
+  if (Object.keys(board.state.scope).length !== Object.keys(filter).length ||
+      !Object.entries(filter).every(([key, item]) => board.state.scope[key as keyof Filters] === item)) return
+  for (const row of Object.values(board.sections).flat()) {
+    const id = row.identity
+    if (id.kind !== 'ticket' || id.repository !== stamp.repository || id.grant !== stamp.grant ||
+        id.id !== row.id || !named(id.generation)) return
+  }
+  return board
+}
+
+function snapshot(host: BuildHost, binding: BuildBinding, last: BuildStamp | undefined, filter: Filters) {
+  const pin = host.current()
+  if (!pin || !same(binding, pin) || !count(pin.generation) || !count(pin.expiresAtMs) ||
+      !named(pin.orderRevision) || !named(pin.queueRevision)) return
+  const stamp = { ...pin }
+  if (last && (stamp.generation < last.generation || stamp.generation === last.generation && !matches(last, stamp))) return
+  const now = host.now()
+  if (!count(now) || now >= stamp.expiresAtMs) return
+  const all = read(host, stamp, {})
+  const board = Object.keys(filter).length ? read(host, stamp, filter) : all
+  if (all && board && matches(stamp, host.current())) return { stamp, board, all }
+}
+
+function find(board: Board, target: Selection) {
+  return Object.values(board.sections).flat().find(row =>
+    row.id === target.id && row.identity.generation === target.generation)
+}
+
+function restore(root: HTMLElement, key?: string) {
+  const target = key && Array.from(root.querySelectorAll<HTMLElement>('[data-focus]')).find(el => el.dataset.focus === key)
+  if (target) target.focus({ preventScroll: true })
+  return !!target
+}
+
+/**
+ * Install Build at an authorized root. No fetch, global routing, worker start or permission inference.
+ * One mount owns its DOM, observer, expiry timer, panel callbacks and current ticket.
+ */
+export function mountBuild(root: HTMLElement, host: BuildHost) {
+  if (!['/', '/build'].includes(host.path) || host.signal.aborted) return 'invalidRoute' as const
+  const binding = { ...host.binding }, life = new AbortController()
+  const available = (name: View) => name === 'Kanban' || typeof host.views?.[name] === 'function'
+  const initial = host.view ?? (available('Timeline') ? 'Timeline' : 'Kanban')
+  if (!same(binding, binding) || !available(initial)) return 'invalidRoute' as const
+  const state = controls(initial)
+  let last: BuildStamp | undefined, active: AbortController | undefined, timer: number | undefined
+  let selected: Selection | undefined, panel: AbortController | undefined
+  const links: Partial<Record<Page, () => void>> = {}
+  for (const [name, run] of Object.entries(host.links ?? {})) {
+    if (typeof run === 'function') links[name as Page] = () => { if (active && current(active)) run() }
+  }
+  const frame = shell(host.theme ?? 'dark', links, life.signal)
+  root.replaceChildren(frame.root)
+  let small = frame.build.clientWidth < 700
+
+  let revision = 0
+  function retire() {
+    clearTimeout(timer)
+    const old = active, dialog = panel
+    active = panel = undefined
+    frame.build.replaceChildren()
+    old?.abort()
+    dialog?.abort()
+  }
+
+  function unavailable() {
+    const turn = ++revision
+    selected = undefined
+    state.filters = {}
+    retire()
+    if (turn !== revision || life.signal.aborted) return false
+    frame.status.textContent = 'Unavailable'
+    frame.build.append(node('p','kb-unavailable','Build unavailable'))
+    return false
+  }
+
+  const owns = (owner: AbortController) => active === owner && !owner.signal.aborted && !life.signal.aborted
+  function current(owner: AbortController) {
+    if (!owns(owner)) return false
+    try {
+      const now = host.now()
+      if (!owns(owner)) return false
+      if (last && count(now) && now < last.expiresAtMs && matches(last, host.current())) return owns(owner)
+    } catch { /* The host can revoke a grant between input and paint. */ }
+    return owns(owner) ? unavailable() : false
+  }
+
+  function show(row: Ticket, origin: HTMLElement, owner: AbortController) {
+    if (!host.ticket || !current(owner)) return
+    panel?.abort()
+    if (!current(owner)) return
+    const opening = panel = new AbortController()
+    selected = { id: row.id, generation: row.identity.generation }
+    const key = { project: binding.project, repository: binding.repository, ticket: row.id, generation: row.identity.generation }
+    const valid = () => !opening.signal.aborted && current(owner)
+    const close = () => {
+      if (!valid()) return
+      selected = undefined
+      opening.abort()
+      if (!current(owner)) return
+      const target = frame.build.contains(origin) ? origin : frame.label
+      target.focus({ preventScroll: true })
+    }
+    const area = node('div')
+    frame.main.append(area)
+    opening.signal.addEventListener('abort', () => area.remove(), { once: true })
+    try { host.ticket({ root: area, key, title: row.title, close, current: valid, signal: opening.signal }) }
+    catch { close() }
+  }
+
+  function paint(data: Render, owner: AbortController, focus?: string) {
+    const { all, board } = data, { signal } = owner
+    const display = { ...state, density: state.density ?? (small ? 'line' : 'full') }
+    const change = (mutate: () => void, key?: string) => {
+      if (!current(owner)) return
+      mutate()
+      refresh(key)
+    }
+    const open = (id: string, generation: string, origin: HTMLElement) => {
+      const row = find(board,{ id, generation })
+      if (row && frame.build.contains(origin)) show(row, origin, owner)
+    }
+    const laneIds = new Map<string|undefined,number>()
+    for (const row of Object.values(all.sections).flat().sort((a,b) => a.id.localeCompare(b.id))) {
+      if (!laneIds.has(row.lane)) laneIds.set(row.lane,laneIds.size)
+    }
+    const hue = (lane?: string) => (176+137.5*(laneIds.get(lane) ?? 0))%360
+    function draw(area: HTMLElement, slot: Slot, toolbar?: BuildView['toolbar']) {
+      const filter = (key: 'feature' | 'lane', value: string) => change(() => {
+        state.filters[key] = value
+        state.count = step
+      }, key === 'lane' ? 'filter:Lane' : 'filter:Feature')
+      if (!current(owner)) return
+      try {
+        const asOfMs = host.now()
+        if (!current(owner)) return
+        slot({ root: area, signal, board, current: () => current(owner), open, lifetime: life.signal,
+          hue, asOfMs, accepts: stamp => !!matches(data.stamp, stamp) && current(owner),
+          stamp: { ...data.stamp }, interactive: !!host.ticket, toolbar, change, filter })
+      }
+      catch { area.replaceChildren(node('p', 'kb-unavailable', 'View unavailable')) }
+    }
+    const usage = node('div'), workers = node('div'), status = node('div')
+    if (host.panels?.usage) draw(usage,host.panels.usage)
+    else usage.append(usageUnavailable())
+    if (host.panels?.workers) draw(workers,host.panels.workers)
+    if (host.panels?.status) draw(status,host.panels.status)
+    else status.hidden = true
+    if (!current(owner)) return
+    const content = node('div','bd-board'), outer = node('div','bd-vpw'), vp = node('div','bd-vp')
+    vp.dataset.node = 'bd-vp'
+    vp.setAttribute('role','tabpanel')
+    vp.setAttribute('aria-label', state.view)
+    outer.append(vp)
+    const bar = toolbar({ display, state, all, available, change, signal })
+    content.append(bar.root,outer)
+    frame.build.classList.toggle('list-view', state.view === 'List')
+    frame.build.classList.toggle('kanban-view', state.view === 'Kanban')
+    if (!current(owner)) return
+    frame.build.append(usage, workers, status, content)
+    if (state.view === 'Kanban') {
+      const openCard = host.ticket ? (row: Ticket, origin: HTMLElement) => show(row, origin, owner) : undefined
+      vp.append(kanban(board,display,() => change(() => { state.count += step },'more'),openCard))
+    } else {
+      const slot = host.views?.[state.view]
+      if (slot) draw(vp,slot,bar)
+      else vp.append(node('p','kb-unavailable','View unavailable'))
+    }
+    if (!current(owner)) return
+    if (selected) {
+      const row = find(board,selected)
+      const origin = Array.from(vp.querySelectorAll<HTMLElement>('[data-id]')).find(card => card.dataset.id === selected?.id)
+      if (row) return show(row,origin ?? frame.label,owner)
+      selected = undefined
+    }
+    if (focus && !restore(frame.build,focus)) frame.label.focus({ preventScroll:true })
+  }
+
+  function refresh(focus?: string) {
+    if (life.signal.aborted) return false
+    const activeNode = document.activeElement
+    if (!focus && activeNode instanceof HTMLElement && frame.build.contains(activeNode)) focus = activeNode.dataset.focus
+    const lastView = frame.build.querySelector('.bd-vp')?.getAttribute('aria-label')
+    const scrollers = ['.bd-vp','.kb','.bd-filters'].map(key => {
+      const el = frame.build.querySelector<HTMLElement>(key)
+      return [key,el?.scrollLeft ?? 0,el?.scrollTop ?? 0,Number(el?.dataset.origin ?? 0)] as const
+    })
+    const turn = ++revision
+    retire()
+    if (turn !== revision || life.signal.aborted) return false
+    try {
+      const data = snapshot(host,binding,last,state.filters)
+      if (turn !== revision || life.signal.aborted) return false
+      if (!data) return unavailable()
+      const owner = active = new AbortController()
+      last = data.stamp
+      frame.status.textContent = 'Snapshot'
+      paint(data,owner,focus)
+      if (!current(owner)) return false
+      for (const [key,x,y,prior] of scrollers) {
+        if (key !== '.bd-filters' && state.view !== lastView) continue
+        const el = frame.build.querySelector<HTMLElement>(key)
+        const start = Number(el?.dataset.origin ?? 0)
+        el?.scrollTo(x,prior && y < prior ? y*start/prior : y + start - prior)
+      }
+      const expire = () => {
+        if (!current(owner)) return
+        const delay = data.stamp.expiresAtMs - host.now()
+        if (owns(owner)) timer = window.setTimeout(expire, Math.min(2_147_483_647, delay))
+      }
+      expire()
+      return owns(owner)
+    } catch { return turn === revision && !life.signal.aborted ? unavailable() : false }
+  }
+
+  const observer = new ResizeObserver(() => {
+    if (state.density || small === (frame.build.clientWidth < 700)) return
+    small = !small
+    refresh()
+  })
+  observer.observe(frame.build)
+  function dispose() {
+    if (life.signal.aborted) return
+    life.abort()
+    observer.disconnect()
+    retire()
+    frame.root.remove()
+    host.signal.removeEventListener('abort',dispose)
+  }
+  host.signal.addEventListener('abort',dispose,{ once: true })
+  refresh()
+  return { refresh: () => refresh(), dispose }
+}

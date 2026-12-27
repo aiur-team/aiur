@@ -1,0 +1,131 @@
+// Port of build-home/{kanban,cards}.js at be8676b3. See build.css for the original licenses.
+import type { projectPlanning } from '../../build-activity-board/src/planning.ts'
+import { button, labelled, node } from './build-dom.ts'
+import { icon } from './build-icons.ts'
+
+/** @internal */
+export type Projection = ReturnType<typeof projectPlanning>
+/** @internal */
+export type Board = Extract<Projection, { kind: 'ready' }>
+/** @internal */
+export type Ticket = Board['sections']['plan'][number]
+/** @internal */
+export type Open = (row: Ticket, origin: HTMLElement) => void
+/** @internal */
+export type Column = keyof Board['sections']
+/** @internal */
+export type Density = 'line' | 'full'
+/** @internal */
+export type Display = { columns: Set<Column>, density: Density, count: number }
+
+/** @internal */
+export const columns = [['nq','Backlog'], ['plan','To do'], ['now','In progress'], ['hist','Done']] as const
+/** @internal */
+export const step = 40
+
+const date = (at: number) => new Date(at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+const ticketKey = (row: Ticket) => JSON.stringify([row.id, row.identity.generation])
+
+function labels(row: Ticket) {
+  const cues: string[] = []
+  if (row.queueHeld) cues.push('Held')
+  if (row.paused) cues.push('Paused')
+  if (row.blocked) cues.push('Blocked')
+  if (row.stalled) cues.push('Stalled')
+  if (row.sec === 'plan' && row.qpos === null) cues.push('Unranked')
+  return cues
+}
+
+function cue(label: string) {
+  const el = node('span', 'bd-q', label)
+  if (label === 'Held' || label === 'Paused') el.classList.add('held')
+  if (label === 'Held') el.prepend(icon('lock'))
+  if (label === 'Blocked') el.prepend(icon('hourglass'))
+  return el
+}
+
+function status(row: Ticket) {
+  const line = node('div', 'bd-status')
+  const append = (state: string, detail = '') => line.append(node('span', '', state), node('span', '', detail))
+  if (row.sec === 'hist') {
+    append(row.status === 'not_planned' ? 'Not planned' : 'Closed', row.end === undefined ? '' : date(row.end))
+  } else if (row.sec === 'now') {
+    append('Active', row.stalled ? 'No progress' : 'Progress unknown')
+  } else if (row.sec === 'nq') append('Open · not queued')
+  else {
+    const order = row.qpos === null ? 'To do' : 'Q' + row.qpos
+    const state = row.queueHeld ? 'held' : row.blocked ? 'blocked' : row.qpos === null ? 'unranked' : 'queued'
+    append(order + ' · ' + state, row.dependency === 'outside' ? 'Outside this view' : '')
+  }
+  return line
+}
+
+/** @internal */
+export function card(row: Ticket, density: Density, open?: Open) {
+  const el = node('div', 'bd-card ' + density + ' ' + row.sec)
+  el.dataset.id = row.id
+  el.dataset.focus = ticketKey(row)
+  const mark = /^\d+$/.test(row.id) ? '#' + row.id : row.id
+  const id = node('span', 'bd-id', mark)
+  const inner = node('div', 'bd-in')
+  const title = node('div', 'bd-title', row.title)
+  const badges = labels(row)
+  const line = status(row)
+  const description = [mark, row.title, ...badges, ...Array.from(line.children, child => child.textContent)]
+  inner.title = description.filter(Boolean).join(' · ')
+  if (density === 'line') {
+    inner.append(node('span', 'bd-dot'), id, title)
+    if (badges.length) inner.append(cue(badges[0] + (badges.length > 1 ? ' +' + (badges.length - 1) : '')))
+  } else {
+    const top = node('div', 'bd-top')
+    const glyph = node('span', 'bd-ic')
+    glyph.append(icon('ticket'))
+    const points = node('span', 'bd-cx unk', '—')
+    points.title = 'Complexity unknown'
+    top.append(glyph, id, points)
+    inner.append(top, title)
+    if (badges.length) {
+      const cues = node('div', 'bd-cues')
+      cues.append(...badges.map(cue))
+      inner.append(cues)
+    }
+    inner.append(line)
+  }
+  el.append(inner)
+  if (open) {
+    labelled(el, inner.title, 'button')
+    el.tabIndex = 0
+    el.addEventListener('click', () => open(row, el))
+    el.addEventListener('keydown', event => {
+      if (event.key !== 'Enter' && event.key !== ' ') return
+      event.preventDefault()
+      open(row, el)
+    })
+  }
+  return el
+}
+
+/** Keep BO-40's unfiltered queue rank. BO-58 supplies both the section and order. */
+/** @internal */
+export function kanban(board: Board, display: Display, more: () => void, open?: Open) {
+  const grid = labelled(node('div', 'kb'), 'Kanban board', 'region')
+  for (const [key, label] of columns) {
+    if (!display.columns.has(key)) continue
+    const all = board.sections[key], count = all.length
+    const shown = key === 'hist' ? all.slice(0, display.count) : all
+    const section = labelled(node('section', 'kb-col'), label + ', ' + count + (count === 1 ? ' ticket' : ' tickets'))
+    section.dataset.col = key
+    const heading = node('h3', 'kb-h', label)
+    heading.append(node('em', '', count.toLocaleString()))
+    section.append(heading)
+    for (const row of shown) section.append(card(row, display.density, open))
+    if (!count) section.append(node('div', 'kb-empty', 'No tickets'))
+    if (count > shown.length) {
+      const next = button('lr-more kb-more', 'Show ' + Math.min(step, count - shown.length) + ' more', more)
+      next.dataset.focus = 'more'
+      section.append(next)
+    }
+    grid.append(section)
+  }
+  return grid
+}

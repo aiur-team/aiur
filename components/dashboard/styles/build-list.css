@@ -1,0 +1,383 @@
+/*! Adapted from Aiur be8676b3be01919d599e82492bc8e64ec71921fc build-home and dashboard shell. Original selectors scoped, non-Build surfaces removed.
+MIT License
+
+Copyright (c) 2026 Aiur Contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+MIT License
+
+Copyright (c) 2026 Aiur contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+*/
+@scope (.aiur-build) {
+.bd-bar {
+  flex: none;
+  height: .32em;
+  border-radius: 999px;
+  background: var(--surface-3);
+  overflow: hidden;
+} .bd-bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--good);
+} .ag-stuck .bd-bar i {
+  background: var(--block);
+} .ag-idle .bd-bar i {
+  background: var(--faint);
+} .bd-card.line .bd-bar {
+  position: absolute;
+  left: .65em;
+  right: .65em;
+  bottom: 3px;
+  height: 2px;
+} .lst {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  height: 22px;
+  padding: 0 .55rem;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: var(--bg-2);
+  color: var(--fg);
+  font: 600 .68rem "Aiur Build JetBrains Mono", monospace;
+  white-space: nowrap;
+} .lst u {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--faint);
+  text-decoration: none;
+  flex: none;
+} .lst.st-active {
+  border-color: var(--accent);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 35%, transparent);
+} .lst.st-active u {
+  background: var(--accent);
+} .lst.st-stuck, .lst.st-failed {
+  border-color: var(--block);
+  color: var(--block-ink);
+} .lst.st-stuck u, .lst.st-failed u {
+  background: var(--block);
+} .lst.st-stuck {
+  box-shadow: 0 0 8px color-mix(in srgb, var(--block) 35%, transparent);
+} .lst.st-idle {
+  filter: grayscale(1);
+  color: var(--muted);
+  background: var(--surface-2);
+} .lst.st-merged u {
+  background: var(--good);
+} .lst.st-queued {
+  border-style: dashed;
+  border-color: var(--line-strong);
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--fg) 5%, transparent) 0 4px, transparent 4px 8px), var(--bg-2);
+} .lst.st-held {
+  border-style: dashed;
+  border-color: var(--attn-line);
+  color: var(--attn-ink);
+} .lst.st-held u {
+  background: var(--attn);
+} .lst.st-blocked {
+  border-style: dashed;
+  border-color: var(--block-line);
+  color: var(--block-ink);
+} .lst.st-blocked u {
+  background: var(--block);
+} .lst.st-open {
+  border-style: dashed;
+  border-color: var(--line-strong);
+  color: var(--muted);
+} .lst.st-open u {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--faint);
+} .bd-opt.lst {
+  height: 28px;
+  border-radius: 8px;
+} .bd-opt.lst.on {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+} .bd-list {
+  container-type: inline-size;
+  min-width: 0;
+}
+.lr.fp-grid { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.6fr) 80px 96px; }
+.lr.ln-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) 96px 170px; }
+.lr.fp-row { cursor: default; }
+.lr.fp-go:hover, .lr.ep-row:hover { background: color-mix(in srgb, var(--fg) 4%, transparent); }
+.lr.fp-go { cursor: pointer; }
+.lr.fp-go:focus-visible, .lr.ep-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.fp-name, .ep-name b { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: .86rem; font-weight: 550; color: var(--fg); }
+.ep-name { display: flex; align-items: center; gap: .5rem; min-width: 0; }
+.fp-count, .fp-left, .ep-left, .ep-count { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: right; font: .72rem "Aiur Build JetBrains Mono", monospace; font-variant-numeric: tabular-nums; color: var(--muted); }
+.fp-left, .ep-left { color: var(--fg); }
+.fp-all .fp-name { font-weight: 700; }
+.lr-cap { padding: .7rem 1rem; color: var(--muted); font: .68rem/1.6 "Aiur Build JetBrains Mono", monospace; }
+.bd-ep-empty { max-width: 650px; margin: 3rem auto; padding: 1.5rem; text-align: center; color: var(--muted); }
+.bd-ep-empty a { display: inline-block; margin: .8rem; color: var(--accent); }
+@container (max-width: 640px) {
+  .lr.fp-grid, .lr.ln-grid { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) 56px; }
+  .fp-left, .ep-count { display: none; }
+} .lr {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr) 150px 170px 120px 150px 64px;
+  align-items: center;
+  gap: .9rem;
+  min-height: 44px;
+  padding: 0 1rem;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 50%, transparent);
+  cursor: pointer;
+} .lr[data-id]:hover {
+  background: color-mix(in srgb, var(--fg) 4%, transparent);
+} .lr.dim {
+  opacity: .35;
+} .lr-h {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  min-height: 36px;
+  cursor: default;
+  background: color-mix(in srgb, var(--surface-2) 94%, transparent);
+  backdrop-filter: blur(5px);
+  font: 700 .6rem "Aiur Build JetBrains Mono", monospace;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--muted);
+} .lr-live {
+  position: sticky;
+  top: 36px;
+  bottom: 0;
+  z-index: 2;
+  background: var(--board-bg, var(--surface-2));
+} .lr-live .lh em { color: var(--muted); } .lh {
+  display: flex;
+  align-items: baseline;
+  gap: .7rem;
+  padding: 1.1rem 1rem .45rem;
+} .lh b {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  font: 700 .68rem "Aiur Build JetBrains Mono", monospace;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--fg);
+} .lh em {
+  font: .66rem "Aiur Build JetBrains Mono", monospace;
+  font-style: normal;
+  color: var(--faint);
+} .lh-live {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--good);
+  box-shadow: 0 0 0 3px var(--good-soft), 0 0 8px var(--good);
+} .c-id {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  font: 600 .74rem "Aiur Build JetBrains Mono", monospace;
+  color: var(--muted);
+} .lr-ep {
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  flex: none;
+  color: oklch(.72 .14 var(--h));
+  background: oklch(.72 .14 var(--h) / .12);
+} .lr-ep.un {
+  color: var(--muted);
+  background: var(--surface-3);
+} .lr-ep svg {
+  width: 13px;
+  height: 13px;
+} .c-tt {
+  display: flex;
+  align-items: center;
+  gap: .45rem;
+  min-width: 0;
+  font-size: .86rem;
+  font-weight: 550;
+  color: var(--fg);
+} .c-tt {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+} .lr-f {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  color: oklch(.66 .14 var(--ft));
+}
+.lr-f svg {
+  display: block;
+  width: 14px;
+  height: 14px;
+  transform: translate(-3px, -3px);
+} .c-ep, .lr-mu {
+  font: .72rem "Aiur Build JetBrains Mono", monospace;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+} .c-ag {
+  display: flex;
+  align-items: center;
+  gap: .4rem;
+  font: 600 .72rem "Aiur Build JetBrains Mono", monospace;
+  color: var(--fg);
+} .c-ag img {
+  width: 15px;
+  height: 15px;
+  object-fit: contain;
+} .lr-pg {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+} .lr-pg .bd-bar {
+  flex: 1;
+  height: 4px;
+} .lr-pg .bd-bar i {
+  background: oklch(.74 .16 var(--ph));
+} .lr-pg b {
+  font: 600 .72rem "Aiur Build JetBrains Mono", monospace;
+  color: oklch(.78 .15 var(--ph));
+  min-width: 3ch;
+  text-align: right;
+} .lr.now {
+  background-image: linear-gradient(90deg, oklch(.74 .15 var(--ph, 90) / .05), transparent);
+} .c-dp {
+  font: .7rem "Aiur Build JetBrains Mono", monospace;
+  color: var(--faint);
+  text-align: right;
+} .lr-h .c-dp {
+  text-align: right;
+} .lr-more {
+  display: block;
+  margin: 1rem auto 1.4rem;
+  height: 30px;
+  padding: 0 1rem;
+  border-radius: 999px;
+  border: 1px dashed var(--line-strong);
+  background: none;
+  color: var(--muted);
+  font: 600 .72rem "Aiur Build JetBrains Mono", monospace;
+  cursor: pointer;
+}
+@container (max-width: 980px) { .lr {
+    grid-template-columns: 90px minmax(0, 1fr) 160px 110px 130px;
+  } .c-ep, .c-dp {
+    display: none;
+  }
+}
+@container (max-width: 640px) { .lr {
+    grid-template-columns: 74px minmax(0, 1fr) 120px;
+    gap: .6rem;
+    padding: 0 .7rem;
+  } .c-ag, .c-pg {
+    display: none;
+  }
+} .lr-h > span {
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+} .lh b, .lh em {
+  white-space: nowrap;
+} :scope[data-theme="light"] .bd-card.now .bd-bar i, :scope[data-theme="light"] .lr-pg .bd-bar i {
+  background: oklch(.7 .15 var(--ph, 60));
+} :scope[data-theme="light"] .lst {
+  background: var(--surface);
+} :scope[data-theme="light"] .bd-card.now .bd-bar i, :scope[data-theme="light"] .lr-pg .bd-bar i {
+  background: oklch(.79 .17 var(--ph, 60));
+} :scope[data-theme="light"] .bd-card.now.ag-idle .bd-bar i {
+  background: var(--faint);
+} :scope[data-theme="light"] .lr-pg b {
+  color: oklch(.6 .15 var(--ph, 60));
+} :scope[data-palette="gruvbox"] .bd-card.now .bd-bar i, :scope[data-palette="gruvbox"] .lr-pg .bd-bar i {
+  background: oklch(.76 .13 var(--ph, 60));
+} :scope[data-palette="gruvbox"] .bd-card.now.ag-idle .bd-bar i {
+  background: var(--faint);
+} :scope[data-palette="gruvbox"] .lr-ep {
+  --sat: .1;
+} .bd-card.now.ag-stuck .bd-bar i, :scope[data-theme="light"] .bd-card.now.ag-stuck .bd-bar i, :scope[data-palette="gruvbox"] .bd-card.now.ag-stuck .bd-bar i, .lr.now .st-stuck ~ .bd-bar i {
+  background: var(--block) !important;
+}
+.bd-list-group { display: flex; align-items: center; gap: .5rem; }
+.bd-list-label { color: var(--muted); font: 600 .68rem "Aiur Build JetBrains Mono", monospace; white-space: nowrap; }
+.bd-list-shows button span { display: inline; }
+.bd-list-placeholder { padding: 2rem; color: var(--muted); text-align: center; font: .8rem "Aiur Build JetBrains Mono", monospace; }
+.fp-bar { display: block; overflow: hidden; height: 14px; border-radius: 999px; background: var(--line-strong); }
+.fp-bar i { display: block; height: 100%; border-radius: 999px; background: var(--accent); }
+.fp-bar.done i { background: var(--good); }
+.fp-bar.all i { background: var(--attention); }
+.lr.fp-epic-row .fp-name, .lr.fp-noepic-row .fp-name { font-weight: 700; }
+.lr.fp-noepic-row { color: var(--muted); }
+.lr.fp-feat .fp-name { padding-left: 1rem; }
+@media (max-width: 480px) {
+  .fp-bar { height: 9px; }
+}
+@media (max-width: 480px) {
+  .bd-toolbar:has(.bd-list-shows) { flex-wrap: wrap; }
+  .bd-toolbar:has(.bd-list-shows) .bd-bar-l { flex: 1 1 100%; flex-wrap: wrap; }
+  .bd-seg.bd-list-shows button { padding: 0 .5rem; }
+  .bd-seg.bd-list-shows button span { display: none; }
+  .bd-seg.bd-list-shows button svg { width: 15px; height: 15px; }
+}
+.lst.st-np { border-color: color-mix(in srgb, var(--block-line) 45%, var(--line)); color: var(--muted); }
+.lst.st-np u { background: color-mix(in srgb, var(--block) 45%, var(--faint)); }
+.c-ag .ax-mono { width: 15px; height: 15px; font-size: .5rem; }
+.lr[data-id]:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.lh[data-st] em { white-space: normal; }
+@media (forced-colors: active) {
+  .bd-bar { forced-color-adjust: none; background: Canvas; border: 1px solid CanvasText; }
+  .bd-bar i { forced-color-adjust: none; background: CanvasText !important; }
+}
+:scope .lr.completed {
+  background: linear-gradient(var(--good-soft), var(--good-soft)), var(--surface-2);
+  color: var(--fg);
+}
+:scope .lr.completed :is(.c-id, .c-tt, .c-ep, .lr-mu, .c-ag) { color: var(--fg) !important; }
+.lr.pr-row { cursor: grab; }
+.lr.pr-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.lr.pr-row.pr-over { box-shadow: inset 0 2px 0 var(--accent); }
+.lr.pr-row.pr-busy { opacity: .6; }
+
+.bd-list .lr { --h: 176; }
+.bd-list .lr[data-id]:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.bd-list .lr[data-id]:not([tabindex]) { cursor: default; }
+.bd-list .lh em { overflow: hidden; text-overflow: ellipsis; }
+.bd-list .lr > span { min-width: 0; }
+.bd-list .lr .c-id span:last-child { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+}

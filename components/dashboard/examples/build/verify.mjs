@@ -1,0 +1,96 @@
+import { list,timeline,dense,scope,isolated,absent } from './layers.mjs'
+import { controls,ticket,alternative,revoke,unsafe,invalid,permissions,retiredTicket } from './checks.mjs'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { createRequire } from 'node:module'
+import { gzipSync } from 'node:zlib'
+import { installedHost } from './installed.mjs'
+import { snapshot } from './owner.mts'
+// Supply preinstalled, reviewed tool and package directories. No install runs here.
+const [pkgRoot,toolsRoot]=process.argv.slice(2)
+assert(pkgRoot&&toolsRoot,'Pass the isolated consumer and tools directories')
+const packages=resolve(pkgRoot,'node_modules')
+const tools=createRequire(resolve(toolsRoot,'package.json'))
+const { chromium,expect }=tools('@playwright/test')
+const esbuild=tools('esbuild')
+const file=name=>join(import.meta.dirname,name)
+const consumer=createRequire(resolve(pkgRoot,'package.json'))
+const operator=name=>join(packages,'@aiur',name)
+const planning=consumer(operator('build-activity-board/dist/planning.js'))
+const body=['build','build-fonts','build-list','build-timeline'].map(name=>readFileSync(consumer.resolve('@aiur/dashboard/'+name+'.css'),'utf8')).join('\n')
+const compiler={nodePaths:[packages],format:'iife',bundle:true,target:'es2024',write:false,minify:true,metafile:true}
+const compiled=await esbuild.build({...compiler,stdin:{contents:installedHost(file('host.ts')),resolveDir:resolve(pkgRoot),loader:'ts'}})
+const solo=await esbuild.build({...compiler,entryPoints:[operator('dashboard/dist/build.js')]})
+for(const name of ['build-list','build-timeline']) {
+  const tab=await esbuild.build({...compiler,entryPoints:[operator('dashboard/dist/'+name+'.js')]})
+  const other=name==='build-list'?'build-timeline':'build-list'
+  assert(!Object.keys(tab.metafile.inputs).some(file=>file.endsWith(other+'.js')||file.endsWith('/build.js')))
+  console.log(name,'js bytes, gzip',tab.outputFiles[0].contents.length,gzipSync(tab.outputFiles[0].contents).length)
+}
+assert(!Object.keys(solo.metafile.inputs).some(name=>/ticket-details|build-activity-board|group-delivery|build-list|build-timeline|build-readings|build-layout/.test(name)))
+assert(Object.keys(compiled.metafile.inputs).some(name=>name.endsWith('ticket-details/dist/controller.js')))
+const code=compiled.outputFiles[0].text
+const frames=await Promise.all([snapshot(planning),snapshot(planning,true),snapshot(planning,false,37)])
+console.log('isolated Build js bytes, gzip',solo.outputFiles[0].contents.length,gzipSync(solo.outputFiles[0].contents).length)
+const browser=await chromium.launch({
+  executablePath:process.env.CHROME||'/usr/bin/chromium',
+  args:['--disable-dev-shm-usage','--disable-background-networking','--host-resolver-rules=MAP * ~NOTFOUND'],
+})
+const run=async (width,theme,route,exercise,extra=false)=>{
+  const mobile=width<700
+  const page=await browser.newPage({
+    viewport:{width,height:mobile?844:900},isMobile:mobile,hasTouch:mobile,
+    offline:true,serviceWorkers:'block',reducedMotion:'reduce',timezoneId:'America/Los_Angeles',
+  })
+  page.setDefaultTimeout(3000)
+  const errors=[]
+  const url='https://build.invalid'+route
+  const doc='<!doctype html><html><head><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1"><meta http-equiv=Content-Security-Policy content="default-src \'none\'; style-src \'unsafe-inline\'; script-src \'nonce-offline-test\'; font-src data:; img-src data:; connect-src \'none\'; base-uri \'none\'"><style>body{margin:0}'+body+'</style></head><body><div id="host"></div><div id="other"></div><script nonce="offline-test">'+code+'</script></body></html>'
+  await page.context().route('**/*',r=>{
+    if(r.request().url()===url&&r.request().isNavigationRequest())
+      return r.fulfill({status:200,body:doc,contentType:'text/html'})
+    errors.push(r.request().url().slice(0,100));return r.abort()
+  })
+  page.on('pageerror',e=>errors.push(e.stack?.slice(0,340)))
+  page.on('popup',()=>errors.push('popup'))
+  page.on('websocket',()=>errors.push('socket'))
+  page.on('console',m=>{ if(m.type()==='error') errors.push(m.text().slice(0,200)) })
+  const $=selector=>page.locator('#host '+selector)
+  const hit=selector=>mobile ? $(selector).tap() : $(selector).click()
+  try {
+    await page.goto(url)
+    await page.evaluate(([items,appearance,installed])=>window.start(items,appearance,installed),[frames,theme,extra])
+    const initial=extra==='only-list'?'.bd-list .lr[data-id]':extra==='only-graph'?'.bd-content .bd-card':'.kb .bd-card'
+    await expect($(initial).first()).toBeVisible()
+    await page.evaluate(()=>document.fonts.ready)
+    await exercise({page,width,$,hit,mobile,theme,extra})
+    assert.deepEqual(errors,[])
+    assert.equal(page.url(),url)
+    assert.equal(await page.evaluate(()=>performance.getEntriesByType('resource').filter(e=>!e.name.startsWith('data:')).length),0)
+    console.log(width,route,theme,exercise.name,'passed')
+  }catch(e){
+    console.error(width,errors.slice(0,3))
+    console.error((await page.locator('body').innerText()).slice(0,320))
+    throw Error(e.stack.slice(0,900))
+  }finally{await page.close()}
+}
+async function compare({page,width,$,mobile}) {
+  const box=await $('.aiur-shell__sidebar').boundingBox()
+  assert.equal(box.width,mobile?390:188)
+  if(mobile)assert(box.y+box.height<=845)
+  assert((await page.evaluate(()=>document.body.scrollWidth))<=width)
+}
+try {
+  for(const [width,path] of [[1440,'/'],[390,'/build']]) {
+    for(const theme of ['dark','light'])await run(width,theme,path,compare)
+    for(const theme of ['dark','light'])for(const check of [list,timeline])await run(width,theme,path,check,'layers')
+    for(const single of ['only-list','only-graph'])await run(width,'light',path,isolated,single)
+    await run(width,'dark',path,absent,'no-runs')
+    await run(width,'dark',path,scope,'layers')
+    await run(width,'dark',path,dense,'dense')
+    for(const check of [controls,ticket,alternative,revoke,unsafe,invalid,permissions,retiredTicket]){
+      await run(width,width===1440?'dark':'light',path==='/'?'/build':'/',check,check===alternative)
+    }
+  }
+}finally{await browser.close()}

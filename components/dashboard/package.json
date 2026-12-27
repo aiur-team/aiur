@@ -8,18 +8,57 @@
     "dist/shell.js", "dist/shell.d.ts",
     "dist/navigation.js", "dist/navigation.d.ts",
     "dist/pulls.js", "dist/pulls.d.ts",
+    "dist/build.js", "dist/build.d.ts",
+    "dist/build-ticket.js", "dist/build-ticket.d.ts",
+    "dist/build-shell.js", "dist/build-shell.d.ts",
+    "dist/build-icons.js", "dist/build-icons.d.ts",
+    "dist/build-board.js", "dist/build-board.d.ts",
+    "dist/build-controls.js", "dist/build-controls.d.ts",
+    "dist/build-dom.js", "dist/build-dom.d.ts",
+    "dist/build.css", "dist/build-fonts.css",
+    "dist/build-readings.js", "dist/build-readings.d.ts",
+    "dist/build-layout.js", "dist/build-layout.d.ts",
+    "dist/build-list.js", "dist/build-list.d.ts",
+    "dist/build-timeline.js", "dist/build-timeline.d.ts",
+    "dist/build-list.css", "dist/build-timeline.css",
     "NOTICE"
   ],
   "aiurTypes": {
     "./shell": "web",
     "./navigation": "web",
-    "./pulls": "web"
+    "./pulls": "web",
+    "./build": "web",
+    "./build-list": "web",
+    "./build-timeline": "web",
+    "./build-ticket": "web"
   },
-  "peerDependencies": { "@aiur/group-delivery": "0.0.0-local" },
-  "peerDependenciesMeta": { "@aiur/group-delivery": { "optional": true } },
+  "aiurPeers": {
+    "./build": ["@aiur/build-activity-board"],
+    "./build-list": ["@aiur/build-activity-board"],
+    "./build-timeline": ["@aiur/build-activity-board"],
+    "./build-ticket": ["@aiur/ticket-details"]
+  },
+  "peerDependencies": {
+    "@aiur/group-delivery": "0.0.0-local",
+    "@aiur/build-activity-board": "0.0.0-local",
+    "@aiur/ticket-details": "0.0.0-local"
+  },
+  "peerDependenciesMeta": {
+    "@aiur/group-delivery": { "optional": true },
+    "@aiur/build-activity-board": { "optional": true },
+    "@aiur/ticket-details": { "optional": true }
+  },
   "exports": {
     "./shell": { "types": "./dist/shell.d.ts", "import": "./dist/shell.js" },
     "./navigation": { "types": "./dist/navigation.d.ts", "import": "./dist/navigation.js" },
-    "./pulls": { "types": "./dist/pulls.d.ts", "import": "./dist/pulls.js" }
+    "./pulls": { "types": "./dist/pulls.d.ts", "import": "./dist/pulls.js" },
+    "./build": { "types": "./dist/build.d.ts", "import": "./dist/build.js" },
+    "./build-ticket": { "types": "./dist/build-ticket.d.ts", "import": "./dist/build-ticket.js" },
+    "./build-list": { "types": "./dist/build-list.d.ts", "import": "./dist/build-list.js" },
+    "./build-list.css": "./dist/build-list.css",
+    "./build-timeline": { "types": "./dist/build-timeline.d.ts", "import": "./dist/build-timeline.js" },
+    "./build-timeline.css": "./dist/build-timeline.css",
+    "./build.css": "./dist/build.css",
+    "./build-fonts.css": "./dist/build-fonts.css"
   }
 }
