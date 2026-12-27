@@ -392,6 +392,26 @@ test('delayed preparation cannot release the grant of a replacement for the same
   assert.equal(slots.get(attempt), starts[0].grant)
 })
 
+test('revocation while awaiting a launch or a lookup withholds its history without starting again', async t => {
+  const { scope, ports, starts, slots, facts } = machine(t)
+  const original = ports.runner.start
+  ports.runner.start = async job => {
+    const reply = await original(job)
+    facts.allowed = false
+    return reply
+  }
+  assert.equal(await bindAttempt(scope(), task, ports), 'denied')
+  assert.equal(slots.size, 1)
+  facts.allowed = true
+  ports.runner.lookup = async job => {
+    facts.access = 'new-actor'
+    return { attempt: job.attempt, grant: job.grant, status: 'running' }
+  }
+  assert.equal(await bindAttempt(scope(), task, ports), 'stale')
+  assert.equal(starts.length, 1)
+  assert.equal(slots.size, 1)
+})
+
 test('a lost intent acknowledgement stays unknown and retries cannot launch', async t => {
   const { ports, scope, slots, starts } = machine(t)
   const admit = ports.runner.admit

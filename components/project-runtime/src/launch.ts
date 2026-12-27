@@ -141,7 +141,7 @@ async function observe(job: Launch, ports: LaunchPorts, action: 'start' | 'looku
  * @param scope - Context from projectAction. Inspection alone never grants permission to start.
  * @param dispatch - Stable key and intent, including any child claim or existing checkout head.
  * @param ports - Trusted owners with a common admission lock and recoverable runner records.
- * @returns A refusal before admission, or the observation for the saved attempt. Unknown keeps its slot.
+ * @returns A refusal or the authorized observation. Lost access can hide an admitted start. Retry only by key.
  */
 export async function bindAttempt(
   scope: ProjectContext, dispatch: Dispatch, ports: LaunchPorts,
@@ -158,6 +158,15 @@ export async function bindAttempt(
   const job = Object.freeze({
     host, project, instance, generation, key, work, intentDigest, claim, resume, intent, history: scope.storageKey(work),
   })
+  // An asynchronous answer can outlive the grant that requested it.
+  function disclose(status: Status) {
+    try {
+      return authorized(scope, job, ports, () => status)
+    } catch {
+      return 'unavailable' as const
+    }
+  }
+
   let prepared: Reservation
   try {
     prepared = authorized(scope, job, ports, live => reserve(job, ports, live))
@@ -165,7 +174,7 @@ export async function bindAttempt(
     return 'unavailable'
   }
   if (typeof prepared === 'string') return prepared
-  if ('prior' in prepared) return observe(prepared.prior, ports, 'lookup')
+  if ('prior' in prepared) return disclose(await observe(prepared.prior, ports, 'lookup'))
 
   const { attempt, revision, snapshot, grant } = prepared
   let spent: Launch | undefined
@@ -176,7 +185,7 @@ export async function bindAttempt(
     const isolation = await ports.isolation(checked)
     if (isolation?.attempt !== attempt || isolation.grant !== grant || !named(isolation.binding)) return 'stale'
     const launch = Object.freeze({ ...checked, binding: isolation.binding })
-    return await authorized(scope, launch, ports, live => {
+    const outcome = await authorized(scope, launch, ports, live => {
       const reason = blocked(job, live)
       if (reason) return reason
       if (live.revision !== revision || live.snapshot !== snapshot || live.attempt !== attempt ||
@@ -190,8 +199,9 @@ export async function bindAttempt(
       if (admitted !== true) return unknown(launch)
       return observe(launch, ports, 'start')
     })
+    return typeof outcome === 'string' ? outcome : disclose(outcome)
   } catch {
-    return spent ? unknown(spent) : 'unavailable'
+    return spent ? disclose(unknown(spent)) : 'unavailable'
   } finally {
     if (!spent) {
       try {
