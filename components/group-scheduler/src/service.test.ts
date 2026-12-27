@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { place, type Host, type Task } from './place.ts'
-import { chargeProvisionally, rankWork, type Service, type ServiceFacts } from './service.ts'
+import { chargeProvisionally, rankWork, type LaterHandoff, type Service, type ServiceFacts } from './service.ts'
 import { rankHosts } from './targets.ts'
 
 const target = (gateway: string) => ({ gateway, binding: { host: gateway, instance: 'i', boot: '1' }, optionId: 'worker' })
@@ -127,6 +127,62 @@ test('released tickets, the protected waiter, the queue and the key decide betwe
   // The key is compared as bytes.
   assert.equal(seen([task('a', '\u{1f600}'), task('a', '\uff5e')], even()), 'a/\uff5e')
   assert.equal(seen([task('a', '10'), task('a', '2')], even()), 'a/10')
+})
+
+// The gateway study: A has no room for T04 for four more minutes, W has one slot, and T04 and T09 are equal in everything but the key.
+const MINUTE = 60_000, atMs = 2 * MINUTE
+function study(more: { t04?: Partial<Task>, t09?: Partial<Task>, facts?: Partial<ServiceFacts>, counts?: Record<string, number>, later?: LaterHandoff[], alone?: boolean, roomAtA?: number } = {}) {
+  const offers = [host('A', more.roomAtA ?? 0), host('W', 1)].map(offer => ({ ...offer, validUntilMs: 100 * MINUTE }))
+  const on = (...names: string[]) => names.map(name => ({ ...target(name), funded: true, fit: 'yes' as const }))
+  const tasks = [task('p', 'T04', { routes: on('A', 'W'), ...more.t04 }), ...more.alone ? [] : [task('p', 'T09', { routes: on('W'), ...more.t09 })]]
+  const known: ServiceFacts = { initiatives: { p: service(1, '5'), q: service(1, '5') }, later: { atMs, handoffs: more.later ?? [] }, ...more.facts }
+  const handoffs = (more.later ?? []).map(({ freeByMs, ...handoff }) => handoff)
+  const answers = [tasks, tasks.toReversed()].flatMap(list => [offers, offers.toReversed()].map(hosts => place({ revision: 'q1', atMs, tasks: list, offers: hosts,
+    ...(more.counts && { impact: { revision: 'q1', counts: new Map(Object.entries(more.counts)) } }),
+    rankWork: (group, impact) => rankWork(group, known, impact), rankHosts: (work, matching) => rankHosts(work, matching, { atMs, handoffs }) })))
+  const shown = answers.map(answer => 'gateway' in answer ? answer.work + '@' + answer.gateway : answer.hold)
+  assert.equal(new Set(shown).size, 1, shown.join())
+  return shown[0]
+}
+const saves = (minutes: number, more: Partial<LaterHandoff> = {}): LaterHandoff =>
+  ({ ...target('A'), work: 'p/T04', savedMs: minutes * MINUTE, observedMs: atMs, validUntilMs: atMs + 1, freeByMs: 6 * MINUTE, ...more })
+
+test('W takes T04 without a proven saving, and T09 when five saved minutes cost four minutes of waiting', () => {
+  assert.equal(study(), 'p/T04@W')
+  assert.equal(study({ later: [saves(5)] }), 'p/T09@W')
+  // Not longer than the wait is no gain. One millisecond more is.
+  assert.deepEqual([study({ later: [saves(4)] }), study({ later: [saves(4, { savedMs: 4 * MINUTE + 1 })] })], ['p/T04@W', 'p/T09@W'])
+  // No slot stays empty: alone, or when both gain by waiting, W still gets work.
+  assert.equal(study({ later: [saves(5)], alone: true }), 'p/T04@W')
+  assert.equal(study({ later: [saves(5), saves(9, { work: 'p/T09' })] }), 'p/T04@W')
+  assert.equal(study({ later: [saves(5)], t09: { eligible: false, reason: 'accepted by B' } }), 'p/T04@W')
+  // A has room again, so T04 goes there now.
+  assert.equal(study({ later: [saves(5)], roomAtA: 2 }), 'p/T04@A')
+})
+
+test('a missing, old, double or impossible proof leaves the stable order', () => {
+  const bad: LaterHandoff[][] = [[], [saves(5), saves(5)], [saves(5), saves(1, target('B'))], [saves(5, { work: 'p/T10' })], [saves(5, { validUntilMs: atMs })], [saves(5, { observedMs: atMs + 1 })],
+    [saves(5, { freeByMs: atMs })], [saves(5, { freeByMs: atMs - 1 })], [saves(5, { freeByMs: NaN })], [saves(5, { freeByMs: Infinity })], [saves(5, { savedMs: NaN })], [saves(5, { savedMs: Infinity })],
+    [saves(-5)], [saves(5, { observedMs: NaN })], [saves(5, { validUntilMs: NaN })],
+    // W itself has room, so nobody has to wait for it.
+    [saves(5, target('W'))]]
+  for (const later of bad) assert.equal(study({ later }), 'p/T04@W', JSON.stringify(later))
+  assert.equal(study({ later: [saves(5)], facts: { later: undefined } }), 'p/T04@W')
+  assert.equal(study({ facts: { later: { atMs: NaN, handoffs: [saves(5)] } } }), 'p/T04@W')
+  // Another start of the machine W is another destination, and this one is full.
+  assert.equal(study({ later: [saves(5, { ...target('W'), binding: { host: 'W', instance: 'i', boot: '2' } })] }), 'p/T09@W')
+})
+
+test('a saving never comes before urgency, service, occupancy, the waiter, released tickets or the queue', () => {
+  const later = [saves(5)], q = { initiative: 'q' }
+  const ahead: Parameters<typeof study>[0][] = [{ t04: { urgency: 2 } }, { t04: { order: 0 } }, { facts: { waiter: 'p/T04' } }, { counts: { 'p/T04': 1, 'p/T09': 0 } },
+    { t09: q, facts: { initiatives: { p: service(1, '4'), q: service(1, '5') } } }, { t09: q, facts: { initiatives: { p: service(1, '5', 1), q: service(1, '5', 2) } } },
+    { t09: { routes: [{ ...target('W'), funded: false, fit: 'yes' }] } }]
+  for (const more of ahead) assert.equal(study({ ...more, later, ...(more?.facts && { facts: { ...more.facts, later: { atMs, handoffs: later } } }) }), 'p/T04@W', JSON.stringify(more))
+  // Equal in all of these, the saving decides also between two initiatives.
+  assert.equal(study({ later, t09: q }), 'p/T09@W')
+  // Missing service is still a hold.
+  assert.equal(study({ later, facts: { initiatives: {} } }), 'incomplete-service')
 })
 
 test('a charge is exact, stays in the copy and cannot invent a measurement', () => {

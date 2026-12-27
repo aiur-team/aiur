@@ -21,7 +21,8 @@ export function compareTargets(a: Target, b: Target) {
   return compareText(a.gateway, b.gateway) || compareText(instance(a), instance(b)) || compareText(a.optionId, b.optionId)
 }
 
-const exact = ({ gateway, binding, optionId }: Target) => JSON.stringify([gateway, optionId, ...'host' in binding ? ['host', binding.host, binding.instance, binding.boot]
+/** @internal Two texts are equal only for the same option of the same machine start or service connection. */
+export const exact = ({ gateway, binding, optionId }: Target) => JSON.stringify([gateway, optionId, ...'host' in binding ? ['host', binding.host, binding.instance, binding.boot]
   : ['service', binding.service, binding.tenantRef, binding.projectRef, binding.connectionRevision]])
 
 /**
