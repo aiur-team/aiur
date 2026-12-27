@@ -16,7 +16,7 @@ type World = {
   board: ActivityBoard, dialog: TicketDetailDialog, now: number, access: boolean, held: Map<string, Snapshot>, cards: Map<string, DetailCard>
   /** Reads and pages that wait here until the test ends them. */
   waiting: (() => void)[], hold: boolean, closing?: boolean, notice?: (event: Notice) => void
-  given: { name: Slots, context: SlotContext, ended: boolean }[], ticks: Map<number, () => void>, effects: string[], log: string[], states: string[]
+  given: { name: Slots, context: SlotContext, ended: boolean }[], ticks: Map<number, () => void>, withdrawn: string[], effects: string[], log: string[], states: string[]
 }
 type Kit = { mountActivityViews: typeof mountActivityViews, mountTicketDetail: typeof mountTicketDetail, w: World }
 declare const kit: Kit
@@ -51,7 +51,7 @@ function build() {
       chat: { entries: [{ id: 'c1', attempt: 'first-1', atMs: now - HOUR, text: '<img src=x onerror=alert(1)>' }, { id: 'c2', attempt: null, atMs: null, text: 'a note' }], cursor: null, gap: true },
     } }
   }
-  const w = kit.w = { now, access: true, held: new Map(), cards: new Map(), waiting: [], hold: false, given: [], ticks: new Map(), effects: [], log: [], states: [] } as unknown as World
+  const w = kit.w = { now, access: true, held: new Map(), cards: new Map(), waiting: [], hold: false, given: [], ticks: new Map(), withdrawn: [], effects: [], log: [], states: [] } as unknown as World
   for (const ticket of ['4', '5']) {
     const one = snapshot(ticket, 8)
     w.held.set(name(one.key), one)
@@ -82,7 +82,7 @@ function build() {
       earlier: (key, source, asked) => { w.log.push('page ' + source); return wait((): Page | { status: 'denied' } => w.access ? { status: 'read', key, source, asked, revision: 5, entries: [{ id: 'r1', attempt: 'zero', atMs: now - 9 * HOUR, text: 'First review' }], cursor: null, gap: false } : { status: 'denied' }) },
       subscribe: (_, notice) => { w.notice = notice; return () => { w.log.push('stop') } },
     },
-    card: key => w.cards.get(name(key)), allowMedia: url => { w.log.push('allow ' + url.pathname); return url.pathname === '/held.svg' || url.pathname === '/lost.png' }, slots: { cover: part('cover', 'p'), conversation: part('conversation', 'p'), composer: part('composer', 'textarea'), actions: part('actions', 'button') },
+    card: key => w.cards.get(name(key)), slots: () => Object.fromEntries(Object.entries({ cover: part('cover', 'p'), conversation: part('conversation', 'p'), composer: part('composer', 'textarea'), actions: part('actions', 'button') }).filter(([name]) => !w.withdrawn.includes(name))),
     origin: key => document.querySelector<HTMLElement>(`#board [aria-label^="#${key.ticket} "]`) ?? document.querySelector<HTMLElement>('#board .activity-viewport'),
     onState: ({ status }) => { w.states.push(status) }, onClose: key => { w.log.push('closed ' + key.ticket) },
   })
@@ -195,23 +195,19 @@ test('two clients look at a missing 256 KiB picture: both see a placeholder and 
     assert.deepEqual(await log(), ['read 4'])
   }
   assert.deepEqual(browser.refused.slice(before), [])
-  // A picture that the host lost becomes a placeholder, too, and is asked for once.
-  const [{ page, act, key, open }] = clients
-  await key('Escape')
-  await act(() => { const card = kit.w.cards.get('org/A#4/1')!; kit.w.cards.set('org/A#4/1', { ...card, media: [{ kind: 'image', label: 'Lost picture', src: '/lost.png' }, { kind: 'video', label: 'Clip', src: 'data:text/html,no' }] }); return null })
-  await open()
-  await page.run(settle)
-  assert.deepEqual(await page.run(() => [...document.querySelectorAll('dialog figure')].map(node => node.textContent)), ['Lost picture · not available here', 'Clip · not available here'])
-  assert.deepEqual(browser.refused.slice(before), [address + 'lost.png'])
-  // The host approves single addresses. Another route of the application is not asked, and an unknown kind makes no element, whatever it says.
-  await key('Escape')
+  // No address is asked, also not one of the host itself. An unknown kind makes no element, whatever it says. Damaged bytes become a placeholder.
+  const [{ page, act }] = clients
   await act(() => {
-    const card = kit.w.cards.get('org/A#4/1')!, media = JSON.parse('[{"kind":"image","label":"Own","src":"/held.svg"},{"kind":"image","label":"Route","src":"/api/logout"},{"kind":"iframe","label":"Frame","src":"data:text/html,x"},{"kind":"script","label":"Script","src":"data:text/javascript,kit.w.effects.push(1)"},{"kind":"img","label":"Tag","src":"/held.svg"},{"kind":"image","label":"Number","src":7}]')
-    kit.w.cards.set('org/A#4/1', { ...card, media }); kit.w.log = []; return null
+    const card = kit.w.cards.get('org/A#4/1')!, media = JSON.parse('[{"kind":"image","label":"Route","src":"/held.svg"},{"kind":"image","label":"Full","src":"https://host.test/held.svg"},{"kind":"iframe","label":"Frame","src":"data:text/html,x"},{"kind":"script","label":"Script","src":"data:text/javascript,kit.w.effects.push(1)"},{"kind":"img","label":"Tag","src":"data:image/svg+xml,x"},{"kind":"image","label":"Number","src":7},{"kind":"video","label":"Clip","src":"data:text/html,no"}]')
+    kit.w.cards.set('org/A#4/1', { ...card, media: [card.media![0], ...media] }); kit.w.dialog.refresh(); return null
   })
-  await open()
-  assert.deepEqual(await page.run(() => [...document.querySelectorAll('dialog figure')].map(node => [...node.children].map(child => child.localName).join())), ['img,figcaption', 'p', 'p', 'p', 'p', 'p'])
-  assert.deepEqual([await page.run(() => [document.querySelectorAll('dialog :is(iframe,script)').length, kit.w.effects.length]), browser.refused.slice(before)], [[0, 0], [address + 'lost.png']])
+  await page.run(settle)
+  assert.deepEqual(await page.run(() => [...document.querySelectorAll('dialog figure')].map(node => [...node.children].map(child => child.localName).join())), ['img,figcaption', ...Array(7).fill('p')])
+  assert.deepEqual(await page.run(() => [document.querySelectorAll('dialog :is(iframe,script)').length, kit.w.effects.length, performance.getEntriesByType('resource').filter(({ name }) => name.endsWith('held.svg')).length]), [0, 0, 0])
+  // The host takes one picture back. It is gone after the next read, and the rest stays.
+  await act(() => { const card = kit.w.cards.get('org/A#4/1')!; kit.w.cards.set('org/A#4/1', { ...card, media: [{ ...card.media![0], src: null }] }); kit.w.dialog.refresh(); return null })
+  assert.deepEqual(await page.run(() => [document.querySelectorAll('dialog img').length, document.querySelector('dialog [part=media]')!.textContent]), [0, 'Held picture · not available here'])
+  assert.deepEqual(browser.refused.slice(before), [])
   for (const { page } of clients) await page.close()
 })
 
@@ -253,6 +249,31 @@ test('the ticket gets another worker during the review: the draft stays with the
   const count = (await given()).length
   const stale = await act(() => { const { w, snapshot } = kit as Built; w.held.set('org/A#4/1', snapshot('4', 12, 'second')); w.notice!({ status: 'changed', key: snapshot('4', 1).key, revision: 13 }); return null })
   assert.deepEqual([stale.said, stale.blocked, (await given()).length], ['A newer version exists and is not shown', 2, count])
+  await page.close()
+})
+
+test('the host takes back single parts while ticket and attempt stay: only those end, and the own words remain', async () => {
+  const { page, open, act, key, effects, given } = await start(), first = await open()
+  assert.match(first.text, /conversation of 4/)
+  await act(focus, '#composer')
+  for (const letter of 'hi') await page.press(letter)
+  // Taken back without any notice. The next action already finds that.
+  await act(() => { kit.w.withdrawn = ['composer', 'conversation']; return null })
+  assert.deepEqual((await given()).map(([name, , , , current]) => [name, current]), [['cover', true], ['conversation', false], ['composer', false], ['actions', true]])
+  await key('Enter')
+  assert.deepEqual(await effects(), [])
+  // The next read removes them, before its answer.
+  const without = await act(() => { kit.w.hold = true; kit.w.dialog.refresh(); return null })
+  assert.deepEqual([without.said, without.focus, await page.run(() => document.querySelectorAll('dialog :is(#composer,#conversation)').length)], ['Loading…', 'aiur-ticket-detail', 0])
+  assert.match(without.text, /Not sent · written for first, attempt first-1\n+hi/)
+  assert.deepEqual((await given()).map(([name, , , ended]) => [name, ended]), [['cover', false], ['conversation', true], ['composer', true], ['actions', false]])
+  await act(() => { kit.w.hold = false; kit.w.waiting.shift()!(); return null })
+  await act(click, '#actions')
+  assert.deepEqual(await effects(), ['approve 8'])
+  // Given again: a new part with a new context. The old one stays over.
+  await act(() => { kit.w.withdrawn = []; kit.w.dialog.refresh(); return null })
+  assert.deepEqual((await given()).map(([name, , , ended, current]) => [name, ended, current]).slice(1), [['conversation', true, false], ['composer', true, false], ['actions', false, true], ['conversation', false, true], ['composer', false, true]])
+  assert.equal(await page.run(() => document.querySelector<HTMLTextAreaElement>('#composer')!.value), '')
   await page.close()
 })
 

@@ -19,7 +19,7 @@ type Slot = (context: SlotContext) => HTMLElement | null | undefined
  * cover, document and conversation are for reading and live as long as one opening. composer lives for one attempt, and actions for one revision.
  */
 export type DetailSlots = { cover?: Slot, document?: Slot, conversation?: Slot, composer?: Slot, actions?: Slot }
-/** A picture or recording that the host already holds, as a blob: or data: address. src is null when it does not have it. */
+/** A picture or recording that the host already holds, as a blob: or data: address. src is null when it does not have it. The dialog loads no other address. */
 export type DetailMedia = { kind: 'image' | 'video' | 'audio', label: string, src: string | null }
 /** The words and links of one ticket. key must name the same opening, or nothing of it is shown. */
 export type DetailCard = { key: TicketKey, title: string, links?: readonly { label: string, href: string }[], media?: readonly DetailMedia[] }
@@ -30,9 +30,8 @@ export type DetailOptions = {
   reader: DetailReader
   /** Asked again for each state with evidence, and never without access. */
   card?(key: TicketKey): DetailCard | null | undefined
-  /** Allow one web address of the host itself as a media source. Without this, only blob: and data: are loaded, so no other route of the application is asked for a picture. */
-  allowMedia?(url: URL): boolean
-  slots?: DetailSlots
+  /** The parts that this viewer may have now. Asked again for each change, each redraw and each action. A part that is missing from the answer is removed at once. */
+  slots?(key: TicketKey): DetailSlots | null | undefined
   /** The row of this ticket after the board was drawn again, or the board when the ticket has no row now. Asked only when the first row is gone. */
   origin?(key: TicketKey): HTMLElement | null | undefined
   onState?(state: DetailState): void
@@ -194,10 +193,21 @@ export function mountTicketDetail(root: HTMLElement, options: DetailOptions) {
     const life = lives[name], target = targetOf(detail)
     return (life !== 'revision' || part.revision === state.revision) && (life === 'visit' || ((name !== 'composer' || !!target) && sameTarget(part.target, target)))
   }
+  /** What the host allows now. An error allows nothing. */
+  function granted(): DetailSlots {
+    try { return (visit && options.slots?.({ ...visit.key })) || {} } catch { return {} }
+  }
   function fill(state: DetailState, detail: Detail | null) {
+    const mine = visit, slots = detail ? granted() : {}
+    if (visit !== mine) return
     for (const name of names) {
-      const part = mounted.get(name)
-      if (!detail) { if (part) drop(name); continue }
+      const part = mounted.get(name), give = slots[name]
+      if (!give || !detail) {
+        // The viewer still sees the ticket, so the own words stay, too.
+        if (part && detail && name === 'composer') keepDraft(part)
+        if (part) drop(name)
+        continue
+      }
       if (!allowed(state)) continue
       const target = targetOf(detail)
       if (part && !fits(name, part, state, detail)) {
@@ -206,8 +216,7 @@ export function mountTicketDetail(root: HTMLElement, options: DetailOptions) {
         if (name === 'composer') keepDraft(part)
         drop(name)
       }
-      const give = options.slots?.[name]
-      if (mounted.has(name) || !give || (name === 'composer' && !target)) continue
+      if (mounted.has(name) || (name === 'composer' && !target)) continue
       const life = new AbortController(), next: Mounted = { node: null, target: target ?? null, revision: state.revision!, life }
       mounted.set(name, next)
       const context: SlotContext = { key: { ...visit!.key }, revision: next.revision, target: target ? { ...target } : null, detail, signal: life.signal,
@@ -221,7 +230,7 @@ export function mountTicketDetail(root: HTMLElement, options: DetailOptions) {
   /** May this part act now? */
   function mayAct(name: Name) {
     const part = mounted.get(name), { state } = controller, detail = controller.detail(now())
-    return !!part && !!detail && allowed(state) && fits(name, part, state, detail)
+    return !!part && !!detail && allowed(state) && fits(name, part, state, detail) && !!granted()[name]
   }
 
   function safe(href: string) {
@@ -230,13 +239,6 @@ export function mountTicketDetail(root: HTMLElement, options: DetailOptions) {
       return /^https?:$/.test(url.protocol) && !url.username && !url.password ? url : null
     } catch { return null }
   }
-  /** Only bytes that the host holds, or its own address that it approved. Looking at a ticket must not make anybody fetch a file from the repository. */
-  function held(src: unknown) {
-    if (typeof src !== 'string') return null
-    if (/^(?:blob|data):/.test(src)) return src
-    const url = safe(src)
-    try { return url && url.origin === page.location.origin && options.allowMedia?.(new URL(url)) === true ? url.href : null } catch { return null }
-  }
   /** The card can come from JSON, so its kind never becomes the name of an element. */
   function mediaElement(kind: unknown) {
     if (kind === 'image') return element('img', 'image')
@@ -244,8 +246,8 @@ export function mountTicketDetail(root: HTMLElement, options: DetailOptions) {
     if (kind === 'audio') return element('audio', 'audio')
   }
   function picture({ kind, label, src }: DetailMedia) {
-    const figure = element('figure', 'media-item'), from = held(src), node = from && mediaElement(kind), missing = () => element('p', 'media-missing', label + ' · not available here')
-    if (!from || !node) { figure.append(missing()); return figure }
+    const figure = element('figure', 'media-item'), from = typeof src === 'string' && /^(?:blob|data):/.test(src) ? src : '', node = from && mediaElement(kind), missing = () => element('p', 'media-missing', label + ' · not available here')
+    if (!node) { figure.append(missing()); return figure }
     if ('alt' in node) { node.alt = label; node.loading = 'lazy' }
     else { node.controls = true; node.preload = 'none'; node.setAttribute('aria-label', label) }
     node.addEventListener('error', () => { figure.replaceChildren(missing()) }, { once: true })
