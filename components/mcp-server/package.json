@@ -6,9 +6,29 @@
   "type": "module",
   "files": [
     "dist/reads.js", "dist/reads.d.ts",
+    "dist/session.js", "dist/session.d.ts",
+    "dist/stdio.js", "dist/stdio.d.ts",
+    "dist/http.js", "dist/http.d.ts",
     "NOTICE"
   ],
   "exports": {
-    "./reads": { "types": "./dist/reads.d.ts", "import": "./dist/reads.js" }
+    "./reads": { "types": "./dist/reads.d.ts", "import": "./dist/reads.js" },
+    "./stdio": { "types": "./dist/stdio.d.ts", "import": "./dist/stdio.js" },
+    "./http": { "types": "./dist/http.d.ts", "import": "./dist/http.js" }
+  },
+  "engines": {
+    "node": ">=24.2.0"
+  },
+  "peerDependencies": {
+    "@types/node": "^24.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@types/node": {
+      "optional": true
+    }
+  },
+  "aiurTypes": {
+    "./stdio": "node",
+    "./http": "node"
   }
 }
