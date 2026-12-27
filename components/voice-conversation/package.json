@@ -6,9 +6,11 @@
   "type": "module",
   "files": [
     "dist/turn.js", "dist/turn.d.ts",
+    "dist/submit.js", "dist/submit.d.ts",
     "NOTICE"
   ],
   "exports": {
-    "./turn": { "types": "./dist/turn.d.ts", "import": "./dist/turn.js" }
+    "./turn": { "types": "./dist/turn.d.ts", "import": "./dist/turn.js" },
+    "./submit": { "types": "./dist/submit.d.ts", "import": "./dist/submit.js" }
   }
 }
