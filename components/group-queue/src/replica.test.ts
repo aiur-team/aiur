@@ -277,6 +277,15 @@ test('a repaired clock can report again after a named or anonymous future observ
   }
 })
 
+test('a local clock correction does not erase a previously valid peer observation', () => {
+  const { local } = editor()
+  const owner = shared().connect()
+  const reports = [report('A', 'r4', 9)]
+  assert.equal(read(syncQueue({ ...query, reports }, local, owner)).peers[0].state, 'applied')
+  assert.equal(read(syncQueue({ ...query, nowMs: 7 }, local, owner)).peers[0].state, 'unknown')
+  assert.equal(read(syncQueue(query, local, owner)).peers[0].state, 'applied')
+})
+
 test('reject malformed clocks or reports from a different queue without refreshing coverage', () => {
   const { local, disk } = editor()
   const { connect } = shared()

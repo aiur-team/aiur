@@ -151,10 +151,9 @@ export function syncQueue(input: Input, local: QueueReplica, authority?: QueueAu
     if (!allowed() || state.queue !== queue || state.actor !== actor ||
         (state.pending && (state.pending.queue !== queue || state.pending.actor !== actor))) return 'denied'
     // A skewed clock invalidates this reading without masking later reports across restarts.
-    const observations = [...state.reports, ...reports]
-    const visible = latest(observations)
-    state.reports = observations.some(row => row.observedMs > input.nowMs)
-      ? latest(observations.filter(row => row.observedMs <= input.nowMs))
+    const visible = latest([...state.reports, ...reports])
+    state.reports = reports.some(row => row.observedMs > input.nowMs)
+      ? latest([...state.reports, ...reports.filter(row => row.observedMs <= input.nowMs)])
       : visible
     if (proposal !== undefined) {
       if (!state.copy && authority) state.copy = current(state, authority)
