@@ -151,11 +151,23 @@ test('A pause survives the removal of a blocker and a later offline reload', asy
   await page.goto('./v1/build-order#list?ticket='+id)
   const frame=page.frameLocator('.build-example iframe')
   await expect(frame.locator('#warn')).toContainText('rate limit')
-  await expect(frame.locator('#detail .state')).toHaveText('Blocked')
-  await expect(frame.getByRole('dialog')).toContainText('Also paused')
+  await expect(frame.locator('#detail .state')).toHaveText('Blocked and Paused')
+  await expect(frame.getByRole('dialog')).toContainText('Both holds must clear')
   await frame.locator('[data-close]').click()
   const row=frame.locator('.ticket-line[data-pick="9061"]')
   await expect(row).toHaveAccessibleName(/Blocked and paused/)
+  const stats=frame.locator('.stats')
+  await expect(stats.locator('[data-status=held]')).toHaveCount(1)
+  const counts=await stats.locator('button b').allTextContents()
+  const incomplete=fallback([]).issues.filter((i:{complete:boolean})=>!i.complete).length
+  expect(counts.reduce((sum,n)=>sum+Number(n),0)).toBe(incomplete)
+  await expect(stats.locator('[data-status=paused],[data-status=blocked]')).toHaveCount(0)
+  await stats.locator('[data-status=held]').click()
+  for(const condition of ['held','blocked','paused']){
+    await frame.locator('#status').selectOption(condition)
+    await expect(row).toHaveCount(1)
+    await expect(row.locator('.state')).toHaveText('Blocked and Paused')
+  }
   online=true
   await frame.locator('#refresh').click()
   await expect(row.locator('.state')).toHaveText('Paused')

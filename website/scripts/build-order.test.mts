@@ -234,6 +234,19 @@ test('V1 controls survive a reload and clear independently of old offers and dra
   }
 })
 
+test('Overlapping holds appear once in each matching filter and once in the total',()=>{
+  const tags = [['aiur:blocked','aiur:paused'],['agent:blocked'],['agent:paused']]
+  const issues = saved.issues.map((row:{n:number})=>({
+    ...row,closed:false,complete:false,tags:tags[row.n-9061]??[]
+  }))
+  const {data,by}=project(plan,{...saved,issues,prs:[]})
+  const ids=(state:string)=>filterTasks(data,{group:-1,query:'',state,scope:null}).map(t=>t.n).sort()
+  assert.deepEqual(ids('blocked'),[9061,9062])
+  assert.deepEqual(ids('paused'),[9061,9063])
+  assert.deepEqual(ids('held'),[9061,9062,9063])
+  assert.match(ticketRelations(by.get(9062)!,by),/Blocked and paused/)
+})
+
 test('A manual hold beats an invitation without overriding closure or a deferred interface',()=>{
   function state(labels:string[],number=9061,closed=false) {
     const replacement=observation({...issue,number,labels,state:closed?'closed':'open',state_reason:closed?'completed':null})

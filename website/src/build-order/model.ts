@@ -179,10 +179,18 @@ export function chain(by:ReadonlyMap<number, Pick<Ticket,'need'|'next'>>, n:numb
   return depth
 }
 
+/** A held ticket counts once overall and once under each active control. */
+export function matchesStatus(t:Ticket, state:string){
+  if(state==='held')return t.state==='blocked'||t.state==='paused'
+  if(state==='paused')return t.state==='paused'||t.alsoPaused
+  if(state==='recheck')return t.unfinished.length>0
+  return !state||state===t.state
+}
+
 export function filterTasks(data:Ticket[], { group, query, state, scope }: {group:number, query:string, state:string, scope:Set<number>|null}) {
   const words = query.toLowerCase().replace(/#/g,'').trim().split(/\s+/)
   return data.filter(t => (group === -1 || t.group === group) &&
-    (!scope || scope.has(t.n)) && (!state || (state==='recheck' ? t.unfinished.length>0 : state===t.state)) &&
+    (!scope || scope.has(t.n)) && matchesStatus(t,state) &&
     words.every(w => [t.n,t.title,t.name,t.id,t.owner,t.area,t.feature,t.operation,t.path]
       .some(v => String(v ?? '').toLowerCase().includes(w))))
 }
