@@ -1,4 +1,4 @@
-import { states, type Ticket } from './model.js'
+import { matchesStatus, states, type Ticket } from './model.js'
 
 export const esc = (s:unknown) => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!))
 export const $ = <T extends HTMLElement = HTMLElement>(selector:string) => document.querySelector<T>(selector)!
@@ -36,15 +36,43 @@ const icons: Record<string,string> = {
   pin:'M9 3h9l-1 8 3 4H5l4-4zM12 15v6',
 }
 export const icon = (name:string, size=18) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${icons[name === "landed" ? "merged" : name]||icons.planned}"/></svg>`
-export const status = (t:Ticket) => `<span class="state ${t.state}">${icon(t.state,15)}${states[t.state]}${t.percent != null && t.state !== 'done' ? ' '+t.percent+'%' : ''}</span>`
-export const label = (t:Ticket) => `#${t.n} / ${esc(t.name)} / ${esc(t.title)} / ${states[t.state]}`
+const stateText = (t:Ticket) => t.alsoPaused ? 'Blocked and paused' : states[t.state]
+export function status(t:Ticket){
+  const progress=t.percent != null && t.state!=='done' ? ' '+t.percent+'%' : ''
+  if(t.alsoPaused)return `<span class="state blocked" style="display:grid;grid-template-columns:auto 1fr;row-gap:.1rem">
+    ${icon('blocked',15)}<span>${states.blocked}<span class="sr"> and </span></span>
+    ${icon('paused',15)}<span>${states.paused}${progress}</span>
+  </span>`
+  return `<span class="state ${t.state}">${icon(t.state,15)}${stateText(t)}${progress}</span>`
+}
+export const label = (t:Ticket) => `#${t.n} / ${esc(t.name)} / ${esc(t.title)} / ${stateText(t)}`
 export const countDone = (a:Ticket[]) => a.filter(t=>t.state==='done').length
 export const rate = (a:Ticket[]) => a.length ? Math.round(1000*countDone(a)/a.length)/10 : 0
+
+export const filters = {...states,held:'On hold',recheck:'Complete with unfinished prerequisites'}
+
+/** Keep the overview totals disjoint while allowing intersecting filters in the menu. */
+export function statusChoices(data:Ticket[]){
+  const overlap=data.some(t=>t.alsoPaused)
+  const count=(s:string)=>data.filter(t=>matchesStatus(t,s)).length
+  const options:string[]=[], buttons:string[]=[]
+  for(const [key,label] of Object.entries(filters)){
+    const n=count(key)
+    const hide=key==='held'&&!overlap
+    if(!n&&key!=='recheck')continue
+    options.push(`<option value="${key}"${hide?' hidden':''}>${key==='recheck'?'Recheck':label} (${n})</option>`)
+    if(hide||key==='done'||key==='recheck'||(overlap&&(key==='blocked'||key==='paused')))continue
+    const tone=key==='held'?'blocked':key
+    const title=n>1&&key==='draft'?'Draft PRs':n>1&&key==='review'?'PRs open':label
+    buttons.push(`<button class="stat ${tone}" data-status="${key}">${icon(tone,15)}<b>${n}</b> ${title}</button>`)
+  }
+  return {options:options.join(''),buttons:buttons.join(''),recheck:count('recheck'),deferred:count('deferred')}
+}
 
 function related(title:string, tickets:Ticket[]){
   if(!tickets.length)return ''
   const links=tickets.map(t=>
-    `<button data-pick="${t.n}" class="${t.state}">${icon(t.state,15)}<small>#${t.n}</small><span>${esc(t.title)}</span><span class="sr">${states[t.state]}</span></button>`)
+    `<button data-pick="${t.n}" class="${t.state}">${icon(t.state,15)}<small>#${t.n}</small><span>${esc(t.title)}</span><span class="sr">${stateText(t)}</span></button>`)
   return `<section><h3>${title} <small>${tickets.length}</small></h3><div class="rel-list">${links.join('')}</div></section>`
 }
 

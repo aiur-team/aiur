@@ -19,7 +19,7 @@ type Milestone = {name:string, benefit:string, tickets:string[]}
 export type Plan = ReturnType<typeof prepare>
 export type Saved = ReturnType<typeof capture>
 export type Ticket = Plan['tickets'][number] & {
-  state:keyof typeof states, done:number, next:number[], unfinished:number[], time?:string, tags:string[],
+  state:keyof typeof states, alsoPaused:boolean, done:number, next:number[], unfinished:number[], time?:string, tags:string[],
   prs:Saved['prs'], landed:Saved['prs'], percent:number|null
 }
 export type Board = ReturnType<typeof project>
@@ -72,9 +72,13 @@ export function observation(raw:Issue) {
   expect(!raw.pull_request && Number.isSafeInteger(raw.number) && ['open','closed'].includes(raw.state))
   expect(Number.isFinite(Date.parse(raw.updated_at)))
   const readings = names.map(s => /^progress:\s*(100|[0-9]{1,2})%$/i.exec(s)?.[1]).filter(Boolean)
+  const tags = names.flatMap(tag => {
+    if (/^(?:aiur|agent):(?:blocked|paused)$/i.test(tag)) return [tag.toLowerCase()]
+    return /^(?:agent:(?:in-progress|human-review|rework|merging|todo|review|working)|human:todo|needs-triage|donate:open)$/.test(tag) ? [tag] : []
+  })
   return { n: raw.number, time: raw.updated_at, closed: raw.state === 'closed',
     complete: raw.state === 'closed' && raw.state_reason === 'completed',
-    tags: names.filter(x => /^(agent:(?:in-progress|blocked|paused|human-review|rework|merging|todo|review|working)|human:todo|needs-triage|donate:open)$/.test(x)).sort(),
+    tags: tags.sort(),
     percent: readings.length === 1 ? Number(readings[0]) : null }
 }
 // Only the list next to the verb belongs to it. "Resolves #8 and #9 after #7" links 8 and 9.
@@ -133,10 +137,12 @@ export function project(plan:Plan, saved:Saved) {
     const prs = saved.prs.filter(p => p.n === t.n && !p.merged)
     const landed = saved.prs.filter(p => p.n === t.n && p.merged)
     const done = t.need.filter(n => by.get(n)?.state === 'done').length
+    // Count each ticket once. A blocker and a pause clear independently.
+    const blocked = tags.includes('agent:blocked') || tags.includes('aiur:blocked')
+    const paused = tags.includes('agent:paused') || tags.includes('aiur:paused')
     const state = !f ? 'unknown' : f.complete ? 'done' : f.closed ? 'closed' :
       ['BO-70','BO-71'].includes(t.owner) ? 'deferred' :
-      tags.includes('agent:blocked') ? 'blocked' :
-      tags.includes('agent:paused') ? 'paused' :
+      blocked ? 'blocked' : paused ? 'paused' :
       tags.includes('agent:human-review') ? 'feedback' :
       tags.includes('agent:rework') ? 'rework' :
       tags.includes('agent:merging') ? 'merging' :
@@ -152,7 +158,8 @@ export function project(plan:Plan, saved:Saved) {
       const input=by.get(n)!
       return input.state==='done' ? input.unfinished : [n]
     }))] : []
-    const task: Ticket = { ...t, time: f?.time, state, done, next: [], unfinished, prs, landed, tags, percent: state === 'done' ? 100 : f?.percent ?? null }
+    const task: Ticket = { ...t, time: f?.time, state, alsoPaused: state==='blocked' && paused,
+      done, next: [], unfinished, prs, landed, tags, percent: state === 'done' ? 100 : f?.percent ?? null }
     for (const n of t.need) by.get(n)!.next.push(task.n)
     by.set(t.n, task)
     return task
@@ -172,10 +179,18 @@ export function chain(by:ReadonlyMap<number, Pick<Ticket,'need'|'next'>>, n:numb
   return depth
 }
 
+/** A held ticket counts once overall and once under each active control. */
+export function matchesStatus(t:Ticket, state:string){
+  if(state==='held')return t.state==='blocked'||t.state==='paused'
+  if(state==='paused')return t.state==='paused'||t.alsoPaused
+  if(state==='recheck')return t.unfinished.length>0
+  return !state||state===t.state
+}
+
 export function filterTasks(data:Ticket[], { group, query, state, scope }: {group:number, query:string, state:string, scope:Set<number>|null}) {
   const words = query.toLowerCase().replace(/#/g,'').trim().split(/\s+/)
   return data.filter(t => (group === -1 || t.group === group) &&
-    (!scope || scope.has(t.n)) && (!state || (state==='recheck' ? t.unfinished.length>0 : state===t.state)) &&
+    (!scope || scope.has(t.n)) && matchesStatus(t,state) &&
     words.every(w => [t.n,t.title,t.name,t.id,t.owner,t.area,t.feature,t.operation,t.path]
       .some(v => String(v ?? '').toLowerCase().includes(w))))
 }

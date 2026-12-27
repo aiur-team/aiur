@@ -1,17 +1,16 @@
-import {repo,root,states,project,chain,filterTasks,type Plan,type Saved,type Ticket,type Board} from './model.js'
+import {repo,root,project,chain,filterTasks,type Plan,type Saved,type Ticket,type Board} from './model.js'
 import {refresh,resume} from './sync.js'
-import { $, $$, esc, icon, status, countDone, rate, format, ticketRelations } from './ui.js'
+import { $, $$, esc, icon, status, countDone, rate, format, ticketRelations, filters, statusChoices } from './ui.js'
 import {milestones, table, map, drawCards, pathLight} from './graph.js'
 
 const scope = $('#view'), dialog=$<HTMLDialogElement>('#detail'), host=document.documentElement
 const inDocs = location.pathname.startsWith('/docs/') || location.hostname==='aiur.team' || window.self!==window.top
 const views: Record<string,string> = {build:'Build', dag:'DAG', list:'List'}
-const filters = {...states,recheck:'Complete with unfinished prerequisites'}
 const storage = {
   read(key:string){try{return localStorage.getItem(key)}catch{return null}},
   write(key:string,data:string){try{localStorage.setItem(key,data)}catch{}}
 }
-const cacheKey = 'aiur.build.status.v1'
+const cacheKey = 'aiur.build.status.v2' // Earlier reads discarded V1 holds.
 let plan:Plan, snapshot:Saved, model:Board, visible:Ticket[], copyFrom:HTMLElement|null
 let mode='build', step=0, focus=0, picked=0
 let group=-1, state='', query='', critical=false, frame=0, synced=false, reading=false
@@ -44,15 +43,13 @@ addEventListener('storage',e=>{if(e.key==='aiur-theme')theme(e.newValue==='light
 
 function summarize(){
   const {data,groups}=model
-  const count = (name:string)=>data.filter(t=>t.state===name).length
-  const statuses=Object.entries(states).filter(([s])=>count(s)>0)
-  const recheck=data.filter(t=>t.unfinished.length).length
-  $('#totals').innerHTML=`<div class="completion"><button class="summary" title="All filed tickets, including ${count('deferred')} deferred" data-status="done" aria-pressed="${state==='done'}">
+  const {buttons,options,recheck,deferred}=statusChoices(data)
+  $('#totals').innerHTML=`<div class="completion"><button class="summary" title="All filed tickets, including ${deferred} deferred" data-status="done" aria-pressed="${state==='done'}">
     <strong>${countDone(data)}<small> / ${data.length}</small></strong><span>complete</span><b>${rate(data)}%</b></button>
     ${recheck ? `<button class="stat recheck" data-status="recheck" aria-pressed="${state==='recheck'}"
       title="${filters.recheck}" aria-label="${filters.recheck} (${recheck})">${icon('refresh',14)}<b>${recheck}</b> to recheck</button>` : ''}
     </div>
-    <div class="stats">${statuses.filter(([s])=>s!=='done').map(([s,l])=>`<button class="stat ${s}" data-status="${s}" aria-pressed="${state===s}">${icon(s,15)}<b>${count(s)}</b> ${s==='draft'&&count(s)>1?'Draft PRs':s==='review'&&count(s)>1?'PRs open':l}</button>`).join('')}</div>`
+    <div class="stats">${buttons}</div>`
   $('#ruler').innerHTML=groups.map(g=>`<button style="flex:${g.tickets.length}" data-stage="${g.group}"
     title="${esc(g.name)} / ${countDone(g.tickets)}/${g.tickets.length}" aria-label="Show ${esc(g.name)}">
     ${g.tickets.map(t=>`<i class="${t.state}"></i>`).join('')}</button>`).join('')
@@ -63,8 +60,7 @@ function summarize(){
     <span>${esc(g.name)}</span><small>${countDone(g.tickets)}/${g.tickets.length}</small></button>`)
   $('#milestones').innerHTML=`<button data-stage="-1" aria-current="${group===-1}">${icon('all',17)}<span>All milestones</span><small>${data.length}</small></button>`+total.join('')
   $<HTMLSelectElement>('#stage').innerHTML='<option value="-1">Milestone</option>'+groups.map(g=>`<option value="${g.group}">${esc(g.name)}</option>`).join('')
-  $<HTMLSelectElement>('#status').innerHTML='<option value="">Status</option>'+statuses.map(([s,l])=>`<option value="${s}">${l} (${count(s)})</option>`).join('')+
-    `<option value="recheck">Recheck (${recheck})</option>`
+  $<HTMLSelectElement>('#status').innerHTML='<option value="">Status</option>'+options
   $('#source').innerHTML=target(sourceURL()+'/launch/ORDER.md','Build plan / '+plan.sha.slice(0,8))+
     (inDocs?'<a href="/docs/components/dashboard" target="_top">Dashboard docs</a>':'<a href="../#build-order/BO-01">Earlier proposal</a>')
   timeTag()
@@ -154,7 +150,7 @@ function openTicket(n:number){
     feedback:'The ticket is awaiting review.',
     rework:'The current change needs another pass.',
     merging:'The change is waiting to land.',
-    working:'GitHub marks work in progress.', blocked:'GitHub marks this ticket blocked. See the issue for the latest reason.',
+    working:'GitHub marks work in progress.', blocked:t.alsoPaused?'Both holds must clear before work resumes.':'See the issue for the latest blocker.',
     deferred:'Work on this interface is deferred until the owner reopens it.',
     planned:'In the plan, awaiting activation.', waiting:'Waiting on the prerequisites below.',
     unknown:'No current ticket observation.'
