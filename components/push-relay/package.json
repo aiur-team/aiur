@@ -1,0 +1,14 @@
+{
+  "name": "@aiur/push-relay",
+  "version": "0.0.0-local",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "files": [
+    "dist/receipt.js", "dist/receipt.d.ts",
+    "NOTICE"
+  ],
+  "exports": {
+    "./receipt": { "types": "./dist/receipt.d.ts", "import": "./dist/receipt.js" }
+  }
+}
