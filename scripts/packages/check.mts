@@ -8,6 +8,7 @@ import { ts } from '../api-docs/inspect.mts'
 import { check, options } from './compile.mts'
 import { localPeers, requireCase, scenarios } from './index.mts'
 import { npm, pack } from './pack.mts'
+import { consumerTypes } from './consumer-types.mts'
 
 type Bundle = ReturnType<typeof pack>[number]
 const reader: Record<string, string[]> = {
@@ -69,7 +70,7 @@ function use(cwd: string, cases: readonly string[]) {
   for (const file of files) exercised.add(file)
 }
 
-function probe(cwd: string, pkg: Bundle, keys: string[], entryName = 'sample.mts') {
+function probe(cwd: string, pkg: Bundle, keys: string[], entryName: string) {
   const files = keys.map(key => pkg.owner.manifest.name + key.slice(1))
   const entry = join(cwd, entryName)
   const sample = files.map((name, i) => 'import * as api' + i + ' from ' + JSON.stringify(name))
@@ -149,40 +150,40 @@ try {
     return [...required]
   }
   const node: string[] = [], browser: string[] = [], standard: string[] = []
+  function consume(cwd: string, pkg: Bundle, keys: string[]) {
+    for (const [platform, entries] of consumerTypes(pkg.owner.manifest, keys)) {
+      const entry = probe(cwd, pkg, entries, 'sample-' + platform + '.mts')
+      if (platform === 'standard') standard.push(entry)
+      if (platform === 'node' || platform === 'web+node') node.push(entry)
+      if (platform === 'web' || platform === 'web+node') browser.push(entry)
+    }
+  }
+
   for (const pkg of packages) {
     const { slug, manifest } = pkg.owner
     if (!names.includes('--all') && !names.includes(slug)) continue
     const direct = closure(pkg)
     const pairedSet = closure(pkg, true)
     const hasPeers = Object.keys(localPeers(manifest)).length > 0
-    const typed = manifest.peerDependencies?.['@types/node'] ? node : standard
     const cold = install(work, direct)
     if (hasPeers) {
       assert(reader[slug], 'Define an independent caller for ' + slug)
-      const sample = probe(cold, pkg, reader[slug])
-      if (slug !== 'verify') typed.push(sample)
-      if (slug === 'verify') {
-        browser.push(sample)
-        use(cold, scenarios.reader)
-      }
+      consume(cold, pkg, reader[slug])
+      if (slug === 'verify') use(cold, scenarios.reader)
       if (slug === 'group-runner') use(cold, scenarios.runner)
     }
     const cwd = hasPeers ? install(work, pairedSet) : cold
     const keys = Object.keys(manifest.exports).filter(key => typeof manifest.exports[key] !== 'string')
-    const entry = probe(cwd, pkg, keys)
-    if (['dashboard', 'request-widget', 'ui-kit', 'verify'].includes(slug)) browser.push(entry)
-    else typed.push(entry)
-    if (slug === 'ui-kit') typed.push(probe(cwd, pkg, ['./scope'], 'palette.mts'))
+    consume(cwd, pkg, keys)
     if (slug === 'verify') {
       paired(cwd)
-      typed.push(probe(cwd, pkg, ['./evidence', './table'], 'evaluate.mts'))
       for (const manager of ['pnpm','yarn'] as const) {
         const alone = alternate(work, manager, cold, direct)
         use(alone, scenarios.reader)
-        browser.push(probe(alone, pkg, reader[slug]))
+        consume(alone, pkg, reader[slug])
         const pair = alternate(work, manager, cwd, pairedSet)
         paired(pair)
-        browser.push(probe(pair, pkg, keys))
+        consume(pair, pkg, keys)
       }
     }
     console.log('installed', slug, keys.length, 'entries', pkg.size, 'bytes', pkg.integrity)

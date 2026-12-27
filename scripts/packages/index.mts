@@ -3,6 +3,7 @@ import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync } from '
 import { basename, join, relative, resolve } from 'node:path'
 import { ts } from '../api-docs/inspect.mts'
 import { sources } from '../api-docs.mts'
+import { consumerTypes, type Platform } from './consumer-types.mts'
 
 /** Named installed cases and the environments in which they must execute. */
 export const scenarios = {
@@ -26,6 +27,7 @@ export function requireCase(file: string, code: string, slugs: Set<string>, exer
 
 export type Manifest = {
   name: string, version: string, private: boolean, files: string[],
+  aiurTypes?: Record<string, Platform>,
   exports: Record<string, string | { types: string, import: string }>,
   dependencies?: Record<string, string>,
   peerDependencies?: Record<string, string>,
@@ -40,7 +42,7 @@ function readOwner(dir: string, code: string[]): Owner {
   assert.match(slug, /^[a-z][a-z0-9-]*$/)
   const raw = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'))
   assert(raw.private === true && raw.type === 'module' && raw.license === 'Apache-2.0', slug)
-  const keys = ['name','version','private','license','type','engines','files','exports','dependencies','peerDependencies','peerDependenciesMeta']
+  const keys = ['name','version','private','license','type','engines','files','exports','aiurTypes','dependencies','peerDependencies','peerDependenciesMeta']
   assert(Object.keys(raw).every(key => keys.includes(key)), 'Unsupported manifest field in ' + slug)
   assert.deepEqual(Object.keys(raw.peerDependenciesMeta ?? {}).sort(), Object.keys(raw.peerDependencies ?? {}).sort())
   if (raw.engines || raw.peerDependencies?.['@types/node']) {
@@ -85,6 +87,7 @@ function readOwner(dir: string, code: string[]): Owner {
       assert(target.startsWith('./dist/') && manifest.files.includes(target.slice(2)), 'Undelivered export ' + target)
     }
   }
+  consumerTypes(manifest)
   assert(inputs.size && Object.keys(manifest.exports).length, 'Empty package ' + slug)
   for (const path of inputs.values()) {
     assert.ok(lstatSync(path).isFile() && path === realpathSync(path))

@@ -104,6 +104,8 @@ caller=$(mktemp -d)
 | Measure delivery | `group-delivery` alone. Add `group-telemetry` for check observations. |
 | Read a run snapshot | Packing `run-snapshots` includes Telemetry because the declaration uses its scope type. Install both tarballs. |
 
+An installed import must type-check with ES2024 alone by default. For an entry that uses platform types, add `"aiurTypes": { "./dialog": "web" }` to its package manifest. Use `node` for Node declarations such as SQLite and declare the optional `@types/node` peer. Use `web+node` for APIs such as Fetch that both platforms provide. This checks the entry twice, once per platform. It installs no extra runtime dependencies. Stylesheets have no type profile.
+
 Local packages can add public entries. Removing or redirecting an existing entry requires a maintainer to update the caller and version checks first. Register each new installed caller under the scenario that actually runs it in [the package tools](scripts/packages/index.mts).
 
 For a nested package use `node scripts/packages/check.mts request-widget` for the installed entry or `node --test components/request/request-widget/card.test.ts` for its source. The broader `--for request` includes both the service and widget.

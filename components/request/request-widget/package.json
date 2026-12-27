@@ -8,6 +8,7 @@
     "dist/card.js", "dist/card.d.ts",
     "NOTICE"
   ],
+  "aiurTypes": { "./card": "web" },
   "exports": {
     "./card": { "types": "./dist/card.d.ts", "import": "./dist/card.js" }
   }

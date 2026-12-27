@@ -10,6 +10,7 @@
     "dist/price.js", "dist/price.d.ts",
     "NOTICE"
   ],
+  "aiurTypes": { "./events": "node" },
   "exports": {
     "./ticket": { "types": "./dist/ticket.d.ts", "import": "./dist/ticket.js" },
     "./events": { "types": "./dist/events.d.ts", "import": "./dist/events.js" },

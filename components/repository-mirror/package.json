@@ -10,6 +10,7 @@
     "dist/sweep.js", "dist/sweep.d.ts",
     "NOTICE"
   ],
+  "aiurTypes": { "./sweep": "node" },
   "exports": {
     "./observe": { "types": "./dist/observe.d.ts", "import": "./dist/observe.js" },
     "./sweep": { "types": "./dist/sweep.d.ts", "import": "./dist/sweep.js" }

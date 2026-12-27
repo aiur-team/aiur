@@ -10,6 +10,7 @@
     "dist/settle.js", "dist/settle.d.ts",
     "NOTICE"
   ],
+  "aiurTypes": { "./reserve": "node", "./settle": "node" },
   "exports": {
     "./quote": { "types": "./dist/quote.d.ts", "import": "./dist/quote.js" },
     "./reserve": { "types": "./dist/reserve.d.ts", "import": "./dist/reserve.js" },
