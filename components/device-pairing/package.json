@@ -1,0 +1,14 @@
+{
+  "name": "@aiur/device-pairing",
+  "version": "0.0.0-local",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "files": [
+    "dist/enroll.js", "dist/enroll.d.ts",
+    "NOTICE"
+  ],
+  "exports": {
+    "./enroll": { "types": "./dist/enroll.d.ts", "import": "./dist/enroll.js" }
+  }
+}
