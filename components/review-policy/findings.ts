@@ -9,7 +9,8 @@ export type Finding = {
   risk: Risk
   binding: boolean // the reviewer requires a resolution at any risk
   digest: string // covers the cited lines and the evidence
-  dismissal?: { by: string, digest: string, rationale: string }
+  // Copy id, head and digest from what the human saw. Never fill them from the current finding.
+  dismissal?: { by: string, id: string, head: string, digest: string, rationale: string }
 }
 /** The review of one revision with its open findings. The host verifies every identity and the coverage. */
 export type FindingsInput = ReviewInput & {
@@ -25,19 +26,19 @@ function readable(finding: Finding | null | undefined) {
   return filled(finding?.id) && filled(finding?.head) && filled(finding?.digest) && isRisk(finding?.risk) && typeof finding?.binding === 'boolean'
 }
 
-function dismissed({ head, digest, dismissal }: Finding, { policy, author, provenance, head: current }: FindingsInput) {
+function dismissed({ id, head, digest, dismissal }: Finding, { policy, author, provenance, head: current }: FindingsInput) {
   if (!dismissal || !filled(dismissal.by) || !filled(dismissal.rationale)) return false
   const { by } = dismissal
   // Outside work, or work of an unknown author, needs the owner, as it does for an approval.
   const ownerOnly = provenance !== 'internal' || !filled(author)
   // GitHub names ignore letter case, so another spelling is not another person.
-  return head === current && dismissal.digest === digest && policy.humans.includes(by) &&
+  return head === current && dismissal.head === head && dismissal.id === id && dismissal.digest === digest && policy.humans.includes(by) &&
     by.toLowerCase() !== author?.toLowerCase() && (!ownerOnly || by === policy.owner)
 }
 
 /**
  * Add the open findings to the review decision for one head. A finding at or above the threshold, or a binding one,
- * blocks until an authorized independent human dismisses exactly this evidence with a reason.
+ * blocks until an authorized independent human dismisses this finding, on this head and evidence, with a reason.
  * @param simulate - Another threshold to try. It changes only `forecast`.
  * @returns The decision of `evaluateReview` with `blocking` and its reasons, or `incompleteEvidence`.
  * It grants no merge authority. Ask again with current facts in the step that lands.

@@ -5,7 +5,7 @@ import { reviewFindings, type Finding, type FindingsInput, type Risk } from './f
 // Simulated trusted policy, identities and review pages for a single revision.
 const policy = { repository: 'A', revision: 'r1', mode: 'required', humanOnly: false, owner: 'owner',
   humans: ['reviewer', 'owner', 'writer', 'Writer', ' '], tickets: [{ ticket: '42', pr: 17, mode: 'off' }], threshold: 2 } as const
-const good = { by: 'reviewer', digest: 'd', rationale: 'The input is a constant.' }
+const good = { by: 'reviewer', id: 'F', head: 'h', digest: 'd', rationale: 'The input is a constant.' }
 const finding = (change: Partial<Finding> = {}): Finding => ({ id: 'F', head: 'h', risk: 2, binding: false, digest: 'd', ...change })
 const input: FindingsInput = { repository: 'A', policyRev: 'r1', pr: 17, head: 'h', policy, linked: [], author: 'writer', provenance: 'internal',
   coverage: { reviews: true, threads: true, findings: true }, approvals: [{ by: 'reviewer', head: 'h' }], findings: [] }
@@ -40,31 +40,37 @@ test('each threshold holds the findings at or above it, and a binding finding at
 test('a repeated suggestion needs nothing, and a dismissal clears only its own finding', () => {
   const suggestion = finding({ id: 'simplify', risk: 1 })
   assert.deepEqual(explain({ findings: [suggestion, suggestion] }), explain())
-  const first = finding({ id: 'F1', risk: 3, dismissal: good }), second = finding({ id: 'F2' })
+  const first = finding({ id: 'F1', risk: 3, dismissal: { ...good, id: 'F1' } }), second = finding({ id: 'F2' })
   assert.deepEqual(open([first, second, suggestion]), ['F2'])
   assert.deepEqual(open([{ ...first, dismissal: undefined }, second]), ['F1', 'F2'])
+  // Equal evidence under another name was not dismissed.
+  const copied = finding({ id: 'F2', dismissal: { ...good, id: 'F1' } })
+  assert.deepEqual([open([copied]), open([{ ...copied, dismissal: { ...good, id: 'F2' } }])], [['F2'], []])
   // The same name with other evidence is a second finding.
   assert.deepEqual(open([finding({ dismissal: good }), finding({ digest: 'other' })]), ['F'])
   // After a verified correction the host leaves F2 out.
   assert.deepEqual(open([first, suggestion]), [])
 })
 
-test('new evidence under the same name and commit needs a new dismissal, and an unchanged one still holds', () => {
+test('new evidence or a new head needs a new dismissal, and an unchanged one still holds', () => {
   const answered = finding({ dismissal: good })
   assert.deepEqual([open([answered]), open([answered])], [[], []])
   assert.deepEqual(open([{ ...answered, digest: 'new' }]), ['F'])
   assert.deepEqual(open([{ ...answered, digest: 'new', dismissal: { ...good, digest: 'new' } }]), [])
-  // Evidence from an older head cannot support a dismissal at this one.
+  // The finding, its dismissal or both can come from an older head. Only a new dismissal of the finding at this head counts.
   const approvals = [{ by: 'reviewer', head: 'h2' }]
   assert.deepEqual(open([answered], { head: 'h2', approvals }), ['F'])
-  assert.deepEqual(open([{ ...answered, head: 'h2' }], { head: 'h2', approvals }), [])
+  const renewed = { ...good, head: 'h2' }
+  assert.deepEqual(open([{ ...answered, head: 'h2' }], { head: 'h2', approvals }), ['F'])
+  assert.deepEqual(open([{ ...answered, dismissal: renewed }], { head: 'h2', approvals }), ['F'])
+  assert.deepEqual(open([{ ...answered, head: 'h2', dismissal: renewed }], { head: 'h2', approvals }), [])
 })
 
 test('only a listed, independent human with a reason can dismiss, under the current list', () => {
   const by = (name: string, change: Partial<FindingsInput> = {}) => open([finding({ dismissal: { ...good, by: name } })], change).length === 0
   assert.deepEqual(['reviewer', 'owner', 'writer', 'Writer', 'model', '', ' '].map(name => by(name)), [true, true, false, false, false, false, false])
   assert.equal(by('reviewer', { policy: { ...policy, humans: ['owner'] } }), false)
-  for (const dismissal of [undefined, null, 'dismissed', {}, { by: 'reviewer', digest: 'd' }, { ...good, rationale: ' ' }, { ...good, rationale: true }, { ...good, by: ['reviewer'] }, { ...good, digest: undefined }])
+  for (const dismissal of [undefined, null, 'dismissed', {}, { by: 'reviewer', id: 'F', head: 'h', digest: 'd' }, { ...good, id: undefined }, { ...good, head: undefined }, { ...good, rationale: ' ' }, { ...good, rationale: true }, { ...good, by: ['reviewer'] }, { ...good, digest: undefined }])
     assert.deepEqual(open([finding({ dismissal: dismissal as never })]), ['F'], JSON.stringify(dismissal))
   // As for an approval, outside work and an unknown author need the owner.
   for (const change of [{ provenance: 'donor' }, { provenance: 'fork' }, { provenance: 'external' }, { provenance: 'unknown' }, { author: '' }, { author: ' ' }, { author: undefined as never }] as const)
