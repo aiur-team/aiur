@@ -8,13 +8,9 @@ import { ts } from '../api-docs/inspect.mts'
 import { check, options } from './compile.mts'
 import { localPeers, requireCase, scenarios } from './index.mts'
 import { npm, pack } from './pack.mts'
-import { consumerTypes } from './consumer-types.mts'
+import { consumerInstalls, consumerTypes } from './consumer-types.mts'
 
 type Bundle = ReturnType<typeof pack>[number]
-const reader: Record<string, string[]> = {
-  'verify': ['./page'], 'group-runner': ['./attempt','./session','./recovery'],
-  'group-delivery': ['./measure','./timing','./pulls'], 'dashboard': ['./shell','./navigation','./pulls'],
-}
 
 function installedFiles(cwd: string, bundles: Bundle[], reference?: string) {
   const modules = join(cwd, 'node_modules')
@@ -142,11 +138,10 @@ try {
     assert(found, 'Missing fixture package ' + name)
     return found
   }
-  function closure(pkg: Bundle, peers = false) {
-    const required = new Set([pkg])
+  function closure(pkg: Bundle, peers: string[] = []) {
+    const required = new Set([pkg, ...peers.map(id => get(id.slice(6)))])
     for (const { owner: { manifest } } of required) {
-      const others = peers && manifest === pkg.owner.manifest ? localPeers(manifest) : undefined
-      for (const id of Object.keys({ ...manifest.dependencies, ...others })) required.add(get(id.slice(6)))
+      for (const id of Object.keys(manifest.dependencies ?? {})) required.add(get(id.slice(6)))
     }
     return [...required]
   }
@@ -164,12 +159,16 @@ try {
     const { slug, manifest } = pkg.owner
     if (!names.includes('--all') && !names.includes(slug)) continue
     const direct = closure(pkg)
-    const pairedSet = closure(pkg, true)
-    const hasPeers = Object.keys(localPeers(manifest)).length > 0
+    const peers = Object.keys(localPeers(manifest))
+    const pairedSet = closure(pkg, peers)
+    const hasPeers = peers.length > 0
+    const { alone: independent, integrations } = consumerInstalls(manifest)
     const cold = install(work, direct)
     if (hasPeers) {
-      assert(reader[slug], 'Define an independent caller for ' + slug)
-      consume(cold, pkg, reader[slug])
+      consume(cold, pkg, independent)
+      for (const { peers: needed, entries } of integrations) {
+        if (needed.length < peers.length) consume(install(work, closure(pkg, needed)), pkg, entries)
+      }
       if (slug === 'verify') use(cold, scenarios.reader)
       if (slug === 'group-runner') use(cold, scenarios.runner)
     }
@@ -181,7 +180,7 @@ try {
       for (const manager of ['pnpm','yarn'] as const) {
         const alone = alternate(work, manager, cold, direct)
         use(alone, scenarios.reader)
-        consume(alone, pkg, reader[slug])
+        consume(alone, pkg, independent)
         const pair = alternate(work, manager, cwd, pairedSet)
         paired(pair)
         consume(pair, pkg, keys)

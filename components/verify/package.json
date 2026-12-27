@@ -17,6 +17,7 @@
     "./page": { "types": "./dist/page.d.ts", "import": "./dist/page.js" },
     "./page.css": "./dist/page.css"
   },
+  "aiurPeers": { "./evidence": ["@aiur/group-testing"], "./table": ["@aiur/group-testing"] },
   "peerDependencies": { "@aiur/group-testing": "0.0.0-local" },
   "peerDependenciesMeta": { "@aiur/group-testing": { "optional": true } }
 }

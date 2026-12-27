@@ -21,6 +21,7 @@
     "./idle": { "types": "./dist/idle.d.ts", "import": "./dist/idle.js" },
     "./pulls": { "types": "./dist/pulls.d.ts", "import": "./dist/pulls.js" }
   },
+  "aiurPeers": { "./checks": ["@aiur/group-telemetry"] },
   "peerDependencies": { "@aiur/group-telemetry": "0.0.0-local" },
   "peerDependenciesMeta": {
     "@aiur/group-telemetry": {

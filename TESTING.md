@@ -118,6 +118,8 @@ caller=$(mktemp -d)
 
 An installed import must type-check with ES2024 alone by default. For an entry that uses platform types, add `"aiurTypes": { "./dialog": "web" }` to its package manifest. Use `node` for Node declarations such as SQLite and declare the optional `@types/node` peer. Use `web+node` for APIs such as Fetch that both platforms provide. This checks the entry twice, once per platform. It installs no extra runtime dependencies. Stylesheets have no type profile.
 
+Every new import must work with just the package and its required dependencies. For an integration, declare only the optional Aiur peers that entry needs, such as `"aiurPeers": { "./checks": ["@aiur/group-telemetry"] }`. Keep versions in `peerDependencies` and mark each peer optional in `peerDependenciesMeta`. A peer used only to build the source needs no entry here. CI checks both the import and its types in the smallest declared install and again with all peers.
+
 Local packages can add public entries. Removing or redirecting an existing entry requires a maintainer to update the caller and version checks first. Register each new installed caller under the scenario that actually runs it in [the package tools](scripts/packages/index.mts).
 
 For a nested package use `node scripts/packages/check.mts request-widget` for the installed entry or `node --test components/request/request-widget/card.test.ts` for its source. The broader `--for request` includes both the service and widget.
