@@ -8,8 +8,11 @@ import GuideHeading from '../components/GuideHeading.vue'
 
 const workflows = [
   ['Start work', 'An agent picked up an issue and opened an isolated workspace.', 'A missing prerequisite list holds the affected step. An empty list lets it proceed. The live Runner pilot is still on hold.'],
+
   ['Follow a build', 'Switch between Kanban, List, Timeline, Build Order and Gantt. Chat with a worker from its ticket.', 'Saved builds exercise the views. Live progress, replies after a reconnect and clearing data on access loss still need a full test.'],
+
   ['Recover a message', 'A delivery receipt could record a failed or superseded message.', 'A queued message stays unconfirmed until the intended worker reads it. An uncertain send keeps its original route.'],
+
   ['Connect a machine', 'Tailscale offered private dashboard access. Cloudflare Tunnel could receive GitHub webhooks.', 'The local checks cover access rules. Remote setup and reconnection still need an end-to-end check.'],
 ]
 </script>
