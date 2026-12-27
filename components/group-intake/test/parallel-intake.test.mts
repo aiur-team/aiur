@@ -194,14 +194,24 @@ test('two hosts replay a changed Command after the merge: one linked correction,
     assert.deepEqual(await submitIntake({ ...changed(contact, '3'), needs: ['no marker'] }, late.host()), { kind: 'already there', ref: 'T2', notice: 'sent' })
     assert.deepEqual([late.tickets.size, late.told.size, count(late.log, 'extend')], [2, 2, 1])
   }
+  // The next change asks for what the correction already has. It still leaves its key, once, so a replay after the merge makes nothing.
+  const same = start()
+  await submitIntake(changed(contact), same.host())
+  assert.deepEqual(await submitIntake(changed(contact, '3'), same.host()), { kind: 'extended', ref: 'T2', notice: 'sent' })
+  assert.deepEqual(await submitIntake(changed(contact, '3'), same.host()), { kind: 'already there', ref: 'T2', notice: 'sent' })
+  same.done.set('T2', null)
+  assert.deepEqual(await submitIntake(changed(contact, '3'), same.host()), { kind: 'already there', ref: 'T2', notice: 'sent' })
+  assert.deepEqual([same.tickets.size, same.told.size, count(same.log, 'extend')], [2, 2, 1])
   // The merged work changes hands while the correction is made. The owner of now hears about it.
   const handed = start()
   handed.before.set('create', () => { handed.done.set('T9', { holder: 'new', generation: '5' }) })
   assert.equal((await submitIntake(changed(contact), handed.host())).kind, 'created')
   assert.deepEqual([...handed.told.values()], [{ to: 'new', ref: 'T2' }])
-  // An ordinary extension is found after the merge in the same way.
+  // An ordinary extension is found after the merge in the same way. Another consumer of the same result is still added.
   const plain = world([active])
   await submitIntake(contact, plain.host())
+  assert.equal((await submitIntake({ ...contact, consumer: 'audio' }, plain.host())).kind, 'extended')
+  assert.deepEqual(plain.tickets.get('T9')!.consumers, ['animation', 'fighting', 'audio'])
   plain.done.set('T9', active.claim)
   assert.deepEqual([(await submitIntake(contact, plain.host())).kind, plain.tickets.size], ['already there', 1])
   // An open ticket for the same need is other work, and a ticket that is not Done needs no correction.

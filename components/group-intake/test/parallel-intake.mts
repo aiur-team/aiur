@@ -77,7 +77,8 @@ export async function submitIntake(input: Submission, desk: Desk): Promise<Resul
       if (!lookup.complete || (made && !matches.some(ticket => ticket.ref === made.ref))) return held('search is not complete')
       if (matches.length > 1) return held('more than one match')
       const [match] = matches
-      if (match && match.consumers.includes(consumer) && desk.covers(needs, match).length === needs.length) {
+      // Without its own key on the ticket, this request would make a second one after the merge. Then it extends, which saves the key.
+      if (match && (made || match.applied.includes(change)) && match.consumers.includes(consumer) && desk.covers(needs, match).length === needs.length) {
         // The first host can be gone before it told the owner. The sink knows the key.
         return { kind: 'already there', ref: match.ref, ...((corrects || match.applied.includes(change)) && await tellOwner(match.ref, match.claim)) }
       }
