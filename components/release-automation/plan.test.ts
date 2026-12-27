@@ -87,6 +87,19 @@ test('only immutable, exact source and semver coordinates can reach a registry',
   }
 })
 
+test('native registries cannot publish the same version twice under different platform labels or builds', () => {
+  for (const registry of ['npm', 'crates.io']) {
+    const a = node('a', [], { registry, platform: 'linux', version: '1.0.0+build.1' })
+    const b = { ...a, id: 'b', digest: digest('b') }
+    for (const change of [{ platform: 'darwin' }, { version: '1.0.0+build.2' }, { version: '1.0.0' }]) {
+      const artifacts = [a, { ...b, ...change }]
+      assert.equal(planArtifacts({ ...base, changed: ['a.ts'], artifacts }), 'invalid')
+    }
+    assert.equal(selected([a, { ...b, name: 'app-linux' }], 'a.ts').targets.length, 2)
+    assert.equal(selected([a, { ...b, version: '1.0.0-rc.1' }], 'a.ts').targets.length, 2)
+  }
+})
+
 test('all directed three-artifact graphs agree with an independent bounded reachability check', () => {
   const ids = ['a', 'b', 'c']
   for (let edges = 0; edges < 512; edges++) {

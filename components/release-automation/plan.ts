@@ -32,9 +32,17 @@ function target(row: BuildArtifact): ArtifactTarget | undefined {
   return Object.freeze({ registry, name, version, ...(platform === undefined ? {} : { platform }), digest })
 }
 
+function destination({ registry, name, version, platform }: ArtifactTarget) {
+  // Platform packages need separate names. Build metadata cannot disambiguate a release.
+  return registry === 'npm' || registry === 'crates.io'
+    ? JSON.stringify([registry, name, version.split('+', 1)[0]])
+    : JSON.stringify([registry, name, version, platform])
+}
+
 /**
  * Freeze the outputs affected by changed source keys and their transitive build consumers.
  * @param build - The caller supplies a complete input graph and digests from the same build.
+ * Use the canonical registry keys npm and crates.io for their version uniqueness rules.
  * @returns An immutable dry run sorted by artifact ID, or invalid for unpinned or ambiguous inputs.
  * Registry-specific validation, approval and publication remain separate.
  */
@@ -52,7 +60,7 @@ export function planArtifacts({ commit, channel, changed, artifacts }: Build) {
         !keys(row.inputs) || !keys(row.requires)) return 'invalid'
     const output = target(row)
     if (!output) return 'invalid'
-    const address = JSON.stringify([output.registry, output.name, output.version, output.platform])
+    const address = destination(output)
     if (coordinates.has(address)) return 'invalid'
     coordinates.add(address)
     targets.set(row.id, output)
