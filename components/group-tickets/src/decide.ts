@@ -1,3 +1,5 @@
+import { advice, type Intake } from './intake.ts'
+
 type Step = {
   id: string
   paused?: string
@@ -16,15 +18,6 @@ type Pull = {
   finding?: { revision: string, head: string, base: string, actionable: boolean, handled: boolean, step?: string }
 }
 
-// The target owner supplies stable place IDs and verified sample history.
-// No ticket event alone can clear a target-wide stop.
-type Intake = {
-  target: string, revision: string, previous: 'normal' | 'finish' | 'stop'
-  places: readonly string[], window: number, conflicts: number
-  complete: boolean, calmSamples: number, stalled: boolean, progress: boolean
-  baseIncident: boolean, overdue: boolean, arrivalsAheadTwice: boolean
-}
-
 /** Evidence for one ticket generation and revision, including holds and any target-wide pressure. */
 export type Snapshot = {
   ref: string, revision: string, generation: string, scope: string, atMs: number
@@ -39,32 +32,15 @@ export type Snapshot = {
   }
 }
 
-function advice(s: Intake) {
-  const count = new Set(s.places).size
-  const { target, revision, window: w, conflicts } = s
-  if (!s.complete) return { target, revision, mode: s.previous, reasons: ['incomplete history'] }
-  const severe = count > Math.ceil(2.65 * w) || conflicts > Math.ceil(1.05 * w)
-  // stalled includes non-falling counts and the policy's full no-progress interval.
-  if (severe && !s.progress && (s.stalled || s.previous === 'stop')) {
-    return { target, revision, mode: 'stop', reasons: ['severe pressure without progress'] }
-  }
-  const reasons = []
-  if (count > w) reasons.push('above window')
-  if (conflicts > Math.ceil(.45 * w)) reasons.push('conflicts')
-  if (s.baseIncident) reasons.push('base incident')
-  if (s.overdue) reasons.push('overdue action')
-  if (s.arrivalsAheadTwice && count >= Math.ceil(w / 2)) reasons.push('arrivals ahead')
-  if (s.previous === 'stop' || (s.previous === 'finish' &&
-      (s.calmSamples < 2 || conflicts > Math.ceil(.2 * w)))) reasons.push('recovery pending')
-  return { target, revision, mode: reasons.length ? 'finish' : 'normal', reasons }
-}
-
 type Cause = { step?: string, reason: string }
 type Action = 'start' | 'attach' | 'requestReview' | 'repair' | 'close' | 'none'
 
 /**
  * Preview the next ticket action without claiming work or changing the tracker.
- * @param snapshot - Use a single revision. Time can clear only a timed deferral.
+ * @param snapshot - Use a single ticket revision. Intake uses its target's settings revision and
+ * accepts the latest sampleIntake result or a verified summary. Check freshness before calling.
+ * A zero window keeps the previous mode with reason "no fresh capacity". Even "normal" grants no start.
+ * Time can clear only a timed deferral.
  * @returns An action, its reason and any gaps. A gap in one step's prerequisites stops only that step, so an
  * action can come with incomplete coverage. A step without a name or listed twice stops the whole ticket, and
  * no step is runnable until the list is repaired. Recheck authority before acting.

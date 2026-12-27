@@ -6,9 +6,11 @@
   "type": "module",
   "files": [
     "dist/decide.js", "dist/decide.d.ts",
+    "dist/intake.js", "dist/intake.d.ts",
     "NOTICE"
   ],
   "exports": {
-    "./decide": { "types": "./dist/decide.d.ts", "import": "./dist/decide.js" }
+    "./decide": { "types": "./dist/decide.d.ts", "import": "./dist/decide.js" },
+    "./intake": { "types": "./dist/intake.d.ts", "import": "./dist/intake.js" }
   }
 }
