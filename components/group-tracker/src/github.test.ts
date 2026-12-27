@@ -192,3 +192,33 @@ test('a control is removed only by a guarded edit against the exact stop', async
     assert.deepEqual(await f.tracker.removeControl({ ...stop, expectedRevision }), { kind: 'stale' })
   assert.equal(edits.length, 3)
 })
+
+test('a reopened issue cannot inherit pickup or a prerequisite list from the previous incarnation', async () => {
+  let revision = 'W/"1"', generation = 'created', nativeId = '7', reads = 0
+  const f = fixture({
+    pickup: { label: 'todo', publicOffer: 'donate', trusted: actor => actor === 1 },
+    async prerequisites(ticket) {
+      reads++
+      return { ...ticket, revision, generation, nativeId, items: [], coverage: 'complete' }
+    },
+  })
+  f.issue.labels = ['todo']
+  f.events = [event(1, 'labeled', 'todo'), event(2, 'closed'), event(3, 'reopened')]
+  assert.equal((await ok(f)).values.ready, false)
+  assert.equal(reads, 0)
+  const inspect = async () => {
+    const view = await f.show(['ready', 'prerequisites'])
+    assert.ok(view.kind === 'ok')
+    return [view.values.ready, view.coverage.prerequisites, view.prerequisites]
+  }
+  f.events.push(event(4, 'labeled', 'todo'))
+  assert.deepEqual(await inspect(), [true, 'unknown', undefined])
+  generation = '3'
+  revision = 'stale'
+  assert.deepEqual(await inspect(), [true, 'unknown', undefined])
+  revision = f.etag!
+  nativeId = '8'
+  assert.deepEqual(await inspect(), [true, 'unknown', undefined])
+  nativeId = '7'
+  assert.deepEqual(await inspect(), [true, 'complete', []])
+})

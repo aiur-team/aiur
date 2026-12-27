@@ -379,12 +379,13 @@ test('recovery cases install only callers of the affected public entry', () => {
   assert.deepEqual(select(owner('workspace-manager', 'recovery.ts')).packages, workspace)
   assert.deepEqual(select(owner('workspace-manager', 'test/worktree.test.ts')).packages, [])
   const replay = ['event-journal','repository-mirror']
-  const resume = ['group-runner','group-workflow']
+  const resume = ['group-runner','group-tickets','group-workflow']
   assert.deepEqual(select('scripts/packages/cases/replay.test.mjs').packages, replay)
   assert.deepEqual(select('scripts/packages/cases/resume.test.mjs').packages, resume)
   assert.deepEqual(select(owner('repository-mirror', 'sweep.ts')).packages, replay)
   assert.deepEqual(select(owner('event-journal', 'retained.ts')).packages, replay)
   assert.deepEqual(select(owner('group-workflow', 'instance.ts')).packages, resume)
+  assert.deepEqual(select(owner('group-tickets', 'src/reconcile.ts')).packages, resume)
   assert.deepEqual(select(runner('src/attempt.ts')).packages, [...resume,'work-claims'])
   assert.deepEqual(select(owner('event-journal', 'cursor.test.ts')).packages, [])
   assert.deepEqual(select(owner('group-workflow', 'instance.test.ts')).packages, [])

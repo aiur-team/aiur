@@ -23,11 +23,12 @@ test('Only the current approval releases the blocked step. Other work can contin
     const { request_id, blocking, requiredEffect } = current ?? signOff
     assert.ok(requiredEffect)
     const approval = { id: request_id, required: blocking, answered: current?.command?.choice === 'yes' }
-    const step = { id: requiredEffect.step, requests: [approval] }
+    const enumerated = { prerequisiteCoverage: 'complete', prerequisites: [] } as const
+    const step = { ...enumerated, id: requiredEffect.step, requests: [approval] }
     return decide({ ref: 'T', scope: 'example', revision: 'ticket-1', generation: '1', atMs: 100,
       evidence: { complete: true, closed: false, confirmedLaunch: false, attempt: 'none', owner: 'free',
         ready: true, automatic: true, granted: true, competingOffer: false, labels: [], children: [], prs: [],
-        proof: null, steps: independent ? [step, { id: 'audio' }] : [step] } })
+        proof: null, steps: independent ? [step, { ...enumerated, id: 'audio' }] : [step] } })
   }
   const response = { request_id: 'preview', revision: 1, key: 'answer/1', choice: 'yes' }
   const owner = reader('creator')

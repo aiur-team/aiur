@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
 import { reserveAttempt } from '@aiur/group-runner/attempt'
+import { mayStartStep, reconcileTicket } from '@aiur/group-tickets/reconcile'
 import { advance } from '@aiur/group-workflow/graph'
 import { resumeStep } from '@aiur/group-workflow/instance'
 
@@ -12,7 +13,32 @@ test('Overlapping Workflow resumes share one Runner admission after a lost save 
   const steps = [{ id: 'build', kind: 'work', by: { id: 'worker' }, needs: [], instructions: 'build-r1', retries: 1 }]
   const input = { steps, available: new Set(['worker']), step: 'build', nowMs: 100, deadlineMs: 500 }
   const { definition } = advance(input)
-  let saved = { id: 'run', definition, version: 1, attempts: {} }
+  const scope = { scope: 'repo', ref: 'ticket', generation: 'g', actor: 'worker', claimGeneration: '1' }
+  const pull = { id: 'P', base: 'b', head: 'h' }
+  const finding = { ...pull, revision: 'change', step: 'build', contribution: 'c', actionable: true, handled: false }
+  const wake = { ...scope, kind: 'wake', attempt: 'writer', wait: 'review', pull, finding: finding.revision }
+  const grant = { ...scope, actions: ['start', 'repair'], expiresAtMs: 200 }
+  const work = { id: 'build', prerequisiteCoverage: 'complete', prerequisites: [] }
+  const evidence = { complete: true, closed: false, confirmedLaunch: false, attempt: 'none', owner: 'self',
+    ready: true, automatic: true, granted: true, competingOffer: false, labels: [], children: [], proof: null,
+    steps: [work], prs: [] }
+  const ticket = { ...scope, attempt: null, revision: 'r', atMs: 100, publishedHead: null, evidence,
+    holds: {}, receipts: new Map(), notifications: new Map() }
+  const start = { ...scope, kind: 'start', step: 'build' }
+  assert.equal(mayStartStep(ticket, grant, start), true)
+  assert.equal(mayStartStep(ticket, grant, { ...start, step: 'other' }), false)
+  evidence.steps = [{ id: 'build' }]
+  assert.equal(mayStartStep(ticket, grant, start), false)
+
+  Object.assign(ticket, { attempt: 'writer', publishedHead: 'h', wait: { id: 'review', attempt: 'writer', claimGeneration: '1' } })
+  Object.assign(evidence, { attempt: 'waiting', confirmedLaunch: true, steps: [work],
+    prs: [{ ...pull, state: 'review', contribution: 'c', finding }] })
+  const notify = () => reconcileTicket(wake, { transact: (_, apply) => apply(ticket, grant, 'r2') })
+  const { notification } = notify()
+  assert.ok(notification)
+  assert.equal(notify().status, 'recovered')
+  const allowed = step => mayStartStep(ticket, grant, { ...wake, step })
+  let saved = { id: notification, definition, version: 1, attempts: {} }
   const ready = Promise.withResolvers()
   let readers = 0, writes = 0
   const store = {
@@ -33,8 +59,16 @@ test('Overlapping Workflow resumes share one Runner admission after a lost save 
       throw Error('lost save reply')
     },
     async lookup() { assert.fail('no previous attempt') },
-    async mayStart() { return true },
+    async mayStart(step) { return allowed(step) },
   }
+  const dependency = { id: 'base', delivered: null }
+  work.prerequisites.push(dependency)
+  const fresh = { ...store, load: async () => structuredClone(saved), commit() { assert.fail('blocked turn') } }
+  for (const delivered of [null, false]) {
+    dependency.delivered = delivered
+    assert.deepEqual(await resumeStep(input, fresh), { status: 'held', reason: 'notAllowed' })
+  }
+  dependency.delivered = true
   const results = await Promise.all([resumeStep(input, store), resumeStep(input, store)])
   for (const result of results) {
     if (result.status !== 'start') assert.deepEqual(result, { status: 'stale' })
@@ -60,14 +94,23 @@ test('Overlapping Workflow resumes share one Runner admission after a lost save 
   const { attempt } = reserveAttempt(intent, db)
   assert.match(attempt, /\S/)
   const payload = { inputHash: definition, revision: 'r1', deadlineMs: offers[0].deadlineMs, limitRef: 'local' }
-  function admit(holdsClear) {
+  function admit() {
+    const holdsClear = allowed(input.step)
     const grant = { ...coordinated, attempt, owned: true, host: true, spend: true, holdsClear }
     return reserveAttempt(intent, db, { attempt, payload, grant })
   }
-  assert.equal(admit(false), 'denied')
+  // A control arrives after Workflow's offer but before the Runner admission.
+  evidence.labels = ['aiur:paused', 'aiur:blocked']
+  assert.equal(admit(), 'denied')
+  evidence.labels = ['aiur:blocked']
+  assert.equal(admit(), 'denied')
+  evidence.labels = []
+  grant.claimGeneration = '2'
+  assert.equal(admit(), 'denied')
+  grant.claimGeneration = '1'
   for (const [index, offer] of offers.entries()) {
     assert.deepEqual(reserveAttempt({ ...intent, key: offer.key }, db), { attempt })
-    assert.deepEqual(admit(true), { attempt, admitted: index === 0 })
+    assert.deepEqual(admit(), { attempt, admitted: index === 0 })
   }
   db.close()
 
@@ -80,7 +123,7 @@ test('Overlapping Workflow resumes share one Runner admission after a lost save 
     async lookup(original) {
       lookedUp.push(original)
       assert.deepEqual(reserveAttempt({ ...intent, key: original }, db), { attempt })
-      assert.deepEqual(admit(true), { attempt, admitted: false })
+      assert.deepEqual(admit(), { attempt, admitted: false })
       return { key: original, state: 'unknown' }
     },
     async mayStart() { assert.fail('uncertainty cannot authorize a retry') },

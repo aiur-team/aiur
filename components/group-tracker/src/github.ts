@@ -1,6 +1,7 @@
 import type { Page, read } from './tracker.ts'
 
 type Request = Parameters<typeof read>[0]
+type Issue = Pick<Page, 'provider' | 'instance' | 'project' | 'nativeId' | 'revision'> & { generation: string }
 type Reply = { status: number, etag?: string, link?: string, body: unknown }
 /** Latest launch evidence for one issue incarnation, with the observation time in milliseconds. */
 export type Launch = { incarnation: string, status: 'confirmed' | 'uncertain', atMs: number }
@@ -14,6 +15,8 @@ export type GitHubBinding = {
   get(path: string): Promise<Reply>
   /** Read the latest launch from the claim authority, or null if absent. */
   launch?(ticket: { host: string, repo: string, number: string }): Promise<Launch | null>
+  /** Enumerate dependencies for this issue revision, including a verified empty list. */
+  prerequisites?(issue: Issue): Promise<(Issue & NonNullable<Page['prerequisites']>) | null>
   pickup?: { label: string, publicOffer: string, trusted(actorId: number): boolean }
   // Supply this only if the destination checks the expected label event during the edit.
   // GitHub's own label endpoint does not.
@@ -93,6 +96,15 @@ export function githubTracker(binding: GitHubBinding) {
       }
     } catch { /* An unreachable authority leaves the start unknown. */ }
 
+    let prerequisites: Page['prerequisites']
+    if (generation && binding.prerequisites && request.fields.includes('prerequisites')) {
+      try {
+        const page = await binding.prerequisites({ provider, instance, project, nativeId, revision, generation })
+        if (page && page.provider === provider && page.instance === instance && page.project === project &&
+            page.nativeId === nativeId && page.generation === generation && page.revision === revision &&
+            Array.isArray(page.items)) prerequisites = { items: page.items, coverage: page.coverage }
+      } catch { /* A failed enumeration leaves this field unknown. */ }
+    }
     const values: Record<string, unknown> = {
       title: issue.title, body: issue.body, url: issue.html_url, author: issue.user?.login, nodeId: issue.node_id, launch: started,
     }
@@ -100,10 +112,11 @@ export function githubTracker(binding: GitHubBinding) {
       const has = (label: string) => labels.some(name => same(name, label))
       const applied = lastLabel(history.items, pickup.label)
       values.ready = issue.state === 'open' && has(pickup.label) && !has(pickup.publicOffer) &&
-        applied?.event === 'labeled' && applied.actorId !== undefined && pickup.trusted(applied.actorId)
+        applied?.event === 'labeled' && (generation === 'created' || Number(applied.id) > Number(generation)) &&
+        applied.actorId !== undefined && pickup.trusted(applied.actorId)
     }
     return {
-      provider, instance, project, nativeId, revision, values, generation,
+      provider, instance, project, nativeId, revision, values, generation, prerequisites,
       state: issue.state === 'open' && started === 'confirmed' ? 'in_progress' : issue.state,
       reason: text(issue.state_reason),
       labels: { items: labels, coverage: labels.length === names.length && names.length < pageSize ? 'complete' : 'partial' },
