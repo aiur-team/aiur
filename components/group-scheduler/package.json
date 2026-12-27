@@ -1,0 +1,14 @@
+{
+  "name": "@aiur/group-scheduler",
+  "version": "0.0.0-local",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "files": [
+    "dist/place.js", "dist/place.d.ts",
+    "NOTICE"
+  ],
+  "exports": {
+    "./place": { "types": "./dist/place.d.ts", "import": "./dist/place.js" }
+  }
+}
