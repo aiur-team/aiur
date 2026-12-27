@@ -88,7 +88,9 @@ export async function recoverAttempt(key: string, after: number, source: Recover
   if (!text(key) || !count(after) || typeof source?.cancel !== 'function') return 'uncertain'
   try {
     // Read the original admission without reserving a missing key or refreshing a grant.
-    const row = source.reservations.prepare('SELECT attempt, scope, binding FROM attempts WHERE key=?').get(key)
+    const lookup = source.reservations.prepare('SELECT attempt, scope, binding FROM attempts WHERE key=?')
+    lookup.setReturnArrays(false)
+    const row = lookup.get(key)
     if (!row || typeof row.attempt !== 'string' || !row.binding) return 'uncertain'
     const { attempt } = row
     const scope: unknown = row.scope === null ? null : JSON.parse(String(row.scope))

@@ -10,6 +10,23 @@ const intent = { key: 'K', intentDigest: 'subscription' }
 const payload = { inputHash: 'X', revision: 'R', deadlineMs: 500, limitRef: 'L' }
 const coordinated = { work: 'ticket', generation: 'G', child: 'child' }
 
+for (const returnArrays of [false, true]) for (const readBigInts of [false, true]) {
+  test(`admit once with caller settings returnArrays=${returnArrays}, readBigInts=${readBigInts}`, t => {
+    const db = new DatabaseSync(':memory:', { returnArrays, readBigInts })
+    t.after(() => db.close())
+    const sample = () => db.prepare('SELECT 1 AS n').get()
+    const before = sample()
+    const original = reserveAttempt(intent, db)
+    assert.ok(typeof original !== 'string')
+    const binding = { ...original, payload }
+    assert.deepEqual(reserveAttempt(intent, db, binding), { ...original, admitted: true })
+    assert.deepEqual(reserveAttempt(intent, db, binding), { ...original, admitted: false })
+    const changed = { ...binding, payload: { ...payload, revision: 'other' } }
+    assert.equal(reserveAttempt(intent, db, changed), 'conflict')
+    assert.deepEqual(sample(), before)
+  })
+}
+
 test('direct reservation survives reconnect and binds every prepared field once', t => {
   const dir = mkdtempSync(join(tmpdir(), 'attempt-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
@@ -69,7 +86,7 @@ test('two coordinated callers share a reservation and only one simulated admissi
 })
 
 test('a caller that wins between the lookup and the update leaves one admission', t => {
-  const db = new DatabaseSync(':memory:')
+  const db = new DatabaseSync(':memory:', { returnArrays: true, readBigInts: true })
   t.after(() => db.close())
   const original = reserveAttempt(intent, db)
   assert.ok(typeof original !== 'string')
