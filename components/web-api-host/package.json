@@ -6,12 +6,18 @@
   "type": "module",
   "files": [
     "dist/routes.js", "dist/routes.d.ts",
+    "dist/dispatch.js", "dist/dispatch.d.ts",
+    "dist/events.js", "dist/events.d.ts",
     "NOTICE"
   ],
   "exports": {
-    "./routes": { "types": "./dist/routes.d.ts", "import": "./dist/routes.js" }
+    "./routes": { "types": "./dist/routes.d.ts", "import": "./dist/routes.js" },
+    "./dispatch": { "types": "./dist/dispatch.d.ts", "import": "./dist/dispatch.js" },
+    "./events": { "types": "./dist/events.d.ts", "import": "./dist/events.js" }
   },
   "aiurTypes": {
-    "./routes": "web+node"
+    "./routes": "web+node",
+    "./dispatch": "web+node",
+    "./events": "web+node"
   }
 }
