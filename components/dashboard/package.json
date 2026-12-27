@@ -21,6 +21,10 @@
     "dist/build-list.js", "dist/build-list.d.ts",
     "dist/build-timeline.js", "dist/build-timeline.d.ts",
     "dist/build-list.css", "dist/build-timeline.css",
+    "dist/build-axis.js", "dist/build-axis.d.ts",
+    "dist/build-order.js", "dist/build-order.d.ts",
+    "dist/build-gantt.js", "dist/build-gantt.d.ts",
+    "dist/build-gantt.css", "dist/build-order.css",
     "NOTICE"
   ],
   "aiurTypes": {
@@ -30,22 +34,28 @@
     "./build": "web",
     "./build-list": "web",
     "./build-timeline": "web",
+    "./build-gantt": "web",
+    "./build-order": "web",
     "./build-ticket": "web"
   },
   "aiurPeers": {
     "./build": ["@aiur/build-activity-board"],
     "./build-list": ["@aiur/build-activity-board"],
     "./build-timeline": ["@aiur/build-activity-board"],
+    "./build-gantt": ["@aiur/build-activity-board"],
+    "./build-order": ["@aiur/build-activity-board", "@aiur/group-build-order"],
     "./build-ticket": ["@aiur/ticket-details"]
   },
   "peerDependencies": {
     "@aiur/group-delivery": "0.0.0-local",
     "@aiur/build-activity-board": "0.0.0-local",
+    "@aiur/group-build-order": "0.0.0-local",
     "@aiur/ticket-details": "0.0.0-local"
   },
   "peerDependenciesMeta": {
     "@aiur/group-delivery": { "optional": true },
     "@aiur/build-activity-board": { "optional": true },
+    "@aiur/group-build-order": { "optional": true },
     "@aiur/ticket-details": { "optional": true }
   },
   "exports": {
@@ -58,6 +68,10 @@
     "./build-list.css": "./dist/build-list.css",
     "./build-timeline": { "types": "./dist/build-timeline.d.ts", "import": "./dist/build-timeline.js" },
     "./build-timeline.css": "./dist/build-timeline.css",
+    "./build-order": { "types": "./dist/build-order.d.ts", "import": "./dist/build-order.js" },
+    "./build-gantt": { "types": "./dist/build-gantt.d.ts", "import": "./dist/build-gantt.js" },
+    "./build-gantt.css": "./dist/build-gantt.css",
+    "./build-order.css": "./dist/build-order.css",
     "./build.css": "./dist/build.css",
     "./build-fonts.css": "./dist/build-fonts.css"
   }

@@ -39,7 +39,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
 FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
 */
-@scope (.aiur-build) {
+@scope (.aiur-build) to (.bd-fleet) {
 .bd-now-btn, .bd-sech em {
   white-space: nowrap;
 } .bd-lane span {

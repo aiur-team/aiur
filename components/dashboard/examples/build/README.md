@@ -1,45 +1,59 @@
 # Installed Build viewer
 
-The viewer accepts a local read from the currently authorized host. No startup request, tracker access, daemon or workflow action. Both `/` and `/build` require the host to install the route. The page renders Kanban unless the host installs Timeline or chooses another installed view.
+The viewer accepts a local read from the currently authorized host. No startup request, tracker access, daemon or workflow action. Both `/` and `/build` require the host to install the route. Timeline is the default when available. Choose any installed tab with `host.view`.
 
 ## Bind the host
 
 1. Load `@aiur/dashboard/build.css` and, for V0 typography, `@aiur/dashboard/build-fonts.css`. The scoped stylesheet requires CSS `@scope`. Allow data images and fonts for the packaged 64 px mark and unmodified OFL fonts.
-2. Call `mountBuild(root, host)` from `@aiur/dashboard/build`. Pass the full dashboard viewer scope, executor, opaque non-secret grant ID and a new epoch per mount. `current()` supplies the independently authorized generation, queue and order revisions and the earliest owner expiry. Increase generation for every changed read inside the epoch.
+2. Call `mountBuild(root, host)` from `@aiur/dashboard/build`. Pass the full dashboard viewer scope, executor, opaque non-secret grant ID and a new epoch per mount. `current()` supplies the independently authorized generation, queue and order revisions and the earliest owner expiry. Include the Activity revision when installing Build order. Increase generation for every changed read inside the epoch.
 3. Only use an authorized, held projection. The host can call `projectPlanning` with the filter in its same-epoch control. `read(filter)` returns that result together with the corresponding stamp. Changes to filters must preserve generation, rank and visibility. Keep private evidence and credentials out of the browser. Do not derive permission from the presented data.
 4. Refresh on updates. Abort the host signal before any scope, grant, account, executor or project switch. Use a new mount on return. A denial clears the board. No new ticket opens from a retired card.
 5. Supply `ticketPanel(reader, now)` from `@aiur/dashboard/build-ticket` only with an independent authorized Ticket Details reader. This slice displays the title, lifecycle and available progress. The generic List fallback in the case uses `planningInput` and `mountActivityViews` from `@aiur/build-activity-board`. Other views, usage, workers and routes remain separate opt-ins.
 
 ## Optional views
 
-Load one matching stylesheet per tab. Each tab has an independent web entry and can be omitted. No runtime data fetching is bundled.
+Each optional tab has its own web entry. Omit unused factories, peers and styles. Gantt shares the Timeline stylesheet. None of the tabs fetches data.
 
 ```ts
+import { buildGantt } from '@aiur/dashboard/build-gantt'
+import { buildOrder } from '@aiur/dashboard/build-order'
 import { buildList } from '@aiur/dashboard/build-list'
 import { buildTimeline } from '@aiur/dashboard/build-timeline'
 import '@aiur/dashboard/build-list.css'
 import '@aiur/dashboard/build-timeline.css'
 
-host.views = { List: buildList(), Timeline: buildTimeline() }
+import '@aiur/dashboard/build-gantt.css'
+import '@aiur/dashboard/build-order.css'
+import '@aiur/group-build-order/review.css'
+
+host.views = {
+  List: buildList(),
+  Timeline: buildTimeline(),
+  Gantt: buildGantt(),
+  'Build order': buildOrder({ read: readHeldOrder }),
+}
 host.view = 'Timeline'
 ```
 
 - List groups visible tickets by state. Lanes and Features count closures among visible tickets only. Selecting a group requests the corresponding owner filter. Queue-set priority editing is unavailable.
 - Timeline orders history by closure time, pins Live, groups planned tickets by wave and shows the backlog. Range and zoom adapt card density to the loaded history. Unknown waves display as W?.
-- Both use the same authorized planning projection and ticket controller. For run progress, optionally pass a scoped reader to both factories. See `host.ts` for the binding and `owner.mts` for the Run Snapshots source. Pin the assignment independently of the observed run. Provide only the authorized fields shown. Cap the host stamp to the earliest owner and progress expiry, and advance generation whenever that evidence changes. Missing or mismatched readings leave progress unknown.
+- Gantt places closures on the time axis. Gaps compress and overlaps split into columns. Optional `times(identity)` reads supply a start for the same recorded closure or an estimate for a planned or active ticket. Missing evidence gets a dashed marker. Range controls and pinch zoom work on both time views.
+- Build order uses `@aiur/group-build-order/review`. Return `{ stamp, order, feature, bindings }` from `readHeldOrder` using the same scoped order and ticket generations as planning. The table and graph include only visible tickets. A failed import leaves dependency holds readable.
+
+All tabs use the same authorized planning projection and ticket controller. For run progress, provide one scoped reader as `host.runs` for Kanban. Pass that same reader to List and Timeline, or as `runs` to Gantt and Build order. Kanban needs only the shared stylesheet. See `host.ts` for the binding and `owner.mts` for the Run Snapshots source. Pin the assignment independently of the observed run. Provide only the authorized fields shown. Cap the host stamp to the earliest owner and progress expiry, and advance generation whenever that evidence changes. Missing or mismatched readings leave progress unknown.
 
 ## Offline browser check
 
-Run from a trusted checkout with Node 24 and an isolated consumer containing reviewed, extracted local packages for `@aiur/dashboard`, `@aiur/build-activity-board` and `@aiur/ticket-details`. A separate reviewed tools directory supplies Playwright Test and esbuild. Pass the two directories that contain their respective `node_modules` directories. Set `CHROME` to the installed Chromium binary if it is outside `/usr/bin/chromium`.
+Run from a trusted checkout with Node 24 and an isolated consumer containing reviewed, extracted local packages for `@aiur/dashboard`, `@aiur/build-activity-board`, `@aiur/group-build-order` and `@aiur/ticket-details`. A separate reviewed tools directory supplies Playwright Test and esbuild. Pass the two directories that contain their respective `node_modules` directories. Set `CHROME` to the installed Chromium binary if it is outside `/usr/bin/chromium`.
 
 ```bash
 node components/dashboard/examples/build/verify.mjs "$consumer" "$tools"
 ```
 
-Only the browser test host contains the controls for delayed replies and simulated access changes. The shared planning fixture exercises local GitHub, Tickets, Queue and Build Order owners with simulated inputs. No secrets, live providers or packages are downloaded. The browser intercepts the document routes locally and fails on any other request. It checks both widths and themes, queue changes, a held ticket, an inaccessible blocker, selection and dismissal, an optional List view, two independent mounts, late replies, changed scope and expiry. Additional cases check native List and Timeline, 38 closures at several zoom levels and optional Run Snapshots evidence.
+Only the browser test host contains the controls for delayed replies and simulated access changes. The shared planning fixture exercises local GitHub, Tickets, Queue and Build Order owners with simulated inputs. No secrets, live providers or packages are downloaded. The browser intercepts the document routes locally and fails on any other request. It checks both widths and themes, queue changes, a held ticket, an inaccessible blocker, selection and dismissal, an optional List view, two independent mounts, late replies, changed scope and expiry. Additional cases check each optional view in isolation, graph loading and filtering, 38 closures, pinching, repeated scope changes and optional Run Snapshots evidence.
 
 ## V0 provenance
 
-The layout and controls are adapted from Aiur commit `be8676b3be01919d599e82492bc8e64ec71921fc`, including `dashboard_shell.ex`, `build_live.ex`, `src/priv/static/build-home/{kanban,cards,filters,tools,icons,list,layout,columns,band-layout,span}.js`, the Build styles, dashboard palette, shell and aiur-style tokens. The compact mark comes from `packages/streamdeck/assets/aiur-logo.png`. The style and icon notices retain the upstream licenses. The optional font stylesheet includes the three upstream OFL notices.
+The layout and controls are adapted from Aiur commit `be8676b3be01919d599e82492bc8e64ec71921fc`, including `dashboard_shell.ex`, `build_live.ex`, `src/priv/static/build-home/{kanban,cards,filters,tools,icons,list,layout,columns,band-layout,span,gantt,build-order}.js`, `packages/aiur-build-order/src/{review,graph,styles}.js`, the Build styles, dashboard palette, shell and aiur-style tokens. The compact mark comes from `packages/streamdeck/assets/aiur-logo.png`. The style and icon notices retain the upstream licenses. The optional font stylesheet includes the three upstream OFL notices.
 
-Gantt, Build Order, worker identities, chat, review actions, queue edits, historical pagination, meter and route history need separate integrations. A closed ticket carries no merge assertion.
+Full-catalog Build Order, critical-path estimates, worker identities, chat, review actions, queue edits, historical pagination, meter and route history need separate integrations. A closed ticket carries no merge assertion.

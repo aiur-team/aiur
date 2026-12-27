@@ -83,8 +83,33 @@ export async function timeline({page,width,$,hit}) {
   assert.deepEqual(await ids($,'.bd-card.plan'),['2','1','4'])
   assert(await page.evaluate(()=>document.body.scrollWidth)<=width)
 }
+export async function progress({page,$,hit,mobile}) {
+  const row=ticket(5), bar=row+' [role=progressbar]'
+  assert.equal(await $('[role=progressbar]').count(),1)
+  assert.equal(await $(bar).getAttribute('aria-valuenow'),'42')
+  assert.match(await $(row).getAttribute('aria-label'),/Paused.*42%/)
+  assert.doesNotMatch(await $(row).getAttribute('aria-label'),/Progress unknown/)
+  const bounds=await $(row).boundingBox()
+  for(const child of [bar,bar+' i',row+' .lr-pg b']){
+    const box=await $(child).boundingBox()
+    assert(box && box.width>0 && box.height>0)
+    assert(box.x>=bounds.x-1 && box.x+box.width<=bounds.x+bounds.width+1)
+    assert(box.y>=bounds.y-1 && box.y+box.height<=bounds.y+bounds.height+1)
+  }
+  if(!mobile)assert.match(await $(row).textContent(),/4s/)
+  await hit('[data-kcol=now]')
+  assert.equal(await $('[role=progressbar]').count(),0)
+  await hit('[data-kcol=now]')
+  await $(row).focus()
+  assert(await page.evaluate(()=>window.view.update()))
+  assert.equal(await $(bar).getAttribute('aria-valuenow'),'68')
+  assert.equal(await $(row+' .lr-pg b').textContent(),'68%')
+  await page.evaluate(()=>window.view.revoke())
+  assert.equal(await $('[role=progressbar],.kb').count(),0)
+}
+
 export async function absent({page,$,hit}){
-  for(const name of ['graph','list']){
+  for(const name of ['kanban','graph','list']){
     await hit(tab(name))
     assert.equal(await $('[role=progressbar]').count(),0)
     assert.match(await $(ticket(5)).textContent(),/Paused/)
@@ -92,10 +117,10 @@ export async function absent({page,$,hit}){
   }
 }
 export async function scope({page,$,hit}) {
-  for(const name of ['list','graph']) {
+  for(const name of ['kanban','list','graph']) {
     await hit(tab(name))
     for(const variant of ['wrong-repo','wrong-executor','wrong-attempt','wrong-generation','wrong-position','short',
-      'partial','stale','future','negative','too-high','missing','old','finished']){
+      'wrong-ticket','wrong-grant','wrong-epoch','partial','stale','future','negative','too-high','missing','old','finished']){
       assert(await page.evaluate(which=>window.view.alter(which),variant))
       assert.equal(await $('[role=progressbar]').count(),0,variant)
       assert.equal(await $(ticket(5)).count(),1)

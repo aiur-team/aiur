@@ -127,11 +127,21 @@ export function shell(theme: Theme, links: Partial<Record<Page, () => void>>, si
   const build = node('div','bd-root kanban-view')
   build.dataset.node = 'build-root'
   page.append(build)
-  layout.append(navigation(root, frame, links), page)
+  const sidebar = navigation(root, frame, links)
+  layout.append(sidebar, page)
   frame.append(heading, layout)
   main.append(frame)
   body.append(main)
   root.append(body)
+  const measure = new ResizeObserver(() => {
+    if (signal.aborted) return
+    const top = heading.getBoundingClientRect().height
+    const nav = getComputedStyle(sidebar).position === 'fixed' ? sidebar.getBoundingClientRect().height : 0
+    root.style.setProperty('--app-top',top + 'px')
+    root.style.setProperty('--app-bottom',Math.max(0,window.innerHeight-root.clientHeight+nav) + 'px')
+  })
+  for (const el of [root,heading,sidebar]) measure.observe(el)
+  signal.addEventListener('abort',()=>measure.disconnect(),{once:true})
   return { root, main, build, label, status }
 }
 
