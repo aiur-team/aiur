@@ -103,6 +103,21 @@ test('an answer covers one revision and an old one cannot be answered', () => {
   assert.equal(request.respond(f.as(owner), answer), 'conflict', 'the old key does not match the new receipt either')
 })
 
+test('a missing revision is stale only with a fresh key and complete history', () => {
+  const f = fixture(layout)
+  const first = { ...answer, revision: 1 }
+  const command = accepted(request.respond(f.as(owner), first))
+  const fresh = { ...answer, key: 'k2' }
+  for (const missing of [true, false]) {
+    f.gaps(missing ? ['missing page'] : [])
+    assert.equal(request.respond(f.as(exec), fresh), 'forbidden')
+    assert.deepEqual(request.respond(f.as(owner), first), command)
+    assert.equal(request.respond(f.as(owner), fresh), missing ? 'unavailable' : 'stale')
+    assert.equal(request.respond(f.as(owner), answer), 'conflict')
+  }
+  assert.equal(f.saved().notifications.size, 1)
+})
+
 test('a failed commit leaves nothing and the same key then succeeds once', () => {
   const f = fixture(layout, second)
   f.loseCommit = true

@@ -33,16 +33,15 @@ function respond(authority: ResponseAuthority, input: Response) {
     const authorized = responder.kind === 'user' ? responder.id === allowed.user
       : responder.kind === 'executor' && responder.delegated === true && responder.id === allowed.executor
     if (!authorized) return 'forbidden'
-    if (!entry) return 'stale'
 
     const retryKey = JSON.stringify(['respond', responder.kind, responder.id, key])
-    const original = project.receipts.get(retryKey), prior = entry.command
+    const original = project.receipts.get(retryKey), prior = entry?.command
     if (original) {
       return prior && prior.receipt === original.receipt && prior.choice === choice
         ? { ...prior, request_id, revision } : 'conflict'
     }
     if (project.gaps.length) return 'unavailable'
-    if (revision !== history.length) return 'stale'
+    if (!entry || revision !== history.length) return 'stale'
     if (prior) return 'conflict'
     if (!entry.input.options.includes(choice)) return 'invalid'
 
