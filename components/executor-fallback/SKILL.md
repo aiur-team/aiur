@@ -7,6 +7,8 @@ description: Coordinate a finite goal across projects in the current session. Us
 
 For one authorized fix, work directly and verify the result. Clarify any open goals here with `/aiur-work-intake` if available.
 
+After a provider switch or a lost start reply, [recover the handoff](references/reconnect.md) before acting.
+
 **Session brief** — Use current instructions and owner records.
 
 - Goal ___ · evidence of success ___ · stop when ___ · deadline ___
