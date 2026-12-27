@@ -149,7 +149,8 @@ export async function invokeCommand<S extends Scope>(host: Invocation<S>): Promi
   const key = input.key
   try {
     const outcome = await owner.invoke(input, scope)
-    if (typeof outcome.ok === 'boolean' && accepts(validateOperation, command, input, outcome)) {
+    const lostKey = !outcome.ok && outcome.code === 'uncertain' && typeof key === 'string' && outcome.key !== key
+    if (!lostKey && typeof outcome.ok === 'boolean' && accepts(validateOperation, command, input, outcome)) {
       return { status: outcome.ok ? 0 : 1, json, outcome }
     }
   } catch {

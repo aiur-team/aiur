@@ -5,6 +5,7 @@ import type { Project } from '../request/request-service/open.ts'
 import type { Response, ResponseAuthority } from '../request/request-service/respond.ts'
 import { validateOperation } from '../shared-contracts/src/declaration.ts'
 import { invokeCommand } from './invoke.ts'
+import { emitResult } from './output.ts'
 
 const graph = {
   owner: 'group-build-order', operation: 'order.show', major: 1, effect: 'read',
@@ -230,6 +231,33 @@ const respond = {
     example: 'aiur request respond --request_id R-15 --revision 2 --choice compact --key 001',
     entryRef: 'requests/respond' },
 }
+
+test('an uncertain reply cannot lose or replace the key a script needs to reconcile a write', async () => {
+  const binding = { ...respond, errorCodes: [...respond.errorCodes, 'uncertain'] }
+  const original = { ...failure('uncertain'), key: '001' }
+  const args = ['request.respond', '--request_id=R-15', '--revision=2', '--choice=compact', '--key=001']
+  for (const outcome of [failure('uncertain'), { ...original, key: '002' }, original, failure('stale')]) {
+    for (const json of [false, true]) {
+      const calls: unknown[] = []
+      const reply = await invokeCommand({
+        scope: { ...scope, grant: 'respond' }, selected: [binding], validateOperation,
+        argv: json ? [...args, '--json'] : args,
+        lookup: () => ({ ...binding, load: async () => ({ ...binding, invoke(input) {
+          calls.push(input)
+          return outcome
+        } }) }),
+      })
+      assert.deepEqual(calls, [response])
+      const lines: string[] = []
+      const sink = { write: (line: string) => lines.push(line) }
+      assert.equal(emitResult({ ...reply, stdout: sink, stderr: sink }), 1)
+      assert.equal(lines.length, 1)
+      const uncertain = outcome.code === 'uncertain'
+      if (json) assert.deepEqual(JSON.parse(lines[0]), uncertain ? original : outcome)
+      else assert.deepEqual(lines, [uncertain ? 'Failed uncertain · key = 001\n' : 'Failed stale\n'])
+    }
+  }
+})
 
 test('a real Request writer agrees with direct refusal, replay and revocation under simulated authority', async () => {
   const { request: service } = await import('../request/request-service/open.ts')
