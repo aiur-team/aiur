@@ -77,19 +77,43 @@ export function observation(raw:Issue) {
     tags: names.filter(x => /^(agent:(?:in-progress|blocked|paused|human-review|rework|merging|todo|review|working)|human:todo|needs-triage|donate:open)$/.test(x)).sort(),
     percent: readings.length === 1 ? Number(readings[0]) : null }
 }
+// Only the list next to the verb belongs to it. "Resolves #8 and #9 after #7" links 8 and 9.
+function ticketList(sentence:string, allowRefs:boolean) {
+  const start = /^(?:also\s+)?(closes|fixes|resolves|implements|addresses|refs?)\s+/i.exec(sentence)
+  if (!start || (!allowRefs && /^refs?$/i.test(start[1]))) return []
+  const list = /^#\d+\b(?:(?:,\s*(?:and\s+)?|\s+and\s+)(?:refs?\s+)?#\d+\b)*/i.exec(sentence.slice(start[0].length))
+  return list ? [...list[0].matchAll(/#(\d+)/g)].map(m => Number(m[1])) : []
+}
+
+function linkedTickets(p:Pull, ids:Set<number>) {
+  const ref = p.head?.ref ?? ''
+  const branch = /^(donate|fix|build|test|feat|chore|docs|components)\/(\d+)(?:[-/]|$)/.exec(ref)
+  const primary = Number(branch?.[2])
+  if (branch && !ids.has(primary)) return []
+  if (branch?.[1] === 'donate') return [primary]
+
+  const body = p.body ?? ''
+  const links = new Set<number>()
+  for (const line of body.split(/\r?\n/)) {
+    for (const [index,sentence] of line.split(/\.[ \t]+/).entries()) {
+      const tickets = ticketList(sentence, !!branch && index === 0)
+      if (!tickets.length) break
+      if (branch && !tickets.includes(primary)) continue
+      for (const n of tickets) links.add(n)
+    }
+  }
+  if (branch) links.add(primary)
+  if (!links.size && !/^(?:docs|research|spec)\//.test(ref)) {
+    const tags = new Set([...body.matchAll(/^refs? +#(\d+)\s*$/gim)].map(m => Number(m[1])))
+    if (tags.size === 1) return [...tags]
+  }
+  return [...links]
+}
 export function workLinks(plan:Plan, pulls:Pull[]) {
   const ids = new Set(plan.tickets.map(t => t.n))
   return pulls.flatMap(p => {
     if ((!p.merged_at && p.state !== 'open') || p.base?.ref !== 'v1' || !Number.isSafeInteger(p.number)) return []
-    const branch = /^(?:donate|fix|build|test|feat|chore|docs)\/(\d+)(?:[-/]|$)/.exec(p.head?.ref ?? '')
-    const refs = [...(p.body || '').matchAll(/^(?:closes|fixes|resolves|implements|addresses)[ \t]+#(\d+)\b/gim)]
-    const ns = branch ? [Number(branch[1])] : [...new Set(refs.map(m => Number(m[1])))]
-    // A single, standalone Refs line is the contributor convention. Discard
-    // ambiguous references and research cross-links to unrelated work.
-    if (!ns.length && !/^(?:docs|research|spec)\//.test(p.head?.ref ?? '')) {
-      const tags = [...new Set([...(p.body ?? '').matchAll(/^refs? +#(\d+)\s*$/gim)].map(m=>Number(m[1])))]
-      if (tags.length === 1) ns.push(tags[0])
-    }
+    const ns = linkedTickets(p,ids)
     return ns.filter(n => ids.has(n)).map(n => ({ n, number: p.number, merged: !!p.merged_at, draft: p.draft === true }))
   })
 }
@@ -120,8 +144,9 @@ export function project(plan:Plan, saved:Saved) {
       landed.length ? 'landed' :
       tags.includes('agent:review') ? 'feedback' :
       tags.includes('agent:in-progress') || tags.includes('agent:working') ? 'working' :
+      done < t.need.length ? 'waiting' :
       tags.includes('human:todo') || tags.includes('needs-triage') ? 'planned' :
-      done < t.need.length ? 'waiting' : tags.includes('donate:open') || tags.includes('agent:todo') ? 'available' : 'planned'
+      tags.includes('donate:open') || tags.includes('agent:todo') ? 'available' : 'planned'
     const task: Ticket = { ...t, time: f?.time, state, done, next: [], prs, landed, tags, percent: state === 'done' ? 100 : f?.percent ?? null }
     for (const n of t.need) by.get(n)!.next.push(task.n)
     by.set(t.n, task)

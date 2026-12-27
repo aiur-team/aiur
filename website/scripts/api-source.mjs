@@ -20,7 +20,7 @@ function validateEntry(entry) {
   assert.ok(typeof entry.summary === 'string' && entry.summary.trim())
   assert.ok(typeof entry.signature === 'string' && entry.signature.length)
   assert.ok(Number.isSafeInteger(entry.line) && entry.line > 0)
-  assert.ok(['constant', 'function', 'interface', 'type'].includes(entry.kind))
+  assert.ok(['class', 'constant', 'function', 'interface', 'type'].includes(entry.kind))
   if (entry.returns !== undefined) assert.equal(typeof entry.returns, 'string')
   if (entry.throws !== undefined) {
     assert.ok(Array.isArray(entry.throws) && entry.throws.length)

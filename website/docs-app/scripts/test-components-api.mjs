@@ -19,6 +19,15 @@ test('API pin checks the Git tree without importing a component', () => {
   }
 })
 
+test('The source catalog accepts public classes and rejects unknown kinds', () => {
+  const controller = { ...entry, name: 'View', kind: 'class', signature: 'class View { close(): void }' }
+  const check = kind => checkApiSource(source, {
+    ...api, files: [{ path, entries: [{ ...controller, kind }] }],
+  }, api.compiler)
+  check(controller.kind)
+  assert.throws(() => check('unknown'))
+})
+
 test('Only reviewed files, declarations and compiler version can be linked', () => {
   assert.throws(() => checkApiSource(source, api, 'older'))
   for (const files of [
