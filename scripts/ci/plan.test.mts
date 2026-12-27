@@ -374,6 +374,10 @@ test('review and landing install together only for the affected handoff', () => 
 })
 
 test('recovery cases install only callers of the affected public entry', () => {
+  const workspace = ['workspace-manager']
+  assert.deepEqual(select('scripts/packages/cases/workspace.test.mjs').packages, workspace)
+  assert.deepEqual(select(owner('workspace-manager', 'recovery.ts')).packages, workspace)
+  assert.deepEqual(select(owner('workspace-manager', 'test/worktree.test.ts')).packages, [])
   const replay = ['event-journal','repository-mirror']
   const resume = ['group-runner','group-workflow']
   assert.deepEqual(select('scripts/packages/cases/replay.test.mjs').packages, replay)
