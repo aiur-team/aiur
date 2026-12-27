@@ -65,7 +65,7 @@ test('the first and latest place in each stream and the newest next action are k
   record(store, { sequence: 9, eventId: 'late', owner: 'creator', nextAction: 'wait for the pool' })
   assert.equal(episode.nextAction, 'wait for the pool')
   record(store, { sequence: 2, eventId: 'other', topic: 'pool', owner: 'creator', nextAction: 'check the pool' })
-  assert.deepEqual([...episode.positions], [['["ci","jobs","g1"]', { first: 3, latest: 9 }], ['["ci","pool","g1"]', { first: 2, latest: 2 }]])
+  assert.deepEqual([...episode.positions], [['["ci","jobs","g1"]', { first: 3, latest: 9, latestOther: 9 }], ['["ci","pool","g1"]', { first: 2, latest: 2 }]])
   assert.deepEqual([episode.owner, episode.nextAction, store.episodes.get(incident)!.length], ['creator', 'check the pool', 1])
 })
 
@@ -107,6 +107,31 @@ test('one event ID with other facts is a conflict and a new sequence is not', ()
     assert.equal(recordSignal({ ...failure, ...change }, store), 'conflict', JSON.stringify(change))
   }
   assert.equal(record(store, { sequence: 8, streamGeneration: 'g2' }).duplicate, true)
+  assert.deepEqual(store, saved)
+})
+
+test('only an earlier copy of the opening in its stream can extend the recovery interval', () => {
+  const store = empty(), first = record(store, { sequence: 5 })
+  record(store, { eventId: 'other', sequence: 6, owner: 'operator', nextAction: 'check CI' })
+  const saved = structuredClone(store)
+  record(store, { eventId: 'other', sequence: 2 })
+  record(store, { streamGeneration: 'g2' })
+  assert.equal(recordSignal({ ...failure, run: 'different' }, store), 'conflict')
+  assert.deepEqual(store, saved)
+
+  const repeat = record(store, { sequence: 3 })
+  assert.deepEqual(repeat, { ...first, duplicate: true, noticeKey: null })
+  const [episode] = saved.episodes.get(first.incident)!
+  episode.positions.get('["ci","jobs","g1"]')!.first = 3
+  assert.deepEqual(store, saved)
+})
+
+test('the same opening cannot backdate another stream generation', () => {
+  const store = empty()
+  record(store, { sequence: 6 })
+  record(store, { eventId: 'second', sequence: 3, streamGeneration: 'g2' })
+  const saved = structuredClone(store)
+  assert.equal(record(store, { streamGeneration: 'g2' }).duplicate, true)
   assert.deepEqual(store, saved)
 })
 

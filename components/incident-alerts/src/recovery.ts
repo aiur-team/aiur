@@ -83,7 +83,8 @@ export function applyRecovery(event: Recovery, state: RecoveryState, monitor: Mo
   const line = target.positions.get(stream)
   if (!line || target.positions.size !== 1) return 'gap'
   if (kind === 'recovered') {
-    if (!target.active || sequence <= line.first) return 'stale'
+    // The first failure we saw may be a later copy. Retain earlier recoveries across that gap.
+    if (!target.active || sequence === line.first) return 'stale'
     if (earliest <= line.latest) return gap()
   }
   if (!interval || from > line.first || through < sequence) return gap()

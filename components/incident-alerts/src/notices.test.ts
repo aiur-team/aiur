@@ -91,6 +91,27 @@ test('commit the opening and recovery with their own notice, or roll back both',
     [[true, 1, 1], [false, 2, 2]])
 })
 
+test('when the opening arrives out of order, wait for the missing run before saving a recovery', async t => {
+  const disk = fixture(t), original = failure(1)
+  Object.assign(disk.monitor, { from: 3, through: 3 })
+  const first = await commitNotice({ ...original, sequence: 3 }, disk)
+  assert.ok(typeof first === 'object' && first.status === 'saved')
+  Object.assign(disk.monitor, { from: 1, through: 1 })
+  await commitNotice(original, disk)
+  const back = recovered(first.episode, 4)
+  Object.assign(disk.monitor, { from: 3, through: 4 })
+  assert.equal(await commitNotice(back, disk), 'gap')
+  assert.equal(disk.read().notices.size, 1)
+
+  disk.monitor.from = 1
+  await commitNotice(failure(2), disk)
+  await commitNotice(back, disk)
+  await commitNotice(back, disk)
+  const state = disk.read(), [episode] = state.episodes.get(first.incident)!
+  assert.deepEqual([episode.active, [...episode.runs]], [false, ['run-1', 'run-2']])
+  assert.deepEqual([...state.notices.values()].map(intent => intent.notice.kind), ['opening', 'recovery'])
+})
+
 test('a crash after provider acceptance leaves one pending recovery that only a positive lookup can finish', async t => {
   const disk = fixture(t), first = await opening(disk), { delivery, sent } = provider()
   const observed: NoticeState[] = []

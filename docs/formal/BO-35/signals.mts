@@ -4,8 +4,9 @@ export type Event = {
   // evidence points to what the source saw. The same ID with other evidence is another fact.
   resource: string, cause: string | null, evidence: string, run?: string | null, episode?: string, revision?: string
 }
-type Episode = { group: string, first: string, runs: readonly string[], unknownRun: boolean, active: boolean, fixed: boolean, began: number,
-  latest: Readonly<Record<string, number>> }
+type Episode = { group: string, first: string, firstStream: string, runs: readonly string[], unknownRun: boolean, active: boolean, fixed: boolean, began: number,
+  // Keep the opening separately from every other failure, including a tie in position.
+  other: Readonly<Record<string, number>> }
 
 export type Book = {
   episodes: readonly Episode[], seen: Readonly<Record<string, string>>
@@ -31,7 +32,8 @@ const join = (...parts: (string | number | null)[]) => JSON.stringify(parts)
 
 // The first event of an outage can be heard again at an older position. Then the outage began there.
 const earlier = (episodes: Book['episodes'], id: string, sequence: number, stream: string) =>
-  episodes.map(item => item.first === id && item.latest[stream] !== undefined ? { ...item, began: Math.min(item.began, sequence) } : item)
+  episodes.map(item => item.first === id && item.firstStream === stream && item.active
+    ? { ...item, began: Math.min(item.began, sequence) } : item)
 
 /** What one signal changes in the saved outages. */
 export function record(s: Book, e: Event, authority: boolean, weaker?: Weaker): { state: Book, answer: Answer } {
@@ -49,9 +51,9 @@ export function record(s: Book, e: Event, authority: boolean, weaker?: Weaker): 
   const facts = join(e.kind, e.resource, e.cause, e.run ?? '', e.episode ?? '', e.revision ?? '', weaker === 'ignore changed evidence' ? '' : e.evidence), known = s.seen[id]
   if (known !== undefined && weaker !== 'a repeat counts') {
     if (known !== facts && weaker !== 'other facts are a repeat') return stay('conflict')
-    // The source can send an event again at a new position. Only that position is new.
-    return s.heard.includes(position) || weaker === 'a repeat keeps its place' ? stay('repeat') : { state: { ...base, episodes: earlier(s.episodes, id, e.sequence, stream) },
-      answer: { is: 'repeat' } }
+    // A position we already heard for another failure can still move the opening back.
+    if (weaker === 'a repeat keeps its place') return stay('repeat')
+    return { state: { ...base, episodes: earlier(s.episodes, id, e.sequence, stream) }, answer: { is: 'repeat' } }
   }
 
   const group = join(e.project, weaker === 'one incident for each cause' ? '' : e.resource, weaker === 'one incident for each resource' ? '' : e.cause)
@@ -66,9 +68,10 @@ export function record(s: Book, e: Event, authority: boolean, weaker?: Weaker): 
     // A late delivery belongs to the outage that this stream already closed.
     if (e.sequence <= (s.recovered[line] ?? 0) && weaker !== 'an old failure counts') return { state: base, answer: { is: 'stale' } }
     const open = s.episodes.find(item => item.group === group && item.active)
-    const old = open ?? { group, first: id, runs: [], unknownRun: false, active: true, fixed: false, began: e.sequence, latest: {} }
+    const old: Episode = open ?? { group, first: id, firstStream: stream, runs: [], unknownRun: false, active: true, fixed: false, began: e.sequence, other: {} }
     const runs = e.run && (weaker === 'a repeat counts' || !old.runs.includes(e.run)) ? [...old.runs, e.run].sort() : old.runs
-    const next = { ...old, runs, unknownRun: old.unknownRun || (!e.run && weaker !== 'ignore an unknown run'), latest: { ...old.latest, [stream]: Math.max(e.sequence, old.latest[stream] ?? 0) } }
+    const other = open ? { ...open.other, [stream]: Math.max(e.sequence, open.other[stream] ?? 0) } : {}
+    const next = { ...old, other, runs, unknownRun: old.unknownRun || (!e.run && weaker !== 'ignore an unknown run') }
     return save(open ? 'counted' : 'opened', { episodes: open ? replace(next) : [...s.episodes, next] }, next)
   }
   const name = join(group, stream, e.episode!), first = Math.min(e.sequence, s.ended[name] ?? e.sequence)
@@ -76,7 +79,8 @@ export function record(s: Book, e: Event, authority: boolean, weaker?: Weaker): 
   const refuse = (is: Answer['is']) => ({ state: { ...base, ended }, answer: { is } })
   const target = s.episodes.find(item => weaker === 'close whatever is open' ? item.active : item.group === group && item.first === join(e.project, e.origin, e.topic, e.episode!))
   if (!target) return refuse('gap')
-  const alone = Object.keys(target.latest).every(name => name === stream)
+  const alone = target.firstStream === stream && Object.keys(target.other).every(name => name === stream)
+  const lastFailure = Math.max(target.began, ...Object.values(target.other))
   // Two streams have no common order, so their numbers are never compared.
   if (e.kind === 'fix verified' && !alone && weaker !== 'compare two generations') return refuse('gap')
   // The outage begins with the event that its recovery names. Older holes say nothing about it, so a monitor may join late.
@@ -87,14 +91,14 @@ export function record(s: Book, e: Event, authority: boolean, weaker?: Weaker): 
     if (running && running.sequence >= e.sequence && weaker !== 'a check before its deployment') return refuse('gap')
     if (weaker !== 'a fix of any revision' && running?.revision !== e.revision) return refuse('gap')
     // A revision that already ran when the resource failed cannot be the fix.
-    if (weaker !== 'an earlier deployment is the fix' && !(running && running.sequence > Math.max(...Object.values(target.latest)))) return refuse('gap')
+    if (weaker !== 'an earlier deployment is the fix' && !(running && running.sequence > lastFailure)) return refuse('gap')
     return target.active ? refuse('gap') : save('fixed', { episodes: replace({ ...target, fixed: true }) })
   }
   if (!target.active) return refuse('stale')
   if (!alone && weaker !== 'trust the order of two streams') return refuse('gap')
   // This outage already ended before its last failure. That failure is a newer outage that joined because an event was late.
   const claimed = weaker === 'a repeated recovery is enough' || weaker === 'close whatever is open' ? e.sequence : first
-  if (claimed <= target.latest[stream] && weaker !== 'close by an old sequence') return refuse('gap')
+  if (claimed <= lastFailure && weaker !== 'close by an old sequence') return refuse('gap')
   return save('closed', { ended, recovered: { ...s.recovered, [line]: e.sequence },
     episodes: replace({ ...target, active: false, fixed: weaker === 'a deployment is a fix' && running !== undefined }) },
     target)
