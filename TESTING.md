@@ -140,6 +140,7 @@ For a handoff, import the public entries used by the caller. Each case gets a se
 | `node scripts/packages/check.mts group-build-order group-tickets group-scheduler` | [Preview placement](scripts/packages/cases/placement.test.mjs) with missing delivery evidence, an expired observation and a restarted host. |
 | `node scripts/packages/check.mts event-journal repository-mirror` | [Replay a comment](scripts/packages/cases/replay.test.mjs) after losing the journal reply. Keep the cursor during a missing page and deliver the next edit once. |
 | `node scripts/packages/check.mts group-runner group-workflow` | [Resume one step](scripts/packages/cases/resume.test.mjs) from two callers. Respect a hold, admit the saved key once and keep the original deadline after a restart. |
+| `node scripts/packages/check.mts merge-queue review-policy` | [Recover a queue entry](scripts/packages/cases/landing.test.mjs) after a lost reply. Reject stale approval and confirm only the tested tree. |
 
 The examples use temporary files or SQLite where needed. Permissions, host state, remote pages and worker outcomes are simulated. No worker launches. A matching file alone cannot confirm skill ownership.
 

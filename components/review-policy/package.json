@@ -6,9 +6,11 @@
   "type": "module",
   "files": [
     "dist/policy.js", "dist/policy.d.ts",
+    "dist/findings.js", "dist/findings.d.ts",
     "NOTICE"
   ],
   "exports": {
+    "./findings": { "types": "./dist/findings.d.ts", "import": "./dist/findings.js" },
     "./policy": { "types": "./dist/policy.d.ts", "import": "./dist/policy.js" }
   }
 }

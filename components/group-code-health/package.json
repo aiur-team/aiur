@@ -7,9 +7,11 @@
   "files": [
     "dist/ownership.js", "dist/ownership.d.ts",
     "dist/growth.js", "dist/growth.d.ts",
+    "dist/dependencies.js", "dist/dependencies.d.ts",
     "NOTICE"
   ],
   "exports": {
+    "./dependencies": { "types": "./dist/dependencies.d.ts", "import": "./dist/dependencies.js" },
     "./ownership": { "types": "./dist/ownership.d.ts", "import": "./dist/ownership.js" },
     "./growth": { "types": "./dist/growth.d.ts", "import": "./dist/growth.js" }
   }

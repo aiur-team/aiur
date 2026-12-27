@@ -6,9 +6,13 @@
   "type": "module",
   "files": [
     "dist/verify.js", "dist/verify.d.ts",
+    "dist/artifact.js", "dist/artifact.d.ts",
+    "dist/checks.js", "dist/checks.d.ts",
     "NOTICE"
   ],
   "exports": {
+    "./checks": { "types": "./dist/checks.d.ts", "import": "./dist/checks.js" },
+    "./artifact": { "types": "./dist/artifact.d.ts", "import": "./dist/artifact.js" },
     "./verify": { "types": "./dist/verify.d.ts", "import": "./dist/verify.js" }
   }
 }
