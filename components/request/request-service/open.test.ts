@@ -107,7 +107,7 @@ test('a receipt has to belong to this request and revision in the same readable 
 })
 
 test('a restored receipt cannot prove an answer against missing or inconsistent evidence', () => {
-  for (const damage of ['evidence', 'options digest', 'choice removed', 'options changed', 'command']) {
+  for (const damage of ['evidence', 'options digest', 'choice removed', 'options changed', 'command', 'responder']) {
     const { saved, signer, reader, query, request_id, revision } = recorded()
     const entry = saved.history.get(request_id)![0]
     if (damage === 'evidence') entry.input.evidenceHash = ' '
@@ -115,6 +115,7 @@ test('a restored receipt cannot prove an answer against missing or inconsistent 
     if (damage === 'choice removed') entry.input.options = ['wide']
     if (damage === 'options changed') entry.input.options = [...entry.input.options, 'extra']
     if (damage === 'command') entry.command!.command_id = ''
+    if (damage === 'responder') Reflect.deleteProperty(entry.input, 'responder')
     const result = request.read(reader(signer), request_id, revision, query)
     assert.ok(typeof result === 'object' && result.submission === 'unknown', damage)
   }

@@ -59,7 +59,7 @@ export type Action =
 export type Weaker = 'check first, write later' | 'delegation is not read again' | 'any revision allows the Executor' | 'an old revision can be answered' | 'a repeat writes again' |
   'one key for two answers' | 'the receipt ignores the choice' | 'receipt after delegation ended' | 'any text is a choice' | 'the name is enough' | 'a repeat notifies again' |
   'missing history is empty' | 'silence approves' | 'an old approval still counts' | 'every Command approves' | 'everything waits' | 'a visible Command is a receipt'
-  | 'read ignores the choice' | 'read outlives delegation' | 'latest evidence on an old answer'
+  | 'read ignores the choice' | 'read outlives delegation' | 'latest evidence on an old answer' | 'read through a gap'
 export const start: State = { revisions: [], commands: [], notices: 0, delegated: true, missing: false, checked: null }
 // Revision 1 is the first layout. Revision 2 has other options and is for the user only.
 const options: readonly (readonly Choice[])[] = [['compact', 'revise'], ['compact', 'wide', 'revise']]
@@ -88,7 +88,7 @@ export function step(s: State, a: Action, weaker?: Weaker): { state: State, answ
       if (a.project !== 'P' && weaker !== 'the name is enough') return to('forbidden')
       const revision = a.revision ?? newest
       const entry = s.revisions[revision - 1]
-      if (!entry || missing) return to('unavailable')
+      if (!entry || (missing && weaker !== 'read through a gap')) return to('unavailable')
       const command = s.commands.find(item => item.revision === revision)
       const evidence = weaker === 'latest evidence on an old answer' ? s.revisions[newest - 1].evidence : entry.evidence
       if (!command) return to('open', {}, { evidence })
@@ -161,6 +161,7 @@ function broken(before: State, a: Action, after: State, answer: Answer) {
     if (!after.commands.some(item => item.by === by && item.key === key && item.choice === choice && item.revision === revision)) return 'false receipt'
     if (by === 'executor' && !before.delegated) return 'receipt without authority'
   }
+  if (a.do === 'read' && a.project === 'P' && before.missing && answer.is !== 'unavailable') return 'read on missing history'
   if (a.do === 'read' && a.project === 'P' && !before.missing) {
     const revision = a.revision ?? before.revisions.length
     const record = before.commands.find(item => item.revision === revision)
@@ -283,7 +284,7 @@ test('BO-15 negative control: each weaker rule breaks its promise', () => {
     'missing history is empty': 'written on missing history', 'silence approves': 'step ran without approval', 'an old approval still counts': 'step ran without approval',
     'every Command approves': 'step ran without approval', 'everything waits': 'independent work waits', 'a visible Command is a receipt': 'false credit',
     'read ignores the choice': 'false credit', 'read outlives delegation': 'false credit',
-    'latest evidence on an old answer': 'wrong evidence',
+    'latest evidence on an old answer': 'wrong evidence', 'read through a gap': 'read on missing history',
   }
   for (const [weaker, fault] of Object.entries(expected)) assert.ok(explore(weaker as Weaker, fault).found.has(fault), weaker)
   // The visible harm: both people see that their own, different choice was recorded.
