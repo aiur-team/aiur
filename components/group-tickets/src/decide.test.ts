@@ -114,6 +114,10 @@ test('a measured zero cannot release a pressure stop in the existing ticket prev
   assert.deepEqual(project({ intake }).intake, {
     target: 'R/main', revision: 'settings-4', mode: 'stop', reasons: ['no fresh capacity'],
   })
+  const normal = { ...intake, previous: 'normal' as const, places: ['a', 'b', 'c', 'd'] }
+  assert.deepEqual(project({ intake: normal }).intake, {
+    target: 'R/main', revision: 'settings-4', mode: 'normal', reasons: ['no fresh capacity'],
+  })
 })
 
 test('the ticket projects the target settings and reasons without changing pickup, authority or a hold', () => {

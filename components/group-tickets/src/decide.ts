@@ -38,7 +38,9 @@ type Action = 'start' | 'attach' | 'requestReview' | 'repair' | 'close' | 'none'
 /**
  * Preview the next ticket action without claiming work or changing the tracker.
  * @param snapshot - Use a single ticket revision. Intake uses its target's settings revision and
- * accepts the latest sampleIntake result or a verified summary. Time can clear only a timed deferral.
+ * accepts the latest sampleIntake result or a verified summary. Check freshness before calling.
+ * A zero window keeps the previous mode with reason "no fresh capacity". Even "normal" grants no start.
+ * Time can clear only a timed deferral.
  * @returns An action, its reason and any gaps. A gap in one step's prerequisites stops only that step, so an
  * action can come with incomplete coverage. A step without a name or listed twice stops the whole ticket, and
  * no step is runnable until the list is repaired. Recheck authority before acting.

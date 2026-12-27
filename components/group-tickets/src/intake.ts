@@ -93,7 +93,9 @@ export function advice(s: Intake) {
  * Advance one target's advisory history without claiming places or changing a ticket.
  * @param previous - Last result for this project, repository and branch. Start with undefined.
  * Mixing targets throws. Duplicates and late readings return the previous result unchanged.
- * @param sample - Use milliseconds and the current settings revision, independent of ticket revisions.
+ * @param sample - Use the scheduled boundary in milliseconds for atMs, independent of timer jitter.
+ * Require complete evidence through that boundary. Skip a missed interval or flag it incomplete.
+ * Reject future boundaries at the source. Use the current settings revision, independent of ticket revisions.
  * Give a PR and its reservation the same key. Supply complete facts only from a current source.
  * @param thresholds - Ratios of the measured window. Defaults are 45% for conflicts, 20% for calm,
  * 265% active or 105% conflicting for severe, stalled for at least two hours and six landing intervals.
