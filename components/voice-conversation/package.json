@@ -1,0 +1,14 @@
+{
+  "name": "@aiur/voice-conversation",
+  "version": "0.0.0-local",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "files": [
+    "dist/turn.js", "dist/turn.d.ts",
+    "NOTICE"
+  ],
+  "exports": {
+    "./turn": { "types": "./dist/turn.d.ts", "import": "./dist/turn.js" }
+  }
+}
