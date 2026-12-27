@@ -1,15 +1,15 @@
 // Two hosts on one page in a real browser, without a network. The hosts are plain HTML fixtures, not the Dashboard or an editor. Keys and media settings come from the browser.
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import type { ChildProcess } from 'node:child_process'
+import { EventEmitter } from 'node:events'
+import { readFileSync } from 'node:fs'
 import { stripTypeScriptTypes } from 'node:module'
-import { tmpdir } from 'node:os'
-import { delimiter, join } from 'node:path'
-import type { Readable, Writable } from 'node:stream'
+import { join } from 'node:path'
+import { PassThrough, Writable } from 'node:stream'
 import test, { after, before } from 'node:test'
-import { setTimeout as sleep } from 'node:timers/promises'
 import type { confirmChoice } from '../dialog.ts'
 import type { scopeControls } from '../scope.ts'
+import { address, connect, findBrowser, launch, openPage as open, patience, startBrowser } from './browser.ts'
 
 type Host = 'dashboard' | 'editor'
 type Scope = Exclude<ReturnType<typeof scopeControls>, string>
@@ -38,114 +38,11 @@ const html = `<!doctype html><html lang="en" data-theme="light"><meta charset="u
 </style><body><main><nav id="rail"><button>Home</button></nav>${panel('dashboard')}${panel('editor')}</main>
 <script>${entry('scope')};${entry('dialog')};globalThis.kit = { scopeControls, confirmChoice, scopes: new Map(), answers: [] }; localStorage.setItem('theme', 'light')</script>`
 
-type Message = { id?: number, sessionId?: string, method?: string, params?: Record<string, unknown>, result?: Record<string, unknown>, error?: { message: string } }
-// The page has its own made-up address. The browser gets it from this test, and every other request is refused.
-const address = 'https://host.test/', patience = 10_000
-/** A small client for the browser's own debugging pipe. It opens no port. Each command ends within a fixed time. */
-function launch(program: string, home: string) {
-  const child = spawn(program, ['--headless', '--remote-debugging-pipe', '--user-data-dir=' + home, '--no-first-run', '--hide-scrollbars', '--disable-gpu',
-    '--disable-background-networking', '--disable-component-update', '--disable-sync', '--no-default-browser-check'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'], env: { HOME: home, PATH: process.env.PATH } })
-  const input = child.stdio[3] as Writable, output = child.stdio[4] as Readable, waiting = new Map<number, { resolve(value: Record<string, unknown>): void, reject(error: Error): void }>()
-  let last = 0, rest = '', gone: string | undefined
-  function stopped(reason: string) {
-    gone ??= reason
-    for (const { reject } of waiting.values()) reject(new Error(gone))
-    waiting.clear()
-  }
-  const closed = new Promise<void>(resolve => {
-    child.once('error', error => { stopped('the browser did not start: ' + error.message); resolve() })
-    child.once('close', (code, signal) => { stopped('the browser stopped with ' + (signal ?? code)); resolve() })
-  })
-  input.on('error', () => stopped('the browser closed its pipe'))
-  const kill = () => { child.kill('SIGKILL') }
-  process.once('exit', kill)
-  function send(method: string, params: object = {}, sessionId?: string) {
-    if (gone) return Promise.reject(new Error(gone))
-    const id = ++last, reply = Promise.withResolvers<Record<string, unknown>>()
-    const timer = setTimeout(() => { waiting.delete(id); reply.reject(new Error(method + ' had no answer in ' + patience / 1000 + ' seconds')) }, patience)
-    waiting.set(id, reply)
-    input.write(JSON.stringify({ id, method, params, sessionId }) + '\0')
-    return reply.promise.finally(() => clearTimeout(timer))
-  }
-  output.setEncoding('utf8').on('data', (text: string) => {
-    const parts = (rest + text).split('\0')
-    rest = parts.pop()!
-    for (const { id, sessionId, method, params, result, error } of parts.map(part => JSON.parse(part) as Message)) {
-      if (method === 'Fetch.requestPaused') {
-        const { requestId, request: { url } } = params as { requestId: string, request: { url: string } }
-        const answer = url === address ? send('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [{ name: 'content-type', value: 'text/html; charset=utf-8' }], body: Buffer.from(html).toString('base64') }, sessionId)
-          : send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' }, sessionId)
-        // The page can be gone before the answer. A page that never loads is reported by openPage.
-        answer.catch(() => {})
-      }
-      if (id === undefined) continue
-      if (error) waiting.get(id)?.reject(new Error(error.message))
-      else waiting.get(id)?.resolve(result!)
-      waiting.delete(id)
-    }
-  })
-  return { send, async close() {
-    // The timer comes first, so a browser that does not answer is stopped, too.
-    const timer = setTimeout(kill, 3000)
-    await send('Browser.close').catch(() => {})
-    await closed
-    clearTimeout(timer)
-    process.off('exit', kill)
-  } }
-}
-
-const names = ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser']
-const program = process.env.AIUR_BROWSER ?? (process.env.PATH ?? '').split(delimiter).flatMap(dir => names.map(name => join(dir, name))).find(path => existsSync(path))
-let browser: ReturnType<typeof launch>, home: string
-before(async () => {
-  // A missing browser is a failure. A skipped test would look like a checked layout.
-  assert.ok(program, 'This check needs Chrome or Chromium on the PATH, or its path in AIUR_BROWSER')
-  home = mkdtempSync(join(tmpdir(), 'theme-hosts-'))
-  browser = launch(program, join(home, 'profile'))
-  // One page first. A browser that cannot show it fails here once, and not again in every test.
-  await (await openPage(390)).close()
-})
-after(async () => {
-  await browser?.close()
-  if (home) rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
-})
-
-const codes: Record<string, number> = { Tab: 9, Enter: 13, Escape: 27 }
-async function openPage(width: number, reduced = false, url = address) {
-  const { targetId } = await browser.send('Target.createTarget', { url: 'about:blank' })
-  const { sessionId } = await browser.send('Target.attachToTarget', { targetId, flatten: true })
-  const send = (method: string, params?: object) => browser.send(method, params, String(sessionId))
-  async function run<A extends unknown[], R>(step: (...args: A) => R, ...args: A) {
-    const { result, exceptionDetails } = await send('Runtime.evaluate', { expression: `(${step})(...${JSON.stringify(args)})`, awaitPromise: true, returnByValue: true }) as
-      { result: { value: Awaited<R> }, exceptionDetails?: { exception?: { description?: string } } }
-    if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? 'the page failed')
-    return result.value
-  }
-  const resize = (width: number) => send('Emulation.setDeviceMetricsOverride', { width, height: 800, deviceScaleFactor: 1, mobile: false })
-  await resize(width)
-  await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: reduced ? 'reduce' : 'no-preference' }, { name: 'prefers-color-scheme', value: 'light' }] })
-  await send('Fetch.enable', { patterns: [{ urlPattern: '*' }] })
-  const { errorText } = await send('Page.navigate', { url })
-  if (errorText) throw new Error('The browser refused the test page: ' + errorText)
-  // A managed browser can show its own error page, which is complete and has no kit.
-  for (const end = Date.now() + patience; !await run(() => document.readyState === 'complete' && 'kit' in globalThis); await sleep(10))
-    if (Date.now() > end || await run(() => location.protocol === 'chrome-error:')) throw new Error('The test page did not load. The browser shows ' + await run(() => location.href + ' ' + document.title))
-  return {
-    run, resize,
-    /** A real key press. The browser decides where it goes. */
-    async press(key: string) {
-      const event = { key, code: key, windowsVirtualKeyCode: codes[key], ...(key === 'Enter' && { text: '\r' }) }
-      await send('Input.dispatchKeyEvent', { type: 'keyDown', ...event })
-      await send('Input.dispatchKeyEvent', { type: 'keyUp', ...event })
-    },
-    async picture() {
-      await run(() => { (document.activeElement as HTMLElement | null)?.blur(); return Promise.all(document.getAnimations().map(one => one.finished)).then(() => null) })
-      return String((await send('Page.captureScreenshot', { format: 'png' })).data)
-    },
-    close: () => browser.send('Target.closeTarget', { targetId }),
-  }
-}
-type Page = Awaited<ReturnType<typeof openPage>>
+let browser: Awaited<ReturnType<typeof startBrowser>>
+before(async () => { browser = await startBrowser({ [address]: html }) })
+after(() => browser?.close())
+const openPage = (width: number, reduced?: boolean, url?: string) => open(browser, width, reduced, url)
+type Page = Awaited<ReturnType<typeof open>>
 
 /** Everything that a host could notice after the controls are gone. */
 function readHost() {
@@ -293,10 +190,38 @@ test('the page cannot reach anything else, and a refused page or a stopped brows
   await assert.rejects(openPage(390, false, 'https://denied.test/'), /refused the test page: net::ERR_BLOCKED_BY_CLIENT/)
   await assert.rejects(openPage(390, false, 'chrome://network-error/-20'), /refused the test page|did not load/)
   assert.ok(Date.now() - start < patience)
-  const stopped = launch(program!, join(home, 'stopped'))
+  const stopped = launch(findBrowser(), join(browser.home, 'stopped'), {})
   await stopped.close()
-  await assert.rejects(stopped.send('Browser.getVersion'), /the browser stopped/)
-  const missing = launch(join(home, 'no-browser'), join(home, 'missing'))
+  await assert.rejects(stopped.send('Browser.getVersion'), /the browser stopped because the test closed it/)
+  const missing = launch(join(browser.home, 'no-browser'), join(browser.home, 'missing'), {})
   await assert.rejects(missing.send('Browser.getVersion'), /did not start/)
   await missing.close()
+})
+
+/** A simulated browser process. The test decides in which order its pipe and its process end. */
+function fake() {
+  const written: string[] = [], input = new Writable({ write(chunk, _, done) { written.push(JSON.parse(String(chunk).slice(0, -1)).method); done() } })
+  const child = Object.assign(new EventEmitter(), { stdio: [null, null, null, input, new PassThrough()], killed: 0, kill() { child.killed++; return true } })
+  const steps = { pipe() { input.destroy(new Error('EPIPE')) }, process() { child.emit('close', 0, null) }, start() { child.emit('error', new Error('ENOENT')) } }
+  return { child, written, link: connect(child as unknown as ChildProcess, {}), async end(...order: (keyof typeof steps)[]) { for (const step of order) { steps[step](); await new Promise(resolve => { setImmediate(resolve) }) } } }
+}
+test('the end of the browser has one reason, whether its pipe or its process ends first, and nothing is written after it', async () => {
+  for (const [closed, order, reason] of [[true, ['pipe', 'process'], 'because the test closed it'], [true, ['process', 'pipe'], 'because the test closed it'], [false, ['pipe', 'process'], 'with 0'], [false, ['process', 'pipe'], 'with 0']] as const) {
+    const { link, written, end, child } = fake(), running = assert.rejects(link.send('Page.enable'), { message: 'the browser stopped ' + reason })
+    const closing = closed ? [link.close(), link.close()] : []
+    // Closing has begun. The browser still runs, and it already gets nothing new.
+    if (closed) await assert.rejects(link.send('Page.reload'), { message: 'the browser stopped ' + reason })
+    await end(order[0])
+    const between = assert.rejects(link.send('Page.reload'), { message: 'the browser stopped ' + reason })
+    await end(order[1])
+    await Promise.all([running, between, ...closing, link.close()])
+    await assert.rejects(link.send('Page.reload'), { message: 'the browser stopped ' + reason })
+    assert.deepEqual([written, child.killed], [['Page.enable', ...closed ? ['Browser.close'] : []], 1])
+  }
+  for (const order of [['pipe', 'start'], ['start', 'pipe']] as const) {
+    const { link, end } = fake(), running = assert.rejects(link.send('Page.enable'), { message: 'the browser did not start: ENOENT' })
+    await end(...order)
+    await running
+    await link.close()
+  }
 })

@@ -7,13 +7,16 @@
   "files": [
     "dist/detail.js", "dist/detail.d.ts",
     "dist/controller.js", "dist/controller.d.ts",
+    "dist/view.js", "dist/view.d.ts",
     "NOTICE"
   ],
   "exports": {
     "./detail": { "types": "./dist/detail.d.ts", "import": "./dist/detail.js" },
-    "./controller": { "types": "./dist/controller.d.ts", "import": "./dist/controller.js" }
+    "./controller": { "types": "./dist/controller.d.ts", "import": "./dist/controller.js" },
+    "./view": { "types": "./dist/view.d.ts", "import": "./dist/view.js" }
   },
   "aiurTypes": {
-    "./controller": "web+node"
+    "./controller": "web+node",
+    "./view": "web"
   }
 }
