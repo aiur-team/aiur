@@ -38,6 +38,30 @@ function total(t: TestContext, rows: Measurement[], more: Partial<typeof owner> 
   return shown(db, save(db, ...rows).snapshot, more)
 }
 
+for (const returnArrays of [false, true]) for (const readBigInts of [false, true]) {
+  test(`receipts survive replay with SQLite returnArrays=${returnArrays}, readBigInts=${readBigInts}`, t => {
+    const db = new DatabaseSync(':memory:', { returnArrays, readBigInts })
+    t.after(() => db.close())
+    const hostRead = () => db.prepare('SELECT 1 AS n').get()
+    const before = hostRead()
+    const first = save(db, row('s1', 7)), second = save(db, row('s2', 11))
+    const mirror = save(db, row('s1', 7)), corrected = save(db, row('s1', 9, { version: 2 }))
+    assert.deepEqual(mirror, { ...first, duplicate: true })
+    assert.equal(new Set([first.snapshot, second.snapshot, corrected.snapshot]).size, 3)
+    assert.equal(db.prepare('SELECT id FROM usage_ledger').all().length, 1)
+    assert.equal(db.prepare('SELECT position FROM measurements').all().length, 3)
+    const totals = [first, second, mirror, corrected].map(({ usageRef, snapshot }) => {
+      assert.ok(usageRef)
+      const result = usage.attempt({ usageRef }, { db, permits })
+      assert.ok(typeof result === 'object' && result.complete)
+      assert.equal(result.snapshot, snapshot)
+      return result.actual
+    })
+    assert.deepEqual(totals, ['7', '18', '7', '20'])
+    assert.deepEqual(hostRead(), before)
+  })
+}
+
 test('a counter corrected from 120000 to 130000 and mirrored gives 130000, and a new epoch adds ten', t => {
   const db = memory(t), corrected = counter(130_000, { version: 2 })
   const first = save(db, counter(120_000)), second = save(db, corrected), mirror = save(db, corrected)
