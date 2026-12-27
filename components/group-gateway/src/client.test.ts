@@ -167,7 +167,8 @@ test('old or missing facts stay dated and never become a slot', async () => {
   for (const answer of [local({ limits: [] }), local({ limits: [{ ...limits[0], free: -1 }] }), local({ limits: [{ ...limits[0], free: 1.5 }] }),
     local({ options: [{ ...option, operations: [{ ...start, evidence: null }] }] }), local({ options: [{ ...option, operations: [{ ...start, evidence: 'said so' as never }] }] })]) assert.equal(await fit(answer), 'unknown')
   assert.equal(await fit(local({ options: [{ ...option, operations: [{ ...start, evidence: 'unavailable' }] }] })), 'no')
-  assert.deepEqual([await fit(local({ draining: true })), await fit(local({ draining: undefined as never }))], ['no', 'no'])
+  assert.deepEqual([await fit(local({ draining: true })), await fit(local({ draining: undefined as never }))], ['no', 'unknown'])
+  assert.equal((await seen(local({ draining: undefined as never }))).draining, null)
 })
 
 test('two readings of one budget count once, and a disagreement hides only that budget', async () => {
@@ -187,7 +188,8 @@ test('a gap is dated and offers nothing', async () => {
     sampleId: null, observedMs: 90, validUntilMs: null, ageMs: 20, fresh: false, limits: [], options: [] })
   const broken = [local({ options: [option, option] }), local({ options: null as never }), local({ options: [{ ...option, optionId: ' ' }] }), local({ options: [{ ...option, operations: [start, start] }] }),
     local({ limits: [{ ...limits[0], budget: '' }] }), local({ options: [{ ...option, operations: [{ ...start, needs: [{ budget: 'a/sessions', amount: 0 }] }] }] }),
-    ...[{ needs: [{ budget: '', amount: 1 }] }, { needs: [{ budget: 'a/sessions', amount: NaN }] }, { id: '' }, { major: -1 }].map(more => local({ options: [{ ...option, operations: [{ ...start, ...more }] }] })),
+    // One slot is free and one use takes two. Each line alone would fit.
+    ...[{ needs: [start.needs[0], start.needs[0]] }, { needs: [{ budget: '', amount: 1 }] }, { needs: [{ budget: 'a/sessions', amount: NaN }] }, { id: '' }, { major: -1 }].map(more => local({ options: [{ ...option, operations: [{ ...start, ...more }] }] })),
     local({ sampleId: '' }), local({ revision: '' }), local({ project: 'site' }), { ...gap, reason: '' }, { ...local(), status: 'odd' }]
   for (const answer of broken) {
     const result = await seen(answer, need('worker.start'))

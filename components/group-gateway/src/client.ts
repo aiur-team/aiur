@@ -12,7 +12,7 @@ export type Binding = { kind: 'local', host: string, instance: string, boot: str
 export type Limit = { budget: string, revision: string | null, ceiling: number | null, free: number | null, admits?: boolean }
 /**
  * One permitted operation of an option. evidence says how its tools are known. `unavailable` means that they are missing, and null that nobody checked.
- * needs lists what one use takes from each budget.
+ * needs lists what one use takes, with each budget once.
  */
 export type OfferedOperation = {
   id: string, major: number, evidence: 'measured' | 'enforced' | 'cooperative' | 'unavailable' | null
@@ -95,6 +95,7 @@ function copyOffers(rows: readonly Offer[]) {
         return { budget, amount }
       })
       if (!text(id) || !count(major)) throw Error('damaged operation')
+      if (new Set(wanted.map(({ budget }) => budget)).size !== wanted.length) throw Error('ambiguous need')
       return { id, major, evidence: levels.find(level => level === evidence) ?? null, needs: wanted }
     })
     if (new Set(offered.map(({ id, major }) => id + ' ' + major)).size !== offered.length) throw Error('ambiguous operation')
@@ -105,7 +106,7 @@ function copyOffers(rows: readonly Offer[]) {
 }
 
 type Need = { operation: string, major: number }
-function fitOf(need: Need | undefined, offer: Offer, limits: ReadonlyMap<string, Limit>, binding: Binding, fresh: boolean, draining: boolean): InspectedOffer['fit'] {
+function fitOf(need: Need | undefined, offer: Offer, limits: ReadonlyMap<string, Limit>, binding: Binding, fresh: boolean, draining: boolean | null): InspectedOffer['fit'] {
   if (!need) return 'unknown'
   const operation = offer.operations.find(({ id, major }) => id === need.operation && major === need.major)
   if (!operation || operation.evidence === 'unavailable' || draining) return 'no'
@@ -116,7 +117,7 @@ function fitOf(need: Need | undefined, offer: Offer, limits: ReadonlyMap<string,
     return binding.kind === 'hosted' && limit?.admits === true ? true : null
   })
   if (room.includes(false)) return 'no'
-  return operation.evidence !== null && fresh && !room.includes(null) && (binding.kind === 'hosted' || binding.boot !== null) ? 'yes' : 'unknown'
+  return operation.evidence !== null && draining === false && fresh && !room.includes(null) && (binding.kind === 'hosted' || binding.boot !== null) ? 'yes' : 'unknown'
 }
 
 function project(gateway: string, need: Need | undefined, answer: Observation | ObservationGap, wanted: string, now: number): Inspection {
@@ -129,7 +130,7 @@ function project(gateway: string, need: Need | undefined, answer: Observation | 
     if (answer.status === 'gap') return text(answer.reason) ? { ...empty, gap: answer.reason } : empty
     if (answer.status !== 'read' || !text(answer.sampleId)) return empty
     const validUntilMs = count(answer.validUntilMs) ? answer.validUntilMs : null
-    const fresh = ageMs !== null && validUntilMs !== null && now < validUntilMs, draining = answer.draining !== false
+    const fresh = ageMs !== null && validUntilMs !== null && now < validUntilMs, draining = typeof answer.draining === 'boolean' ? answer.draining : null
     const limits = copyLimits(answer.limits, fresh)
     const options = copyOffers(answer.options).map(offer => ({ ...offer,
       freeSlots: offer.session === null ? null : limits.get(offer.session)?.free ?? null, fit: fitOf(need, offer, limits, binding, fresh, draining) }))
