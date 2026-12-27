@@ -52,20 +52,23 @@ export type Page = { scope: readonly string[], rows: readonly Open[], next: stri
 /** Read one page of open episodes with the access of now. It must not change anything. */
 export type ReadPage = (after: string | null, limit: number) => Promise<Page>
 
-/** List what is still open for a reader that knows nothing. A page that is missing is a gap and never "nothing is open". */
-export async function openEpisodes(read: ReadPage, limit = 2, most = 50): Promise<{ open: Open[], gaps: string[] } | 'denied'> {
+/**
+ * List what is still open for a reader that knows nothing. A page that is missing is a gap and never "nothing is open".
+ * `access` gives the projects of this reader now. It is asked last, also after a failure, and a gap names no project or episode.
+ */
+export async function openEpisodes(read: ReadPage, access: () => Promise<readonly string[]>, limit = 2, most = 50): Promise<{ open: Open[], gaps: string[] } | 'denied'> {
   const pages: Page[] = [], gaps: string[] = []
   let after: string | null = null
   do {
     const page: Page | null = pages.length < most ? await read(after, limit).catch(() => null) : null
-    if (!page || (page.next !== null && after !== null && page.next <= after)) { gaps.push('after ' + (after ?? 'the start')); break }
-    if (!page.scope.length) return 'denied'
+    if (!page || (page.next !== null && after !== null && page.next <= after)) { gaps.push('a page is missing'); break }
     pages.push(page)
     after = page.next
   } while (after !== null)
-  const last = pages.at(-1)?.scope ?? []
+  const last = await access().catch((): readonly string[] => [])
+  if (!last.length) return 'denied'
   // Access that came later was missing on the earlier pages.
-  for (const project of last) if (pages.some(page => !page.scope.includes(project))) gaps.push('earlier pages of ' + project)
+  if (last.some(project => pages.some(page => !page.scope.includes(project)))) gaps.push('access came later')
   return { open: pages.flatMap(page => page.rows).filter(row => last.includes(row.project)), gaps }
 }
 
@@ -110,6 +113,7 @@ function world() {
         .filter(row => granted.has(row.project) && (after === null || row.episode > after)).sort((a, b) => a.episode < b.episode ? -1 : 1)
       return { scope: [...granted], rows: rows.slice(0, limit), next: rows.length > limit ? rows[limit - 1].episode : null }
     }) as ReadPage,
+    access: async (): Promise<readonly string[]> => [...granted],
     history: ({ project, resource, code }: Scope): [string, boolean, number][] => (w.owner.read().episodes.get(JSON.stringify([project, resource, code])) ?? []).map(item => [item.id, item.active, item.runs.size]),
     pages: (): string[][] => w.sent.map(({ kind, project, episode }) => [kind, project, episode]),
   }
@@ -207,32 +211,43 @@ test('an empty reader finds every open episode in small pages, and reading pages
   assert.deepEqual(w.log.map(({ event }) => event.kind), ['recovered'])
   const asked: (string | null)[] = [], sizes: number[] = []
   const counted: ReadPage = async (after, limit) => { asked.push(after); const page = await w.page(after, limit); sizes.push(page.rows.length); return page }
-  const found = await openEpisodes(counted)
+  const found = await openEpisodes(counted, w.access)
   assert.deepEqual([names(found), Object(found).gaps, sizes], [['harbor/runner', 'orchard/runner', 'orchard/network', 'orchard/queue', 'orchard/agent'], [], [2, 2, 1]])
   assert.equal(new Set(asked).size, 3)
   assert.deepEqual([w.bytes(), w.sent.length, w.writes], before)
   w.granted.delete('harbor')
-  assert.deepEqual([names(await openEpisodes(w.page)), names(await openEpisodes(w.page, 10))], Array(2).fill(['orchard/runner', 'orchard/network', 'orchard/queue', 'orchard/agent']))
+  assert.deepEqual([names(await openEpisodes(w.page, w.access)), names(await openEpisodes(w.page, w.access, 10))], Array(2).fill(['orchard/runner', 'orchard/network', 'orchard/queue', 'orchard/agent']))
   w.granted.clear()
-  assert.equal(await openEpisodes(w.page), 'denied')
+  assert.equal(await openEpisodes(w.page, w.access), 'denied')
 })
 
 test('a page that is missing or was read with other access is a gap', async () => {
   const w = await lost(), first = episode(A, 1)
   w.down.add(null)
-  assert.deepEqual(await openEpisodes(w.page), { open: [], gaps: ['after the start'] })
+  assert.deepEqual(await openEpisodes(w.page, w.access), { open: [], gaps: ['a page is missing'] })
   w.down.add(first)
-  const half = await openEpisodes(w.page)
-  assert.deepEqual([names(half), Object(half).gaps], [['harbor/runner', 'orchard/runner'], ['after ' + first]])
+  const half = await openEpisodes(w.page, w.access)
+  assert.deepEqual([names(half), Object(half).gaps], [['harbor/runner', 'orchard/runner'], ['a page is missing']])
   // A page that repeats itself, or a list without an end, stops.
   const again: ReadPage = async (_, limit) => w.page(null, limit)
-  const same = await openEpisodes(again)
-  assert.deepEqual([names(same).length, Object(same).gaps], [2, ['after ' + first]])
-  assert.deepEqual([names(await openEpisodes(w.page, 1, 3)), Object(await openEpisodes(w.page, 1, 3)).gaps.length], [['harbor/runner', 'orchard/runner', 'orchard/network'], 1])
+  const same = await openEpisodes(again, w.access)
+  assert.deepEqual([names(same).length, Object(same).gaps], [2, ['a page is missing']])
+  assert.deepEqual([names(await openEpisodes(w.page, w.access, 1, 3)), Object(await openEpisodes(w.page, w.access, 1, 3)).gaps.length], [['harbor/runner', 'orchard/runner', 'orchard/network'], 1])
   // Access changes between two pages.
   const change = (step: () => void): ReadPage => async (after, limit) => { if (after) step(); return w.page(after, limit) }
-  const less = await openEpisodes(change(() => w.granted.delete('harbor')))
+  const less = await openEpisodes(change(() => w.granted.delete('harbor')), w.access)
   assert.deepEqual([names(less), Object(less).gaps], [['orchard/runner', 'orchard/network', 'orchard/queue', 'orchard/agent'], []])
-  const more = await openEpisodes(change(() => w.granted.add('harbor')))
-  assert.deepEqual([names(more), Object(more).gaps], [['orchard/runner', 'orchard/network', 'orchard/queue', 'orchard/agent'], ['earlier pages of harbor']])
+  const more = await openEpisodes(change(() => w.granted.add('harbor')), w.access)
+  assert.deepEqual([names(more), Object(more).gaps], [['orchard/runner', 'orchard/network', 'orchard/queue', 'orchard/agent'], ['access came later']])
+  // Page one shows both projects. Then one of them, or all, are taken away and page two fails.
+  const failing = (step: () => void): ReadPage => async (after, limit) => { if (after) { step(); throw new Error('timeout') } return w.page(after, limit) }
+  const cut = await openEpisodes(failing(() => w.granted.delete('harbor')), w.access)
+  assert.deepEqual([names(cut), Object(cut).gaps], [['orchard/runner'], ['a page is missing']])
+  assert.doesNotMatch(JSON.stringify(cut), /harbor/)
+  w.granted.add('harbor')
+  // Access also ends after the last page.
+  const end = await openEpisodes(w.page, async () => ['orchard'], 10)
+  assert.doesNotMatch(JSON.stringify(end), /harbor/)
+  assert.equal(await openEpisodes(failing(() => w.granted.clear()), w.access), 'denied')
+  assert.equal(await openEpisodes(w.page, async () => { throw new Error('unknown access') }), 'denied')
 })
