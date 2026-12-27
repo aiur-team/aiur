@@ -1,0 +1,17 @@
+{
+  "name": "@aiur/group-gateway",
+  "version": "0.0.0-local",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "files": [
+    "dist/client.js", "dist/client.d.ts",
+    "NOTICE"
+  ],
+  "exports": {
+    "./client": { "types": "./dist/client.d.ts", "import": "./dist/client.js" }
+  },
+  "aiurTypes": {
+    "./client": "web+node"
+  }
+}
