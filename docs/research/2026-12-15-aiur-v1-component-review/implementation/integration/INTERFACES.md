@@ -258,7 +258,7 @@ The owner links to the design and the packet to the nearest implementation examp
 | `dashboard` [BO-48](../components/BO-48.md) | host · `mountDashboard` · delegate | `/aiur-monitor dashboard` | surface | [V1-48-B](../tickets/V1-48-B.md) Select pages, panels and actions through host slots. An absent neighbor cannot break a saved graph. |
 | `khala-backend` [BO-49](../components/BO-49.md) | native · `openChannel` · delegate | `/aiur-khala` | owner | [V1-49-B](../tickets/V1-49-B.md) Use Khala's approved channel client directly. Preserve its membership and message authority. |
 | `khala-frontend` [BO-49](../components/BO-49.md) | view · `Khala embed` · delegate | `/aiur-khala` | owner | [V1-49-C](../tickets/V1-49-C.md) Mount the separately versioned channel view with an authorized client. No new chat command hierarchy. |
-| `message-delivery` [BO-50](../components/BO-50.md) | export · `deliver` · execute | `/aiur-agent-messages delivery` | bound | [V1-50-C](../tickets/V1-50-C.md) Only an authorized listener can prove scoped consumption. Preserve held, queued and unknown outcomes. |
+| `message-delivery` [BO-50](../components/BO-50.md) | export · `deliver` · execute | `/aiur-agent-messages delivery` | bound | [V1-50-C](../tickets/V1-50-C.md) Keep failed and superseded receipts distinct from an unknown result. Only the intended worker’s turn proves consumption. |
 
 ### BO-51 through BO-60
 

@@ -2,7 +2,7 @@
 
 **16 December 2026** · [Implementation index](../README.md) · [Small change rule](../LEAN.md) · [Architecture](../decisions.md)
 
-[What does one component need?](INDEPENDENT.md) Distinguish the inputs for a single useful task from the dependencies of its full integration test.
+[V0 comparison and operator checks](OPERATOR-OUTCOMES.md) · [What does one component need?](INDEPENDENT.md) Distinguish the inputs for a single useful task from the dependencies of its full integration test.
 
 [Local and hosted gateways](DESTINATIONS.md) · [100 tickets with and without an executor](GATEWAY-STUDY.md) · [Provider evidence](GATEWAY-STUDY.md#provider-evidence)
 
