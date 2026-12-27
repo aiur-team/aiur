@@ -7,11 +7,11 @@ import { request as questions, type Authority, type Project } from '../../reques
 import { request, type ResponseAuthority } from '../../request/request-service/respond.ts'
 import { speak, type AudioSink, type SpeechSource } from '../../speech-synthesis/src/speak.ts'
 import { applySegment, type Transcript } from '../../speech-transcription/src/segment.ts'
-import { submitConfirmedTurn, type ReceiptProof, type TurnHost } from '../src/submit.ts'
+import { submitConfirmedTurn, type TurnHost } from '../src/submit.ts'
 import { advanceTurn, type Draft, type Turn, type TurnEvent, type VerifiedActor } from '../src/turn.ts'
 
 // The turn, composer, recorder, speech, history and Request code is real.
-// The host, microphone, speaker, provider, storage and keyed receipt lookup are simulated.
+// The host, microphone, speaker, provider and storage are simulated.
 const owner = { actor: 'user', account: 'A', project: 'garden' }
 const client: VerifiedActor = { ...owner, permitted: true, origin: 'client', serviceAvailable: true }
 // Both answers fit the same revision, so the Request owner alone cannot tell an old confirmation from a new one.
@@ -23,26 +23,35 @@ const elmResponse = { request_id: 'R', revision: 1, choice: 'Elm', key: elmKey }
 const thread: Source = { project: 'garden', repository: 'app', ticket: 'T1', account: 'A', run: 'r', attempt: '1', session: 'S' }
 const still = { now: () => 0, after: () => () => {} }
 
-function requestOwner() {
-  const project: Project = { history: new Map(), receipts: new Map(), notifications: new Map(), gaps: [] }
+function requestOwner(saved?: Project) {
+  const project: Project = saved ?? { history: new Map(), receipts: new Map(), notifications: new Map(), gaps: [] }
   const authority: Authority = { transact: (_, decide) => decide(project, 'agent', 1) }
-  const writer: ResponseAuthority = { transact: (_, decide) => decide(project, { kind: 'user', id: 'user' }) }
+  const actor = { kind: 'user', id: owner.actor } as const
+  const writer: ResponseAuthority = { transact: (_, decide) => decide(project, actor) }
+  const reader: Authority = { transact: (permission, decide) => permission === 'request:read'
+    ? decide(project, actor.id, 2, actor) : 'forbidden' }
+  const authorized = (scope: Turn['owner']) =>
+    scope.account === owner.account && scope.project === owner.project && scope.actor === owner.actor
   const submissions: unknown[] = []
-  let proof: ReceiptProof | null = null
   const line = { replies: true, reads: true, during: async () => {} }
   const service: NonNullable<TurnHost['service']> = {
     async respond(scope, input) {
+      if (!authorized(scope)) return 'forbidden'
       submissions.push(input)
       await line.during()
       const command = request.respond(writer, input)
       if (typeof command === 'string') return command
-      proof = { owner: scope, key: input.key, submission: 'matched', command }
       if (!line.replies) throw Error('reply lost after the commit')
-      return proof
+      return { owner, key: input.key, submission: 'matched', command }
     },
-    async lookup() {
+    async lookup(scope, { request_id, revision, choice, key }) {
+      if (!authorized(scope)) return 'forbidden'
       if (!line.reads) throw Error('offline')
-      return proof
+      const current = questions.read(reader, request_id, revision, { choice, key })
+      if (typeof current === 'string') return current
+      if (!current.command || !current.submission) return null
+      return { owner, key, submission: current.submission,
+        command: { ...current.command, request_id: current.request_id, revision: current.revision } }
     },
   }
   function ask(revision: number) {
@@ -55,8 +64,10 @@ function requestOwner() {
     assert.ok(typeof saved === 'object')
     return saved
   }
-  ask(1)
-  project.notifications.clear()
+  if (!saved) {
+    ask(1)
+    project.notifications.clear()
+  }
   return { project, writer, service, submissions, line, ask, read }
 }
 
@@ -240,16 +251,18 @@ async function interruptAndConfirm({ words, output, replies, reopenedSpeaker, at
   page.type('Check Birch next')
   page.close()
 
-  // Only saved text crosses the restart.
+  // Rebuild both sides from their own saved state.
   const saved: Disk = { turn: disk.turn, drafts: new Map(JSON.parse(JSON.stringify([...disk.drafts]))), journal: JSON.parse(JSON.stringify(disk.journal)) }
+  const restored = requestOwner(structuredClone(decision.project))
   // The new device works, so silence after reopening is a choice and not another failure.
-  decision.line.reads = true
   audio.port.broken = false
-  const reopened = openConversation(saved, decision.service, {
+  const reopened = openConversation(saved, restored.service, {
     source: audio.source, ...(reopenedSpeaker && { speaker: { ...audio.speaker } }),
   })
   await deliver('after reopening', reopened)
   const shown = [await reopened.decide({ kind: 'recover' }), await reopened.decide({ kind: 'recover' })]
+  assert.deepEqual(restored.submissions, [])
+  assert.deepEqual(restored.project, decision.project)
   audio.finish()
   await new Promise(resolve => setImmediate(resolve))
   const result = {

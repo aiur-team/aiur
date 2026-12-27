@@ -72,7 +72,7 @@ test('R4 already current requires review. Removing the decision port leaves ordi
   assert.deepEqual(saved().draft, draft)
 })
 
-test('the real Request writer receives only the corrected option and key. An unkeyed read is insufficient', async () => {
+test('recover a corrected choice from the Request journal only after a permitted keyed read', async () => {
   const project: Project = { history: new Map(), receipts: new Map(), notifications: new Map(), gaps: [] }
   const authority: Authority = { transact: (_, decide) => decide(project, 'host', 1) }
   for (let revision = 1; revision <= 3; revision++) {
@@ -90,27 +90,25 @@ test('the real Request writer receives only the corrected option and key. An unk
   f.replace(correction.state)
 
   const submissions: unknown[] = []
-  // Simulate the keyed lookup capability separately. Today's public Request read is unkeyed.
-  let stored: ReceiptProof | null = null
-  let available = false
+  const authorized = (scope: Turn['owner']) =>
+    scope.account === owner.account && scope.project === owner.project && scope.actor === owner.actor
   const service: NonNullable<TurnHost['service']> = {
     async respond(scope, input) {
+      if (!authorized(scope)) return 'forbidden'
       submissions.push({ scope, input, pending: f.saved() })
       const decision = request.respond(writer, input)
       if (typeof decision === 'string') return decision
-      stored = { owner: scope, submission: 'matched', key: input.key, command: decision }
       throw Error('reply lost')
     },
-    async lookup() {
-      return available ? stored : stored && { ...stored, submission: 'unknown' }
-    },
+    async lookup() { return 'unavailable' },
   }
   const host = { ...f.host, service }
   assert.equal(await submitConfirmedTurn(confirm, host), 'stale')
   assert.equal(submissions.length, 0)
   assert.equal(await submitConfirmedTurn({ kind: 'confirm', draft: edited }, host), 'unknown')
   const operationId = JSON.stringify(['voice', 'A', 'P#1', 'user', 'T', 2])
-  assert.deepEqual(submissions, [{ scope: owner, input: { ...response, choice: 'reject', key: operationId },
+  const corrected = { ...response, choice: 'reject', key: operationId }
+  assert.deepEqual(submissions, [{ scope: owner, input: corrected,
     pending: { owner, phase: 'pending', operationId, draft: edited } }])
   const read = questions.read(authority, 'R', 3)
   assert.ok(typeof read === 'object' && read.command)
@@ -119,9 +117,32 @@ test('the real Request writer receives only the corrected option and key. An unk
   const stop = advanceTurn(f.saved(), { kind: 'interrupt', turnId: 'T', version: 2 }, client)
   assert.ok(typeof stop === 'object' && stop.effect === 'stop')
   f.replace(JSON.parse(JSON.stringify(stop.state)))
-  available = true
-  assert.deepEqual(await submitConfirmedTurn(recover, host), { status: 'accepted',
+  const restored = structuredClone(project)
+  let permitted = false
+  const reader: Authority = { transact: (permission, decide) => permission === 'request:read' && permitted
+    ? decide(restored, owner.actor, 2, { kind: 'user', id: owner.actor }) : 'forbidden' }
+  const resumed: NonNullable<TurnHost['service']> = {
+    respond: service.respond,
+    async lookup(scope, { request_id, revision, choice, key }) {
+      if (!authorized(scope)) return 'forbidden'
+      const current = questions.read(reader, request_id, revision, { choice, key })
+      if (typeof current === 'string') return current
+      if (!current.command || !current.submission) return null
+      return { owner, key, submission: current.submission,
+        command: { ...current.command, request_id: current.request_id, revision: current.revision } }
+    },
+  }
+  const recovered = { ...host, service: resumed }
+  assert.equal(await submitConfirmedTurn(recover, recovered), 'unknown')
+  permitted = true
+  for (const change of [{ account: 'B' }, { project: 'P#2' }, { actor: 'other' }]) {
+    assert.equal(await resumed.lookup({ ...owner, ...change }, corrected), 'forbidden')
+  }
+  const unrelated = await resumed.lookup(owner, { ...corrected, key: response.key })
+  assert.ok(unrelated && typeof unrelated === 'object' && unrelated.submission === 'unknown')
+  assert.deepEqual(await submitConfirmedTurn(recover, recovered), { status: 'accepted',
     command: { ...read.command, request_id: 'R', revision: 3 } })
+  assert.deepEqual(restored, project)
   assert.equal(project.notifications.size, 1)
   assert.equal(submissions.length, 1)
 })

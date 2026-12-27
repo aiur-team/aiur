@@ -21,7 +21,7 @@ export const contract = {
     'The same person, key, revision and choice gets the first receipt again. Any other submission is told that it did not win.',
     'A waiting step runs only after an approving Command on the newest revision. Silence, a recommendation or a wish to revise approves nothing.',
     'Work that does not wait for the answer continues. No Command permits a release.',
-    'A reader learns whether their own submission won. A visible Command is no receipt, and nobody else sees its key.',
+    'Only a currently authorized responder can match their key, revision and choice. A visible Command is no receipt, and nobody else sees its key.',
     'One project never reads or answers the Request of another, also with the same name.',
     'Missing history accepts nothing new and keeps the waiting step waiting.',
   ],
@@ -53,11 +53,13 @@ export type State = {
 }
 export type Action =
   | { do: 'open', revision: number, key: 'o1' | 'o2', evidence: 'e1' | 'e2' }
-  | { do: 'respond' | 'check', project: 'P' | 'Q', command: Command } | { do: 'read', project: 'P' | 'Q', by: Person, key: 'k1' | 'k2' }
+  | { do: 'respond' | 'check', project: 'P' | 'Q', command: Command }
+  | { do: 'read', project: 'P' | 'Q', by: Person, key: 'k1' | 'k2', revision?: number, choice?: Choice }
   | { do: 'proceed', to: 'publish layout' | 'prepare sound' | 'release' } | { do: 'delegation' | 'history' | 'new host' }
 export type Weaker = 'check first, write later' | 'delegation is not read again' | 'any revision allows the Executor' | 'an old revision can be answered' | 'a repeat writes again' |
   'one key for two answers' | 'the receipt ignores the choice' | 'receipt after delegation ended' | 'any text is a choice' | 'the name is enough' | 'a repeat notifies again' |
   'missing history is empty' | 'silence approves' | 'an old approval still counts' | 'every Command approves' | 'everything waits' | 'a visible Command is a receipt'
+  | 'read ignores the choice' | 'read outlives delegation' | 'latest evidence on an old answer'
 export const start: State = { revisions: [], commands: [], notices: 0, delegated: true, missing: false, checked: null }
 // Revision 1 is the first layout. Revision 2 has other options and is for the user only.
 const options: readonly (readonly Choice[])[] = [['compact', 'revise'], ['compact', 'wide', 'revise']]
@@ -84,11 +86,16 @@ export function step(s: State, a: Action, weaker?: Weaker): { state: State, answ
     }
     case 'read': {
       if (a.project !== 'P' && weaker !== 'the name is enough') return to('forbidden')
-      if (!newest || missing) return to('unavailable')
-      const command = s.commands.find(item => item.revision === newest)
-      const evidence = s.revisions[newest - 1].evidence
+      const revision = a.revision ?? newest
+      const entry = s.revisions[revision - 1]
+      if (!entry || missing) return to('unavailable')
+      const command = s.commands.find(item => item.revision === revision)
+      const evidence = weaker === 'latest evidence on an old answer' ? s.revisions[newest - 1].evidence : entry.evidence
       if (!command) return to('open', {}, { evidence })
-      const { key, ...shown } = command, own = (command.by === a.by && key === a.key) || weaker === 'a visible Command is a receipt'
+      const { key, ...shown } = command
+      const allowed = a.by !== 'executor' || s.delegated || weaker === 'read outlives delegation'
+      const same = command.revision === a.revision && (command.choice === a.choice || weaker === 'read ignores the choice')
+      const own = (allowed && same && command.by === a.by && key === a.key) || weaker === 'a visible Command is a receipt'
       return to('answered', {}, { evidence, command: shown, submission: own ? 'matched' : 'unknown' })
     }
     case 'proceed': {
@@ -128,6 +135,7 @@ const submissions = [1, 2, 3].flatMap(revision => people.flatMap(by => choices.f
 const actions: Action[] = [
   ...[1, 2, 3].flatMap(revision => (['o1', 'o2'] as const).flatMap(key => (['e1', 'e2'] as const).map(evidence => ({ do: 'open' as const, revision, key, evidence })))),
   ...submissions.map(command => ({ do: 'respond' as const, project: 'P' as const, command })), { do: 'respond', project: 'Q', command: submissions[0] },
+  ...submissions.map(input => ({ do: 'read' as const, project: 'P' as const, ...input })),
   ...submissions.filter(({ revision, choice, key }) => revision < 3 && choice === 'compact' && key === 'k1').map(command => ({ do: 'check' as const, project: 'P' as const, command })),
   ...people.flatMap(by => (['k1', 'k2'] as const).map(key => ({ do: 'read' as const, project: 'P' as const, by, key }))), { do: 'read', project: 'Q', by: 'user', key: 'k1' }, { do: 'delegation' }, { do: 'history' }, { do: 'new host' },
   ...(['publish layout', 'prepare sound', 'release'] as const).map(name => ({ do: 'proceed' as const, to: name })),
@@ -153,8 +161,17 @@ function broken(before: State, a: Action, after: State, answer: Answer) {
     if (!after.commands.some(item => item.by === by && item.key === key && item.choice === choice && item.revision === revision)) return 'false receipt'
     if (by === 'executor' && !before.delegated) return 'receipt without authority'
   }
+  if (a.do === 'read' && a.project === 'P' && !before.missing) {
+    const revision = a.revision ?? before.revisions.length
+    const record = before.commands.find(item => item.revision === revision)
+    if (answer.evidence !== before.revisions[revision - 1]?.evidence) return 'wrong evidence'
+    if (record && (answer.is !== 'answered' || answer.command?.revision !== revision ||
+      answer.command.choice !== record.choice || answer.command.by !== record.by)) return 'wrong answer'
+    if (!record && (answer.command || answer.submission)) return 'invented answer'
+  }
   if (a.do === 'read' && answer.is === 'answered') {
-    const sent = before.commands.some(item => item.revision === before.revisions.length && item.by === a.by && item.key === a.key)
+    const winner = before.commands.find(item => item.by === a.by && item.key === a.key)
+    const sent = winner && winner.revision === a.revision && winner.choice === a.choice && (a.by === 'user' || before.delegated)
     if (answer.submission !== (sent ? 'matched' : 'unknown') || JSON.stringify(answer.command).includes('key')) return 'false credit'
   }
   if (a.do === 'proceed' && answer.is === 'runs' && a.to === 'publish layout') {
@@ -190,7 +207,8 @@ function run(path: Action[], weaker?: Weaker, from = start) {
 }
 const respond = (by: Person, revision: number, choice: Choice = 'compact', key: 'k1' | 'k2' = 'k1'): Action => ({ do: 'respond', project: 'P', command: { by, revision, choice, key } })
 const first: Action = { do: 'open', revision: 1, key: 'o1', evidence: 'e1' }, second: Action = { do: 'open', revision: 2, key: 'o2', evidence: 'e2' }
-const publish: Action = { do: 'proceed', to: 'publish layout' }, read: Action = { do: 'read', project: 'P', by: 'user', key: 'k1' }
+const publish: Action = { do: 'proceed', to: 'publish layout' }
+const read = { do: 'read', project: 'P', by: 'user', key: 'k1', revision: 1, choice: 'compact' } as const
 
 test('BO-15 allowed: one opening, one Command for a repeated answer, and the waiting step runs', () => {
   const { state, answers } = run([first, first, second, publish, respond('user', 2), respond('user', 2), publish])
@@ -216,7 +234,7 @@ test('BO-15 recovery: a lost reply, a new host, missing history and a changed pr
   const { answers, last } = run([first, respond('user', 1), { do: 'new host' }, respond('user', 1), read])
   assert.deepEqual([answers.slice(-2), last], [['recorded', 'answered'], { is: 'answered', evidence: 'e1', submission: 'matched', command: { revision: 1, by: 'user', choice: 'compact' } }])
   // The person who lost sees the winner, but gets no credit for it.
-  const lost = run([first, respond('user', 1), respond('executor', 1), { do: 'read', project: 'P', by: 'executor', key: 'k1' }]).last
+  const lost = run([first, respond('user', 1), respond('executor', 1), { ...read, by: 'executor' }]).last
   assert.deepEqual([lost.command?.by, lost.submission], ['user', 'unknown'])
   const gap = run([first, respond('user', 1), { do: 'history' }, read, publish, respond('user', 1), { do: 'proceed', to: 'prepare sound' }])
   assert.deepEqual(gap.answers.slice(3), ['unavailable', 'waits', 'recorded', 'runs'])
@@ -224,10 +242,22 @@ test('BO-15 recovery: a lost reply, a new host, missing history and a changed pr
     ['waits', 'stale', 'conflict', 'recorded', 'waits'])
 })
 
+test('BO-15 recovery: a replaced reader checks the original choice and current delegation without a write', () => {
+  const lookup = { ...read, by: 'executor' } as const
+  const { state } = run([first, respond('executor', 1), second, { do: 'new host' }])
+  const result = step(state, lookup)
+  assert.deepEqual(result.state, state)
+  assert.deepEqual([result.answer.submission, result.answer.evidence], ['matched', 'e1'])
+  assert.equal(step(state, { ...lookup, choice: 'revise' }).answer.submission, 'unknown')
+  assert.equal(step(state, { ...lookup, revision: 2 }).answer.is, 'open')
+  assert.equal(run([{ do: 'delegation' }, lookup], undefined, state).last.submission, 'unknown')
+  assert.equal(step(state, publish).answer.is, 'waits')
+})
+
 test('BO-15 bounded: every reachable state of two revisions, three people and two keys', () => {
   const { reached, steps, answers, found } = explore()
   assert.deepEqual([...found], [])
-  assert.deepEqual([reached.length, steps], [6_708, 697_632])
+  assert.deepEqual([reached.length, steps], [6_708, 1_180_608])
   for (const outcome of ['open opened', 'open conflict', 'open stale', 'open unavailable', 'respond recorded', 'respond conflict', 'respond forbidden', 'respond stale', 'respond invalid',
     'respond unavailable', 'check may answer', 'read answered', 'read open', 'read unavailable', 'read forbidden', 'proceed runs', 'proceed waits']) assert.ok(answers.has(outcome), outcome)
   // Progress: the user can answer each open newest revision, and then the step runs.
@@ -252,6 +282,8 @@ test('BO-15 negative control: each weaker rule breaks its promise', () => {
     'the name is enough': 'other project used', 'a repeat notifies again': 'wrong number of notices',
     'missing history is empty': 'written on missing history', 'silence approves': 'step ran without approval', 'an old approval still counts': 'step ran without approval',
     'every Command approves': 'step ran without approval', 'everything waits': 'independent work waits', 'a visible Command is a receipt': 'false credit',
+    'read ignores the choice': 'false credit', 'read outlives delegation': 'false credit',
+    'latest evidence on an old answer': 'wrong evidence',
   }
   for (const [weaker, fault] of Object.entries(expected)) assert.ok(explore(weaker as Weaker, fault).found.has(fault), weaker)
   // The visible harm: both people see that their own, different choice was recorded.
