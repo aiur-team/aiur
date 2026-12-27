@@ -6,9 +6,25 @@
   "type": "module",
   "files": [
     "dist/receipt.js", "dist/receipt.d.ts",
+    "dist/retained.js", "dist/retained.d.ts",
     "NOTICE"
   ],
   "exports": {
-    "./receipt": { "types": "./dist/receipt.d.ts", "import": "./dist/receipt.js" }
+    "./receipt": { "types": "./dist/receipt.d.ts", "import": "./dist/receipt.js" },
+    "./retained": { "types": "./dist/retained.d.ts", "import": "./dist/retained.js" }
+  },
+  "engines": {
+    "node": ">=24.2.0"
+  },
+  "peerDependencies": {
+    "@types/node": "^24.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@types/node": {
+      "optional": true
+    }
+  },
+  "aiurTypes": {
+    "./retained": "node"
   }
 }
