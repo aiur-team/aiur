@@ -32,7 +32,9 @@ const text = (value: unknown) => typeof value === 'string' && value.trim() !== '
  */
 export function dueWindow({ enabled, period, nowMs, sources, ignoreBy, checkpoint, held = false }: Wake) {
   if (enabled !== true) return 'ignored'
-  const saved = checkpoint && { ...checkpoint }, seen = new Map<string, [string, string][] | null>()
+  const lastWindow = checkpoint?.windowUtcMs, prior = checkpoint?.evidence
+  if (checkpoint !== undefined && (!Number.isSafeInteger(lastWindow) || !text(prior))) return 'invalidInput'
+  const seen = new Map<string, [string, string][] | null>()
   for (const { name, items } of sources) {
     if (!text(name) || seen.has(name)) return 'invalidInput'
     const found = new Map<string, string>(), versions = new Map<string, string>()
@@ -47,15 +49,15 @@ export function dueWindow({ enabled, period, nowMs, sources, ignoreBy, checkpoin
     seen.set(name, complete ? [...found].sort(([a], [b]) => a < b ? -1 : 1) : null)
   }
   const windowUtcMs = period === undefined ? 0 : windowStart(period, nowMs)
-  if (!seen.size || typeof held !== 'boolean' || ![nowMs, windowUtcMs, saved?.windowUtcMs ?? 0].every(Number.isSafeInteger) || (saved && !text(saved.evidence))) return 'invalidInput'
+  if (!seen.size || typeof held !== 'boolean' || ![nowMs, windowUtcMs].every(Number.isSafeInteger)) return 'invalidInput'
 
   // An unread source could hide a change, so this is not the same as no change.
   const gap = [...seen].filter(([, items]) => !items).map(([name]) => name).sort()
   if (gap.length) return { gap }
   // The clock may also have moved back behind the last window.
-  if (period !== undefined && saved && windowUtcMs <= saved.windowUtcMs) return 'notDue'
+  if (period !== undefined && lastWindow !== undefined && windowUtcMs <= lastWindow) return 'notDue'
   const evidence = createHash('sha256').update(JSON.stringify([...seen].sort(([a], [b]) => a < b ? -1 : 1))).digest('hex')
-  if (saved ? evidence === saved.evidence : [...seen.values()].every(items => !items!.length)) return 'unchanged'
+  if (prior !== undefined ? evidence === prior : [...seen.values()].every(items => !items!.length)) return 'unchanged'
   // Nothing is saved while held, so the same work is due once the hold ends.
   if (held) return 'held'
   return { gap: undefined, windowUtcMs, evidence }

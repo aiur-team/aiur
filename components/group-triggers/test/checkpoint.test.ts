@@ -54,6 +54,10 @@ class Target {
     if (!this.#fresh(operation) && this.weaker !== 'a late start is fine') return operation.state = 'refused'
     // A reservation does not prove that the target is still free.
     if (this.weaker !== 'old answers are enough' && this.state.operations.some(o => this.#holds(o, operation.lock))) return 'unresolved'
+    // look() must see starts in execution order, even when a reservation resumes late.
+    const log = this.state.operations
+    log.splice(log.indexOf(operation), 1)
+    log.push(operation)
     operation.state = 'running'
     this.state.effects.push('start ' + operation.target)
     return 'started'
@@ -283,7 +287,7 @@ test('a rule starts only with its own permission, also when another rule made th
 })
 
 test('a late start waits while a newer revision runs on the same host', async () => {
-  const target = new Target(world()), newer = { ...timer, revision: 'r2' }
+  const target = new Target(world()), newer = { ...timer, revision: 'r2', sources: items('w2') }
   const old = await driveCheckpoint(timer, connect(target, async call => { if (call === 'start') throw new Lost() }, async () => {}))
   target.state.current['host-a'] = work('policy', 'r2')
   assert.deepEqual(await drive(target, newer), ['started'])
@@ -294,6 +298,18 @@ test('a late start waits while a newer revision runs on the same host', async ()
   assert.deepEqual(target.state.effects, ['start host-a'])
   target.settle(target.state.operations[1].key, true)
   assert.deepEqual(await drive(target, timer), ['started'])
+
+  // Monday reserved r1 first but ran it last. Tuesday compares against the work that ran.
+  const next = { ...coordinator, ...tuesday }
+  for (const ran of [true, false]) {
+    const restored = restart(target)
+    restored.settle(old.key!, ran)
+    restored.state.nowMs += DAY
+    const same = ran ? timer.sources : newer.sources
+    const changed = ran ? newer.sources : timer.sources
+    assert.deepEqual(await drive(restart(restored), { ...next, sources: same }, { ...next, sources: changed }),
+      ['unchanged', 'started'])
+  }
 })
 
 /** Monday's cleanup of host-a ran, but its reply never came back. */
