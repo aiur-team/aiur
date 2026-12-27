@@ -12,7 +12,7 @@ import type { FrozenResult } from '../src/design.ts'
 type Row = { unit_id: string, group: string, value: number, censored: boolean }
 type Metric = { id: string, kind: 'duration' | 'binary', unit: string, method: string, direction: 'lower_is_better' }
 type Study = {
-  spec: { design: string, assignments: Record<string, string[]>, primary_metrics: string[], metrics: Metric[] } & Record<string, unknown>
+  spec: { design: string, assignments: Record<string, string[]>, min_samples: number, primary_metrics: string[], metrics: Metric[] } & Record<string, unknown>
   snapshot: { experiment_id: string, groups: string[], metrics: Record<string, { kind: string, rows: Row[] }> }
 }
 const current = new URL('../src/design.ts', import.meta.url).href
@@ -82,7 +82,7 @@ function expected({ spec, snapshot }: Study, { id, kind, method }: Metric) {
   })
   const [a, b] = groups.map(({ value }) => value), hidden = groups.some(group => group.hidden)
   const sides = Object.values(spec.assignments).map(units => snapshot.metrics[id].rows.filter(row => units.includes(row.unit_id)))
-  const tested = kind === 'binary' && !hidden
+  const tested = kind === 'binary' && !hidden && sides.every(rows => rows.length >= spec.min_samples)
   return {
     p: tested ? exactChance(sides) : undefined, interval: tested ? shareInterval(sides) : undefined,
     counts: Object.fromEntries(groups.map(({ group, count }) => [group, count])),
@@ -176,6 +176,12 @@ test('a supported difference is recommended, so the refusals here are not empty'
     const { dir } = folder(t, study({ crash: crashes(a, b, 10) }))
     const replay = replayFrozenStudy(dir, { family: ['crash'] })
     assert.deepEqual([replay.exit, replay.disputed, replay.recommended], [0, [], recommended], a + ' to ' + b)
+  }
+  // The plan asks for more units than there are. The reader and the report both leave the test out.
+  for (const [min_samples, found] of [[10, ['crash']], [11, []]] as const) {
+    const input = study({ crash: crashes(9, 1, 10) })
+    const replay = replayFrozenStudy(folder(t, { ...input, spec: { ...input.spec, min_samples } }).dir, { family: ['crash'] })
+    assert.deepEqual([replay.exit, replay.disputed, replay.recommended], [0, [], found])
   }
   // 20 of 100 to 10 of 100: the interval is just below zero, but the exact test gives .07.
   assert.deepEqual(replayFrozenStudy(folder(t, study({ crash: crashes(20, 10, 100) })).dir, { family: ['crash'] }).recommended, [])
