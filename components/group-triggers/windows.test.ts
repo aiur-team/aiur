@@ -37,6 +37,20 @@ test('one window gives one action, also when the clock moves back', () => {
   assert.equal(due({ checkpoint: first, sources, nowMs: NINE + HOUR }).windowUtcMs, NINE + HOUR)
 })
 
+test('a checkpoint restored from a row keeps its window and evidence', () => {
+  class Row implements Checkpoint {
+    get windowUtcMs() { return first.windowUtcMs }
+    get evidence() { return first.evidence }
+  }
+  const changed = [{ name: 'branch', items: [item('main', 'h2')] }, provider]
+  for (const nowMs of [NINE - HOUR, NINE, NINE + HOUR - 1, NINE + HOUR]) {
+    for (const sources of [wake.sources, changed]) {
+      const input = { ...wake, nowMs, sources }
+      assert.deepEqual(dueWindow({ ...input, checkpoint: new Row() }), dueWindow({ ...input, checkpoint: first }))
+    }
+  }
+})
+
 test('a provider change is due without a new commit, once for a webhook and a timer', () => {
   const sources = [branch, { name: 'provider', items: [item('model-a', 'v2')] }], late = { checkpoint: first, sources, nowMs: NINE + HOUR }
   const webhook = due(late), timer = due({ ...late, nowMs: NINE + HOUR + 40 })
@@ -101,6 +115,7 @@ test('the order of a read does not matter and an unclear read is a gap', () => {
 test('a disabled rule or a broken input plans nothing', () => {
   for (const enabled of [false, 'true', 1, undefined]) assert.equal(dueWindow({ ...wake, enabled } as unknown as Wake), 'ignored')
   for (const more of [{ sources: [] }, { sources: [branch, branch] }, { sources: [{ name: ' ', items: [] }] }, { nowMs: NaN }, { nowMs: 1.5, period: undefined }, { period: 'yearly' }, { held: 'no' },
+    { checkpoint: null }, { checkpoint: { evidence: 'x' } }, { checkpoint: { windowUtcMs: null, evidence: 'x' } },
     { checkpoint: { windowUtcMs: NaN, evidence: 'x' } }, { checkpoint: { windowUtcMs: 0, evidence: '' } }]) {
     assert.equal(dueWindow({ ...wake, ...more } as unknown as Wake), 'invalidInput', JSON.stringify(more))
   }
