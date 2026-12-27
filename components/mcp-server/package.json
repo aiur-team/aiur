@@ -1,0 +1,14 @@
+{
+  "name": "@aiur/mcp-server",
+  "version": "0.0.0-local",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "files": [
+    "dist/reads.js", "dist/reads.d.ts",
+    "NOTICE"
+  ],
+  "exports": {
+    "./reads": { "types": "./dist/reads.d.ts", "import": "./dist/reads.js" }
+  }
+}
