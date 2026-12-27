@@ -2,9 +2,15 @@
 import type { Board, Ticket } from './build-board.ts'
 
 type Mode = 'full' | 'line' | 'mini' | 'bar'
-type Row = { ticket: Ticket, col: number, y: number }
+type Row = {
+  ticket: Ticket, col: number, y: number
+  time?: { height: number, caption: string, unknown?: boolean, lane?: number, columns?: number }
+}
 type Label = { y: number, title: string, sub: string, rule: boolean }
-type Section = { items: Row[], labels: Label[], height: number }
+type Section = {
+  items: Row[], labels: Label[], height: number
+  breaks?: { y:number, height:number, label:string }[]
+}
 const full = 9.4 * 13
 const empty = (): Section => ({ items: [], labels: [], height: 0 })
 const date = (ms?: number) => {
@@ -13,7 +19,8 @@ const date = (ms?: number) => {
   return d.setHours(0,0,0,0)
 }
 
-function columns(board: Board, width: number) {
+/** @internal */
+export function columns(board: Board, width: number) {
   const gutter = width < 640 ? 46 : 84
   const avail = Math.max(1,width - gutter - 14)
   const lanes = [...new Set(Object.values(board.sections).flat().map(t=>t.lane))]
@@ -64,7 +71,7 @@ function layoutRows(tickets: Ticket[], grid: ReturnType<typeof columns>, pitch: 
   return { items,bottom:y + pitch*rows }
 }
 
-function history(hist: Ticket[], grid: ReturnType<typeof columns>, spacing: ReturnType<typeof scale>) {
+function history(hist: Ticket[], grid: ReturnType<typeof columns>, spacing: ReturnType<typeof scale>): Section {
   const { items,bottom } = layoutRows(hist,grid,spacing.pitch)
   const labels: Label[] = []
   let prior: number | undefined
@@ -118,7 +125,7 @@ export function layout(board: Board, width: number, height: number, span: number
   const spacing = scale(chronological,grid,span,height)
   const backlog = layoutRows(nq,grid,spacing.pitch)
   return {
-    grid,spacing,
+    timeAxis:false,grid,spacing,
     hist:history(chronological,grid,spacing),
     now:live(now,grid,spacing,minimized),
     plan:planned(plan,grid,spacing),

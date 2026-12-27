@@ -1,13 +1,15 @@
 import type { Scope } from '../shell.ts'
 import { kanban, step, type Board, type Projection, type Ticket } from './build-board.ts'
 import { controls, toolbar, type Filters, type View } from './build-controls.ts'
-import { node } from './build-dom.ts'
+import { reading, type RunReads } from './build-readings.ts'
+import { node, rememberScroll } from './build-dom.ts'
 import { shell, usageUnavailable, type Page, type Theme } from './build-shell.ts'
 
 /** Full viewer identity plus non-secret planning identifiers. Rotate epoch on each mount or executor change. */
 export type BuildBinding = Scope & { executor: string, epoch: string, grant: string }
 /** Host pins the generation and revisions independently and caps expiry to the oldest accepted read. */
 export type BuildStamp = BuildBinding & {
+  activityRevision?: string
   generation: number, queueRevision: string, orderRevision: string, expiresAtMs: number
 }
 type Context = { root: HTMLElement, signal: AbortSignal, current(): boolean }
@@ -47,6 +49,7 @@ export type BuildHost = {
   view?: View
   views?: Partial<Record<Exclude<View, 'Kanban'>, Slot>>
   panels?: Partial<Record<'usage' | 'workers' | 'status', Slot>>
+  runs?: RunReads
   ticket?: (context: TicketContext) => void
   links?: Partial<Record<Page, () => void>>
 }
@@ -57,7 +60,7 @@ const same = (a: BuildBinding, b: BuildBinding) =>
   fields.every(k => named(a[k]) && a[k] === b[k]) && a.instance === b.instance &&
   (a.instance === undefined || named(a.instance))
 const matches = (a: BuildStamp, b: BuildStamp | null) => b && same(a,b) && a.generation === b.generation &&
-  a.expiresAtMs === b.expiresAtMs && a.orderRevision === b.orderRevision && a.queueRevision === b.queueRevision
+  a.activityRevision === b.activityRevision && a.expiresAtMs === b.expiresAtMs && a.orderRevision === b.orderRevision && a.queueRevision === b.queueRevision
 
 function read(host: BuildHost, stamp: BuildStamp, filter: Filters) {
   const value = host.read({ ...filter })
@@ -165,7 +168,8 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
       selected = undefined
       opening.abort()
       if (!current(owner)) return
-      const target = frame.build.contains(origin) ? origin : frame.label
+      const target = frame.build.contains(origin) && origin !== frame.label ? origin :
+        Array.from(frame.build.querySelectorAll<HTMLElement>('[data-id]')).find(el=>el.dataset.id===row.id) ?? frame.label
       target.focus({ preventScroll: true })
     }
     const area = node('div')
@@ -221,13 +225,17 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
     outer.append(vp)
     const bar = toolbar({ display, state, all, available, change, signal })
     content.append(bar.root,outer)
-    frame.build.classList.toggle('list-view', state.view === 'List')
+    frame.build.classList.toggle('list-view', state.view === 'List' || state.view === 'Build order')
     frame.build.classList.toggle('kanban-view', state.view === 'Kanban')
     if (!current(owner)) return
     frame.build.append(usage, workers, status, content)
     if (state.view === 'Kanban') {
       const openCard = host.ticket ? (row: Ticket, origin: HTMLElement) => show(row, origin, owner) : undefined
-      vp.append(kanban(board,display,() => change(() => { state.count += step },'more'),openCard))
+      draw(vp,view => {
+        const more = () => change(() => { state.count += step },'more')
+        const grid = kanban(board,display,more,openCard,row => reading(view,row,host.runs))
+        if (view.current()) vp.append(grid)
+      })
     } else {
       const slot = host.views?.[state.view]
       if (slot) draw(vp,slot,bar)
@@ -247,11 +255,7 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
     if (life.signal.aborted) return false
     const activeNode = document.activeElement
     if (!focus && activeNode instanceof HTMLElement && frame.build.contains(activeNode)) focus = activeNode.dataset.focus
-    const lastView = frame.build.querySelector('.bd-vp')?.getAttribute('aria-label')
-    const scrollers = ['.bd-vp','.kb','.bd-filters'].map(key => {
-      const el = frame.build.querySelector<HTMLElement>(key)
-      return [key,el?.scrollLeft ?? 0,el?.scrollTop ?? 0,Number(el?.dataset.origin ?? 0)] as const
-    })
+    const restoreScroll = rememberScroll(frame.build)
     const turn = ++revision
     retire()
     if (turn !== revision || life.signal.aborted) return false
@@ -264,12 +268,7 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
       frame.status.textContent = 'Snapshot'
       paint(data,owner,focus)
       if (!current(owner)) return false
-      for (const [key,x,y,prior] of scrollers) {
-        if (key !== '.bd-filters' && state.view !== lastView) continue
-        const el = frame.build.querySelector<HTMLElement>(key)
-        const start = Number(el?.dataset.origin ?? 0)
-        el?.scrollTo(x,prior && y < prior ? y*start/prior : y + start - prior)
-      }
+      restoreScroll(state.view)
       const expire = () => {
         if (!current(owner)) return
         const delay = data.stamp.expiresAtMs - host.now()

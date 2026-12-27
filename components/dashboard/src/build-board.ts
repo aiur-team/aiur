@@ -1,6 +1,7 @@
 // Port of build-home/{kanban,cards}.js at be8676b3. See build.css for the original licenses.
 import type { projectPlanning } from '../../build-activity-board/src/planning.ts'
 import { button, labelled, node } from './build-dom.ts'
+import { duration, meter, type reading } from './build-readings.ts'
 import { icon } from './build-icons.ts'
 
 /** @internal */
@@ -23,6 +24,7 @@ export const columns = [['nq','Backlog'], ['plan','To do'], ['now','In progress'
 /** @internal */
 export const step = 40
 
+type Reading = ReturnType<typeof reading>
 const date = (at: number) => new Date(at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
 const ticketKey = (row: Ticket) => JSON.stringify([row.id, row.identity.generation])
 
@@ -44,13 +46,14 @@ function cue(label: string) {
   return el
 }
 
-function status(row: Ticket) {
+function status(row: Ticket, value?: Reading) {
   const line = node('div', 'bd-status')
   const append = (state: string, detail = '') => line.append(node('span', '', state), node('span', '', detail))
   if (row.sec === 'hist') {
     append(row.status === 'not_planned' ? 'Not planned' : 'Closed', row.end === undefined ? '' : date(row.end))
   } else if (row.sec === 'now') {
-    append('Active', row.stalled ? 'No progress' : 'Progress unknown')
+    if (value) append(row.paused ? 'Paused' : 'Active',value.elapsed === undefined ? '' : duration(value.elapsed))
+    else append('Active', row.stalled ? 'No progress' : 'Progress unknown')
   } else if (row.sec === 'nq') append('Open · not queued')
   else {
     const order = row.qpos === null ? 'To do' : 'Q' + row.qpos
@@ -61,7 +64,7 @@ function status(row: Ticket) {
 }
 
 /** @internal */
-export function card(row: Ticket, density: Density, open?: Open) {
+export function card(row: Ticket, density: Density, open?: Open, value?: Reading) {
   const el = node('div', 'bd-card ' + density + ' ' + row.sec)
   el.dataset.id = row.id
   el.dataset.focus = ticketKey(row)
@@ -69,13 +72,15 @@ export function card(row: Ticket, density: Density, open?: Open) {
   const id = node('span', 'bd-id', mark)
   const inner = node('div', 'bd-in')
   const title = node('div', 'bd-title', row.title)
-  const badges = labels(row)
-  const line = status(row)
+  const badges = labels(row).filter(b => !(value && density === 'full' && b === 'Paused'))
+  const line = status(row,value)
   const description = [mark, row.title, ...badges, ...Array.from(line.children, child => child.textContent)]
+  if (value) description.push(value.percent+'%')
   inner.title = description.filter(Boolean).join(' · ')
   if (density === 'line') {
     inner.append(node('span', 'bd-dot'), id, title)
     if (badges.length) inner.append(cue(badges[0] + (badges.length > 1 ? ' +' + (badges.length - 1) : '')))
+    if (value) inner.append(meter(value))
   } else {
     const top = node('div', 'bd-top')
     const glyph = node('span', 'bd-ic')
@@ -89,6 +94,7 @@ export function card(row: Ticket, density: Density, open?: Open) {
       cues.append(...badges.map(cue))
       inner.append(cues)
     }
+    if (value) inner.append(meter(value))
     inner.append(line)
   }
   el.append(inner)
@@ -107,7 +113,7 @@ export function card(row: Ticket, density: Density, open?: Open) {
 
 /** Keep BO-40's unfiltered queue rank. BO-58 supplies both the section and order. */
 /** @internal */
-export function kanban(board: Board, display: Display, more: () => void, open?: Open) {
+export function kanban(board: Board, display: Display, more: () => void, open?: Open, read?: (row: Ticket) => Reading) {
   const grid = labelled(node('div', 'kb'), 'Kanban board', 'region')
   for (const [key, label] of columns) {
     if (!display.columns.has(key)) continue
@@ -118,7 +124,7 @@ export function kanban(board: Board, display: Display, more: () => void, open?: 
     const heading = node('h3', 'kb-h', label)
     heading.append(node('em', '', count.toLocaleString()))
     section.append(heading)
-    for (const row of shown) section.append(card(row, display.density, open))
+    for (const row of shown) section.append(card(row,display.density,open,key === 'now' ? read?.(row) : undefined))
     if (!count) section.append(node('div', 'kb-empty', 'No tickets'))
     if (count > shown.length) {
       const next = button('lr-more kb-more', 'Show ' + Math.min(step, count - shown.length) + ' more', more)

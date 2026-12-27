@@ -39,29 +39,8 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
 FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
 */
-@scope (.aiur-build) {
-.bd-bar {
-  flex: none;
-  height: .32em;
-  border-radius: 999px;
-  background: var(--surface-3);
-  overflow: hidden;
-} .bd-bar i {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--good);
-} .ag-stuck .bd-bar i {
-  background: var(--block);
-} .ag-idle .bd-bar i {
-  background: var(--faint);
-} .bd-card.line .bd-bar {
-  position: absolute;
-  left: .65em;
-  right: .65em;
-  bottom: 3px;
-  height: 2px;
-} .lst {
+@scope (.aiur-build) to (.bd-fleet) {
+.lst {
   display: inline-flex;
   align-items: center;
   gap: .4rem;
@@ -262,20 +241,6 @@ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
   width: 15px;
   height: 15px;
   object-fit: contain;
-} .lr-pg {
-  display: flex;
-  align-items: center;
-  gap: .5rem;
-} .lr-pg .bd-bar {
-  flex: 1;
-  height: 4px;
-} .lr-pg .bd-bar i {
-  background: oklch(.74 .16 var(--ph));
-} .lr-pg b {
-  font: 600 .72rem "Aiur Build JetBrains Mono", monospace;
-  color: oklch(.78 .15 var(--ph));
-  min-width: 3ch;
-  text-align: right;
 } .lr.now {
   background-image: linear-gradient(90deg, oklch(.74 .15 var(--ph, 90) / .05), transparent);
 } .c-dp {

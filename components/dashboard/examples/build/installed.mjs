@@ -2,6 +2,9 @@ import { readFileSync } from 'node:fs'
 
 // Type-check against the checkout. The browser must exercise the actual installed entry points.
 const entries = new Map([
+  ['../../src/build-gantt.ts', '@aiur/dashboard/build-gantt'],
+  ['../../src/build-order.ts', '@aiur/dashboard/build-order'],
+  ['../../../group-build-order/renderer/review.ts', '@aiur/group-build-order/review'],
   ['../../src/build-list.ts', '@aiur/dashboard/build-list'],
   ['../../src/build-timeline.ts', '@aiur/dashboard/build-timeline'],
   ['../../src/build.ts', '@aiur/dashboard/build'],
@@ -11,9 +14,9 @@ const entries = new Map([
 ])
 
 export function installedHost(path) {
-  return readFileSync(path, 'utf8').replace(/from '([.][.][^']+)'/g, (_, local) => {
+  return readFileSync(path, 'utf8').replace(/(from |import\()'([.][.][^']+)'/g, (_, prefix, local) => {
     const name = entries.get(local)
     if (!name) throw Error('Unknown browser entry ' + local)
-    return "from '" + name + "'"
+    return prefix + "'" + name + "'"
   })
 }
