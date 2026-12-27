@@ -1,5 +1,5 @@
 ---
-name: aiur-deploy-verify
+name: aiur-deploy
 description: Verify the running build and actual traffic on each approved deployment target before reporting a release or joint QA result.
 ---
 
@@ -10,7 +10,7 @@ Use `/aiur-deploy` for a read-only `verifyTarget` decision. Separate landing, re
 1. **Pin the intent.** Record the project, environment, authorized host and instance, operation key, deployment ID, approved routes and audience, expected immutable digest and prior known healthy revision and digest. Bind the intended source revision to the artifact. A later build needs evidence that it includes that revision.
 2. **Read the controller.** Use authorized, time-bounded history through the latest revision. Require exactly one record for that target and key across all pages. It must be complete, current and healthy. Recover a lost ID only from that record. A supplied ID must match. On Kubernetes pin context, namespace, workload and revision with an explicit rollout timeout. A successful status command alone proves no serving identity.
 3. **Check the route.** Confirm actual traffic matches the approved exposure exactly. In an independent ordinary-user session, make the approved functional read through that route. Check the responding instance, serving digest and expected behavior. A fixture, privileged shortcut or healthy predecessor cannot pass.
-4. **Close the receipt.** Recheck identity, grant, health and exposure. Require complete controller and traffic history spanning the read, including a revision that advances on every change. Record the observations, times, evidence references, probe ID, expected and actual result. Return `verified` only for an unchanged match. Otherwise return `held(reason)`. Distinguish a confirmed mismatch from unknown evidence and name the missing check. Keep a separately authorized restore unverified until the prior healthy digest passes the same checks.
+4. **Close the receipt.** Recheck identity, grant, health and exposure. Require complete controller and traffic history spanning the read, including a revision that advances on every change. Record the observations, times, evidence references, probe ID, expected and actual result. Return `verified` only for an unchanged match. Otherwise return `held(reason)`. Distinguish a confirmed mismatch from unknown evidence and name the missing check. For a separately authorized restore, return `rollback_verified` only after the prior healthy digest passes the same checks. If recovery fails or cannot be confirmed, return `unresolved(observedDigest, reason)` and stop.
 
 ## Two-host example · simulated
 
