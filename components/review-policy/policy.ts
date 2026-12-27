@@ -31,7 +31,7 @@ export type ReviewInput = {
 
 /**
  * Explain which review policy applies and which approvals are missing for this head. The result grants no
- * merge authority.
+ * merge authority. The host supplies authenticated account IDs. An alternate spelling can only deny independence.
  */
 export function evaluateReview(input: ReviewInput) {
   const { repository, pr, head, policyRev, policy, coverage, ticket } = input
@@ -73,7 +73,7 @@ export function evaluateReview(input: ReviewInput) {
   const reasons: string[] = []
   if (mode === 'required') {
     const approved = input.approvals.some(({ by, head: reviewed }) =>
-      reviewed === head && by.trim() && by !== input.author &&
+      reviewed === head && by.trim() && by.trim().toLowerCase() !== input.author?.trim().toLowerCase() &&
       policy.humans.includes(by) && (!ownerOnly || by === policy.owner))
     if (!approved) reasons.push(ownerOnly ? 'Verified human owner approval required on this head'
       : 'Independent human approval required on this head')
