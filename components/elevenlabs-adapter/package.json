@@ -6,12 +6,18 @@
   "type": "module",
   "files": [
     "dist/bind.js", "dist/bind.d.ts",
+    "dist/media.js", "dist/media.d.ts",
+    "dist/quota.js", "dist/quota.d.ts",
     "NOTICE"
   ],
   "exports": {
-    "./bind": { "types": "./dist/bind.d.ts", "import": "./dist/bind.js" }
+    "./bind": { "types": "./dist/bind.d.ts", "import": "./dist/bind.js" },
+    "./media": { "types": "./dist/media.d.ts", "import": "./dist/media.js" },
+    "./quota": { "types": "./dist/quota.d.ts", "import": "./dist/quota.js" }
   },
   "aiurTypes": {
-    "./bind": "web+node"
+    "./bind": "web+node",
+    "./media": "web+node",
+    "./quota": "web+node"
   }
 }
