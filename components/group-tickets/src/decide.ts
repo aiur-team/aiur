@@ -5,6 +5,8 @@ type Step = {
   paused?: string
   deferred?: string
   deferredUntilMs?: number
+  /** Enumeration for this step at the current revision. Unknown delivery stays in the list as null. */
+  prerequisiteCoverage?: 'complete' | 'partial' | 'stale' | 'unavailable' | 'unknown'
   prerequisites?: readonly { id: string, delivered: boolean | null }[]
   requests?: readonly { id: string, required: boolean, answered: boolean }[]
 }
@@ -83,9 +85,15 @@ export function decide(snapshot: Snapshot) {
     const before = pauses.length + blockers.length
     if (step.paused) pauses.push({ step: step.id, reason: step.paused })
     if (step.deferred && !expired(step.deferredUntilMs, atMs)) blockers.push({ step: step.id, reason: step.deferred })
-    for (const dep of step.prerequisites ?? []) {
+    const needs = step.prerequisites
+    const listed = Array.isArray(needs) && Array.from(needs).every(dep => typeof dep?.id === 'string' && dep.id.trim())
+    if (distinct && (step.prerequisiteCoverage !== 'complete' || !listed)) {
+      blockers.push({ step: step.id, reason: 'prerequisites not enumerated' })
+      gaps.push('prerequisites:' + step.id)
+    }
+    for (const dep of listed ? needs : []) {
       if (dep.delivered !== true) blockers.push({ step: step.id, reason: 'prerequisite:' + dep.id })
-      if (dep.delivered === null) gaps.push('prerequisite:' + dep.id)
+      if (typeof dep.delivered !== 'boolean') gaps.push('prerequisite:' + dep.id)
     }
     for (const q of step.requests ?? []) {
       if (q.required && !q.answered) blockers.push({ step: step.id, reason: 'request:' + q.id })
@@ -93,7 +101,7 @@ export function decide(snapshot: Snapshot) {
     if (!held && distinct && before === pauses.length + blockers.length) runnable.push(step.id)
   }
 
-  const pending = e.prs.filter(pr => pr.state !== 'merged')
+  const pending = e.prs.filter(pr => pr.state !== 'merged').sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
   const finished = !gaps.length && !pending.length && !e.steps.length &&
     e.children.every(child => child === true) &&
     (e.proof === 'noChange' || (e.proof === 'merged' && e.prs.length > 0))
@@ -122,13 +130,17 @@ export function decide(snapshot: Snapshot) {
     const paused = e.steps.some(step => step.paused)
     const independent = (id?: string) => !paused || e.steps.some(step => step.id === id && !step.paused)
     let withheld = false
+    let preview: Pull | undefined
     for (const pr of pending) {
       const f = pr.finding
       if (e.attempt === 'waiting' && f?.actionable && !f.handled && f.head === pr.head && f.base === pr.base) {
-        if (independent(f.step)) return result('repair', 'current finding', pr.id, pr.base, pr.head, f.revision)
-        withheld = true
+        if (!independent(f.step)) withheld = true
+        else if (f.step && runnable.includes(f.step)) return result('repair', 'current finding', pr.id, pr.base, pr.head, f.revision)
+        else preview ??= pr
       }
     }
+    // Preserve a repair preview for an unscoped or waiting finding. It cannot authorize a turn.
+    if (preview) return result('repair', 'current finding', preview.id, preview.base, preview.head, preview.finding!.revision)
     // An open finding on this head needs a fix first, even if only the base moved.
     const ready = pending.find(pr => pr.state === 'readyForReview' &&
       !(pr.finding?.actionable && !pr.finding.handled && pr.finding.head === pr.head))

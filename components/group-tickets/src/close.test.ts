@@ -103,7 +103,7 @@ test('generation 4 proof after reopen to 5 closes nothing, current cancellation 
   const dependent = record().evidence
   const prerequisites = [{ id: ticket.ref, delivered: cancelledTicket.delivered }]
   const three = decide({ ...ticket, atMs: 15, evidence: { ...dependent,
-    steps: ['audio', 'physics', 'input'].map(id => ({ id, prerequisites })), children: [], proof: null,
+    steps: ['audio', 'physics', 'input'].map(id => ({ id, prerequisiteCoverage: 'complete' as const, prerequisites })), children: [], proof: null,
     ready: true, automatic: true, attempt: 'none', confirmedLaunch: false, owner: 'free' } })
   assert.deepEqual(three.runnable, [])
   assert.equal(three.blockers.length, 3)

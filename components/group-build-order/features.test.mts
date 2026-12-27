@@ -31,7 +31,7 @@ test('The saved V1 waves agree with the planner. A missing prerequisite still ho
     return decide({ ref: ticket.id, revision, scope: 'local', generation: '1', atMs: 100,
       evidence: { complete: true, closed: false, confirmedLaunch: false, attempt: 'none', owner: 'free',
         ready: true, automatic: true, granted: true, competingOffer: false, labels: [], children: [], prs: [],
-        proof: null, steps: [{ id: 'consumer', prerequisites }] } }).action
+        proof: null, steps: [{ id: 'consumer', prerequisiteCoverage: 'complete', prerequisites }] } }).action
   }
   assert.equal(next(ticket.depends_on.slice(1)), 'none')
   assert.equal(next(ticket.depends_on), 'start')

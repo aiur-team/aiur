@@ -40,7 +40,7 @@ export type TicketJournal = Omit<Snapshot, 'evidence'> & {
 }
 
 type Grant = Target & {
-  actions: readonly (Control['kind'] | Notice['kind'])[], claimGeneration?: string, expiresAtMs: number
+  actions: readonly (Control['kind'] | Notice['kind'] | 'start')[], claimGeneration?: string, expiresAtMs: number
 }
 
 function project(current: TicketJournal) {
@@ -104,23 +104,30 @@ function control(current: TicketJournal, input: Control, grant: Grant, next: str
   return { status: 'applied', receipt }
 }
 
-function proposal(current: TicketJournal, input: Wake, grant: Grant): Result {
+function inspect(current: TicketJournal, input: Wake, grant: Grant) {
   const { attempt, evidence, publishedHead } = current
-  const { pull: requested, actor, claimGeneration } = input
-  const locked = { status: 'withheld' } as const
+  const { pull: requested, claimGeneration } = input
   if (!requested || !text(attempt) || attempt !== input.attempt || !text(claimGeneration) ||
       evidence.confirmedLaunch !== true || !['running', 'waiting', 'stopped'].includes(evidence.attempt) ||
       grant.claimGeneration !== claimGeneration || publishedHead !== requested.head ||
-      ![requested.id, requested.head, requested.base].every(text)) return locked
+      ![requested.id, requested.head, requested.base].every(text)) return
   const pull = { id: requested.id, head: requested.head, base: requested.base }
   const matches = evidence.prs.filter(pr => pr.id === pull.id)
   const pr = matches[0]
-  if (matches.length !== 1 || pr.head !== pull.head || pr.base !== pull.base) return locked
-  const decision = decide({ ...current, evidence: { ...evidence, prs: [pr] } })
-  const { action, key, runnable, pauses, blockers } = decision
-  if ((action !== 'requestReview' && action !== 'repair') || !key || !grant.actions.includes(action)) return locked
+  if (matches.length !== 1 || pr.head !== pull.head || pr.base !== pull.base) return
+  const { action, key, runnable, pauses, blockers } = decide({ ...current, evidence: { ...evidence, prs: [pr] } })
+  if ((action !== 'requestReview' && action !== 'repair') || !key || !grant.actions.includes(action)) return
   const f = pr.finding
-  if (f && (typeof f.handled !== 'boolean' || typeof f.actionable !== 'boolean')) return locked
+  if (f && (typeof f.handled !== 'boolean' || typeof f.actionable !== 'boolean')) return
+  return { action, attempt, key, pr, pull, f, runnable, pauses, blockers }
+}
+
+function proposal(current: TicketJournal, input: Wake, grant: Grant): Result {
+  const checked = inspect(current, input, grant)
+  const locked = { status: 'withheld' } as const
+  if (!checked) return locked
+  const { actor, claimGeneration } = input
+  const { action, attempt, key, pr, pull, f, runnable, pauses, blockers } = checked
   if (action === 'requestReview') {
     if (input.finding !== undefined || input.wait !== undefined) return locked
     // A merge of the base can move the head while leaving the rejected patch intact.
@@ -139,7 +146,7 @@ function proposal(current: TicketJournal, input: Wake, grant: Grant): Result {
       (input.finding !== undefined && input.finding !== f.revision) ||
       (pauses.length + blockers.length > 0 && (!f.step || !runnable.includes(f.step)))) return locked
   // Every finding for this wait goes to the same writer. Workflow owns resumption.
-  const notification = JSON.stringify([current.scope, current.ref, current.generation, action, attempt, wait.id])
+  const notification = repairKey(current, attempt, wait.id)
   for (const [id, sent] of current.notifications) {
     if (id !== notification && sent.kind === 'repair' && sent.findings.includes(f.revision) &&
         isDeepStrictEqual(sent.pull, pull)) return locked
@@ -156,11 +163,49 @@ function proposal(current: TicketJournal, input: Wake, grant: Grant): Result {
   return { status: 'applied', notification }
 }
 
+function repairKey(ticket: TicketJournal, attempt: string, wait: string) {
+  return JSON.stringify([ticket.scope, ticket.ref, ticket.generation, 'repair', attempt, wait])
+}
+
+function authorized(input: Target, current: TicketJournal, grant: Grant | null): grant is Grant {
+  return !!grant && sameTicket(input, current) && sameTicket(input, grant) && grant.actor === input.actor &&
+    Array.isArray(grant.actions) && Number.isSafeInteger(current.atMs) && current.atMs >= 0 &&
+    Number.isSafeInteger(grant.expiresAtMs) && current.atMs < grant.expiresAtMs
+}
+
+type Turn = { step: string } & (Wake | (Target & { kind: 'start', claimGeneration: string }))
+
+/**
+ * Recheck the exact Workflow step against locked ticket and claim facts before offering or
+ * admitting a turn. Use the same wait for retries. Workflow and Runner own single admission.
+ */
+export function mayStartStep(current: TicketJournal, grant: Grant | null, input: Turn): boolean {
+  const { scope, ref, generation, actor, step, claimGeneration } = input
+  const e = current.evidence
+  if (![scope, ref, generation, actor, step, claimGeneration, current.revision].every(text) ||
+      !authorized(input, current, grant) || grant.claimGeneration !== claimGeneration ||
+      e.complete !== true || e.closed !== false || e.owner !== 'self' || e.granted !== true) return false
+  if (input.kind === 'start') {
+    const decision = decide(current)
+    return current.attempt === null && e.ready === true && e.automatic === true && e.competingOffer === false &&
+      e.confirmedLaunch === false && grant.actions.includes('start') &&
+      decision.action === 'start' && decision.runnable[0] === step
+  }
+  if (input.kind !== 'wake') return false
+  const checked = inspect(current, input, grant)
+  const wait = current.wait
+  if (checked?.action !== 'repair' || !checked.runnable.includes(step) ||
+      !text(input.finding) || checked.f?.revision !== input.finding || checked.f.step !== step ||
+      !wait || !text(wait.id) || wait.id !== input.wait || wait.attempt !== checked.attempt ||
+      wait.claimGeneration !== claimGeneration) return false
+  const sent = current.notifications.get(repairKey(current, checked.attempt, wait.id))
+  return sent?.kind === 'repair' && sent.writer === actor && sent.claimGeneration === claimGeneration &&
+    sent.wait === wait.id && sent.attempt === checked.attempt && isDeepStrictEqual(sent.pull, checked.pull) &&
+    sent.findings.includes(input.finding)
+}
+
 function reconcile(input: TicketIntent, current: TicketJournal, grant: Grant | null, next: string | null): Result {
-  if (!sameTicket(input, current) || !grant || !sameTicket(input, grant) || grant.actor !== input.actor ||
-      !Array.isArray(grant.actions) ||
-      !Number.isSafeInteger(current.atMs) || current.atMs < 0 ||
-      !Number.isSafeInteger(grant.expiresAtMs) || current.atMs >= grant.expiresAtMs) return { status: 'withheld' }
+  if (!authorized(input, current, grant)) return { status: 'withheld' }
   const view = project(current)
   const e = current.evidence
   if (!text(next) || !text(current.revision) || next === current.revision || e.closed !== false ||

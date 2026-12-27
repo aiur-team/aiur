@@ -57,12 +57,13 @@ export async function read(request: Request, fetchPage: (request: Request) => Pr
 
   const fields = [...new Set(target.fields)]
   const supported = (key: string) => Object.hasOwn(page.values, key)
-  const dependencies = prerequisites?.items.map(reference)
+  const dependencies = Array.isArray(prerequisites?.items)
+    ? Array.from(prerequisites.items, item => item ? reference(item) : undefined) : undefined
   const invalidDependency = dependencies?.includes(undefined)
   return {
     kind: 'ok', ref, revision, state, lifecycle, reason,
     values: Object.fromEntries(fields.filter(supported).map(key => [key, page.values[key]])),
-    unsupported: fields.filter(key => !supported(key)),
+    unsupported: fields.filter(key => !supported(key) && !(key === 'prerequisites' && prerequisites)),
     labels: labels?.items,
     prerequisites: dependencies?.filter(id => id !== undefined),
     generation: generation?.trim() ? generation : undefined,
@@ -70,7 +71,7 @@ export async function read(request: Request, fetchPage: (request: Request) => Pr
     next: history?.next ? JSON.stringify({ ref, revision, next: history.next }) : undefined,
     coverage: {
       labels: labels?.coverage ?? 'unknown',
-      prerequisites: invalidDependency ? 'unknown' : prerequisites?.coverage ?? 'unknown',
+      prerequisites: !dependencies || invalidDependency ? 'unknown' : prerequisites?.coverage ?? 'unknown',
       incarnation: generation?.trim() ? 'complete' : 'unknown',
       history: history?.next && history.coverage === 'complete' ? 'partial' : history?.coverage ?? 'unknown',
     },

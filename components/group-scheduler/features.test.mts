@@ -83,7 +83,7 @@ function candidate(intake: IntakeState, work: string, kind: 'fresh' | 'repair' |
   const ticket = decide({ ref: work, revision: 'ticket-1', generation: '1', scope: intake.target, atMs: intake.atMs,
     evidence: { intake, complete: true, closed: false, confirmedLaunch: repair, owner: repair ? 'self' : 'free',
       attempt: repair ? 'waiting' : 'none', granted: true, competingOffer: false, ready: true, automatic: true,
-      labels: paused ? ['aiur:paused'] : [], children: [], proof: null, steps: [{ id: 'build' }],
+      labels: paused ? ['aiur:paused'] : [], children: [], proof: null, steps: [{ id: 'build', prerequisiteCoverage: 'complete', prerequisites: [] }],
       prs: repair ? [{ id: 'PR-1', head: 'h1', base: 'b1', state: 'review', finding }] : [] } })
   assert.equal(ticket.intake?.mode, intake.mode)
   assert.equal(ticket.action, paused ? 'none' : repair ? 'repair' : 'start')

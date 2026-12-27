@@ -217,7 +217,7 @@ function ticket(work: string, changes: Partial<Snapshot['evidence']> = {}) {
     evidence: {
       complete: true, closed: false, confirmedLaunch: false, attempt: 'none',
       owner: 'free', ready: true, automatic: true, granted: true, competingOffer: false,
-      labels: [], steps: [{ id: 'edit' }], children: [], prs: [], proof: null, ...changes,
+      labels: [], steps: [{ id: 'edit', prerequisiteCoverage: 'complete', prerequisites: [] }], children: [], prs: [], proof: null, ...changes,
     },
   })
   return task(work, { eligible: decision.eligible, reason: decision.reason })
@@ -240,7 +240,7 @@ function funded(gateway: string, funding: 'funded' | 'exhausted' | 'unknown') {
 test('unknown dependencies, an uncertain launch or triage cannot block a verified independent ticket', () => {
   const cpu = host('cpu')
   const waiting = { ...ticket('change', {
-    steps: [{ id: 'edit', prerequisites: [{ id: 'base', delivered: null }] }],
+    steps: [{ id: 'edit', prerequisiteCoverage: 'complete', prerequisites: [{ id: 'base', delivered: null }] }],
   }), pin: target('cpu'), urgency: 5 }
   const uncertain = ticket('unknown', { attempt: 'unknown' })
   const triage = ticket('triage', { ready: false })

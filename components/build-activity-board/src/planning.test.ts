@@ -18,7 +18,7 @@ const revision = (id: string) => 'issue-' + id
 const ref = (id: string) => JSON.stringify(['github', host, repository, id])
 
 /** Calls the V1 owners on local in-memory sources. Private rows never leave projectScope. */
-async function fixture(second = false, privateCount = 1) {
+async function fixture(second = false, privateCount = 1, missing?: string) {
   const generation = second ? 2 : 1
   const asOfMs = Date.parse('2026-12-22T10:00:00Z') + generation
   const observedMs = asOfMs - 4
@@ -29,6 +29,9 @@ async function fixture(second = false, privateCount = 1) {
   const pickup = ['2', '4', '7']
   const tracker = githubTracker({
     host, repo: repository, pickup: { label: 'todo', publicOffer: 'donate:open', trusted: id => id === 8 },
+    async prerequisites(issue) {
+      return issue.nativeId === missing ? null : { ...issue, coverage: 'complete', items: [] }
+    },
     async launch({ number }) {
       return number === '5' ? { incarnation: 'created', status: 'confirmed', atMs: observedMs - 4000 } : null
     },
@@ -51,16 +54,20 @@ async function fixture(second = false, privateCount = 1) {
   const collected = await Promise.all(ids.map(async id => {
     const ticket = await read({
       provider: 'github', instance: host, project: repository, nativeId: id,
-      fields: ['title', 'body', 'ready', 'launch']
+      fields: ['title', 'body', 'ready', 'launch', 'prerequisites']
     }, tracker.fetchPage)
     assert(ticket.kind === 'ok' && ticket.labels && ticket.generation && typeof ticket.values.title === 'string')
     const { generation, lifecycle } = ticket
     const active = lifecycle === 'Active'
+    const step = {
+      id: 'build', prerequisiteCoverage: ticket.coverage.prerequisites,
+      prerequisites: ticket.prerequisites?.map(id => ({ id, delivered: null })),
+    }
     const { pauses, blockers } = decide({
       ...ticket, generation, scope: repository, atMs: asOfMs, evidence: {
         complete: true, closed: lifecycle === 'Done', confirmedLaunch: active, owner: active ? 'self' : 'free',
         attempt: active ? 'running' : 'none', ready: ticket.values.ready === true, automatic: true, granted: false,
-        competingOffer: false, labels: ticket.labels, steps: [{ id: 'build' }], children: [], prs: [], proof: null,
+        competingOffer: false, labels: ticket.labels, steps: [step], children: [], prs: [], proof: null,
       }
     })
     return { ticket, row: { id, generation, lifecycle, title: ticket.values.title, feature: '1', epic: 'ship', lane: id === '2' ? 'docs' : 'general', pauses, blockers } }
@@ -139,6 +146,18 @@ test('hidden prerequisites stay unnamed and narrow filters preserve full authori
   const combined = show({ ...a, control: { ...a.current, state: { scope: { held: true } } } })
   assert.deepEqual(ticketIds(combined.sections.plan), ['3', '2'])
   assert.deepEqual(ticketIds(combined.sections.now), ['5'])
+})
+
+test('an unreadable tracker list holds only the affected work without losing its queue rank', async () => {
+  const held = async (missing?: string) => {
+    const a = await fixture(false, 1, missing)
+    const view = show({ ...a, control: { ...a.current, state: { scope: { held: true } } } })
+    return view.sections.plan.map(row => [row.id, row.qpos])
+  }
+  const ready = [['3', 1], ['2', 2]]
+  assert.deepEqual(await held(), ready)
+  assert.deepEqual(await held('4'), [...ready, ['4', null]])
+  assert.deepEqual(await held(), ready)
 })
 
 test('one stale page, executor or old work binding invalidates the read', async () => {
