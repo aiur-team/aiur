@@ -79,7 +79,12 @@ test('cancel D1, then open D2 before D1 resolves, retaining only D2 and the type
   assert.equal(signals[1].aborted, false)
   assert.equal(media.state.text, 'When? preview')
   assert.equal(await media.stopDictation(), true)
-  assert.deepEqual(media.compose(draft), { ...plain, text: 'When? message' })
+  const saved = { ...draft, text: 'When? message', version: 2 }
+  assert.equal(media.state.text, saved.text)
+  assert.equal(media.compose(draft), null)
+  assert.equal(media.compose(saved), null)
+  media.update(saved)
+  assert.deepEqual(media.compose(saved), { ...saved, attachmentIds: [] })
   assert.deepEqual(second.calls, ['stop'])
 })
 
@@ -129,7 +134,7 @@ test('legacy dictation and voice handles missing mute support are released, repo
 
 test('a correction or another scope discards provisional input, even with identical words and keys', async () => {
   const others = [
-    { ...draft, draftId: 'new' }, { ...draft, version: 2 }, { ...draft, text: 'corrected' },
+    { ...draft, draftId: 'new' }, { ...draft, version: 2 }, { ...draft, version: 2, text: 'corrected' },
     ...['account', 'project', 'thread', 'attempt'].map(field => ({ ...draft, scope: { ...scope, [field]: 'other' } })),
   ]
   for (const next of others) {
@@ -229,10 +234,10 @@ test('replacing a screenshot in the same slot cancels its upload and releases on
 })
 
 test('dispose or a draft switch releases ready and late previews, isolating identical slot names', async () => {
-  for (const change of ['unmount', 'account', 'draft']) {
+  for (const change of ['unmount', 'account', 'project', 'thread', 'attempt', 'draft']) {
     const late = preview('late')
     const ready = preview('ready')
-    const next = { ...draft, ...(change === 'draft' ? { version: 2 } : { scope: { ...scope, account: 'bo' } }) }
+    const next = { ...draft, ...(change === 'draft' ? { draftId: 'new' } : { scope: { ...scope, [change]: 'other' } }) }
     const upload = Promise.withResolvers<typeof late>()
     const signals: AbortSignal[] = []
     const media = bindMedia({
@@ -285,7 +290,7 @@ class Input extends EventTarget {
   }
 }
 
-test('the real composer sends only current attachment IDs and releases the refused preview', async () => {
+test('the real composer keeps a screenshot through edits and a refused send until the retry is accepted', async () => {
   const input = new Input()
   const removed = preview('removed')
   const kept = preview('kept')
@@ -299,6 +304,7 @@ test('the real composer sends only current attachment IDs and releases the refus
     async onSend(message) {
       const outgoing = media.compose(message)
       if (outgoing) sent.push(outgoing)
+      if (sent.length === 2) return { status: 'accepted', draftId: message.draftId, version: message.version, messageId: 'm' }
       return { status: 'refused' }
     },
   })
@@ -308,15 +314,161 @@ test('the real composer sends only current attachment IDs and releases the refus
   initial.resolve(removed)
   assert.equal(await pending, false)
   await media.attach('keep', screenshot)
-  assert.deepEqual(sent, [])
+  input.edit('ticket question, edited')
+  assert.equal(sent.length, 0)
   const { draftId, version } = composer.state
   assert.deepEqual(await composer.send(), { status: 'refused' })
   assert.deepEqual(sent, [{ scope, draftId, version, text: input.value, attachmentIds: ['kept'] }])
-  assert.equal(input.value, 'ticket question')
+  assert.equal(input.value, 'ticket question, edited')
+  assert.deepEqual([removed.releases, kept.releases], [1, 0])
+  assert.deepEqual(media.compose({ ...composer.state, scope })?.attachmentIds, ['kept'])
+  assert.deepEqual(await composer.send(), { status: 'accepted', messageId: 'm' })
+  assert.deepEqual(sent[1], { scope, draftId, version: version + 1, text: 'ticket question, edited', attachmentIds: ['kept'] })
+  assert.equal(uploads, 2)
+  assert.equal(input.value, '')
   assert.deepEqual([removed.releases, kept.releases], [1, 1])
   assert.deepEqual(media.compose({ ...composer.state, scope })?.attachmentIds, [])
   media.dispose()
   composer.dispose()
+})
+
+test('a rejected stop releases its own recorder even after a second recording has started', async () => {
+  for (const replacement of [false, true]) {
+    const failed = Promise.withResolvers<string>()
+    const signals: AbortSignal[] = []
+    const errors: string[] = []
+    const first = recorder()
+    const second = recorder()
+    const media = bindMedia({
+      dictation: {
+        start({ signal }) {
+          signals.push(signal)
+          return signals.length === 1 ? { ...first.session, stop: () => failed.promise } : second.session
+        },
+      },
+      onError(action) { errors.push(action) },
+    })
+    media.update(draft)
+    await media.startDictation()
+    const stop = media.stopDictation()
+    if (replacement) {
+      media.update({ ...draft, version: 2 })
+      assert.equal(await media.startDictation(), true)
+    }
+    failed.reject(Error('stop failed'))
+    assert.equal(await stop, false)
+    assert.equal(signals[0].aborted, true)
+    assert.deepEqual(first.calls, ['cancel'])
+    assert.deepEqual(errors, replacement ? [] : ['dictation'])
+    assert.equal(media.state.text, draft.text)
+    assert.deepEqual(second.calls, [])
+    assert.equal(media.state.dictation, replacement ? 'recording' : 'idle')
+    media.dispose()
+  }
+})
+
+test('a muted finish discards all returned words even if a partial arrived before mute', async () => {
+  let speak!: (value: string) => void
+  const mic = recorder('must not be used')
+  const media = bindMedia({
+    dictation: {
+      start({ onPartial }) {
+        speak = onPartial
+        return mic.session
+      },
+    },
+  })
+  media.update(draft)
+  await media.startDictation()
+  speak('before mute')
+  media.setMuted(true)
+  speak('during mute')
+  await media.stopDictation()
+  assert.deepEqual(mic.calls, [true, 'stop'])
+  assert.deepEqual(media.compose(draft), plain)
+  assert.equal(media.state.text, draft.text)
+})
+
+test('the real composer must save dictated words at a new version with the same selected screenshot', async () => {
+  const input = new Input()
+  const photo = preview('shot/5')
+  const sent: (OutgoingMessage & { attachmentIds: string[] })[] = []
+  const media = bindMedia({ upload: () => photo, dictation: { start: () => recorder('Monday').session } })
+  const composer = bindComposer({
+    input, scope, drafts: new Map(),
+    onState(state) { media.update({ ...state, scope }) },
+    async onSend(message) {
+      const composed = media.compose(message)
+      if (!composed) return false
+      sent.push(composed)
+      return { status: 'accepted', draftId: message.draftId, version: message.version, messageId: 'm' }
+    },
+  })
+  input.edit('Meet on')
+  await media.attach('photo', screenshot)
+  const original = { ...composer.state, scope }
+  await media.startDictation()
+  await media.stopDictation()
+  assert.equal(media.state.text, 'Meet on Monday')
+  media.update(original)
+  assert.equal(media.compose(original), null)
+  const sameKey = { ...original, text: media.state.text }
+  media.update(sameKey)
+  assert.equal(media.compose(sameKey), null)
+  assert.deepEqual(await composer.send(), { status: 'refused' })
+  assert.deepEqual(sent, [])
+  assert.equal(media.state.text, 'Meet on Monday')
+  assert.equal(media.compose({ ...composer.state, scope }), null)
+  input.edit(media.state.text)
+  const saved = { ...composer.state, scope }
+  assert.ok(saved.version > original.version)
+  assert.equal(photo.releases, 0)
+  media.update(original)
+  assert.equal(media.compose(original), null)
+  assert.deepEqual(await composer.send(), { status: 'accepted', messageId: 'm' })
+  assert.deepEqual(sent, [{
+    scope, draftId: saved.draftId, version: saved.version, text: 'Meet on Monday', attachmentIds: [photo.id],
+  }])
+  assert.equal(photo.releases, 1)
+  media.dispose()
+  composer.dispose()
+})
+
+test('a text edit ends the recorder but preserves a selected upload and rejects its removed or replaced completion', async () => {
+  for (const action of ['keep', 'remove', 'replace']) {
+    const image = preview('shot/1')
+    const next = preview('shot/2')
+    const mic = recorder()
+    const active = Promise.withResolvers<typeof image>()
+    const signals: AbortSignal[] = []
+    const media = bindMedia({
+      dictation: { start: () => mic.session },
+      upload(file, { signal }) {
+        signals.push(signal)
+        return signals.length === 1 ? active.promise : next
+      },
+    })
+    media.update(draft)
+    const added = media.attach('photo', screenshot)
+    await media.startDictation()
+    const edited = { ...draft, text: 'Corrected', version: 2 }
+    media.update(edited)
+    assert.deepEqual(mic.calls, ['cancel'])
+    assert.equal(media.compose(edited), null)
+    assert.equal(signals[0].aborted, false)
+    if (action === 'remove') media.removeAttachment('photo')
+    if (action === 'replace') await media.attach('photo', screenshot)
+    active.resolve(image)
+    assert.equal(await added, action === 'keep')
+    assert.equal(signals[0].aborted, action !== 'keep')
+    const expected = action === 'remove' ? [] : [action === 'keep' ? image.id : next.id]
+    assert.deepEqual(media.compose(edited), { ...edited, attachmentIds: expected })
+    assert.equal(image.releases, Number(action !== 'keep'))
+    media.dispose()
+    assert.equal(image.releases, 1)
+    if (action !== 'replace') next.release()
+    assert.equal(next.releases, 1)
+  }
 })
 
 test('every ordering of seven startup, completion, cancellation and teardown events', async () => {
@@ -372,9 +524,11 @@ test('every ordering of seven startup, completion, cancellation and teardown eve
       if (!stopped && seen.has('ready')) assert.equal(mic.calls.includes(true), seen.has('mute'))
       if (removed) assert.deepEqual(media.state.attachments, [])
       const message = media.compose(draft)
-      if (!stopped || seen.has('unmount') || !removed && !seen.has('uploaded')) assert.equal(message, null)
+      const unsaved = dictated && seen.has('finish')
+      if (!seen.has('unmount')) assert.equal(media.state.text, unsaved ? 'When? approved' : draft.text)
+      if (!stopped || unsaved || seen.has('unmount') || !removed && !seen.has('uploaded')) assert.equal(message, null)
       else {
-        assert.equal(message?.text, dictated ? 'When? approved' : draft.text)
+        assert.equal(message?.text, draft.text)
         assert.deepEqual(message?.attachmentIds, removed ? [] : [attachment.id])
       }
     }

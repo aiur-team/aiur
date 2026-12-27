@@ -15,8 +15,8 @@ type Recording = {
   controller: AbortController, muted: boolean, partial: string, stopping: boolean, session?: Session
 }
 
-function same(a: Target, b: Target) {
-  return a.draftId === b.draftId && a.version === b.version &&
+function sameDraft(a: Target, b: Target) {
+  return a.draftId === b.draftId &&
     a.scope.account === b.scope.account && a.scope.project === b.scope.project &&
     a.scope.thread === b.scope.thread && a.scope.attempt === b.scope.attempt
 }
@@ -40,11 +40,12 @@ const append = (typed: string, words: string) => typed + (typed && words && !/\s
 /**
  * Keep one mounted composer's optional media separate from its saved text. Nothing sends automatically.
  * @param options - The host supplies an independent handle per acquisition. Honor abort during startup
- * and uploads. Provide synchronous mute and a stop that closes capture and returns final words.
- * Release frees only the local preview. Keep uploaded IDs versioned and recheck access at send time.
+ * and uploads. Provide synchronous mute and a stop that closes capture and omits muted speech.
+ * Stopping while muted discards the entire result. A failed stop aborts and requests cancel.
+ * Release frees only the local preview. Resolve versioned IDs and recheck access at send time.
  * @returns Call update from the composer's onState with the current scope and draft, compose in
- * onSend and dispose on unmount. Persist confirmed dictation through the ordinary input before
- * sending. Give each edit a new version. Provider errors go to onError.
+ * onSend and dispose on unmount. Save confirmed or corrected words through the ordinary input before
+ * sending. Give each edit a newer version. Selected files stay with that draft. Provider errors go to onError.
  */
 export function bindMedia({ dictation, onError, onChange, upload }: Options = {}) {
   const uploads = new Map<string, Upload>()
@@ -75,19 +76,21 @@ export function bindMedia({ dictation, onError, onChange, upload }: Options = {}
   /** Replace this slot and return whether its own upload became ready. */
   async function attach(slot: string, file: File) {
     if (!current || !upload || !named(slot)) return false
+    const owner = target(current)
     const task: Upload = { controller: new AbortController() }
+    const selected = () => !!current && sameDraft(owner, current) && uploads.get(slot) === task
     const old = uploads.get(slot)
     uploads.set(slot, task)
     if (old) void revoke(old)
     onChange?.()
-    if (uploads.get(slot) !== task) return false
+    if (!selected()) return false
     try {
       const result = await upload(file, { signal: task.controller.signal, target: target(current) })
       if (result) task.attachment = { id: result.id, release: result.release?.bind(result) }
     } catch {
       // A rejected upload follows the same cleanup path as a refusal.
     }
-    if (uploads.get(slot) !== task) {
+    if (!selected()) {
       await revoke(task)
       return false
     }
@@ -97,7 +100,7 @@ export function bindMedia({ dictation, onError, onChange, upload }: Options = {}
       return false
     }
     onChange?.()
-    return true
+    return selected()
   }
 
   function reset() {
@@ -184,7 +187,7 @@ export function bindMedia({ dictation, onError, onChange, upload }: Options = {}
     return true
   }
 
-  /** Stop and append final unmuted words. During startup, stop cancels instead. */
+  /** Stop and preview final words for the host to save. During startup, stop cancels instead. */
   async function stopDictation() {
     const task = recording
     if (!task || task.stopping) return false
@@ -196,7 +199,14 @@ export function bindMedia({ dictation, onError, onChange, upload }: Options = {}
       result = await task.session.stop()
     } catch {
       task.controller.abort()
-      if (recording === task) onError?.('dictation')
+      const cleanup = task.session.cancel ? release(task.session) : undefined
+      if (recording === task) {
+        recording = undefined
+        onChange?.()
+        onError?.('dictation')
+      }
+      await cleanup
+      return false
     }
     if (recording !== task) return false
     recording = undefined
@@ -205,26 +215,34 @@ export function bindMedia({ dictation, onError, onChange, upload }: Options = {}
     return true
   }
 
-  /** A switch, edit or incomplete identity invalidates all previous media. */
+  /** Text edits cancel provisional speech. Only a new draft or scope drops selected files. */
   function update(draft: OutgoingMessage) {
     if (closed) return
     const next = valid(draft) ? { ...target(draft), text: draft.text } : undefined
-    if (current && next && same(current, next) && current.text === next.text) return
-    current = next
-    text = next?.text ?? ''
-    reset()
+    if (current && next && sameDraft(current, next)) {
+      if (next.version < current.version || next.version === current.version && next.text === current.text) return
+      // A refused send advances the key without saving any pending dictation.
+      if (next.text !== current.text) text = next.text
+      if (next.version > current.version) current = next
+      void cancelDictation()
+    } else {
+      current = next
+      text = next?.text ?? ''
+      reset()
+    }
     onChange?.()
   }
 
-  /** Prepare only the matching draft, or return null for pending media or a stale draft. */
+  /** Return null while words are unsaved, media is pending or the caller's key is stale. */
   function compose(draft: OutgoingMessage) {
-    if (!current || !valid(draft) || !same(current, draft) || recording || current.text.trim() !== draft.text.trim()) return null
+    if (!current || !valid(draft) || !sameDraft(current, draft) || current.version !== draft.version ||
+        recording || text !== current.text || current.text.trim() !== draft.text.trim()) return null
     const attachmentIds: string[] = []
     for (const { attachment } of uploads.values()) {
       if (!attachment) return null
       attachmentIds.push(attachment.id)
     }
-    return { ...current, text: text.trim(), attachmentIds }
+    return { ...current, text: current.text.trim(), attachmentIds }
   }
 
   /** Permanently detach the draft and release pending and acquired resources. */
