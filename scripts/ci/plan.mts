@@ -102,7 +102,9 @@ export function plan(before: Tree | undefined, head: Tree, changes?: string[]) {
     if (path.startsWith('docs/formal/') || path.startsWith(design)) return true
     return !testLike.test(path) && !/\.(?:md|css)$/.test(path)
   }))
-  const crates = cratesFor(head, [...diff, ...impact])
+  // A deleted crate has no new owner. Verify the remaining manifests against the new tree.
+  const retired = diff.some(path => path.endsWith('/Cargo.toml') && before?.has(path) && !head.has(path))
+  const crates = cratesFor(head, retired ? paths : [...diff, ...impact])
   for (const crate of crates) production.add(crate)
   const models = full ? sorted(files.keys()) : modelsFor(head, production)
   if (models.length) repo.add('checks/formal.test.mjs')

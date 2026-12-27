@@ -373,6 +373,24 @@ test('one crate change selects its tests and model without unrelated Node, Bash 
   assert.throws(() => plan(tree, tree, ['components/new/src/other.rs']), /Cargo.toml/)
 })
 
+test('retiring a crate tests surviving Rust consumers, including moves, and rejects stranded sources', () => {
+  const files = (dir: string) => ['Cargo.toml', 'Cargo.lock', 'src/lib.rs'].map(name => owner(dir, name))
+  const tree = (...dirs: string[]) => new Map(dirs.flatMap(files).map(path => [path, { oid: 'head', code: '' }]))
+  const change = (from: string[], to: string[]) => {
+    const before = tree(...from), head = tree(...to)
+    return plan(before, head, compare(before, head))
+  }
+  assert.deepEqual(change(['retired'], []).crates, [])
+  const removed = change(['retired', 'caller'], ['caller'])
+  assert.deepEqual(removed.crates, [files('caller')[0]])
+  assert.equal(removed.full, undefined)
+  assert.deepEqual(removed.tests, [])
+  assert.deepEqual(change(['old'], ['new']).crates, [files('new')[0]])
+  const old = tree('retired'), loose = tree('retired')
+  loose.delete(files('retired')[0])
+  assert.throws(() => plan(old, loose, compare(old, loose)), /Cargo.toml/)
+})
+
 test('changes reach Rust consumers transitively, and unknown edges widen only the Rust selection', () => {
   const [a, b, c, other] = ['alpha','beta','gamma','unrelated'].map(dir => owner(dir, 'Cargo.toml'))
   const paths = [a, b, c, other].flatMap(name => [name, name.replace('.toml', '.lock')])
