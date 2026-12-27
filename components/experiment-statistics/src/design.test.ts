@@ -100,6 +100,18 @@ test('matched tasks, a third group and another design are unsupported', () => {
   assert.equal(validateFrozenDesign({ ...spec, assignments: { A: ['a1', 'a2'] } }, { ...snapshot, groups: ['A'] }, request), 'unsupported_design')
 })
 
+test('group names that are whole numbers are refused, because their written order is lost', () => {
+  const { spec, snapshot } = published(), { A, B } = spec.assignments, rows: Row[] = snapshot.metrics.load.rows
+  const named = (one: string, two: string, groups: string[]) => validateFrozenDesign({ ...spec, assignments: JSON.parse('{' + JSON.stringify(one) + ':' + JSON.stringify(A) + ',' + JSON.stringify(two) + ':' + JSON.stringify(B) + '}') },
+    { ...snapshot, groups, metrics: { load: { kind: 'duration', rows: rows.map(row => ({ ...row, group: row.group === 'A' ? one : two })) } } }, request)
+  // The plan names 2 first, so 2 is the baseline. After JSON.parse the first key is 1.
+  for (const groups of [['2', '1'], ['1', '2']]) assert.equal(named('2', '1', groups), 'invalid_input')
+  assert.equal(named('A', '1', ['1', 'A']), 'invalid_input')
+  const kept = named('v2', 'v1', ['v2', 'v1'])
+  assert.ok(typeof kept === 'object')
+  assert.deepEqual([kept.planned[0].baseline.name, kept.planned[0].candidate.name], ['v2', 'v1'])
+})
+
 test('Holm: .01 and .03 give .02 and .03, and a part of the family gives nothing', () => {
   assert.deepEqual(adjustFamily(['p', 'q'], { q: .03, p: .01 }), { p: .02, q: .03 })
   // Reference values from statsmodels 0.15.0, as saved in V0.

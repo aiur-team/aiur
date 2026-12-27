@@ -77,7 +77,7 @@ function readRows(value: unknown, metric: Metric, assignments: [string, string[]
  * @param spec - The parsed `spec.json`, written before the results. The first assigned group is the baseline.
  * @param snapshot - The parsed `snapshot.json`.
  * @returns The planned comparisons, also when a unit has no row: it is counted as missing and never dropped.
- * A repeated or unknown unit, another family or an unknown field is `invalid_input`.
+ * A repeated or unknown unit, another family, an unknown field or a group name that is a whole number is `invalid_input`.
  */
 export function validateFrozenDesign(spec: unknown, snapshot: unknown, request: FrozenRequest): FrozenDesign | Refusal {
   if (!record(spec) || !record(snapshot) || !record(request) || !Array.isArray(request.family)) return 'invalid_input'
@@ -88,6 +88,8 @@ export function validateFrozenDesign(spec: unknown, snapshot: unknown, request: 
   if (names.length !== 2 || snapshot.groups.length !== 2) return 'unsupported_design'
   if (!text(spec.experiment_id) || spec.experiment_id !== snapshot.experiment_id || !count(spec.cutoff_ms) || !count(spec.min_samples) ||
       !isDeepStrictEqual(names, snapshot.groups) || !names.every(text)) return 'invalid_input'
+  // JavaScript sorts such names by number, so the baseline that the plan named first would be lost.
+  if (names.some(name => /^\d+$/.test(name))) return 'invalid_input'
 
   const assignments = Object.entries(spec.assignments) as [string, string[]][]
   if (!assignments.every(([, units]) => Array.isArray(units) && units.length > 0) || !unique(assignments.flatMap(([, units]) => [...units]))) return 'invalid_input'
