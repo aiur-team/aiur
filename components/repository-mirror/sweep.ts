@@ -19,6 +19,13 @@ export type Ports = {
 
 const same = (a: Scope, b: Scope) => a.repoId === b.repoId && a.scope === b.scope && a.visibility === b.visibility
 
+function query(db: DatabaseSync, sql: string) {
+  const statement = db.prepare(sql)
+  statement.setReturnArrays(false)
+  statement.setReadBigInts(false)
+  return statement
+}
+
 function transaction<T>(db: DatabaseSync, work: () => T): T {
   db.exec('BEGIN IMMEDIATE')
   try {
@@ -48,7 +55,7 @@ function save(db: DatabaseSync, input: Observation, fresh: boolean) {
   let object = ''
   const seen = observe(input, key => {
     object = key
-    const row = db.prepare('SELECT latest FROM objects WHERE object=?').get(key)
+    const row = query(db, 'SELECT latest FROM objects WHERE object=?').get(key)
     return row ? JSON.parse(String(row.latest)) as Observation : null
   })
   if (typeof seen === 'string') throw new Error(seen)
@@ -66,7 +73,7 @@ function save(db: DatabaseSync, input: Observation, fresh: boolean) {
   if (seen.action === 'duplicate') return seen.action
   db.prepare('INSERT INTO objects VALUES (?, ?) ON CONFLICT DO UPDATE SET latest = excluded.latest').run(object, change)
   // A settled conflict can share its version with a change already sent.
-  const copy = db.prepare('SELECT count(*) AS n FROM changes WHERE event=?').get(seen.eventId)!.n
+  const copy = query(db, 'SELECT count(*) AS n FROM changes WHERE event=?').get(seen.eventId)!.n
   db.prepare('INSERT INTO changes (event, copy, repo, scope, visibility, change) VALUES (?, ?, ?, ?, ?, ?)')
     .run(seen.eventId, copy, input.repoId, input.scope, input.visibility, change)
   return 'emit'
@@ -93,7 +100,7 @@ export async function checkpointSweep(input: Scope, db: DatabaseSync, ports: Por
   if (!Number.isSafeInteger(reads) || reads < 1) throw new TypeError('invalid reads')
 
   const where = 'WHERE repo=? AND scope=? AND visibility=?'
-  const current = () => db.prepare('SELECT writer, cursor, page, until FROM sweeps ' + where).get(...key) as
+  const current = () => query(db, 'SELECT writer, cursor, page, until FROM sweeps ' + where).get(...key) as
     { writer: number, cursor: string | null, page: string | null, until: string | null }
   const writer = transaction(db, () => {
     db.prepare(`INSERT INTO sweeps (repo, scope, visibility, writer) VALUES (?, ?, ?, 1)
@@ -105,7 +112,7 @@ export async function checkpointSweep(input: Scope, db: DatabaseSync, ports: Por
     const row = current()
     return row.writer === writer ? work(row) : 'superseded' as const
   })
-  const waiting = () => db.prepare('SELECT id, event, copy, change FROM changes ' + where + ' AND held=0 ORDER BY id').all(...key)
+  const waiting = () => query(db, 'SELECT id, event, copy, change FROM changes ' + where + ' AND held=0 ORDER BY id').all(...key)
   const deliver = async () => {
     for (const row of waiting()) {
       if (current().writer !== writer) return
@@ -140,7 +147,7 @@ export async function checkpointSweep(input: Scope, db: DatabaseSync, ports: Por
       // Look for disagreements and move in one transaction, so none slips between.
       // A retired reader stops here. Nothing it did above was saved.
       const open = owned(row => {
-        const dispute = db.prepare('SELECT id, item FROM disputes ' + where + ' ORDER BY id').get(...key)
+        const dispute = query(db, 'SELECT id, item FROM disputes ' + where + ' ORDER BY id').get(...key)
         if (dispute) return { id: dispute.id, item: JSON.parse(String(dispute.item)) as Observation }
         const end = row.until ?? until
         if (next === null) db.prepare('UPDATE sweeps SET cursor=?, page=NULL, until=NULL ' + where).run(end, ...key)
