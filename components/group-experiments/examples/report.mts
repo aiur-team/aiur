@@ -22,10 +22,11 @@ type Options = {
 }
 
 function cell(value: string) {
-  return value.replace(/[\x00-\x1f]/g, ' ').replace(/[\\|`*_[\]~]/g, '\\$&')
+  const escaped = value.replace(/[\x00-\x1f]/g, ' ').replace(/[\\|`*_[\]~]/g, '\\$&')
     .replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
     .replace(/[@#:]/g, c => '&#' + c.charCodeAt(0) + ';')
     .replace(/\b(www)\./gi, '$1&#46;')
+  return /[@#]|\bwww\.|:\/\//i.test(value) ? '<code>' + escaped + '</code>' : escaped
 }
 
 function evidence(ref: string | null) {

@@ -224,7 +224,7 @@ test('reordered saved rows preserve the report and untrusted text cannot add a t
   const report = await renderStudy(sheet)
   assert.ok(typeof report === 'object')
   assert.doesNotMatch(report.markdown, /!\[bad\]|^\| injected|https:\/\/|www\.|@someone|#123/m)
-  assert.match(report.markdown, /&#64;someone &#35;123 www&#46;example\.invalid/)
+  assert.match(report.markdown, /<code>&#64;someone &#35;123 www&#46;example\.invalid<\/code>/)
   const reversed = JSON.parse(JSON.stringify(sheet))
   reversed.study.plan.units.reverse()
   reversed.trials.reverse()
