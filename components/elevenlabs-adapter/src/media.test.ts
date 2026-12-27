@@ -256,3 +256,24 @@ test('a malformed ending or explicit Realtime error cannot look like normal comp
     { ...identity, kind: 'error', code: 'provider_error' },
   ])
 })
+
+test('a stopped stream without the selected completion does not certify the turn', async () => {
+  for (const tail of [[], [{ type: 'response.done', response: { status: 'completed', output: [{ id: 'another' }] } }]]) {
+    const { binding } = fixture('converse', [chunk, ...tail])
+    assert.deepEqual(await collect(translateMedia(binding, chat, signal)), [
+      heard, { ...identity, kind: 'uncertain', code: 'transport', upstream: 'unknown' },
+    ])
+  }
+})
+
+test('an ambiguous output list or nested failure cannot certify an item', async () => {
+  for (const response of [
+    { status: 'completed', output: new Array(1) },
+    { status: 'completed', output: [null] },
+    { status: 'completed', output: 'unreadable' },
+    { status: 'completed', status_details: { error: { message: 'private' } } },
+  ]) {
+    const { binding } = fixture('converse', [chunk, { type: 'response.done', response }, chunk])
+    assert.deepEqual(await collect(translateMedia(binding, chat, signal)), [heard, { ...identity, kind: 'error', code: 'response_failed' }])
+  }
+})

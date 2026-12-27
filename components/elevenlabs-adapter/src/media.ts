@@ -50,6 +50,21 @@ function decode(delta: unknown) {
   }
 }
 
+function turnStatus(value: unknown, turnId: string) {
+  if (!value || typeof value !== 'object') return 'failed'
+  const response = value as Record<string, unknown>
+  const details = response.status_details
+  if (response.item_id !== undefined && response.item_id !== turnId) return 'other'
+  const output = response.output
+  if (output !== undefined) {
+    if (!Array.isArray(output) || ![...output].every(item => named(item?.id))) return 'failed'
+    if (output.length && !output.some(item => item.id === turnId)) return 'other'
+  }
+  if (response.status === 'incomplete' || response.status === 'cancelled') return response.status
+  if (response.error || (details && typeof details === 'object' && 'error' in details && details.error)) return 'failed'
+  return response.status === 'completed' ? 'completed' : 'failed'
+}
+
 /**
  * Translate one bound stream, without retry or fallback. The host supplies stable segment and seq on
  * Scribe frames, HTTP status and byte body per speech chunk, or the selected Realtime item's frames.
@@ -103,14 +118,11 @@ export async function* translateMedia(binding: VoiceBinding, input: MediaInput, 
       if (input.purpose === 'converse' && type !== 'input_audio_buffer.speech_started' &&
           frame.item_id !== undefined && frame.item_id !== turnId) continue
       if (input.purpose === 'converse' && type === 'response.done') {
-        if (!frame.response || typeof frame.response !== 'object') { yield error('response_failed'); return }
-        const response = frame.response as Record<string, unknown>
-        const { status, output } = response
-        if (response.item_id !== undefined && response.item_id !== turnId) continue
-        if (Array.isArray(output) && output.length && output.every(item => named(item?.id) && item.id !== turnId)) continue
+        const status = turnStatus(frame.response, turnId)
+        if (status === 'other') continue
         if (status === 'cancelled') yield uncertain('cancelled')
         else if (status === 'incomplete') yield error('response_incomplete')
-        else if (status !== 'completed' || response.error || frame.error) yield error('response_failed')
+        else if (status !== 'completed' || frame.error) yield error('response_failed')
         else stop.abort()
         return
       }
@@ -149,6 +161,7 @@ export async function* translateMedia(binding: VoiceBinding, input: MediaInput, 
         yield { ...id, kind: 'audio', bytes }
       }
     }
+    if (input.purpose === 'converse') yield uncertain(signal.aborted ? 'cancelled' : 'transport')
   } catch {
     if (!stop.signal.aborted) yield uncertain(signal.aborted ? 'cancelled' : 'transport')
   } finally {
