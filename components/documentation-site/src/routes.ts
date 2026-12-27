@@ -8,6 +8,7 @@ type Section = {
   release: Release, product: string, href: string, search: string
   skill?: { operation: string, major: number, guide: string }
   cli?: string, api?: string
+  /** Omit only when this claim cites no revision-specific rule. */
   pins?: readonly { selected: Rule, linked: Rule }[]
 }
 
@@ -18,6 +19,8 @@ type Section = {
  */
 export type RouteInput = {
   catalog: Catalog
+  /** All routes from the build output, including guides outside the component catalog. */
+  rendered: readonly { path: string, headings: readonly string[] }[]
   products: readonly { id: string, prefix: string }[]
   sections: readonly Section[]
   aliases: readonly { from: string, to: string }[]
@@ -39,8 +42,27 @@ function page(url: string) {
   if (!path.startsWith('/') || extra.length || (anchor !== undefined && !slug.test(anchor))) throw Error('invalid_url')
   const parts = path.slice(1).split('/')
   if (parts.at(-1) === '') parts.pop()
-  if (!parts.every(part => slug.test(part))) throw Error('invalid_url')
-  return path
+  if (!parts.every(part => slug.test(part)) || /^(?:index|.*\.html)$/i.test(parts.at(-1) ?? '')) throw Error('invalid_url')
+  return '/' + parts.join('/')
+}
+
+function address(url: string) {
+  return page(url) + (url.includes('#') ? url.slice(url.indexOf('#')) : '')
+}
+
+function buildIndex(rendered: RouteInput['rendered']) {
+  const pages = new Set<string>(), headings = new Set<string>()
+  for (const { path, headings: ids } of rendered) {
+    const route = page(path)
+    if (path.includes('#') || pages.has(route)) throw Error('ambiguous_page')
+    pages.add(route)
+    for (const id of ids) {
+      const anchor = route + '#' + id
+      if (!text(id) || !slug.test(id) || headings.has(anchor)) throw Error('invalid_heading')
+      headings.add(anchor)
+    }
+  }
+  return { pages, headings }
 }
 
 function productIndex(products: RouteInput['products']) {
@@ -57,10 +79,11 @@ function productIndex(products: RouteInput['products']) {
 }
 
 function redirectsFor(aliases: RouteInput['aliases'], product: (path: string) => string,
-  pages: Set<string>, headings: Set<string>) {
+  built: ReturnType<typeof buildIndex>, targets: Map<string, string>) {
   const next = new Map<string, string>()
-  for (const { from, to } of aliases) {
-    if (headings.has(from) || pages.has(from)) throw Error('shadowed_page')
+  for (const alias of aliases) {
+    const from = address(alias.from), to = address(alias.to)
+    if (built.headings.has(from) || built.pages.has(from)) throw Error('shadowed_page')
     if (next.has(from) && next.get(from) !== to) throw Error('ambiguous_alias')
     if (product(page(from)) !== product(page(to))) throw Error('cross_product')
     next.set(from, to)
@@ -74,8 +97,8 @@ function redirectsFor(aliases: RouteInput['aliases'], product: (path: string) =>
       path.add(link)
       link = next.get(link)!
     }
-    const target = resolved.get(link) ?? link
-    if (!headings.has(target)) throw Error('missing_heading')
+    const target = resolved.get(link) ?? targets.get(link)
+    if (!target) throw Error('missing_heading')
     for (const from of path) resolved.set(from, target)
   }
   return resolved
@@ -101,7 +124,8 @@ export function resolvePublicRoutes(input: RouteInput) {
   if (catalog.problems.length || !catalog.searchRows.length) throw Error('invalid_catalog')
   const product = productIndex(products)
   const rows = new Map(catalog.searchRows.map(row => [key(row), row]))
-  const pages = new Map<string, string>(), headings = new Set<string>()
+  const built = buildIndex(input.rendered)
+  const pages = new Map<string, string>(), headings = new Map<string, string>()
   const byRow = new Map<Row, Section>()
   for (const section of sections) {
     const { release, product: expected, href, search, skill, cli, api, pins } = section
@@ -109,29 +133,35 @@ export function resolvePublicRoutes(input: RouteInput) {
     if (!row || byRow.has(row)) throw Error('wrong_release')
     const path = page(href)
     if (product(path) !== expected) throw Error('cross_product')
-    if (!href.includes('#') || headings.has(href)) throw Error('invalid_heading')
+    const anchor = address(href)
+    if (!built.headings.has(anchor)) throw Error('missing_heading')
+    if (headings.has(anchor)) throw Error('invalid_heading')
     const component = JSON.stringify([row.group, row.component])
     if (pages.has(path) && pages.get(path) !== component) throw Error('ambiguous_page')
     pages.set(path, component)
-    headings.add(href)
+    headings.set(anchor, href)
     checkPins(pins)
     byRow.set(row, { release: row, product: expected, href, search, skill, cli, api })
   }
   for (const { operations } of catalog.pages) {
-    const paths = new Set(operations.map(row => byRow.get(row)?.href.split('#')[0]))
+    const paths = new Set(operations.map(row => byRow.has(row) ? page(byRow.get(row)!.href) : undefined))
     if (paths.has(undefined) || paths.size !== 1) throw Error('missing_page')
   }
 
-  const resolved = redirectsFor(aliases, product, new Set(pages.keys()), headings)
+  const resolved = redirectsFor(aliases, product, built, headings)
   const redirects = [...resolved.keys()].sort().map(from => Object.freeze({ from, to: resolved.get(from)! }))
   const targets = catalog.searchRows.map(row => {
-    const { href, product, search, skill, cli, api } = byRow.get(row)!
-    const matches = (link: string) => (resolved.get(link) ?? link) === href
-    if (!matches(search) || (cli !== undefined && !matches(cli)) || (api !== undefined && !matches(api)))
-      throw Error('wrong_target')
+    const { href, product: productId, search, skill, cli, api } = byRow.get(row)!
+    const matches = (link: string) => (resolved.get(address(link)) ?? headings.get(address(link))) === href
+    function reference(link: string | undefined) {
+      if (link === undefined || matches(link)) return true
+      const anchor = address(link)
+      return built.headings.has(anchor) && !headings.has(anchor) && product(page(link)) === productId
+    }
+    if (!matches(search) || !reference(cli) || !reference(api)) throw Error('wrong_target')
     if (skill !== undefined && (skill.operation !== row.operation || skill.major !== row.major || !matches(skill.guide)))
       throw Error('wrong_skill')
-    return Object.freeze({ row, product, href, search: href, skill: skill && href, cli, api })
+    return Object.freeze({ row, product: productId, href, search: href, skill: skill && href, cli, api })
   })
   const walkthroughs = catalog.walkthroughs.map(({ group, steps }) =>
     Object.freeze({ group, steps: Object.freeze(steps.map(row => byRow.get(row)!.href)) }))

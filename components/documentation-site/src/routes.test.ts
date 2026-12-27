@@ -15,7 +15,13 @@ const catalog = publicCatalog({
 const href = '/components/ledger#read', sibling = '/components/ledger#account'
 const section = { product: 'aiur', release: read, href, search: href }
 const account = { product: 'aiur', release: other, href: sibling, search: sibling }
-const input = { products, catalog, sections: [section, account], aliases: [{ from: '/usage', to: href }] }
+const rendered = [
+  { path: '/components/ledger', headings: ['read', 'account'] },
+  { path: '/guide/runner', headings: ['lost-reply'] },
+  { path: '/split', headings: ['account'] },
+  { path: '/khala/guide/', headings: ['read', 'account'] },
+]
+const input = { products, catalog, rendered, sections: [section, account], aliases: [{ from: '/usage', to: href }] }
 
 test('the old usage URL, versioned skill and local search reach one read while CLI and API links survive', () => {
   const found = findGuide({ query: 'usage.ticket', host: 'node', catalog: [
@@ -32,6 +38,33 @@ test('the old usage URL, versioned skill and local search reach one read while C
   assert.deepEqual([target.href, target.skill, target.search, target.cli, target.api], [href, href, href, cli, api])
   assert.equal(target.row.state, 'proposed')
   assert.deepEqual(resolvePublicRoutes({ ...options, aliases: aliases.toReversed() }), result)
+})
+
+test('only independently rendered pages and headings prove that a destination exists', () => {
+  const typo = '/components/ledger#raed'
+  assert.throws(() => resolvePublicRoutes({ ...input, aliases: [], sections: [account,
+    { ...section, href: typo, search: typo }] }), /missing_heading/)
+  for (const from of ['/guide/runner', '/guide/runner/#lost-reply', '/components/ledger/']) {
+    assert.throws(() => resolvePublicRoutes({ ...input, aliases: [{ from, to: href }] }), /shadow/)
+  }
+  for (const from of ['/guide/runner.html', '/components/ledger/index', '/components/ledger/index.html/']) {
+    assert.throws(() => resolvePublicRoutes({ ...input, aliases: [{ from, to: href }] }), /invalid_url/)
+  }
+  const aliases = [...input.aliases, { from: '/usage/', to: sibling }]
+  assert.throws(() => resolvePublicRoutes({ ...input, aliases }), /ambiguous_alias/)
+  assert.deepEqual(resolvePublicRoutes({ ...input, aliases: [...input.aliases, { from: '/usage/', to: href }] }).redirects,
+    input.aliases)
+})
+
+test('real CLI and API sections stay reachable without shadowing their pages', () => {
+  const cli = '/reference/cli#usage', api = '/apis/tickets#read'
+  const pages = [...rendered, { path: '/reference/cli/', headings: ['usage'] }, { path: '/apis/tickets', headings: ['read'] }]
+  const options = { ...input, rendered: pages, sections: [{ ...section, cli, api }, account] }
+  const result = resolvePublicRoutes(options)
+  const read = result.targets.find(row => row.href === href)!
+  assert.deepEqual([read.cli, read.api], [cli, api])
+  assert.throws(() => resolvePublicRoutes({ ...options, rendered: pages.slice(0, -1) }), /target/)
+  assert.throws(() => resolvePublicRoutes({ ...options, sections: [{ ...section, cli: '/khala/guide/#read' }, account] }), /target/)
 })
 
 test('two claimed successors on the same page are ambiguous in either order', () => {
@@ -133,7 +166,9 @@ test('a Runner walkthrough reaches inspection and lost-reply recovery without ex
   })
   const inspection = '/components/routing#inspect', recovery = '/components/runner#recover'
   const prior = '/guide/runner#lost-reply'
-  const build = resolvePublicRoutes({ catalog: site, products, sections: [
+  const build = resolvePublicRoutes({ catalog: site, products, rendered: [
+    { path: '/components/routing', headings: ['inspect'] }, { path: '/components/runner', headings: ['recover'] },
+  ], sections: [
     { product: 'aiur', release: inspect, href: inspection, search: inspection },
     { product: 'aiur', release: recover, href: recovery, search: prior },
   ], aliases: [{ from: prior, to: recovery }] })
@@ -193,7 +228,8 @@ test('all 6859 alias lists resolve to one exact in-product heading or stop the b
       const first = one(from)
       return { from, to: old.includes(first) ? one(first) : first }
     })
-    const build = () => resolvePublicRoutes({ products, catalog: site, sections, aliases })
+    const build = () => resolvePublicRoutes({ products, catalog: site, sections, aliases,
+      rendered: [...rendered, { path: '/khala/users', headings: ['read', 'account'] }] })
     if (expected.every(link => old.includes(link.from) && current.includes(link.to))) {
       assert.deepEqual(build().redirects, expected, JSON.stringify(aliases))
       accepted++
