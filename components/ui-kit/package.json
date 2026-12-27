@@ -10,6 +10,7 @@
     "dist/scoped-controls.css",
     "NOTICE"
   ],
+  "aiurTypes": { "./dialog": "web" },
   "exports": {
     "./scope": { "types": "./dist/scope.d.ts", "import": "./dist/scope.js" },
     "./dialog": { "types": "./dist/dialog.d.ts", "import": "./dist/dialog.js" },

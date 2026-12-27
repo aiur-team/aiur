@@ -11,6 +11,7 @@
     "dist/import.js", "dist/import.d.ts",
     "NOTICE"
   ],
+  "aiurTypes": { "./import": "node" },
   "exports": {
     "./observe": { "types": "./dist/observe.d.ts", "import": "./dist/observe.js" },
     "./capture": { "types": "./dist/capture.d.ts", "import": "./dist/capture.js" },

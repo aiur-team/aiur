@@ -11,6 +11,7 @@
     "dist/cursor.js", "dist/cursor.d.ts",
     "NOTICE"
   ],
+  "aiurTypes": { "./cursor": "node", "./retained": "node" },
   "exports": {
     "./topics": { "types": "./dist/topics.d.ts", "import": "./dist/topics.js" },
     "./retained": { "types": "./dist/retained.d.ts", "import": "./dist/retained.js" },

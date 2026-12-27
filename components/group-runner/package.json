@@ -14,6 +14,7 @@
     "dist/profile.js", "dist/profile.d.ts",
     "NOTICE"
   ],
+  "aiurTypes": { "./attempt": "node", "./recovery": "node" },
   "exports": {
     "./profile": { "types": "./dist/profile.d.ts", "import": "./dist/profile.js" },
     "./attempt": { "types": "./dist/attempt.d.ts", "import": "./dist/attempt.js" },

@@ -10,6 +10,7 @@
     "dist/page.js", "dist/page.d.ts", "dist/page.css", "dist/view.js",
     "NOTICE"
   ],
+  "aiurTypes": { "./page": "web" },
   "exports": {
     "./evidence": { "types": "./dist/evidence.d.ts", "import": "./dist/evidence.js" },
     "./table": { "types": "./dist/table.d.ts", "import": "./dist/table.js" },

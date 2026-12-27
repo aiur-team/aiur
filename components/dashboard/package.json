@@ -9,6 +9,7 @@
     "dist/navigation.js", "dist/navigation.d.ts",
     "NOTICE"
   ],
+  "aiurTypes": { "./shell": "web", "./navigation": "web" },
   "exports": {
     "./shell": { "types": "./dist/shell.d.ts", "import": "./dist/shell.js" },
     "./navigation": { "types": "./dist/navigation.d.ts", "import": "./dist/navigation.js" }
