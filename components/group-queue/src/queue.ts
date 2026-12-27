@@ -49,7 +49,7 @@ function validWork({ order, holds, weights }: Document, projects: Snapshot['proj
   return true
 }
 
-function validShares({ weeklyBps }: Document, accounts: Snapshot['accounts']) {
+function validShares({ weeklyBps, weights }: Document, accounts: Snapshot['accounts']) {
   const bindings = Map.groupBy(accounts, row => row?.alias)
   const totals = new Map<string, number>()
   for (const [alias, shares] of Object.entries(weeklyBps)) {
@@ -61,7 +61,7 @@ function validShares({ weeklyBps }: Document, accounts: Snapshot['accounts']) {
     const pool = JSON.stringify([provider, accountRef])
     let total = totals.get(pool) ?? 0
     for (const [project, bps] of Object.entries(shares)) {
-      if (!named(project) || !Number.isSafeInteger(bps) || bps < 0) return false
+      if (!Object.hasOwn(weights, project) || !Number.isSafeInteger(bps) || bps < 0) return false
       total += bps
       if (total > 10_000) return false
     }

@@ -23,6 +23,13 @@ test('preview a whole revision and report weekly shares separately from effort, 
   assert.deepEqual({ current, edit }, before)
 })
 
+test('a weekly share cannot allocate quota to a misspelled or inherited project', () => {
+  for (const project of ['QQ', 'constructor', '__proto__']) {
+    const weeklyBps = { team: { P: 4000, [project]: 6000 } }
+    assert.equal(editQueue({ ...edit, weeklyBps }, owner), 'invalid')
+  }
+})
+
 const baseline = { ...edit, weeklyBps: current.weeklyBps }
 
 test('count aliases of one verified account together, even on different hosts', () => {
