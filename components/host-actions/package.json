@@ -6,9 +6,13 @@
   "type": "module",
   "files": [
     "dist/action.js", "dist/action.d.ts",
+    "dist/dispatch.js", "dist/dispatch.d.ts",
+    "dist/receipt.js", "dist/receipt.d.ts",
     "NOTICE"
   ],
   "exports": {
-    "./action": { "types": "./dist/action.d.ts", "import": "./dist/action.js" }
+    "./action": { "types": "./dist/action.d.ts", "import": "./dist/action.js" },
+    "./dispatch": { "types": "./dist/dispatch.d.ts", "import": "./dist/dispatch.js" },
+    "./receipt": { "types": "./dist/receipt.d.ts", "import": "./dist/receipt.js" }
   }
 }
