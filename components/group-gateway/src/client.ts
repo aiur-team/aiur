@@ -73,7 +73,7 @@ function copyBinding(found: Binding): Binding {
   return { kind: 'hosted', service, tenantRef, projectRef, connectionRevision }
 }
 
-/** Each budget once. When two readings of it differ, nobody knows which one holds. */
+/** Each budget once. When two readings differ, or more is free than the ceiling allows, nobody knows which number holds. */
 function copyLimits(rows: readonly Limit[], fresh: boolean) {
   const limits = new Map<string, Limit>()
   for (const { budget, revision, ceiling, free, admits } of rows) {
@@ -81,7 +81,8 @@ function copyLimits(rows: readonly Limit[], fresh: boolean) {
     const limit: Limit = { budget, revision: text(revision) ? revision : null, ceiling: count(ceiling) ? ceiling : null, free: fresh && count(free) ? free : null, ...(admits === true && { admits }) }
     const other = limits.get(budget)
     const same = !other || (other.revision === limit.revision && other.ceiling === limit.ceiling && other.free === limit.free && other.admits === limit.admits)
-    limits.set(budget, same ? limit : { budget, revision: null, ceiling: null, free: null })
+    const odd = count(ceiling) && count(free) && free > ceiling
+    limits.set(budget, same && !odd ? limit : { budget, revision: null, ceiling: null, free: null })
   }
   return limits
 }
@@ -141,24 +142,30 @@ function project(gateway: string, need: Need | undefined, answer: Observation | 
 /**
  * Read one project on one enrolled gateway. It asks only that gateway, starts nothing and keeps nothing.
  * @param request - The enrolled ID, never a display name. need asks whether one operation fits now.
- * @returns A dated observation, or why there is none. `unknown-target`: not enrolled. `unreachable`: enrolled, but without an answer in time.
- * `wrong-target`: something else answered. A fit of `yes` is no permission and no reservation. The owner of the limit decides at the start.
+ * @returns A dated observation, or why there is none. `unknown-target`: not enrolled, or not any more. `unreachable`: enrolled, but without an answer in time.
+ * `wrong-target`: something else answered or is enrolled now. A fit of `yes` is no permission and no reservation. The owner of the limit decides at the start.
  */
 export async function inspectGateway(request: { gateway: string, project: string, need?: Need }, host: GatewayHost): Promise<Inspection | 'denied' | 'unknown-target' | 'unreachable' | 'wrong-target'> {
   const { gateway, project: wanted, need } = request, { client, deadlineMs } = host
   // A longer time than this makes setTimeout end at once.
   if (!count(deadlineMs) || deadlineMs === 0 || deadlineMs >= 2 ** 31) throw TypeError('deadlineMs')
-  const enrolled = host.directory(gateway)
-  if (!enrolled) return 'unknown-target'
+  const listed = host.directory(gateway)
+  if (!listed) return 'unknown-target'
+  const enrolled = { ...listed }
   if (!host.permits(gateway, wanted)) return 'denied'
 
+  // The enrollment can end or name another machine while an answer is on its way.
+  function moved() {
+    const now = host.directory(gateway)
+    return !now ? 'unknown-target' as const : isEnrolled(now, enrolled) ? null : 'wrong-target' as const
+  }
   const ended = new AbortController()
   async function ask() {
     const found = await client.identify(gateway, ended.signal)
     if (ended.signal.aborted) return 'unreachable' as const
-    if (!isEnrolled(found, enrolled!)) return 'wrong-target' as const
+    if (!isEnrolled(found, enrolled)) return 'wrong-target' as const
     if (!host.permits(gateway, wanted)) return 'denied' as const
-    return client.read(gateway, { project: wanted, localOnly: true }, ended.signal)
+    return moved() ?? client.read(gateway, { project: wanted, localOnly: true }, ended.signal)
   }
   let timer: ReturnType<typeof setTimeout> | undefined
   // The client can ignore the signal, so the wait ends here as well.
@@ -167,7 +174,9 @@ export async function inspectGateway(request: { gateway: string, project: string
   clearTimeout(timer)
 
   if (!host.permits(gateway, wanted)) return 'denied'
-  if (answer === 'denied' || answer === 'unreachable') return answer
+  const change = moved()
+  if (change) return change
+  if (answer === 'denied' || answer === 'unreachable' || answer === 'unknown-target') return answer
   // The machine can be replaced between the two calls.
   if (answer === 'wrong-target' || !isEnrolled(answer?.binding, enrolled)) return 'wrong-target'
   return project(gateway, need, answer, wanted, host.now())

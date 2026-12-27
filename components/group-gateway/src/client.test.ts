@@ -126,6 +126,25 @@ test('unknown, denied and silent are three different answers', async () => {
   }
 })
 
+test('an enrollment that changes while the machine answers gives no observation, although the grant still holds', async () => {
+  const other = { ...boxA, instance: 'other' }
+  // Another object with the same pins is no change.
+  for (const [next, expected] of [[{ ...boxA }, 'object'], [other, 'wrong-target'], [undefined, 'unknown-target']] as const) for (const inPlace of [false, true]) {
+    if (inPlace && !next) continue
+    for (const during of ['identify', 'read', 'failure'] as const) {
+      const entry: Enrolled = { ...boxA }
+      let current: Enrolled | undefined = entry
+      const change = () => { if (inPlace) Object.assign(entry, next); else current = next }
+      const box = host({ onRead() { if (during !== 'identify') change(); if (during === 'failure') throw Error('offline') } }, { directory: () => current })
+      const { identify } = box.host.client
+      box.host.client.identify = async (gateway, signal) => { if (during === 'identify') change(); return identify(gateway, signal) }
+      const result = await inspectGateway({ gateway: 'A', project: 'game', need: need('worker.start') }, box.host)
+      assert.equal(typeof result === 'string' ? result : 'object', expected === 'object' && during === 'failure' ? 'unreachable' : expected)
+      assert.equal(box.asked.length, during === 'identify' && expected !== 'object' ? 1 : 2)
+    }
+  }
+})
+
 test('access that ended is denied over a connection that is still open', async () => {
   let granted = true
   const { host: box, asked } = host({}, { permits: () => granted })
@@ -169,6 +188,21 @@ test('old or missing facts stay dated and never become a slot', async () => {
   assert.equal(await fit(local({ options: [{ ...option, operations: [{ ...start, evidence: 'unavailable' }] }] })), 'no')
   assert.deepEqual([await fit(local({ draining: true })), await fit(local({ draining: undefined as never }))], ['no', 'unknown'])
   assert.equal((await seen(local({ draining: undefined as never }))).draining, null)
+})
+
+test('more free slots than the ceiling is a contradiction, and nobody knows which number holds', async () => {
+  const unknown = { budget: 'a/sessions', revision: null, ceiling: null, free: null }
+  const odd = { ...limits[0], ceiling: 1, free: 2 }
+  // One clean reading beside it does not settle it, in either order.
+  for (const rows of [[odd], [odd, limits[0]], [limits[0], odd]]) {
+    const result = await seen(local({ limits: rows }), need('worker.start'))
+    assert.deepEqual([result.limits, result.options[0].freeSlots, result.options[0].fit], [[unknown], null, 'unknown'])
+  }
+  // The service cannot vouch for it either, and an old sample is no better.
+  assert.equal(await fit(local({ binding: cloud, limits: [{ ...odd, admits: true }] }), need('worker.start'), 'P'), 'unknown')
+  assert.deepEqual((await seen(local({ limits: [odd], validUntilMs: 110 }))).limits, [unknown])
+  // All slots free, or a free number without a known ceiling, is no contradiction.
+  for (const ceiling of [1, null]) assert.equal(await fit(local({ limits: [{ ...limits[0], ceiling, free: 1 }] })), 'yes')
 })
 
 test('two readings of one budget count once, and a disagreement hides only that budget', async () => {
