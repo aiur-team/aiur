@@ -1,14 +1,10 @@
 // The renderer stays optional, unlike in Aiur V0 (packages/aiur-build-activity at be8676b3), which registered it for every installation.
 import type { ActivityBoard, ActivityInput, GraphContext } from './views.ts'
+import type { BuildOrder as ScopedOrder } from './planning.ts'
 
-/** The part that the graph needs of one feature, as `projectScope` of Build Order returns it for the current reader. */
-export type BuildOrder = {
-  revision: string, feature: string, complete: boolean
-  tickets: readonly { id: string, title: string, url: string, wave?: number, external: boolean }[]
-  links: readonly { kind: string, from: string, to: string }[]
-  /** restricted says that something hidden holds the ticket. It never says what. */
-  holds: readonly ({ ticket: string, on: string, kind: string } | { ticket: string, restricted: true })[]
-}
+/** The same authorized feature read used for the board and its optional graph. */
+export type BuildOrder = ScopedOrder
+
 /** One order with the repository, grant and revision of the board data that it belongs to. null when nobody has it. */
 export type OrderSource = ActivityInput['access'][number] & { order: BuildOrder | null }
 

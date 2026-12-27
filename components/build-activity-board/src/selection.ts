@@ -8,6 +8,8 @@ type Work = Member & {
 type Cause = { reason: string, step?: string }
 type Ticket = Work & {
   lifecycle: 'Open' | 'Active' | 'Done'
+  planning?: { position: number | null, pickup: boolean }
+  queueHeld?: boolean
   pauses: readonly Cause[]
   blockers: readonly Cause[]
 }
@@ -24,7 +26,7 @@ type Snapshot = Frame & {
 }
 type Scope = {
   epic?: string, feature?: string, lane?: string, lifecycle?: Ticket['lifecycle']
-  paused?: boolean, blocked?: boolean, held?: boolean, stalled?: boolean
+  paused?: boolean, blocked?: boolean, queueHeld?: boolean, held?: boolean, stalled?: boolean
 }
 type View = 'list' | 'timeline' | 'kanban' | 'graph'
 type State = { view: View, scope: Scope, selected: Identity | null }
@@ -108,6 +110,13 @@ function evidence(page: Snapshot) {
   return { graph, attempts }
 }
 
+function plan(ticket?: Ticket) {
+  if (ticket?.lifecycle !== 'Open' || !ticket.planning) return
+  const { position, pickup } = ticket.planning
+  if (typeof pickup !== 'boolean' || (position !== null && (!Number.isSafeInteger(position) || position < 1))) return
+  return { position, pickup, section: position !== null || pickup ? 'plan' as const : 'nq' as const }
+}
+
 function assemble(page: Snapshot, fresh: boolean) {
   const { graph, attempts } = evidence(page)
   const members = [
@@ -131,10 +140,13 @@ function assemble(page: Snapshot, fresh: boolean) {
     const impact = edge?.impact
     const showImpact = fresh && impact?.authorized === true && impact.revision === page.revision &&
       Number.isSafeInteger(impact.count) && impact.count >= 0 && dependency !== 'incomplete'
+    const planning = fresh && plan(ticket)
     const row = {
       identity, title, epic, feature, lane, lifecycle: ticket?.lifecycle ?? null,
       paused: pauses.length > 0, pauses, blocked, blockers, dependency,
       stalled: attempt?.stalled ?? null, provider: attempt?.provider ?? null,
+      ...(planning && { planning }),
+      ...(fresh && ticket?.queueHeld === true && { queueHeld: true as const }),
       ...(showImpact && { impact: impact.count }),
     }
     const previous = seen.get(ref)
@@ -152,7 +164,8 @@ function matches(row: Row, scope: Scope) {
   return (!scope.epic || scope.epic === row.epic) && (!scope.feature || scope.feature === row.feature) &&
     (!scope.lane || scope.lane === row.lane) && (!scope.lifecycle || scope.lifecycle === row.lifecycle) &&
     (!scope.paused || row.paused) && (!scope.blocked || row.blocked === true) &&
-    (!scope.held || row.paused || row.blocked === true) && (!scope.stalled || row.stalled === true)
+    (!scope.queueHeld || row.queueHeld === true) &&
+    (!scope.held || row.queueHeld === true || row.paused || row.blocked === true) && (!scope.stalled || row.stalled === true)
 }
 
 function validScope(scope: unknown): scope is Scope {
@@ -160,7 +173,7 @@ function validScope(scope: unknown): scope is Scope {
   return Object.entries(scope).every(([name, value]) => {
     if (name === 'epic' || name === 'feature' || name === 'lane') return named(value)
     if (name === 'lifecycle') return value === 'Open' || value === 'Active' || value === 'Done'
-    return ['blocked', 'held', 'paused', 'stalled'].includes(name) && typeof value === 'boolean'
+    return ['blocked', 'queueHeld', 'held', 'paused', 'stalled'].includes(name) && typeof value === 'boolean'
   })
 }
 
