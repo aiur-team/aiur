@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 // Sources: docs/research/2026-12-15-aiur-v1-component-review/implementation/components/BO-10.md, integration/methods.json (V1-10-C),
-// integration/reviews/01-13.md (V1-10-A to D), integration/HARNESS.md. This owner has no merged code yet.
+// integration/reviews/01-13.md (V1-10-A to D), integration/HARNESS.md. Compare against the public verify entry using the same subject.
 // Domain of one requirement: three requirements (a commit check, a PR check, a PR screenshot), every history of up to two runs from 25 kinds
 // (one right run and 24 that differ in one field or lack it), every such pair with a third run from the first 8 kinds, one receipt hidden or none, order known or not, two list orders.
 // Domain of one inspection: heads B and C, one push, a test run with a queued rerun, a screenshot taken for A and once again for B,
@@ -50,7 +50,7 @@ export type Report = { head: string } & Record<List, string[]>
 export type Weaker = 'repo' | 'head' | 'pr' | 'scopeHash' | 'policyRev' | 'checkRef' | 'kind' | 'context' | 'producer' | 'result' | 'bytes' |
   'any success wins' | 'checker before newest' | 'a gap is nothing' | 'guess the order' | 'drop a run without its PR'
 const fields = ['attempt', 'order', 'repo', 'sha', 'pr', 'kind', 'context', 'producer', 'result', 'scopeHash', 'policyRev', 'checkRef', 'digest'] as const
-const nameOf = (r: Requirement) => [r.kind, r.context, r.producer].join('/')
+const nameOf = (r: Requirement) => JSON.stringify([r.kind, r.context, r.producer])
 
 /** Put each requirement in one list. A weaker name that is a field means: do not compare this field. */
 export function verify(subject: Subject, required: readonly Requirement[], receipts: readonly Receipt[], complete: boolean,
@@ -81,9 +81,10 @@ export function verify(subject: Subject, required: readonly Requirement[], recei
     if (own.length > 1 && weaker !== 'guess the order' && (orders.has(undefined) || orders.size < own.length || attempts.size < own.length)) return 'unknown'
     const newest = own.reduce((a, b) => (b.order ?? 0) >= (a.order ?? 0) ? b : a)
     if (!certain(newest)) return 'unknown'
-    if (r.scope === 'pr') for (const key of ['scopeHash', 'policyRev'] as const) {
-      if (weaker === key || newest[key] === subject[key]) continue
-      return newest[key] === undefined ? 'unknown' : 'stale'
+    if (r.scope === 'pr') {
+      const parts = (['scopeHash', 'policyRev'] as const).filter(key => weaker !== key)
+      if (parts.some(key => !newest[key]?.trim())) return 'unknown'
+      if (parts.some(key => newest[key] !== subject[key])) return 'stale'
     }
     if (r.checkRef !== undefined && newest.checkRef !== r.checkRef && weaker !== 'checkRef') return newest.checkRef === undefined ? 'unknown' : 'stale'
     if (newest.result !== 'success' && weaker !== 'result') return newest.result === 'failure' ? 'failed' : 'unknown'
@@ -211,9 +212,9 @@ function brokenRead(before: State, a: Action, after: State, answer: string) {
   if (head !== before.head) return 'report for a moved head'
   const { head: _, ...lists } = after.report
   if (Object.values(lists).flat().sort().join() !== both.map(nameOf).sort().join()) return 'not in one list'
-  if (satisfied.includes('check/tests/ci') && !facts.includes('tests s')) return 'false proof'
-  if (satisfied.includes('artifact/screenshot/ci') && !(facts.includes('shot ' + head) && facts.includes('bytes d1'))) return 'false proof'
-  if (missing.includes('check/tests/ci') && !facts.includes('tests none')) return 'false absence'
+  if (satisfied.includes(nameOf(requirements[0])) && !facts.includes('tests s')) return 'false proof'
+  if (satisfied.includes(nameOf(requirements[2])) && !(facts.includes('shot ' + head) && facts.includes('bytes d1'))) return 'false proof'
+  if (missing.includes(nameOf(requirements[0])) && !facts.includes('tests none')) return 'false absence'
 }
 const actions: Action[] = [...(['push', 'start', 'succeed', 'fail', 'capture', 'alter', 'delete'] as const).map(name => ({ do: name })),
   ...[true, false].flatMap((answered): Action[] => [{ do: 'inspect', answered }, { do: 'ask', attempt: 0, answered }, { do: 'ask', attempt: 1, answered }])]
@@ -249,34 +250,34 @@ const receipt = (r: Requirement, change: Partial<Receipt> = {}): Receipt => ({ .
 test('BO-10 allowed: tests at B and a new screenshot at B are proof, also from an empty directory', () => {
   const { state, answers } = run([...act('start', 'succeed', 'capture'), ...whole])
   assert.equal(answers.at(-1), 'proven')
-  assert.deepEqual(state.report, { head: 'B', satisfied: ['check/tests/ci', 'artifact/screenshot/ci'], missing: [], stale: [], failed: [], unknown: [] })
+  assert.deepEqual(state.report, { head: 'B', satisfied: [nameOf(requirements[0]), nameOf(requirements[2])], missing: [], stale: [], failed: [], unknown: [] })
   // A commit check from another PR on the same commit stays valid. A PR check does not.
   const place = (r: Requirement) => verify(subject, [r], [receipt(r, { pr: 18 })], true, store) as Report
   assert.deepEqual([place(requirements[0]).satisfied.length, place(requirements[1]).missing.length], [1, 1])
 })
 
 test('BO-10 refused: a screenshot at A, a lint pass, a queued rerun, a lookalike, a cancelled run and one source for two requirements', () => {
-  assert.deepEqual((run([...act('start', 'succeed'), ...whole]).state.report as Report).stale, ['artifact/screenshot/ci'])
+  assert.deepEqual((run([...act('start', 'succeed'), ...whole]).state.report as Report).stale, [nameOf(requirements[2])])
   const [tests, design] = requirements, check = (...list: Receipt[]) => verify(subject, [tests], list, true, store) as Report
   assert.equal(check(receipt(tests, { context: 'lint' })).missing.length, 1)
   assert.equal(check(receipt(tests), receipt(tests, { attempt: 'two', order: 2, result: 'queued' }), receipt(tests, { producer: 'upload', order: 3 })).satisfied.length, 0)
   const cancelled = check(receipt(tests, { attempt: 'two', order: 2, result: 'cancelled' }), receipt(tests))
-  assert.deepEqual([cancelled.failed, cancelled.unknown], [[], ['check/tests/ci']])
+  assert.deepEqual([cancelled.failed, cancelled.unknown], [[], [nameOf(requirements[0])]])
   assert.equal(verify(subject, [], [], true, store), 'invalidEvidence')
   const old = receipt(design, { result: 'failure', checkRef: 'old' })
-  assert.deepEqual((verify(subject, [design], [old], true, store) as Report).stale, ['check/design/ci'])
+  assert.deepEqual((verify(subject, [design], [old], true, store) as Report).stale, [nameOf(requirements[1])])
   // One attempt with two results, and two attempts with one order, prove nothing.
   for (const change of [{ order: 2 }, { attempt: 'two' }]) assert.equal(check(receipt(tests), receipt(tests, change)).unknown.length, 1)
   assert.equal(verify(subject, [tests, { ...tests, scope: 'pr' }], [receipt(tests)], true, store), 'invalidEvidence')
   // A newer run of a narrower checker hides the older approved success.
-  assert.deepEqual((verify(subject, [design], [receipt(design), receipt(design, { attempt: 'two', order: 2, checkRef: 'k0' })], true, store) as Report).stale, ['check/design/ci'])
+  assert.deepEqual((verify(subject, [design], [receipt(design), receipt(design, { attempt: 'two', order: 2, checkRef: 'k0' })], true, store) as Report).stale, [nameOf(requirements[1])])
 })
 
 test('BO-10 refused: a newer run that does not say its PR hides an older success', () => {
   const [tests, design] = requirements, of = (r: Requirement, change: Partial<Receipt>, weaker?: Weaker) =>
     verify(subject, [r], [receipt(r), receipt(r, { attempt: 'two', order: 2, result: 'queued', ...change })], true, store, weaker) as Report
-  assert.deepEqual(of(design, { pr: undefined }).unknown, ['check/design/ci'])
-  assert.deepEqual(of(design, { pr: undefined }, 'drop a run without its PR').satisfied, ['check/design/ci'])
+  assert.deepEqual(of(design, { pr: undefined }).unknown, [nameOf(requirements[1])])
+  assert.deepEqual(of(design, { pr: undefined }, 'drop a run without its PR').satisfied, [nameOf(requirements[1])])
   // An older run without a PR hides nothing. A run of PR 18 is known to be foreign. A commit check counts from every PR.
   assert.deepEqual([of(design, { pr: undefined, order: 0 }).satisfied.length, of(design, { pr: 18 }).satisfied.length], [1, 1])
   assert.deepEqual([of(tests, { pr: undefined }).unknown.length, of(tests, { pr: undefined, result: 'success' }).satisfied.length], [1, 1])
@@ -287,7 +288,7 @@ test('BO-10 recovery: a lost page is unknown, changed bytes are invalid, a push 
   const ready = act('start', 'succeed', 'capture')
   assert.equal((run([...ready, inspect, lost, inspect, inspect, inspect]).state.report as Report).unknown.length, 2)
   assert.equal(run([...ready, ...act('alter'), ...whole]).state.report, 'invalidEvidence')
-  assert.deepEqual((run([...ready, ...act('delete'), ...whole]).state.report as Report).unknown, ['artifact/screenshot/ci'])
+  assert.deepEqual((run([...ready, ...act('delete'), ...whole]).state.report as Report).unknown, [nameOf(requirements[2])])
   assert.deepEqual(run([...ready, inspect, inspect, ...act('push'), inspect, inspect, inspect]).state.report, 'headChanged')
   const ask = (answered: boolean): Action => ({ do: 'ask', attempt: 0, answered })
   assert.deepEqual(run([...act('start', 'fail'), ask(true), ask(false), ...act('start'), ask(true)]).answers.slice(2), ['current failure', 'unknown', 'done', 'superseded'])
@@ -310,7 +311,7 @@ test('BO-10 progress: when nothing moves, five answers give the truth', () => {
     if (from.shot === from.head && from.bytes === 'changed') { assert.equal(report, 'invalidEvidence'); continue }
     const tests = last === 's' ? 'satisfied' : last === 'f' ? 'failed' : last === 'q' ? 'unknown' : 'missing'
     const shot = from.shot !== from.head ? 'stale' : from.bytes === 'd1' ? 'satisfied' : 'unknown'
-    assert.ok((report as Report)[tests].includes('check/tests/ci') && (report as Report)[shot].includes('artifact/screenshot/ci'))
+    assert.ok((report as Report)[tests].includes(nameOf(requirements[0])) && (report as Report)[shot].includes(nameOf(requirements[2])))
   }
   assert.equal(checked, 72)
 })
@@ -342,4 +343,21 @@ test('BO-10 negative control: a rule that ignores one field or one doubt accepts
   // The visible harm: the head moved to C, and the reviewer sees a full proof for B.
   const moved = run([...act('start', 'succeed', 'capture'), ...whole.slice(1), ...act('push'), inspect], 'keep the first head').state
   assert.deepEqual([moved.head, (moved.report as Report).head, (moved.report as Report).satisfied.length], ['C', 'B', 2])
+})
+
+test('BO-10 · a missing binding stays unknown alongside an obsolete binding', () => {
+  for (const r of requirements.slice(1)) for (const missing of ['', ' ', undefined]) {
+    for (const change of [{ policyRev: missing, scopeHash: 'h0' }, { scopeHash: missing, policyRev: 'p0' }]) {
+      const result = verify(subject, [r], [receipt(r, change)], true, store)
+      assert.notEqual(result, 'invalidEvidence')
+      assert.deepEqual((result as Report).unknown, [nameOf(r)])
+    }
+  }
+})
+
+test('BO-10 · context and producer stay distinct even when a name contains a slash', () => {
+  const a = { ...requirements[0], context: 'a/b', producer: 'c' }
+  const b = { ...requirements[0], context: 'a', producer: 'b/c' }
+  const report = verify(subject, [a, b], [receipt(a)], true, store)
+  assert.deepEqual(report, { head: 'B', satisfied: [nameOf(a)], missing: [nameOf(b)], failed: [], stale: [], unknown: [] })
 })

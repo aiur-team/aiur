@@ -364,6 +364,15 @@ test('installed handoffs follow their public inputs without installing the other
   assert.deepEqual(select(owner('project-setup', 'src/apply.test.ts')).packages, [])
 })
 
+test('review and landing install together only for the affected handoff', () => {
+  const landing = ['merge-queue','review-policy']
+  assert.deepEqual(select('scripts/packages/cases/landing.test.mjs').packages, landing)
+  assert.deepEqual(select(owner('review-policy', 'policy.ts')).packages, landing)
+  assert.deepEqual(select(owner('merge-queue', 'src/enqueue.ts')).packages, landing)
+  assert.deepEqual(select(owner('merge-queue', 'src/observe-landing.ts')).packages, landing)
+  assert.deepEqual(select(owner('merge-queue', 'src/enqueue.test.ts')).packages, [])
+})
+
 test('recovery cases install only callers of the affected public entry', () => {
   const replay = ['event-journal','repository-mirror']
   const resume = ['group-runner','group-workflow']
