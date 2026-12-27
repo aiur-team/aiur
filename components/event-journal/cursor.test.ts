@@ -32,6 +32,30 @@ function fill(db: DatabaseSync, last: number, keep = 100, stream = ready) {
 const ids = (result: ReturnType<typeof read>) => typeof result === 'string' ? result
   : 'gap' in result ? { gap: result.gap.oldest } : { ids: result.events.map(fact => fact.eventId), through: result.through }
 
+for (const returnArrays of [false, true]) for (const readBigInts of [false, true]) {
+  test(`append and resume with caller settings returnArrays=${returnArrays}, readBigInts=${readBigInts}`, t => {
+    const db = new DatabaseSync(':memory:', { returnArrays, readBigInts })
+    t.after(() => db.close())
+    const sample = () => db.prepare('SELECT 1 AS n').get()
+    const before = sample()
+    const page = (after: Cursor) => ids(read({ ...ready, after, limit: 1 }, db, yes))
+    assert.equal(page(null), 'liveOnly')
+
+    const at = fill(db, 3, 2)
+    const third = { ...ready, eventId: '3', digest: 'sha256:3', ref: 'build/3' }
+    assert.deepEqual(appendFact(third, db, 2), { ...at(3), duplicate: true })
+    assert.equal(appendFact({ ...third, digest: 'changed' }, db, 2), 'conflict')
+    assert.deepEqual(page(at(0)), { gap: 2 })
+    assert.deepEqual(page(at(1)), { ids: ['2'], through: 2 })
+    assert.deepEqual(page(at(2)), { ids: ['3'], through: 3 })
+    assert.deepEqual(page(at(3)), { ids: [], through: 3 })
+
+    db.exec('UPDATE streams SET last=2')
+    assert.equal(page(at(2)), 'corrupt')
+    assert.deepEqual(sample(), before)
+  })
+}
+
 test('feature: a listener that lost its connection catches up once, then follows live', t => {
   const dir = mkdtempSync(join(tmpdir(), 'cursor-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
