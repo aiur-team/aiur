@@ -129,16 +129,41 @@ test('a repeat gets the saved receipt before any other check, but never without 
   again.receiver.saved = async ({ caller, project, key }) => { asked.push(caller, project, key); return first }
   assert.deepEqual([await receiveAction('ann', signed(), again.receiver), again.world.did, asked], [first, [], ['ann', 'game', 'k1']])
   await refused(signed({ payload: '{"reason":"other"}' }), 'conflict', later(first))
-  await refused(signed(), 'denied', later(first, { permits: () => false }))
-  await refused(signed({ gateway: 'B' }), 'wrong-target', later(first))
+  // Without a grant, or at another place, the owner is not even asked.
+  const saved = async () => assert.fail('looked')
+  await refused(signed(), 'denied', later(null, { permits: () => false, saved }))
+  await refused(signed({ gateway: 'B' }), 'wrong-target', later(null, { saved }))
+  // A first call that may act needs no lookup.
+  assert.equal(typeof await receiveAction('ann', signed(), machine({ saved: async () => assert.fail('looked') }).receiver), 'object')
   // The grant ends while the owner looks.
   const ending = later(first)
   ending.receiver.saved = async () => { ending.world.grants.clear(); return first }
   await refused(signed(), 'denied', ending)
   // A receipt of another request, or a store that cannot answer, proves nothing and starts nothing.
-  for (const odd of [{ caller: 'bob' }, { target: 'x' }, { project: 'site' }, { key: 'k2' }, { receipt: '' }, { applied: 7 }]) await refused(signed(), 'unknown', machine({ saved: async () => ({ ...first, ...odd }) as Receipt }))
-  await refused(signed(), 'unknown', machine({ saved: async () => { throw Error('disk') } }))
-  await refused(signed(), 'unknown', machine({ saved: () => { throw Error('disk') } }))
+  for (const odd of [{ caller: 'bob' }, { target: 'x' }, { project: 'site' }, { key: 'k2' }, { receipt: '' }, { applied: 7 }]) await refused(signed(), 'unknown', later({ ...first, ...odd }))
+  for (const saved of [async () => { throw Error('disk') }, () => { throw Error('disk') }]) await refused(signed(), 'unknown', later(null, { saved }))
+  await refused(signed(), 'expired', later(null))
+})
+
+test('two copies at the same moment give one effect and one receipt, and never stale', async () => {
+  // The second copy arrives, or its lookup starts, at every possible turn before, during and after the first one.
+  for (let turns = 0; turns < 12; turns++) for (let slow = 0; slow < 6; slow++) {
+    const at = machine(), call = signed(), wait = async (count: number) => { for (let i = 0; i < count; i++) await null }
+    let row: Receipt | null = null
+    at.receiver.saved = async () => { const found = row; await wait(slow); return found }
+    at.pause.apply = async (_, { caller, project, key, digest }, current) => {
+      await wait(3)
+      if (row) return { receipt: row.receipt, applied: row.applied! }
+      const refused = current()
+      if (refused) return refused
+      at.world.paused++
+      at.world.generation = 'g5'
+      row = { caller, target: '["A","local","box-a","3"]', project, key, digest, receipt: 'r1', applied: 'g5' }
+      return { receipt: 'r1', applied: 'g5' }
+    }
+    const answers = await Promise.all([receiveAction('ann', call, at.receiver), wait(turns).then(() => receiveAction('ann', call, at.receiver))])
+    assert.deepEqual([answers, at.world.paused], [[row, row], 1], turns + ' ' + slow)
+  }
 })
 
 test('the owner gets the checked call, also when the given object changes later', async () => {

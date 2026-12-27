@@ -33,6 +33,8 @@ function world(more: Partial<CallHost> = {}) {
     gateway: 'A', machine: () => ({ host: 'box-a', instance: '3', boot: at.boot }), permits: () => at.granted, generation: () => at.generation, now: () => at.now,
     async saved({ caller, project, key }) { return at.proofs.get(JSON.stringify([caller, project, key])) ?? null },
     handlers: () => ({ 'project.pause': { major: at.major, parse: JSON.parse, async apply(_, call, current) {
+      const first = await receiver.saved(call)
+      if (first) return first.digest === call.digest ? { receipt: first.receipt, applied: first.applied! } : 'conflict'
       const refused = current()
       if (refused) return refused
       at.paused++

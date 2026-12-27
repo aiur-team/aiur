@@ -20,7 +20,7 @@ export type Receipt = { caller: string, target: string, project: string, key: st
 /**
  * One selected operation at one major version, for example pause of the project owner. parse throws on a payload that it does not know.
  * In the step that saves the effect, apply looks first for a receipt with the same caller, project and key. It returns that one, or `conflict` when the digest differs.
- * Then it calls current() and returns its answer when there is one. A copy that comes at the same moment is caught only there.
+ * Then it calls current() and returns its answer when there is one. Without this lookup a repeat acts twice when the generation stays the same.
  */
 export type Handler<Input = unknown> = {
   major: number
@@ -101,16 +101,18 @@ export async function receiveAction(caller: string, sent: ActionCall, receiver: 
     return receiver.generation(project) === expectedGeneration ? null : 'stale'
   }
 
-  const away = reached()
-  if (away) return away
-  let first
-  try { first = await receiver.saved({ ...call, caller }) } catch { return 'unknown' }
-  if (first) {
+  // Asked only after a refusal. An effect that caused the refusal has its receipt by then.
+  const earlier = async (refused: Refusal) => {
+    let first
+    try { first = await receiver.saved({ ...call, caller }) } catch { return 'unknown' }
+    const away = reached()
+    if (away || !first) return away ?? refused
     if (first.caller !== caller || first.target !== target || first.project !== project || first.key !== key || !text(first.receipt) || !text(first.applied)) return 'unknown'
-    return reached() ?? (first.digest === digest ? { caller, target, project, key, digest, receipt: first.receipt, applied: first.applied } : 'conflict')
+    return first.digest === digest ? { caller, target, project, key, digest, receipt: first.receipt, applied: first.applied } : 'conflict'
   }
+
   const refused = current()
-  if (refused) return refused
+  if (refused) return reached() ?? earlier(refused)
   const handler = select()!
   let input
   try { input = handler.parse(call.payload) } catch { return 'invalid' }
