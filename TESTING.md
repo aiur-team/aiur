@@ -74,6 +74,7 @@ This checks Rust against known outcomes. Agreement with a separately installed N
 | [Intake](components/group-intake/features.test.mts) | Extend reviewed work | Replace its tracker revision |
 | [Build order](components/group-build-order/features.test.mts) | Recompute the filed graph | Withhold a prerequisite |
 | [Tickets](components/group-tickets/features.test.mts) | Turn a trusted label into a grant | Supply lookalike text or a foreign label |
+| [Landing pressure](components/group-scheduler/features.test.mts) | Trace [capacity, intake and pacing](docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/LANDING.md#decide-intake) | Let a checked PR land with no CI allocation, then restore capacity |
 | [Requests](components/request/features.test.mts) | Resume a step on approval | Replay an obsolete answer |
 | [Messages](components/message-delivery/features.test.mts) | Route an actual request ID with fixture listener settings | Mute a delivery or queue it |
 | [GitHub access](components/github-access/features.test.mts) | Use a shared snapshot | Simulate a rate limit on an independent read |
@@ -87,6 +88,13 @@ This checks Rust against known outcomes. Agreement with a separately installed N
 | [Verify](components/verify/test/segment.test.ts) | Compare a speech commit with eight independent rows | Let a rival segment replace an open preview |
 | [Contracts](components/shared-contracts/features.test.mts) | Grade a transcript result against its required cases | Require live evidence from a fixture |
 | [Donate](components/donate/) | Run registered offline checks with `--for donate` | Reject stale allowance and unauthorized review input |
+
+For landing pressure, use the original packets with Verify.
+[Analytics #9184](docs/research/2026-12-15-aiur-v1-component-review/implementation/tickets/V1-33-A.md) measures capacity (#9787).
+[Tickets #9092](docs/research/2026-12-15-aiur-v1-component-review/implementation/tickets/V1-09-A.md) assesses intake (#9788).
+[Scheduler #9173](docs/research/2026-12-15-aiur-v1-component-review/implementation/tickets/V1-30-B.md) previews starts (#9794, #9802).
+Run `node --test components/group-scheduler/features.test.mts` for the handoff with simulated inputs.
+The component models cover narrower rules. The Landing model follows one PR. Fleet pacing remains unproven.
 
 ## Check a package
 
