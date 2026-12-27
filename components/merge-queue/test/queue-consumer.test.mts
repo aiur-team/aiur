@@ -10,7 +10,7 @@ import { deserialize, serialize } from 'node:v8'
 import type { Admission } from '../src/admit.ts'
 import type { QueueIntent, ReviewRequest } from '../src/enqueue.ts'
 import type { LandingRead, Submission } from '../src/observe-landing.ts'
-import { resumeProbes, resumeQueue, type Probe, type ProbeRunner, type QueueHost, type QueueRecord, type RecordStore } from './queue-consumer.mts'
+import { resumeProbes, resumeQueue, type FailedBatch, type Probe, type ProbeContext, type ProbeRunner, type QueueHost, type QueueRecord, type RecordStore } from './queue-consumer.mts'
 
 const check = { name: 'test', producer: 'ci' }, target = { repo: 'o/r', branch: 'main', policyRev: 'P' }
 /** A target snapshot at `base` for approved and tested pull requests. `tested` is the base of that evidence. */
@@ -183,72 +183,120 @@ function lab(verdict: (prs: number[]) => boolean) {
   return { sim, runner, done }
 }
 const four = admission('M', [1, 2, 3, 4]), group = (...prs: number[]) => prs.map(pr => ({ pr, head: 'h' + pr }))
-const calm = async () => ({ admission: four, baseHealthy: true })
+const context: ProbeContext = { provider: 'native', entry: 'E9', generation: 1, inputs: 'lock-1', recipe: 'ci-1', environment: 'linux-1', trustRef: 'isolated-1' }
+const red: FailedBatch = { admission: four, context }, calm = async () => ({ ...red, baseHealthy: true })
 
 test('a lost probe reply is recovered by key, and two passing halves of a failing batch allow nothing', async t => {
   const store = shared(t), { sim, runner } = lab(prs => !(prs.includes(2) && prs.includes(3))), failed = [group(1, 2, 3, 4)]
   sim.lose = sim.blind = true
   const first = { ...runner, find: async () => undefined }
-  assert.deepEqual(await resumeProbes(store(), first, four, calm, failed, 2), { kind: 'waiting', results: [], batch: group(1, 2, 3, 4) })
+  assert.deepEqual(await resumeProbes(store(), first, red, calm, failed, 2), { kind: 'waiting', results: [], batch: group(1, 2, 3, 4) })
   // Nobody can see the result yet. That is no reason for a second start.
-  for (let i = 0; i < 2; i++) assert.equal((await resumeProbes(store(), runner, four, calm, failed, 2)).kind, 'waiting')
+  for (let i = 0; i < 2; i++) assert.equal((await resumeProbes(store(), runner, red, calm, failed, 2)).kind, 'waiting')
   assert.deepEqual(sim.started, ['1+2'])
   sim.lose = sim.blind = false
-  const report = await resumeProbes(store(), runner, four, calm, failed, 2)
+  const report = await resumeProbes(store(), runner, red, calm, failed, 2)
   assert.deepEqual(report, { kind: 'done', results: [{ group: group(1, 2), result: 'passed' }, { group: group(3, 4), result: 'passed' }], batch: group(1, 2, 3, 4) })
   // Saved results need no runner.
   sim.blind = true
-  assert.deepEqual(await resumeProbes(store(), runner, four, calm, failed, 2), report)
+  assert.deepEqual(await resumeProbes(store(), runner, red, calm, failed, 2), report)
   assert.deepEqual(sim.started, ['1+2', '3+4'])
   // The parts passed, but the batch has no passing check. Admission still refuses it.
-  const { host, sim: queue } = provider(), red = ask('all', 'M', [1, 2, 3, 4])
-  red.admission = { ...four, members: four.members.map(m => ({ ...m, checks: m.checks.map(row => ({ ...row, result: 'failure' })) })) }
-  assert.equal((await resumeQueue(store(), host, [red])).at(-1)?.state, 'blocked')
+  const { host, sim: queue } = provider(), all = ask('all', 'M', [1, 2, 3, 4])
+  all.admission = { ...four, members: four.members.map(m => ({ ...m, checks: m.checks.map(row => ({ ...row, result: 'failure' })) })) }
+  assert.equal((await resumeQueue(store(), host, [all])).at(-1)?.state, 'blocked')
   assert.deepEqual(queue.sent, [])
 })
 
 test('a failing half is split further within the budget, and survivors are tested together again', async t => {
   const store = shared(t), { sim, runner } = lab(prs => !prs.includes(3)), all = [group(1, 2, 3, 4)]
-  assert.deepEqual((await resumeProbes(store(), runner, four, calm, all, 4)).results.map(({ result }) => result), ['passed', 'failed'])
-  const deeper = await resumeProbes(store(), runner, four, calm, [...all, group(3, 4)], 4)
+  assert.deepEqual((await resumeProbes(store(), runner, red, calm, all, 4)).results.map(({ result }) => result), ['passed', 'failed'])
+  const deeper = await resumeProbes(store(), runner, red, calm, [...all, group(3, 4)], 4)
   assert.deepEqual(deeper.results.map(({ group, result }) => [group.map(m => m.pr).join('+'), result]), [['1+2', 'passed'], ['3+4', 'failed'], ['3', 'failed'], ['4', 'passed']])
   assert.deepEqual([deeper.batch, sim.started], [group(1, 2, 3, 4), ['1+2', '3+4', '3', '4']])
-  assert.equal((await resumeProbes(store(), runner, four, calm, [...all, group(3, 4)], 3)).results.length, 2, 'half a split is not started')
+  assert.equal((await resumeProbes(store(), runner, red, calm, [...all, group(3, 4)], 3)).results.length, 2, 'half a split is not started')
   // After an earlier landing, 1, 2 and 4 need one combined test on the new base, in the old order.
-  const { host, sim: queue } = provider()
+  const { host, land, sim: queue } = provider()
   queue.base = 'N'
   assert.equal((await resumeQueue(store(), host, [ask('rest', 'N', [1, 2, 4], {}, 'M')])).at(-1)?.state, 'stale')
   assert.deepEqual((await resumeQueue(store(), host, [ask('rest', 'N', [1, 2, 4])])).at(-1), { key: 'rest', members: group(1, 2, 4), state: 'queued', entry: 'E1' })
+  // Passing parts are no proof. Only the test of the whole new group, on the new base, makes it landed.
+  const saved = store()
+  land('rest', 'R')
+  for (const proven of [0, 1, 2]) {
+    queue.proven = proven
+    assert.deepEqual(states(await resumeQueue(saved, host, [])), ['rest ' + (proven ? 'partial' : 'queued')])
+  }
+  queue.proven = 3
+  assert.deepEqual(states(await resumeQueue(saved, host, [])), ['rest landed'])
+})
+
+test('clients with different failure lists share one saved budget, and a new recipe does not renew it', async t => {
+  const store = shared(t), { sim, runner } = lab(() => false), root = group(1, 2, 3, 4)
+  assert.equal((await resumeProbes(store(), runner, red, calm, [root, group(1, 2)], 4)).kind, 'done')
+  assert.deepEqual(sim.started, ['1+2', '3+4', '1', '2'])
+  // The other client knows only the right half as failed. Its first two results are saved, and nothing is left for more.
+  const other = await resumeProbes(store(), runner, red, calm, [root, group(3, 4)], 4)
+  assert.deepEqual([other.kind, other.results.length, sim.started.length], ['spent', 2, 4])
+  const recipe = { ...red, context: { ...context, recipe: 'ci-2' } }
+  assert.equal((await resumeProbes(store(), runner, recipe, async () => ({ ...recipe, baseHealthy: true }), [root], 4)).kind, 'spent')
+  // Five is not enough for two more halves, and six is.
+  assert.equal((await resumeProbes(store(), runner, red, calm, [root, group(3, 4)], 5)).kind, 'spent')
+  assert.equal(sim.started.length, 4)
+  assert.equal((await resumeProbes(store(), runner, red, calm, [root, group(3, 4)], 6)).kind, 'done')
+  assert.deepEqual(sim.started.slice(4), ['3', '4'])
+  // Another base, order or target is another batch.
+  for (const admission of [{ ...four, base: 'N' }, { ...four, branch: 'next' }, { ...four, repo: 'o/other' }]) {
+    const next = { ...red, admission: { ...admission, members: four.members.map(m => ({ ...m, review: { ...m.review, repo: admission.repo, branch: admission.branch, base: admission.base }, checks: m.checks.map(row => ({ ...row, repo: admission.repo, branch: admission.branch, base: admission.base })) })) } }
+    assert.equal((await resumeProbes(store(), runner, next, async () => ({ ...next, baseHealthy: true }), [root], 2)).kind, 'done')
+  }
+  const pair = { ...red, admission: admission('M', [1, 2]) }
+  assert.equal((await resumeProbes(store(), runner, pair, async () => ({ ...pair, baseHealthy: true }), [group(1, 2)], 2)).kind, 'done')
+  // A result that was already there costs nothing.
+  const free = lab(() => true), empty = shared(t), found: ProbeRunner = { ...free.runner, find: async (_, probe) => ({ probe, result: 'passed' }) }
+  assert.equal((await resumeProbes(empty(), found, red, calm, [root], 2)).kind, 'done')
+  assert.deepEqual([(await resumeProbes(empty(), free.runner, red, calm, [root, group(1, 2)], 4)).kind, free.sim.started], ['done', ['1', '2']])
+  assert.deepEqual([(await resumeProbes(empty(), free.runner, red, calm, [root, group(3, 4)], 4)).kind, free.sim.started], ['done', ['1', '2', '3', '4']])
+})
+
+test('a batch without a complete context is only observed', async t => {
+  const { sim, runner } = lab(() => true)
+  for (const name of Object.keys(context)) for (const value of [undefined, ' ', 0]) {
+    const unnamed = { ...red, context: { ...context, [name]: value } } as FailedBatch
+    assert.equal((await resumeProbes(shared(t)(), runner, unnamed, async () => ({ ...unnamed, baseHealthy: true }), [group(1, 2, 3, 4)], 2)).kind, 'observe')
+  }
+  assert.deepEqual(sim.started, [])
 })
 
 test('a changed head, base, order, rule or base health stops the probes and withdraws their results', async t => {
   const changed: Admission[] = [admission('N', [1, 2, 3, 4]), admission('M', [2, 1, 3, 4]), admission('M', [1, 2, 3]), { ...four, required: [] }, { ...four, writers: ['external'] },
     { ...four, members: four.members.map(m => m.pr === 3 ? { ...m, head: 'new' } : m) }]
-  const cases = [...changed.map(next => async () => ({ admission: next, baseHealthy: true })), async () => ({ admission: four, baseHealthy: false }), async () => { throw new Error('offline') }]
+  const cases = [...changed.map(next => async () => ({ ...red, admission: next, baseHealthy: true })), async () => ({ ...red, baseHealthy: false }),
+    ...Object.keys(context).map(name => async () => ({ ...red, context: { ...context, [name]: name === 'generation' ? 2 : 'other' }, baseHealthy: true })), async () => { throw new Error('offline') }]
   for (const next of cases) {
     const store = shared(t), { sim, runner } = lab(() => true)
     let reads = 0
     // The change arrives after the first test.
-    assert.deepEqual(await resumeProbes(store(), runner, four, () => ++reads > 1 ? next() : calm(), [group(1, 2, 3, 4)], 2), { kind: 'changed', results: [], batch: group(1, 2, 3, 4) })
+    assert.deepEqual(await resumeProbes(store(), runner, red, () => ++reads > 1 ? next() : calm(), [group(1, 2, 3, 4)], 2), { kind: 'changed', results: [], batch: group(1, 2, 3, 4) })
     assert.deepEqual(sim.started, ['1+2'])
   }
 })
 
 test('an existing result is reused only for identical inputs, and without isolation nothing is started', async t => {
   const store = shared(t), { sim, runner, done } = lab(() => true), failed = [group(1, 2, 3, 4)]
-  assert.deepEqual(await resumeProbes(store(), undefined, four, calm, failed, 2), { kind: 'observe', results: [], batch: group(1, 2, 3, 4) })
+  assert.deepEqual(await resumeProbes(store(), undefined, red, calm, failed, 2), { kind: 'observe', results: [], batch: group(1, 2, 3, 4) })
   // The provider has already tested the first half. The second reply is for another base.
-  const probe: Probe = { ...target, base: 'M', required: [check], batch: group(1, 2, 3, 4), group: group(1, 2) }, native: ProbeRunner = { ...runner,
+  const probe: Probe = { ...target, base: 'M', required: [check], context, batch: group(1, 2, 3, 4), group: group(1, 2) }, native: ProbeRunner = { ...runner,
     async find(key, wanted) { return wanted.group[0].pr === 1 ? { probe, result: 'passed' } : done.get(key) ?? { probe: { ...wanted, base: 'old' }, result: 'passed' } } }
-  assert.equal((await resumeProbes(store(), native, four, calm, failed, 2)).kind, 'done')
+  assert.equal((await resumeProbes(store(), native, red, calm, failed, 2)).kind, 'done')
   assert.deepEqual(sim.started, ['3+4'])
   // A cancelled test has no result.
   const cancelled: ProbeRunner = { find: async (_, probe) => ({ probe, result: 'cancelled' as 'passed' }), start: async () => undefined }
-  assert.equal((await resumeProbes(shared(t)(), cancelled, four, calm, failed, 2)).kind, 'waiting')
+  assert.equal((await resumeProbes(shared(t)(), cancelled, red, calm, failed, 2)).kind, 'waiting')
   // Two clients at once start each test once.
   const other = shared(t), busy = lab(() => true)
-  await Promise.all([1, 2].map(() => resumeProbes(other(), busy.runner, four, calm, failed, 2)))
-  assert.equal((await resumeProbes(other(), busy.runner, four, calm, failed, 2)).kind, 'done')
+  await Promise.all([1, 2].map(() => resumeProbes(other(), busy.runner, red, calm, failed, 2)))
+  assert.equal((await resumeProbes(other(), busy.runner, red, calm, failed, 2)).kind, 'done')
   assert.deepEqual(busy.sim.started, ['1+2', '3+4'])
 })
 
@@ -266,7 +314,7 @@ test('single entries, single entries with probes and one combined entry land the
     const settle = ({ key, state, members }: Awaited<ReturnType<typeof offer>>) => { if (state === 'queued') { land(key, 'S' + sim.commits.length); on.push(...members.map(m => m.pr)) } }
     if (way === 'advice' && clash) {
       const both = admission(sim.base, arrivals), all = both.members.map(({ pr, head }) => ({ pr, head }))
-      assert.deepEqual((await resumeProbes(store(), runner, both, async () => ({ admission: both, baseHealthy: true }), [all], 2)).results.map(({ result }) => result), ['passed', 'passed'])
+      assert.deepEqual((await resumeProbes(store(), runner, { admission: both, context }, async () => ({ admission: both, context, baseHealthy: true }), [all], 2)).results.map(({ result }) => result), ['passed', 'passed'])
     }
     if (way === 'combined') settle(await offer(...arrivals))
     else if (landsFirst) for (const pr of arrivals) settle(await offer(pr))
