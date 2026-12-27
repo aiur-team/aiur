@@ -6,9 +6,13 @@
   "type": "module",
   "files": [
     "dist/inbox.js", "dist/inbox.d.ts",
+    "dist/assignment.js", "dist/assignment.d.ts",
+    "dist/preview.js", "dist/preview.d.ts",
     "NOTICE"
   ],
   "exports": {
-    "./inbox": { "types": "./dist/inbox.d.ts", "import": "./dist/inbox.js" }
+    "./inbox": { "types": "./dist/inbox.d.ts", "import": "./dist/inbox.js" },
+    "./assignment": { "types": "./dist/assignment.d.ts", "import": "./dist/assignment.js" },
+    "./preview": { "types": "./dist/preview.d.ts", "import": "./dist/preview.js" }
   }
 }
