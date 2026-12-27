@@ -17,6 +17,7 @@ function office() {
   const grants = new Map<string, string | null>([['ann', 'team'], ['bob', 'team'], ['worker', 'team'], ['guest', 'other']])
   const sim = { now: 0, hold: false, body: issue as object, generation: 1 as number | null }
   const desk: Desk = {
+    api: 'https://api.github.com', reads: 0,
     now: () => sim.now, grant: viewer => grants.get(viewer) ?? null, generation: at => at === endpoint ? sim.generation : 0,
     held: new Map(), pending: new Map(),
     quota: { quotaRef: 'account', limits: { actorPerHour: 1000, idlePerHour: 0, keepForForeground: 0 },
@@ -236,10 +237,54 @@ test('a slow read is dated from its start, is not joined after 30 seconds and ne
   assert.deepEqual(await turned.ask('bob', 'display'), { kind: 'held', ticket: closed, ageMs: 0 })
 })
 
+test('two forced reads in one millisecond keep the later request, in either reply order', async () => {
+  for (const order of [[0, 1], [1, 0]]) {
+    const { desk, sim, waiting, ask, spent } = office()
+    sim.hold = true
+    const first = ask('ann', 'refresh', desk, 0)
+    sim.body = { ...issue, state: 'closed' }
+    const second = ask('bob', 'refresh', desk, 0)
+    assert.equal(spent()[0], 2)
+    for (const i of order) await waiting[i].reply()
+    assert.deepEqual((await Promise.all([first, second])).map(view => 'ticket' in view && view.ticket.state), ['open', 'closed'])
+    assert.deepEqual(await ask('ann', 'display'), { kind: 'held', ticket: { ...ticket, state: 'closed' }, ageMs: 0 })
+  }
+})
+
+test('a clock that goes back gives no answer, no join and no copy', async () => {
+  for (const now of [99, NaN]) for (const recorded of [false, true]) {
+    const { desk, sim, waiting, ask, spent } = office()
+    sim.hold = true
+    sim.now = 100
+    const views = [ask('ann', 'refresh'), ask('bob', 'refresh'), ask('worker', 'decision')]
+    assert.equal(spent()[0], 2)
+    // The quota store refuses only an invalid time. The desk refuses the rest.
+    const { grant } = desk
+    if (recorded) desk.grant = viewer => { sim.now = now; return grant(viewer) }
+    else sim.now = now
+    for (const { reply } of waiting) { if (recorded) sim.now = 100; await reply() }
+    const reason = recorded || now === 99 ? 'the clock went back' : 'use not recorded'
+    for (const view of await Promise.all(views)) assert.deepEqual(view, { kind: 'unavailable', reason })
+    assert.equal(desk.held.size, 0)
+  }
+  const { sim, waiting, ask, spent } = office()
+  sim.hold = true
+  sim.now = 100
+  const future = ask('ann', 'refresh')
+  sim.now = 99
+  const own = ask('bob', 'refresh')
+  assert.equal(spent()[0], 2, 'a read from the future must not be joined')
+  sim.now = 100
+  for (const { reply } of waiting) await reply()
+  assert.deepEqual((await Promise.all([future, own])).map(view => 'ageMs' in view && view.ageMs), [0, 1])
+})
+
 test('a failed read gives no verdict, keeps the last copy and stays charged', async () => {
   const failures: [Partial<Reply> | 'lost', string][] = [['lost', 'no reply'], [{ status: 304 }, 'GitHub answered 304'], [{ status: 404 }, 'GitHub answered 404'],
     [{ body: undefined }, 'not this ticket'], [{ body: { ...issue, number: 8 } }, 'not this ticket'], [{ body: { ...issue, state: undefined } }, 'not this ticket'], [{ body: { ...issue, title: undefined } }, 'not this ticket'],
-    [{ body: { ...issue, repository_url: 'https://api.github.com/repos/o/moved' } }, 'not this ticket'], [{ hints: { limited: false, used: -1 } }, 'use not recorded']]
+    ...['https://api.github.com/repos/o/moved', 'https://api.github.com/repos/o/moved?x=/repos/o/r', 'https://api.github.com/repos/o/moved#/repos/o/r',
+      'https://else.example/repos/o/r', 'https://api.github.com/x/repos/o/r', 'https://api.github.com/repos/o/r/', '/repos/o/r', undefined]
+      .map((repository_url): [Partial<Reply>, string] => [{ body: { ...issue, repository_url } }, 'not this ticket']), [{ hints: { limited: false, used: -1 } }, 'use not recorded']]
   for (const [failure, reason] of failures) for (const purpose of ['refresh', 'decision'] as const) {
     const { sim, waiting, ask, spent } = office()
     await ask('bob', 'refresh')
