@@ -43,7 +43,8 @@ function matches(target: HttpTarget, value: HttpTarget | undefined) {
  * Bind one approved HTTP POST. Send the project, key and decoded input as JSON. Never retry or switch transport.
  * @param binding - The owner's throwing decoders. parseOut handles success and declared errors using the HTTP status.
  * @param port - Authenticates the intended viewer and destination. The owner checks the grant at the effect.
- * @returns A typed owner answer, a preflight refusal or the original key and target to reconcile after a possible write.
+ * @returns A typed owner answer, a refusal or the original key and target to reconcile after a possible write.
+ * A denial that reports an unknown outcome keeps that original key even after access is revoked.
  */
 export function httpTransport<I, O>(binding: Binding<I, O>, port: HttpPort) {
   const { owner, id, major, parseIn, parseOut } = binding
@@ -95,14 +96,24 @@ export function httpTransport<I, O>(binding: Binding<I, O>, port: HttpPort) {
       const { status } = response
       if (!visible() || response.redirected || (response.url && response.url !== target.url) ||
           status === 0 || status === 408 || status >= 500 || (status >= 300 && status < 400)) return uncertain
-      if (status === 401 || status === 403) return 'denied'
+      const denied = status === 401 || status === 403
+      if (denied && response.body === null) return 'denied'
       let value: unknown
       try {
         value = await response.json()
       } catch (error) {
-        return error instanceof SyntaxError ? invalid : uncertain
+        if (!(error instanceof SyntaxError) || !visible()) return uncertain
+        if (!denied) return invalid
+        const type = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase()
+        return type === 'application/json' || type?.endsWith('+json') ? uncertain : 'denied'
       }
       if (!visible()) return uncertain
+      if (denied) {
+        // The host can lose access after dispatch. Never decode a denial as a receipt or adopt its key.
+        const unknownEdit = value !== null && typeof value === 'object' &&
+          'outcome' in value && value.outcome === 'unknown'
+        return unknownEdit ? uncertain : 'denied'
+      }
       try {
         const result = parseOut(value, status)
         return visible() ? result : uncertain
