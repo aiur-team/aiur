@@ -1,0 +1,14 @@
+{
+  "name": "@aiur/project-runtime",
+  "version": "0.0.0-local",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "files": [
+    "dist/context.js", "dist/context.d.ts",
+    "NOTICE"
+  ],
+  "exports": {
+    "./context": { "types": "./dist/context.d.ts", "import": "./dist/context.js" }
+  }
+}
