@@ -35,7 +35,7 @@ function dragRail(root: HTMLElement, frame: HTMLElement) {
 
 function navigation(root: HTMLElement, frame: HTMLElement, links: Partial<Record<Page, () => void>>) {
   const sidebar = node('aside', 'sidenav aiur-shell__sidebar')
-  const rail = node('div', 'aiur-shell__rail')
+  const rail = node('div', 'aiur-shell__rail has-meters')
   const nav = labelled(node('nav', 'sidenav-nav aiur-shell__nav'), 'Views')
   for (const name of pages) {
     const item = node('button', 'snav aiur-shell__item')
@@ -60,7 +60,7 @@ function navigation(root: HTMLElement, frame: HTMLElement, links: Partial<Record
   }
   rail.append(nav)
   sidebar.append(dragRail(root, frame), rail)
-  return sidebar
+  return { sidebar, rail }
 }
 
 function settings(root: HTMLElement, signal: AbortSignal) {
@@ -127,7 +127,7 @@ export function shell(theme: Theme, links: Partial<Record<Page, () => void>>, si
   const build = node('div','bd-root kanban-view')
   build.dataset.node = 'build-root'
   page.append(build)
-  const sidebar = navigation(root, frame, links)
+  const { sidebar, rail } = navigation(root, frame, links)
   layout.append(sidebar, page)
   frame.append(heading, layout)
   main.append(frame)
@@ -142,7 +142,19 @@ export function shell(theme: Theme, links: Partial<Record<Page, () => void>>, si
   })
   for (const el of [root,heading,sidebar]) measure.observe(el)
   signal.addEventListener('abort',()=>measure.disconnect(),{once:true})
-  return { root, main, build, label, status }
+  const desktop = matchMedia('(min-width: 961px)')
+  function placeUsage(usage: HTMLElement, signal: AbortSignal) {
+    function place() {
+      if (signal.aborted) return
+      usage.classList.toggle('aiur-shell__meters', desktop.matches)
+      if (desktop.matches) rail.append(usage)
+      else if (usage.parentNode !== build) build.prepend(usage)
+    }
+    desktop.addEventListener('change', place, { signal })
+    signal.addEventListener('abort', () => usage.remove(), { once: true })
+    place()
+  }
+  return { root, main, build, label, status, placeUsage }
 }
 
 /** @internal */
