@@ -298,12 +298,17 @@ async function update(passive=false){
     $('#warn').hidden=true
     if(changed||!passive){
       const scroll=$('#inside').scrollTop
-      const selected=document.activeElement instanceof HTMLElement ? document.activeElement.dataset : undefined
+      const selected=document.activeElement instanceof HTMLButtonElement ? document.activeElement : null
+      // The ruler and milestone list have separate buttons for the same stage.
+      const section=selected?.closest('#view,#kinds,#totals,#ruler,#milestones,#modes')
+      const key=['id','kind','status','stage','mode'].find(name=>selected?.dataset[name]!==undefined)
       summarize()
       render(false)
       if(picked){openTicket(picked);$('#inside').scrollTop=scroll}
-      else if(selected?.id)scope.querySelector<HTMLElement>('[data-id="'+selected.id+'"]')?.focus({preventScroll:true})
-      else if(isKind(selected?.kind))$('[data-kind="'+selected.kind+'"]').focus({preventScroll:true})
+      else if(section&&selected&&key){
+        const replacement=[...section.querySelectorAll('button')].find(b=>b.dataset[key]===selected.dataset[key])
+        replacement?.focus({preventScroll:true})
+      }
     }
   }catch(error){
     $('#warn').textContent=(error instanceof Error && error.message==='limit'?'GitHub rate limit reached.':'GitHub refresh unavailable.')+

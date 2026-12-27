@@ -359,34 +359,47 @@ test('Ticket kinds keep their totals and combine with status and search', async 
 })
 
 test('A passive refresh keeps keyboard focus, and a partial read preserves the last totals', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
   const { n, complete } = saved.issues.find((row: { n: number }) => row.n === 9064)
-  const updated_at = new Date(Date.parse(saved.checked) + 30_000).toISOString()
-  const ready = Promise.withResolvers<void>()
-  let limited = false
+  let release!: () => void
+  const ready = new Promise<void>(resolve => { release = resolve })
+  let now = Date.parse(saved.checked) + 60_000
+  let limited = false, closed = !complete
   await page.route('https://api.github.com/**', async route => {
-    await ready.promise
+    await ready
     if (new URL(route.request().url()).pathname.endsWith('/pulls')) {
       return limited ? route.fulfill({ status: 429, body: 'limited' }) : route.fulfill({ json: [] })
     }
-    const close = limited ? complete : !complete
+    const close = limited ? !closed : closed
+    const updated_at = new Date(now - 30_000).toISOString()
     return route.fulfill({ json: [{
       number: n, updated_at, state: close ? 'closed' : 'open', state_reason: close ? 'completed' : null, labels: []
     }] })
   })
-  await page.goto('./v1/build-order#list?kind=consumer')
-  const frame = page.frameLocator('.build-example iframe')
-  const button = frame.locator('[data-kind="consumer"]')
+  await page.goto('./build/index.html#list?kind=consumer')
+  const button = page.locator('[data-kind="consumer"]')
   await button.focus()
   const [done, total] = (await button.locator('b').innerText()).split('/').map(Number)
-  const updated = (done + (complete ? -1 : 1)) + '/' + total
-  ready.resolve()
-  await expect(button).toContainText(updated)
+  const updated = () => (done + Number(closed) - Number(complete)) + '/' + total
+  release()
+  await expect(button).toContainText(updated())
   await expect(button).toBeFocused()
+  for (const selector of ['[data-status="done"]', '#ruler [data-stage="0"]', '#milestones [data-stage="0"]', '[data-mode="dag"]']) {
+    const control = page.locator(selector)
+    await control.focus()
+    await expect(control).toBeFocused()
+    closed = !closed
+    now += 300_001
+    await page.clock.setFixedTime(new Date(now))
+    await control.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await expect(button).toContainText(updated())
+    await expect(control).toBeFocused()
+  }
   limited = true
-  await frame.locator('#refresh').click()
-  await expect(frame.locator('#warn')).toContainText('rate limit')
+  await page.locator('#refresh').click()
+  await expect(page.locator('#warn')).toContainText('rate limit')
   await page.reload()
-  await expect(frame.locator('#warn')).toContainText('rate limit')
-  await expect(button).toContainText(updated)
+  await expect(page.locator('#warn')).toContainText('rate limit')
+  await expect(button).toContainText(updated())
   await expect(button).toHaveAttribute('aria-pressed', 'true')
 })
