@@ -67,6 +67,15 @@ test('real CLI and API sections stay reachable without shadowing their pages', (
   assert.throws(() => resolvePublicRoutes({ ...options, sections: [{ ...section, cli: '/khala/guide/#read' }, account] }), /target/)
 })
 
+test('unrelated rendered headings can contain punctuation and non-English text', () => {
+  const guide = { path: '/guide/steps', headings: ['step-3-—-agent', '0–8', '概要'] }
+  assert.deepEqual(resolvePublicRoutes({ ...input, rendered: [...rendered, guide] }).redirects, input.aliases)
+  for (const id of ['', 'has space', 'extra#anchor', 'control\u0001']) {
+    assert.throws(() => resolvePublicRoutes({ ...input, rendered: [...rendered,
+      { ...guide, headings: [id] }] }), /invalid_heading/)
+  }
+})
+
 test('two claimed successors on the same page are ambiguous in either order', () => {
   const links = [{ from: '/usage', to: href }, { from: '/usage', to: sibling }]
   for (const aliases of [links, links.toReversed()]) {

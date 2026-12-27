@@ -58,7 +58,7 @@ function buildIndex(rendered: RouteInput['rendered']) {
     pages.add(route)
     for (const id of ids) {
       const anchor = route + '#' + id
-      if (!text(id) || !slug.test(id) || headings.has(anchor)) throw Error('invalid_heading')
+      if (!text(id) || /[\s#\p{Cc}]/u.test(id) || headings.has(anchor)) throw Error('invalid_heading')
       headings.add(anchor)
     }
   }
