@@ -48,7 +48,13 @@ export function reviewSavedOrder(board: Board, saved: Saved, reader: () => Reade
       if (view === 'unsupportedMajor') notice = 'Unsupported version ' + String(next.major) + old
       // An edge that this viewer does not know can be a condition. Without it the waves would look complete.
       else if (next.order.edges.some(({ kind }) => !kinds.has(kind))) notice = 'Unsupported edge' + old
-      else { plan = next; notice = '' }
+      else {
+        // The projection does not check this part. A plan that cannot be drawn must not replace a good one.
+        if (!next.analysis.criticalPath.every(id => typeof id === 'string')) throw new TypeError('Invalid longest chain')
+        if (typeof view === 'object') page(view, next, reader(), board.width)
+        plan = next
+        notice = ''
+      }
     } catch { notice = 'The saved plan cannot be read' + (plan ? '. Revision ' + plan.order.revision + ' is shown and is not current' : '') }
     settle()
   }
@@ -63,7 +69,7 @@ export function reviewSavedOrder(board: Board, saved: Saved, reader: () => Reade
     /** Select a ticket that is visible now. The earlier one stays for `back`. */
     open(id: string) { trail.push(id); settle() },
     back() { trail.pop(); settle() },
-    resize(width: number) { board.width = width; render() },
+    resize(width: number) { board.width = width; settle() },
   }
 }
 
@@ -166,7 +172,8 @@ test('the compact view shows the selection and every ticket, and the columns are
 test('an unsupported plan shows no wave as current, first or later', async () => {
   // This newer format has a new required edge. The older viewer must not drop it in silence.
   const required = { kind: 'requires_review', from: 'D', to: 'B' }, r8 = JSON.parse(save('r8')), changed = { order: { ...r8.order, edges: [...r8.order.edges, required] } }
-  for (const [text, words] of [[save('r8', [], { ...changed, major: 2 }), 'Unsupported version 2'], [save('r8', [], changed), 'Unsupported edge'], ['{', 'The saved plan cannot be read'], ['null', 'The saved plan cannot be read']]) {
+  for (const [text, words] of [[save('r8', [], { ...changed, major: 2 }), 'Unsupported version 2'], [save('r8', [], changed), 'Unsupported edge'], ['{', 'The saved plan cannot be read'], ['null', 'The saved plan cannot be read'],
+    ...[undefined, null, 'D', [7]].map(criticalPath => [save('r8', [], { analysis: { ...r8.analysis, criticalPath } }), 'The saved plan cannot be read'])]) {
     const { board, view, show } = open()
     await show(text)
     assert.equal(board.html, '<p role="alert">' + words + '</p>')
@@ -217,6 +224,20 @@ test('a reader who loses access keeps no title, selection or longest chain of it
   reader.now = base
   view.resize(390)
   assert.equal(board.html, '<p role="alert">This feature is not available</p>')
+})
+
+test('a selected ticket that was hidden for a moment is not selected again', async () => {
+  const { board, view, reader, show } = open()
+  await show(save('r7'))
+  view.open('D')
+  reader.now = { ...base, tickets: base.tickets.filter(id => id !== 'D') }
+  view.resize(400)
+  // A is still visible. Something about it is not shown, and the board says so.
+  assert.deepEqual([ids(board.html), selected(board.html)], [['F', 'A'], null])
+  assert.match(board.html, /Some related work is not shown/)
+  reader.now = base
+  view.resize(390)
+  assert.deepEqual([ids(board.html), selected(board.html)], [['F', 'A', 'D'], null])
 })
 
 test('titles and links from a plan are shown as text', async () => {
