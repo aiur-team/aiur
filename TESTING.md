@@ -10,6 +10,8 @@ node scripts/test-components.mts --list --for group-runner
 node scripts/test-components.mts --for group-runner
 ```
 
+Rust components own a standalone `Cargo.toml` and tracked `Cargo.lock`. Use an installed stable Rust toolchain. `node scripts/ci/run.mts --list --base "$base"` lists affected crates alongside Node checks. Rust changes follow local path dependencies to callers. An unknown local edge widens the Rust selection. Ordinary Node, Markdown and shell edits need no Cargo. CI tests all features with a frozen lock and an empty cache, then packs and builds each independent crate offline. Path-dependent crate packaging needs separate release evidence. Never run incoming code to review its package.
+
 Use `.test.ts` or `.test.mts` for Node cases. A component's `test/` directory also accepts `.spec.ts` and `.spec.mts` with the same Node test interface. A browser driver needs its own explicit setup.
 
 The first two commands only read filenames, registrations and imports. The catalog lists direct examples under each component they import. The third runs Runner's tests and the Work Claims example that uses Runner. Change the directory name to test another component. Folders containing only plans have no runnable cases.

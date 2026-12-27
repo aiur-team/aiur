@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { dirname, isAbsolute, join } from 'node:path'
 import { inspect, ts } from '../api-docs/inspect.mts'
+import { checkCrate } from './crates.mts'
 import { plan } from './plan.mts'
 import { baseTree, compare, snapshot } from './revisions.mts'
 
@@ -47,6 +48,7 @@ function execute() {
   if (apiIndex) node('scripts/api-docs.mts', '--check')
   node('scripts/test-components.mts', '--checks', ...checks)
   if (models.length) node('checks/verify-models.mjs', ...models)
+  for (const manifest of selection.crates) checkCrate(manifest)
   if (packages.length) node('scripts/packages/check.mts', ...(full ? ['--all'] : packages))
   if (tests.length) node('scripts/test-components.mts', '--require-managers', ...(full ? [] : ['--selected', ...tests]))
 }
