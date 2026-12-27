@@ -35,6 +35,13 @@ const whole = (value: unknown, least: number) => Number.isSafeInteger(value) && 
 const reference = (scope: Scope) => JSON.stringify(fields.map(field => scope[field]))
 const busy = (error: unknown) => ((error as { errcode?: number }).errcode ?? 0) % 256 === 5
 
+function prepare(db: DatabaseSync, sql: string) {
+  const statement = db.prepare(sql)
+  statement.setReturnArrays(false)
+  statement.setReadBigInts(false)
+  return statement
+}
+
 /**
  * Store one measurement and return its receipt after the commit. Rows are never changed, so an old snapshot keeps its total.
  * Use a database with a busy timeout and no open transaction.
@@ -59,11 +66,11 @@ export function applyMeasurement(measurement: Measurement, db: DatabaseSync): Re
       CREATE INDEX IF NOT EXISTS measurements_stream ON measurements (stream, unit, epoch, event);
       CREATE INDEX IF NOT EXISTS measurements_attempt ON measurements (attempt, run)`)
     const values = [project, provider, run, attempt, account, unit, stream, kind, epoch, event, version, amount]
-    const saved = db.prepare(`SELECT position FROM measurements WHERE project=? AND provider=? AND run=? AND attempt=? AND account IS ?
+    const saved = prepare(db, `SELECT position FROM measurements WHERE project=? AND provider=? AND run=? AND attempt=? AND account IS ?
       AND unit=? AND stream IS ? AND kind=? AND epoch=? AND event=? AND version=? AND amount IS ?`).get(...values)
-    const ledger = db.prepare('SELECT id FROM usage_ledger').get()?.id ??
-      db.prepare('INSERT INTO usage_ledger VALUES (?) RETURNING id').get(randomUUID())!.id
-    const position = saved?.position ?? db.prepare(
+    const ledger = prepare(db, 'SELECT id FROM usage_ledger').get()?.id ??
+      prepare(db, 'INSERT INTO usage_ledger VALUES (?) RETURNING id').get(randomUUID())!.id
+    const position = saved?.position ?? prepare(db,
       'INSERT INTO measurements VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING position').get(...values)!.position
     db.exec('COMMIT')
     const snapshot = ledger + '/' + position
@@ -109,7 +116,7 @@ function countStream(rows: readonly Row[], mine: (row: Row) => boolean, gaps: Se
 
 /** Find a saved position of this ledger. Another ledger can have the same numbers. */
 function positionOf(snapshot: string, db: DatabaseSync) {
-  const ledger = db.prepare('SELECT id, (SELECT max(position) FROM measurements) AS last FROM usage_ledger').get()
+  const ledger = prepare(db, 'SELECT id, (SELECT max(position) FROM measurements) AS last FROM usage_ledger').get()
   const position = Number(snapshot.slice(String(ledger?.id).length + 1))
   return ledger && whole(position, 1) && position <= Number(ledger.last) && snapshot === ledger.id + '/' + position ? position : undefined
 }
@@ -127,10 +134,10 @@ function attempt(query: Scope | { usageRef: string }, { db, permits }: Ledger) {
     const position = positionOf(snapshot, db)
     if (position === undefined) return 'unavailable'
 
-    const touched = db.prepare(`SELECT DISTINCT account, stream FROM measurements WHERE attempt=? AND run=? AND project=? AND provider=? AND unit=?
+    const touched = prepare(db, `SELECT DISTINCT account, stream FROM measurements WHERE attempt=? AND run=? AND project=? AND provider=? AND unit=?
       AND (account=? OR account IS NULL) AND position<=?`).all(name, run, project, provider, unit, account, position)
     const gaps = new Set<Gap>(), mine = (row: Row) => row.project === project && row.run === run && row.attempt === name
-    const rows = db.prepare(`SELECT project, run, attempt, kind, epoch, event, version, amount FROM measurements
+    const rows = prepare(db, `SELECT project, run, attempt, kind, epoch, event, version, amount FROM measurements
       WHERE stream=? AND unit=? AND provider=? AND account=? AND position<=? ORDER BY epoch, event, position`)
     let used = 0n, found = false
     for (const { account: known, stream } of touched) {
