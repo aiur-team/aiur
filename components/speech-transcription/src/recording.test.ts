@@ -195,5 +195,10 @@ test('invalid waits leave no timer or recognition request', async () => {
     const done = finishRecording(a.recording, a.clock, wait)
     assert.deepEqual(a.calls, { flush: 0, listeners: 0, timers: 0, deadline: 0 })
     assert.deepEqual(await done, { state, status: 'review' })
+    const retry = finishRecording(a.recording, a.clock)
+    assert.equal(a.calls.flush, 1)
+    a.emit(commit)
+    a.emit(flushed)
+    assert.equal((await retry).status, 'settled')
   }
 })

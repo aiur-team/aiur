@@ -29,6 +29,12 @@ const stops = new WeakMap<Recording, Promise<Result>>()
 export function finishRecording(recording: Recording, clock: Clock, timeoutMs = 2000): Promise<Result> {
   const prior = stops.get(recording)
   if (prior) return prior
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0 || timeoutMs > 2 ** 31 - 1) {
+    return Promise.resolve({
+      state: recording.state,
+      get status() { return recording.permission?.aborted ? 'denied' as const : 'review' as const },
+    })
+  }
   const { promise, resolve } = Promise.withResolvers<Result>()
   // Reserve before the port can synchronously trigger a second stop.
   stops.set(recording, promise)
@@ -45,8 +51,7 @@ export function finishRecording(recording: Recording, clock: Clock, timeoutMs = 
   }
 
   const review = () => finish('review')
-  if (permission?.aborted || !state.session || !Number.isSafeInteger(missingThrough) ||
-      !Number.isSafeInteger(timeoutMs) || timeoutMs <= 0 || timeoutMs > 2 ** 31 - 1) {
+  if (permission?.aborted || !state.session || !Number.isSafeInteger(missingThrough)) {
     review()
     return promise
   }

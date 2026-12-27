@@ -66,6 +66,7 @@ const outputs = new WeakMap<AudioSink, { id: string, ready: boolean }>()
  * Send approved words once to a selected sink. Use fresh IDs and a stable handle per output.
  * Bytes count frames handed to the sink. A stop can take up to the sink's additional stopTimeoutMs.
  * Only a verified local stop or drain releases the sink for another utterance.
+ * A late provider receipt leaves upstream unknown at return. Never infer a billing stop from local silence.
  */
 export function speak(
   input: Utterance, source: SpeechSource | undefined, sink: AudioSink | undefined,
@@ -106,7 +107,7 @@ function play(request: Utterance, source: SpeechSource, sink: AudioSink, signal:
     finished = true
     clearTimer()
     signal.removeEventListener('abort', cancel)
-    const local = kind === 'file' ? 'file-only' : quiet ? 'silent' : 'unknown'
+    const local = !quiet ? 'unknown' : kind === 'file' ? 'file-only' : 'silent'
     resolve({ outcome, bytes, upstream, local })
   }
 

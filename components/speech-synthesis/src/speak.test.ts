@@ -291,6 +291,17 @@ test('file output checks every pair of frame sizes before writing, even when a t
   }
 })
 
+test('an unconfirmed file cleanup stays unknown and holds the output', async () => {
+  const f = fixture()
+  f.sink.kind = 'file'
+  f.sink.write = () => { throw new Error('output lost') }
+  f.sink.abort = async () => false
+  const result = await f.run()
+  assert.equal(result.outcome, 'failed')
+  assert.equal(result.local, 'unknown')
+  assert.equal((await f.run('B')).outcome, 'unsupported')
+})
+
 test('capability probes cannot start overlapping output or authorize missing stop support', async () => {
   const f = fixture([2])
   const other = f.sink.supports
