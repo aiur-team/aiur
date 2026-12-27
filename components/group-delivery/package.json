@@ -8,13 +8,21 @@
     "dist/measure.js", "dist/measure.d.ts",
     "dist/checks.js", "dist/checks.d.ts",
     "dist/timing.js", "dist/timing.d.ts",
+    "dist/inactivity.js", "dist/inactivity.d.ts",
+    "dist/idle.js", "dist/idle.d.ts",
     "NOTICE"
   ],
   "exports": {
     "./measure": { "types": "./dist/measure.d.ts", "import": "./dist/measure.js" },
     "./checks": { "types": "./dist/checks.d.ts", "import": "./dist/checks.js" },
-    "./timing": { "types": "./dist/timing.d.ts", "import": "./dist/timing.js" }
+    "./timing": { "types": "./dist/timing.d.ts", "import": "./dist/timing.js" },
+    "./inactivity": { "types": "./dist/inactivity.d.ts", "import": "./dist/inactivity.js" },
+    "./idle": { "types": "./dist/idle.d.ts", "import": "./dist/idle.js" }
   },
   "peerDependencies": { "@aiur/group-telemetry": "0.0.0-local" },
-  "peerDependenciesMeta": { "@aiur/group-telemetry": { "optional": true } }
+  "peerDependenciesMeta": {
+    "@aiur/group-telemetry": {
+      "optional": true
+    }
+  }
 }
