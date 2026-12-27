@@ -60,6 +60,36 @@ test('R-15 retries once, binds the entire decision and rejects revision gaps', (
   assert.equal(required.command, undefined)
 })
 
+test('missing project history withholds latest and pinned decisions but preserves receipts and scoped discovery', () => {
+  const { client, projects } = fixture()
+  const writer = client('P'), reader = client('P', false)
+  const receipt = request.open(writer, layout)
+  assert.ok(typeof receipt === 'object')
+  request.open(writer, art)
+  request.open(client('Q'), layout)
+  projects.get('P')!.history.get(layout.request_id)![0].command = {
+    command_id: 'ok', choice: 'compact', responder: 'owner', receipt: 'answer',
+  }
+  const answered = request.read(reader, layout.request_id)
+  assert.ok(typeof answered === 'object' && answered.command?.choice === 'compact')
+  projects.get('P')!.gaps.push('missing page')
+  const denied: Authority = { transact: () => 'forbidden' }
+  for (const revision of [undefined, 1]) {
+    assert.equal(request.read(denied, layout.request_id, revision), 'forbidden')
+    assert.equal(request.read(reader, layout.request_id, revision), 'unavailable')
+    assert.equal(typeof request.read(client('Q', false), layout.request_id, revision), 'object')
+  }
+  assert.deepEqual(request.open(writer, layout), receipt)
+  assert.equal(request.open(writer, { ...layout, key: 'two', revision: 2 }), 'unavailable')
+  const page = request.list(reader, { limit: 1 })
+  assert.ok(typeof page === 'object')
+  assert.deepEqual(page.coverage, { complete: false, gaps: ['missing page'] })
+  assert.deepEqual(page.items, [{ request_id: 'art', revision: 1, createdMs: 100 }])
+  projects.get('P')!.gaps.length = 0
+  assert.deepEqual(request.read(reader, layout.request_id, 1), answered)
+  assert.equal(projects.get('P')!.notifications.size, 2)
+})
+
 test('a retry over JSON recovers the receipt when optional fields were undefined', () => {
   const { client, projects } = fixture()
   const a = client('P')
