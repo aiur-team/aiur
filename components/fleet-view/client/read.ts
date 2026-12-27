@@ -79,15 +79,15 @@ const child = ({ attempt, gateway, role, observedMs, stopAckMs }: FleetChild): F
 const reading = ({ sessionCeiling, buildFull, observedMs }: Omit<FleetCapacity, 'budget'>) =>
   ({ sessionCeiling: time(sessionCeiling), buildFull: flag(buildFull), observedMs: time(observedMs) })
 const dated = <A, B>({ value, observedMs }: Dated<A>, read: (value: A) => B) => ({ value: read(value), observedMs: time(observedMs) })
-// An invalid generation stays visible as text. The policy decides what it means.
-const generation = (value: string) => must(value, (value): value is string => typeof value === 'string')
+// An invalid generation or a blank holder stays visible as text. The policy decides what it means.
+const raw = (value: string) => must(value, (value): value is string => typeof value === 'string')
 
 function report(saved: FleetReport): FleetReport {
   return {
     connected: flag(saved.connected), complete: flag(saved.complete), observedMs: time(saved.observedMs),
     items: list(saved.items, item => ({
       work: name(item.work), activity: activity(item.activity), deadlineMs: maybe(item.deadlineMs, time), child: maybe(item.child, child),
-      claim: maybe(item.claim, claim => ({ generation: generation(claim.generation), owner: maybe(claim.owner, name), observedMs: time(claim.observedMs) })),
+      claim: maybe(item.claim, claim => ({ generation: raw(claim.generation), owner: maybe(claim.owner, raw), observedMs: time(claim.observedMs) })),
     })),
     capacity: maybe(saved.capacity, value => ({ budget: name(value.budget), ...reading(value) })),
     requested: maybe(saved.requested, value => dated(value, name)), applied: maybe(saved.applied, value => dated(value, name)),
@@ -117,7 +117,7 @@ function table(answer: FleetTable, { scope, lost, asOfMs, staleMs }: { scope: re
       project: name(row.project), work: name(row.work), source: evidence(row.project)(row.source), activity: activity(row.activity), deadlineMs: maybe(row.deadlineMs, time),
       sources: list(row.sources, evidence(row.project)), children: list(row.children, value => { inside({ project: row.project, gateway: value.gateway }); return child(value) }),
       conflictingChildren: list(row.conflictingChildren, name),
-      claims: list(row.claims, claim => ({ generation: generation(claim.generation), owner: maybe(claim.owner, name), sources: list(claim.sources, evidence(row.project)) })),
+      claims: list(row.claims, claim => ({ generation: raw(claim.generation), owner: maybe(claim.owner, raw), sources: list(claim.sources, evidence(row.project)) })),
     })),
     empty: list(answer.empty, project), missing, partial: flag(answer.partial),
     capacity: list(answer.capacity, ({ budget, reading: value }) => ({ budget: name(budget), reading: maybe(value, value => ({ ...reading(value), ageMs: must(value.ageMs, (ms): ms is number => ms !== null && ms === age(value.observedMs, asOfMs)) })) })),

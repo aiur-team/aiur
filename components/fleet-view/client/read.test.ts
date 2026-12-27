@@ -135,9 +135,14 @@ test('one broken or failing report is a gap of that gateway only', async () => {
   const { host, read, saved } = world({ 'A two': live }), { saved: load } = host
   host.saved = async (source, signal) => { if (source.gateway === 'one') throw Error('disk'); return load(source, signal) }
   assert.deepEqual((await view(read())).missing, [one])
-  // An invalid generation is evidence for the policy and not a broken report.
-  saved['A two'] = report({ items: [item('42', { claim: { generation: '010', owner: null, observedMs: 1 } })] })
-  assert.deepEqual((await view(read())).missing, [one])
+  // An invalid generation or a blank holder is evidence for the policy and not a broken report.
+  for (const claim of [{ generation: '010', owner: null, observedMs: 1 }, { generation: '5', owner: ' ', observedMs: 1 }]) {
+    saved['A two'] = report({ items: [item('42', { claim })] })
+    const got = await view(read()), source = { ...got.rows[0].source, observedMs: 1, ageMs: 9999, fresh: false }
+    assert.deepEqual(got.missing, [one])
+    host.binding = { fleet(...input) { const answer = simple(...input); answer.rows[0].claims = [{ ...claim, sources: [source] }]; return answer } }
+    assert.deepEqual((await view(read())).rows[0].claims, [{ generation: claim.generation, owner: claim.owner, sources: [source] }])
+  }
 })
 
 test('OPS-24: requested and applied revisions and usage keep their own dates, and unknown is not zero', async () => {
