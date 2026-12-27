@@ -15,7 +15,7 @@ type Thread = ReturnType<typeof mountReviewThread>
 /** What the page keeps. Drafts and screenshots are private to each account. The open choices share one storage, as in one browser profile. */
 type World = {
   thread: Thread, calls: Call[], replies: Map<number, (value: unknown) => void>
-  storage: Map<string, { drafts: Map<string, SavedDraft>, screenshots: Map<string, { slot: string, file: File }[]>, choices: Map<string, OpenChoice> }>
+  storage: Map<string, { drafts: Map<string, SavedDraft>, screenshots: Map<string, { slot: string, file: File }[]>, choices: Map<string, readonly OpenChoice[]> }>
   recorder: { say(text: string): void, final: string, ended: number }, uploads: string[], releases: string[], failUpload: boolean
 }
 declare const kit: { mountReviewThread: typeof mountReviewThread, w: World }
@@ -67,7 +67,8 @@ const choose = (name: string, bytes: string) => { const data = new DataTransfer(
 async function world(width = 900) {
   const page = await openPage(browser, width), project: Project = { history: new Map(), receipts: new Map(), notifications: new Map(), gaps: [] }
   const members = new Set(['ann', 'ben']), messages = new Map<string, { account: string, text: string, attachmentIds: string[] }>(), log: string[] = []
-  const w = { lose: new Set<string>(), drop: new Set<string>(), refuse: false, members, messages, log, commands: () => [...project.history.values()].flat().flatMap(({ command }) => command ? [command] : []) }
+  const w = { hold: '', lose: new Set<string>(), drop: new Set<string>(), refuse: false, members, messages, log, commands: () => [...project.history.values()].flat().flatMap(({ command }) => command ? [command] : []) }
+  let held: { id: number, reply: unknown } | undefined
   const reads = (account: string): Authority => ({ transact: (_, decide) => members.has(account) ? decide(project, account, 5, { kind: 'user', id: account }) : 'forbidden' })
   const id = (key: { draftId: string, version: number }) => key.draftId + '/' + key.version
   const serve: Record<string, (account: string, input: never) => unknown> = {
@@ -95,10 +96,18 @@ async function world(width = 900) {
       for (const { id, name, args } of calls) {
         log.push(name)
         const reply = w.drop.has(name) ? 'LOST' : serve[name](args[0] as string, args[1] as never)
+        if (w.hold === name) { held = { id, reply }; w.hold = ''; continue }
         await page.run((id, reply) => { kit.w.replies.get(id)!(reply); return null }, id, w.lose.has(name) ? 'LOST' : structuredClone(reply))
       }
     }
     return page.run(look)
+  }
+  async function resume(change?: object) {
+    assert.ok(held)
+    const { id, reply } = held
+    held = undefined
+    await page.run((id, reply) => { kit.w.replies.get(id)!(reply); return null }, id, change ? { ...reply as object, ...change } : reply)
+    return settle()
   }
   const act = async <A extends unknown[]>(step: (...args: A) => unknown, ...args: A) => { await page.run(step as (...args: A) => null, ...args); return settle() }
   function ask(revision: number, evidenceHash = 'art-' + revision) {
@@ -106,8 +115,120 @@ async function world(width = 900) {
       responder: { user: 'ann' }, blocking: true, requiredEffect: { step: 'Menu', reason: 'needs a layout' } }), 'object')
   }
   const open = async (account = 'ann', withRequest = true) => { await page.run(mount, account, withRequest, pixel); return settle() }
-  return { ...w, w, page, act, ask, open, settle, sent: () => [...messages.values()].map(({ account, text, attachmentIds }) => [account, text, ...attachmentIds]) }
+  return { ...w, w, page, act, ask, open, settle, resume, sent: () => [...messages.values()].map(({ account, text, attachmentIds }) => [account, text, ...attachmentIds]) }
 }
+
+test('a late receipt from the previous revision cannot discard the newer recovery key', async () => {
+  const { page, w, act, ask, open, resume } = await world()
+  ask(1)
+  await open()
+  await act(press, 'compact')
+  w.hold = 'submit'
+  await act(press, 'Confirm choice')
+  ask(2)
+  const current = await open()
+  assert.match(current.request!, /revision 1 was recorded/)
+  await act(press, 'wide')
+  w.lose.add('submit')
+  await act(press, 'Confirm choice')
+  await resume()
+  assert.match((await open()).request!, /revision 2 was recorded/)
+  assert.deepEqual(w.commands().map(command => command.choice), ['compact', 'wide'])
+  await page.close()
+})
+
+test('unknown choices survive newer previews without resubmitting the same revision', async () => {
+  const { page, w, act, ask, open } = await world()
+  w.drop.add('submit')
+  ask(1)
+  await open()
+  await act(press, 'compact')
+  await act(press, 'Confirm choice')
+  const waiting = await open()
+  assert.equal(waiting.buttons.includes('compact'), false)
+  await act(press, 'Check again')
+  assert.equal(w.log.filter(name => name === 'submit').length, 1)
+  ask(2)
+  await open()
+  await act(press, 'wide')
+  await act(press, 'Confirm choice')
+  ask(3)
+  const current = await open()
+  assert.deepEqual(current.pictures, ['art-1', 'art-2', 'art-3'])
+  assert.equal(w.log.filter(name => name === 'submit').length, 2)
+  assert.deepEqual(w.commands(), [])
+  await page.close()
+})
+
+test('a mismatched chat receipt keeps the draft and picture across a new Request revision', async () => {
+  const { page, w, act, ask, open, resume, sent } = await world()
+  ask(1)
+  await open()
+  await act(type, 'Save my draft')
+  await act(choose, 'one.png', '1')
+  w.hold = 'send'
+  await act(press, 'Send')
+  ask(2)
+  await open()
+  const current = await resume({ draftId: 'another draft' })
+  assert.deepEqual([current.text, current.files, current.pictures], ['Save my draft', ['one.png'], ['art-2']])
+  const confirmed = await act(press, 'Send')
+  assert.deepEqual([confirmed.text, confirmed.files, sent().length, w.commands()], ['', [], 1, []])
+  await page.close()
+})
+
+test('a receipt the Request card rejected leaves the exact answer available for readback', async () => {
+  for (const mismatch of [{ request_id: 'other' }, { responder: 'ben' }, { command_id: ' ' }, { receipt: ' ' }]) {
+    const { page, w, act, ask, open, resume } = await world()
+    ask(1)
+    await open()
+    await act(press, 'wide')
+    w.hold = 'submit'
+    await act(press, 'Confirm choice')
+    assert.match((await resume(mismatch)).request!, /Response unconfirmed/)
+    assert.match((await open()).request!, /revision 1 was recorded/)
+    assert.equal(w.log.filter(name => name === 'submit').length, 1)
+    await page.close()
+  }
+})
+
+test('revoked between read and submission hides both pictures and leaves the chat draft intact', async () => {
+  const { page, w, act, ask, open, resume } = await world()
+  ask(1)
+  await open()
+  await act(type, 'Still a draft')
+  w.drop.add('submit')
+  await act(press, 'wide')
+  await act(press, 'Confirm choice')
+  w.drop.clear()
+  ask(2)
+  assert.deepEqual((await open()).pictures, ['art-1', 'art-2'])
+  await act(press, 'compact')
+  w.hold = 'read'
+  await act(press, 'Confirm choice')
+  w.members.delete('ann')
+  const ended = await resume()
+  assert.deepEqual([ended.request, ended.pictures, ended.text, w.commands()], ['Request unavailable', [], 'Still a draft', []])
+  await page.close()
+})
+
+test('a late recovery check cannot repaint a picture after losing access', async () => {
+  const { page, w, act, ask, open, resume } = await world()
+  ask(1)
+  await open()
+  w.drop.add('submit')
+  await act(press, 'wide')
+  await act(press, 'Confirm choice')
+  ask(2)
+  w.hold = 'confirm'
+  await open()
+  await act(press, 'compact')
+  w.members.clear()
+  await act(press, 'Confirm choice')
+  const gone = await resume()
+  assert.deepEqual([gone.request, gone.pictures, w.commands()], ['Request unavailable', [], []])
+  await page.close()
+})
 
 test('the person says “approved” beside an open Request: one message, no Command', async () => {
   const { page, w, act, ask, open, sent } = await world()

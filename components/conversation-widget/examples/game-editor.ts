@@ -14,7 +14,7 @@ type Store<T> = { get(id: string): T | undefined, set(id: string, value: T): unk
 /** The Request half. Leave it out when this person has no access to the Request. */
 export type ReviewRequest = {
   id: string, client: RequestClient
-  choices: Store<OpenChoice>
+  choices: Store<readonly OpenChoice[]>
   /** Ask the Request owner about this exact answer. It must not record anything. Anything but a clear match is unknown. */
   confirm(answer: Answer): Promise<'matched' | 'unknown'>
   /** The picture for one evidence hash. A blob: or data: address of bytes that the host holds, or null. No other address is loaded. */
@@ -137,31 +137,53 @@ export function mountReviewThread(root: HTMLElement, host: ReviewHost) {
     if (!request || closed) return
     const { client, choices } = request, body = element('div'), before = element('div', 'review-choice'), view = element('div', 'review-preview')
     let shown: Preview | undefined
+    const pending = () => choices.get(choiceId!) ?? []
+    function settle(key: string) {
+      const left = pending().filter(answer => answer.key !== key)
+      if (left.length) choices.set(choiceId!, left)
+      else choices.delete(choiceId!)
+    }
+    function hide() {
+      shown = undefined
+      view.replaceChildren()
+      before.replaceChildren()
+    }
+    async function submit(answer: Answer) {
+      if (!client.submit || !shown) return 'unavailable' as const
+      const { evidenceHash, responder } = shown
+      choices.set(choiceId!, [...pending(), { ...answer, evidenceHash }])
+      const reply = await client.submit(answer)
+      if (reply === 'forbidden') hide()
+      if (typeof reply === 'string') {
+        if (['stale', 'conflict', 'invalid', 'forbidden'].includes(reply)) settle(answer.key)
+      } else if (reply?.request_id === answer.request_id && reply.revision === answer.revision && reply.choice === answer.choice &&
+        [responder.user, responder.executor].includes(reply.responder) &&
+        [reply.command_id, reply.receipt, reply.responder].every(value => typeof value === 'string' && value.trim())) settle(answer.key)
+      return reply
+    }
     slot.replaceChildren(before, view, body)
     const mine = card = renderRequest(body, request.id, {
       async read(id) {
-        const question = await client.read(id)
+        const question = await Promise.resolve().then(() => client.read(id)).catch(() => 'unavailable' as const)
         // Only the first read is on the screen. The card reads again before it sends, and then a newer picture must not appear under the old buttons.
-        if (typeof question === 'string') { view.replaceChildren(); before.replaceChildren() }
+        if (typeof question === 'string' || question.request_id !== id) hide()
         else if (!shown && body.isConnected) { shown = structuredClone(question); view.replaceChildren(picture(question.evidenceHash, 'Preview of revision ' + question.revision)) }
         return question
       },
-      ...(client.submit && { async submit(answer: Answer) {
-        // Save it first. Without a reply, only this key can tell what happened.
-        choices.set(choiceId!, { ...answer, evidenceHash: shown!.evidenceHash })
-        const reply = await client.submit!(answer)
-        if (typeof reply === 'string' ? reply !== 'unavailable' : reply?.receipt && reply.revision === answer.revision && reply.choice === answer.choice) choices.delete(choiceId!)
-        return reply
-      } }),
+      // A lost answer makes only its own revision read-only until the owner confirms it.
+      get submit() {
+        if (client.submit && shown && !pending().some(item => item.revision === shown?.revision)) return submit
+      },
     })
     await mine.ready
-    const open = choices.get(choiceId!)
-    if (!open || !shown || card !== mine) return
-    const { evidenceHash, ...answer } = open, found = await request.confirm(answer).catch(() => 'unknown' as const)
-    if (card !== mine || !body.isConnected) return
-    if (found === 'matched') choices.delete(choiceId!)
-    before.append(element('p', '', 'Your choice “' + open.choice + '” for revision ' + open.revision + (found === 'matched' ? ' was recorded' : ' is not confirmed')), picture(evidenceHash, 'What you looked at'))
-    if (found !== 'matched') before.append(button('Check again', '', reconnect))
+    for (const { evidenceHash, ...answer } of pending()) {
+      if (!shown || card !== mine) return
+      const found = await request.confirm(answer).catch(() => 'unknown' as const)
+      if (!shown || card !== mine || !body.isConnected) return
+      if (found === 'matched') settle(answer.key)
+      before.append(element('p', '', 'Your choice “' + answer.choice + '” for revision ' + answer.revision + (found === 'matched' ? ' was recorded' : ' is not confirmed')), picture(evidenceHash, 'What you looked at'))
+    }
+    if (shown && card === mine && pending().length) before.append(button('Check again', '', reconnect))
   }
   /** Read the Request again. The controls of the older view are gone at once, and a choice is never sent again. */
   function reconnect() {
