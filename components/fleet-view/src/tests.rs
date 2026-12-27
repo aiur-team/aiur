@@ -491,3 +491,79 @@ fn blank_source_work_attempt_or_budget_cannot_create_a_named_entity() {
     assert_eq!(result.rows.len(), 1);
     assert!(result.capacity.is_empty());
 }
+
+#[test]
+fn claim_status_never_selects_the_progress_source_as_owner() {
+    let x = Claim { generation: "5", owner: Some("X") };
+    let y = Claim { owner: Some("Y"), ..x };
+    let released = Claim { generation: "6", owner: None };
+    let tied = Claim { generation: "5", owner: None };
+    assert_eq!(classify_claim([]), ClaimStatus::Unknown { partial: false });
+    assert_eq!(classify_claim([x, y]), ClaimStatus::Conflict {
+        generation: 5, identities: BTreeSet::from([x.owner, y.owner]),
+    });
+    assert_eq!(classify_claim([x, y]), classify_claim([y, x, y]));
+    assert_eq!(classify_claim([y, tied, x]), ClaimStatus::Conflict {
+        generation: 5, identities: BTreeSet::from([x.owner, y.owner, None]),
+    });
+    assert_eq!(classify_claim([x, y, released]), ClaimStatus::Released { generation: 6 });
+    let peer = [Observation { claim: Some((released, 5)), ..QUEUE }];
+    let ours = [Observation { claim: Some((x, 90)), activity: Activity::Running, ..QUEUE }];
+    let view = fleet(&[A, PEER], &[page(A, &ours), page(PEER, &peer)], 100, 20);
+    let row = &view.rows[&("A", "42")];
+    assert_eq!(row.source.gateway, A.gateway);
+    assert_eq!(classify_claim(row.claims.keys().copied()), ClaimStatus::Released { generation: 6 });
+}
+
+#[test]
+fn a_malformed_claim_cannot_be_ignored_even_beside_the_largest_epoch() {
+    let high = Claim { generation: "18446744073709551615", owner: Some("last") };
+    assert_eq!(classify_claim([high, high]), ClaimStatus::Reported { generation: u64::MAX, owner: "last" });
+    for generation in ["", "-1", "+0", "0 ", "00", "18446744073709551616"] {
+        let bad = Claim { generation, owner: None };
+        for rows in [[high, bad], [bad, high]] {
+            assert_eq!(classify_claim(rows), ClaimStatus::Unknown { partial: true });
+        }
+    }
+}
+
+#[test]
+fn all_2955_small_histories_match_the_independently_ranked_bo_39_domain() {
+    let ranks = ["9", "10", "9007199254740992", "9007199254740993"];
+    let mut options = Vec::new();
+    for generation in ranks {
+        for owner in [Some("X"), Some("Y"), None] {
+            options.push(Claim { generation, owner });
+        }
+    }
+    for generation in ["18446744073709551616", "010"] {
+        options.push(Claim { generation, owner: Some("X") });
+    }
+    let mut checked = 0;
+    for len in 0..=3 {
+        for mut digits in 0..options.len().pow(len) {
+            let mut input = Vec::new();
+            for _ in 0..len {
+                input.push(options[digits % options.len()]);
+                digits /= options.len();
+            }
+            let actual = classify_claim(input.iter().copied());
+            let partial = input.iter().any(|c| !ranks.contains(&c.generation));
+            if input.is_empty() || partial {
+                assert_eq!(actual, ClaimStatus::Unknown { partial });
+            } else {
+                let top = ranks.into_iter().rev().find(|&g| input.iter().any(|c| c.generation == g)).unwrap();
+                let identities: BTreeSet<_> = input.iter().filter(|c| c.generation == top).map(|c| c.owner).collect();
+                let generation = top.parse().unwrap();
+                let expected = match (identities.len(), identities.first().copied()) {
+                    (1, Some(Some(owner))) => ClaimStatus::Reported { generation, owner },
+                    (1, Some(None)) => ClaimStatus::Released { generation },
+                    _ => ClaimStatus::Conflict { generation, identities },
+                };
+                assert_eq!(actual, expected);
+            }
+            checked += 1;
+        }
+    }
+    assert_eq!(checked, 2955);
+}
