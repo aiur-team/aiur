@@ -6,9 +6,13 @@
   "type": "module",
   "files": [
     "dist/queue.js", "dist/queue.d.ts",
+    "dist/commit.js", "dist/commit.d.ts",
+    "dist/replica.js", "dist/replica.d.ts",
     "NOTICE"
   ],
   "exports": {
-    "./queue": { "types": "./dist/queue.d.ts", "import": "./dist/queue.js" }
+    "./queue": { "types": "./dist/queue.d.ts", "import": "./dist/queue.js" },
+    "./commit": { "types": "./dist/commit.d.ts", "import": "./dist/commit.js" },
+    "./replica": { "types": "./dist/replica.d.ts", "import": "./dist/replica.js" }
   }
 }
