@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
+import { resolve } from 'node:path'
 import { test } from 'node:test'
 import { files } from '../../docs/formal/catalog.mts'
 import { componentCase } from './consumers.mts'
 import { validateInputs } from './inputs.mts'
-import { requireCase } from '../packages/index.mts'
+import { requireCase, type Owner } from '../packages/index.mts'
+import { checkSourceReferences } from '../packages/compile.mts'
 import { packagesFor } from './packages.mts'
 import { cratesFor } from './crates.mts'
 import { plan } from './plan.mts'
@@ -266,6 +268,35 @@ test('pack the changed owner and installed callers without reaching into unrelat
   assert.deepEqual(entry.packages, ['group-runner'])
   assert.deepEqual(entry.tests, [runner('examples/delegate.test.mts')])
   assert.deepEqual(select('scripts/packages/cases/page.test.mjs').packages, ['verify'])
+})
+
+test('a combined build cannot supply a missing type-only peer or a private module', () => {
+  function fixture(slug: string): Owner {
+    return {
+      slug, dir: resolve(slug), inputs: new Map(),
+      manifest: {
+        name: '@aiur/' + slug, version: '0.0.0-local', private: true, files: [],
+        exports: { './read': { types: './dist/read.d.ts', import: './dist/read.js' } },
+      },
+    }
+  }
+  const panel = fixture('panel'), data = fixture('data')
+  const source = resolve(panel.dir, 'view.ts')
+  const origins = new Map([[source, panel], [resolve(data.dir, 'read.ts'), data], [resolve(data.dir, 'private.ts'), data]])
+  const check = (text: string) => checkSourceReferences({ fileName: source, text }, origins)
+  const erased = "import type { Counts } from '../data/read.ts'\ntype Local = Counts"
+  assert.throws(() => check(erased), /Undeclared dependency @aiur\/data/)
+  assert.throws(() => check("type Local = import('../data/read.js').Counts"), /Undeclared dependency/)
+  assert.throws(() => check("/// <reference path='../data/read.ts' />"), /Undeclared dependency/)
+  check('// ' + erased)
+  const peer = data.manifest.name
+  panel.manifest.peerDependencies = { [peer]: data.manifest.version }
+  panel.manifest.peerDependenciesMeta = { [peer]: { optional: true } }
+  check(erased)
+  assert.throws(() => check(erased.replace('read.ts', 'private.ts')), /Private dependency/)
+  assert.throws(() => check(erased.replace('read.ts', 'missing.ts')), /No package owns/)
+  panel.manifest.peerDependencies[peer] = '9.0.0'
+  assert.throws(() => check(erased), /Undeclared dependency/)
 })
 
 test('a shared packer change checks all packages without starting unrelated suites', () => {

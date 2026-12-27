@@ -40,6 +40,15 @@ function specifier(owner: Owner, source: string, reference: string, origins: Map
   return pkg.name + entry.slice(1)
 }
 
+/** Check original imports too. A private type alias can disappear from both emitted files. */
+export function checkSourceReferences(source: { fileName: string, text: string }, origins: Map<string,Owner>) {
+  const owner = origins.get(source.fileName)
+  if (!owner) return
+  const info = ts.preProcessFile(source.text)
+  for (const ref of [...info.importedFiles, ...info.referencedFiles])
+    specifier(owner, source.fileName, ref.fileName, origins)
+}
+
 // TypeScript rewrites runtime extensions, but its declarations may retain .ts and checkout paths.
 function link(code: string, owner: Owner, source: string, origins: Map<string,Owner>) {
   for (const { pos, end, fileName } of ts.preProcessFile(code).importedFiles.reverse()) {
@@ -59,6 +68,7 @@ export function compile(owners: Map<string,Owner>, selected: Owner[]) {
   const files = selected.flatMap(item => [...item.inputs.values()].filter(path => path.endsWith('.ts')))
   const program = ts.createProgram(files, { ...options(), declaration: true })
   check(program)
+  for (const source of program.getSourceFiles()) checkSourceReferences(source, origins)
   const output = new Map<string,string>()
   const result = program.emit(undefined, (name, text, _bom, _error, files) => {
     const input = files?.[0]?.fileName
