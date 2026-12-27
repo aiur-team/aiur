@@ -381,3 +381,25 @@ test('owner-reported retention bounds distinguish an expired or future cursor fr
   record.window = { from: 10, through: 9 }
   assert.equal(await recoverAttempt('K', 8, source), 'uncertain')
 })
+
+test('a session cursor reads only the authenticated generation and never reveals estimates to status readers', async t => {
+  const { source, record, session, attempt, event } = fixture(t)
+  const local: Recovery = {
+    ...source,
+    async lookup() { return { ...record, events: 'session' } },
+  }
+  const first = event(1, 0)
+  session.progress = [first]
+  assert.equal(await recoverAttempt('K', 0, local), 'uncertain', 'a coordinated report needs its own generation')
+  session.binding.generation = scope.generation
+  record.binding = { ...session.binding }
+  assert.deepEqual(await recoverAttempt('K', 0, local), { attempt, disposition: 'Started', events: [first] })
+  assert.deepEqual(await recoverAttempt('K', 2, local), { attempt, disposition: 'Started', events: [], gap: 'ahead' })
+  assert.deepEqual(await recoverAttempt('K', 0, { ...local, access: () => 'status' }),
+    { attempt, disposition: 'Started', events: [] })
+  record.binding.effort = 'changed'
+  assert.equal(await recoverAttempt('K', 0, local), 'uncertain')
+  record.binding = { ...session.binding }
+  session.progress = [{ ...first, attempt: 'another' }]
+  assert.equal(await recoverAttempt('K', 0, local), 'uncertain')
+})

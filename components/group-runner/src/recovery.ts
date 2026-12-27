@@ -1,11 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite'
+import type { ProgressEvent as Event } from './progress.ts'
 import type { Binding, Store } from './session.ts'
 import { bindingFields, encodeAdmission, sameBinding } from './identity.ts'
-
-type Event = {
-  cursor: number, eventId: string, attempt: string, requestId?: string,
-  percent: number | null, step: string, observedMs: number
-}
 
 /** Evidence from the original worker owner for one attempt, turn and retained event window. */
 export type Receipt = {
@@ -22,6 +18,9 @@ export type Receipt = {
   window?: { from: number, through: number }
 }
 
+// A local owner supplies the worker disposition only. Runner reads the matching session journal.
+type LocalReceipt = Omit<Receipt, 'events' | 'window'> & { events: 'session' }
+
 type Access = 'status' | 'result'
 type Recovered = { attempt: string, gap?: 'expired' | 'ahead', unconfirmedTurn?: number } & Pick<Receipt,
   'disposition' | 'events' | 'requestRef' | 'nonStart' | 'exit' | 'answerRef' | 'outputDigest' | 'outcome'>
@@ -32,7 +31,8 @@ export type Recovery = {
   access(attempt: string, generation?: string): Access | undefined
   // For status, send events: [] plus binding and disposition evidence (including exit or stop).
   // Omit private fields, including outcome if the answer is withheld.
-  lookup(binding: Binding, after: number, access: Access): Promise<Receipt | undefined>
+  // For local result reads, events: 'session' selects Runner's saved progress journal.
+  lookup(binding: Binding, after: number, access: Access): Promise<Receipt | LocalReceipt | undefined>
   cancel(attempt: string): Promise<void>
 }
 
@@ -101,10 +101,16 @@ export async function recoverAttempt(key: string, after: number, source: Recover
     if (access !== 'result' && access !== 'status') return 'uncertain'
     const original = read()
     if (original?.binding.attempt !== attempt) return 'uncertain'
-    const record = await source.lookup({ ...original.binding }, after, access)
+    const owner = await source.lookup({ ...original.binding }, after, access)
     const current = read()
     const now = source.access(attempt, generation)
-    if (!record || (now !== 'result' && now !== 'status') || !current || record.generation !== generation) return 'uncertain'
+    if (!owner || (now !== 'result' && now !== 'status') || !current || owner.generation !== generation) return 'uncertain'
+    if ((owner.events === 'session' || current.binding.generation !== undefined) &&
+        current.binding.generation !== generation) return 'uncertain'
+    const journal = current.progress ?? []
+    const record: Receipt = owner.events === 'session'
+      ? { ...owner, events: journal, window: { from: 0, through: journal.length } }
+      : owner
     if (current.handle !== original.handle || current.session !== original.session ||
         current.turns !== original.turns || current.retired !== original.retired) return 'uncertain'
     if (!bindingFields.every(field => text(record.binding[field])) ||

@@ -6,7 +6,8 @@ import type { Recovery } from '../src/recovery.ts'
 
 // Pass the three installed exports. This example supplies no provider behavior.
 type Runner = typeof import('../src/attempt.ts') & typeof import('../src/public-session.ts') & typeof import('../src/recovery.ts')
-type Job = Omit<Binding, 'attempt'> & {
+type Job = Omit<Binding, 'attempt' | 'generation'> & {
+  generation?: never
   key: string, revision: string, deadlineMs: number, limitRef: string, baseline: string
 }
 type Observation = {
@@ -40,10 +41,15 @@ function tree(root: string, result = false): string {
 // A starts one standalone task. B gets the same job and a read-only client,
 // including when A disappeared before receiving the result of its first turn.
 export async function reproduceFailure(runner: Runner, job: Job, client: Client) {
-  const { key, revision, deadlineMs, limitRef, baseline, route, account, role, model } = job
+  const { key, revision, deadlineMs, limitRef, baseline, route, account, role, model, effort } = job
   const { recovery } = client
   const unverified = { kind: 'unverified' } as const
-  const fingerprint = (initial: string) => hash(JSON.stringify([prompt, initial, route, account, model, role, limitRef]))
+  if (job.generation !== undefined || (effort !== undefined && (typeof effort !== 'string' || !effort.trim()))) return unverified
+  const fingerprint = (initial: string) => {
+    const fields = [prompt, initial, route, account, model, role, limitRef]
+    if (effort !== undefined) fields.push(effort)
+    return hash(JSON.stringify(fields))
+  }
   let admitted: string | undefined
   try {
     if (client.kind === 'recover') {
@@ -90,7 +96,7 @@ export async function reproduceFailure(runner: Runner, job: Job, client: Client)
       admitted = attempt
       const tools = ['run:trim', 'write:report.txt']
       const handle = await runner.openSession({
-        binding: { attempt, route, account, role, model }, step: 'reproduce', hosted: false, revision,
+        binding: { attempt, route, account, role, model, effort }, step: 'reproduce', hosted: false, revision,
         required: [], optional: [], maxGuideBytes: 0, tools: { required: tools, permitted: tools },
         limits: { turns: 1, callsPerTurn: 2, deadlineMs, spendCap: limitRef }, progressIntervalMs: 0,
       }, client.provider, recovery.sessions, Date.now)

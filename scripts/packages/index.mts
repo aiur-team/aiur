@@ -8,7 +8,7 @@ import { consumerInstalls, consumerTypes, type Platform } from './consumer-types
 /** Named installed cases and the environments in which they must execute. */
 export const scenarios = {
   reader: ['page', 'missing'], evaluator: ['evidence', 'page'], damaged: ['broken', 'page'],
-  runner: ['runner'], handoff: ['claims', 'landing', 'placement', 'replay', 'resume', 'setup', 'workspace'],
+  runner: ['runner'], handoff: ['claims', 'landing', 'placement', 'progress', 'replay', 'resume', 'setup', 'workspace'],
 } as const
 
 /** Inspect an installed caller without loading it in the source checkout. */

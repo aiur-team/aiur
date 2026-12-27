@@ -7,12 +7,13 @@ import test from 'node:test'
 // twelve ways to end, three kinds of reader, and every order of these actions. Events: lists of up to three from two IDs, three cursors, two values.
 export const contract = {
   owner: 'BO-01',
-  scope: 'One reserved attempt, from its launch request to a verified result. Several callers may launch, recover and read it. A separate decision checks a session refresh (#9615).',
+  scope: 'One reserved attempt, from its launch request to a verified result. Several callers may launch, recover and read it. Separate checks cover refresh (#9615), provider settings, claim expiry and progress origin (#9912).',
   assumptions: [
     'Reservation, payload binding and turn records are durable, and each is saved in one step.',
     'The provider checks the current grant and the deadline in the same step that starts the worker, and again for each guide and turn.',
     'A positive lookup, a refusal or an exit comes from the provider for this exact attempt. An empty lookup proves nothing.',
-    'The session itself reports its effective tools after they were restricted.',
+    'The session reports its actual tools, model release and effort after restriction. The caller has already resolved any minimum to a specific accepted effort.',
+    'The attempt store checks ownership while locked. The expiry traces lose at most one right permanently. A retired handle can still settle a matching reply.',
     'Refresh starts with a ready handle. Binding validity and preflight are inputs. Provider receipts truthfully identify current possession in this scope.',
   ],
   invariants: [
@@ -22,6 +23,9 @@ export const contract = {
     'Guides reach a session only while its confirmed tools are exactly the permitted ones, and a turn also needs every guide.',
     'Only a valid matching binding retires the old handle, even on failed preflight. A turn already in flight can still settle once.',
     'Before the next turn, every required digest needs a receipt for this attempt, session, step and checkout revision.',
+    'A session needs fresh evidence of the pinned release and any required effort at setup, resume and each turn.',
+    'A confirmed prompt settles once even if its owner changes. A retired sender receives no answer. Silence leaves the prompt open.',
+    'Only the current handle or the callback from the turn that carried the question can answer it. Retrying a milestone cannot replace a correction.',
     'One turn at a time, within the turn limit and the deadline. A progress interval never starts a turn.',
     'A reader reports a non-start only after a refusal, and learns private results only with result access.',
     'Exit zero alone verifies nothing. A verified result has the requested output and an unchanged subject.',
@@ -31,11 +35,12 @@ export const contract = {
     'How a real provider stores, finds or refuses a request (live check of the selected adapter).',
     'Cleanup of the worker process (BO-13), spend (BO-25), role content (BO-41) and delivery evidence (BO-10).',
     'Whether the output is good. The caller names the expected output.',
+    'The #9912 tables separately check two provider fields at three checkpoints, one prompt with one guide, and two progress intervals. They omit actual locking, setup delivery, remote events, retention and downstream age calculations.',
     'Refresh checks one decision at a time, apart from launch. It omits overlapping refreshes, provider I/O, byte validation and actual spend amounts.',
   ],
   tickets: {
     'V1-01-A': 'reserve and launch: repeating either with the same input sends nothing. A changed intent or payload conflicts.',
-    'V1-01-B': 'confirm, guide and turn: no guide before exact tools, no turn before both guides, one progress question per ordinary turn. Refresh checks handle retirement and scoped receipts at readiness and at prompt time.',
+    'V1-01-B': 'confirm, guide and turn: no guide before exact tools, no turn before both guides, at most one question per ordinary turn. Check fresh settings, authority through settlement, requested replies and voluntary milestones. Refresh checks handle retirement and scoped receipts at readiness and at prompt time.',
     'V1-01-C': 'recover and eventsAfter: recovery only reads. It reports uncertain unless the provider has positive evidence, and never repeats an event.',
     'V1-01-D': 'accept: a result is verified only with a confirmed exit zero, the requested output and an unchanged subject.',
   },
@@ -376,4 +381,171 @@ test('BO-01 refresh negative controls: losing one receipt field, a handle or a l
   assert.deepEqual(inspectRefresh('keep on failed preflight').faults, ['stale turn'])
   assert.deepEqual(inspectRefresh('retire any binding').faults, ['eviction'])
   assert.deepEqual(inspectRefresh('forget outstanding work').faults, ['lost accounting'])
+})
+
+// #9912. Decisions below vary one boundary at a time. All unrelated checks pass.
+type Reading = 'selected' | 'different' | null | undefined
+type Checkpoint = 'open' | 'resume' | 'turn'
+type PinFault = 'reuse on resume' | 'reuse on turn' | 'waive effort' | 'merge unknown with unsupported'
+
+function verifyPins(at: Checkpoint, model: Reading, effort: Reading, required: boolean, fault?: PinFault) {
+  if ((at === 'resume' && fault === 'reuse on resume') || (at === 'turn' && fault === 'reuse on turn')) return 'ready'
+  const problem = (field: string, value: Reading) => {
+    if (value === undefined && fault !== 'merge unknown with unsupported') return field + ' unreported'
+    return field + (value === 'different' ? ' changed' : ' unsupported')
+  }
+  if (model !== 'selected') return problem('model', model)
+  if (required && effort !== 'selected' && fault !== 'waive effort') return problem('effort', effort)
+  return 'ready'
+}
+
+function checkPins(fault?: PinFault) {
+  const reports = [['selected', null], ['different', 'changed'], [null, 'unsupported'], [undefined, 'unreported']] as const
+  let cases = 0, allowed = 0, wrong = 0
+  for (const at of ['open', 'resume', 'turn'] as const) for (const required of [true, false]) {
+    for (const [model, release] of reports) for (const [effort, level] of reports) {
+      const expected = release ? 'model ' + release : required && level ? 'effort ' + level : 'ready'
+      const answer = verifyPins(at, model, effort, required, fault)
+      cases++
+      if (answer === 'ready') allowed++
+      if (answer !== expected) wrong++
+    }
+  }
+  return { cases, allowed, wrong }
+}
+
+test('BO-01 settings: only the pinned release and required effort, with a specific hold on mismatch', () => {
+  assert.deepEqual(checkPins(), { cases: 96, allowed: 15, wrong: 0 })
+  for (const [fault, wrong] of [['reuse on resume', 27], ['reuse on turn', 27],
+    ['waive effort', 9], ['merge unknown with unsupported', 27]] as const)
+    assert.equal(checkPins(fault).wrong, wrong, fault)
+})
+
+type Loss = 'claim' | 'access' | 'deadline' | 'refresh'
+const cuts = ['before open', 'after open', 'after guide', 'before send', 'during turn', 'never'] as const
+type Cut = typeof cuts[number]
+type ScopeFault = Loss | 'keep setting up' | 'show pending' | 'skip reservation' | 'expose result' | 'discard cost' | 'infer reply'
+
+// A single prompt. A missing guide receipt ends setup. No timeout can confirm a turn.
+function scopedTurn(cut: Cut, loss: Loss, received: boolean, replied: boolean, fault?: ScopeFault) {
+  const visible: string[] = []
+  const saved = { turns: 0, open: false, settled: 0, retired: false }
+  const outcome = { visible, saved }
+  const scope = { generation: 1, authorized: true, now: 0, retired: false }
+  function current(at: Cut) {
+    if (cut === at) {
+      if (loss === 'claim') scope.generation++
+      if (loss === 'access') scope.authorized = false
+      if (loss === 'deadline') scope.now = 10
+      if (loss === 'refresh') scope.retired = true
+    }
+    return (scope.generation === 1 || fault === 'claim') && (scope.authorized || fault === 'access') &&
+      (scope.now < 10 || fault === 'deadline') && (!scope.retired || fault === 'refresh')
+  }
+  if (!current('before open')) return outcome
+  visible.push('open')
+  if (!current('after open') && fault !== 'keep setting up') return outcome
+  visible.push('restrict', 'deliver')
+  if (!current('after guide') && fault !== 'show pending') return outcome
+  if (!received) {
+    visible.push('pending')
+    return outcome
+  }
+  visible.push('ready', 'recheck')
+  if (!current('before send') && fault !== 'skip reservation') return outcome
+  saved.turns++
+  saved.open = true
+  visible.push('prompt')
+  const active = current('during turn')
+  if (!replied && fault !== 'infer reply') return outcome
+  if (!active && fault === 'discard cost') return outcome
+  saved.open = false
+  saved.settled++
+  saved.retired = !active
+  if (active || fault === 'expose result') visible.push('answer')
+  return outcome
+}
+
+function checkScope(fault?: ScopeFault) {
+  let cases = 0, wrong = 0
+  const guide = ['open', 'restrict', 'deliver']
+  const ready = [...guide, 'ready', 'recheck']
+  for (const loss of ['claim', 'access', 'deadline', 'refresh'] as const) for (const cut of cuts) {
+    if (loss === 'refresh' && cut === 'before open') continue // No handle yet.
+    for (const received of [false, true]) for (const replied of [false, true]) {
+      const sent = received && (cut === 'during turn' || cut === 'never')
+      const expected = cut === 'before open' ? [] : cut === 'after open' ? ['open'] :
+        cut === 'after guide' ? guide : !received ? [...guide, 'pending'] : !sent ? ready :
+        [...ready, 'prompt', ...(cut === 'never' && replied ? ['answer'] : [])]
+      const { visible, saved } = scopedTurn(cut, loss, received, replied, fault)
+      cases++
+      if (visible.join() !== expected.join() || saved.open !== (sent && !replied) ||
+          saved.turns !== Number(sent) || saved.settled !== Number(sent && replied) ||
+          saved.retired !== (sent && replied && cut === 'during turn')) wrong++
+    }
+  }
+  return { cases, wrong }
+}
+
+test('BO-01 authority: setup, receipt, reservation and settlement do not share a stale grant', () => {
+  assert.deepEqual(checkScope(), { cases: 92, wrong: 0 })
+  for (const loss of ['claim', 'access', 'deadline', 'refresh'] as const)
+    assert.equal(checkScope(loss).wrong, loss === 'refresh' ? 11 : 15, loss)
+  for (const fault of ['keep setting up', 'show pending', 'skip reservation', 'expose result', 'discard cost', 'infer reply'] as const)
+    assert.ok(checkScope(fault).wrong > 0, fault)
+})
+
+type Sender = 'handle' | 1 | 2
+type Update = { source: 'milestone' | 'reply', key: 1 | 2, percent: 40 | 100 }
+type Entry = Update & { cursor: number, observedMs: number }
+type UpdateFault = 'trust old callback' | 'trust any request' | 'accept retired' | 'share keys' | 'append retry' | 'edit estimate'
+
+function record(log: Entry[], current: boolean, issued: readonly (number | null)[], sender: Sender,
+  event: Update, observedMs: number, fault?: UpdateFault) {
+  if (!current && fault !== 'accept retired') return false
+  if (event.source === 'reply') {
+    if (event.key !== issued.at(-1) && fault !== 'trust any request') return false
+    if (sender !== 'handle' && sender !== issued.length && fault !== 'trust old callback') return false
+  }
+  const prior = log.find(row => row.key === event.key && (row.source === event.source || fault === 'share keys'))
+  if (prior && fault !== 'append retry') {
+    if (fault === 'edit estimate') prior.percent = event.percent
+    return prior.percent === event.percent
+  }
+  log.push({ ...event, cursor: log.length + 1, observedMs })
+  return true
+}
+
+function checkReports(fault?: UpdateFault) {
+  let cases = 0, accepted = 0, wrong = 0
+  for (const first of [null, 1]) for (const second of [null, 2]) for (const sender of ['handle', 1, 2] as const) {
+    for (const key of [1, 2] as const) for (const current of [false, true]) {
+      const log: Entry[] = []
+      const milestone: Update = { source: 'milestone', key, percent: 100 }
+      const reply: Update = { source: 'reply', key, percent: 40 }
+      let clock = 0
+      const save = (event: Update) => record(log, current, [first, second], sender, event, ++clock, fault)
+      const results = [save(milestone), save(reply), save(reply), save({ ...reply, percent: 100 }), save(milestone)]
+      cases++
+      if (results[1]) accepted++
+      const valid = current && sender !== 1 && second === 2 && key === 2
+      const expected = !current ? '' : valid ? 'milestone100@1,reply40@2' : 'milestone100@1'
+      if (results.join() !== [current, valid, valid, false, current].join() ||
+          log.map(row => row.source + row.percent + '@' + row.observedMs).join() !== expected) wrong++
+    }
+  }
+  return { cases, accepted, wrong }
+}
+
+test('BO-01 progress: no question required for a milestone, only the latest question can receive a reply', () => {
+  const log: Entry[] = []
+  const initial = { source: 'milestone', key: 1, percent: 100 } as const
+  assert.equal(record(log, true, [], 'handle', initial, 10), true)
+  assert.equal(record(log, true, [], 'handle', { ...initial, source: 'reply' }, 20), false)
+  assert.equal(record(log, true, [], 'handle', { ...initial, key: 2, percent: 40 }, 30), true)
+  assert.equal(record(log, true, [], 'handle', initial, 50), true)
+  assert.deepEqual(log.map(row => [row.cursor, row.percent, row.observedMs]), [[1, 100, 10], [2, 40, 30]])
+  assert.deepEqual(checkReports(), { cases: 48, accepted: 4, wrong: 0 })
+  for (const fault of ['trust old callback', 'trust any request', 'accept retired', 'share keys', 'append retry', 'edit estimate'] as const)
+    assert.ok(checkReports(fault).wrong > 0, fault)
 })

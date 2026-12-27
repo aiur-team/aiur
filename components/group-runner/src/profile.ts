@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { copyBinding } from './identity.ts'
 import { isDeepStrictEqual } from 'node:util'
 import { findGuide } from '../../group-discovery/catalog.ts'
 import { planSkills, type Entry as Skill } from '../../group-skills/manifest.ts'
@@ -150,7 +151,7 @@ function selectStep(input: ProfiledTurn, run: ProfiledTurn['run'], binding: Bind
   }
   const denied = missing()
   if (denied) return unsupported('missingGrant ' + denied.id)
-  return { ...prepared, include, grants, ticket, settings, missing }
+  return { ...prepared, include, grants, ticket, settings, missing, step }
 }
 
 /**
@@ -165,8 +166,7 @@ export async function runProfiledTurn(input: ProfiledTurn, provider: Provider, s
   let binding: Binding | undefined, selected: ReturnType<typeof selectStep>
   try {
     const run = input.run
-    const { attempt, route, account, model, role } = run.binding
-    binding = { attempt, route, account, model, role }
+    binding = copyBinding(run.binding)
     selected = selectStep(input, run, binding)
   } catch {
     if (binding) retireSession(binding, store)
@@ -176,9 +176,10 @@ export async function runProfiledTurn(input: ProfiledTurn, provider: Provider, s
     retireSession(binding, store)
     return selected
   }
-  const { settings, ticket, sources, grants, missing, include } = selected
+  const { settings, ticket, sources, grants, missing, include, step } = selected
   const canUse = (id?: string) => !missing() && (id === undefined || grants.has(id))
   const session = await openSession(settings, provider, store, clock, canUse)
+  if (session.kind === 'unsupported' && session.setup) session.setup.step = step
   if (session.kind !== 'ready') return session
   const loaded: string[] = []
   const sent = new Set(settings.required.map(row => row.digest))
@@ -193,6 +194,7 @@ export async function runProfiledTurn(input: ProfiledTurn, provider: Provider, s
   const denied = missing()
   if (denied) return unsupported('missingGrant ' + denied.id)
   const result = await session.turn(ticket)
+  if ('setup' in result && result.setup) result.setup.step = step
   const available = session.optional.filter(row => grants.has(row.id))
   return { ...result, sources, optional: available, loaded }
 }
