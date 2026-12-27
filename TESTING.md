@@ -32,7 +32,7 @@ export PATH="$tools/node_modules/.bin:$PATH"
 export AIUR_TYPESCRIPT="$tools/node_modules/typescript/lib/typescript.js"
 base=$(git merge-base HEAD origin/v1)
 node scripts/ci/run.mts --list --base "$base"
-node scripts/ci/run.mts --base "$base"
+AIUR_PREPARE_WIRE=1 node scripts/ci/run.mts --base "$base"
 ```
 
 | Change | Selected work |
@@ -41,6 +41,7 @@ node scripts/ci/run.mts --base "$base"
 | Removed component test | Remaining tests in that package. Removing the last case requires review. |
 | Component source | Affected callers and system tests across owners, public declarations, types, owner model and relevant handoffs |
 | Library or manifest | Pack affected libraries and exercise installed callers. Shared packaging tools check every package. |
+| [Rust wire check](checks/shared-contracts-rust/reader.rs), its manifest, lock, [original bytes](components/shared-contracts/fixtures/versions.json) or [BO-04](docs/formal/BO-04.mts) | Run the Rust reader and BO-04. This test adds no dependency to a user package. |
 | Model or helper | That model, its types, the inventory and any test that reads the changed file |
 | Documentation | Links, relevant project checks and readers of the changed guide |
 | [API index](docs/api.md) | Check the saved output when the index or its generator changes. An index-only edit runs the generator and selector checks. A generator test alone builds no packages. |
@@ -52,6 +53,15 @@ The selector checks its declared readers and fixtures on every run. If a test mo
 The workflow compares the tested PR merge to its first parent. A merge group uses its base. A push uses the previous branch tip. It checks both revisions for removed and moved inputs. The log lists the changed files and selection. A focused run cannot establish a full-suite timing result.
 
 Declare files read by subprocesses, computed imports, directory scans and fixtures in [inputs.mts](scripts/ci/inputs.mts). Add a positive case and an unrelated negative case to [the selector tests](scripts/ci/plan.test.mts). Include a removal case for a new boundary.
+
+### Check the Rust reader
+
+When `wire` is true, use stable Cargo and rustc on `PATH`. With rustup, first run `export PATH="$(dirname "$(rustup which --toolchain stable cargo)"):$PATH"`. A missing reader or an ignored comparison fails the check.
+
+- **Prepare and run** with `AIUR_PREPARE_WIRE=1`. CI checks the two file digests, fetches locked dependencies into an empty temporary home and runs `cargo test --frozen` on a copy of the original inputs. Cargo’s offline flag leaves build scripts free to use the network. Review the locked crates and their build scripts before changing the [pinned digests](scripts/ci/wire.mts).
+- **Reuse downloaded files** by omitting that flag and setting `AIUR_WIRE_HOME` to an absolute, dedicated Cargo home previously populated from this reviewed lock by a trusted build. Only the registry archives and index are copied. Both paths check the complete set of 11 archive hashes against the lock before running tests. Keep temporary storage outside projects with Cargo settings. Use the same environment for `--all`.
+
+This checks Rust against known outcomes. Agreement with a separately installed Node consumer needs its own run.
 
 ## Choose a boundary
 

@@ -4,7 +4,7 @@ import { sources } from '../api-docs.mts'
 import { affected, componentCase, packageRoot } from './consumers.mts'
 import { packagesFor, ownerRoot } from './packages.mts'
 import { modelsFor } from './proofs.mts'
-import { apiGenerator, design } from './inputs.mts'
+import { apiGenerator, design, wireInputs, wireModel } from './inputs.mts'
 import type { Tree } from './revisions.mts'
 
 const generatorTest = 'scripts/api-docs.test.mts'
@@ -18,7 +18,7 @@ const sorted = (values: Iterable<string>) => [...new Set(values)].sort()
 function broadReason(path: string) {
   if (['.github/workflows/v1.yml','scripts/test-components.mts'].includes(path)
     || /^(?:\.github\/ci|scripts\/ci)\//.test(path)) return 'shared CI input ' + path
-  if (rustInput.test(path) || /^components\/.+\/(?:LICENSE|NOTICE)$/.test(path)) return
+  if (wireInputs.has(path) || rustInput.test(path) || /^components\/.+\/(?:LICENSE|NOTICE)$/.test(path)) return
   if (component.test(path)) {
     if (!/\.(?:m?[jt]s|bash|sh|md|json|css)$/.test(path)) return 'unknown component input ' + path
     return
@@ -103,10 +103,12 @@ export function plan(before: Tree | undefined, head: Tree, changes?: string[]) {
     return !testLike.test(path) && !/\.(?:md|css)$/.test(path)
   }))
   // A deleted crate has no new owner. Verify the remaining manifests against the new tree.
-  const retired = diff.some(path => path.endsWith('/Cargo.toml') && before?.has(path) && !head.has(path))
+  const retired = diff.some(path => rustInput.test(path) && path.endsWith('/Cargo.toml') && before?.has(path) && !head.has(path))
   const sharedLicense = diff.includes('LICENSE') || diff.includes('NOTICE')
   const crates = cratesFor(head, retired || sharedLicense ? paths : [...diff, ...impact])
   for (const crate of crates) production.add(crate)
+  const wire = !!full || diff.some(path => wireInputs.has(path))
+  if (wire) production.add(wireModel)
   const models = full ? sorted(files.keys()) : modelsFor(head, production)
   if (models.length) repo.add('checks/formal.test.mjs')
   const runs = new Set([...impact].filter(file => head.has(file)))
@@ -133,5 +135,5 @@ export function plan(before: Tree | undefined, head: Tree, changes?: string[]) {
   }
   if (apiTools || apiIndex || diff.includes(generatorTest)) repo.add(generatorTest)
   repo.add('scripts/ci/plan.test.mts')
-  return { full, reasons, checks: sorted(repo), types, tests, models, api, apiTools, apiIndex, bash, crates, packages, unpacked }
+  return { full, reasons, checks: sorted(repo), types, tests, models, api, apiTools, apiIndex, bash, crates, wire, packages, unpacked }
 }

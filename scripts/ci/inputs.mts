@@ -14,6 +14,11 @@ export function apiGenerator(path: string) {
   return path === 'scripts/api-docs.mts' || path.startsWith('scripts/api-docs/')
 }
 
+export const wireFolder = 'checks/shared-contracts-rust/'
+export const wireFixture = 'components/shared-contracts/fixtures/versions.json'
+export const wireModel = 'docs/formal/BO-04.mts'
+export const wireInputs = new Set([wireModel, wireFixture, ...['Cargo.toml', 'Cargo.lock', 'reader.rs'].map(f => wireFolder + f)])
+
 const packet = ['docs/v1.mts', 'components/verify/SKILL.md', '.agents/skills/aiur-verify/SKILL.md']
 const fixtures: Record<string, string[]> = {
   'group-runner/test/profile.test.mts': packet,
@@ -55,6 +60,7 @@ export function addFileReads(path: string, edge: (from: string, to: string) => v
 
 /** A moved reader must never quietly lose the fixture it used to open. */
 export function validateInputs(head: Tree) {
+  for (const path of wireInputs) if (!head.has(path)) throw Error('Missing declared wire check input: ' + path)
   for (const [file, inputs] of Object.entries(fixtures)) {
     for (const path of ['components/' + file, ...inputs]) if (!head.has(path))
       throw Error('Missing declared test input or consumer: ' + path)

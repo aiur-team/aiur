@@ -90,7 +90,7 @@ jobs:
           fi
           env -i HOME="$(mktemp -d)" PATH="$CHECK_TOOLS/.bin:$PATH" COREPACK_ENABLE_NETWORK=0 npm_config_offline=true \
             AIUR_TYPESCRIPT="$CHECK_TOOLS/typescript/lib/typescript.js" \
-            node scripts/ci/run.mts --base "$base"
+            AIUR_PREPARE_WIRE=1 node scripts/ci/run.mts --base "$base"
       - name: Verify tests left a clean checkout
         shell: bash
         run: |

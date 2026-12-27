@@ -2,9 +2,16 @@ import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { dirname, isAbsolute, join } from 'node:path'
 import { inspect, ts } from '../api-docs/inspect.mts'
+import { validateInputs } from './inputs.mts'
+import { checkWire } from './wire.mts'
 import { checkCrate } from './crates.mts'
 import { plan } from './plan.mts'
 import { baseTree, compare, snapshot } from './revisions.mts'
+
+const fetchWire = process.env.AIUR_PREPARE_WIRE === '1'
+const wireHome = process.env.AIUR_WIRE_HOME
+delete process.env.AIUR_PREPARE_WIRE
+delete process.env.AIUR_WIRE_HOME
 
 const args = process.argv.slice(2)
 const list = args[0] === '--list'
@@ -15,6 +22,7 @@ if (!audit && (args.length !== 2 || args[0] !== '--base')) {
 }
 
 const tree = snapshot('HEAD')
+validateInputs(tree)
 const before = audit ? undefined : baseTree(args[1])
 const changed = before && compare(before, tree)
 const selection = plan(before, tree, changed)
@@ -41,6 +49,7 @@ function execute() {
     if (audit) throw Error('Delivery audit found unpackaged source')
     console.warn('Awaiting packaging', selection.unpacked)
   }
+  if (selection.wire) checkWire(fetchWire, wireHome)
   if (selection.types.length) types(selection.types)
   for (const path of bash) execFileSync('bash', ['-n', '--', path], { stdio: 'inherit' })
   const errors = api.flatMap(file => inspect(file, readFileSync(file, 'utf8')).errors)
