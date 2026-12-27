@@ -6,9 +6,27 @@
   "type": "module",
   "files": [
     "dist/admit.js", "dist/admit.d.ts",
+    "dist/sample.js", "dist/sample.d.ts",
+    "dist/grants.js", "dist/grants.d.ts",
     "NOTICE"
   ],
   "exports": {
-    "./admit": { "types": "./dist/admit.d.ts", "import": "./dist/admit.js" }
+    "./admit": { "types": "./dist/admit.d.ts", "import": "./dist/admit.js" },
+    "./sample": { "types": "./dist/sample.d.ts", "import": "./dist/sample.js" },
+    "./grants": { "types": "./dist/grants.d.ts", "import": "./dist/grants.js" }
+  },
+  "engines": {
+    "node": ">=24.2.0"
+  },
+  "peerDependencies": {
+    "@types/node": "^24.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@types/node": {
+      "optional": true
+    }
+  },
+  "aiurTypes": {
+    "./grants": "node"
   }
 }
