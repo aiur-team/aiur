@@ -15,30 +15,56 @@ const at = (t: number) => fromMs + t * minute
 const keys = (n: number) => Array.from({ length: n }, (_, i) => 'PR-' + i)
 const landing = { key: 'PR-35', kind: 'landed' as const, atMs: at(205), window: 13 }
 
-function sample(project: 'game' | 'audio', t: number, previous?: IntakeState) {
+function sample(project: 'game' | 'audio', t: number, previous?: IntakeState,
+  landings = [landing], allocatedMinutes = project === 'game' ? 600 : 300) {
   const scope = ['factory', project, 'repo/main'] as const
   const game = project === 'game', atMs = at(t)
   const members = keys(game ? 52 : 30).map((key, i) => ({ key: 'merged-' + key, landedMs: day + (i + 1) * 25 * minute, observedMs: 2 * day }))
   const jobs = members.map(({ key, landedMs }) => ({ run: key + '/1', job: 'check', members: [key],
     occurredMs: landedMs, observedMs: 2 * day, outcome: 'passed' as const, runnerMs: 240 * minute, queueMs: 0 }))
-  const pulls = keys(game ? 36 : 2).map((key, i) => ({
-    key, openedMs: at(-15), observedMs: atMs,
-    end: game && key === landing.key && atMs > landing.atMs ? landing
-      : game && i >= 2 && t >= 225 ? { kind: 'closed' as const, atMs: at(220) } : undefined,
-  }))
+  const pulls = keys(game ? 36 : 2).map((key, i) => {
+    const landed = game ? landings.find(e => e.key === key && e.atMs < atMs) : undefined
+    const closed = game && i >= 2 && t >= 225 ? { kind: 'closed' as const, atMs: at(220) } : undefined
+    return { key, openedMs: at(-15), observedMs: atMs, end: landed ?? closed }
+  })
   const reading = measureLanding({ scope, revision, atMs, historyDays: 1,
     history: { scope, source: project + '/baseline', complete: true, daysMs: [day], members, jobs },
     current: { scope, source: project + '/' + t, complete: !game || t !== 195,
       fromMs: atMs - 360 * minute, untilMs: atMs, pulls, outstanding: [] },
-    share: { scope, revision, atMs, allocatedMsPerHour: (game ? 600 : 300) * minute, poolMsPerHour: 900 * minute },
+    share: { scope, revision, atMs, allocatedMsPerHour: allocatedMinutes * minute, poolMsPerHour: 900 * minute },
   }, requested => requested.every((part, i) => part === scope[i]))
   assert.ok(typeof reading === 'object')
-  assert.equal(reading.window, game && t === 195 ? null : game ? 13 : 7)
+  if (allocatedMinutes > 0) assert.equal(reading.window, game && t === 195 ? null : game ? 13 : 7)
   // Only the first reading of the landing counts as progress.
   const progress = pulls.some(p => p.end?.kind === 'landed' && p.end.atMs >= atMs - reading.sampleMs)
   return sampleIntake(previous, { ...reading, progress, conflicts: game && t < 225 ? 15 : 0,
     baseIncident: false, oldestActionableMs: reading.oldestOpenMs })
 }
+
+test('an already checked PR lands during a CI pause, then a later landing enables a fresh start', () => {
+  const paused = { ...landing, window: 0, atMs: at(16) }
+  const resumed = { ...landing, key: 'PR-34', atMs: at(31) }
+  const events = [paused, resumed]
+  const start = sample('game', 0)
+  const zero = sample('game', 15, start, events, 0)
+  const back = sample('game', 30, zero, events)
+  const next = sample('game', 45, back, events)
+  assert.deepEqual([start, zero, back, next].map(s => s.window), [13, 0, 13, 13])
+  const grant = { key: 'first', kind: 'credit' as const, atMs: at(1), window: 13 }
+  function preview(intake: IntakeState) {
+    const { target, revision, atMs } = intake
+    const effects = [grant, ...events].filter(e => e.atMs < atMs)
+    return paceStart({ target, revision, atMs, intake, policy: 'pace', eligible: true, baseIncident: false,
+      nearReady: keys(20), urgent: intake === zero, independent: intake === zero,
+      history: { target, revision, atMs, fromMs, complete: true, effects } })
+  }
+  assert.equal(preview(start).advice, 'credit')
+  assert.deepEqual([back.count, next.count], [35, 34])
+  assert.equal(preview(zero).hold, true)
+  assert.equal(back.gap, false)
+  assert.equal(preview(back).reason, 'await a landing')
+  assert.equal(preview(next).advice, 'credit')
+})
 
 const route = { gateway: 'workstation', binding: { host: 'mac', instance: 'worker', boot: 'b1' }, optionId: 'local' }
 

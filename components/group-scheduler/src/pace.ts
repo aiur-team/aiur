@@ -54,8 +54,8 @@ function balance(p: StartPreview, window: number, limits: typeof defaults) {
   let credits = limits.initialCredits, previous = h.fromMs
   const cap = (w: number) => Math.ceil(w * limits.bankFraction)
   for (const e of h.effects) {
-    if (!e || !named(e.key) || !whole(e.atMs) || e.atMs > p.atMs || !positive(e.window) ||
-        !['landed', 'free', 'credit', 'urgent', 'independent'].includes(e.kind)) return
+    if (!e || !named(e.key) || !whole(e.atMs) || e.atMs > p.atMs || !whole(e.window) ||
+        (e.window === 0 && e.kind !== 'landed') || !['landed', 'free', 'credit', 'urgent', 'independent'].includes(e.kind)) return
     const id = JSON.stringify([e.kind === 'landed', e.key])
     const value = JSON.stringify([e.kind, e.atMs, e.window])
     if (seen.get(id) === value) continue

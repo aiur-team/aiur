@@ -61,6 +61,23 @@ test('only the original confirmed grant spends credit, repeated landings never r
   }
 })
 
+test('a landing with zero capacity empties the bank without invalidating future credits', () => {
+  const empty = { kind: 'landed' as const, key: 'checked', atMs: 1, window: 0 }
+  const earned = { ...empty, key: 'later', atMs: 2, window: 13 }
+  const read = (...effects: NonNullable<StartPreview['history']>['effects']) =>
+    paceStart({ ...pending, history: { ...history, effects } })
+  assert.equal(read(empty).reason, 'await a landing')
+  assert.equal(read(spent, empty, earned, empty).advice, 'credit')
+  assert.equal(read(spent, empty, earned, { ...spent, key: 'next', atMs: 3 }).reason, 'await a landing')
+  assert.equal(read(empty, { ...empty, window: 1 }, earned).reason, 'incomplete grant history')
+  for (const kind of ['free', 'credit', 'urgent', 'independent'] as const) {
+    assert.equal(read({ ...empty, kind }, earned).reason, 'incomplete grant history')
+  }
+  for (const window of [-1, .5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
+    assert.equal(read({ ...empty, window }, earned).reason, 'incomplete grant history')
+  }
+})
+
 test('bank at most half a window rounded up, including across a change in capacity', () => {
   const landed = keys(15).map(key => ({ kind: 'landed' as const, key, atMs: 1, window: 13 }))
   const charged = keys(7).map(key => ({ kind: 'credit' as const, key, atMs: 2, window: 13 }))
@@ -105,7 +122,7 @@ test('unknown, expired, mismatched or impossible inputs cannot unlock an excepti
 // A two-place bank at W=3. Exhaust every sequence through six events using an independent table.
 function replay(renameDuplicate: boolean) {
   let checked = 0
-  const action = ['landing', 'grant', 'preview', 'duplicate'] as const
+  const action = ['landing', 'grant', 'preview', 'duplicate', 'zero'] as const
   const plus = [1, 2, 2], minus = [-1, 0, 1]
   const snapshot = { ...intake, window: 3 }
   for (let length = 1; length <= 6; length++) {
@@ -119,6 +136,10 @@ function replay(renameDuplicate: boolean) {
         const prior = effects.at(-1)
         if (event === 'duplicate' && prior) {
           effects.push(renameDuplicate ? { ...prior, key: 'copy' + i } : prior)
+        }
+        if (event === 'zero') {
+          effects.push({ key: 'e' + i, atMs: i, kind: 'landed', window: 0 })
+          if (expected >= 0) expected = 0
         }
         if (event === 'landing' || event === 'grant') {
           effects.push({ key: 'e' + i, atMs: i, kind: event === 'grant' ? 'credit' : 'landed', window: 3 })
@@ -134,7 +155,7 @@ function replay(renameDuplicate: boolean) {
 }
 
 test('bounded grant histories distinguish previews, confirmed starts and repeated notifications', () => {
-  assert.deepEqual(replay(false), { checked: 5460 })
+  assert.deepEqual(replay(false), { checked: 19530 })
   const negative = replay(true)
   assert.ok(negative.trace?.includes('duplicate'))
 })
