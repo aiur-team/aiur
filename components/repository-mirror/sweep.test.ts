@@ -50,6 +50,28 @@ async function begin(db: DatabaseSync, items: Observation[] = []) {
   assert.deepEqual(result, { state: 'complete', cursor: 'c1', undelivered: 0 })
 }
 
+for (const returnArrays of [false, true]) for (const readBigInts of [false, true]) {
+  test(`resume a saved page and its unacknowledged change with returnArrays=${returnArrays}, readBigInts=${readBigInts}`, async t => {
+    const db = new DatabaseSync(':memory:', { returnArrays, readBigInts })
+    t.after(() => db.close())
+    const sample = () => db.prepare('SELECT 1 AS n').get()
+    const before = sample()
+    await begin(db)
+    const first = peers([page([comment(32, 5)], 'p2')])
+    first.ports.deliver = async id => { first.ids.push(id); return false }
+    assert.deepEqual(await checkpointSweep(target, db, first.ports, 1),
+      { state: 'incomplete', cursor: 'c1', undelivered: 1 })
+
+    const next = peers([page([comment(32, 5)], null, 'c9')])
+    assert.deepEqual(await checkpointSweep(target, db, next.ports, 1),
+      { state: 'complete', cursor: 'c2', undelivered: 0 })
+    assert.deepEqual(next.asked, [['c1', 'p2']])
+    assert.deepEqual(next.heard, ['32@05'])
+    assert.deepEqual(next.ids, first.ids)
+    assert.deepEqual(sample(), before)
+  })
+}
+
 test('feature: a timeout on page two after an unchanged page one keeps the old cursor', async t => {
   const connect = store(t), db = connect(), timeout = new Error('timeout')
   await begin(db)
