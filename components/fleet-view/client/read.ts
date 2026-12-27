@@ -65,7 +65,8 @@ function must<T>(value: unknown, is: (value: unknown) => value is T): T {
 }
 const flag = (value: unknown) => must(value, (value): value is boolean => typeof value === 'boolean')
 const maybe = <A, B>(value: A | null, read: (value: A) => B) => value === null ? null : read(value)
-const list = <A, B>(value: readonly A[], read: (value: A) => B) => must(value, (value): value is readonly A[] => Array.isArray(value)).map(read)
+// Array.from also visits empty places, so a lost entry is an error and not a shorter list.
+const list = <A, B>(value: readonly A[], read: (value: A) => B) => Array.from(must(value, (value): value is readonly A[] => Array.isArray(value)), value => read(value))
 const name = (value: string) => must(value, text), time = (value: number) => must(value, count)
 const place = ({ project, gateway }: FleetSource) => ({ project: name(project), gateway: name(gateway) })
 

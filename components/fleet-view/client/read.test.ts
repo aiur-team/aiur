@@ -124,7 +124,7 @@ test('STAB-21: a gateway without an answer is missing after the signal, and twen
 })
 
 test('one broken or failing report is a gap of that gateway only', async () => {
-  const broken: unknown[] = [undefined, {}, 'x', { ...live, connected: 'yes' }, { ...live, observedMs: -1 }, { ...live, items: null }, { ...live, items: [{ ...item('42'), work: ' ' }] },
+  const broken: unknown[] = [undefined, {}, 'x', { ...live, connected: 'yes' }, { ...live, observedMs: -1 }, { ...live, items: null }, { ...live, items: new Array(1) }, { ...live, items: [{ ...item('42'), work: ' ' }] },
     { ...live, items: [item('42', { activity: { kind: 'idle' } as never })] }, { ...live, items: [item('42', { claim: { generation: 6 as never, owner: 'ann', observedMs: 1 } })] },
     { ...live, items: [item('42', { child: { ...kid('c1', 'two', 1), stopAckMs: 'no' as never } })] }, { ...live, capacity: { budget: 'h' } }, { ...live, requested: 'r5' }, { ...live, usage: { value: [{ unit: 'h', amount: -1 }], observedMs: 1 } }]
   for (const bad of broken) {
@@ -157,7 +157,7 @@ test('only what the caller asked for and may see is read, and a hidden project l
   const both = await view(read({ ...request, projects: ['B', 'A'] }))
   assert.deepEqual([both.refused, both.partial, both.sources.length], [[], false, 2])
   assert.deepEqual([await read({ ...request, projects: ['secret'] }), await read({ ...request, projects: ['nowhere'] }), await readFleet(request, 'bob', host, never)], ['denied', 'denied', 'denied'])
-  for (const bad of [{ projects: [] }, { projects: ['A', ' '] }, { projects: 'A' }, { projects: ['A', 7] }, { staleMs: -1 }, { staleMs: NaN }, { staleMs: undefined }]) assert.equal(await read({ ...request, ...bad } as never), 'invalid-scope')
+  for (const bad of [{ projects: [] }, { projects: ['A', ' '] }, { projects: 'A' }, { projects: ['A', 7] }, { projects: Object.assign(new Array(2), { 0: 'A' }) }, { staleMs: -1 }, { staleMs: NaN }, { staleMs: undefined }]) assert.equal(await read({ ...request, ...bad } as never), 'invalid-scope')
   assert.equal(await readFleet(request, '', host, never), 'invalid-scope')
   // Zero is a real bound and a real time.
   const start = await view(world({ 'A one': report({ observedMs: 0, items: [item('42')] }) }, { now: () => 0 }).read({ ...request, staleMs: 0 }))
@@ -165,7 +165,7 @@ test('only what the caller asked for and may see is read, and a hidden project l
 })
 
 test('a grant list that cannot be read, or is broken, permits nothing', async () => {
-  for (const permitted of [() => { throw Error('offline') }, () => null, () => [one, { project: 'A' }], () => [{ ...two, gateway: '' }], async () => [one]]) {
+  for (const permitted of [() => { throw Error('offline') }, () => null, () => [one, { project: 'A' }], () => Object.assign(new Array(2), { 0: one }), () => [{ ...two, gateway: '' }], async () => [one]]) {
     const { at, read } = world({ 'A one': live }, { permitted: permitted as never })
     assert.deepEqual([await read(), at.asked], ['denied', []])
   }
@@ -184,6 +184,9 @@ test('without the binding, or with an answer that does not fit, there is no tabl
       // The age of the progress must not stand in for the age of the claim, and connected is no age.
       { claims: [{ ...claim, sources: [{ ...claim.sources[0], ageMs: 100 }] }] }, { claims: [{ ...claim, generation: 6 }] }, { source: { ...row.source, gateway: 'three' } }, { source: { ...row.source, ageMs: 0 } }, { source: { ...row.source, ageMs: null } },
       { sources: [{ ...row.source, fresh: 'yes' }] }].map(change => ({ ...good, rows: [{ ...row, ...change }] }))]
+  // A list with an empty place has lost something. map() alone would skip it.
+  for (const name of ['rows', 'empty', 'missing', 'capacity'] as const) wrong.push({ ...good, [name]: new Array(1) })
+  for (const name of ['sources', 'children', 'conflictingChildren', 'claims'] as const) wrong.push({ ...good, rows: [{ ...row, [name]: new Array(1) }] })
   for (const answer of wrong) assert.equal(await world({}, { binding: { fleet: () => answer } }).read(), 'unavailable', JSON.stringify(answer))
   assert.equal(await world({}, { binding: { fleet() { throw Error('wrong build') } } }).read(), 'unavailable')
   for (const now of [() => NaN, () => { throw Error('clock') }]) assert.equal(await world({ 'A one': live }, { now }).read(), 'unavailable')
