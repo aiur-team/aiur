@@ -220,9 +220,11 @@ test('a repeated task remains descriptive even when two groups are labeled indep
 test('reordered saved rows preserve the report and untrusted text cannot add a table row or remote image', async () => {
   const sheet = fixture()
   sheet.trials[0] = { ...sheet.trials[0], evidence: '![bad](https://example.invalid)\n| injected |' }
+  sheet.trials[1] = { ...sheet.trials[1], evidence: '@someone #123 www.example.invalid' }
   const report = await renderStudy(sheet)
   assert.ok(typeof report === 'object')
-  assert.doesNotMatch(report.markdown, /!\[bad\]|^\| injected/m)
+  assert.doesNotMatch(report.markdown, /!\[bad\]|^\| injected|https:\/\/|www\.|@someone|#123/m)
+  assert.match(report.markdown, /&#64;someone &#35;123 www&#46;example\.invalid/)
   const reversed = JSON.parse(JSON.stringify(sheet))
   reversed.study.plan.units.reverse()
   reversed.trials.reverse()

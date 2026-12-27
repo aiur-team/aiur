@@ -16,7 +16,7 @@ type Snapshot = {
 
 type Options = {
   history?: boolean
-  /** Read the original local specification by its immutable reference. Never prepare it from results. */
+  /** The host must verify the saved specification against this digest before returning it. */
   readSpec?: (specDigest: string) => Spec | undefined
   analyze?: (spec: Spec, snapshot: Snapshot, request: { design: 'independent-two-group', family: string[] }) => unknown
 }
@@ -24,6 +24,8 @@ type Options = {
 function cell(value: string) {
   return value.replace(/[\x00-\x1f]/g, ' ').replace(/[\\|`*_[\]~]/g, '\\$&')
     .replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+    .replace(/[@#:]/g, c => '&#' + c.charCodeAt(0) + ';')
+    .replace(/\b(www)\./gi, '$1&#46;')
 }
 
 function evidence(ref: string | null) {
