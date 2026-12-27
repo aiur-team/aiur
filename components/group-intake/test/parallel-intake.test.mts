@@ -11,7 +11,7 @@ const active: Ticket = { project: 'combat', ref: 'T9', revision: '1', claim: { h
 function world(first: Ticket[] = []) {
   const tickets = new Map(first.map(ticket => [ticket.ref, structuredClone(ticket)])), keys = new Map<string, string>(), told = new Map<string, { to: string, ref: string }>()
   const w = {
-    tickets, told, log: [] as string[], grants: new Map([['ann', 1], ['ben', 1]]),
+    tickets, told, done: new Map<string, Claim>(), log: [] as string[], grants: new Map([['ann', 1], ['ben', 1]]),
     // Each name in here fails once, after the effect.
     lose: new Set<string>(), hidden: new Set<string>(), complete: true, before: new Map<string, () => void | Promise<void>>(),
     set(ref: string, change: Partial<Ticket>) { const old = tickets.get(ref)!; tickets.set(ref, { ...old, ...change, revision: String(Number(old.revision) + 1) }) },
@@ -23,13 +23,14 @@ function world(first: Ticket[] = []) {
       approve: async proposal => { await arrive('approve'); w.log.push('ask ' + proposal.action); return true },
       async tell({ key, to, ref }) { await arrive('tell'); w.log.push('tell'); if (!told.has(key)) told.set(key, { to, ref }); fail('tell') },
       tracker: {
-        async search(project) { await arrive('search'); return structuredClone({ complete: w.complete, tickets: [...tickets.values()].filter(ticket => ticket.project === project && !w.hidden.has(ticket.ref)) }) },
-        async resolve(_, key) { await arrive('resolve'); fail('resolve'); const ref = keys.get(key); return ref ? { ref } : null },
-        async create(project, key, { needs, consumer }) {
+        async search(project) { await arrive('search'); return structuredClone({ complete: w.complete, tickets: [...tickets.values()].filter(ticket => ticket.project === project && !w.done.has(ticket.ref) && !w.hidden.has(ticket.ref)) }) },
+        async resolve(_, key) { await arrive('resolve'); fail('resolve'); const ref = keys.get(key); return ref ? { ref, done: w.done.has(ref) } : null },
+        async finished(_, ref) { return w.done.has(ref) ? { claim: w.done.get(ref)! } : null },
+        async create(project, key, { needs, consumer, corrects }) {
           await arrive('create')
           w.log.push('create')
           const old = keys.get(key), ref = old ?? 'T' + (tickets.size + 1)
-          if (!old) { keys.set(key, ref); tickets.set(ref, { project, ref, revision: '1', claim: null, needs, consumers: [consumer], applied: [] }) }
+          if (!old) { keys.set(key, ref); tickets.set(ref, { project, ref, revision: '1', claim: null, needs, consumers: [consumer], applied: [], ...(corrects && { corrects }) }) }
           fail('create')
           return { kind: old ? 'exists' : 'created', ref }
         },
@@ -51,6 +52,7 @@ function world(first: Ticket[] = []) {
   function fail(step: string) { if (w.lose.delete(step)) throw new Error('the reply was lost') }
   return w
 }
+const changed = (input: Submission, revision = '2'): Submission => ({ ...input, needs: ['softer marker'], corrects: { ref: 'T9', command: 'C1', revision } })
 const count = (log: string[], step: string) => log.filter(one => one === step).length
 
 test('two requests for one missing result make one ticket, and the second one proposes an extension', async () => {
@@ -148,6 +150,39 @@ test('a create that cannot be proven is held for a person', async () => {
   assert.deepEqual([await submitIntake(contact, two.host()), two.log], [held('more than one match'), []])
 })
 
+test('two hosts replay a changed Command after the merge: one linked correction, and the original stays Done', async () => {
+  const start = () => { const w = world([active]); w.done.set('T9', active.claim); return w }
+  // At the same time, and with each reply lost once.
+  for (const lost of ['', 'create', 'tell']) {
+    const w = start(), before = structuredClone(w.tickets.get('T9'))
+    w.lose.add(lost)
+    const { results, refs } = await compareProposals([{ input: changed(contact), desk: w.host() }, { input: changed({ ...contact, actor: 'ben' }), desk: w.host() }])
+    assert.deepEqual([refs, results.map(result => result.kind).sort().at(0)], [['T2'], 'already there'])
+    // One of them is gone and a third host replays it.
+    assert.deepEqual(await submitIntake(changed(contact), w.host()), { kind: 'already there', ref: 'T2', notice: 'sent' })
+    assert.deepEqual([w.tickets.size, w.tickets.get('T2')!.corrects, w.tickets.get('T9'), [...w.told.values()]], [2, 'T9', before, [{ to: 'cid', ref: 'T2' }]])
+    // The work has a new owner, and later the correction is merged too. Nobody hears twice and nothing new is made.
+    w.done.set('T9', { holder: 'dee', generation: '5' })
+    await submitIntake(changed(contact), w.host())
+    w.done.set('T2', null)
+    assert.deepEqual(await submitIntake(changed(contact), w.host()), { kind: 'already there', ref: 'T2', notice: 'sent' })
+    assert.deepEqual([w.tickets.size, w.told.size], [2, 1])
+  }
+  // The Command changes once more. The open correction takes that too, and the current owner hears about it.
+  const w = start()
+  await submitIntake(changed(contact), w.host())
+  w.done.set('T9', { holder: 'dee', generation: '5' })
+  assert.deepEqual(await submitIntake({ ...changed(contact, '3'), needs: ['no marker'] }, w.host()), { kind: 'extended', ref: 'T2', notice: 'sent' })
+  assert.deepEqual([w.tickets.size, w.tickets.get('T2')!.needs, [...w.told.values()].map(({ to }) => to)], [2, ['softer marker', 'no marker'], ['cid', 'dee']])
+  // An open ticket for the same need is other work, and a ticket that is not Done needs no correction.
+  const other = start()
+  other.tickets.set('T8', { ...active, ref: 'T8', needs: ['softer marker'] })
+  assert.deepEqual(await submitIntake(changed(contact), other.host()), { kind: 'created', ref: 'T3', notice: 'sent' })
+  const early = world([active])
+  for (const tracker of [{}, { finished: undefined }]) assert.equal((await submitIntake(changed(contact), early.host({}, tracker)) as { why?: string }).why, 'original is not done')
+  assert.deepEqual([early.log, early.tickets.size], [[], 1])
+})
+
 test('a change after the yes needs a new yes', async () => {
   const owner: Claim = { holder: 'dee', generation: '5' }
   for (const [to, change] of [['cid', { needs: ['marker', 'export'], revision: '2' }], ['dee', { claim: owner }]] as const)
@@ -185,12 +220,18 @@ test('without a yes or without access nothing is written or shown', async () => 
   const w = world([active])
   assert.deepEqual(await submitIntake(contact, w.host({ approve: async () => false })), { kind: 'not approved' })
   assert.deepEqual(await submitIntake({ ...contact, actor: 'eve' }, w.host()), { kind: 'denied' })
+  assert.deepEqual(await submitIntake(changed({ ...contact, actor: 'eve' }), w.host({}, { finished: () => assert.fail('read without access') })), { kind: 'denied' })
   // The grant ends, or is a new one, during a step.
   for (const [step, writes] of [['resolve', 0], ['search', 0], ['approve', 0], ['extend', 1], ['tell', 1]] as const) for (const next of [undefined, 2]) {
     const one = world([active])
     one.before.set(step, () => { if (next) one.grants.set('ann', next); else one.grants.delete('ann') })
     assert.deepEqual([await submitIntake(contact, one.host()), count(one.log, 'extend')], [{ kind: 'denied' }, writes])
   }
+  // A grant that ends in the middle of a correction.
+  const fixing = world([active])
+  fixing.done.set('T9', active.claim)
+  fixing.before.set('create', () => { fixing.grants.delete('ann') })
+  assert.deepEqual([await submitIntake(changed(contact), fixing.host()), fixing.told.size], [{ kind: 'denied' }, 0])
   // The caller changes its request while the agent works.
   const input = { ...contact, needs: ['marker'] }, moved = world()
   moved.before.set('approve', () => { input.project = 'racing'; input.needs.push('everything') })
@@ -207,7 +248,7 @@ test('an interrupted transfer leaves the source open, and the next one finishes 
     const shelf: Shelf = {
       async read(ref) { step(); return structuredClone(pages[ref]) },
       async copy(ref, row) { const page = pages[ref]; if (!page.rows.some(({ key }) => key === row.key)) pages[ref] = { ...page, revision: page.revision + '+', rows: [...page.rows, row] }; step() },
-      async close(ref, expected) { step(); if (pages[ref].revision !== expected) return 'stale'; pages[ref] = { ...pages[ref], state: 'closed' }; return 'closed' },
+      async close({ ref, expectedRevision }, survivor) { step(); if (pages[ref].revision !== expectedRevision) return 'source changed'; if (pages[survivor.ref].revision !== survivor.expectedRevision) return 'survivor changed'; pages[ref] = { ...pages[ref], state: 'closed' }; return 'closed' },
     }
     return { s, shelf, restart: () => { steps = 0; s.stop = Infinity } }
   }
@@ -226,6 +267,8 @@ test('an interrupted transfer leaves the source open, and the next one finishes 
   }
   const changes: [string, number, (pages: Record<string, Page>) => void][] = [
     ['source changed', 5, pages => { pages.old = { ...pages.old, revision: '4', rows: [...pages.old.rows, { key: 'new', text: 'Late' }] } }],
+    // Between the last read and the close, the survivor closes or loses what was copied.
+    ['survivor changed', 6, pages => { pages.kept = { ...pages.kept, revision: '99', state: 'closed' } }], ['survivor changed', 6, pages => { pages.kept = { ...pages.kept, revision: '99', rows: [] } }], ['source changed', 6, pages => { pages.old = { ...pages.old, revision: '4' } }],
     ['survivor is closed', 5, pages => { pages.kept.state = 'closed' }], ['survivor is closed', 1, pages => { pages.kept.state = 'closed' }],
     ['conflict', 1, pages => { pages.kept.rows = [{ key: 'decision', text: 'Use the sound' }] }], ['conflict', 5, pages => { pages.kept.rows = [] }]]
   for (const [answer, at, change] of changes) {
