@@ -356,7 +356,7 @@ test('a shared tooling type reaches its callers without running component suites
 test('one crate change selects its tests and model without unrelated Node, Bash or package suites', () => {
   const dir = 'components/fleet-view/'
   const crate = dir + 'Cargo.toml'
-  const inputs = [crate, dir + 'Cargo.lock', dir + 'src/lib.rs', dir + 'tests/consumer.rs']
+  const inputs = [crate, dir + 'Cargo.lock', dir + 'src/lib.rs', dir + 'tests/consumer.rs', dir + 'NOTICE']
   const tree = new Map(inputs.map(file => [file, { oid: 'head', code: '' }]))
   for (const input of inputs) {
     const p = plan(tree, tree, [input])
@@ -366,6 +366,8 @@ test('one crate change selects its tests and model without unrelated Node, Bash 
     for (const suite of [p.types, p.bash, p.tests, p.packages]) assert.deepEqual(suite, [])
   }
   assert.deepEqual(plan(tree, tree, ['README.md']).crates, [])
+  assert.deepEqual(plan(tree, tree, ['LICENSE']).crates, [crate])
+
   assert.deepEqual(plan(undefined, tree).crates, [crate])
   const unlocked = new Map(tree)
   unlocked.delete(dir + 'Cargo.lock')

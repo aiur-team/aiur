@@ -18,7 +18,7 @@ const sorted = (values: Iterable<string>) => [...new Set(values)].sort()
 function broadReason(path: string) {
   if (['.github/workflows/v1.yml','scripts/test-components.mts'].includes(path)
     || /^(?:\.github\/ci|scripts\/ci)\//.test(path)) return 'shared CI input ' + path
-  if (rustInput.test(path)) return
+  if (rustInput.test(path) || /^components\/.+\/(?:LICENSE|NOTICE)$/.test(path)) return
   if (component.test(path)) {
     if (!/\.(?:m?[jt]s|bash|sh|md|json|css)$/.test(path)) return 'unknown component input ' + path
     return
@@ -104,7 +104,8 @@ export function plan(before: Tree | undefined, head: Tree, changes?: string[]) {
   }))
   // A deleted crate has no new owner. Verify the remaining manifests against the new tree.
   const retired = diff.some(path => path.endsWith('/Cargo.toml') && before?.has(path) && !head.has(path))
-  const crates = cratesFor(head, retired ? paths : [...diff, ...impact])
+  const sharedLicense = diff.includes('LICENSE') || diff.includes('NOTICE')
+  const crates = cratesFor(head, retired || sharedLicense ? paths : [...diff, ...impact])
   for (const crate of crates) production.add(crate)
   const models = full ? sorted(files.keys()) : modelsFor(head, production)
   if (models.length) repo.add('checks/formal.test.mjs')
