@@ -75,3 +75,43 @@ test('an unknown policy cannot produce a vacuous pass', () => {
   assert.equal(health({ ...snapshot, required: null, observations: [] }).verdict, 'policyUnknown')
   assert.equal(health({ ...snapshot, policyRev: '', observations: [] }).verdict, 'policyUnknown')
 })
+
+const push = { workflow: 'ci-1', event: 'push', ref: 'refs/heads/main' }
+const target = { ...A, trigger: push }
+const passed = { ...green, trigger: push }
+const queue = { ...green, trigger: { ...push, event: 'merge_group' }, order: 10, attempt: 'queue' }
+const branch = (observations: Snapshot['observations']) => health({ ...snapshot, required: [target], observations })
+
+test('a reused commit needs the required workflow, event and ref before ordering reruns', () => {
+  const failed = { ...passed, result: 'failure' }
+  const pending = { ...passed, result: 'queued' }
+  const retry = { ...passed, attempt: 'retry', order: 2 }
+  for (const other of [queue, { ...queue, trigger: { ...push, event: 'pull_request' } },
+    { ...queue, trigger: { ...push, workflow: 'ci-2' } },
+    { ...queue, trigger: { ...push, ref: 'refs/heads/Main' } }]) {
+    assert.equal(branch([other]).verdict, 'missing')
+    for (const [current, expected] of [[[pending], 'pending'], [[failed], 'fail'], [[passed], 'pass'],
+      [[failed, retry], 'pass'], [[failed, { ...retry, order: undefined }], 'unknown']] as const) {
+      assert.equal(branch([other, ...current]).verdict, expected)
+      assert.equal(branch([other, ...current].reverse()).verdict, expected)
+    }
+  }
+  const dual = health({ ...snapshot, required: [target, { ...A, trigger: queue.trigger }], observations: [passed] })
+  assert.equal(dual.verdict, 'missing')
+  assert.match(dual.reasons[0], /merge_group/)
+})
+
+test('a missing workflow identity cannot qualify a target or silently hide a newer run', () => {
+  for (const trigger of [undefined, { ...push, workflow: ' ' }, { ...push, event: '' }, { ...push, ref: '' }]) {
+    const unknown = { ...queue, trigger }
+    assert.equal(branch([unknown]).verdict, 'unknown')
+    assert.equal(branch([unknown, passed]).verdict, 'unknown')
+    assert.equal(branch([passed, { ...unknown, producer: 'unrelated' }]).verdict, 'pass')
+    if (trigger) {
+      assert.equal(health({ ...snapshot, required: [{ ...A, trigger }], observations: [passed] }).verdict, 'policyUnknown')
+    }
+  }
+  assert.equal(health({ ...snapshot, required: [{ ...target, kind: 'status' }], observations: [] }).verdict, 'policyUnknown')
+  assert.equal(health({ ...snapshot, required: [A], observations: [queue] }).verdict, 'pass')
+  assert.equal(health({ ...snapshot, required: [target], observations: [passed], complete: false }).verdict, 'unknown')
+})

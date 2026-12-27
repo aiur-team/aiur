@@ -30,9 +30,22 @@ workflow:
 
 The full example selects `repair` and `automatic` on a trusted project. Setup previews the cost and permissions. Neither switch supplies credentials, removes a hold or grants a worker permission to act. If an otherwise eligible action lacks a grant, request a decision once. Preserve stronger organization, branch and project rules. A denied action remains held.
 
+## Checks on the same commit
+
+The [queue run](https://github.com/aiur-team/aiur/actions/runs/52087117863) and [push run](https://github.com/aiur-team/aiur/actions/runs/52090392573) for `45b42a4a` shared a commit, app, workflow and job name.
+
+| Question | Required source |
+|---|---|
+| Did the native rule pass? | Use the provider's context and producer. Leave `trigger` unset. |
+| Did the target workflow pass after landing? | Also require the workflow ID, event and exact ref, for example `{workflow:"285775630", event:"push", ref:"main"}`. |
+
+Use a distinct policy revision for the target check. Bind each job to its verified workflow run in that repository. Use the same provider ref format for both. Never copy the requested trigger onto a result. Keep all pages and their totals. Status rules have no workflow trigger.
+
+Only order attempts within the required source. A queue pass alone leaves the target missing. Unverified provenance for a possible match, partial coverage or ambiguous retry order keeps it unknown. A later queue success cannot clear a failed push.
+
 ## Repair a red build
 
-1. **Follow the actual target.** The [repository mirror](../components/BO-17.md#v1-17-a) feeds check and branch updates to [Events](../components/BO-16.md#v1-16-b). Reconcile a missed event from the saved cursor. Use `aiur branch health` for the current target tip, required producer, policy and latest attempt. A stale red run, pending rerun, missing evidence, cancellation or newer pass cannot launch a fixer.
+1. **Follow the actual target.** The [repository mirror](../components/BO-17.md#v1-17-a) feeds check and branch updates to [Events](../components/BO-16.md#v1-16-b). Reconcile missed events from the saved cursor. Use `aiur branch health` for the current tip and policy. For post-merge CI, [match the target run](#checks-on-the-same-commit) before choosing the latest attempt. A stale failure, pending rerun, missing evidence, cancellation or newer pass cannot launch a fixer.
 2. **Locate the cause.** [CI](../components/BO-34.md#v1-34-a) compares the failing job with the previous known result, separating product regressions from infrastructure, known failures and unrelated jobs. Do not attribute every failure to the last PR. Attach ambiguous evidence to the incident for diagnosis. Never change required checks to make a red branch appear green.
 3. **Reuse the repair.** Reconcile one incident per project, target, check and open failure episode. Carry its identity across a new failing SHA when the same verified fault persists. Use the observed revision and run attempt to reject stale signals. Reuse the current repair owner, claim or PR. A repeated hook, recovery sweep or second gateway cannot launch a competing repair.
 4. **Start only authorized work.** For `repair`, [Triggers](../components/BO-18.md#v1-18-a) offers one linked correction to [normal pickup](DISPATCH.md#automatic-pickup). Recheck the live failure, holds, relevant work, claim, role, budget, model and capacity. Recover the original attempt on an uncertain start. A repair goes through tests, independent review when required and the [normal merge policy](REVIEW-CYCLE.md#hand-off-to-the-owner). No direct push to main. Never infer retry, waiver or merge authority from a failure.

@@ -1,4 +1,5 @@
-type Requirement = { kind: 'check' | 'status', context: string, producer: string }
+type Trigger = { workflow: string, event: string, ref: string }
+type Requirement = { kind: 'check' | 'status', context: string, producer: string, trigger?: Trigger }
 type Observation = Requirement & {
   sha: string
   attempt: string
@@ -6,7 +7,12 @@ type Observation = Requirement & {
   result: string
 }
 
-/** One verified repository tip and policy read. Null requirements mean unknown policy. An empty list means no required checks. */
+/**
+ * One verified repository tip and policy read. Null requirements mean unknown policy.
+ * For a workflow-specific check, bind the workflow ID, event and exact ref in the rule
+ * and supply the provider's attested trigger on its observations. Omit the rule's trigger
+ * to retain the native context and producer match.
+ */
 export type Snapshot = {
   repo: string
   branch: string
@@ -23,6 +29,19 @@ type Verdict = typeof priority[number]
 
 function source(row: Requirement) {
   return JSON.stringify([row.kind, row.context, row.producer])
+}
+
+function validTrigger(trigger?: Trigger) {
+  return [trigger?.workflow, trigger?.event, trigger?.ref].every(s => typeof s === 'string' && s.trim())
+}
+
+// A queue and the subsequent push can share a commit. They are not reruns of each other.
+function evaluate(rule: Requirement, rows: Observation[]): Verdict {
+  const required = rule.trigger
+  if (!required) return resolve(rows)
+  if (rows.some(row => !validTrigger(row.trigger))) return 'unknown'
+  return resolve(rows.filter(({ trigger }) => trigger?.workflow === required.workflow &&
+    trigger.event === required.event && trigger.ref === required.ref))
 }
 
 // Attempt IDs are opaque. Only a confirmed order can break a tie between runs.
@@ -65,7 +84,8 @@ export function health(snapshot: Snapshot) {
   const { repo, branch, tip, policyRev, observedAtMs, required } = snapshot
   const scope = { repo, branch, tip, policyRev, observedAtMs }
   if (!policyRev?.trim() || !required || required.some(r =>
-    !r.context?.trim() || !r.producer?.trim() || (r.kind !== 'check' && r.kind !== 'status'))) {
+    !r.context?.trim() || !r.producer?.trim() || (r.kind !== 'check' && r.kind !== 'status') ||
+    (r.trigger !== undefined && (r.kind !== 'check' || !validTrigger(r.trigger))))) {
     return { ...scope, verdict: 'policyUnknown', reasons: ['Required check policy unavailable'] } as const
   }
   // A missing page can contain a newer attempt, even for a visible success.
@@ -85,9 +105,11 @@ export function health(snapshot: Snapshot) {
   const reasons: string[] = []
   let verdict: Verdict = 'pass'
   for (const check of required) {
-    const result = resolve(grouped.get(source(check)) ?? [])
+    const result = evaluate(check, grouped.get(source(check)) ?? [])
     if (result === 'pass') continue
-    reasons.push(check.kind + ' ' + check.context + ' (' + check.producer + ') ' + result)
+    const { workflow, event, ref } = check.trigger ?? {}
+    const detail = check.trigger ? ` ${workflow} ${event} ${ref}` : ''
+    reasons.push(`${check.kind} ${check.context} (${check.producer}${detail}) ${result}`)
     if (priority.indexOf(result) > priority.indexOf(verdict)) verdict = result
   }
   return { ...scope, verdict, reasons }

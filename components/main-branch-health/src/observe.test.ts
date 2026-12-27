@@ -128,3 +128,20 @@ test('a page limit, repeated cursor or changed count keeps failures and withhold
     assert.deepEqual((await seen(f)).gaps, gaps)
   }
 })
+
+test('count each qualified attempt across pages and discard a read if its trigger policy changes', async () => {
+  const trigger = { workflow: 'ci-1', event: 'push', ref: 'refs/heads/main' }
+  const queued = { ...trigger, event: 'merge_group' }
+  const f = fixture()
+  const rule = { ...build, trigger }
+  const policy = { revision: 'new', required: [rule] }
+  f.policies = [{ revision: 'prior', required: [{ ...build, trigger: queued }] }, policy]
+  const first = row(build, 'failure', { trigger: queued })
+  f.check = { '': { rows: [first], total: 2, next: '2' },
+    2: { rows: [first, row(build, 'success', { trigger })], total: 2 } }
+  const result = await seen(f)
+  assert.deepEqual([result.snapshot.policyRev, result.gaps, result.verdict], ['new', [], 'pass'])
+  assert.equal(f.calls.filter(call => call === 'check').length, 2)
+  f.check[2] = { rows: [first], total: 2 }
+  assert.equal((await seen(f)).verdict, 'unknown')
+})

@@ -47,7 +47,8 @@ async function collect(reader: Reader, kind: Kind, repo: string, sha: string) {
     if (page.total !== undefined) totals.add(page.total)
     if (!page.next) {
       // Rows can move between pages while a listing changes.
-      const found = new Set(rows.map(row => JSON.stringify([row.context, row.producer, row.attempt]))).size
+      const found = new Set(rows.map(({ context, producer, trigger, attempt }) =>
+        JSON.stringify([context, producer, trigger?.workflow, trigger?.event, trigger?.ref, attempt]))).size
       return { rows, gap: totals.size && (totals.size > 1 || !totals.has(found)) ? kind + ' count changed' : undefined }
     }
     if (cursors.has(page.next)) return { rows, gap: kind + ' page ' + number + ' repeats' }
