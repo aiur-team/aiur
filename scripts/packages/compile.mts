@@ -41,12 +41,27 @@ function specifier(owner: Owner, source: string, reference: string, origins: Map
 }
 
 /** Check original imports too. A private type alias can disappear from both emitted files. */
-export function checkSourceReferences(source: { fileName: string, text: string }, origins: Map<string,Owner>) {
+export function checkSourceReferences(source: import('typescript').SourceFile, origins: Map<string,Owner>) {
   const owner = origins.get(source.fileName)
   if (!owner) return
-  const info = ts.preProcessFile(source.text)
-  for (const ref of [...info.importedFiles, ...info.referencedFiles])
-    specifier(owner, source.fileName, ref.fileName, origins)
+  const check = (value: string) => specifier(owner, source.fileName, value, origins)
+  for (const ref of source.referencedFiles) check(ref.fileName)
+  function visit(node: import('typescript').Node) {
+    if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
+      const path = node.moduleSpecifier
+      if (path && ts.isStringLiteralLike(path)) check(path.text)
+    } else if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)) {
+      const path = node.argument.literal
+      if (ts.isStringLiteralLike(path)) check(path.text)
+    } else if (ts.isExternalModuleReference(node) && ts.isStringLiteralLike(node.expression)) {
+      check(node.expression.text)
+    } else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+      const path = node.arguments[0]
+      if (path && ts.isStringLiteralLike(path)) check(path.text)
+    }
+    ts.forEachChild(node, visit)
+  }
+  ts.forEachChild(source, visit)
 }
 
 // TypeScript rewrites runtime extensions, but its declarations may retain .ts and checkout paths.

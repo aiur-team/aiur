@@ -5,6 +5,7 @@ import { files } from '../../docs/formal/catalog.mts'
 import { componentCase } from './consumers.mts'
 import { validateInputs } from './inputs.mts'
 import { requireCase, type Owner } from '../packages/index.mts'
+import { ts } from '../api-docs/inspect.mts'
 import { checkSourceReferences } from '../packages/compile.mts'
 import { packagesFor } from './packages.mts'
 import { cratesFor } from './crates.mts'
@@ -283,11 +284,15 @@ test('a combined build cannot supply a missing type-only peer or a private modul
   const panel = fixture('panel'), data = fixture('data')
   const source = resolve(panel.dir, 'view.ts')
   const origins = new Map([[source, panel], [resolve(data.dir, 'read.ts'), data], [resolve(data.dir, 'private.ts'), data]])
-  const check = (text: string) => checkSourceReferences({ fileName: source, text }, origins)
+  const check = (text: string) => checkSourceReferences(ts.createSourceFile(source, text, ts.ScriptTarget.Latest), origins)
   const erased = "import type { Counts } from '../data/read.ts'\ntype Local = Counts"
   assert.throws(() => check(erased), /Undeclared dependency @aiur\/data/)
   assert.throws(() => check("type Local = import('../data/read.js').Counts"), /Undeclared dependency/)
   assert.throws(() => check("/// <reference path='../data/read.ts' />"), /Undeclared dependency/)
+  assert.throws(() => check("const tick = /`/\ntype Local = import('../data/read.ts').Counts"), /Undeclared dependency/)
+  assert.throws(() => check("export type { Counts } from '../data/read.ts'"), /Undeclared dependency/)
+  assert.throws(() => check("import data = require('../data/read.ts')"), /Undeclared dependency/)
+  assert.throws(() => check("void import('../data/read.ts')"), /Undeclared dependency/)
   check('// ' + erased)
   const peer = data.manifest.name
   panel.manifest.peerDependencies = { [peer]: data.manifest.version }
