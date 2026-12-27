@@ -18,7 +18,7 @@ export const contract = {
   invariants: [
     'Satisfied means, for the moment when its page was read: the newest run of this kind, name and producer on this head succeeded, under the approved checker.',
     'A PR proof also has the same repository, PR, scope and rules. A stored file also has bytes that match its digest.',
-    'The newest run is chosen first and judged second. A newer run that is narrower, queued or cancelled never exposes an older success.',
+    'The newest run is chosen first and judged second. A narrower run hides an old success. A pending or cancelled check is unknown. Only a matching failure is red.',
     'A run that does not say its PR, repository, commit or source could belong here. If it is the newest one, the answer is unknown. A run of another known PR changes nothing, and a commit check does not need a PR.',
     'A list with a gap, an unknown order or an unreadable file gives unknown. Changed bytes give invalid evidence.',
     'Old proof is called stale and absent proof is called missing. Each requirement is in exactly one list.',
@@ -58,7 +58,7 @@ export function verify(subject: Subject, required: readonly Requirement[], recei
   const report: Report = { head: subject.head, satisfied: [], missing: [], stale: [], failed: [], unknown: [] }
   const blank = [subject.repo, subject.head, subject.scopeHash, subject.policyRev, ...required.flatMap(r => [r.context, r.producer, r.checkRef ?? 'none'])].some(text => !text.trim())
   // Two requirements with one source would let one run satisfy both.
-  if (blank || !Number.isSafeInteger(subject.pr) || subject.pr < 1 || new Set(required.map(nameOf)).size !== required.length) return 'invalidEvidence'
+  if (!required.length || blank || !Number.isSafeInteger(subject.pr) || subject.pr < 1 || new Set(required.map(nameOf)).size !== required.length) return 'invalidEvidence'
   let broken = false
   // The same receipt can arrive twice.
   const single = receipts.filter((e, i) => !receipts.slice(0, i).some(other => fields.every(key => other[key] === e[key])))
@@ -81,13 +81,12 @@ export function verify(subject: Subject, required: readonly Requirement[], recei
     if (own.length > 1 && weaker !== 'guess the order' && (orders.has(undefined) || orders.size < own.length || attempts.size < own.length)) return 'unknown'
     const newest = own.reduce((a, b) => (b.order ?? 0) >= (a.order ?? 0) ? b : a)
     if (!certain(newest)) return 'unknown'
-    if (newest.result === 'queued' && weaker !== 'result') return 'unknown'
-    if (newest.result !== 'success' && weaker !== 'result') return newest.result === 'failure' || newest.result === 'cancelled' ? 'failed' : 'unknown'
     if (r.scope === 'pr') for (const key of ['scopeHash', 'policyRev'] as const) {
       if (weaker === key || newest[key] === subject[key]) continue
       return newest[key] === undefined ? 'unknown' : 'stale'
     }
     if (r.checkRef !== undefined && newest.checkRef !== r.checkRef && weaker !== 'checkRef') return newest.checkRef === undefined ? 'unknown' : 'stale'
+    if (newest.result !== 'success' && weaker !== 'result') return newest.result === 'failure' ? 'failed' : 'unknown'
     if (r.kind === 'artifact' && weaker !== 'bytes') {
       const read = newest.digest === undefined ? 'unreadable' : bytes(newest.digest)
       if (read === 'changed') broken = true
@@ -126,7 +125,7 @@ function brokenPlace(r: Requirement, history: readonly Omit<Receipt, 'attempt'>[
   if (lists.length !== 1 || result[lists[0]].join() !== nameOf(r)) return 'not in one list'
   if (lists[0] === 'satisfied' && !proven) return 'false proof'
   if (lists[0] === 'missing' && possible.length) return 'false absence'
-  if (lists[0] === 'failed' && !(ours(last) && ['failure', 'cancelled'].includes(last!.result))) return 'false failure'
+  if (lists[0] === 'failed' && !(ours(last) && approved && last?.result === 'failure')) return 'false failure'
   if (lists[0] === 'stale' && (last ? approved || !ours(last) : !possible.some(ours))) return 'false age'
 }
 
@@ -261,7 +260,11 @@ test('BO-10 refused: a screenshot at A, a lint pass, a queued rerun, a lookalike
   const [tests, design] = requirements, check = (...list: Receipt[]) => verify(subject, [tests], list, true, store) as Report
   assert.equal(check(receipt(tests, { context: 'lint' })).missing.length, 1)
   assert.equal(check(receipt(tests), receipt(tests, { attempt: 'two', order: 2, result: 'queued' }), receipt(tests, { producer: 'upload', order: 3 })).satisfied.length, 0)
-  assert.equal(check(receipt(tests, { attempt: 'two', order: 2, result: 'cancelled' }), receipt(tests)).satisfied.length, 0)
+  const cancelled = check(receipt(tests, { attempt: 'two', order: 2, result: 'cancelled' }), receipt(tests))
+  assert.deepEqual([cancelled.failed, cancelled.unknown], [[], ['check/tests/ci']])
+  assert.equal(verify(subject, [], [], true, store), 'invalidEvidence')
+  const old = receipt(design, { result: 'failure', checkRef: 'old' })
+  assert.deepEqual((verify(subject, [design], [old], true, store) as Report).stale, ['check/design/ci'])
   // One attempt with two results, and two attempts with one order, prove nothing.
   for (const change of [{ order: 2 }, { attempt: 'two' }]) assert.equal(check(receipt(tests), receipt(tests, change)).unknown.length, 1)
   assert.equal(verify(subject, [tests, { ...tests, scope: 'pr' }], [receipt(tests)], true, store), 'invalidEvidence')
@@ -293,7 +296,7 @@ test('BO-10 recovery: a lost page is unknown, changed bytes are invalid, a push 
 test('BO-10 bounded: every history of up to three runs, for each requirement', () => {
   const { count, counts, found } = histories()
   assert.deepEqual([...found], [])
-  assert.deepEqual([count, counts], [263_112, { satisfied: 16_052, missing: 796, stale: 10_756, failed: 1_880, unknown: 233_280, invalidEvidence: 348 }])
+  assert.deepEqual([count, counts], [263_112, { satisfied: 16_052, missing: 796, stale: 10_756, failed: 940, unknown: 234_220, invalidEvidence: 348 }])
 })
 
 test('BO-10 progress: when nothing moves, five answers give the truth', () => {
