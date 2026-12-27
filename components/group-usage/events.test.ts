@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import test, { type TestContext } from 'node:test'
 import { promisify } from 'node:util'
-import { applyMeasurement, usage, type Measurement, type Receipt } from './events.ts'
+import { applyMeasurement, assignAttempt, usage, type Measurement, type Receipt } from './events.ts'
 
 const owner = { project: 'garden', provider: 'p1', run: 'r1', attempt: 'a1', account: 'P', unit: 'input tokens' }
 const row = (stream: string | undefined, amount: number | null, more: Partial<Measurement> = {}): Measurement =>
@@ -323,4 +323,20 @@ test('bounded: two attempts share a counter, and every token goes to the attempt
     }
   }
   assert.deepEqual([checked, split > 40], [2 * (7 ** 3 - 1), true])
+})
+
+test('a Runner replay can create or repeat the original assignment but cannot correct it or add a conflicting row', t => {
+  const db = memory(t)
+  const one = { ...owner, ticket: 'T/g1', model: null, version: 1 }
+  const other = { ...one, ticket: 'T/g2' }
+  const saved = assignAttempt(one, db, 'initial')
+  assert.ok(typeof saved === 'object' && !saved.duplicate)
+  assert.equal(assignAttempt(other, db, 'initial'), 'invalid')
+  assert.equal(assignAttempt({ ...one, version: 2 }, db, 'initial'), 'invalid')
+  assert.deepEqual(assignAttempt(one, db, 'initial'), { ...saved, duplicate: true })
+  const corrected = assignAttempt({ ...other, version: 2 }, db)
+  assert.ok(typeof corrected === 'object' && !corrected.duplicate)
+  assert.equal(assignAttempt(one, db, 'initial'), 'invalid')
+  assert.equal(db.prepare('SELECT count(*) AS n FROM assignments').get()?.n, 2)
+  assert.equal(db.isTransaction, false)
 })
