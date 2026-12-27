@@ -11,26 +11,28 @@ test('Only the current approval releases the blocked step. Other work can contin
   const reader = (id: string): ResponseAuthority => ({
     transact: (_, apply) => apply(project, { kind: 'user', id }),
   })
+  const signOff = { request_id: 'preview', blocking: true, requiredEffect: { step: 'prototype', reason: 'needs sign-off' } }
   const ask = (revision: number) => request.open(writer, {
-    request_id: 'preview', revision, key: 'ask/' + revision, evidenceHash: 'image/' + revision,
+    ...signOff, revision, key: 'ask/' + revision, evidenceHash: 'image/' + revision,
     question: 'Approve this preview?', options: ['yes', 'revise'], responder: { user: 'creator' },
-    blocking: true, requiredEffect: { step: 'prototype', reason: 'needs sign-off' },
   })
   function next(independent = false) {
-    const question = request.read(writer, 'preview')
-    assert.ok(typeof question === 'object' && question.requiredEffect)
-    // Here the prototype needs approval. A request for revisions instead
-    // clears the inbox question but does not grant this step permission.
-    const approval = { id: question.request_id, required: question.blocking, answered: question.command?.choice === 'yes' }
-    const step = { id: question.requiredEffect.step, requests: [approval] }
-    return decide({ ref: 'T', scope: 'example', revision: String(question.revision), generation: '1', atMs: 100,
+    // The ticket retains the requirement even when its current approval cannot be read.
+    const question = request.read(writer, signOff.request_id)
+    const current = typeof question === 'object' ? question : undefined
+    const { request_id, blocking, requiredEffect } = current ?? signOff
+    assert.ok(requiredEffect)
+    const approval = { id: request_id, required: blocking, answered: current?.command?.choice === 'yes' }
+    const step = { id: requiredEffect.step, requests: [approval] }
+    return decide({ ref: 'T', scope: 'example', revision: 'ticket-1', generation: '1', atMs: 100,
       evidence: { complete: true, closed: false, confirmedLaunch: false, attempt: 'none', owner: 'free',
         ready: true, automatic: true, granted: true, competingOffer: false, labels: [], children: [], prs: [],
         proof: null, steps: independent ? [step, { id: 'audio' }] : [step] } })
   }
   const response = { request_id: 'preview', revision: 1, key: 'answer/1', choice: 'yes' }
   const owner = reader('creator')
-  assert.equal(typeof ask(1), 'object')
+  const opened = ask(1)
+  assert.equal(typeof opened, 'object')
   assert.equal(next().action, 'none')
   assert.deepEqual(next(true).runnable, ['audio'])
   assert.equal(answers.respond(reader('visitor'), response), 'forbidden')
@@ -40,6 +42,16 @@ test('Only the current approval releases the blocked step. Other work can contin
   assert.deepEqual(answers.respond(owner, response), command)
   assert.equal(project.notifications.size, 2)
   assert.equal(next().action, 'start')
+  project.gaps.push('missing page')
+  assert.equal(next().action, 'none')
+  assert.deepEqual(next(true).runnable, ['audio'])
+  assert.deepEqual(ask(1), opened)
+  assert.deepEqual(answers.respond(owner, response), command)
+  assert.equal(answers.respond(reader('visitor'), response), 'forbidden')
+  assert.equal(next().action, 'none')
+  project.gaps.length = 0
+  assert.deepEqual(next().runnable, ['prototype'])
+  assert.equal(project.notifications.size, 2)
   assert.equal(typeof ask(2), 'object')
   assert.deepEqual(answers.respond(owner, response), command)
   assert.equal(next().action, 'none')

@@ -94,6 +94,7 @@ function open(authority: Authority, raw: Question) {
 
 function read(authority: Authority, id: string, revision?: number) {
   return authority.transact('request:read', project => {
+    if (project.gaps.length) return 'unavailable'
     const history = project.history.get(id)
     const entry = revision === undefined ? history?.at(-1) : history?.[revision - 1]
     if (!entry) return 'unavailable'
@@ -124,5 +125,9 @@ function list(authority: Authority, { limit, cursor }: {
   })
 }
 
-/** Open a request revision, read a decision or list unresolved requests with coverage gaps. */
+/**
+ * Open a request revision, read a decision or list unresolved requests.
+ * Incomplete project history makes latest and pinned reads unavailable. Lists report coverage gaps
+ * and matching retries still recover the original opening receipt.
+ */
 export const request = { open, read, list }
