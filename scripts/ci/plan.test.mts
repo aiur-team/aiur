@@ -353,6 +353,17 @@ test('pack the changed owner and installed callers without reaching into unrelat
   assert.deepEqual(select('scripts/packages/cases/page.test.mjs').packages, ['verify'])
 })
 
+test('installed handoffs follow their public inputs without installing the other scenario', () => {
+  const setup = ['configuration','group-skills','project-setup']
+  const placement = ['group-build-order','group-scheduler','group-tickets']
+  assert.deepEqual(select('scripts/packages/cases/setup.test.mjs').packages, setup)
+  assert.deepEqual(select('scripts/packages/cases/placement.test.mjs').packages, placement)
+  assert.deepEqual(select(owner('project-setup', 'src/apply.ts')).packages, setup)
+  assert.deepEqual(select(owner('group-build-order', 'planner/readOrder.ts')).packages, placement)
+  assert.deepEqual(select(owner('group-scheduler', 'src/pace.ts')).packages, ['group-scheduler'])
+  assert.deepEqual(select(owner('project-setup', 'src/apply.test.ts')).packages, [])
+})
+
 test('a combined build cannot supply a missing type-only peer or a private module', () => {
   function fixture(slug: string): Owner {
     return {
@@ -465,7 +476,7 @@ test('a new ticket can add a source before a maintainer packs it', () => {
   const source = owner('group-tickets', 'src/decide.ts')
   const q = packagesFor(after, new Set([source]), [source], false, current)
   assert.deepEqual(q.unpacked, [])
-  assert.deepEqual(q.packages, ['group-tickets'])
+  assert.deepEqual(q.packages, ['group-build-order','group-scheduler','group-tickets'])
 })
 
 test('a shared tooling type reaches its callers without running component suites', () => {

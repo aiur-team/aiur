@@ -8,7 +8,7 @@ import { consumerInstalls, consumerTypes, type Platform } from './consumer-types
 /** Named installed cases and the environments in which they must execute. */
 export const scenarios = {
   reader: ['page', 'missing'], evaluator: ['evidence', 'page'], damaged: ['broken', 'page'],
-  runner: ['runner'], handoff: ['claims'],
+  runner: ['runner'], handoff: ['claims', 'placement', 'setup'],
 } as const
 
 /** Inspect an installed caller without loading it in the source checkout. */
@@ -18,10 +18,15 @@ export function caseImports(file: string, code: string) {
   return imports
 }
 
+/** A consumer may use several entries of the same package. Install that owner only once. */
+export function casePackages(file: string, code: string) {
+  return [...new Set(caseImports(file, code).map(id => id.split('/')[1]))]
+}
+
 /** Require actual execution even if the caller was registered under an unused scenario. */
 export function requireCase(file: string, code: string, slugs: Set<string>, exercised: Set<string>, all: boolean) {
-  const imports = caseImports(file, code)
-  if (all || imports.every(id => slugs.has(id.split('/')[1])))
+  const packages = casePackages(file, code)
+  if (all || packages.every(slug => slugs.has(slug)))
     assert(exercised.has(file), 'Installed case did not run: ' + file)
 }
 

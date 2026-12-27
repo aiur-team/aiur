@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto'
 import { dirname, join, sep } from 'node:path'
 import { ts } from '../api-docs/inspect.mts'
 import { check, options } from './compile.mts'
-import { localPeers, requireCase, scenarios } from './index.mts'
+import { casePackages, localPeers, requireCase, scenarios } from './index.mts'
 import { npm, pack } from './pack.mts'
 import { consumerInstalls, consumerPrograms, consumerTypes, type Consumer } from './consumer-types.mts'
 
@@ -132,7 +132,6 @@ try {
   const folder = join(work, 'packs')
   mkdirSync(folder)
   const packages = pack(folder, names, true)
-  const runner = names.includes('--all') || names.includes('group-runner') && names.includes('work-claims')
   function get(name: string) {
     const found = packages.find(p => p.owner.slug === name)
     assert(found, 'Missing fixture package ' + name)
@@ -188,12 +187,15 @@ try {
     }
     console.log('installed', slug, keys.length, 'entries', pkg.size, 'bytes', pkg.integrity)
   }
-  if (runner) {
-    const cwd = install(work, [get('group-runner'), get('work-claims')])
-    use(cwd, scenarios.handoff)
-  }
   const slugs = new Set(packages.map(pkg => pkg.owner.slug))
   const dir = join(import.meta.dirname, 'cases')
+  for (const name of scenarios.handoff) {
+    const file = name + '.test.mjs'
+    const needed = casePackages(file, readFileSync(join(dir, file), 'utf8'))
+    if (!needed.every(slug => slugs.has(slug))) continue
+    const bundles = new Set(needed.flatMap(slug => closure(get(slug))))
+    use(install(work, [...bundles]), [name])
+  }
   for (const file of readdirSync(dir)) {
     requireCase(file, readFileSync(join(dir, file), 'utf8'), slugs, exercised, names.includes('--all'))
   }
