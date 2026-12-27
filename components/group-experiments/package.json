@@ -1,0 +1,14 @@
+{
+  "name": "@aiur/group-experiments",
+  "version": "0.0.0-local",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "files": [
+    "dist/study.js", "dist/study.d.ts",
+    "NOTICE"
+  ],
+  "exports": {
+    "./study": { "types": "./dist/study.d.ts", "import": "./dist/study.js" }
+  }
+}
