@@ -51,23 +51,11 @@ function copyHistory({ entries, cursor, gap }: History): History {
   return { entries: copied, cursor, gap: gap !== false }
 }
 
-/** The controller of one ticket view. */
-export type TicketDetailController = {
-  /** A copy of what is known now. */
-  readonly state: DetailState
-  /** The sections at this time. Ask again when time passes, because a claim can run out without any change. */
-  detail(atMs: number): Detail | null
-  /** Show another ticket, or the same one from the start. Returns false for a key without a full identity. */
-  open(key: TicketKey): boolean
-  /** Replace a lost stream and read once, because changes can be missing. The evidence stays, with its age. */
-  reconnect(): boolean
-  /** Load what came before in one source. Returns true only when the page belongs here and was added. */
-  loadEarlier(source: string): Promise<boolean>
-  /** Forget the ticket. Answers that are still on their way change nothing. */
-  close(): void
-}
-
-class Controller implements TicketDetailController {
+/**
+ * Hold the evidence of one selected ticket. Only the newest request of the current selection can change it.
+ * An earlier page extends its own source and never changes the revision. Nothing is tried again by itself.
+ */
+export class TicketDetailController {
   #reader: DetailReader
   #changed: ((state: DetailState) => void) | undefined
   /** Each opening has its own object, so a late callback finds that its opening is over. */
@@ -81,11 +69,13 @@ class Controller implements TicketDetailController {
   #wanted = 0
   #stream: { stop?(): void } | null = null
 
+  /** reader gives held evidence for this viewer, after the host checked access. changed gets each new state and may open or close a ticket itself. */
   constructor(reader: DetailReader, changed?: (state: DetailState) => void) {
     this.#reader = reader
     this.#changed = changed
   }
 
+  /** A copy of what is known now. */
   get state(): DetailState {
     const history = [...this.#history].map(([source, { entries, cursor, gap, failed }]) =>
       [source, { entries: entries.map(entry => ({ ...entry })), cursor, gap: gap || !!failed }] as const)
@@ -93,12 +83,14 @@ class Controller implements TicketDetailController {
       revision: this.#snapshot?.revision ?? null, history: Object.fromEntries(history) }
   }
 
-  detail(atMs: number) {
+  /** The sections at this time. Ask again when time passes, because a claim can run out without any change. */
+  detail(atMs: number): Detail | null {
     const shown = this.#key && this.#snapshot && projectDetail(this.#key, atMs, this.#snapshot.sources)
     return shown === 'invalid' ? null : shown
   }
 
-  open(key: TicketKey) {
+  /** Show another ticket, or the same one from the start. Returns false for a key without a full identity. */
+  open(key: TicketKey): boolean {
     if (!names.every(name => text(key[name]))) return false
     this.#end('loading')
     this.#key = copyKey(key)
@@ -106,7 +98,8 @@ class Controller implements TicketDetailController {
     return true
   }
 
-  reconnect() {
+  /** Replace a lost stream and read once, because changes can be missing. The evidence stays, with its age. Returns false without an open ticket or access. */
+  reconnect(): boolean {
     if (!this.#key || this.#status === 'denied') return false
     this.#disconnect()
     this.#stop()
@@ -114,13 +107,15 @@ class Controller implements TicketDetailController {
     return true
   }
 
-  close() {
+  /** Forget the ticket. Answers that are still on their way change nothing. */
+  close(): void {
     if (this.#status === 'closed') return
     this.#end('closed')
     this.#key = null
     this.#tell()
   }
 
+  /** Load what came before in one source. Returns true only when the page belongs here and was added. */
   async loadEarlier(source: string): Promise<boolean> {
     const known = this.#history.get(source), key = this.#key
     if (this.#status !== 'ready' || !key || !known?.cursor || this.#pages.has(source)) return false
@@ -249,14 +244,4 @@ class Controller implements TicketDetailController {
       return 'ready' as const
     } catch { return 'unavailable' as const }
   }
-}
-
-/**
- * Hold the evidence of one selected ticket. Only the newest request of the current selection can change it.
- * An earlier page extends its own source and never changes the revision. Nothing is tried again by itself.
- * @param reader - Held evidence for this viewer. The host has already checked access.
- * @param changed - Called with each new state. It may open or close a ticket itself.
- */
-export function createTicketDetailController(reader: DetailReader, changed?: (state: DetailState) => void): TicketDetailController {
-  return new Controller(reader, changed)
 }

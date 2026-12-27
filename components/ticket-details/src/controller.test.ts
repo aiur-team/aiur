@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { TicketKey } from './detail.ts'
-import { createTicketDetailController, type TicketDetailController, type DetailReader, type DetailState, type History, type Notice, type Page, type Snapshot } from './controller.ts'
+import { TicketDetailController, type DetailReader, type DetailState, type History, type Notice, type Page, type Snapshot } from './controller.ts'
 
 const A: TicketKey = { project: 'A', repository: 'org/A', ticket: '4', generation: '1' }
 const B: TicketKey = { ...A, project: 'B', repository: 'org/B' }
@@ -24,7 +24,7 @@ function open(first: TicketKey | null = A, changed?: (state: DetailState, contro
     earlier: (key, source, cursor, signal) => wait(pages, key, signal, source + ' ' + cursor),
     subscribe(key, notice) { const stream = { key, notice, ended: 0 }; streams.push(stream); return () => { stream.ended++ } },
   }
-  const controller: TicketDetailController = createTicketDetailController(reader, state => { states.push(state); changed?.(state, controller) })
+  const controller: TicketDetailController = new TicketDetailController(reader, state => { states.push(state); changed?.(state, controller) })
   if (first) assert.equal(controller.open(first), true)
   return { controller, reader, reads, pages, streams, states, status: () => controller.state.status, revision: () => controller.state.revision,
     ids: (source = 'review') => controller.state.history[source]?.entries.map(({ id }) => id) }
@@ -288,13 +288,13 @@ test('the host can open another ticket from inside any callback', async () => {
   // The stream answers before it returns its end.
   for (const [event, status, reads] of [[{ status: 'denied' }, 'denied', 0], [{ status: 'lost' }, 'loading', 1], [{ status: 'changed', key: A, revision: 8 }, 'loading', 1]] as [Notice, string, number][]) {
     let ended = 0
-    const { reader, reads: calls } = open(null), controller = createTicketDetailController({ ...reader, subscribe(_, notice) { notice(event); return () => { ended++ } } })
+    const { reader, reads: calls } = open(null), controller = new TicketDetailController({ ...reader, subscribe(_, notice) { notice(event); return () => { ended++ } } })
     controller.open(A)
     assert.deepEqual([controller.state.status, calls.length, ended], [status, reads, event.status === 'changed' ? 0 : 1])
   }
   // Without a stream, or with a broken one, the ticket still opens.
   for (const subscribe of [undefined, () => { throw Error('no stream') }, () => () => { throw Error('late') }]) {
-    const { reader, reads: calls } = open(null), controller = createTicketDetailController({ ...reader, subscribe })
+    const { reader, reads: calls } = open(null), controller = new TicketDetailController({ ...reader, subscribe })
     controller.open(A)
     await calls[0].end(snapshot(A, 8))
     assert.deepEqual([controller.state.status, controller.state.live], ['ready', !!subscribe && subscribe.toString().includes('late')])
@@ -312,7 +312,7 @@ test('mount, stream, expiry, older history and reconnect ask only for held evide
     if (name === 'earlier') return async () => { asked.push('earlier'); return { status: 'unavailable' } }
     github++
   } })
-  const controller = createTicketDetailController(reader)
+  const controller = new TicketDetailController(reader)
   controller.open(A)
   await settle()
   now += 3_600_000
