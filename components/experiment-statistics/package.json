@@ -1,0 +1,14 @@
+{
+  "name": "@aiur/experiment-statistics",
+  "version": "0.0.0-local",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "files": [
+    "dist/design.js", "dist/design.d.ts",
+    "NOTICE"
+  ],
+  "exports": {
+    "./design": { "types": "./dist/design.d.ts", "import": "./dist/design.js" }
+  }
+}
