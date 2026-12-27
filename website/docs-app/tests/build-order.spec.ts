@@ -138,3 +138,57 @@ for (const width of [1440, 320]) test('Standalone dashboard and architecture gui
   }
   expect(errors).toEqual([])
 })
+
+test.describe('Saved pull activity', () => {
+  for (const width of [320, 1440]) test('Read every hour offline at ' + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: 820 })
+    const requests: string[] = []
+    await page.route('https://api.github.com/**', route => {
+      requests.push(route.request().url())
+      return route.abort()
+    })
+    await page.goto('./v1/build-order#activity')
+    const view = page.getByRole('region', { name: 'Saved pull request activity' })
+    const chart = view.getByRole('slider')
+    await expect(chart).toHaveAttribute('aria-valuenow', '72')
+    await expect(view.locator('figcaption')).toContainText(/\d+ merged in 72 h/)
+    await expect(view.locator('time')).toContainText('UTC')
+    await expect(page.locator('.build-example iframe,.aiur-verify')).toHaveCount(0)
+    await chart.focus()
+    await chart.press('Home')
+    await expect(chart).toHaveAttribute('aria-valuenow', '1')
+    await expect(chart).toHaveAttribute('aria-valuetext', /UTC, Aiur V1 \d+, Open \d+/)
+    await chart.press('ArrowRight')
+    await expect(chart).toHaveAttribute('aria-valuenow', '2')
+    await chart.press('End')
+    await expect(chart).toHaveAttribute('aria-valuenow', '72')
+    await page.setViewportSize({ width: 375, height: 750 })
+    await expect(view.getByRole('link', { name: 'Open PRs' })).toHaveAttribute('href', /base%3Av1\+is%3Aopen$/)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    expect(requests).toEqual([])
+  })
+
+  test('A touch selects an hour while switching views retains ticket and proof links', async ({ browser }) => {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+    try {
+      await page.route('https://api.github.com/**', route => route.abort())
+      await page.goto('./v1/build-order#list?q=%239184')
+      const frame = page.frameLocator('.build-example iframe')
+      const nav = page.getByRole('navigation', { name: 'Dashboard views' })
+      await expect(frame.locator('#query')).toHaveValue('#9184')
+      await nav.getByRole('link', { name: 'PR activity' }).tap()
+      const chart = page.getByRole('slider')
+      await expect(chart).toHaveAttribute('aria-valuenow', '72')
+      await chart.tap()
+      await expect(chart).not.toHaveAttribute('aria-valuenow', '72')
+      await nav.getByRole('link', { name: 'Verify' }).tap()
+      await page.getByRole('button', { name: 'Setup', exact: true }).tap()
+      await expect(chart).toHaveCount(0)
+      await page.goBack()
+      await expect(chart).toHaveAttribute('aria-valuenow', '72')
+      await expect(nav.getByRole('link', { name: 'Verify' })).toHaveAttribute('href', /#verify\?rule=setup/)
+      await nav.getByRole('link', { name: 'Build Order' }).tap()
+      await expect(frame.locator('#query')).toHaveValue('#9184')
+    } finally { await page.close() }
+  })
+})
