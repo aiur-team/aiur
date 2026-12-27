@@ -48,7 +48,8 @@ function idleSlots(reports: Iterable<HostReport>, hosts: ReadonlySet<string>) {
 
 /**
  * Measure `idle_slot_hours` version 1 over a half-open window, from reports of one authorized scope.
- * hosts names every physical host that should report. A slot counts once per moment, and only while a funded task could start there.
+ * hosts names every physical host that should report. When one of several instances on a host is silent, only the caller can know it:
+ * pass a report with waiting null for that time, because its queue can hold tasks that nobody else saw. A slot counts once per moment, and only while a funded task could start there.
  * A moment without a complete and consistent reading of every host is a gap. value covers the observed hours only and is null when there are none.
  */
 export function idleSlotHours({ fromMs, untilMs, hosts, reports }: { fromMs: number, untilMs: number, hosts: readonly string[], reports: readonly HostReport[] }) {

@@ -34,6 +34,9 @@ test('two instances and a mirror count the same physical slots once', () => {
   // Several initiatives can wait for one slot, and a task can wait at two instances.
   assert.equal(report([seen(0, 30, { free: ['1', '1'] }), seen(0, 30, { free: ['1'] })]).value, 0.5)
   assert.equal(report([seen(0, 30, { waiting: funded('t1') }), seen(0, 30, { waiting: funded('t1', 't1') })]).value, 0.5)
+  // The second instance is silent after ten minutes. Its queue is unknown, so an empty queue at the first one proves nothing.
+  const quiet = report([seen(0, 30, { waiting: [] }), seen(0, 10), seen(10, 30, { waiting: null })])
+  assert.deepEqual([quiet.value! * 60, quiet.row.observed * 60, quiet.gaps], [20, 10, [{ reasons: ['queue not read'], at: [10, 30] }]])
   // The same slot name on another host is another slot.
   assert.equal(report([seen(0, 30), seen(0, 30, { host: 'B' })], 30, ['A', 'B']).value, 2)
 })
