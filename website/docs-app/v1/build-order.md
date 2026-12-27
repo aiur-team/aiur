@@ -1,6 +1,6 @@
 ---
 title: Build Order
-description: Follow the Aiur V1 build. Inspect ticket progress, pull requests, the dependency graph and saved Verify examples.
+description: Track Aiur V1 tickets and dependencies, compare merges with open PRs, and explore saved Verify examples.
 layout: page
 ---
 <script setup>

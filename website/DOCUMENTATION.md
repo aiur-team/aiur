@@ -91,6 +91,7 @@ git restore --source=origin/v1 -- V1.md docs/v1.mts docs/spec/volunteer-agents.m
 git restore --source=origin/v1 -- "$R/library/src/catalog.json" \
   "$R/library/src/policies.json" "$R/library/src/home/trials.js" \
   "$R/library/src/home/factories.js" "$R/library/src/factory-trial.js"
+git restore --source=origin/v1 -- components/dashboard/pulls.ts
 git restore --source=origin/v1 -- components/verify/src/page.ts components/verify/src/view.ts \
   components/verify/src/page.css components/verify/examples/public.json
 node website/scripts/check-v1-source.mjs --pin
@@ -174,6 +175,12 @@ Keep the JSON outside the public tree. For archived diagrams and Runner’s sepa
 [Source API](docs-app/components/SourceApi.vue) shows documented declarations from `docs/api.json` on V1. The [source loader](docs-app/scripts/source-api.mjs) sends counts with the guide and loads declaration files for the selected owners when the reader opens the reference. Keep experimental source and proposed interfaces separate. Link each declaration to its file and line on the exact reviewed revision. The maintainer regenerates the index on V1 before refreshing the site. The pin check compares the API fingerprint with Git blobs without running component code. Keep relative guide links inside the snapshot. Link to the V1 branch for files outside it.
 
 ## Build dashboard
+
+Open a waiting ticket to see its unfinished prerequisites first. **Waiting only on** lists tickets with this one direct prerequisite left. Closing it still leaves triage and review rules in effect. Completed handoffs stay in **Recheck** until their missing inputs are complete.
+
+`/docs/v1/build-order#activity` shows 72 hours of merged and open pull requests targeting `v1`, including drafts and fixes outside the ticket plan. The tab displays its own snapshot time. The links open GitHub for the current lists.
+
+To refresh the chart, follow [the Dashboard example](https://github.com/aiur-team/aiur/tree/v1/components/dashboard/examples) in the trusted V1 checkout at the website pin. Check each hour against the public timelines. Copy only the reviewed `activity.json` to `website/docs-app/components/v1-activity.json`. The website validates its scope, shape and totals offline. The mirrored panel has type-only imports checked in V1. Its data reader is local to this view.
 
 `/docs/v1/build-order#verify` opens [Verify](docs-app/components/VerifyDashboard.vue) on a saved PR review. Share a selected rule and path with a fragment like `#verify?rule=runner&path=challenge`. Mirror only the read-only view, its stylesheet and the public examples from the same pinned tree. [Validate saved history](docs-app/components/verify-history.data.ts) before bundling. Publish reviewed summaries and traces only. Keep checker code on V1 and current PR status in Tests.
 

@@ -1,6 +1,6 @@
 import {repo,root,states,project,chain,filterTasks,type Plan,type Saved,type Ticket,type Board} from './model.js'
 import {refresh,resume} from './sync.js'
-import { $, $$, esc, icon, status, countDone, rate, format } from './ui.js'
+import { $, $$, esc, icon, status, countDone, rate, format, ticketRelations } from './ui.js'
 import {milestones, table, map, drawCards, pathLight} from './graph.js'
 
 const scope = $('#view'), dialog=$<HTMLDialogElement>('#detail'), host=document.documentElement
@@ -137,13 +137,6 @@ function showRoute(){
 }
 
 
-function detailLinks(title:string,ids:number[]){
-  if(!ids.length)return ''
-  return `<section><h3>${title} <small>${ids.length}</small></h3><div class="rel-list">${ids.map(n=>{
-    const t=model.by.get(n)!
-    return `<button data-pick="${n}" class="${t.state}">${icon(t.state,15)}<small>#${n}</small><span>${esc(t.title)}</span><span class="sr">${states[t.state]}</span></button>`
-  }).join('')}</div></section>`
-}
 function openTicket(n:number){
   const t=model.by.get(n)
   if(!t)return
@@ -174,11 +167,9 @@ function openTicket(n:number){
       <button class="chip" data-chain="${t.n}">${icon('dag',16)}Trace chain</button></div>
     ${prs.length ? `<section><h3>Pull requests</h3><div class="pr-links">${prs.map(p=>target(repo+'/pull/'+p.number,
       icon(p.merged?'merged':p.draft?'draft':'review',15)+'#'+p.number+' / '+(p.merged?'Merged':p.draft?'Draft':'Open'))).join('')}</div></section>` : ''}
+    ${ticketRelations(t,model.by)}
     <section><h3>Milestone</h3><button class="stage-select" data-stage="${t.group}">${esc(plan.stages[t.group].name)}</button>
     <dl>${[['Build rank',t.rank+' / '+model.data.length],['Wave',t.wave],['Priority','P'+t.priority],['Complexity',t.points+' pt'],['Area',t.feature],['Lane',t.area]].map(([k,v])=>`<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl></section>
-    ${detailLinks('Unfinished prerequisites',t.unfinished)}
-    ${detailLinks(t.need.some(n=>t.unfinished.includes(n))?'Other direct inputs':'Depends on',t.need.filter(n=>!t.unfinished.includes(n)))}
-    ${detailLinks('Direct dependents',t.next)}
     <section><h3>Implementation</h3><code>${esc(t.operation)}</code><code>${esc(t.path)}</code></section>
     <footer>Ticket updated ${format(t.time)} / ${esc(t.id)}</footer></div>`
   if(!dialog.open)dialog.showModal()

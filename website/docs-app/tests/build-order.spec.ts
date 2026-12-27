@@ -51,6 +51,50 @@ for (const width of [1440, 390]) test('Build progress stays navigable at ' + wid
   expect(errors).toEqual([])
 })
 
+test('On a phone, trace a single remaining prerequisite and see all four unfinished states', async ({page})=>{
+  await page.setViewportSize({width:320,height:760})
+  const open=new Set([9076,9119,9133,9064,9318])
+  const issues=saved.issues.map(({n}:{n:number})=>({
+    n, closed:!open.has(n), complete:!open.has(n), time:saved.checked, percent:null,
+    tags:n===9064?['agent:blocked']:['human:todo']
+  }))
+  const prs=[{n:9076,number:10000,draft:true,merged:false}]
+  await page.route('**/build/snapshot.json', r=>r.fulfill({json:{plan,saved:{...saved,issues,prs}}}))
+  await page.route('https://api.github.com/**', r=>r.abort())
+  await page.goto('./v1/build-order#list?ticket=9076')
+  const frame=page.frameLocator('.build-example iframe')
+  const dialog=frame.getByRole('dialog')
+  await expect(dialog).toBeVisible()
+  const stats=frame.locator('#totals .stats')
+  await expect(stats.locator('button')).toHaveCount(4)
+  expect(await stats.evaluate(el=>el.scrollWidth<=el.clientWidth && el.scrollHeight<=el.clientHeight)).toBe(true)
+  const last=dialog.locator('section').filter({hasText:'Waiting only on #9076'})
+  await expect(last.locator('[data-pick]')).toHaveCount(1)
+  await last.locator('[data-pick="9119"]').click()
+  await expect(page).toHaveURL(/ticket=9119/)
+  await expect(dialog.getByRole('heading',{name:/Unfinished prerequisites/})).toHaveText(/1$/)
+  await dialog.locator('[data-pick="9076"]').click()
+  await expect(dialog.locator('[data-pick="9133"]')).toHaveCount(1)
+})
+
+test('Additional review states never hide the other progress counts', async ({page})=>{
+  const labels=['blocked','working','merging','paused','human-review','rework','todo','todo']
+  const issues=saved.issues.map(({n}:{n:number},i:number)=>({
+    n,closed:i>=labels.length,complete:i>=labels.length,time:saved.checked,percent:null,
+    tags:i<labels.length?['agent:'+labels[i]]:[]
+  }))
+  const prs=[{n:issues[7].n,number:10000,draft:true,merged:false}]
+  await page.route('**/build/snapshot.json', r=>r.fulfill({json:{plan,saved:{...saved,issues,prs}}}))
+  await page.route('https://api.github.com/**', r=>r.abort())
+  await page.goto('./build/index.html')
+  const stats=page.locator('#totals .stats')
+  await expect(stats.locator('button')).toHaveCount(8)
+  for(const width of [320,390,590,768]){
+    await page.setViewportSize({width,height:640})
+    expect(await stats.evaluate(el=>el.scrollWidth<=el.clientWidth && el.scrollHeight<=el.clientHeight)).toBe(true)
+  }
+})
+
 test('A merged PR never closes an open issue, and partial refreshes keep prior evidence', async ({page})=>{
   let second=false
   const at='2099-12-26T00:00:00Z'
@@ -83,6 +127,21 @@ test('A merged PR never closes an open issue, and partial refreshes keep prior e
   await frame.locator('#view [data-pick="9064"]').click()
   await expect(frame.locator('#detail')).toContainText('#99999 / Merged')
   await expect(frame.locator('#detail .state')).toHaveText('Blocked')
+})
+
+test('A short landscape screen can scroll past the filters to the graph', async ({page})=>{
+  await page.setViewportSize({width:480,height:320})
+  await page.route('https://api.github.com/**', r=>r.abort())
+  await page.goto('./build/index.html#dag?chain=9076')
+  await expect(page.locator('#warn')).toBeVisible()
+  const canvas=page.locator('.bo-scroll')
+  await expect(canvas).toBeAttached()
+  await page.locator('.progress').hover()
+  await page.mouse.wheel(0,640)
+  await expect(canvas).toBeInViewport({ratio:0.8})
+  expect(await canvas.locator('.axis div').evaluateAll(rows=>rows.every(row=>row.scrollHeight<=row.clientHeight))).toBe(true)
+  await page.locator('.mark[data-id="9076"]').click()
+  await expect(page.getByRole('dialog')).toBeVisible()
 })
 
 for (const width of [1440, 320]) test('Standalone dashboard and architecture guide at '+width, async ({page})=>{
@@ -137,4 +196,58 @@ for (const width of [1440, 320]) test('Standalone dashboard and architecture gui
     await expect(page.locator('.mark')).toHaveCount(total)
   }
   expect(errors).toEqual([])
+})
+
+test.describe('Saved pull activity', () => {
+  for (const width of [320, 1440]) test('Read every hour offline at ' + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: 820 })
+    const requests: string[] = []
+    await page.route('https://api.github.com/**', route => {
+      requests.push(route.request().url())
+      return route.abort()
+    })
+    await page.goto('./v1/build-order#activity')
+    const view = page.getByRole('region', { name: 'Saved pull request activity' })
+    const chart = view.getByRole('slider')
+    await expect(chart).toHaveAttribute('aria-valuenow', '72')
+    await expect(view.locator('figcaption')).toContainText(/\d+ merged in 72 h/)
+    await expect(view.locator('time')).toContainText('UTC')
+    await expect(page.locator('.build-example iframe,.aiur-verify')).toHaveCount(0)
+    await chart.focus()
+    await chart.press('Home')
+    await expect(chart).toHaveAttribute('aria-valuenow', '1')
+    await expect(chart).toHaveAttribute('aria-valuetext', /UTC, Aiur V1 \d+, Open \d+/)
+    await chart.press('ArrowRight')
+    await expect(chart).toHaveAttribute('aria-valuenow', '2')
+    await chart.press('End')
+    await expect(chart).toHaveAttribute('aria-valuenow', '72')
+    await page.setViewportSize({ width: 375, height: 750 })
+    await expect(view.getByRole('link', { name: 'Open PRs' })).toHaveAttribute('href', /base%3Av1\+is%3Aopen$/)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    expect(requests).toEqual([])
+  })
+
+  test('A touch selects an hour while switching views retains ticket and proof links', async ({ browser }) => {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+    try {
+      await page.route('https://api.github.com/**', route => route.abort())
+      await page.goto('./v1/build-order#list?q=%239184')
+      const frame = page.frameLocator('.build-example iframe')
+      const nav = page.getByRole('navigation', { name: 'Dashboard views' })
+      await expect(frame.locator('#query')).toHaveValue('#9184')
+      await nav.getByRole('link', { name: 'PR activity' }).tap()
+      const chart = page.getByRole('slider')
+      await expect(chart).toHaveAttribute('aria-valuenow', '72')
+      await chart.tap()
+      await expect(chart).not.toHaveAttribute('aria-valuenow', '72')
+      await nav.getByRole('link', { name: 'Verify' }).tap()
+      await page.getByRole('button', { name: 'Setup', exact: true }).tap()
+      await expect(chart).toHaveCount(0)
+      await page.goBack()
+      await expect(chart).toHaveAttribute('aria-valuenow', '72')
+      await expect(nav.getByRole('link', { name: 'Verify' })).toHaveAttribute('href', /#verify\?rule=setup/)
+      await nav.getByRole('link', { name: 'Build Order' }).tap()
+      await expect(frame.locator('#query')).toHaveValue('#9184')
+    } finally { await page.close() }
+  })
 })

@@ -40,6 +40,31 @@ export const status = (t:Ticket) => `<span class="state ${t.state}">${icon(t.sta
 export const label = (t:Ticket) => `#${t.n} / ${esc(t.name)} / ${esc(t.title)} / ${states[t.state]}`
 export const countDone = (a:Ticket[]) => a.filter(t=>t.state==='done').length
 export const rate = (a:Ticket[]) => a.length ? Math.round(1000*countDone(a)/a.length)/10 : 0
+
+function related(title:string, tickets:Ticket[]){
+  if(!tickets.length)return ''
+  const links=tickets.map(t=>
+    `<button data-pick="${t.n}" class="${t.state}">${icon(t.state,15)}<small>#${t.n}</small><span>${esc(t.title)}</span><span class="sr">${states[t.state]}</span></button>`)
+  return `<section><h3>${title} <small>${tickets.length}</small></h3><div class="rel-list">${links.join('')}</div></section>`
+}
+
+/** Show remaining inputs without treating a cleared dependency as permission to start. */
+export function ticketRelations(t:Ticket, by:ReadonlyMap<number,Ticket>){
+  const lookup=(n:number)=>by.get(n)!
+  const missing=t.state==='waiting' ? t.need.filter(n=>lookup(n).state!=='done') : t.unfinished
+  const inputs=t.need.filter(n=>!missing.includes(n))
+  const sole:Ticket[]=[], other:Ticket[]=[]
+  for(const child of t.next.map(lookup)){
+    if(t.state!=='done' && t.state!=='unknown' && child.state==='waiting' && child.done+1===child.need.length){
+      sole.push(child)
+    }else other.push(child)
+  }
+  return related('Unfinished prerequisites',missing.map(lookup))+
+    related(inputs.length<t.need.length?'Other direct inputs':'Depends on',inputs.map(lookup))+
+    related(`Waiting only on #${t.n}`,sole)+
+    related(sole.length?'Other direct dependents':'Direct dependents',other)
+}
+
 export const format = (time:string|number|undefined) => time===undefined ? "unknown" : new Date(time).toLocaleString('en',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false})
 export const percent = (t:Ticket) => t.percent === null ? '' : `<i class="done-line" style="--value:${t.percent}%"></i>`
 export const chip = (t:Ticket,k=false) => `<button type="button" class="rel ${t.state}" data-pick="${t.n}" title="${label(t)}">${icon(t.state,14)}#${t.n}${k?' '+esc(t.title):''}</button>`

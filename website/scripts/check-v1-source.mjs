@@ -29,7 +29,8 @@ function collect(dir) {
 // Compare the complete publication directories, including newly added files.
 // Standalone proof harnesses and contributor research belong only on V1.
 const directories = [review, 'docs/research/2026-12-17-reuse-options', 'docs/research/2026-12-17-volunteer-agents', 'docs/research/2026-12-23-coordination-overhead']
-// Publish only the read-only Dashboard view and its saved examples.
+// Publish read-only Dashboard views and saved examples.
+inputs.push('components/dashboard/pulls.ts')
 inputs.push('components/verify/src/page.ts', 'components/verify/src/view.ts',
   'components/verify/src/page.css', 'components/verify/examples/public.json')
 const sharedPaths = [...inputs, ...directories]
@@ -73,6 +74,24 @@ if (process.argv.length === 3 && process.argv[2] === '--pin') {
 } else {
   assert.equal(process.argv.length, 2, 'Expected no arguments or --pin')
 }
+
+// The docs bundle can contain only the public hourly totals, never the input timelines.
+function checkActivity({ project, fromMs, untilMs, hours, ...rest }) {
+  const count = n => Number.isSafeInteger(n) && n >= 0
+  const hour = 3_600_000
+  assert.ok(project === 'aiur' && count(fromMs) && untilMs === fromMs + 72 * hour && untilMs <= 8.64e15)
+  assert.ok(Array.isArray(hours) && hours.length === 72)
+  let merged = 0
+  for (const [i, row] of hours.entries()) {
+    assert.ok(count(row.open) && count(row.merged?.[0]))
+    assert.deepEqual(row, { fromMs: fromMs + i * hour, open: row.open, merged: [row.merged[0]] })
+    merged += row.merged[0]
+  }
+  assert.ok(count(merged))
+  assert.deepEqual(rest, { repositories: [{ id: 'aiur-team/aiur', name: 'Aiur V1', merged }] })
+}
+
+checkActivity(JSON.parse(readFileSync(root + 'website/docs-app/components/v1-activity.json', 'utf8')))
 
 const pin = JSON.parse(readFileSync(record, 'utf8'))
 assert.deepEqual(snapshot(pin.revision), pin, 'V1 sources changed. Follow website/DOCUMENTATION.md before publishing.')

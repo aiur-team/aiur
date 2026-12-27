@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { api, chain, filterTasks, observation, prepare, project, workLinks } from '../src/build-order/model.ts'
 import { layout, table } from '../src/build-order/graph.ts'
+import { ticketRelations } from '../src/build-order/ui.ts'
 import { refresh, resume } from '../src/build-order/sync.ts'
 
 const {plan,saved}=JSON.parse(readFileSync(new URL('../public/build/snapshot.json',import.meta.url),'utf8'))
@@ -64,6 +65,26 @@ test('Recheck completed handoffs through unfinished prerequisites without changi
   assert.deepEqual(select([6],[1]).shown.map(t=>t.n),[2,3,4])
   assert.deepEqual(select([6]).shown,[])
   assert.deepEqual(select([1,3,6]).shown.at(-1)?.unfinished,[1,3])
+})
+
+test('Ticket details separate the last open prerequisite from all other dependencies',()=>{
+  const need=[[],[],[1,2],[1],[1],[1],[1],[1],[3]]
+  const tickets=need.map((links,i)=>({...plan.tickets[0],n:i+1,need:links,owner:i===6?'BO-70':'BO-01'}))
+  const details=(done:number[],id:number)=>{
+    const issues=tickets.map(({n})=>observation({...issue,number:n,
+      labels:n===5?['agent:blocked']:['human:todo'],
+      ...(done.includes(n)?{state:'closed',state_reason:'completed'}:{})}))
+    const {by}=project({...plan,tickets},{checked:date,issues,prs:[{n:8,number:10000,draft:true,merged:false}]})
+    return ticketRelations(by.get(id)!,by)
+  }
+  const both=details([6],1)
+  assert.match(both,/Waiting only on #1 <small>1<\/small>.*data-pick="4"/s)
+  assert.match(both,/Other direct dependents <small>5<\/small>/)
+  assert.deepEqual([...both.matchAll(/data-pick="(\d+)"/g)].map(m=>Number(m[1])),[4,3,5,6,7,8])
+  assert.match(details([2,6],1),/Waiting only on #1 <small>2<\/small>/)
+  assert.match(details([2,6],3),/Unfinished prerequisites .*data-pick="1".*Other direct inputs .*data-pick="2"/s)
+  assert.doesNotMatch(details([1,6],1),/Waiting only/)
+  assert.match(details([1,6],2),/Waiting only on #2/)
 })
 
 test('Work links stay on the V1 plan and ignore ambiguous references and incidental mentions',()=>{
