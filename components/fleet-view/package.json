@@ -1,0 +1,17 @@
+{
+  "name": "@aiur/fleet-view",
+  "version": "0.0.0-local",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "files": [
+    "dist/read.js", "dist/read.d.ts",
+    "NOTICE"
+  ],
+  "exports": {
+    "./read": { "types": "./dist/read.d.ts", "import": "./dist/read.js" }
+  },
+  "aiurTypes": {
+    "./read": "web+node"
+  }
+}
