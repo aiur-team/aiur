@@ -177,3 +177,29 @@ test('INT-28 with the real relay receipt: an unknown admission holds after 24 ho
   assert.deepEqual([reconcileNotice('needed', notice, open, late), reconcileNotice('closed', notice, closed, late)], ['refresh_required', 'refresh_required'])
   assert.deepEqual(reconcileNotice('closed', notice, { ...closed, bindingGeneration: 2 }, late), skip('other-pairing'))
 })
+
+test('one lost reply holds its own Request only, and the next Request still alerts the same phone', () => {
+  // The sender saves each key before the send. The relay and its rows are simulated.
+  const intents = new Set<string>(), rows = new Map<string, PushReceipt>(), nine = { ...notice, request: '9' }
+  let now = 100
+  function admitted(of: Notice): NoticeHistory {
+    const known: string[] = []
+    for (const key of [alertKey(of), retractKey(of)]) {
+      if (!intents.has(key)) continue
+      const answer = inspectPush({ handle: 'h', key }, 'sender', { permits: () => true, find: (_, wanted) => rows.get(wanted) ?? null, now: () => now })
+      if (typeof answer === 'string' || answer.admission !== 'accepted') return 'incomplete'
+      known.push(key)
+    }
+    return known
+  }
+  function send(key: string, answered = true) {
+    intents.add(key)
+    if (answered) rows.set(key, { handle: 'h', key, status: 202, sentAt: now, delivery: 'queued' })
+  }
+  send(effect(reconcileNotice('needed', notice, open, admitted(notice)), 'alert').key, false)
+  now += 86_400
+  assert.deepEqual([reconcileNotice('needed', notice, open, admitted(notice)), reconcileNotice('closed', notice, closed, admitted(notice))], ['refresh_required', 'refresh_required'])
+  const { key } = effect(reconcileNotice('needed', nine, open, admitted(nine)), 'alert')
+  send(key)
+  assert.equal(effect(reconcileNotice('closed', nine, closed, admitted(nine)), 'retract').originalKey, key)
+})

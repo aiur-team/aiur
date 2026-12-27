@@ -2,8 +2,9 @@ import { createHash } from 'node:crypto'
 import { previewNotice, type Notice, type NoticeFacts, type NoticePreview } from './preview.ts'
 
 /**
- * The key of every alert and withdrawal that the relay admitted for this device, in any order. Keys of other notices do no harm.
- * `incomplete`: a receipt can be missing, or a send still has no answer. An empty list says that nothing was ever admitted.
+ * The admitted alert and withdrawal keys for this notice, in any order. Keys of other notices do no harm.
+ * `incomplete`: a receipt for this notice can be missing, or its own send has no answer. A gap that is only about other notices does not count,
+ * or one lost reply would silence the device for good. An empty list says that nothing was admitted for this notice.
  */
 export type NoticeHistory = readonly string[] | 'incomplete'
 /** One effect at most. `retract` asks the device to remove the alert with originalKey, and has its own key. */
@@ -16,8 +17,8 @@ export type NoticeDecision = NoticePreview | { effect: 'retract', key: string, o
  * Pairing numbers only grow: each new pairing has a greater one, and an old one never comes back.
  * @param event - `needed` when this revision was asked, `closed` when it was answered or replaced. Late and repeated events are fine.
  * @param now - Read after the event. A withdrawal needs access and the same pairing, but no subscription.
- * @param admitted - Save each admitted key before the next decision for this device.
- * @returns `refresh_required` when the status is older than the event or a receipt can be missing. Then nothing may be sent.
+ * @param admitted - Save the key before the send and its receipt before the next decision, so that a gap can be told apart for each notice.
+ * @returns `refresh_required` when the status is older than the event or a receipt for this notice can be missing. Then nothing may be sent.
  */
 export function reconcileNotice(event: 'needed' | 'closed', notice: Notice, now: NoticeFacts, admitted: NoticeHistory): NoticeDecision {
   const facts = { ...now }, closing = event === 'closed'
