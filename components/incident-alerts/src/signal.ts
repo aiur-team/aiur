@@ -18,7 +18,8 @@ export type Episode = {
   id: string, active: boolean, runs: Set<string>, owner: string, nextAction: string
   // The first and latest sequence of each stream. A verified recovery sets
   // active to false and moves latest to its own sequence.
-  positions: Map<string, { first: number, latest: number }>
+  // Only the opening stream tracks the latest distinct failure. Zero means none, absent means unknown.
+  positions: Map<string, { first: number, latest: number, latestOther?: number }>
 }
 /**
  * Episode history and deduplication records saved together. Replays are recognized while their IDs are
@@ -30,6 +31,15 @@ export type Incidents = {
 }
 
 const text = (value: unknown) => typeof value === 'string' && value.trim() !== '' && value.isWellFormed()
+
+function includeOpening(episode: Episode, stream: string, sequence: number) {
+  const line = episode.positions.get(stream)
+  if (!episode.active || !line) return
+  // Older snapshots can reveal a gap but cannot rule out another failure at the copy's position.
+  if (line.latestOther === undefined && episode.positions.size > 1) return
+  line.first = Math.min(line.first, sequence)
+  if (line.latestOther !== undefined) line.latest = Math.min(line.latest, Math.max(sequence, line.latestOther))
+}
 
 /**
  * Group a failure by project, resource and cause, returning a notice key only for a new episode.
@@ -53,11 +63,7 @@ export function recordSignal(signal: Signal, { episodes, seen }: Incidents) {
   if (known) {
     if (known.content !== content) return 'conflict'
     // A copy can arrive before the opening it repeats. Recovery must cover the earlier position too.
-    const line = known.episode.positions.get(stream)
-    if (known.episode.id === event && line && sequence < line.first) {
-      if (line.first === line.latest) line.latest = sequence
-      line.first = sequence
-    }
+    if (known.episode.id === event) includeOpening(known.episode, stream, sequence)
     return view(known.episode, false, true)
   }
 
@@ -67,10 +73,17 @@ export function recordSignal(signal: Signal, { episodes, seen }: Incidents) {
   if (history.some(({ active, positions }) => !active && sequence <= (positions.get(stream)?.latest ?? 0))) return 'stale'
   const current = history.find(({ active }) => active)
 
-  const episode = current ?? { id: event, active: true, runs: new Set<string>(), owner, nextAction, positions: new Map() }
-  const { first, latest } = episode.positions.get(stream) ?? { first: sequence, latest: sequence }
-  if (sequence >= latest) Object.assign(episode, { owner, nextAction })
-  episode.positions.set(stream, { first: Math.min(first, sequence), latest: Math.max(latest, sequence) })
+  const episode: Episode = current ?? { id: event, active: true, runs: new Set(), owner, nextAction, positions: new Map() }
+  const line = episode.positions.get(stream)
+  if (!line || sequence >= line.latest) Object.assign(episode, { owner, nextAction })
+  if (line) {
+    line.first = Math.min(line.first, sequence)
+    line.latest = Math.max(line.latest, sequence)
+    if (line.latestOther !== undefined) line.latestOther = Math.max(line.latestOther, sequence)
+  } else {
+    const start = { first: sequence, latest: sequence }
+    episode.positions.set(stream, current ? start : { ...start, latestOther: 0 })
+  }
   if (run !== null) episode.runs.add(run)
   if (!current) episodes.set(incident, [...history, episode])
   seen.set(event, { content, episode })

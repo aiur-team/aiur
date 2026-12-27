@@ -69,7 +69,7 @@ test('a hole holds the incident open until the listener has applied every event 
   fail(state, 50)
   const closed = accept(state, back, monitor(49, 52))
   assert.deepEqual([closed.active, closed.affectedRuns, closed.verifiedFix], [false, 3, false])
-  assert.deepEqual([...state.episodes.get(incident)![0].positions.values()], [{ first: 49, latest: 52 }])
+  assert.deepEqual([...state.episodes.get(incident)![0].positions.values()], [{ first: 49, latest: 52, latestOther: 51 }])
 })
 
 test('a missed recovery followed by another failure cannot close both outages on a later announcement', () => {
@@ -90,6 +90,32 @@ test('an opening copy alone does not count as another failure after recovery', (
     const closed = accept(state, up(episode, retry), monitor(1, Math.max(3, retry)))
     assert.deepEqual([closed.active, closed.affectedRuns], [false, 1])
   }
+})
+
+test('keep a distinct failure at the copy position, even on the same run', () => {
+  const state = empty(), { episode } = fail(state, 3, { eventId: 'e1', run: 'r1', evidenceRef: 'log1' })
+  fail(state, 3, { run: 'r1' })
+  assert.equal(applyRecovery(up(episode, 2), state, monitor(2, 3)), 'gap')
+  fail(state, 1)
+  assert.equal(applyRecovery(up(episode, 2), state, monitor(1, 3)), 'gap')
+  assert.equal(applyRecovery(up(episode, 4), state, monitor(1, 4)), 'gap')
+})
+
+test('a copy after recovery does not hide an earlier independent failure or delay clearance', () => {
+  const state = empty(), { episode } = fail(state, 4, { eventId: 'e1', run: 'r1', evidenceRef: 'log1' })
+  fail(state, 2)
+  assert.equal(applyRecovery(up(episode, 3), state, monitor(2, 4)), 'gap')
+  fail(state, 1)
+  const result = accept(state, up(episode, 3), monitor(1, 4))
+  assert.deepEqual([result.active, result.affectedRuns], [false, 2])
+})
+
+test('an older snapshot without distinct positions never drops a possible later failure', () => {
+  const state = empty(), { episode, incident } = fail(state, 3, { eventId: 'e1', run: 'r1', evidenceRef: 'log1' })
+  const [line] = state.episodes.get(incident)![0].positions.values()
+  delete line.latestOther
+  fail(state, 1)
+  assert.equal(applyRecovery(up(episode, 2), state, monitor(1, 3)), 'gap')
 })
 
 test('a recovery before the first copy cannot clear a later failure on reannouncement', () => {

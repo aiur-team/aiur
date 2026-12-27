@@ -82,7 +82,7 @@ test('BO-35 recovery: a missing event keeps the outage open until it comes, and 
 test('BO-35 bounded: every order, repeat and loss of the twelve events', () => {
   const { states, steps, answers, fault } = explore()
   assert.equal(fault, undefined)
-  assert.deepEqual([states, steps], [18_072, 455_376])
+  assert.deepEqual([states, steps], [23_000, 580_336])
   for (const answer of ['opened', 'counted', 'closed', 'fixed', 'noted', 'repeat', 'conflict', 'stale', 'gap', 'no authority']) assert.ok(answers.has(answer), answer)
 })
 
@@ -130,13 +130,17 @@ test('BO-35 recovery: an opening copied after its own recovery is still one fail
   for (const last of [back, at(4, 'recovered', { episode: first.id })]) {
     assert.deepEqual(replay([...delivered, last]).answers, ['opened', 'gap', 'repeat', 'closed'])
   }
+  const tied = [copy, failed(3, 'r1'), back, first, back]
+  assert.equal(replay(tied).answers.at(-1), 'gap')
+  const afterBoth = at(3, 'recovered', { episode: first.id })
+  assert.equal(replay([{ ...copy, sequence: 4 }, failed(2, 'r2'), afterBoth, first, afterBoth]).answers.at(-1), 'closed')
   const newer = [...delivered, failed(4, 'r1'), at(5, 'recovered', { episode: first.id })]
   assert.equal(replay(newer).answers.at(-1), 'gap')
 })
 
 test('BO-35 bounded: every order of the four short histories', () => {
   const four = [generations, late, early, again].map(history => explore(undefined, undefined, empty, history))
-  assert.deepEqual(four.map(({ states, steps, fault }) => [states, steps, fault]), [[176, 2_464, undefined], [119, 1_428, undefined], [40, 400, undefined], [33, 264, undefined]])
+  assert.deepEqual(four.map(({ states, steps, fault }) => [states, steps, fault]), [[176, 2_464, undefined], [119, 1_428, undefined], [40, 400, undefined], [31, 248, undefined]])
   assert.deepEqual([explore('compare two generations', undefined, empty, generations).fault,
     explore('close without the missing events', undefined, empty, late).fault,
     explore('a check before its deployment', undefined, empty, early).fault,
