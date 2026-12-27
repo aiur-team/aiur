@@ -1,0 +1,132 @@
+type Source = { kind: 'check' | 'artifact', context: string, producer: string }
+
+/** One required result. checkRef pins approved inputs and the checker. A file must match its expected digest. */
+export type Requirement = Source & { scope: 'commit' | 'pr', checkRef?: string, digest?: string }
+
+/** Authenticated source observation. Only supply a digest after checking the artifact bytes. */
+export type Receipt = Source & {
+  repo: string, sha: string, attempt: string, result: string, order?: number
+  pr?: number, scopeHash?: string, policyRev?: string, checkRef?: string, digest?: string
+}
+
+/** One trusted head snapshot. The scope hash includes approved external revisions. */
+export type Inspection = {
+  repo: string, pr: number, head: string, scopeHash: string, policyRev: string
+  required: readonly Requirement[], checksComplete: boolean, evidence: readonly Receipt[]
+}
+
+type Gap = 'incomplete listing' | 'source' | 'attempt order' | 'scope' | 'checker' | 'artifact' |
+  'cancelled' | 'pending' | 'unverified result'
+type Verdict = 'satisfied' | 'missing' | 'stale' | 'failed'
+
+/** Each required kind/context/producer appears once. Reasons qualify unknown entries only. */
+export type Report = Record<Verdict | 'unknown', string[]> & {
+  head: string, reasons?: { requirement: string, reason: Gap }[]
+}
+
+const text = (value: unknown): value is string => typeof value === 'string' && Boolean(value.trim())
+const number = (value: number) => Number.isSafeInteger(value) && value > 0
+const names = (rule: Requirement) => [rule.kind, rule.context, rule.producer].join('/')
+
+function valid(rule: Requirement) {
+  return (rule?.kind === 'check' || rule?.kind === 'artifact') &&
+    (rule.scope === 'pr' || rule.scope === 'commit') && text(rule.context) &&
+    text(rule.producer) && (rule.checkRef === undefined || text(rule.checkRef))
+}
+
+function sameSource(row: Receipt, rule: Requirement, input: Inspection) {
+  return row.repo === input.repo && row.kind === rule.kind && row.context === rule.context &&
+    row.producer === rule.producer && (rule.scope === 'commit' || row.pr === input.pr)
+}
+
+// An unattributed newer attempt might supersede our pass. Exclude only known foreign records.
+function possiblyOurs(row: Receipt, rule: Requirement, input: Inspection) {
+  return (!text(row.repo) || row.repo === input.repo) && (!text(row.kind) || row.kind === rule.kind) &&
+    (!text(row.context) || row.context === rule.context) && (!text(row.producer) || row.producer === rule.producer) &&
+    (rule.scope === 'commit' || row.pr === undefined || !number(row.pr) || row.pr === input.pr)
+}
+
+const fields = ['repo', 'sha', 'kind', 'context', 'producer', 'result', 'pr', 'scopeHash', 'policyRev',
+  'checkRef', 'digest'] as const
+
+function newest(rows: Receipt[]) {
+  const attempts = new Map<string, Receipt>()
+  const orders = new Set<number>()
+  let latest: Receipt | undefined
+  for (const row of rows) {
+    if (!text(row.attempt) || (row.order !== undefined && (!Number.isSafeInteger(row.order) || row.order < 0)))
+      return 'attempt order'
+    const prior = attempts.get(row.attempt)
+    if (prior) {
+      if (prior.order !== row.order) return 'attempt order'
+      if (fields.some(field => prior[field] !== row[field])) return 'invalidEvidence'
+      continue
+    }
+    attempts.set(row.attempt, row)
+    if (row.order !== undefined) orders.add(row.order)
+    if (!latest || (row.order ?? 0) > (latest.order ?? 0)) latest = row
+  }
+  if (!latest || attempts.size > 1 && orders.size !== attempts.size) return 'attempt order'
+  return latest
+}
+
+function classify(rule: Requirement, input: Inspection): Verdict | Gap | 'invalidEvidence' {
+  if (input.checksComplete !== true) return 'incomplete listing'
+  const source = input.evidence.filter(row => possiblyOurs(row, rule, input))
+  const rows = source.filter(row => !text(row.sha) || row.sha === input.head)
+  if (!source.length) return 'missing'
+  if (!rows.length) return source.some(row => sameSource(row, rule, input)) ? 'stale' : 'source'
+
+  const row = newest(rows)
+  if (typeof row === 'string') return row
+  if (!sameSource(row, rule, input) || row.sha !== input.head) return 'source'
+  if (rule.scope === 'pr') {
+    if (!text(row.scopeHash) || !text(row.policyRev)) return 'scope'
+    if (row.scopeHash !== input.scopeHash || row.policyRev !== input.policyRev) return 'stale'
+  }
+  if (rule.checkRef !== undefined && row.checkRef !== rule.checkRef)
+    return text(row.checkRef) ? 'stale' : 'checker'
+
+  switch (row.result) {
+    case 'failure': return 'failed'
+    case 'cancelled': return 'cancelled'
+    case 'queued': case 'pending': case 'in_progress': return 'pending'
+    case 'success':
+      if (rule.kind === 'check' && rule.digest === undefined) return 'satisfied'
+      if (!text(rule.digest) || !text(row.digest)) return 'artifact'
+      return row.digest === rule.digest ? 'satisfied' : 'invalidEvidence'
+    default: return 'unverified result'
+  }
+}
+
+/**
+ * Classify trusted receipts for one head without granting approval or fetching evidence.
+ * Only an explicit failure is red. Cancellation leaves the comparison unverified.
+ * @param input - The host authenticates receipts and supplies the complete attempt listing or flags gaps.
+ * @returns A partition in requirement order, or invalidEvidence for invalid policy or contradictory receipts.
+ */
+export function verify(input: Inspection): Report | 'invalidEvidence' {
+  if (!text(input?.repo) || !number(input.pr) || !text(input.head) || !text(input.scopeHash) ||
+      !text(input.policyRev) || !Array.isArray(input.required) || !input.required.length ||
+      !Array.isArray(input.evidence)) return 'invalidEvidence'
+  for (const row of input.evidence) if (!row || typeof row !== 'object') return 'invalidEvidence'
+
+  const seen = new Set<string>()
+  const report: Report = { head: input.head, satisfied: [], missing: [], stale: [], failed: [], unknown: [] }
+  for (const rule of input.required) {
+    if (!valid(rule)) return 'invalidEvidence'
+    const requirement = names(rule)
+    if (seen.has(requirement)) return 'invalidEvidence'
+    seen.add(requirement)
+    const outcome = classify(rule, input)
+    if (outcome === 'invalidEvidence') return outcome
+    if (outcome === 'satisfied' || outcome === 'missing' || outcome === 'stale' || outcome === 'failed') {
+      report[outcome].push(requirement)
+    } else {
+      report.unknown.push(requirement)
+      report.reasons ??= []
+      report.reasons.push({ requirement, reason: outcome })
+    }
+  }
+  return report
+}

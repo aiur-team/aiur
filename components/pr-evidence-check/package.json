@@ -1,0 +1,14 @@
+{
+  "name": "@aiur/pr-evidence-check",
+  "version": "0.0.0-local",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "files": [
+    "dist/verify.js", "dist/verify.d.ts",
+    "NOTICE"
+  ],
+  "exports": {
+    "./verify": { "types": "./dist/verify.d.ts", "import": "./dist/verify.js" }
+  }
+}
