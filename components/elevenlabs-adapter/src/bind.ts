@@ -29,7 +29,10 @@ export interface ProviderHost {
   readonly offers: readonly Offer[]
   /** Check current consent for the entire session locally. Revocation permanently retires its grant. */
   authorize(route: VoiceSession): 'allowed' | 'denied' | 'unconfigured'
-  /** Create an inert, scoped transport. Enforce consent at actual I/O and disable fallback and retries. */
+  /**
+   * Create an inert, scoped transport. Enforce consent at I/O and disable fallback and retries.
+   * Settle pending reads on signal abort or consent loss, even when no more frames arrive.
+   */
   open(route: VoiceSession): Transport
 }
 
@@ -99,6 +102,7 @@ function bindStream(host: ProviderHost, route: VoiceSession, send: Transport): T
       if (input.purpose === 'converse') input.input = guarded(input.input)
       yield* guarded(send(input, signal))
     } catch {
+      check()
       throw new Error(failure)
     } finally {
       closed = true

@@ -206,6 +206,34 @@ test('a cancelled submission and a lost reply never trigger another provider cal
   assert.deepEqual(calls, [{ ...speech, accountRef: 'A', session: 'S2' }])
 })
 
+for (const reason of ['cancelled', 'denied']) {
+  test('a delayed transport stopped by the host is ' + reason + ', without a provider error', async () => {
+    const { host, calls } = fixture()
+    const started = Promise.withResolvers<void>()
+    const paused = Promise.withResolvers<void>()
+    const controller = new AbortController()
+    host.open = route => async function* (_, signal) {
+      calls.push(route)
+      signal.addEventListener('abort', () => paused.reject(signal.reason), { once: true })
+      started.resolve()
+      await paused.promise
+      yield { unexpected: true }
+    }
+    const binding = bindElevenLabs(selected, host)
+    if (typeof binding === 'string') assert.fail(binding)
+    assert.equal(binding.purpose, 'speak')
+    const pending = collect(binding.port.speak('hello', controller.signal))
+    await started.promise
+    if (reason === 'cancelled') controller.abort()
+    else {
+      host.authorize = () => 'denied'
+      paused.reject(new Error('private host reason'))
+    }
+    await assert.rejects(pending, { message: 'Voice session ' + reason })
+    assert.equal(calls.length, 1)
+  })
+}
+
 test('384 selections match the host grant list. Only eight open a transport', () => {
   const grants = [
     ['A', 'ElevenLabs', 'studio', 'speak'],
