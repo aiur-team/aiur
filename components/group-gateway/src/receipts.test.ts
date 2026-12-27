@@ -99,6 +99,30 @@ test('without proof of the owner the result stays unknown and nothing is sent ag
   assert.deepEqual([await ask(), at.paused, at.sent], [unknown(), 1, 1])
 })
 
+test('a duplicate that loses the receipt during lookup cannot turn a completed pause into a refusal', async () => {
+  for (const change of [{}, { boot: '9' }, { major: 2 }]) {
+    for (const keep of [false, true]) {
+      const { at, host, receiver, memory, ask } = world()
+      const { send } = host.target, { saved } = receiver
+      host.target.send = async (caller, call, signal) => {
+        await send(caller, call, signal) // First reply lost. Only the duplicate reaches the caller.
+        Object.assign(at, change, { now: call.expiresMs - 1 })
+        receiver.saved = async key => {
+          at.now = call.expiresMs
+          if (!keep) at.proofs.clear()
+          return saved(key)
+        }
+        return receiveAction(caller, call, receiver)
+      }
+      const receipt = done(signed())
+      assert.deepEqual(await ask(), keep ? receipt : unknown('expired'))
+      assert.deepEqual([...memory.records.values()][0].outcome, keep ? receipt : null)
+      assert.deepEqual(await ask(), keep ? receipt : unknown())
+      assert.deepEqual([at.sent, at.paused, at.looked], [1, 1, keep ? 0 : 1])
+    }
+  }
+})
+
 test('a caller who lost the grant learns nothing, and gets the receipt when it is back', async () => {
   const { at, memory, ask } = world(), call = signed()
   at.onReply = lose
