@@ -84,6 +84,10 @@ jobs:
           if [[ ! "$base" =~ ^0+$ ]] && ! git cat-file -e "$base^{commit}"; then
             git fetch --no-tags --depth=1 origin "$base" || echo 'Base unavailable, running all checks.'
           fi
+          # Resolve the installed stable binaries before discarding the runner home.
+          if cargo_path=$(RUSTUP_AUTO_INSTALL=0 rustup which --toolchain stable cargo 2>/dev/null); then
+            PATH="$(dirname "$cargo_path"):$PATH"
+          fi
           env -i HOME="$(mktemp -d)" PATH="$CHECK_TOOLS/.bin:$PATH" COREPACK_ENABLE_NETWORK=0 npm_config_offline=true \
             AIUR_TYPESCRIPT="$CHECK_TOOLS/typescript/lib/typescript.js" \
             node scripts/ci/run.mts --base "$base"

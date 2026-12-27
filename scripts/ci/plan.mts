@@ -1,3 +1,4 @@
+import { cratesFor, rustInput } from './crates.mts'
 import { files } from '../../docs/formal/catalog.mts'
 import { sources } from '../api-docs.mts'
 import { affected, componentCase, packageRoot } from './consumers.mts'
@@ -17,6 +18,7 @@ const sorted = (values: Iterable<string>) => [...new Set(values)].sort()
 function broadReason(path: string) {
   if (['.github/workflows/v1.yml','scripts/test-components.mts'].includes(path)
     || /^(?:\.github\/ci|scripts\/ci)\//.test(path)) return 'shared CI input ' + path
+  if (rustInput.test(path)) return
   if (component.test(path)) {
     if (!/\.(?:m?[jt]s|bash|sh|md|json|css)$/.test(path)) return 'unknown component input ' + path
     return
@@ -55,7 +57,7 @@ function selectConsumers(before: Tree, head: Tree, changed: string[], reasons: s
   const addedCases = new Set(changed.filter(file => componentCase.test(file) && !before.has(file) && head.has(file)))
   for (const path of changed) {
     if (!component.test(path)) continue
-    if (path.endsWith('/package.json')) continue
+    if (path.endsWith('/package.json') || rustInput.test(path)) continue
     const root = ownerRoot(head, path) ?? ownerRoot(before, path) ?? packageRoot(path)
     if (componentCase.test(path) && !head.has(path)) {
       const sameOwner = (file: string) => componentCase.test(file) && (ownerRoot(head, file) ?? packageRoot(file)) === root
@@ -100,6 +102,8 @@ export function plan(before: Tree | undefined, head: Tree, changes?: string[]) {
     if (path.startsWith('docs/formal/') || path.startsWith(design)) return true
     return !testLike.test(path) && !/\.(?:md|css)$/.test(path)
   }))
+  const crates = cratesFor(head, [...diff, ...impact])
+  for (const crate of crates) production.add(crate)
   const models = full ? sorted(files.keys()) : modelsFor(head, production)
   if (models.length) repo.add('checks/formal.test.mjs')
   const runs = new Set([...impact].filter(file => head.has(file)))
@@ -126,5 +130,5 @@ export function plan(before: Tree | undefined, head: Tree, changes?: string[]) {
   }
   if (apiTools || apiIndex || diff.includes(generatorTest)) repo.add(generatorTest)
   repo.add('scripts/ci/plan.test.mts')
-  return { full, reasons, checks: sorted(repo), types, tests, models, api, apiTools, apiIndex, bash, packages, unpacked }
+  return { full, reasons, checks: sorted(repo), types, tests, models, api, apiTools, apiIndex, bash, crates, packages, unpacked }
 }

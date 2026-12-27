@@ -5,6 +5,7 @@ import { componentCase } from './consumers.mts'
 import { validateInputs } from './inputs.mts'
 import { requireCase } from '../packages/index.mts'
 import { packagesFor } from './packages.mts'
+import { cratesFor } from './crates.mts'
 import { plan } from './plan.mts'
 import { compare, snapshot } from './revisions.mts'
 
@@ -350,4 +351,38 @@ test('a shared tooling type reaches its callers without running component suites
     assert.ok(p.types.includes('scripts/ci/packages.mts'))
     assert.ok(p.types.includes('scripts/packages/check.mts'))
   }
+})
+
+test('one crate change selects its tests and model without unrelated Node, Bash or package suites', () => {
+  const dir = 'components/fleet-view/'
+  const crate = dir + 'Cargo.toml'
+  const inputs = [crate, dir + 'Cargo.lock', dir + 'src/lib.rs', dir + 'tests/consumer.rs']
+  const tree = new Map(inputs.map(file => [file, { oid: 'head', code: '' }]))
+  for (const input of inputs) {
+    const p = plan(tree, tree, [input])
+    assert.equal(p.full, undefined)
+    assert.deepEqual(p.crates, [crate])
+    assert.ok(p.models.includes('BO-39'))
+    for (const suite of [p.types, p.bash, p.tests, p.packages]) assert.deepEqual(suite, [])
+  }
+  assert.deepEqual(plan(tree, tree, ['README.md']).crates, [])
+  assert.deepEqual(plan(undefined, tree).crates, [crate])
+  const unlocked = new Map(tree)
+  unlocked.delete(dir + 'Cargo.lock')
+  assert.throws(() => plan(tree, unlocked, [dir + 'Cargo.lock']), /Cargo.lock/)
+  assert.throws(() => plan(tree, tree, ['components/new/src/other.rs']), /Cargo.toml/)
+})
+
+test('changes reach Rust consumers transitively, and unknown edges widen only the Rust selection', () => {
+  const [a, b, c, other] = ['alpha','beta','gamma','unrelated'].map(dir => owner(dir, 'Cargo.toml'))
+  const paths = [a, b, c, other].flatMap(name => [name, name.replace('.toml', '.lock')])
+  const tree = new Map(paths.map(path => [path, { oid: 'head', code: '' }]))
+  const deps = (crate: string) => crate === c ? [b] : crate === b ? [a] : []
+  assert.deepEqual(cratesFor(tree, [a], deps), [a,b,c])
+  assert.deepEqual(cratesFor(tree, [b], deps), [b,c])
+  assert.deepEqual(cratesFor(tree, [c], deps), [c])
+  assert.deepEqual(cratesFor(tree, [owner('alpha','tests/client.rs')], deps), [a])
+  assert.deepEqual(cratesFor(tree, [other], deps), [other])
+  assert.deepEqual(cratesFor(tree, [a], () => ['unknown']), [a,b,c,other])
+  assert.deepEqual(cratesFor(tree, ['README.md'], () => assert.fail('invoked Cargo')), [])
 })
