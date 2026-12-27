@@ -1,0 +1,13 @@
+[package]
+name = "aiur-fleet-view"
+version = "0.0.0-local"
+edition = "2024"
+description = "Reconcile a scoped fleet view from dated gateway observations"
+repository = "https://github.com/aiur-team/aiur"
+license-file = "../../LICENSE"
+publish = false
+include = ["src/*.rs", "NOTICE"]
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "deny"
