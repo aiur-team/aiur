@@ -6,9 +6,14 @@
   "type": "module",
   "files": [
     "dist/detail.js", "dist/detail.d.ts",
+    "dist/controller.js", "dist/controller.d.ts",
     "NOTICE"
   ],
   "exports": {
-    "./detail": { "types": "./dist/detail.d.ts", "import": "./dist/detail.js" }
+    "./detail": { "types": "./dist/detail.d.ts", "import": "./dist/detail.js" },
+    "./controller": { "types": "./dist/controller.d.ts", "import": "./dist/controller.js" }
+  },
+  "aiurTypes": {
+    "./controller": "web+node"
   }
 }
