@@ -6,9 +6,27 @@
   "type": "module",
   "files": [
     "dist/enroll.js", "dist/enroll.d.ts",
+    "dist/store.js", "dist/store.d.ts",
+    "dist/revoke.js", "dist/revoke.d.ts",
     "NOTICE"
   ],
   "exports": {
-    "./enroll": { "types": "./dist/enroll.d.ts", "import": "./dist/enroll.js" }
+    "./enroll": { "types": "./dist/enroll.d.ts", "import": "./dist/enroll.js" },
+    "./store": { "types": "./dist/store.d.ts", "import": "./dist/store.js" },
+    "./revoke": { "types": "./dist/revoke.d.ts", "import": "./dist/revoke.js" }
+  },
+  "engines": {
+    "node": ">=24.2.0"
+  },
+  "peerDependencies": {
+    "@types/node": "^24.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@types/node": {
+      "optional": true
+    }
+  },
+  "aiurTypes": {
+    "./store": "node"
   }
 }
