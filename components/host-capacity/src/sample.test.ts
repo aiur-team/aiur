@@ -40,6 +40,25 @@ function fit(sample: HostSample | null, need: Partial<Amounts>, nowMs = 105) {
   })
 }
 
+test('only an explicit identity from a valid disk reading can separate a budget', () => {
+  const { source } = fixture()
+  assert.equal(Object.hasOwn(sampleHost(target, source)!, 'diskPool'), false)
+  const statfs = (diskPool: string, bavail = 2n) => () => ({ diskPool, bavail, bsize: BigInt(GiB) })
+  for (const name of ['', ' ', 'left ', 'left\0', 'left\uD800']) {
+    const measured = sampleHost(target, { ...source, statfs: statfs(name) })!
+    assert.equal(measured.free.diskBytes, 2 * GiB)
+    assert.equal(Object.hasOwn(measured, 'diskPool'), false)
+  }
+  for (const blocks of [-1n, BigInt(Number.MAX_SAFE_INTEGER)]) {
+    const invalid = sampleHost(target, { ...source, statfs: statfs('left', blocks) })!
+    assert.equal(invalid.free.diskBytes, null)
+    assert.equal(Object.hasOwn(invalid, 'diskPool'), false)
+  }
+  const measured = sampleHost(target, { ...source, statfs: statfs('left') })!
+  assert.equal(measured.diskPool, 'left')
+  assert.equal(measured.free.diskBytes, 2 * GiB)
+})
+
 test('a three-process worker cannot use the host’s thirty places when the container has two', () => {
   const { source, files } = fixture()
   const sample = sampleHost(target, source)

@@ -5,14 +5,16 @@ export type Amounts = Record<Resource, number>
 /** null means that nobody measured or set it. It is neither zero nor unlimited. */
 export type Limit = number | 'unlimited' | null
 
-/** A place that is still taken, also after a restart, until its process tree is known to be gone. */
-export type HostGrant = { id: string, boot: string, project: string, kind: 'worker' | 'step', need: Amounts }
+/** A place held until the process tree is gone. Only the host records the disk pool at admission. */
+export type HostGrant = { id: string, boot: string, project: string, kind: 'worker' | 'step', need: Amounts, diskPool?: string }
 /**
  * What was free at one moment, after all parent limits. used names how much of that use belongs to a grant.
  * Count each process at one grant only: what a step uses is not part of its session, or too much looks free.
  * Leave a grant out when this is not certain. takenMs is the monotonic clock of that boot.
+ * Set diskPool only for proven independent space budgets with stable names for this entire boot.
+ * Keep aliases and shared backing stores together. Omit it when unsure. Report only use already reflected in free.
  */
-export type HostSample = { host: string, boot: string, takenMs: number, free: Record<Resource, Limit>, used: readonly { grant: string, amounts: Amounts }[] }
+export type HostSample = { host: string, boot: string, takenMs: number, diskPool?: string, free: Record<Resource, Limit>, used: readonly { grant: string, amounts: Amounts }[] }
 /** A highest number of open workers or steps, for the whole host or for one project. */
 export type Ceiling = { name: string, kind: HostGrant['kind'], project?: string, limit: Limit }
 /** The host as it is now. Read all of it in the transaction that saves the grant, or two callers can take the same place. */
@@ -35,16 +37,24 @@ export type Admission = { admitted: number, holds: readonly HostHold[] }
 const count = (value: unknown): value is number => Number.isSafeInteger(value) && Number(value) >= 0
 const text = (value: unknown) => typeof value === 'string' && value.trim() !== ''
 
+/** @internal */
+export function diskPoolId(value: unknown): string | undefined {
+  return typeof value === 'string' && value !== '' && value.trim() === value && value.isWellFormed() && !value.includes('\0') ? value : undefined
+}
+
 /** What the open grants may still take, although the sample shows it as free. undefined when the grants contradict each other. */
 function promises(grants: readonly HostGrant[], sample: HostSample) {
   const promised: Amounts = { cpuMillis: 0, memoryBytes: 0, diskBytes: 0, pids: 0 }, seen = new Set<string>()
-  for (const { id, boot, need } of grants) {
+  const target = diskPoolId(sample.diskPool)
+  for (const { id, boot, need, diskPool } of grants) {
     const key = JSON.stringify([boot, id])
     if (seen.has(key) || !resources.every(name => count(need[name]))) return
     seen.add(key)
     // Another boot can use the same grant ID, and two lines for one grant are not clear. Then the whole amount stays promised.
     const lines = boot === sample.boot ? sample.used.filter(line => line.grant === id) : []
+    const pool = boot === sample.boot ? diskPoolId(diskPool) : undefined
     for (const name of resources) {
+      if (name === 'diskBytes' && pool && target && pool !== target) continue
       const used = lines.length === 1 ? lines[0].amounts[name] : 0
       promised[name] += Math.max(0, need[name] - (count(used) ? used : 0))
     }

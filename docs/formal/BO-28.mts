@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 // Sources: docs/research/2026-12-15-aiur-v1-component-review/implementation/components/BO-28.md, integration/HOST-CAPACITY.md, integration/reviews/27-39.md,
-// integration/methods.json (V1-28-C), and BO-13.mts for the count of a process tree. No code of this owner is merged yet.
+// integration/methods.json (V1-28-C), and BO-13.mts for the count of a process tree.
 // Domain: one machine with 4 GiB, 1 GiB protected, and one or two worker slots. Sessions s1 and s2 of two projects that use two names for the machine, and one build
 // inside each. Each needs 1 GiB. A changed request asks for 2. A sample finds each worker at its whole amount or at half of it. One reboot, an approval that ends and returns, one deadline, a helper that outlives its parent, samples that
 // are missing, old or from another boot, counts that work or cannot be read, and every order of these actions. Two slots leave out what oneSlotOnly names. Headroom: two readers
@@ -14,11 +14,13 @@ export const contract = {
     'One local store makes each decision in one step, and every launcher on the machine asks it.',
     'The machine knows that two names mean the same budget. BO-13 seals and counts the tree of exactly one grant.',
     'A sample says how much each grant used at that moment. What it does not say counts as not used yet.',
+    'The host certifies distinct disk budgets only when they cannot share space. Names last one boot. Unknown scopes may overlap every budget.',
     'A worker stays inside its reserved amount (BO-13 enforces it). Other programs stay inside the protected part.',
   ],
   invariants: [
     'Open grants and living process trees together never exceed the worker slots or the memory that is left for workers.',
     'What a worker reserved and did not use yet stays promised, also when the sample already shows the worker.',
+    'Only a proven independent budget can exclude an open disk promise. Other resources and worker slots stay shared.',
     'Only a recent sample of the same boot can support a new grant. A missing required reading is unknown. It is not zero use and not unlimited.',
     'One dispatch gets one grant. A repeat returns it, and a changed request is a conflict.',
     'A step needs the living grant of its own session. It takes memory but no second worker slot.',
@@ -363,6 +365,36 @@ test('BO-28 bounded: every pair of readings against every small request', () => 
     'the average resource': 'more than fits', 'zero slots mean no limit': 'more than fits',
   }
   for (const [weaker, fault] of Object.entries(expected)) assert.ok(headrooms(weaker as WeakerFit).faults.includes(fault), weaker)
+})
+
+// A sample can cover one storage budget or both. Missing labels never prove separation.
+function diskCases(rule: 'scoped' | 'charge every disk' | 'trust missing names') {
+  const names = ['a', 'b', undefined]
+  const overlaps = (left?: string, right?: string) => rule === 'charge every disk' || left === right ||
+    (rule === 'scoped' && (!left || !right))
+  const footprints = (name?: string) => name === 'a' ? [1] : name === 'b' ? [2] : [1, 2, 3]
+  const faults = new Set<string>()
+  let cases = 0
+  for (const target of names) for (const one of names) for (const two of names) {
+    for (let free = 0; free <= 8; free++) for (const left of [0, 1, 2]) {
+      const unseen = (overlaps(target, one) ? left : 0) + (overlaps(target, two) ? 3 : 0)
+      const fitNow = fit(2, [{ resource: 'disk', amount: 1, readings: [free], unseen, protected: 1 }])
+      const admitted = 'fits' in fitNow ? Number(fitNow.fits) : 0
+      // Try each placement of the outstanding bytes that remains possible after observation.
+      const safe = (n: number) => footprints(target).every(t => footprints(one).every(a => footprints(two).every(b =>
+        free - 1 - (a & t ? left : 0) - (b & t ? 3 : 0) >= n)))
+      if (admitted && !safe(admitted)) faults.add('overcommit')
+      if (admitted < 2 && safe(admitted + 1)) faults.add('needless hold')
+      cases++
+    }
+  }
+  return { cases, faults: [...faults] }
+}
+
+test('BO-28 bounded: only disjoint disk budgets release headroom', () => {
+  assert.deepEqual(diskCases('scoped'), { cases: 729, faults: [] })
+  assert.deepEqual(diskCases('charge every disk').faults, ['needless hold'])
+  assert.deepEqual(diskCases('trust missing names').faults, ['overcommit'])
 })
 
 test('BO-28 bounded: every reachable state of two sessions and their builds', () => {
