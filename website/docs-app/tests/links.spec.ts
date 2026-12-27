@@ -133,3 +133,22 @@ test('from the improvement example, open the Updates function and its proposed c
   await expect(page.locator('#command-updates-check')).toBeInViewport()
   await expect(page.getByRole('button',{name:'Agent', exact:true})).toHaveAttribute('aria-pressed','true')
 })
+
+test('a late API reference keeps the linked command in view', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  let release!: () => void
+  const gate = new Promise<void>(resolve => { release = resolve })
+  await page.route('**/*aiur-api-cli.*.js', async route => {
+    await gate
+    await route.continue()
+  })
+  const command = page.locator('#command-updates-check')
+  try {
+    await page.goto('components/cli?view=agent#command-updates-check', { waitUntil: 'domcontentloaded' })
+    await expect(page.locator('#source-cli [role=status]')).toBeVisible()
+    await expect(command).toBeFocused()
+    await expect(command).toBeInViewport()
+  } finally { release() }
+  await expect(page.locator('#source-cli .declaration').first()).toBeVisible()
+  await expect(command).toBeInViewport()
+})

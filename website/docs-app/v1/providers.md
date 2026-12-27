@@ -112,4 +112,4 @@ A running Claude session can join [Khala](/khala/quick-start). Check the [setup 
 
 ## When a tool is missing {#implementation-boundary}
 
-V1 would look for an approved alternative when a feature is missing. Stop on a permission refusal. If delivery is uncertain, check the original attempt before trying another route.
+V1 can choose an approved alternative before sending. Stop if permission is denied. After a send, check the original attempt. Never resend through another route while delivery is uncertain.

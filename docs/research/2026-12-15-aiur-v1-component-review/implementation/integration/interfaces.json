@@ -91,7 +91,7 @@
   {"capability":"dashboard","owner":"BO-48","packet":"V1-48-B","kind":"host","effect":"delegate","entry":"mountDashboard","reason":"Select pages, panels and actions through host slots. An absent neighbor cannot break a saved graph."},
   {"capability":"khala-backend","owner":"BO-49","packet":"V1-49-B","kind":"native","effect":"delegate","entry":"openChannel","reason":"Use Khala's approved channel client directly. Preserve its membership and message authority."},
   {"capability":"khala-frontend","owner":"BO-49","packet":"V1-49-C","kind":"view","effect":"delegate","entry":"Khala embed","reason":"Mount the separately versioned channel view with an authorized client. No new chat command hierarchy."},
-  {"capability":"message-delivery","owner":"BO-50","packet":"V1-50-C","kind":"export","effect":"execute","entry":"deliver","reason":"Only an authorized listener can prove scoped consumption. Preserve held, queued and unknown outcomes.",
+  {"capability":"message-delivery","owner":"BO-50","packet":"V1-50-C","kind":"export","effect":"execute","entry":"deliver","reason":"Keep failed and superseded receipts distinct from an unknown result. Only the intended worker’s turn proves consumption.",
     "cliProposals":[
       {"entry":"message.send","cli":"aiur message send","packet":"V1-50-C","effect":"execute","help":"Message an authorized worker or reply in a thread. Read the body from stdin.","flags":["--to","--reply-to","--key","--stdin"]},
       {"entry":"message.show","cli":"aiur message show","packet":"V1-50-D","effect":"read","help":"Check delivery and consumption of the original message without resending.","flags":["--key"]},

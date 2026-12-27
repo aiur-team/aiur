@@ -1,6 +1,6 @@
 # Factory handoffs
 
-The [walkthrough](OVERVIEW.md) explains how the parts fit together. Its sequence is illustrative. Component contracts define what must hold. Use this reference to review one handoff in a large feature or [compare a future build](#compare-an-implementation). **V1 design only.** No implementation comparison has been made here.
+The [walkthrough](OVERVIEW.md) explains how the parts fit together. Its sequence is illustrative. Component contracts define what must hold. Use this reference to review one handoff in a large feature or [compare a future build](#compare-an-implementation). The [V0 comparison and operator checks](../integration/OPERATOR-OUTCOMES.md) identify where package behavior still falls short. Repeat this walkthrough against an installed factory before declaring those outcomes complete.
 
 ## Find the owner
 

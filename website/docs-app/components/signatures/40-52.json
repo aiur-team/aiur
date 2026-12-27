@@ -232,16 +232,16 @@
     "calls": [
       {
         "name": "deliver",
-        "summary": "Apply the channel’s listening rules and check delivery to the intended agent session.",
+        "summary": "Send once or check the original receipt. The worker accepts a task separately.",
         "inputs": [
           ["messageId","string","Original message to track across delivery attempts"],
-          ["channel","string","Channel whose listening rules apply"],
-          ["session","string","Agent session that should receive the message"],
+          ["route","string","Original route bound to the recipient and session"],
+          ["operation","'dispatch'|'reconcile'","Send or check the receipt without resending"],
           ["targetAttempt","string","Specific run attempt that can confirm it used the message"]
         ],
         "outputs": [
-          ["wake","boolean","Whether a supported listener may wake the agent"],
-          ["receipt","'held'|'queued'|'consumed'|'unknown'","Latest delivery evidence for the intended run attempt"],
+          ["missed","boolean","Read deadline passed before confirmation, even if a receipt arrived later"],
+          ["receipt","'held'|'queued'|'consumed'|'unknown'|'failed'|'superseded'","Latest delivery evidence for the intended run attempt"],
           ["acceptedTask?","string","Task the worker separately agreed to take on"]
         ]
       }
