@@ -85,12 +85,33 @@ test('what the tools did not read is never clean, and it hides no violation that
   const copy = 'vendor/core@0.9/public.ts'
   for (const change of [{ unread: ['rust'] }, { imports: [imported(cli, null)] }, { imports: [imported(cli, copy, '#core')] }, { imports: [imported('new.ts', open)] },
     { imports: [imported(cli, 'constructor')] }, { owners: { ...graph().owners, [open]: '' } },
-    ...[{ id: '' }, { owner: '' }, { file: '' }, { major: 1.5 }, { major: -1 }, { major: undefined as never }].map(part => ({ operations: [{ ...quota, ...part }] }))])
+    { owners: { ...graph().owners, [open]: ' ' } }, { owners: { ...graph().owners, [cli]: '\t' } }, { owners: { ...graph().owners, [open]: 7 as never } },
+    ...[{ id: '' }, { owner: '' }, { file: '' }, { id: ' ' }, { owner: ' ' }, { file: ' ' }, { major: 1.5 }, { major: -1 }, { major: undefined as never }].map(part => ({ operations: [{ ...quota, ...part }] }))])
     assert.deepEqual(gap(change), ['incompleteGraph', 1, 0], JSON.stringify(change))
   assert.deepEqual(compare({}, { imports: [imported(cli, copy, '#core')] }).gaps, ['cli/main.ts imports #core from vendor/core@0.9/public.ts, and an owner is unknown'])
   assert.deepEqual(gap({ unread: ['rust'], imports: [imported(cli, secret)] }), ['blocked', 1, 1])
   assert.equal(compare({ operations: [] }, { operations: [{ ...quota, major: 0 }] }).kind, 'clean')
   assert.throws(() => inspectEdges({ base: null, head: graph() }), /missingBase/)
+})
+
+test('an import without its language is never clean, and a private one stays visible', () => {
+  const gap = 'cli/main.ts imports core/public.ts, and its language is unknown', hiddenGap = gap.replace('public', 'secret')
+  for (const language of [undefined, null, '', ' ', 7] as never[]) {
+    const bare = (to: string) => ({ ...imported(cli, to), language })
+    assert.deepEqual(compare({}, { imports: [bare(open)] }), { ...clean, kind: 'incompleteGraph', gaps: [gap] })
+    assert.deepEqual(compare({}, { imports: [bare(secret)] }), { ...clean, kind: 'blocked', violations: [privateImport], gaps: [hiddenGap] })
+    // The base listed this private import, so it is old. Only the gap is left.
+    const old = compare({ imports: [bare(secret)] }, { imports: [bare(secret)] })
+    assert.deepEqual([old.kind, old.baseline, old.gaps], ['incompleteGraph', [privateImport], [hiddenGap]])
+    // It can belong to the language that the base did not read, so nobody knows whether it is new.
+    const unsure = compare({ unread: ['rust'], imports: [] }, { imports: [bare(secret)] })
+    assert.deepEqual([unsure.kind, unsure.violations, unsure.unsure.violations], ['incompleteGraph', [], [privateImport]])
+    // A gap in the base alone does not spoil a complete head.
+    assert.deepEqual(compare({ imports: [bare(open)] }, {}), clean)
+  }
+  // A missing name must not say that an owner is a different one.
+  const blank = compare({}, { owners: { ...graph().owners, [cli]: ' ' }, imports: [imported(cli, secret)] })
+  assert.deepEqual([blank.kind, blank.violations, blank.gaps], ['incompleteGraph', [], ['cli/main.ts imports core/secret.ts from core/secret.ts, and an owner is unknown']])
 })
 
 test('a gap in the base makes only the findings unsure that it could have hidden', () => {

@@ -19,16 +19,19 @@ export type PrivateImport = { from: string, to: string, consumer: string, owner:
 export type Duplicate = { id: string, major: number, declarations: { owner: string, file: string }[] }
 
 const order = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0
+const filled = (value: unknown): value is string => typeof value === 'string' && value.trim() !== ''
 const key = (...parts: unknown[]) => JSON.stringify(parts)
 const byText = <T extends object>(items: readonly T[]) =>
   [...new Map(items.map(item => [JSON.stringify(item), item]))].sort(([a], [b]) => order(a, b)).map(([, item]) => item)
 
 function read({ owners, exports, imports, operations, unread }: Graph) {
-  // A file named constructor must not find what every object inherits.
-  const ownerOf = (file: string | null) => file !== null && Object.hasOwn(owners, file) && owners[file] || undefined
+  // A blank name is no owner, and neither is what every object inherits under a name such as constructor.
+  const ownerOf = (file: string | null) => file !== null && filled(owners[file]) ? owners[file] : undefined
   const open = new Set(exports), gaps = unread.map(language => language + ' was not read completely')
   const links = new Map<string, Set<string>>(), forbidden: PrivateImport[] = []
-  for (const { from, as, to } of imports) {
+  for (const { from, as, to, language } of imports) {
+    // The tool that read this import is not known, so nobody can say what else it left out. The edge itself still counts.
+    if (!filled(language)) gaps.push(from + ' imports ' + as + ', and its language is unknown')
     const consumer = ownerOf(from), owner = ownerOf(to)
     if (to === null || !consumer || !owner) {
       gaps.push(from + ' imports ' + as + (to === null ? ', which was not found' : ' from ' + to + ', and an owner is unknown'))
@@ -42,7 +45,7 @@ function read({ owners, exports, imports, operations, unread }: Graph) {
   const claims = new Map<string, Operation[]>()
   for (const row of operations) {
     const { id, major, owner, file } = row
-    if (!id || !owner || !file || !Number.isSafeInteger(major) || major < 0) gaps.push('An operation in ' + (file || 'an unknown file') + ' has no complete name')
+    if (!filled(id) || !filled(owner) || !filled(file) || !Number.isSafeInteger(major) || major < 0) gaps.push('An operation in ' + (filled(file) ? file : 'an unknown file') + ' has no complete name')
     else claims.set(key(id, major), [...claims.get(key(id, major)) ?? [], row])
   }
 
@@ -73,7 +76,7 @@ export function inspectEdges({ base, head }: { base: Graph | null, head: Graph }
   const baseline = after.forbidden.filter(edge => old.has(JSON.stringify(edge)))
   const listed = new Set(base.imports.map(({ from, to }) => key(from, to)))
   const lost = new Set(base.imports.filter(({ to }) => to === null).map(({ from }) => from))
-  const unreadBefore = new Set(head.imports.filter(({ language }) => base.unread.includes(language)).map(({ from, to }) => key(from, to)))
+  const unreadBefore = new Set(head.imports.filter(({ language }) => filled(language) ? base.unread.includes(language) : base.unread.length > 0).map(({ from, to }) => key(from, to)))
   const mayBeOld = ({ from, to }: PrivateImport) => !listed.has(key(from, to)) && (lost.has(from) || unreadBefore.has(key(from, to)))
   const violations = after.forbidden.filter(edge => !old.has(JSON.stringify(edge)))
 
