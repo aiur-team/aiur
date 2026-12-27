@@ -46,14 +46,16 @@ function shared(t: TestContext) {
 
 /** A provider with one queue and one target. `lose` drops the reply after the write. */
 function provider() {
-  const sim = { base: 'M', lose: false, offline: false, entries: new Map<string, { intent: QueueIntent, entry: string }>(), sent: [] as string[], commits: [] as { parent: string, commit: string, tree: string }[],
+  // The provider owns the writer generation. It never takes it from the request.
+  const sim = { base: 'M', generation: 1, writers: ['native'] as Admission['writers'], hold: undefined as Promise<void> | undefined, lose: false, offline: false, entries: new Map<string, { intent: QueueIntent, entry: string }>(), sent: [] as string[], commits: [] as { parent: string, commit: string, tree: string }[],
     landed: new Map<string, string>(), left: new Set<string>(), proven: 9, reads: 0 }
   const host: QueueHost = {
     provider: 'native', atomic: true,
     async enqueue(intent, allowed) {
-      sim.sent.push(intent.key)
       // The provider compares the request with its own current state as it inserts.
-      if (!allowed(ask(intent.key, sim.base, intent.members.map(m => m.pr), { generation: intent.generation }))) return { intent, kind: 'refused', complete: true }
+      const live = ask(intent.key, sim.base, intent.members.map(m => m.pr), { generation: sim.generation })
+      if (!allowed({ ...live, admission: { ...live.admission, writers: sim.writers } })) return { intent, kind: 'refused', complete: true }
+      sim.sent.push(intent.key)
       const entry = 'E' + (sim.entries.size + 1)
       sim.entries.set(intent.key, { intent, entry })
       if (sim.lose) throw new Error('connection lost')
@@ -65,15 +67,21 @@ function provider() {
       return found && { intent: found.intent, kind: 'queued', entry: found.entry, complete: true }
     },
     async landing(request: Submission): Promise<LandingRead> {
-      sim.reads++
-      if (sim.offline) throw new Error('offline')
-      const from = sim.commits.findIndex(({ parent }) => parent === request.base), path = from < 0 ? [] : sim.commits.slice(from), tip = path.at(-1)?.commit ?? request.base
-      const { repo, branch, base, entry } = request, members = request.members.slice(0, sim.proven), commit = sim.landed.get(request.key), history = { repo, branch, path, tip }
-      if (sim.left.has(request.key)) return { history, mappings: [], exit: { request, tip, complete: true, active: [], open: true, removedWithoutLanding: true, reason: 'checks failed' } }
-      if (!commit) return { history, mappings: [] }
-      const route = { kind: 'group', sha: 'group-' + request.key, entries: members.map((_, i) => i ? entry + '-' + i : entry!) } as const
-      return { history, mappings: [{ test: { request, members, tree: 'tree-' + commit, route, result: 'success', authorized: true }, association: { repo, branch, base, commit, members, route } }] }
+      // `hold` delays the reply, not the reading.
+      const { hold } = sim, read = found(request)
+      await hold
+      return read
     },
+  }
+  function found(request: Submission): LandingRead {
+    sim.reads++
+    if (sim.offline) throw new Error('offline')
+    const from = sim.commits.findIndex(({ parent }) => parent === request.base), path = from < 0 ? [] : sim.commits.slice(from), tip = path.at(-1)?.commit ?? request.base
+    const { repo, branch, base, entry } = request, members = request.members.slice(0, sim.proven), commit = sim.landed.get(request.key), history = { repo, branch, path, tip }
+    if (sim.left.has(request.key)) return { history, mappings: [], exit: { request, tip, complete: true, active: [], open: true, removedWithoutLanding: true, reason: 'checks failed' } }
+    if (!commit) return { history, mappings: [] }
+    const route = { kind: 'group', sha: 'group-' + request.key, entries: members.map((_, i) => i ? entry + '-' + i : entry!) } as const
+    return { history, mappings: [{ test: { request, members, tree: 'tree-' + commit, route, result: 'success', authorized: true }, association: { repo, branch, base, commit, members, route } }] }
   }
   const land = (key: string, commit: string) => { sim.commits.push({ parent: sim.base, commit, tree: 'tree-' + commit }); sim.landed.set(key, commit); sim.base = commit }
   return { sim, host, land }
@@ -151,6 +159,7 @@ test('a group with proof for one member is not finished, and a later lost read d
   sim.proven = 0
   assert.deepEqual(states(await resumeQueue(store(), host, [later])), ['pair partial', 'later blocked'])
   sim.proven = 2
+  sim.generation = 2
   assert.deepEqual(states(await resumeQueue(store(), host, [later])), ['pair landed', 'later queued'])
 })
 
@@ -161,10 +170,50 @@ test('a new writer generation starts only after every earlier operation is settl
   const next = ask('three', 'S', [3], { generation: 2 })
   assert.deepEqual(states(await resumeQueue(store(), host, [next])), ['one landed', 'two queued', 'three blocked'])
   sim.left.add('two')
-  assert.deepEqual(states(await resumeQueue(store(), host, [next])), ['one landed', 'two left', 'three queued'])
+  // The provider has not handed over yet, so it refuses the new writer. A refusal is final for its key.
+  assert.deepEqual(states(await resumeQueue(store(), host, [ask('early', 'S', [3], { generation: 2 })])), ['one landed', 'two left', 'early refused'])
+  sim.generation = 2
+  assert.deepEqual(states(await resumeQueue(store(), host, [next])), ['one landed', 'two left', 'early refused', 'three queued'])
   // The old writer comes back with its old generation.
   assert.equal((await resumeQueue(store(), host, [ask('late', 'S', [4])])).at(-1)?.state, 'blocked')
-  assert.deepEqual(sim.sent, ['one', 'two', 'three'])
+  // All work is settled now and the base is fresh. Only the provider still knows that generation 1 is over.
+  land('three', 'T')
+  assert.deepEqual(states(await resumeQueue(store(), host, [ask('late', 'T', [4])])).slice(-2), ['three landed', 'late refused'])
+  assert.deepEqual([sim.sent, sim.entries.size], [['one', 'two', 'three'], 3])
+})
+
+test('a target without a queue writer gets a preview, and one with two writers or an unknown list is blocked', async t => {
+  const cases = [[[], 'preview'], [['native', 'external'], 'blocked'], [['external'], 'blocked'], [null, 'blocked']] as const
+  for (const [writers, state] of cases) {
+    const store = shared(t), { sim, host } = provider(), one = ask('one', 'M', [1])
+    assert.deepEqual(states(await resumeQueue(store(), host, [{ ...one, admission: { ...one.admission, writers } }])), ['one ' + state])
+    store().transact(({ operations }) => assert.equal(operations.size, 0))
+    // The writers changed after the request was prepared. The provider sees it as it inserts.
+    sim.writers = writers
+    assert.deepEqual(states(await resumeQueue(store(), host, [one])), ['one refused'])
+    assert.deepEqual([sim.sent, sim.entries.size], [[], 0])
+  }
+})
+
+test('two observers finish one operation, and the later reply never replaces the first final answer', async t => {
+  for (const late of ['landed', 'left']) {
+    const store = shared(t), { sim, host, land } = provider()
+    await resumeQueue(store(), host, [ask('one', 'M', [1])])
+    const happen = (what: string) => { if (what === 'landed') { sim.left.clear(); land('one', 'S') } else { sim.landed.clear(); sim.left.add('one') } }
+    let release = () => {}
+    sim.hold = new Promise<void>(done => { release = done })
+    // The slow observer has already read its answer, but the reply is still on its way.
+    happen(late)
+    const reads = sim.reads, slow = resumeQueue(store(), host, [])
+    while (sim.reads === reads) await new Promise(setImmediate)
+    sim.hold = undefined
+    const first = late === 'landed' ? 'left' : 'landed'
+    happen(first)
+    assert.deepEqual(states(await resumeQueue(store(), host, [])), ['one ' + first])
+    release()
+    assert.deepEqual(states(await slow), ['one ' + first])
+    assert.deepEqual(states(await resumeQueue(store(), host, [])), ['one ' + first])
+  }
 })
 
 /** A runner that remembers its results. `verdict` decides a group, and `lose` drops the reply after the start. */

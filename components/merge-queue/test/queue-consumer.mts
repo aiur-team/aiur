@@ -52,7 +52,8 @@ async function settle(store: RecordStore, host: QueueHost, key: string, observat
   if (!read) return
   store.transact(({ operations }) => {
     const operation = operations.get(key)!
-    operation.settlement = confirmLanding(submission, read, operation.settlement)
+    // Another observer can have finished it while this read was under way. The first final answer stays.
+    if (!settled(operation)) operation.settlement = confirmLanding(submission, read, operation.settlement)
   })
 }
 
