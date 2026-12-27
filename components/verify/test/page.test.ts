@@ -62,7 +62,12 @@ test('public examples are valid records. A reported failure must stay distinct f
   const { readFileSync } = await import('node:fs')
   const proofs = JSON.parse(readFileSync(new URL('../examples/public.json',import.meta.url),'utf8'))
   const samples = readProofs(scope, { scope, proofs })!
-  assert.deepEqual(samples.map(s => s.subject), ['Runner','Setup','Events','Ownership','PR review'])
+  assert.deepEqual(samples.map(s => s.subject), ['Runner','Setup','Events','Ownership','PR review','Branch Health'])
+  const target = samples.find(s => s.id === 'branch')!
+  assert.deepEqual([target.view, target.method, target.kind, target.status], ['history','typescript','bounded','passed'])
+  assert.equal(target.change?.current, 'de35e9d1431bcc668362248b5e754c06659e76a8')
+  assert.equal(target.trace?.checked[1], 'Check missing')
+  assert.equal(target.trace?.challenge[1], 'False pass')
   const failure = { input: 'resume', expected: 'wait', actual: 'retry' }
   const bad = { ...proof, status: 'failed', failure }
   assert.deepEqual(readProofs(scope, { scope, proofs: [bad] })?.[0].failure, failure)

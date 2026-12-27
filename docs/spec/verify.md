@@ -51,6 +51,8 @@ The [local command](https://github.com/aiur-team/aiur/blob/v1/components/verify/
 
 [Run the truth-table example](https://github.com/aiur-team/aiur/blob/v1/components/verify/test/table.test.ts) with `node --test components/verify/test/table.test.ts`. Two independent requirements give four combinations. The forbidden variant admits work with only one requirement met. Labels identify inputs for replay. Two labels for the same input cannot count as two cases. The allowed and refused examples must have distinct expected outcomes. A failed control blocks success without hiding a mismatch in the subject. A generated sample or a type check alone cannot establish exhaustive coverage.
 
+**[Branch Health](https://github.com/aiur-team/aiur/blob/v1/components/verify/test/target.test.ts)** · Run `node --test components/verify/test/target.test.ts` from a trusted V1 checkout. The [queue and push](../research/2026-12-15-aiur-v1-component-review/implementation/launch/POST-MERGE.md#checks-on-the-same-commit) can share a commit and job name. Removing the trigger requirement lets a queue pass fill the gap before the push check appears. Compare both paths under Build Order → Verify → Branch Health. The saved comparison covers the indicated revision. A local run checks the current reducer using simulated job evidence.
+
 ### Rust
 
 For a trusted standalone harness, run `bash components/verify/tools/native.bash rust /path/to/check.rs proof_name` with a pinned Kani on PATH or an absolute `KANI` path. Include actual source by absolute path from the approved checkout. Use the full harness path, e.g. `orders::two_claims`. Only an exact match qualifies. Use the project's existing pinned job for a crate.
