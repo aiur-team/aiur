@@ -34,7 +34,8 @@ export function reconcileNotice(event: 'needed' | 'closed', notice: Notice, now:
   if (typeof original === 'string' || original.effect !== 'alert') return 'scope_missing'
   // The key of the first alert, whatever is true now, and the key of its withdrawal.
   const key = createHash('sha256').update(JSON.stringify(['retract', original.key])).digest('hex')
-  if (!Array.isArray(admitted) || !admitted.every(item => typeof item === 'string' && item !== '')) return 'refresh_required'
+  // Array.from also visits empty places, which every() would skip.
+  if (!Array.isArray(admitted) || !Array.from(admitted, (item, i) => Object.hasOwn(admitted, i) && typeof item === 'string' && item !== '').every(Boolean)) return 'refresh_required'
   const alerted = admitted.includes(original.key), withdrawn = admitted.includes(key)
   // A withdrawal without its alert proves a gap.
   if (withdrawn && !alerted) return 'refresh_required'

@@ -66,6 +66,11 @@ test('an incomplete history holds both directions and guesses nothing', () => {
   // A withdrawal without its alert proves that something is missing.
   for (const event of ['needed', 'closed'] as const) assert.equal(reconcileNotice(event, notice, event === 'needed' ? open : closed, [retractKey()]), 'refresh_required')
   for (const odd of [null, undefined, {}, 'complete', [null], [alertKey(), 7], ['']]) assert.equal(reconcileNotice('closed', notice, closed, odd as never), 'refresh_required', JSON.stringify(odd))
+  // An empty place in the list is a lost receipt, not an empty history. every() alone would skip it.
+  const deleted = [alertKey(), 'other']
+  delete deleted[0]
+  const inherited = Object.setPrototypeOf(new Array(1), Object.assign([], [alertKey()]))
+  for (const list of [new Array(1), deleted, inherited, Object.assign(new Array(3), { 0: 'other' })]) for (const [event, now] of [['needed', open], ['closed', closed]] as const) assert.equal(reconcileNotice(event, notice, now, list), 'refresh_required')
   // Nothing has to be read again for a notice that cannot go out anyway.
   assert.deepEqual(reconcileNotice('needed', notice, closed, 'incomplete'), skip('closed'))
   assert.deepEqual(reconcileNotice('closed', notice, { ...closed, allowed: false }, 'incomplete'), skip('no-access'))
