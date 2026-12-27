@@ -131,7 +131,9 @@ test('only what is required is read, and unclear requirements are refused', asyn
     await look()
     assert.deepEqual(calls, ['revision', ...wanted, 'revision'])
   }
-  for (const required of [[], [tests, tests], [{ ...tests, context: '' }], [{ ...design, trigger: pull }]])
+  const { workflow, event, ref } = pull
+  for (const required of [[], [tests, tests], [design, design], [design, { ...design, digest: 'sha256:' + '0'.repeat(64) }],
+    [{ ...tests, trigger: pull }, { ...tests, trigger: { ref, event, workflow } }], [{ ...tests, context: '' }], [{ ...design, trigger: pull }]])
     assert.deepEqual(await office({ required }).look(), { kind: 'invalidEvidence' })
   assert.deepEqual(await look({ required: [{ ...design, producer: '' }] }), ['invalid'])
 })

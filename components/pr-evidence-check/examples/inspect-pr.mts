@@ -35,8 +35,9 @@ export async function inspectEvidence({ repo, pr }: { repo: string, pr: number }
   const before = await now(), revision: Revision | null = JSON.parse(before)
   if (!revision) return { kind: 'revisionUnknown' }
   const { head, scopeHash, policyRev, required } = revision
-  // An empty list proves nothing, and only a check has a trigger.
-  if (!required.length || required.some(proof => proof.kind !== 'check' && proof.trigger)) return { kind: 'invalidEvidence' }
+  // An empty list proves nothing, only a check has a trigger, and two proofs with one name could answer for each other.
+  const names = required.map(({ kind, context, producer, scope, trigger }) => JSON.stringify([kind, context, producer, scope, trigger?.workflow, trigger?.event, trigger?.ref]))
+  if (!required.length || new Set(names).size < names.length || required.some(proof => proof.kind !== 'check' && proof.trigger)) return { kind: 'invalidEvidence' }
 
   // Ask about one proof at a time. Two events can share the job name, producer and commit.
   function judge({ trigger: _, ...requirement }: Proof, evidence: readonly Receipt[], checksComplete: boolean): { verdict: Verdict, reason?: string } {
