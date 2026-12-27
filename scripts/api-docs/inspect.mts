@@ -26,7 +26,7 @@ export const compilerVersion = ts.version
 
 export interface Entry {
   name: string
-  kind: 'function' | 'type' | 'interface' | 'constant'
+  kind: 'function' | 'type' | 'interface' | 'constant' | 'class'
   line: number
   summary: string
   signature: string
@@ -66,22 +66,59 @@ function binding(name: T.BindingName): T.BindingName {
     : factory.updateArrayBindingPattern(name, name.elements.map(item => ts.isBindingElement(item) ? plain(item) : item))
 }
 
-function functionShape(fn: T.FunctionDeclaration): Shape {
-  if (!fn.name) throw Error('Give the exported function a name.')
-  // Initializers can run code or contain credentials. Only describe optionality.
-  const params = fn.parameters.map(p => factory.updateParameterDeclaration(
+// Initializers can run code or contain credentials. Only describe optionality.
+function parameters(items: T.NodeArray<T.ParameterDeclaration>) {
+  return items.map(p => factory.updateParameterDeclaration(
     p, undefined, p.dotDotDotToken, binding(p.name),
     p.initializer ? factory.createToken(ts.SyntaxKind.QuestionToken) : p.questionToken,
     p.type, undefined,
   ))
+}
+
+function functionShape(fn: T.FunctionDeclaration): Shape {
+  if (!fn.name) throw Error('Give the exported function a name.')
   const declaration = factory.updateFunctionDeclaration(fn,
     fn.modifiers?.filter(m => m.kind === ts.SyntaxKind.AsyncKeyword), fn.asteriskToken, fn.name,
-    fn.typeParameters, params, fn.type, undefined)
+    fn.typeParameters, parameters(fn.parameters), fn.type, undefined)
   return { name: fn.name.text, kind: 'function', signature: show(declaration).replace(/;$/, '') }
+}
+
+function classShape(node: T.ClassDeclaration): Shape {
+  if (!node.name) throw Error('Give the exported class a name.')
+  for (const base of node.heritageClauses ?? []) for (const item of base.types) {
+    let target = item.expression
+    while (ts.isPropertyAccessExpression(target)) target = target.expression
+    if (!ts.isIdentifier(target)) throw Error('Use a named base class or interface.')
+  }
+  const members: T.ClassElement[] = []
+  for (const member of node.members) {
+    if (ts.isClassStaticBlockDeclaration(member) || ts.isSemicolonClassElement(member)) continue
+    if (member.name && ts.isPrivateIdentifier(member.name)) continue
+    if (ts.getCombinedModifierFlags(member) & (ts.ModifierFlags.Private | ts.ModifierFlags.Protected)) continue
+    if (ts.getJSDocTags(member).some(tag => tag.tagName.text === 'internal')) continue
+    if (ts.isConstructorDeclaration(member)) {
+      if (member.parameters.some(p => ts.isParameterPropertyDeclaration(p, member))) {
+        throw Error('Declare fields separately from constructor parameters.')
+      }
+      members.push(factory.updateConstructorDeclaration(member, member.modifiers, parameters(member.parameters), undefined))
+    } else if (ts.isMethodDeclaration(member)) {
+      members.push(factory.updateMethodDeclaration(member, member.modifiers, member.asteriskToken, member.name,
+        member.questionToken, member.typeParameters, parameters(member.parameters), member.type, undefined))
+    } else if (ts.isGetAccessorDeclaration(member)) {
+      members.push(factory.updateGetAccessorDeclaration(member, member.modifiers, member.name, [], member.type, undefined))
+    } else if (ts.isSetAccessorDeclaration(member)) {
+      members.push(factory.updateSetAccessorDeclaration(member, member.modifiers, member.name, parameters(member.parameters), undefined))
+    } else if (ts.isPropertyDeclaration(member)) {
+      members.push(factory.updatePropertyDeclaration(member, member.modifiers, member.name, member.questionToken, member.type, undefined))
+    } else throw Error('Use a supported public class member.')
+  }
+  const declaration = factory.updateClassDeclaration(node, node.modifiers, node.name, node.typeParameters, node.heritageClauses, members)
+  return { name: node.name.text, kind: 'class', signature: show(declaration).replace(/^export (?:default )?/, '') }
 }
 
 function shape(node: T.Statement): Shape {
   if (ts.isFunctionDeclaration(node)) return functionShape(node)
+  if (ts.isClassDeclaration(node)) return classShape(node)
   if (ts.isTypeAliasDeclaration(node) || ts.isInterfaceDeclaration(node)) {
     if (node.getText().includes('@internal')) throw Error('Separate internal members from the public type.')
     return {

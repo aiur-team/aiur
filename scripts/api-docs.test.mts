@@ -33,6 +33,46 @@ export type Result = 'started' | 'waiting'`
   assert.doesNotMatch(JSON.stringify(entries), /helper|secrets|fixture executed|body leaked/)
 })
 
+test('public controllers describe their consumer surface without exposing private state or executable defaults', () => {
+  const { entries, errors } = inspect(file, `/** Read one authorized ticket. */
+export class TicketController<T> extends EventTarget {
+  #secret = hidden()
+  private hidden: string
+  protected trace() { return this.hidden }
+  static { hidden() }
+  /** @internal */
+  debug() {}
+  readonly status: string = hidden()
+  constructor(grant: T, delay = hidden()) { super() }
+  get state(): T { return this.#secret }
+  set source(input: T) { hidden(input) }
+  static mount(scope: T) { return hidden(scope) }
+  async load({ from = hidden() } = {}): Promise<void> { await hidden(from) }
+}`)
+  assert.deepEqual(errors, [])
+  assert.deepEqual(entries.map(row => [row.kind, row.name]), [['class', 'TicketController']])
+  const signature = entries[0].signature
+  assert.match(signature, /^class TicketController<T> extends EventTarget/)
+  assert.match(signature, /constructor\(grant: T, delay\?\)/)
+  assert.match(signature, /readonly status: string/)
+  assert.match(signature, /get state\(\): T/)
+  assert.match(signature, /set source\(input: T\)/)
+  assert.match(signature, /static mount\(scope: T\)/)
+  assert.match(signature, /load\(.*from.*\?\): Promise<void>/)
+  assert.doesNotMatch(JSON.stringify(entries), /secret|hidden|trace|debug|super|return|await/)
+})
+
+test('class signatures refuse dynamic names, decorator calls and dynamic base classes', () => {
+  for (const declaration of ['class C extends hidden() {}', 'class C extends obj["hidden"] {}', 'class C { [hidden()]() {} }',
+    'class C { @hidden() load() {} }', 'class C { run(value: { [hidden()]: number }) {} }',
+    'class C { constructor(private key: string) {} }', 'default class {}']) {
+    const result = inspect(file, '/** Public. */ export ' + declaration)
+    assert.equal(result.entries.length, 0, declaration)
+    assert.equal(result.errors.length, 1)
+    assert.doesNotMatch(result.errors[0], /hidden/)
+  }
+})
+
 test('Missing documentation, invalid syntax and unsupported exports stop publication', () => {
   for (const source of ['export const data = 42', '// Read.\nexport function get() {}',
     '/** @param value - Read. */\nexport function get(value: number) {}',
