@@ -77,7 +77,7 @@ test('a lost host leaves its attempt, deadline and retries for the next one', as
   assert.deepEqual(await w.resume('B', { nowMs: LIMIT - 1, deadlineMs: LIMIT + 9999 }), started('B', 1))
   // From the deadline on it is no longer a start, also with a later deadline from the caller.
   assert.deepEqual(await w.resume('B', later), { status: 'held', reason: 'overdue' })
-  assert.deepEqual([w.shared.run, w.asked], [saved, Array(4).fill(keyOf('B', 1))])
+  assert.deepEqual([w.shared.run, w.asked], [{ ...saved, version: saved.version + 1 }, Array(4).fill(keyOf('B', 1))])
   // The runner was wrong or slow. The late answer is still found by the same key.
   w.answer('B', 1, { state: 'running' })
   assert.equal((await w.resume('B', later)).status, 'running')
@@ -129,35 +129,114 @@ test('each hold is checked again before a start and holds on its own', async () 
   assert.deepEqual(await w.resume('B'), { status: 'held', reason: 'notAllowed' })
   w.holds.delete('B:creator')
   assert.deepEqual([await w.resume('B'), w.shared.commits], [{ status: 'held', reason: 'notAllowed' }, 0])
-  w.holds.clear()
-  await w.resume('B')
-  // A hold stops a retry and a second offer too, and neither costs anything.
-  w.holds.add('B:budget')
   for (const state of [failed(), { state: 'notStarted' }]) {
-    w.answer('B', 1, state)
-    assert.deepEqual(await w.resume('B'), { status: 'held', reason: 'notAllowed' })
+    const second = world()
+    await second.resume('B')
+    second.answer('B', 1, state)
+    second.holds.add('B:budget')
+    assert.deepEqual(await second.resume('B'), { status: 'held', reason: 'notAllowed' })
+    second.holds.clear()
+    assert.deepEqual(await second.resume('B', { available: new Set(['creator']) }), { status: 'held', reason: 'unavailable' })
+    for (const id of ['A', 'B']) assert.deepEqual(await second.resume(id, { nowMs: LIMIT }), { status: 'held', reason: 'overdue' })
+    assert.deepEqual([second.list('A').length, second.list('B').length], [0, 1])
+    assert.equal(second.shared.commits, state.state === 'failed' ? 2 : 1)
   }
-  w.holds.clear()
-  // The person or agent for this step is gone. No kind of offer passes.
-  for (const state of [failed(), { state: 'notStarted' }]) {
-    w.answer('B', 1, state)
-    assert.deepEqual(await w.resume('B', { available: new Set(['creator']) }), { status: 'held', reason: 'unavailable' })
-  }
-  assert.equal(w.list('B').length, 1)
   // A hold on another step holds only that step.
   const mixed = world([step('A', [], { by: creator }), step('B')]), noCreator = { available: new Set(['codex']) }
   assert.deepEqual([(await mixed.resume('A', noCreator)).status, (await mixed.resume('B', noCreator)).status], ['held', 'start'])
-  // Neither a first attempt nor a retry starts after its own deadline.
-  w.answer('B', 1, failed())
-  for (const id of ['A', 'B']) assert.deepEqual(await w.resume(id, { nowMs: LIMIT }), { status: 'held', reason: 'overdue' })
-  assert.deepEqual([w.list('A').length, w.list('B').length, w.shared.commits], [0, 1, 1])
-  // Finished work is recorded even while new starts are on hold.
+  w.holds.clear()
+  await w.resume('B')
+  w.holds.add('B:budget')
   w.answer('B', 1, { state: 'verified' })
   assert.deepEqual(await w.resume('B'), { status: 'verified' })
   assert.deepEqual(await w.resume('A', { available: new Set(['creator']) }), { status: 'held', reason: 'unavailable' })
   for (const answer of ['yes', 1, undefined]) {
     assert.equal((await w.resume('A', {}, { mayStart: async () => answer as unknown as boolean })).status, 'held')
   }
+})
+
+test('a stop, a completion or a competing offer invalidates an older offer', async () => {
+  for (const change of ['stop', 'finish', 'offer'] as const) {
+    const w = world()
+    await w.resume('B')
+    w.answer('B', 1, { state: 'notStarted' })
+    const late = await w.resume('B', {}, {
+      async mayStart() {
+        const { run } = w.shared
+        if (change === 'stop') {
+          assert.ok(await w.ports.commit({ ...run, stopped: true, version: run.version + 1 }, run.version))
+        } else {
+          assert.deepEqual(await w.resume('B'), started('B', 1))
+          if (change === 'finish') {
+            w.answer('B', 1, { state: 'verified' })
+            assert.equal((await w.resume('B')).status, 'verified')
+          }
+        }
+        return true
+      },
+    })
+    assert.deepEqual(late, { status: 'stale' }, change)
+    assert.equal(w.list('B').length, 1)
+    assert.equal((await w.resume('B')).status, { stop: 'stopped', finish: 'verified', offer: 'start' }[change])
+  }
+})
+
+test('a lost re-offer reply cannot establish which host won', async () => {
+  const w = world()
+  await w.resume('B')
+  w.answer('B', 1, { state: 'notStarted' })
+  let other
+  const late = await w.resume('B', {}, {
+    async commit() {
+      other = await w.resume('B')
+      throw new Error('unknown commit')
+    },
+  })
+  assert.deepEqual(other, started('B', 1))
+  assert.deepEqual(late, { status: 'stale' })
+  assert.deepEqual(w.list('B'), [{ key: keyOf('B', 1), deadlineMs: LIMIT }])
+})
+
+test('a failed admission check preserves the receipt and the original error', async () => {
+  const w = world()
+  await w.resume('B')
+  w.answer('B', 1, failed())
+  const unavailable = new Error('capacity check offline')
+  await assert.rejects(w.resume('B', {}, { async mayStart() { throw unavailable } }), error => error === unavailable)
+  assert.deepEqual(w.list('B'), [{ key: keyOf('B', 1), deadlineMs: LIMIT, failure: 'red' }])
+  w.outcomes.clear()
+  assert.deepEqual(await w.resume('B'), started('B', 2))
+})
+
+test('a hold preserves confirmed failure across a lost reply and a restart without Runner history', async () => {
+  const w = world()
+  await w.resume('B')
+  w.answer('B', 1, failed())
+  w.holds.add('B:budget')
+  const hidden = await w.resume('B', {}, {
+    async commit(next, expected) {
+      await w.ports.commit(next, expected)
+      throw new Error('lost reply')
+    },
+  })
+  assert.deepEqual(hidden, { status: 'held', reason: 'notAllowed' })
+  assert.deepEqual(w.list('B'), [{ key: keyOf('B', 1), deadlineMs: LIMIT, failure: 'red' }])
+
+  const fresh = world()
+  fresh.shared.run = structuredClone(w.shared.run)
+  fresh.holds.add('B:budget')
+  assert.deepEqual(await fresh.resume('B'), hidden)
+  fresh.holds.clear()
+  assert.deepEqual(await fresh.resume('B', { nowMs: LIMIT }), { status: 'held', reason: 'overdue' })
+  assert.equal(fresh.shared.commits, 0)
+  const race = await Promise.all([fresh.resume('B'), fresh.resume('B')])
+  assert.deepEqual(race.map(r => r.status).sort(), ['stale', 'start'])
+  assert.deepEqual(race.find(r => r.status === 'start'), started('B', 2))
+  assert.deepEqual(fresh.asked, [])
+  assert.equal(fresh.shared.commits, 1)
+  assert.deepEqual(fresh.list('B'), [...w.list('B'), { key: keyOf('B', 2), deadlineMs: LIMIT }])
+  fresh.answer('B', 2, failed())
+  assert.deepEqual(await fresh.resume('B'), { status: 'failed', reason: 'noRetries' })
 })
 
 test('a stopped run or another workflow continues nothing', async () => {
@@ -273,13 +352,17 @@ test('bounded: in every order of two hosts and every lost save, one failure give
       } else {
         assert.equal(attempts.length, 1, about)
         for (const key of keys) assert.deepEqual([name, key], ['notStarted', keyOf('B', 1)], about)
+        if (name === 'notStarted') {
+          const offers = results.filter(result => result.status === 'start').length
+          assert.ok(offers + Number(!!attempts[0].verified) <= w.shared.commits, about)
+        }
         assert.equal(attempts[0].deadlineMs, LIMIT, about)
       }
       // A recorded success is never lost again.
       if (results.some(({ status }) => status === 'verified')) assert.equal(w.list('B').at(-1)!.verified, true, about)
     })
   }
-  assert.equal(orders, 13_197)
+  assert.equal(orders, 15_698)
 })
 
 test('bounded: a store that skips the version check loses a recorded success', async () => {

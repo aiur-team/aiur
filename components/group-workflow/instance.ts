@@ -4,7 +4,7 @@ import { advance, type Step } from './graph.ts'
 export type Attempt = {
   key: string, deadlineMs: number
   verified?: boolean
-  // Set when this attempt failed for certain, with a digest of what failed.
+  // A failure on the last attempt without an end reason is waiting for a retry.
   failure?: string
   // Set when the step ends without another attempt.
   ended?: 'notRetryable' | 'noRetries' | 'sameFailure'
@@ -31,7 +31,7 @@ export type Outcome = { key: string } & (
 export type Ports = {
   /** Read the current saved version of this run. */
   load(): Promise<Run>
-  /** Save only if the stored version matches the expected version. */
+  /** Save only over the expected active version. Every change, including a stop, advances it. */
   commit(next: Run, expected: number): Promise<boolean>
   /** Check the original attempt and its proof with the owning runner. */
   lookup(key: string): Promise<Outcome>
@@ -61,11 +61,13 @@ export async function resumeStep(input: { steps: readonly Step[], step: string, 
   if (last?.verified) return { status: 'verified' as const }
   if (last?.ended) return { status: 'failed' as const, reason: last.ended }
 
-  async function save(next: readonly Attempt[]) {
-    const changed = { ...run, version: run.version + 1, attempts: { ...attempts, [step]: next } }
+  async function save(next: readonly Attempt[] | 'reoffer') {
+    const changed = { ...run, version: run.version + 1, attempts: next === 'reoffer' ? attempts : { ...attempts, [step]: next } }
     try { return await ports.commit(changed, run.version) }
-    // The reply was lost. Read back whether exactly this was saved.
-    catch { return JSON.stringify(await ports.load()) === JSON.stringify(changed) }
+    catch {
+      // An unchanged attempt cannot identify which host won a second offer.
+      return next !== 'reoffer' && JSON.stringify(await ports.load()) === JSON.stringify(changed)
+    }
   }
   // Every offer passes the same holds, also a second offer of the same key.
   async function hold(deadline: number) {
@@ -74,17 +76,25 @@ export async function resumeStep(input: { steps: readonly Step[], step: string, 
   }
   // A retry gets a new key. The key is the same on every host, so a repeated
   // request after a crash names the same attempt.
-  async function start(before: readonly Attempt[]) {
-    const block = await hold(deadlineMs)
-    if (block) return { status: 'held' as const, reason: block }
+  async function start(withFailure?: readonly Attempt[]) {
+    const block = await hold(deadlineMs).catch(async (error: unknown) => {
+      if (withFailure) await save(withFailure)
+      throw error
+    })
+    if (block) {
+      if (withFailure && !await save(withFailure)) return { status: 'stale' as const }
+      return { status: 'held' as const, reason: block }
+    }
+    const before = withFailure ?? list
     const attempt = { key: JSON.stringify([run.id, definition, step, before.length + 1]), deadlineMs }
     return await save([...before, attempt]) ? { status: 'start' as const, ...attempt } : { status: 'stale' as const }
   }
 
   if (!last) {
     const needs = waiting.find(item => item.step === step)?.needs
-    return needs ? { status: 'waiting' as const, needs } : start([])
+    return needs ? { status: 'waiting' as const, needs } : start()
   }
+  if (last.failure !== undefined) return start()
 
   const { key } = last, outcome = structuredClone(await ports.lookup(key))
   // An answer about an earlier attempt says nothing about this one.
@@ -93,7 +103,8 @@ export async function resumeStep(input: { steps: readonly Step[], step: string, 
   if (outcome.state === 'notStarted') {
     // An expired attempt keeps its key, so a late answer about it still counts.
     const block = await hold(last.deadlineMs)
-    return block ? { status: 'held' as const, reason: block } : { status: 'start' as const, key, deadlineMs: last.deadlineMs }
+    if (block) return { status: 'held' as const, reason: block }
+    return await save('reoffer') ? { status: 'start' as const, key, deadlineMs: last.deadlineMs } : { status: 'stale' as const }
   }
   if (outcome.state === 'failed') {
     const { retryable, evidence } = outcome
