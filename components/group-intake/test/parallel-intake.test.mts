@@ -24,7 +24,7 @@ function world(first: Ticket[] = []) {
       async tell({ key, to, ref }) { await arrive('tell'); w.log.push('tell'); if (!told.has(key)) told.set(key, { to, ref }); fail('tell') },
       tracker: {
         async search(project) { await arrive('search'); return structuredClone({ complete: w.complete, tickets: [...tickets.values()].filter(ticket => ticket.project === project && !w.done.has(ticket.ref) && !w.hidden.has(ticket.ref)) }) },
-        async resolve(_, key) { await arrive('resolve'); fail('resolve'); const ref = keys.get(key); return ref ? { ref, done: w.done.has(ref) } : null },
+        async resolve(_, key) { await arrive('resolve'); fail('resolve'); const ref = keys.get(key); return ref ? { ref, ...(w.done.has(ref) && { done: { needs: tickets.get(ref)!.needs } }) } : null },
         async finished(_, ref) { return w.done.has(ref) ? { claim: w.done.get(ref)! } : null },
         async create(project, key, { needs, consumer, corrects }) {
           await arrive('create')
@@ -34,12 +34,13 @@ function world(first: Ticket[] = []) {
           fail('create')
           return { kind: old ? 'exists' : 'created', ref }
         },
-        async extend({ ref, expectedRevision, claim }, key, { needs, consumer }) {
+        async extend({ ref, expectedRevision, claim }, change, { needs, consumer }, key) {
           await arrive('extend')
           w.log.push('extend')
           const old = tickets.get(ref)!
           if (old.revision !== expectedRevision || JSON.stringify(old.claim) !== JSON.stringify(claim)) return 'stale'
-          w.set(ref, { needs: [...new Set([...old.needs, ...needs])], consumers: [...new Set([...old.consumers, consumer])], applied: [...old.applied, key] })
+          w.set(ref, { needs: [...new Set([...old.needs, ...needs])], consumers: [...new Set([...old.consumers, consumer])], applied: [...old.applied, change] })
+          keys.set(key, ref)
           fail('extend')
           return 'extended'
         },
@@ -174,6 +175,35 @@ test('two hosts replay a changed Command after the merge: one linked correction,
   w.done.set('T9', { holder: 'dee', generation: '5' })
   assert.deepEqual(await submitIntake({ ...changed(contact, '3'), needs: ['no marker'] }, w.host()), { kind: 'extended', ref: 'T2', notice: 'sent' })
   assert.deepEqual([w.tickets.size, w.tickets.get('T2')!.needs, [...w.told.values()].map(({ to }) => to)], [2, ['softer marker', 'no marker'], ['cid', 'dee']])
+  // That change is merged with the first one. A clean host that sends it again finds it by its own key.
+  w.done.set('T2', null)
+  assert.deepEqual(await submitIntake({ ...changed(contact, '3'), needs: ['no marker'] }, w.host()), { kind: 'already there', ref: 'T2', notice: 'sent' })
+  assert.deepEqual([w.tickets.size, w.told.size], [2, 2])
+  // Other needs under the same key are not in the merged work.
+  assert.deepEqual(await submitIntake({ ...changed(contact, '3'), needs: ['a new marker'] }, w.host()), { kind: 'held', key: '["combat","correction","T9","C1","3"]', why: 'finished without this' })
+  // The reply of the extension is lost, and the ticket is merged before anybody looks again.
+  for (const clean of [false, true]) {
+    const late = start()
+    await submitIntake(changed(contact), late.host())
+    const host = late.host(), { extend, resolve } = host.tracker
+    let sent = false
+    host.tracker.extend = async (...args) => { await extend(...args); sent = true; late.done.set('T2', null); throw new Error('no reply') }
+    if (clean) host.tracker.resolve = async (...args) => { if (sent) throw new Error('this host is gone'); return resolve!(...args) }
+    const first = await submitIntake({ ...changed(contact, '3'), needs: ['no marker'] }, host)
+    assert.equal(first.kind, clean ? 'held' : 'already there')
+    assert.deepEqual(await submitIntake({ ...changed(contact, '3'), needs: ['no marker'] }, late.host()), { kind: 'already there', ref: 'T2', notice: 'sent' })
+    assert.deepEqual([late.tickets.size, late.told.size, count(late.log, 'extend')], [2, 2, 1])
+  }
+  // The merged work changes hands while the correction is made. The owner of now hears about it.
+  const handed = start()
+  handed.before.set('create', () => { handed.done.set('T9', { holder: 'new', generation: '5' }) })
+  assert.equal((await submitIntake(changed(contact), handed.host())).kind, 'created')
+  assert.deepEqual([...handed.told.values()], [{ to: 'new', ref: 'T2' }])
+  // An ordinary extension is found after the merge in the same way.
+  const plain = world([active])
+  await submitIntake(contact, plain.host())
+  plain.done.set('T9', active.claim)
+  assert.deepEqual([(await submitIntake(contact, plain.host())).kind, plain.tickets.size], ['already there', 1])
   // An open ticket for the same need is other work, and a ticket that is not Done needs no correction.
   const other = start()
   other.tickets.set('T8', { ...active, ref: 'T8', needs: ['softer marker'] })

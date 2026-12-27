@@ -11,14 +11,14 @@ type Content = Pick<Submission, 'needs' | 'consumer'> & { corrects?: string }
 export type Tracker = {
   /** All open tickets of the project, or `complete: false`. */
   search(project: string): Promise<{ complete: boolean, tickets: readonly Ticket[] }>
-  /** The ticket of a create key at the tracker itself, null for a certain no. */
-  resolve?(project: string, key: string): Promise<{ ref: string, done?: boolean } | null | 'unknown'>
+  /** The ticket that was made or extended under this key, also after it is Done. null is a certain no. */
+  resolve?(project: string, key: string): Promise<{ ref: string, done?: { needs: readonly string[] } } | null | 'unknown'>
   /** The current owner of a merged ticket, or null if it is not Done. */
   finished?(project: string, ref: string): Promise<{ claim: Claim } | null>
   /** Make at most one ticket for a key, whatever the content is. Without this the tracker cannot create safely. */
   create?(project: string, key: string, content: Content): Promise<{ kind: 'created' | 'exists', ref: string }>
-  /** Add to a ticket only at this revision and owner. */
-  extend(target: { project: string, ref: string, expectedRevision: string, claim: Claim }, key: string, content: Content): Promise<'extended' | 'stale'>
+  /** Add to a ticket only at this revision and owner. The change and the key of the request are saved in the same step. */
+  extend(target: { project: string, ref: string, expectedRevision: string, claim: Claim }, change: string, content: Content, key: string): Promise<'extended' | 'stale'>
 }
 export type Desk = {
   tracker: Tracker
@@ -31,7 +31,7 @@ export type Desk = {
   tell(message: { key: string, to: string, ref: string }): Promise<void>
 }
 export type Result = { kind: 'created' | 'extended' | 'already there', ref: string, notice?: 'sent' | 'not confirmed' } |
-  { kind: 'held', key: string, why: 'no safe create' | 'outcome unknown' | 'search is not complete' | 'more than one match' | 'too many changes' | 'original is not done' } | { kind: 'not approved' | 'denied' }
+  { kind: 'held', key: string, why: 'no safe create' | 'outcome unknown' | 'search is not complete' | 'more than one match' | 'too many changes' | 'original is not done' | 'finished without this' } | { kind: 'not approved' | 'denied' }
 
 class Denied extends Error {}
 
@@ -48,13 +48,14 @@ export async function submitIntake(input: Submission, desk: Desk): Promise<Resul
   }
   const held = (why: Extract<Result, { kind: 'held' }>['why']): Result => ({ kind: 'held', key, why })
   const change = JSON.stringify([key, consumer, [...needs].sort()]), content = { needs, consumer, ...(corrects && { corrects: corrects.ref }) }
-  let original: { claim: Claim } | null = null
+  /** The merged ticket as it is now, or null if it is not Done. */
+  const original = () => ask(async () => await tracker.finished?.(project, corrects!.ref) ?? null)
   async function tellOwner(ref: string, own: Claim) {
-    // Whoever has the merged work now hears about a correction, once for each change of the Command.
-    const claim = original?.claim ?? own
+    // Whoever has the merged work at this moment hears about a correction, once for each change of the Command.
+    const claim = corrects ? (await original())?.claim : own
     if (!claim || claim === 'unknown') return {}
     const { holder } = claim
-    return { notice: await ask(() => desk.tell({ key: original ? key : JSON.stringify([ref, change]), to: holder, ref }).then(() => 'sent' as const, () => 'not confirmed' as const)) }
+    return { notice: await ask(() => desk.tell({ key: corrects ? key : JSON.stringify([ref, change]), to: holder, ref }).then(() => 'sent' as const, () => 'not confirmed' as const)) }
   }
   /** A ticket with the same work key is about the same result, so it covers these needs by definition. */
   async function look(made?: string) {
@@ -63,14 +64,14 @@ export async function submitIntake(input: Submission, desk: Desk): Promise<Resul
   }
   try {
     if (corrects) {
-      original = await ask(async () => await tracker.finished?.(project, corrects.ref) ?? null)
-      if (!original) return held('original is not done')
+      if (!await original()) return held('original is not done')
     }
     for (let round = 0; round < 3; round++) {
       // The key finds a ticket that an earlier host made, also when the search does not list it yet.
       const made = tracker.resolve ? await ask(() => tracker.resolve!(project, key)) : null
       if (made === 'unknown') return held('outcome unknown')
-      // This request was finished in the meantime.
+      // The work of this request is already merged. New needs are not in it.
+      if (made?.done && !needs.every(need => made.done!.needs.includes(need))) return held('finished without this')
       if (made?.done) return { kind: 'already there', ref: made.ref, ...await tellOwner(made.ref, null) }
       const lookup = await look(made?.ref), matches = lookup.candidates.filter(ticket => ticket.overlap.length)
       if (!lookup.complete || (made && !matches.some(ticket => ticket.ref === made.ref))) return held('search is not complete')
@@ -78,7 +79,7 @@ export async function submitIntake(input: Submission, desk: Desk): Promise<Resul
       const [match] = matches
       if (match && match.consumers.includes(consumer) && desk.covers(needs, match).length === needs.length) {
         // The first host can be gone before it told the owner. The sink knows the key.
-        return { kind: 'already there', ref: match.ref, ...((original || match.applied.includes(change)) && await tellOwner(match.ref, match.claim)) }
+        return { kind: 'already there', ref: match.ref, ...((corrects || match.applied.includes(change)) && await tellOwner(match.ref, match.claim)) }
       }
       if (!match && !tracker.create) return held('no safe create')
       const proposal: Proposal = { project, action: match ? 'extend' : 'create', needs, ...(match && { target: match.ref }) }
@@ -98,7 +99,7 @@ export async function submitIntake(input: Submission, desk: Desk): Promise<Resul
         continue
       }
       const { ref, expectedRevision, claim } = verdict.target
-      const answer = await ask(() => tracker.extend({ project, ref, expectedRevision, claim }, change, content).catch(() => undefined))
+      const answer = await ask(() => tracker.extend({ project, ref, expectedRevision, claim }, change, content, key).catch(() => undefined))
       if (answer === 'extended') return { kind: 'extended', ref, ...await tellOwner(ref, claim) }
     }
     return held('too many changes')
