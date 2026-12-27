@@ -6,9 +6,13 @@
   "type": "module",
   "files": [
     "dist/plan.js", "dist/plan.d.ts",
+    "dist/observe.js", "dist/observe.d.ts",
+    "dist/publish.js", "dist/publish.d.ts",
     "NOTICE"
   ],
   "exports": {
-    "./plan": { "types": "./dist/plan.d.ts", "import": "./dist/plan.js" }
+    "./plan": { "types": "./dist/plan.d.ts", "import": "./dist/plan.js" },
+    "./observe": { "types": "./dist/observe.d.ts", "import": "./dist/observe.js" },
+    "./publish": { "types": "./dist/publish.d.ts", "import": "./dist/publish.js" }
   }
 }
