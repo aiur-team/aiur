@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { place, type Host, type Task } from './place.ts'
-import { chargeProvisionally, rankWork, type LaterHandoff, type Service, type ServiceFacts } from './service.ts'
+import { chargeProvisionally, rankWork, type LaterHandoff, type Repair, type Service, type ServiceFacts } from './service.ts'
 import { rankHosts } from './targets.ts'
 
 const target = (gateway: string) => ({ gateway, binding: { host: gateway, instance: 'i', boot: '1' }, optionId: 'worker' })
@@ -20,6 +20,109 @@ function seen(tasks: Task[], known: ServiceFacts, counts?: Record<string, number
 }
 const [a, b] = [task('a'), task('b', '1', { order: 2 })]
 const unfunded = (item: Task) => ({ ...item, routes: item.routes.map(route => ({ ...route, funded: false })) })
+
+// Only the queue owner's observations are simulated. The same q1 at 5 ms goes through place.
+const queue = (byWork: ReadonlyMap<string, Repair>) => ({
+  revision: 'q1', atMs: 5, repairs: { revision: 'q1', observedMs: 4, validUntilMs: 6, byWork },
+})
+const equal = facts(service(1, '0'), service(1, '0'))
+const base = task('a', 'base', { order: 5 })
+const current = queue(new Map([[base.work, { kind: 'target', openedMs: 4 }]]))
+
+test('a target repair replaces fresh work only inside the project that earned this turn', () => {
+  const known = { ...equal, queue: current }
+  assert.equal(seen([a, base], equal), a.work)
+  assert.equal(seen([a, base], known), base.work)
+  assert.equal(seen([a, base, b], known), base.work)
+  assert.equal(seen([a, base, b], { ...known, waiter: a.work }), base.work)
+  assert.equal(seen([a, base, b], { ...known, waiter: b.work }), b.work)
+  assert.equal(seen([base, b], known), b.work)
+  assert.equal(seen([a, base, b], known, { [a.work]: 0, [base.work]: 0, [b.work]: 2 }), b.work)
+  assert.equal(seen([a, base, { ...b, urgency: 2 }], known), b.work)
+  const other = (left: Service, right: Service) => seen([a, base, b], { ...facts(left, right), queue: current })
+  assert.equal(other(service(7, '100'), service(3, '40')), b.work)
+  assert.equal(other(service(7, '7', 3), service(3, '3', 1)), b.work)
+  assert.equal(other(service(7, '7', null), service(3, '3')), 'incomplete-service')
+  assert.equal(other(service(7, null), service(3, '3')), 'incomplete-service')
+})
+
+test('missing, expired, mismatched or impossible repair evidence leaves the ordinary choice', () => {
+  const original = { ...equal, queue: current }
+  for (const change of [{ revision: 'previous' }, { observedMs: 6 }, { validUntilMs: 5 }, { observedMs: -1 },
+    { observedMs: NaN }, { validUntilMs: Infinity }, { byWork: new Map<string, Repair>() }]) {
+    const stale = { ...current, repairs: { ...current.repairs, ...change } }
+    assert.equal(seen([a, base], { ...equal, queue: stale }), a.work)
+  }
+  for (const openedMs of [-1, 0.5, 5, NaN]) {
+    const invalid = queue(new Map([[base.work, { kind: 'target', openedMs }]]))
+    assert.equal(seen([a, base], { ...equal, queue: invalid }), a.work)
+  }
+  assert.equal(seen([a, base], { ...equal, queue: { revision: 'q1', atMs: 5 } }), a.work)
+  for (const revision of ['', ' ', '\ud800']) {
+    const missing = { ...current, revision, repairs: { ...current.repairs, revision } }
+    assert.equal(rankWork([a, base], { ...equal, queue: missing }), a)
+  }
+  assert.equal(seen([a, base], original), base.work)
+})
+
+test('place keeps an owned PR, a CI wait, a pause and unauthorized or incompatible work out of repair slots', () => {
+  const known = { ...equal, queue: current }
+  const held = ['writer active', 'pending CI without a repair', 'paused', 'permission denied'].map(reason =>
+    ({ ...base, eligible: false, reason }))
+  for (const blocked of [...held, { ...base, eligible: null }, unfunded(base), { ...base, requires: ['release'] },
+    { ...base, routes: base.routes.map(route => ({ ...route, fit: 'no' as const })) }]) {
+    assert.equal(seen([a, blocked], known), a.work)
+    assert.equal(seen([blocked], known), 'none-eligible')
+  }
+  // A label on fresh work cannot substitute for the queue owner's observation.
+  const labelled = { ...base, work: 'a/fresh', kind: 'target' }
+  assert.equal(seen([a, labelled], known), a.work)
+})
+
+function* permutations(tasks: Task[]): Generator<Task[]> {
+  yield []
+  for (const first of tasks) {
+    for (const rest of permutations(tasks.filter(task => task !== first))) yield [first, ...rest]
+  }
+}
+
+test('every nonempty selection and input order of five tasks prefers target, unblocker, oldest PR, then fresh', () => {
+  const blocker = task('a', 'blocker', { order: 4 }), older = task('a', 'old', { order: 3 }), newer = task('a', 'new', { order: 2 })
+  const expected = [base, blocker, older, newer, a]
+  const repairs = queue(new Map<string, Repair>([
+    [newer.work, { kind: 'pr', openedMs: 2 }], [older.work, { kind: 'pr', openedMs: 1 }],
+    [blocker.work, { kind: 'unblocker', openedMs: 3 }], [base.work, { kind: 'target', openedMs: 4 }],
+  ]))
+  const known = { ...equal, queue: repairs }
+  let cases = 0
+  for (const tasks of permutations(expected)) {
+    if (!tasks.length) continue
+    const first = expected.find(item => tasks.includes(item))!
+    assert.equal(rankWork(tasks, known), first)
+    const result = place({ revision: 'q1', atMs: 5, tasks, offers: [host('X', 1)], rankHosts, rankWork: list => rankWork(list, known) })
+    assert.equal(result.work, first.work)
+    cases++
+  }
+  assert.equal(cases, 325)
+})
+
+test('equally old repairs use comparable impact, then smaller changes, then the ordinary order', () => {
+  const compare = (left?: number, right?: number, counts?: Record<string, number>) => {
+    const repairs = queue(new Map<string, Repair>([
+      [a.work, { kind: 'pr', openedMs: 0, changedLines: left }],
+      [base.work, { kind: 'pr', openedMs: 0, changedLines: right }],
+    ]))
+    return seen([a, base], { ...equal, queue: repairs }, counts)
+  }
+  assert.equal(compare(2, 10, { [a.work]: 1, [base.work]: 3 }), base.work)
+  assert.equal(compare(10, 2, { [a.work]: 3, [base.work]: 1 }), a.work)
+  assert.equal(compare(10, 2, { [a.work]: 2, [base.work]: 2 }), base.work)
+  assert.equal(compare(10, 2), base.work)
+  assert.equal(compare(2, 2), a.work)
+  assert.equal(compare(undefined, 2), a.work)
+  assert.equal(compare(2, -1), a.work)
+  assert.equal(compare(2, 10, { [base.work]: 3 }), a.work)
+})
 
 test('weights 7 and 3: service 60 and 40 choose A, 100 and 40 choose B, and A borrows when B has no money', () => {
   assert.equal(seen([a, b], facts(service(7, '60'), service(3, '40'))), 'a/1')
