@@ -14,14 +14,34 @@ const pr={number:10000,updated_at:date,head:{ref:'donate/9064'},base:{ref:'v1'},
 const payload=(data:unknown)=>new Response(JSON.stringify(data),{status:200})
 
 test('A prerequisite must be in the plan, unique, already scheduled and one wave earlier than the join',()=>{
-  const src={id:'V1-01-A',title:'Runner — Reserve',component:'BO-01',tracker:1,phase:1,depends_on:[],owner_paths:['a']}
-  const dest={...src,id:'V1-01-B',tracker:2,phase:2,depends_on:[src.id]}
+  const src={id:'V1-01-A',title:'Runner — Reserve',kind:'contract',component:'BO-01',tracker:1,phase:1,depends_on:[],owner_paths:['a']}
+  const dest={...src,id:'V1-01-B',kind:'consumer',tracker:2,phase:2,depends_on:[src.id]}
   const order=[{name:'Runner',benefit:'Recover',tickets:[src.id,dest.id]}]
   const render=(to:typeof dest)=>prepare({version:1,tickets:[src,to],product_features:[],critical_path:[src.id,dest.id]},order,plan.sha)
   assert.deepEqual(render(dest).tickets[1].need,[1])
+  assert.deepEqual(render(dest).tickets.map(t=>t.kind),['contract','consumer'])
+  for(const kind of ['other','toString','']) assert.throws(()=>render({...dest,kind}))
   for (const depends_on of [[dest.id],['V1-01-C'],[src.id,src.id]]) assert.throws(()=>render({...dest,depends_on}))
   assert.throws(()=>render({...dest,phase:3}))
   assert.throws(()=>render({...dest,tracker:1}))
+})
+
+test('Each type of work has its own denominator and filters the same ticket graph',()=>{
+  const {data}=project(plan,saved)
+  const all={group:-1,query:'',state:'',scope:null}
+  const tasks=['contract','operation','consumer'].flatMap(kind=>{
+    const tickets=filterTasks(data,{...all,kind})
+    assert.ok(tickets.length>0)
+    assert.deepEqual(tickets,data.filter(t=>t.kind===kind))
+    return tickets
+  })
+  assert.equal(tasks.length,data.length)
+  assert.equal(new Set(tasks).size,data.length)
+  const runner=filterTasks(data,{...all,kind:'consumer',scope:new Set([9061,9064]),query:'Runner'})
+  assert.deepEqual(runner.map(t=>t.n),[9064])
+  assert.deepEqual(filterTasks(data,{...all,kind:'operation',query:'#9064'}),[])
+  const done=filterTasks(data,{...all,kind:'consumer',state:'done'})
+  assert.deepEqual(done,data.filter(t=>t.kind==='consumer'&&t.state==='done'))
 })
 
 test('The full graph places every edge in order and exposes both paths to Runner verification',()=>{

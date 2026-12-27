@@ -8,8 +8,15 @@ export const states = {
   available: 'Open', waiting: 'Waiting', planned: 'Planned', deferred: 'Deferred', closed: 'Closed', unknown: 'Unknown'
 }
 
+export const kinds = {contract:'Contracts', operation:'Operations', consumer:'Caller checks'}
+export type Kind = keyof typeof kinds
+
+export function isKind(value:unknown):value is Kind {
+  return typeof value==='string' && Object.hasOwn(kinds,value)
+}
+
 type Draft = {
-  id:string, title:string, component:string, tracker:number, phase:number, depends_on:string[],
+  id:string, title:string, kind:Kind, component:string, tracker:number, phase:number, depends_on:string[],
   lane:string, complexity:number, priority:number, feature:string, symbol:string, owner_paths:string[]
 }
 type Graph = {
@@ -37,7 +44,7 @@ export function prepare(graph:Graph, order:Milestone[], sha:string) {
   expect(/^[a-f0-9]{40}$/.test(sha) && graph.version === 1)
   const source = new Map(graph.tickets.map(t => [t.id, t]))
   const tickets: {
-    id:string, n:number, name:string, title:string, group:number, rank:number, owner:string, wave:number,
+    id:string, n:number, name:string, title:string, kind:Kind, group:number, rank:number, owner:string, wave:number,
     area:string, points:number, priority:number, feature:string, need:number[], operation:string, path:string
   }[] = []
   const known = new Set<number>(), ids = new Set<string>()
@@ -51,11 +58,11 @@ export function prepare(graph:Graph, order:Milestone[], sha:string) {
       expect(t.depends_on.every(d => ids.has(d)))
       expect(t.phase === 1 + Math.max(0, ...t.depends_on.map(d => source.get(d)!.phase)))
       const [name, ...action] = t.title.split(' — ')
-      expect(name && action.length)
+      expect(name && action.length && isKind(t.kind))
       ids.add(key)
       known.add(t.tracker)
       tickets.push({ id: t.id, n: t.tracker, name, title: action.join(' — '), group, rank: tickets.length + 1,
-        owner: t.component, wave: t.phase, area: t.lane, points: t.complexity, priority: t.priority,
+        kind:t.kind, owner: t.component, wave: t.phase, area: t.lane, points: t.complexity, priority: t.priority,
         feature: graph.product_features.find(f => f.slug === t.feature)?.label ?? t.feature,
         need: t.depends_on.map(x => source.get(x)!.tracker), operation: t.symbol, path: t.owner_paths[0] })
     }
@@ -187,9 +194,11 @@ export function matchesStatus(t:Ticket, state:string){
   return !state||state===t.state
 }
 
-export function filterTasks(data:Ticket[], { group, query, state, scope }: {group:number, query:string, state:string, scope:Set<number>|null}) {
+export function filterTasks(data:Ticket[], { group, query, state, scope, kind }: {
+  group:number, query:string, state:string, scope:Set<number>|null, kind?:Kind|''
+}) {
   const words = query.toLowerCase().replace(/#/g,'').trim().split(/\s+/)
-  return data.filter(t => (group === -1 || t.group === group) &&
+  return data.filter(t => (!kind || t.kind===kind) && (group === -1 || t.group === group) &&
     (!scope || scope.has(t.n)) && matchesStatus(t,state) &&
     words.every(w => [t.n,t.title,t.name,t.id,t.owner,t.area,t.feature,t.operation,t.path]
       .some(v => String(v ?? '').toLowerCase().includes(w))))

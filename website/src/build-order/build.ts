@@ -1,6 +1,6 @@
-import {repo,root,project,chain,filterTasks,type Plan,type Saved,type Ticket,type Board} from './model.js'
+import {repo,root,project,chain,filterTasks,kinds,isKind,type Kind,type Plan,type Saved,type Ticket,type Board} from './model.js'
 import {refresh,resume} from './sync.js'
-import { $, $$, esc, icon, status, countDone, rate, format, ticketRelations, filters, statusChoices } from './ui.js'
+import { $, $$, esc, icon, status, countDone, rate, format, ticketRelations, filters, statusChoices, kindChoices } from './ui.js'
 import {milestones, table, map, drawCards, pathLight} from './graph.js'
 
 const scope = $('#view'), dialog=$<HTMLDialogElement>('#detail'), host=document.documentElement
@@ -13,6 +13,7 @@ const storage = {
 const cacheKey = 'aiur.build.status.v2' // Earlier reads discarded V1 holds.
 let plan:Plan, snapshot:Saved, model:Board, visible:Ticket[], copyFrom:HTMLElement|null
 let mode='build', step=0, focus=0, picked=0
+let work:Kind|''=''
 let group=-1, state='', query='', critical=false, frame=0, synced=false, reading=false
 let attempted=0
 const sourceURL=()=>repo+'/blob/'+plan.sha+'/'+root
@@ -44,6 +45,7 @@ addEventListener('storage',e=>{if(e.key==='aiur-theme')theme(e.newValue==='light
 function summarize(){
   const {data,groups}=model
   const {buttons,options,recheck,deferred}=statusChoices(data)
+  $('#kinds').innerHTML=kindChoices(data)
   $('#totals').innerHTML=`<div class="completion"><button class="summary" title="All filed tickets, including ${deferred} deferred" data-status="done" aria-pressed="${state==='done'}">
     <strong>${countDone(data)}<small> / ${data.length}</small></strong><span>complete</span><b>${rate(data)}%</b></button>
     ${recheck ? `<button class="stat recheck" data-status="recheck" aria-pressed="${state==='recheck'}"
@@ -87,7 +89,7 @@ function renderView(reset=true) {
 
 function render(reset=true) {
   const subset=critical?new Set(plan.critical):focus?new Set(chain(model.by,focus).keys()):null
-  visible=filterTasks(model.data,{group,state,query,scope:subset})
+  visible=filterTasks(model.data,{group,state,query,scope:subset,kind:work})
   $<HTMLSelectElement>('#stage').value=String(group); $<HTMLSelectElement>('#status').value=state
   if($<HTMLInputElement>('#query').value!==query)$<HTMLInputElement>('#query').value=query
   $('#critical').setAttribute('aria-pressed',String(critical))
@@ -95,8 +97,11 @@ function render(reset=true) {
   $('#modes').innerHTML=Object.entries(views).map(([s,l])=>`<button data-mode="${s}" aria-pressed="${mode===s}">${icon(s,16)}${l}</button>`).join('')
   for(const e of $$('[data-stage]')) e.setAttribute('aria-current',String(Number(e.dataset.stage)===group))
   for(const e of $$('[data-status]')) e.setAttribute('aria-pressed',String(e.dataset.status===state))
-  $('#active').hidden=!(group!==-1||state||query||critical||focus)
-  const terms=[group!==-1 && model.groups[group].name,state==='recheck'?'Recheck after upstream work':filters[state as keyof typeof filters],critical && 'Longest path',focus && 'Chain for #'+focus].filter(Boolean)
+  for(const e of $$('[data-kind]')) e.setAttribute('aria-pressed',String(e.dataset.kind===work))
+  $('#active').hidden=!(group!==-1||work||state||query||critical||focus)
+  const terms=[group!==-1 && model.groups[group].name, work && kinds[work],
+    state==='recheck'?'Recheck after upstream work':filters[state as keyof typeof filters],
+    critical && 'Longest path',focus && 'Chain for #'+focus].filter(Boolean)
   $('#active').innerHTML=`<span>${visible.length} of ${model.data.length}${terms.length?' / '+esc(terms.join(' / ')):''}</span>
     <button data-reset>${icon('close',14)}Clear filters</button>`
   $('#announce').textContent=visible.length+' tickets in '+views[mode]
@@ -107,20 +112,22 @@ function render(reset=true) {
 
 function saveRoute(){
   const params=new URLSearchParams()
-  for (const [key,value] of Object.entries({stage:group+1,status:state,q:query,path:critical?1:0,chain:focus,ticket:picked}))
+  for (const [key,value] of Object.entries({stage:group+1,kind:work,status:state,q:query,path:critical?1:0,chain:focus,ticket:picked}))
     if(value)params.set(key,String(value))
   const next='#'+mode+(params.size?'?'+params:'')
   if(location.hash!==next)history.replaceState(null,'',next)
   if(window.parent!==window)window.parent.postMessage({type:'aiur-build-view',hash:next},location.origin)
 }
 function resetFilters(){
-  group=-1; state=''; query=''; focus=0; critical=false; step=0
+  group=-1; work=''; state=''; query=''; focus=0; critical=false; step=0
 }
 function showRoute(){
   const [kind,args]=location.hash.slice(1).split('?'), p=new URLSearchParams(args)
   resetFilters()
   mode=Object.hasOwn(views,kind)?kind:'build'
   group=model.groups[Number(p.get('stage'))-1]?.group??-1
+  const selected=p.get('kind')
+  if(isKind(selected))work=selected
   const statusParam=p.get('status')||''
   if(Object.hasOwn(filters,statusParam))state=statusParam
   query=(p.get('q')||'').slice(0,120)
@@ -165,7 +172,7 @@ function openTicket(n:number){
       icon(p.merged?'merged':p.draft?'draft':'review',15)+'#'+p.number+' / '+(p.merged?'Merged':p.draft?'Draft':'Open'))).join('')}</div></section>` : ''}
     ${ticketRelations(t,model.by)}
     <section><h3>Milestone</h3><button class="stage-select" data-stage="${t.group}">${esc(plan.stages[t.group].name)}</button>
-    <dl>${[['Build rank',t.rank+' / '+model.data.length],['Wave',t.wave],['Priority','P'+t.priority],['Complexity',t.points+' pt'],['Area',t.feature],['Lane',t.area]].map(([k,v])=>`<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl></section>
+    <dl>${[['Work type',kinds[t.kind]],['Build rank',t.rank+' / '+model.data.length],['Wave',t.wave],['Priority','P'+t.priority],['Complexity',t.points+' pt'],['Area',t.feature],['Lane',t.area]].map(([k,v])=>`<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl></section>
     <section><h3>Implementation</h3><code>${esc(t.operation)}</code><code>${esc(t.path)}</code></section>
     <footer>Ticket updated ${format(t.time)} / ${esc(t.id)}</footer></div>`
   if(!dialog.open)dialog.showModal()
@@ -233,6 +240,7 @@ document.addEventListener('click',e=>{
   }
   else if(d.stage!=null)showGroup(+d.stage)
   else if(d.mode){mode=d.mode;render()}
+  else if(isKind(d.kind)){work=work===d.kind?'':d.kind;render()}
   else if(d.status){state=state===d.status?'':d.status;render()}
   else if(d.reset!=null){resetFilters();render()}
   else if(d.zoom)zoom(d.zoom)
@@ -290,11 +298,17 @@ async function update(passive=false){
     $('#warn').hidden=true
     if(changed||!passive){
       const scroll=$('#inside').scrollTop
-      const selected=document.activeElement instanceof HTMLElement ? document.activeElement.dataset.id : undefined
+      const selected=document.activeElement instanceof HTMLButtonElement ? document.activeElement : null
+      // The ruler and milestone list have separate buttons for the same stage.
+      const section=selected?.closest('#view,#kinds,#totals,#ruler,#milestones,#modes')
+      const key=['id','kind','status','stage','mode'].find(name=>selected?.dataset[name]!==undefined)
       summarize()
       render(false)
       if(picked){openTicket(picked);$('#inside').scrollTop=scroll}
-      else if(selected)scope.querySelector<HTMLElement>('[data-id="'+selected+'"]')?.focus({preventScroll:true})
+      else if(section&&selected&&key){
+        const replacement=[...section.querySelectorAll('button')].find(b=>b.dataset[key]===selected.dataset[key])
+        replacement?.focus({preventScroll:true})
+      }
     }
   }catch(error){
     $('#warn').textContent=(error instanceof Error && error.message==='limit'?'GitHub rate limit reached.':'GitHub refresh unavailable.')+

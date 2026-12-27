@@ -299,3 +299,107 @@ test.describe('Saved pull activity', () => {
     } finally { await page.close() }
   })
 })
+
+test('Ticket kinds keep their totals and combine with status and search', async ({ page }) => {
+  const tickets: { n: number, kind: string }[] = plan.tickets
+  const done = new Set<number>(saved.issues.filter((i: { complete: boolean }) => i.complete).map((i: { n: number }) => i.n))
+  const callers = tickets.filter(t => t.kind === 'consumer')
+  const operation = tickets.find(t => t.kind === 'operation' && done.has(t.n))!
+  await page.route('https://api.github.com/**', route => route.abort())
+  await page.goto('./v1/build-order#list?kind=consumer')
+  const frame = page.frameLocator('.build-example iframe')
+  const kinds = frame.locator('#kinds')
+  const button = (kind: string) => kinds.locator(`button[data-kind="${kind}"]`)
+  const rows = frame.locator('.ticket-line')
+  await expect(button('consumer')).toHaveAttribute('aria-pressed', 'true')
+  await expect(rows).toHaveCount(callers.length)
+  for (const [mode, selector] of [['dag', '.mark'], ['build', '.tile'], ['list', '.ticket-line']]) {
+    await frame.locator(`[data-mode="${mode}"]`).click()
+    await expect(frame.locator(selector)).toHaveCount(callers.length)
+    await expect(page).toHaveURL(url => url.hash === '#' + mode + '?kind=consumer')
+  }
+  await rows.first().click()
+  await expect(frame.getByRole('dialog')).toContainText('Caller checks')
+  await frame.getByRole('button', { name: 'Close ticket' }).click()
+  for (const [kind, label] of Object.entries({ contract: 'Contracts', operation: 'Operations', consumer: 'Caller checks' })) {
+    const group = tickets.filter(t => t.kind === kind)
+    const count = group.filter(t => done.has(t.n)).length
+    await expect(button(kind)).toContainText(label)
+    await expect(button(kind)).toContainText(new RegExp(String.raw`(?:^|\D)${count}\s*/\s*${group.length}\b`))
+  }
+  for (const width of [1440, 320]) {
+    await page.setViewportSize({ width, height: 780 })
+    await expect.poll(() => kinds.locator('button').evaluateAll(buttons => buttons.length === 3 && buttons.every(b => {
+      const rect = b.getBoundingClientRect()
+      return rect.width > 0 && rect.left >= 0 && rect.right <= innerWidth &&
+        b.scrollWidth <= b.clientWidth + 1 && b.scrollHeight <= b.clientHeight + 1
+    }))).toBe(true)
+  }
+  await frame.locator('[data-status="done"]').click()
+  await expect(rows).toHaveCount(callers.filter(t => done.has(t.n)).length)
+  await frame.locator('#query').fill('#' + operation.n)
+  await expect(frame.locator('#view .empty')).toBeVisible()
+  await button('operation').press('Enter')
+  await expect(rows).toHaveAttribute('data-id', String(operation.n))
+  await expect(button('consumer')).toHaveAttribute('aria-pressed', 'false')
+  await expect(page).toHaveURL(url => {
+    const params = new URLSearchParams(url.hash.split('?')[1])
+    return url.hash.startsWith('#list?') && params.get('kind') === 'operation' &&
+      params.get('status') === 'done' && params.get('q') === '#' + operation.n
+  })
+  await button('operation').press('Space')
+  await expect(page).not.toHaveURL(/[?&]kind=/)
+  await expect(rows).toHaveAttribute('data-id', String(operation.n))
+  await button('contract').click()
+  await expect(button('contract')).toHaveAttribute('aria-pressed', 'true')
+  await frame.locator('#active [data-reset]').click()
+  await expect(rows).toHaveCount(total)
+  await expect(kinds.locator('[aria-pressed="true"]')).toHaveCount(0)
+  await expect(page).toHaveURL(/#list$/)
+})
+
+test('A passive refresh keeps keyboard focus, and a partial read preserves the last totals', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const { n, complete } = saved.issues.find((row: { n: number }) => row.n === 9064)
+  let release!: () => void
+  const ready = new Promise<void>(resolve => { release = resolve })
+  let now = Date.parse(saved.checked) + 60_000
+  let limited = false, closed = !complete
+  await page.route('https://api.github.com/**', async route => {
+    await ready
+    if (new URL(route.request().url()).pathname.endsWith('/pulls')) {
+      return limited ? route.fulfill({ status: 429, body: 'limited' }) : route.fulfill({ json: [] })
+    }
+    const close = limited ? !closed : closed
+    const updated_at = new Date(now - 30_000).toISOString()
+    return route.fulfill({ json: [{
+      number: n, updated_at, state: close ? 'closed' : 'open', state_reason: close ? 'completed' : null, labels: []
+    }] })
+  })
+  await page.goto('./build/index.html#list?kind=consumer')
+  const button = page.locator('[data-kind="consumer"]')
+  await button.focus()
+  const [done, total] = (await button.locator('b').innerText()).split('/').map(Number)
+  const updated = () => (done + Number(closed) - Number(complete)) + '/' + total
+  release()
+  await expect(button).toContainText(updated())
+  await expect(button).toBeFocused()
+  for (const selector of ['[data-status="done"]', '#ruler [data-stage="0"]', '#milestones [data-stage="0"]', '[data-mode="dag"]']) {
+    const control = page.locator(selector)
+    await control.focus()
+    await expect(control).toBeFocused()
+    closed = !closed
+    now += 300_001
+    await page.clock.setFixedTime(new Date(now))
+    await control.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await expect(button).toContainText(updated())
+    await expect(control).toBeFocused()
+  }
+  limited = true
+  await page.locator('#refresh').click()
+  await expect(page.locator('#warn')).toContainText('rate limit')
+  await page.reload()
+  await expect(page.locator('#warn')).toContainText('rate limit')
+  await expect(button).toContainText(updated())
+  await expect(button).toHaveAttribute('aria-pressed', 'true')
+})
