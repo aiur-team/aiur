@@ -176,6 +176,8 @@ Keep the JSON outside the public tree. For archived diagrams and Runner’s sepa
 
 ## Build dashboard
 
+Open a waiting ticket to see its unfinished prerequisites first. **Waiting only on** lists tickets with this one direct prerequisite left. Closing it still leaves triage and review rules in effect. Completed handoffs stay in **Recheck** until their missing inputs are complete.
+
 `/docs/v1/build-order#activity` shows 72 hours of merged and open pull requests targeting `v1`, including drafts and fixes outside the ticket plan. The tab displays its own snapshot time. The links open GitHub for the current lists.
 
 To refresh the chart, follow [the Dashboard example](https://github.com/aiur-team/aiur/tree/v1/components/dashboard/examples) in the trusted V1 checkout at the website pin. Check each hour against the public timelines. Copy only the reviewed `activity.json` to `website/docs-app/components/v1-activity.json`. The website validates its scope, shape and totals offline. The mirrored panel has type-only imports checked in V1. Its data reader is local to this view.

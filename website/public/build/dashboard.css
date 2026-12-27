@@ -46,7 +46,7 @@ h1,h2,h3,p,dl,dd{margin:0}svg{flex-shrink:0;vertical-align:middle;display:inline
 #milestones button:hover{background:var(--surface-2)}#milestones small{font-size:.76rem}
 .stage-icon{font-size:.76rem;color:var(--tone,var(--ink-3))}.stage-icon svg{display:block}
 .source{display:grid;gap:.45rem;padding:.9rem 1.22rem;border-top:1px solid var(--border);font:.78rem var(--mono);color:var(--ink-3)}
-#main{display:flex;flex-direction:column;overflow:hidden;min-width:0;min-height:0}
+#main{display:flex;flex-direction:column;overflow:auto;min-width:0;min-height:0}
 #warn{padding:.35rem var(--pad);background:var(--surface-2);font-size:.9rem;color:var(--active)}
 .progress{padding:1.12rem var(--pad) 0}
 .totals{gap:1rem 1.5rem;flex-wrap:wrap;justify-content:space-between}
@@ -90,7 +90,7 @@ kbd{border:1px solid var(--stroke);line-height:1.2;padding:2px 5px;border-radius
 .filter-context button{gap:.2rem;color:var(--accent);white-space:nowrap}
 
 
-#view{flex:1;overflow:auto;min-height:0;overscroll-behavior:contain;padding:0 var(--pad) 1.4rem;scroll-padding:1.5rem}
+#view{flex:1;overflow:auto;min-height:min(100%,17rem);padding:0 var(--pad) 1.4rem;scroll-padding:1.5rem}
 #view:focus-visible{outline-offset:-3px}
 .ms,.tks,.map-frame{border:1px solid var(--border);border-radius:14px;overflow:hidden;background:color-mix(in srgb,var(--surface) 61%,var(--bg))}
 .ms+.ms{margin-top:1rem}
@@ -177,13 +177,14 @@ dialog{position:fixed;inset:0 0 0 auto;width:min(29rem,100vw);height:100dvh;max-
 dialog[open]{animation:slide .23s cubic-bezier(.2,.7,.3,1)}
 @keyframes slide{from{transform:translateX(1.6rem);opacity:0}}
 dialog::backdrop{background:#08090b78;backdrop-filter:blur(2px)}
-#inside{overflow:auto;height:100%;overscroll-behavior:contain}
+#inside{overflow:auto;height:100%;scroll-padding-top:4.75rem}
 .drawer-controls{position:sticky;top:0;background:var(--surface);z-index:2;gap:.4rem;border-bottom:1px solid var(--border);padding:.88rem 1.25rem}
 .drawer-controls>span{margin-right:auto;font:.85rem var(--mono);color:var(--ink-2)}
 .drawer-content{padding:1.5rem}.drawer-content h2{font-size:1.6rem;text-wrap:balance;margin-bottom:.8rem}
 .drawer-content p{color:var(--ink-2);font-size:1rem;line-height:1.5;margin-top:.75rem}
 .drawer-content section,.drawer-content footer{border-top:1px solid var(--border);padding-top:1.35rem;margin-top:1.35rem}
 .drawer-content h3{display:flex;align-items:center;gap:.6rem;margin-bottom:.7rem}
+.drawer-content h3 small{padding:.12rem .45rem;border-radius:1rem;letter-spacing:normal;background:var(--surface-3);color:var(--ink)}
 .drawer-content code{display:block;font:.85rem/1.6 var(--mono);overflow-wrap:anywhere;color:var(--ink-2)}
 .drawer-content footer{font-size:.86rem;color:var(--ink-3)}
 .links{margin-top:1.2rem;gap:.5rem}
@@ -258,6 +259,10 @@ dialog::backdrop{background:#08090b78;backdrop-filter:blur(2px)}
   .map-tools{font-size:.85rem}.map-tools>span span{display:none}
 }
 @media(max-width:34rem){
+  .stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.18rem .45rem;max-height:6.6rem;overflow:auto}
+  .stats .stat{min-height:1.85rem;white-space:normal}
+  .axis div{font-size:.73rem}
+  .axis span{display:none}
   .top-actions{gap:.1rem}#stamp{font-size:.72rem;margin:0 .18rem}#stamp time{display:block;max-width:5rem;text-align:right}
   .title h1{font-size:1rem}.head-top{padding-left:.6rem}
   .controls{gap:.5rem}.query{min-width:6.4rem;gap:.35rem;padding:0 .52rem}kbd{display:none}
@@ -271,8 +276,6 @@ dialog::backdrop{background:#08090b78;backdrop-filter:blur(2px)}
   .embedded #repo{font-size:.78rem}
   .choice select{padding-left:.46rem;padding-right:1.18rem;font-size:.8rem}
   .choice:after{right:.5rem}
-  .axis div{font-size:.73rem}
-  .axis span{display:none}
   .map-foot{font-size:.79rem;padding:.5rem .72rem}
 }
 @media(max-width:22rem){

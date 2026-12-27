@@ -51,6 +51,32 @@ for (const width of [1440, 390]) test('Build progress stays navigable at ' + wid
   expect(errors).toEqual([])
 })
 
+test('On a phone, trace a single remaining prerequisite and see all four unfinished states', async ({page})=>{
+  await page.setViewportSize({width:320,height:760})
+  const open=new Set([9076,9119,9133,9064,9318])
+  const issues=saved.issues.map(({n}:{n:number})=>({
+    n, closed:!open.has(n), complete:!open.has(n), time:saved.checked, percent:null,
+    tags:n===9064?['agent:blocked']:['human:todo']
+  }))
+  const prs=[{n:9076,number:10000,draft:true,merged:false}]
+  await page.route('**/build/snapshot.json', r=>r.fulfill({json:{plan,saved:{...saved,issues,prs}}}))
+  await page.route('https://api.github.com/**', r=>r.abort())
+  await page.goto('./v1/build-order#list?ticket=9076')
+  const frame=page.frameLocator('.build-example iframe')
+  const dialog=frame.getByRole('dialog')
+  await expect(dialog).toBeVisible()
+  const stats=frame.locator('#totals .stats')
+  await expect(stats.locator('button')).toHaveCount(4)
+  expect(await stats.evaluate(el=>el.scrollWidth<=el.clientWidth && el.scrollHeight<=el.clientHeight)).toBe(true)
+  const last=dialog.locator('section').filter({hasText:'Waiting only on #9076'})
+  await expect(last.locator('[data-pick]')).toHaveCount(1)
+  await last.locator('[data-pick="9119"]').click()
+  await expect(page).toHaveURL(/ticket=9119/)
+  await expect(dialog.getByRole('heading',{name:/Unfinished prerequisites/})).toHaveText(/1$/)
+  await dialog.locator('[data-pick="9076"]').click()
+  await expect(dialog.locator('[data-pick="9133"]')).toHaveCount(1)
+})
+
 test('A merged PR never closes an open issue, and partial refreshes keep prior evidence', async ({page})=>{
   let second=false
   const at='2099-12-26T00:00:00Z'
@@ -83,6 +109,21 @@ test('A merged PR never closes an open issue, and partial refreshes keep prior e
   await frame.locator('#view [data-pick="9064"]').click()
   await expect(frame.locator('#detail')).toContainText('#99999 / Merged')
   await expect(frame.locator('#detail .state')).toHaveText('Blocked')
+})
+
+test('A short landscape screen can scroll past the filters to the graph', async ({page})=>{
+  await page.setViewportSize({width:480,height:320})
+  await page.route('https://api.github.com/**', r=>r.abort())
+  await page.goto('./build/index.html#dag?chain=9076')
+  await expect(page.locator('#warn')).toBeVisible()
+  const canvas=page.locator('.bo-scroll')
+  await expect(canvas).toBeAttached()
+  await page.locator('.progress').hover()
+  await page.mouse.wheel(0,640)
+  await expect(canvas).toBeInViewport({ratio:0.8})
+  expect(await canvas.locator('.axis div').evaluateAll(rows=>rows.every(row=>row.scrollHeight<=row.clientHeight))).toBe(true)
+  await page.locator('.mark[data-id="9076"]').click()
+  await expect(page.getByRole('dialog')).toBeVisible()
 })
 
 for (const width of [1440, 320]) test('Standalone dashboard and architecture guide at '+width, async ({page})=>{
