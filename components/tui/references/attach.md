@@ -18,6 +18,8 @@ Use the saved `sid`, `wid`, `pane`, pane process `pid` and physical session laun
 
 This example requires a detached, ungrouped session and one pane in an unlinked target window. Sibling tabs can remain. Require a trusted configuration with no hooks, focus events or attach, resize or detach behavior that could affect work. Detaching the last client must leave the session alive.
 
+Even with `-r`, the only attached client can resize a worker and send it `SIGWINCH`. Require an existing `window-size manual` on every tab of this private server, including siblings. Check each effective setting because a tab can override the default. Keep the window list and settings stable throughout the visit. If the owner cannot verify this, return `unsupportedAttach`. Never change sizing to make attachment possible.
+
 Check the existing key bindings first. Even a read-only client can use `switch-client` and `detach-client` bindings. Permit only this client's detach, here Ctrl-b then d. Default bindings include session switching. If the owner cannot enforce this restriction, return `unsupportedAttach` without changing the server. Passing `-f /dev/null` cannot reset it.
 
 ```bash
@@ -26,7 +28,7 @@ fields='#{session_id}|#{window_id}|#{pane_id}|#{pane_pid}|#{pane_dead}|#{session
 fields+='|#{window_panes}|#{window_linked}|#{session_grouped}|#{session_attached}'
 ## Check the original detached target without starting a server.
 same_detached_tab() {
-  local row charmap
+  local row charmap tabs tab found=no
   charmap=$(locale charmap 2>/dev/null) &&
     [[ $charmap == UTF-8 && $tmux_bin == /* && -x $tmux_bin && $socket == /* && -S $socket &&
        $sid =~ ^\$[0-9]+$ && $wid =~ ^@[0-9]+$ && $pane =~ ^%[0-9]+$ &&
@@ -34,7 +36,13 @@ same_detached_tab() {
        $root != *[#\|]* && -d $root && -x $root ]] &&
     (cd -P -- "$root" && [[ $PWD == "$root" ]]) &&
     row=$("${tm[@]}" -N list-panes -t "$sid:$wid" -F "$fields") &&
-    [[ $row == "$sid|$wid|$pane|$pid|0|$root|1|0|0|0" ]]
+    [[ $row == "$sid|$wid|$pane|$pid|0|$root|1|0|0|0" ]] || return 1
+  tabs=$("${tm[@]}" -N list-windows -a -F '#{window_id}|#{window-size}') || return 1
+  while IFS= read -r tab; do
+    [[ $tab =~ ^@[0-9]+\|manual$ ]] || return 1
+    if [[ $tab == "$wid|manual" ]]; then found=yes; fi
+  done <<< "$tabs"
+  [[ $found == yes ]]
 }
 same_detached_tab
 ```
@@ -60,4 +68,6 @@ For `intent=detach`, press Ctrl-b then d in the viewing terminal. Never detach a
 
 Have the owner reread the original tab and obtain fresh independent Runner status. Report `workerUnchanged=true` only when the same worker remains running. Report a confirmed change as `false` and missing or timed-out evidence as `null` (unknown). A successful detach proves only that the viewer left.
 
-**Disposable check.** Use a dummy worker that records input, a sibling tab and a marked pager. Focus twice and require one viewer on the same pane. Test ordinary text only on the dummy. Expect zero input, one surviving worker, intact siblings and the same marked row after detach. Repeat with a suspended worker, duplicate binding, replaced server and a provider offering writable or waking attachment. Expect zero new connections. Simulate a status timeout after a valid detach and keep the result unknown.
+**Disposable check.** Use a dummy worker that records input and `SIGWINCH`, a sibling tab and a marked pager. Try automatic sizing on just one sibling. Expect refusal before selection. With every tab already manual, compare each window's width and height before, during and after a much smaller sole viewer attaches. Expect no resize or signal.
+
+Focus twice and require one viewer on the same pane. Test ordinary text only on the dummy. Expect zero input, one surviving worker, intact siblings and the same marked row after detach. Repeat with a suspended worker, duplicate binding, replaced server and a provider offering writable or waking attachment. Expect zero new connections. Simulate a status timeout after a valid detach and keep the result unknown.
