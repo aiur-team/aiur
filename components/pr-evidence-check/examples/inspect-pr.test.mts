@@ -81,6 +81,9 @@ test('the same job for two events needs both, and one never answers for the othe
   assert.deepEqual(await look({ required, runs: [grouped] }), ['missing', 'satisfied'])
   assert.deepEqual(await look({ required, runs: [pulled] }), ['satisfied', 'missing'])
   assert.deepEqual(await look({ required: [...required].reverse(), runs: [pulled] }), ['missing', 'satisfied'])
+  // The event alone makes two proofs, also on one ref.
+  const manual = { ...pull, event: 'workflow_dispatch' }
+  assert.deepEqual(await look({ required: [{ ...tests, trigger: pull }, { ...tests, trigger: manual }], runs: [pulled] }), ['satisfied', 'missing'])
   // The commit scope and the scope of this pull request are two proofs as well.
   const scoped = [tests, { ...tests, scope: 'pr' }] as Proof[]
   assert.deepEqual(await look({ required: scoped, runs: [run({ pr: 8 })] }), ['satisfied', 'missing'])
