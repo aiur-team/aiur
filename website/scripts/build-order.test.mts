@@ -57,6 +57,33 @@ test('Work links stay on the V1 plan and ignore ambiguous references and inciden
   }
 })
 
+test('Each ticket directly resolved by a grouped implementation keeps the PR link',()=>{
+  const linked=(ref:string,body:string)=>workLinks(plan,[{...pr,head:{ref},body}]).map(p=>p.n).sort()
+  assert.deepEqual(linked('build/9063-build','Resolves #9061, #9062 and #9063. After #9064.'),[9061,9062,9063])
+  assert.deepEqual(linked('build/9063-a','Also resolves #9761. Resolves #9061 and #9063.'),[9061,9063])
+  assert.deepEqual(linked('components/9062-policy','Refs #9062, #9063. See #9064.'),[9062,9063])
+  assert.deepEqual(linked('build/9062-action','Refs #9062, refs #9063. Refs #9064.'),[9062,9063])
+  assert.deepEqual(linked('components/9061','Refs #9061. Context in #9062.'),[9061])
+  assert.deepEqual(linked('build/9061-one','Resolves #9061 after #9062 and #9063.'),[9061])
+  assert.deepEqual(linked('build/9061-one','Refs #9062, #9063'),[9061])
+  assert.deepEqual(linked('donate/9061','Resolves #9061 and #9062.'),[9061])
+  assert.deepEqual(linked('build/9999-check','Refs #9999, #9061'),[])
+  assert.deepEqual(linked('research/prior','Refs #9062, #9063.'),[])
+  assert.deepEqual(linked('other','It resolves #9062 and #9063'),[])
+})
+
+test('An incomplete prerequisite stays visible before release from triage',()=>{
+  const [first,second]=plan.tickets
+  assert(second.need.includes(first.n))
+  const projectWith=(completed:boolean)=>{
+    const base=observation({...issue,number:first.n,state:completed?'closed':'open',state_reason:completed?'completed':null})
+    const next=observation({...issue,number:second.n,labels:['needs-triage','human:todo','donate:open']})
+    return project(plan,{issues:[base,next],prs:[]}).by.get(second.n)
+  }
+  assert.equal(projectWith(false).state,'waiting')
+  assert.equal(projectWith(true).state,'planned')
+})
+
 test('Only reported progress is shown. Reopen and closed-as-declined cannot count as complete',()=>{
   const view=(patch:object)=>{
     const fact=observation({...issue,...patch})
