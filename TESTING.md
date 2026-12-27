@@ -59,7 +59,7 @@ Declare files read by subprocesses, computed imports, directory scans and fixtur
 When `wire` is true, use stable Cargo and rustc on `PATH`. With rustup, first run `export PATH="$(dirname "$(rustup which --toolchain stable cargo)"):$PATH"`. A missing reader or an ignored comparison fails the check.
 
 - **Prepare and run** with `AIUR_PREPARE_WIRE=1`. CI checks the two file digests, fetches locked dependencies into an empty temporary home and runs `cargo test --frozen` on a copy of the original inputs. Cargo’s offline flag leaves build scripts free to use the network. Review the locked crates and their build scripts before changing the [pinned digests](scripts/ci/wire.mts).
-- **Reuse downloaded files** by omitting that flag and setting `AIUR_WIRE_HOME` to an absolute, dedicated Cargo home prepared with `CARGO_HOME="$AIUR_WIRE_HOME" cargo fetch --locked --manifest-path checks/shared-contracts-rust/Cargo.toml`. Only the registry archives and index are copied. Use the same environment for `--all`.
+- **Reuse downloaded files** by omitting that flag and setting `AIUR_WIRE_HOME` to an absolute, dedicated Cargo home previously populated from this reviewed lock by a trusted build. Only the registry archives and index are copied. Keep temporary storage outside projects with Cargo settings. Use the same environment for `--all`.
 
 This checks Rust against known outcomes. Agreement with a separately installed Node consumer needs its own run.
 

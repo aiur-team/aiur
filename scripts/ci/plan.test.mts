@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import { mkdtempSync, mkdirSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
 import { test } from 'node:test'
 import { files } from '../../docs/formal/catalog.mts'
@@ -9,7 +11,7 @@ import { ts } from '../api-docs/inspect.mts'
 import { checkSourceReferences } from '../packages/compile.mts'
 import { packagesFor } from './packages.mts'
 import { cratesFor } from './crates.mts'
-import { checkWireReport } from './wire.mts'
+import { checkWire, checkWireReport } from './wire.mts'
 import { plan } from './plan.mts'
 import { compare, snapshot } from './revisions.mts'
 
@@ -268,9 +270,31 @@ test('green Rust totals cannot replace a missing or skipped comparison', () => {
   const output = names.map(name => 'test ' + name + ' ... ok').join('\n')
     + '\ntest result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out;'
   checkWireReport(output)
+  assert.throws(() => checkWireReport(output.replace('4 passed', '0 passed')), /Incomplete/)
+  assert.throws(() => checkWireReport(output + '\n' + output), /Incomplete/)
   for (const name of names) assert.throws(() => checkWireReport(output.replace(name, 'another_test')), /Incomplete/)
   for (const count of ['ignored', 'filtered out']) {
     assert.throws(() => checkWireReport(output.replace('0 ' + count, '1 ' + count)), /Incomplete/)
+  }
+})
+
+test('the Rust check refuses missing or linked caches and inherited settings before invoking Cargo', () => {
+  const root = mkdtempSync(resolve(tmpdir(), 'wire-test-'))
+  const old = process.env.TMPDIR
+  try {
+    process.env.TMPDIR = root
+    assert.throws(() => checkWire(false), /Missing Rust wire/)
+    mkdirSync(resolve(root, 'registry'))
+    symlinkSync(resolve(root, 'registry/absent'), resolve(root, 'registry/cache'), 'dir')
+    assert.throws(() => checkWire(false, root), /regular files/)
+    mkdirSync(resolve(root, '.cargo'))
+    writeFileSync(resolve(root, '.cargo/config.toml'), '# local settings')
+    assert.throws(() => checkWire(false), /Cargo configuration/)
+    assert.deepEqual(readdirSync(root).sort(), ['.cargo', 'registry'])
+  } finally {
+    if (old === undefined) delete process.env.TMPDIR
+    else process.env.TMPDIR = old
+    rmSync(root, { recursive: true, force: true })
   }
 })
 

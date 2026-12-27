@@ -2,7 +2,7 @@
 
 use serde_core::de::{Deserializer, Error, MapAccess, Visitor};
 use serde_json::{Value, json, value::RawValue};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 #[derive(Debug, PartialEq)]
@@ -91,9 +91,31 @@ fn original_wire_bytes() {
     let fixtures: Value = serde_json::from_str(ORIGINAL).unwrap();
     assert_eq!(fixtures["supportedMajor"], 1);
     let cases = fixtures["cases"].as_array().unwrap();
-    assert_eq!(cases.len(), 14);
+    let mut required = BTreeSet::from([
+        "old success",
+        "additive success",
+        "leading zeros",
+        "non-ASCII revision",
+        "typed error",
+        "additive error reason",
+        "incompatible error shape",
+        "unsupported major",
+        "unsupported major with a new shape",
+        "numeric revision",
+        "missing revision",
+        "result and error",
+        "no outcome",
+        "text major",
+    ]);
+    let mut distinct = BTreeSet::new();
     for case in cases {
         let wire = case["wire"].as_str().unwrap().as_bytes();
+        let name = case["name"].as_str().unwrap();
+        assert!(required.remove(name), "unknown or duplicate case: {name}");
+        assert!(
+            !wire.is_empty() && distinct.insert(wire),
+            "empty or duplicate wire: {name}"
+        );
         let got = decode(wire);
         assert!(
             fixture_matches(&got, &case["expect"]),
@@ -101,6 +123,7 @@ fn original_wire_bytes() {
             case["name"]
         );
     }
+    assert!(required.is_empty(), "missing cases: {required:?}");
 }
 
 #[test]
