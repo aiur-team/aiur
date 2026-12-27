@@ -136,8 +136,10 @@ For a handoff, import the public entries used by the caller. Each case gets a se
 | --- | --- |
 | `node scripts/packages/check.mts project-setup group-skills configuration` | [Resume setup](scripts/packages/cases/setup.test.mjs) after losing a skill receipt. Preserve a newer edit and check the current limit before writing settings. |
 | `node scripts/packages/check.mts group-build-order group-tickets group-scheduler` | [Preview placement](scripts/packages/cases/placement.test.mjs) with missing delivery evidence, an expired observation and a restarted host. |
+| `node scripts/packages/check.mts event-journal repository-mirror` | [Replay a comment](scripts/packages/cases/replay.test.mjs) after losing the journal reply. Keep the cursor during a missing page and deliver the next edit once. |
+| `node scripts/packages/check.mts group-runner group-workflow` | [Resume one step](scripts/packages/cases/resume.test.mjs) from two callers. Respect a hold, admit the saved key once and keep the original deadline after a restart. |
 
-The setup case writes temporary files. Both cases simulate permissions and host state. Neither launches a worker. A matching file alone cannot confirm skill ownership.
+The examples use temporary files or SQLite where needed. Permissions, host state, remote pages and worker outcomes are simulated. No worker launches. A matching file alone cannot confirm skill ownership.
 
 For a nested package use `node scripts/packages/check.mts request-widget` for the installed entry or `node --test components/request/request-widget/card.test.ts` for its source. The broader `--for request` includes both the service and widget.
 
