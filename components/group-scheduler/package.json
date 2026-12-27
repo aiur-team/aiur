@@ -5,12 +5,14 @@
   "license": "Apache-2.0",
   "type": "module",
   "files": [
+    "dist/pace.js", "dist/pace.d.ts",
     "dist/place.js", "dist/place.d.ts",
     "dist/service.js", "dist/service.d.ts",
     "dist/targets.js", "dist/targets.d.ts",
     "NOTICE"
   ],
   "exports": {
+    "./pace": { "types": "./dist/pace.d.ts", "import": "./dist/pace.js" },
     "./place": { "types": "./dist/place.d.ts", "import": "./dist/place.js" },
     "./service": { "types": "./dist/service.d.ts", "import": "./dist/service.js" },
     "./targets": { "types": "./dist/targets.d.ts", "import": "./dist/targets.js" }
