@@ -54,7 +54,10 @@ export function recordSignal(signal: Signal, { episodes, seen }: Incidents) {
     if (known.content !== content) return 'conflict'
     // A copy can arrive before the opening it repeats. Recovery must cover the earlier position too.
     const line = known.episode.positions.get(stream)
-    if (known.episode.id === event && line && sequence < line.first) line.first = sequence
+    if (known.episode.id === event && line && sequence < line.first) {
+      if (line.first === line.latest) line.latest = sequence
+      line.first = sequence
+    }
     return view(known.episode, false, true)
   }
 

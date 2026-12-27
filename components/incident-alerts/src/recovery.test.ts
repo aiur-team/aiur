@@ -81,6 +81,17 @@ test('a missed recovery followed by another failure cannot close both outages on
   assert.equal(state.episodes.get(incident)![0].active, true)
 })
 
+test('an opening copy alone does not count as another failure after recovery', () => {
+  for (const retry of [2, 4]) {
+    const state = empty()
+    const { episode } = fail(state, 3, { eventId: 'e1', run: 'r1', evidenceRef: 'log1' })
+    assert.equal(applyRecovery(up(episode, 2), state, monitor(2, 3)), 'gap')
+    assert.equal(fail(state, 1).duplicate, true)
+    const closed = accept(state, up(episode, retry), monitor(1, Math.max(3, retry)))
+    assert.deepEqual([closed.active, closed.affectedRuns], [false, 1])
+  }
+})
+
 test('a recovery before the first copy cannot clear a later failure on reannouncement', () => {
   const state = empty()
   const { incident, episode } = fail(state, 3, { eventId: 'e1', run: 'r1', evidenceRef: 'log1' })

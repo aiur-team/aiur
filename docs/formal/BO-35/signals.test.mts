@@ -121,9 +121,22 @@ test('BO-35 recovery: an event that is sent again at a new position fills that p
   assert.deepEqual(replay([copy, first, back, second, back]).answers, ['opened', 'repeat', 'gap', 'counted', 'closed'])
 })
 
+test('BO-35 recovery: an opening copied after its own recovery is still one failure', () => {
+  const first = failed(1, 'r1'), copy = { ...first, sequence: 3 }
+  const back = at(2, 'recovered', { episode: first.id })
+  assert.deepEqual(replay([first, copy]).state, replay([copy, first]).state)
+  const delivered = [copy, back, first]
+  assert.equal(replay([...delivered, back], 'a repeat keeps its place').answers.at(-1), 'gap')
+  for (const last of [back, at(4, 'recovered', { episode: first.id })]) {
+    assert.deepEqual(replay([...delivered, last]).answers, ['opened', 'gap', 'repeat', 'closed'])
+  }
+  const newer = [...delivered, failed(4, 'r1'), at(5, 'recovered', { episode: first.id })]
+  assert.equal(replay(newer).answers.at(-1), 'gap')
+})
+
 test('BO-35 bounded: every order of the four short histories', () => {
   const four = [generations, late, early, again].map(history => explore(undefined, undefined, empty, history))
-  assert.deepEqual(four.map(({ states, steps, fault }) => [states, steps, fault]), [[176, 2_464, undefined], [119, 1_428, undefined], [40, 400, undefined], [35, 280, undefined]])
+  assert.deepEqual(four.map(({ states, steps, fault }) => [states, steps, fault]), [[176, 2_464, undefined], [119, 1_428, undefined], [40, 400, undefined], [33, 264, undefined]])
   assert.deepEqual([explore('compare two generations', undefined, empty, generations).fault,
     explore('close without the missing events', undefined, empty, late).fault,
     explore('a check before its deployment', undefined, empty, early).fault,

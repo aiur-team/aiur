@@ -4,7 +4,7 @@ export type Event = {
   // evidence points to what the source saw. The same ID with other evidence is another fact.
   resource: string, cause: string | null, evidence: string, run?: string | null, episode?: string, revision?: string
 }
-type Episode = { group: string, first: string, runs: readonly string[], unknownRun: boolean, active: boolean, fixed: boolean, began: number,
+type Episode = { group: string, first: string, otherFailure: boolean, runs: readonly string[], unknownRun: boolean, active: boolean, fixed: boolean, began: number,
   latest: Readonly<Record<string, number>> }
 
 export type Book = {
@@ -31,7 +31,11 @@ const join = (...parts: (string | number | null)[]) => JSON.stringify(parts)
 
 // The first event of an outage can be heard again at an older position. Then the outage began there.
 const earlier = (episodes: Book['episodes'], id: string, sequence: number, stream: string) =>
-  episodes.map(item => item.first === id && item.latest[stream] !== undefined ? { ...item, began: Math.min(item.began, sequence) } : item)
+  episodes.map(item => {
+    if (item.first !== id || item.latest[stream] === undefined || sequence >= item.began) return item
+    // An opening reported twice is still one failure, even if it was copied after recovery.
+    return { ...item, began: sequence, latest: item.otherFailure ? item.latest : { [stream]: sequence } }
+  })
 
 /** What one signal changes in the saved outages. */
 export function record(s: Book, e: Event, authority: boolean, weaker?: Weaker): { state: Book, answer: Answer } {
@@ -68,7 +72,7 @@ export function record(s: Book, e: Event, authority: boolean, weaker?: Weaker): 
     const open = s.episodes.find(item => item.group === group && item.active)
     const old = open ?? { group, first: id, runs: [], unknownRun: false, active: true, fixed: false, began: e.sequence, latest: {} }
     const runs = e.run && (weaker === 'a repeat counts' || !old.runs.includes(e.run)) ? [...old.runs, e.run].sort() : old.runs
-    const next = { ...old, runs, unknownRun: old.unknownRun || (!e.run && weaker !== 'ignore an unknown run'), latest: { ...old.latest, [stream]: Math.max(e.sequence, old.latest[stream] ?? 0) } }
+    const next = { ...old, otherFailure: !!open, runs, unknownRun: old.unknownRun || (!e.run && weaker !== 'ignore an unknown run'), latest: { ...old.latest, [stream]: Math.max(e.sequence, old.latest[stream] ?? 0) } }
     return save(open ? 'counted' : 'opened', { episodes: open ? replace(next) : [...s.episodes, next] }, next)
   }
   const name = join(group, stream, e.episode!), first = Math.min(e.sequence, s.ended[name] ?? e.sequence)
