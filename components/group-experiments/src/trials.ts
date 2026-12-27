@@ -17,8 +17,9 @@ export type Trial = Identity & Readonly<{
   result: 'pass' | 'fail' | 'timeout' | 'missing'
   /** Opaque receipt authenticated by the independent verifier for this trial and study. */
   evidence: string | null
+  /** Lower bound while missing. Only a terminal report can establish the final duration. */
   elapsedMs: number | null
-  /** Exact unsigned decimal micros. */
+  /** Final charge in unsigned decimal micros. Keep null until the cost is known. */
   costMicros: string | null
 }>
 
@@ -73,18 +74,24 @@ function exposure(unit: Issued, row: Trial): Exposure {
   return row.served === null || row.servedBuildDigest === null ? 'unknown' : 'matched'
 }
 
-function combine(old: Trial, incoming: Trial) {
+function combine(old: Trial, incoming: Trial, lowerBound: number | null) {
   if (old.trialId !== incoming.trialId || old.source !== incoming.source) return
   const merged = { ...old }
   let changed = false
   for (const key of facts) {
+    if (key === 'elapsedMs') continue
     const before = old[key], after = incoming[key]
     if (before === after || after == null || (key === 'result' && after === 'missing')) continue
     if (before !== null && !(key === 'result' && before === 'missing')) return
     Object.assign(merged, { [key]: after })
     changed = true
   }
-  return changed ? merged : old
+  const before = old.result === 'missing' ? null : old.elapsedMs
+  const after = incoming.result === 'missing' ? null : incoming.elapsedMs
+  if (before !== null && after !== null && before !== after) return
+  const elapsedMs = merged.result === 'missing' ? lowerBound : before ?? after
+  if (elapsedMs !== null && lowerBound !== null && elapsedMs < lowerBound) return
+  return changed || old.elapsedMs !== elapsedMs ? { ...merged, elapsedMs } : old
 }
 
 /**
@@ -121,6 +128,7 @@ export function recordTrial(sheet: TrialSheet, next?: Trial):
   }
 
   const trials: Trial[] = []
+  const bounds = new Map<string, number>()
   const byIssue = new Map<string, Trial>()
   const owner = new Map<string, string>()
   for (let i = 0; i < sheet.trials.length + (next === undefined ? 0 : 1); i++) {
@@ -131,9 +139,13 @@ export function recordTrial(sheet: TrialSheet, next?: Trial):
     if (!issue) return 'notIssued'
     if (row.unitId !== issue.unitId || (owner.has(row.trialId) && owner.get(row.trialId) !== row.id)) return 'conflictingTrial'
     const old = byIssue.get(row.id)
-    const merged = old ? combine(old, row) : { ...row }
+    const bound = bounds.get(row.id) ?? null
+    const raised = row.result === 'missing' && row.elapsedMs !== null && (bound === null || row.elapsedMs > bound)
+    if (raised) bounds.set(row.id, row.elapsedMs)
+    const merged = old ? combine(old, row, bounds.get(row.id) ?? null) : { ...row }
     if (!merged) return 'conflictingTrial'
-    if (merged === old) continue
+    // A terminal outcome can arrive without a clock. Preserve the bound for later checks.
+    if (merged === old && !(raised && merged.elapsedMs === null)) continue
     trials.push(Object.freeze({ ...row }))
     byIssue.set(row.id, merged)
     owner.set(row.trialId, row.id)

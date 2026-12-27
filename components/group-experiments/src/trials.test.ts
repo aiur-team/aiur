@@ -192,7 +192,10 @@ test('every pair of partial receipts either fills the same known facts or confli
     assert.ok(typeof result === 'object')
     assert.equal(result.trials.length, (right & ~left) === 0 ? 1 : 2)
     assert.equal(result.rows.length, 1)
-    assert.deepEqual(result.rows[0], { ...sheet.issued[0], ...partial(left | right),
+    const expected = partial(left | right)
+    const finalClock = (left & 20) === 20 || (right & 20) === 20
+    const elapsedMs = expected.result === 'missing' || finalClock ? expected.elapsedMs : null
+    assert.deepEqual(result.rows[0], { ...sheet.issued[0], ...expected, elapsedMs,
       exposure: ((left | right) & 3) === 3 ? 'matched' : 'unknown' })
   }
   for (const change of [

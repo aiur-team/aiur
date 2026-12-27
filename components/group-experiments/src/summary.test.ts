@@ -34,6 +34,37 @@ function pass(sheet: TrialSheet, index: number): Trial {
   }
 }
 
+test('running times are lower bounds until a final receipt supplies the clock', () => {
+  const sheet = worksheet(1)
+  const final = pass(sheet, 0)
+  const running = (elapsedMs: number): Trial => ({
+    ...final, result: 'missing', evidence: null, elapsedMs, costMicros: null,
+  })
+  const early = running(52), later = running(60)
+  for (const trials of [[early, later], [later, early]]) {
+    const saved = read({ ...sheet, trials })
+    assert.equal(saved.units[0].censoredMs, 60)
+    assert.equal(saved.missing, 1)
+    for (const sequence of [[...trials, final], [final, ...trials], [early, final, later]]) {
+      const outcome = read({ ...sheet, trials: sequence })
+      assert.equal(outcome.units[0].elapsedMs, 500)
+      assert.equal(outcome.verified, 1)
+    }
+  }
+  const noClock = { ...final, elapsedMs: null }
+  for (const trials of [[early, noClock], [noClock, early]]) {
+    const saved = recordTrial({ ...sheet, trials })
+    assert.ok(typeof saved === 'object')
+    assert.equal(read(saved).verified, 0)
+    assert.equal(saved.rows[0].elapsedMs, null)
+    assert.equal(recordTrial(saved, { ...final, elapsedMs: 51 }), 'conflictingTrial')
+    assert.equal(read({ ...sheet, trials: [...trials, final] }).verified, 1)
+  }
+  for (const trials of [[final, running(501)], [running(501), final], [final, { ...final, elapsedMs: 499 }]]) {
+    assert.equal(summarize({ ...sheet, trials }), 'conflictingTrial')
+  }
+})
+
 function read(sheet: TrialSheet) {
   const result = summarize(sheet)
   assert.ok(typeof result === 'object', String(result))
