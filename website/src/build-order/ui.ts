@@ -1,4 +1,4 @@
-import { matchesStatus, states, type Ticket } from './model.js'
+import { kinds, matchesStatus, states, type Ticket } from './model.js'
 
 export const esc = (s:unknown) => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!))
 export const $ = <T extends HTMLElement = HTMLElement>(selector:string) => document.querySelector<T>(selector)!
@@ -50,6 +50,17 @@ export const countDone = (a:Ticket[]) => a.filter(t=>t.state==='done').length
 export const rate = (a:Ticket[]) => a.length ? Math.round(1000*countDone(a)/a.length)/10 : 0
 
 export const filters = {...states,held:'On hold',recheck:'Complete with unfinished prerequisites'}
+
+/** Each total covers the full plan, including after a reader narrows the visible tickets. */
+export function kindChoices(data:Ticket[]){
+  return Object.entries(kinds).map(([kind,label])=>{
+    const tickets=data.filter(t=>t.kind===kind)
+    if(!tickets.length)return ''
+    const done=countDone(tickets)
+    return `<button data-kind="${kind}" aria-pressed="false" aria-label="${label}, ${done} of ${tickets.length} complete">
+      <span>${label}</span><i aria-hidden="true" style="--share:${rate(tickets)}%"></i><b>${done}/${tickets.length}</b></button>`
+  }).join('')
+}
 
 /** Keep the overview totals disjoint while allowing intersecting filters in the menu. */
 export function statusChoices(data:Ticket[]){

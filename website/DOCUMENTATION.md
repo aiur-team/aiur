@@ -176,6 +176,8 @@ Keep the JSON outside the public tree. For archived diagrams and Runner’s sepa
 
 ## Build dashboard
 
+Each ratio counts completed tickets across the entire plan. Select **Contracts**, **Operations** or **Caller checks** to narrow any view. Combine that choice with status or search. `/docs/v1/build-order#list?kind=consumer` lists tickets that exercise a component from another tool, project or example. Some use a documented rehearsal. Check the linked evidence for live use.
+
 Open a waiting ticket to see its unfinished prerequisites first. **Waiting only on** lists tickets with this one direct prerequisite left. Closing it still leaves triage and review rules in effect. Completed handoffs stay in **Recheck** until their missing inputs are complete.
 
 `/docs/v1/build-order#activity` shows 72 hours of merged and open pull requests targeting `v1`, including drafts and fixes outside the ticket plan. The tab displays its own snapshot time. The links open GitHub for the current lists.
