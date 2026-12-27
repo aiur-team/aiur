@@ -47,6 +47,12 @@ export function projectScope({ major, order, analysis }: AnnotatedOrder, scope: 
     else if (!opaque.has(ticket)) { opaque.add(ticket); holds.push({ ticket, restricted: true }) }
   }
 
+  // An unnamed hold always sits between readable checks and gates for its ticket.
+  if (opaque.size) {
+    const rank = (hold: (typeof holds)[number]) => 'restricted' in hold ? 1 : hold.kind === 'check' ? 0 : 2
+    holds.sort((a, b) => a.ticket === b.ticket ? rank(a) - rank(b) : a.ticket < b.ticket ? -1 : 1)
+  }
+
   return {
     revision: order.revision, feature: scope.feature,
     selected: scope.selected !== undefined && visible.has(scope.selected) ? scope.selected : null,

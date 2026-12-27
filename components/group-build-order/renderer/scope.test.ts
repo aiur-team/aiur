@@ -71,6 +71,28 @@ test('a readable blocker beside a restricted one keeps both holds', () => {
   assert.deepEqual([gated.holds.length, gated.complete], [2, false])
 })
 
+test('equivalent unresolved dependencies keep the same label, links and reading order', () => {
+  const edges: Edge[] = [...example, ['D', 'depends_on', '1'], ['D', 'depends_on', 'Z'],
+    ['D', 'gates', 'review'], ['D', 'gates', 'signoff']]
+  const show = (checks: string[], gates: string[]) => {
+    const plan = annotate(edges, { revision: 'r1', checks, gates }, ['review', 'signoff'])
+    return view(plan, [], { selected: 'D', readable: { tickets: everything, gates: ['review'] } })
+  }
+  const waiting = show([], [])
+  assert.deepEqual(waiting.holds, [
+    { ticket: 'D', on: 'A', kind: 'check' }, { ticket: 'D', restricted: true }, { ticket: 'D', on: 'review', kind: 'gate' },
+  ])
+  for (const checks of [[], ['1'], ['Z'], ['1', 'Z']]) for (const gates of [[], ['signoff']]) {
+    const projected = show(checks, gates)
+    if (checks.length === 2 && gates.length) {
+      assert.deepEqual(projected, { ...waiting, holds: waiting.holds.filter(hold => 'on' in hold) })
+    } else {
+      assert.deepEqual(projected, waiting)
+      assert.equal(html(projected), html(waiting))
+    }
+  }
+})
+
 test('a finished restricted blocker clears the hold but the view stays incomplete', () => {
   const result = view(annotate(example, { revision: 'r1', checks: ['A'], gates: [] }), ['A'])
   assert.deepEqual([result.holds, result.complete], [[], false])
