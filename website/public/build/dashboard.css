@@ -50,6 +50,8 @@ h1,h2,h3,p,dl,dd{margin:0}svg{flex-shrink:0;vertical-align:middle;display:inline
 #warn{padding:.35rem var(--pad);background:var(--surface-2);font-size:.9rem;color:var(--active)}
 .progress{padding:1.12rem var(--pad) 0}
 .totals{gap:1rem 1.5rem;flex-wrap:wrap;justify-content:space-between}
+.completion{display:flex;align-items:center;gap:.45rem .85rem;flex-wrap:wrap}
+.stat.recheck{--tone:var(--pending);background:color-mix(in srgb,var(--tone) 7%,transparent);padding:.24rem .45rem}
 .summary{gap:.6rem;white-space:nowrap}
 .summary strong{font-size:1.83rem;letter-spacing:-.045em;line-height:1;font-variant-numeric:tabular-nums}
 .summary small{font:600 1.25rem "Space Grotesk",sans-serif;letter-spacing:-.02em}
@@ -228,6 +230,7 @@ dialog::backdrop{background:#08090b78;backdrop-filter:blur(2px)}
   .selectors{flex-basis:100%}.progress{padding-top:1rem}.stats{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;max-width:100%;padding:2px}
   .totals{display:grid;grid-template-columns:100%;gap:.6rem}
   .phases{height:.78rem;margin-top:.54rem;gap:2px}.phases button{gap:0}
+  .completion{justify-content:space-between;gap:.32rem}.stat.recheck{font-size:.8rem}
   .summary strong{font-size:1.5rem}.summary b{margin-left:auto}
   .tile-foot .meta{font-size:.75rem}.bo-dep{display:none}
   .tile-head{display:block}.tile-head .owner{display:block}
@@ -248,7 +251,7 @@ dialog::backdrop{background:#08090b78;backdrop-filter:blur(2px)}
   .tks-h,.rank{display:none}.list-row{display:block;padding:.7rem .85rem}
   .ticket-line{display:flex;align-items:center;justify-content:space-between;gap:.6rem;width:100%;padding:0}
   .ticket-line strong{font-size:.94rem}
-  .pre{margin-top:.46rem}.pre:before{content:"Needs";font-size:.84rem;color:var(--ink-3);align-self:center}
+  .pre{margin-top:.46rem}.pre:before{content:attr(data-caption);font-size:.84rem;color:var(--ink-3);align-self:center}
   .stat{font-size:.86rem}.ms+.ms{margin-top:.8rem}
   .seg,.choice,.query,.chip{height:2.32rem}.choice select{padding-left:.62rem;padding-right:1.75rem}
   .choice:after{right:.74rem;top:.78rem}
@@ -283,7 +286,8 @@ dialog::backdrop{background:#08090b78;backdrop-filter:blur(2px)}
   .seg button{padding:0 .49rem}#stamp{max-width:4rem}
   .brand img{width:1.55rem;height:1.55rem}.tool{width:1.9rem}
   h1,.title h1{font-size:.94rem}.ms-v{display:none}
-  .bo{padding:.63rem}.summary span{font-size:.92rem}
+  .bo{padding:.63rem}.summary{gap:.32rem}.summary span{font-size:.86rem}
+  .stat.recheck{font-size:.77rem;gap:.2rem;padding:.24rem .32rem}
   .tile{padding:.64rem .55rem}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}

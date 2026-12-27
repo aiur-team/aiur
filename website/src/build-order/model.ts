@@ -19,7 +19,7 @@ type Milestone = {name:string, benefit:string, tickets:string[]}
 export type Plan = ReturnType<typeof prepare>
 export type Saved = ReturnType<typeof capture>
 export type Ticket = Plan['tickets'][number] & {
-  state:keyof typeof states, done:number, next:number[], time?:string, tags:string[],
+  state:keyof typeof states, done:number, next:number[], unfinished:number[], time?:string, tags:string[],
   prs:Saved['prs'], landed:Saved['prs'], percent:number|null
 }
 export type Board = ReturnType<typeof project>
@@ -147,7 +147,12 @@ export function project(plan:Plan, saved:Saved) {
       done < t.need.length ? 'waiting' :
       tags.includes('human:todo') || tags.includes('needs-triage') ? 'planned' :
       tags.includes('donate:open') || tags.includes('agent:todo') ? 'available' : 'planned'
-    const task: Ticket = { ...t, time: f?.time, state, done, next: [], prs, landed, tags, percent: state === 'done' ? 100 : f?.percent ?? null }
+    // Preserve GitHub's completion. Follow completed inputs to the first unfinished one on each path.
+    const unfinished = state === 'done' ? [...new Set(t.need.flatMap(n=>{
+      const input=by.get(n)!
+      return input.state==='done' ? input.unfinished : [n]
+    }))] : []
+    const task: Ticket = { ...t, time: f?.time, state, done, next: [], unfinished, prs, landed, tags, percent: state === 'done' ? 100 : f?.percent ?? null }
     for (const n of t.need) by.get(n)!.next.push(task.n)
     by.set(t.n, task)
     return task
@@ -170,7 +175,7 @@ export function chain(by:ReadonlyMap<number, Pick<Ticket,'need'|'next'>>, n:numb
 export function filterTasks(data:Ticket[], { group, query, state, scope }: {group:number, query:string, state:string, scope:Set<number>|null}) {
   const words = query.toLowerCase().replace(/#/g,'').trim().split(/\s+/)
   return data.filter(t => (group === -1 || t.group === group) &&
-    (!scope || scope.has(t.n)) && (!state || state === t.state) &&
+    (!scope || scope.has(t.n)) && (!state || (state==='recheck' ? t.unfinished.length>0 : state===t.state)) &&
     words.every(w => [t.n,t.title,t.name,t.id,t.owner,t.area,t.feature,t.operation,t.path]
       .some(v => String(v ?? '').toLowerCase().includes(w))))
 }

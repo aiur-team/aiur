@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { api, chain, observation, prepare, project, workLinks } from '../src/build-order/model.ts'
-import { layout } from '../src/build-order/graph.ts'
+import { api, chain, filterTasks, observation, prepare, project, workLinks } from '../src/build-order/model.ts'
+import { layout, table } from '../src/build-order/graph.ts'
 import { refresh, resume } from '../src/build-order/sync.ts'
 
 const {plan,saved}=JSON.parse(readFileSync(new URL('../public/build/snapshot.json',import.meta.url),'utf8'))
@@ -40,6 +40,30 @@ test('The full graph places every edge in order and exposes both paths to Runner
     const zoom=layout(data,width,430,90)
     for(const point of zoom.items)assert(point.w>=54,'Every ID is visible at ID zoom')
   }
+})
+
+test('Recheck completed handoffs through unfinished prerequisites without changing GitHub progress',()=>{
+  const order=[
+    {n:1,need:[]}, {n:2,need:[1]}, {n:3,need:[1]}, {n:4,need:[2,3]}, {n:5,need:[]}, {n:6,need:[2]},
+  ]
+  const example={...plan,tickets:order.map(t=>({...plan.tickets[0],...t}))}
+  const select=(open:number[],absent:number[]=[])=>{
+    const issues=order.filter(t=>!absent.includes(t.n)).map(t=>
+      observation({...issue,number:t.n,...(open.includes(t.n)?{}:{state:'closed',state_reason:'completed'})}))
+    const {data}=project(example,{checked:date,issues,prs:[]})
+    const shown=filterTasks(data,{group:-1,query:'',state:'recheck',scope:null})
+    return {data,shown}
+  }
+  const {data,shown}=select([1,6])
+  const by=new Map(data.map(t=>[t.n,t]))
+  assert.match(table([data[3]],by,true),/Recheck after.*data-pick="1"/s)
+  assert.doesNotMatch(table([data[3]],by),/data-pick="1"/)
+  assert.deepEqual(data.filter(t=>t.state==='done').map(t=>t.n),[2,3,4,5])
+  assert.deepEqual(shown.map(t=>[t.n,t.unfinished]),[[2,[1]],[3,[1]],[4,[1]]])
+  assert.deepEqual(filterTasks(data,{group:-1,query:'',state:'recheck',scope:new Set([3])}).map(t=>t.n),[3])
+  assert.deepEqual(select([6],[1]).shown.map(t=>t.n),[2,3,4])
+  assert.deepEqual(select([6]).shown,[])
+  assert.deepEqual(select([1,3,6]).shown.at(-1)?.unfinished,[1,3])
 })
 
 test('Work links stay on the V1 plan and ignore ambiguous references and incidental mentions',()=>{

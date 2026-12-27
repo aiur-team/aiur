@@ -58,12 +58,18 @@ export function milestones(groups:Board['groups'], visible:Ticket[]) {
   }).join('')
 }
 
-export function table(visible:Ticket[], by:Board['by']) {
-  return `<div class="tks"><div class="tks-h"><span>Order</span><span>Ticket</span><span>Progress</span><span>Depends on</span></div>`+
+export function table(visible:Ticket[], by:Board['by'], recheck=false) {
+  const caption=recheck?'Recheck after':'Depends on'
+  function inputs(t:Ticket) {
+    const ids=recheck?t.unfinished:t.need
+    const links=ids.slice(0,3).map(n=>chip(by.get(n)!)).join('') || '<span class="meta">None</span>'
+    const rest=ids.length>3?`<button class="rel" data-pick="${t.n}">+${ids.length-3}</button>`:''
+    return `<span class="pre" data-caption="${recheck?caption:'Needs'}">${links}${rest}</span>`
+  }
+  return `<div class="tks"><div class="tks-h"><span>Order</span><span>Ticket</span><span>Progress</span><span>${caption}</span></div>`+
     visible.map(t=>`<div class="list-row ${t.state}"><button class="ticket-line" ${key(t)}>
       <span class="meta rank">${t.rank}</span><span><span class="subtitle">#${t.n} / ${esc(t.name)}</span><strong>${esc(t.title)}</strong></span>
-      ${status(t)}</button><span class="pre">${t.need.slice(0,3).map(n=>chip(by.get(n)!)).join('') || '<span class="meta">None</span>'}
-      ${t.need.length>3?`<button class="rel" data-pick="${t.n}">+${t.need.length-3}</button>`:''}</span></div>`).join('')+'</div>'
+      ${status(t)}</button>${inputs(t)}</div>`).join('')+'</div>'
 }
 
 const curve = (x:number,y:number,a:number,b:number,down:boolean) => down ?
