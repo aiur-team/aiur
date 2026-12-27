@@ -132,6 +132,9 @@ test('BO-35 recovery: an opening copied after its own recovery is still one fail
   }
   const tied = [copy, failed(3, 'r1'), back, first, back]
   assert.equal(replay(tied).answers.at(-1), 'gap')
+  const atOpening = [copy, failed(1, 'r2', { id: 'other' }), first, back]
+  assert.deepEqual(replay(atOpening).answers, ['opened', 'counted', 'repeat', 'closed'])
+  assert.equal(replay(atOpening, 'a repeat keeps its place').answers.at(-1), 'gap')
   const afterBoth = at(3, 'recovered', { episode: first.id })
   assert.equal(replay([{ ...copy, sequence: 4 }, failed(2, 'r2'), afterBoth, first, afterBoth]).answers.at(-1), 'closed')
   const newer = [...delivered, failed(4, 'r1'), at(5, 'recovered', { episode: first.id })]

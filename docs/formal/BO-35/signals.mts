@@ -51,9 +51,9 @@ export function record(s: Book, e: Event, authority: boolean, weaker?: Weaker): 
   const facts = join(e.kind, e.resource, e.cause, e.run ?? '', e.episode ?? '', e.revision ?? '', weaker === 'ignore changed evidence' ? '' : e.evidence), known = s.seen[id]
   if (known !== undefined && weaker !== 'a repeat counts') {
     if (known !== facts && weaker !== 'other facts are a repeat') return stay('conflict')
-    // The source can send an event again at a new position. Only that position is new.
-    return s.heard.includes(position) || weaker === 'a repeat keeps its place' ? stay('repeat') : { state: { ...base, episodes: earlier(s.episodes, id, e.sequence, stream) },
-      answer: { is: 'repeat' } }
+    // A position we already heard for another failure can still move the opening back.
+    if (weaker === 'a repeat keeps its place') return stay('repeat')
+    return { state: { ...base, episodes: earlier(s.episodes, id, e.sequence, stream) }, answer: { is: 'repeat' } }
   }
 
   const group = join(e.project, weaker === 'one incident for each cause' ? '' : e.resource, weaker === 'one incident for each resource' ? '' : e.cause)

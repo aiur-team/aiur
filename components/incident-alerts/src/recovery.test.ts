@@ -101,6 +101,14 @@ test('keep a distinct failure at the copy position, even on the same run', () =>
   assert.equal(applyRecovery(up(episode, 4), state, monitor(1, 4)), 'gap')
 })
 
+test('keep both failures when the original shares a position with a different event', () => {
+  const state = empty(), { episode } = fail(state, 3, { eventId: 'e1', run: 'r1', evidenceRef: 'log1' })
+  fail(state, 1, { eventId: 'other', run: 'r2' })
+  assert.equal(fail(state, 1).duplicate, true)
+  const result = accept(state, up(episode, 2), monitor(1, 3))
+  assert.deepEqual([result.active, result.affectedRuns], [false, 2])
+})
+
 test('a copy after recovery does not hide an earlier independent failure or delay clearance', () => {
   const state = empty(), { episode } = fail(state, 4, { eventId: 'e1', run: 'r1', evidenceRef: 'log1' })
   fail(state, 2)
