@@ -4,6 +4,9 @@
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
+  "engines": { "node": ">=24.2.0" },
+  "peerDependencies": { "@types/node": "^24.0.0" },
+  "peerDependenciesMeta": { "@types/node": { "optional": true } },
   "files": [
     "dist/bind.js", "dist/bind.d.ts",
     "dist/native.js", "dist/native.d.ts",
@@ -17,6 +20,7 @@
   },
   "aiurTypes": {
     "./bind": "web+node",
+    "./native": "node",
     "./http": "web+node"
   }
 }
