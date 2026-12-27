@@ -12,7 +12,8 @@ import { consumerTypes } from './consumer-types.mts'
 
 type Bundle = ReturnType<typeof pack>[number]
 const reader: Record<string, string[]> = {
-  'verify': ['./page'], 'group-runner': ['./attempt','./session','./recovery'], 'group-delivery': ['./measure','./timing'],
+  'verify': ['./page'], 'group-runner': ['./attempt','./session','./recovery'],
+  'group-delivery': ['./measure','./timing','./pulls'], 'dashboard': ['./shell','./navigation','./pulls'],
 }
 
 function installedFiles(cwd: string, bundles: Bundle[], reference?: string) {
