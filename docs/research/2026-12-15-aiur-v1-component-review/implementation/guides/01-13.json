@@ -118,7 +118,7 @@
   {
     "id": "BO-06",
     "features": [
-      ["Identify the current commit","Keep earlier results in history and check each new commit separately."],
+      ["Identify the current run","Separate the target branch check from a queue run on the same commit."],
       ["Track test reruns","A pending rerun takes precedence over an earlier pass from the same source."],
       ["Flag missing checks","Show when a required test is missing or the list of checks is incomplete."]
     ],

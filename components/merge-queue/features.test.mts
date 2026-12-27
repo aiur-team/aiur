@@ -74,3 +74,24 @@ test('Split a reproduced batch on a healthy base only. A later red check, lost p
   assert.deepEqual(await split(null), [])
   assert.deepEqual(await split('success', { ...input, base: 'moved' }), [])
 })
+
+test('a green merge group on the landed SHA cannot start probes before the target passes', async () => {
+  const frozen = admitLanding(input)
+  assert.equal(frozen.kind, 'preview')
+  const trigger = { workflow: 'ci', event: 'push', ref: 'refs/heads/main' }
+  const rule = { kind: 'check', context: build.name, producer: build.producer, trigger } as const
+  const queued = { ...rule, sha: target.base, trigger: { ...trigger, event: 'merge_group' },
+    attempt: 'queue', result: 'success' }
+  for (const result of [null, 'queued', 'failure', 'success']) {
+    const rows = result ? [queued, { ...rule, sha: target.base, attempt: 'target', result }] : [queued]
+    const read = await observeTip({ repo: target.repo, branch: target.branch, tip: target.base }, {
+      async tip() { return target.base },
+      async policy() { return { revision: target.policyRev, required: [rule] } },
+      async page() { return { rows, total: rows.length } },
+      now: () => 40,
+    })
+    assert.equal(read.kind, 'observed')
+    const probes = planProbes(frozen, frozen, [frozen.members], 2, health(read.snapshot).verdict === 'pass')
+    assert.equal(probes.length, result === 'success' ? 2 : 0)
+  }
+})

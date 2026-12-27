@@ -14,6 +14,7 @@ export const contract = {
   assumptions: [
     'The repository tells the truth in each single read: the tip, the rules, and the runs of one commit at that moment.',
     'It proves who produced a run, and says when a listing has another page.',
+    'For scoped checks the reader binds the workflow, event and ref to the source. An unresolved match makes coverage incomplete.',
     'A commit identity never means two commits, and a rule revision never means two sets of rules.',
   ],
   invariants: [
@@ -23,6 +24,7 @@ export const contract = {
     'A result for an older commit is history. It never fills a gap of the current commit.',
     'Only a finished read changes the current verdict. A failed or stopped read removes it and keeps the last completed one as history.',
     'A row counts only for a source that is equal in kind, name and producer. A result with an unknown word is unknown, never a pass.',
+    'When the policy requires a target push, even a newer merge queue result on the same commit cannot satisfy it.',
     'The order of the rows never changes the answer, and each unsatisfied check is named. Rows that contradict each other prove nothing.',
     'Rules that cannot be read are not an empty list. If the rules require nothing, the pass says so.',
   ],
@@ -280,6 +282,31 @@ test('BO-06 bounded: every listing, with one row hidden or none, in every row or
   const { count, verdicts, found } = listings()
   assert.deepEqual(found, [])
   assert.deepEqual([count, verdicts], [275_470, { pass: 4_168, fail: 45_724, pending: 12_288, missing: 2_036, unknown: 211_254 }])
+})
+
+test('BO-06 bounded: a target push and a same-commit success from the same app', () => {
+  const app = 'check/build/ci', target = app + ':build:push:main'
+  const unqualified = { sha: 'B', source: app, attempt: 'other', order: 3, result: 'success' }
+  // App alone would clear the target before its first run. An unresolved origin leaves a coverage gap.
+  assert.equal(health('B', [app], [unqualified], true).verdict, 'pass')
+  assert.equal(health('B', [target], [unqualified], false).verdict, 'unknown')
+
+  const histories = [
+    ['', 'missing'], ['q', 'pending'], ['f', 'fail'], ['s', 'pass'],
+    ['sq', 'pending'], ['sf', 'fail'], ['fs', 'pass'],
+  ] as const
+  for (const scope of ['build:merge_group:main', 'build:pull_request:main', 'build:push:other', 'docs:push:main']) {
+    const sibling = { ...unqualified, source: app + ':' + scope }
+    for (const [history, expected] of histories) {
+      const runs = rowsOf('B', 'build', history).map(row => ({ ...row, source: target }))
+      for (const rows of permutations([...runs, sibling])) {
+        assert.equal(health('B', [target], rows, true).verdict, expected)
+        assert.equal(health('B', [target], rows, false).verdict, 'unknown')
+        const unordered = rows.map(row => ({ ...row, order: undefined }))
+        assert.equal(health('B', [target], unordered, true).verdict, runs.length > 1 ? 'unknown' : expected)
+      }
+    }
+  }
 })
 
 test('BO-06 bounded: every reachable state of two reads against a moving branch', () => {
