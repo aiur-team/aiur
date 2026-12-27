@@ -129,6 +129,42 @@ test('A merged PR never closes an open issue, and partial refreshes keep prior e
   await expect(frame.locator('#detail .state')).toHaveText('Blocked')
 })
 
+test('A pause survives the removal of a blocker and a later offline reload', async ({page})=>{
+  await page.setViewportSize({width:320,height:650})
+  const id=9061
+  const checked=new Date(Date.parse(saved.checked)+30_000).toISOString()
+  const fallback=(tags:string[])=>({
+    ...saved, prs:[], issues:saved.issues.map((row:{n:number})=>row.n!==id ? row :
+      {n:id,time:saved.checked,closed:false,complete:false,tags,percent:null}),
+  })
+  const legacy={sha:plan.sha,saved:{...fallback(['donate:open']),checked}}
+  await page.addInitScript(value=>localStorage.setItem('aiur.build.status.v1',value),JSON.stringify(legacy))
+  await page.route('**/build/snapshot.json', r=>r.fulfill({json:{
+    plan,saved:fallback(['aiur:blocked','aiur:paused','donate:open'])
+  }}))
+  let online=false
+  await page.route('https://api.github.com/**', r=>{
+    if(!online)return r.fulfill({status:429,body:'limited'})
+    const issue={number:id,state:'open',updated_at:checked,labels:['aiur:paused','donate:open']}
+    return r.fulfill({json:new URL(r.request().url()).pathname.endsWith('/issues')?[issue]:[]})
+  })
+  await page.goto('./v1/build-order#list?ticket='+id)
+  const frame=page.frameLocator('.build-example iframe')
+  await expect(frame.locator('#warn')).toContainText('rate limit')
+  await expect(frame.locator('#detail .state')).toHaveText('Blocked')
+  await expect(frame.getByRole('dialog')).toContainText('Also paused')
+  await frame.locator('[data-close]').click()
+  const row=frame.locator('.ticket-line[data-pick="9061"]')
+  await expect(row).toHaveAccessibleName(/Blocked and paused/)
+  online=true
+  await frame.locator('#refresh').click()
+  await expect(row.locator('.state')).toHaveText('Paused')
+  online=false
+  await page.reload()
+  await expect(frame.locator('#warn')).toContainText('rate limit')
+  await expect(row.locator('.state')).toHaveText('Paused')
+})
+
 test('A short landscape screen can scroll past the filters to the graph', async ({page})=>{
   await page.setViewportSize({width:480,height:320})
   await page.route('https://api.github.com/**', r=>r.abort())

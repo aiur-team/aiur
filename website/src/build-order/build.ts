@@ -11,7 +11,7 @@ const storage = {
   read(key:string){try{return localStorage.getItem(key)}catch{return null}},
   write(key:string,data:string){try{localStorage.setItem(key,data)}catch{}}
 }
-const cacheKey = 'aiur.build.status.v1'
+const cacheKey = 'aiur.build.status.v2' // Earlier reads discarded V1 holds.
 let plan:Plan, snapshot:Saved, model:Board, visible:Ticket[], copyFrom:HTMLElement|null
 let mode='build', step=0, focus=0, picked=0
 let group=-1, state='', query='', critical=false, frame=0, synced=false, reading=false
@@ -154,7 +154,7 @@ function openTicket(n:number){
     feedback:'The ticket is awaiting review.',
     rework:'The current change needs another pass.',
     merging:'The change is waiting to land.',
-    working:'GitHub marks work in progress.', blocked:'GitHub marks this ticket blocked. See the issue for the latest reason.',
+    working:'GitHub marks work in progress.', blocked:t.alsoPaused?'Also paused. Both holds must clear before work resumes.':'See the issue for the latest blocker.',
     deferred:'Work on this interface is deferred until the owner reopens it.',
     planned:'In the plan, awaiting activation.', waiting:'Waiting on the prerequisites below.',
     unknown:'No current ticket observation.'

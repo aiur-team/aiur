@@ -209,6 +209,45 @@ test('A retargeted pull loses its V1 link without deleting other links',async()=
   assert.deepEqual(later.prs,saved.prs)
 })
 
+test('V1 controls survive a reload and clear independently of old offers and drafts', async()=>{
+  const read=async(labels:string[],previous=saved)=>{
+    const response=(url:string)=>payload(url.includes('/issues?')?[{...issue,labels}]:[pr])
+    const next=await refresh(plan,previous,async url=>response(String(url)),now)
+    const cached=resume(plan,saved,JSON.stringify({sha:plan.sha,saved:next}),now)
+    assert.deepEqual(cached,next)
+    return {value:project(plan,cached).by.get(issue.number)!,cached}
+  }
+  for(const block of ['agent:blocked','aiur:blocked']){
+    for(const pause of ['agent:paused','aiur:paused']){
+      const both=await read(['donate:open',pause,block])
+      assert.equal(both.value.state,'blocked')
+      assert.equal(both.value.alsoPaused,true)
+      assert.equal(both.value.prs[0].number,pr.number)
+      const blocked=await read([block],both.cached)
+      assert.equal(blocked.value.state,'blocked')
+      assert.equal(blocked.value.alsoPaused,false)
+      const paused=await read([pause],both.cached)
+      assert.equal(paused.value.state,'paused')
+      assert.equal(paused.value.alsoPaused,false)
+      assert.equal((await read([],both.cached)).value.state,'draft')
+    }
+  }
+})
+
+test('A manual hold beats an invitation without overriding closure or a deferred interface',()=>{
+  function state(labels:string[],number=9061,closed=false) {
+    const replacement=observation({...issue,number,labels,state:closed?'closed':'open',state_reason:closed?'completed':null})
+    const issues=saved.issues.map((item:{n:number})=>item.n===number?replacement:item)
+    return project(plan,{...saved,issues,prs:[]}).by.get(number)!.state
+  }
+  assert.equal(state(['donate:open','aiur:blocked']),'blocked')
+  assert.equal(state(['agent:todo','aiur:paused']),'paused')
+  assert.equal(state(['donate:open','Aiur:Blocked']),'blocked')
+  assert.equal(state(['aiur:blocked','aiur:paused'],9061,true),'done')
+  assert.equal(state(['aiur:blocked'],9318),'deferred')
+  assert.equal(state(['agent:todo','aiur:paused-later','aiur:blocked?','aiur:paused\n']),'available')
+})
+
 test('The last full read survives a reload on this plan. Ignore malformed, partial and foreign state.',async()=>{
   const newer=await refresh(plan,saved,async(url:string)=>payload(url.includes('/issues?')?[issue]:[pr]),now)
   const from=(value:string)=>resume(plan,saved,value,now)

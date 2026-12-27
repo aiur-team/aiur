@@ -37,7 +37,7 @@ const icons: Record<string,string> = {
 }
 export const icon = (name:string, size=18) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${icons[name === "landed" ? "merged" : name]||icons.planned}"/></svg>`
 export const status = (t:Ticket) => `<span class="state ${t.state}">${icon(t.state,15)}${states[t.state]}${t.percent != null && t.state !== 'done' ? ' '+t.percent+'%' : ''}</span>`
-export const label = (t:Ticket) => `#${t.n} / ${esc(t.name)} / ${esc(t.title)} / ${states[t.state]}`
+export const label = (t:Ticket) => `#${t.n} / ${esc(t.name)} / ${esc(t.title)} / ${t.alsoPaused ? 'Blocked and paused' : states[t.state]}`
 export const countDone = (a:Ticket[]) => a.filter(t=>t.state==='done').length
 export const rate = (a:Ticket[]) => a.length ? Math.round(1000*countDone(a)/a.length)/10 : 0
 
