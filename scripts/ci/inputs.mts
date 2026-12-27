@@ -17,7 +17,11 @@ export function apiGenerator(path: string) {
 export const wireFolder = 'checks/shared-contracts-rust/'
 export const wireFixture = 'components/shared-contracts/fixtures/versions.json'
 export const wireModel = 'docs/formal/BO-04.mts'
-export const wireInputs = new Set([wireModel, wireFixture, ...['Cargo.toml', 'Cargo.lock', 'reader.rs'].map(f => wireFolder + f)])
+const outside = 'components/shared-contracts/test/outside-consumer'
+export const wireInputs = new Set([
+  wireModel, wireFixture, outside + '.mts', outside + '.test.mts',
+  ...['Cargo.toml', 'Cargo.lock', 'reader.rs'].map(f => wireFolder + f),
+])
 
 const packet = ['docs/v1.mts', 'components/verify/SKILL.md', '.agents/skills/aiur-verify/SKILL.md']
 const fixtures: Record<string, string[]> = {
@@ -51,6 +55,7 @@ function readsPacket(path: string) {
 export function addFileReads(path: string, edge: (from: string, to: string) => void) {
   const feeds = (relative: string) => edge(path, 'components/' + relative)
   for (const [consumer, inputs] of Object.entries(fixtures)) if (inputs.includes(path)) feeds(consumer)
+  if (wireInputs.has(path) && path !== outside + '.test.mts') edge(path, outside + '.test.mts')
   if (catalog.includes(path)) edge(path, 'docs/formal/catalog.mts')
   if (readsPacket(path) || catalog.includes(path)) edge(path, 'docs/v1.mts')
   if (/^docs\/formal\/(?:BO-77|BO-01|Aiur|flows\/Resume)(?:\.mts|\/)/.test(path)) feeds('verify/test/tool.test.ts')
