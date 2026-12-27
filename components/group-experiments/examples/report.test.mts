@@ -3,6 +3,7 @@ import test from 'node:test'
 import { defineStudy, type StudyPlan } from '../src/study.ts'
 import type { Trial, TrialSheet } from '../src/trials.ts'
 import { renderStudy } from './report.mts'
+import { validateFrozenDesign, type FrozenRequest } from '../../experiment-statistics/src/design.ts'
 
 // Paper worksheet only. No pilot, worker, registry or file access.
 function fixture(design: StudyPlan['design'] = 'paired', arms = ['cold', 'warm', 'cold', 'warm']) {
@@ -62,9 +63,9 @@ function independent() {
       references.push(digest)
       return digest === 'duration-method-1' ? spec : undefined
     },
-    analyze(...args: unknown[]) {
-      calls.push(args)
-      return { planned: 4, family: ['time-to-verification/v1'], minSamples: 3 }
+    analyze(plan: unknown, snapshot: unknown, request: FrozenRequest) {
+      calls.push([plan, snapshot, request])
+      return validateFrozenDesign(plan, snapshot, request)
     },
   }
   return { sheet, spec, calls, references, ports }
