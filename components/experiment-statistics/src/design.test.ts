@@ -124,6 +124,22 @@ test('Holm: .01 and .03 give .02 and .03, and a part of the family gives nothing
   ] as [string[], Record<string, number>][]) assert.equal(adjustFamily(family, values), null, JSON.stringify([family, values]))
 })
 
+test('Holm takes only own numbers of exactly the family', () => {
+  for (const odd of [null, undefined, '.01', '', true, false, [.01], new Date(0), 1n, Infinity, -Infinity, -Number.MIN_VALUE, 1 + Number.EPSILON]) {
+    assert.equal(adjustFamily(['p', 'q'], { p: odd as never, q: .03 }), null, String(odd))
+  }
+  const inherited = Object.assign(Object.create({ p: .01 }), { q: .03 })
+  assert.equal(adjustFamily(['p', 'q'], inherited), null)
+  // The number of names is right here, but p is only inherited.
+  assert.equal(adjustFamily(['p', 'q'], Object.assign(inherited, { r: .5 })), null)
+  assert.equal(adjustFamily(['p'], Object.defineProperty({ p: .01 }, 'hidden', { value: .5 })), null)
+  assert.equal(adjustFamily(['p'], { p: .01, [Symbol('q')]: .5 }), null)
+  let reads = 0
+  assert.deepEqual(adjustFamily(['p'], { get p() { return reads++ ? NaN : .5 } }), { p: .5 })
+  for (const odd of [null, undefined, [], 'p']) assert.deepEqual([adjustFamily(['p'], odd as never), adjustFamily(odd as never, { p: .01 })], [null, null])
+  assert.deepEqual(adjustFamily(['p', 'q'], { p: 0, q: 1 }), { p: 0, q: 1 })
+})
+
 test('the whole primary family is needed, named the same by the plan and the caller', async t => {
   const full = study({ crash: [share(1, 10), share(9, 10)], stall: [share(5, 10), share(5, 10)] }, 'newcombe and fisher')
   const check = (family: string[], spec: object = full.spec, snapshot: object = full.snapshot) => validateFrozenDesign(spec, snapshot, { design: request.design, family })
@@ -213,6 +229,22 @@ test('Fisher agrees with a count of every way to choose the failed units', async
     tables++
   }
   assert.equal(tables, 10 * 12)
+})
+
+test('a very small p-value keeps its digits, and one that no number can hold is withheld', async t => {
+  const separated = async (n: number) => result(await run(t, study({ crash: [share(0, n), share(n, n)] }, 'newcombe and fisher')))
+  // Two of C(2n, n) tables are this extreme. The expected value is a plain product, without large whole numbers.
+  const expected = (n: number) => Array.from({ length: n }, (_, i) => (i + 1) / (n + i + 1)).reduce((a, b) => a * b, 2)
+  // 510 is still a normal number, 515 is below the smallest normal one.
+  for (const n of [20, 100, 510, 515]) {
+    const p = (await separated(n)).adjustedP!.crash
+    assert.ok(p > 0 && Math.abs(p / expected(n) - 1) < 1e-9, n + ': ' + p)
+  }
+  assert.ok(expected(510) > 2 ** -1022 && expected(515) < 2 ** -1022)
+  const beyond = await separated(600)
+  assert.equal(beyond.adjustedP, null)
+  assert.ok(beyond.intervals.crash)
+  assert.ok(beyond.warnings.includes('crash: the p-value is too small for a number'))
 })
 
 test('a large study has a p-value, and a small one has shares but no interval', async t => {

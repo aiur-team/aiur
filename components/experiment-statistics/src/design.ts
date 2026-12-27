@@ -159,6 +159,7 @@ function choose(n: number, k: number) {
 }
 
 // Fisher's exact test, two-sided: every table with the same totals that is at most as likely as this one.
+// The answer is never really 0. Here 0 means that the value is too small for a number.
 function fisher(a: Side, b: Side) {
   const [m, n, seen] = [a.rows.length, b.rows.length, hits(b.rows)], total = hits(a.rows) + seen
   const observed = choose(n, seen) * choose(m, total - seen)
@@ -168,21 +169,24 @@ function fisher(a: Side, b: Side) {
     if (ways <= observed) extreme += ways
     ways = ways * BigInt(n - x) * BigInt(total - x) / (BigInt(x + 1) * BigInt(m - total + x + 1))
   }
-  // Numbers of this size do not fit into a decimal. Only the ratio matters.
-  const spare = BigInt(Math.max(0, all.toString(2).length - 1000))
-  return Number(extreme >> spare) / Number(all >> spare)
+  // Counts of this size do not fit into a decimal, but their ratio can. Keep 128 digits of it, and move the point last.
+  const smaller = all.toString(2).length - extreme.toString(2).length
+  return Number((extreme << BigInt(smaller + 128)) / all) * 2 ** -128 * 2 ** -smaller
 }
 
 /**
  * Holm's adjustment for the planned family.
  * @param family - Every comparison that was planned, once.
+ * @param p - One own number from 0 to 1 for each name, and nothing else.
  * @returns null when a p-value is missing, extra or impossible. There is no adjustment for a part of the family.
  */
 export function adjustFamily(family: readonly string[], p: Readonly<Record<string, number>>): Record<string, number> | null {
-  if (!family.length || !unique(family) || Object.keys(p).length !== family.length ||
-      !family.every(id => p[id] >= 0 && p[id] <= 1)) return null
+  if (!Array.isArray(family) || !family.length || !unique(family) || !record(p) || Reflect.ownKeys(p).length !== family.length) return null
+  const raw = family.map(id => ({ id, value: Object.hasOwn(p, id) ? p[id] : null }))
+  if (!raw.every(({ value }) => typeof value === 'number' && value >= 0 && value <= 1)) return null
   let least = 0
-  const adjusted = family.toSorted((a, b) => p[a] - p[b]).map((id, rank) => [id, least = Math.max(least, Math.min(1, (family.length - rank) * p[id]))])
+  const adjusted = (raw as { id: string, value: number }[]).sort((a, b) => a.value - b.value)
+    .map(({ id, value }, rank) => [id, least = Math.max(least, Math.min(1, (family.length - rank) * value))])
   return Object.fromEntries(adjusted)
 }
 
@@ -203,7 +207,11 @@ function calculate({ planned, family, minSamples }: FrozenDesign): Omit<FrozenRe
     if (kind === 'duration') warnings.push(id + ': no checked interval or test for durations')
     estimates.push([id, incomplete || cut ? null : estimate(plan)])
     intervals.push([id, inferred ? newcombe(baseline, candidate) : null])
-    if (inferred && family.includes(id)) p.push([id, fisher(baseline, candidate)])
+    if (inferred && family.includes(id)) {
+      const value = fisher(baseline, candidate)
+      if (value > 0) p.push([id, value])
+      else warnings.push(id + ': the p-value is too small for a number')
+    }
   }
   const adjustedP = adjustFamily(family, Object.fromEntries(p))
   if (!adjustedP) warnings.push('no joint result: the primary family is not complete')
