@@ -13,7 +13,8 @@ const minute = 60_000, day = 1440 * minute, fromMs = 2 * day + 360 * minute
 const revision = 'policy-1'
 const at = (t: number) => fromMs + t * minute
 const keys = (n: number) => Array.from({ length: n }, (_, i) => 'PR-' + i)
-const landing = { key: 'PR-35', kind: 'landed' as const, atMs: at(205), window: 13 }
+const confirmed = (key: string, t: number, window: number | null) => ({ key, kind: 'landed' as const, atMs: at(t), window })
+const landing = confirmed('PR-35', 205, null)
 
 function sample(project: 'game' | 'audio', t: number, previous?: IntakeState,
   landings = [landing], allocatedMinutes = project === 'game' ? 600 : 300) {
@@ -42,9 +43,7 @@ function sample(project: 'game' | 'audio', t: number, previous?: IntakeState,
 }
 
 test('an already checked PR lands during a CI pause, then a later landing enables a fresh start', () => {
-  const paused = { ...landing, window: 0, atMs: at(16) }
-  const resumed = { ...landing, key: 'PR-34', atMs: at(31) }
-  const events = [paused, resumed]
+  const events = [confirmed('PR-35', 16, 0), confirmed('PR-34', 31, 13)]
   const start = sample('game', 0)
   const zero = sample('game', 15, start, events, 0)
   const back = sample('game', 30, zero, events)
@@ -126,7 +125,8 @@ test('a stalled target holds fresh starts while its existing repair and another 
   assert.equal(pace(game).hold, true)
   game = sample('game', 210, game)
   assert.deepEqual([game.count, game.mode], [35, 'finish'])
-  assert.equal(pace(game).advice, 'credit')
+  // The PR at 205 confirms progress. Its capacity was unknown, so it earns no credit.
+  assert.equal(pace(game).reason, 'await a landing')
   game = sample('game', 225, game)
   assert.equal(game.mode, 'finish')
   game = sample('game', 240, game)

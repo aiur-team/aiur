@@ -4,7 +4,10 @@ type Intake = Snapshot & {
   gap: boolean, severeSinceMs: number | null
 }
 type Offer = 'free' | 'credit' | 'urgent' | 'independent'
-type Effect = { key: string, kind: Offer | 'landed', atMs: number, window: number }
+type Effect = { key: string, atMs: number } & (
+  | { kind: 'landed', window: number | null }
+  | { kind: Offer, window: number }
+)
 type History = Snapshot & { fromMs: number, complete: boolean, effects: readonly Effect[] }
 
 const defaults = {
@@ -18,6 +21,9 @@ const defaults = {
  * For metering supply the authority's complete history since finish first began, through any stop.
  * Include confirmed PR members and successful fresh grants in commit order. Use their original
  * keys, times and windows. A proposal, retry or lost reply is never a second grant.
+ * For a confirmed landing only, use null for a missing capacity reading. Like a measured zero,
+ * it clears banked credits and earns none. Never substitute a later reading. Missing events
+ * make the history incomplete. Every grant still needs a positive window.
  * Keep bank limits fixed through this episode. Change them after a return to normal.
  * Keep fromMs at the original boundary. Moving it forward would drop prior spending.
  */
@@ -54,19 +60,21 @@ function balance(p: StartPreview, window: number, limits: typeof defaults) {
   let credits = limits.initialCredits, previous = h.fromMs
   const cap = (w: number) => Math.ceil(w * limits.bankFraction)
   for (const e of h.effects) {
-    if (!e || !named(e.key) || !whole(e.atMs) || e.atMs > p.atMs || !whole(e.window) ||
-        (e.window === 0 && e.kind !== 'landed') || !['landed', 'free', 'credit', 'urgent', 'independent'].includes(e.kind)) return
+    if (!e || !named(e.key) || !whole(e.atMs) || e.atMs > p.atMs ||
+        !['landed', 'free', 'credit', 'urgent', 'independent'].includes(e.kind)) return
+    const w = e.window === null ? 0 : e.window
+    if (!whole(w) || (w === 0 && e.kind !== 'landed')) return
     const id = JSON.stringify([e.kind === 'landed', e.key])
     const value = JSON.stringify([e.kind, e.atMs, e.window])
     if (seen.get(id) === value) continue
     if (seen.has(id) || e.atMs < previous) return
     seen.set(id, value)
     previous = e.atMs
-    credits = Math.min(cap(e.window), credits)
     if (e.kind === 'landed') {
-      credits = Math.min(cap(e.window), credits + 1)
+      credits = Math.min(cap(w), credits + 1)
       continue
     }
+    credits = Math.min(cap(w), credits)
     lastStart = e.atMs
     if (e.kind === 'credit') {
       if (!credits) return
