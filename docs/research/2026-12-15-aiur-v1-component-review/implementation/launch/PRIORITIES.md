@@ -90,6 +90,8 @@ The research also covers the responsive Dashboard and native notification mirror
 
 ## Outside the baseline
 
+Use the [V0 comparison and operator checks](../integration/OPERATOR-OUTCOMES.md) for follow-up work. Keep the original ticket order. Take an eligible correction at its owning component before counting that handoff as usable. The audit does not reopen a completed slice or move a held one.
+
 | Request | Where to reconsider | Why it stays separate |
 | --- | --- | --- |
 | [Model Registry](MODEL-REGISTRY.md) / [Login Profiles](../components/BO-79.md) | When a caller needs two local Claude Code accounts | Start with verified setup and launch. Switch only after both work. [Four local drafts](../components/BO-79.md#implementation-units) stay outside the pilot. Artifact Bridge owns optional transfers. |
