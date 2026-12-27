@@ -528,6 +528,23 @@ fn a_malformed_claim_cannot_be_ignored_even_beside_the_largest_epoch() {
 }
 
 #[test]
+fn a_blank_holder_counts_as_malformed_evidence_even_beside_a_release() {
+    let released = Claim { generation: "18446744073709551615", owner: None };
+    for owner in ["", "  ", "\t", "\u{2003}"] {
+        let bad = Claim { generation: "5", owner: Some(owner) };
+        for other in [bad, CLAIM, released] {
+            for input in [[bad, other], [other, bad]] {
+                assert_eq!(classify_claim(input), ClaimStatus::Unknown { partial: true });
+            }
+        }
+        let observations = [Observation { claim: Some((bad, 90)), ..QUEUE }];
+        let view = fleet(&[A], &[page(A, &observations)], 100, 20);
+        assert!(view.partial);
+        assert!(view.rows[&("A", "42")].claims.contains_key(&bad));
+    }
+}
+
+#[test]
 fn all_2955_small_histories_match_the_independently_ranked_bo_39_domain() {
     let ranks = ["9", "10", "9007199254740992", "9007199254740993"];
     let mut options = Vec::new();

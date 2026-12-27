@@ -10,8 +10,11 @@ pub struct Claim<'a> {
 }
 
 impl Claim<'_> {
-    /// Accept only a canonical unsigned decimal generation. Retain malformed evidence for review.
+    /// Accept only an identified owner or explicit release at an exact generation.
     pub(crate) fn exact_generation(self) -> Option<u64> {
+        if self.owner.is_some_and(|holder| holder.trim().is_empty()) {
+            return None;
+        }
         let number = self.generation.parse::<u64>().ok()?;
         (number.to_string() == self.generation).then_some(number)
     }
@@ -21,7 +24,7 @@ impl Claim<'_> {
 /// Reporting an owner never grants that identity permission to act.
 #[derive(Debug, PartialEq, Eq)]
 pub enum ClaimStatus<'a> {
-    /// No history, or an invalid generation when partial is true.
+    /// No history, or a malformed identity or generation when partial is true.
     Unknown {
         /// True when malformed evidence prevented classification. An empty history leaves it false.
         partial: bool,
