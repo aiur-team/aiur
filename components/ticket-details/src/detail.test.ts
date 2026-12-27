@@ -117,7 +117,7 @@ test('the drawer shows real answers of Tickets and Work Claims, and one lost own
   const lease = claim({ repoId: 'A', workKey: '42', scopes: ['src'], holder: 'codex-1', op: 'pickup', expectedGeneration: '0', ttlMs: MINUTE, action: 'acquire' }, store)
   assert.ok(typeof lease === 'object')
   const ask = (generation: string, atMs: number): Sources => {
-    const step = { id: 'build', prerequisites: [{ id: '41', delivered: null }], deferred: 'retry later', deferredUntilMs: noon + MINUTE }
+    const step = { id: 'build', prerequisiteCoverage: 'complete' as const, prerequisites: [{ id: '41', delivered: null }], deferred: 'retry later', deferredUntilMs: noon + MINUTE }
     const next = decide({ ref: 'A/42', revision: '8', generation, scope: 'A', atMs, evidence: { complete: true, closed: false, confirmedLaunch: true, attempt: 'stopped', owner: 'self',
       ready: true, automatic: true, granted: true, competingOffer: false, labels: ['aiur:paused', 'aiur:blocked'], steps: [step], children: [], prs: [], proof: null } })
     const its = { ...key, generation }, hold = (kind: Hold['kind']) => ({ reason }: { reason: string }): Hold => ({ id: reason, kind, reason, release: 'Remove ' + reason })

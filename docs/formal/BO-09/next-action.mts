@@ -1,6 +1,6 @@
 // The next action for one ticket, from one set of facts.
 export type Step = { id: string, pausedBy?: string, untilMs?: number,
-  needs?: readonly { id: string, delivered: boolean | null }[], asks?: readonly { id: string, answered: boolean }[] }
+  enumerated?: boolean, needs?: readonly { id: string, delivered: boolean | null }[], asks?: readonly { id: string, answered: boolean }[] }
 // step is the step that a finding belongs to. Absent, or not in the list of steps, means that nobody knows it.
 export type Pull = { id: string, head: string, base: string, state: 'checks' | 'review' | 'ready' | 'merged'
   finding?: { id: string, head: string, base: string, handled: boolean, step?: string } }
@@ -10,7 +10,7 @@ export type Facts = { ticket: string, generation: number, atMs: number, complete
   ready: boolean, automatic: boolean, granted: boolean, offeredElsewhere: boolean }
 export type Next = { phase: 'open' | 'in_progress' | 'closed' | null, delivered: boolean | null, pauses: string[], blockers: string[], runnable: string[]
   action: 'start' | 'attach' | 'requestReview' | 'repair' | 'close' | 'none', key?: string }
-export type Weaker = 'time ends every hold' | 'unknown means delivered' | 'one hold is enough' | 'a gap is fine' | 'start again beside a pull request' | 'an uncertain attempt is over' |
+export type Weaker = 'omitted coverage is empty' | 'time ends every hold' | 'unknown means delivered' | 'one hold is enough' | 'a gap is fine' | 'start again beside a pull request' | 'an uncertain attempt is over' |
   'old findings count' | 'one landed pull request is enough' | 'closed means delivered' | 'a held step holds all' | 'an unknown need stops the ticket' | 'a held step stops the pull request' |
   'a paused step still gets a repair' | 'an unknown relation is independent' | 'a name that is not listed is independent' | 'one paused step stops every repair' | 'a landing beats a cancellation'
 
@@ -29,6 +29,7 @@ export function decide(f: Facts, weaker?: Weaker): Next {
     const before = pauses.length + blockers.length
     if (step.pausedBy) pauses.push(step.id + ': ' + step.pausedBy)
     if (step.untilMs !== undefined && !(f.atMs >= step.untilMs)) blockers.push(step.id + ': wait')
+    if ((!step.enumerated || !step.needs) && weaker !== 'omitted coverage is empty') blockers.push(step.id + ': unread needs')
     for (const need of step.needs ?? []) if (need.delivered !== true && !(need.delivered === null && weaker === 'unknown means delivered')) {
       blockers.push(step.id + ': needs ' + need.id)
       // An unknown need holds its own step, like a missing one.
@@ -58,7 +59,8 @@ export function decide(f: Facts, weaker?: Weaker): Next {
     const stopped = ({ finding }: Pull) => paused.length > 0 && (weaker === 'one paused step stops every repair' ||
       (ids.includes(finding?.step ?? '') ? paused.includes(finding!.step!) && weaker !== 'a paused step still gets a repair'
         : weaker !== 'an unknown relation is independent' && !(weaker === 'a name that is not listed is independent' && finding?.step)))
-    const broken = rows.find(pull => current(pull) && pull.finding!.base === pull.base && !stopped(pull))
+    const repairs = rows.filter(pull => current(pull) && pull.finding!.base === pull.base && !stopped(pull))
+    const broken = repairs.find(pull => free.includes(pull.finding!.step ?? '')) ?? repairs[0]
     if (broken && f.attempt === 'waiting') return to('repair', broken.id, broken.base, broken.head, broken.finding!.id)
     const ready = rows.find(pull => pull.state === 'ready' && !current(pull))
     return ready ? to('requestReview', ready.id, ready.base, ready.head) : to('none')
@@ -71,5 +73,5 @@ export function decide(f: Facts, weaker?: Weaker): Next {
 }
 
 // One free ticket with one free step.
-export const plain: Facts = { ticket: 'R/1', generation: 1, atMs: 100, complete: true, closed: false, launched: false, attempt: 'none', owner: 'free', labels: [], steps: [{ id: 'build' }],
+export const plain: Facts = { ticket: 'R/1', generation: 1, atMs: 100, complete: true, closed: false, launched: false, attempt: 'none', owner: 'free', labels: [], steps: [{ id: 'build', enumerated: true, needs: [] }],
   pulls: [], children: [], cancelled: false, noChange: false, ready: true, automatic: true, granted: true, offeredElsewhere: false }

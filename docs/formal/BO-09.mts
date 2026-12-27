@@ -9,8 +9,8 @@ export { decide } from './BO-09/next-action.mts'
 
 // Sources: docs/research/2026-12-15-aiur-v1-component-review/implementation/components/BO-09.md, integration/reviews/01-13.md (V1-09-A to D),
 // integration/HANDOFFS.md, docs/research/2026-12-17-reuse-options/probes/TicketPause.tla.ts, components/group-tickets/src/decide.ts.
-// Domain of the next action: open, closed or unknown, launched or not, 6 attempt states, 4 owners, 3 sets of labels, 13 lists of up to two steps
-// from 7 kinds, 12 lists of pull requests where a finding belongs to the first step, the second one, a name that is not listed or an unknown one, and one of 12 other facts changed or none.
+// Domain of the next action: open, closed or unknown, launched or not, 6 attempt states, 4 owners, 3 sets of labels, 14 lists of up to two steps
+// from 8 kinds, 12 lists of pull requests where a finding belongs to the first step, the second one, a name that is not listed or an unknown one, and one of 12 other facts changed or none.
 // A held ticket is combined only with a gap in the facts.
 // Domain of the holds: ticket T with one pull request that can be opened at any time, two pauses, a resume for each, one block and one unblock, each arriving at any time and any number of times,
 // a key used for another control or by another person, two dispatchers, one start request, an ended lease, an ended grant, a cancellation
@@ -50,7 +50,7 @@ export const contract = {
     'Which finding deserves a repair, and transfer of the lease itself (BO-03).',
   ],
   tickets: {
-    'V1-09-A': 'decide: phase, every pause and blocker, runnable steps and one next action. An unknown prerequisite never permits its own step.',
+    'V1-09-A': 'decide: phase, every pause and blocker, runnable steps and one next action. Only a verified list and positive evidence for every prerequisite permit the step. A runnable repair comes first.',
     'V1-09-B': 'step with control and recover: a late resume for pause 1 cannot clear pause 2. decide: an open pull request asks for review, not for a new worker.',
     'V1-09-C': 'step with prove, close, cancel and reopen: a proof for generation 1 cannot close generation 2.',
     'V1-09-D': 'step with see, start, accept and recover for two dispatchers, and close with a lost reply and readback. A real second machine still needs a live check.',

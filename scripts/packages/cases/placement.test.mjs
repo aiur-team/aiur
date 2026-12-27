@@ -26,7 +26,7 @@ const host = target => ({
 function next(analysis, route, sample, attempt = 'none') {
   function task(work, order, capability, grant, state) {
     const prerequisites = analysis.holds.filter(h => h.ticket === work).map(h => ({ id: h.on, delivered: false }))
-    const advice = ticket(work, { steps: [{ id: 'build', prerequisites }], attempt: state })
+    const advice = ticket(work, { steps: [{ id: 'build', prerequisiteCoverage: 'complete', prerequisites }], attempt: state })
     return {
       work, order, initiative: 'demo', urgency: 1, eligible: advice.action === 'start' && advice.eligible,
       requires: [capability], routes: [{ ...grant, fit: 'yes', funded: true }],

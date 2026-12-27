@@ -4,9 +4,10 @@ import { request } from '../../request/request-service/open.ts'
 import { request as answers } from '../../request/request-service/respond.ts'
 import { claim, type ConditionalStore, type RepositoryState } from '../../work-claims/src/claim.ts'
 import { decide } from './decide.ts'
-import { reconcileTicket, type ReconcileAuthority, type TicketJournal, type TicketIntent } from './reconcile.ts'
+import { mayStartStep, reconcileTicket, type ReconcileAuthority, type TicketJournal, type TicketIntent } from './reconcile.ts'
 
 // Simulated serial ticket authority, runner status and code host. A client owns no history.
+const enumerated = { prerequisiteCoverage: 'complete', prerequisites: [] } as const
 const ticket = { scope: 'team/repo', ref: 'T', generation: '3' }
 const pull = { id: '8', base: 'b', head: 'h' }
 const wake = { ...ticket, kind: 'wake', actor: 'writer', claimGeneration: '8', attempt: 'job', pull } as const
@@ -17,7 +18,7 @@ function journal(): TicketJournal {
     evidence: {
       complete: true, closed: false, confirmedLaunch: true, attempt: 'stopped',
       owner: 'self', granted: true, ready: true, automatic: true, competingOffer: false,
-      labels: [], steps: [{ id: 'build' }], children: [], proof: null,
+      labels: [], steps: [{ ...enumerated, id: 'build' }], children: [], proof: null,
       prs: [{ ...pull, state: 'readyForReview', contribution: 'change' }],
     },
     holds: {}, receipts: new Map(), notifications: new Map(),
@@ -129,7 +130,7 @@ test('one remote resume recovers its receipt, leaving a protected block, raw lab
   const a = host()
   const labels = ['Aiur:PAUSED', 'AIUR:blocked', 'area:test']
   a.state.evidence.labels = labels
-  a.state.evidence.steps = [{ id: 'build', prerequisites: [{ id: 'asset', delivered: false }],
+  a.state.evidence.steps = [{ ...enumerated, id: 'build', prerequisites: [{ id: 'asset', delivered: false }],
     requests: [{ id: 'required', required: true, answered: false }, { id: 'opinion', required: false, answered: false }] }]
   const p = reconcileTicket(pause, a)
   assert.equal(p.status, 'applied')
@@ -258,6 +259,39 @@ function parked() {
   return site
 }
 
+test('two findings in either order only wake the writer for the runnable repair', () => {
+  const docs = { ...rejected, id: '9', finding: { ...rejection, revision: 'docs-change', step: 'docs' } }
+  const target = { ...event, pull: { ...pull, id: '9' }, step: 'docs', finding: 'docs-change' }
+  for (const prs of [[rejected, docs], [docs, rejected]]) {
+    const site = parked()
+    site.state.evidence.steps = [
+      { id: 'build', prerequisiteCoverage: 'complete', prerequisites: [{ id: 'base', delivered: false }] },
+      { id: 'docs', prerequisiteCoverage: 'complete', prerequisites: [] },
+    ]
+    site.state.evidence.prs = prs
+    assert.equal(JSON.parse(decide(site.state).key!)[4], '9')
+    const mayRun = (intent = target) => mayStartStep(site.state, site.grant, intent)
+    assert.equal(mayRun(), false)
+    assert.equal(reconcileTicket(event, site).status, 'withheld')
+    assert.equal(reconcileTicket(target, site).status, 'applied')
+    assert.equal(mayRun(), true)
+    assert.equal(mayRun({ ...target, step: 'build' }), false)
+    assert.equal(mayRun({ ...target, generation: 'old' }), false)
+    site.state.evidence.steps = [{ id: 'docs' }]
+    assert.equal(mayRun(), false)
+    site.state.evidence.steps = [{ id: 'docs', prerequisiteCoverage: 'complete', prerequisites: [] }]
+    site.state.evidence.prs = [{ ...docs, finding: { ...docs.finding, revision: 'newer' } }]
+    assert.equal(mayRun(), false)
+    const fresh = { ...target, finding: 'newer' }
+    assert.equal(mayRun(fresh), false)
+    assert.equal(reconcileTicket(fresh, site).status, 'recovered')
+    assert.equal(mayRun(fresh), true)
+    assert.equal(site.state.notifications.size, 1)
+    site.grant!.claimGeneration = '9'
+    assert.equal(mayRun(fresh), false)
+  }
+})
+
 test('webhook and sweep reserve one repair for the saved wait and retain later findings', () => {
   const a = parked()
   assert.equal(decide(a.state).action, 'repair')
@@ -286,7 +320,7 @@ test('repair checks the affected step even when the preview identifies a finding
   ]) {
     for (const step of ['build', 'misspelled', undefined]) {
       const site = parked()
-      site.state.evidence.steps = [{ id: 'build', ...hold }, { id: 'independent' }]
+      site.state.evidence.steps = [{ ...enumerated, id: 'build', ...hold }, { ...enumerated, id: 'independent' }]
       site.state.evidence.prs = [{ ...rejected, finding: { ...rejection, step } }]
       assert.equal(decide(site.state).action, 'repair')
       assert.equal(reconcileTicket(event, site).status, 'withheld')
@@ -294,7 +328,7 @@ test('repair checks the affected step even when the preview identifies a finding
     }
   }
   const other = parked()
-  other.state.evidence.steps = [{ id: 'build' }, { id: 'independent', paused: 'manual' }]
+  other.state.evidence.steps = [{ ...enumerated, id: 'build' }, { ...enumerated, id: 'independent', paused: 'manual' }]
   assert.equal(reconcileTicket(event, other).status, 'applied')
 })
 
@@ -320,7 +354,7 @@ test('a real Request answer and a live Work Claims grant permit one repair on a 
     const current = request.read({ transact: (_, apply) => apply(project, 'owner', 10,
       { kind: 'user', id: 'owner' }) }, opened.request_id)
     assert.ok(typeof current === 'object' && current.requiredEffect)
-    site.state.evidence.steps = [{ id: current.requiredEffect.step, requests: [
+    site.state.evidence.steps = [{ ...enumerated, id: current.requiredEffect.step, requests: [
       { id: current.request_id, required: current.blocking, answered: current.command?.choice === 'yes' },
       { id: 'optional', required: false, answered: false },
     ] }]
@@ -381,7 +415,7 @@ test('no notice for a stale claim, expired wait, held ticket, superseded review 
     s => { s.state.evidence.attempt = 'queued' }, s => { s.state.evidence.attempt = 'running' },
     s => { s.state.evidence.complete = false }, s => { s.state.evidence.labels = ['Aiur:Blocked'] },
     s => { s.state.evidence.labels = ['aiur:paused'] }, s => { s.state.evidence.children = [null] },
-    s => { s.state.evidence.steps = [{ id: 'build', paused: 'manual' }] },
+    s => { s.state.evidence.steps = [{ ...enumerated, id: 'build', paused: 'manual' }] },
     s => { s.state.evidence.prs = [rejected, rejected] },
     s => { s.state.evidence.prs = [{ ...rejected, finding: { ...rejection, handled: true } }] },
     s => { s.state.evidence.prs = [{ ...rejected, finding: { ...rejection, actionable: false } }] },
@@ -592,7 +626,7 @@ test('reusing a past control revision would allow an old release to clear a new 
 })
 
 test('a reviewer can reopen a finished step when no stop could apply to the finding', () => {
-  for (const steps of [[], [{ id: 'other' }], [{ id: 'other', deferred: 'waiting' }]]) {
+  for (const steps of [[], [{ ...enumerated, id: 'other' }], [{ ...enumerated, id: 'other', deferred: 'waiting' }]]) {
     const site = parked()
     site.state.evidence.steps = steps
     site.state.evidence.prs = [{ ...rejected, finding: { ...rejection, step: 'completed' } }]
