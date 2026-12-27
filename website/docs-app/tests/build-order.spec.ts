@@ -77,6 +77,24 @@ test('On a phone, trace a single remaining prerequisite and see all four unfinis
   await expect(dialog.locator('[data-pick="9133"]')).toHaveCount(1)
 })
 
+test('Additional review states never hide the other progress counts', async ({page})=>{
+  const labels=['blocked','working','merging','paused','human-review','rework','todo','todo']
+  const issues=saved.issues.map(({n}:{n:number},i:number)=>({
+    n,closed:i>=labels.length,complete:i>=labels.length,time:saved.checked,percent:null,
+    tags:i<labels.length?['agent:'+labels[i]]:[]
+  }))
+  const prs=[{n:issues[7].n,number:10000,draft:true,merged:false}]
+  await page.route('**/build/snapshot.json', r=>r.fulfill({json:{plan,saved:{...saved,issues,prs}}}))
+  await page.route('https://api.github.com/**', r=>r.abort())
+  await page.goto('./build/index.html')
+  const stats=page.locator('#totals .stats')
+  await expect(stats.locator('button')).toHaveCount(8)
+  for(const width of [320,390,590,768]){
+    await page.setViewportSize({width,height:640})
+    expect(await stats.evaluate(el=>el.scrollWidth<=el.clientWidth && el.scrollHeight<=el.clientHeight)).toBe(true)
+  }
+})
+
 test('A merged PR never closes an open issue, and partial refreshes keep prior evidence', async ({page})=>{
   let second=false
   const at='2099-12-26T00:00:00Z'

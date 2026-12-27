@@ -228,7 +228,7 @@ dialog::backdrop{background:#08090b78;backdrop-filter:blur(2px)}
   h1{font-size:1.18rem}.head-top{gap:.5rem}.tool{width:2.15rem;height:2.15rem}
   #stamp span{display:none}
   .controls{margin-top:.87rem;margin-bottom:.86rem}
-  .selectors{flex-basis:100%}.progress{padding-top:1rem}.stats{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;max-width:100%;padding:2px}
+  .selectors{flex-basis:100%}.progress{padding-top:1rem}.stats{padding:2px}
   .totals{display:grid;grid-template-columns:100%;gap:.6rem}
   .phases{height:.78rem;margin-top:.54rem;gap:2px}.phases button{gap:0}
   .completion{justify-content:space-between;gap:.32rem}.stat.recheck{font-size:.8rem}
@@ -259,7 +259,7 @@ dialog::backdrop{background:#08090b78;backdrop-filter:blur(2px)}
   .map-tools{font-size:.85rem}.map-tools>span span{display:none}
 }
 @media(max-width:34rem){
-  .stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.18rem .45rem;max-height:6.6rem;overflow:auto}
+  .stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.18rem .45rem}
   .stats .stat{min-height:1.85rem;white-space:normal}
   .axis div{font-size:.73rem}
   .axis span{display:none}
