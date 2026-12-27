@@ -18,9 +18,18 @@ type Pull = {
   finding?: { revision: string, head: string, base: string, actionable: boolean, handled: boolean, step?: string }
 }
 
+type Hold = { version: string, actor: string, reason: string }
+
+function expired(deadline: number | undefined, now: number) {
+  return deadline !== undefined && Number.isSafeInteger(deadline) && deadline >= 0 &&
+    Number.isSafeInteger(now) && now >= deadline
+}
+
 /** Evidence for one ticket generation and revision, including holds and any target-wide pressure. */
 export type Snapshot = {
   ref: string, revision: string, generation: string, scope: string, atMs: number
+  /** Persisted controls are independent of tracker labels and per-step stops. */
+  holds?: { pause?: Hold, block?: Hold, timed?: Hold & { untilMs: number, ownerExited: boolean } }
   evidence: {
     complete: boolean, closed: boolean, confirmedLaunch: boolean
     attempt: 'none' | 'queued' | 'unknown' | 'running' | 'waiting' | 'stopped'
@@ -62,14 +71,18 @@ export function decide(snapshot: Snapshot) {
   // Match the two reserved names in any ASCII case. Preserve the original labels for tracker edits.
   if (e.labels.some(label => /^aiur:paused$/i.test(label))) pauses.push({ reason: 'aiur:paused' })
   if (e.labels.some(label => /^aiur:blocked$/i.test(label))) blockers.push({ reason: 'aiur:blocked' })
+  const { pause, block, timed } = snapshot.holds ?? {}
+  if (pause) pauses.push({ ...pause })
+  if (block) blockers.push({ ...block })
+  const waiting = timed && !expired(timed.untilMs, atMs)
+  if (waiting) pauses.push({ ...timed })
   const held = pauses.length > 0 || blockers.length > 0
   // Only the gaps up to here concern the whole ticket.
   const uncertain = gaps.length > 0
   for (const step of e.steps) {
     const before = pauses.length + blockers.length
     if (step.paused) pauses.push({ step: step.id, reason: step.paused })
-    const expired = step.deferredUntilMs !== undefined && atMs >= step.deferredUntilMs
-    if (step.deferred && !expired) blockers.push({ step: step.id, reason: step.deferred })
+    if (step.deferred && !expired(step.deferredUntilMs, atMs)) blockers.push({ step: step.id, reason: step.deferred })
     for (const dep of step.prerequisites ?? []) {
       if (dep.delivered !== true) blockers.push({ step: step.id, reason: 'prerequisite:' + dep.id })
       if (dep.delivered === null) gaps.push('prerequisite:' + dep.id)
@@ -88,6 +101,7 @@ export function decide(snapshot: Snapshot) {
 
   function result(action: Action, reason: string, ...identity: string[]) {
     return { phase, delivered, pauses, blockers, runnable, action, reason,
+      ...(waiting && timed.ownerExited ? { orphaned: timed.version } : {}),
       coverage: { complete: !gaps.length, gaps },
       eligible: e.closed || held || !e.granted || e.owner === 'other' ? false
         : action !== 'none' ? true : gaps.length ? null : false,
