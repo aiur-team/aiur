@@ -153,5 +153,40 @@
         "The original rule allowed a queued worker to start after time ran out. This is a fault in the earlier model."
       ]
     }
+  },
+  {
+    "id": "branch",
+    "subject": "Branch Health",
+    "method": "typescript",
+    "kind": "bounded",
+    "status": "passed",
+    "checker": "TypeScript · Node 24",
+    "digest": "health.ts · e56176bd",
+    "rule": "A queue pass can’t replace a check on main.",
+    "checked": 70,
+    "change": {
+      "previous": "22c563933a73b1e19ca1cf12ddbe0eb2fdcdf41d",
+      "current": "de35e9d1431bcc668362248b5e754c06659e76a8",
+      "summary": "Both jobs shared a commit and name. Branch Health can now match the workflow, event and branch before comparing retries."
+    },
+    "bounds": "7 push histories × 5 other jobs × complete or partial results.",
+    "assumptions": "The reader flags missing job identity, retry order or coverage.",
+    "outside": "Live GitHub reads, pagination and permission to merge.",
+    "reason": "The checker matched all 70 expected results.",
+    "trace": {
+      "start": "Queue passes",
+      "decision": "Same commit on main",
+      "checked": [
+        "Find the push",
+        "Check missing",
+        "The push check hasn’t appeared. Wait for its own result before trusting main."
+      ],
+      "challenge": [
+        "Ignore the trigger",
+        "False pass",
+        "The weaker rule accepts the queue job because its name, app and commit match. Main looks green too soon."
+      ]
+    },
+    "view": "history"
   }
 ]
