@@ -18,7 +18,7 @@ const open = (findings: Finding[], change: Partial<FindingsInput> = {}) => expla
 
 test('risk 2 at threshold 2 with an author dismissal stays blocked, and threshold 3 changes only the forecast', () => {
   const findings = [finding({ dismissal: { ...good, by: 'writer' } })], live = explain({ findings })
-  assert.deepEqual(live, { kind: 'resolved', repository: 'A', pr: 17, head: 'h', policyRev: 'r1', mode: 'required', source: 'A repository', requiresHuman: true, threshold: 2,
+  assert.deepEqual(live, { kind: 'resolved', repository: 'A', pr: 17, head: 'h', policyRev: 'r1', mode: 'required', source: 'A repository', requiresHuman: true, approvedBy: 'reviewer', threshold: 2,
     blocking: [{ id: 'F', risk: 2, binding: false }], reasons: ['Finding "F" with risk 2 needs a documented dismissal by an authorized independent human'] })
   const { forecast, ...same } = explain({ findings }, 3)
   assert.deepEqual(same, live)

@@ -2,7 +2,8 @@
 // These are previews. No queue request, rerun, approval or merge is sent.
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { evaluateReview, type ReviewInput } from '../review-policy/policy.ts'
+import type { ReviewInput } from '../review-policy/policy.ts'
+import { reviewForLanding } from '../review-policy/findings.ts'
 import { observeTip } from '../main-branch-health/src/observe.ts'
 import { health } from '../main-branch-health/src/health.ts'
 import { admitLanding, planProbes, type Admission } from './src/admit.ts'
@@ -17,15 +18,12 @@ function candidate(pr: number, changes: Partial<ReviewInput> = {}): Admission['m
   const input: ReviewInput = { repository: target.repo, pr, head, policyRev: target.policyRev, policy,
     linked: [], author: 'writer', provenance: 'internal', coverage: { reviews: true, threads: true, findings: true },
     approvals: [{ by: 'reviewer', head }], ...changes }
-  const decision = evaluateReview(input)
+  const decision = reviewForLanding({ ...input, policy: { ...input.policy, threshold: 2 }, findings: [] },
+    { ...target, queued: true, dropsOldApprovals: true, objections: [] })
   assert.equal(decision.kind, 'resolved')
   const revision = { ...target, pr, head }
-  const approved = decision.reasons.length === 0
   return { pr, head, draft: false, internal: input.provenance === 'internal', author: input.author, carried: [],
-    // A trusted host must also bind the decision to its original branch and
-    // base. evaluateReview currently sees neither. Keep that receipt fixed.
-    review: { repo: decision.repository, pr: decision.pr, head: decision.head, policyRev: decision.policyRev,
-      branch: target.branch, base: target.base, approved, independentHuman: approved && decision.requiresHuman },
+    review: decision.receipt,
     checks: [{ ...revision, ...build, result: 'success' }] }
 }
 const input: Admission = { ...target, current: true, protected: true, required: [build], writers: ['native'],
@@ -41,12 +39,13 @@ test('A review cannot clear a changed head. Even a reviewed donor draft cannot e
   assert.equal(donor.review.approved, true)
   assert.equal(check({ ...donor, draft: true }), 'blocked')
   assert.equal(check(donor), 'blocked')
-  // The current preview has no landing authority for a self-review. #9115
-  // will need to distinguish the trusted policy path from a human approval.
   const self = candidate(1, { policy: { ...policy, mode: 'off' }, approvals: [], attestedHead: 'h1', handoffHead: 'h1' })
   assert.equal(self.review.approved, true)
   assert.equal(self.review.independentHuman, false)
-  assert.equal(check(self), 'blocked')
+  assert.equal(check(self), 'preview')
+  const { decision: omitted, ...flags } = self.review
+  assert.ok(omitted)
+  assert.equal(check({ ...self, review: flags }), 'blocked')
 })
 
 test('Split a reproduced batch on a healthy base only. A later red check, lost page or moving head stops probes.', async () => {

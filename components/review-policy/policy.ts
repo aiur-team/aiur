@@ -71,16 +71,17 @@ export function evaluateReview(input: ReviewInput) {
   }
 
   const reasons: string[] = []
+  let approvedBy: string | undefined
   if (mode === 'required') {
-    const approved = input.approvals.some(({ by, head: reviewed }) =>
+    approvedBy = input.approvals.filter(({ by, head: reviewed }) =>
       reviewed === head && by.trim() && by.trim().toLowerCase() !== input.author?.trim().toLowerCase() &&
-      policy.humans.includes(by) && (!ownerOnly || by === policy.owner))
-    if (!approved) reasons.push(ownerOnly ? 'Verified human owner approval required on this head'
+      policy.humans.includes(by) && (!ownerOnly || by === policy.owner)).map(a => a.by).sort()[0]
+    if (!approvedBy) reasons.push(ownerOnly ? 'Verified human owner approval required on this head'
       : 'Independent human approval required on this head')
   } else {
     if (input.attestedHead !== head) reasons.push('Worker self-review required on this head')
     if (input.handoffHead !== head) reasons.push('Worker handoff required on this head')
   }
   return { kind: 'resolved', repository, pr, head, policyRev, mode, source,
-    requiresHuman: mode === 'required', reasons } as const
+    requiresHuman: mode === 'required', approvedBy, reasons } as const
 }

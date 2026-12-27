@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { evaluateReview } from '@aiur/review-policy/policy'
+import { reviewForLanding } from '@aiur/review-policy/findings'
+import { admitLanding } from '@aiur/merge-queue/admit'
 import { enqueueReviewed } from '@aiur/merge-queue/enqueue'
 import { confirmLanding } from '@aiur/merge-queue/observe-landing'
 
@@ -8,28 +9,28 @@ const target = { repo: 'team/project', branch: 'main', base: 'B', policyRev: 'ru
 const member = { pr: 8, head: 'H' }
 const check = { name: 'suite', producer: 'ci' }
 
-function request(reviewedHead) {
-  const review = evaluateReview({
-    repository: target.repo, ...member, author: 'author', provenance: 'internal', linked: [],
-    policyRev: target.policyRev, policy: { repository: target.repo, revision: target.policyRev,
-      mode: 'required', humanOnly: true, owner: 'owner', humans: ['owner'], tickets: [] },
-    coverage: { reviews: true, findings: true, threads: true }, approvals: [{ by: 'owner', head: reviewedHead }],
-  })
-  assert.equal(review.kind, 'resolved')
-  const approved = review.requiresHuman && review.reasons.length === 0
+function request(reviewedHead, change = {}) {
+  const { policy, review, scope, admission, merge } = change
+  const approval = reviewForLanding({
+    repository: target.repo, ...member, author: 'author', provenance: 'internal', linked: [], findings: [],
+    policyRev: target.policyRev, policy: { repository: target.repo, revision: target.policyRev, threshold: 2,
+      mode: 'required', humanOnly: true, owner: 'owner', humans: ['owner', 'peer'], tickets: [], ...policy },
+    coverage: { reviews: true, findings: true, threads: true }, approvals: [{ by: 'owner', head: reviewedHead }], ...review,
+  }, { ...target, queued: true, dropsOldApprovals: true, objections: [], ...scope })
+  assert.equal(approval.kind, 'resolved')
   const identity = { ...target, ...member }
   return {
     key: 'submit', provider: 'native', generation: 4, mode: 'after_approval', method: 'squash',
-    authorityRef: 'grant', proofRefs: ['review', 'job'], authorized: true, paused: false,
+    authorityRef: 'grant', proofRefs: ['review', 'job'], authorized: true, paused: false, ...merge,
     admission: { ...target, protected: true, current: true, enforced: true, writers: ['native'],
-      actor: 'maintainer', principals: [], allowAuthorMerge: false, required: [check],
+      actor: 'maintainer', principals: [], allowAuthorMerge: false, required: [check], ...admission,
       members: [{ ...member, draft: false, internal: true, author: 'author', carried: [],
-        review: { ...identity, approved, independentHuman: approved },
+        review: approval.receipt,
         checks: [{ ...identity, ...check, result: 'success' }] }] },
   }
 }
 
-test('a reviewed head enters once after a lost reply and lands only with the tested group tree', async () => {
+async function recoverReviewedEntry() {
   // Simulate the protected host and reopen its local journal. No provider calls.
   const sends = [], reads = []
   let journal = new Map(), entry
@@ -73,4 +74,79 @@ test('a reviewed head enters once after a lost reply and lands only with the tes
   assert.equal(landed.kind, 'landed')
   assert.equal(landed.commit, 'S')
   assert.deepEqual(landed.verifiedMembers, [member])
+}
+
+const off = { mode: 'off', humanOnly: false }
+const worker = { approvals: [], attestedHead: 'H', handoffHead: 'H' }
+const self = (change = {}) => request('old', { policy: off, review: worker, merge: { mode: 'automatic' }, ...change })
+
+async function submit(plan, current = plan) {
+  const journal = new Map(), inserted = []
+  const result = await enqueueReviewed(plan, {
+    provider: 'native', atomic: true, transact: decide => decide(journal),
+    async enqueue(intent, allowed) {
+      if (!allowed(current)) return { kind: 'refused', intent, complete: true }
+      inserted.push(intent)
+      return { kind: 'queued', intent, complete: true, entry: 'E' }
+    },
+    async lookup() { assert.fail('unexpected lookup') },
+  })
+  assert.equal(inserted.length, Number(result.kind === 'queued'))
+  return result.kind
+}
+
+async function checkAdmissionPaths() {
+  const plan = self()
+  assert.equal(plan.admission.members[0].review.independentHuman, false)
+  assert.equal(await submit(plan), 'queued')
+  for (const mode of ['human', 'after_approval'])
+    assert.equal(await submit(self({ merge: { mode } })), mode === 'human' ? 'preview' : 'blocked')
+  for (const identity of [{ actor: 'Author' }, { principals: ['AUTHOR'] }]) {
+    assert.equal(await submit(self({ admission: identity })), 'blocked')
+    assert.equal(await submit(self({ admission: { ...identity, allowAuthorMerge: true } })), 'queued')
+  }
+  for (const provenance of ['external', 'fork', 'donor', 'unknown']) {
+    const change = { ...worker, provenance, approvals: [{ by: 'owner', head: 'H' }] }
+    // Even a caller misclassifying this PR as internal cannot clear the trusted provenance.
+    assert.equal(await submit(self({ review: change })), 'blocked')
+  }
+  for (const change of [{ policy: { ...off, humanOnly: true } }, { scope: { objections: ['owner'] } },
+    { review: { ...worker, handoffHead: 'old' } }, { review: { ...worker, attestedHead: 'old' } },
+    { review: { ...worker, author: 'other' } }, { merge: { mode: 'automatic', authorized: false } }])
+    assert.equal(await submit(self(change)), 'blocked')
+  for (const build of [() => request('H'), self]) {
+    const personal = build()
+    personal.admission.writers = []
+    assert.equal(admitLanding(personal.admission).path, 'protected PR for human review')
+    assert.equal(await submit(personal), 'preview')
+    personal.admission.members[0].carried = [9]
+    assert.equal(await submit(personal), 'blocked')
+  }
+}
+
+async function recheckAtInsertion() {
+  const human = request('H', { merge: { mode: 'automatic' } })
+  const another = request('H', { merge: { mode: 'automatic' }, review: { approvals: [{ by: 'peer', head: 'H' }] } })
+  assert.equal(await submit(human), 'queued')
+  assert.equal(await submit(human, another), 'refused')
+  assert.equal(await submit(human, self()), 'refused')
+  assert.equal(await submit(self(), human), 'refused')
+  assert.equal(await submit(request('H', { scope: { objections: ['owner'] } })), 'blocked')
+  for (const adjust of [
+    p => { p.admission.members[0].head = 'next' },
+    p => { p.admission.base = 'next' },
+    p => { p.authorized = false },
+    p => { p.admission.allowAuthorMerge = true },
+    p => { p.mode = 'human' },
+  ]) {
+    const live = self()
+    adjust(live)
+    assert.equal(await submit(self(), live), 'refused')
+  }
+}
+
+test('review policy and admission preserve authority through a lost reply, recheck and landing', async () => {
+  await recoverReviewedEntry()
+  await checkAdmissionPaths()
+  await recheckAtInsertion()
 })

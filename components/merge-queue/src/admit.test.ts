@@ -118,3 +118,17 @@ test('a batch cannot be submitted through another spelling of any author or an u
   assert.equal(preview({ principals: ['team', '  '] }).kind, 'blocked')
   assert.equal(preview({ principals: undefined }).kind, 'blocked')
 })
+
+test('an internal review exception needs its own complete decision, never a renamed human vote', () => {
+  const decision = { mode: 'off', source: 'example/project ticket #42', provenance: 'internal', author: a.author,
+    queued: true, attestedHead: a.head, handoffHead: a.head } as const
+  const self = { ...a, review: { ...a.review, independentHuman: false, decision } }
+  assert.equal(preview({ members: [self, b] }).kind, 'preview')
+  for (const change of [{ handoffHead: 'old' }, { attestedHead: 'old' }, { author: 'other' }, { source: '' },
+    { provenance: 'donor' }, { queued: false }, { reviewer: 'owner' }, { mode: 'required' }] as const) {
+    const changed = { ...self, review: { ...self.review, decision: { ...decision, ...change } } }
+    assert.equal(preview({ members: [changed] }).kind, 'blocked', JSON.stringify(change))
+  }
+  const contradictory = { ...self, review: { ...self.review, independentHuman: true } }
+  assert.equal(preview({ members: [contradictory] }).kind, 'blocked')
+})

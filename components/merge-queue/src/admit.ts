@@ -2,9 +2,17 @@ type Target = { repo: string, branch: string, base: string, policyRev: string }
 type Member = { pr: number, head: string }
 type Revision = Target & Member
 type Check = { name: string, producer: string }
+type Review = Revision & {
+  approved: boolean, independentHuman: boolean
+  // Hosts with an existing independent human receipt can keep using it. An exception needs BO-14's full decision.
+  decision?: {
+    source: string, author: string, provenance: string, queued: boolean, mode: 'required' | 'off'
+    reviewer?: string, attestedHead?: string, handoffHead?: string
+  }
+}
 type Candidate = Member & {
   author: string, internal: boolean, draft: boolean
-  review: Revision & { approved: boolean, independentHuman: boolean }
+  review: Review
   checks: readonly (Revision & Check & { result: string })[]
   carried: readonly number[] | null // other open PRs whose commits this head contains
 }
@@ -15,6 +23,21 @@ export type Admission = Target & {
   writers: readonly ('native' | 'external')[] | null, enforced: boolean
   actor: string, principals: readonly string[], allowAuthorMerge: boolean
   members: readonly Candidate[]
+}
+
+function reviewed(review: Review, author: string, queued: boolean) {
+  if (review.approved !== true) return false
+  if (!('decision' in review)) return review.independentHuman === true
+  const decision = review.decision
+  if (!decision || decision.provenance !== 'internal' || decision.author !== author ||
+      typeof decision.queued !== 'boolean' || (queued && !decision.queued) ||
+      typeof decision.source !== 'string' || !decision.source.trim()) return false
+  if (decision.mode === 'off') return review.independentHuman === false && decision.reviewer === undefined &&
+    decision.attestedHead === review.head && decision.handoffHead === review.head
+  return decision.mode === 'required' && review.independentHuman === true &&
+    decision.attestedHead === undefined && decision.handoffHead === undefined &&
+    typeof decision.reviewer === 'string' && !!decision.reviewer.trim() &&
+    decision.reviewer.trim().toLowerCase() !== author.trim().toLowerCase()
 }
 
 function blocked(reason: string) {
@@ -54,7 +77,7 @@ export function admitLanding(input: Admission) {
       r.base === base && r.policyRev === policyRev && r.pr === pr && r.head === head
     if (!matches(review))
       return { kind: 'stale', pr, reason: 'Reviewed revision or target changed' } as const
-    if (draft !== false || internal !== true || review.approved !== true || review.independentHuman !== true)
+    if (draft !== false || internal !== true || !reviewed(review, author, writers[0] === 'native'))
       return blocked('Independent human decision required for PR ' + pr)
     if (input.allowAuthorMerge !== true && submitters.has(author.trim().toLowerCase()))
       return blocked('Author or delegate cannot submit PR ' + pr)

@@ -57,3 +57,36 @@ export function reviewFindings(input: FindingsInput, simulate?: Risk) {
   }
   return { ...review, ...decide(policy.threshold), ...(simulate !== undefined && { forecast: decide(simulate) }) }
 }
+
+/** Bind the review to the target the worker or reviewer saw. Supply authenticated facts again at submission. */
+export function reviewForLanding(input: FindingsInput, scope: {
+  branch: string, base: string, queued: boolean, dropsOldApprovals: boolean, objections: readonly string[]
+}) {
+  const incomplete = { kind: 'incompleteEvidence' } as const
+  if (!filled(scope?.branch) || !filled(scope.base) || typeof scope.queued !== 'boolean' ||
+      typeof scope.dropsOldApprovals !== 'boolean' || !Array.isArray(scope.objections) ||
+      !Array.from(scope.objections).every(filled) || !filled(input?.policy?.owner) ||
+      !filled(input.author) || !Array.isArray(input.policy.humans) || !Array.from(input.policy.humans).every(filled) ||
+      !Array.isArray(input.approvals) || !Array.from(input.approvals).every(a => filled(a?.by) && filled(a?.head)) ||
+      !Array.isArray(input.linked) || !Array.from(input.linked).every(link => filled(link?.repository) && filled(link?.ticket)) ||
+      !Array.isArray(input.policy.tickets) || !Array.from(input.policy.tickets).every(rule => filled(rule?.ticket))) return incomplete
+
+  const review = reviewFindings(input)
+  if (review.kind !== 'resolved') return incomplete
+  const { head, pr, repository: repo, policyRev, source, mode, approvedBy } = review
+  const { author, provenance } = input
+  const { branch, base, queued } = scope
+  const reasons = [...review.reasons]
+  const reviewers = new Set([input.policy.owner, ...input.policy.humans].map(id => id.trim().toLowerCase()))
+  for (const by of scope.objections) {
+    if (reviewers.has(by.trim().toLowerCase()))
+      reasons.push('Changes requested by ' + by)
+  }
+  if (mode === 'required' && queued && !scope.dropsOldApprovals) reasons.push('The queue keeps old approvals')
+  const identity = { source, author, provenance, queued }
+  const decision = mode === 'required' ? { ...identity, mode, reviewer: approvedBy }
+    : { ...identity, mode, attestedHead: input.attestedHead, handoffHead: input.handoffHead }
+  const receipt = { repo, branch, base, pr, head, policyRev, approved: !reasons.length,
+    independentHuman: approvedBy !== undefined, decision }
+  return { kind: 'resolved', reasons, receipt } as const
+}

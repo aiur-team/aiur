@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { inspect, type Plan } from '../../verify/src/evidence.ts'
 import { checkTable } from '../../verify/src/table.ts'
-import { evaluateReview } from '../../review-policy/policy.ts'
+import { reviewForLanding } from '../../review-policy/findings.ts'
 import { confirmLanding } from './observe-landing.ts'
 import {
   enqueueReviewed, type QueueIntent, type QueueJournal, type ProtectedQueue, type ReviewRequest,
@@ -16,16 +16,16 @@ function ready(base = 'B', heads = ['H', 'J']): ReviewRequest {
   const target = { repo: 'org/app', branch: 'main', base, policyRev: 'P' }
   const members = heads.map((head, index) => {
     const pr = index + 8
-    const decision = evaluateReview({
+    const decision = reviewForLanding({
       repository: target.repo, pr, head, policyRev: 'P', author: 'writer', linked: [], provenance: 'internal',
       policy: { repository: target.repo, revision: 'P', owner: 'admin', mode: 'required',
-        humanOnly: true, humans: ['owner'], tickets: [] },
-      coverage: { reviews: true, threads: true, findings: true }, approvals: [{ by: 'owner', head }],
-    })
+        humanOnly: true, humans: ['owner'], tickets: [], threshold: 2 },
+      coverage: { reviews: true, threads: true, findings: true }, approvals: [{ by: 'owner', head }], findings: [],
+    }, { ...target, queued: true, dropsOldApprovals: true, objections: [] })
     assert.ok(decision.kind === 'resolved')
     const revision = { ...target, pr, head }
     return { pr, head, author: 'writer', internal: true, draft: false, carried: [],
-      review: { ...revision, approved: decision.reasons.length === 0, independentHuman: decision.requiresHuman },
+      review: decision.receipt,
       checks: [{ ...revision, ...check, result: 'success' }] }
   })
   return {
@@ -282,4 +282,75 @@ test('one accepted intent becomes delivery only after the protected group is con
   assert.deepEqual(landed.verifiedMembers, members)
   assert.deepEqual(await enqueueReviewed(request, client), admitted)
   assert.deepEqual(calls, { requests: 1, entries: 1, lookups: 0 })
+})
+
+test('a different legitimate reviewer needs a new admission even when the proof reference is unchanged', async () => {
+  const reviewed = (reviewer: string) => {
+    const request = ready()
+    request.admission.members = request.admission.members.map(m => ({ ...m, review: { ...m.review,
+      decision: { mode: 'required', source: 'org/app repository', author: m.author, provenance: 'internal', reviewer, queued: true } } }))
+    return request
+  }
+  const { client, calls } = destination(reviewed('another-owner'))
+  assert.equal((await enqueueReviewed(reviewed('owner'), client)).kind, 'refused')
+  assert.equal(calls.entries, 0)
+})
+
+test('Verify · an explicit self-review and the right to merge are independent', async t => {
+  type Input = {
+    mode: ReviewRequest['mode'], policy: 'required' | 'off'
+    proof: 'worker' | 'owner' | 'opposed' | 'missing', actor: 'operator' | 'writer' | 'authorized writer'
+  }
+  const rows: { label: string, input: Input, expected: string }[] = []
+  for (const mode of ['after_approval', 'automatic', 'human'] as const) for (const policy of ['off', 'required'] as const)
+    for (const proof of ['worker', 'owner', 'opposed', 'missing'] as const) for (const actor of ['operator', 'writer', 'authorized writer'] as const) {
+      const evidence = policy === 'required' ? proof === 'owner' : proof === 'worker' && mode === 'automatic'
+      const allowed = evidence && mode !== 'human' && actor !== 'writer'
+      rows.push({ label: [mode, policy, proof, actor].join('/'), input: { mode, policy, proof, actor }, expected: allowed ? 'insert' : 'hold' })
+    }
+  const digest = createHash('sha256')
+  for (const path of ['./enqueue.ts', './admit.ts', '../../review-policy/policy.ts', '../../review-policy/findings.ts'])
+    digest.update(readFileSync(new URL(path, import.meta.url)))
+  const plan: Plan = {
+    project: 'aiur', subject: 'Merge Queue', operation: 'enqueueReviewed', environment: 'fixture',
+    digest: digest.digest('hex'), harness: createHash('sha256').update(readFileSync(new URL(import.meta.url))).digest('hex'),
+    rule: 'A worker exception permits submission only in automatic mode. The author needs a separate grant.',
+    assumptions: 'Verified identities and policy. The simulated provider rechecks the same trusted facts before insertion.',
+    method: 'typescript', checker: process.version, producer: 'local-comparison', cases: 72,
+    bounds: 'Three merge modes, two review rules, four evidence sets and three author grants.',
+    outside: 'Changes during transport, provider enforcement and actual landing.',
+  }
+  const pending: Promise<void>[] = []
+  function submit({ mode, policy, proof, actor }: Input) {
+    const request = ready('B', ['H']), admission = request.admission
+    const review = reviewForLanding({
+      repository: 'org/app', pr: 8, head: 'H', policyRev: 'P', author: 'writer', linked: [], provenance: 'internal',
+      policy: { repository: 'org/app', revision: 'P', owner: 'owner', mode: policy, threshold: 2,
+        humanOnly: false, humans: ['owner'], tickets: [] },
+      coverage: { reviews: true, threads: true, findings: true }, findings: [],
+      approvals: proof === 'owner' || proof === 'opposed' ? [{ by: 'owner', head: 'H' }] : [],
+      ...(proof === 'worker' || proof === 'opposed' ? { attestedHead: 'H', handoffHead: 'H' } : {}),
+    }, { branch: 'main', base: 'B', queued: true, dropsOldApprovals: true, objections: proof === 'opposed' ? ['owner'] : [] })
+    assert.equal(review.kind, 'resolved')
+    admission.members[0].review = review.receipt
+    admission.actor = actor === 'operator' ? 'operator' : 'writer'
+    admission.allowAuthorMerge = actor === 'authorized writer'
+    request.mode = mode
+    const { client, calls } = destination(request)
+    // The simulated provider records insertion synchronously, before replying.
+    pending.push(enqueueReviewed(request, client).then(result => assert.equal(result.kind === 'queued', calls.entries === 1)))
+    return calls.entries === 1 ? 'insert' : 'hold'
+  }
+  const weaker = (row: Input) => submit(row.mode === 'after_approval' ? { ...row, mode: 'automatic' } : row)
+  const table = { plan, rows, positive: 'automatic/off/worker/operator',
+    trace: { observationId: 'review', attempt: 'local', evidence: 'revalidated-insertion' },
+    control: { label: 'after_approval/off/worker/operator', wrong: 'insert', run: weaker } }
+  const result = inspect(plan, [checkTable(table, submit)])
+  const fault = inspect(plan, [checkTable(table, weaker)])
+  await Promise.all(pending)
+  assert.equal(result.status, 'passed')
+  assert.equal(result.checked, 72)
+  assert.equal(fault.status, 'failed')
+  assert.deepEqual(fault.failure, { input: table.control.label, expected: 'hold', actual: 'insert' })
+  t.diagnostic(JSON.stringify({ digest: plan.digest, harness: plan.harness, checked: result.checked, failure: fault.failure }))
 })

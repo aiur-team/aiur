@@ -1,7 +1,7 @@
 // Admission of an ordered list of pull requests to one branch.
 type Revision = { repo: string, branch: string, base: string, policyRev: string, pr: number, head: string }
 export type Member = { pr: number, head: string, author: string, internal: boolean, draft: boolean, carried: readonly number[] | null
-  review: Revision & { approved: boolean, human: boolean }, checks: readonly (Revision & { name: string, producer: string, result: string })[] }
+  review: Revision & { approved: boolean, human: boolean, exception?: { author: string, attested: string, handedOff: string } }, checks: readonly (Revision & { name: string, producer: string, result: string })[] }
 export type Admission = { current: boolean, repo: string, branch: string, base: string, policyRev: string, protected: boolean | null
   required: readonly { name: string, producer: string }[] | null
   writers: readonly string[] | null, enforced: boolean, actor: string, delegates: readonly string[], authorMayMerge: boolean, members: readonly Member[] }
@@ -33,7 +33,12 @@ export function admit(input: Admission, ignore?: typeof rules[number] | typeof p
     'enforcement': !writers?.length || input.enforced === true,
     'members': members.length > 0 && new Set(members.map(m => m.pr)).size === members.length,
     'reviewed revision': all(m => Boolean(m.review) && same(m.review, m)),
-    'approval': all(m => is('approved', m.review?.approved === true) && is('human', m.review?.human === true)),
+    'approval': all(m => {
+      const exception = m.review?.exception
+      const worker = m.review?.human === false && exception?.author === m.author &&
+        exception?.attested === m.head && exception?.handedOff === m.head
+      return is('approved', m.review?.approved === true) && (worker || is('human', m.review?.human === true && !exception))
+    }),
     'outside work': all(m => is('internal', m.internal === true) && is('draft', m.draft === false)),
     'author': input.authorMayMerge === true || all(m => [input.actor, ...(input.delegates ?? [])].every(
       id => id?.trim().toLowerCase() !== m.author?.trim().toLowerCase())),
@@ -46,4 +51,11 @@ export function admit(input: Admission, ignore?: typeof rules[number] | typeof p
   const reason = rules.find(rule => rule !== ignore && !holds[rule])
   if (reason) return { is: reason === 'reviewed revision' ? 'stale' : 'blocked', reason }
   return { is: 'preview', path: writers?.length ? 'queue' : 'protected pull request for a person', members: members.map(m => m.pr + ':' + m.head) }
+}
+
+/** Each eligible native submission still needs its own merge grant and mode. */
+export function submission(input: Admission, mode: 'human' | 'after_approval' | 'automatic', grant: boolean, countWorkerAsHuman = false) {
+  const path = admit(input)
+  if (!grant || path.is !== 'preview' || path.path !== 'queue' || mode === 'human') return false
+  return mode === 'automatic' || countWorkerAsHuman || input.members.every(m => m.review.human)
 }
