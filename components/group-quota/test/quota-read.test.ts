@@ -43,13 +43,22 @@ const declaration = {
 
 function views(sample: MeterReading | null) {
   const grant = { ...account, permission }
+  let attempts = 0, reads = 0
   const reading = sample && { ...sample, revision: 7, login: account.alias, diagnostic: 'private failure' }
-  const snapshot = reading && { ...account, windows: [reading], error: 'private failure' }
-  const read = () => quota.windows({ ...clock, ...account, snapshot, required: [half.kind] }, [grant])
+  function observe() {
+    attempts++
+    if (!reading) throw Error('private failure at ' + account.alias)
+    return [reading]
+  }
+  const snapshot = { ...account, get windows() { return observe() }, error: 'private failure' }
+  function read() {
+    reads++
+    return quota.windows({ ...clock, ...account, snapshot, required: [half.kind] }, [grant])
+  }
   function operator() {
-    const pools = reading && mergeReadings({ ...clock, required: [{ kind: half.kind }] },
-      [{ ...grant, rank: 1, host: 'private-host', readings: [reading] }])
-    if (!pools || typeof pools === 'string') return { ok: false as const, code: unavailable }
+    const pools = mergeReadings({ ...clock, required: [{ kind: half.kind }] },
+      [{ ...grant, rank: 1, host: 'private-host', get readings() { return observe() } }])
+    if (typeof pools === 'string') return { ok: false as const, code: unavailable }
     return { ok: true as const, value: pools.pools[0] }
   }
   const cli = () => invokeCommand({
@@ -73,16 +82,17 @@ function views(sample: MeterReading | null) {
       grants: [{ id: operation, major: 1 }] }),
     tools: [() => tool],
   })
-  return { cli, http, aiur_quota_windows: () => table.call({ name: operation, arguments: {} }), table }
+  return { cli, http, counts: () => ({ attempts, reads }), aiur_quota_windows: () => table.call({ name: operation, arguments: {} }), table }
 }
 
 async function compareWindowViews(sample: MeterReading | null, window: (MeterReading & { ageMs: number }) | null, remaining: number | null) {
-  const { cli, http, aiur_quota_windows, table } = views(sample)
+  const { cli, http, aiur_quota_windows, table, counts } = views(sample)
   const { status, json, outcome } = await cli()
   assert.equal(json, true)
   const response = await http(new Request('https://fixture.invalid/api/v1/quota'))
   const agent = await aiur_quota_windows()
   assert.equal(await table.call({ name: operation, arguments: { account: 'other' } }), 'invalid_input')
+  assert.deepEqual(counts(), { attempts: 3, reads: 2 })
   if (!window) {
     assert.equal(status, 1)
     assert.deepEqual(outcome, { ok: false, code: unavailable })
