@@ -85,21 +85,35 @@ test('two coordinated callers share a reservation and only one simulated admissi
   assert.equal(typeof reserveAttempt(other, db), 'object')
 })
 
-test('a caller that wins between the lookup and the update leaves one admission', t => {
-  const db = new DatabaseSync(':memory:', { returnArrays: true, readBigInts: true })
-  t.after(() => db.close())
-  const original = reserveAttempt(intent, db)
-  assert.ok(typeof original !== 'string')
-  const bind = { ...original, payload }
-  const wins: unknown[] = []
-  const slow = {
-    isTransaction: false,
-    exec: (sql: string) => db.exec(sql),
-    prepare(sql: string) {
-      if (sql.startsWith('UPDATE')) wins.push(reserveAttempt(intent, db, bind))
-      return db.prepare(sql)
-    },
-  } as unknown as DatabaseSync
-  assert.deepEqual(reserveAttempt(intent, slow, bind), { ...original, admitted: false })
-  assert.deepEqual(wins, [{ ...original, admitted: true }])
-})
+// SQLite returns rows and change counts in these forms. Each caller picks its own.
+const plain = { returnArrays: false, readBigInts: false }, custom = { returnArrays: true, readBigInts: true }
+for (const late of [plain, custom]) for (const early of [plain, custom]) {
+  const name = (settings: typeof plain) => settings === plain ? 'default' : 'array and BigInt'
+  test(`a caller with ${name(early)} rows wins between the lookup and the update of one with ${name(late)} rows`, t => {
+    const dir = mkdtempSync(join(tmpdir(), 'attempt-')), path = join(dir, 'attempts.db')
+    const db = new DatabaseSync(path, late), winner = new DatabaseSync(path, early)
+    t.after(() => {
+      for (const open of [db, winner]) open.close()
+      rmSync(dir, { recursive: true, force: true })
+    })
+    const samples = () => [db, winner].map(open => open.prepare('SELECT 1 AS n').get())
+    const before = samples()
+    const original = reserveAttempt(intent, db)
+    assert.ok(typeof original !== 'string')
+    const bind = { ...original, payload }
+    const wins: unknown[] = []
+    // The other caller runs at the exact handoff, after the lookup and before the update.
+    const slow = {
+      isTransaction: false,
+      exec: (sql: string) => db.exec(sql),
+      prepare(sql: string) {
+        if (sql.startsWith('UPDATE')) wins.push(reserveAttempt(intent, winner, bind))
+        return db.prepare(sql)
+      },
+    } as unknown as DatabaseSync
+    assert.deepEqual(reserveAttempt(intent, slow, bind), { ...original, admitted: false })
+    assert.deepEqual(wins, [{ ...original, admitted: true }])
+    for (const open of [db, winner]) assert.deepEqual(reserveAttempt(intent, open, bind), { ...original, admitted: false })
+    assert.deepEqual(samples(), before)
+  })
+}

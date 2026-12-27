@@ -21,7 +21,7 @@ function store(t: TestContext) {
     for (const db of open) if (db.isOpen) db.close()
     rmSync(dir, { recursive: true, force: true })
   })
-  return () => { const db = new DatabaseSync(join(dir, 'mirror.db')); open.push(db); return db }
+  return (settings = {}) => { const db = new DatabaseSync(join(dir, 'mirror.db'), settings); open.push(db); return db }
 }
 
 // Simulated GitHub and consumer. Each read gets the next scripted reply.
@@ -111,26 +111,42 @@ test('an edit to comment 101 from a webhook and a resumed sweep is sent once', a
   }
 })
 
-test('a stalled reader’s late page cannot undo a deletion or move the cursor', async t => {
-  const connect = store(t), a = connect(), b = connect()
-  await begin(a, [comment(31, 1)])
-  const stalled = Promise.withResolvers<Page>(), slow = peers([page([], 'p2', 'cA')])
-  const read = slow.ports.read
-  slow.ports.read = request => request.page ? stalled.promise : read(request)
-  const first = checkpointSweep(target, a, slow.ports, 5)
-  await settle()
+const plain = { returnArrays: false, readBigInts: false }, custom = { returnArrays: true, readBigInts: true }
+for (const late of [plain, custom]) for (const early of [plain, custom]) {
+  const name = (settings: typeof plain) => settings === plain ? 'default' : 'array and BigInt'
+  test(`a stalled reader’s late page cannot undo a deletion or move the cursor, ${name(late)} rows against ${name(early)} rows`, async t => {
+    const connect = store(t), a = connect(late), b = connect(early)
+    const samples = () => [a, b].map(db => db.prepare('SELECT 1 AS n').get())
+    const before = samples()
+    await begin(connect(), [comment(31, 1)])
+    const stalled = Promise.withResolvers<Page>(), waiting = Promise.withResolvers<void>()
+    const slow = peers([page([], 'p2', 'cA')]), read = slow.ports.read
+    // Count the reads. A reader that lost its place could ask for page one again.
+    slow.ports.read = request => {
+      if (!slow.asked.length) return read(request)
+      slow.asked.push([request.since, request.page])
+      waiting.resolve()
+      return stalled.promise
+    }
+    const first = checkpointSweep(target, a, slow.ports, 5)
+    await waiting.promise
 
-  record(b, hook(31, 4, { deleted: true }))
-  const takeover = peers([page([comment(40, 5)], null)])
-  assert.deepEqual(await checkpointSweep(target, b, takeover.ports, 5), { state: 'complete', cursor: 'cA', undelivered: 0 })
-  assert.deepEqual(takeover.heard, ['31 deleted', '40@05'])
+    record(b, hook(31, 4, { deleted: true }))
+    const takeover = peers([page([comment(40, 5)], null)])
+    assert.deepEqual(await checkpointSweep(target, b, takeover.ports, 5), { state: 'complete', cursor: 'cA', undelivered: 0 })
+    assert.deepEqual(takeover.heard, ['31 deleted', '40@05'])
 
-  // Even an edit newer than the deletion is dropped with the rest of the page.
-  stalled.resolve(page([comment(31, 9), comment(41, 9)], null, 'cX'))
-  assert.deepEqual(await first, { state: 'superseded', cursor: 'cA', undelivered: 0 })
-  assert.deepEqual(slow.heard, [])
-  assert.equal(record(b, hook(31, 2)), 'older')
-})
+    // Even an edit newer than the deletion is dropped with the rest of the page.
+    stalled.resolve(page([comment(31, 9), comment(41, 9)], null, 'cX'))
+    assert.deepEqual(await first, { state: 'superseded', cursor: 'cA', undelivered: 0 })
+    assert.deepEqual([slow.asked, slow.heard], [[['c1', null], ['c1', 'p2']], []])
+    assert.equal(record(b, hook(31, 2)), 'older')
+    const next = peers([page('unchanged', null, 'cB')])
+    assert.deepEqual(await checkpointSweep(target, b, next.ports, 5), { state: 'complete', cursor: 'cB', undelivered: 0 })
+    assert.deepEqual([next.asked, next.heard], [[['cA', null]], []])
+    assert.deepEqual(samples(), before)
+  })
+}
 
 test('a retired reader stops delivering and stops asking for fresh reads', async t => {
   const connect = store(t), a = connect(), b = connect(), text = (id: number, normalizedHash: string) => comment(id, 3, { normalizedHash })
