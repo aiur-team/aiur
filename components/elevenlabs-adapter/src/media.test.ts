@@ -109,7 +109,7 @@ test('a Realtime interruption fences late frames and gives the heard offset only
       stop.addEventListener('abort', () => { cancelled = true })
       yield { ...audio, item_id: 'other' }
       yield audio
-      yield { type: 'input_audio_buffer.speech_started', truncateMs: 999 }
+      yield { type: 'input_audio_buffer.speech_started', item_id: 'new-input', truncateMs: 999 }
       yield audio
     })
     const events = await collect(translateMedia(binding, {
@@ -191,4 +191,68 @@ test('a second session start without continuity fences every following word', as
   ])
   const events = await collect(translateMedia(binding, scribe, signal))
   assert.deepEqual(events.map(e => e.kind), ['preview', 'commit', 'uncertain'])
+})
+
+test('unrecognized Scribe errors cannot disclose private diagnostics or let a later commit through', async () => {
+  for (const failure of [
+    { message_type: 'billing_error' },
+    { message_type: 'private_plan_error', error: 'private invoice' },
+    { message_type: 'unknown', error: { message: 'private invoice' } },
+  ]) {
+    const { binding } = fixture('transcribe', [
+      { ...failure, session: 'other' }, { ...failure, accountRef: 'B' }, { ...failure, turnId: 'Q' },
+      oak, failure, elm,
+    ])
+    assert.deepEqual(await collect(translateMedia(binding, scribe, signal)), [
+      { ...identity, kind: 'preview', seq: 0, segment: 's1', text: 'Oak' },
+      { ...identity, kind: 'error', code: 'provider_error' },
+    ])
+  }
+})
+
+const chunk = { type: 'response.output_audio.delta', item_id: 'T', delta: 'AQI=' }
+const heard = { ...identity, kind: 'audio', bytes: Uint8Array.of(1, 2) }
+
+test('a failed or incomplete Realtime response ends the selected turn without forwarding its details', async () => {
+  for (const [status, code] of [
+    ['failed', 'response_failed'], ['incomplete', 'response_incomplete'], ['private status', 'response_failed'],
+  ]) {
+    for (const output of [undefined, [], [{ id: 'other' }, { id: 'T' }]]) {
+      const response = { id: 'response-id', status, output, status_details: { error: 'private' } }
+      const { binding } = fixture('converse', [chunk, { type: 'response.done', response }, chunk])
+      assert.deepEqual(await collect(translateMedia(binding, chat, signal)), [heard, { ...identity, kind: 'error', code }])
+    }
+  }
+})
+
+test('only the selected Realtime item can end playback and completed turns stay complete', async () => {
+  const failure = { type: 'response.done', response: { status: 'failed' } }
+  const completed = { type: 'response.done', response: { status: 'completed', output: [{ id: 'T' }] } }
+  const { binding } = fixture('converse', [
+    { ...failure, session: 'other' }, { ...failure, turnId: 'Q' }, { ...failure, accountRef: 'B' },
+    { ...failure, item_id: 'other' }, { ...failure, response: { status: 'failed', item_id: 'other' } },
+    { ...failure, response: { status: 'failed', output: [{ id: 'other' }] } },
+    { type: 'error', item_id: 'other' }, chunk, completed, failure, chunk,
+  ])
+  assert.deepEqual(await collect(translateMedia(binding, chat, signal)), [heard])
+})
+
+test('a cancelled response stops local playback without claiming confirmation', async () => {
+  const { binding } = fixture('converse', [{ type: 'response.done', response: { status: 'cancelled' } }, chunk])
+  assert.deepEqual(await collect(translateMedia(binding, chat, signal)), [
+    { ...identity, kind: 'uncertain', code: 'cancelled', upstream: 'unknown' },
+  ])
+})
+
+test('a malformed ending or explicit Realtime error cannot look like normal completion', async () => {
+  for (const response of [undefined, null, {}, { status: 'completed', error: 'private' }]) {
+    const { binding } = fixture('converse', [{ type: 'response.done', response }, chunk])
+    assert.deepEqual(await collect(translateMedia(binding, chat, signal)), [
+      { ...identity, kind: 'error', code: 'response_failed' },
+    ])
+  }
+  const { binding } = fixture('converse', [{ type: 'conversation.item.input_audio_transcription.failed' }, chunk])
+  assert.deepEqual(await collect(translateMedia(binding, chat, signal)), [
+    { ...identity, kind: 'error', code: 'provider_error' },
+  ])
 })

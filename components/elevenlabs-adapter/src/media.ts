@@ -53,6 +53,7 @@ function decode(delta: unknown) {
 /**
  * Translate one bound stream, without retry or fallback. The host supplies stable segment and seq on
  * Scribe frames, HTTP status and byte body per speech chunk, or the selected Realtime item's frames.
+ * An itemless response ending belongs to that single turn. Success requires a completed status without errors.
  * @param binding - A fresh authorized port for this exact turn. Its transport must settle on abort.
  * @param input - The requested operation and turn ID. For conversation, use the output item ID.
  * @param signal - Local cancellation. Neither abort nor interruption confirms an upstream stop.
@@ -98,7 +99,26 @@ export async function* translateMedia(binding: VoiceBinding, input: MediaInput, 
           (frame.turnId !== undefined && frame.turnId !== turnId) ||
           (frame.accountRef !== undefined && frame.accountRef !== binding.accountRef)) continue
       const type = frame.message_type ?? frame.type
+      // Speech start identifies the new input item, not the output it interrupted.
+      if (input.purpose === 'converse' && type !== 'input_audio_buffer.speech_started' &&
+          frame.item_id !== undefined && frame.item_id !== turnId) continue
+      if (input.purpose === 'converse' && type === 'response.done') {
+        if (!frame.response || typeof frame.response !== 'object') { yield error('response_failed'); return }
+        const response = frame.response as Record<string, unknown>
+        const { status, output } = response
+        if (response.item_id !== undefined && response.item_id !== turnId) continue
+        if (Array.isArray(output) && output.length && output.every(item => named(item?.id) && item.id !== turnId)) continue
+        if (status === 'cancelled') yield uncertain('cancelled')
+        else if (status === 'incomplete') yield error('response_incomplete')
+        else if (status !== 'completed' || response.error || frame.error) yield error('response_failed')
+        else stop.abort()
+        return
+      }
       if (named(type) && errors.has(type)) { yield error(type); return }
+      if (frame.error || (named(type) && (type.endsWith('_error') || type.endsWith('.failed')))) {
+        yield error('provider_error')
+        return
+      }
       if (input.purpose === 'transcribe') {
         if (type === 'session_started' && lastSegment !== undefined && frame.segment !== lastSegment) {
           yield uncertain('continuity')
