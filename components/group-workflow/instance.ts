@@ -77,7 +77,10 @@ export async function resumeStep(input: { steps: readonly Step[], step: string, 
   // A retry gets a new key. The key is the same on every host, so a repeated
   // request after a crash names the same attempt.
   async function start(withFailure?: readonly Attempt[]) {
-    const block = await hold(deadlineMs)
+    const block = await hold(deadlineMs).catch(async (error: unknown) => {
+      if (withFailure) await save(withFailure)
+      throw error
+    })
     if (block) {
       if (withFailure && !await save(withFailure)) return { status: 'stale' as const }
       return { status: 'held' as const, reason: block }

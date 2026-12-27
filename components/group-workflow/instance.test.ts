@@ -197,6 +197,17 @@ test('a lost re-offer reply cannot establish which host won', async () => {
   assert.deepEqual(w.list('B'), [{ key: keyOf('B', 1), deadlineMs: LIMIT }])
 })
 
+test('a failed admission check preserves the receipt and the original error', async () => {
+  const w = world()
+  await w.resume('B')
+  w.answer('B', 1, failed())
+  const unavailable = new Error('capacity check offline')
+  await assert.rejects(w.resume('B', {}, { async mayStart() { throw unavailable } }), error => error === unavailable)
+  assert.deepEqual(w.list('B'), [{ key: keyOf('B', 1), deadlineMs: LIMIT, failure: 'red' }])
+  w.outcomes.clear()
+  assert.deepEqual(await w.resume('B'), started('B', 2))
+})
+
 test('a hold preserves confirmed failure across a lost reply and a restart without Runner history', async () => {
   const w = world()
   await w.resume('B')
