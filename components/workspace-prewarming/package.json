@@ -6,9 +6,13 @@
   "type": "module",
   "files": [
     "dist/seed.js", "dist/seed.d.ts",
+    "dist/publish.js", "dist/publish.d.ts",
+    "dist/restore.js", "dist/restore.d.ts",
     "NOTICE"
   ],
   "exports": {
-    "./seed": { "types": "./dist/seed.d.ts", "import": "./dist/seed.js" }
+    "./seed": { "types": "./dist/seed.d.ts", "import": "./dist/seed.js" },
+    "./publish": { "types": "./dist/publish.d.ts", "import": "./dist/publish.js" },
+    "./restore": { "types": "./dist/restore.d.ts", "import": "./dist/restore.js" }
   }
 }
