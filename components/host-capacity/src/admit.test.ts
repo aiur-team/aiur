@@ -71,6 +71,16 @@ test('7 GiB free, 1 protected and 4 promised hold the next 4 GiB test and let a 
   assert.equal(admit(workers(1, { memoryBytes: 256 * MiB }), noBuilds).admitted, 1)
 })
 
+test('the use of a step belongs to the step, because counting it in its session too gives away what the session may still take', () => {
+  // The session may take 2 GiB and uses 1. Its step may take 4 and uses all of it. 3 GiB are free, and 1 of them is still promised.
+  const grants = [grant('S', { need: amounts({ memoryBytes: 2 * GiB }) }), grant('T', { kind: 'step', need: amounts({ memoryBytes: 4 * GiB }) })]
+  const fits = (session: number) => admit(workers(9, { memoryBytes: GiB }), host({ grants, ceilings: [slots('unlimited')], sample: sample({ memoryBytes: 3 * GiB },
+    { used: [{ grant: 'S', amounts: amounts({ memoryBytes: session * GiB }) }, { grant: 'T', amounts: amounts({ memoryBytes: 4 * GiB }) }] }) })).admitted
+  assert.equal(fits(1), 2)
+  // The whole tree of the session shows 5. A sampler that reports this breaks the contract, and one worker too many fits.
+  assert.equal(fits(5), 3)
+})
+
 test('a step needs the open session of its own project and boot', () => {
   const ask = step({ memoryBytes: 1 }), conflict = { admitted: 0, holds: [{ hold: 'conflict', resource: 'parent' }] }
   assert.equal(admit(ask, host({ grants: [grant('S')] })).admitted, 1)

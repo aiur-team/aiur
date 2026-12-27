@@ -9,6 +9,7 @@ export type Limit = number | 'unlimited' | null
 export type HostGrant = { id: string, boot: string, project: string, kind: 'worker' | 'step', need: Amounts }
 /**
  * What was free at one moment, after all parent limits. used names how much of that use belongs to a grant.
+ * Count each process at one grant only: what a step uses is not part of its session, or too much looks free.
  * Leave a grant out when this is not certain. takenMs is the monotonic clock of that boot.
  */
 export type HostSample = { host: string, boot: string, takenMs: number, free: Record<Resource, Limit>, used: readonly { grant: string, amounts: Amounts }[] }
