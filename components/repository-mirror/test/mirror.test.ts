@@ -20,12 +20,17 @@ export type Decision = { kind: 'ready', head: string } | { kind: 'moved', head: 
 /** Join both inputs to one view. An event only asks for a new look. It never makes a pull request ready. */
 export function driveTracker(input: Target, db: DatabaseSync, source: Source, inbox: Inbox) {
   const target = { repoId: input.repoId, scope: input.scope, visibility: input.visibility }, mine = (item: Target) => item.repoId === target.repoId && item.scope === target.scope && item.visibility === target.visibility
-  let swept: 'complete' | 'incomplete' = 'incomplete'
+  let swept: 'complete' | 'incomplete' = 'incomplete', unreadable = 0
   const deliver: Ports['deliver'] = async (eventId, change) => { if (!inbox.seen.has(eventId)) inbox.seen.set(eventId, change); return true }
   /** Two sources disagree about these objects. The saved state is then not an answer. */
   function disputes() {
     if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='disputes'").get()) return []
     return db.prepare('SELECT item FROM disputes WHERE repo=? AND scope=? AND visibility=?').all(target.repoId, target.scope, target.visibility).map(row => JSON.parse(String(row.item)) as Observation)
+  }
+  /** Saved changes that did not reach the consumer yet. A sweep that ended before them says nothing about them. */
+  function undelivered() {
+    if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='changes'").get()) return []
+    return db.prepare('SELECT change FROM changes WHERE repo=? AND scope=? AND visibility=? AND held=0').all(target.repoId, target.scope, target.visibility).map(row => JSON.parse(String(row.change)) as Observation)
   }
   /** The newest delivered change of each object. The sweep delivers in order. */
   function latest(kind: Observation['kind']) {
@@ -34,10 +39,10 @@ export function driveTracker(input: Target, db: DatabaseSync, source: Source, in
     return [...found.values()].filter(change => !change.deleted)
   }
   function view() {
-    const open = disputes(), pulls = latest('pullRequest').map((change): Pull => {
+    const open = [...disputes(), ...undelivered()], pulls = latest('pullRequest').map((change): Pull => {
       // A field that the newest change left out is unknown. The older value can be wrong by now.
-      const { objectId: id, head = null, open: isOpen = null, draft = null, review } = change, disputed = open.some(item => item.kind === 'pullRequest' && item.objectId === id)
-      return disputed ? { id, head: null, open: null, draft: null, review: 'UNKNOWN' } : { id, head, open: isOpen, draft, review: review?.toUpperCase() ?? 'UNKNOWN' }
+      const { objectId: id, head = null, open: isOpen = null, draft = null, review } = change, unsettled = open.some(item => item.kind === 'pullRequest' && item.objectId === id)
+      return unsettled ? { id, head: null, open: null, draft: null, review: 'UNKNOWN' } : { id, head, open: isOpen, draft, review: review?.toUpperCase() ?? 'UNKNOWN' }
     })
     return {
       pulls, branches: Object.fromEntries(latest('branch').map(({ objectId, head }) => [objectId, head])),
@@ -49,18 +54,22 @@ export function driveTracker(input: Target, db: DatabaseSync, source: Source, in
   return {
     view,
     /** Save a verified webhook. The next sweep delivers it. */
-    hook(item: Observation) { if (!mine(item)) throw new TypeError('other scope'); return record(db, item) },
+    hook(item: Observation) {
+      if (!mine(item)) throw new TypeError('other scope')
+      // Something changed, and nobody can say what. Only a sweep that starts later can find it.
+      try { return record(db, item) } catch (error) { unreadable++; swept = 'incomplete'; throw error }
+    },
     async sweep(reads = 10) {
       swept = 'incomplete'
-      const result = await checkpointSweep(target, db, { read: source.read, reread: source.reread, deliver }, reads)
-      if (result.state === 'complete' && !result.undelivered) swept = 'complete'
+      const before = unreadable, result = await checkpointSweep(target, db, { read: source.read, reread: source.reread, deliver }, reads)
+      if (result.state === 'complete' && unreadable === before) swept = 'complete'
       return result
     },
     /** Decide about one pull request at the head that somebody waits for. This always reads the source again. */
     async reconsider(id: string, head: string): Promise<Decision> {
       const now = await source.inspect(id).catch(() => 'deferred' as const)
       if (now === 'deferred') return { kind: 'unknown', missing: ['fresh read'] }
-      const missing = (['head', 'open', 'draft', 'review', 'blockers'] as const).filter(key => now[key] === undefined || now[key] === null) as string[]
+      const missing = (['head', 'open', 'draft', 'review', 'blockers'] as const).filter(key => now[key] === undefined || now[key] === null || (key === 'head' && !now.head!.trim())) as string[]
       // A disputed review does not name its pull request, so each one of this scope waits.
       if (disputes().some(item => item.kind === 'review' || (item.kind === 'pullRequest' && item.objectId === id))) missing.push('settled review')
       if (missing.length) return { kind: 'unknown', missing }
@@ -134,6 +143,10 @@ test('a missing or unread decision stays unknown and starts nothing', async t =>
   tracker.hook(pull(2, { head: undefined }))
   await tracker.sweep()
   assert.equal(tracker.view().pulls[0].head, null)
+  for (const head of ['', ' ']) {
+    w.fresh = { ...good, head }
+    assert.deepEqual(await w.wake(tracker, head), { kind: 'unknown', missing: ['head'] })
+  }
   for (const key of ['head', 'open', 'draft', 'review', 'blockers'] as const) for (const value of [undefined, null]) {
     w.fresh = { ...good, [key]: value }
     assert.deepEqual(await w.wake(tracker), { kind: 'unknown', missing: [key] })
@@ -239,6 +252,7 @@ test('a view shows only its own access, and it is not complete before a full swe
   all.hook({ ...wide, kind: 'review', objectId: '98', normalizedHash: 'other' })
   await all.sweep()
   await tracker.sweep()
+  all.hook({ ...wide, objectId: '97' })
   assert.deepEqual([all.view().pulls.length, all.view().complete, tracker.view().pulls, tracker.view().complete], [1, false, [], true])
   assert.equal((await w.wake(tracker)).kind, 'ready')
   w.denied = true
@@ -251,6 +265,49 @@ test('a view shows only its own access, and it is not complete before a full swe
   w.source.read = async () => { throw new Error('offline') }
   await assert.rejects(tracker.sweep(), /offline/)
   assert.deepEqual([tracker.view().complete, tracker.view().pulls.length], [false, 1])
+})
+
+test('new, disputed or unreadable evidence ends a complete view at once, and only a later sweep restores it', async t => {
+  const w = world(t), tracker = w.view(), unknown = { id: '7', head: null, open: null, draft: null, review: 'UNKNOWN' }
+  const state = () => [tracker.view().complete, tracker.view().openPulls]
+  const full = [true, { members: ['7'], unknown: [] }], open = [false, { members: [], unknown: ['7'] }]
+  w.rows = [pull(1)]
+  await tracker.sweep()
+  assert.deepEqual(state(), full)
+  // The new revision is saved, and the consumer does not have it yet.
+  const next = pull(2, { head: 'h2' })
+  assert.equal(tracker.hook(next), 'emit')
+  assert.deepEqual([state(), tracker.view().pulls], [open, [unknown]])
+  for (const late of [pull(1), next]) { tracker.hook(late); assert.deepEqual(state(), open) }
+  w.rows = [next]
+  await tracker.sweep()
+  assert.deepEqual([state(), tracker.view().pulls[0].head], [full, 'h2'])
+  // A repeat of what is known changes nothing. A new object counts, also if it is no pull request.
+  tracker.hook(pull(1))
+  assert.deepEqual(state(), full)
+  tracker.hook(comment(3, 'new'))
+  assert.equal(tracker.view().complete, false)
+  await tracker.sweep()
+  // Without an object number nobody knows what changed.
+  assert.throws(() => tracker.hook(pull(4, { objectId: '' })), /missingIdentity/)
+  tracker.hook(pull(1))
+  assert.equal(tracker.view().complete, false)
+  await tracker.sweep()
+  assert.deepEqual(state(), full)
+  // The same three cases while a sweep waits for its page. The page is from before the event.
+  const { read } = w.source, during = async (event: () => void) => {
+    w.source.read = async at => { const page = await read(at); event(); return page }
+    const { state: end } = await tracker.sweep()
+    w.source.read = read
+    return [end, tracker.view().complete]
+  }
+  assert.deepEqual(await during(() => tracker.hook(pull(5, { head: 'h5' }))), ['complete', true])
+  assert.equal(tracker.view().pulls[0].head, 'h5')
+  assert.deepEqual(await during(() => assert.throws(() => tracker.hook(pull(6, { objectId: '' })))), ['complete', false])
+  assert.deepEqual(await during(() => tracker.hook(pull(5, { head: 'h6' }))), ['deferred', false])
+  w.reread = pull(5, { head: 'h5' })
+  await tracker.sweep()
+  assert.deepEqual(state(), full)
 })
 
 test('a deleted object leaves the view, and a late edit does not bring it back', async t => {
