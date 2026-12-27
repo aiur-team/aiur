@@ -34,8 +34,9 @@ export function reserveAttempt(intent: Intent, db: DatabaseSync, binding?: Bindi
     db.prepare('INSERT INTO attempts VALUES (?, ?, ?, ?, NULL) ON CONFLICT DO NOTHING')
       .run(key, intentDigest, scope, randomUUID())
   }
-  const row = db.prepare('SELECT attempt, binding FROM attempts WHERE key=? AND intent=? AND scope IS ?')
-    .get(key, intentDigest, scope)
+  const lookup = db.prepare('SELECT attempt, binding FROM attempts WHERE key=? AND intent=? AND scope IS ?')
+  lookup.setReturnArrays(false)
+  const row = lookup.get(key, intentDigest, scope)
   if (!row || typeof row.attempt !== 'string') return 'conflict'
   const attempt = row.attempt
   if (!binding) return { attempt }
@@ -57,9 +58,10 @@ export function reserveAttempt(intent: Intent, db: DatabaseSync, binding?: Bindi
 
   // Only the first conditional update can win. A lost reply permits lookup,
   // never another admission, even when the entire payload is identical.
-  const result = db.prepare('UPDATE attempts SET binding=? WHERE attempt=? AND binding IS NULL')
-    .run(digest, attempt)
-  if (result.changes === 1) return { attempt, admitted: true }
-  const saved = db.prepare('SELECT binding FROM attempts WHERE attempt=?').get(attempt)
-  return saved?.binding === digest ? { attempt, admitted: false } : 'conflict'
+  const update = db.prepare('UPDATE attempts SET binding=? WHERE attempt=? AND binding IS NULL')
+  update.setReadBigInts(false)
+  if (update.run(digest, attempt).changes === 1) return { attempt, admitted: true }
+  const saved = db.prepare('SELECT binding FROM attempts WHERE attempt=?')
+  saved.setReturnArrays(false)
+  return saved.get(attempt)?.binding === digest ? { attempt, admitted: false } : 'conflict'
 }

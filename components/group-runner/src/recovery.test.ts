@@ -48,8 +48,21 @@ function fixture(t: TestContext, local = false) {
     async lookup(which) { calls.push(which.attempt); return record },
     async cancel() { calls.push('cancel') },
   }
-  return { source, record, session, attempt, calls, correction, event }
+  return { source, record, session, attempt, calls, correction, event, path }
 }
+
+test('cold recovery preserves the original attempt and caller SQLite settings', async t => {
+  const { source, path, correction, attempt } = fixture(t)
+  for (const returnArrays of [false, true]) for (const readBigInts of [false, true]) {
+    const reservations = new DatabaseSync(path, { readOnly: true, returnArrays, readBigInts })
+    t.after(() => reservations.close())
+    const sample = () => reservations.prepare('SELECT 1 AS n').get()
+    const before = sample()
+    const recovered = await recoverAttempt('K', 4, { ...source, reservations })
+    assert.deepEqual(recovered, { attempt, disposition: 'Started', events: [correction] })
+    assert.deepEqual(sample(), before)
+  }
+})
 
 test('a cold reader resolves the original key and receives a downward correction once', async t => {
   const { source, correction, attempt, calls } = fixture(t)
