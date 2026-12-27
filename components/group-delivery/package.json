@@ -10,6 +10,7 @@
     "dist/timing.js", "dist/timing.d.ts",
     "dist/inactivity.js", "dist/inactivity.d.ts",
     "dist/idle.js", "dist/idle.d.ts",
+    "dist/landing.js", "dist/landing.d.ts",
     "dist/pulls.js", "dist/pulls.d.ts",
     "NOTICE"
   ],
@@ -19,6 +20,7 @@
     "./timing": { "types": "./dist/timing.d.ts", "import": "./dist/timing.js" },
     "./inactivity": { "types": "./dist/inactivity.d.ts", "import": "./dist/inactivity.js" },
     "./idle": { "types": "./dist/idle.d.ts", "import": "./dist/idle.js" },
+    "./landing": { "types": "./dist/landing.d.ts", "import": "./dist/landing.js" },
     "./pulls": { "types": "./dist/pulls.d.ts", "import": "./dist/pulls.js" }
   },
   "aiurPeers": { "./checks": ["@aiur/group-telemetry"] },
