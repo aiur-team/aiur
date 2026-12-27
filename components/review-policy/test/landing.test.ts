@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { admitLanding, type Admission } from '../../merge-queue/src/admit.ts'
 import { verify, type Inspection, type Receipt } from '../../pr-evidence-check/src/verify.ts'
-import { reviewFindings, type Finding, type FindingsInput } from '../findings.ts'
+import { reviewForLanding, type Finding, type FindingsInput } from '../findings.ts'
 
 /** Everything the caller reads about one pull request at one moment. */
 type Facts = {
@@ -19,37 +19,30 @@ type Facts = {
 type Answer = { lands: boolean, by?: 'human' | 'self-review', reasons: string[] }
 
 /** What this caller would do on one set of facts. The review rules stay in the evaluator, and nothing here repeats them. */
-function answer({ review, objections, checks, planned, target, carried, dropsOldApprovals }: Facts, evaluate?: typeof reviewFindings): Answer {
+function answer({ review, objections, checks, planned, target, carried, dropsOldApprovals }: Facts, evaluate?: typeof reviewForLanding): Answer {
   const no = (...reasons: string[]): Answer => ({ lands: false, reasons })
-  let decision: ReturnType<typeof reviewFindings> | undefined
-  try { decision = evaluate?.(review) } catch { /* no decision */ }
+  let decision: ReturnType<typeof reviewForLanding> | undefined
+  try { decision = evaluate?.(review, { ...planned, queued: !!target.writers?.length, dropsOldApprovals, objections }) } catch { /* no decision */ }
   if (decision?.kind !== 'resolved') return no('No review decision')
-  const { repository, pr, head, policyRev, mode, requiresHuman } = decision, report = verify(checks)
+  const { repo: repository, pr, head, policyRev } = decision.receipt, report = verify(checks)
   if (report === 'invalidEvidence' || report.head !== head || checks.repo !== repository || checks.pr !== pr || checks.policyRev !== policyRev)
     return no('The checks are not for the reviewed revision')
-  const reasons = [...decision.reasons, ...objections.filter(by => review.policy.humans.includes(by)).map(by => 'Changes requested by ' + by),
+  const reasons = [...decision.reasons,
     ...[...report.missing, ...report.stale, ...report.failed, ...report.unknown].map(name => 'Not passed: ' + name)]
-  if (mode === 'required' && target.writers?.length && dropsOldApprovals !== true) reasons.push('The queue keeps old approvals')
   if (reasons.length) return no(...reasons)
 
   const at = { repo: repository, ...planned, policyRev, pr, head }
   const member = { pr, head, draft: false, internal: review.provenance === 'internal', author: review.author, carried,
-    review: { ...at, approved: true, independentHuman: requiresHuman },
+    review: decision.receipt,
     checks: checks.required.map(({ context, producer }) => ({ ...at, name: context, producer, result: 'success' })) }
   const admitted = admitLanding({ ...target, required: checks.required.map(({ context, producer }) => ({ name: context, producer })), members: [member] })
-  if (mode === 'required') return admitted.kind === 'preview' ? { lands: true, by: 'human', reasons } : no(admitted.reason)
-  // The merged admission has no path for a self-review yet. It must stop at the missing person and at nothing before that.
-  // The rest stands in for the queue. It never reports a human approval.
-  if (admitted.kind !== 'blocked' || admitted.reason !== 'Independent human decision required for PR ' + pr) return no(admitted.reason ?? 'Unexpected admission')
-  if (carried?.length !== 0) return no('Unknown or unselected parent work')
-  const submitters = [target.actor, ...target.principals].map(id => id.trim().toLowerCase())
-  if (!target.allowAuthorMerge && submitters.includes(review.author.trim().toLowerCase())) return no('The author cannot submit this')
-  return { lands: true, by: 'self-review', reasons }
+  if (admitted.kind !== 'preview') return no(admitted.reason)
+  return { lands: true, by: decision.receipt.independentHuman ? 'human' : 'self-review', reasons }
 }
 
 /** Compare the direct path, which trusts the saved answer, with a caller that reads everything again as it lands. */
-function compareLanding(saved: Facts, live: Facts | null, evaluate: typeof reviewFindings | undefined = reviewFindings) {
-  const direct = answer(saved, reviewFindings), now = live ? answer(live, evaluate) : { lands: false, reasons: ['The current facts are unreadable'] }
+function compareLanding(saved: Facts, live: Facts | null, evaluate: typeof reviewForLanding | undefined = reviewForLanding) {
+  const direct = answer(saved, reviewForLanding), now = live ? answer(live, evaluate) : { lands: false, reasons: ['The current facts are unreadable'] }
   const moved = live && live.review.head !== saved.review.head
   // The request names one head. Another approved head needs its own request.
   return { direct, fresh: moved && now.lands ? { lands: false, reasons: ['The request was for another head'] } : now }
@@ -167,4 +160,16 @@ test('a queue that keeps old approvals, a moved base or an unselected parent sto
 test('thirty looks at an approval by the author alone give one unchanged reason and no landing', () => {
   const live = facts('A', { review: { approvals: [{ by: 'writer', head: 'A' }] } })
   assert.deepEqual(new Set(Array.from({ length: 30 }, () => JSON.stringify(fresh(live)))), new Set([JSON.stringify(refused(needsHuman))]))
+})
+
+test('an owner objection survives a narrower reviewer list and incomplete inputs give no receipt', () => {
+  const restricted = { ...off, humans: ['reviewer'] }
+  const objection = facts('A', { policy: restricted, objections: [' Owner '] })
+  assert.equal(fresh(objection).lands, false)
+  const { review, planned } = objection
+  const scope = { ...planned, queued: true, dropsOldApprovals: true, objections: [] }
+  for (const patch of [{ linked: undefined }, { author: '' }, { policy: { ...review.policy, humans: [null] } },
+    { policy: { ...review.policy, tickets: undefined } }, { approvals: [null] }]) {
+    assert.deepEqual(reviewForLanding({ ...review, ...patch } as unknown as FindingsInput, scope), { kind: 'incompleteEvidence' })
+  }
 })

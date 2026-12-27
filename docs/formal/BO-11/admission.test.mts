@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { admit, parts, rules, type Admission, type Member } from './admission.mts'
+import { admit, parts, rules, submission, type Admission, type Member } from './admission.mts'
 
 const place = { repo: 'r', branch: 'main', base: 'H', policyRev: 'p1' }
 const member = (pr: number, head: string): Member => ({ pr, head, author: 'writer', internal: true, draft: false, carried: [],
@@ -92,4 +92,20 @@ test('BO-11 recognises every spelling of a submitting author before checking for
     }
   }
   assert.equal(admit({ ...good, delegates: [' '] }).is, 'blocked')
+})
+
+test('BO-11 · an explicit worker exception cannot satisfy a separate requirement for independent human approval', () => {
+  const exception = { author: 'writer', attested: 'A', handedOff: 'A' }
+  const self = review({ human: false, exception })(good)
+  for (const change of [{ author: 'other' }, { attested: 'old' }, { handedOff: 'old' }])
+    assert.equal(admit(review({ exception: { ...exception, ...change } })(self)).is, 'blocked')
+  assert.equal(admit(review({ human: true })(self)).is, 'blocked')
+  for (const input of [good, self]) for (const grant of [false, true]) {
+    for (const mode of ['human', 'after_approval', 'automatic'] as const) {
+      const permitted = grant && (mode === 'automatic' || mode === 'after_approval' && input === good)
+      assert.equal(submission(input, mode, grant), permitted)
+      assert.equal(submission({ ...input, writers: [] }, mode, grant), false)
+    }
+  }
+  assert.equal(submission(self, 'after_approval', true, true), true, 'the weaker rule would submit the worker review')
 })

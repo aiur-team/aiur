@@ -12,6 +12,7 @@ export type ReviewRequest = {
 export type QueueIntent = Pick<ReviewRequest, 'key' | 'provider' | 'generation' | 'authorityRef' | 'proofRefs' | 'method'> &
   Pick<Admission, 'repo' | 'branch' | 'base' | 'policyRev' | 'actor' | 'principals' | 'allowAuthorMerge'> & {
     mode: 'after_approval' | 'automatic', action: 'merge_queue', bypassRules: false
+    reviews: readonly { author: string, decision?: Admission['members'][number]['review']['decision'] }[]
     members: readonly { pr: number, head: string }[], required: readonly { name: string, producer: string }[]
   }
 
@@ -66,13 +67,19 @@ function bind(request: ReviewRequest): Stop | { kind: 'ready', intent: QueueInte
       ![key, provider, authorityRef, ...proofRefs, ...admission.principals].every(text))
     return { kind: 'blocked', reason: 'Need a current writer, grant and bound proofs' }
 
+  if (mode === 'after_approval' && admission.members.some(member => member.review.independentHuman !== true))
+    return { kind: 'blocked', reason: 'This merge mode requires independent human approval' }
+
   const { repo, branch, base, policyRev, members } = decision
   const { actor, principals, allowAuthorMerge } = admission
   const required = admission.required!.map(({ name, producer }) => Object.freeze({ name, producer }))
+  const reviews = admission.members.map(({ author, review }) => Object.freeze({
+    author, ...(review.decision && { decision: Object.freeze({ ...review.decision }) }),
+  }))
   return { kind: 'ready', intent: Object.freeze({
     key, provider, generation, mode, method, authorityRef, repo, branch, base, policyRev, actor, allowAuthorMerge,
     action: 'merge_queue', bypassRules: false, principals: Object.freeze([...principals]), proofRefs: Object.freeze([...proofRefs]),
-    required: Object.freeze(required), members: Object.freeze(members.map(m => Object.freeze(m))),
+    reviews: Object.freeze(reviews), required: Object.freeze(required), members: Object.freeze(members.map(m => Object.freeze(m))),
   }) }
 }
 

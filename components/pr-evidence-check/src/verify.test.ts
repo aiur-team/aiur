@@ -146,7 +146,7 @@ test('review and admission still require a current approval alongside current pa
     return admitLanding({ ...target, protected: true, current: true, required: [check], writers: ['native'],
       principals: [], enforced: true, allowAuthorMerge: false, actor: 'admin', members: [{
         pr: 7, head: 'B', author: 'writer', internal: true, draft: false, carried: [], checks,
-        review: { ...revision, approved: decision.reasons.length === 0, independentHuman: decision.requiresHuman },
+        review: { ...revision, approved: decision.reasons.length === 0, independentHuman: decision.approvedBy !== undefined },
       }] }).kind
   }
   assert.equal(preview(green), 'preview')
