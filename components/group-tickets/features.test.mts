@@ -40,6 +40,12 @@ test('A trusted to-do event can lead to one grant. Text, a foreign label or an u
   actor = 7
   labels = ['todo', 'donate:open']
   assert.equal(await offer('one'), 'held')
+  for (const controls of [['Aiur:Paused', 'AIUR:BLOCKED'], ['AIUR:BLOCKED'], ['Aiur:Paused']]) {
+    labels = ['ToDo', ...controls]
+    assert.equal(await offer('one'), 'held')
+    assert.equal(state.leases.size, 0)
+    assert.equal(state.receipts.size, 0)
+  }
   labels = ['todo']
   uncertain = true
   assert.equal(await offer('one'), 'held')

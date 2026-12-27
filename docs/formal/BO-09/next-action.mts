@@ -21,8 +21,9 @@ export function decide(f: Facts, weaker?: Weaker): Next {
   const identity = f.ticket.trim() && Number.isSafeInteger(f.generation) && f.generation > 0 && Number.isFinite(f.atMs) && new Set(ids).size === ids.length && ids.every(id => id.trim())
   let known = Boolean(identity) && f.complete && f.closed !== null && f.owner !== 'unknown' && f.attempt !== 'unknown' && !f.children.includes(null)
   const patient = weaker === 'time ends every hold' && f.atMs >= 100
-  if (f.labels.includes('aiur:paused') && !patient) pauses.push('ticket: aiur:paused')
-  if (f.labels.includes('aiur:blocked') && !patient && !(weaker === 'one hold is enough' && pauses.length)) blockers.push('ticket: aiur:blocked')
+  const controls = f.labels.filter(name => /^[A-Za-z:]+$/.test(name)).map(name => name.toLowerCase())
+  if (controls.includes('aiur:paused') && !patient) pauses.push('ticket: aiur:paused')
+  if (controls.includes('aiur:blocked') && !patient && !(weaker === 'one hold is enough' && pauses.length)) blockers.push('ticket: aiur:blocked')
   const held = pauses.length + blockers.length > 0
   for (const step of [...f.steps].sort((a, b) => a.id < b.id ? -1 : 1)) {
     const before = pauses.length + blockers.length

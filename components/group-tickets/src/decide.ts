@@ -59,8 +59,9 @@ export function decide(snapshot: Snapshot) {
   const names = e.steps.map(step => step.id)
   const distinct = names.every(name => name?.trim()) && new Set(names).size === names.length
   if (!distinct) gaps.push('step identity')
-  if (e.labels.includes('aiur:paused')) pauses.push({ reason: 'aiur:paused' })
-  if (e.labels.includes('aiur:blocked')) blockers.push({ reason: 'aiur:blocked' })
+  // Match the two reserved names in any ASCII case. Preserve the original labels for tracker edits.
+  if (e.labels.some(label => /^aiur:paused$/i.test(label))) pauses.push({ reason: 'aiur:paused' })
+  if (e.labels.some(label => /^aiur:blocked$/i.test(label))) blockers.push({ reason: 'aiur:blocked' })
   const held = pauses.length > 0 || blockers.length > 0
   // Only the gaps up to here concern the whole ticket.
   const uncertain = gaps.length > 0
