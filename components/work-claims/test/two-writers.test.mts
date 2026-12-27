@@ -44,10 +44,12 @@ function worker(file: string, code: string) {
     const say = value => process.stdout.write(JSON.stringify(value) + '\\n'), die = () => process.kill(process.pid, 'SIGKILL')
     ${code}`
   const child = spawn(process.execPath, ['--input-type=module', '--eval', source], { stdio: ['pipe', 'pipe', 'inherit'], timeout: 10_000 })
-  const lines: unknown[] = []
-  child.stdout.setEncoding('utf8').on('data', (text: string) => lines.push(...text.trim().split('\n').map(line => JSON.parse(line))))
-  const closed = once(child, 'close').then(([code, signal]) => ({ code, signal, lines }))
-  return { closed, first: () => once(child.stdout, 'data'), go: () => { child.stdin.end('go') } }
+  // One chunk can hold half a line or several lines, so wait for the line end before parsing.
+  let output = ''
+  child.stdout.setEncoding('utf8').on('data', (text: string) => { output += text })
+  const lines = (): unknown[] => output.split('\n').slice(0, -1).map(line => JSON.parse(line))
+  const closed = once(child, 'close').then(([code, signal]) => ({ code, signal, lines: lines() }))
+  return { closed, first: async () => { while (!lines().length) await once(child.stdout, 'data') }, go: () => { child.stdin.end('go') } }
 }
 
 const publishAndDie = `claim(take, claims(file)); commitEffect(finding, pullRequest(file, body)); die()`
@@ -125,6 +127,20 @@ test('two processes that start together get one claim and one comment', async t 
   assert.deepEqual(results[winner], [{ generation: '1', expiresAtMs: 100 }, { id: 'by-' + 'AB'[winner] }])
   assert.deepEqual(results[1 - winner], ['lost', 'lost'])
   assert.equal(comments().length, 1)
+})
+
+test('receipts that cannot be read never count as not published', async t => {
+  const { file, at, recover } = setup(t)
+  await worker(file, publishAndDie).closed
+  at(100)
+  assert.deepEqual(claim({ ...take, holder: 'B', op: 'take-B', expectedGeneration: '1' }, claims(file)), { generation: '2', expiresAtMs: 200 })
+  // The claim is readable and shows a later generation. Only the receipt lookup fails, and the comment is there.
+  class Unreadable extends Map<string, Effect> { get(): never { throw new Error('receipt storage is offline') } }
+  for (const receipts of [new Unreadable(), undefined as never])
+    assert.deepEqual(recoverPublication(finding, repo => ({ ...readAuthority(file, repo), receipts })), { kind: 'uncertain', current: '2' })
+  // The same later generation with readable receipts gives a definite answer either way.
+  assert.deepEqual(recover(), { kind: 'published', receipt: 'finding-7', current: '2' })
+  assert.deepEqual(recover({ op: 'finding-8' }), { kind: 'notPublished', current: '2' })
 })
 
 test('without a readable authority the result stays uncertain and nothing is published', async t => {

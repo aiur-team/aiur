@@ -72,8 +72,8 @@ export function readAuthority(file: string, repoId: string, access: Reading['acc
 /**
  * Find out whether an operation of a lost worker was published. This never writes and never grants a write.
  * @param effect - The original operation with its original holder, generation and digest.
- * @returns `published` with the receipt. `notPublished` only if the old claim can no longer publish, so the current
- * owner may do the work. `conflict` if this key belongs to other content. `uncertain` for everything else, for
+ * @returns `published` with the receipt. `notPublished` only if the receipts were read, this one is absent and the
+ * old claim can no longer publish, so the current owner may do the work. `conflict` if this key belongs to other content. `uncertain` for everything else, for
  * example while the old claim can still land or the authority does not answer. Publish nothing in its place then.
  * `current` is the generation that the authority shows now.
  */
@@ -94,5 +94,6 @@ export function recoverPublication(effect: Effect, read: (repoId: string) => Rea
   if (denied) return { kind: 'denied' as const }
   if (typeof answer === 'object') return { kind: 'published' as const, receipt: answer.id, current }
   if (answer === 'conflict') return { kind: 'conflict' as const, current }
-  return { kind: over ? 'notPublished' as const : 'uncertain' as const, current }
+  // With the right to read history, only `lost` says that the receipt is absent. A failed lookup is `uncertain`.
+  return { kind: over && answer === 'lost' ? 'notPublished' as const : 'uncertain' as const, current }
 }
