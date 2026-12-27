@@ -70,6 +70,34 @@ test('only authorized stable IDs can match. A missing destination never redirect
   assert.equal(projectAction(stopX, readOnly, reject), 'denied')
 })
 
+test('a repeat can recover its own pause receipt after generation advances without running twice', () => {
+  let generation = '3'
+  let granted = true
+  const registry = () => granted ? { ...one, entries: [{ ...x, generation }] } : undefined
+  let writes = 0, reads = 0
+  function pauseOwner() {
+    writes++
+    generation = '4'
+    return generation
+  }
+  function retry(request: Parameters<typeof projectAction>[0]) {
+    return projectAction(request, registry, pauseOwner, original => {
+      reads++
+      assert.equal(original.instance, 'X')
+      assert.equal(original.project, 'P')
+      return original.action === 'pause' && original.key === stopX.key &&
+        original.expectedGeneration === '3' ? generation : undefined
+    })
+  }
+  retry(stopX) // The first reply never reached the caller.
+  assert.equal(retry(stopX), '4')
+  assert.equal(retry({ ...stopX, action: 'resume' }), 'stale')
+  assert.equal(retry({ ...stopX, key: 'another' }), 'stale')
+  granted = false
+  assert.equal(retry(stopX), 'denied')
+  assert.deepEqual([writes, reads], [1, 3])
+})
+
 test('reject unknown authority, malformed identifiers, stale controls and missing keys before delivery', () => {
   assert.equal(projectAction(stopX, () => undefined, reject), 'denied')
   assert.equal(projectAction(stopX, () => { throw Error('offline') }, reject), 'denied')
