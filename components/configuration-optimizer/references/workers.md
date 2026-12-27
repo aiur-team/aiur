@@ -22,6 +22,8 @@ A confounded comparison supports no advice in either direction. Do not correct i
 
 ## Fill in the corrected plan
 
+**This plan is short on purpose and must not start.** It shows four windows for each worker count and asks for five, so it can only end in `abstain`. A real plan has at least the smallest size for each count, and a cost limit that covers all its windows. Ten windows at 11 cents would already pass the limit of 100 cents here.
+
 **One window is one unit.** The worker count belongs to the whole host, so all tickets in one window share it. Twenty tickets in two windows are two observations, not twenty.
 
 | Field | Fixed before the first window |
@@ -91,8 +93,8 @@ Report **3/4 against 4/4 verified and one stall**. The stalled batch stays in th
 
 "Two minutes against three" compares only what finished, so it is no win. The total cost is the same, and one verified batch costs more with three workers. Four windows for each count are also below the planned five. Return `abstain` and no settings change, even if every candidate batch had finished.
 
-With enough windows, give the frozen files to Experiment Statistics. Only its supported verdict with complete coverage can lead back to a proposal. No known difference is still no proof of the cause.
+With enough windows, give the frozen files to Experiment Statistics. Only its supported verdict with complete coverage can lead back to a proposal. While it has no checked interval or test for times, a comparison of delivery times ends in `abstain` with any number of windows. No known difference is still no proof of the cause.
 
 ## Leave the setting as it was
 
-This worksheet never applies anything. If the owner approves a trial of exactly this plan, the owner also ends it. After the last window or a stop the owner restores four and checks D1. If somebody set a newer value meanwhile, it stays, the comparison ends, and a new baseline is needed. Keeping three workers needs its own approval.
+This worksheet never applies anything. If the owner approves a trial of exactly this plan, the owner also ends it. After the last window or a stop the owner removes only the unchanged trial override and checks D1. Writing a four instead could leave a new override in place of the default. If somebody set a newer value meanwhile, it stays, the comparison ends, and a new baseline is needed. Keeping three workers needs its own approval.
