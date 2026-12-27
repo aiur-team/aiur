@@ -20,7 +20,7 @@ export type Change = {
   similar?: { base: string, head: string, pairs: readonly Similar[] }
 }
 
-/** One finding with links into the head, as path#Lline where the line is known. */
+/** One finding with links into the head, as path#Lline where only one line fits. */
 export type Finding = { text: string, at: string[] }
 export type ChangeReview =
   | { kind: 'missingBase' | 'mixedRevisions' }
@@ -34,6 +34,8 @@ export type ChangeReview =
     lines?: { added: number, removed: number, moved: number }
   }
 
+const commit = (id: unknown) => typeof id === 'string' && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(id)
+
 // The strongest single match, as inspectOwners reads it. A tie or no match gives no owner.
 function ownersOf(rows: readonly Ownership[]) {
   return Object.fromEntries(rows.flatMap(({ path, matches }) => {
@@ -46,17 +48,20 @@ function ownersOf(rows: readonly Ownership[]) {
 /**
  * Join the ownership, import and growth checks of one change.
  * A new violation blocks, whatever else is unknown. Similar code only asks for a reader.
- * @throws If a list names a path twice.
+ * @throws If a revision is not a full commit ID, or a list names a path twice.
  */
 export function reviewChange({ base, head, owners, graph, files, similar }: Change): ChangeReview {
+  // Two missing revisions are equal, too. So check them before anything is compared.
+  if (!commit(head) || base !== null && !commit(base)) throw new TypeError('Name both revisions by their full commit ID')
   if (base === null) return { kind: 'missingBase' }
   if ([owners, graph, files, similar].some(part => part && (part.base !== base || part.head !== head))) return { kind: 'mixedRevisions' }
   const violations: Finding[] = [], unsure: Finding[] = [], advice: Finding[] = [], baseline: Finding[] = [], gaps: string[] = []
 
   const texts = new Map(files?.after.map(({ path, text }) => [path, text]))
   function link(path: string, word: string) {
-    const line = texts.get(path)?.split('\n').findIndex(row => row.includes(word)) ?? -1
-    return line < 0 ? path : path + '#L' + (line + 1)
+    // A comment can hold the same text. Name a line only if there is no other one.
+    const lines = (texts.get(path) ?? '').split('\n').flatMap((row, i) => row.includes(word) ? [i + 1] : [])
+    return lines.length === 1 ? path + '#L' + lines[0] : path
   }
 
   if (owners) {

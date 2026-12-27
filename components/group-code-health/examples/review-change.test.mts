@@ -67,6 +67,9 @@ test('a forbidden import blocks with its exact line, and only the advice remains
   input.graph.after = graph([...imports, row('cli/label.ts', 'core/access.ts', '../core/access.ts')])
   const review = full(input)
   assert.deepEqual([review.kind, review.violations, review.advice, review.baseline], ['blocked', [{ text: 'cli imports core/access.ts, a private file of core', at: ['cli/label.ts#L2'] }], [alike], debt])
+  // A comment above it names the same file. Then nobody can say which line it is.
+  const noted = input.files.after.map(file => file.path === 'cli/label.ts' ? { ...file, text: '// See ../core/access.ts\n' + file.text } : file)
+  assert.deepEqual(full({ ...input, files: { ...input.files, after: noted } }).violations[0].at, ['cli/label.ts'])
   // The advice is no excuse, and a gap elsewhere hides nothing.
   input.similar.pairs = []
   input.graph.after.unread = ['rust']
@@ -83,6 +86,15 @@ test('without a merge base there is no result and no growth figure', () => {
   const review = reviewChange({ ...change(), base: mergeBase(other, head) })
   assert.deepEqual(review, { kind: 'missingBase' })
   assert.deepEqual(show(review), ['missingBase · There is no merge base, so nothing was compared and growth is unknown'])
+})
+
+test('a missing, blank or short revision is refused, also when every part has the same one', () => {
+  for (const name of ['base', 'head'] as const) for (const wrong of [undefined, '', ' ', 'main', head.slice(0, 12), head + ' ', 7, [head], ...(name === 'head' ? [null] : [])]) {
+    const input: any = change()
+    for (const part of [input, input.owners, input.graph, input.files, input.similar]) if (wrong === undefined) delete part[name]; else part[name] = wrong
+    assert.throws(() => reviewChange(input), TypeError, name + ' ' + wrong)
+    assert.throws(() => reviewChange({ ...input, base: name === 'head' ? null : input.base }), TypeError)
+  }
 })
 
 test('results of another base or head are never joined', () => {
@@ -157,9 +169,13 @@ test('the command prints links from saved JSON, and its exit code separates a vi
   const { status, stdout } = run(JSON.stringify(change()))
   assert.deepEqual([status, stdout.split('\n')], [0, ['needsReader · ' + base + ' to ' + head, 'For a reader · ' + alike.text + ' · cli/label.ts#L3 · core/access.ts#L3',
     'Already there · No owner · scripts/old.sh', 'Already there · tui imports core/access.ts, a private file of core · tui/main.rs#L1', 'Lines · 9 added, 0 removed, 0 moved', '']])
-  const blocked = change(), { files: _, ...partial } = change()
-  blocked.owners.after = [...blocked.owners.after, { path: 'a\u202e\n\u001b[2J', matches: [] }]
+  const blocked = change(), { files: _, ...partial } = change(), { base: __, ...baseless } = change(), escape = String.fromCharCode(27), override = String.fromCharCode(0x202e)
+  blocked.owners.after = [...blocked.owners.after, { path: 'a' + override + '\n' + escape + '[2J', matches: [] }]
   assert.deepEqual([run(JSON.stringify(blocked)).status, run(JSON.stringify(partial)).status, run(JSON.stringify({ ...change(), base: null })).status, run('{').status], [1, 2, 2, 2])
-  assert.ok(run(JSON.stringify(blocked)).stdout.includes('New · No owner · a\\u202e\\u000a\\u001b[2J\n'))
+  const shown = run(JSON.stringify(blocked)).stdout
+  assert.ok(shown.includes('New · No owner · a' + String.raw`\u202e\u000a\u001b[2J` + '\n'))
+  assert.ok(!shown.includes(escape) && !shown.includes(override))
+  const refused = run(JSON.stringify(baseless))
+  assert.deepEqual([refused.status, refused.stdout, refused.stderr], [2, '', 'Expected the saved output for one change as JSON on stdin.\n'])
   assert.ok(run(JSON.stringify(partial)).stdout.endsWith('Unknown · Files were not compared\nLines · unknown\n'))
 })
