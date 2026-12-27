@@ -110,6 +110,22 @@ test('one event ID with other facts is a conflict and a new sequence is not', ()
   assert.deepEqual(store, saved)
 })
 
+test('only an earlier copy of the opening in its stream can extend the recovery interval', () => {
+  const store = empty(), first = record(store, { sequence: 5 })
+  record(store, { eventId: 'other', sequence: 6, owner: 'operator', nextAction: 'check CI' })
+  const saved = structuredClone(store)
+  record(store, { eventId: 'other', sequence: 2 })
+  record(store, { streamGeneration: 'g2' })
+  assert.equal(recordSignal({ ...failure, run: 'different' }, store), 'conflict')
+  assert.deepEqual(store, saved)
+
+  const repeat = record(store, { sequence: 3 })
+  assert.deepEqual(repeat, { ...first, duplicate: true, noticeKey: null })
+  const [episode] = saved.episodes.get(first.incident)!
+  episode.positions.get('["ci","jobs","g1"]')!.first = 3
+  assert.deepEqual(store, saved)
+})
+
 test('an incomplete signal is refused before anything is saved', () => {
   const store = empty()
   for (const field of ['project', 'resource', 'code', 'origin', 'topic', 'streamGeneration', 'eventId', 'run', 'owner', 'nextAction', 'evidenceRef']) {

@@ -81,6 +81,18 @@ test('a missed recovery followed by another failure cannot close both outages on
   assert.equal(state.episodes.get(incident)![0].active, true)
 })
 
+test('a recovery before the first copy cannot clear a later failure on reannouncement', () => {
+  const state = empty()
+  const { incident, episode } = fail(state, 3, { eventId: 'e1', run: 'r1', evidenceRef: 'log1' })
+  const early = up(episode, 2)
+  assert.equal(applyRecovery(early, state, monitor(2, 3)), 'gap')
+  const disk = structuredClone(state)
+  assert.equal(fail(disk, 1).duplicate, true)
+  fail(disk, 4)
+  assert.equal(applyRecovery(up(episode, 5), disk, monitor(1, 5)), 'gap')
+  assert.equal(disk.episodes.get(incident)![0].active, true)
+})
+
 test('a recovery seen before the outage survives a restart and cannot clear a later failure', () => {
   const first = fail(empty(), 1)
   const state = empty()

@@ -49,9 +49,16 @@ export function recordSignal(signal: Signal, { episodes, seen }: Incidents) {
 
   // A republished event can get a new sequence, so the position is not compared.
   const content = JSON.stringify([resource, code, run, evidenceRef]), known = seen.get(event)
-  if (known) return known.content === content ? view(known.episode, false, true) : 'conflict'
+  const stream = JSON.stringify([origin, topic, streamGeneration])
+  if (known) {
+    if (known.content !== content) return 'conflict'
+    // A copy can arrive before the opening it repeats. Recovery must cover the earlier position too.
+    const line = known.episode.positions.get(stream)
+    if (known.episode.id === event && line && sequence < line.first) line.first = sequence
+    return view(known.episode, false, true)
+  }
 
-  const history = episodes.get(incident) ?? [], stream = JSON.stringify([origin, topic, streamGeneration])
+  const history = episodes.get(incident) ?? []
   // A late delivery from before a recovery belongs to the closed episode. It
   // neither opens the incident again nor counts in a newer episode.
   if (history.some(({ active, positions }) => !active && sequence <= (positions.get(stream)?.latest ?? 0))) return 'stale'
