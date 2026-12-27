@@ -41,7 +41,7 @@ AIUR_PREPARE_WIRE=1 node scripts/ci/run.mts --base "$base"
 | Removed component test | Remaining tests in that package. Removing the last case requires review. |
 | Component source | Affected callers and system tests across owners, public declarations, types, owner model and relevant handoffs |
 | Library or manifest | Pack affected libraries and exercise installed callers. Shared packaging tools check every package. |
-| [Rust wire check](checks/shared-contracts-rust/reader.rs), its manifest, lock, [original bytes](components/shared-contracts/fixtures/versions.json) or [BO-04](docs/formal/BO-04.mts) | Run the Rust reader and BO-04. This test adds no dependency to a user package. |
+| [Rust wire check](checks/shared-contracts-rust/reader.rs), its manifest, lock, [original bytes](components/shared-contracts/fixtures/versions.json), [BO-04](docs/formal/BO-04.mts) or the [Node consumer](components/shared-contracts/test/outside-consumer.mts) and its test | Run both readers and BO-04. Neither reader adds a runtime dependency. |
 | Model or helper | That model, its types, the inventory and any test that reads the changed file |
 | Documentation | Links, relevant project checks and readers of the changed guide |
 | [API index](docs/api.md) | Check the saved output when the index or its generator changes. An index-only edit runs the generator and selector checks. A generator test alone builds no packages. |
@@ -55,6 +55,8 @@ The workflow compares the tested PR merge to its first parent. A merge group use
 Declare files read by subprocesses, computed imports, directory scans and fixtures in [inputs.mts](scripts/ci/inputs.mts). Add a positive case and an unrelated negative case to [the selector tests](scripts/ci/plan.test.mts). Include a removal case for a new boundary.
 
 ### Check the Rust reader
+
+For the standalone Node check, set `AIUR_TYPESCRIPT` as above and run `node --test components/shared-contracts/test/outside-consumer.test.mts`. It builds the local archive and two data-only example packages. The outside process gets read access to that installation with an empty executable search path. It needs no Rust tools. A packer change selects this consumer alongside the package checks.
 
 When `wire` is true, use stable Cargo and rustc on `PATH`. With rustup, first run `export PATH="$(dirname "$(rustup which --toolchain stable cargo)"):$PATH"`. A missing reader or an ignored comparison fails the check.
 

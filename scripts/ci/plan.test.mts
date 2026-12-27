@@ -240,20 +240,20 @@ test('a renamed fixture or its reader needs a new declaration', () => {
   }
 })
 
-test('the Rust wire check follows its original bytes and model without selecting unrelated crates', () => {
+const outside = 'components/shared-contracts/test/outside-consumer.test.mts'
+
+test('the two wire readers follow each other and their original bytes without unrelated crates', () => {
   const tool = 'checks/shared-contracts-rust/'
   const model = 'docs/formal/BO-04.mts'
   const fixture = 'components/shared-contracts/fixtures/versions.json'
-  for (const file of [tool + 'Cargo.toml', tool + 'Cargo.lock', tool + 'reader.rs', fixture, model]) {
+  for (const file of [tool + 'Cargo.toml', tool + 'Cargo.lock', tool + 'reader.rs', fixture, model, outside, outside.replace('.test.mts', '.mts')]) {
     const p = select(file)
     assert.equal(p.wire, true, file)
     assert.equal(p.full, undefined)
     assert.deepEqual(p.crates, [])
     assert.ok(p.models.includes('BO-04'))
-    if (file.startsWith(tool)) {
-      assert.deepEqual(p.packages, [])
-      assert.deepEqual(p.tests, [])
-    }
+    assert.deepEqual(p.packages, [])
+    assert.deepEqual(p.tests, [outside], file)
     const removed = new Map(current)
     removed.delete(file)
     assert.throws(() => validateInputs(removed), /Missing declared/)
@@ -413,7 +413,8 @@ test('a combined build cannot supply a missing type-only peer or a private modul
 test('a shared packer change checks all packages without starting unrelated suites', () => {
   const p = select('scripts/packages/pack.mts')
   assert.equal(p.full, undefined)
-  assert.deepEqual(p.tests, [])
+  assert.deepEqual(p.tests, [outside])
+  assert.equal(p.wire, false)
   assert.deepEqual(p.models, [])
   assert.ok(p.types.includes('scripts/packages/pack.mts'))
   const owners = [...current.keys()].filter(path => /^components\/.*\/package\.json$/.test(path))
