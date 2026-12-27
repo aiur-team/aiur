@@ -87,7 +87,7 @@ function check(input: DeviceBinding, peer: Peer, store: EnrollmentStore, revoke:
   }
 }
 
-/** Check the authenticated peer on each reconnect. A live binding alone gives no project access. */
+/** Check once per reconnect. This scans the gateway history under the writer lock. A live binding grants no project access. */
 export function liveBinding(input: DeviceBinding, peer: Peer, store: EnrollmentStore) {
   return check(input, peer, store, false)
 }

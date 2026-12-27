@@ -50,6 +50,7 @@ export function connectControls(sidecar: Sidecar) {
 
   return {
     disconnect,
+    /** Keep generations unique across restarts or include a unique frame in every owner operation key. */
     reconnect(id: number) {
       if (!Number.isSafeInteger(id) || id <= generation) return
       disconnect(generation)
