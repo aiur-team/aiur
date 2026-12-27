@@ -128,10 +128,19 @@ test('ten notices of one revision cost one read, also when nothing is held', asy
     const cold = open()
     ten(cold.streams[0])
     await cold.reads[0].end(bad && { status: bad })
+    // The opening did not know of revision 9, so the ten notices get one read of their own. Then nobody tries again.
+    assert.deepEqual([cold.reads.length, cold.status()], [2, 'loading'])
+    await cold.reads[1].end(bad && { status: bad })
     ten(cold.streams[0])
     await settle()
-    assert.deepEqual([cold.reads.length, cold.status(), cold.revision()], [1, bad === 'odd' || !bad ? 'unavailable' : bad, null])
+    assert.deepEqual([cold.reads.length, cold.status(), cold.revision()], [2, bad === 'odd' || !bad ? 'unavailable' : bad, null])
   }
+  // The store fills while the first read still says that it holds nothing.
+  const filled = open()
+  filled.streams[0].notice({ ...notice, revision: 8 })
+  await filled.reads[0].end({ status: 'unavailable' })
+  await filled.reads[1].end(snapshot(A, 8))
+  assert.deepEqual([filled.reads.length, filled.status(), filled.revision()], [2, 'ready', 8])
   // Other tickets and broken numbers are no news.
   for (const event of [{ ...notice, key: B, revision: 20 }, { ...notice, revision: NaN }, { ...notice, revision: 9.5 }, { ...notice, revision: 8 }]) streams[0].notice(event)
   assert.equal(reads.length, 2)
@@ -180,7 +189,7 @@ test('a refresh that fails keeps dated evidence, and a ticket that is gone keeps
 })
 
 test('a damaged snapshot is unavailable, and the host cannot change a good one later', async () => {
-  for (const more of [{ history: null }, { history: { review: { entries: [null], cursor: null, gap: false } } }, { sources: { lifecycle: () => {} } }] as object[]) {
+  for (const more of [{ sources: undefined }, { sources: null }, { sources: 'x' }, { history: null }, { history: { review: { entries: [null], cursor: null, gap: false } } }, { sources: { lifecycle: () => {} } }] as object[]) {
     const { reads, status, revision } = open()
     await reads[0].end({ ...snapshot(A, 8), ...more })
     assert.deepEqual([status(), revision()], ['unavailable', null])

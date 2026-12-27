@@ -218,19 +218,17 @@ class Controller implements TicketDetailController {
     if (this.#request !== request) return
     this.#request = null
     if (answer?.status === 'denied') return this.#deny()
-    if (answer?.status === 'read') {
-      this.#status = this.#keep(answer, key)
-      if ((this.#snapshot?.revision ?? -1) < this.#wanted) {
-        // Something newer was announced during this read. If it was announced before, this answer is all there is.
-        if (asked < this.#wanted) return void this.#read()
-        if (this.#status === 'ready') this.#status = 'stale'
-      }
-    } else this.#status = failure(answer?.status)
+    this.#status = answer?.status === 'read' ? this.#keep(answer, key) : failure(answer?.status)
     // A ticket that is gone has no older evidence to show.
     if (this.#status === 'missing') {
       this.#snapshot = null
       this.#dropPages()
       this.#history.clear()
+    }
+    if ((this.#snapshot?.revision ?? -1) < this.#wanted) {
+      // Something newer was announced during this read. If it was announced before, this answer is all there is, so do not try again.
+      if (asked < this.#wanted) return void this.#read()
+      if (this.#status === 'ready') this.#status = 'stale'
     }
     this.#tell()
   }
@@ -239,6 +237,7 @@ class Controller implements TicketDetailController {
   #keep(answer: Snapshot, key: TicketKey) {
     try {
       const { revision } = answer, before = this.#snapshot?.revision
+      if (!answer.sources || typeof answer.sources !== 'object') return 'unavailable' as const
       if (!sameKey(answer.key, key) || !count(revision) || (before !== undefined && revision < before)) return 'stale' as const
       const history = Object.entries(answer.history).map(([source, rows]) => [source, copyHistory(rows)] as const), sources = structuredClone(answer.sources)
       this.#snapshot = { revision, sources }
