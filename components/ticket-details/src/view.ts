@@ -153,7 +153,7 @@ export function mountTicketDetail(root: HTMLElement, options: DetailOptions) {
 
   type Visit = { key: TicketKey, back: HTMLElement }
   type Mounted = { node: HTMLElement | null, target: DetailTarget | null, revision: number, life: AbortController }
-  let visit: Visit | null = null, disposed = false, clock = 0
+  let visit: Visit | null = null, disposed = false, clock = 0, turn = 0
   const mounted = new Map<Name, Mounted>(), painted = new WeakMap<HTMLElement, string>()
   const focused = () => (dialog.getRootNode() as Document | ShadowRoot).activeElement
 
@@ -197,10 +197,11 @@ export function mountTicketDetail(root: HTMLElement, options: DetailOptions) {
   function granted(): DetailSlots {
     try { return (visit && options.slots?.({ ...visit.key })) || {} } catch { return {} }
   }
-  function fill(state: DetailState, detail: Detail | null) {
-    const mine = visit, slots = detail ? granted() : {}
-    if (visit !== mine) return
+  function fill(state: DetailState, detail: Detail | null, slots: DetailSlots) {
+    const mine = turn
     for (const name of names) {
+      // A host that hears the end of a part can end the access or change the ticket right there.
+      if (turn !== mine) return
       const part = mounted.get(name), give = slots[name]
       if (!give || !detail) {
         // The viewer still sees the ticket, so the own words stay, too.
@@ -215,6 +216,7 @@ export function mountTicketDetail(root: HTMLElement, options: DetailOptions) {
         if (name === 'composer' && !target) continue
         if (name === 'composer') keepDraft(part)
         drop(name)
+        if (turn !== mine) return
       }
       if (mounted.has(name) || (name === 'composer' && !target)) continue
       const life = new AbortController(), next: Mounted = { node: null, target: target ?? null, revision: state.revision!, life }
@@ -222,15 +224,16 @@ export function mountTicketDetail(root: HTMLElement, options: DetailOptions) {
       const context: SlotContext = { key: { ...visit!.key }, revision: next.revision, target: target ? { ...target } : null, detail, signal: life.signal,
         current: () => mounted.get(name) === next && mayAct(name) && sameTarget(next.target, targetOf(controller.detail(now())!)) }
       try { next.node = give(context) ?? null } catch { /* Without this part the evidence is still there. */ }
-      // The host can close or change the ticket while it builds a part.
-      if (mounted.get(name) !== next) return
+      // The same is true while it builds one.
+      if (turn !== mine || mounted.get(name) !== next) return
       if (next.node) places[name].append(next.node)
     }
   }
   /** May this part act now? */
   function mayAct(name: Name) {
-    const part = mounted.get(name), { state } = controller, detail = controller.detail(now())
-    return !!part && !!detail && allowed(state) && fits(name, part, state, detail) && !!granted()[name]
+    // Ask the host first. Its answer can come with the end of the access.
+    const give = granted()[name], part = mounted.get(name), { state } = controller, detail = controller.detail(now())
+    return !!give && !!part && !!detail && allowed(state) && fits(name, part, state, detail)
   }
 
   function safe(href: string) {
@@ -282,11 +285,15 @@ export function mountTicketDetail(root: HTMLElement, options: DetailOptions) {
     return part
   }
 
+  /** False when something newer was drawn before this ended. The host can cause that inside each of its callbacks, and then nothing older may follow. */
   function render(state: DetailState = controller.state) {
-    if (!visit || !dialog.open) return
+    if (!visit || !dialog.open) return false
+    const mine = ++turn
     const detail = controller.detail(now()), active = focused(), inside = !!active && active !== dialog && dialog.contains(active)
     let card: DetailCard | null | undefined
     if (detail) try { card = options.card?.({ ...visit.key }) } catch { /* The evidence has no title. */ }
+    const slots = detail ? granted() : {}
+    if (turn !== mine || !visit) return false
     if (!card || !sameKey(card.key, visit.key)) card = null
     const hidden = state.status === 'denied' || state.status === 'missing', name = hidden ? 'Ticket details' : '#' + visit.key.ticket + (card ? ' ' + card.title : '')
     if (title.textContent !== name) title.textContent = name
@@ -317,17 +324,16 @@ export function mountTicketDetail(root: HTMLElement, options: DetailOptions) {
     })
     paint(pictures, card?.media ?? [], () => (card?.media ?? []).map(picture))
     if (!detail) drafts.replaceChildren()
-    fill(state, detail)
+    fill(state, detail, slots)
+    if (turn !== mine) return false
     for (const name of writing) if (mayAct(name)) places[name].removeAttribute('aria-disabled'); else places[name].setAttribute('aria-disabled', 'true')
     // What had the focus is gone. The keyboard stays in the dialog.
     if (inside && visit && dialog.open && (!focused() || !dialog.contains(focused()) || focused() === dialog)) title.focus({ preventScroll: true })
+    return turn === mine
   }
 
   const controller = new TicketDetailController(options.reader, state => {
-    if (!visit) return
-    const mine = visit
-    render(state)
-    if (visit === mine) options.onState?.(state)
+    if (render(state)) options.onState?.(state)
   })
   for (const name of writing) for (const type of effects) places[name].addEventListener(type, event => {
     if (mayAct(name)) return
@@ -357,6 +363,7 @@ export function mountTicketDetail(root: HTMLElement, options: DetailOptions) {
     if (!visit) return
     const { key, back } = visit
     visit = null
+    turn++
     page.clearInterval(clock)
     controller.close()
     clear()

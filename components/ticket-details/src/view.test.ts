@@ -16,7 +16,9 @@ type World = {
   board: ActivityBoard, dialog: TicketDetailDialog, now: number, access: boolean, held: Map<string, Snapshot>, cards: Map<string, DetailCard>
   /** Reads and pages that wait here until the test ends them. */
   waiting: (() => void)[], hold: boolean, closing?: boolean, notice?: (event: Notice) => void
-  given: { name: Slots, context: SlotContext, ended: boolean }[], ticks: Map<number, () => void>, withdrawn: string[], effects: string[], log: string[], states: string[]
+  given: { name: Slots, context: SlotContext }[], ticks: Map<number, () => void>, withdrawn: string[], effects: string[], log: string[], states: string[]
+  /** Runs once inside the next host callback of this name. */
+  inside: Partial<Record<'card' | 'slots' | 'part' | 'end', () => void>>
 }
 type Kit = { mountActivityViews: typeof mountActivityViews, mountTicketDetail: typeof mountTicketDetail, w: World }
 declare const kit: Kit
@@ -51,7 +53,7 @@ function build() {
       chat: { entries: [{ id: 'c1', attempt: 'first-1', atMs: now - HOUR, text: '<img src=x onerror=alert(1)>' }, { id: 'c2', attempt: null, atMs: null, text: 'a note' }], cursor: null, gap: true },
     } }
   }
-  const w = kit.w = { now, access: true, held: new Map(), cards: new Map(), waiting: [], hold: false, given: [], ticks: new Map(), withdrawn: [], effects: [], log: [], states: [] } as unknown as World
+  const w = kit.w = { now, access: true, held: new Map(), cards: new Map(), waiting: [], hold: false, given: [], ticks: new Map(), withdrawn: [], effects: [], log: [], states: [], inside: {} } as unknown as World
   for (const ticket of ['4', '5']) {
     const one = snapshot(ticket, 8)
     w.held.set(name(one.key), one)
@@ -62,12 +64,14 @@ function build() {
   window.setInterval = ((step: () => void) => { const id = w.ticks.size + 1; w.ticks.set(id, step); return id }) as typeof window.setInterval
   window.clearInterval = id => { w.ticks.delete(Number(id)) }
   const wait = <T>(answer: () => T) => w.hold ? new Promise<T>(resolve => { w.waiting.push(() => { resolve(answer()) }) }) : Promise.resolve(answer())
+  const inside = (name: 'card' | 'slots' | 'part' | 'end') => { const step = w.inside[name]; delete w.inside[name]; step?.() }
   /** A host part with one field or one button. Its handler does what a careless host would do: it never asks `current`. */
   const part = (slot: Slots, tag: 'textarea' | 'button' | 'p') => (context: SlotContext) => {
-    const node = document.createElement('div'), inner = document.createElement(tag), entry = { name: slot, context, ended: false }
-    w.given.push(entry)
+    const node = document.createElement('div'), inner = document.createElement(tag)
+    w.given.push({ name: slot, context })
+    inside('part')
     if (w.closing) w.dialog.close()
-    context.signal.addEventListener('abort', () => { entry.ended = true })
+    context.signal.addEventListener('abort', () => { inside('end') })
     inner.id = slot
     if (tag === 'p') inner.textContent = slot + ' of ' + context.key.ticket
     if (tag === 'button') { inner.textContent = 'Approve'; inner.addEventListener('click', () => { w.effects.push('approve ' + context.revision) }) }
@@ -82,7 +86,7 @@ function build() {
       earlier: (key, source, asked) => { w.log.push('page ' + source); return wait((): Page | { status: 'denied' } => w.access ? { status: 'read', key, source, asked, revision: 5, entries: [{ id: 'r1', attempt: 'zero', atMs: now - 9 * HOUR, text: 'First review' }], cursor: null, gap: false } : { status: 'denied' }) },
       subscribe: (_, notice) => { w.notice = notice; return () => { w.log.push('stop') } },
     },
-    card: key => w.cards.get(name(key)), slots: () => Object.fromEntries(Object.entries({ cover: part('cover', 'p'), conversation: part('conversation', 'p'), composer: part('composer', 'textarea'), actions: part('actions', 'button') }).filter(([name]) => !w.withdrawn.includes(name))),
+    card: key => { inside('card'); return w.cards.get(name(key)) }, slots: () => { inside('slots'); return Object.fromEntries(Object.entries({ cover: part('cover', 'p'), conversation: part('conversation', 'p'), composer: part('composer', 'textarea'), actions: part('actions', 'button') }).filter(([name]) => !w.withdrawn.includes(name))) },
     origin: key => document.querySelector<HTMLElement>(`#board [aria-label^="#${key.ticket} "]`) ?? document.querySelector<HTMLElement>('#board .activity-viewport'),
     onState: ({ status }) => { w.states.push(status) }, onClose: key => { w.log.push('closed ' + key.ticket) },
   })
@@ -112,7 +116,7 @@ async function start(width = 1180) {
   /** Focus the row of the board and press Enter, as a person does. */
   async function open(id = '4') { await row(id); await page.press('Enter'); await page.run(settle); return see() }
   async function key(name: string) { await page.press(name); await page.run(settle); return see() }
-  return { page, see, act, row, open, key, log: () => page.run(() => kit.w.log), effects: () => page.run(() => kit.w.effects), given: () => page.run(() => kit.w.given.map(({ name, ended, context }) => [name, context.target?.worker ?? null, context.revision, ended, context.current()])) }
+  return { page, see, act, row, open, key, log: () => page.run(() => kit.w.log), effects: () => page.run(() => kit.w.effects), given: () => page.run(() => kit.w.given.map(({ name, context }) => [name, context.target?.worker ?? null, context.revision, context.signal.aborted, context.current()])) }
 }
 /** The evidence of ticket 4 changes and the host announces it. */
 const change = (revision: number, worker: string) => { const { w, snapshot } = kit as Built; w.held.set('org/A#4/1', snapshot('4', revision, worker)); w.notice!({ status: 'changed', key: snapshot('4', 1).key, revision }); return null }
@@ -183,6 +187,23 @@ test('access to the details ends while the board stays: title, pictures and acti
   await act(() => { kit.w.access = false; return null })
   assert.equal((await act(click, 'dialog [part=earlier]')).title, 'Ticket details')
   await page.close()
+})
+
+test('access ends inside a host callback: the older drawing stops there and nothing old comes back', async () => {
+  for (const place of ['card', 'slots', 'part', 'end'] as const) for (const fresh of [true, false]) {
+    // Nothing ends while a ticket is drawn for the first time.
+    if (fresh && place === 'end') continue
+    const { page, open, act, given } = await start()
+    if (!fresh) await open()
+    const arm = (place: 'card' | 'slots' | 'part' | 'end') => { const { w } = kit; w.states = []; w.inside[place] = () => { w.access = false; w.notice!({ status: 'denied' }) }; return null }
+    await act(arm, place)
+    const shown = fresh ? await open() : await act(change, 9, 'second')
+    assert.deepEqual([shown.title, shown.said, shown.open], ['Ticket details', 'You have no access to this ticket', true], place)
+    assert.doesNotMatch(shown.all, /Secret|#4|org\/A|review|Approve|picture|first|second/i, place)
+    assert.deepEqual(await page.run(() => [document.querySelectorAll('dialog :is(img,textarea,a,dl)').length, kit.w.states.at(-1), kit.w.states.includes('ready')]), [0, 'denied', false], place)
+    assert.ok((await given()).every(([, , , ended, current]) => ended && !current), place)
+    await page.close()
+  }
 })
 
 test('two clients look at a missing 256 KiB picture: both see a placeholder and fetch nothing', async () => {
