@@ -56,7 +56,7 @@ function build() {
     const one = snapshot(ticket, 8)
     w.held.set(name(one.key), one)
     w.cards.set(name(one.key), { key: one.key, title: 'Secret plan ' + ticket, links: [{ label: 'Issue on GitHub', href: 'https://github.com/org/A/issues/' + ticket }, { label: 'Bad', href: 'javascript:alert(1)' }, { label: 'Bad', href: 'https://me:pass@github.com/' }],
-      media: [{ kind: 'image', label: 'Held picture', src: '/held.svg' }, { kind: 'image', label: 'Large picture', src: null }, { kind: 'image', label: 'Repository picture', src: 'https://raw.githubusercontent.com/org/A/main/large.png' }] })
+      media: [{ kind: 'image', label: 'Held picture', src: URL.createObjectURL(new Blob(['<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30"/>'], { type: 'image/svg+xml' })) }, { kind: 'image', label: 'Large picture', src: null }, { kind: 'image', label: 'Repository picture', src: 'https://raw.githubusercontent.com/org/A/main/large.png' }] })
   }
   // The repeating clock of the page, so the test does not wait for it.
   window.setInterval = ((step: () => void) => { const id = w.ticks.size + 1; w.ticks.set(id, step); return id }) as typeof window.setInterval
@@ -82,7 +82,7 @@ function build() {
       earlier: (key, source, asked) => { w.log.push('page ' + source); return wait((): Page | { status: 'denied' } => w.access ? { status: 'read', key, source, asked, revision: 5, entries: [{ id: 'r1', attempt: 'zero', atMs: now - 9 * HOUR, text: 'First review' }], cursor: null, gap: false } : { status: 'denied' }) },
       subscribe: (_, notice) => { w.notice = notice; return () => { w.log.push('stop') } },
     },
-    card: key => w.cards.get(name(key)), slots: { cover: part('cover', 'p'), conversation: part('conversation', 'p'), composer: part('composer', 'textarea'), actions: part('actions', 'button') },
+    card: key => w.cards.get(name(key)), allowMedia: url => { w.log.push('allow ' + url.pathname); return url.pathname === '/held.svg' || url.pathname === '/lost.png' }, slots: { cover: part('cover', 'p'), conversation: part('conversation', 'p'), composer: part('composer', 'textarea'), actions: part('actions', 'button') },
     origin: key => document.querySelector<HTMLElement>(`#board [aria-label^="#${key.ticket} "]`) ?? document.querySelector<HTMLElement>('#board .activity-viewport'),
     onState: ({ status }) => { w.states.push(status) }, onClose: key => { w.log.push('closed ' + key.ticket) },
   })
@@ -200,8 +200,18 @@ test('two clients look at a missing 256 KiB picture: both see a placeholder and 
   await key('Escape')
   await act(() => { const card = kit.w.cards.get('org/A#4/1')!; kit.w.cards.set('org/A#4/1', { ...card, media: [{ kind: 'image', label: 'Lost picture', src: '/lost.png' }, { kind: 'video', label: 'Clip', src: 'data:text/html,no' }] }); return null })
   await open()
+  await page.run(settle)
   assert.deepEqual(await page.run(() => [...document.querySelectorAll('dialog figure')].map(node => node.textContent)), ['Lost picture · not available here', 'Clip · not available here'])
   assert.deepEqual(browser.refused.slice(before), [address + 'lost.png'])
+  // The host approves single addresses. Another route of the application is not asked, and an unknown kind makes no element, whatever it says.
+  await key('Escape')
+  await act(() => {
+    const card = kit.w.cards.get('org/A#4/1')!, media = JSON.parse('[{"kind":"image","label":"Own","src":"/held.svg"},{"kind":"image","label":"Route","src":"/api/logout"},{"kind":"iframe","label":"Frame","src":"data:text/html,x"},{"kind":"script","label":"Script","src":"data:text/javascript,kit.w.effects.push(1)"},{"kind":"img","label":"Tag","src":"/held.svg"},{"kind":"image","label":"Number","src":7}]')
+    kit.w.cards.set('org/A#4/1', { ...card, media }); kit.w.log = []; return null
+  })
+  await open()
+  assert.deepEqual(await page.run(() => [...document.querySelectorAll('dialog figure')].map(node => [...node.children].map(child => child.localName).join())), ['img,figcaption', 'p', 'p', 'p', 'p', 'p'])
+  assert.deepEqual([await page.run(() => [document.querySelectorAll('dialog :is(iframe,script)').length, kit.w.effects.length]), browser.refused.slice(before)], [[0, 0], [address + 'lost.png']])
   for (const { page } of clients) await page.close()
 })
 

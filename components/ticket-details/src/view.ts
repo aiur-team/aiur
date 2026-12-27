@@ -19,7 +19,7 @@ type Slot = (context: SlotContext) => HTMLElement | null | undefined
  * cover, document and conversation are for reading and live as long as one opening. composer lives for one attempt, and actions for one revision.
  */
 export type DetailSlots = { cover?: Slot, document?: Slot, conversation?: Slot, composer?: Slot, actions?: Slot }
-/** A picture or recording that the host already holds. src is null when it does not have it. */
+/** A picture or recording that the host already holds, as a blob: or data: address. src is null when it does not have it. */
 export type DetailMedia = { kind: 'image' | 'video' | 'audio', label: string, src: string | null }
 /** The words and links of one ticket. key must name the same opening, or nothing of it is shown. */
 export type DetailCard = { key: TicketKey, title: string, links?: readonly { label: string, href: string }[], media?: readonly DetailMedia[] }
@@ -30,6 +30,8 @@ export type DetailOptions = {
   reader: DetailReader
   /** Asked again for each state with evidence, and never without access. */
   card?(key: TicketKey): DetailCard | null | undefined
+  /** Allow one web address of the host itself as a media source. Without this, only blob: and data: are loaded, so no other route of the application is asked for a picture. */
+  allowMedia?(url: URL): boolean
   slots?: DetailSlots
   /** The row of this ticket after the board was drawn again, or the board when the ticket has no row now. Asked only when the first row is gone. */
   origin?(key: TicketKey): HTMLElement | null | undefined
@@ -228,18 +230,23 @@ export function mountTicketDetail(root: HTMLElement, options: DetailOptions) {
       return /^https?:$/.test(url.protocol) && !url.username && !url.password ? url : null
     } catch { return null }
   }
-  /** Only bytes that the host serves or holds. Looking at a ticket must not make anybody fetch a file from the repository. */
-  function held(src: string | null) {
-    if (!src) return null
-    if (src.startsWith('blob:') || src.startsWith('data:')) return src
+  /** Only bytes that the host holds, or its own address that it approved. Looking at a ticket must not make anybody fetch a file from the repository. */
+  function held(src: unknown) {
+    if (typeof src !== 'string') return null
+    if (/^(?:blob|data):/.test(src)) return src
     const url = safe(src)
-    return url && url.origin === page.location.origin ? url.href : null
+    try { return url && url.origin === page.location.origin && options.allowMedia?.(new URL(url)) === true ? url.href : null } catch { return null }
+  }
+  /** The card can come from JSON, so its kind never becomes the name of an element. */
+  function mediaElement(kind: unknown) {
+    if (kind === 'image') return element('img', 'image')
+    if (kind === 'video') return element('video', 'video')
+    if (kind === 'audio') return element('audio', 'audio')
   }
   function picture({ kind, label, src }: DetailMedia) {
-    const figure = element('figure', 'media-item'), from = held(src), missing = () => element('p', 'media-missing', label + ' · not available here')
-    if (!from) { figure.append(missing()); return figure }
-    const node = element(kind === 'image' ? 'img' : kind, kind)
-    if (node instanceof page.HTMLImageElement) { node.alt = label; node.loading = 'lazy' }
+    const figure = element('figure', 'media-item'), from = held(src), node = from && mediaElement(kind), missing = () => element('p', 'media-missing', label + ' · not available here')
+    if (!from || !node) { figure.append(missing()); return figure }
+    if ('alt' in node) { node.alt = label; node.loading = 'lazy' }
     else { node.controls = true; node.preload = 'none'; node.setAttribute('aria-label', label) }
     node.addEventListener('error', () => { figure.replaceChildren(missing()) }, { once: true })
     node.src = from
