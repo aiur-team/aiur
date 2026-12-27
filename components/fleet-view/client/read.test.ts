@@ -30,10 +30,11 @@ function simple(scope: readonly FleetSource[], pages: readonly FleetPage[], asOf
     const ageMs = observedMs > asOfMs ? null : asOfMs - observedMs
     return { gateway: source.gateway, connected, observedMs, ageMs, fresh: connected && ageMs !== null && ageMs <= staleMs }
   }
+  const lost = scope.filter(source => !pages.some(page => page.connected && key(page.source) === key(source)))
   return {
     rows: pages.flatMap(page => page.items.map(({ work, activity, deadlineMs }) =>
       ({ project: page.source.project, work, source: from(page), activity, deadlineMs, sources: [from(page)], children: [], conflictingChildren: [], claims: [] }))),
-    empty: [], missing: scope.filter(source => !pages.some(page => key(page.source) === key(source))), partial: pages.length < scope.length, capacity: [],
+    empty: [], missing: lost, partial: lost.length > 0, capacity: [],
   }
 }
 
@@ -184,10 +185,13 @@ test('without the binding, or with an answer that does not fit, there is no tabl
       // The age of the progress must not stand in for the age of the claim, and connected is no age.
       { claims: [{ ...claim, sources: [{ ...claim.sources[0], ageMs: 100 }] }] }, { claims: [{ ...claim, generation: 6 }] }, { source: { ...row.source, gateway: 'three' } }, { source: { ...row.source, ageMs: 0 } }, { source: { ...row.source, ageMs: null } },
       { sources: [{ ...row.source, fresh: 'yes' }] }].map(change => ({ ...good, rows: [{ ...row, ...change }] }))]
+  // Gateway one is lost. An answer that forgets this would show it as idle, and a stale report must not be called fresh.
+  wrong.push({ ...good, missing: [] }, { ...good, missing: [two] }, { ...good, partial: false }, { ...good, rows: [{ ...row, source: { ...row.source, fresh: false } }] },
+    { ...good, rows: [{ ...row, claims: [{ ...claim, sources: [{ ...claim.sources[0], fresh: true }] }] }] })
   // A list with an empty place has lost something. map() alone would skip it.
   for (const name of ['rows', 'empty', 'missing', 'capacity'] as const) wrong.push({ ...good, [name]: new Array(1) })
   for (const name of ['sources', 'children', 'conflictingChildren', 'claims'] as const) wrong.push({ ...good, rows: [{ ...row, [name]: new Array(1) }] })
-  for (const answer of wrong) assert.equal(await world({}, { binding: { fleet: () => answer } }).read(), 'unavailable', JSON.stringify(answer))
+  for (const answer of wrong) assert.equal(await world({ 'A one': old, 'A two': live }, { binding: { fleet: () => answer } }).read(), 'unavailable', JSON.stringify(answer))
   assert.equal(await world({}, { binding: { fleet() { throw Error('wrong build') } } }).read(), 'unavailable')
   for (const now of [() => NaN, () => { throw Error('clock') }]) assert.equal(await world({ 'A one': live }, { now }).read(), 'unavailable')
 })

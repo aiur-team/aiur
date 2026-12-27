@@ -97,15 +97,21 @@ function report(saved: FleetReport): FleetReport {
 
 const age = (observedMs: number, asOfMs: number) => observedMs <= asOfMs ? asOfMs - observedMs : null
 
-/** Copy the answer of the binding. A source outside the scope, a wrong age or a wrong type makes all of it unusable. */
-function table(answer: FleetTable, scope: readonly FleetSource[], asOfMs: number): FleetTable {
+/**
+ * Copy the answer of the binding. A source outside the scope, a wrong age or a wrong type makes all of it unusable.
+ * lost names the sources without contact. An answer that forgets one of them would show it as idle.
+ */
+function table(answer: FleetTable, { scope, lost, asOfMs, staleMs }: { scope: readonly FleetSource[], lost: readonly FleetSource[], asOfMs: number, staleMs: number }): FleetTable {
   const allowed = new Set(scope.map(id)), projects = new Set(scope.map(source => source.project))
   const inside = (source: FleetSource) => { if (!allowed.has(id(source))) throw TypeError('source outside the scope'); return source }
   const project = (value: string) => must(value, (value): value is string => projects.has(value as string))
   const evidence = (of: string) => ({ gateway, connected, observedMs, ageMs, fresh }: FleetEvidence): FleetEvidence => {
     inside({ project: of, gateway })
-    return { gateway, connected: flag(connected), observedMs: time(observedMs), ageMs: must(ageMs, (value): value is number | null => value === age(observedMs, asOfMs)), fresh: flag(fresh) }
+    if (ageMs !== age(observedMs, asOfMs) || fresh !== (connected && ageMs !== null && ageMs <= staleMs)) throw TypeError('unexpected age')
+    return { gateway, connected: flag(connected), observedMs: time(observedMs), ageMs, fresh }
   }
+  const missing = list(answer.missing, source => inside(place(source)))
+  if (missing.map(id).sort().join() !== lost.map(id).sort().join() || (lost.length > 0 && answer.partial !== true)) throw TypeError('incomplete coverage')
   return {
     rows: list(answer.rows, row => ({
       project: name(row.project), work: name(row.work), source: evidence(row.project)(row.source), activity: activity(row.activity), deadlineMs: maybe(row.deadlineMs, time),
@@ -113,7 +119,7 @@ function table(answer: FleetTable, scope: readonly FleetSource[], asOfMs: number
       conflictingChildren: list(row.conflictingChildren, name),
       claims: list(row.claims, claim => ({ generation: generation(claim.generation), owner: maybe(claim.owner, name), sources: list(claim.sources, evidence(row.project)) })),
     })),
-    empty: list(answer.empty, project), missing: list(answer.missing, source => inside(place(source))), partial: flag(answer.partial),
+    empty: list(answer.empty, project), missing, partial: flag(answer.partial),
     capacity: list(answer.capacity, ({ budget, reading: value }) => ({ budget: name(budget), reading: maybe(value, value => ({ ...reading(value), ageMs: must(value.ageMs, (ms): ms is number => ms !== null && ms === age(value.observedMs, asOfMs)) })) })),
   }
 }
@@ -156,7 +162,7 @@ export async function readFleet(request: { projects: readonly string[], staleMs:
       const { connected, complete, observedMs, items, capacity } = report
       return [{ source, connected, complete, observedMs, items, capacity }]
     })
-    const answer = table(host.binding.fleet(scope, pages, asOfMs, staleMs) as FleetTable, scope, asOfMs)
+    const answer = table(host.binding.fleet(scope, pages, asOfMs, staleMs) as FleetTable, { scope, asOfMs, staleMs, lost: seen.filter(({ report }) => !report?.connected).map(({ source }) => source) })
     const refused = projects.filter(project => !scope.some(source => source.project === project))
     return {
       ...answer, partial: answer.partial || refused.length > 0, asOfMs, refused,
