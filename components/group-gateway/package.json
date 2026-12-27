@@ -6,12 +6,29 @@
   "type": "module",
   "files": [
     "dist/client.js", "dist/client.d.ts",
+    "dist/receive.js", "dist/receive.d.ts",
+    "dist/receipts.js", "dist/receipts.d.ts",
     "NOTICE"
   ],
   "exports": {
-    "./client": { "types": "./dist/client.d.ts", "import": "./dist/client.js" }
+    "./client": { "types": "./dist/client.d.ts", "import": "./dist/client.js" },
+    "./receive": { "types": "./dist/receive.d.ts", "import": "./dist/receive.js" },
+    "./receipts": { "types": "./dist/receipts.d.ts", "import": "./dist/receipts.js" }
   },
   "aiurTypes": {
-    "./client": "web+node"
+    "./client": "web+node",
+    "./receive": "node",
+    "./receipts": "node"
+  },
+  "engines": {
+    "node": ">=24.2.0"
+  },
+  "peerDependencies": {
+    "@types/node": "^24.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@types/node": {
+      "optional": true
+    }
   }
 }
