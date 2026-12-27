@@ -5,7 +5,7 @@ import test from 'node:test'
 
 export const contract = {
   owner: 'BO-50',
-  scope: 'Two callers race to notify one assigned worker. Track one message through a settings change, lost acknowledgement, sibling replacement and explicit acceptance.',
+  scope: 'Two callers race to notify one assigned worker. Track one message through a settings change, lost acknowledgement, sibling replacement, explicit acceptance and contradictory outcomes.',
   assumptions: [
     'The authority authenticates the actor, resolves actual capabilities and serializes settings and recipient intent at the effect. The shared record outlives the sender.',
     'The channel authority counts distinct held arrivals and supplies a monotone read position. Unread holds are the suffix after that position. A scope and revision claim retires the offer before dispatch. The owner supplies opt-in, floor and lock independently of the worker.',
@@ -13,23 +13,27 @@ export const contract = {
     'Source, channel, immutable message version ID and recipient identify a direction within one authenticated origin. The owner queues an immutable original target before dispatch. Its account, session, attempt, digest and route are separate from the current assignment. The authority serializes the direction index and its receipt together.',
     'Only a complete authoritative lookup can establish first issuance. Missing receipt or uncertain lookup cannot. Trusted replies identify the actual consuming turn. Out-of-order acceptance needs replay after the matching turn.',
     'The worker explicitly acknowledges a task separately. A trusted clock supplies an immutable read deadline at tick 10. Consumption carries the observed turn time, and a deadline event means no matching turn was confirmed by that tick.',
+    'A final fact has an authenticated original endpoint or turn observer. Its event time is already inside the issued interval. Replaying the same turn preserves that time. Recheck the deadline after a contradiction.',
   ],
   invariants: [
     'A channel edit requires a matching nonnegative safe integer revision with a safe successor. The last safe offer can still be claimed by its own revision.',
     'Only an eligible, current listener can wake. Chat and event settings remain separate. Chat self-reduction requires opt-in within the owner floor. Event changes need a separate grant within the owner ceiling. Restoration offers unread items once. Quiet cancels only unclaimed offers.',
     'At most one dispatch per direction across attempts and logins. An obsolete preview or a missing adapter cannot consume an eligible retry. Only a fresh, authorized dispatch can use a recovered capability. An intentional hold stays quiet. A timeout, sibling or second route cannot redirect it. Only authorized readers see status.',
     'An endpoint receipt cannot imply consumption. Only the matching turn can support a separate acceptance. Late evidence preserves a missed read deadline.',
+    'Failed or superseded delivery survives queue echoes. Conflicting final outcomes, turns or consumption times leave a durable conflict with no attributed turn, acceptance or new send.',
+    'Endpoint evidence with no matching issuance prevents a replacement even while access is denied. Two different task acceptances on a proven turn invalidate the task alone.',
   ],
   progress: 'An eligible dispatch can be reconciled by key after a restart. Without matching evidence it stays unresolved. Report an overdue direction once.',
   exclusions: [
     'Revision and notice transitions model Chat channels. Check run and inherited watch revisions at the settings authority.',
     'The race explores one direction. Recovery varies the target and tests a second direction. Manual reads, concurrent storage, provider identity, real turn delivery, separate task completion and public alerts need boundary tests.',
     'A real owner grant, a durable notice and a complete hold history require the backing authority. Pending-only stores cannot distinguish replacements after a first restoration.',
+    'The ordered pairs use two terminal failures and two turns at ticks 9, 10 and 11. Validate timestamps, authentication, batch ingestion and any external response to a revised receipt at the caller.',
   ],
   tickets: {
     'V1-50-A': 'Compare the pinned wake cases with verified primitives and explain unsupported attention without escalation.',
     'V1-50-B': 'Condition one channel change on actor, revision and owner lock. Restore one held count without replaying bodies.',
-    'V1-50-C': 'Dispatch once to the intended attempt. Preserve a hold or unknown result until authorized evidence arrives.',
+    'V1-50-C': 'Dispatch once to the intended attempt. Preserve a hold or unknown result until authorized evidence arrives. Retain failure, supersession or contradictory evidence without retrying.',
     'V1-50-D': 'Reopen a scoped receipt after failure. A different account cannot see it and a sibling cannot acknowledge it.',
   },
 } as const
@@ -247,18 +251,27 @@ const intended: Key = {
   digest: 'original', account: 'A', session: 'original', attempt: 'X',
 }
 type Turn = 't1' | 't2'
+type FinalFact = { key: Key, at: 9 | 10 | 11 } & (
+  | { kind: 'failed' | 'superseded' }
+  | { kind: 'consumed', turn: Turn }
+)
 type Action =
   | { kind: 'dispatch', caller: 1 | 2, key: Key, expectedRevision: number }
   | { kind: 'queued', key: Key }
-  | { kind: 'consumed', key: Key, turn: Turn, at: 9 | 10 | 11 }
-  | { kind: 'accepted', key: Key, turn: Turn }
+  | FinalFact
+  | { kind: 'accepted', key: Key, turn: Turn, task?: 'A' | 'B' }
   | { kind: 'deadline' | 'timeout' }
 type Receipt = {
   key: Key, missed: boolean
-  phase: 'ready' | 'held' | 'unknown' | 'queued' | 'consumed' | 'accepted' | 'ping-unknown' | 'pinged'
+  phase: 'ready' | 'held' | 'unknown' | 'queued' | FinalFact['kind'] | 'conflict' | 'accepted' | 'ping-unknown' | 'pinged'
   turn?: Turn
+  task?: 'A' | 'B' | 'disputed'
+  consumedAt?: FinalFact['at']
 }
-type Authority = { allowed: boolean, origin: Key, target: Key, revision: number, preview: Preview, hold?: boolean }
+type Authority = {
+  allowed: boolean, origin: Key, target: Key, revision: number, preview: Preview, hold?: boolean
+  priorEvidence?: Key
+}
 type Transition = { receipt: Receipt, effect: 'none' | 'missed' | 'dispatch' | 'ping' }
 const original: Receipt = { key: intended, phase: 'ready', missed: false }
 const authority: Authority = { allowed: true, origin: intended, target: intended, revision: 1, preview: message }
@@ -296,15 +309,28 @@ export function step(receipt: Receipt, action: Action, current: Authority): Tran
   if (action.kind === 'queued' && receipt.phase === 'unknown') {
     return { receipt: { ...receipt, phase: 'queued' }, effect: 'none' }
   }
-  if (action.kind === 'consumed' && (receipt.phase === 'unknown' || receipt.phase === 'queued')) {
-    const late = !receipt.missed && action.at > readBy
-    return {
-      receipt: { ...receipt, phase: 'consumed', turn: action.turn, missed: receipt.missed || late },
-      effect: late ? 'missed' : 'none',
+  if (action.kind === 'consumed' || action.kind === 'failed' || action.kind === 'superseded') {
+    if (receipt.phase === 'unknown' || receipt.phase === 'queued') {
+      if (action.kind !== 'consumed') return { receipt: { ...receipt, phase: action.kind }, effect: 'none' }
+      const late = !receipt.missed && action.at > readBy
+      return {
+        receipt: { ...receipt, phase: 'consumed', turn: action.turn, consumedAt: action.at, missed: receipt.missed || late },
+        effect: late ? 'missed' : 'none',
+      }
+    }
+    const prior = receipt.phase === 'accepted' ? 'consumed' : receipt.phase
+    if (prior === 'consumed' || prior === 'failed' || prior === 'superseded') {
+      const duplicate = prior === action.kind && (action.kind !== 'consumed' ||
+        (action.turn === receipt.turn && action.at === receipt.consumedAt))
+      if (!duplicate) return { receipt: { key: receipt.key, phase: 'conflict', missed: receipt.missed }, effect: 'none' }
     }
   }
-  if (action.kind === 'accepted' && receipt.phase === 'consumed' && receipt.turn === action.turn) {
-    return { receipt: { ...receipt, phase: 'accepted' }, effect: 'none' }
+  if (action.kind === 'accepted' && receipt.turn === action.turn) {
+    const task = action.task ?? 'A'
+    if (receipt.task && receipt.task !== task) {
+      return { receipt: { ...receipt, phase: 'consumed', task: 'disputed' }, effect: 'none' }
+    }
+    return { receipt: { ...receipt, phase: 'accepted', task }, effect: 'none' }
   }
   return unchanged
 }
@@ -327,16 +353,24 @@ type Apply = (journal: Journal, key: Key, action: Action, current: Authority, lo
 const empty: Journal = { directions: new Map(), receipts: new Map() }
 
 // One serialized owner transition. Never expose this private journal to a caller.
-// Only dispatch can create. A timeout or a replay uses the existing direction.
+// Only dispatch can create an issuance. Evidence alone can prevent one.
 function durable(index: typeof directionKey): Apply {
   return (journal, key, action, current, lookup) => {
     const unchanged = { journal, effect: 'none' } as const
     if (lookup === 'uncertain' || ('key' in action && !exact(action.key, key))) return unchanged
-    if (action.kind === 'dispatch' && lookup !== 'authoritative') return unchanged
     const direction = index(key)
     const pin = journal.directions.get(direction)
     const slot = recipientKey(key)
     const saved = journal.receipts.get(slot)
+    if (current.priorEvidence && direction === index(current.priorEvidence) &&
+        (pin ? exact(pin, key) && saved?.phase === 'ready' : !saved && exact(current.origin, key))) {
+      const conflict: Receipt = { key, phase: 'conflict', missed: saved?.missed ?? false }
+      return { effect: 'none', journal: {
+        directions: new Map(journal.directions).set(direction, key),
+        receipts: new Map(journal.receipts).set(slot, conflict),
+      } }
+    }
+    if (action.kind === 'dispatch' && lookup !== 'authoritative') return unchanged
     if (pin) {
       if (!exact(pin, key) || !saved || !exact(pin, saved.key)) return unchanged
     } else if (lookup !== 'authoritative' || saved || action.kind !== 'dispatch' ||
@@ -380,7 +414,7 @@ test('BO-50 · an unknown native send remains on its original route. A late turn
   assert.equal(late.effect, 'missed')
   assert.equal(step(late.receipt, { kind: 'deadline' }, muted).effect, 'none')
   const consumed = step(late.receipt, { ...read, at: 11 }, muted).receipt
-  assert.deepEqual(consumed, { key: intended, phase: 'consumed', turn: 't1', missed: true })
+  assert.deepEqual(consumed, { key: intended, phase: 'consumed', turn: 't1', consumedAt: 11, missed: true })
   assert.equal(step(consumed, { kind: 'accepted', key: intended, turn: 't2' }, muted).receipt.phase, 'consumed')
   const accept = { kind: 'accepted', key: intended, turn: 't1' } as const
   const result = step(consumed, accept, muted)
@@ -748,4 +782,128 @@ test('BO-50 · an unchanged setting is inert, restoring from mute announces the 
   assert.equal(restore.notice, 3)
   assert.equal(restore.channels.C.announced, 4)
   assert.equal(change(restore.channels, 'C', 'sync', 'owner', 2).notice, null)
+})
+
+// The eight final facts distinguish outcomes by meaning, not by their order in the journal.
+function finalFacts(key: Key): FinalFact[] {
+  const facts: FinalFact[] = [{ kind: 'failed', key, at: 9 }, { kind: 'superseded', key, at: 10 }]
+  for (const turn of ['t1', 't2'] as const) for (const at of [9, 10, 11] as const) {
+    facts.push({ kind: 'consumed', key, turn, at })
+  }
+  return facts
+}
+
+test('BO-50 · 1,024 ordered pairs through restart, queue echo, acceptance and deadline', () => {
+  let cases = 0, conflicts = 0
+  for (const route of ['native', 'bridge'] as const) {
+    const key = { ...intended, route }
+    const allowed = { ...authority, origin: key, target: key }
+    const replaced = { ...allowed, allowed: false, target: sibling }
+    const facts = finalFacts(key)
+    for (const [i, first] of facts.entries()) for (const [j, second] of facts.entries()) {
+      for (const queued of [false, true]) for (const overdue of [false, true]) for (const accepted of [false, true]) {
+        const issued = record(empty, key, { ...send, key }, allowed, 'authoritative')
+        assert.equal(issued.effect, 'dispatch')
+        let journal = issued.journal, misses = 0
+        function observe(event: Action) {
+          const seen = record(journal, key, event, replaced, 'reconcile')
+          assert.ok(seen.effect === 'none' || seen.effect === 'missed')
+          if (seen.effect === 'missed') misses++
+          journal = seen.journal
+          return journal.receipts.get(recipientKey(key))!
+        }
+        if (queued) assert.equal(observe({ kind: 'queued', key }).phase, 'queued')
+        if (overdue) observe({ kind: 'deadline' })
+        assert.equal(observe(first).phase, first.kind)
+        const turn = first.kind === 'consumed' ? first.turn : undefined
+        if (accepted) observe({ kind: 'accepted', key, turn: turn ?? 't1' })
+        journal = structuredClone(journal)
+        const final = observe(second)
+        const expected = i !== j ? 'conflict' : turn && accepted ? 'accepted' : first.kind
+        assert.equal(final.phase, expected)
+        assert.equal(final.turn, i === j ? turn : undefined)
+        assert.equal(status(final, key, false), 'denied')
+        assert.equal(recover(journal.receipts, key, true), expected)
+        assert.deepEqual(observe({ kind: 'queued', key }), final)
+        assert.deepEqual(observe({ kind: 'timeout' }), final)
+        assert.deepEqual(observe(first), final)
+        assert.equal(record(journal, key, { ...send, key, caller: 2 }, allowed, 'authoritative').effect, 'none')
+        const due = observe({ kind: 'deadline' })
+        assert.deepEqual(observe({ kind: 'deadline' }), due)
+        const late = overdue || i !== j || !turn || first.at > readBy
+        assert.equal(misses, Number(late))
+        assert.equal(due.missed, late)
+        cases++
+        if (final.phase === 'conflict') conflicts++
+      }
+    }
+  }
+  assert.deepEqual([cases, conflicts], [1024, 896])
+})
+
+function terminalOracle(transition: typeof step) {
+  const issued = transition(original, send, authority).receipt
+  const ping = transition(original, send, { ...authority, preview: { ...message, mode: 'async' } }).receipt
+  const held = transition(original, send, { ...authority, hold: true }).receipt
+  const accepted = transition(transition(issued, read, authority).receipt,
+    { kind: 'accepted', key: intended, turn: 't1' }, authority).receipt
+  assert.equal(accepted.phase, 'accepted')
+  for (const kind of ['failed', 'superseded'] as const) {
+    const fact = { kind, key: intended, at: 9 } as const
+    for (const before of [original, ping, held]) assert.deepEqual(transition(before, fact, authority).receipt, before)
+    for (const key of [sibling, { ...intended, route: 'bridge' }, { ...intended, digest: 'changed' }] as const) {
+      assert.equal(transition(issued, { ...fact, key }, authority).receipt.phase, 'unknown', 'unrelated terminal counted')
+    }
+    const final = transition(issued, fact, authority).receipt
+    assert.equal(final.phase, kind, 'known failure was lost')
+    assert.equal(transition(final, send, authority).effect, 'none', 'terminal replay dispatched')
+    const disputed = transition(accepted, fact, authority).receipt
+    assert.equal(disputed.phase, 'conflict', 'first outcome won')
+    assert.equal(disputed.turn, undefined, 'conflict exposed a turn')
+    assert.equal(transition(disputed, read, authority).receipt.phase, 'conflict')
+  }
+}
+
+test('BO-50 · reject lost terminal facts, first-wins, cross-attempt and automatic retry variants', () => {
+  terminalOracle(step)
+  const lose: typeof step = (r, a, g) => a.kind === 'failed' ? { receipt: r, effect: 'none' } : step(r, a, g)
+  const first: typeof step = (r, a, g) => r.phase === 'accepted' ? { receipt: r, effect: 'none' } : step(r, a, g)
+  const cross: typeof step = (r, a, g) => step(r, a.kind === 'superseded' ? { ...a, key: r.key } : a, g)
+  const retry: typeof step = (r, a, g) => step(r.phase === 'failed' && a.kind === 'dispatch' ? original : r, a, g)
+  assert.throws(() => terminalOracle(lose), /known failure was lost/)
+  assert.throws(() => terminalOracle(first), /first outcome won/)
+  assert.throws(() => terminalOracle(cross), /unrelated terminal counted/)
+  assert.throws(() => terminalOracle(retry), /terminal replay dispatched/)
+})
+
+test('BO-50 · endpoint history survives missing issuance, a read lock and a change of login', () => {
+  const pending = record(empty, intended, send, { ...authority, revision: 2 }, 'authoritative').journal
+  for (const start of [empty, pending]) for (const priorEvidence of [
+    intended, sibling, { ...intended, account: 'B' }, { ...intended, route: 'bridge' },
+    { ...intended, digest: 'changed' }, { ...intended, message: 'm8' },
+    { ...intended, source: 'direct' }, { ...intended, recipient: 'peer' }, { ...intended, channel: 'D' },
+  ] as const) for (const allowed of [true, false]) {
+    const seen = record(start, intended, { kind: 'timeout' }, { ...authority, priorEvidence, allowed }, 'reconcile')
+    assert.equal(seen.effect, 'none')
+    const retry = record(seen.journal, intended, send, authority, 'authoritative')
+    const sameMessage = priorEvidence.source === 'room' && priorEvidence.recipient === 'agent' &&
+      priorEvidence.channel === 'C' && priorEvidence.message === 'm7'
+    assert.equal(retry.effect, sameMessage ? 'none' : 'dispatch')
+    assert.equal(recover(retry.journal.receipts, intended, true), sameMessage ? 'conflict' : 'unknown')
+    assert.equal(recover(retry.journal.receipts, intended, false), 'denied')
+  }
+})
+
+test('BO-50 · conflicting tasks never disprove the consuming turn or silently pick the latest task', () => {
+  const issued = step(original, send, authority).receipt
+  const consumed = step(issued, read, authority).receipt
+  for (const task of ['A', 'B'] as const) {
+    const first = { kind: 'accepted', turn: 't1', key: intended, task } as const
+    const accepted = step(consumed, first, authority).receipt
+    const disputed = step(accepted, { ...first, task: task === 'A' ? 'B' : 'A' }, authority).receipt
+    assert.equal(accepted.task, task)
+    assert.deepEqual(disputed, { ...consumed, task: 'disputed' })
+    assert.deepEqual(step(disputed, first, authority).receipt, disputed)
+    assert.equal(step(disputed, send, authority).effect, 'none')
+  }
 })
