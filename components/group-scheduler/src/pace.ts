@@ -18,6 +18,8 @@ const defaults = {
  * For metering supply the authority's complete history since finish first began, through any stop.
  * Include confirmed PR members and successful fresh grants in commit order. Use their original
  * keys, times and windows. A proposal, retry or lost reply is never a second grant.
+ * Keep bank limits fixed through this episode. Change them after a return to normal.
+ * Keep fromMs at the original boundary. Moving it forward would drop prior spending.
  */
 export type StartPreview = Snapshot & {
   intake: Intake, eligible: boolean, policy?: 'observe' | 'pace', nearReady: readonly string[]
@@ -82,6 +84,7 @@ function balance(p: StartPreview, window: number, limits: typeof defaults) {
  * wait half a horizon between uses. Independent work waits two landing intervals without a start.
  * @returns Advice and whether to withhold the candidate from placement. Observation alone never
  * adds a pressure hold. Neither mode grants capacity. Recheck and charge at the original authority.
+ * At the next scheduled sample boundary, pacing waits until the new reading arrives.
  */
 export function paceStart(input: StartPreview) {
   const { policy = 'observe', intake: s, atMs } = input
