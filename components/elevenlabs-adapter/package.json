@@ -1,0 +1,17 @@
+{
+  "name": "@aiur/elevenlabs-adapter",
+  "version": "0.0.0-local",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "files": [
+    "dist/bind.js", "dist/bind.d.ts",
+    "NOTICE"
+  ],
+  "exports": {
+    "./bind": { "types": "./dist/bind.d.ts", "import": "./dist/bind.js" }
+  },
+  "aiurTypes": {
+    "./bind": "web+node"
+  }
+}
