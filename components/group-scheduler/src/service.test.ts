@@ -34,6 +34,7 @@ test('a target repair replaces fresh work only inside the project that earned th
   assert.equal(seen([a, base], equal), a.work)
   assert.equal(seen([a, base], known), base.work)
   assert.equal(seen([a, base, b], known), base.work)
+  assert.equal(seen([a, base, b], { ...known, waiter: a.work }), base.work)
   assert.equal(seen([a, base, b], { ...known, waiter: b.work }), b.work)
   assert.equal(seen([base, b], known), b.work)
   assert.equal(seen([a, base, b], known, { [a.work]: 0, [base.work]: 0, [b.work]: 2 }), b.work)

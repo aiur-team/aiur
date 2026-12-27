@@ -96,7 +96,8 @@ function repairWithinShare(ordered: readonly Task[], queue: ServiceFacts['queue'
  * Choose the next work among tasks that `place` found able to start. Highest urgency first, then the initiative with the least service for its weight.
  * A tie between initiatives goes to the least occupied for its weight. Then come the protected waiter, the most released tickets and the queue position.
  * Of the work that is still equal, the one that gains by waiting for a better destination goes last. It still goes when nothing else is left. Then the work key decides.
- * Within the chosen initiative, current repairs take priority in order of target branch, critical unblocker, then actionable PR.
+ * Within that initiative a repair can pass a fresh waiter. A stream of repairs can keep it waiting.
+ * Priority goes to the target branch, then critical unblockers, then actionable PRs.
  * Prefer the oldest in a class, higher impact and smaller changes when comparable, then the ordinary order. Missing or stale evidence gives no preference.
  * @param impact - How many tickets each task releases, for the same snapshot. A gap for one task of this urgency leaves impact out for all.
  * @returns One of the given tasks. `incomplete-service` when a needed measurement or weight is missing, and for an empty list. It starts nothing.
