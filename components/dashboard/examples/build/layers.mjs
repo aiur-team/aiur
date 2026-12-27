@@ -1,0 +1,159 @@
+import assert from 'node:assert/strict'
+const ticket=id=>'.bd-vp [data-id="'+id+'"]'
+const tab=view=>'[data-v='+view+']'
+const ids=($,key)=>$('.bd-vp '+key+'[data-id]').evaluateAll(rows=>rows.map(row=>row.dataset.id))
+const active=page=>page.evaluate(()=>document.activeElement.dataset.focus)
+
+async function choose($,hit,key,label){
+  await hit('[data-g='+key+']')
+  await $('.bd-opt').filter({hasText:label}).first().click()
+}
+async function select(page,$,hit,key,id) {
+  await $(ticket(id)).focus()
+  await page.keyboard.press(key)
+  await $('.tk-body').getByText('Open',{exact:true}).waitFor()
+  assert.equal(await $('.tk-title').textContent(),'Work '+id)
+  await page.keyboard.press('Escape')
+  assert.equal(await active(page),JSON.stringify([String(id),'created']))
+}
+
+export async function list({page,width,$,hit}) {
+  await hit(tab('list'))
+  assert.deepEqual(await ids($,'.lr'),['5','3','2','4','1','7','6'])
+  assert.equal(await $('.bd-list .lr-h [role=columnheader]').count(),7)
+  assert.equal(await $('.bd-list .lr-live [role=progressbar]').getAttribute('aria-valuenow'),'42')
+  assert.equal(await $(ticket(5)+' .lst').textContent(),'Paused')
+  assert.match(await $(ticket(6)+' .c-pg').textContent(),/Dec 22/)
+  assert.doesNotMatch(await $('.bd-list').textContent(),/Merged|secret-|Not for export/)
+  assert.equal(await $(ticket(2)+' .lst').textContent(),'Blocked')
+  assert.match(await $(ticket(2)+' .c-dp').getAttribute('aria-label'),/incomplete/)
+  assert.equal(await $('[data-list=priority]').isDisabled(),true)
+  await select(page,$,hit,'Space',2)
+  await hit('[data-list=lanes]')
+  assert.equal(await $('.ep-row').count(),2)
+  await hit('.ep-row[data-lane=docs]')
+  assert.deepEqual(await ids($,'.lr'),['2'])
+  assert.match(await $(ticket(2)+' .c-pg').textContent(),/^Q2/)
+  await hit(tab('graph'))
+  assert.deepEqual(await ids($,'.bd-card'),['2'])
+  await hit(tab('list'))
+  await hit('.bd-fclear')
+  await hit('[data-list=features]')
+  assert.equal(await $('.fp-go').count(),1)
+  await $('.fp-go').press('Enter')
+  assert.deepEqual(await ids($,'.lr'),['5','3','2','4','1','7','6'])
+  await hit('.bd-fclear')
+  assert(await page.evaluate(()=>window.view.update()))
+  assert.deepEqual(await ids($,'.lr.plan'),['2','1','4'])
+  assert.equal(await $('.lr-live .lr-pg b').textContent(),'68%')
+  assert(await page.evaluate(()=>document.body.scrollWidth)<=width)
+}
+
+export async function timeline({page,width,$,hit}) {
+  await hit(tab('graph'))
+  assert.equal(await $('.bd-lane').count(),2)
+  assert.equal(await $('.bd-now').count(),1)
+  assert.equal(await $('.bd-now .lr-pg b').textContent(),'42%')
+  assert.match(await $(ticket(5)).textContent(),/4s/)
+  assert.equal(await $('.bd-content .bd-card').count(),7)
+  const a=await $(ticket(3)).boundingBox(), b=await $(ticket(2)).boundingBox()
+  assert(a.width>91 && b.width>91)
+  assert(Math.abs(a.y-b.y)<1)
+  assert(a.x+a.width<=b.x || b.x+b.width<=a.x)
+  await select(page,$,hit,'Enter',2)
+  await hit('[data-span="7"]')
+  assert.equal(await $('.bd-zv').textContent(),'14%')
+  assert.equal(await active(page),'span:7')
+  await hit('[data-z="1"]')
+  assert.equal(await $('.bd-zv').textContent(),'10%')
+  await hit('[data-span="30"]')
+  assert.equal(await $('[data-z="1"]').isDisabled(),true)
+  await hit('.bd-now-min')
+  assert.equal(await $('.bd-now-min').getAttribute('aria-expanded'),'false')
+  assert.equal(await $('.bd-now .bd-card').count(),0)
+  await hit('.bd-now-min')
+  await hit(tab('kanban'))
+  await hit(tab('graph'))
+  assert.equal(await $('.bd-zv').textContent(),'3%')
+  await choose($,hit,'ticket','Held')
+  assert.deepEqual(await ids($,'.bd-card'),['3'])
+  await hit('.bd-fclear')
+  assert(await page.evaluate(()=>window.view.update()))
+  assert.equal(await $('.bd-now .lr-pg b').textContent(),'68%')
+  assert.deepEqual(await ids($,'.bd-card.plan'),['2','1','4'])
+  assert(await page.evaluate(()=>document.body.scrollWidth)<=width)
+}
+export async function absent({page,$,hit}){
+  for(const name of ['graph','list']){
+    await hit(tab(name))
+    assert.equal(await $('[role=progressbar]').count(),0)
+    assert.match(await $(ticket(5)).textContent(),/Paused/)
+    assert.doesNotMatch(await $(ticket(5)).textContent(),/0%|[0-9]s/)
+  }
+}
+export async function scope({page,$,hit}) {
+  for(const name of ['list','graph']) {
+    await hit(tab(name))
+    for(const variant of ['wrong-repo','wrong-executor','wrong-attempt','wrong-generation','wrong-position','short',
+      'partial','stale','future','negative','too-high','missing','old','finished']){
+      assert(await page.evaluate(which=>window.view.alter(which),variant))
+      assert.equal(await $('[role=progressbar]').count(),0,variant)
+      assert.equal(await $(ticket(5)).count(),1)
+    }
+    await page.evaluate(()=>window.view.alter('zero'))
+    assert.equal(await $('[role=progressbar]').getAttribute('aria-valuenow'),'0')
+    await page.evaluate(()=>window.view.alter('untimed'))
+    assert.equal(await $('[role=progressbar]').getAttribute('aria-valuenow'),'42')
+    assert.doesNotMatch(await $(ticket(5)).textContent(),/4s/)
+  }
+  await page.evaluate(()=>window.view.delay())
+  await hit(ticket(2))
+  await page.evaluate(()=>{window.view.revoke();window.view.release()})
+  assert.equal(await $('.bd-card,.bd-list,dialog').count(),0)
+  assert.equal(await page.evaluate(()=>window.view.status().aborted),1)
+}
+export async function isolated({page,$,hit,extra}) {
+  const only=extra==='only-list'?'list':'graph'
+  assert.equal(await $(tab(only)).getAttribute('aria-selected'),'true')
+  assert.equal(await $(tab(only==='list'?'graph':'list')).isDisabled(),true)
+  await page.evaluate(()=>window.view.evil())
+  assert.match(await $(ticket(3)).textContent(),/<img/)
+  assert.equal(await $('img').count(),0)
+  await hit(ticket(2))
+  await $('.tk-body').getByText('Open',{exact:true}).waitFor()
+  assert(await page.evaluate(()=>window.view.update()))
+  await page.keyboard.press('Escape')
+  assert.equal(await active(page),JSON.stringify(['2','created']))
+  const old=await $(ticket(3)).elementHandle()
+  assert(await page.evaluate(()=>window.view.generationChange()))
+  await old.evaluate(el=>el.click())
+  assert.equal(await $('dialog').count(),0)
+  const losing=await $(ticket(2)).elementHandle()
+  await page.evaluate(()=>window.view.lose())
+  await losing.evaluate(el=>el.click())
+  assert.equal(await $('.bd-vp').count(),0)
+}
+
+export async function dense({page,$,hit}) {
+  await hit(tab('graph'))
+  const history=$('.bd-sec[data-sec=hist]')
+  assert.equal(await history.locator('.bd-card.full').count(),38)
+  const expanded=(await history.boundingBox()).height
+  assert(expanded>4400)
+  const pinned=async()=>$('.bd-vp').evaluate(el=>Math.abs(el.scrollTop-Number(el.dataset.origin))<2)
+  assert(await pinned())
+  await hit('[data-span="7"]')
+  assert.equal(await history.locator('.bd-card.bar').count(),38)
+  assert((await history.boundingBox()).height<expanded/3)
+  assert(await pinned())
+  await hit('[data-span="1"]')
+  assert(await pinned())
+  await $('.bd-vp').evaluate(el=>el.scrollTop=0)
+  await hit(ticket(137))
+  await $('.tk-body').getByText('Done',{exact:true}).waitFor()
+  await page.keyboard.press('Escape')
+  assert.equal(await active(page),JSON.stringify(['137','created']))
+  await hit(tab('list'))
+  assert.equal(await $('.lr.hist').count(),38)
+  assert.equal((await ids($,'.lr.hist'))[0],'6')
+}
