@@ -6,9 +6,14 @@
   "type": "module",
   "files": [
     "dist/bind.js", "dist/bind.d.ts",
+    "dist/media.js", "dist/media.d.ts",
     "NOTICE"
   ],
   "exports": {
-    "./bind": { "types": "./dist/bind.d.ts", "import": "./dist/bind.js" }
+    "./bind": { "types": "./dist/bind.d.ts", "import": "./dist/bind.js" },
+    "./media": { "types": "./dist/media.d.ts", "import": "./dist/media.js" }
+  },
+  "aiurTypes": {
+    "./media": "web+node"
   }
 }
