@@ -105,6 +105,32 @@ test('a later change of the request or the recipe does not reach the job', () =>
   assert.deepEqual(job, before)
 })
 
+test('a consumer without types cannot change the published operation, so no job leaves its grant', () => {
+  const change = (part: object): void => {
+    assert.ok(Object.isFrozen(part))
+    for (const [name, value] of Object.entries(part)) {
+      assert.throws(() => { (part as Record<string, unknown>)[name] = 99 }, TypeError, name)
+      if (typeof value === 'object') change(value)
+    }
+  }
+  change(previewCapture)
+  // The same without strict mode, where a refused change is silent.
+  Reflect.set(previewCapture, 'major', 99)
+  Reflect.set(previewCapture, 'operation', 'shell')
+  assert.equal(submit(request).jobs[0].major, 1)
+  refused({ invalid: 'action' }, { action: 'shell' }, { grants: [grant, { ...grant, action: 'shell' }] })
+})
+
+test('values of a wrong kind are ordinary refusals and never an exception', () => {
+  const digest = { toString() { throw Error('read') } }
+  for (const buildDigest of [[X], digest, Object.create(null), Symbol('x'), 1, true, undefined]) {
+    refused({ invalid: 'build' }, { buildDigest }, {}, 'digest')
+    // Also when the host lists the same value.
+    refused({ invalid: 'build' }, { buildDigest }, { builds: [{ project: 'game', digest: buildDigest as string }] }, 'listed digest')
+  }
+  for (const asked of [null, undefined, 'x', 1, []]) assert.equal(resolveAction(asked as never, host()), 'denied')
+})
+
 test('the declaration is accepted by the shared check, and a real gateway inspection supplies the target', async () => {
   assert.deepEqual(validateOperation(previewCapture), { id: 'preview.capture', major: 1 })
   // The inspection code is the merged one. Its machine is simulated.
