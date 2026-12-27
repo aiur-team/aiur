@@ -6,9 +6,13 @@
   "type": "module",
   "files": [
     "dist/admit.js", "dist/admit.d.ts",
+    "dist/observe-landing.js", "dist/observe-landing.d.ts",
+    "dist/enqueue.js", "dist/enqueue.d.ts",
     "NOTICE"
   ],
   "exports": {
+    "./enqueue": { "types": "./dist/enqueue.d.ts", "import": "./dist/enqueue.js" },
+    "./observe-landing": { "types": "./dist/observe-landing.d.ts", "import": "./dist/observe-landing.js" },
     "./admit": { "types": "./dist/admit.d.ts", "import": "./dist/admit.js" }
   }
 }
