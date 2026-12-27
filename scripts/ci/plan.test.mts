@@ -364,6 +364,19 @@ test('installed handoffs follow their public inputs without installing the other
   assert.deepEqual(select(owner('project-setup', 'src/apply.test.ts')).packages, [])
 })
 
+test('recovery cases install only callers of the affected public entry', () => {
+  const replay = ['event-journal','repository-mirror']
+  const resume = ['group-runner','group-workflow']
+  assert.deepEqual(select('scripts/packages/cases/replay.test.mjs').packages, replay)
+  assert.deepEqual(select('scripts/packages/cases/resume.test.mjs').packages, resume)
+  assert.deepEqual(select(owner('repository-mirror', 'sweep.ts')).packages, replay)
+  assert.deepEqual(select(owner('event-journal', 'retained.ts')).packages, replay)
+  assert.deepEqual(select(owner('group-workflow', 'instance.ts')).packages, resume)
+  assert.deepEqual(select(runner('src/attempt.ts')).packages, [...resume,'work-claims'])
+  assert.deepEqual(select(owner('event-journal', 'cursor.test.ts')).packages, [])
+  assert.deepEqual(select(owner('group-workflow', 'instance.test.ts')).packages, [])
+})
+
 test('a combined build cannot supply a missing type-only peer or a private module', () => {
   function fixture(slug: string): Owner {
     return {
