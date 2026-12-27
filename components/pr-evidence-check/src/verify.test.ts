@@ -17,7 +17,7 @@ const green: Receipt = { repo: subject.repo, sha: subject.head, kind: 'check', p
 const photo: Receipt = { ...green, kind: 'artifact', context: 'visual', pr: 7, scopeHash: 'routes-v2',
   policyRev: 'P', checkRef: 'both-widths', digest: 'D' }
 const later: Receipt = { ...photo, attempt: 'b', order: 2 }
-const shot = 'artifact/visual/ci', testId = 'check/tests/ci'
+const shot = '["artifact","visual","ci"]', testId = '["check","tests","ci"]'
 
 function input(required: Requirement[], evidence: Receipt[]): Inspection {
   return { ...subject, required, evidence, checksComplete: true }
@@ -34,7 +34,7 @@ test('a shared commit supports the tests, an old image is stale and lint cannot 
   const request = input([tests, design, build], evidence)
   const before = structuredClone(request)
   assert.deepEqual(report(request), {
-    head: 'B', satisfied: [testId], missing: ['check/build/ci'], stale: [shot], failed: [], unknown: [],
+    head: 'B', satisfied: [testId], missing: ['["check","build","ci"]'], stale: [shot], failed: [], unknown: [],
   })
   assert.deepEqual(request, before)
   assert.deepEqual(report(input([tests, design], [green, photo])).satisfied, [testId, shot])
@@ -76,7 +76,7 @@ test('a PR result requires the selected repository, policy, scope and approved c
     assert.deepEqual(report(input([design], [photo, { ...later, result: 'failure', [field]: 'old' }])).failed, [])
   }
   const nested = { ...design, context: 'visual/mobile', checkRef: 'small' }
-  assert.deepEqual(report(input([design, nested], [photo])).missing, ['artifact/visual/mobile/ci'])
+  assert.deepEqual(report(input([design, nested], [photo])).missing, ['["artifact","visual/mobile","ci"]'])
 })
 
 test('incomplete identities, unordered retries and contradictory observations cannot expose earlier green', () => {
@@ -103,8 +103,30 @@ test('invalid subjects and ambiguous or empty policies cannot claim coverage', (
     assert.equal(verify({ ...valid, ...change }), 'invalidEvidence')
   for (const change of [{ producer: '' }, { context: ' ' }, { checkRef: '' }])
     assert.equal(verify(input([{ ...tests, ...change }], [green])), 'invalidEvidence')
-  assert.equal(verify(input([{ ...tests, context: 'a/b' }, { ...tests, context: 'a', producer: 'b/ci' }], [])),
-    'invalidEvidence')
+})
+
+test('context and producer names with shared punctuation stay two requirements with separate receipts', () => {
+  const pairs = [
+    [['ci/build', 'github'], ['ci', 'build/github']],
+    [['a","b', 'c'], ['a', 'b","c']],
+    [['a\\', 'b'], ['a', '\\b']],
+    [['ci ', 'x'], ['ci', ' x']],
+  ]
+  for (const pair of pairs) for (const [first, second] of [pair, [...pair].reverse()]) {
+    const [one, two] = [first, second].map(([context, producer]) => ({ ...tests, context, producer }))
+    const [a, b] = [one, two].map(rule => JSON.stringify([rule.kind, rule.context, rule.producer]))
+    const mine = { ...green, context: one.context, producer: one.producer }
+    const other = { ...green, context: two.context, producer: two.producer }
+    assert.deepEqual(report(input([one, two], [mine, other])).satisfied, [a, b])
+    const partial = (...rows: Receipt[]) => report(input([one, two], [mine, ...rows]))
+    assert.deepEqual(partial().missing, [b])
+    assert.deepEqual(partial({ ...other, result: 'failure' }).failed, [b])
+    assert.deepEqual(partial({ ...other, sha: 'A' }).stale, [b])
+    const cancelled = partial({ ...other, result: 'cancelled' })
+    assert.deepEqual(cancelled.reasons, [{ requirement: b, reason: 'cancelled' }])
+    for (const result of [partial(), cancelled]) assert.deepEqual(result.satisfied, [a])
+    assert.equal(verify(input([one, two, { ...one, scope: 'pr' }], [mine, other])), 'invalidEvidence')
+  }
 })
 
 test('review and admission still require a current approval alongside current passing evidence', () => {

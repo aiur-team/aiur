@@ -19,14 +19,18 @@ type Gap = 'incomplete listing' | 'source' | 'attempt order' | 'scope' | 'checke
   'cancelled' | 'pending' | 'unverified result'
 type Verdict = 'satisfied' | 'missing' | 'stale' | 'failed'
 
-/** Each required kind/context/producer appears once. Reasons qualify unknown entries only. */
+/**
+ * Each requirement appears once, named by the JSON text of [kind, context, producer].
+ * Reasons qualify unknown entries only.
+ */
 export type Report = Record<Verdict | 'unknown', string[]> & {
   head: string, reasons?: { requirement: string, reason: Gap }[]
 }
 
 const text = (value: unknown): value is string => typeof value === 'string' && Boolean(value.trim())
 const number = (value: number) => Number.isSafeInteger(value) && value > 0
-const names = (rule: Requirement) => [rule.kind, rule.context, rule.producer].join('/')
+// Both names can hold any punctuation, so a plain separator would let two requirements share one name.
+const names = (rule: Requirement) => JSON.stringify([rule.kind, rule.context, rule.producer])
 
 function valid(rule: Requirement) {
   return (rule?.kind === 'check' || rule?.kind === 'artifact') &&
