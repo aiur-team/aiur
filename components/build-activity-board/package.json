@@ -6,9 +6,17 @@
   "type": "module",
   "files": [
     "dist/selection.js", "dist/selection.d.ts",
+    "dist/views.js", "dist/views.d.ts",
+    "dist/graph.js", "dist/graph.d.ts",
     "NOTICE"
   ],
   "exports": {
-    "./selection": { "types": "./dist/selection.d.ts", "import": "./dist/selection.js" }
+    "./selection": { "types": "./dist/selection.d.ts", "import": "./dist/selection.js" },
+    "./views": { "types": "./dist/views.d.ts", "import": "./dist/views.js" },
+    "./graph": { "types": "./dist/graph.d.ts", "import": "./dist/graph.js" }
+  },
+  "aiurTypes": {
+    "./views": "web",
+    "./graph": "web"
   }
 }
