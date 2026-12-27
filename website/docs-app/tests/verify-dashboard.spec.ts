@@ -14,7 +14,7 @@ for (const width of [320, 1440]) test('Verify loads saved examples in isolation 
   await expect(page.getByRole('link', { name: 'Compare revisions' }))
     .toHaveAttribute('href', 'https://github.com/aiur-team/aiur/compare/01dae92b9a02d2768f5bcee699c11d9e1b47ab4b..65b0cea5ae92d1f37305aca4b3406348a7c3eb4f')
   await expect(page.locator('.build-example iframe')).toHaveCount(0)
-  for (const name of ['Setup', 'Events', 'Ownership', 'PR review', 'Runner']) {
+  for (const name of ['Setup', 'Events', 'Ownership', 'PR review', 'Branch Health', 'Runner']) {
     await rules.getByRole('button', { name }).click()
     await expect(page.locator('.av-main h2')).toBeVisible()
     expect(await page.locator('.aiur-verify').evaluate(el =>
@@ -31,6 +31,23 @@ for (const width of [320, 1440]) test('Verify loads saved examples in isolation 
   await expect(broken).toHaveAttribute('aria-pressed', 'true')
   await expect(rules.getByRole('button', { name: 'Runner' })).toHaveAttribute('aria-pressed', 'true')
   expect(requests).toEqual([])
+})
+
+for (const width of [320, 1440]) test('Branch Health separates a missing check from a false pass at ' + width, async ({ page }) => {
+  await page.setViewportSize({ width, height: 850 })
+  await page.goto('./v1/build-order#verify?rule=branch&path=challenge')
+  await expect(page.getByRole('button', { name: 'Branch Health' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('.av-status.av-passed')).toContainText('Bounded check passed')
+  await expect(page.locator('.av-count strong')).toHaveText('70')
+  await expect(page.getByRole('link', { name: 'Compare revisions' }))
+    .toHaveAttribute('href', 'https://github.com/aiur-team/aiur/compare/22c563933a73b1e19ca1cf12ddbe0eb2fdcdf41d..de35e9d1431bcc668362248b5e754c06659e76a8')
+  const selected = page.locator('.av-path[aria-pressed="true"] .av-end')
+  await expect(selected).toHaveText('False pass')
+  await expect(page.locator('.av-note')).toContainText('Main looks green too soon')
+  await page.getByRole('button', { name: /Checked path/ }).click()
+  await expect(selected).toHaveText('Check missing')
+  await expect(page.locator('.av-note')).toContainText('Wait for its own result')
+  await expect(page).toHaveURL(/#verify\?rule=branch$/)
 })
 
 test('An unavailable rule keeps the board and unrelated results out of view', async ({ page }) => {
