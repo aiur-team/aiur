@@ -70,7 +70,7 @@ export function record(s: Book, e: Event, authority: boolean, weaker?: Weaker): 
     // A late delivery belongs to the outage that this stream already closed.
     if (e.sequence <= (s.recovered[line] ?? 0) && weaker !== 'an old failure counts') return { state: base, answer: { is: 'stale' } }
     const open = s.episodes.find(item => item.group === group && item.active)
-    const old = open ?? { group, first: id, runs: [], unknownRun: false, active: true, fixed: false, began: e.sequence, latest: {} }
+    const old: Episode = open ?? { group, first: id, otherFailure: false, runs: [], unknownRun: false, active: true, fixed: false, began: e.sequence, latest: {} }
     const runs = e.run && (weaker === 'a repeat counts' || !old.runs.includes(e.run)) ? [...old.runs, e.run].sort() : old.runs
     const next = { ...old, otherFailure: !!open, runs, unknownRun: old.unknownRun || (!e.run && weaker !== 'ignore an unknown run'), latest: { ...old.latest, [stream]: Math.max(e.sequence, old.latest[stream] ?? 0) } }
     return save(open ? 'counted' : 'opened', { episodes: open ? replace(next) : [...s.episodes, next] }, next)
