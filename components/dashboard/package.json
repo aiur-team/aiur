@@ -7,11 +7,19 @@
   "files": [
     "dist/shell.js", "dist/shell.d.ts",
     "dist/navigation.js", "dist/navigation.d.ts",
+    "dist/pulls.js", "dist/pulls.d.ts",
     "NOTICE"
   ],
-  "aiurTypes": { "./shell": "web", "./navigation": "web" },
+  "aiurTypes": {
+    "./shell": "web",
+    "./navigation": "web",
+    "./pulls": "web"
+  },
+  "peerDependencies": { "@aiur/group-delivery": "0.0.0-local" },
+  "peerDependenciesMeta": { "@aiur/group-delivery": { "optional": true } },
   "exports": {
     "./shell": { "types": "./dist/shell.d.ts", "import": "./dist/shell.js" },
-    "./navigation": { "types": "./dist/navigation.d.ts", "import": "./dist/navigation.js" }
+    "./navigation": { "types": "./dist/navigation.d.ts", "import": "./dist/navigation.js" },
+    "./pulls": { "types": "./dist/pulls.d.ts", "import": "./dist/pulls.js" }
   }
 }
