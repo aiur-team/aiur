@@ -1,8 +1,9 @@
 import { execFile, execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { lstatSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { lstatSync, realpathSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 import { promisify } from 'node:util'
+import { marked } from './inspection.ts'
 import { prepare, type Managed, type ManagedAdapter } from './prepare.ts'
 
 /** A pinned worktree for one attempt. Name the full ref that must still point to the commit, if there is one. */
@@ -75,7 +76,7 @@ function owned(record: ManagedRecord, made: ManagedRecord['made']) {
   const now = identify(record.repo, record.path)
   try {
     return now && made && now.made.registration === made.registration && now.made.identity === made.identity &&
-      readFileSync(join(made.registration, owner), 'utf8') === record.ownershipRef ? now : undefined
+      marked(made.registration, record.ownershipRef) ? now : undefined
   } catch { /* undefined */ }
 }
 

@@ -51,6 +51,7 @@ function fixture(t: TestContext) {
       treeExited:true, holdsClear:true, safeLocation:true,
       outputsVerified:true, recovered:{}, durableHead:head
     }
+    writeFileSync(join(record.registration, 'aiur-owner'), record.ownershipRef)
     items.push(record)
     return record
   }
@@ -113,6 +114,7 @@ test('a reused path, changed attempt or ambiguous registration invalidates the o
   f.git(f.repo,'worktree','move',a.path,join(f.workRoot,'retired'))
   const b=f.add('job')
   b.ownershipRef='next'
+  writeFileSync(join(b.registration, 'aiur-owner'), b.ownershipRef)
   b.attempt='next'
   assert.equal(f.run(a).kind,'preserved')
   f.items.shift()
@@ -321,4 +323,23 @@ test('name the scope of an unresolved stash and held work', t => {
   a.ticket='waiting'
   assert.deepEqual(f.run(a),{kind:'preserved',reason:'work pending'})
   assert.equal(f.intent.length,0)
+})
+
+test('a replaced or missing owner cannot stage or purge a clean registered checkout', t => {
+  const f = fixture(t)
+  for (const [name, staged] of [['live', null], ['staged', day]] as const) {
+    const item = f.add(name, staged)
+    const file = join(item.registration, 'aiur-owner')
+    writeFileSync(file, 'other-owner')
+    assert.equal(f.run(item, 'report').kind, 'preserved')
+    assert.equal(f.run(item).kind, 'preserved')
+    rmSync(file)
+    assert.equal(f.run(item).kind, 'preserved')
+    const other = join(f.root, name + '-substitute')
+    writeFileSync(other, item.ownershipRef)
+    symlinkSync(other, file)
+    assert.equal(f.run(item).kind, 'preserved')
+    assert.ok(existsSync(item.path))
+  }
+  assert.equal(f.intent.length, 0)
 })

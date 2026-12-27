@@ -8,10 +8,13 @@
     "dist/prepare.js", "dist/prepare.d.ts",
     "dist/cleanup.js", "dist/cleanup.d.ts",
     "dist/worktree.js", "dist/worktree.d.ts",
+    "dist/inspection.js", "dist/inspection.d.ts",
+    "dist/recovery.js", "dist/recovery.d.ts",
     "NOTICE"
   ],
   "exports": {
     "./worktree": { "types": "./dist/worktree.d.ts", "import": "./dist/worktree.js" },
+    "./recovery": { "types": "./dist/recovery.d.ts", "import": "./dist/recovery.js" },
     "./prepare": { "types": "./dist/prepare.d.ts", "import": "./dist/prepare.js" },
     "./cleanup": { "types": "./dist/cleanup.d.ts", "import": "./dist/cleanup.js" }
   }
