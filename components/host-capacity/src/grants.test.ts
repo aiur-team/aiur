@@ -59,8 +59,8 @@ function granted(request: HostReservation, db: DatabaseSync, owner: HostAuthorit
 }
 
 const scratch = { ...zero, diskBytes: 4 * GiB, pids: 1 }
-const volume = (checkout: string, diskPool?: string) => sampleHost({ checkout, cgroup: null }, {
-  clock: () => ({ ...host, nowMs: 100 }),
+const volume = (checkout: string, diskPool?: string, nowMs = 100) => sampleHost({ checkout, cgroup: null }, {
+  clock: () => ({ ...host, nowMs }),
   machine: () => ({ ...zero, pids: 12, descriptors: 10 }),
   statfs: () => ({ bavail: 1048576n, bsize: 4096n, diskPool }),
 })
@@ -90,6 +90,9 @@ test('only the sampled storage budget separates disk commitments across host ali
   view.sample = volume('/alias', 'right')
   assert.equal(reserveHost({ ...worker('C'), need: scratch }, two, owner).kind, 'held')
   view.sample = volume('/alias', 'left')
+  assert.equal(reserveHost({ ...worker('C'), need: scratch }, two, owner).kind, 'held')
+  view.nowMs = 111
+  view.sample = volume('/alias', 'left', view.nowMs)
   granted({ ...worker('C'), need: scratch }, two, owner)
 })
 
@@ -118,6 +121,93 @@ test('a failed disk record cannot leave a live grant behind', t => {
   assert.deepEqual(db.prepare('SELECT grant FROM host_grants').all().map(row => row.grant), [tree.grant])
   db.exec('DROP TRIGGER reject_pool')
   granted(b, db, owner)
+})
+
+test('bounded: disk work needs a reading after every possibly shared release', () => {
+  const pools = ['left', 'right', undefined]
+  const possible = (name?: string) => name ? [name] : ['left', 'right']
+  let cases = 0
+  for (const first of pools) for (const second of pools) for (const target of pools) {
+    for (const taken of [102, 103, 104, 107, 108]) {
+      const db = new DatabaseSync(':memory:')
+      try {
+        const { owner, view } = machine()
+        const releases = [{ pool: first, time: 103 }, { pool: second, time: 107 }]
+        for (const { pool, time } of releases) {
+          view.nowMs = time
+          view.sample = volume('/project', pool, time - 1)
+          const tree = granted({ ...worker(String(time)), host: 'node', need: scratch }, db, owner)
+          view.sample = null
+          assert.equal(reserveHost({ ...tree, action: 'release' }, db, owner).kind, 'released')
+        }
+        view.nowMs = 108
+        view.sample = volume('/alias', target, taken)
+        const next = reserveHost({ ...worker('next', 'Q'), host: 'docker', need: scratch }, db, owner)
+        const safe = possible(target).every(disk => releases.every(({ pool, time }) =>
+          taken > time || !possible(pool).includes(disk)))
+        assert.equal(next.kind, safe ? 'granted' : 'held', JSON.stringify({ first, second, target, taken }))
+        cases++
+      } finally {
+        db.close()
+      }
+    }
+  }
+  assert.equal(cases, 135)
+})
+
+test('disk release leaves light work eligible and a reboot starts a separate clock', t => {
+  const { owner, view } = machine(), db = file(t).open()
+  view.sample = volume('/project')
+  const tree = granted({ ...worker('A'), need: scratch }, db, owner)
+  assert.equal(reserveHost({ ...tree, action: 'release' }, db, owner).kind, 'released')
+  const light = granted(worker('review'), db, owner)
+  view.nowMs = 112
+  assert.equal(reserveHost({ ...light, action: 'release' }, db, owner).kind, 'released')
+  view.sample = volume('/project', 'left', 111)
+  const pending = granted({ ...worker('B'), need: scratch }, db, owner)
+  view.boot = 'b2'
+  view.nowMs = 1
+  view.sample = { ...sample, boot: 'b2', takenMs: 1, free: scratch, diskPool: 'left' }
+  const next = { ...worker('C'), need: scratch, boot: 'b2' }
+  assert.equal(reserveHost(next, db, owner).kind, 'held')
+  assert.equal(reserveHost({ ...pending, action: 'settle' }, db, owner).kind, 'released')
+  granted(next, db, owner)
+})
+
+test('the post-exit clock must still belong to the authorized host and boot', t => {
+  const { owner, view } = machine(), db = file(t).open()
+  view.sample = volume('/project', 'left')
+  const a = { ...worker('A'), need: scratch }
+  const tree = granted(a, db, owner)
+  const command = { ...tree, host: 'node', action: 'release' } as const
+  for (const change of [{ allowed: false }, { boot: 'other' }, { host: 'other' }, { aliases: [] }, { nowMs: 109 }, { nowMs: NaN }]) {
+    let checked = false
+    owner.current = () => checked ? { ...view, ...change } : view
+    owner.observe = item => {
+      checked = true
+      return { ...item, sealed: true, members: 0 }
+    }
+    assert.equal(reserveHost(command, db, owner).kind, 'allowed' in change ? 'denied' : 'conflict')
+    checked = false
+    assert.deepEqual(reserveHost(a, db, owner), { kind: 'receipt', tree })
+  }
+})
+
+test('the disk refresh requirement commits together with closing the grant', t => {
+  const { owner, view } = machine(), db = file(t).open()
+  view.sample = volume('/project', 'left')
+  const a = { ...worker('A'), need: scratch }
+  const tree = granted(a, db, owner)
+  const release = { ...tree, action: 'release' } as const
+  for (const effect of ['INSERT ON host_disk_releases', 'UPDATE ON host_grants']) {
+    db.exec(`CREATE TRIGGER skip_write BEFORE ${effect} BEGIN SELECT RAISE(IGNORE); END`)
+    assert.equal(reserveHost(release, db, owner).kind, 'unknown')
+    assert.deepEqual(reserveHost(a, db, owner), { kind: 'receipt', tree })
+    assert.deepEqual(db.prepare('SELECT * FROM host_disk_releases').all(), [])
+    db.exec('DROP TRIGGER skip_write')
+  }
+  assert.equal(reserveHost(release, db, owner).kind, 'released')
+  assert.equal(reserveHost({ ...worker('B'), need: scratch }, db, owner).kind, 'held')
 })
 
 test('independent connections share one slot, recover after reply loss and release only once', t => {
