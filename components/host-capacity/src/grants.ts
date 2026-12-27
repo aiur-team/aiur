@@ -74,8 +74,16 @@ function storedReservation(request: unknown) {
   return job
 }
 
+// The store uses named columns and numeric change counts regardless of the caller's connection defaults.
+function prepare(db: DatabaseSync, sql: string) {
+  const statement = db.prepare(sql)
+  statement.setReturnArrays(false)
+  statement.setReadBigInts(false)
+  return statement
+}
+
 function openGrants(db: DatabaseSync) {
-  const rows = db.prepare(`SELECT grant, request, disk_pool FROM host_grants
+  const rows = prepare(db, `SELECT grant, request, disk_pool FROM host_grants
     LEFT JOIN host_grant_disks USING(boot, grant) WHERE open=1`).all()
   return rows.map(({ grant, request, disk_pool }) => {
     if (!named(grant)) throw Error('Unreadable host grant')
@@ -89,14 +97,14 @@ function same(a: GrantTree, b: GrantTree | null | undefined) {
 
 // An empty pool name is reserved for unknown storage, which may overlap any pool on this boot.
 function recordDiskRelease(db: DatabaseSync, boot: string, pool: unknown, nowMs: number) {
-  const saved = db.prepare(`INSERT INTO host_disk_releases VALUES (?, ?, ?)
+  const saved = prepare(db, `INSERT INTO host_disk_releases VALUES (?, ?, ?)
     ON CONFLICT(boot, disk_pool) DO UPDATE SET released_ms=max(released_ms, excluded.released_ms)`)
     .run(boot, diskPoolId(pool) ?? '', nowMs)
   if (saved.changes !== 1) throw Error('Missing disk release')
 }
 
 function needsDiskSample(db: DatabaseSync, boot: string, pool: string | undefined, takenMs: number) {
-  return db.prepare(`SELECT 1 FROM host_disk_releases
+  return prepare(db, `SELECT 1 FROM host_disk_releases
     WHERE boot=? AND (?='' OR disk_pool IN ('', ?)) AND released_ms>=? LIMIT 1`)
     .get(boot, pool ?? '', pool ?? '', takenMs)
 }
@@ -104,7 +112,7 @@ function needsDiskSample(db: DatabaseSync, boot: string, pool: string | undefine
 function close(command: GrantTree & { action: 'release' | 'settle' }, db: DatabaseSync, owner: HostAuthority, view: View): Result {
   const { grant, boot, binding } = command
   const tree = Object.freeze({ host: view.host, boot, binding, grant })
-  const saved = db.prepare(`SELECT open, request, disk_pool FROM host_grants
+  const saved = prepare(db, `SELECT open, request, disk_pool FROM host_grants
     LEFT JOIN host_grant_disks USING(boot, grant) WHERE grant=? AND boot=? AND binding=?`).get(grant, boot, binding)
   if (!saved) return { kind: 'conflict' }
   if (saved.open === 0) return { kind: 'ended', tree }
@@ -125,7 +133,7 @@ function close(command: GrantTree & { action: 'release' | 'settle' }, db: Databa
       recordDiskRelease(db, boot, saved.disk_pool, after.nowMs)
     }
   }
-  const result = db.prepare('UPDATE host_grants SET open=0 WHERE grant=? AND boot=? AND binding=? AND open=1')
+  const result = prepare(db, 'UPDATE host_grants SET open=0 WHERE grant=? AND boot=? AND binding=? AND open=1')
     .run(grant, boot, binding)
   if (result.changes !== 1) throw Error('Missing host grant')
   return { kind: 'released', tree }
@@ -134,7 +142,7 @@ function close(command: GrantTree & { action: 'release' | 'settle' }, db: Databa
 function reserve(job: HostReservation, db: DatabaseSync, view: View): Result {
   const { host, boot, binding, dispatch, attempt, project } = job
   const request = JSON.stringify(job)
-  const prior = db.prepare('SELECT request, grant, open FROM host_grants WHERE dispatch=?').get(dispatch)
+  const prior = prepare(db, 'SELECT request, grant, open FROM host_grants WHERE dispatch=?').get(dispatch)
   if (prior) {
     if (prior.request !== request || !named(prior.grant)) return { kind: 'conflict' }
     return { kind: prior.open === 1 ? 'receipt' : 'ended', tree: { host, boot, binding, grant: prior.grant } }
@@ -170,11 +178,11 @@ function reserve(job: HostReservation, db: DatabaseSync, view: View): Result {
 
   const grant = randomUUID()
   const invocation = job.kind === 'step' ? JSON.stringify([project, attempt, job.invocation]) : null
-  const inserted = db.prepare('INSERT INTO host_grants VALUES (?, ?, ?, ?, ?, ?, ?, 1) ON CONFLICT DO NOTHING')
+  const inserted = prepare(db, 'INSERT INTO host_grants VALUES (?, ?, ?, ?, ?, ?, ?, 1) ON CONFLICT DO NOTHING')
     .run(host, boot, dispatch, grant, binding, invocation, request)
   if (inserted.changes !== 1) return { kind: 'conflict' }
   if (job.need.diskBytes && state.sample?.diskPool) {
-    const saved = db.prepare('INSERT INTO host_grant_disks VALUES (?, ?, ?)').run(boot, grant, state.sample.diskPool)
+    const saved = prepare(db, 'INSERT INTO host_grant_disks VALUES (?, ?, ?)').run(boot, grant, state.sample.diskPool)
     if (saved.changes !== 1) throw Error('Missing disk reservation')
   }
   return { kind: 'granted', tree: { host, boot, binding, grant } }
@@ -216,7 +224,7 @@ export function reserveHost(input: Command, db: DatabaseSync, owner: HostAuthori
         boot TEXT NOT NULL, disk_pool TEXT NOT NULL, released_ms INTEGER NOT NULL,
         PRIMARY KEY(boot, disk_pool)
       ) STRICT`)
-      const stored = db.prepare('SELECT host FROM host_grants LIMIT 1').get()
+      const stored = prepare(db, 'SELECT host FROM host_grants LIMIT 1').get()
       if (stored && stored.host !== view.host) result = { kind: 'conflict' }
       else result = request.action === 'reserve'
         ? reserve({ ...request, host: view.host }, db, view)

@@ -65,6 +65,47 @@ const volume = (checkout: string, diskPool?: string, nowMs = 100) => sampleHost(
   statfs: () => ({ bavail: 1048576n, bsize: 4096n, diskPool }),
 })
 
+for (const returnArrays of [false, true]) for (const readBigInts of [false, true]) {
+  test(`reserve and release once with SQLite returnArrays=${returnArrays}, readBigInts=${readBigInts}`, t => {
+    const db = new DatabaseSync(':memory:', { returnArrays, readBigInts })
+    t.after(() => db.close())
+    const callerRead = () => db.prepare('SELECT 1 AS n').get()
+    const before = callerRead()
+    const { owner, view } = machine()
+    view.sample = volume('/project', 'shared')
+    const a = { ...worker('A'), need: scratch }, b = { ...worker('B', 'Q'), need: scratch }
+    const tree = granted(a, db, owner)
+    assert.deepEqual(reserveHost(a, db, owner), { kind: 'receipt', tree })
+    assert.equal(reserveHost({ ...a, digest: 'changed' }, db, owner).kind, 'conflict')
+    assert.deepEqual(reserveHost(b, db, owner), {
+      kind: 'held', holds: [
+        { hold: 'full', resource: 'sessions', open: 1, limit: 1 },
+        { hold: 'pressure', resource: 'diskBytes', left: 0, need: scratch.diskBytes },
+      ],
+    })
+    assert.equal(db.prepare('SELECT grant FROM host_grants').all().length, 1)
+
+    const release = { ...tree, action: 'release' } as const
+    const unsealed = { ...owner, observe: () => ({ ...tree, sealed: false, members: 0 }) }
+    assert.equal(reserveHost(release, db, unsealed).kind, 'unknown')
+    db.exec("CREATE TRIGGER fail_close BEFORE UPDATE ON host_grants BEGIN SELECT RAISE(ABORT, 'write failed'); END")
+    assert.equal(reserveHost(release, db, owner).kind, 'unknown')
+    assert.deepEqual(reserveHost(a, db, owner), { kind: 'receipt', tree })
+    assert.equal(db.prepare('SELECT * FROM host_disk_releases').all().length, 0)
+    db.exec('DROP TRIGGER fail_close')
+    assert.deepEqual(reserveHost(release, db, owner), { kind: 'released', tree })
+    assert.deepEqual(reserveHost(release, db, owner), { kind: 'ended', tree })
+    assert.deepEqual(reserveHost(a, db, owner), { kind: 'ended', tree })
+    assert.deepEqual(reserveHost(b, db, owner), {
+      kind: 'held', holds: [{ hold: 'unknown', resource: 'diskBytes', reason: 'refresh disk sample after release' }],
+    })
+    view.nowMs = 111
+    view.sample = volume('/project', 'shared', view.nowMs)
+    granted(b, db, owner)
+    assert.deepEqual(callerRead(), before)
+  })
+}
+
 test('only the sampled storage budget separates disk commitments across host aliases and restart', t => {
   const { owner, view } = machine(2), { open } = file(t), one = open()
   const a = { ...worker('A'), host: 'node', need: scratch }
