@@ -21,6 +21,7 @@
     "./session": { "types": "./dist/public-session.d.ts", "import": "./dist/public-session.js" },
     "./recovery": { "types": "./dist/recovery.d.ts", "import": "./dist/recovery.js" }
   },
+  "aiurPeers": { "./profile": ["@aiur/group-discovery", "@aiur/group-skills"] },
   "peerDependencies": {
     "@types/node": "^24.0.0",
     "@aiur/group-discovery": "0.0.0-local",

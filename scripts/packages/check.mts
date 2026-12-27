@@ -8,13 +8,9 @@ import { ts } from '../api-docs/inspect.mts'
 import { check, options } from './compile.mts'
 import { localPeers, requireCase, scenarios } from './index.mts'
 import { npm, pack } from './pack.mts'
-import { consumerTypes } from './consumer-types.mts'
+import { consumerInstalls, consumerPrograms, consumerTypes, type Consumer } from './consumer-types.mts'
 
 type Bundle = ReturnType<typeof pack>[number]
-const reader: Record<string, string[]> = {
-  'verify': ['./page'], 'group-runner': ['./attempt','./session','./recovery'],
-  'group-delivery': ['./measure','./timing','./pulls'], 'dashboard': ['./shell','./navigation','./pulls'],
-}
 
 function installedFiles(cwd: string, bundles: Bundle[], reference?: string) {
   const modules = join(cwd, 'node_modules')
@@ -87,7 +83,7 @@ function probe(cwd: string, pkg: Bundle, keys: string[], entryName: string) {
     'for(const id of process.argv.slice(1)) await import(id)', ...files], {
     cwd, env: { HOME: cwd, TMPDIR: cwd }, timeout: 30_000,
   })
-  return entry
+  return { entry, packages: readdirSync(join(cwd, 'node_modules', '@aiur')) }
 }
 
 function alternate(work: string, manager: 'pnpm' | 'yarn', reference: string, bundles: Bundle[]) {
@@ -142,21 +138,20 @@ try {
     assert(found, 'Missing fixture package ' + name)
     return found
   }
-  function closure(pkg: Bundle, peers = false) {
-    const required = new Set([pkg])
+  function closure(pkg: Bundle, peers: string[] = []) {
+    const required = new Set([pkg, ...peers.map(id => get(id.slice(6)))])
     for (const { owner: { manifest } } of required) {
-      const others = peers && manifest === pkg.owner.manifest ? localPeers(manifest) : undefined
-      for (const id of Object.keys({ ...manifest.dependencies, ...others })) required.add(get(id.slice(6)))
+      for (const id of Object.keys(manifest.dependencies ?? {})) required.add(get(id.slice(6)))
     }
     return [...required]
   }
-  const node: string[] = [], browser: string[] = [], standard: string[] = []
+  const node: Consumer[] = [], browser: Consumer[] = [], standard: Consumer[] = []
   function consume(cwd: string, pkg: Bundle, keys: string[]) {
     for (const [platform, entries] of consumerTypes(pkg.owner.manifest, keys)) {
-      const entry = probe(cwd, pkg, entries, 'sample-' + platform + '.mts')
-      if (platform === 'standard') standard.push(entry)
-      if (platform === 'node' || platform === 'web+node') node.push(entry)
-      if (platform === 'web' || platform === 'web+node') browser.push(entry)
+      const sample = probe(cwd, pkg, entries, 'sample-' + platform + '.mts')
+      if (platform === 'standard') standard.push(sample)
+      if (platform === 'node' || platform === 'web+node') node.push(sample)
+      if (platform === 'web' || platform === 'web+node') browser.push(sample)
     }
   }
 
@@ -164,12 +159,16 @@ try {
     const { slug, manifest } = pkg.owner
     if (!names.includes('--all') && !names.includes(slug)) continue
     const direct = closure(pkg)
-    const pairedSet = closure(pkg, true)
-    const hasPeers = Object.keys(localPeers(manifest)).length > 0
+    const peers = Object.keys(localPeers(manifest))
+    const pairedSet = closure(pkg, peers)
+    const hasPeers = peers.length > 0
+    const { alone: independent, integrations } = consumerInstalls(manifest)
     const cold = install(work, direct)
     if (hasPeers) {
-      assert(reader[slug], 'Define an independent caller for ' + slug)
-      consume(cold, pkg, reader[slug])
+      consume(cold, pkg, independent)
+      for (const { peers: needed, entries } of integrations) {
+        if (needed.length < peers.length) consume(install(work, closure(pkg, needed)), pkg, entries)
+      }
       if (slug === 'verify') use(cold, scenarios.reader)
       if (slug === 'group-runner') use(cold, scenarios.runner)
     }
@@ -181,7 +180,7 @@ try {
       for (const manager of ['pnpm','yarn'] as const) {
         const alone = alternate(work, manager, cold, direct)
         use(alone, scenarios.reader)
-        consume(alone, pkg, reader[slug])
+        consume(alone, pkg, independent)
         const pair = alternate(work, manager, cwd, pairedSet)
         paired(pair)
         consume(pair, pkg, keys)
@@ -198,9 +197,9 @@ try {
   for (const file of readdirSync(dir)) {
     requireCase(file, readFileSync(join(dir, file), 'utf8'), slugs, exercised, names.includes('--all'))
   }
-  if (node.length) check(ts.createProgram(node, { ...options(), lib: ['lib.es2024.d.ts'], noEmit: true }))
-  if (standard.length) check(ts.createProgram(standard, { ...options(false), lib: ['lib.es2024.d.ts'], noEmit: true }))
-  if (browser.length) check(ts.createProgram(browser, { ...options(false), noEmit: true }))
+  for (const files of consumerPrograms(node)) check(ts.createProgram(files, { ...options(), lib: ['lib.es2024.d.ts'], noEmit: true }))
+  for (const files of consumerPrograms(standard)) check(ts.createProgram(files, { ...options(false), lib: ['lib.es2024.d.ts'], noEmit: true }))
+  for (const files of consumerPrograms(browser)) check(ts.createProgram(files, { ...options(false), noEmit: true }))
   console.log('package checks passed', (names.includes('--all') ? packages.length : names.length), 'packages', node.length + browser.length + standard.length, 'typed consumers')
 } finally {
   rmSync(work, { recursive: true, force: true })

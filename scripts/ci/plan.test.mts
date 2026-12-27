@@ -396,6 +396,12 @@ test('a shared packer change checks all packages without starting unrelated suit
   assert.deepEqual(p.packages, owners.map(path => path.split('/').at(-2)).sort())
   assert.deepEqual(select('NOTICE').packages, p.packages)
   assert.deepEqual(select('scripts/api-docs.mts').packages, p.packages)
+  const entries = select('scripts/packages/consumer-types.mts')
+  assert.ok(entries.checks.includes('checks/package-types.test.mjs'))
+  assert.deepEqual(entries.packages, p.packages)
+  assert.deepEqual(entries.tests, [])
+  assert.equal(entries.wire, false)
+  assert.ok(!select(verify('src/page.ts')).checks.includes('checks/package-types.test.mjs'))
 })
 
 test('removing a source still checks the installed entries of its surviving owner', () => {

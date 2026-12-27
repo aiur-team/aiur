@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { consumerTypes } from '../scripts/packages/consumer-types.mts'
+import { consumerInstalls, consumerPrograms, consumerTypes } from '../scripts/packages/consumer-types.mts'
 
 const typed = { types: './dist/read.d.ts', import: './dist/read.js' }
 const fixture = {
@@ -9,6 +9,57 @@ const fixture = {
   peerDependencies: { '@types/node': '^24.0.0' },
   aiurTypes: { './page': 'web', './check': 'node', './listen': 'web+node' },
 }
+
+const withPeers = {
+  ...fixture,
+  peerDependencies: { ...fixture.peerDependencies, '@aiur/a': '1', '@aiur/b': '1' },
+  peerDependenciesMeta: { '@aiur/a': { optional: true }, '@aiur/b': { optional: true } },
+  aiurPeers: { './check': ['@aiur/b', '@aiur/a'], './listen': ['@aiur/a'] },
+}
+
+test('every new reader joins the smallest install unless its owner declares an integration', () => {
+  const pkg = { ...withPeers, exports: { ...fixture.exports, './next': typed } }
+  assert.deepEqual(consumerInstalls(pkg), {
+    alone: ['./read', './page', './next'],
+    integrations: [
+      { peers: ['@aiur/a','@aiur/b'], entries: ['./check'] },
+      { peers: ['@aiur/a'], entries: ['./listen'] },
+    ],
+  })
+  assert.deepEqual(consumerInstalls(fixture), { alone: ['./read', './check', './page', './listen'], integrations: [] })
+  const same = { ...pkg, aiurPeers: { ...pkg.aiurPeers, './next': ['@aiur/a','@aiur/b'] } }
+  assert.deepEqual(consumerInstalls(same).integrations[0].entries, ['./check','./next'])
+})
+
+test('the smallest install cannot silently omit all readers or hide an invalid peer', () => {
+  const bad = [null, false, [], 'x', { './typo': ['@aiur/a'] }, { './styles.css': ['@aiur/a'] },
+    ...[[], null, 'a', ['@aiur/a','@aiur/a'], ['@types/node'], ['@aiur/other'], ['@aiur/toString'], [1]].map(x => ({ './read': x }))]
+  for (const aiurPeers of bad) assert.throws(() => consumerInstalls({ ...withPeers, aiurPeers }), /aiurPeers/)
+  assert.throws(() => consumerInstalls({ ...withPeers, exports: { './read': typed, './listen': typed } }), /aiurPeers .\/check/)
+  assert.throws(() => consumerInstalls({ ...withPeers, peerDependenciesMeta: {} }), /aiurPeers/)
+  assert.throws(() => consumerInstalls({ ...withPeers, peerDependencies: {} }), /aiurPeers/)
+  assert.throws(() => consumerInstalls({ ...withPeers, exports: { './check': typed, './listen': typed } }), /independent/)
+  assert.throws(() => consumerInstalls({ ...withPeers, dependencies: { '@aiur/a': '1' } }), /aiurPeers/)
+})
+
+test('TypeScript never redirects an import to a different installation in either order', () => {
+  const full = { entry: 'a', packages: ['tests','dashboard','delivery','telemetry'] }
+  const small = { entry: 'b', packages: ['dashboard','delivery'] }
+  const extra = { entry: 'c', packages: ['other','delivery'] }
+  const unrelated = { entry: 'd', packages: ['usage'] }
+  assert.deepEqual(consumerPrograms([]), [])
+  assert.deepEqual(consumerPrograms([small]), [['b']])
+  for (const pair of [[full, small], [small, full]]) {
+    const samples = [...pair, extra, unrelated]
+    const groups = consumerPrograms(samples)
+    assert.equal(groups.length, 3)
+    assert.deepEqual(groups.flat().sort(), ['a','b','c','d'])
+    for (const entries of groups) {
+      const names = samples.filter(x => entries.includes(x.entry)).flatMap(x => x.packages)
+      assert.equal(names.length, new Set(names).size)
+    }
+  }
+})
 
 test('each typed import has its own environment even with optional Node types', () => {
   assert.deepEqual([...consumerTypes(fixture)], [
