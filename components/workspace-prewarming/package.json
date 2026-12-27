@@ -1,0 +1,14 @@
+{
+  "name": "@aiur/workspace-prewarming",
+  "version": "0.0.0-local",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "files": [
+    "dist/seed.js", "dist/seed.d.ts",
+    "NOTICE"
+  ],
+  "exports": {
+    "./seed": { "types": "./dist/seed.d.ts", "import": "./dist/seed.js" }
+  }
+}
