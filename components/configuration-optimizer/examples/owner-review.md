@@ -19,7 +19,7 @@ Project Orchard, host B, key `host_capacity.worker_slots`. `resolveSettings` and
 | --- | --- | --- | --- |
 | 4 | `default`, revision `H7` | at least 1 from P3, at most 4 from B9 | **D1** `bead5df654f8…` |
 
-**The digest names the values, not who set them.** Four from the default and four written by the owner have the same digest. So keep the digest, the winning layer and its revision together, and compare all three each time. Below, "unchanged" means all three.
+**The digest names the values, not who set them.** Four from the default and four written by the owner have the same digest. So keep the digest, the winning layer and its revision together, and compare all three each time. Below, "unchanged" means all three. None of them contains a bound, so read the bounds again on their own.
 
 ## The evidence, V7
 
@@ -44,7 +44,7 @@ A finished study compared 40 separate windows with the same batch, build and war
 | 09:01 | Agent X opens Request `orchard/B/worker_slots` revision 1 with "Try three once" and "Keep four". It is not blocking. Until an answer comes, "Keep four" applies. X loses the reply and stops. | 4, D1 |
 | 09:03 | Agent Y on another machine has the same saved question. It sends it again under the same agent identity and key, and gets the first receipt back. There is one question and one notice. | 4, D1 |
 | 09:10 | The owner chooses "Try three once". That reply is lost too. The same choice with the same key returns the same Command. | 4, D1 |
-| 09:11 | Configuration checks again: the owner may still decide this, the Command is for revision 1, and the setting is unchanged. Only then it adds an override for run T8 on B, revision `T8-r1`, that expires at 09:20. | 3 |
+| 09:11 | Configuration checks again: the owner may still decide this, the Command is for revision 1, the setting is unchanged, and three is still inside the bounds of right now. Only then it adds an override for run T8 on B, revision `T8-r1`, that expires at 09:20. | 3 |
 | 09:12 | B confirms digest `329e72acd6b3…` from layer `run`, revision `T8-r1`. **Measuring starts here, not at the approval.** | 3 |
 | 09:15 | T8 delivers its batch in time. One run is a description. It is no second proof. | 3 |
 | 09:16 | The run is over. Configuration removes its own override and reads the setting again. | 4, D1, `default` `H7` |
@@ -60,7 +60,8 @@ Start each row again from D1.
 | --- | --- |
 | The owner chooses "Keep four" | Nothing is written. X, Y and the next report read this answer and do not ask again. Another report number, machine or day is no new fact. Changed evidence, bounds or costs are, and lead to revision 2. |
 | Somebody proposes five workers | `exceedsLimit`: at most 4, set by B9. Show the setting, its source and the bound. No question and no write. |
-| The person who answers may not change this setting | `denied`. Same as above: the target and source stay visible, and nothing is written. Do not look for another account or route. |
+| The person who answers may not decide this | `forbidden` from the Request. The question stays open for its owner. Show the setting and its source, and write nothing. Do not look for another account or route. |
+| Before 09:11 project policy P4 raises the minimum to four | Digest, layer and revision are still those of D1. Only explaining the candidate finds it: `exceedsLimit`, at least 4 from P4. No trial starts, and the yes does not change that. |
 | Before 09:11 the owner sets two | The setting is no longer the one that was shown. The yes is stale and no trial starts. V7 compared three with four, so it says nothing about two. A new proposal needs a new baseline. |
 | The question has revision 2, and a yes for revision 1 arrives | `stale`. It applies to nothing. |
 | The reply to the override is lost | Read B first. If `T8-r1` is there, it was applied. Do not apply it twice. If B cannot be read, the state is unknown and nothing is measured. |
@@ -76,7 +77,9 @@ The owner can change the setting while T8 runs. The override still wins until it
 | Two, as profile revision `b2` | 3 from `T8-r1`, `b2` in the list | 2 from `b2`. It stays. |
 | Three, as profile revision `b2` | 3 from `T8-r1`, `b2` in the list | 3 from `b2`. It stays. |
 
-The last row is the trap. The digest is `329e72acd6b3…` before and after, and the value is three both times. It looks as if the override had not ended. But this three belongs to the owner. **Never write a four over it.** Report that the trial ended, that `b2` is newer, and ask the owner to look at both.
+The last row is the trap. The digest is `329e72acd6b3…` before and after, and the value is three both times. It looks as if the override had not ended. But this three belongs to the owner. **Never write a four over it.**
+
+For a newer two and a newer three alike, report that the trial ended and that `b2` is newer. The old proposal is void. Ask the owner to look at the setting again before anybody proposes another change.
 
 Never write a four to go back, even without a change. That would leave a new setting in place of the default, with the same digest.
 
@@ -101,7 +104,7 @@ The owner approved three such previews in a row. That can mean trust, or just li
 | Narrowed to `worker_slots` | Only these previews wait. Other host settings are shown at once again. |
 | Reset | This preference is gone, and previews are shown at once. |
 
-Two things stay the same in every row: the owner's other preferences, such as seeing menu colors first, and the approval before each trial and before keeping a value. A preference can move the time of a question. It cannot answer it. If the project locks its review rule at the project layer, Configuration refuses a personal override of it with `lockedKey`.
+Two things stay the same in every row: the owner's other preferences, such as seeing menu colors first, and the approval before each trial and before keeping a value. A preference can move the time of a question. It cannot answer it. If the package allows its review rule only up to the project layer, Configuration refuses a personal override of it with `lockedKey`.
 
 ## The direct path
 
