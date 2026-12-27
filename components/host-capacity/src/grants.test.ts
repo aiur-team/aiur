@@ -184,6 +184,30 @@ test('a child cannot rebind an invocation or borrow a foreign, expired or abando
   assert.equal(reserveHost({ ...job, dispatch: 'new', binding: 'different' }, db, owner).kind, 'conflict')
 })
 
+test('a lost reservation answer remains discoverable after restart on another boot', t => {
+  const { open } = file(t)
+  const { owner, view } = machine()
+  const db = open()
+  const request = worker('missing')
+  reserveHost(request, db, owner)
+  db.close()
+
+  const restarted = open()
+  view.boot = 'b2'
+  view.sample = { ...sample, boot: 'b2' }
+  const next = { ...worker('new'), boot: 'b2' }
+  assert.equal(reserveHost(next, restarted, owner).kind, 'held')
+  view.allowed = false
+  assert.equal(reserveHost(request, restarted, owner).kind, 'denied')
+  view.allowed = true
+  const found = reserveHost(request, restarted, owner)
+  assert.equal(found.kind, 'receipt')
+  assert.equal(found.tree.boot, 'b1')
+  assert.equal(reserveHost({ ...found.tree, action: 'settle' }, restarted, owner).kind, 'released')
+  assert.equal(reserveHost(request, restarted, owner).kind, 'ended')
+  assert.equal(reserveHost(next, restarted, owner).kind, 'granted')
+})
+
 test('boot replacement holds old occupancy until settlement and stale release never frees the new grant', t => {
   const { open } = file(t), db = open(), { owner, view } = machine()
   const old = granted(worker('prior'), db, owner)
@@ -191,7 +215,8 @@ test('boot replacement holds old occupancy until settlement and stale release ne
   view.boot = 'b2'
   view.sample = { ...sample, boot: 'b2' }
   const next = { ...worker('next'), boot: 'b2', binding: old.binding }
-  assert.equal(reserveHost(worker('prior'), db, owner).kind, 'conflict')
+  assert.deepEqual(reserveHost(worker('prior'), db, owner), { kind: 'receipt', tree: old })
+  assert.equal(reserveHost(worker('unused'), db, owner).kind, 'conflict')
   assert.equal(reserveHost(next, db, owner).kind, 'held')
   assert.equal(reserveHost({ ...old, action: 'release' }, db, owner).kind, 'conflict')
   assert.equal(reserveHost({ ...old, action: 'settle' }, db, owner).kind, 'released')

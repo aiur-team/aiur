@@ -9,6 +9,7 @@ export type HostReservation = {
   boot: string
   project: string
   attempt: string
+  /** Host-wide, stable dispatch identity. Include the project and attempt when deriving it from a ticket. */
   dispatch: string
   digest: string
   binding: string
@@ -93,7 +94,6 @@ function close(command: GrantTree & { action: 'release' | 'settle' }, db: Databa
 
 function reserve(job: HostReservation, db: DatabaseSync, view: View): Result {
   const { host, boot, binding, dispatch, attempt, project } = job
-  if (boot !== view.boot) return { kind: 'conflict' }
   const request = JSON.stringify(job)
   const prior = db.prepare('SELECT request, grant, open FROM host_grants WHERE dispatch=?').get(dispatch)
   if (prior) {
@@ -101,6 +101,8 @@ function reserve(job: HostReservation, db: DatabaseSync, view: View): Result {
     return { kind: prior.open === 1 ? 'receipt' : 'ended', tree: { host, boot, binding, grant: prior.grant } }
   }
 
+  // A retry may recover an old grant for settlement. Only the current boot may create a grant.
+  if (boot !== view.boot) return { kind: 'conflict' }
   const grants = openGrants(db)
   if (job.kind === 'step') {
     const parent = grants.find(g => g.id === job.parent && g.kind === 'worker' && g.boot === boot &&
