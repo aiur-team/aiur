@@ -1,0 +1,17 @@
+{
+  "name": "@aiur/speech-synthesis",
+  "version": "0.0.0-local",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "files": [
+    "dist/speak.js", "dist/speak.d.ts",
+    "NOTICE"
+  ],
+  "exports": {
+    "./speak": { "types": "./dist/speak.d.ts", "import": "./dist/speak.js" }
+  },
+  "aiurTypes": {
+    "./speak": "web+node"
+  }
+}

@@ -6,9 +6,14 @@
   "type": "module",
   "files": [
     "dist/segment.js", "dist/segment.d.ts",
+    "dist/recording.js", "dist/recording.d.ts",
     "NOTICE"
   ],
   "exports": {
-    "./segment": { "types": "./dist/segment.d.ts", "import": "./dist/segment.js" }
+    "./segment": { "types": "./dist/segment.d.ts", "import": "./dist/segment.js" },
+    "./recording": { "types": "./dist/recording.d.ts", "import": "./dist/recording.js" }
+  },
+  "aiurTypes": {
+    "./recording": "web+node"
   }
 }
