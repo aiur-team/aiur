@@ -150,7 +150,12 @@ export function syncQueue(input: Input, local: QueueReplica, authority?: QueueAu
     const state: ReplicaState = prev ? structuredClone(prev) : { queue, actor, reports: [] }
     if (!allowed() || state.queue !== queue || state.actor !== actor ||
         (state.pending && (state.pending.queue !== queue || state.pending.actor !== actor))) return 'denied'
-    state.reports = latest([...state.reports, ...reports])
+    // A skewed clock invalidates this reading without masking later reports across restarts.
+    const observations = [...state.reports, ...reports]
+    const visible = latest(observations)
+    state.reports = observations.some(row => row.observedMs > input.nowMs)
+      ? latest(observations.filter(row => row.observedMs <= input.nowMs))
+      : visible
     if (proposal !== undefined) {
       if (!state.copy && authority) state.copy = current(state, authority)
       const error = stage(state, structuredClone(proposal))
@@ -171,7 +176,7 @@ export function syncQueue(input: Input, local: QueueReplica, authority?: QueueAu
     const head = fresh && projection(fresh)
     const eligibility = !fresh || !Object.hasOwn(fresh.projects, work) ? 'unknown' :
       fresh.holds.includes(work) ? 'held' : 'free'
-    const rows = [...new Set(peers)].map(peer => peerState(peer, state.reports, input, head?.revision, authority))
+    const rows = [...new Set(peers)].map(peer => peerState(peer, visible, input, head?.revision, authority))
     if (!allowed()) return 'denied'
     if (!isDeepStrictEqual(prev, state)) {
       local.save(id, structuredClone(state))

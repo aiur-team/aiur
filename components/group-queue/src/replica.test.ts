@@ -261,6 +261,22 @@ test('a newer observation after disk loss supersedes the old revision. Ambiguous
   assert.equal(check([report('B', 'r4', 11)]).coverage, 'unknown')
 })
 
+test('a repaired clock can report again after a named or anonymous future observation', () => {
+  for (const peer of ['B', null]) {
+    const { local, disk } = editor()
+    const owner = shared().connect()
+    const reports = [report('B', 'r4', 9), report(peer, 'r5', 100000)]
+    const now = read(syncQueue({ ...query, reports }, local, owner))
+    assert.equal(now.peers[1].coverage, 'unknown')
+    const restart = editor()
+    for (const [id, state] of disk) restart.disk.set(id, structuredClone(state))
+    const repaired = read(syncQueue({ ...query, nowMs: 11, reports: [report('B', 'r4', 11)] }, restart.local, owner))
+    assert.equal(repaired.peers[1].state, 'applied')
+    assert.equal(repaired.peers[1].observedMs, 11)
+    assert.equal(repaired.peers[0].state, 'never reported')
+  }
+})
+
 test('reject malformed clocks or reports from a different queue without refreshing coverage', () => {
   const { local, disk } = editor()
   const { connect } = shared()
