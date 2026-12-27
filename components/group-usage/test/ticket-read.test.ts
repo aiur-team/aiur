@@ -24,7 +24,8 @@ export type Breakdown = { complete: boolean } & (
   | { by: 'attempt', rows: AttemptRow[], totals: Record<string, string> | null }
   | { by: 'model', rows: ModelRow[], totals: { reported: Record<string, string> | null, estimate: Record<string, string> | null } })
 export type Reader = (query: Query) => Promise<Breakdown | Failure>
-type Priced = { model: string, usage: Usage, rates: Rates }
+/** `ref` names the attempt that used this model. */
+type Priced = { ref: string, model: string, usage: Usage, rates: Rates }
 
 /**
  * Ask every reader the same question. A difference is reported, and no reader is preferred.
@@ -46,7 +47,23 @@ function total(rows: readonly (readonly Money[] | null)[]) {
   return sum === 'invalid' ? null : sum.subscription
 }
 
-/** The one owner of the numbers. Every reader below calls it and calculates nothing. */
+/** Read each attempt once. Both views start here, so neither shows what the other one refuses. */
+function resolveRefs(project: string, refs: string[], ledger: Ledger) {
+  // The same attempt at two snapshots is still one attempt.
+  const attempts = new Set(refs.map(ref => JSON.stringify(JSON.parse(ref).slice(0, 6))))
+  if (attempts.size !== refs.length || refs.some(ref => JSON.parse(ref)[0] !== project)) return 'unavailable'
+  const rows: AttemptRow[] = []
+  for (const usageRef of refs) {
+    const found = usage.attempt({ usageRef }, ledger)
+    if (found === 'forbidden') return found
+    if (found === 'unavailable') rows.push({ attempt: null, unit: null, actual: null, gaps: ['no evidence'] })
+    else if (!found.complete) rows.push({ attempt: null, unit: null, actual: null, gaps: found.gaps })
+    else rows.push({ attempt: found.attempt, unit: found.unit, actual: found.actual, gaps: [] })
+  }
+  return rows.every(row => row.gaps[0] === 'no evidence') ? 'unavailable' : rows
+}
+
+/** A simulated owner of the join. V1 has none yet (#9919). Every reader below calls it and calculates nothing. */
 function readBreakdown(project: string, query: Query, ledger: Ledger): Breakdown | Failure {
   if (!ledger.permits(project, 'usage:read')) return 'forbidden'
   try {
@@ -57,31 +74,26 @@ function readBreakdown(project: string, query: Query, ledger: Ledger): Breakdown
       refs = JSON.parse(String(saved.attempts))
       models = JSON.parse(String(saved.models))
     }
-    if (query.by === 'model') {
-      const rows = models.map(({ model, usage, rates }): ModelRow => {
-        const priced = priceUsage(usage, rates)
-        if (priced === 'invalid') throw new Error('damaged price')
-        const { currency, amount, complete } = priced.estimate
-        return { model, reported: priced.reported, estimate: { currency, amount, complete } }
-      })
-      if (!rows.length) return 'unavailable'
-      const reported = total(rows.map(row => row.reported && Object.entries(row.reported).map(([currency, amount]) => ({ currency, amount }))))
-      const estimate = total(rows.map(row => row.estimate.complete ? [row.estimate] : null))
-      return { by: 'model', rows, totals: { reported, estimate }, complete: !!reported && !!estimate }
+    const attempts = resolveRefs(project, refs, ledger)
+    if (typeof attempts === 'string') return attempts
+    const known = attempts.every(row => row.actual !== null)
+    if (query.by === 'attempt') {
+      const totals = total(attempts.map(row => row.actual === null ? null : [{ currency: row.unit!, amount: row.actual }]))
+      return { by: 'attempt', rows: attempts, totals, complete: known }
     }
-    const rows: AttemptRow[] = []
-    for (const usageRef of refs) {
-      // The reference names a project. It must be the one that this caller asked for.
-      if (JSON.parse(usageRef)[0] !== project) return 'unavailable'
-      const found = usage.attempt({ usageRef }, ledger)
-      if (found === 'forbidden') return found
-      if (found === 'unavailable') rows.push({ attempt: null, unit: null, actual: null, gaps: ['no evidence'] })
-      else if (!found.complete) rows.push({ attempt: null, unit: null, actual: null, gaps: found.gaps })
-      else rows.push({ attempt: found.attempt, unit: found.unit, actual: found.actual, gaps: [] })
-    }
-    if (!rows.length || rows.every(row => row.gaps[0] === 'no evidence')) return 'unavailable'
-    const totals = total(rows.map(row => row.actual === null ? null : [{ currency: row.unit!, amount: row.actual }]))
-    return { by: 'attempt', rows, totals, complete: !!totals }
+    // A row must belong to an attempt of this ticket, and only once for each model.
+    if (!models.length || new Set(models.map(({ ref, model }) => JSON.stringify([ref, model]))).size !== models.length || models.some(({ ref }) => !refs.includes(ref))) return 'unavailable'
+    const rows = models.map(({ model, usage, rates }): ModelRow => {
+      const priced = priceUsage(usage, rates)
+      if (priced === 'invalid') throw new Error('damaged price')
+      const { currency, amount, complete } = priced.estimate
+      return { model, reported: priced.reported, estimate: { currency, amount, complete } }
+    })
+    // An attempt without a model row, or without its measurement, is a gap in the sum.
+    const covered = known && refs.every(ref => models.some(row => row.ref === ref))
+    const reported = covered ? total(rows.map(row => row.reported && Object.entries(row.reported).map(([currency, amount]) => ({ currency, amount })))) : null
+    const estimate = covered ? total(rows.map(row => row.estimate.complete ? [row.estimate] : null)) : null
+    return { by: 'model', rows, totals: { reported, estimate }, complete: !!reported && !!estimate }
   } catch {
     return 'unavailable'
   }
@@ -141,9 +153,9 @@ function readersOf(project: string, ledger: Ledger) {
 
 const A = { project: 'orchard', provider: 'service', run: 'R1', attempt: '1', account: 'team-account', unit: 'turns' }
 const rates = (perMillion: Rates['perMillion']): Rates => ({ revision: 'p1', currency: 'USD', perMillion })
-const priced = (model: string, input: number | null, output: number, amount: string | null, perMillion: Rates['perMillion']): Priced => ({ model, rates: rates(perMillion),
+const priced = (ref: string, model: string, input: number | null, output: number, amount: string | null, perMillion: Rates['perMillion']): Priced => ({ ref, model, rates: rates(perMillion),
   usage: { tokens: { input, cached: 0, cacheWrite: 0, output }, charges: amount === null ? null : [{ currency: 'USD', amount }], subscription: null } })
-const models = [priced('large', 200, 0, '0.3', { input: '2' }), priced('small', 0, 41, '0.12', { output: '10' })]
+const large = (ref: string) => priced(ref, 'large', 200, 0, '0.3', { input: '2' }), small = (ref: string) => priced(ref, 'small', 0, 41, '0.12', { output: '10' })
 
 function world(t: TestContext) {
   const root = mkdtempSync(join(tmpdir(), 'ticket-read-')), path = join(root, 'owner.sqlite')
@@ -170,7 +182,8 @@ const model = (snapshot = 'S1', ticket = '42'): Query => ({ by: 'model', ticket,
 
 test('all readers show the reported charge and the equivalent price apart, and repeated breakdowns change nothing', async t => {
   const w = world(t)
-  w.save('42', 'S1', [w.measure(3), w.measure(4, { attempt: '2' })], models)
+  const one = w.measure(3), two = w.measure(4, { attempt: '2' })
+  w.save('42', 'S1', [one, two], [large(one), small(two)])
   const byModel = { by: 'model', complete: true, totals: { reported: { USD: '0.42' }, estimate: { USD: '0.00081' } }, rows: [
     { model: 'large', reported: { USD: '0.3' }, estimate: { currency: 'USD', amount: '0.0004', complete: true } },
     { model: 'small', reported: { USD: '0.12' }, estimate: { currency: 'USD', amount: '0.00041', complete: true } }] }
@@ -181,7 +194,8 @@ test('all readers show the reported charge and the equivalent price apart, and r
   for (const query of [model(), attempt(), attempt(), model(), model()]) assert.deepEqual(await w.compare(query), query.by === 'model' ? byModel : byAttempt)
   assert.equal(rows(), before)
   // A later correction and a later price belong to a later snapshot.
-  w.save('42', 'S2', [w.measure(9, { event: 1, version: 2 })], [priced('large', 200, 0, '0.3', { input: '20' })])
+  const later = w.measure(9, { event: 1, version: 2 })
+  w.save('42', 'S2', [later], [priced(later, 'large', 200, 0, '0.3', { input: '20' })])
   assert.deepEqual([await w.compare(attempt()), await w.compare(model())], [byAttempt, byModel])
   assert.deepEqual((await w.compare(attempt('S2')) as Breakdown).totals, { turns: '9' })
   assert.deepEqual((await w.compare(model('S2')) as Breakdown).totals, { reported: { USD: '0.3' }, estimate: { USD: '0.004' } })
@@ -189,15 +203,16 @@ test('all readers show the reported charge and the equivalent price apart, and r
 
 test('an outage, a missing record and a missing grant are no number for any reader', async t => {
   const w = world(t), ref = w.measure(3)
-  w.save('42', 'S1', [ref], models)
+  w.save('42', 'S1', [ref], [large(ref), small(ref)])
   w.save('43', 'S1', [])
   for (const query of [attempt('S9'), model('S9'), attempt('S1', '44'), attempt('S1', '43'), model('S1', '43')]) assert.equal(await w.compare(query), 'unavailable')
   w.granted.clear()
-  for (const query of [attempt(), model(), { by: 'attempt', ref } as const]) assert.equal(await w.compare(query), 'forbidden')
+  // Without access, a ticket that does not exist looks the same.
+  for (const query of [attempt(), model(), attempt('S9'), { by: 'attempt', ref } as const]) assert.equal(await w.compare(query), 'forbidden')
   w.granted.add('orchard')
   w.db.close()
   for (const query of [attempt(), model(), { by: 'attempt', ref } as const]) assert.equal(await w.compare(query), 'unavailable')
-  assert.equal(w.printed.length, 11 * 3)
+  assert.equal(w.printed.length, 12 * 3)
   for (const text of w.printed) assert.doesNotMatch(text, /\d/)
 })
 
@@ -206,19 +221,50 @@ test('one missing part makes the total unknown and keeps the known rows', async 
   w.measure(5, { ...counter, event: 1 })
   // The running total falls without a new epoch. Nobody can explain it.
   const reset = w.measure(2, { ...counter, event: 2 })
-  w.save('42', 'S1', [w.measure(3), reset], [models[0], priced('small', 0, 41, null, {})])
+  const one = w.measure(3)
+  w.save('42', 'S1', [one, reset], [large(one), small(reset)])
+  w.save('46', 'S1', [one], [large(one), priced(one, 'small', 0, 41, null, {})])
   assert.deepEqual(await w.compare(attempt()), { by: 'attempt', complete: false, totals: null, rows: [
     { attempt: '1', unit: 'turns', actual: '3', gaps: [] }, { attempt: null, unit: null, actual: null, gaps: ['counter dropped'] }] })
   assert.deepEqual(await w.compare({ by: 'attempt', ref: reset }), { by: 'attempt', complete: false, totals: null, rows: [
     { attempt: null, unit: null, actual: null, gaps: ['counter dropped'] }] })
-  const prices = await w.compare(model()) as Breakdown
-  assert.deepEqual([prices.complete, prices.totals], [false, { reported: null, estimate: null }])
-  assert.deepEqual(prices.rows[0], { model: 'large', reported: { USD: '0.3' }, estimate: { currency: 'USD', amount: '0.0004', complete: true } })
+  // The attempt with the reset has a good price. Its measurement is still not known.
+  for (const ticket of ['42', '46']) {
+    const prices = await w.compare(model('S1', ticket)) as Breakdown
+    assert.deepEqual([prices.complete, prices.totals, prices.rows.length], [false, { reported: null, estimate: null }, 2])
+  }
+  assert.deepEqual((await w.compare(model()) as Breakdown).rows[0], { model: 'large', reported: { USD: '0.3' }, estimate: { currency: 'USD', amount: '0.0004', complete: true } })
   // One attempt has evidence and the other one has none.
   const lost = JSON.stringify([...JSON.parse(reset).slice(0, 6), 'other-ledger/1'])
   w.save('45', 'S1', [w.measure(4, { attempt: '4' }), lost])
   const half = await w.compare(attempt('S1', '45')) as Breakdown
   assert.deepEqual([half.complete, half.totals, half.rows[1]], [false, null, { attempt: null, unit: null, actual: null, gaps: ['no evidence'] }])
+})
+
+test('a model row counts only with the attempt of this ticket and project', async t => {
+  const w = world(t), one = w.measure(3), two = w.measure(4, { attempt: '2' }), twin = w.measure(8, { project: 'harbor', stream: 'harbor-session' })
+  w.granted.add('harbor')
+  // A later correction makes a second reference to the first attempt.
+  const again = w.measure(3, { event: 1, version: 2 })
+  const refused: [string[], Priced[]][] = [[[twin], [large(twin)]], [[one, twin], [large(one), small(twin)]], [[one], [large(twin)]], [[one], [large(one), small(two)]],
+    [[one, one], [large(one)]], [[one, again], [large(one), small(again)]], [[one], [large(one), large(one)]], [[one], []]]
+  for (const [i, [refs, rows]] of refused.entries()) {
+    w.save('T' + i, 'S1', refs, rows)
+    assert.equal(await w.compare(model('S1', 'T' + i)), 'unavailable')
+  }
+  // The references are good for the attempt view if only the model rows are wrong.
+  assert.deepEqual(await Promise.all(refused.map(async (_, i) => typeof await w.compare(attempt('S1', 'T' + i)))), ['string', 'string', 'object', 'object', 'string', 'string', 'object', 'object'])
+  // One attempt has no model row, or no measurement.
+  const lost = JSON.stringify([...JSON.parse(two).slice(0, 6), 'other-ledger/1'])
+  w.save('gap', 'S1', [one, two], [large(one)])
+  w.save('lost', 'S1', [one, lost], [large(one), small(lost)])
+  for (const ticket of ['gap', 'lost']) {
+    const found = await w.compare(model('S1', ticket)) as Breakdown
+    assert.deepEqual([found.complete, found.totals], [false, { reported: null, estimate: null }])
+  }
+  // One attempt can use two models.
+  w.save('both', 'S1', [one], [large(one), small(one)])
+  assert.deepEqual((await w.compare(model('S1', 'both')) as Breakdown).totals, { reported: { USD: '0.42' }, estimate: { USD: '0.00081' } })
 })
 
 test('host B resolves a charge of host A after A and its disk are gone', async t => {
