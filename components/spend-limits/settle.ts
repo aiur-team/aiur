@@ -18,6 +18,13 @@ const text = (value: unknown): value is string => typeof value === 'string' && v
 const units = (value: unknown): value is string => typeof value === 'string' && /^(0|[1-9][0-9]*)$/.test(value)
 const fields = ['project', 'provider', 'run', 'attempt', 'account', 'unit'] as const
 
+function prepare(db: DatabaseSync, sql: string) {
+  const statement = db.prepare(sql)
+  statement.setReturnArrays(false)
+  statement.setReadBigInts(false)
+  return statement
+}
+
 function readEvidence(r: SettleRequest, scope: Scope, source: SettlementSource) {
   const stop = source.stop(r.limitRef)
   if (!stop || stop.stopped !== true) return 'uncertain'
@@ -33,13 +40,13 @@ function readEvidence(r: SettleRequest, scope: Scope, source: SettlementSource) 
 
 // Every charge belongs to the original exposure rows. Only a window still current can lose headroom.
 function debit(db: DatabaseSync, limitRef: string, request: ReserveRequest, delta: bigint, correction: boolean) {
-  const original = db.prepare(`SELECT x.pool, x.name, w.name AS current, w.available, w.unit, w.account, w.project, w.provider, w.initiative
+  const original = prepare(db, `SELECT x.pool, x.name, w.name AS current, w.available, w.unit, w.account, w.project, w.provider, w.initiative
     FROM spend_exposure x LEFT JOIN spend_windows w USING (pool) WHERE x.limitRef=?`).all(limitRef)
   const names = new Set(request.windows)
   if (!names.size || original.length !== names.size) return 'uncertain'
-  const pending = db.prepare(`SELECT held, unit FROM spend_exposure JOIN spend_holds USING (limitRef)
+  const pending = prepare(db, `SELECT held, unit FROM spend_exposure JOIN spend_holds USING (limitRef)
     WHERE pool=? AND open=1 AND limitRef<>?`)
-  const update = db.prepare('UPDATE spend_windows SET available=? WHERE pool=? AND name=?')
+  const update = prepare(db, 'UPDATE spend_windows SET available=? WHERE pool=? AND name=?')
   let blocked = false
   for (const row of original) {
     const { pool, name, current, available, unit } = row
@@ -70,7 +77,7 @@ function receipt(charged: bigint, held: bigint) {
 }
 
 function post(r: SettleRequest, db: DatabaseSync, source: SettlementSource): SettleResult | 'disputed' {
-  const hold = db.prepare('SELECT request, account, held, open FROM spend_holds WHERE limitRef=?').get(r.limitRef)
+  const hold = prepare(db, 'SELECT request, account, held, open FROM spend_holds WHERE limitRef=?').get(r.limitRef)
   if (!hold) return 'conflict'
   if (!text(hold.request) || !text(hold.account) || !units(hold.held)) return 'uncertain'
   const request: ReserveRequest = { ...JSON.parse(hold.request), account: hold.account }
@@ -80,7 +87,7 @@ function post(r: SettleRequest, db: DatabaseSync, source: SettlementSource): Set
     usageRef TEXT UNIQUE NOT NULL, snapshot TEXT NOT NULL, reported TEXT NOT NULL, charged TEXT NOT NULL,
     delta TEXT NOT NULL, blocked INTEGER NOT NULL, UNIQUE (limitRef, snapshot)
   ) STRICT`)
-  const previous = db.prepare('SELECT * FROM spend_settlements WHERE limitRef=? ORDER BY position DESC LIMIT 1').get(r.limitRef)
+  const previous = prepare(db, 'SELECT * FROM spend_settlements WHERE limitRef=? ORDER BY position DESC LIMIT 1').get(r.limitRef)
   if (hold.open !== (previous ? 0 : 1)) return 'conflict'
   let prior = 0n
   if (previous) {
@@ -90,7 +97,7 @@ function post(r: SettleRequest, db: DatabaseSync, source: SettlementSource): Set
       return previous.reported === previous.charged ? receipt(prior, held) : 'conflict'
     }
   }
-  if (db.prepare('SELECT 1 FROM spend_settlements WHERE usageRef=?').get(r.usageRef)) return 'conflict'
+  if (prepare(db, 'SELECT 1 FROM spend_settlements WHERE usageRef=?').get(r.usageRef)) return 'conflict'
   const reading = readEvidence(r, request, source)
   if (typeof reading === 'string') return reading
 
@@ -101,10 +108,10 @@ function post(r: SettleRequest, db: DatabaseSync, source: SettlementSource): Set
   if (blocked === 'uncertain') return blocked
   const charged = prior + delta
   const dispute = blocked || charged > held
-  if (dispute && db.prepare('UPDATE spend_policy SET accepting=0 WHERE id=1').run().changes !== 1) return 'uncertain'
-  if (!previous && db.prepare('UPDATE spend_holds SET open=0 WHERE limitRef=? AND open=1').run(r.limitRef).changes !== 1)
+  if (dispute && prepare(db, 'UPDATE spend_policy SET accepting=0 WHERE id=1').run().changes !== 1) return 'uncertain'
+  if (!previous && prepare(db, 'UPDATE spend_holds SET open=0 WHERE limitRef=? AND open=1').run(r.limitRef).changes !== 1)
     return 'uncertain'
-  const saved = db.prepare(`INSERT INTO spend_settlements (limitRef, stopReceipt, usageRef, snapshot, reported, charged, delta, blocked)
+  const saved = prepare(db, `INSERT INTO spend_settlements (limitRef, stopReceipt, usageRef, snapshot, reported, charged, delta, blocked)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).run(r.limitRef, r.stopReceipt, r.usageRef, reading.snapshot, String(reading.actual),
       String(charged), String(delta), Number(dispute))
   if (saved.changes !== 1) return 'uncertain'
