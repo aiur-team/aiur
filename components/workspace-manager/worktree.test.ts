@@ -236,6 +236,35 @@ test('a checkout that changed its identity before the handoff is kept, not hande
   }
 })
 
+test('a named ref stays part of the checkout until the handoff and on each repeat', async t => {
+  const { repo, jobs, git, a, b, host, ask, make, subject } = fixture(t), ref = 'refs/remotes/origin/ticket'
+  const point = (to: string) => git(repo, 'update-ref', ref, to)
+  for (const change of [() => point(b), () => git(repo, 'update-ref', '-d', ref)]) {
+    point(a)
+    const name = 'moved ' + host.records().length
+    const at: ManagedHost = { ...host, restore: async () => { change(); return true } }
+    assert.equal(await createManaged(ask(name, name, { ref, seedDigest: 'x' }), at), 'interrupted')
+    point(a)
+    assert.equal(await createManaged(ask(name, name, { ref }), host), 'interrupted')
+    assert.equal(subject(join(jobs, name)), 'first')
+  }
+  const made = await make('job', 'job', { ref })
+  writeFileSync(join(made.path, 'subject'), 'mine')
+  const repeat = (more: Partial<CreateRequest>) => createManaged(ask('job', 'job', more), host)
+  assert.deepEqual(await repeat({ ref }), made)
+  git(repo, 'update-ref', 'refs/heads/same', a)
+  for (const more of [{}, { ref: 'refs/heads/same' }]) assert.equal(await repeat(more), 'mismatch', JSON.stringify(more))
+  point(b)
+  assert.equal(await repeat({ ref }), 'mismatch')
+  // The work stays, and the same request is good again when the ref is back.
+  assert.equal(subject(made.path), 'mine')
+  point(a)
+  assert.deepEqual(await repeat({ ref }), made)
+  // A checkout without a ref cannot gain one later.
+  await make('free')
+  assert.equal(await createManaged(ask('free', 'free', { ref }), host), 'mismatch')
+})
+
 test('a stop at any point leaves a record, and only an unreserved request can start again', async t => {
   const { repo, jobs, git, host, ask, make } = fixture(t)
   const failing = (at: number, when: 'before' | 'after'): ManagedHost => {

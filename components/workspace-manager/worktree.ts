@@ -12,7 +12,7 @@ export type CreateRequest = Managed & { ref?: string, seedDigest?: string }
  * and the folder must stay for recovery.
  */
 export type ManagedRecord = {
-  path: string, repo: string, revision: string, attempt: string, ownershipRef: string
+  path: string, repo: string, revision: string, attempt: string, ref?: string, ownershipRef: string
   made?: { registration: string, identity: string }
 }
 /** The host services that every Aiur instance on this machine shares. */
@@ -50,6 +50,9 @@ const present = (path: string) => lstatSync(path, { throwIfNoEntry: false }) !==
 const inside = (path: string, root: string) => path === root || path.startsWith(root + '/')
 const worktrees = (repo: string) => git(repo, 'worktree', 'list', '--porcelain', '-z')?.split('\0\0').map(row => row.split('\0'))
 
+const bound = ({ repo, revision, ref }: Pick<ManagedRecord, 'repo' | 'revision' | 'ref'>) =>
+  ref === undefined || git(repo, 'show-ref', '--verify', '--hash', '--', ref) === revision
+
 // Resolve links in the part that exists, so an alias of a reserved folder is found before the folder is made.
 function canonical(path: string): string {
   return present(path) ? realpathSync.native(path) : join(canonical(dirname(path)), basename(path))
@@ -83,7 +86,7 @@ function owned(record: ManagedRecord, made: ManagedRecord['made']) {
  * @returns A verified folder with its ownership receipt. A repeat reports the commit it has now and keeps its work.
  * - `occupied` means that another checkout uses this folder, one above it or one inside it.
  * - `missingCommit` means that the full commit is not available locally. No other commit is used.
- * - `mismatch` means a different ref, request or registration than expected.
+ * - `mismatch` means a different request or registration than expected, or a ref that moved. The folder stays.
  * - `interrupted` means that creation did not finish. The folder and the notes stay for recovery.
  *
  * Only a returned folder may start setup. Check it again before editing.
@@ -103,16 +106,17 @@ export async function createManaged(request: CreateRequest, host: ManagedHost): 
 
     const mine = records.all().find(record => record.path === path && record.attempt === attempt)
     if (mine) {
-      if (mine.repo !== repo || mine.revision !== revision) return 'mismatch'
+      if (mine.repo !== repo || mine.revision !== revision || mine.ref !== ref) return 'mismatch'
       if (!mine.made) return 'interrupted'
+      if (!bound(mine)) return 'mismatch'
       const now = owned(mine, mine.made)
       return now ? { path, head: now.head, ownershipRef: mine.ownershipRef } : 'mismatch'
     }
     const roots = [...records.all().map(record => record.path), ...known.map(row => row[0].slice('worktree '.length))]
     if (present(path) || roots.some(root => root && (inside(path, root) || inside(root, path)))) return 'occupied'
     if (git(repo, 'cat-file', '-t', revision) !== 'commit') return 'missingCommit'
-    if (ref !== undefined && git(repo, 'show-ref', '--verify', '--hash', '--', ref) !== revision) return 'mismatch'
-    const record = { path, repo, revision, attempt, ownershipRef: randomUUID() }
+    if (!bound({ repo, revision, ref })) return 'mismatch'
+    const record = { path, repo, revision, attempt, ...(ref !== undefined && { ref }), ownershipRef: randomUUID() }
     records.save(record)
     return { record }
   })
@@ -129,10 +133,10 @@ export async function createManaged(request: CreateRequest, host: ManagedHost): 
       host.log(ownershipRef, restored ? 'seed restored' : 'seed not used, cold setup')
       if (!restored && git(record.path, 'ls-files', '--others') !== '') throw Error('the failed seed left files')
     }
-    // The registration can disappear while the files stay.
+    // The registration can disappear while the files stay, and the ref can move.
     return host.exclusive(records => {
       const current = records.all().find(item => item.ownershipRef === ownershipRef), now = owned(record, made)
-      if (!current || current.made || !now ||
+      if (!current || current.made || !now || !bound(record) ||
           prepare({ mode: 'borrowed', repo: record.repo, path: record.path, revision }) === 'mismatch') throw Error('the checkout is not confirmed')
       records.save({ ...record, made })
       return { path: record.path, head: now.head, ownershipRef }
