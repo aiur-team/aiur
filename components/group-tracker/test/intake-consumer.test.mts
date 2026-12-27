@@ -19,15 +19,15 @@ const ref = JSON.stringify(['github', 'github.com', 'o/r', '7']), pause: Change 
 function world(t: TestContext) {
   const root = mkdtempSync(join(tmpdir(), 'intake-consumer-')), file = join(root, 'record.sqlite')
   t.after(() => rmSync(root, { recursive: true, force: true }))
-  const open = () => new DatabaseSync(file, { timeout: 5000 }), first = open(), empty: Records = { operations: {}, pages: [] }
+  const open = () => new DatabaseSync(file, { timeout: 5000 }), first = open(), empty: Records = { operations: new Map(), pages: [] }
   first.exec('create table record (state blob not null)')
   first.prepare('insert into record values (?)').run(serialize(empty))
   first.close()
   const w = {
-    account: 'one', granted: new Set(['one o/r', 'two o/r', 'one P']), calls: [] as string[], sent: [] as string[], repository: 'o/r', team: 'P', revision: 1,
+    account: 'one', granted: new Map([['one o/r', 1], ['two o/r', 1], ['one P', 1]]), calls: [] as string[], sent: [] as string[], repository: 'o/r', team: 'P', revision: 1,
     events: [{ id: 1, event: 'labeled', label: { name: 'aiur:paused' } }] as { id: number, event: string, label: { name: string } }[],
     labels: ['aiur:paused', 'aiur:blocked'], lostPage: false, lose: false, vanish: false, receipts: new Map<string, string>(), blind: false,
-    onRead: () => {}, onSend: () => {},
+    onRead: () => {}, onSend: () => {}, onReceipt: () => {},
     /** A person changes the pause. */
     set(on: boolean) {
       w.labels = [...w.labels.filter(name => name !== 'aiur:paused'), ...(on ? ['aiur:paused'] : [])]
@@ -52,7 +52,8 @@ function world(t: TestContext) {
           },
           ...(conditional && { guarded: {
             controls: ['aiur:paused'], authorized: allowed,
-            async removeLabel({ label, expectedRevision }) {
+            async removeLabel({ path, label, expectedRevision }) {
+              assert.ok(path.startsWith('repos/o/r/issues/7/'))
               w.sent.push([account, label, expectedRevision].join(' '))
               w.onSend()
               if (w.vanish) throw new Error('connection lost')
@@ -65,7 +66,7 @@ function world(t: TestContext) {
             },
           } }),
         })
-        return { ...tracker, async receipt({ label, expectedRevision }) { if (w.blind) throw new Error('offline'); return w.receipts.get(label + ' ' + expectedRevision) } }
+        return { ...tracker, async receipt({ label, expectedRevision }) { w.onReceipt(); if (w.blind) throw new Error('offline'); return w.receipts.get(label + ' ' + expectedRevision) } }
       },
       linear: account => ({ fetchPage: linearTracker({ organizationId: 'org-1', projectId: 'P', states: { Y: 'open' }, async query({ variables }) {
         w.calls.push(account + ' ' + variables.id)
@@ -74,7 +75,7 @@ function world(t: TestContext) {
       } }) }),
     }
     return {
-      account: () => w.account, granted: (account, project) => w.granted.has(account + ' ' + project),
+      account: () => w.account, grant: (account, project) => w.granted.get(account + ' ' + project),
       adapter: (provider, account) => installed.includes(provider) ? adapters[provider](account) : undefined,
       transact(change) {
         const db = open()
@@ -149,11 +150,11 @@ test('a pause that is set again, or a grant that ends, while the edit travels ke
   for (const change of ['pause', 'grant']) {
     const { w, host } = world(t), desk = host(), seen = await inspect(desk)
     w.onSend = () => { if (change === 'pause') { w.set(false); w.set(true) } else w.granted.delete('one o/r') }
-    assert.deepEqual(await updateTarget(desk, seen, pause, 'k'), { kind: 'stale', key: 'k', target: ref })
+    assert.deepEqual(await updateTarget(desk, seen, pause, 'k'), change === 'pause' ? { kind: 'stale', key: 'k', target: ref } : { kind: 'inaccessible' })
     assert.ok(w.labels.includes('aiur:paused'))
     // A refused edit is over. A new decision may remove the pause that is there now.
     w.onSend = () => {}
-    w.granted.add('one o/r')
+    w.granted.set('one o/r', 2)
     assert.equal((await updateTarget(desk, await inspect(desk), pause, 'k2')).kind, 'changed')
   }
 })
@@ -181,11 +182,12 @@ test('after a lost reply, a second host finds the target and the result by key, 
   assert.deepEqual(await updateTarget(host(), seen, pause, 'k'), uncertain)
   // The account is checked again before the target is named.
   w.account = 'two'
-  assert.deepEqual(await recoverUpdate(host(), 'k'), { kind: 'other account' })
+  const before = w.calls.length
+  assert.deepEqual([await recoverUpdate(host(), 'k'), w.calls.length], [{ kind: 'other account' }, before])
   w.account = 'one'
   w.granted.delete('one o/r')
   assert.deepEqual(await recoverUpdate(host(), 'k'), { kind: 'inaccessible' })
-  w.granted.add('one o/r')
+  w.granted.set('one o/r', 2)
   w.blind = false
   const done = { kind: 'changed', key: 'k', target: ref, receipt: 'R1' }
   assert.deepEqual(await recoverUpdate(host(), 'k'), done)
@@ -216,6 +218,48 @@ test('without a receipt, only a moved label settles a lost edit', async t => {
   assert.deepEqual(w.sent, ['one aiur:paused 1', 'one aiur:paused 3'])
 })
 
+test('only the copied input counts, and any text is a key', async t => {
+  const { w, host } = world(t), desk = host(), request = structuredClone(github), seen = await inspect(desk, request), change = { ...pause }
+  request.nativeId = '9'
+  w.onRead = () => { seen.request.nativeId = '8'; seen.account = 'two'; change.label = 'aiur:blocked' }
+  const done = { kind: 'changed', key: '__proto__', target: ref, receipt: 'R1' }
+  assert.deepEqual(await updateTarget(desk, seen, change, '__proto__'), done)
+  assert.deepEqual([w.sent, w.labels], [['one aiur:paused 1'], ['aiur:blocked']])
+  assert.deepEqual(await recoverUpdate(host(), '__proto__'), done)
+  assert.deepEqual(await recoverUpdate(host(), 'constructor'), { kind: 'unknown' })
+})
+
+test('an answer that arrives after a change of account or grant is saved but not shown', async t => {
+  const changes: [string, (w: ReturnType<typeof world>['w']) => void][] = [
+    ['other account', w => { w.account = 'two' }], ['inaccessible', w => { w.granted.delete('one o/r') }], ['inaccessible', w => { w.granted.set('one o/r', 2) }]]
+  for (const [kind, change] of changes) for (const during of ['read', 'send', 'receipt', 'known'] as const) {
+    const { w, host } = world(t), desk = host(), seen = await inspect(desk), once = () => { w.onRead = w.onReceipt = () => {}; change(w) }
+    if (during === 'read') { w.onRead = once; assert.deepEqual(await inspectTarget(desk, github), { kind }); continue }
+    if (during === 'send') w.onSend = () => { w.onSend = () => {}; void Promise.resolve().then(() => change(w)) }
+    w.lose = during === 'receipt'
+    const sent = await updateTarget(desk, seen, pause, 'k')
+    if (during === 'send') assert.deepEqual(sent, { kind })
+    if (during === 'receipt') w.onReceipt = once
+    // The answer is known already. The change comes with the last reply of the live read.
+    if (during === 'known') w.onRead = () => { if (w.calls.at(-1)!.includes('/events')) once() }
+    if (during !== 'send') assert.deepEqual(await recoverUpdate(desk, 'k'), { kind })
+    w.account = 'one'
+    w.granted.set('one o/r', 3)
+    assert.deepEqual(await recoverUpdate(host(), 'k'), { kind: 'changed', key: 'k', target: ref, receipt: 'R1' })
+    assert.equal(w.sent.length, 1)
+  }
+})
+
+test('another account learns nothing about an open edit, and sends no second one', async t => {
+  const { w, host } = world(t)
+  w.vanish = true
+  await updateTarget(host(), await inspect(host()), pause, 'secret')
+  w.account = 'two'
+  assert.deepEqual(await updateTarget(host(), await inspect(host()), pause, 'k'), { kind: 'busy' })
+  assert.deepEqual(await updateTarget(host(), await inspect(host()), pause, 'secret'), { kind: 'conflict' })
+  assert.equal(w.sent.length, 1)
+})
+
 test('two hosts at once send one edit', async t => {
   for (const keys of [['k', 'k'], ['k', 'k2']]) {
     const { w, host } = world(t), seen = await inspect(host())
@@ -237,7 +281,7 @@ test('a tracker without a safe edit, and every creation, leaves one proposal for
     assert.deepEqual(await updateTarget(desk, seen, change, key), proposal)
     assert.deepEqual(await updateTarget(host(), seen, change, key), proposal)
     assert.deepEqual(await updateTarget(host(), seen, { do: 'create', title: 'Changed' }, key), { kind: 'conflict' })
-    desk.transact(({ operations }) => assert.deepEqual([operations[key].change, operations[key].revision], [change, seen.ticket.revision]))
+    desk.transact(({ operations }) => assert.deepEqual([operations.get(key)?.change, operations.get(key)?.revision], [change, seen.ticket.revision]))
   }
   // Without support, the history does not matter.
   w.lostPage = true
@@ -277,7 +321,10 @@ test('viewers read saved pages at their original time after a restart, without o
   w.granted.delete('one o/r')
   assert.deepEqual([show(one, cursor), show(one)], [denied, denied])
   assert.equal(show(two, theirs).kind, 'ok')
-  w.granted.add('two P')
+  // A new grant opens the first page again, but no old cursor.
+  w.granted.set('one o/r', 2)
+  assert.deepEqual([show(one).observedAtMs, show(one, cursor), show(one, show(one).next).observedAtMs], [200, denied, 210])
+  w.granted.set('two P', 1)
   assert.deepEqual(show({ account: 'two', project: 'P' }), { kind: 'unavailable' })
   assert.deepEqual(w.calls, [])
   // A decision reads the tracker again, although a saved page exists.

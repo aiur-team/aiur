@@ -16,27 +16,32 @@ export type Change = { do: 'remove label', label: string } | { do: 'create', tit
 type Operation = { account: string, request: Request, revision: string, change: Change, edit?: Edit, state: 'sent' | 'changed' | 'stale' | 'moved' | 'proposal', receipt?: string }
 type SavedPage = { account: string, project: string, snapshot: string, number: number, observedAtMs: number, rows: readonly Ticket[], more: boolean }
 /** Records that every host shares and that outlive a restart. */
-export type Records = { operations: Record<string, Operation>, pages: SavedPage[] }
+export type Records = { operations: Map<string, Operation>, pages: SavedPage[] }
 export type Desk = {
   account(): string
-  /** Whether this account may still read the project. This must not ask the tracker. */
-  granted(account: string, project: string): boolean
+  /** The generation of the current grant, or undefined without one. A new grant has a new number. This must not ask the tracker. */
+  grant(account: string, project: string): number | undefined
   adapter(provider: string, account: string): Adapter | undefined
   /** Run one change of the shared records at a time, and save it before returning. */
   transact<T>(change: (records: Records) => T): T
 }
 export type Inspection = { kind: 'ok', account: string, request: Request, ticket: Ticket }
-/** `moved` means that the label changed since then. It does not say who did it. */
+/** `moved` means that the label changed since then. It does not say who did it. `busy` means that another account has an open edit of this label. */
 export type Outcome = { kind: 'changed' | 'moved' | 'stale' | 'uncertain' | 'proposal', key: string, target: string, receipt?: string } |
-  { kind: 'conflict' | 'other account' | 'inaccessible' | 'unknown' }
+  { kind: 'conflict' | 'busy' | 'other account' | 'inaccessible' | 'unknown' }
+
+/** Give an answer only while the same account still has the same grant. Everything can change during a read. */
+function disclose<T>(desk: Desk, account: string, project: string, grant: number | undefined, answer: () => T) {
+  if (desk.account() !== account) return { kind: 'other account' } as const
+  return grant === undefined || desk.grant(account, project) !== grant ? { kind: 'inaccessible' } as const : answer()
+}
 
 /** Read one ticket live for a decision. A saved dashboard page is never used here. */
 export async function inspectTarget(desk: Desk, request: Request): Promise<Inspection | { kind: 'not installed' | 'inaccessible' | 'unmapped' | 'other account' }> {
-  const account = desk.account(), asked = structuredClone(request), adapter = desk.adapter(asked.provider, account)
+  const account = desk.account(), asked = structuredClone(request), adapter = desk.adapter(asked.provider, account), grant = desk.grant(account, asked.project)
   if (!adapter) return { kind: 'not installed' }
   const ticket = await read(asked, adapter.fetchPage)
-  if (desk.account() !== account) return { kind: 'other account' }
-  return ticket.kind === 'ok' ? { kind: 'ok', account, request: asked, ticket } : { kind: ticket.kind }
+  return disclose(desk, account, asked.project, grant, () => ticket.kind === 'ok' ? { kind: 'ok', account, request: asked, ticket } : { kind: ticket.kind })
 }
 
 // The newest event of this label, or null if it was never set. Undefined means that a part of the history is missing.
@@ -54,20 +59,23 @@ const outcome = (key: string, saved: Operation): Outcome =>
  * @param key - The key that was saved before the edit left the first host.
  */
 export async function recoverUpdate(desk: Desk, key: string): Promise<Outcome> {
-  const saved = desk.transact(({ operations }) => Object.hasOwn(operations, key) ? structuredClone(operations[key]) : undefined)
+  const saved = desk.transact(({ operations }) => structuredClone(operations.get(key)))
   if (!saved) return { kind: 'unknown' }
-  if (desk.account() !== saved.account) return { kind: 'other account' }
+  const { account, request: { provider, project } } = saved, grant = desk.grant(account, project)
+  if (desk.account() !== account) return { kind: 'other account' }
   const now = await inspectTarget(desk, saved.request)
   if (now.kind !== 'ok') return { kind: now.kind === 'other account' ? now.kind : 'inaccessible' }
   if (saved.state !== 'sent' || !saved.edit) return outcome(key, saved)
-  const receipt = await desk.adapter(saved.request.provider, saved.account)?.receipt?.(saved.edit).catch(() => undefined)
+  const receipt = await desk.adapter(provider, account)?.receipt?.(saved.edit).catch(() => undefined)
   const last = lastLabel(now.ticket, saved.edit.label)
   const state = receipt ? 'changed' : last && last.id !== saved.edit.expectedRevision ? 'moved' : 'sent'
-  return desk.transact(({ operations }) => {
+  const settled = desk.transact(({ operations }) => {
     // The first host can have saved its answer in the meantime.
-    if (operations[key].state === 'sent') operations[key] = { ...operations[key], state, ...(receipt && { receipt }) }
-    return outcome(key, operations[key])
+    const latest = operations.get(key)!
+    if (latest.state === 'sent') operations.set(key, { ...latest, state, ...(receipt && { receipt }) })
+    return outcome(key, operations.get(key)!)
   })
+  return disclose(desk, account, project, grant, () => settled)
 }
 
 /**
@@ -76,11 +84,14 @@ export async function recoverUpdate(desk: Desk, key: string): Promise<Outcome> {
  */
 export async function updateTarget(desk: Desk, seen: Inspection, change: Change, key: string): Promise<Outcome> {
   if (!key.trim()) throw new TypeError('Name the operation')
-  const { account, request, ticket: { ref, revision } } = seen, wanted = structuredClone({ account, request, revision, change })
+  // The caller can change its objects during a read. From here on, only this copy counts.
+  const { ref, revision } = seen.ticket, wanted = structuredClone({ account: seen.account, request: seen.request, revision, change })
+  const { account, request } = wanted, grant = desk.grant(account, request.project)
   if (desk.account() !== account) return { kind: 'other account' }
   const known = ({ operations }: Records) => {
-    if (!Object.hasOwn(operations, key)) return undefined
-    const { account, request, revision, change } = operations[key]
+    const saved = operations.get(key)
+    if (!saved) return undefined
+    const { account, request, revision, change } = saved
     return same({ account, request, revision, change }, wanted) ? 'same' : 'conflict'
   }
   const earlier = desk.transact(known)
@@ -89,7 +100,7 @@ export async function updateTarget(desk: Desk, seen: Inspection, change: Change,
   const now = await inspectTarget(desk, request), target = ref
   if (now.kind !== 'ok') return { kind: now.kind === 'other account' ? now.kind : 'inaccessible' }
   if (now.ticket.ref !== ref || now.ticket.revision !== revision) return { kind: 'stale', key, target }
-  const adapter = desk.adapter(request.provider, account), label = change.do === 'remove label' ? change.label : undefined
+  const adapter = desk.adapter(request.provider, account), label = wanted.change.do === 'remove label' ? wanted.change.label : undefined
   let edit: Edit | undefined
   if (label !== undefined && adapter?.removeControl && now.ticket.capabilities.includes('remove-control-label')) {
     const last = lastLabel(now.ticket, label)
@@ -101,19 +112,21 @@ export async function updateTarget(desk: Desk, seen: Inspection, change: Change,
   const next = desk.transact(records => {
     const raced = known(records)
     if (raced) return raced
-    const twin = edit && Object.entries(records.operations).find(([, other]) => other.state === 'sent' && targetOf(other) === ref && same(other.edit, edit))
-    if (twin) return outcome(twin[0], twin[1])
-    records.operations[key] = { ...wanted, ...(edit && { edit }), state: edit ? 'sent' : 'proposal' }
-    return edit ? 'send' : outcome(key, records.operations[key])
+    const twin = edit && [...records.operations].find(([, other]) => other.state === 'sent' && targetOf(other) === ref && same(other.edit, edit))
+    if (twin) return twin[1].account === account ? outcome(...twin) : { kind: 'busy' } as const
+    const saved: Operation = { ...wanted, ...(edit && { edit }), state: edit ? 'sent' : 'proposal' }
+    records.operations.set(key, saved)
+    return edit ? 'send' : outcome(key, saved)
   })
   if (typeof next === 'object') return next
   if (next !== 'send') return next === 'same' ? recoverUpdate(desk, key) : { kind: 'conflict' }
   const result = await adapter!.removeControl!(edit!).catch(() => ({ kind: 'uncertain' as const }))
-  return desk.transact(({ operations }) => {
+  const done = desk.transact(({ operations }) => {
     // The adapter answers "unsupported" before it sends anything.
-    if (result.kind !== 'uncertain') operations[key] = { ...operations[key], state: result.kind === 'unsupported' ? 'proposal' : result.kind, ...('receipt' in result && { receipt: result.receipt }) }
-    return outcome(key, operations[key])
+    if (result.kind !== 'uncertain') operations.set(key, { ...operations.get(key)!, state: result.kind === 'unsupported' ? 'proposal' : result.kind, ...('receipt' in result && { receipt: result.receipt }) })
+    return outcome(key, operations.get(key)!)
   })
+  return disclose(desk, account, request.project, grant, () => done)
 }
 
 /**
@@ -122,12 +135,13 @@ export async function updateTarget(desk: Desk, seen: Inspection, change: Change,
  * @returns Rows with the time of the original reading.
  */
 export function viewPage(desk: Desk, viewer: { account: string, project: string }, cursor?: string) {
-  const { account, project } = viewer, denied = { kind: 'denied' } as const
-  if (!desk.granted(account, project)) return denied
-  let at: { account?: unknown, project?: unknown, snapshot?: unknown, number?: unknown } | null = null
+  const { account, project } = viewer, denied = { kind: 'denied' } as const, grant = desk.grant(account, project)
+  if (grant === undefined) return denied
+  let at: { grant?: unknown, account?: unknown, project?: unknown, snapshot?: unknown, number?: unknown } | null = null
   if (cursor !== undefined) {
     try { at = JSON.parse(cursor) } catch { return denied }
-    if (at?.account !== account || at.project !== project) return denied
+    // A cursor ends with its grant, also when the account gets a new one.
+    if (at?.account !== account || at.project !== project || at.grant !== grant) return denied
   }
   const page = desk.transact(({ pages }) => {
     const own = pages.filter(one => one.account === account && one.project === project)
@@ -136,5 +150,5 @@ export function viewPage(desk: Desk, viewer: { account: string, project: string 
   })
   if (!page) return { kind: 'unavailable' } as const
   const { rows, observedAtMs, snapshot, number, more } = page
-  return { kind: 'ok', rows, observedAtMs, next: more ? JSON.stringify({ account, project, snapshot, number: number + 1 }) : undefined } as const
+  return { kind: 'ok', rows, observedAtMs, next: more ? JSON.stringify({ account, project, grant, snapshot, number: number + 1 }) : undefined } as const
 }
