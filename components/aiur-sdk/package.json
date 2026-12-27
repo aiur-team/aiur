@@ -4,14 +4,23 @@
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
+  "engines": { "node": ">=24.2.0" },
+  "peerDependencies": { "@types/node": "^24.0.0" },
+  "peerDependenciesMeta": { "@types/node": { "optional": true } },
   "files": [
     "dist/bind.js", "dist/bind.d.ts",
+    "dist/native.js", "dist/native.d.ts",
+    "dist/http.js", "dist/http.d.ts",
     "NOTICE"
   ],
   "exports": {
-    "./bind": { "types": "./dist/bind.d.ts", "import": "./dist/bind.js" }
+    "./bind": { "types": "./dist/bind.d.ts", "import": "./dist/bind.js" },
+    "./native": { "types": "./dist/native.d.ts", "import": "./dist/native.js" },
+    "./http": { "types": "./dist/http.d.ts", "import": "./dist/http.js" }
   },
   "aiurTypes": {
-    "./bind": "web+node"
+    "./bind": "web+node",
+    "./native": "node",
+    "./http": "web+node"
   }
 }
