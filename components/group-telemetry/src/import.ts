@@ -34,13 +34,20 @@ function transaction<T>(db: DatabaseSync, work: () => T): T {
   }
 }
 
+function query(db: DatabaseSync, sql: string) {
+  const statement = db.prepare(sql)
+  statement.setReturnArrays(false)
+  statement.setReadBigInts(false)
+  return statement
+}
+
 // A correction gets its own position and points back. Nothing is rewritten.
 function journal(db: DatabaseSync): Pick<Store, 'get' | 'set'> {
   const split = (key: string) => {
     const parts = JSON.parse(key) as unknown[], seq = Number(parts.pop())
     return [JSON.stringify(parts), seq] as const
   }
-  const rows = (key: string) => db.prepare(
+  const rows = (key: string) => query(db,
     'SELECT position, entry FROM observations WHERE stream=? AND seq=? ORDER BY revision').all(...split(key))
   return {
     get: key => rows(key).map(row => JSON.parse(String(row.entry))),
@@ -82,7 +89,8 @@ export async function importTrace(trace: Trace, db: DatabaseSync, most: number) 
     if (!Number.isSafeInteger(offset) || offset < 0) throw new Error('unusable position')
     return offset
   }
-  const saved = () => position(Number(db.prepare('SELECT offset FROM imports WHERE file=? AND epoch=?').get(file, fileEpoch)?.offset ?? 0))
+  const saved = () => position(Number(query(db, 'SELECT offset FROM imports WHERE file=? AND epoch=?')
+    .get(file, fileEpoch)?.offset ?? 0))
   const from = transaction(db, saved), counts = { inserted: 0, superseded: 0, duplicate: 0, rejected: 0 }
   const page = await trace.read(from, most)
   if (page.length > most) throw new Error('page larger than requested')
@@ -116,7 +124,7 @@ export async function importTrace(trace: Trace, db: DatabaseSync, most: number) 
  */
 export function coverage(stream: Pick<Observation, 'scope' | 'source' | 'epoch'>, db: DatabaseSync) {
   const { scope: { project, run, attempt }, source, epoch } = stream
-  const rows = db.prepare(`SELECT seq, lead(seq) OVER (ORDER BY seq) AS next FROM
+  const rows = query(db, `SELECT seq, lead(seq) OVER (ORDER BY seq) AS next FROM
     (SELECT DISTINCT seq FROM observations WHERE stream=?) ORDER BY seq`)
     .all(JSON.stringify([project, run, attempt, source, epoch])) as { seq: number, next: number | null }[]
   if (!rows.length) return null

@@ -52,6 +52,25 @@ test('feature: a growing log file is imported across restarts with a character s
   assert.deepEqual(observations, saved(whole))
 })
 
+for (const returnArrays of [false, true]) for (const readBigInts of [false, true]) {
+  test(`resume a trace and fill a gap with returnArrays=${returnArrays}, readBigInts=${readBigInts}`, async t => {
+    const db = new DatabaseSync(':memory:', { returnArrays, readBigInts })
+    t.after(() => db.close())
+    const sample = () => db.prepare('SELECT 1 AS n').get()
+    const before = sample()
+    const first = lines(event(1), event(3))
+    const full = Buffer.concat([first, lines(event(2), event(3))])
+    await importTrace(trace('log', first), db, 4096)
+    assert.deepEqual(coverage(stream, db), { first: 1, last: 3, events: 2, gaps: [{ from: 2, to: 2 }] })
+    assert.deepEqual(await importTrace(trace('log', full), db, 4096),
+      { ...none, state: 'imported', offset: full.length, inserted: 1, duplicate: 1 })
+    assert.deepEqual(coverage(stream, db), { first: 1, last: 3, events: 3, gaps: [] })
+    assert.deepEqual(await importTrace(trace('log', full), db, 4096),
+      { ...none, state: 'waiting', offset: full.length })
+    assert.deepEqual(sample(), before)
+  })
+}
+
 test('1,3 then 2,3 twice closes the gap with three observations', async t => {
   const db = memory(t)
   await importTrace(trace('a', lines(event(1), event(3))), db, 4096)
