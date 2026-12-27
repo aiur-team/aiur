@@ -233,9 +233,11 @@ export function mountTicketDetail(root: HTMLElement, options: DetailOptions) {
   }
   /** May this part act now? */
   function mayAct(name: Name) {
-    // Ask the host first. Its answer can come with the end of the access.
-    const give = granted()[name], part = mounted.get(name), { state } = controller, detail = controller.detail(now())
-    return !!give && !!part && !!detail && allowed(state) && fits(name, part, state, detail)
+    const part = mounted.get(name)
+    if (!part) return false
+    // Asking the host can end this part's access or replace it.
+    const give = granted()[name], { state } = controller, detail = controller.detail(now())
+    return !!give && mounted.get(name) === part && !!detail && allowed(state) && fits(name, part, state, detail)
   }
 
   function safe(href: string) {
@@ -392,13 +394,18 @@ export function mountTicketDetail(root: HTMLElement, options: DetailOptions) {
     open(key: TicketKey, returnFocus: HTMLElement) {
       if (disposed || !root.isConnected || ![key.project, key.repository, key.ticket, key.generation].every(part => typeof part === 'string' && part.trim())) return false
       const { project, repository, ticket, generation } = key
-      const mine = visit = { key: { project, repository, ticket, generation }, back: returnFocus }
+      // Ending a slot can synchronously report a lost stream. Retire its opening before exposing the next key.
+      const opening = ++turn
+      visit = null
+      page.clearInterval(clock)
+      controller.close()
+      if (disposed || turn !== opening) return false
       clear()
-      if (visit !== mine) return false
+      if (disposed || turn !== opening) return false
+      const mine = visit = { key: { project, repository, ticket, generation }, back: returnFocus }
       if (!dialog.open) dialog.showModal()
       title.focus({ preventScroll: true })
       if (visit !== mine) return false
-      page.clearInterval(clock)
       // A claim can run out and an age grows without any change.
       clock = page.setInterval(() => { render() }, 10_000)
       controller.open(mine.key)

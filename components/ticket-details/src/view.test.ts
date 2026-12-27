@@ -398,6 +398,32 @@ test('another ticket replaces the first one, and a late answer or a removed host
   await page.close()
 })
 
+test('an old stream ending during a switch cannot grant details to the next opening', async () => {
+  for (const ticket of ['5', '4']) {
+    const { page, open, act, given } = await start()
+    await open('4')
+    const count = (await given()).length
+    const loading = await act(ticket => {
+      const { w, snapshot } = kit as Built, old = w.notice!
+      w.hold = true
+      w.access = false
+      w.states = []
+      w.inside.end = () => old({ status: 'lost' })
+      w.inside.card = () => w.log.push('early card')
+      w.inside.slots = () => w.log.push('early slots')
+      w.dialog.open(snapshot(ticket, 1).key, document.querySelector<HTMLElement>('#other')!)
+      return null
+    }, ticket)
+    assert.equal(loading.said, 'Loading…')
+    const before = await page.run(() => [kit.w.states, kit.w.log.filter(entry => entry.startsWith('early')), kit.w.given.length])
+    assert.deepEqual(before, [['loading'], [], count])
+    const denied = await act(() => { kit.w.waiting.shift()!(); return null })
+    assert.equal(denied.said, 'You have no access to this ticket')
+    assert.ok((await given()).every(([, , , ended, current]) => ended && !current))
+    await page.close()
+  }
+})
+
 test('removing the open dialog gives the focus back and ends every host part', async () => {
   const { page, open, act, given, log } = await start()
   await open()
