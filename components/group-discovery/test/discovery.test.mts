@@ -45,11 +45,58 @@ test('an older installation is incompatible, and a removed ID does not fall back
   assert.match(row('5. ')[1], /^No match/)
 })
 
-test('the lookup says nothing about access, so a lost grant needs another check', () => {
-  const found = saved()
-  assert.ok(Array.isArray(found))
-  assert.deepEqual(Object.keys(found[0]).filter(key => !(key in status)).sort(), ['availability', 'version'])
+type Check = { operation: string, major: number, version: string, effect: string, project: string, revision: number }
+/** A made-up client. The capability check stands in for BO-20 and answers for this moment only. */
+function client({ granted = true, missing = [] as string[], installed = versions.current, entries = catalog } = {}) {
+  const checks: Check[] = [], opened: string[] = [], effects: string[] = []
+  const port = {
+    granted, missing,
+    check(request: Check) { checks.push(request); return port.granted },
+    read(guide: string) { assert.ok(!port.missing.includes(guide), 'opened a missing guide'); opened.push(guide) },
+    invoke(operation: string) { effects.push('invoke ' + operation) }, edit(file: string) { effects.push('edit ' + file) }, install(name: string) { effects.push('install ' + name) },
+  }
+  /** The steps of the page for the saved ID. */
+  function resolve() {
+    const found = saved(entries, installed)
+    if (!Array.isArray(found)) return found
+    const [{ operation, major, version, effect, guide, availability }] = found
+    if (availability !== 'installed') return availability
+    if (!port.check({ operation, major, version: version!, effect, project: 'orchard', revision: 12 })) return 'not permitted'
+    const needed = [...open(guide)], gone = needed.filter(name => port.missing.includes(name))
+    if (gone.length) return { missing: gone }
+    for (const name of needed) if (!opened.includes(name)) port.read(name)
+    return operation
+  }
+  return { port, checks, opened, effects, resolve }
+}
+
+test('a lost grant is noticed by a new check, although the lookup did not change', () => {
+  const lookup = saved(), { port, checks, opened, effects, resolve } = client()
+  assert.ok(Array.isArray(lookup))
+  assert.deepEqual(Object.keys(lookup[0]).filter(key => !(key in status)).sort(), ['availability', 'version'])
+  assert.equal(resolve(), 'pause.status')
+  port.granted = false
+  assert.deepEqual([saved(), resolve()], [lookup, 'not permitted'])
+  port.granted = true
+  assert.equal(resolve(), 'pause.status')
+  // One check for each use, for exactly this operation, version, effect and project.
+  const request = { operation: 'pause.status', major: 2, version: '2.1.0', effect: 'read', project: 'orchard', revision: 12 }
+  assert.deepEqual(checks, [request, request, request])
+  assert.deepEqual([opened, effects], [['guides/pause-status.md', 'guides/project-scope.md'], []])
   assert.match(row('6. ')[1], /fresh capability check\]\(\.\.\/\.\.\/capability-routing\/SKILL\.md\)/)
+})
+
+test('a missing required guide stops before any guide is opened, and a missing optional one does not', () => {
+  const required = client({ missing: ['guides/project-scope.md'] }), optional = client({ missing: ['guides/history.md'] })
+  assert.deepEqual([required.resolve(), required.opened, required.effects], [{ missing: ['guides/project-scope.md'] }, [], []])
+  assert.deepEqual([optional.resolve(), optional.opened, optional.effects], ['pause.status', ['guides/pause-status.md', 'guides/project-scope.md'], []])
+  assert.match(row('7. ')[2], /^None/)
+  assert.equal(row('8. ')[2], 'The same')
+  // An incompatible or removed operation needs no check and opens nothing.
+  for (const stopped of [client({ installed: versions.older }), client({ entries: [project] })]) {
+    assert.ok(['incompatible', 'noMatch'].includes(stopped.resolve() as string))
+    assert.deepEqual([stopped.checks, stopped.opened, stopped.effects], [[], [], []])
+  }
 })
 
 test('the byte counts of the page follow from the required guides', () => {
