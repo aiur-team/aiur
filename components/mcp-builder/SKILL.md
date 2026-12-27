@@ -56,6 +56,6 @@ const reply = await client.callTool({
 - **Member of P.** Expect exactly one listed tool and the same two scenes through both paths. The adjacent CLI-enabled `deleteScene` stays absent. Calling it returns unknown tool with zero mutations.
 - **Missing project.** The SDK validates the owner's schema before dispatch. Expect invalid input and zero reads.
 - **Access revoked after discovery.** Expect denial and zero scene reads, even for an already queued call.
-- **Host upgraded.** Compare the live owner, operation, major and effect with the saved selection immediately before dispatch. If any changed, block the cached call before the handler runs. Require fresh selection. A familiar name cannot transfer permission.
+- **Host upgraded.** Compare the live owner, operation, major, effect, scope, schema and handler binding with the trusted snapshot immediately before dispatch, even within the same major. If any changed, block the cached call before the handler runs. Require fresh selection. A familiar name cannot transfer permission.
 
 If either path disagrees, keep the proposed tool disabled and report the differing case.

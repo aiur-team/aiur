@@ -19,7 +19,7 @@ Use `/aiur-run session` for a local terminal. Verify the installed owner, versio
 | Confirmed absence on an authorized new open | Serialize lookup and detached creation on the owner. Capture and verify IDs. Concurrent callers reuse the winner. |
 | Lost create reply | Reconcile the original request before retrying. Hold while uncertain. Reserve `create_failed` for confirmed failure. |
 
-For `openShell`, report `serverInstance`, `sessionId`, `paneId`, `created` and a display-only `attachHint`. Only a verified new shell sets `created=true`. Foreground (`attach`) joins from this client. Background (`background`) returns without attaching. Presentation never changes the match or detaches another client.
+Keep the verified window ID in the owner’s private binding. For `openShell`, report `serverInstance`, `sessionId`, `paneId`, `created` and a display-only `attachHint`. Only a verified new shell sets `created=true`. Foreground (`attach`) joins from this client. Background (`background`) returns without attaching. Presentation never changes the match or detaches another client.
 
 ## Check two worktrees named app
 
@@ -37,8 +37,10 @@ Request `alias/app` with `dev-3` in the background, then attach at `team one/app
 
 Runner owns admission, launch, cancellation and recovery. A surviving shell cannot establish worker health.
 
+A private scratch helper has no managed tab. Use the parent’s existing delegation policy. If an operator must be able to address the worker, require the managed path.
+
 - **Choose before launch.** Require detached input, output and supervision. With `layout=tabs`, use one managed tmux session per project and trust boundary. Bind the owner instance and boot, user, repository, account and isolation. Require equivalent visibility and control across reachable panes. Protect the private server and socket from untrusted children. Isolate different trust levels at the OS boundary or decline.
 - **Reserve once.** Only `agentTab` with `prepare` can allocate for an admitted attempt. Serialize allocation on the owner. Recheck grants and capacity. Bind the opaque tab reference to group, launch root, profile, run, attempt, child, generation, native IDs and worker. Reuse an identical reservation, reject changed intent and reconcile lost replies with Runner.
 - **Try two attempts.** In one checkout, X and Y share managed session `$20` with named tmux windows `orbit-42-audio-x7` (`@30`, `%40`) and `orbit-42-test-y2` (`@31`, `%41`). No new OS windows. Repeating X returns its original tab. Use public display aliases of up to 48 ASCII letters, digits and hyphens. Labels grant no control.
 - **Return safely.** Require the stored reference and current grants for each action. Focus only the original live worker. Offer passive viewing only if enforced throughout. Never expose the socket. Detach only this client. Retire only an owned, finished, unoccupied tab after saving the result and checking for surviving processes or user panes.
-- **Respect limits.** At `max_tabs`, never evict active work or open spillover windows. With a full group, layout off, missing tmux or unsafe detachment, use a qualified native route only if it preserves lifetime, identity, permissions, cancellation, history, messaging and review. Disclose a missing optional view. For a required view, wait or report `unsupported`. Never relaunch from a lookup.
+- **Respect limits.** At `max_tabs`, never evict active work or open spillover windows. With a full group, layout off, missing tmux or unsafe detachment, use a qualified native route only if it preserves lifetime, identity, permissions, cancellation, history, messaging and review. Disclose a missing optional view. If no route satisfies every required capability, wait or report `unsupported`. Never relaunch from a lookup.
