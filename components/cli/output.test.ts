@@ -158,6 +158,26 @@ test('a lossy or unserializable value fails without writing a partial or mislead
   }
 })
 
+test('a closed warning stream cannot reverse the status of a delivered result', () => {
+  const lines: string[] = []
+  for (const [outcome, status] of [[success(ticket), 0], [stale, 1], [{ ok: false, code: 'usage' }, 2]] as const) {
+    const exit = emitResult({
+      outcome, json: true, status, warnings: ['partial'],
+      stdout: { write(line) { lines.push(line) } },
+      stderr: { write() { throw Error('diagnostics closed') } },
+    })
+    assert.equal(exit, status)
+    assert.deepEqual(lines.splice(0), [JSON.stringify(outcome) + '\n'])
+  }
+})
+
+test('a damaged receipt keeps only its key for reconciliation', () => {
+  const broken = { ok: false, code: 'uncertain', key: 'k7', result: 3n } as const
+  const reply = capture({ outcome: broken, json: true })
+  assert.equal(reply.status, 1)
+  assert.deepEqual(JSON.parse(reply.out), { ok: false, code: 'uncertain', key: 'k7' })
+})
+
 test('a failed stdout write returns a runtime failure without retries or redirecting the reply', () => {
   const writes: string[] = []
   const status = emitResult({

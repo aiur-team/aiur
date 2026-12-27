@@ -22,6 +22,12 @@ function encode(outcome: Format['outcome']) {
   }
 }
 
+function damaged(outcome: Format['outcome']) {
+  const key = Object.getOwnPropertyDescriptor(outcome, 'key')?.value
+  return typeof key === 'string' && key.trim() ? { ok: false as const, code: 'uncertain', key }
+    : { ok: false as const, code: 'invalidResult' }
+}
+
 function display(value: unknown): string {
   if (value === null) return 'unknown'
   if (typeof value === 'string') return value
@@ -55,15 +61,19 @@ function human(outcome: Format['outcome']) {
 export function emitResult(input: Format): 0 | 1 | 2 {
   const { stdout, stderr } = input
   const record = encode(input.outcome)
-  const outcome = record ? input.outcome : { ok: false as const, code: 'invalidResult' }
+  const outcome = record ? input.outcome : damaged(input.outcome)
   const text = input.json
     ? (record ?? JSON.stringify(outcome)).replace(controls, ch => '\\u' + ch.charCodeAt(0).toString(16).padStart(4, '0'))
     : human(outcome).replace(controls, ' ')
   try {
     stdout.write(text + '\n')
-    for (const warning of input.warnings ?? []) stderr.write(warning.replace(controls, ' ') + '\n')
   } catch {
     return 1
+  }
+  try {
+    for (const warning of input.warnings ?? []) stderr.write(warning.replace(controls, ' ') + '\n')
+  } catch {
+    // The result already reached stdout. A failed warning cannot change the owner's status.
   }
   if (outcome.ok) return 0
   return input.status === 2 && outcome.code === 'usage' ? 2 : 1
