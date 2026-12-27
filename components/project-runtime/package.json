@@ -6,9 +6,13 @@
   "type": "module",
   "files": [
     "dist/context.js", "dist/context.d.ts",
+    "dist/generation.js", "dist/generation.d.ts",
+    "dist/launch.js", "dist/launch.d.ts",
     "NOTICE"
   ],
   "exports": {
-    "./context": { "types": "./dist/context.d.ts", "import": "./dist/context.js" }
+    "./context": { "types": "./dist/context.d.ts", "import": "./dist/context.js" },
+    "./generation": { "types": "./dist/generation.d.ts", "import": "./dist/generation.js" },
+    "./launch": { "types": "./dist/launch.d.ts", "import": "./dist/launch.js" }
   }
 }
