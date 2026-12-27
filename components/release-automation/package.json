@@ -1,0 +1,14 @@
+{
+  "name": "@aiur/release-automation",
+  "version": "0.0.0-local",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "files": [
+    "dist/plan.js", "dist/plan.d.ts",
+    "NOTICE"
+  ],
+  "exports": {
+    "./plan": { "types": "./dist/plan.d.ts", "import": "./dist/plan.js" }
+  }
+}
