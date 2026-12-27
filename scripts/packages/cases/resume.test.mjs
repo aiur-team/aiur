@@ -36,6 +36,9 @@ test('Overlapping Workflow resumes share one Runner admission after a lost save 
     async mayStart() { return true },
   }
   const results = await Promise.all([resumeStep(input, store), resumeStep(input, store)])
+  for (const result of results) {
+    if (result.status !== 'start') assert.deepEqual(result, { status: 'stale' })
+  }
   const offers = results.filter(result => result.status === 'start')
   assert.ok(offers.length > 0)
   const { key } = offers[0]

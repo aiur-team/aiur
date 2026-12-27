@@ -19,7 +19,7 @@ test('a lost journal acknowledgement repeats neither the comment nor its live no
   const root = mkdtempSync(join(tmpdir(), 'replay-'))
   t.after(() => rmSync(root, { recursive: true, force: true }))
   const open = name => new DatabaseSync(join(root, name))
-  const notices = [], receipts = []
+  const delivered = [], notices = [], receipts = []
   const lost = new Error('acknowledgement lost after commit')
 
   async function sweep(page) {
@@ -31,6 +31,7 @@ test('a lost journal acknowledgement repeats neither the comment nor its live no
       async read(at) { return page(at, mirror) },
       async reread() { assert.fail('no disputed revisions') },
       async deliver(eventId, change) {
+        delivered.push(eventId)
         const saved = publish(stream, { ...channel, eventId, retain: true,
           digest: change.normalizedHash, ref: change.objectId })
         assert.equal(saved.failed, 0)
@@ -56,6 +57,7 @@ test('a lost journal acknowledgement repeats neither the comment nor its live no
   const first = replay(null)
   assert.deepEqual(notices, ['original'])
   assert.deepEqual(first.events.map(e => e.digest), ['original'])
+  assert.deepEqual(delivered, [first.events[0].eventId])
   assert.equal(first.through, 1)
   const after = { streamGeneration: first.streamGeneration, sequence: first.through }
   assert.deepEqual(receipts, [{ ...after, duplicate: false, failed: 0 }])
@@ -66,6 +68,7 @@ test('a lost journal acknowledgement repeats neither the comment nor its live no
     return 'deferred'
   }), { state: 'deferred', cursor: 'base', undelivered: 0 })
   assert.deepEqual(receipts.slice(1), [{ ...after, duplicate: true, failed: 0 }])
+  assert.deepEqual(delivered, [first.events[0].eventId, first.events[0].eventId])
   assert.deepEqual(notices, ['original'])
   assert.deepEqual(replay(after).events, [])
 
@@ -77,6 +80,7 @@ test('a lost journal acknowledgement repeats neither the comment nor its live no
   assert.deepEqual(receipts.slice(2), [{ ...after, sequence: 2, duplicate: false, failed: 0 }])
   const next = replay(after)
   assert.deepEqual(next.events.map(e => e.digest), ['edited'])
+  assert.equal(next.events[0].eventId, delivered[2])
   assert.notEqual(next.events[0].eventId, first.events[0].eventId)
   assert.equal(next.through, 2)
 })
