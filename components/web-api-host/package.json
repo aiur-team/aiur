@@ -1,0 +1,17 @@
+{
+  "name": "@aiur/web-api-host",
+  "version": "0.0.0-local",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "files": [
+    "dist/routes.js", "dist/routes.d.ts",
+    "NOTICE"
+  ],
+  "exports": {
+    "./routes": { "types": "./dist/routes.d.ts", "import": "./dist/routes.js" }
+  },
+  "aiurTypes": {
+    "./routes": "web+node"
+  }
+}
