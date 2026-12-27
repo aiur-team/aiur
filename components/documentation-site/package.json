@@ -6,9 +6,11 @@
   "type": "module",
   "files": [
     "dist/catalog.js", "dist/catalog.d.ts",
+    "dist/routes.js", "dist/routes.d.ts",
     "NOTICE"
   ],
   "exports": {
-    "./catalog": { "types": "./dist/catalog.d.ts", "import": "./dist/catalog.js" }
+    "./catalog": { "types": "./dist/catalog.d.ts", "import": "./dist/catalog.js" },
+    "./routes": { "types": "./dist/routes.d.ts", "import": "./dist/routes.js" }
   }
 }
