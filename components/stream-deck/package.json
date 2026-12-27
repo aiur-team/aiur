@@ -1,0 +1,14 @@
+{
+  "name": "@aiur/stream-deck",
+  "version": "0.0.0-local",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "files": [
+    "dist/binding.js", "dist/binding.d.ts",
+    "NOTICE"
+  ],
+  "exports": {
+    "./binding": { "types": "./dist/binding.d.ts", "import": "./dist/binding.js" }
+  }
+}
