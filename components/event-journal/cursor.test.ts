@@ -125,6 +125,22 @@ test('a damaged page is refused whole and reads normally after repair', t => {
   assert.equal(read(request, db, yes), 'corrupt')
 })
 
+test('a retained fact past the recorded end invalidates a gap, a partial page and an empty page', t => {
+  const db = memory(t), at = fill(db, 10, 2), other = { ...ready, origin: 'B' }
+  const neighbour = fill(db, 11, 2, other)
+  const setEnd = db.prepare('UPDATE streams SET last=? WHERE generation=?')
+  const page = (after: Cursor) => ids(read({ ...ready, after, limit: 1 }, db, yes))
+
+  setEnd.run(9, at(0).streamGeneration)
+  for (const after of [null, at(8), at(9)]) assert.equal(page(after), 'corrupt')
+  assert.deepEqual(ids(read({ ...other, after: neighbour(10), limit: 1 }, db, yes)), { ids: ['11'], through: 11 })
+
+  setEnd.run(10, at(0).streamGeneration)
+  assert.deepEqual(page(null), { gap: 9 })
+  assert.deepEqual(page(at(8)), { ids: ['9'], through: 9 })
+  assert.deepEqual(page(at(9)), { ids: ['10'], through: 10 })
+})
+
 test('a stream record that cannot be right is corrupt', t => {
   for (const damage of ["UPDATE streams SET last=2", "UPDATE streams SET last=0", "UPDATE facts SET sequence=0 WHERE sequence=1",
     "UPDATE streams SET generation=' '; UPDATE facts SET generation=' '"]) {

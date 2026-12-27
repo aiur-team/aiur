@@ -43,7 +43,8 @@ function page(stream: Filter, after: Cursor | null, limit: number, db: DatabaseS
     if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='facts'").get()) return 'corrupt'
     // One statement sees one snapshot, even while a writer adds or expires facts.
     rows = db.prepare(`SELECT s.generation, s.last, f.sequence, f.event, f.digest, f.ref,
-        (SELECT min(sequence) FROM facts WHERE generation = s.generation) AS oldest
+        (SELECT min(sequence) FROM facts WHERE generation = s.generation) AS oldest,
+        EXISTS (SELECT 1 FROM facts WHERE generation = s.generation AND sequence > s.last) AS pastEnd
       FROM streams s LEFT JOIN facts f ON f.generation = s.generation AND f.sequence > ? AND f.sequence <= ?
       WHERE s.project=? AND s.origin=? AND s.topic=? ORDER BY f.sequence`)
       .all(from, from + limit, stream.project, stream.origin, stream.topic)
@@ -57,7 +58,7 @@ function page(stream: Filter, after: Cursor | null, limit: number, db: DatabaseS
   const streamGeneration = String(rows[0].generation), last = Number(rows[0].last)
   // The newest fact is always kept, so an empty stream has lost data.
   const oldest = Number(rows[0].oldest ?? 0)
-  if (!named(streamGeneration) || !Number.isSafeInteger(last) || oldest < 1 || oldest > last) return 'corrupt'
+  if (!named(streamGeneration) || !Number.isSafeInteger(last) || oldest < 1 || oldest > last || rows[0].pastEnd) return 'corrupt'
   if (after && after.streamGeneration !== streamGeneration || from > last || from + 1 < oldest) {
     return { gap: { streamGeneration, oldest } }
   }
