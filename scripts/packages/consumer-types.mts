@@ -54,3 +54,20 @@ export function consumerInstalls(pkg: Manifest) {
   assert(!groups.size || alone.length, 'Keep an independent entry for ' + pkg.name)
   return { alone, integrations: [...groups.values()] }
 }
+
+export type Consumer = { entry: string, packages: string[] }
+
+/** TypeScript can reuse the first copy of a declaration and miss a later copy's missing dependency. */
+export function consumerPrograms(samples: Consumer[]) {
+  const programs: { files: string[], installed: Set<string> }[] = []
+  for (const { entry, packages } of samples) {
+    let program = programs.find(p => packages.every(name => !p.installed.has(name)))
+    if (!program) {
+      program = { files: [], installed: new Set() }
+      programs.push(program)
+    }
+    program.files.push(entry)
+    for (const name of packages) program.installed.add(name)
+  }
+  return programs.map(p => p.files)
+}

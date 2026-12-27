@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { consumerInstalls, consumerTypes } from '../scripts/packages/consumer-types.mts'
+import { consumerInstalls, consumerPrograms, consumerTypes } from '../scripts/packages/consumer-types.mts'
 
 const typed = { types: './dist/read.d.ts', import: './dist/read.js' }
 const fixture = {
@@ -40,6 +40,25 @@ test('the smallest install cannot silently omit all readers or hide an invalid p
   assert.throws(() => consumerInstalls({ ...withPeers, peerDependencies: {} }), /aiurPeers/)
   assert.throws(() => consumerInstalls({ ...withPeers, exports: { './check': typed, './listen': typed } }), /independent/)
   assert.throws(() => consumerInstalls({ ...withPeers, dependencies: { '@aiur/a': '1' } }), /aiurPeers/)
+})
+
+test('TypeScript never redirects an import to a different installation in either order', () => {
+  const full = { entry: 'a', packages: ['tests','dashboard','delivery','telemetry'] }
+  const small = { entry: 'b', packages: ['dashboard','delivery'] }
+  const extra = { entry: 'c', packages: ['other','delivery'] }
+  const unrelated = { entry: 'd', packages: ['usage'] }
+  assert.deepEqual(consumerPrograms([]), [])
+  assert.deepEqual(consumerPrograms([small]), [['b']])
+  for (const pair of [[full, small], [small, full]]) {
+    const samples = [...pair, extra, unrelated]
+    const groups = consumerPrograms(samples)
+    assert.equal(groups.length, 3)
+    assert.deepEqual(groups.flat().sort(), ['a','b','c','d'])
+    for (const entries of groups) {
+      const names = samples.filter(x => entries.includes(x.entry)).flatMap(x => x.packages)
+      assert.equal(names.length, new Set(names).size)
+    }
+  }
 })
 
 test('each typed import has its own environment even with optional Node types', () => {

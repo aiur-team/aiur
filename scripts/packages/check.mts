@@ -8,7 +8,7 @@ import { ts } from '../api-docs/inspect.mts'
 import { check, options } from './compile.mts'
 import { localPeers, requireCase, scenarios } from './index.mts'
 import { npm, pack } from './pack.mts'
-import { consumerInstalls, consumerTypes } from './consumer-types.mts'
+import { consumerInstalls, consumerPrograms, consumerTypes, type Consumer } from './consumer-types.mts'
 
 type Bundle = ReturnType<typeof pack>[number]
 
@@ -83,7 +83,7 @@ function probe(cwd: string, pkg: Bundle, keys: string[], entryName: string) {
     'for(const id of process.argv.slice(1)) await import(id)', ...files], {
     cwd, env: { HOME: cwd, TMPDIR: cwd }, timeout: 30_000,
   })
-  return entry
+  return { entry, packages: readdirSync(join(cwd, 'node_modules', '@aiur')) }
 }
 
 function alternate(work: string, manager: 'pnpm' | 'yarn', reference: string, bundles: Bundle[]) {
@@ -145,13 +145,13 @@ try {
     }
     return [...required]
   }
-  const node: string[] = [], browser: string[] = [], standard: string[] = []
+  const node: Consumer[] = [], browser: Consumer[] = [], standard: Consumer[] = []
   function consume(cwd: string, pkg: Bundle, keys: string[]) {
     for (const [platform, entries] of consumerTypes(pkg.owner.manifest, keys)) {
-      const entry = probe(cwd, pkg, entries, 'sample-' + platform + '.mts')
-      if (platform === 'standard') standard.push(entry)
-      if (platform === 'node' || platform === 'web+node') node.push(entry)
-      if (platform === 'web' || platform === 'web+node') browser.push(entry)
+      const sample = probe(cwd, pkg, entries, 'sample-' + platform + '.mts')
+      if (platform === 'standard') standard.push(sample)
+      if (platform === 'node' || platform === 'web+node') node.push(sample)
+      if (platform === 'web' || platform === 'web+node') browser.push(sample)
     }
   }
 
@@ -197,9 +197,9 @@ try {
   for (const file of readdirSync(dir)) {
     requireCase(file, readFileSync(join(dir, file), 'utf8'), slugs, exercised, names.includes('--all'))
   }
-  if (node.length) check(ts.createProgram(node, { ...options(), lib: ['lib.es2024.d.ts'], noEmit: true }))
-  if (standard.length) check(ts.createProgram(standard, { ...options(false), lib: ['lib.es2024.d.ts'], noEmit: true }))
-  if (browser.length) check(ts.createProgram(browser, { ...options(false), noEmit: true }))
+  for (const files of consumerPrograms(node)) check(ts.createProgram(files, { ...options(), lib: ['lib.es2024.d.ts'], noEmit: true }))
+  for (const files of consumerPrograms(standard)) check(ts.createProgram(files, { ...options(false), lib: ['lib.es2024.d.ts'], noEmit: true }))
+  for (const files of consumerPrograms(browser)) check(ts.createProgram(files, { ...options(false), noEmit: true }))
   console.log('package checks passed', (names.includes('--all') ? packages.length : names.length), 'packages', node.length + browser.length + standard.length, 'typed consumers')
 } finally {
   rmSync(work, { recursive: true, force: true })
