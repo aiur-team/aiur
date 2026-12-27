@@ -130,6 +130,15 @@ Every new import must work with just the package and its required dependencies. 
 
 Local packages can add public entries. Removing or redirecting an existing entry requires a maintainer to update the caller and version checks first. Register each new installed caller under the scenario that actually runs it in [the package tools](scripts/packages/index.mts).
 
+For a handoff, import the public entries used by the caller. Each case gets a separate offline project with the imported packages and their required dependencies. Run one example from the V1 root.
+
+| Command | What the check exercises |
+| --- | --- |
+| `node scripts/packages/check.mts project-setup group-skills configuration` | [Resume setup](scripts/packages/cases/setup.test.mjs) after losing a skill receipt. Preserve a newer edit and check the current limit before writing settings. |
+| `node scripts/packages/check.mts group-build-order group-tickets group-scheduler` | [Preview placement](scripts/packages/cases/placement.test.mjs) with missing delivery evidence, an expired observation and a restarted host. |
+
+The setup case writes temporary files. Both cases simulate permissions and host state. Neither launches a worker. A matching file alone cannot confirm skill ownership.
+
 For a nested package use `node scripts/packages/check.mts request-widget` for the installed entry or `node --test components/request/request-widget/card.test.ts` for its source. The broader `--for request` includes both the service and widget.
 
 Run `node scripts/packages/check.mts --all` to audit all libraries. It installs each package in a fresh npm project, checks the exact files and lock, then imports the public entries and checks their declarations. The Verify reader and evaluator also run against the same tarballs in pnpm and Yarn Classic, with working, missing and damaged peers. [Named caller tests](scripts/packages/cases) cover access, stale evidence, reconnect and admission. They do not demonstrate live provider access or browser rendering.
@@ -140,7 +149,7 @@ Keep the [synthetic fixture](components/group-testing/test/consumer.test.ts) for
 
 - A new ticket can add code before it has an installable entry. The job lists it under `unpacked` and still runs the source, type, test and model checks. Keep the owner manifest with a maintainer when the ticket allows only source and test.
 - Removing a manifest or its files while the shipped source remains fails CI. An existing public entry cannot depend on a file missing from the pack. A full `node scripts/ci/run.mts --all` audit refuses outstanding packaging gaps.
-- TypeScript callers of the SQLite entries need `@types/node` 24. The four packages declare this optional type peer and a Node engine minimum. Other packages are checked without those types.
+- TypeScript callers of the SQLite entries need `@types/node` 24. Packages exposing SQLite types declare this optional type peer and a Node engine minimum. Other packages are checked without those types.
 - Use `--offline` and the complete set of local tarballs. Never look up a private placeholder on a registry. Confirm scope ownership and release names before publication.
 
 ## Add a case
