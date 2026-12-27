@@ -11,14 +11,6 @@
   "exports": {
     "./bind": { "types": "./dist/bind.d.ts", "import": "./dist/bind.js" }
   },
-  "peerDependencies": {
-    "@types/node": "^24.0.0"
-  },
-  "peerDependenciesMeta": {
-    "@types/node": {
-      "optional": true
-    }
-  },
   "aiurTypes": {
     "./bind": "web+node"
   }
