@@ -9,6 +9,7 @@ import { ts } from '../api-docs/inspect.mts'
 import { checkSourceReferences } from '../packages/compile.mts'
 import { packagesFor } from './packages.mts'
 import { cratesFor } from './crates.mts'
+import { checkWireReport } from './wire.mts'
 import { plan } from './plan.mts'
 import { compare, snapshot } from './revisions.mts'
 
@@ -234,6 +235,42 @@ test('a renamed fixture or its reader needs a new declaration', () => {
     const moved = new Map(current)
     moved.delete(path)
     assert.throws(() => validateInputs(moved), /Missing declared/)
+  }
+})
+
+test('the Rust wire check follows its original bytes and model without selecting unrelated crates', () => {
+  const tool = 'checks/shared-contracts-rust/'
+  const model = 'docs/formal/BO-04.mts'
+  const fixture = 'components/shared-contracts/fixtures/versions.json'
+  for (const file of [tool + 'Cargo.toml', tool + 'Cargo.lock', tool + 'reader.rs', fixture, model]) {
+    const p = select(file)
+    assert.equal(p.wire, true, file)
+    assert.equal(p.full, undefined)
+    assert.deepEqual(p.crates, [])
+    assert.ok(p.models.includes('BO-04'))
+    if (file.startsWith(tool)) {
+      assert.deepEqual(p.packages, [])
+      assert.deepEqual(p.tests, [])
+    }
+    const removed = new Map(current)
+    removed.delete(file)
+    assert.throws(() => validateInputs(removed), /Missing declared/)
+  }
+  for (const unrelated of ['README.md', runner('src/session.ts'), 'docs/formal/BO-03.mts', 'scripts/packages/check.mts']) {
+    assert.equal(select(unrelated).wire, false, unrelated)
+  }
+  assert.ok(select(tool + 'unexpected.rs').full)
+  assert.equal(plan(undefined, current).wire, true)
+})
+
+test('green Rust totals cannot replace a missing or skipped comparison', () => {
+  const names = ['original_wire_bytes', 'floating_point_loses_a_revision', 'bounded_variants', 'original_major_spelling_and_unique_fields']
+  const output = names.map(name => 'test ' + name + ' ... ok').join('\n')
+    + '\ntest result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out;'
+  checkWireReport(output)
+  for (const name of names) assert.throws(() => checkWireReport(output.replace(name, 'another_test')), /Incomplete/)
+  for (const count of ['ignored', 'filtered out']) {
+    assert.throws(() => checkWireReport(output.replace('0 ' + count, '1 ' + count)), /Incomplete/)
   }
 })
 
