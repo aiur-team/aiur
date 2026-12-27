@@ -15,13 +15,13 @@ lab=$(mktemp -d /tmp/aiur-rejoin.XXXXXXXX) &&
   printf '%s\n' "$lab"
 ```
 
-In both terminals set `client=A` or `client=B` respectively. Approve only this project, physical root, account and clean Bash profile. Use the [native checks](../references/tmux.md) for that tuple. Prepare both terminals before the race.
+In both terminals set `client=A` or `client=B` respectively. Approve only this project, physical root, account and clean Bash profile. Prepare both terminals before the race. Run the [native check](../references/tmux.md#open-one-project-shell) in each with `name=app`, `socket="$lab/owner"` and `root="$lab/team one"`. Stop on refusal. Keep its `LC_ALL` for every call.
 
 ```bash
 root="$lab/team one"
 socket="$lab/owner"
 tm=(env -i HOME="$lab" PATH=/usr/bin:/bin SHELL=/bin/bash HISTFILE=/dev/null
-    TERM=xterm-256color LC_ALL=C "$tmux_bin" -S "$socket" -f /dev/null)
+    TERM=xterm-256color LC_ALL="$LC_ALL" "$tmux_bin" -S "$socket" -f /dev/null)
 fields='#{session_id}|#{window_id}|#{pane_id}|#{pane_dead}|#{session_path}|#{pane_pid}'
 cd -P -- "$root" && [[ $PWD == "$root" ]]
 ```
@@ -102,6 +102,7 @@ Leave the test directory with `cd -- /tmp` in A and B. After confirmed server ex
 
 ## Change one observation offline
 
+- Repeat in a fresh lab with `Zoë one` in place of `team one` and a separate `Zo_ one` directory. In UTF-8 both rows must name `Zoë one` exactly. A lookup as `Zo_ one` must fail. With only the C locale, reject the accented root before creation and leave no shell. A control character always fails.
 - Replace the detached shell with another `app` at a different root, or repeat its numbers on a fresh server. The old binding is stale. Make zero attachments and leave the replacement untouched. Check the unsafe shortcut too. A bare `app:` can find `app-test`. Require `=app:`. Report `unsupported` on incomplete identity even at exit zero.
 - Lose host A and try the same path on host B. Remote return is `unsupported`. Keep the saved result and refer recovery to Runner. For a simulated intake refusal `missing write grant`, return that reason with zero edits and no alternate route.
 - In a separate [managed tab simulation](../SKILL.md#keep-managed-agents-separate), detach both clients from X (`@30`, `%40`, worker `w7`). Recheck authority for every reachable pane, the stored group, root, profile, run, attempt, child, generation, server and native IDs. Focus X by its tab reference only while Runner verifies the original live worker. Replace worker `w7` or the server with the same native numbers. Refuse focus as `stale`. Leave the new pane untouched. Never prepare on return.

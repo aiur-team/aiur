@@ -6,15 +6,18 @@ Use this on the owning machine after [matching the workspace and profile](../SKI
 
 Use a stable, unique `name` for the approved tuple. Check the host boot, user, project, account, profile revision and canonical launch root on every open. The example profile runs Bash without startup files. Use it only when that is the approved profile. Never paste an instruction into a shell command or tmux format.
 
-Run the following fragments separately on the owner. Require the checks to pass **before any creation**. Reject control characters in every requested label and path before normalization. This example also excludes the format marker and field delimiter from roots.
+Run the following fragments separately on the owner. Require the checks to pass **before any creation**. Reject control characters in every requested label and path before normalization. Use the same locale for creation and lookup. On a host without a verified UTF-8 locale, accept only printable ASCII. Refuse any other path before opening a shell. This profile also excludes the format marker and field delimiter.
 
 ```bash
 export LC_ALL=C
+if [[ $(LC_ALL=C.UTF-8 locale charmap 2>/dev/null) == UTF-8 ]]; then
+  export LC_ALL=C.UTF-8
+fi
 tm=( "$tmux_bin" -S "$socket" -f /dev/null )
 fields='#{session_id}|#{window_id}|#{pane_id}|#{pane_dead}|#{session_path}'
 valid_target() {
   [[ $name =~ ^[A-Za-z0-9][A-Za-z0-9-]{0,47}$ ]] &&
-    [[ $root == /* && $root != *[[:cntrl:]#\|]* && -d $root && -x $root ]] &&
+    [[ $root == /* && $root =~ ^[[:print:]]+$ && $root != *[#\|]* && -d $root && -x $root ]] &&
     (cd -P -- "$root" && [[ $PWD == "$root" ]])
 }
 valid_target
