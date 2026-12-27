@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
+import { request, type Authority, type Project } from '../../request/request-service/open.ts'
 import type { Entry as Operation } from '../../group-discovery/catalog.ts'
 import type { Entry as Skill } from '../../group-skills/manifest.ts'
 import { runProfiledTurn } from '../src/profile.ts'
@@ -169,7 +170,7 @@ for (const [label, change, reason] of violations) {
   test('no provider access for ' + label, async () => {
     const f = worker()
     change(f.input)
-    assert.deepEqual(await f.invoke(), { kind: 'unsupported', unmet: [reason] })
+    assert.partialDeepStrictEqual(await f.invoke(), { kind: 'unsupported', unmet: [reason] })
     assert.deepEqual([f.state.starts, f.state.checks, f.deliveries.length, f.prompts.length], [0, 0, 0, 0])
   })
 }
@@ -201,12 +202,12 @@ test('removing the current grant or changing mandatory bytes on resume cannot re
   f.input.skills.manifest[0].required = [ref()]
   f.input.run.step = 'ship'
   assert.deepEqual(await f.invoke(), { kind: 'unsupported', unmet: ['profile'] })
-  assert.deepEqual([f.state.starts, f.state.checks, f.prompts.length], [1, 1, 1])
+  assert.deepEqual([f.state.starts, f.state.checks, f.prompts.length], [1, 2, 1])
   f.input.run.step = 'check'
   f.input.ticket = 'Continue the same check.'
   assert.equal((await f.invoke()).kind, 'done')
   assert.deepEqual(f.prompts, [ticket, 'Continue the same check.'])
-  assert.deepEqual([f.state.starts, f.state.checks, f.deliveries.length], [1, 2, expected.length])
+  assert.deepEqual([f.state.starts, f.state.checks, f.deliveries.length], [1, 4, expected.length])
 })
 
 test('duplicate pointer receipts and a foreign child receipt cannot unlock the first turn', async () => {
@@ -236,7 +237,7 @@ test('after compaction, retry only the procedure this session can no longer conf
   f.state.withhold = ''
   assert.equal((await f.invoke()).kind, 'done')
   assert.deepEqual(f.deliveries.map(row => row.body), [...expected, procedure, procedure])
-  assert.deepEqual([f.state.starts, f.state.checks, f.prompts.length], [1, 3, 2])
+  assert.deepEqual([f.state.starts, f.state.checks, f.prompts.length], [1, 5, 2])
 })
 
 test('an approved revision of the child needs its own receipt even at the same path', async () => {
@@ -297,7 +298,9 @@ test('the same body from a project block and two guide origins counts once again
   assert.deepEqual(result.sources.filter(row => row.digest === sha(pointer)).map(row => row.origin),
     ['project/verify', 'role/code', 'step/check'])
   f.input.run.maxGuideBytes--
-  assert.deepEqual(await f.invoke(), { kind: 'unsupported', unmet: ['guide size'] })
+  assert.partialDeepStrictEqual(await f.invoke(), {
+    kind: 'unsupported', unmet: ['guide size'], setup: { step: 'check', problem: { field: 'guide', shortfall: 1 } },
+  })
   assert.equal(f.prompts.length, 1)
 })
 
@@ -630,3 +633,56 @@ for (const when of ['restrict', 'first delivery', 'last receipt']) {
     assert.deepEqual(f.deliveries.map(row => row.body), expected)
   })
 }
+
+test('the same guide overflow opens one Request for this step and can recover locally', async () => {
+  const project: Project = {
+    history: new Map(), receipts: new Map(), notifications: new Map(), gaps: [],
+  }
+  const authority: Authority = { transact(_permission, act) { return act(project, 'runner', 0) } }
+  const f = worker()
+  const needed = expected.reduce((n, body) => n + Buffer.byteLength(body), 0)
+  f.input.run.maxGuideBytes = needed - 1
+  for (let i = 0; i < 5; i++) {
+    const result = await f.invoke()
+    assert.ok(result.kind === 'unsupported' && 'setup' in result && result.setup)
+    const { key, step, problem } = result.setup
+    assert.deepEqual(problem, { field: 'guide', reason: 'over-limit', requiredBytes: needed,
+      limitBytes: needed - 1, shortfall: 1 })
+    const answer = request.open(authority, {
+      key, request_id: key, revision: 1, evidenceHash: key, responder: { user: 'operator' },
+      blocking: true, requiredEffect: { step, reason: problem.reason },
+      question: 'Revise required content or approve a larger limit?', options: ['revise', 'raise'],
+    })
+    assert.equal(typeof answer, 'object')
+  }
+  assert.deepEqual([f.state.starts, f.deliveries.length, f.prompts.length], [0, 0, 0])
+  assert.deepEqual([project.history.size, project.notifications.size], [1, 1])
+  assert.equal(project.history.values().next().value?.[0].input.requiredEffect?.step, 'check')
+  const other = worker()
+  other.input.run.binding.attempt = 'other'
+  assert.equal((await other.invoke()).kind, 'done')
+  f.input.run.maxGuideBytes = needed
+  assert.equal((await f.invoke()).kind, 'done')
+  assert.deepEqual([f.state.starts, f.prompts.length], [1, 1])
+})
+
+test('a profiled worker can report its own milestone and must confirm its effort again on resume', async () => {
+  const f = worker()
+  f.input.run.binding.effort = 'high'
+  const restrict = f.provider.restrict, turn = f.provider.turn
+  let effort = 'high', reported = false
+  f.provider.restrict = async (...args) => ({ ...await restrict(...args), effort })
+  f.provider.turn = async (session, input, worker) => {
+    assert.equal(worker.binding.effort, 'high')
+    assert.equal(input.progressRequest, undefined)
+    reported = worker.milestone({ attempt: 'one', key: 'first', percent: 25, step: 'checks' })
+    return turn(session, input, worker)
+  }
+  assert.equal((await f.invoke()).kind, 'done')
+  assert.equal(reported, true)
+  effort = 'low'
+  assert.partialDeepStrictEqual(await f.invoke(), {
+    kind: 'unsupported', unmet: ['effort'], setup: { step: 'check', problem: { field: 'effort', reason: 'changed' } },
+  })
+  assert.deepEqual([f.state.starts, f.prompts.length], [1, 1])
+})

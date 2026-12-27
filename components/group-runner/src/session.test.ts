@@ -160,9 +160,10 @@ test('open and resume compare the provider to the original role, checkout, uploa
     input.hosted = false
     input.tools.required.pop()
     input.limits.callsPerTurn = 3
-    assert.deepEqual(await opening, {
-      kind: 'unsupported', unmet: ['missing tool read', 'call limit', 'role', 'model', 'checkout', 'upload'],
-    })
+    const result = await opening
+    assert.ok(result.kind === 'unsupported' && result.setup)
+    assert.deepEqual(result.unmet, ['missing tool read', 'call limit', 'role', 'model', 'checkout', 'upload'])
+    assert.deepEqual(result.setup.problem, { field: 'model', reason: 'changed', required: 'm1' })
     assert.deepEqual([disclosed(f), f.turns.length], [0, 0])
   }
 })
@@ -237,10 +238,10 @@ test('a loader using this.id reads only the approved guide on each request', asy
 test('an adapter cannot approve its own extra tool by editing the restriction request', async () => {
   const f = fixture(), permitted = ['read']
   const restrict = f.provider.restrict
-  f.provider.restrict = async (session, rules) => {
+  f.provider.restrict = async (session, rules, pinned) => {
     const requested = rules.tools as string[]
     requested.push('write')
-    return restrict(session, rules)
+    return restrict(session, rules, pinned)
   }
   f.inherited.push('write')
   assert.deepEqual(await f.open({ tools: { required: ['read'], permitted } }),
@@ -304,7 +305,7 @@ test('content is withheld without proof of role, model, checkout, upload and cal
   ] as [Partial<Effective>, string, Partial<Run>?][]) {
     const f = fixture()
     f.effective = effective
-    assert.deepEqual(await f.open(more), { kind: 'unsupported', unmet: [unmet] })
+    assert.partialDeepStrictEqual(await f.open(more), { kind: 'unsupported', unmet: [unmet] })
     assert.equal(disclosed(f), 0)
   }
   const f = fixture()
@@ -316,7 +317,7 @@ test('content is withheld without proof of role, model, checkout, upload and cal
     [{ binding: { ...binding, role: ' ' } }, 'binding'],
   ] as [Partial<Run>, string][]) {
     const g = fixture()
-    assert.deepEqual(await g.open(more), { kind: 'unsupported', unmet: [unmet] })
+    assert.partialDeepStrictEqual(await g.open(more), { kind: 'unsupported', unmet: [unmet] })
     assert.deepEqual(g.log, [])
   }
 })
@@ -509,7 +510,7 @@ test('a locally rejected refresh retires the matching handle before any provider
     const before = f.saved(), loading = stale.loadOptional('layout')
     f.log.length = 0
     const noCalls = new Proxy(f.provider, { get() { assert.fail('invalid refresh contacted the provider') } })
-    assert.deepEqual(await openSession({ ...run, ...change }, noCalls, f.store, () => f.now), { kind: 'unsupported', unmet: [reason] })
+    assert.partialDeepStrictEqual(await openSession({ ...run, ...change }, noCalls, f.store, () => f.now), { kind: 'unsupported', unmet: [reason] })
     assert.deepEqual(f.saved(), { ...before, retired: true }, reason)
     assert.equal(await loading, false)
     assert.equal(await stale.loadOptional('layout'), false)
@@ -757,5 +758,236 @@ test('reserve the turn with the time observed inside the store, including expiry
       assert.deepEqual(result, { kind: 'stopped', reason: 'deadline' })
       assert.deepEqual([f.turns.length, f.saved().turns, f.saved().turnOpen], [0, 0, false])
     }
+  }
+})
+
+test('an accepted model alone cannot cover lost effort on resume or on a later turn', async () => {
+  const f = fixture()
+  const binding = { ...run.binding, effort: 'high' }
+  f.effective = { effort: 'high' }
+  const first = await ready(f, { binding })
+  assert.equal((await first.turn('first')).kind, 'done')
+  f.effective.effort = 'low'
+  assert.equal((await f.open({ binding })).kind, 'unsupported')
+  assert.deepEqual(await first.turn('old'), { kind: 'stopped', reason: 'stale' })
+  f.effective.effort = 'high'
+  const next = await ready(f, { binding })
+  f.effective.effort = 'low'
+  assert.equal((await next.turn('wrong')).kind, 'stopped')
+  assert.deepEqual([f.opened, f.saved().turns, f.turns.map(t => t.prompt)], [1, 1, ['first']])
+})
+
+test('a voluntary estimate needs no turn, survives refresh and preserves the original observation', async () => {
+  const f = fixture(), first = await ready(f)
+  const event = { attempt: binding.attempt, key: 'build', step: 'tests', percent: 100 }
+  f.now = 30
+  assert.equal(first.milestone(event), true)
+  f.now = 60
+  const next = await ready(f)
+  assert.equal(next.milestone(event), true)
+  assert.deepEqual(next.progress(), { ...event, atMs: 30 })
+  assert.equal(first.milestone({ ...event, key: 'late' }), false)
+  assert.equal(next.milestone({ ...event, percent: 40 }), false)
+  assert.equal(next.milestone({ ...event, key: 'correction', percent: 40 }), true)
+  assert.equal(next.milestone(event), true)
+  assert.equal(next.progress()?.percent, 40)
+  assert.deepEqual([f.turns, f.saved().turns], [[], 0])
+})
+
+test('required release and effort distinguish missing, unsupported and conflicting acknowledgements', async () => {
+  const pinned = { ...binding, effort: 'high' }
+  for (const field of ['model', 'effort'] as const) {
+    for (const [value, reason] of [[undefined, 'unreported'], [null, 'unsupported'], ['other', 'changed']] as const) {
+      const f = fixture()
+      f.effective = { effort: 'high', [field]: value }
+      const result = await f.open({ binding: pinned })
+      assert.ok(result.kind === 'unsupported' && result.setup)
+      assert.deepEqual(result.unmet, [field])
+      assert.deepEqual(result.setup.problem, { field, reason, required: pinned[field] })
+      assert.deepEqual(await f.open({ binding: pinned }), result)
+      assert.deepEqual([f.opened, disclosed(f), f.turns.length], [1, 0, 0])
+      f.effective = { effort: 'high' }
+      const fixed = await ready(f, { binding: pinned })
+      for (const change of [{ effort: undefined }, { effort: 'low' }, { route: 'paid' }, { account: 'other' }]) {
+        assert.deepEqual(await f.open({ binding: { ...pinned, ...change } }), { kind: 'conflict', original: pinned })
+      }
+      assert.equal((await fixed.turn('retry')).kind, 'done')
+      assert.equal(f.opened, 1)
+    }
+  }
+})
+
+test('the adapter receives a fresh copy of the chosen release and effort every turn', async () => {
+  const f = fixture(), requested = { ...binding, effort: 'high' }
+  const restrict = f.provider.restrict, turn = f.provider.turn
+  f.effective = { effort: 'high' }
+  f.provider.restrict = (session, rules, pin) => {
+    assert.deepEqual(pin, { ...binding, effort: 'high' })
+    pin.effort = 'low'
+    return restrict(session, rules, pin)
+  }
+  f.provider.turn = (session, input, worker) => {
+    assert.deepEqual(worker.binding, { ...binding, effort: 'high' })
+    worker.binding.model = 'other'
+    return turn(session, input, worker)
+  }
+  const first = await ready(f, { binding: requested, required: [] })
+  requested.effort = 'low'
+  assert.equal((await first.turn('1')).kind, 'done')
+  f.effective.model = 'different'
+  assert.partialDeepStrictEqual(await first.turn('2'), {
+    kind: 'stopped', setup: { problem: { field: 'model', reason: 'changed', required: binding.model } },
+  })
+  assert.equal(f.turns.length, 1)
+  assert.equal(f.saved().retired, true)
+})
+
+test('local progress requires the right handle, live grant, current generation and time at commit', async () => {
+  const f = fixture(), pinned = { ...binding, generation: 'g1' }
+  const event = { attempt: binding.attempt, key: 'done', step: 'tests', percent: null }
+  assert.deepEqual(await f.open({ binding: pinned }), { kind: 'unsupported', unmet: ['permissions'] })
+  let current = 'g1', granted = true
+  f.store.owns = (attempt, generation) => attempt === binding.attempt && generation === current
+  const handle = await openSession({ ...run, binding: pinned }, f.provider, f.store, () => f.now, () => granted)
+  assert.ok(handle.kind === 'ready')
+  assert.deepEqual(await f.open(), { kind: 'conflict', original: pinned })
+  assert.equal(handle.milestone(event), true)
+  assert.equal(handle.progress()?.percent, null)
+  for (const bad of [{ key: '' }, { key: ' ' }, { attempt: 'a2' }, { key: 'extra', request: 'a1/1' },
+    { percent: NaN }, { percent: -1 }, { percent: 101 }, { percent: 1.5 }, { step: ' ' }])
+    assert.equal(handle.milestone({ ...event, key: 'x', ...bad }), false)
+  const late = { ...event, key: 'late' }
+  granted = false
+  assert.equal(handle.milestone(late), false)
+  assert.equal(handle.progress(), undefined)
+  granted = true
+  f.now = run.limits.deadlineMs
+  assert.equal(handle.milestone(late), false)
+  f.now = 10
+  const transact = f.store.transact
+  f.store.transact = (id, decide) => {
+    current = 'g2'
+    return transact(id, decide)
+  }
+  assert.equal(handle.milestone(late), false)
+  assert.equal(handle.progress(), undefined)
+  assert.equal(f.saved().progress?.length, 1)
+  assert.equal((await handle.turn('no')).kind, 'stopped')
+})
+
+test('a voluntary estimate cannot satisfy or overwrite the pending request with the same key', async () => {
+  const f = fixture(), handle = await ready(f, { progressIntervalMs: 1 })
+  f.now = 2
+  await handle.turn('go')
+  const reply = { attempt: 'a1', step: 'tools', request: 'a1/1', percent: 80 }
+  assert.equal(handle.milestone({ attempt: 'a1', step: 'tools', key: reply.request, percent: 10 }), true)
+  assert.equal(handle.report(reply), true)
+  assert.equal(handle.report({ ...reply, percent: 50 }), false)
+  await handle.turn('again')
+  assert.equal(handle.report(reply), false)
+  assert.deepEqual(f.saved().progress?.map(e => e.percent), [10, 80])
+})
+
+test('losing authority during a turn settles it once without returning the answer', async () => {
+  for (const source of ['claim', 'access', 'deadline']) {
+    const f = fixture(), owned = { ...run, binding: { ...binding, generation: 'first' } }
+    let allowed = true
+    f.store.owns = () => allowed || source !== 'claim'
+    const h = await openSession(owned, f.provider, f.store, () => f.now, () => allowed || source !== 'access')
+    assert.ok(h.kind === 'ready')
+    f.spent = '1 USD'
+    const pause = pauseTurn(f), turn = h.turn('work')
+    await pause.started
+    allowed = false
+    if (source === 'deadline') f.now = owned.limits.deadlineMs
+    pause.finish()
+    assert.deepEqual(await turn, { kind: 'done', retired: true })
+    assert.deepEqual([f.saved().turns, f.saved().turnOpen, f.saved().spent], [1, false, '1 USD'])
+    allowed = true
+    assert.deepEqual(await h.turn('repeat'), { kind: 'stopped', reason: 'stale' })
+    assert.equal(f.turns.length, 1)
+  }
+})
+
+test('a worker callback belongs only to the turn that carried its request', async () => {
+  for (const first of [0, 10]) {
+    const f = fixture(), h = await ready(f, { progressIntervalMs: 10 })
+    const send = f.provider.turn, workers: Parameters<Provider['turn']>[2][] = []
+    f.provider.turn = async (session, input, worker) => {
+      workers.push(worker)
+      return send(session, input, worker)
+    }
+    f.now = first
+    await h.turn('start')
+    f.now += 10
+    await h.turn('resume')
+    const reply = { attempt: 'a1', request: f.turns[1].progressRequest!, step: 'test', percent: 45 }
+    assert.equal(workers[0].report({ ...reply, percent: 100 }), false)
+    assert.equal(workers[1].report(reply), true)
+    assert.equal(h.progress()?.percent, 45)
+  }
+})
+
+test('a revoked generation cannot ask for setup changes', async () => {
+  const more = { binding: { ...binding, generation: 'g', effort: 'high' } }
+  for (const at of ['preflight', 'open', 'turn']) {
+    const f = fixture()
+    let owns = at !== 'preflight'
+    f.store.owns = () => owns
+    f.effective.effort = 'high'
+    const h = at === 'turn' ? await ready(f, more) : undefined
+    const restrict = f.provider.restrict
+    f.provider.restrict = async (...args) => {
+      owns = false
+      return { ...await restrict(...args), effort: 'low' }
+    }
+    const result = h ? await h.turn('stale') : await f.open({ ...more, maxGuideBytes: at === 'preflight' ? 1 : 1000 })
+    assert.equal('setup' in result, false, at)
+    assert.equal(f.turns.length, 0)
+  }
+})
+
+test('one setup decision retains the other unmet requirements without launching work', async () => {
+  const f = fixture(), more = { binding: { ...binding, effort: 'high' } }
+  f.effective = { effort: 'medium', callsPerTurn: undefined }
+  const reply = await f.open(more)
+  assert.ok(reply.kind === 'unsupported' && reply.setup)
+  assert.deepEqual(reply.unmet, ['call limit', 'effort'])
+  assert.deepEqual(reply.setup.problem, { field: 'effort', reason: 'changed', required: 'high' })
+  assert.deepEqual(await f.open(more), reply)
+  assert.equal(disclosed(f), 0)
+  assert.equal(f.turns.length, 0)
+})
+
+test('coordinated setup checks ownership inside the attempt transaction', async () => {
+  for (const required of [[], [H1]]) {
+    const f = fixture(), transact = f.store.transact
+    let locked = false
+    f.store.owns = () => locked
+    f.store.transact = (id, decide) => {
+      locked = true
+      try { return transact(id, decide) } finally { locked = false }
+    }
+    const h = await ready(f, { binding: { ...binding, generation: 'g' }, required })
+    assert.equal((await h.turn('go')).kind, 'done')
+  }
+})
+
+test('losing a claim at any setup boundary prevents further provider calls and hides missing receipts', async () => {
+  for (const phase of ['open', 'restrict', 'receipts', 'deliver', 'confirm']) {
+    const f = fixture(), p = f.provider, calls: string[] = []
+    let owns = true
+    f.store.owns = () => owns
+    const mark = (name: string) => { calls.push(name); if (phase === name) owns = false }
+    const original = { ...p }
+    p.open = async b => { mark('open'); return original.open(b) }
+    p.restrict = async (...args) => { mark('restrict'); return original.restrict(...args) }
+    p.receipts = async () => { mark(calls.includes('deliver') ? 'confirm' : 'receipts'); return [] }
+    p.deliver = async () => { mark('deliver') }
+    const result = await f.open({ binding: { ...binding, generation: 'g' }, required: [H1] })
+    assert.deepEqual(result, { kind: 'unsupported', unmet: ['permissions'] })
+    assert.equal(calls.at(-1), phase)
+    assert.equal(f.saved().session, 's1')
+    assert.ok(f.saved().retired)
   }
 })

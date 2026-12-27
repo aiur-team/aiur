@@ -89,7 +89,8 @@ async function client(action: string) {
     },
     async find() { assert.fail('no second session') },
     async restrict(session, rules) {
-      return { session, role: opened.role, model: opened.model, revision: job.revision, ...rules }
+      const effort = job.lowerEffort ? 'low' : 'high'
+      return { session, role: opened.role, model: opened.model, effort, revision: job.revision, ...rules }
     },
     async receipts() { return [] },
     async deliver() { assert.fail('no skills in this synthetic example') },
@@ -137,9 +138,9 @@ if (process.argv[2] === 'fixture-client') {
   }
   const emit = (source: string, out: string) => {
     const js = stripTypeScriptTypes(readFileSync(new URL(source, import.meta.url), 'utf8'))
-    writeFileSync(out, source.startsWith('../src/') ? js.replace("from './identity.ts'", "from './identity.mjs'") : js)
+    writeFileSync(out, source.startsWith('../src/') ? js.replaceAll(/from '(\.\/\w+)\.ts'/g, "from '$1.mjs'") : js)
   }
-  emit('../src/identity.ts', join(pack, 'identity.mjs'))
+  for (const name of ['identity', 'checks', 'progress']) emit('../src/' + name + '.ts', join(pack, name + '.mjs'))
   const exports: Record<string, string> = {}
   for (const name of ['attempt', 'session', 'recovery']) {
     exports['./' + name] = './' + name + '.mjs'
@@ -172,11 +173,19 @@ if (process.argv[2] === 'fixture-client') {
   writeFileSync(path('work/untracked'), 'preserve this')
   cpSync(path('work'), path('start'), { recursive: true })
   const job = { key: 'one', baseline: path('start'), revision, deadlineMs: Date.now() + 30_000,
-    route: 'local', account: 'fixture', model: 'test', role: 'worker', limitRef: 'test-only' }
-  write(path('job'), { ...job, deadlineMs: Date.now() - 1 })
-  assert.equal(JSON.parse(call('start')).kind, 'unverified')
+    route: 'local', account: 'fixture', model: 'test', effort: 'high', role: 'worker', limitRef: 'test-only' }
+  for (const patch of [{ deadlineMs: Date.now() - 1 }, { generation: 'g1' }, { effort: ' ' }]) {
+    write(path('job'), { ...job, ...patch })
+    assert.equal(JSON.parse(call('start')).kind, 'unverified')
+  }
   assert.ok(!existsSync(path('starts')))
-  write(path('job'), { ...job, key: 'lost', loseOpen: true })
+  write(path('job'), { ...job, key: 'downgrade', lowerEffort: true })
+  assert.equal(JSON.parse(call('start')).reason, 'unsupported')
+  assert.equal(read(path('saved')).binding.effort, 'high')
+  assert.ok(!existsSync(path('turns')))
+  rmSync(path('saved'))
+  rmSync(path('starts'))
+  write(path('job'), { ...job, effort: undefined, key: 'lost', loseOpen: true })
   call('start', 73)
   assert.equal(read(path('saved')).session, undefined)
   assert.equal(recover().kind, 'unverified')
@@ -189,6 +198,7 @@ if (process.argv[2] === 'fixture-client') {
   write(path('job'), job)
   call('start', 74)
   const receipt = read(path('receipt'))
+  assert.equal(receipt.binding.effort, 'high')
   assert.equal(JSON.parse(call('start')).kind, 'recover')
   assert.equal(JSON.parse(call('offline')).kind, 'unverified')
   assert.equal(JSON.parse(call('status')).kind, 'unverified')
@@ -200,7 +210,8 @@ if (process.argv[2] === 'fixture-client') {
   assert.equal(JSON.parse(call('revoked')).kind, 'unverified')
   assert.equal(JSON.parse(call('late-revoke')).kind, 'unverified')
   const refuse = () => assert.equal(recover().kind, 'unverified')
-  for (const patch of [{ key: 'wrong' }, { model: 'new' }, { deadlineMs: job.deadlineMs + 1 }]) {
+  for (const patch of [{ key: 'wrong' }, { model: 'new' }, { deadlineMs: job.deadlineMs + 1 },
+    { effort: 'low' }, { effort: undefined }, { generation: 'g1' }]) {
     write(path('job'), { ...job, ...patch })
     refuse()
   }
