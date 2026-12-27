@@ -51,14 +51,15 @@ async function respond(request: Request, start: () => Handler) {
  * @param options - Inject Server and createMcpHandler from `@modelcontextprotocol/server`
  * (tested with 2.6.0). Supply exact serialized origins. Authenticate each request and return
  * a current-grant accessor for that principal, or null. Forward disconnection to the request signal.
- * @returns A handler that rejects missing or unsupported origins before authentication and opens
- * a fresh SDK handler only for a verified request. Consume or cancel each response body.
+ * @returns A handler that checks present origins against the allowlist before authentication and opens
+ * a fresh SDK handler only for a verified request. Authenticate native clients even without an Origin.
+ * Consume or cancel each response body.
  */
 export function connectReadHttp<S extends ReadServer>(options: Http<S>) {
   const origins = new Set(options.origins.filter(canonical))
   return async (request: Request): Promise<Response> => {
     const origin = request.headers.get('Origin')
-    if (!origin || !origins.has(origin)) return new Response(null, { status: 403 })
+    if (origin !== null && !origins.has(origin)) return new Response(null, { status: 403 })
     request.signal.throwIfAborted()
     let context
     try {

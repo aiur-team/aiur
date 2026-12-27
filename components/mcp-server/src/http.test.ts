@@ -72,12 +72,24 @@ function fixture(handle: (server: Server, req: Request) => Promise<Response>) {
   return { options, checked, opened, closed, seen }
 }
 
+test('a native client without Origin still needs a verified principal', async () => {
+  const host = fixture(async server => Response.json(server.list()))
+  const fetch = connectReadHttp(host.options)
+  assert.equal((await fetch(request(undefined, null))).status, 401)
+  assert.equal(host.opened.length, 0)
+  const accepted = await fetch(request('ann', null))
+  assert.equal(accepted.status, 200)
+  assert.equal((await accepted.json()).tools[0].name, name)
+  assert.equal(host.checked.length, 2)
+  assert.equal(host.opened.length, 1)
+})
+
 test('origin refusal precedes authentication and reveals no SDK names, even to the same account', async () => {
   const host = fixture(async server => Response.json(server.list()))
   const fetch = connectReadHttp(host.options)
   const allowed = await fetch(request('ann'))
   assert.equal((await allowed.json()).tools[0].name, name)
-  for (const from of [null, 'null', 'https://other.example', origin + '/x', origin + '.evil.example', origin + ', ' + origin]) {
+  for (const from of ['', 'null', 'https://other.example', origin + '/x', origin + '.evil.example', origin + ', ' + origin]) {
     const denied = await fetch(request('ann', from))
     assert.equal(denied.status, 403)
     assert.equal(await denied.text(), '')
