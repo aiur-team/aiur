@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { validateOperation } from '../shared-contracts/src/declaration.ts'
+import { dispatchScoped } from '../web-api-host/dispatch.ts'
 import { mountHttp } from '../web-api-host/routes.ts'
 import { httpTransport, type HttpPort, type HttpTarget } from './http.ts'
 
@@ -40,8 +41,8 @@ test('a host method uses its own authenticated session for the request', async (
 
 const uncertain = { status: 'uncertain', key, target }
 
-// Real route selection and declaration validation. A local owner simulates rework and its durable receipt.
-function fixture() {
+// Real route selection, declaration validation and dispatch. Local grants and rework owner.
+function fixture(revoke?: 'before' | 'after') {
   const { viewer, project, permission, operation, owner, revision, major } = target
   const declaration = {
     owner, operation, major, effect: 'change', inputSchema: { type: 'object' }, resultSchema: { type: 'object' },
@@ -54,11 +55,19 @@ function fixture() {
     authorize: () => ({ viewer, project, revision, operation, permission }),
     installed: new Map([[operation, {
       declaration: JSON.stringify(declaration),
-      load: () => async (req, scope) => {
+      load: () => async (req, scope, route) => {
         const body = await req.json()
-        assert.equal(body.project, scope.project)
-        effects.push(body)
-        return Response.json({ receipt: 'one' })
+        const ticket = body.input.ticket
+        let allowed = revoke !== 'before'
+        return dispatchScoped({
+          request: req, scope, route, project: body.project, ticket, key: body.key,
+          current: () => allowed ? { ...scope, ticket } : null,
+          load: () => (grant, original) => {
+            effects.push({ project: grant.project, key: original, input: body.input })
+            if (revoke === 'after') allowed = false
+            return { revision: 'r2', fields: { receipt: 'one' } }
+          },
+        })
       },
     }]]),
   })
@@ -86,6 +95,63 @@ test('quoted multiline rework reaches one owner. A lost response cannot move the
 })
 
 const port = (request: HttpPort['request']): HttpPort => ({ target, current: () => target, request })
+
+test('a grant lost after a keyed edit leaves it uncertain while loss before dispatch denies it', async () => {
+  for (const revoke of [undefined, 'before', 'after'] as const) {
+    const { serve, effects } = fixture(revoke)
+    const statuses: number[] = []
+    const submit = httpTransport(binding, port(async req => {
+      const reply = await serve(req)
+      statuses.push(reply.status)
+      return reply
+    }))
+    assert.equal(await submit(input, key, AbortSignal.abort()), 'cancelledBeforeDispatch')
+    assert.deepEqual(statuses, [])
+    const result = await submit(input, key)
+    assert.deepEqual(statuses, [revoke ? 403 : 200])
+    assert.deepEqual(effects, revoke === 'before' ? [] : [{ project: 'A', key, input }])
+    assert.deepEqual(result, revoke === 'before' ? 'denied' : revoke === 'after' ? uncertain : { receipt: 'one' })
+  }
+})
+
+test('denial data can signal uncertainty but cannot supply a receipt, key or destination', async () => {
+  const foreign = { receipt: 'private', key: 'other', target: { ...target, project: 'B' } }
+  let decoded = 0
+  const permissive = { ...binding, parseOut() { decoded++; return foreign } }
+  for (const status of [401, 403]) {
+    for (const [response, expected] of [
+      [new Response('Forbidden', { status }), 'denied'],
+      [new Response('{"outcome":"unk', { status, headers: { 'content-type': 'application/json; charset=utf-8' } }), uncertain],
+      [Response.json({ error: 'denied', ...foreign }, { status }), 'denied'],
+      [Response.json({ outcome: 'unknown', ...foreign }, { status }), uncertain],
+    ] as const) {
+      let sent = 0
+      const submit = httpTransport(permissive, port(async () => { sent++; return response }))
+      assert.deepEqual(await submit(input, key), expected)
+      assert.equal(sent, 1)
+      assert.equal(decoded, 0)
+    }
+  }
+})
+
+test('lost access or a broken stream while reading the denial keeps the original key', async () => {
+  for (const failure of ['revoked', 'disconnected']) {
+    let current = true
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (failure === 'disconnected') return controller.error(new Error('lost connection'))
+        current = false
+        controller.enqueue(new TextEncoder().encode('{"error":"denied"}'))
+        controller.close()
+      },
+    }, { highWaterMark: 0 })
+    const submit = httpTransport(binding, {
+      target, current: () => current ? target : undefined,
+      async request() { return new Response(stream, { status: 403 }) },
+    })
+    assert.deepEqual(await submit(input, key), uncertain)
+  }
+})
 
 test('a pre-aborted call sends nothing. A denial and a stale refusal are final owner replies', async () => {
   let sent = 0
