@@ -8,9 +8,11 @@
     "dist/claim.js", "dist/claim.d.ts",
     "dist/lease-store.js", "dist/lease-store.d.ts",
     "dist/transfer.js", "dist/transfer.d.ts",
+    "dist/commit.js", "dist/commit.d.ts",
     "NOTICE"
   ],
   "exports": {
+    "./commit": { "types": "./dist/commit.d.ts", "import": "./dist/commit.js" },
     "./claim": { "types": "./dist/claim.d.ts", "import": "./dist/claim.js" },
     "./transfer": { "types": "./dist/transfer.d.ts", "import": "./dist/transfer.js" }
   }
