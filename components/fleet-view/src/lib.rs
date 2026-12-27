@@ -2,6 +2,9 @@
 //! Adapted from Aiur V0's src/lib/aiur/gateway/reconcile_policy.rs at
 //! be8676b3be01919d599e82492bc8e64ec71921fc (Apache-2.0, see LICENSE and NOTICE).
 
+mod claim;
+
+pub use claim::{Claim, ClaimStatus, classify_claim};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// An authorized project and a gateway identity bound to one instance and boot.
@@ -44,23 +47,6 @@ pub struct Child<'a> {
     pub observed_ms: u64,
     /// Time of acknowledged stop, if known.
     pub stop_ack_ms: Option<u64>,
-}
-
-/// Exact claim evidence for the separate Work Claims comparison.
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
-pub struct Claim<'a> {
-    /// Preserve the original unsigned decimal generation without rounding.
-    pub generation: &'a str,
-    /// A permitted holder identity or an explicit release.
-    pub owner: Option<&'a str>,
-}
-
-impl Claim<'_> {
-    /// Accept only a canonical unsigned decimal generation. Retain malformed evidence for review.
-    pub(crate) fn exact_generation(self) -> Option<u64> {
-        let number = self.generation.parse::<u64>().ok()?;
-        (number.to_string() == self.generation).then_some(number)
-    }
 }
 
 /// A scoped report. Multiple observations may name one ticket.
