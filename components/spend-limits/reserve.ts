@@ -39,16 +39,23 @@ const units = (value: unknown): value is string => typeof value === 'string' && 
 
 type Window = { pool: string, name: string, unit: string, left: string }
 
+function prepare(db: DatabaseSync, sql: string) {
+  const statement = db.prepare(sql)
+  statement.setReturnArrays(false)
+  statement.setReadBigInts(false)
+  return statement
+}
+
 function remainingWindows(r: ReserveRequest, account: string, db: DatabaseSync):
   Window[] | 'stale' | 'unenforceable' | 'unavailable' {
-  const applicable = db.prepare(`SELECT pool, name, policyRev, unit, available FROM spend_windows
+  const applicable = prepare(db, `SELECT pool, name, policyRev, unit, available FROM spend_windows
     WHERE (account IS NULL OR account=?) AND (project IS NULL OR project=?)
       AND (provider IS NULL OR provider=?) AND (initiative IS NULL OR initiative=?)`)
     .all(account, r.project, r.provider, r.initiative)
   const names = new Set(r.windows)
   if (!names.size || names.size !== r.windows.length || names.size !== applicable.length) return 'stale'
   // Keep charging open holds against their stable pool across resets, regardless of alias or project.
-  const exposure = db.prepare(`SELECT held, unit FROM spend_exposure JOIN spend_holds USING (limitRef)
+  const exposure = prepare(db, `SELECT held, unit FROM spend_exposure JOIN spend_holds USING (limitRef)
     WHERE pool=? AND open=1`)
   const windows: Window[] = []
   for (const { pool, name, policyRev, unit, available } of applicable) {
@@ -67,7 +74,7 @@ function remainingWindows(r: ReserveRequest, account: string, db: DatabaseSync):
 
 function underLock(r: ReserveRequest, db: DatabaseSync): ReserveResult {
   const binding = JSON.stringify(r)
-  const saved = db.prepare('SELECT request, open, limitRef, held FROM spend_holds WHERE key=?').get(r.key)
+  const saved = prepare(db, 'SELECT request, open, limitRef, held FROM spend_holds WHERE key=?').get(r.key)
   if (saved) {
     if (saved.request !== binding) return 'conflict'
     if (saved.open !== 1) return 'stale'
@@ -75,12 +82,12 @@ function underLock(r: ReserveRequest, db: DatabaseSync): ReserveResult {
     return { limitRef: saved.limitRef, held: r.ceiling }
   }
   const attempt = [r.project, r.run, r.attempt]
-  if (db.prepare('SELECT 1 FROM spend_holds WHERE project=? AND run=? AND attempt=?').get(...attempt)) return 'conflict'
+  if (prepare(db, 'SELECT 1 FROM spend_holds WHERE project=? AND run=? AND attempt=?').get(...attempt)) return 'conflict'
 
-  const policy = db.prepare(`SELECT revision, accepting, windowCount, (SELECT count(*) FROM spend_windows) AS present
+  const policy = prepare(db, `SELECT revision, accepting, windowCount, (SELECT count(*) FROM spend_windows) AS present
     FROM spend_policy WHERE id=1`).get()
   if (!policy || policy.accepting !== 1 || policy.revision !== r.policyRev || policy.windowCount !== policy.present) return 'stale'
-  const grant = db.prepare(`SELECT account, enforcement, includedOnly, overage, unit, ceiling, enforcementRef
+  const grant = prepare(db, `SELECT account, enforcement, includedOnly, overage, unit, ceiling, enforcementRef
     FROM spend_grants WHERE project=? AND run=? AND attempt=? AND provider=? AND alias=? AND initiative=? AND policyRev=?`)
     .get(...attempt, r.provider, r.account, r.initiative, r.policyRev)
   if (!grant || !named(grant.account)) return 'stale'
@@ -94,10 +101,10 @@ function underLock(r: ReserveRequest, db: DatabaseSync): ReserveResult {
   if (!quote.fits) return quote.because.every(reason => reason.reason === 'exhausted') ? 'exhausted' : 'unenforceable'
 
   const limitRef = randomUUID()
-  const hold = db.prepare(`INSERT INTO spend_holds (key, limitRef, project, run, attempt, account, unit, held, request)
+  const hold = prepare(db, `INSERT INTO spend_holds (key, limitRef, project, run, attempt, account, unit, held, request)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(r.key, limitRef, ...attempt, grant.account, r.unit, r.ceiling, binding)
   if (hold.changes !== 1) return 'unavailable'
-  const record = db.prepare('INSERT INTO spend_exposure (pool, limitRef, name) VALUES (?, ?, ?)')
+  const record = prepare(db, 'INSERT INTO spend_exposure (pool, limitRef, name) VALUES (?, ?, ?)')
   for (const { pool, name } of windows) {
     if (record.run(pool, limitRef, name).changes !== 1) return 'unavailable'
   }

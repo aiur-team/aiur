@@ -19,13 +19,17 @@ function open(t: TestContext, path: string) {
   return db
 }
 
-function owner(t: TestContext, path = ':memory:') {
-  const db = open(t, path)
+function seed(db: DatabaseSync) {
   db.exec(spendSchema)
   db.exec(`INSERT INTO spend_policy VALUES (1, 'v1', 1, 2);
     INSERT INTO spend_grants VALUES ('P', 'service', 'R', '2', 'login', 'Q', 'lab', 'v1', 'bound-5', 'turns', '5', 'verified', 1, 'blocked');
     INSERT INTO spend_windows VALUES ('short', 'short-1', 'v1', 'turns', '5', 'Q', NULL, NULL, NULL),
       ('lab', 'week-1', 'v1', 'turns', '7', NULL, NULL, NULL, 'lab')`)
+}
+
+function owner(t: TestContext, path = ':memory:') {
+  const db = open(t, path)
+  seed(db)
   const hold = reserve(request, db)
   assert.ok(typeof hold === 'object')
   return { db, limitRef: hold.limitRef }
@@ -47,7 +51,36 @@ function source(db: DatabaseSync, limitRef: string, usageRef: string): Settlemen
 }
 
 function balances(db: DatabaseSync) {
-  return db.prepare('SELECT available FROM spend_windows ORDER BY name').all().map(row => row.available)
+  const query = db.prepare('SELECT available FROM spend_windows ORDER BY name')
+  query.setReturnArrays(false)
+  return query.all().map(row => row.available)
+}
+
+for (const returnArrays of [false, true]) for (const readBigInts of [false, true]) {
+  test(`reserve and settle once with SQLite returnArrays=${returnArrays}, readBigInts=${readBigInts}`, t => {
+    const db = new DatabaseSync(':memory:', { returnArrays, readBigInts })
+    t.after(() => db.close())
+    const hostRead = () => db.prepare('SELECT 1 AS n').get()
+    const before = hostRead()
+    seed(db)
+    const hold = reserve(request, db)
+    assert.ok(typeof hold === 'object', String(hold))
+    assert.equal(hold.held, '5')
+    assert.deepEqual(reserve(request, db), hold)
+    const next = nextRequest(db, '2')
+    assert.equal(reserve(next, db), 'exhausted')
+    assert.equal(db.prepare('SELECT 1 FROM spend_holds WHERE open=1').all().length, 1)
+
+    for (let i = 0; i < 2; i++) {
+      assert.deepEqual(record(db, hold.limitRef, 3), { charged: '3', released: '2' })
+      assert.deepEqual(balances(db), ['2', '4'])
+      assert.equal(db.prepare('SELECT 1 FROM spend_holds WHERE open=1').all().length, 0)
+      assert.equal(db.prepare('SELECT 1 FROM spend_settlements').all().length, 1)
+    }
+    assert.equal(reserve(request, db), 'stale')
+    assert.equal(typeof reserve(next, db), 'object')
+    assert.deepEqual(hostRead(), before)
+  })
 }
 
 test('an unticketed five-unit hold charges three and releases two once across restart', t => {
