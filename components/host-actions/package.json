@@ -1,0 +1,14 @@
+{
+  "name": "@aiur/host-actions",
+  "version": "0.0.0-local",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "files": [
+    "dist/action.js", "dist/action.d.ts",
+    "NOTICE"
+  ],
+  "exports": {
+    "./action": { "types": "./dist/action.d.ts", "import": "./dist/action.js" }
+  }
+}
