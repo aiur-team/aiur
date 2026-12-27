@@ -31,17 +31,25 @@ function source(row: Requirement) {
   return JSON.stringify([row.kind, row.context, row.producer])
 }
 
-function validTrigger(trigger?: Trigger) {
-  return [trigger?.workflow, trigger?.event, trigger?.ref].every(s => typeof s === 'string' && s.trim())
+function triggerKey(trigger?: Trigger) {
+  const fields = [trigger?.workflow, trigger?.event, trigger?.ref]
+  return fields.every(s => typeof s === 'string' && s.trim()) ? JSON.stringify(fields) : undefined
 }
 
-// A queue and the subsequent push can share a commit. They are not reruns of each other.
+// A queue and the subsequent push can share a commit. They have separate attempt histories.
 function evaluate(rule: Requirement, rows: Observation[]): Verdict {
-  const required = rule.trigger
-  if (!required) return resolve(rows)
-  if (rows.some(row => !validTrigger(row.trigger))) return 'unknown'
-  return resolve(rows.filter(({ trigger }) => trigger?.workflow === required.workflow &&
-    trigger.event === required.event && trigger.ref === required.ref))
+  if (!rule.trigger) return resolve(rows)
+  const required = triggerKey(rule.trigger)
+  const origins = new Map<string, string>()
+  const matching: Observation[] = []
+  for (const row of rows) {
+    const key = triggerKey(row.trigger)
+    const prior = origins.get(row.attempt)
+    if (!key || (prior && prior !== key)) return 'unknown'
+    origins.set(row.attempt, key)
+    if (key === required) matching.push(row)
+  }
+  return resolve(matching)
 }
 
 // Attempt IDs are opaque. Only a confirmed order can break a tie between runs.
@@ -85,7 +93,7 @@ export function health(snapshot: Snapshot) {
   const scope = { repo, branch, tip, policyRev, observedAtMs }
   if (!policyRev?.trim() || !required || required.some(r =>
     !r.context?.trim() || !r.producer?.trim() || (r.kind !== 'check' && r.kind !== 'status') ||
-    (r.trigger !== undefined && (r.kind !== 'check' || !validTrigger(r.trigger))))) {
+    (r.trigger !== undefined && (r.kind !== 'check' || !triggerKey(r.trigger))))) {
     return { ...scope, verdict: 'policyUnknown', reasons: ['Required check policy unavailable'] } as const
   }
   // A missing page can contain a newer attempt, even for a visible success.

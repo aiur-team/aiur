@@ -136,7 +136,7 @@ test('count each qualified attempt across pages and discard a read if its trigge
   const rule = { ...build, trigger }
   const policy = { revision: 'new', required: [rule] }
   f.policies = [{ revision: 'prior', required: [{ ...build, trigger: queued }] }, policy]
-  const first = row(build, 'failure', { trigger: queued })
+  const first = row(build, 'failure', { trigger: queued, attempt: 'queue-job' })
   f.check = { '': { rows: [first], total: 2, next: '2' },
     2: { rows: [first, row(build, 'success', { trigger })], total: 2 } }
   const result = await seen(f)
@@ -144,4 +144,25 @@ test('count each qualified attempt across pages and discard a read if its trigge
   assert.equal(f.calls.filter(call => call === 'check').length, 2)
   f.check[2] = { rows: [first], total: 2 }
   assert.equal((await seen(f)).verdict, 'unknown')
+})
+
+test('changing a repeated job’s metadata cannot hide a missing attempt on another page', async () => {
+  const trigger = { workflow: 'ci-1', event: 'push', ref: 'refs/heads/main' }
+  const first = row(lint, 'success', { trigger })
+  const current = row(build, 'success', { trigger })
+  const later = row(build, 'failure', { trigger, attempt: 'build-2', order: 2 })
+  for (const rule of [build, { ...build, trigger }]) {
+    const f = fixture()
+    f.policies = [{ revision: 'rules-1', required: [rule] }]
+    for (const seenAgain of [row(lint), row(lint, 'success', { trigger: { ...trigger, event: '' } }),
+      row(lint, 'success', { trigger: { ...trigger, event: 'merge_group' } })]) {
+      for (const [one, two] of [[first, seenAgain], [seenAgain, first]]) {
+        f.check = { '': { rows: [current, one], total: 3, next: '2' }, 2: { rows: [two], total: 3 } }
+        const lost = await seen(f)
+        assert.deepEqual([lost.gaps, lost.verdict], [['check count changed'], 'unknown'])
+        f.check[2] = { rows: [two, later], total: 3 }
+        assert.equal((await seen(f)).verdict, 'fail')
+      }
+    }
+  }
 })

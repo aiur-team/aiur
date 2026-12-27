@@ -37,9 +37,11 @@ The [queue run](https://github.com/aiur-team/aiur/actions/runs/52087117863) and 
 | Question | Required source |
 |---|---|
 | Did the native rule pass? | Use the provider's context and producer. Leave `trigger` unset. |
-| Did the target workflow pass after landing? | Also require the workflow ID, event and exact ref, for example `{workflow:"285775630", event:"push", ref:"main"}`. |
+| Did the target workflow pass after landing? | Also require the workflow ID, event and exact ref, for example `{workflow:"285775630", event:"push", ref:"refs/heads/main"}`. |
 
-Use a distinct policy revision for the target check. Bind each job to its verified workflow run in that repository. Use the same provider ref format for both. Never copy the requested trigger onto a result. Keep all pages and their totals. Status rules have no workflow trigger.
+Use a distinct policy revision for the target check. Bind each job to its verified workflow run in that repository. Distinguish branches from tags with the same name. An ambiguous short ref leaves the source unverified. Never copy the requested trigger onto a result. Status rules have no workflow trigger.
+
+Count jobs by stable provider identity across pages. A second copy of one job still counts once if its workflow lookup fails. Preserve the provider's total so a missing job leaves a visible gap.
 
 Only order attempts within the required source. A queue pass alone leaves the target missing. Unverified provenance for a possible match, partial coverage or ambiguous retry order keeps it unknown. A later queue success cannot clear a failed push.
 

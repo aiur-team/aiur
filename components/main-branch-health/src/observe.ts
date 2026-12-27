@@ -4,7 +4,10 @@ type Kind = 'check' | 'status'
 type Row = Snapshot['observations'][number]
 /** Required checks and their trusted producers for one policy revision. */
 export type Policy = { revision: string, required: NonNullable<Snapshot['required']> }
-/** One page of check or status attempts, with an optional cursor and provider total. */
+/**
+ * One page of attempts. Use a stable provider attempt ID per context and producer,
+ * including across workflows. Lookup metadata can vary between copies of a job.
+ */
 export type Page = {
   rows: readonly Row[]
   next?: string
@@ -46,9 +49,8 @@ async function collect(reader: Reader, kind: Kind, repo: string, sha: string) {
     rows.push(...page.rows)
     if (page.total !== undefined) totals.add(page.total)
     if (!page.next) {
-      // Rows can move between pages while a listing changes.
-      const found = new Set(rows.map(({ context, producer, trigger, attempt }) =>
-        JSON.stringify([context, producer, trigger?.workflow, trigger?.event, trigger?.ref, attempt]))).size
+      // A repeated job with a lost workflow lookup still occupies just one place in the listing.
+      const found = new Set(rows.map(row => JSON.stringify([row.context, row.producer, row.attempt]))).size
       return { rows, gap: totals.size && (totals.size > 1 || !totals.has(found)) ? kind + ' count changed' : undefined }
     }
     if (cursors.has(page.next)) return { rows, gap: kind + ' page ' + number + ' repeats' }

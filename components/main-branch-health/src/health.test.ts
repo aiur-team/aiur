@@ -115,3 +115,12 @@ test('a missing workflow identity cannot qualify a target or silently hide a new
   assert.equal(health({ ...snapshot, required: [A], observations: [queue] }).verdict, 'pass')
   assert.equal(health({ ...snapshot, required: [target], observations: [passed], complete: false }).verdict, 'unknown')
 })
+
+test('one attempt with conflicting trigger identities cannot establish a pass', () => {
+  const alias = { ...queue, attempt: passed.attempt }
+  assert.equal(branch([passed, alias]).verdict, 'unknown')
+  assert.equal(branch([alias, passed]).verdict, 'unknown')
+  assert.equal(branch([passed, { ...passed, trigger: { ref: push.ref, event: push.event, workflow: push.workflow } }]).verdict, 'pass')
+  const tag = { ...passed, trigger: { ...push, ref: 'refs/tags/main' } }
+  assert.equal(branch([tag]).verdict, 'missing')
+})
