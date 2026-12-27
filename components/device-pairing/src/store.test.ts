@@ -7,18 +7,19 @@ import { DatabaseSync } from 'node:sqlite'
 import test, { type TestContext } from 'node:test'
 import { Worker } from 'node:worker_threads'
 import { enroll, type EnrollmentStore } from './enroll.ts'
+import { revokeBinding } from './revoke.ts'
 import { enrollmentStore } from './store.ts'
 
 const peer = { gateway: 'G', device: 'phone' }
 const request = { ...peer, approvalRef: 'X', operationId: 'K' }
 const approval = { ...peer, issuedAt: 100, expiresAt: 700, status: 'approved' } as const
 
-function fixture(t: TestContext) {
+function fixture(t: TestContext, options?: { returnArrays: boolean, readBigInts: boolean }) {
   const root = mkdtempSync(join(tmpdir(), 'pairing-'))
   const path = join(root, 'pairings.db')
   const connections: DatabaseSync[] = []
   function open() {
-    const db = new DatabaseSync(path)
+    const db = new DatabaseSync(path, options ?? {})
     connections.push(db)
     return db
   }
@@ -34,6 +35,40 @@ function fixture(t: TestContext) {
     state.approvals.set('Z', { ...approval, device: 'other' })
   })
   return { db, path, open, store }
+}
+
+for (const returnArrays of [false, true]) for (const readBigInts of [false, true]) {
+  test(`reopen enrollment with SQLite returnArrays=${returnArrays}, readBigInts=${readBigInts}`, t => {
+    const { db, open, store } = fixture(t, { returnArrays, readBigInts })
+    const callerRead = (connection: DatabaseSync) => connection.prepare('SELECT 1 AS n').get()
+    const before = callerRead(db)
+    const first = enroll(request, peer, store)
+    assert.ok(typeof first === 'object')
+    assert.equal(first.generation, 1)
+
+    const remote = { ...peer, gateway: 'H' }
+    const other = { ...request, ...remote }
+    assert.equal(enroll(other, remote, store), 'mismatch')
+    store.transact('H', state => state.approvals.set('X', { ...approval, ...remote }))
+    const second = enroll(other, remote, store)
+    assert.ok(typeof second === 'object')
+    assert.notEqual(second.binding, first.binding)
+    assert.deepEqual(callerRead(db), before)
+    db.close()
+
+    const next = open(), recovered = enrollmentStore(next, () => 900)
+    assert.deepEqual(callerRead(next), before)
+    assert.deepEqual(enroll(request, peer, recovered), first)
+    assert.equal(enroll({ ...request, approvalRef: 'Y' }, peer, recovered), 'mismatch')
+    assert.equal(enroll({ ...request, operationId: 'second' }, peer, recovered), 'used')
+    assert.equal(revokeBinding({ ...peer, ...first }, peer, recovered), 'revoked')
+    next.close()
+
+    const last = open(), reopened = enrollmentStore(last, () => 901)
+    assert.equal(enroll(request, peer, reopened), 'revoked')
+    assert.deepEqual(enroll(other, remote, reopened), second)
+    assert.deepEqual(callerRead(last), before)
+  })
 }
 
 test('lose the committed reply, reopen and recover only the same peer, approval and operation', t => {

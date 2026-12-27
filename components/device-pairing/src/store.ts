@@ -17,6 +17,7 @@ const schema = `
 function records(db: DatabaseSync, gateway: string) {
   const state: EnrollmentState = { approvals: new Map(), bindings: new Map(), receipts: new Map() }
   const read = db.prepare('SELECT name, record FROM device_enrollment WHERE gateway=? AND kind=?')
+  read.setReturnArrays(false)
   const write = db.prepare(`INSERT INTO device_enrollment VALUES(?, ?, ?, ?)
     ON CONFLICT(gateway, kind, name) DO UPDATE SET record=excluded.record`)
   const kinds = ['approvals', 'bindings', 'receipts'] as const
