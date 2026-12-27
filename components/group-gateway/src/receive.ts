@@ -101,12 +101,13 @@ export async function receiveAction(caller: string, sent: ActionCall, receiver: 
     return receiver.generation(project) === expectedGeneration ? null : 'stale'
   }
 
-  // Asked only after a refusal. An effect that caused the refusal has its receipt by then.
+  // A previous copy may have acted. Its receipt is guaranteed only until the deadline.
   const earlier = async (refused: Refusal) => {
     let first
     try { first = await receiver.saved({ ...call, caller }) } catch { return 'unknown' }
     const away = reached()
-    if (away || !first) return away ?? refused
+    if (away) return away
+    if (!first) return receiver.now() < expiresMs ? refused : 'expired'
     if (first.caller !== caller || first.target !== target || first.project !== project || first.key !== key || !text(first.receipt) || !text(first.applied)) return 'unknown'
     return first.digest === digest ? { caller, target, project, key, digest, receipt: first.receipt, applied: first.applied } : 'conflict'
   }
