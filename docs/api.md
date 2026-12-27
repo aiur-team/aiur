@@ -43,5 +43,5 @@ The [compiler adapter](../scripts/api-docs/inspect.mts) uses the Apache-2.0 [Typ
 ## Coverage
 
 - [Source selection](../scripts/api-docs.mts) covers JavaScript and TypeScript modules under `components/`. Keep tests, fixtures, examples, demos and tools separate.
-- Direct named functions, constants, type aliases and interfaces appear with their declared signatures. The parser skips bodies, default values and inferred types. It never resolves the component’s imports or runs its code. Unsupported export forms and undocumented exports stop publication.
+- Direct named functions, constants, type aliases, interfaces and classes appear with their declared signatures. Class entries include constructors, public properties, methods and accessors. Private, protected and internal members stay out. The parser skips bodies, default values and inferred types. It never resolves the component’s imports or runs its code. Unsupported export forms and undocumented exports stop publication.
 - The existing Bash launcher has no public functions. Its commands belong in the CLI reference. When a public shell library or Rust crate arrives, add a language-specific reader for structured function comments or reviewed rustdoc output with equivalent checks before advertising coverage.
