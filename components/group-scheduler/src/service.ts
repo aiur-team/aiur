@@ -10,6 +10,7 @@ export type Service = { weight: number, slotMs: string | null, occupied: number 
 /**
  * A full destination that this work may use and that saves savedMs against a start elsewhere now. freeByMs is the latest time at which it has room again,
  * from its owner. A time to ask again is no such promise.
+ * validUntilMs says how long this observation may be used for a choice, not how long the saving lasts. It can end before freeByMs. The next preview then needs a new one.
  */
 export type LaterHandoff = Handoff & { freeByMs: number }
 /**
@@ -42,10 +43,12 @@ function least(tasks: readonly Task[], amount: (task: Task) => { of: bigint, wei
 }
 
 /** Does this work gain by waiting for its one known better destination? Old, double or impossible evidence says no. */
-function gainsLater({ work, routes }: Task, { later }: ServiceFacts) {
+function gainsLater({ work, routes, pin }: Task, { later }: ServiceFacts) {
   const found = later?.handoffs.filter(item => item.work === work) ?? []
   if (!later || found.length !== 1) return false
-  const [{ savedMs, observedMs, validUntilMs, freeByMs }] = found, { atMs } = later
+  const [{ savedMs, observedMs, validUntilMs, freeByMs, optionId }] = found, { atMs } = later
+  // Work that is pinned elsewhere can never go there.
+  if (pin && exact({ ...pin, optionId: pin.optionId ?? optionId }) !== exact(found[0])) return false
   // It is not full if the work can start there now, and a time that is over promised nothing.
   return [atMs, savedMs, observedMs, validUntilMs, freeByMs].every(whole) && observedMs <= atMs && atMs < validUntilMs && atMs < freeByMs &&
     savedMs > freeByMs - atMs && !routes.some(route => exact(route) === exact(found[0]))

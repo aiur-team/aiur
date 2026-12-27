@@ -173,6 +173,19 @@ test('a missing, old, double or impossible proof leaves the stable order', () =>
   assert.equal(study({ later: [saves(5, { ...target('W'), binding: { host: 'W', instance: 'i', boot: '2' } })] }), 'p/T09@W')
 })
 
+test('work that is pinned elsewhere does not wait for a destination that it can never use', () => {
+  const { gateway, binding } = target('W'), later = [saves(5)]
+  for (const pin of [target('W'), { gateway, binding }]) assert.equal(study({ later, t04: { pin } }), 'p/T04@W')
+  // The check is about the pin of this work. `place()` alone decides that work with a pin to the full A cannot start on W.
+  assert.equal(study({ later, t04: { pin: target('A') } }), 'p/T09@W')
+  // Directly, because `place()` never offers work whose pin is full.
+  const known: ServiceFacts = { initiatives: { p: service(1, '5') }, later: { atMs, handoffs: later } }, t09 = task('p', 'T09')
+  const ask = (pin: Task['pin']) => { const t04 = task('p', 'T04', { routes: [], pin }); return rankWork([t04, t09], known) === t04 ? 'T04' : 'T09' }
+  const a = target('A')
+  assert.deepEqual([undefined, a, { ...a, optionId: undefined }, { gateway: a.gateway, binding: a.binding }].map(ask), ['T09', 'T09', 'T09', 'T09'])
+  assert.deepEqual([{ ...a, optionId: 'other' }, { ...a, gateway: 'B' }, { ...a, binding: { ...a.binding, boot: '2' } }].map(ask), ['T04', 'T04', 'T04'])
+})
+
 test('a saving never comes before urgency, service, occupancy, the waiter, released tickets or the queue', () => {
   const later = [saves(5)], q = { initiative: 'q' }
   const ahead: Parameters<typeof study>[0][] = [{ t04: { urgency: 2 } }, { t04: { order: 0 } }, { facts: { waiter: 'p/T04' } }, { counts: { 'p/T04': 1, 'p/T09': 0 } },
