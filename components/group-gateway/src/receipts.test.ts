@@ -25,19 +25,20 @@ function store() {
   return { records, steps, broken, journal }
 }
 
-/** A simulated caller, wire and machine A. The owner saves effect and receipt together. The machine uses the real receiver code. */
+/** A simulated caller, wire and machine A. The owner saves effect and receipt together, by caller, project and key. The machine uses the real receiver code. */
 function world(more: Partial<CallHost> = {}) {
-  const at = { now: 100, granted: true, generation: 'g4', boot: '8', major: 1, online: true, there: box as Binding, paused: 0, sent: 0, looked: 0, proofs: new Map<string, Receipt>(),
+  const at = { now: 100, granted: true, generation: 'g4', boot: '8', major: 1, online: true, there: box as Binding, next: 'g5', paused: 0, sent: 0, looked: 0, proofs: new Map<string, Receipt>(),
     onSend() {}, onReply() {}, reply: undefined as unknown, find: undefined as unknown }
   const receiver: Receiver = {
     gateway: 'A', machine: () => ({ host: 'box-a', instance: '3', boot: at.boot }), permits: () => at.granted, generation: () => at.generation, now: () => at.now,
+    async saved({ caller, project, key }) { return at.proofs.get(JSON.stringify([caller, project, key])) ?? null },
     handlers: () => ({ 'project.pause': { major: at.major, parse: JSON.parse, async apply(_, call, current) {
       const refused = current()
       if (refused) return refused
       at.paused++
-      at.generation = 'g5'
+      at.generation = at.next
       const { caller, project, key, digest } = call, receipt = 'r' + at.paused
-      at.proofs.set(key + digest, { caller, target: '["A","local","box-a","3"]', project, key, digest, receipt, applied: at.generation })
+      at.proofs.set(JSON.stringify([caller, project, key]), { caller, target: '["A","local","box-a","3"]', project, key, digest, receipt, applied: at.generation })
       return { receipt, applied: at.generation }
     } } }),
   }
@@ -50,7 +51,7 @@ function world(more: Partial<CallHost> = {}) {
       at.onReply()
       return at.reply === undefined ? answer : at.reply as Receipt
     },
-    async find(_, call) { at.looked++; return at.find === undefined ? at.proofs.get(call.key + call.digest) ?? null : at.find as Receipt },
+    async find(caller, { project, key }) { at.looked++; return at.find === undefined ? at.proofs.get(JSON.stringify([caller, project, key])) ?? null : at.find as Receipt },
   }
   const memory = store()
   const host: CallHost = { permits: () => at.granted, now: () => at.now, journal: memory.journal, target, signal: new AbortController().signal, ...more }
@@ -219,12 +220,26 @@ test('a broken store never starts a call, and never hides a receipt', async () =
   assert.deepEqual([await ask(), await ask(), at.sent, at.looked], [done(signed()), done(signed()), 1, 1])
 })
 
+test('a machine that lost its store before the deadline returns the first receipt and acts only once', async () => {
+  // g4 stays g4 for an operation that changes no generation, so only the owner's receipt can stop a second effect.
+  for (const next of ['g5', 'g4']) {
+    const { at, memory, ask } = world(), call = signed()
+    at.next = next
+    const first = { ...done(call), applied: next }
+    assert.deepEqual(await ask(), first)
+    memory.records.clear()
+    assert.deepEqual([await ask(), at.paused, at.sent], [first, 1, 2])
+    memory.records.clear()
+    // The receiver knows that the key has other content. The sender cannot call this final.
+    assert.deepEqual([await ask(signed({ payload: '{"reason":"other"}' })), at.paused], [unknown('conflict'), 1])
+  }
+})
+
 test('caller and machine both keep the call: a second delivery on the wire changes nothing', async () => {
   const far = world(), near = world(), onWire = (result: Awaited<ReturnType<typeof reconcileCall>>) =>
     typeof result === 'string' ? result as 'denied' : 'reason' in result ? result.reason as 'stale' ?? 'unknown' : result
   near.host.target = { identify: async () => box, find: far.host.target.find,
     async send(caller, call) { await reconcileCall(caller, call, far.host); return onWire(await reconcileCall(caller, call, far.host)) } }
-  // Without the record on the machine the second copy would be stale, a false refusal.
   assert.deepEqual([await near.ask(), far.at.paused, far.at.sent], [{ ...done(signed()) }, 1, 1])
 })
 
@@ -246,7 +261,7 @@ test('real process: a machine that is killed after the pause gives the first rec
       begin: async (id, record) => { try { writeFileSync(name(id), JSON.stringify(record), { flag: 'wx' }); return true } catch (error) { if (error.code === 'EEXIST') return false; throw error } },
       finish: async (id, outcome) => save(name(id), { ...load(name(id)), outcome }),
     }
-    const receiver = { gateway: 'A', machine: () => box, permits: () => true, generation: () => load('owner')?.applied ?? 'g4', now: () => 100, handlers: () => ({ 'project.pause': { major: 1, parse: JSON.parse,
+    const receiver = { gateway: 'A', machine: () => box, permits: () => true, generation: () => load('owner')?.applied ?? 'g4', now: () => 100, saved: async () => load('owner') ?? null, handlers: () => ({ 'project.pause': { major: 1, parse: JSON.parse,
       async apply(_, { caller, project, key, digest }, current) {
         const refused = current()
         if (refused) return refused

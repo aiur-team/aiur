@@ -19,7 +19,8 @@ export type Receipt = { caller: string, target: string, project: string, key: st
 
 /**
  * One selected operation at one major version, for example pause of the project owner. parse throws on a payload that it does not know.
- * apply calls current() in the step that saves the effect, and returns its answer when there is one. It compares the generation there as well.
+ * In the step that saves the effect, apply looks first for a receipt with the same caller, project and key. It returns that one, or `conflict` when the digest differs.
+ * Then it calls current() and returns its answer when there is one. A copy that comes at the same moment is caught only there.
  */
 export type Handler<Input = unknown> = {
   major: number
@@ -35,6 +36,8 @@ export type Receiver = {
   /** undefined for a project that this machine does not serve. */
   generation(project: string): string | undefined
   now(): number
+  /** The receipt that the owner saved for this caller, project and key, whatever its digest. The owner keeps it at least until the deadline of its call. */
+  saved(call: ActionCall & { caller: string }): Promise<Receipt | null>
   /** Only what the operator selected. */
   handlers(): Readonly<Record<string, Handler>>
 }
@@ -71,30 +74,41 @@ export function readCall(caller: string, call: ActionCall): ActionCall | null {
 
 /**
  * Decide on the receiving machine whether one action may happen now, and let the selected owner do it.
- * It handles a first delivery and keeps nothing. Put `reconcileCall` before it, so that a repeat finds the first result and not `stale`.
+ * A repeat gets the first receipt, as long as the owner has it. This keeps nothing itself. `reconcileCall` in front of it also remembers a call without an answer.
  * @param caller - Who the transport proved, never a name from the call.
  * @returns The receipt, or why this delivery did nothing. `unknown`: the owner was asked, but there is no answer that may be shown.
  */
 export async function receiveAction(caller: string, sent: ActionCall, receiver: Receiver): Promise<Receipt | Refusal | 'unknown'> {
   const call = readCall(caller, sent)
   if (!call) return 'invalid'
-  const { gateway, binding, project, op, major, key, digest, expectedGeneration, expiresMs } = call
+  const { gateway, binding, project, op, major, key, digest, expectedGeneration, expiresMs } = call, target = targetOf(gateway, binding)
   const select = () => { const all = receiver.handlers(); return Object.hasOwn(all, op) ? all[op] : undefined }
 
-  function current(): Refusal | null {
-    const { host, instance, boot } = receiver.machine()
+  function reached(): Refusal | null {
+    const { host, instance } = receiver.machine()
     if (binding.kind !== 'local' || gateway !== receiver.gateway || binding.host !== host || binding.instance !== instance) return 'wrong-target'
-    const generation = receiver.generation(project)
     // A project of somebody else and one that does not exist get the same answer.
-    if (!receiver.permits(caller, project, op) || generation === undefined) return 'denied'
+    return receiver.permits(caller, project, op) && receiver.generation(project) !== undefined ? null : 'denied'
+  }
+  function current(): Refusal | null {
+    const away = reached()
+    if (away) return away
     if (!(receiver.now() < expiresMs)) return 'expired'
     const selected = select()
     if (!selected) return 'not-selected'
     if (selected.major !== major) return 'other-version'
-    if (binding.boot !== boot) return 'new-boot'
-    return generation === expectedGeneration ? null : 'stale'
+    if (binding.kind === 'local' && binding.boot !== receiver.machine().boot) return 'new-boot'
+    return receiver.generation(project) === expectedGeneration ? null : 'stale'
   }
 
+  const away = reached()
+  if (away) return away
+  let first
+  try { first = await receiver.saved({ ...call, caller }) } catch { return 'unknown' }
+  if (first) {
+    if (first.caller !== caller || first.target !== target || first.project !== project || first.key !== key || !text(first.receipt) || !text(first.applied)) return 'unknown'
+    return reached() ?? (first.digest === digest ? { caller, target, project, key, digest, receipt: first.receipt, applied: first.applied } : 'conflict')
+  }
   const refused = current()
   if (refused) return refused
   const handler = select()!
@@ -105,5 +119,5 @@ export async function receiveAction(caller: string, sent: ActionCall, receiver: 
   try { answer = await handler.apply(input, { ...call, caller }, current) } catch { return 'unknown' }
   if (isRefusal(answer)) return answer
   if (!text(answer?.receipt) || !text(answer.applied) || !receiver.permits(caller, project, op)) return 'unknown'
-  return { caller, target: targetOf(gateway, binding), project, key, digest, receipt: answer.receipt, applied: answer.applied }
+  return { caller, target, project, key, digest, receipt: answer.receipt, applied: answer.applied }
 }

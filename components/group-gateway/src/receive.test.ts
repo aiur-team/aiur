@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { callDigest, receiveAction, type ActionBody, type ActionCall, type Handler, type Receiver, type Refusal } from './receive.ts'
+import { callDigest, receiveAction, type ActionBody, type ActionCall, type Handler, type Receipt, type Receiver, type Refusal } from './receive.ts'
 
 const box = { kind: 'local', host: 'box-a', instance: '3', boot: '8' } as const
 const body: ActionBody = { gateway: 'A', binding: box, project: 'game', op: 'project.pause', major: 1, payload: '{"reason":"disk"}', expectedGeneration: 'g4', key: 'k1', expiresMs: 200 }
@@ -32,12 +32,12 @@ function machine(more: Partial<Receiver> = {}) {
   const handlers: Record<string, Handler> = { 'project.pause': pause, note }
   const receiver: Receiver = {
     gateway: 'A', machine: () => ({ host: 'box-a', instance: '3', boot: world.boot }), permits: (caller, project, op) => world.grants.has(caller + ' ' + op),
-    generation: project => project === 'game' ? world.generation : undefined, now: () => 100, handlers: () => handlers, ...more,
+    generation: project => project === 'game' ? world.generation : undefined, now: () => 100, saved: async () => null, handlers: () => handlers, ...more,
   }
   return { world, handlers, pause, receiver }
 }
 /** A refusal before the owner is asked: no handler ran and the project is as before. */
-async function refused(call: ActionCall, expected: Refusal, at = machine(), caller = 'ann') {
+async function refused(call: ActionCall, expected: Refusal | 'unknown', at = machine(), caller = 'ann') {
   const before = at.world.generation
   assert.equal(await receiveAction(caller, call, at.receiver), expected)
   assert.deepEqual([at.world.did, at.world.paused, at.world.generation], [[], 0, before], expected)
@@ -114,6 +114,31 @@ test('a changed or incomplete call never acts', async () => {
   for (const change of incomplete) await refused(signed(change), 'invalid')
   await refused(signed({}, ''), 'invalid', machine({ permits: () => true }), '')
   for (const nothing of [null, undefined, {}, { ...call, binding: null }]) await refused(nothing as never, 'invalid')
+})
+
+test('a repeat gets the saved receipt before any other check, but never without a grant', async () => {
+  const { digest } = signed(), first: Receipt = { caller: 'ann', target: '["A","local","box-a","3"]', project: 'game', key: 'k1', digest, receipt: 'r1', applied: 'g5' }
+  // Afterwards the project moved, the machine restarted, the version changed and the deadline passed.
+  const later = (saved: unknown, more: Partial<Receiver> = {}) => {
+    const at = machine({ now: () => 900, saved: async () => saved as Receipt, ...more })
+    Object.assign(at.world, { generation: 'g9', boot: '9' })
+    at.handlers['project.pause'] = { ...at.pause, major: 2 }
+    return at
+  }
+  const again = later(first), asked: string[] = []
+  again.receiver.saved = async ({ caller, project, key }) => { asked.push(caller, project, key); return first }
+  assert.deepEqual([await receiveAction('ann', signed(), again.receiver), again.world.did, asked], [first, [], ['ann', 'game', 'k1']])
+  await refused(signed({ payload: '{"reason":"other"}' }), 'conflict', later(first))
+  await refused(signed(), 'denied', later(first, { permits: () => false }))
+  await refused(signed({ gateway: 'B' }), 'wrong-target', later(first))
+  // The grant ends while the owner looks.
+  const ending = later(first)
+  ending.receiver.saved = async () => { ending.world.grants.clear(); return first }
+  await refused(signed(), 'denied', ending)
+  // A receipt of another request, or a store that cannot answer, proves nothing and starts nothing.
+  for (const odd of [{ caller: 'bob' }, { target: 'x' }, { project: 'site' }, { key: 'k2' }, { receipt: '' }, { applied: 7 }]) await refused(signed(), 'unknown', machine({ saved: async () => ({ ...first, ...odd }) as Receipt }))
+  await refused(signed(), 'unknown', machine({ saved: async () => { throw Error('disk') } }))
+  await refused(signed(), 'unknown', machine({ saved: () => { throw Error('disk') } }))
 })
 
 test('the owner gets the checked call, also when the given object changes later', async () => {

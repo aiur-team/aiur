@@ -35,7 +35,8 @@ export type CallHost = {
 export type CallResult = Outcome | { status: 'queued' } & Receipt | { status: 'unknown', reason: Refusal | 'offline' | null }
   | 'invalid' | 'denied' | 'expired' | 'cancelled' | 'offline' | 'wrong-target' | 'conflict'
 
-// A boot, a version and a generation do not come back, so no other copy of the call can act later. After any other refusal one can.
+// A boot, a version and a generation do not come back, so no other copy can act later. None acted earlier, because the receiver looks for the owner's receipt first.
+// After any other refusal another copy can still act.
 const final: readonly unknown[] = ['new-boot', 'other-version', 'stale'] satisfies Refusal[]
 const unknown = (reason: Refusal | 'offline' | null = null) => ({ status: 'unknown', reason }) as const
 
@@ -56,7 +57,7 @@ async function settle(caller: string, call: ActionCall, { permits, now, journal,
     const there = await ask(signal, target.identify.bind(target))
     return !there ? 'offline' : targetOf(call.gateway, there as Binding) === wanted ? null : 'wrong-target'
   }
-  // The result is true without the note. A later request can find it at the owner again.
+  // The result is true without the note. A later request finds a receipt at the owner again. A refusal then becomes unknown.
   async function keep(outcome: Outcome) {
     await journal.finish(id, outcome).catch(() => {})
     return outcome
