@@ -17,12 +17,12 @@ const tables = `CREATE TABLE handles (
     PRIMARY KEY(handle, idempotency_key));`
 
 // Synthetic handles and senders on a real file. No relay runs, and no provider or phone is contacted.
-function relay(t: TestContext, schema = tables, mode = 'WAL') {
+function relay(t: TestContext, schema = tables, mode = 'WAL', settings = { returnArrays: false, readBigInts: false }) {
   const folder = mkdtempSync(join(tmpdir(), 'push-retained-')), file = join(folder, 'relay.db')
   t.after(() => rmSync(folder, { recursive: true }))
   const writer = new DatabaseSync(file)
   writer.exec('PRAGMA journal_mode=' + mode + ';' + schema)
-  const reader = new DatabaseSync(file, { readOnly: true })
+  const reader = new DatabaseSync(file, { ...settings, readOnly: true })
   t.after(() => { for (const db of [reader, writer]) if (db.isOpen) db.close() })
   const world = { now: 130, owners: { H1: 'ann', H2: 'ann' } as Record<string, unknown> }
   const source = retainedReceipts(reader, (caller, handle) => world.owners[handle] === caller, () => world.now)
@@ -33,6 +33,24 @@ function relay(t: TestContext, schema = tables, mode = 'WAL') {
       writer.prepare('INSERT INTO sends VALUES (?, ?, ?, ?, ?)').run(handle, 'K', status as number, sentAt as number, delivery as string),
     look: (handle: string, caller = 'ann') => inspectPush({ handle, key: 'K' }, caller, source),
   }
+}
+
+for (const returnArrays of [false, true]) for (const readBigInts of [false, true]) {
+  test(`read retained receipts with caller settings returnArrays=${returnArrays}, readBigInts=${readBigInts}`, t => {
+    const { reader, register, save, look, world } = relay(t, tables, 'WAL', { returnArrays, readBigInts })
+    register('H1', 'H2')
+    save('H1', 'delivered')
+    save('H2', 'error')
+    const rows = () => reader.prepare('SELECT * FROM sends ORDER BY handle').all()
+    const before = rows()
+
+    assert.equal(look('H1', 'bob'), 'denied')
+    assert.deepEqual(look('H1'), { admission: 'accepted', provider: 'accepted', observedAt: 130 })
+    assert.deepEqual(look('H2'), { admission: 'accepted', provider: 'unknown', observedAt: 130 })
+    world.now = 86_500
+    assert.deepEqual(look('H1'), { admission: 'unknown', provider: 'unknown', observedAt: 86_500 })
+    assert.deepEqual(rows(), before)
+  })
 }
 
 test('a stored retry is a hint until 86,399 seconds, and at 86,400 nothing is known although the row is still there', t => {

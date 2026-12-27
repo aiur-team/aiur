@@ -18,7 +18,10 @@ export function retainedReceipts(
   function rows(sql: string, ...values: string[]) {
     // Inside a transaction SQLite repeats an old state, or shows changes that may never be committed.
     if (db.isTransaction) throw Error('Receipts need a connection without an open transaction')
-    return db.prepare(sql).all(...values)
+    const statement = db.prepare(sql)
+    statement.setReturnArrays(false)
+    statement.setReadBigInts(false)
+    return statement.all(...values)
   }
 
   return {
