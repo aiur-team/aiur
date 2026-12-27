@@ -299,7 +299,7 @@ test('an unconfirmed file cleanup stays unknown and holds the output', async () 
   const result = await f.run()
   assert.equal(result.outcome, 'failed')
   assert.equal(result.local, 'unknown')
-  assert.equal((await f.run('B')).outcome, 'unsupported')
+  assert.equal((await f.run({ ...input, id: 'B' })).outcome, 'unsupported')
 })
 
 test('capability probes cannot start overlapping output or authorize missing stop support', async () => {
