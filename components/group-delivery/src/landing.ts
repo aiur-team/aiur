@@ -8,14 +8,18 @@ type Pull = {
   end?: { kind: 'landed' | 'closed', atMs: number }
 }
 type Job = {
-  run: string, job: string, members: readonly string[], occurredMs: number, observedMs: number
-  outcome: 'passed' | 'failed' | 'cancelled' | 'superseded' | 'running', runnerMs: number | null, queueMs: number
+  run: string, job: string, members: readonly string[], controlFor?: string, occurredMs: number, observedMs: number
+  outcome: 'passed' | 'failed' | 'cancelled' | 'superseded' | 'running', runnerMs: number | null, queueMs: number | null
 }
 
 /**
  * Frozen, authorized facts for one project and target (a stable repository and branch key).
  * History covers the last complete healthy UTC days. Supply their start times and matched jobs,
- * including earlier failed attempts. Pin the same history through an incident.
+ * including earlier failed attempts. Pin the same history through an incident. When yesterday
+ * was unhealthy, attest coverage through today's UTC midnight in history.throughMs.
+ * Keep a mixed batch's full cost and membership if any member belongs to this cohort.
+ * For a target-only control use members: [] and controlFor set to its matched PR key.
+ * A control alone cannot account for a member's jobs. Assign each job to only one export.
  * Current covers [fromMs, untilMs), including open drafts and outstanding job consumption.
  * Each source identifies an immutable export. Use effective facts after corrections.
  * A run key includes provider, generation, group and attempt. Count occupied runner time
@@ -25,7 +29,7 @@ type Job = {
 export type LandingQuery = {
   scope: Scope, revision: string, atMs: number, incidentSinceMs?: number
   historyDays?: number, horizonHours?: number, sampleMinutes?: number
-  history: (Export & { daysMs: readonly number[], members: readonly Member[], jobs: readonly Job[] }) | null
+  history: (Export & { daysMs: readonly number[], throughMs?: number, members: readonly Member[], jobs: readonly Job[] }) | null
   current: Export & { fromMs: number, untilMs: number, pulls: readonly Pull[], outstanding: readonly Job[] }
   share: { scope: Scope, revision: string, atMs: number, allocatedMsPerHour: number, poolMsPerHour: number } | null
 }
@@ -70,34 +74,46 @@ function demand(current: LandingQuery['current'], history: LandingQuery['history
 
 const jobKey = ({ run, job }: Job) => JSON.stringify([run, job])
 
+function matched(row: Job, cohort: ReadonlySet<string>) {
+  const ids = [...new Set(row.members)].sort()
+  if (!ids.length) return row.controlFor !== undefined && cohort.has(row.controlFor) ? ids : undefined
+  if (row.controlFor === undefined && ids.every(named) && ids.some(id => cohort.has(id))) return ids
+}
+
 function consumption(rows: readonly Job[], members: ReadonlySet<string>, cutoff: number, history: boolean) {
   const seen = new Map<string, string>(), runs = new Set<string>(), covered = new Set<string>()
-  let runnerMs = 0, queueMs = 0, discardedMs = 0, missing = 0
+  let runnerMs = 0, queueMs = 0, discardedMs = 0, missing = 0, missingQueue = 0
   for (const row of rows) {
     const { run, job, outcome, occurredMs, observedMs, runnerMs: cost } = row
-    const ids = [...new Set(row.members)].sort()
+    const ids = matched(row, members)
     if (!named(run) || !named(job) || !observed(occurredMs, observedMs, cutoff) ||
         !['passed', 'failed', 'cancelled', 'superseded', 'running'].includes(outcome) ||
-        !ids.length || !ids.every(id => members.has(id)) || !whole(row.queueMs) || (cost !== null && !whole(cost))) return
-    const value = JSON.stringify([ids, outcome, occurredMs, cost, row.queueMs])
+        !ids || (row.queueMs !== null && !whole(row.queueMs)) || (cost !== null && !whole(cost))) return
+    const value = JSON.stringify([ids, row.controlFor, outcome, occurredMs, cost, row.queueMs])
     const state = remember(seen, jobKey(row), value)
     if (state === 'conflict') return
     if (state === 'replay') continue
     runs.add(run)
-    for (const id of ids) covered.add(id)
+    for (const id of ids) if (members.has(id)) covered.add(id)
     if (cost === null || (history && outcome === 'running')) missing++
     runnerMs += cost ?? 0
-    queueMs += row.queueMs
+    if (row.queueMs === null) missingQueue++
+    else queueMs += row.queueMs
     if (outcome === 'cancelled' || outcome === 'superseded') discardedMs += cost ?? 0
   }
   if (!whole(runnerMs) || !whole(queueMs)) return
-  return { runs: runs.size, jobs: seen.size, runnerMs, queueMs, discardedMs, missing, unmatched: members.size - covered.size }
+  return { runs: runs.size, jobs: seen.size, runnerMs, queueMs: missingQueue ? null : queueMs,
+    missingQueue, discardedMs, missing, unmatched: members.size - covered.size }
 }
 
 function baseline(data: NonNullable<LandingQuery['history']>, asOf: number, days: number) {
   const cutoff = asOf - asOf % day
   const dates = new Set(data.daysMs), seen = new Map<string, string>()
-  if (!named(data.source) || data.daysMs.some(d => !whole(d) || d % day !== 0 || d >= cutoff)) return
+  let latest = 0
+  for (const d of dates) latest = Math.max(latest, d + day)
+  const through = data.throughMs ?? latest
+  if (!named(data.source) || !whole(through) || through > cutoff || through % day !== 0 ||
+      [...dates].some(d => !whole(d) || d % day !== 0 || d >= through)) return
   for (const { key, landedMs, observedMs } of data.members) {
     if (!named(key) || !observed(landedMs, observedMs, asOf) || !dates.has(landedMs - landedMs % day) ||
         remember(seen, key, String(landedMs)) === 'conflict') return
@@ -105,9 +121,10 @@ function baseline(data: NonNullable<LandingQuery['history']>, asOf: number, days
   const cost = consumption(data.jobs, new Set(seen.keys()), asOf, true)
   if (!cost) return
   const members = seen.size
-  const complete = data.complete === true && dates.size === days && dates.has(cutoff - day) &&
+  const covered = through === cutoff
+  const complete = data.complete === true && dates.size === days && covered &&
     !cost.unmatched && !cost.missing && (members === 0 || cost.runnerMs > 0)
-  return { source: data.source, throughMs: cutoff, days: dates.size, complete, members, ...cost,
+  return { source: data.source, throughMs: through, days: dates.size, complete, members, ...cost,
     runnerMsPerMember: complete && members ? cost.runnerMs / members : null,
     runsPerMember: complete && members ? cost.runs / members : null,
     jobsPerMember: complete && members ? cost.jobs / members : null }

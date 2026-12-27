@@ -146,6 +146,40 @@ test('a headcount or a landing count alone overstates the window when CI is scar
   assert.notEqual(result.window, result.landingsPerHour * result.horizonMs / hour)
 })
 
+test('charge a mixed failed batch and its base control once without counting either as a landing', () => {
+  const q = query(96, 120 * minute), h = q.history!, key = h.members[0].key
+  assert.equal(report(q).window, 24)
+  const batch = { ...h.jobs[0], run: 'batch', members: [key, 'draft', 'outside'], outcome: 'failed' as const,
+    runnerMs: 80 * 96 * minute, queueMs: null }
+  const control = { ...batch, run: 'control', members: [], controlFor: key, runnerMs: 40 * 96 * minute }
+  const history = { ...h, jobs: [...h.jobs, batch, control, { ...batch, members: ['outside', key, 'draft'] }] }
+  const current = { ...q.current, pulls: [{ key: 'draft', openedMs: start, observedMs: atMs }] }
+  const result = report({ ...q, history, current })
+  assert.equal(result.window, 15)
+  assert.equal(result.baseline?.runnerMsPerMember, 240 * minute)
+  assert.equal(result.baseline?.jobs, 98)
+  assert.equal(result.baseline?.queueMs, null)
+  assert.equal(result.baseline?.missingQueue, 2)
+  assert.equal(result.baseline?.members, 96)
+  assert.deepEqual(result.places, ['draft'])
+  for (const bad of [{ ...control, controlFor: undefined }, { ...control, controlFor: 'outside' },
+    { ...batch, members: ['outside'] }, { ...batch, members: [key, ''] }, { ...batch, controlFor: key }]) {
+    assert.equal(measureLanding({ ...q, history: { ...h, jobs: [...h.jobs, bad] } }, yes), 'invalid-evidence')
+  }
+  assert.equal(report({ ...q, history: { ...h, jobs: [...h.jobs.slice(1), control] } }).window, null)
+})
+
+test('after an incident the latest healthy days need fresh coverage through the skipped day', () => {
+  const q = query(), at = q.atMs + day
+  const later = { ...q, atMs: at, share: { ...q.share!, atMs: at },
+    current: { ...q.current, fromMs: start + day, untilMs: at } }
+  assert.equal(report(later).window, null)
+  assert.equal(report(later).baseline?.throughMs, start)
+  const history = { ...q.history!, throughMs: start + day }
+  assert.equal(report({ ...later, history }).window, 15)
+  assert.equal(measureLanding({ ...q, history }, yes), 'invalid-evidence')
+})
+
 test('bounded: whole capacity equals the number of places satisfying both inequalities', () => {
   let cases = 0
   for (const n of [0, 1, 4, 5, 12, 24, 52]) for (const hours of [1, 3, 6, 12])
