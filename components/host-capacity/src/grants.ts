@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
-import { admit, type Amounts, type HostHold, type HostState } from './admit.ts'
+import { admit, diskPoolId, type Amounts, type HostHold, type HostState } from './admit.ts'
 
 /** One authorized dispatch. A step asks only for the increment above its own session. */
 export type HostReservation = {
@@ -31,6 +31,7 @@ export interface HostAuthority {
    * Resolve a canonical physical budget, current boot, time, limits and exact caller authorization.
    * Only include sample coverage for unambiguously attributed use. For steps verify the live session
    * itself, not just surviving helpers. A missing sample does not prevent recovery or release.
+   * Bind any diskPool to this dispatch's actual storage. Omit it if the work can use shared space.
    */
   current(command: Command): View
   /** Count every member of this tree and verify the host prevents further joins. */
@@ -61,11 +62,13 @@ function reservation(input: HostReservation): HostReservation | undefined {
 }
 
 function openGrants(db: DatabaseSync) {
-  return db.prepare('SELECT grant, request FROM host_grants WHERE open=1').all().map(({ grant, request }) => {
+  const rows = db.prepare(`SELECT grant, request, disk_pool FROM host_grants
+    LEFT JOIN host_grant_disks USING(boot, grant) WHERE open=1`).all()
+  return rows.map(({ grant, request, disk_pool }) => {
     if (!named(grant) || !named(request)) throw Error('Unreadable host grant')
     const job = reservation(JSON.parse(request))
     if (!job || JSON.stringify(job) !== request) throw Error('Invalid host grant')
-    return { id: grant, ...job }
+    return { id: grant, ...job, diskPool: diskPoolId(disk_pool) }
   })
 }
 
@@ -115,7 +118,12 @@ function reserve(job: HostReservation, db: DatabaseSync, view: View): Result {
   } else if (grants.some(g => g.kind === 'worker' && g.project === project && g.attempt === attempt)) {
     return { kind: 'conflict' }
   }
-  const fit = admit(job.kind === 'worker' ? { ...job, count: 1 } : job, { ...view, grants })
+  const state = { ...view, grants }
+  if (state.sample) {
+    const { host, boot, takenMs, free, used, diskPool } = state.sample
+    state.sample = { host, boot, takenMs, free, used, diskPool: diskPoolId(diskPool) }
+  }
+  const fit = admit(job.kind === 'worker' ? { ...job, count: 1 } : job, state)
   if (fit.admitted !== 1) return { kind: 'held', holds: fit.holds }
 
   const grant = randomUUID()
@@ -123,6 +131,10 @@ function reserve(job: HostReservation, db: DatabaseSync, view: View): Result {
   const inserted = db.prepare('INSERT INTO host_grants VALUES (?, ?, ?, ?, ?, ?, ?, 1) ON CONFLICT DO NOTHING')
     .run(host, boot, dispatch, grant, binding, invocation, request)
   if (inserted.changes !== 1) return { kind: 'conflict' }
+  if (job.need.diskBytes && state.sample?.diskPool) {
+    const saved = db.prepare('INSERT INTO host_grant_disks VALUES (?, ?, ?)').run(boot, grant, state.sample.diskPool)
+    if (saved.changes !== 1) throw Error('Missing disk reservation')
+  }
   return { kind: 'granted', tree: { host, boot, binding, grant } }
 }
 
@@ -153,6 +165,10 @@ export function reserveHost(input: Command, db: DatabaseSync, owner: HostAuthori
         host TEXT NOT NULL, boot TEXT NOT NULL, dispatch TEXT PRIMARY KEY, grant TEXT NOT NULL,
         binding TEXT NOT NULL, invocation TEXT UNIQUE, request TEXT NOT NULL,
         open INTEGER NOT NULL CHECK (open IN (0, 1)), UNIQUE(boot, grant), UNIQUE(boot, binding)
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS host_grant_disks (
+        boot TEXT NOT NULL, grant TEXT NOT NULL, disk_pool TEXT NOT NULL,
+        PRIMARY KEY(boot, grant), FOREIGN KEY(boot, grant) REFERENCES host_grants(boot, grant)
       ) STRICT`)
       const stored = db.prepare('SELECT host FROM host_grants LIMIT 1').get()
       if (stored && stored.host !== view.host) result = { kind: 'conflict' }

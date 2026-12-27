@@ -1,6 +1,6 @@
 import { readFileSync, statfsSync } from 'node:fs'
 import { posix } from 'node:path'
-import type { HostSample, Limit } from './admit.ts'
+import { diskPoolId, type HostSample, type Limit } from './admit.ts'
 
 type Target = {
   checkout: string
@@ -16,8 +16,11 @@ export interface SampleSource {
   machine(): { cpuMillis: Limit, memoryBytes: Limit, pids: Limit, descriptors: Limit }
   /** Read one cgroup file. Missing required values stay unknown. Defaults to the local filesystem. */
   read?(path: string): string | undefined
-  /** Blocks available to this user on the target volume. Defaults to local statfs. */
-  statfs?(checkout: string): { bavail: bigint, bsize: bigint }
+  /**
+   * Blocks available to this user on the target volume. Native statfs leaves diskPool unknown.
+   * Supply a boot-stable pool only when distinct IDs guarantee disjoint capacity across all aliases.
+   */
+  statfs?(checkout: string): { bavail: bigint, bsize: bigint, diskPool?: string }
 }
 
 type Observation = HostSample & {
@@ -68,11 +71,13 @@ function cpus(line?: string): Limit {
   return limit(total * 1000)
 }
 
-function disk(checkout: string, source: SampleSource): Limit {
+function disk(checkout: string, source: SampleSource) {
   const stats = probe(() => source.statfs ? source.statfs(checkout) : statfsSync(checkout, { bigint: true }))
   if (!stats || typeof stats.bavail !== 'bigint' || typeof stats.bsize !== 'bigint' ||
-      stats.bavail < 0n || stats.bsize <= 0n) return null
-  return limit(Number(stats.bavail * stats.bsize))
+      stats.bavail < 0n || stats.bsize <= 0n) return { diskBytes: null }
+  const diskBytes = limit(Number(stats.bavail * stats.bsize))
+  const diskPool = diskBytes !== null && 'diskPool' in stats ? diskPoolId(stats.diskPool) : undefined
+  return { diskBytes, diskPool }
 }
 
 /**
@@ -105,12 +110,13 @@ export function sampleHost(target: Target, source: SampleSource): Observation | 
       if (dir === root) break
     }
   }
-  const diskBytes = disk(checkout, source)
+  const { diskBytes, diskPool } = disk(checkout, source)
   const end = probe(() => source.clock())
   if (!end || end.host !== host || end.boot !== boot || !count(end.nowMs) || end.nowMs < takenMs) return null
   const descriptors = limit(machine?.descriptors)
   return {
     host, boot, takenMs, ageMs: end.nowMs - takenMs, checkout, used: [],
+    ...(diskPool && { diskPool }),
     free: { cpuMillis, memoryBytes, pids, diskBytes },
     launcher: descriptors === null ? 'unknown' : descriptors === 0 ? 'descriptor-exhaustion' : 'ready',
   }

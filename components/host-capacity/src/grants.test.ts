@@ -58,6 +58,68 @@ function granted(request: HostReservation, db: DatabaseSync, owner: HostAuthorit
   return result.tree
 }
 
+const scratch = { ...zero, diskBytes: 4 * GiB, pids: 1 }
+const volume = (checkout: string, diskPool?: string) => sampleHost({ checkout, cgroup: null }, {
+  clock: () => ({ ...host, nowMs: 100 }),
+  machine: () => ({ ...zero, pids: 12, descriptors: 10 }),
+  statfs: () => ({ bavail: 1048576n, bsize: 4096n, diskPool }),
+})
+
+test('only the sampled storage budget separates disk commitments across host aliases and restart', t => {
+  const { owner, view } = machine(2), { open } = file(t), one = open()
+  const a = { ...worker('A'), host: 'node', need: scratch }
+  const b = { ...worker('B', 'Q'), host: 'docker', need: scratch, diskPool: 'client claim' }
+  view.sample = volume('/project', 'left')
+  const tree = granted(a, one, owner)
+  one.close()
+  const two = open()
+  for (const pool of ['left', undefined, '', 'left ']) {
+    view.sample = volume('/alias', pool)
+    assert.deepEqual(reserveHost(b, two, owner), {
+      kind: 'held', holds: [{ hold: 'pressure', resource: 'diskBytes', left: 0, need: scratch.diskBytes }],
+    })
+  }
+  view.sample = volume('/project', 'right')
+  assert.deepEqual(reserveHost(a, two, owner), { kind: 'receipt', tree })
+  granted(b, two, owner)
+  view.sample = volume('/third', 'other')
+  assert.deepEqual(reserveHost({ ...worker('C'), need: scratch }, two, owner), {
+    kind: 'held', holds: [{ hold: 'full', resource: 'sessions', open: 2, limit: 2 }],
+  })
+  assert.equal(reserveHost({ ...tree, action: 'release' }, two, owner).kind, 'released')
+  view.sample = volume('/alias', 'right')
+  assert.equal(reserveHost({ ...worker('C'), need: scratch }, two, owner).kind, 'held')
+  view.sample = volume('/alias', 'left')
+  granted({ ...worker('C'), need: scratch }, two, owner)
+})
+
+test('a grant made before storage identities stays shared, even after its receipt is read', t => {
+  const { owner, view } = machine(2), { open } = file(t), one = open()
+  const a = { ...worker('A'), need: scratch }
+  view.sample = volume('/project')
+  const tree = granted(a, one, owner)
+  one.exec('DROP TABLE IF EXISTS host_grant_disks')
+  one.close()
+  const two = open()
+  view.sample = volume('/project', 'left')
+  assert.deepEqual(reserveHost(a, two, owner), { kind: 'receipt', tree })
+  view.sample = volume('/elsewhere', 'right')
+  assert.equal(reserveHost({ ...worker('B'), need: scratch }, two, owner).kind, 'held')
+})
+
+test('a failed disk record cannot leave a live grant behind', t => {
+  const { owner, view } = machine(2), db = file(t).open()
+  view.sample = volume('/project', 'left')
+  const tree = granted({ ...worker('A'), need: scratch }, db, owner)
+  db.exec("CREATE TRIGGER reject_pool BEFORE INSERT ON host_grant_disks BEGIN SELECT RAISE(ABORT, 'disk'); END")
+  const b = { ...worker('B'), need: scratch }
+  view.sample = volume('/elsewhere', 'right')
+  assert.equal(reserveHost(b, db, owner).kind, 'unknown')
+  assert.deepEqual(db.prepare('SELECT grant FROM host_grants').all().map(row => row.grant), [tree.grant])
+  db.exec('DROP TRIGGER reject_pool')
+  granted(b, db, owner)
+})
+
 test('independent connections share one slot, recover after reply loss and release only once', t => {
   const { open } = file(t)
   const one = open(), two = open(), { owner } = machine()

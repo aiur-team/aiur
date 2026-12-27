@@ -17,6 +17,44 @@ const workers = (count: number, need: Partial<Amounts>, more: Partial<HostReques
 const step = (need: Partial<Amounts>, parent = 'S') => ({ host: 'H', boot: 'b1', project: 'P', kind: 'step', parent, need: amounts(need) }) as HostRequest
 const four = { diskBytes: 4 * GiB }, disk7 = sample({ diskBytes: 7 * GiB })
 
+test('disk headroom fits every placement that is consistent with what the host knows', () => {
+  const options = ['a', 'b', undefined]
+  // A checkout without a known budget can draw from both disks.
+  const possible = (pool?: string) => pool ? [pool] : ['a', 'b']
+  let cases = 0
+  for (const target of options) for (const first of options) for (const second of options) {
+    const grants = [grant('A', { diskPool: first, need: amounts({ diskBytes: 2 }) }), grant('B', { diskPool: second, need: amounts({ diskBytes: 3 }) })]
+    for (const diskBytes of [0, 1, 2, 3, 4, 5, 6, 7, 8]) for (const used of [0, 1, 2]) {
+      const available = sample({ diskBytes }, { diskPool: target, used: [{ grant: 'A', amounts: amounts({ diskBytes: used }) }] })
+      const state = host({ grants, sample: available, protect: amounts({ diskBytes: 1 }) })
+      const disks = possible(target)
+      const fits = [2, 1, 0].find(count => possible(first).every(a => possible(second).every(b =>
+        diskBytes >= 1 + count + (disks.includes(a) ? 2 - used : 0) + (disks.includes(b) ? 3 : 0))))
+      assert.equal(admit(workers(2, { diskBytes: 1 }), state).admitted, fits ?? 0, JSON.stringify({ target, first, second, used, diskBytes }))
+      cases++
+    }
+  }
+  assert.equal(cases, 729)
+})
+
+test('separate disks do not lift global limits or grant an exception on partial evidence', () => {
+  const need = amounts({ ...four, pids: 1, cpuMillis: 1000, memoryBytes: GiB })
+  const old = grant('S', { need, diskPool: 'a' })
+  const now = sample(need, { diskPool: 'b' })
+  const state = host({ sample: now, grants: [old] })
+  assert.deepEqual(admit(workers(1, need), state).holds.map(h => h.resource), ['cpuMillis', 'memoryBytes', 'pids'])
+  assert.equal(admit(workers(1, four), { ...state, ceilings: [slots(1)] }).admitted, 0)
+  assert.equal(admit(step(four), state).admitted, 1)
+  assert.equal(admit(step(four), { ...state, ceilings: [builds(0)] }).admitted, 0)
+  assert.equal(admit(workers(1, four), { ...state, protect: amounts({ diskBytes: 1 }) }).admitted, 0)
+  assert.equal(admit(workers(1, four), { ...state, nowMs: 121 }).admitted, 0)
+  assert.equal(admit(workers(1, four), { ...state, grants: [{ ...old, boot: 'b0' }] }).admitted, 0)
+  for (const diskPool of ['', ' ', ' a', 'a\0', 'a\uD800', undefined, 1 as unknown as string]) {
+    assert.equal(admit(workers(1, four), { ...state, grants: [{ ...old, diskPool }] }).admitted, 0)
+    assert.equal(admit(workers(1, four), { ...state, sample: { ...now, diskPool } }).admitted, 0)
+  }
+})
+
 test('four slots and 7 GiB of free disk admit one worker of 4 GiB, also when two ask', () => {
   assert.deepEqual(admit(workers(1, four), host({ sample: disk7 })), { admitted: 1, holds: [] })
   for (const count of [2, 4]) assert.deepEqual(admit(workers(count, four), host({ sample: disk7 })),
