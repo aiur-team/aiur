@@ -37,16 +37,16 @@ export type ActivityOptions = ActivityInput & {
 }
 
 const HOUR = 3_600_000, STEP = 40, BREAK = 30, PER_HOUR = 36, SMALLEST = 34
-const columns = [['Open', 'To do'], ['Active', 'In progress'], ['Done', 'Done'], [null, 'Other work']] as const
+const columns = [['plan', 'To do'], ['nq', 'Backlog'], ['Open', 'Open'], ['Active', 'In progress'], ['Done', 'Done'], [null, 'Other work']] as const
 const names = { list: 'List', kanban: 'Board', timeline: 'Timeline', graph: 'Build Order' }
 const keyOf = ({ repository, grant, kind, id, generation }: ActivityIdentity) => JSON.stringify([repository, grant, kind, id, generation])
 const time = (value: unknown): value is number => Number.isSafeInteger(value) && Number(value) >= 0
 const label = ({ identity: { kind, id }, title }: ActivityRow) => (kind === 'job' ? 'Job ' : '#') + id + ' ' + title
 
 /** Every reason that holds this work, in words. Unknown evidence is said and never shown as ready. */
-function reasons({ lifecycle, pauses, blockers, dependency, stalled }: ActivityRow) {
+function reasons({ lifecycle, pauses, blockers, dependency, stalled, queueHeld }: ActivityRow) {
   const said = ({ reason, step }: { reason: string, step?: string }) => step ? reason + ' (' + step + ')' : reason
-  return [...pauses.map(cause => 'Paused: ' + said(cause)), ...blockers.map(cause => 'Blocked: ' + said(cause)),
+  return [...queueHeld ? ['Queue hold'] : [], ...pauses.map(cause => 'Paused: ' + said(cause)), ...blockers.map(cause => 'Blocked: ' + said(cause)),
     ...dependency === 'unmet' ? ['Waits for other work'] : dependency === 'outside' ? ['Waits for work outside this view'] : [],
     ...dependency === 'incomplete' && lifecycle !== 'Done' ? ['Dependencies unknown'] : [], ...stalled ? ['No progress'] : []]
 }
@@ -196,8 +196,11 @@ export function mountActivityViews(root: HTMLElement, options: ActivityOptions) 
     const last = all.filter(row => row.lifecycle === 'Done').findLastIndex(row => row.selected || keyOf(row.identity) === held)
     done = Math.max(done, Math.ceil((last + 1) / STEP) * STEP)
     for (const [lifecycle, name] of columns) {
-      const mine = all.filter(row => row.lifecycle === lifecycle), visible = lifecycle === 'Done' ? mine.slice(0, done) : mine
-      if (lifecycle === null && !mine.length) continue
+      const mine = all.filter(row => (row.planning?.section ?? row.lifecycle) === lifecycle)
+      if (!mine.length && (lifecycle === null || lifecycle === 'nq' || lifecycle === 'Open' ||
+          (lifecycle === 'plan' && all.some(row => row.lifecycle === 'Open' && !row.planning)))) continue
+      if (lifecycle === 'plan') mine.sort((a, b) => (a.planning?.position ?? Infinity) - (b.planning?.position ?? Infinity))
+      const visible = lifecycle === 'Done' ? mine.slice(0, done) : mine
       const column = element('section', 'kb-col'), heading = element('h3', 'kb-h', name)
       column.setAttribute('aria-label', name + ', ' + mine.length + (mine.length === 1 ? ' item' : ' items'))
       heading.append(element('em', '', String(mine.length)))
