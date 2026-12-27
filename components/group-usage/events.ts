@@ -1,9 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
+import { priceUsage, sums, type Rates } from './price.ts'
 
 type Owner = { project: string, provider: string, run: string, attempt: string, unit: string }
 /** One usage number as the provider reported it. The caller must authenticate the host that sends it. */
 export type Measurement = Owner & {
+  // The units `tokens.input`, `tokens.cached`, `tokens.cacheWrite` and `tokens.output` can be priced. Input includes both cache counts.
+  // `charge.USD.4` is a charge of the provider in 1/10000 USD. Every other unit is only counted.
   // Leave out the account or the stream if the provider did not prove it. Never
   // fill in a display name or the name of the host that delivered the record.
   account?: string
@@ -19,12 +22,25 @@ export type Measurement = Owner & {
   // In whole units. null when the provider sent the record without this number.
   amount: number | null
 }
+/** The ticket and the model of one attempt. An attempt can use several accounts. */
+export type Assignment = Omit<Owner, 'unit'> & {
+  // The tracker's ID of this ticket. A new ticket with an old number needs another ID.
+  ticket: string
+  // What the runner observed. null without an observation. Never fill in the model that was asked for.
+  model: { family: string, release: string } | null
+  // A correction has a higher version and replaces the lower ones.
+  version: number
+}
 /** Proof that a measurement is stored. A repeated measurement returns its first receipt. */
 export type Receipt = { usageRef: string | null, snapshot: string, duplicate: boolean }
 /** The full identity of one attempt's usage at a fixed point of the ledger. */
 export type Scope = Owner & { account: string, snapshot: string }
 /** Why a number cannot be given. */
 export type Gap = 'unknown account' | 'unnamed stream' | 'contradiction' | 'unknown amount' | 'two kinds' | 'missing epoch' | 'counter dropped' | 'missing reading'
+/** One ticket at a fixed point of the ledger, priced with one revision of the rates. */
+export type TicketQuery = { project: string, ticket: string, snapshot: string, rateRevision: string }
+/** Find the rates of an observed model. Return undefined if this revision has none. */
+export type FindRates = (model: { provider: string, family: string, release: string }, revision: string) => Rates | undefined
 /** The ledger and the check of the caller's own access to a project. */
 export type Ledger = { db: DatabaseSync, permits(project: string, action: 'usage:read'): boolean }
 
@@ -42,16 +58,8 @@ function prepare(db: DatabaseSync, sql: string) {
   return statement
 }
 
-/**
- * Store one measurement and return its receipt after the commit. Rows are never changed, so an old snapshot keeps its total.
- * Use a database with a busy timeout and no open transaction.
- * @returns `invalid` for a record without a usable identity, or `unavailable` when nothing was saved and the host can send it again.
- */
-export function applyMeasurement(measurement: Measurement, db: DatabaseSync): Receipt | 'invalid' | 'unavailable' {
-  // Read each value once, so the values that were checked are the values that are saved.
-  const { project, provider, run, attempt, account = null, unit, stream = null, kind, epoch, event, version, amount } = measurement
-  if (![project, provider, run, attempt, unit].every(text) || ![account, stream].every(value => value === null || text(value)) ||
-    !['event', 'counter'].includes(kind) || ![epoch, event, version].every(value => whole(value, 1)) || !(amount === null || whole(amount, 0))) return 'invalid'
+/** Save a row once. All tables share one count, so a snapshot fixes them together. */
+function append(table: 'measurements' | 'assignments', row: Record<string, string | number | null>, db: DatabaseSync) {
   // The caller could still undo its own transaction after it got the receipt.
   if (db.isTransaction) return 'unavailable'
   try {
@@ -63,23 +71,59 @@ export function applyMeasurement(measurement: Measurement, db: DatabaseSync): Re
         account TEXT, unit TEXT NOT NULL, stream TEXT, kind TEXT NOT NULL, epoch INTEGER NOT NULL, event INTEGER NOT NULL,
         version INTEGER NOT NULL, amount INTEGER
       ) STRICT;
+      CREATE TABLE IF NOT EXISTS assignments (
+        position INTEGER PRIMARY KEY, project TEXT NOT NULL, provider TEXT NOT NULL, run TEXT NOT NULL, attempt TEXT NOT NULL,
+        ticket TEXT NOT NULL, family TEXT, release TEXT, version INTEGER NOT NULL
+      ) STRICT;
       CREATE INDEX IF NOT EXISTS measurements_stream ON measurements (stream, unit, epoch, event);
-      CREATE INDEX IF NOT EXISTS measurements_attempt ON measurements (attempt, run)`)
-    const values = [project, provider, run, attempt, account, unit, stream, kind, epoch, event, version, amount]
-    const saved = prepare(db, `SELECT position FROM measurements WHERE project=? AND provider=? AND run=? AND attempt=? AND account IS ?
-      AND unit=? AND stream IS ? AND kind=? AND epoch=? AND event=? AND version=? AND amount IS ?`).get(...values)
+      CREATE INDEX IF NOT EXISTS measurements_attempt ON measurements (attempt, run);
+      CREATE INDEX IF NOT EXISTS assignments_attempt ON assignments (attempt, run)`)
+    const names = Object.keys(row), values = Object.values(row)
+    const saved = prepare(db, `SELECT position FROM ${table} WHERE ${names.map(name => name + ' IS ?').join(' AND ')}`).get(...values)
     const ledger = prepare(db, 'SELECT id FROM usage_ledger').get()?.id ??
       prepare(db, 'INSERT INTO usage_ledger VALUES (?) RETURNING id').get(randomUUID())!.id
-    const position = saved?.position ?? prepare(db,
-      'INSERT INTO measurements VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING position').get(...values)!.position
+    const position = saved?.position ?? lastPosition(db) + 1
+    if (!saved) prepare(db, `INSERT INTO ${table} (position, ${names.join(', ')}) VALUES (?${', ?'.repeat(names.length)})`).run(position, ...values)
     db.exec('COMMIT')
-    const snapshot = ledger + '/' + position
-    return { usageRef: account === null ? null : reference({ project, provider, run, attempt, account, unit, snapshot }), snapshot, duplicate: !!saved }
+    return { snapshot: ledger + '/' + position, duplicate: !!saved }
   } catch (error) {
     if (db.isTransaction) db.exec('ROLLBACK')
     if (busy(error)) return 'unavailable'
     throw error
   }
+}
+
+/** A ledger from before the assignments has only the first table. */
+function lastPosition(db: DatabaseSync) {
+  const tables = prepare(db, "SELECT name FROM sqlite_schema WHERE type='table' AND name IN ('measurements', 'assignments')").all()
+  return Math.max(0, ...tables.map(({ name }) => Number(prepare(db, `SELECT max(position) AS last FROM ${name}`).get()!.last)))
+}
+
+/**
+ * Store one measurement and return its receipt after the commit. Rows are never changed, so an old snapshot keeps its total.
+ * Use a database with a busy timeout and no open transaction.
+ * @returns `invalid` for a record without a usable identity, or `unavailable` when nothing was saved and the host can send it again.
+ */
+export function applyMeasurement(measurement: Measurement, db: DatabaseSync): Receipt | 'invalid' | 'unavailable' {
+  // Read each value once, so the values that were checked are the values that are saved.
+  const { project, provider, run, attempt, account = null, unit, stream = null, kind, epoch, event, version, amount } = measurement
+  if (![project, provider, run, attempt, unit].every(text) || ![account, stream].every(value => value === null || text(value)) ||
+    !['event', 'counter'].includes(kind) || ![epoch, event, version].every(value => whole(value, 1)) || !(amount === null || whole(amount, 0))) return 'invalid'
+  const saved = append('measurements', { project, provider, run, attempt, account, unit, stream, kind, epoch, event, version, amount }, db)
+  if (saved === 'unavailable') return saved
+  return { usageRef: account === null ? null : reference({ project, provider, run, attempt, account, unit, snapshot: saved.snapshot }), ...saved }
+}
+
+/**
+ * Store which ticket an attempt worked for and which model its runner observed. The caller must authenticate that runner.
+ * Two different records with the same version contradict each other, and a read then says so.
+ * @returns `invalid` for a record without a usable identity, or `unavailable` when nothing was saved and the host can send it again.
+ */
+export function assignAttempt(assignment: Assignment, db: DatabaseSync): Omit<Receipt, 'usageRef'> | 'invalid' | 'unavailable' {
+  const { project, provider, run, attempt, ticket, model, version } = assignment
+  const family = model === null ? null : model.family, release = model === null ? null : model.release
+  if (![project, provider, run, attempt, ticket].every(text) || !(model === null || [family, release].every(text)) || !whole(version, 1)) return 'invalid'
+  return append('assignments', { project, provider, run, attempt, ticket, family, release, version }, db)
 }
 
 /** Add up what one attempt used in one stream. A counter gives each reading only the growth since the reading before it. */
@@ -116,9 +160,9 @@ function countStream(rows: readonly Row[], mine: (row: Row) => boolean, gaps: Se
 
 /** Find a saved position of this ledger. Another ledger can have the same numbers. */
 function positionOf(snapshot: string, db: DatabaseSync) {
-  const ledger = prepare(db, 'SELECT id, (SELECT max(position) FROM measurements) AS last FROM usage_ledger').get()
+  const ledger = prepare(db, 'SELECT id FROM usage_ledger').get()
   const position = Number(snapshot.slice(String(ledger?.id).length + 1))
-  return ledger && whole(position, 1) && position <= Number(ledger.last) && snapshot === ledger.id + '/' + position ? position : undefined
+  return ledger && whole(position, 1) && position <= lastPosition(db) && snapshot === ledger.id + '/' + position ? position : undefined
 }
 
 /**
@@ -158,5 +202,103 @@ function attempt(query: Scope | { usageRef: string }, { db, permits }: Ledger) {
   }
 }
 
-/** Read-only usage queries scoped to an attempt and a ledger snapshot. */
-export const usage = { attempt }
+type Name = Pick<Owner, 'provider' | 'run' | 'attempt'>
+type Claim = { ticket: string, family: string | null, release: string | null, version: number }
+type Amount = { account: string | null, unit: string, usageRef: string | null, actual: string | null, gaps: string[] }
+
+/** Read every account and unit of one attempt with the same rules as `attempt`. */
+function measured(name: Name, { project, snapshot }: TicketQuery, position: number, ledger: Ledger): Amount[] {
+  return prepare(ledger.db, `SELECT DISTINCT account, unit FROM measurements WHERE attempt=? AND run=? AND project=? AND provider=? AND position<=?
+    ORDER BY unit, account`).all(name.attempt, name.run, project, name.provider, position).map(row => {
+    const account = row.account as string | null, unit = String(row.unit)
+    const found = account === null ? 'unknown account' : attempt({ project, ...name, account, unit, snapshot }, ledger)
+    if (typeof found === 'object' && found.complete) return { account, unit, usageRef: found.usageRef, actual: found.actual, gaps: [] }
+    return { account, unit, usageRef: null, actual: null, gaps: typeof found === 'object' ? found.gaps : [found === 'unknown account' ? found : 'no evidence'] }
+  })
+}
+
+/** Price the measured tokens of one attempt. The charge of the provider stays apart. */
+function costs(rows: readonly Amount[], model: Parameters<FindRates>[0] | null, revision: string, find: FindRates, gaps: Set<string>) {
+  const units = rows.length && rows.every(row => row.actual !== null) ? sums(rows.map(row => ({ name: row.unit, amount: row.actual! }))) : null
+  if (!units) return { units, reported: null, estimate: null }
+  const charges = Object.entries(units).flatMap(([unit, amount]) => {
+    const [, currency, places] = /^charge\.([A-Z]{3})\.(\d)$/.exec(unit) ?? []
+    if (!currency) return []
+    const digits = amount.padStart(Number(places), '0'), point = digits.length - Number(places)
+    return [{ name: currency, amount: digits.slice(0, point) + (Number(places) ? '.' + digits.slice(point) : '') }]
+  })
+  const count = (kind: string) => units['tokens.' + kind] === undefined ? null : Number(units['tokens.' + kind])
+  function estimate() {
+    if (!model) return null
+    const rates = find({ ...model }, revision)
+    if (rates?.revision !== revision) { gaps.add(rates ? 'other rate revision' : 'no rates'); return null }
+    const tokens = { input: count('input'), cached: count('cached'), cacheWrite: count('cacheWrite'), output: count('output') }
+    const priced = priceUsage({ tokens, charges: null, subscription: null }, rates)
+    if (priced !== 'invalid' && priced.estimate.complete) return { currency: priced.estimate.currency, amount: priced.estimate.amount }
+    gaps.add(priced === 'invalid' ? 'impossible count or rate' : 'missing count or rate')
+    return null
+  }
+  return { units, reported: sums(charges), estimate: estimate() }
+}
+
+/** One unknown part makes the sum unknown. */
+function total(rows: readonly ReturnType<typeof costs>[]) {
+  const all = <T,>(values: readonly (T | null)[]) => values.includes(null) ? null : values as readonly T[]
+  const add = (values: readonly Record<string, string>[] | undefined | null) => sums(values?.flatMap(value => Object.entries(value).map(([name, amount]) => ({ name, amount }))) ?? null)
+  return {
+    units: add(all(rows.map(row => row.units))), reported: add(all(rows.map(row => row.reported))),
+    estimate: add(all(rows.map(row => row.estimate && { [row.estimate.currency]: row.estimate.amount }))),
+  }
+}
+
+/**
+ * Read what one ticket used, by attempt and by observed model, from the same attempts. Totals are null when one part is unknown.
+ * `unattributed` holds measured attempts of the project without any ticket. They are in no total.
+ * @returns `noRecord` when no attempt belongs to this ticket, which does not mean that it used nothing.
+ */
+function ticketCosts(query: TicketQuery, ledger: Ledger, find: FindRates) {
+  try {
+    const { project, ticket: id, snapshot, rateRevision } = query, asked = { project, ticket: id, snapshot, rateRevision }
+    if (!Object.values(asked).every(text)) return 'unavailable'
+    if (ledger.permits(project, 'usage:read') !== true) return 'forbidden'
+    const position = positionOf(snapshot, ledger.db)
+    if (position === undefined) return 'unavailable'
+
+    // Every attempt that has a measurement or an assignment at this point.
+    const names = prepare(ledger.db, `SELECT provider, run, attempt FROM assignments WHERE project=? AND position<=?
+      UNION SELECT provider, run, attempt FROM measurements WHERE project=? AND position<=? ORDER BY provider, run, attempt`)
+      .all(project, position, project, position) as Name[]
+    const newest = prepare(ledger.db, `SELECT ticket, family, release, version FROM assignments WHERE attempt=? AND run=? AND project=? AND provider=? AND position<=?
+      ORDER BY version DESC, position`)
+    const read = (name: Name, claims: readonly Claim[]) => {
+      const { provider, run, attempt } = name, gaps = new Set<string>(), usage = measured(name, asked, position, ledger)
+      const [{ family, release }] = claims.length ? claims : [{ family: null, release: null }]
+      const same = claims.every(claim => claim.family === family && claim.release === release)
+      const model = same && family !== null && release !== null ? { provider, family, release } : null
+      if (!model) gaps.add(same ? 'unknown model' : 'two models')
+      if (!usage.length) gaps.add('no evidence')
+      for (const row of usage) for (const gap of row.gaps) gaps.add(gap)
+      const cost = costs(usage, model, rateRevision, find, gaps)
+      // Two tickets claim it, so its usage is certain for neither.
+      const contested = new Set(claims.map(claim => claim.ticket)).size > 1
+      if (contested) gaps.add('two tickets')
+      return { provider, run, attempt, model, usage, ...(contested ? { units: null, reported: null, estimate: null } : cost), gaps: [...gaps].sort() }
+    }
+    const attempts: ReturnType<typeof read>[] = [], unattributed: typeof attempts = []
+    for (const { provider, run, attempt } of names) {
+      const all = newest.all(attempt, run, project, provider, position) as Claim[], claims = all.filter(claim => claim.version === all[0].version)
+      if (!claims.length) unattributed.push(read({ provider, run, attempt }, claims))
+      else if (claims.some(claim => claim.ticket === id)) attempts.push(read({ provider, run, attempt }, claims))
+    }
+    // The grant can end while this reads.
+    if (ledger.permits(project, 'usage:read') !== true) return 'forbidden'
+    if (!attempts.length) return 'noRecord'
+    const models = [...Map.groupBy(attempts, row => JSON.stringify(row.model)).values()].map(rows => ({ model: rows[0].model, attempts: rows.length, ...total(rows) }))
+    return { ...asked, attempts, models, totals: total(attempts), unattributed, complete: attempts.every(row => !row.gaps.length) }
+  } catch {
+    return 'unavailable'
+  }
+}
+
+/** Read-only usage queries scoped to an attempt or a ticket and a ledger snapshot. */
+export const usage = { attempt, ticketCosts }
