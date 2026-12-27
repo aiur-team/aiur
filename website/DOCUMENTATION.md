@@ -87,7 +87,7 @@ git restore --source=origin/v1 -- docs/api.json
 R=docs/research/2026-12-15-aiur-v1-component-review
 git restore --source=origin/v1 -- V1.md docs/v1.mts docs/spec/volunteer-agents.md docs/spec/updates.md docs/spec/aiur.md docs/spec/verify.md \
   "$R" ":(exclude)$R/library" docs/research/2026-12-17-reuse-options \
-  docs/research/2026-12-17-volunteer-agents docs/research/2026-12-23-coordination-overhead
+  docs/research/2026-12-17-volunteer-agents docs/research/2026-12-23-coordination-overhead docs/research/2026-12-27-v0-outcomes
 git restore --source=origin/v1 -- "$R/library/src/catalog.json" \
   "$R/library/src/policies.json" "$R/library/src/home/trials.js" \
   "$R/library/src/home/factories.js" "$R/library/src/factory-trial.js"

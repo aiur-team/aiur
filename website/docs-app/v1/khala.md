@@ -18,7 +18,7 @@ For a one-to-one handoff, check [direct delivery](/v1/providers#reach-an-agent) 
 
 <span id="minimal-interface"></span><span id="example-rule"></span>Choose a room whose members can all see the preview. A mention draws attention. Everyone in that room may still be able to read the post.
 
-<span id="sending-message-bus-events"></span><span id="two-failures-to-catch"></span>In V1, an ordinary build update could appear quietly in the timeline. An explicit handoff would name the reviewer and the exact build. If a reply goes missing, look up the original message before sending again.
+<span id="sending-message-bus-events"></span><span id="two-failures-to-catch"></span>In V1, an ordinary build update could appear quietly in the timeline. An explicit handoff would name the reviewer and the exact build. A queued message can still go unread. If receipts conflict or go missing, check the original attempt. Leave it unresolved without resending.
 
 ## Choose who gets interrupted {#one-listener-contract}
 

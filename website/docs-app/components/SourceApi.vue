@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import sources, { type ApiFile } from 'virtual:aiur-api'
 import source from '../../v1-source.json'
 import { useReadingMode } from './reading-mode'
@@ -24,9 +24,20 @@ watch(() => expanded.value ? owners.value.join(',') : '', async (selection, _, o
   onCleanup(() => { current = false })
   try {
     const loaded = await Promise.all(owners.value.map(name => sources[name].load()))
-    if (current) files.value = loaded.flatMap(chunk => chunk.default)
+    if (!current) return
+    files.value = loaded.flatMap(chunk => chunk.default)
   } catch {
-    if (current) unavailable.value = true
+    if (!current) return
+    unavailable.value = true
+  }
+  // Loading a reference can push a focused command below the viewport.
+  const anchor = document.activeElement
+  if (!anchor?.id || '#' + anchor.id !== location.hash) return
+  const before = anchor.getBoundingClientRect().top
+  if (before < 0 || before >= innerHeight) return
+  await nextTick()
+  if (current && document.activeElement === anchor && '#' + anchor.id === location.hash) {
+    window.scrollBy({ top: anchor.getBoundingClientRect().top - before, behavior: 'instant' })
   }
 }, { immediate: true })
 

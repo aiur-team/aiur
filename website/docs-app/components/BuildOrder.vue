@@ -79,7 +79,7 @@ onBeforeUnmount(() => {
       <GuideHeading id="build-order" :title="verification ? 'Verify' : activity ? 'PR activity' : 'Build Order'" status="Dashboard example">
         <p v-if="verification">Explore a saved check. Compare the rule with a weaker version and see where it breaks.</p>
         <p v-else-if="activity">Hourly merges and open pull requests on <code>v1</code>, including drafts and follow-up fixes.</p>
-        <p v-else>Follow Aiur V1 from the first ticket to the final check. Select a ticket to see its PRs and dependencies.</p>
+        <p v-else>Track the original tickets and their dependencies. <a class="compare" :href="withBase('/v1/legacy#comparison')">Compare V0 and V1</a>.</p>
       </GuideHeading>
       <nav aria-label="Dashboard views">
         <a :href="lastBoard" :aria-current="!example ? 'page' : undefined">Build Order</a>
@@ -105,6 +105,7 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.compare{color:var(--vp-c-brand-1);text-decoration:underline;text-underline-offset:3px}
 .build-example{max-width:1550px;padding:clamp(16px,2vw,30px) clamp(10px,2.25vw,38px) 20px}
 .dashboard-header{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}
 .dashboard-header nav{display:flex;flex:none;gap:3px;background:var(--vp-c-bg-soft);padding:4px;

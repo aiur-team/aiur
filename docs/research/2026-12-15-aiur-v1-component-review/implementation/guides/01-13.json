@@ -2,7 +2,7 @@
   {
     "id": "BO-01",
     "features": [
-      ["Prepare the first turn","Combine shared instructions with the ticket role. Load required skills and list optional guides."],
+      ["Prepare the first turn","Check the role, skills, model and effort before sending the first prompt."],
       ["Enforce run limits","Check tools and permissions. On entry or resume, show time left, the spend cap and any verified balance."],
       ["Recover the same run","Find the run by task key. Check which outputs arrived and whether the worker and its tools stopped."]
     ],
@@ -142,7 +142,7 @@
     "features": [
       ["Follow renamed issues","Keep tracking the same Linear issue when a team changes its name."],
       ["Map project fields","Show labels and dependencies from either tracker and flag unknown states."],
-      ["Check edits and retries","Check edit access and revision. After a lost reply, find the original change before retrying."]
+      ["Check edits and retries","Recover a lost response on another host without sending the change twice."]
     ],
     "diagram": {
       "input": ["ticket","Issue"],
@@ -183,7 +183,7 @@
   {
     "id": "BO-09",
     "features": [
-      ["Start eligible work","Check holds, ownership and the target branch’s backlog before automatic or manual pickup."],
+      ["Start eligible work","Start a step once its prerequisites are known and met. Let unrelated steps continue."],
       ["See why work is on hold","Find the hold owner, reason and expiry. A missing owner leaves independent stops in place."],
       ["Keep a PR owner until landing","Recover the branch, reviews and next action when a worker stops. Transfer only after a safe handoff."]
     ],
@@ -232,7 +232,7 @@
     "features": [
       ["Test approved changes together","Use the active queue or prepare a protected PR, including on personal repositories."],
       ["Isolate failing changes","Test smaller groups on a healthy base. Recheck the survivors together."],
-      ["Confirm each merge","Match each reviewed change to the target commit, even after a squash or partial merge."]
+      ["Confirm each merge","Check the latest approval and base, then confirm which revision actually landed."]
     ],
     "diagram": {
       "input": ["document-check","Approved PR"],

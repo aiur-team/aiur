@@ -403,3 +403,24 @@ test('A passive refresh keeps keyboard focus, and a partial read preserves the l
   await expect(button).toContainText(updated())
   await expect(button).toHaveAttribute('aria-pressed', 'true')
 })
+
+for (const width of [1440, 320]) test('Separate ticket progress from V0 coverage at ' + width, async ({ page }) => {
+  await page.setViewportSize({ width, height: 844 })
+  await page.goto('./v1/build-order')
+  const link = page.getByRole('link', { name: 'Compare V0 and V1' })
+  await expect(link).toHaveAttribute('href', '/docs/v1/legacy#comparison')
+  await link.click()
+  const heading = page.getByRole('heading', { name: 'V0 and V1 compared' })
+  await expect(heading).toBeInViewport()
+  const comparison = page.getByRole('region', { name: 'V0 and V1 compared' })
+  await expect(comparison).toContainText('outside that count')
+  const build = comparison.getByRole('article').filter({ hasText: 'Follow a build' })
+  await expect(build).toContainText('Gantt')
+  await expect(build).toContainText('access loss')
+  await expect(comparison.locator('article')).toHaveCount(4)
+  const summary = await comparison.evaluate(node => {
+    const columns = [...node.querySelectorAll('article:nth-of-type(1) p')].map(p => p.getBoundingClientRect())
+    return { sideBySide: columns[1].left >= columns[0].right, overflow: node.scrollWidth > node.clientWidth + 1 }
+  })
+  expect(summary).toEqual({ sideBySide: width > 660, overflow: false })
+})

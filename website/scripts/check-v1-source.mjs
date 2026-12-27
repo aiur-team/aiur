@@ -28,7 +28,7 @@ function collect(dir) {
 
 // Compare the complete publication directories, including newly added files.
 // Standalone proof harnesses and contributor research belong only on V1.
-const directories = [review, 'docs/research/2026-12-17-reuse-options', 'docs/research/2026-12-17-volunteer-agents', 'docs/research/2026-12-23-coordination-overhead']
+const directories = [review, 'docs/research/2026-12-17-reuse-options', 'docs/research/2026-12-17-volunteer-agents', 'docs/research/2026-12-23-coordination-overhead', 'docs/research/2026-12-27-v0-outcomes']
 // Publish read-only Dashboard views and saved examples.
 inputs.push('components/dashboard/pulls.ts')
 inputs.push('components/verify/src/page.ts', 'components/verify/src/view.ts',

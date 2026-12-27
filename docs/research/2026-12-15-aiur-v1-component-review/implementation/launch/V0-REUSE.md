@@ -28,6 +28,8 @@ The original audit used [9fa063c](https://github.com/aiur-team/aiur/tree/9fa063c
 
 ## Dashboard
 
+Compare [the actual Build workflow](../integration/OPERATOR-OUTCOMES.md#follow-a-build-from-one-screen) on identical inputs before replacing any interface. Preserve the V0 page and interactions as the acceptance target. Adapt data and action boundaries behind it.
+
 Before adapting the view, review the [hidden requests](../integration/DASHBOARD-READS.md) and [freshness contract](../integration/FRESHNESS.md). Keep the existing controls. Inject a local scoped reader only, including for ticket history, conversation settings and images.
 
 **Preserve the shipped Build experience.** Reuse the working visuals and interactions first. Move the smallest necessary view behind a supplied, scoped snapshot. Replace any link to the V0 daemon with a host callback only when the caller needs it. Keep the surrounding shell usable if one view fails. Avoid rebuilding a second design system.

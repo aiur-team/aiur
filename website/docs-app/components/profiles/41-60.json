@@ -103,9 +103,9 @@
     "value": "Get urgent messages to the right session while keeping routine updates from interrupting focused work.",
     "detail": "Set an agent’s design channel to Async within the owner’s limits. A direct mention can nudge a supported listener while other messages wait. If the provider only confirms queuing, leave delivery unconfirmed.",
     "why": "A message can wait in a queue while an agent is paused or replaced. Code checks current listening rules and requires proof from the intended run attempt before marking it consumed.",
-    "dashboard": "A host can show the requested and effective listening modes, any owner lock and the delivery receipt. An unknown outcome calls for checking the original route before retrying.",
+    "dashboard": "Show the active listening mode and any owner lock. If receipts conflict, check the original attempt and withhold read status. Never resend an uncertain message.",
     "data": "Message Delivery keeps channel settings per agent and receipts per account, session and run attempt. The message stays at its source. Accepting a task requires a separate response.",
-    "metric": "Measure time from a direct mention to confirmed consumption. Report held, queued and unknown deliveries separately.",
+    "metric": "Track time to confirmed receipt by the worker. Separate queued, failed, superseded and unknown outcomes.",
     "actors": ["Sender", "Message Delivery", "Agent session"],
     "messages": ["Send a direct mention", "Check Async and listener support", "Report queued", "Show queued, read unconfirmed"]
   },

@@ -2,6 +2,8 @@
 
 At [the plan snapshot](https://github.com/aiur-team/aiur/tree/4cf2a691dd56aee978d338d999eb4eeb5a4a38ce), both existing headless controllers accepted an ambiguous result. Replaying just the original happy path can miss both errors. Keep the widgets and check identity where the host hands off data.
 
+The [operator comparison](../integration/OPERATOR-OUTCOMES.md#follow-a-build-from-one-screen) uses both controls below in the integrated view.
+
 ## Reproduce
 
 Run from the repository root with Node 24. Both inputs are synthetic. The example makes no external calls or disk changes. It prints observations, so compare the values below even when the process exits successfully.
