@@ -65,7 +65,8 @@ export async function recoverUpdate(desk: Desk, key: string): Promise<Outcome> {
   if (desk.account() !== account) return { kind: 'other account' }
   const now = await inspectTarget(desk, saved.request)
   if (now.kind !== 'ok') return { kind: now.kind === 'other account' ? now.kind : 'inaccessible' }
-  if (saved.state !== 'sent' || !saved.edit) return outcome(key, saved)
+  // The caller resumes a moment after the check inside the read. Check again before anything is shown.
+  if (saved.state !== 'sent' || !saved.edit) return disclose(desk, account, project, grant, () => outcome(key, saved))
   const receipt = await desk.adapter(provider, account)?.receipt?.(saved.edit).catch(() => undefined)
   const last = lastLabel(now.ticket, saved.edit.label)
   const state = receipt ? 'changed' : last && last.id !== saved.edit.expectedRevision ? 'moved' : 'sent'
@@ -99,6 +100,8 @@ export async function updateTarget(desk: Desk, seen: Inspection, change: Change,
 
   const now = await inspectTarget(desk, request), target = ref
   if (now.kind !== 'ok') return { kind: now.kind === 'other account' ? now.kind : 'inaccessible' }
+  const access = disclose(desk, account, request.project, grant, () => undefined)
+  if (access) return access
   if (now.ticket.ref !== ref || now.ticket.revision !== revision) return { kind: 'stale', key, target }
   const adapter = desk.adapter(request.provider, account), label = wanted.change.do === 'remove label' ? wanted.change.label : undefined
   let edit: Edit | undefined

@@ -138,7 +138,9 @@ test('another account, target or revision after the inspection sends no edit', a
   for (const [kind, change] of changes) {
     const { w, host } = world(t), desk = host(), seen = await inspect(desk)
     change(w, seen)
+    const before = w.calls.length, swapped = w.account === 'two'
     assert.equal((await updateTarget(desk, seen, pause, 'k')).kind, kind)
+    if (swapped) assert.equal(w.calls.length, before)
     assert.deepEqual([w.sent, w.labels.includes('aiur:paused')], [[], true], kind)
     // Nothing was sent, so nothing is saved either.
     w.onRead = () => {}
@@ -246,6 +248,32 @@ test('an answer that arrives after a change of account or grant is saved but not
     w.account = 'one'
     w.granted.set('one o/r', 3)
     assert.deepEqual(await recoverUpdate(host(), 'k'), { kind: 'changed', key: 'k', target: ref, receipt: 'R1' })
+    assert.equal(w.sent.length, 1)
+  }
+})
+
+test('a change between the check of the read and the next step sends and shows nothing', async t => {
+  const changes: [string, (w: ReturnType<typeof world>['w']) => void][] = [['other account', w => { w.account = 'two' }], ['inaccessible', w => { w.granted.delete('one o/r') }], ['inaccessible', w => { w.granted.set('one o/r', 2) }]]
+  for (const [kind, change] of [...changes, ['same', () => {}] as const]) {
+    const { w, host } = world(t), desk = host(), seen = await inspect(desk)
+    // The last check of the read asks for the grant. The change comes after that answer, and before the caller goes on.
+    const late: Desk = { ...desk, grant(account, project) {
+      const grant = desk.grant(account, project)
+      if (w.calls.at(-1)?.includes('/events')) { w.calls.length = 0; queueMicrotask(() => change(w)) }
+      return grant
+    } }
+    w.calls.length = 0
+    const first = await updateTarget(late, seen, pause, 'k')
+    assert.equal(first.kind, kind === 'same' ? 'changed' : kind)
+    if (kind !== 'same') {
+      desk.transact(({ operations }) => assert.equal(operations.size, 0))
+      assert.deepEqual(w.sent, [])
+      w.account = 'one'
+      w.granted.set('one o/r', 3)
+      await updateTarget(desk, seen, pause, 'k')
+    }
+    w.calls.length = 0
+    assert.equal((await recoverUpdate(late, 'k')).kind, kind === 'same' ? 'changed' : kind)
     assert.equal(w.sent.length, 1)
   }
 })
