@@ -1,0 +1,196 @@
+// A small review panel for a game editor: one chat field with a screenshot and dictation, and an optional Request beside it.
+// Copy it into a host and replace the adapters. The two halves share no callback, so words can never answer the Request.
+import { renderRequest, type Preview, type RequestClient } from '../../request/request-widget/card.ts'
+import { bindComposer, type ChatScope, type ComposerState, type DraftKey, type Drafts, type OutgoingMessage, type SendReply } from '../src/bind.ts'
+import { bindMedia } from '../src/media.ts'
+
+type Media = NonNullable<Parameters<typeof bindMedia>[0]>
+type Answer = Parameters<NonNullable<RequestClient['submit']>>[0]
+/** A choice that was sent and has no confirmation yet, with the picture that the person looked at. */
+export type OpenChoice = Answer & { evidenceHash: string }
+/** Private storage of one account, such as a Map. */
+type Store<T> = { get(id: string): T | undefined, set(id: string, value: T): unknown, delete(id: string): unknown }
+
+/** The Request half. Leave it out when this person has no access to the Request. */
+export type ReviewRequest = {
+  id: string, client: RequestClient
+  choices: Store<OpenChoice>
+  /** Ask the Request owner about this exact answer. It must not record anything. Anything but a clear match is unknown. */
+  confirm(answer: Answer): Promise<'matched' | 'unknown'>
+  /** The picture for one evidence hash. A blob: or data: address of bytes that the host holds, or null. No other address is loaded. */
+  picture?(evidenceHash: string): string | null
+}
+/** What the editor gives to one panel. scope names the account and thread, and every message goes only there. */
+export type ReviewHost = {
+  scope: ChatScope, drafts: Drafts
+  /** The screenshots of a draft that was not accepted yet, by draft ID. They stay with the account that added them. */
+  screenshots: Store<readonly { slot: string, file: File }[]>
+  send(message: OutgoingMessage & { attachmentIds: string[] }): Promise<SendReply>
+  lookup?(key: DraftKey & { scope: ChatScope }): Promise<SendReply>
+  dictation?: Media['dictation'], upload?: Media['upload']
+  request?: ReviewRequest
+}
+
+/**
+ * Show one review thread. Mounting loads the Request and the saved screenshots of this account, and sends no message or choice.
+ * @returns `reconnect` after a lost connection or a new preview, and `dispose` before another account or thread is shown.
+ */
+export function mountReviewThread(root: HTMLElement, host: ReviewHost) {
+  const doc = root.ownerDocument, { scope, drafts, screenshots, request } = host
+  function element<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = '') {
+    const node = doc.createElement(tag)
+    node.className = className
+    node.textContent = text
+    return node
+  }
+  const button = (text: string, className: string, press: () => unknown) => {
+    const node = element('button', className, text)
+    node.type = 'button'
+    node.addEventListener('click', () => { void press() })
+    return node
+  }
+  const panel = element('section', 'review'), slot = element('div', 'review-request'), chat = element('div', 'review-chat')
+  const label = element('label', '', 'Message'), input = element('textarea', 'review-text'), heard = element('p', 'review-heard'), files = element('ul', 'review-files'), said = element('p', 'review-status')
+  const add = element('label', 'review-add', 'Add a screenshot'), file = element('input', 'review-file')
+  panel.setAttribute('aria-label', 'Review')
+  said.setAttribute('role', 'status')
+  file.type = 'file'
+  file.accept = 'image/png,image/jpeg'
+  let closed = false, draft: ComposerState | undefined, words = ''
+
+  const saved = (draftId = draft?.draftId) => (draftId && screenshots.get(draftId)) || []
+  const uploaded = (slot: string) => media.state.attachments.find(one => one.slot === slot)
+  /** Is every screenshot that the person added ready? One that failed is never left out in silence. */
+  function whole(draftId: string) { return saved(draftId).every(({ slot }) => !!uploaded(slot)?.id) }
+
+  function paint() {
+    if (closed || !draft) return
+    const { text, dictation, muted } = media.state
+    heard.textContent = dictation === 'idle' ? '' : 'Heard so far: ' + text
+    said.textContent = draft.sending ? 'Sending…' : draft.unsettled ? 'Not confirmed. Press Send to check. It is not sent twice.' : words
+    send.disabled = draft.sending || dictation !== 'idle' || !whole(draft.draftId)
+    talk.textContent = dictation === 'idle' ? 'Dictate' : 'Stop and use the words'
+    cancel.hidden = mute.hidden = dictation === 'idle'
+    mute.setAttribute('aria-pressed', String(muted))
+    files.replaceChildren(...saved().map(one => {
+      const row = element('li', '', one.file.name + (uploaded(one.slot)?.id ? '' : uploaded(one.slot) ? ' · loading' : ' · not added'))
+      if (!uploaded(one.slot)) row.append(button('Try again', '', () => media.attach(one.slot, one.file)))
+      row.append(button('Remove ' + one.file.name, '', () => { keep(saved().filter(({ slot }) => slot !== one.slot)); media.removeAttachment(one.slot) }))
+      return row
+    }))
+  }
+  /** Another picture is another version of the draft, as other words are. */
+  function keep(next: readonly { slot: string, file: File }[]) {
+    if (next.length) screenshots.set(draft!.draftId, next)
+    else screenshots.delete(draft!.draftId)
+    changed()
+  }
+  const changed = () => { input.dispatchEvent(new (doc.defaultView!.Event)('input')) }
+
+  const send = button('Send', 'review-send', async () => {
+    const { draftId } = composer.state
+    words = ''
+    const outcome = await composer.send()
+    words = { accepted: 'Sent', missing: 'Write a message first', refused: 'Not sent. Your message is still here.', waiting: 'The message before this one is not confirmed yet', unknown: '', closed: '' }[outcome.status]
+    // A new draft began, so the pictures of the old one arrived with it.
+    if (composer.state.draftId !== draftId) screenshots.delete(draftId)
+    paint()
+  })
+  const talk = button('Dictate', 'review-dictate', async () => {
+    if (media.state.dictation === 'idle') return media.startDictation()
+    // The words go into the field. The person reads them and presses Send.
+    if (await media.stopDictation() && !closed) { input.value = media.state.text; changed() }
+  })
+  const cancel = button('Cancel dictation', 'review-cancel', () => media.cancelDictation()), mute = button('Mute', 'review-mute', () => media.setMuted(!media.state.muted))
+  file.addEventListener('change', () => {
+    const [chosen] = file.files ?? []
+    file.value = ''
+    if (!chosen) return
+    const slot = crypto.randomUUID()
+    keep([...saved(), { slot, file: chosen }])
+    void media.attach(slot, chosen)
+  })
+
+  // The bindings report at once, so every control exists before them.
+  const media = bindMedia({ dictation: host.dictation, upload: host.upload, onChange: paint,
+    onError: action => { words = action === 'upload' ? 'The screenshot was not added' : 'Dictation stopped'; paint() } })
+  const composer = bindComposer({ input, scope, drafts, lookup: host.lookup,
+    onState(state) { draft = state; media.update({ scope, draftId: state.draftId, version: state.version, text: state.text }); paint() },
+    // Nothing left this page yet, so a message that is not complete is surely refused.
+    async onSend(message) {
+      const ready = media.compose(message)
+      return ready ? host.send(ready) : { status: 'refused' }
+    } })
+
+  // ---- The Request. It knows nothing of the text above, and the chat knows nothing of its choices.
+  let card: ReturnType<typeof renderRequest> | undefined
+  const choiceId = request && JSON.stringify([scope.account, scope.project, request.id])
+  function picture(evidenceHash: string, alt: string) {
+    const from = request?.picture?.(evidenceHash)
+    if (!from || !/^(?:blob|data):/.test(from)) return element('p', 'review-no-picture', alt + ' is not available here')
+    const node = element('img', 'review-picture')
+    node.src = from
+    node.alt = alt
+    return node
+  }
+  async function showRequest() {
+    if (!request || closed) return
+    const { client, choices } = request, body = element('div'), before = element('div', 'review-choice'), view = element('div', 'review-preview')
+    let shown: Preview | undefined
+    slot.replaceChildren(before, view, body)
+    const mine = card = renderRequest(body, request.id, {
+      async read(id) {
+        const question = await client.read(id)
+        // Only the first read is on the screen. The card reads again before it sends, and then a newer picture must not appear under the old buttons.
+        if (typeof question === 'string') { view.replaceChildren(); before.replaceChildren() }
+        else if (!shown && body.isConnected) { shown = structuredClone(question); view.replaceChildren(picture(question.evidenceHash, 'Preview of revision ' + question.revision)) }
+        return question
+      },
+      ...(client.submit && { async submit(answer: Answer) {
+        // Save it first. Without a reply, only this key can tell what happened.
+        choices.set(choiceId!, { ...answer, evidenceHash: shown!.evidenceHash })
+        const reply = await client.submit!(answer)
+        if (typeof reply === 'string' ? reply !== 'unavailable' : reply?.receipt && reply.revision === answer.revision && reply.choice === answer.choice) choices.delete(choiceId!)
+        return reply
+      } }),
+    })
+    await mine.ready
+    const open = choices.get(choiceId!)
+    if (!open || !shown || card !== mine) return
+    const { evidenceHash, ...answer } = open, found = await request.confirm(answer).catch(() => 'unknown' as const)
+    if (card !== mine || !body.isConnected) return
+    if (found === 'matched') choices.delete(choiceId!)
+    before.append(element('p', '', 'Your choice “' + open.choice + '” for revision ' + open.revision + (found === 'matched' ? ' was recorded' : ' is not confirmed')), picture(evidenceHash, 'What you looked at'))
+    if (found !== 'matched') before.append(button('Check again', '', reconnect))
+  }
+  /** Read the Request again. The controls of the older view are gone at once, and a choice is never sent again. */
+  function reconnect() {
+    card?.dispose()
+    card = undefined
+    slot.replaceChildren()
+    return showRequest()
+  }
+
+  label.append(input)
+  add.append(file)
+  chat.append(label, heard, files, ...(host.upload ? [add] : []), ...(host.dictation ? [talk, mute, cancel] : []), send, said)
+  panel.append(slot, chat)
+  root.append(panel)
+  paint()
+  if (host.upload) for (const one of saved()) void media.attach(one.slot, one.file)
+  const ready = showRequest()
+
+  return {
+    /** The Request was read, or there is none. */
+    ready, reconnect,
+    /** Remove the panel. The draft, its screenshots and an open choice stay in the private storage of this account. */
+    dispose() {
+      closed = true
+      card?.dispose()
+      card = undefined
+      composer.dispose()
+      media.dispose()
+      panel.remove()
+    },
+  }
+}

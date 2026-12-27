@@ -1,0 +1,302 @@
+// The example editor in a real browser. The composer, the media lifecycle, the Request card and the Request writer are the real ones.
+// The writer runs here. The network between both, the chat owner, the recorder, the upload and the accounts are simulated.
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { stripTypeScriptTypes } from 'node:module'
+import test, { after, before } from 'node:test'
+import { request as questions, type Authority, type Project } from '../../request/request-service/open.ts'
+import { request as answers, type Response } from '../../request/request-service/respond.ts'
+import { address, openPage, startBrowser } from '../../ui-kit/test/browser.ts'
+import type { SavedDraft } from '../src/bind.ts'
+import type { mountReviewThread, OpenChoice, ReviewHost } from './game-editor.ts'
+
+type Call = { id: number, name: string, args: unknown[] }
+type Thread = ReturnType<typeof mountReviewThread>
+/** What the page keeps. Drafts and screenshots are private to each account. The open choices share one storage, as in one browser profile. */
+type World = {
+  thread: Thread, calls: Call[], replies: Map<number, (value: unknown) => void>
+  storage: Map<string, { drafts: Map<string, SavedDraft>, screenshots: Map<string, { slot: string, file: File }[]>, choices: Map<string, OpenChoice> }>
+  recorder: { say(text: string): void, final: string, ended: number }, uploads: string[], releases: string[], failUpload: boolean
+}
+declare const kit: { mountReviewThread: typeof mountReviewThread, w: World }
+
+const source = (path: string) => stripTypeScriptTypes(readFileSync(new URL(path, import.meta.url), 'utf8')).replace(/(from ')[^']*\/([\w-]+)\.ts'/g, "$1./$2.js'")
+const pixel = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"/>')
+let browser: Awaited<ReturnType<typeof startBrowser>>
+before(async () => {
+  browser = await startBrowser({
+    [address]: `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Editor</title><link rel="icon" href="data:,">
+<body><main></main><script type="module">import { mountReviewThread } from './game-editor.js'; globalThis.kit = { mountReviewThread }</script>`,
+    [address + 'game-editor.js']: source('./game-editor.ts'), [address + 'bind.js']: source('../src/bind.ts'), [address + 'media.js']: source('../src/media.ts'), [address + 'card.js']: source('../../request/request-widget/card.ts'),
+  })
+})
+after(() => browser?.close())
+
+/** Mount the panel for one account, as the editor does after a sign-in or a reload of the page. */
+function mount(account: string, withRequest: boolean, pixel: string) {
+  const w: World = kit.w ??= { calls: [], replies: new Map(), storage: new Map(), recorder: { say() {}, final: 'approved', ended: 0 }, uploads: [], releases: [], failUpload: false } as unknown as World
+  let last = Math.max(0, ...w.replies.keys())
+  const call = (name: string, ...args: unknown[]) => new Promise<never>((resolve, reject) => {
+    const id = ++last
+    w.replies.set(id, value => { if (value === 'LOST') reject(new Error('connection lost')); else resolve(value as never) })
+    w.calls.push({ id, name, args: [account, ...args] })
+  })
+  if (!w.storage.has(account)) w.storage.set(account, { drafts: new Map(), screenshots: new Map(), choices: w.storage.values().next().value?.choices ?? new Map() })
+  w.thread?.dispose()
+  const host: ReviewHost = {
+    scope: { account, project: 'garden', thread: 'menu' }, ...w.storage.get(account)!,
+    send: message => call('send', message), lookup: key => call('lookup', key),
+    dictation: { async start({ onPartial }) { w.recorder.say = onPartial; return { setMuted() {}, stop: () => { w.recorder.ended++; return w.recorder.final }, cancel() { w.recorder.ended++ } } } },
+    async upload(file, { target }) { w.uploads.push(target.scope.account + ' ' + await file.text()); if (w.failUpload) return false; const id = target.scope.account + '/' + file.name; return { id, release() { w.releases.push(id) } } },
+    ...(withRequest && { request: { id: 'layout', client: { read: id => call('read', id), submit: answer => call('submit', answer) }, choices: w.storage.get(account)!.choices, confirm: answer => call('confirm', answer),
+      picture: hash => hash.startsWith('lost') ? null : hash.startsWith('web') ? '/api/' + hash : pixel + '#' + hash } }),
+  }
+  w.thread = kit.mountReviewThread(document.querySelector('main')!, host)
+}
+
+function look() {
+  const panel = document.querySelector('.review'), text = (name: string) => panel?.querySelector('.review-' + name)?.textContent ?? null
+  return { request: text('request'), pictures: [...panel?.querySelectorAll('img') ?? []].map(node => node.src.split('#')[1]), text: panel?.querySelector('textarea')?.value ?? null, heard: text('heard'), files: [...panel?.querySelectorAll('li') ?? []].map(node => node.firstChild!.textContent), said: text('status'),
+    send: panel ? !panel.querySelector<HTMLButtonElement>('.review-send')!.disabled : null, buttons: [...panel?.querySelectorAll('button') ?? []].filter(node => !node.hidden && !node.disabled).map(node => node.textContent), wide: document.documentElement.scrollWidth > innerWidth }
+}
+const press = (label: string) => { const node = [...document.querySelectorAll('button')].find(node => node.textContent === label && !node.hidden); if (!node) throw new Error('no button ' + label); node.click(); return null }
+const type = (text: string) => { const field = document.querySelector('textarea')!; field.value = text; field.dispatchEvent(new Event('input')); return null }
+const choose = (name: string, bytes: string) => { const data = new DataTransfer(), field = document.querySelector<HTMLInputElement>('input[type=file]')!; data.items.add(new File([bytes], name, { type: 'image/png' })); field.files = data.files; field.dispatchEvent(new Event('change')); return null }
+
+/** The server side. `lose` names calls whose reply is lost after they took effect. `drop` names calls that never arrive. */
+async function world(width = 900) {
+  const page = await openPage(browser, width), project: Project = { history: new Map(), receipts: new Map(), notifications: new Map(), gaps: [] }
+  const members = new Set(['ann', 'ben']), messages = new Map<string, { account: string, text: string, attachmentIds: string[] }>(), log: string[] = []
+  const w = { lose: new Set<string>(), drop: new Set<string>(), refuse: false, members, messages, log, commands: () => [...project.history.values()].flat().flatMap(({ command }) => command ? [command] : []) }
+  const reads = (account: string): Authority => ({ transact: (_, decide) => members.has(account) ? decide(project, account, 5, { kind: 'user', id: account }) : 'forbidden' })
+  const id = (key: { draftId: string, version: number }) => key.draftId + '/' + key.version
+  const serve: Record<string, (account: string, input: never) => unknown> = {
+    read(account, name: string) {
+      const found = questions.read(reads(account), name)
+      return typeof found === 'string' ? found : { ...found, recommendation: 'compact', tradeoff: 'Less room for tools', previews: found.options.map(choice => ({ choice, description: 'The menu is ' + choice })) }
+    },
+    submit: (account, answer: Response) => answers.respond({ transact: (_, decide) => members.has(account) ? decide(project, { kind: 'user', id: account }) : 'forbidden' }, answer),
+    confirm(account, { request_id, revision, choice, key }: Response) {
+      const found = questions.read(reads(account), request_id, revision, { choice, key })
+      return typeof found === 'object' && found.submission === 'matched' ? 'matched' : 'unknown'
+    },
+    send(account, { text, attachmentIds, ...key }: { draftId: string, version: number, text: string, attachmentIds: string[] }) {
+      if (w.refuse) return { status: 'refused' }
+      messages.set(id(key), { account, text, attachmentIds })
+      return { status: 'accepted', draftId: key.draftId, version: key.version, messageId: 'm-' + messages.size }
+    },
+    lookup: (_, key: { draftId: string, version: number }) => messages.has(id(key)) ? { status: 'accepted', draftId: key.draftId, version: key.version, messageId: 'm' } : { status: 'uncertain' },
+  }
+  /** Carry every call to the owner and its reply back, until the page is quiet. */
+  async function settle() {
+    for (let quiet = 0; quiet < 2;) {
+      const calls = await page.run(async () => { await new Promise(resolve => { setTimeout(resolve, 5) }); return kit.w.calls.splice(0) })
+      quiet = calls.length ? 0 : quiet + 1
+      for (const { id, name, args } of calls) {
+        log.push(name)
+        const reply = w.drop.has(name) ? 'LOST' : serve[name](args[0] as string, args[1] as never)
+        await page.run((id, reply) => { kit.w.replies.get(id)!(reply); return null }, id, w.lose.has(name) ? 'LOST' : structuredClone(reply))
+      }
+    }
+    return page.run(look)
+  }
+  const act = async <A extends unknown[]>(step: (...args: A) => unknown, ...args: A) => { await page.run(step as (...args: A) => null, ...args); return settle() }
+  function ask(revision: number, evidenceHash = 'art-' + revision) {
+    assert.equal(typeof questions.open({ transact: (_, decide) => decide(project, 'editor', 5) }, { request_id: 'layout', revision, key: 'ask-' + revision, question: 'Which layout?', options: ['compact', 'wide'], evidenceHash,
+      responder: { user: 'ann' }, blocking: true, requiredEffect: { step: 'Menu', reason: 'needs a layout' } }), 'object')
+  }
+  const open = async (account = 'ann', withRequest = true) => { await page.run(mount, account, withRequest, pixel); return settle() }
+  return { ...w, w, page, act, ask, open, settle, sent: () => [...messages.values()].map(({ account, text, attachmentIds }) => [account, text, ...attachmentIds]) }
+}
+
+test('the person says “approved” beside an open Request: one message, no Command', async () => {
+  const { page, w, act, ask, open, sent } = await world()
+  ask(1)
+  const first = await open()
+  assert.match(first.request!, /Revision 1 · Answer by ann.*Which layout\?.*Waiting for this choice/)
+  assert.deepEqual([first.pictures, first.wide, w.log], [['art-1'], false, ['read']])
+  await act(press, 'Dictate')
+  const hearing = await act(() => { kit.w.recorder.say('appro'); return null })
+  assert.deepEqual([hearing.heard, hearing.text, hearing.send], ['Heard so far: appro', '', false])
+  const heard = await act(press, 'Stop and use the words')
+  assert.deepEqual([heard.text, heard.heard, heard.send, sent()], ['approved', '', true, []])
+  // A page that is loaded again now still has the words.
+  assert.deepEqual(await page.run(() => [...kit.w.storage.get('ann')!.drafts.values()].map(({ text }) => text)), ['approved'])
+  const after = await act(press, 'Send')
+  assert.deepEqual([after.text, after.said, sent(), w.commands()], ['', 'Sent', [['ann', 'approved']], []])
+  assert.match(after.request!, /Choose an option/)
+  assert.deepEqual(w.log, ['read', 'send'])
+  // Only the own control of the Request records a choice, and it says nothing in the chat.
+  await act(press, 'compact')
+  const chosen = await act(press, 'Confirm choice')
+  assert.match(chosen.request!, /Recorded choice · compact/)
+  assert.deepEqual([w.commands().map(({ choice, responder }) => [choice, responder]), sent().length], [[['compact', 'ann']], 1])
+  assert.equal(await page.run(() => kit.w.storage.get('ann')!.choices.size), 0)
+  // Cancelled words never arrive.
+  await act(press, 'Dictate')
+  await act(() => { kit.w.recorder.say('wide'); return null })
+  const cancelled = await act(press, 'Cancel dictation')
+  assert.deepEqual([cancelled.text, cancelled.heard, await page.run(() => kit.w.recorder.ended)], ['', '', 2])
+  await page.close()
+})
+
+test('a new preview takes the old control away, with and without a notice', async () => {
+  const { page, w, act, ask, open } = await world(390)
+  ask(1)
+  await open()
+  await act(press, 'compact')
+  ask(2)
+  // Nobody told the page. The card reads again before it sends.
+  const late = await act(press, 'Confirm choice')
+  assert.match(late.request!, /Stale or unavailable/)
+  assert.deepEqual([late.pictures, w.log.includes('submit'), w.commands(), late.wide], [['art-1'], false, [], false])
+  // The editor says so. The old button leaves the page and does nothing, also for somebody who still holds it.
+  const old = await act(() => { (globalThis as { old?: Element[] }).old = [...document.querySelectorAll('.review-request button')]; void kit.w.thread.reconnect(); return null })
+  assert.match(old.request!, /Revision 2/)
+  assert.deepEqual(old.pictures, ['art-2'])
+  await act(() => { for (const node of (globalThis as unknown as { old: HTMLButtonElement[] }).old) { node.disabled = false; node.click() } return null })
+  assert.deepEqual([w.log.includes('submit'), w.commands()], [false, []])
+  await act(press, 'wide')
+  await act(press, 'Confirm choice')
+  assert.deepEqual(w.commands().map(({ choice }) => choice), ['wide'])
+  await page.close()
+})
+
+test('without a Request, or without access to it, the chat still works', async () => {
+  const { page, w, act, ask, open, sent } = await world()
+  ask(1)
+  const alone = await open('ann', false)
+  assert.deepEqual([alone.request, alone.pictures, w.log], ['', [], []])
+  await act(type, 'The menu flickers')
+  assert.equal((await act(press, 'Send')).said, 'Sent')
+  w.members.delete('ann')
+  const denied = await open()
+  assert.deepEqual([denied.request!.trim(), denied.pictures], ['Request unavailable', []])
+  await act(type, 'Still here')
+  await act(press, 'Send')
+  assert.deepEqual([sent(), w.commands()], [[['ann', 'The menu flickers'], ['ann', 'Still here']], []])
+  // Access ends between the click on a choice and its confirmation.
+  w.members.add('ann')
+  await open()
+  await act(press, 'compact')
+  w.members.delete('ann')
+  const ended = await act(press, 'Confirm choice')
+  assert.deepEqual([ended.request!.trim(), ended.pictures, w.commands()], ['Request unavailable', [], []])
+  await page.close()
+})
+
+test('one choice and one bug report, and both replies are lost: each one is found by its own key', async () => {
+  const { page, w, act, ask, open, sent } = await world()
+  ask(1)
+  await open()
+  await act(type, 'The save indicator stays on')
+  const added = await act(choose, 'save.png', 'PIXELS')
+  assert.deepEqual(added.files, ['save.png'])
+  w.lose = new Set(['send', 'submit'])
+  await act(press, 'compact')
+  const lostChoice = await act(press, 'Confirm choice')
+  assert.match(lostChoice.request!, /Response unconfirmed/)
+  const lostNote = await act(press, 'Send')
+  assert.deepEqual([lostNote.text, lostNote.files, lostNote.said], ['The save indicator stays on', ['save.png'], 'Not confirmed. Press Send to check. It is not sent twice.'])
+  w.lose = new Set()
+  // The page is loaded again. The choice is found, and the note waits for its own check.
+  const again = await open()
+  assert.match(again.request!, /Your choice “compact” for revision 1 was recorded/)
+  assert.deepEqual([again.pictures, again.text, again.files], [['art-1', 'art-1'], 'The save indicator stays on', ['save.png']])
+  const checked = await act(press, 'Send')
+  assert.deepEqual([checked.text, checked.files, checked.said], ['', [], 'Sent'])
+  assert.deepEqual([sent(), w.commands().length, w.log.filter(name => name === 'submit' || name === 'send')], [[['ann', 'The save indicator stays on', 'ann/save.png']], 1, ['submit', 'send']])
+  assert.deepEqual(await page.run(() => { const { screenshots, choices } = kit.w.storage.get('ann')!; return [screenshots.size, choices.size] }), [0, 0])
+  await page.close()
+})
+
+test('another account sees nothing of a lost choice, and the first one gets its picture and note back', async () => {
+  const { page, w, act, ask, open, sent } = await world()
+  ask(1)
+  await open()
+  await act(type, 'Mine: too dark')
+  await act(choose, 'dark.png', 'ANN')
+  // This choice never arrived. After that the preview changed.
+  w.drop = new Set(['submit'])
+  await act(press, 'wide')
+  await act(press, 'Confirm choice')
+  w.drop = new Set()
+  ask(2)
+  const ben = await open('ben')
+  assert.deepEqual([ben.text, ben.files, ben.pictures, /Your choice/.test(ben.request!)], ['', [], ['art-2'], false])
+  await act(type, 'From ben')
+  await act(press, 'Send')
+  const ann = await open()
+  assert.match(ann.request!, /Your choice “wide” for revision 1 is not confirmed/)
+  // The picture of that choice and the new one stand apart, and each keeps its own revision.
+  assert.deepEqual([ann.pictures, ann.text, ann.files], [['art-1', 'art-2'], 'Mine: too dark', ['dark.png']])
+  assert.match(ann.request!, /Revision 2/)
+  assert.deepEqual([w.commands(), w.log.filter(name => name === 'submit').length, sent()], [[], 1, [['ben', 'From ben']]])
+  assert.deepEqual(await page.run(() => kit.w.uploads), ['ann ANN', 'ann ANN'])
+  await act(press, 'Check again')
+  assert.deepEqual([w.commands(), w.log.filter(name => name === 'submit').length], [[], 1])
+  await act(press, 'Send')
+  assert.deepEqual(sent().at(-1), ['ann', 'Mine: too dark', 'ann/dark.png'])
+  await page.close()
+})
+
+test('a screenshot that is not ready is never left out in silence', async () => {
+  const { page, w, act, open, sent } = await world()
+  await open('ann', false)
+  await act(type, 'See the picture')
+  await act(() => { kit.w.failUpload = true; return null })
+  const failed = await act(choose, 'one.png', '1')
+  assert.deepEqual([failed.files, failed.send, failed.said], [['one.png · not added'], false, 'The screenshot was not added'])
+  await act(() => { kit.w.failUpload = false; return null })
+  assert.deepEqual((await act(press, 'Try again')).files, ['one.png'])
+  await act(choose, 'two.png', '2')
+  const one = await act(press, 'Remove one.png')
+  assert.deepEqual([one.files, one.send, await page.run(() => kit.w.releases)], [['two.png'], true, ['ann/one.png']])
+  // Not sent is not lost. The words and the picture wait for the next try.
+  w.refuse = true
+  const refused = await act(press, 'Send')
+  assert.deepEqual([refused.text, refused.files, refused.said, sent()], ['See the picture', ['two.png'], 'Not sent. Your message is still here.', []])
+  w.refuse = false
+  await act(press, 'Send')
+  assert.deepEqual(sent(), [['ann', 'See the picture', 'ann/two.png']])
+  // Another picture is another version, so a check for the first message cannot stand for the second one.
+  w.lose = new Set(['send'])
+  await act(type, 'Second')
+  await act(press, 'Send')
+  w.lose = new Set()
+  await act(choose, 'three.png', '3')
+  await act(press, 'Send')
+  assert.deepEqual(sent().slice(1), [['ann', 'Second'], ['ann', 'Second', 'ann/three.png']])
+  // While the first message is checked, the person starts to speak. The newer words wait, because they are not complete.
+  w.lose = new Set(['send'])
+  await act(type, 'Third')
+  await act(press, 'Send')
+  w.lose = new Set()
+  await act(type, 'Fourth')
+  const speaking = await act(() => { const find = (name: string) => document.querySelector<HTMLButtonElement>('.review-' + name)!; find('send').click(); find('dictate').click(); return null })
+  assert.deepEqual([speaking.text, sent().at(-1)], ['Fourth', ['ann', 'Third']])
+  await page.close()
+})
+
+test('a picture that the host does not hold is a line of text, and no address is asked', async () => {
+  const { page, act, ask, open } = await world()
+  ask(1, 'lost')
+  const lost = await open()
+  assert.match(lost.request!, /Preview of revision 1 is not available here/)
+  ask(2, 'web')
+  const web = await act(() => { void kit.w.thread.reconnect(); return null })
+  assert.match(web.request!, /Preview of revision 2 is not available here/)
+  assert.deepEqual([lost.pictures, web.pictures, browser.refused], [[], [], []])
+  await page.close()
+})
+
+test('a removed panel leaves nothing behind, and the page asked nobody else', async () => {
+  const { page, w, act, ask, open } = await world()
+  ask(1)
+  await open()
+  await act(press, 'Dictate')
+  const gone = await act(() => { kit.w.thread.dispose(); kit.w.recorder.say('late'); void kit.w.thread.reconnect(); return null })
+  assert.deepEqual([gone.request, await page.run(() => [document.querySelector('main')!.childNodes.length, kit.w.recorder.ended])], [null, [0, 1]])
+  assert.deepEqual([browser.refused, w.log], [[], ['read']])
+  await page.close()
+})
