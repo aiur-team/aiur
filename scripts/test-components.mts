@@ -165,8 +165,18 @@ stream.on('test:pass', ({ file, name, skip, todo }) => {
   if (path && !todo && optional(path, name, skip)) optionalSkips++
   console.log('unverified', JSON.stringify({ path, name, skip, todo }))
 })
+// Node wraps a failed shared hook once per case. Only pass on known categories, never the nested stack or page.
+const browserFailures = new Set([
+  'Browser protocol stalled', 'Browser protocol failed', 'Browser fixture missing', 'Browser fixture failed',
+  'Browser fixture timed out', 'Browser startup failed', 'Browser transport closed',
+])
 stream.on('test:fail', ({ file, name, details }) => {
-  console.error('failed', JSON.stringify({ file, name, error: details.error?.message }))
+  const error = details.error
+  const cause = error?.cause instanceof Error ? error.cause.message : undefined
+  const known = cause && browserFailures.has(cause) && error?.message === 'failed running before hook'
+  const path = file && relative('.', file).split(sep).join('/')
+  console.error('failed', JSON.stringify({ file: path && files.includes(path) ? path : undefined, name,
+    error: error?.message, cause: known ? cause : undefined }))
 })
 stream.on('test:summary', ({ file, counts, success, duration_ms }) => {
   if (!file) {

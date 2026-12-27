@@ -29,7 +29,7 @@ const css = readFileSync(packed ? join(packed, 'dist/scoped-controls.css') : new
 
 const panel = (id: Host) => `<section id="${id}"><h2>${id}</h2><button class="toggle" aria-pressed="false">Dark</button>
   <button class="open">Remove the initiative</button><button class="other">Another action</button></section>`
-const html = `<!doctype html><html lang="en" data-theme="light"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Two hosts</title>
+const html = `<!doctype html><html lang="en" data-theme="light"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Two hosts</title><link rel="icon" href="data:,">
 <style>${css}</style><style>
   body { margin: 0; background: #fff; color: #111; font: 16px/1.5 sans-serif }
   main { display: grid; grid-template-columns: 188px 1fr 1fr } nav { height: 100vh; background: #ddd; transition: opacity 1s } section { padding: 12px }
@@ -39,7 +39,13 @@ const html = `<!doctype html><html lang="en" data-theme="light"><meta charset="u
 <script>${entry('scope')};${entry('dialog')};globalThis.kit = { scopeControls, confirmChoice, scopes: new Map(), answers: [] }; localStorage.setItem('theme', 'light')</script>`
 
 let browser: Awaited<ReturnType<typeof startBrowser>>
-before(async () => { browser = await startBrowser({ [address]: html }) })
+before(async () => {
+  browser = await startBrowser({
+    [address]: html,
+    [address + 'missing']: '<link rel="icon" href="data:,"><script type="module">import "./not-present.js"</script>',
+    [address + 'broken']: '<link rel="icon" href="data:,"><title>private</title><script type="module">throw new Error("private")</script>',
+  })
+})
 after(() => browser?.close())
 const openPage = (width: number, reduced?: boolean, url?: string) => open(browser, width, reduced, url)
 type Page = Awaited<ReturnType<typeof open>>
@@ -182,28 +188,34 @@ test('the direct way, a theme on the whole page, changes both hosts', async () =
   await page.close()
 })
 
+test('missing imports and broken module startup fail separately without publishing the page or exception', async () => {
+  await assert.rejects(openPage(390, false, address + 'missing'), { message: 'Browser fixture missing' })
+  await assert.rejects(openPage(390, false, address + 'broken'), { message: 'Browser fixture failed' })
+})
+
 test('the page cannot reach anything else, and a refused page or a stopped browser is an error at once', async () => {
   const page = await openPage(390)
   assert.equal(await page.run(() => fetch('https://other.test/').then(() => 'reached', () => 'refused')), 'refused')
   await page.close()
   const start = Date.now()
-  await assert.rejects(openPage(390, false, 'https://denied.test/'), /refused the test page: net::ERR_BLOCKED_BY_CLIENT/)
-  await assert.rejects(openPage(390, false, 'chrome://network-error/-20'), /refused the test page|did not load/)
+  await assert.rejects(openPage(390, false, 'https://denied.test/'), { message: 'Browser fixture missing' })
+  await assert.rejects(openPage(390, false, 'chrome://network-error/-20'), { message: 'Browser fixture failed' })
   assert.ok(Date.now() - start < patience)
   const stopped = launch(findBrowser(), join(browser.home, 'stopped'), {})
   await stopped.close()
   await assert.rejects(stopped.send('Browser.getVersion'), /the browser stopped because the test closed it/)
   const missing = launch(join(browser.home, 'no-browser'), join(browser.home, 'missing'), {})
-  await assert.rejects(missing.send('Browser.getVersion'), /did not start/)
+  await assert.rejects(missing.send('Browser.getVersion'), { message: 'Browser startup failed' })
   await missing.close()
 })
 
 /** A simulated browser process. The test decides in which order its pipe and its process end. */
 function fake() {
   const written: string[] = [], input = new Writable({ write(chunk, _, done) { written.push(JSON.parse(String(chunk).slice(0, -1)).method); done() } })
-  const child = Object.assign(new EventEmitter(), { stdio: [null, null, null, input, new PassThrough()], killed: 0, kill() { child.killed++; return true } })
+  const output = new PassThrough()
+  const child = Object.assign(new EventEmitter(), { stdio: [null, null, null, input, output], killed: 0, kill() { child.killed++; return true } })
   const steps = { pipe() { input.destroy(new Error('EPIPE')) }, process() { child.emit('close', 0, null) }, start() { child.emit('error', new Error('ENOENT')) } }
-  return { child, written, link: connect(child as unknown as ChildProcess, {}), async end(...order: (keyof typeof steps)[]) { for (const step of order) { steps[step](); await new Promise(resolve => { setImmediate(resolve) }) } } }
+  return { child, output, written, link: connect(child as unknown as ChildProcess, {}), async end(...order: (keyof typeof steps)[]) { for (const step of order) { steps[step](); await new Promise(resolve => { setImmediate(resolve) }) } } }
 }
 test('the end of the browser has one reason, whether its pipe or its process ends first, and nothing is written after it', async () => {
   for (const [closed, order, reason] of [[true, ['pipe', 'process'], 'because the test closed it'], [true, ['process', 'pipe'], 'because the test closed it'], [false, ['pipe', 'process'], 'with 0'], [false, ['process', 'pipe'], 'with 0']] as const) {
@@ -219,9 +231,44 @@ test('the end of the browser has one reason, whether its pipe or its process end
     assert.deepEqual([written, child.killed], [['Page.enable', ...closed ? ['Browser.close'] : []], 1])
   }
   for (const order of [['pipe', 'start'], ['start', 'pipe']] as const) {
-    const { link, end } = fake(), running = assert.rejects(link.send('Page.enable'), { message: 'the browser did not start: ENOENT' })
+    const { link, end } = fake(), running = assert.rejects(link.send('Page.enable'), { message: 'Browser startup failed' })
     await end(...order)
     await running
     await link.close()
   }
+})
+
+test('slow creation and a stalled attachment share one startup deadline and one forced shutdown', async t => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1 })
+  const { link, written, output, child, end } = fake()
+  const outcome = open(link, 390).then(() => 'opened', error => [error.message, Date.now() - 1])
+  t.mock.timers.tick(patience - 100)
+  output.write(JSON.stringify({ id: 1, result: { targetId: 'target' } }) + '\0')
+  await new Promise(resolve => { setImmediate(resolve) })
+  t.mock.timers.tick(100)
+  await new Promise(resolve => { setImmediate(resolve) })
+  const closing = link.close()
+  t.mock.timers.tick(3000)
+  await end('process')
+  await closing
+  assert.deepEqual([await outcome, written, child.killed], [['Browser protocol stalled', patience], ['Target.createTarget', 'Target.attachToTarget', 'Browser.close'], 1])
+})
+
+test('an explicit protocol failure does not repeat a browser response or private arguments', async () => {
+  const { link, output, end } = fake()
+  const outcome = link.send('Runtime.evaluate', { expression: 'private' }).catch(error => error.message)
+  output.write(JSON.stringify({ id: 1, error: { message: 'private' } }) + '\0')
+  await end('process')
+  await link.close()
+  assert.equal(await outcome, 'Browser protocol failed')
+})
+
+test('losing the output pipe during startup also stops the process and accepts no more work', async () => {
+  const { link, output, child, written, end } = fake()
+  const first = link.send('Target.createTarget').catch(error => error.message)
+  output.emit('error', new Error('private'))
+  const second = link.send('Page.navigate').catch(error => error.message)
+  await end('process')
+  await link.close()
+  assert.deepEqual([await first, await second, child.killed, written], ['the browser stopped with 0', 'the browser stopped with 0', 1, ['Target.createTarget']])
 })

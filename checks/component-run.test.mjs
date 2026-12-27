@@ -284,3 +284,29 @@ test('CI refuses a skipped or empty repository suite and an unregistered Donate 
   put('donate/new.test.mjs', good)
   assert.match(check(good).output, /Unselected component tests/)
 })
+
+test('a failed browser hook reports a bounded cause without exposing the fixture or absolute location', t => {
+  const { cwd, put, run } = fixture(t)
+  const categories = ['Browser protocol stalled', 'Browser protocol failed', 'Browser fixture missing', 'Browser fixture failed',
+    'Browser fixture timed out', 'Browser startup failed', 'Browser transport closed']
+  const messages = [...categories, 'Browser fixture failed with private text', 'local-only note']
+  messages.forEach((reason, i) => {
+    put('kit/' + i + '.test.ts', [
+      "import { before, test } from 'node:test'",
+      'before(() => { throw Error(' + JSON.stringify(reason) + ') })',
+      "test('drawing', () => {})",
+    ].join('\n'))
+  })
+  const { code, output } = run()
+  assert.equal(code, 1)
+  const failures = output.split('\n').filter(line => line.startsWith('failed ')).map(line => JSON.parse(line.slice(7)))
+  assert.equal(failures.length, messages.length)
+  for (const [i] of messages.entries()) {
+    const failure = failures.find(entry => entry.file === 'components/kit/' + i + '.test.ts')
+    assert.equal(failure?.error, 'failed running before hook', output)
+    assert.equal(failure.cause, categories[i])
+  }
+  assert.ok(!output.includes(cwd))
+  assert.doesNotMatch(output, /local-only|private text/)
+  assert.match(output, /"failed":9/)
+})
