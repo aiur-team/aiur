@@ -68,7 +68,7 @@ export function review(i: Input, weaker?: Weaker): Decision {
   if ((gap && weaker !== 'skip a missing page') || (i.findings.some(f => f.risk === undefined || !f.digest || !f.id) && weaker !== 'unknown risk is low')) return 'incompleteEvidence'
   const outside = i.origin !== 'internal' || !author.trim()
   const person = (by: string, dismisses = false) => (policy.humans.includes(by) || weaker === 'anybody counts') &&
-    (by !== author || weaker === 'the author counts' || (dismisses && weaker === 'the author dismisses'))
+    (by.trim().toLowerCase() !== author.trim().toLowerCase() || weaker === 'the author counts' || (dismisses && weaker === 'the author dismisses'))
   const linked = i.links.filter(link => link.repository === repository || weaker === 'links of any project').map(link => link.ticket)
   const demanding = policy.tickets.filter(rule => rule.mode === 'required' && (linked.includes(rule.ticket) || (rule.ticket === i.ticket && (rule.pr ?? pr) === pr))).map(rule => rule.ticket).sort()
   const exception = policy.tickets.some(rule => rule.mode === 'off' && (rule.ticket === i.ticket || (weaker === 'a link can relax' && linked.includes(rule.ticket))) &&
@@ -88,7 +88,8 @@ export function review(i: Input, weaker?: Weaker): Decision {
   for (const { id, risk = 1, binding, digest, dismissal } of i.findings) {
     const high = weaker === 'above the threshold only' ? risk > policy.threshold : risk >= policy.threshold
     if (!high && (!binding || weaker === 'forget binding')) continue
-    const cleared = dismissal && person(dismissal.by, true) && (dismissal.digest === digest || weaker === 'keep the dismissal by ID') && (dismissal.rationale.trim() || weaker === 'no rationale')
+    const cleared = dismissal && person(dismissal.by, true) && (!outside || dismissal.by === policy.owner) &&
+      (dismissal.digest === digest || weaker === 'keep the dismissal by ID') && (dismissal.rationale.trim() || weaker === 'no rationale')
     if (!cleared) reasons.push('finding ' + id)
   }
   // An author cannot approve their own work, but a listed author can hold it.
@@ -343,4 +344,14 @@ test('BO-14 negative control: each weaker rule clears something that it should h
   for (const [weaker, fault] of Object.entries(landing)) assert.ok(explore(weaker as WeakerLanding).found.has(fault), weaker)
   // The visible harm: the head did not change, but the rules now ask for a person, and nobody approved.
   assert.deepEqual([run(['self-review', 'dismiss', 'preview', 'require people']), run(['self-review', 'dismiss', 'preview', 'require people'], 'compare only the head')], ['blocked', 'clear'])
+})
+
+test('BO-14 aliases deny independence and outside dismissals require the owner', () => {
+  const approvals = [{ by: 'owner', head: 'h' }]
+  for (const author of ['OWNER', ' Owner '])
+    assert.equal(explain({ approvals, author }).reasons.length, 1)
+  const finding = (by: string) => ({ id: 'F', risk: 2, binding: false, digest: 'd', dismissal: { by, digest: 'd', rationale: 'irrelevant' } } as const)
+  assert.deepEqual(explain({ approvals, author: ' Reviewer ', findings: [finding('reviewer')] }).reasons, ['finding F'])
+  assert.deepEqual(explain({ approvals, origin: 'fork', findings: [finding('reviewer')] }).reasons, ['finding F'])
+  assert.deepEqual(explain({ approvals, origin: 'fork', findings: [finding('owner')] }).reasons, [])
 })

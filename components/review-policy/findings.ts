@@ -33,7 +33,7 @@ function dismissed({ id, head, digest, dismissal }: Finding, { policy, author, p
   const ownerOnly = provenance !== 'internal' || !filled(author)
   // GitHub names ignore letter case, so another spelling is not another person.
   return head === current && dismissal.head === head && dismissal.id === id && dismissal.digest === digest && policy.humans.includes(by) &&
-    by.toLowerCase() !== author?.toLowerCase() && (!ownerOnly || by === policy.owner)
+    by.trim().toLowerCase() !== author?.trim().toLowerCase() && (!ownerOnly || by === policy.owner)
 }
 
 /**

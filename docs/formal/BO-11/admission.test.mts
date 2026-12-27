@@ -81,3 +81,15 @@ test('BO-11 refused: a blank check, a check listed twice, a writer that nobody k
   const inside = (change: object) => { const result = admit(first(() => change)(good)); return result.is === 'blocked' ? result.reason : result.is }
   assert.deepEqual([inside({ draft: undefined }), inside({ internal: undefined }), inside({ carried: undefined }), inside({ review: undefined })], ['outside work', 'outside work', 'parents', 'stale'])
 })
+
+test('BO-11 recognises every spelling of a submitting author before checking for a delegate', () => {
+  for (const author of ['writer', 'Writer', ' WRITER ']) {
+    const input = first(() => ({ author }))(good)
+    for (const alias of ['writer', 'WRITER', ' Writer ']) {
+      assert.equal(admit({ ...input, actor: alias }).is, 'blocked')
+      assert.equal(admit({ ...input, delegates: ['other', alias] }).is, 'blocked')
+      assert.equal(admit({ ...input, delegates: [alias], authorMayMerge: true }).is, 'preview')
+    }
+  }
+  assert.equal(admit({ ...good, delegates: [' '] }).is, 'blocked')
+})

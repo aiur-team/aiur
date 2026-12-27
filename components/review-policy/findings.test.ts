@@ -102,3 +102,10 @@ test('a missing last page or an unreadable finding is incomplete, and the restor
   for (const simulate of [0, 4, '3', null]) incomplete({}, simulate)
   incomplete({ policyRev: 'r2' })
 })
+
+test('a dismissal needs a different account even if another spelling is trusted', () => {
+  const dismiss = (author: string, by: string) => open([finding({ dismissal: { ...good, by } })], { author })
+  for (const [author, by] of [['writer', 'Writer'], [' Writer ', 'writer'], ['Writer', 'writer'], ['other', 'Reviewer']])
+    assert.deepEqual(dismiss(author, by), ['F'])
+  assert.deepEqual(dismiss('other', 'reviewer'), [])
+})

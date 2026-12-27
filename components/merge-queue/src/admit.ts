@@ -23,6 +23,7 @@ function blocked(reason: string) {
 
 /**
  * Preview whether an ordered PR batch has current approvals and checks.
+ * Use authenticated account IDs for authors, the actor and all accounts it acts for.
  * @returns A native queue or human review path, stale review evidence or a blocker. Recheck before landing.
  */
 export function admitLanding(input: Admission) {
@@ -42,6 +43,9 @@ export function admitLanding(input: Admission) {
   if (!members.length || new Set(members.map(m => m.pr)).size !== members.length)
     return blocked('Need distinct ordered pull requests')
 
+  if (!Array.isArray(input.principals) || input.principals.some(id => typeof id !== 'string' || !id.trim()))
+    return blocked('Need the full list of accounts the actor represents')
+  const submitters = new Set([actor, ...input.principals].map(id => id.trim().toLowerCase()))
   const earlier = new Set<number>()
   for (const { pr, head, review, checks, carried, draft, internal, author } of members) {
     if (!Number.isSafeInteger(pr) || pr < 1 || !head?.trim() || !author?.trim() || !review)
@@ -52,7 +56,7 @@ export function admitLanding(input: Admission) {
       return { kind: 'stale', pr, reason: 'Reviewed revision or target changed' } as const
     if (draft !== false || internal !== true || review.approved !== true || review.independentHuman !== true)
       return blocked('Independent human decision required for PR ' + pr)
-    if (input.allowAuthorMerge !== true && (actor === author || input.principals.includes(author)))
+    if (input.allowAuthorMerge !== true && submitters.has(author.trim().toLowerCase()))
       return blocked('Author or delegate cannot submit PR ' + pr)
     if (!carried || carried.some(parent => !earlier.has(parent)))
       return blocked('Unknown or unselected parent work in PR ' + pr)

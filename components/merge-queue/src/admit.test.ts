@@ -106,3 +106,15 @@ test('a repeated batch failure splits only a complete, unchanged ordered preview
     { members: [{ ...a, checks: [] }, ...four.slice(1)] }])
     assert.deepEqual(probes(four, 2, ['ABCD'], change), [])
 })
+
+test('a batch cannot be submitted through another spelling of any author or an unknown delegate', () => {
+  for (const [author, alias] of [['writer', 'Writer'], ['Writer', 'writer'], ['WRITER', ' writer ']]) {
+    const members = [{ ...a, author: 'other' }, { ...b, author }]
+    assert.equal(preview({ members, actor: alias }).kind, 'blocked')
+    assert.equal(preview({ members, principals: ['team', alias] }).kind, 'blocked')
+    assert.equal(preview({ members, principals: ['team', alias], allowAuthorMerge: true }).kind, 'preview')
+    assert.equal(preview({ members, actor: 'reviewer' }).kind, 'preview')
+  }
+  assert.equal(preview({ principals: ['team', '  '] }).kind, 'blocked')
+  assert.equal(preview({ principals: undefined }).kind, 'blocked')
+})

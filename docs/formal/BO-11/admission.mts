@@ -22,7 +22,7 @@ export function admit(input: Admission, ignore?: typeof rules[number] | typeof p
   const holds: Record<typeof rules[number], boolean> = {
     // One refreshed reading of the target. Absent flags are not a permission.
     'snapshot': input.current === true,
-    'identity': [repo, branch, base, policyRev, input.actor, ...members.flatMap(m => [m.head, m.author])].every(text => text?.trim()) && all(m => Number.isSafeInteger(m.pr) && m.pr > 0),
+    'identity': [repo, branch, base, policyRev, input.actor, ...(input.delegates ?? ['']), ...members.flatMap(m => [m.head, m.author])].every(text => text?.trim()) && all(m => Number.isSafeInteger(m.pr) && m.pr > 0),
     'protection': input.protected === true,
     'required checks': Boolean(required),
     'check names': (required ?? []).every(r => r?.name?.trim() && r.producer?.trim()),
@@ -35,7 +35,8 @@ export function admit(input: Admission, ignore?: typeof rules[number] | typeof p
     'reviewed revision': all(m => Boolean(m.review) && same(m.review, m)),
     'approval': all(m => is('approved', m.review?.approved === true) && is('human', m.review?.human === true)),
     'outside work': all(m => is('internal', m.internal === true) && is('draft', m.draft === false)),
-    'author': input.authorMayMerge === true || all(m => m.author !== input.actor && !input.delegates.includes(m.author)),
+    'author': input.authorMayMerge === true || all(m => [input.actor, ...(input.delegates ?? [])].every(
+      id => id?.trim().toLowerCase() !== m.author?.trim().toLowerCase())),
     'parents': all((m, before) => Boolean(m.carried) && m.carried!.every(pr => before.includes(pr))),
     'receipts': all(m => (required ?? []).every(r => {
       const own = (m.checks ?? []).filter(c => is('name', c.name === r?.name) && is('producer', c.producer === r?.producer))

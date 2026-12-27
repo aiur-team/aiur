@@ -82,3 +82,17 @@ test('unknown coverage or a mismatched target policy cannot grant an exception',
     assert.equal(evaluateReview({ ...input, ...change }).kind, 'incompleteEvidence')
   }
 })
+
+test('changing case cannot confer independence or confer a place on the trust list', () => {
+  const decide = (author: string, by: string, provenance: ReviewInput['provenance'] = 'internal') =>
+    explain({ ticket: undefined, author, provenance, approvals: [{ by, head: 'h' }] }).reasons
+  for (const author of ['Reviewer', 'REVIEWER', '  Reviewer '])
+    assert.equal(decide(author, 'reviewer').length, 1)
+  assert.equal(decide('OWNER', 'owner', 'fork').length, 1)
+  assert.equal(decide('writer', 'Reviewer').length, 1)
+  assert.equal(decide('writer', 'reviewer', 'fork').length, 1)
+  assert.deepEqual(decide('writer', 'owner', 'fork'), [])
+  assert.deepEqual(decide('writer', 'reviewer'), [])
+  const both = { ...policy, humans: ['Reviewer', 'reviewer'] }
+  assert.equal(explain({ policy: both, ticket: undefined, author: 'reviewer', approvals: [{ by: 'Reviewer', head: 'h' }] }).reasons.length, 1)
+})
