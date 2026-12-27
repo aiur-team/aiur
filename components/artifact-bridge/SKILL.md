@@ -31,7 +31,7 @@ For a `conditionalUpdate`, pin the expected base in `version`, the exact write d
 
 Check current authority for the exact account, source, action, version, format and destination. If native support is unclear, use `/aiur-tools route` for a read-only preview. A preview grants no access. Stop if the evidence is incomplete.
 
-1. **Refusal ends the attempt on any route.** Return `denied` and stop. For example, if a working reader denies v7, make zero helper requests and no exported copy. A missing file, stale grant or timeout also cannot establish missing client support.
+1. **Refusal ends the attempt on any route.** Return `denied` and stop. For example, if a working reader denies v7, make zero helper requests and no exported copy. Report a missing file or stale grant as such and stop. After a timeout, report an unknown outcome and reconcile before retrying. None of these means the client lacks support.
 2. **Use the native operation first.** If the reader can fetch v7, read v7 directly. Never substitute the latest draft. Only a confirmed missing capability before any effect allows another route. For a read, prefer an authorized service export pinned to v7 and the requested format.
 3. **If neither native path supports the operation**, name what is missing. Check one helper's own current grant and capabilities against the entire request before contact. Keep the helper’s exact grant reference separate from the caller’s `grantRef` and recheck both source access and destination permission before sending the request once. If no route qualifies, report `unsupported` and send nothing. For example, a native v7 reader and a read-only helper cannot perform a conditional update.
 

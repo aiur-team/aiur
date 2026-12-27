@@ -1,5 +1,5 @@
 ---
-name: aiur-run
+name: aiur-run-session
 description: Match a local project shell or find a managed agent tab. Use the session action before opening or rejoining a terminal.
 ---
 

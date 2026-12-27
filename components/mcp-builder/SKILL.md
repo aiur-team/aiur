@@ -1,5 +1,5 @@
 ---
-name: aiur-mcp
+name: aiur-mcp-build
 description: Use the build action to choose one existing read in a host app and plan its MCP tool, including schema, scope and refusal cases.
 ---
 
@@ -12,6 +12,8 @@ Use `/aiur-mcp build` when an agent needs a lookup the host already provides. As
 1. Start with the caller's explicit selection and the host's trusted declarations. Match the exact owner, operation and compatible major. If nothing matches, expose nothing. If the caller selects `listScenes` and two owners offer that alias, return `ambiguous` with no binding. Require an exact owner and version. Stop on any remaining collision.
 2. Leave every other operation `unselected`. A CLI export, launcher setting or SDK annotation cannot opt an operation in. If the owner, schema, handler, scope or effect is unclear, stop for the owner's contract.
 3. Use the declared effect. For example, `editor.preview` saves a draft. Without owner confirmation rules, return `confirmation_required` and expose nothing. Even with rules, a write requires separate review outside this read recipe.
+
+4. Check the client’s tool name rules before binding. If the client rejects dots, require a compatible, unambiguous name from the owner. Keep the handler identity unchanged.
 
 ## Fill in the worksheet
 
