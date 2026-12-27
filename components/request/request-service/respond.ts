@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { Project } from './open.ts'
+import { submissionKey } from './submission.ts'
 
 /** One choice tied to the revision the responder saw. Reuse the same key for an exact retry. */
 export type Response = { request_id: string, revision: number, choice: string, key: string }
@@ -29,12 +30,8 @@ function respond(authority: ResponseAuthority, input: Response) {
     const history = project.history.get(request_id), entry = history?.[revision - 1]
     const allowed = (entry ?? history?.at(-1))?.input.responder
     if (!history || !allowed) return 'unavailable'
-    // Checked before a retry too, so a revoked Executor cannot recover the receipt.
-    const authorized = responder.kind === 'user' ? responder.id === allowed.user
-      : responder.kind === 'executor' && responder.delegated === true && responder.id === allowed.executor
-    if (!authorized) return 'forbidden'
-
-    const retryKey = JSON.stringify(['respond', responder.kind, responder.id, key])
+    const retryKey = submissionKey(allowed, responder, key)
+    if (!retryKey) return 'forbidden'
     const original = project.receipts.get(retryKey), prior = entry?.command
     if (original) {
       return prior && prior.receipt === original.receipt && prior.choice === choice

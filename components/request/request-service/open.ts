@@ -1,5 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
+import type { Responder } from './respond.ts'
+import { submissionKey } from './submission.ts'
 
 /** A revisioned choice with evidence, authorized responders and either a blocked step or a provisional option. */
 export type Question = {
@@ -28,10 +30,13 @@ export type Project = {
   gaps: string[]
 }
 
-/** Authenticate each call for one project and commit the revision and notification intent together before delivery. */
+/**
+ * Authenticate each call for one account and project. Commit the revision and notification intent together.
+ * A keyed read needs the actor's current responder identity and delegation from this same transaction.
+ */
 export interface Authority {
   transact<T>(permission: 'request:open' | 'request:read',
-    decide: (project: Project, actor: string, now: number) => T): T | 'forbidden' | 'unavailable'
+    decide: (project: Project, actor: string, now: number, signer?: Responder) => T): T | 'forbidden' | 'unavailable'
 }
 
 function text(value: unknown): value is string {
@@ -53,6 +58,10 @@ function bound(input: Question) {
     question.requiredEffect = pick(question.requiredEffect, ['step', 'reason'])
   }
   return question
+}
+
+function hashOptions(options: Question['options']) {
+  return createHash('sha256').update(JSON.stringify(options)).digest('hex')
 }
 
 function open(authority: Authority, raw: Question) {
@@ -82,7 +91,7 @@ function open(authority: Authority, raw: Question) {
     } else if (requiredEffect !== undefined || !text(provisionalOption) ||
                !options.includes(provisionalOption)) return 'invalid'
 
-    const optionsHash = createHash('sha256').update(JSON.stringify(options)).digest('hex')
+    const optionsHash = hashOptions(options)
     const receipt = { request_id, revision, receipt: randomUUID() }
     history.push({ actor, input: structuredClone(input), createdMs: now, optionsHash, receipt })
     project.history.set(request_id, history)
@@ -92,14 +101,36 @@ function open(authority: Authority, raw: Question) {
   })
 }
 
-function read(authority: Authority, id: string, revision?: number) {
-  return authority.transact('request:read', project => {
+type Submission = { choice: string, key: string }
+
+function matches(project: Project, entry: Entry, signer: Responder, query: Submission) {
+  if (!query || Object.keys(query).length !== 2 || !Object.hasOwn(query, 'choice') || !Object.hasOwn(query, 'key')) return false
+  const { key, choice } = query
+  const { input, command } = entry
+  if (!command || !text(command.receipt) || !text(command.command_id)) return false
+  if (command.responder !== signer.id || command.choice !== choice || !text(choice) || !text(key)) return false
+  if (!text(input.evidenceHash) || !Array.isArray(input.options) || !input.options.includes(choice)) return false
+  if (entry.optionsHash !== hashOptions(input.options)) return false
+  const index = submissionKey(input.responder, signer, key)
+  if (!index) return false
+  const saved = project.receipts.get(index)
+  return saved?.request_id === input.request_id && saved.revision === input.revision && saved.receipt === command.receipt
+}
+
+function read(authority: Authority, id: string, revision?: number, query?: Submission) {
+  return authority.transact('request:read', (project, actor, _now, signer) => {
     if (project.gaps.length) return 'unavailable'
     const history = project.history.get(id)
     const entry = revision === undefined ? history?.at(-1) : history?.[revision - 1]
     if (!entry) return 'unavailable'
     const { key, ...question } = entry.input
-    return structuredClone({ ...question, optionsHash: entry.optionsHash, command: entry.command })
+    const result: { submission?: 'matched' | 'unknown' } = {}
+    if (query !== undefined) {
+      const pinned = id === question.request_id && revision === question.revision
+      result.submission = pinned && signer && signer.id === actor && matches(project, entry, signer, query)
+        ? 'matched' : 'unknown'
+    }
+    return structuredClone({ ...question, optionsHash: entry.optionsHash, command: entry.command, ...result })
   })
 }
 
@@ -127,6 +158,8 @@ function list(authority: Authority, { limit, cursor }: {
 
 /**
  * Open a request revision, read a decision or list unresolved requests.
+ * To check a lost reply, pass the revision and original { choice, key } to read. Only a matched submission
+ * confirms this caller's answer. Reading a past answer never approves the current revision.
  * Incomplete project history makes latest and pinned reads unavailable. Lists report coverage gaps
  * and matching retries still recover the original opening receipt.
  */

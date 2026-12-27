@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { request, type Authority, type Project, type Question } from './open.ts'
+import { request as answers, type Responder } from './respond.ts'
 
 // Disposable single writer shared by the simulated clients. The response
 // owner supplies Command evidence separately from opening a question.
@@ -30,6 +31,95 @@ const art: Question = {
   options: ['publish', 'hold'], responder: { user: 'owner' }, evidenceHash: 'image-1',
   blocking: true, requiredEffect: { step: 'art publication', reason: 'reserved by owner' },
 }
+
+function recorded() {
+  const { client, projects } = fixture()
+  const author = client('P')
+  const signer = { kind: 'executor', id: 'owner', delegated: true } as const
+  const responder = { user: signer.id, executor: signer.id }
+  const { request_id, revision } = layout
+  const query = { choice: 'compact', key: 'private-key' }
+  request.open(author, { ...layout, responder })
+  const journal = projects.get('P')!
+  const command = answers.respond({ transact: (_, decide) => decide(journal, signer) },
+    { request_id, revision, ...query })
+  assert.ok(typeof command === 'object')
+  const saved = structuredClone(journal)
+  const reader = (as?: Responder, id: string = signer.id): Authority => ({
+    transact(permission, read) {
+      assert.equal(permission, 'request:read')
+      return read(saved, id, 200, as)
+    },
+  })
+  return { saved, journal, command, signer, reader, query, request_id, revision }
+}
+
+test('only the original authorized submission matches after the reader is replaced', () => {
+  const { saved, journal, command, signer, reader, query, request_id, revision } = recorded()
+  const shown = request.read(reader(), request_id, revision)
+  assert.ok(typeof shown === 'object' && shown.command)
+  assert.equal(shown.command.receipt, command.receipt)
+  assert.equal('submission' in shown, false)
+  const seen = (host: Authority, check = query) => request.read(host, request_id, revision, check)
+  const matched = seen(reader(signer))
+  assert.deepEqual(matched, { ...shown, submission: 'matched' })
+  const unknown = { ...shown, submission: 'unknown' }
+  for (const who of [reader(), reader(signer, 'visitor'), reader({ ...signer, delegated: false }),
+    reader({ kind: 'user', id: signer.id })]) assert.deepEqual(seen(who), unknown)
+  assert.deepEqual(seen(reader(signer), { ...query, key: 'other' }), unknown)
+  assert.deepEqual(seen(reader(signer), { ...query, choice: 'wide' }), unknown)
+  const widened = { ...query, approveRelease: true }
+  assert.deepEqual(seen(reader(signer), widened), unknown)
+  assert.deepEqual(request.read(reader(signer), request_id, undefined, query), unknown)
+  assert.equal(seen({ transact: () => 'forbidden' }), 'forbidden')
+  assert.equal(JSON.stringify(matched).includes(query.key), false)
+  assert.deepEqual(saved, journal)
+})
+
+test('a receipt has to belong to this request and revision in the same readable project', () => {
+  const { saved, journal, signer, reader, query, request_id, revision } = recorded()
+  const read = () => request.read(reader(signer), request_id, revision, query)
+  const entry = saved.history.get(request_id)![0]
+  const other = { ...layout, revision: 2, key: 'new-mock', evidenceHash: 'new' }
+  assert.ok(typeof request.open({ transact: (_, apply) => apply(saved, 'editor', 300) }, other) === 'object')
+  const current = request.read(reader(signer), request_id, 2, query)
+  assert.ok(typeof current === 'object' && !current.command && current.submission === 'unknown')
+  const old = read()
+  assert.ok(typeof old === 'object' && old.submission === 'matched' && old.evidenceHash === layout.evidenceHash)
+  const [index, receipt] = [...journal.receipts].find(([, value]) => value.receipt === entry.command!.receipt)!
+  for (const change of [{ request_id: 'elsewhere' }, { revision: 2 }, { receipt: 'other' }]) {
+    saved.receipts.set(index, { ...receipt, ...change })
+    const result = read()
+    assert.ok(typeof result === 'object' && result.submission === 'unknown')
+  }
+  saved.receipts.delete(index)
+  const missing = read()
+  assert.ok(typeof missing === 'object' && missing.submission === 'unknown')
+  const command = entry.command!
+  saved.receipts.set(index, { ...receipt, receipt: '' })
+  entry.command = { ...command, receipt: '' }
+  const blank = read()
+  assert.ok(typeof blank === 'object' && blank.submission === 'unknown')
+  entry.command = command
+  saved.receipts.set(index, receipt)
+  saved.gaps.push('missing history')
+  assert.equal(read(), 'unavailable')
+})
+
+test('a restored receipt cannot prove an answer against missing or inconsistent evidence', () => {
+  for (const damage of ['evidence', 'options digest', 'choice removed', 'options changed', 'command', 'responder']) {
+    const { saved, signer, reader, query, request_id, revision } = recorded()
+    const entry = saved.history.get(request_id)![0]
+    if (damage === 'evidence') entry.input.evidenceHash = ' '
+    if (damage === 'options digest') entry.optionsHash = ''
+    if (damage === 'choice removed') entry.input.options = ['wide']
+    if (damage === 'options changed') entry.input.options = [...entry.input.options, 'extra']
+    if (damage === 'command') entry.command!.command_id = ''
+    if (damage === 'responder') Reflect.deleteProperty(entry.input, 'responder')
+    const result = request.read(reader(signer), request_id, revision, query)
+    assert.ok(typeof result === 'object' && result.submission === 'unknown', damage)
+  }
+})
 
 test('R-15 retries once, binds the entire decision and rejects revision gaps', () => {
   const { client, projects } = fixture()
