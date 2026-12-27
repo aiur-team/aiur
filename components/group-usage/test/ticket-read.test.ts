@@ -162,12 +162,12 @@ test('all readers show the reported charge and the equivalent price apart, bound
   assert.deepEqual([found.complete, found.totals.reported, found.totals.estimate], [true, { USD: '0.42' }, { USD: '0.00081' }])
   assert.deepEqual(found.totals.units, { 'charge.USD.2': '42', 'tokens.cacheWrite': '0', 'tokens.cached': '0', 'tokens.input': '200', 'tokens.output': '41' })
   assert.deepEqual(found.attempts.map(({ attempt, model, reported, estimate, gaps }) => ({ attempt, model, reported, estimate, gaps })), [
-    { attempt: '1', model: { provider: 'service', ...large }, reported: { USD: '0.3' }, estimate: { currency: 'USD', amount: '0.0004' }, gaps: [] },
-    { attempt: '2', model: { provider: 'service', ...small }, reported: { USD: '0.12' }, estimate: { currency: 'USD', amount: '0.00041' }, gaps: [] }])
+    { attempt: '1', model: { provider: 'service', ...large }, reported: { USD: '0.3' }, estimate: { USD: '0.0004' }, gaps: [] },
+    { attempt: '2', model: { provider: 'service', ...small }, reported: { USD: '0.12' }, estimate: { USD: '0.00041' }, gaps: [] }])
   assert.deepEqual(found.models.map(({ model, attempts, reported, estimate }) => ({ release: model?.release, attempts, reported, estimate })), [
     { release: 'large-2', attempts: 1, reported: { USD: '0.3' }, estimate: { USD: '0.0004' } }, { release: 'small-5', attempts: 1, reported: { USD: '0.12' }, estimate: { USD: '0.00041' } }])
   // Each amount leads back to its own measurement.
-  for (const { attempt, usage: amounts } of found.attempts) for (const { usageRef, unit, actual } of amounts) {
+  for (const { attempt, accounts } of found.attempts) for (const { usageRef, unit, actual } of accounts.flatMap(one => one.usage)) {
     const proof = usage.attempt({ usageRef: usageRef! }, w.ledger)
     assert.ok(typeof proof === 'object' && proof.complete)
     assert.deepEqual([proof.attempt, proof.unit, proof.actual, proof.snapshot], [attempt, unit, actual, first])
@@ -186,7 +186,7 @@ test('a correction of a count or a model belongs to a later snapshot', async t =
   w.measure(0, { unit: 'tokens.output' })
   for (const unit of ['tokens.cached', 'tokens.cacheWrite']) w.measure(0, { unit })
   const first = w.assign({ model: null }), before = await costs(w, first)
-  assert.deepEqual([before.attempts[0].model, before.attempts[0].gaps, before.totals.estimate, before.totals.units!['tokens.input'], before.complete], [null, ['unknown model'], null, '200', false])
+  assert.deepEqual([before.attempts[0].model, before.attempts[0].gaps, before.totals.estimate, before.totals.units!['tokens.input'], before.complete], [null, ['missing charge', 'unknown model'], null, '200', false])
   // Without a charge the reported sum is unknown and not free.
   assert.equal(before.totals.reported, null)
   const second = w.assign({ version: 2 }), third = w.measure(300, { unit: 'tokens.input', event: 1, version: 2 }).snapshot
@@ -231,10 +231,10 @@ test('a swapped or contradictory assignment is named, also if the sum agrees', a
 test('a missing count, model, rate or measurement makes the sum unknown and keeps the known rows', async t => {
   const w = world(t)
   w.two()
-  const gaps = async (snapshot: string, rates = 'p1') => { const found = await costs(w, snapshot, 'T42', rates); return [found.attempts.at(-1)!.gaps, found.totals.estimate, found.complete, found.attempts[0].estimate?.amount] }
+  const gaps = async (snapshot: string, rates = 'p1') => { const found = await costs(w, snapshot, 'T42', rates); return [found.attempts.at(-1)!.gaps, found.totals.estimate, found.complete, found.attempts[0].estimate?.USD] }
   const lost = w.assign({ attempt: '3' })
   assert.deepEqual([await gaps(lost), (await costs(w, lost)).totals], [[['no evidence'], null, false, '0.0004'], unknown])
-  w.measure(5, { attempt: '3', unit: 'tokens.input' })
+  assert.deepEqual(await gaps(w.measure(5, { attempt: '3', unit: 'tokens.input' }).snapshot), [['missing charge', 'missing count or rate'], null, false, '0.0004'])
   // A small charge keeps its zeros.
   const cent = await costs(w, w.measure(5, { attempt: '7', unit: 'charge.USD.4' }).snapshot)
   assert.deepEqual(cent.unattributed[0].reported, { USD: '0.0005' })
@@ -263,11 +263,32 @@ test('alternate accounts of one attempt all count, and an unproven one is a gap'
   w.use('1', 200, 0, 30)
   w.use('1', 100, 0, 10, { account: 'spare-account', stream: 'spare' })
   const found = await costs(w, w.assign())
-  assert.deepEqual([found.complete, found.totals.reported, found.totals.estimate, new Set(found.attempts[0].usage.map(row => row.account)).size], [true, { USD: '0.4' }, { USD: '0.0006' }, 2])
+  assert.deepEqual([found.complete, found.totals.reported, found.totals.estimate, found.attempts[0].accounts.length], [true, { USD: '0.4' }, { USD: '0.0006' }, 2])
   const { snapshot, usageRef } = w.measure(1, { account: undefined, unit: 'searches' }), open = await costs(w, snapshot)
   assert.equal(usageRef, null)
-  assert.deepEqual([open.attempts[0].gaps, open.totals, open.attempts[0].usage.find(row => row.unit === 'searches')], [['unknown account'], unknown,
+  assert.deepEqual([open.attempts[0].gaps.includes('unknown account'), open.totals, open.attempts[0].accounts.find(row => row.account === null)!.usage[0]], [true, unknown,
     { account: null, unit: 'searches', usageRef: null, actual: null, gaps: ['unknown account'] }])
+})
+
+test('each account needs its own counts and charge before anything is added', async t => {
+  const w = world(t), spare = { account: 'spare-account', stream: 'spare' }
+  w.assign()
+  w.use('1', 100, 0, 42)
+  // The second account reports one zero and nothing else.
+  const one = await costs(w, w.measure(0, { ...spare, unit: 'tokens.output' }).snapshot), [first, second] = ['team-account', 'spare-account'].map(name => one.attempts[0].accounts.find(row => row.account === name)!)
+  assert.deepEqual([first.reported, first.estimate, first.gaps], [{ USD: '0.42' }, { USD: '0.0002' }, []])
+  assert.deepEqual([second.units, second.reported, second.estimate, second.gaps], [{ 'tokens.output': '0' }, null, null, ['missing charge', 'missing count or rate']])
+  assert.deepEqual([one.complete, one.attempts[0].gaps, one.totals], [false, second.gaps, { units: { 'charge.USD.2': '42', 'tokens.cacheWrite': '0', 'tokens.cached': '0', 'tokens.input': '100', 'tokens.output': '0' }, reported: null, estimate: null }])
+  // The counts arrive, and only the charge is missing.
+  for (const unit of ['tokens.input', 'tokens.cached', 'tokens.cacheWrite']) w.measure(0, { ...spare, unit })
+  const counted = await costs(w, w.last())
+  assert.deepEqual([counted.complete, counted.attempts[0].gaps, counted.totals.reported, counted.totals.estimate], [false, ['missing charge'], null, { USD: '0.0002' }])
+  // A reported zero is free, and then everything is known.
+  const free = await costs(w, w.measure(0, { ...spare, unit: 'charge.USD.2' }).snapshot)
+  assert.deepEqual([free.complete, free.attempts[0].gaps, free.totals.reported, free.totals.estimate], [true, [], { USD: '0.42' }, { USD: '0.0002' }])
+  // One account reports more cached than input tokens. The sum of both accounts looks possible.
+  const crossed = await costs(w, w.measure(50, { ...spare, unit: 'tokens.cached' }).snapshot)
+  assert.deepEqual([crossed.complete, crossed.attempts[0].gaps, crossed.totals.estimate, crossed.totals.units!['tokens.cached']], [false, ['impossible count or rate'], null, '50'])
 })
 
 test('usage without a ticket is listed apart, and another project is never shown', async t => {
@@ -341,7 +362,7 @@ test('host B reads the costs of host A after A and its disk are gone', async t =
 
 test('an assignment without a usable identity is not saved, and an old ledger still answers', t => {
   const w = world(t), { account, unit, ...name } = A, good: Assignment = { ...name, ticket: 'T42', model: large, version: 1 }
-  const wrong = [{ project: '' }, { provider: ' ' }, { run: '' }, { attempt: '\ud800' }, { ticket: '' }, { model: { family: '', release: 'large-2' } }, { model: { family: 'large', release: '' } }, { version: 0 }, { version: 1.5 }]
+  const wrong = [{ project: '' }, { provider: ' ' }, { run: '' }, { attempt: '\ud800' }, { ticket: '' }, { model: { family: '', release: 'large-2' } }, { model: { family: 'large', release: '' } }, { version: 0 }, { version: 1.5 }, { model: undefined as never }, { model: {} as never }, { model: 'large-2' as never }]
   for (const change of wrong) assert.equal(assignAttempt({ ...good, ...change }, w.db), 'invalid')
   assert.equal(w.db.prepare('SELECT count(*) AS n FROM sqlite_schema').get()!.n, 0)
   w.db.exec('BEGIN')

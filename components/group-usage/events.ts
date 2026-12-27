@@ -121,7 +121,7 @@ export function applyMeasurement(measurement: Measurement, db: DatabaseSync): Re
  */
 export function assignAttempt(assignment: Assignment, db: DatabaseSync): Omit<Receipt, 'usageRef'> | 'invalid' | 'unavailable' {
   const { project, provider, run, attempt, ticket, model, version } = assignment
-  const family = model === null ? null : model.family, release = model === null ? null : model.release
+  const family = model?.family ?? null, release = model?.release ?? null
   if (![project, provider, run, attempt, ticket].every(text) || !(model === null || [family, release].every(text)) || !whole(version, 1)) return 'invalid'
   return append('assignments', { project, provider, run, attempt, ticket, family, release, version }, db)
 }
@@ -217,9 +217,11 @@ function measured(name: Name, { project, snapshot }: TicketQuery, position: numb
   })
 }
 
-/** Price the measured tokens of one attempt. The charge of the provider stays apart. */
-function costs(rows: readonly Amount[], model: Parameters<FindRates>[0] | null, revision: string, find: FindRates, gaps: Set<string>) {
-  const units = rows.length && rows.every(row => row.actual !== null) ? sums(rows.map(row => ({ name: row.unit, amount: row.actual! }))) : null
+type Costs = Record<'units' | 'reported' | 'estimate', Record<string, string> | null>
+
+/** Price the measured tokens of one account of one attempt. The charge of the provider stays apart. A provider that charges nothing must report 0. */
+function costs(rows: readonly Amount[], model: Parameters<FindRates>[0] | null, revision: string, find: FindRates, gaps: Set<string>): Costs {
+  const units = rows.every(row => row.actual !== null) ? sums(rows.map(row => ({ name: row.unit, amount: row.actual! }))) : null
   if (!units) return { units, reported: null, estimate: null }
   const charges = Object.entries(units).flatMap(([unit, amount]) => {
     const [, currency, places] = /^charge\.([A-Z]{3})\.(\d)$/.exec(unit) ?? []
@@ -227,6 +229,7 @@ function costs(rows: readonly Amount[], model: Parameters<FindRates>[0] | null, 
     const digits = amount.padStart(Number(places), '0'), point = digits.length - Number(places)
     return [{ name: currency, amount: digits.slice(0, point) + (Number(places) ? '.' + digits.slice(point) : '') }]
   })
+  if (!charges.length) gaps.add('missing charge')
   const count = (kind: string) => units['tokens.' + kind] === undefined ? null : Number(units['tokens.' + kind])
   function estimate() {
     if (!model) return null
@@ -234,7 +237,7 @@ function costs(rows: readonly Amount[], model: Parameters<FindRates>[0] | null, 
     if (rates?.revision !== revision) { gaps.add(rates ? 'other rate revision' : 'no rates'); return null }
     const tokens = { input: count('input'), cached: count('cached'), cacheWrite: count('cacheWrite'), output: count('output') }
     const priced = priceUsage({ tokens, charges: null, subscription: null }, rates)
-    if (priced !== 'invalid' && priced.estimate.complete) return { currency: priced.estimate.currency, amount: priced.estimate.amount }
+    if (priced !== 'invalid' && priced.estimate.complete) return { [priced.estimate.currency]: priced.estimate.amount }
     gaps.add(priced === 'invalid' ? 'impossible count or rate' : 'missing count or rate')
     return null
   }
@@ -242,13 +245,9 @@ function costs(rows: readonly Amount[], model: Parameters<FindRates>[0] | null, 
 }
 
 /** One unknown part makes the sum unknown. */
-function total(rows: readonly ReturnType<typeof costs>[]) {
-  const all = <T,>(values: readonly (T | null)[]) => values.includes(null) ? null : values as readonly T[]
-  const add = (values: readonly Record<string, string>[] | undefined | null) => sums(values?.flatMap(value => Object.entries(value).map(([name, amount]) => ({ name, amount }))) ?? null)
-  return {
-    units: add(all(rows.map(row => row.units))), reported: add(all(rows.map(row => row.reported))),
-    estimate: add(all(rows.map(row => row.estimate && { [row.estimate.currency]: row.estimate.amount }))),
-  }
+function total(rows: readonly Costs[]): Costs {
+  const add = (kind: keyof Costs) => rows.some(row => row[kind] === null) ? null : sums(rows.flatMap(row => Object.entries(row[kind]!).map(([name, amount]) => ({ name, amount }))))
+  return { units: add('units'), reported: add('reported'), estimate: add('estimate') }
 }
 
 /**
@@ -271,18 +270,22 @@ function ticketCosts(query: TicketQuery, ledger: Ledger, find: FindRates) {
     const newest = prepare(ledger.db, `SELECT ticket, family, release, version FROM assignments WHERE attempt=? AND run=? AND project=? AND provider=? AND position<=?
       ORDER BY version DESC, position`)
     const read = (name: Name, claims: readonly Claim[]) => {
-      const { provider, run, attempt } = name, gaps = new Set<string>(), usage = measured(name, asked, position, ledger)
+      const { provider, run, attempt } = name, gaps = new Set<string>()
       const [{ family, release }] = claims.length ? claims : [{ family: null, release: null }]
       const same = claims.every(claim => claim.family === family && claim.release === release)
       const model = same && family !== null && release !== null ? { provider, family, release } : null
       if (!model) gaps.add(same ? 'unknown model' : 'two models')
-      if (!usage.length) gaps.add('no evidence')
-      for (const row of usage) for (const gap of row.gaps) gaps.add(gap)
-      const cost = costs(usage, model, rateRevision, find, gaps)
+      // Each account is checked and priced alone, so none of them lends its evidence to another one.
+      const accounts = [...Map.groupBy(measured(name, asked, position, ledger), row => row.account)].map(([account, usage]) => {
+        const own = new Set(usage.flatMap(row => row.gaps)), cost = costs(usage, model, rateRevision, find, own)
+        for (const gap of own) gaps.add(gap)
+        return { account, usage, ...cost, gaps: [...own].sort() }
+      })
+      if (!accounts.length) gaps.add('no evidence')
       // Two tickets claim it, so its usage is certain for neither.
       const contested = new Set(claims.map(claim => claim.ticket)).size > 1
       if (contested) gaps.add('two tickets')
-      return { provider, run, attempt, model, usage, ...(contested ? { units: null, reported: null, estimate: null } : cost), gaps: [...gaps].sort() }
+      return { provider, run, attempt, model, accounts, ...(contested ? { units: null, reported: null, estimate: null } : total(accounts)), gaps: [...gaps].sort() }
     }
     const attempts: ReturnType<typeof read>[] = [], unattributed: typeof attempts = []
     for (const { provider, run, attempt } of names) {
