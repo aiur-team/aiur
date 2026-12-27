@@ -67,6 +67,21 @@ function decisions(weaker?: Weaker, stopAt?: string) {
 
 const next = (change: Partial<Facts>) => decide({ ...plain, ...change }), active = { launched: true, owner: 'self', attempt: 'waiting' } as const
 
+test('BO-09 bounded: all capitalizations of each reserved label retain its own hold', () => {
+  for (const control of ['aiur:paused', 'aiur:blocked']) {
+    let variants = ['']
+    for (const letter of control) {
+      variants = variants.flatMap(prefix => letter === ':' ? [prefix + letter] : [prefix + letter, prefix + letter.toUpperCase()])
+    }
+    const expected = next({ labels: [control] })
+    assert.equal(expected.action, 'none')
+    for (const name of variants) assert.deepEqual(next({ labels: [name] }), expected)
+  }
+  const both = next({ labels: ['AIUR:Blocked', 'aiur:Paused', 'Aiur:BLOCKED'] })
+  assert.deepEqual([both.pauses, both.blockers], [['ticket: aiur:paused'], ['ticket: aiur:blocked']])
+  assert.equal(next({ labels: ['aiur:blocked:old', 'aiur:pause'] }).action, 'start')
+})
+
 test('BO-09 allowed: one start, free work beside a held step, and one review request', () => {
   assert.deepEqual([next({}).phase, next({}).action, next({}).key], ['open', 'start', '["R/1",1,"start","build"]'])
   const mixed = next({ ...active, steps: [{ id: 'integration', needs: [{ id: 'device', delivered: false }] }, { id: 'fixture' }] })

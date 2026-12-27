@@ -33,6 +33,23 @@ test('optional feedback, a start offer and a queued launch all leave the ticket 
   }
 })
 
+test('capitalization cannot hide a ticket hold or turn two spellings into two stops', () => {
+  const blocked = 'Aiur:BloCKed', paused = 'AIUR:PAUSED'
+  const labels = Object.freeze([blocked, 'aiur:blocked', paused, 'aiur:Paused'])
+  for (const changes of [{}, active]) {
+    const result = project({ ...changes, labels })
+    assert.deepEqual(result.pauses, [{ reason: 'aiur:paused' }])
+    assert.deepEqual(result.blockers, [{ reason: 'aiur:blocked' }])
+    assert.deepEqual([result.action, result.eligible, result.runnable, result.key], ['none', false, [], undefined])
+  }
+  for (const remaining of [blocked, paused]) {
+    assert.equal(project({ labels: [remaining] }).action, 'none')
+    assert.equal(project({ labels: [remaining], complete: false }).eligible, false)
+  }
+  assert.equal(project({ labels: ['aiur:paused-old', 'xaiur:blocked', 'aiur:bloc\u212Aed'] }).action, 'start')
+  assert.equal(project({ labels: [], granted: false }).action, 'none')
+})
+
 test('manual holds survive time and independent releases', () => {
   const dep = { id: 'native', delivered: false }
   const question = { id: 'approval', required: true, answered: false }
