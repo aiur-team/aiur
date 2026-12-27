@@ -417,7 +417,8 @@ test('Request shows who answers, what waits and how to recover a lost reply', as
     await expect(main.locator('#recovery')).toBeHidden()
     await page.getByRole('group',{name:'Reading mode'}).getByRole('button',{name:'Agent'}).press('Enter')
     await expect(step.locator('p')).toBeVisible()
-    await expect(step.locator('p')).toContainText('Only a step that depends on an answer has to pause')
+    await expect(step.locator('p')).toContainText('Approve one option and return another for changes without losing either decision.')
+    await expect(main.getByText('Identify the step that must wait', { exact: true })).toBeVisible()
     await expect(main.getByText(/Check your original submission receipt/)).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
   }

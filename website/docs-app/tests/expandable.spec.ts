@@ -39,12 +39,13 @@ for (const [route, width] of [['components/group-runner', 1366], ['?component=gr
     for (const section of await extra.all()) await expect(section).toBeVisible()
     await expect(card.locator('.feature-list li > p:visible')).toHaveCount(3)
     await expect(card.locator('.feature-list li > p')).toContainText([
-      'Combine shared instructions with the ticket role', 'Check tools and permissions',
+      'Check the role, skills, model and effort before sending the first prompt.', 'Check tools and permissions',
       'Find the run by task key. Check which outputs arrived and whether the worker and its tools stopped.'
     ])
     await expect(connections.getByRole('link',{name:'Models',exact:true})).toHaveAttribute('href','/docs/?group=models&view=agent#component-detail')
     await expect(cli).toHaveAttribute('data-retained','yes')
     await expect(cli.getByText('agent.resolveRole')).toBeVisible()
+    await expect(card.getByText(/Skill Manager supplies the instructions selected for this role/)).toBeVisible()
     await expect(card.getByText(/Ticket Handling decides when a ticket can advance/)).toBeVisible()
     await expect(card.locator('.architecture')).toBeVisible()
     await expect(card.locator('.architecture a')).toHaveCount(2)
