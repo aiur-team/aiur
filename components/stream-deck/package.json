@@ -6,9 +6,11 @@
   "type": "module",
   "files": [
     "dist/binding.js", "dist/binding.d.ts",
+    "dist/controls.js", "dist/controls.d.ts",
     "NOTICE"
   ],
   "exports": {
-    "./binding": { "types": "./dist/binding.d.ts", "import": "./dist/binding.js" }
+    "./binding": { "types": "./dist/binding.d.ts", "import": "./dist/binding.js" },
+    "./controls": { "types": "./dist/controls.d.ts", "import": "./dist/controls.js" }
   }
 }
