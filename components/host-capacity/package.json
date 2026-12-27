@@ -1,0 +1,14 @@
+{
+  "name": "@aiur/host-capacity",
+  "version": "0.0.0-local",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "files": [
+    "dist/admit.js", "dist/admit.d.ts",
+    "NOTICE"
+  ],
+  "exports": {
+    "./admit": { "types": "./dist/admit.d.ts", "import": "./dist/admit.js" }
+  }
+}
