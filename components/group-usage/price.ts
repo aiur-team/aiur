@@ -31,8 +31,8 @@ function show({ digits, places }: Exact) {
   return all.slice(0, point) + (fraction && '.' + fraction)
 }
 
-/** One exact sum for each name. Different names are never added or converted. */
-function sums(rows: readonly { name: string, amount: string }[] | null) {
+/** One exact sum for each name, or null without rows. Different names are never added or converted. */
+export function sums(rows: readonly { name: string, amount: string }[] | null) {
   if (!rows?.length) return null
   const totals = new Map<string, Exact>()
   for (const { name, amount } of rows) totals.set(name, add(totals.get(name) ?? { digits: 0n, places: 0 }, exact(amount)))
