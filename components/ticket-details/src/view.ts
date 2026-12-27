@@ -161,8 +161,11 @@ export function mountTicketDetail(root: HTMLElement, options: DetailOptions) {
   function paint(region: HTMLElement, content: unknown, draw: () => Node[]) {
     const next = JSON.stringify(content)
     if (painted.get(region) === next) return
+    const mine = turn, active = focused(), part = active && region.contains(active) ? active.getAttribute('data-keep') : null
+    // A host can listen to the focus and end the access right there, so the focus leaves before anything is replaced.
+    if (active && region.contains(active)) title.focus({ preventScroll: true })
+    if (turn !== mine) return
     painted.set(region, next)
-    const active = focused(), part = active && region.contains(active) ? active.getAttribute('data-keep') : null
     region.replaceChildren(...draw())
     if (part !== null) [...region.querySelectorAll<HTMLElement>('[data-keep]')].find(node => node.getAttribute('data-keep') === part)?.focus({ preventScroll: true })
   }
@@ -197,8 +200,7 @@ export function mountTicketDetail(root: HTMLElement, options: DetailOptions) {
   function granted(): DetailSlots {
     try { return (visit && options.slots?.({ ...visit.key })) || {} } catch { return {} }
   }
-  function fill(state: DetailState, detail: Detail | null, slots: DetailSlots) {
-    const mine = turn
+  function fill(state: DetailState, detail: Detail | null, slots: DetailSlots, mine: number) {
     for (const name of names) {
       // A host that hears the end of a part can end the access or change the ticket right there.
       if (turn !== mine) return
@@ -310,6 +312,7 @@ export function mountTicketDetail(root: HTMLElement, options: DetailOptions) {
       node.setAttribute('data-keep', href)
       return node
     }))
+    if (turn !== mine) return false
     const rows = detail ? describe(detail) : [], history = detail ? Object.entries(state.history) : [], present = detail && targetOf(detail)?.attempt
     paint(side, [rows, history, present], () => {
       if (!rows.length) return []
@@ -322,9 +325,10 @@ export function mountTicketDetail(root: HTMLElement, options: DetailOptions) {
       }
       return [list, ...history.map(([source, rows]) => past(source, rows, present ?? undefined))]
     })
+    if (turn !== mine) return false
     paint(pictures, card?.media ?? [], () => (card?.media ?? []).map(picture))
     if (!detail) drafts.replaceChildren()
-    fill(state, detail, slots)
+    fill(state, detail, slots, mine)
     if (turn !== mine) return false
     for (const name of writing) if (mayAct(name)) places[name].removeAttribute('aria-disabled'); else places[name].setAttribute('aria-disabled', 'true')
     // What had the focus is gone. The keyboard stays in the dialog.
@@ -393,6 +397,7 @@ export function mountTicketDetail(root: HTMLElement, options: DetailOptions) {
       if (visit !== mine) return false
       if (!dialog.open) dialog.showModal()
       title.focus({ preventScroll: true })
+      if (visit !== mine) return false
       page.clearInterval(clock)
       // A claim can run out and an age grows without any change.
       clock = page.setInterval(() => { render() }, 10_000)

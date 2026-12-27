@@ -114,6 +114,8 @@ export async function openPage(browser: Browser, width: number, reduced = false,
   const resize = (width: number) => send('Emulation.setDeviceMetricsOverride', { width, height: 800, deviceScaleFactor: 1, mobile: false })
   await resize(width)
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: reduced ? 'reduce' : 'no-preference' }, { name: 'prefers-color-scheme', value: 'light' }] })
+  // A page behind another one loads no lazy picture and draws no frame. Every open page works as if it was in front.
+  await send('Emulation.setFocusEmulationEnabled', { enabled: true })
   await send('Fetch.enable', { patterns: [{ urlPattern: '*' }] })
   const { errorText } = await send('Page.navigate', { url })
   if (errorText) throw new Error('The browser refused the test page: ' + errorText)

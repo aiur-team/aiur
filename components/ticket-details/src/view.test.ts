@@ -206,6 +206,44 @@ test('access ends inside a host callback: the older drawing stops there and noth
   }
 })
 
+test('access ends while the focus moves to a new link or button: nothing of the older drawing follows', async () => {
+  for (const kind of ['focusin', 'focusout'] as const) for (const place of ['[part=links] a', '[part=earlier]']) {
+    const { page, open, act, given } = await start()
+    await open()
+    const parts = (await given()).length
+    await act(() => { kit.w.hold = true; kit.w.dialog.refresh(); return null })
+    await act(focus, 'dialog ' + place)
+    await act((kind, place) => {
+      const { w } = kit, card = w.cards.get('org/A#4/1')!, old = document.querySelector('dialog ' + place)
+      const listen = (event: Event) => {
+        // The replacement has the focus, or the old one just lost it.
+        if (!(event.target as Element).matches(place) || (kind === 'focusin' && event.target === old)) return
+        document.removeEventListener(kind, listen)
+        w.access = false
+        w.states = []
+        w.notice!({ status: 'denied' })
+      }
+      document.addEventListener(kind, listen)
+      // The same address with another label, more history and another picture.
+      w.cards.set('org/A#4/1', { ...card, links: card.links!.map(link => ({ ...link, label: link.label + ' again' })), media: [...card.media!, card.media![0]] })
+      return null
+    }, kind, place)
+    await act(change, 9, 'second')
+    const shown = await act(() => { kit.w.hold = false; for (const go of kit.w.waiting.splice(0)) go(); return null }), at = kind + ' ' + place
+    assert.deepEqual([shown.title, shown.said, shown.open], ['Ticket details', 'You have no access to this ticket', true], at)
+    assert.deepEqual(await page.run(() => [document.querySelectorAll('dialog :is(dl,img,textarea,a,article,[part=earlier])').length, kit.w.states.includes('ready')]), [0, false], at)
+    const after = await given()
+    assert.ok(after.length === parts && after.every(([, , , ended, current]) => ended && !current), at)
+    await page.close()
+  }
+  // The host closes the dialog when it gets the focus for the first time. Nothing is read after that.
+  const { page, open, log } = await start()
+  await page.run(() => { document.addEventListener('focusin', event => { if ((event.target as Element).closest('dialog')) kit.w.dialog.close() }); return null })
+  const shut = await open()
+  assert.deepEqual([shut.open, await page.run(() => kit.w.dialog.state.status), await log()], [false, 'closed', ['closed 4']])
+  await page.close()
+})
+
 test('two clients look at a missing 256 KiB picture: both see a placeholder and fetch nothing', async () => {
   const clients = [await start(), await start(390)], before = browser.refused.length
   for (const { page, open, log } of clients) {
