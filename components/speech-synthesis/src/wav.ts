@@ -60,7 +60,7 @@ type Save = {
 
 /**
  * Save mono, little-endian PCM16 with speak. Reuse one sink per authorized local destination.
- * @param destination - File in a trusted directory supporting atomic sibling replacement.
+ * @param destination - File in a trusted directory. Atomic replacement installs a private file in place of any existing link.
  * @param sampleRate - Declared samples per second. The sink does not resample.
  * @returns A Node file sink. Drain publishes the complete WAV. An unconfirmed cleanup blocks reuse.
  */

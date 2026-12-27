@@ -257,3 +257,17 @@ test('timeout or cancellation between frames keeps the original and permits B be
     check(expected)
   }
 })
+
+test('a stop after the rename reports the new WAV even when the receipt arrives later', async t => {
+  const { sink, check } = fixture(t)
+  const controller = new AbortController()
+  const drain = sink.drain
+  sink.drain = async (id, signal) => {
+    await drain(id, signal)
+    controller.abort()
+    await new Promise(resolve => setImmediate(resolve))
+  }
+  const result = await speak(input, source(Uint8Array.of(1, 2, 3, 4)), sink, controller.signal)
+  check(expected)
+  assert.equal(result.outcome, 'complete')
+})

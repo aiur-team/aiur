@@ -66,6 +66,7 @@ const outputs = new WeakMap<AudioSink, { id: string, ready: boolean }>()
  * Send approved words once to a selected sink. Use fresh IDs and a stable handle per output.
  * Bytes count frames handed to the sink. A stop can take up to the sink's additional stopTimeoutMs.
  * Only a verified local stop or drain releases the sink for another utterance.
+ * A confirmed file handoff wins over a late stop. Unknown output requires checking the destination.
  * A late provider receipt leaves upstream unknown at return. Never infer a billing stop from local silence.
  */
 export function speak(
@@ -99,6 +100,7 @@ function play(request: Utterance, source: SpeechSource, sink: AudioSink, signal:
   let bytes = 0
   let upstream: Result['upstream'] = 'unknown'
   let finished = false
+  let publication: Promise<void> | undefined
 
   function finish(outcome: Result['outcome'], quiet: boolean) {
     // A late acknowledgement releases this generation without changing its reported outcome.
@@ -118,12 +120,11 @@ function play(request: Utterance, source: SpeechSource, sink: AudioSink, signal:
     clearTimer()
     clearTimer = clock.after(stopTimeoutMs, () => finish('failed', false))
     life.abort()
-    try {
-      const quiet = await sink.abort(id) === true
-      finish(quiet && clock.now() < stopping.by ? stopping.reason : 'failed', quiet)
-    } catch {
-      finish('failed', false)
-    }
+    let quiet = false
+    try { quiet = await sink.abort(id) === true } catch { /* No stop receipt. */ }
+    // A stop can find an idle sink just after a rename. The bounded drain receipt settles that race.
+    if (publication) await publication.catch(() => {})
+    finish(quiet && clock.now() < stopping.by ? stopping.reason : 'failed', quiet)
   }
 
   function cancel() {
@@ -151,7 +152,10 @@ function play(request: Utterance, source: SpeechSource, sink: AudioSink, signal:
     upstream = 'ended'
     if (clock.now() >= deadline) return stop('limit')
     if (!bytes) return stop('failed')
-    await sink.drain(id, life.signal)
+    const drain = sink.drain(id, life.signal)
+    if (kind === 'file') publication = drain
+    await drain
+    if (kind === 'file') return finish('complete', true)
     if (stopping) finish(clock.now() < stopping.by ? stopping.reason : 'failed', true)
     else finish(clock.now() >= deadline ? 'limit' : 'complete', true)
   }

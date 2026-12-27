@@ -348,3 +348,32 @@ test('an upstream end during stop cannot stand in for a terminal drain or a succ
   release.resolve()
   assert.deepEqual(f.writes, [])
 })
+
+test('a confirmed file publication is final even if the timer fires before drain returns', async () => {
+  for (const event of ['late clock', 'timeout', 'cancel']) {
+    const f = fixture([4])
+    f.sink.kind = 'file'
+    f.sink.drain = async () => {
+      if (event === 'late clock') f.clock.time = 10
+      if (event === 'timeout') f.clock.advance(10)
+      if (event === 'cancel') f.controller.abort()
+      await Promise.resolve()
+    }
+    assert.deepEqual(await f.run(), { outcome: 'complete', bytes: 4, upstream: 'ended', local: 'file-only' })
+    assert.equal(f.timers.size, 0)
+  }
+})
+
+test('an unresolved file handoff stays unknown and cannot permit another writer', async () => {
+  const f = fixture([4])
+  f.sink.kind = 'file'
+  const started = Promise.withResolvers<void>()
+  f.sink.drain = () => { started.resolve(); return new Promise(() => {}) }
+  const writing = f.run()
+  await started.promise
+  f.controller.abort()
+  await Promise.resolve()
+  f.clock.advance(2)
+  assert.deepEqual(await writing, { outcome: 'failed', bytes: 4, upstream: 'ended', local: 'unknown' })
+  assert.equal((await speak({ ...input, id: 'B' }, f.source, f.sink, new AbortController().signal, f.clock)).outcome, 'unsupported')
+})
