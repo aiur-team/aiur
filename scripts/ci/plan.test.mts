@@ -433,7 +433,7 @@ test('a combined build cannot supply a missing type-only peer or a private modul
 test('a shared packer change checks all packages without starting unrelated suites', () => {
   const p = select('scripts/packages/pack.mts')
   assert.equal(p.full, undefined)
-  assert.deepEqual(p.tests, [outside])
+  assert.deepEqual(p.tests, ['components/group-intake/test/packed-intake.test.mts', outside])
   assert.equal(p.wire, false)
   assert.deepEqual(p.models, [])
   assert.ok(p.types.includes('scripts/packages/pack.mts'))
