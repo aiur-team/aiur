@@ -56,6 +56,50 @@ function recoverGrant(job: HostReservation, budget: DatabaseSync, owner: HostAut
   return answer
 }
 
+test('a second project must recheck disk after the last write, even after a lost release reply', t => {
+  const { open, view, owner, read } = host(t)
+  const one = open(), a = worker('A', '1'), b = { ...worker('B', '1'), host: 'container' }
+  let blocks = 1n
+  view.sample = read(100, 32, blocks)
+  const first = reserveHost(a, one, owner)
+  assert.equal(first.kind, 'granted')
+  const release = { ...first.tree, action: 'release' } as const
+  const cached: ReturnType<typeof read>[] = []
+  view.nowMs = 101
+  view.sample = null
+  owner.current = () => ({ ...view })
+  owner.observe = tree => {
+    // B samples during the check. A writes its last block in the same tick as the second sample.
+    cached.push(read(102, 32, blocks), read(103, 32, blocks))
+    view.nowMs = 103
+    blocks = 0n
+    cached.push(read(103, 32, blocks))
+    return { ...tree, sealed: true, members: 0 }
+  }
+  reserveHost(release, one, owner)
+  one.close()
+  const two = open()
+  owner.observe = () => null
+  view.nowMs = 104
+  assert.equal(reserveHost(release, two, owner).kind, 'ended')
+  assert.equal(recoverGrant(a, two, owner).kind, 'ended')
+  assert.equal(cached.length, 3)
+  for (const sample of cached) {
+    view.sample = sample
+    assert.deepEqual(reserveHost(b, two, owner), {
+      kind: 'held', holds: [{ hold: 'unknown', resource: 'diskBytes', reason: 'refresh disk sample after release' }],
+    })
+  }
+  view.sample = read(104, 32, blocks)
+  assert.deepEqual(reserveHost(b, two, owner), {
+    kind: 'held', holds: [{ hold: 'pressure', resource: 'diskBytes', left: 0, need: 4096 }],
+  })
+  view.nowMs = 105
+  view.sample = read(105, 32, 1n)
+  assert.equal(reserveHost(b, two, owner).kind, 'granted')
+  assert.equal(recoverGrant(b, two, owner).kind, 'receipt')
+})
+
 test('a transferred claim and a second project share the old worker hold after launcher loss', async t => {
   const { dir, open, owner, view, read } = host(t)
   const state: RepositoryState = { leases: new Map(), receipts: new Map() }
@@ -203,7 +247,7 @@ test('a transferred claim and a second project share the old worker hold after l
 })
 
 test('one recovered build increment wakes only an eligible waiter and preserves both sessions', t => {
-  const { open, view, owner } = host(t, 2)
+  const { open, view, owner, read } = host(t, 2)
   const one = open(), two = open()
   function session(project: string, db: DatabaseSync) {
     const job = worker(project, 'session')
@@ -252,6 +296,11 @@ test('one recovered build increment wakes only an eligible waiter and preserves 
   assert.equal(reserveHost({ ...canceled, digest: 'build@def' }, two, peer).kind, 'denied')
   assert.equal(reserveHost(waiting, two, peer).kind, 'denied')
   const fresh = { ...waiting, digest: 'build@def' }
+  assert.deepEqual(reserveHost(fresh, two, peer), {
+    kind: 'held', holds: [{ hold: 'unknown', resource: 'diskBytes', reason: 'refresh disk sample after release' }],
+  })
+  view.nowMs++
+  view.sample = read(view.nowMs)
   assert.equal(reserveHost(fresh, two, peer).kind, 'granted')
   assert.equal(reserveHost(fresh, restarted, peer).kind, 'receipt')
   assert.equal(reserveHost({ ...b.build('extra'), digest: 'build@def' }, two, peer).kind, 'held')

@@ -32,6 +32,7 @@ export interface HostAuthority {
    * Only include sample coverage for unambiguously attributed use. For steps verify the live session
    * itself, not just surviving helpers. A missing sample does not prevent recovery or release.
    * Bind any diskPool to this dispatch's actual storage. Omit it if the work can use shared space.
+   * Disk release reads the host clock and authorization again after the tree is sealed and empty.
    */
   current(command: Command): View
   /** Count every member of this tree and verify the host prevents further joins. */
@@ -47,6 +48,11 @@ const named = (value: unknown): value is string => typeof value === 'string' && 
   value.isWellFormed() && !value.includes('\0')
 const count = (n: number) => Number.isSafeInteger(n) && n >= 0
 
+function matchesHost(view: View, host: string) {
+  return named(view.host) && named(view.boot) && count(view.nowMs) &&
+    (host === view.host || (Array.isArray(view.aliases) && view.aliases.includes(host)))
+}
+
 // The order of properties on a caller's object is not part of the dispatch identity.
 function reservation(input: HostReservation): HostReservation | undefined {
   const { host, boot, project, attempt, dispatch, digest, binding, kind } = input
@@ -61,14 +67,19 @@ function reservation(input: HostReservation): HostReservation | undefined {
   }
 }
 
+function storedReservation(request: unknown) {
+  if (!named(request)) throw Error('Unreadable host grant')
+  const job = reservation(JSON.parse(request))
+  if (!job || JSON.stringify(job) !== request) throw Error('Invalid host grant')
+  return job
+}
+
 function openGrants(db: DatabaseSync) {
   const rows = db.prepare(`SELECT grant, request, disk_pool FROM host_grants
     LEFT JOIN host_grant_disks USING(boot, grant) WHERE open=1`).all()
   return rows.map(({ grant, request, disk_pool }) => {
-    if (!named(grant) || !named(request)) throw Error('Unreadable host grant')
-    const job = reservation(JSON.parse(request))
-    if (!job || JSON.stringify(job) !== request) throw Error('Invalid host grant')
-    return { id: grant, ...job, diskPool: diskPoolId(disk_pool) }
+    if (!named(grant)) throw Error('Unreadable host grant')
+    return { id: grant, ...storedReservation(request), diskPool: diskPoolId(disk_pool) }
   })
 }
 
@@ -76,22 +87,47 @@ function same(a: GrantTree, b: GrantTree | null | undefined) {
   return a.host === b?.host && a.boot === b.boot && a.grant === b.grant && a.binding === b.binding
 }
 
+// An empty pool name is reserved for unknown storage, which may overlap any pool on this boot.
+function recordDiskRelease(db: DatabaseSync, boot: string, pool: unknown, nowMs: number) {
+  const saved = db.prepare(`INSERT INTO host_disk_releases VALUES (?, ?, ?)
+    ON CONFLICT(boot, disk_pool) DO UPDATE SET released_ms=max(released_ms, excluded.released_ms)`)
+    .run(boot, diskPoolId(pool) ?? '', nowMs)
+  if (saved.changes !== 1) throw Error('Missing disk release')
+}
+
+function needsDiskSample(db: DatabaseSync, boot: string, pool: string | undefined, takenMs: number) {
+  return db.prepare(`SELECT 1 FROM host_disk_releases
+    WHERE boot=? AND (?='' OR disk_pool IN ('', ?)) AND released_ms>=? LIMIT 1`)
+    .get(boot, pool ?? '', pool ?? '', takenMs)
+}
+
 function close(command: GrantTree & { action: 'release' | 'settle' }, db: DatabaseSync, owner: HostAuthority, view: View): Result {
   const { grant, boot, binding } = command
   const tree = Object.freeze({ host: view.host, boot, binding, grant })
-  const saved = db.prepare('SELECT open FROM host_grants WHERE grant=? AND boot=? AND binding=?').get(grant, boot, binding)
+  const saved = db.prepare(`SELECT open, request, disk_pool FROM host_grants
+    LEFT JOIN host_grant_disks USING(boot, grant) WHERE grant=? AND boot=? AND binding=?`).get(grant, boot, binding)
   if (!saved) return { kind: 'conflict' }
   if (saved.open === 0) return { kind: 'ended', tree }
   if (command.action === 'settle') {
     if (boot === view.boot) return { kind: 'conflict' }
   } else {
     if (boot !== view.boot) return { kind: 'conflict' }
+    const before = view.nowMs
     const observed = owner.observe(tree)
     if (!observed || !same(tree, observed) || observed.sealed !== true || observed.members !== 0) return { kind: 'unknown' }
+    if (storedReservation(saved.request).need.diskBytes) {
+      // The final write can occur during observe. Tree exit does not reclaim files.
+      const after = owner.current(command)
+      if (!after || after.allowed !== true) return { kind: 'denied' }
+      if (!matchesHost(after, command.host) || after.host !== tree.host || after.boot !== boot || after.nowMs < before) {
+        return { kind: 'conflict' }
+      }
+      recordDiskRelease(db, boot, saved.disk_pool, after.nowMs)
+    }
   }
   const result = db.prepare('UPDATE host_grants SET open=0 WHERE grant=? AND boot=? AND binding=? AND open=1')
     .run(grant, boot, binding)
-  if (result.changes !== 1) return { kind: 'unknown' }
+  if (result.changes !== 1) throw Error('Missing host grant')
   return { kind: 'released', tree }
 }
 
@@ -124,6 +160,12 @@ function reserve(job: HostReservation, db: DatabaseSync, view: View): Result {
     state.sample = { host, boot, takenMs, free, used, diskPool: diskPoolId(diskPool) }
   }
   const fit = admit(job.kind === 'worker' ? { ...job, count: 1 } : job, state)
+  const unknownDisk = fit.holds.some(h => h.hold === 'unknown' && h.resource === 'diskBytes')
+  if (job.need.diskBytes && state.sample && !unknownDisk && needsDiskSample(db, boot, state.sample.diskPool, state.sample.takenMs)) {
+    const holds = fit.holds.filter(h => h.hold !== 'pressure' || h.resource !== 'diskBytes')
+    holds.push({ hold: 'unknown', resource: 'diskBytes', reason: 'refresh disk sample after release' })
+    return { kind: 'held', holds }
+  }
   if (fit.admitted !== 1) return { kind: 'held', holds: fit.holds }
 
   const grant = randomUUID()
@@ -141,6 +183,7 @@ function reserve(job: HostReservation, db: DatabaseSync, view: View): Result {
 /**
  * Reserve once per dispatch or close an exact grant. A known reboot permits explicit settlement
  * of an old boot's grant. A restart of a launcher alone proves nothing.
+ * A new disk reservation requires a sample taken strictly after the last overlapping disk release.
  * @param input - The approved worker or invocation, or the original grant tree for release or settlement.
  * @param db - One durable SQLite store shared by every alias and launcher on the physical machine.
  * @param owner - Trusted current host facts, policy and sealed process counts.
@@ -158,8 +201,7 @@ export function reserveHost(input: Command, db: DatabaseSync, owner: HostAuthori
     const view = owner.current(Object.freeze(request))
     let result: Result
     if (!view || view.allowed !== true) result = { kind: 'denied' }
-    else if (!named(view.host) || !named(view.boot) || !count(view.nowMs) ||
-        (request.host !== view.host && !(Array.isArray(view.aliases) && view.aliases.includes(request.host)))) result = { kind: 'conflict' }
+    else if (!matchesHost(view, request.host)) result = { kind: 'conflict' }
     else {
       db.exec(`CREATE TABLE IF NOT EXISTS host_grants (
         host TEXT NOT NULL, boot TEXT NOT NULL, dispatch TEXT PRIMARY KEY, grant TEXT NOT NULL,
@@ -169,6 +211,10 @@ export function reserveHost(input: Command, db: DatabaseSync, owner: HostAuthori
       CREATE TABLE IF NOT EXISTS host_grant_disks (
         boot TEXT NOT NULL, grant TEXT NOT NULL, disk_pool TEXT NOT NULL,
         PRIMARY KEY(boot, grant), FOREIGN KEY(boot, grant) REFERENCES host_grants(boot, grant)
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS host_disk_releases (
+        boot TEXT NOT NULL, disk_pool TEXT NOT NULL, released_ms INTEGER NOT NULL,
+        PRIMARY KEY(boot, disk_pool)
       ) STRICT`)
       const stored = db.prepare('SELECT host FROM host_grants LIMIT 1').get()
       if (stored && stored.host !== view.host) result = { kind: 'conflict' }

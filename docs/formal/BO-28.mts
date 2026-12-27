@@ -6,7 +6,8 @@ import test from 'node:test'
 // Domain: one machine with 4 GiB, 1 GiB protected, and one or two worker slots. Sessions s1 and s2 of two projects that use two names for the machine, and one build
 // inside each. Each needs 1 GiB. A changed request asks for 2. A sample finds each worker at its whole amount or at half of it. One reboot, an approval that ends and returns, one deadline, a helper that outlives its parent, samples that
 // are missing, old or from another boot, counts that work or cannot be read, and every order of these actions. Two slots leave out what oneSlotOnly names. Headroom: two readers
-// with 0 to 4 units, no limit or no reading.
+// with 0 to 4 units, no limit or no reading. Disk release: two releases on one boot, two known budgets,
+// unknown storage or no disk work, and a sample taken before, during or after the final writes.
 export const contract = {
   owner: 'BO-28',
   scope: 'Decide whether one more worker or one heavier step fits on this machine now, and keep its place until the whole process tree is gone.',
@@ -15,12 +16,14 @@ export const contract = {
     'The machine knows that two names mean the same budget. BO-13 seals and counts the tree of exactly one grant.',
     'A sample says how much each grant used at that moment. What it does not say counts as not used yet.',
     'The host certifies distinct disk budgets only when they cannot share space. Names last one boot. Unknown scopes may overlap every budget.',
+    'The same monotonic clock dates the start of a disk sample and the observation after a tree is sealed and empty.',
     'A worker stays inside its reserved amount (BO-13 enforces it). Other programs stay inside the protected part.',
   ],
   invariants: [
     'Open grants and living process trees together never exceed the worker slots or the memory that is left for workers.',
     'What a worker reserved and did not use yet stays promised, also when the sample already shows the worker.',
     'Only a proven independent budget can exclude an open disk promise. Other resources and worker slots stay shared.',
+    'A disk sample must start strictly after each possibly overlapping disk release on this boot. Files can outlive their writer.',
     'Only a recent sample of the same boot can support a new grant. A missing required reading is unknown. It is not zero use and not unlimited.',
     'One dispatch gets one grant. A repeat returns it, and a changed request is a conflict.',
     'A step needs the living grant of its own session. It takes memory but no second worker slot.',
@@ -39,7 +42,7 @@ export const contract = {
     'V1-28-A': 'fit: the tightest resource binds, unseen promises count once, and zero slots are full.',
     'V1-28-B': 'tightest: host and parent limits together, a missing reading is unknown, and only an explicit value means no limit.',
     'V1-28-C': 'step admit, launch, count and release: one place for each dispatch, also with two names for the machine and with a build inside a session.',
-    'V1-28-D': 'step count, release, settle and recover: an unread tree keeps the place. A count that was saved before a restart still releases once. Without it, settle closes the old grant.',
+    'V1-28-D': 'step count, release, settle and recover: an unread tree keeps the place. A saved count releases once after restart. Otherwise settle closes the old grant. Disk reuse needs a later reading.',
   },
 } as const
 
@@ -395,6 +398,45 @@ test('BO-28 bounded: only disjoint disk budgets release headroom', () => {
   assert.deepEqual(diskCases('scoped'), { cases: 729, faults: [] })
   assert.deepEqual(diskCases('charge every disk').faults, ['needless hold'])
   assert.deepEqual(diskCases('trust missing names').faults, ['overcommit'])
+})
+
+// Each tree can write its last block up to and including the tick when it is seen empty.
+function diskReleases(rule: 'strict' | 'age only' | 'before count' | 'same tick' | 'last only' | 'all disks') {
+  const scopes = ['a', 'b', 'unknown', 'no disk'] as const
+  type Scope = typeof scopes[number]
+  const footprint = { a: 1, b: 2, unknown: 3, 'no disk': 0 }
+  const faults = new Set<string>()
+  let cases = 0
+  for (const first of scopes) for (const second of scopes) {
+    const last = new Map<Scope, number>()
+    function release(scope: Scope, sealedAt: number) {
+      if (scope === 'no disk' || rule === 'age only') return
+      if (rule === 'last only') last.clear()
+      last.set(scope, rule === 'before count' ? sealedAt - 2 : sealedAt)
+    }
+    release(first, 3)
+    release(second, 6)
+    for (const target of scopes) for (const taken of [2, 3, 4, 5, 6, 7]) {
+      const wait = target !== 'no disk' && [...last].some(([scope, time]) =>
+        (scope === target || scope === 'unknown' || target === 'unknown' || rule === 'all disks') &&
+        (rule === 'same tick' ? taken < time : taken <= time))
+      // Independently place the writes on either physical disk, after the sample whenever possible.
+      const missed = [1, 2].some(disk => (footprint[target] & disk) &&
+        ((taken <= 3 && (footprint[first] & disk)) || (taken <= 6 && (footprint[second] & disk))))
+      if (missed && !wait) faults.add('unseen write')
+      if (!missed && wait) faults.add('needless hold')
+      cases++
+    }
+  }
+  return { cases, faults: [...faults] }
+}
+
+test('BO-28 bounded: each disk release requires a later sample only where files can remain', () => {
+  assert.deepEqual(diskReleases('strict'), { cases: 384, faults: [] })
+  for (const weaker of ['age only', 'before count', 'same tick', 'last only'] as const) {
+    assert.deepEqual(diskReleases(weaker).faults, ['unseen write'], weaker)
+  }
+  assert.deepEqual(diskReleases('all disks').faults, ['needless hold'])
 })
 
 test('BO-28 bounded: every reachable state of two sessions and their builds', () => {
