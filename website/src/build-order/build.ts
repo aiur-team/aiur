@@ -6,6 +6,7 @@ import {milestones, table, map, drawCards, pathLight} from './graph.js'
 const scope = $('#view'), dialog=$<HTMLDialogElement>('#detail'), host=document.documentElement
 const inDocs = location.pathname.startsWith('/docs/') || location.hostname==='aiur.team' || window.self!==window.top
 const views: Record<string,string> = {build:'Build', dag:'DAG', list:'List'}
+const filters = {...states,recheck:'Complete with unfinished prerequisites'}
 const storage = {
   read(key:string){try{return localStorage.getItem(key)}catch{return null}},
   write(key:string,data:string){try{localStorage.setItem(key,data)}catch{}}
@@ -45,8 +46,12 @@ function summarize(){
   const {data,groups}=model
   const count = (name:string)=>data.filter(t=>t.state===name).length
   const statuses=Object.entries(states).filter(([s])=>count(s)>0)
-  $('#totals').innerHTML=`<button class="summary" title="All filed tickets, including ${count('deferred')} deferred" data-status="done" aria-pressed="${state==='done'}">
+  const recheck=data.filter(t=>t.unfinished.length).length
+  $('#totals').innerHTML=`<div class="completion"><button class="summary" title="All filed tickets, including ${count('deferred')} deferred" data-status="done" aria-pressed="${state==='done'}">
     <strong>${countDone(data)}<small> / ${data.length}</small></strong><span>complete</span><b>${rate(data)}%</b></button>
+    ${recheck ? `<button class="stat recheck" data-status="recheck" aria-pressed="${state==='recheck'}"
+      title="${filters.recheck}" aria-label="${filters.recheck} (${recheck})">${icon('refresh',14)}<b>${recheck}</b> to recheck</button>` : ''}
+    </div>
     <div class="stats">${statuses.filter(([s])=>s!=='done').map(([s,l])=>`<button class="stat ${s}" data-status="${s}" aria-pressed="${state===s}">${icon(s,15)}<b>${count(s)}</b> ${s==='draft'&&count(s)>1?'Draft PRs':s==='review'&&count(s)>1?'PRs open':l}</button>`).join('')}</div>`
   $('#ruler').innerHTML=groups.map(g=>`<button style="flex:${g.tickets.length}" data-stage="${g.group}"
     title="${esc(g.name)} / ${countDone(g.tickets)}/${g.tickets.length}" aria-label="Show ${esc(g.name)}">
@@ -58,7 +63,8 @@ function summarize(){
     <span>${esc(g.name)}</span><small>${countDone(g.tickets)}/${g.tickets.length}</small></button>`)
   $('#milestones').innerHTML=`<button data-stage="-1" aria-current="${group===-1}">${icon('all',17)}<span>All milestones</span><small>${data.length}</small></button>`+total.join('')
   $<HTMLSelectElement>('#stage').innerHTML='<option value="-1">Milestone</option>'+groups.map(g=>`<option value="${g.group}">${esc(g.name)}</option>`).join('')
-  $<HTMLSelectElement>('#status').innerHTML='<option value="">Status</option>'+statuses.map(([s,l])=>`<option value="${s}">${l} (${count(s)})</option>`).join('')
+  $<HTMLSelectElement>('#status').innerHTML='<option value="">Status</option>'+statuses.map(([s,l])=>`<option value="${s}">${l} (${count(s)})</option>`).join('')+
+    `<option value="recheck">Recheck (${recheck})</option>`
   $('#source').innerHTML=target(sourceURL()+'/launch/ORDER.md','Build plan / '+plan.sha.slice(0,8))+
     (inDocs?'<a href="/docs/components/dashboard" target="_top">Dashboard docs</a>':'<a href="../#build-order/BO-01">Earlier proposal</a>')
   timeTag()
@@ -75,7 +81,7 @@ function renderView(reset=true) {
   const style=getComputedStyle(scope)
   const w=scope.clientWidth-parseFloat(style.paddingInlineStart)-parseFloat(style.paddingInlineEnd)
   const h=scope.clientHeight-parseFloat(style.paddingBottom)
-  scope.innerHTML=mode==='build'?milestones(model.groups,visible):mode==='list'?table(visible,model.by):map(visible,w,h,step,focus)
+  scope.innerHTML=mode==='build'?milestones(model.groups,visible):mode==='list'?table(visible,model.by,state==='recheck'):map(visible,w,h,step,focus)
   if(mode==='build') drawCards()
   scope.scrollTop=reset?0:top
   const pan=scope.querySelector('.bo-scroll')
@@ -94,7 +100,7 @@ function render(reset=true) {
   for(const e of $$('[data-stage]')) e.setAttribute('aria-current',String(Number(e.dataset.stage)===group))
   for(const e of $$('[data-status]')) e.setAttribute('aria-pressed',String(e.dataset.status===state))
   $('#active').hidden=!(group!==-1||state||query||critical||focus)
-  const terms=[group!==-1 && model.groups[group].name,states[state as Ticket['state']],critical && 'Longest path',focus && 'Chain for #'+focus].filter(Boolean)
+  const terms=[group!==-1 && model.groups[group].name,state==='recheck'?'Recheck after upstream work':filters[state as keyof typeof filters],critical && 'Longest path',focus && 'Chain for #'+focus].filter(Boolean)
   $('#active').innerHTML=`<span>${visible.length} of ${model.data.length}${terms.length?' / '+esc(terms.join(' / ')):''}</span>
     <button data-reset>${icon('close',14)}Clear filters</button>`
   $('#announce').textContent=visible.length+' tickets in '+views[mode]
@@ -120,7 +126,7 @@ function showRoute(){
   mode=Object.hasOwn(views,kind)?kind:'build'
   group=model.groups[Number(p.get('stage'))-1]?.group??-1
   const statusParam=p.get('status')||''
-  if(Object.hasOwn(states,statusParam))state=statusParam
+  if(Object.hasOwn(filters,statusParam))state=statusParam
   query=(p.get('q')||'').slice(0,120)
   critical=p.get('path')==='1'
   focus=model.by.has(Number(p.get('chain')))?Number(p.get('chain')):0
@@ -145,7 +151,8 @@ function openTicket(n:number){
   picked=n
   const prs=[...t.prs,...t.landed]
   const expl:Record<Ticket["state"],string>={
-    done:'GitHub closed this ticket as completed.', closed:'Closed without a completion record.',
+    done:t.unfinished.length ? 'Marked complete on GitHub. Recheck the handoff when the remaining work lands.' :
+      'GitHub closed this ticket as completed.', closed:'Closed without a completion record.',
     available:'Open to contributions. Listed prerequisites are complete. Check the issue for scope and availability.',
     draft:'A draft PR references this ticket. Review and completion are still outstanding.',
     review:'A PR references this ticket. The issue remains open.',
@@ -169,7 +176,9 @@ function openTicket(n:number){
       icon(p.merged?'merged':p.draft?'draft':'review',15)+'#'+p.number+' / '+(p.merged?'Merged':p.draft?'Draft':'Open'))).join('')}</div></section>` : ''}
     <section><h3>Milestone</h3><button class="stage-select" data-stage="${t.group}">${esc(plan.stages[t.group].name)}</button>
     <dl>${[['Build rank',t.rank+' / '+model.data.length],['Wave',t.wave],['Priority','P'+t.priority],['Complexity',t.points+' pt'],['Area',t.feature],['Lane',t.area]].map(([k,v])=>`<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl></section>
-    ${detailLinks('Depends on',t.need)}${detailLinks('Direct dependents',t.next)}
+    ${detailLinks('Unfinished prerequisites',t.unfinished)}
+    ${detailLinks(t.need.some(n=>t.unfinished.includes(n))?'Other direct inputs':'Depends on',t.need.filter(n=>!t.unfinished.includes(n)))}
+    ${detailLinks('Direct dependents',t.next)}
     <section><h3>Implementation</h3><code>${esc(t.operation)}</code><code>${esc(t.path)}</code></section>
     <footer>Ticket updated ${format(t.time)} / ${esc(t.id)}</footer></div>`
   if(!dialog.open)dialog.showModal()
