@@ -37,13 +37,14 @@ function fixture(t: TestContext) {
   assert.ok(typeof assignment === 'object')
   assert.ok(desk().acknowledge(assignment))
 
-  // The shapes follow a real finished V1 run, where GitHub lists no pull request for the run or the check.
+  // The shapes follow a real finished V1 run of an open pull request. V1 moved after the assignment.
+  const sides = { base: { ref: 'v1', sha: 'a'.repeat(40), repo: { id: repo } }, head: { ref: 'work/42', sha: head, repo: { id: repo } } }, linked = { number: 7, ...sides }
   const run = { id: 500, workflow_id: 460898544, path: '.github/workflows/v1.yml', event: 'pull_request', head_branch: 'work/42', head_sha: head,
     run_number: 9, run_attempt: 1, status: 'completed', conclusion: 'success', repository: { id: repo }, head_repository: { id: repo },
-    actor: { id: writer }, triggering_actor: { id: writer }, pull_requests: [] }
+    actor: { id: writer }, triggering_actor: { id: writer }, pull_requests: [linked] }
   const job = { id: 700, run_id: 500, run_attempt: 1, name: 'V1 verification', head_sha: head, status: 'completed', conclusion: 'success' }
-  const check = { id: 700, name: 'V1 verification', head_sha: head, status: 'completed', conclusion: 'success', app: { id: 15368 } }
-  const pull = { number: 7, state: 'open', user: { id: writer, type: 'User' }, base: { ref: 'v1', repo: { id: repo } }, head: { ref: 'work/42', sha: head, repo: { id: repo, fork: false } } }
+  const check = { id: 700, name: 'V1 verification', head_sha: head, status: 'completed', conclusion: 'success', app: { id: 15368 }, pull_requests: [linked] }
+  const pull = { number: 7, state: 'open', user: { id: writer, type: 'User' }, ...sides }
   const list = (name: string, ...rows: Row[]) => ({ total_count: rows.length, [name]: rows })
   const folder = [{ path: '.github/workflows', sha: 'e'.repeat(40) }]
   const api = 'repos/aiur-team/aiur/', at = {
@@ -76,7 +77,7 @@ function fixture(t: TestContext) {
     assert.ok(result.kind === 'hold', JSON.stringify(result))
     return result.reason
   }
-  return { home, checkout, git, save, base, head, desk, assignment, run, job, check, pull, list, at, host, input, look, open, held }
+  return { home, checkout, git, save, base, head, desk, assignment, linked, run, job, check, pull, list, at, host, input, look, open, held }
 }
 
 test('the hosted check of this head completes a report that the desk records', async t => {
@@ -111,13 +112,28 @@ test('a copied name from another producer, workflow or commit never passes', asy
   assert.deepEqual(await open({ [at.runs]: list('workflow_runs', { ...run, triggering_actor: { id: owner } }) }), [])
 })
 
+test('a result counts only for this exact pull request and its base', async t => {
+  const { open, linked, run, check, list, at, pull, base } = fixture(t), unknown = ['check hosted unknown']
+  const other = 'd'.repeat(40), { head: from, base: into } = linked
+  for (const pulls of [[], undefined, null, [linked, linked], [linked, { ...linked, number: 8 }], [{ ...linked, number: 8 }], [{ ...linked, number: '7' }],
+    [{ ...linked, head: { ...from, sha: other } }], [{ ...linked, head: { ...from, ref: 'work/43' } }], [{ ...linked, head: { ...from, repo: { id: 1 } } }],
+    [{ ...linked, base: { ...into, sha: other } }], [{ ...linked, base: { ...into, sha: base } }], [{ ...linked, base: { ...into, ref: 'main' } }], [{ ...linked, base: { ...into, repo: { id: 1 } } }]]) {
+    assert.deepEqual(await open({ [at.runs]: list('workflow_runs', { ...run, pull_requests: pulls }) }), unknown, 'run ' + JSON.stringify(pulls))
+    assert.deepEqual(await open({ [at.checks]: list('check_runs', { ...check, pull_requests: pulls }) }), unknown, 'check ' + JSON.stringify(pulls))
+  }
+  // V1 moves on GitHub before the run, the check and the pull request agree on it again.
+  const next = { ...pull, base: { ...into, sha: other } }, again = [{ ...linked, base: next.base }]
+  assert.deepEqual(await open({ [at.pull]: next }), unknown)
+  assert.deepEqual(await open({ [at.pull]: next, [at.runs]: list('workflow_runs', { ...run, pull_requests: again }), [at.checks]: list('check_runs', { ...check, pull_requests: again }) }), [])
+})
+
 test('only the newest finished attempt counts', async t => {
   const { open, run, job, check, list, at } = fixture(t), unknown = ['check hosted unknown']
   const finished = (status: string, conclusion: string | null) => ({
     [at.runs]: list('workflow_runs', { ...run, status, conclusion }), [at.jobs]: list('jobs', { ...job, status, conclusion }), [at.checks]: list('check_runs', { ...check, status, conclusion }),
   })
   assert.deepEqual(await open(finished('completed', 'failure')), ['check hosted failed'])
-  for (const [status, conclusion] of [['queued', null], ['in_progress', null], ['in_progress', 'success'], ['completed', 'cancelled'], ['completed', 'skipped'], ['completed', 'neutral'], ['completed', null]] as const)
+  for (const [status, conclusion] of [['queued', null], ['in_progress', null], ['in_progress', 'success'], ['completed', 'cancelled'], ['completed', 'skipped'], ['completed', 'neutral'], ['completed', 'done'], ['completed', null], ['success', null], ['success', 'success'], ['failure', null], ['queued', 'success']] as const)
     assert.deepEqual(await open(finished(status, conclusion)), unknown, status + ' ' + conclusion)
 
   // A rerun replaces the earlier result, also before its job exists.
@@ -128,7 +144,11 @@ test('only the newest finished attempt counts', async t => {
   assert.deepEqual(await open(second('success')), [])
   assert.deepEqual(await open(second('failure')), ['check hosted failed'])
   assert.deepEqual(await open({ [at.runs]: list('workflow_runs', { ...run, run_attempt: 2, status: 'queued', conclusion: null }) }), unknown)
-  // So does another run for the same commit, in either order of the listing.
+  // An earlier attempt that still runs leaves the order open.
+  const late = second('success')
+  assert.deepEqual(await open({ ...late, [at.jobs]: list('jobs', { ...job, status: 'in_progress', conclusion: null }, { ...job, id: 701, run_attempt: 2 }) }), unknown)
+  assert.deepEqual(await open({ ...late, [at.jobs]: list('jobs', { ...job, conclusion: 'done' }, { ...job, id: 701, run_attempt: 2 }), [at.checks]: list('check_runs', { ...check, id: 701 }) }), unknown)
+  // Another run for the same commit also replaces it, in either order of the listing.
   const next = { ...run, id: 501, run_number: 10, conclusion: 'failure' }, jobs = at.jobs.replace('500', '501')
   for (const rows of [[run, next], [next, run]]) assert.deepEqual(await open({
     [at.runs]: list('workflow_runs', ...rows), [jobs]: list('jobs', { ...job, id: 701, run_id: 501, conclusion: 'failure' }),
@@ -144,6 +164,11 @@ test('lost, partial or contradictory answers stay unknown and a later look can p
   assert.deepEqual(await open({ [at.checks]: list('check_runs', { ...check, conclusion: 'failure' }) }), unknown)
   assert.deepEqual(await open({ [at.runs]: list('workflow_runs', { ...run, conclusion: 'failure' }) }), unknown)
   assert.deepEqual(await open({ [at.jobs]: list('jobs', job, { ...job, id: 701 }), [at.checks]: list('check_runs', check, { ...check, id: 701 }) }), unknown, 'One attempt has two jobs')
+  // One ID cannot name two jobs, two attempts or two checks.
+  const twice = { [at.runs]: list('workflow_runs', { ...run, run_attempt: 2 }), [at.jobs]: list('jobs', job, { ...job, run_attempt: 2 }) }
+  assert.deepEqual(await open(twice), unknown)
+  assert.deepEqual(await open({ [at.runs]: list('workflow_runs', run, run) }), unknown)
+  assert.deepEqual(await open({ [at.checks]: list('check_runs', check, check) }), unknown)
   const { status: _, conclusion: __, ...blank } = check
   for (const rows of [[], [{ ...check, head_sha: base }], [check, { ...blank, id: 701 }]]) assert.deepEqual(await open({ [at.checks]: list('check_runs', ...rows) }), unknown)
   assert.deepEqual(await open(), [])
@@ -152,7 +177,7 @@ test('lost, partial or contradictory answers stay unknown and a later look can p
 test('another pull request, author or branch gives a hold', async t => {
   const { held, pull, at, head, base, input, git, host } = fixture(t)
   for (const change of [{ number: 8 }, { state: 'closed' }, { user: { id: 5, type: 'User' } }, { user: { id: writer, type: 'Bot' } }, { base: { ...pull.base, ref: 'main' } },
-    { base: { ref: 'v1', repo: { id: 1 } } }, { head: { ...pull.head, repo: { id: 1, fork: true } } }, { head: { ...pull.head, repo: null } }, { head: { ...pull.head, ref: 'work/43' } }, { head: { ...pull.head, sha: base } }])
+    { base: { ...pull.base, repo: { id: 1 } } }, { base: { ...pull.base, sha: 'v1' } }, { head: { ...pull.head, repo: { id: 1, fork: true } } }, { head: { ...pull.head, repo: null } }, { head: { ...pull.head, ref: 'work/43' } }, { head: { ...pull.head, sha: base } }])
     assert.match(await held({ [at.pull]: { ...pull, ...change } }), /^GitHub does not confirm/, JSON.stringify(change))
   for (const answer of [null, { ref: 'refs/heads/work/42-old', object: { type: 'commit', sha: head } }, { ref: 'refs/heads/work/42', object: { type: 'commit', sha: base } }])
     assert.match(await held({ [at.ref]: answer }), /^GitHub does not confirm/)
@@ -171,10 +196,14 @@ test('another pull request, author or branch gives a hold', async t => {
 })
 
 test('movement on GitHub or in the checkout during the reading gives no report', async t => {
-  const { held, open, save, run, pull, list, at, host, input, checkout } = fixture(t)
+  const { held, open, save, linked, run, job, check, pull, list, at, host, input, checkout } = fixture(t)
   assert.match(await held({}, { [at.pull]: { ...pull, state: 'closed' } }), /^GitHub does not confirm/)
   assert.match(await held({}, { [at.runs]: list('workflow_runs', { ...run, run_attempt: 2, status: 'queued', conclusion: null }) }), /changed/)
   assert.match(await held({}, { [at.checks]: null }), /changed/)
+  assert.match(await held({}, { [at.pull]: { ...pull, base: { ...pull.base, sha: 'd'.repeat(40) } } }), /changed/)
+  assert.match(await held({}, { [at.jobs]: list('jobs', { ...job, id: 701 }), [at.checks]: list('check_runs', { ...check, id: 701 }) }), /changed/, 'Another job took the place of the first')
+  const base = { ...linked.base, sha: 'd'.repeat(40) }, links = { pull_requests: [{ ...linked, base }] }
+  assert.match(await held({}, { [at.pull]: { ...pull, base }, [at.runs]: list('workflow_runs', { ...run, ...links }), [at.checks]: list('check_runs', { ...check, ...links }) }), /changed/, 'The base moved everywhere')
   const moved = 'd'.repeat(40), paths = Object.fromEntries([at.runs, at.checks, at.after].map(path => [path.replace(pull.head.sha, moved), host[path]]))
   assert.match(await held({}, { ...paths, [at.pull]: { ...pull, head: { ...pull.head, sha: moved } }, [at.ref]: { ref: 'refs/heads/work/42', object: { type: 'commit', sha: moved } } }), /changed/)
 

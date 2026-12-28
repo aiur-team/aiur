@@ -18,12 +18,28 @@ export type Input = { assignment: Assignment, branch: string, pr: number, helper
 /** One GET of the GitHub REST API. Reject when there is no complete answer. */
 export type Read = (path: string) => Promise<unknown>
 
+const conclusions: readonly unknown[] = ['success', 'failure', 'cancelled', 'skipped', 'neutral', 'timed_out', 'action_required', 'stale', 'startup_failure']
+const sha = /^[a-f0-9]{40}$/
+
 const positive = (value: unknown): value is number => Number.isSafeInteger(value) && Number(value) > 0
 const at = (value: unknown, ...keys: string[]) => keys.reduce<unknown>((part, key) => part && typeof part === 'object' ? (part as Record<string, unknown>)[key] : undefined, value)
-const outcome = (row: unknown) => at(row, 'status') === 'completed' ? at(row, 'conclusion') : at(row, 'status')
 
 function need(condition: unknown): asserts condition {
   if (!condition) throw new Error('GitHub gave no usable answer')
+}
+
+/** The conclusion of a finished row. Anything unfinished or unusual leaves the whole reading unknown. */
+function outcome(row: unknown) {
+  const result = at(row, 'conclusion')
+  need(at(row, 'status') === 'completed' && conclusions.includes(result))
+  return result as string
+}
+
+/** Two pull requests can share a commit. GitHub must link the row to exactly this one, with the same base. */
+function belongs(row: unknown, pull: unknown) {
+  const links = at(row, 'pull_requests')
+  return Array.isArray(links) && links.length === 1 && at(links[0], 'number') === at(pull, 'number') &&
+    ['head', 'base'].every(side => [['ref'], ['sha'], ['repo', 'id']].every(keys => at(links[0], side, ...keys) === at(pull, side, ...keys)))
 }
 
 async function list(read: Read, path: string, name: string): Promise<unknown[]> {
@@ -32,44 +48,48 @@ async function list(read: Read, path: string, name: string): Promise<unknown[]> 
   return rows
 }
 
-/** Every attempt of the V1 job on this head. The run, its job and the published check must tell the same story. */
-async function attempts(read: Read, head: string, base: string, author: unknown): Promise<CheckRun[]> {
+/**
+ * Every attempt of the V1 job for this pull request. The run, its job and the published check must tell the same story.
+ * @param assigned - The base of the assignment. V1 can be further by now, and the pull request then has another base.
+ */
+async function attempts(read: Read, pull: unknown, head: string, assigned: string): Promise<CheckRun[]> {
   // A branch that changes the hosted checks would write its own result.
   const rules = async (ref: string) => {
     const rows = await read('contents/.github?ref=' + ref)
     need(Array.isArray(rows) && rows.length && rows.every(row => at(row, 'path') && at(row, 'sha')))
     return JSON.stringify(rows.map(row => [at(row, 'path'), at(row, 'sha')]))
   }
-  need(await rules(base) === await rules(head))
+  need(await rules(assigned) === await rules(head))
 
   const runs = await list(read, 'actions/workflows/' + workflowId + '/runs?head_sha=' + head + '&', 'workflow_runs')
   need(runs.length <= 10)
   const found: CheckRun[] = [], known = new Map<unknown, unknown>(), current: unknown[] = []
   for (const run of runs) {
-    const id = at(run, 'id'), last = at(run, 'run_attempt'), number = at(run, 'run_number'), event = at(run, 'event'), ref = at(run, 'head_branch')
-    need(positive(id) && positive(last) && last < 1000 && positive(number) && typeof event === 'string' && typeof ref === 'string')
-    need(at(run, 'workflow_id') === workflowId && at(run, 'path') === workflow && at(run, 'head_sha') === head)
+    const id = at(run, 'id'), last = at(run, 'run_attempt'), number = at(run, 'run_number')
+    need(positive(id) && positive(last) && last < 1000 && positive(number) && belongs(run, pull))
+    need(at(run, 'workflow_id') === workflowId && at(run, 'path') === workflow && at(run, 'event') === 'pull_request')
+    need(at(run, 'head_sha') === head && at(run, 'head_branch') === at(pull, 'head', 'ref'))
     need(at(run, 'repository', 'id') === repoId && at(run, 'head_repository', 'id') === repoId)
-    need(at(run, 'actor', 'id') === author && maintainers.includes(at(run, 'triggering_actor', 'id')))
+    need(at(run, 'actor', 'id') === at(pull, 'user', 'id') && maintainers.includes(at(run, 'triggering_actor', 'id')))
     const jobs = (await list(read, 'actions/runs/' + id + '/jobs?filter=all&', 'jobs')).filter(job => at(job, 'name') === context)
-    const tries = jobs.map(job => at(job, 'run_attempt'))
-    need(tries.includes(last) && new Set(tries).size === tries.length)
+    need(jobs.some(job => at(job, 'run_attempt') === last))
     for (const job of jobs) {
       const attempt = at(job, 'run_attempt'), result = outcome(job)
-      need(positive(at(job, 'id')) && at(job, 'run_id') === id && at(job, 'head_sha') === head && positive(attempt) && attempt <= last && typeof result === 'string')
+      need(positive(at(job, 'id')) && !known.has(at(job, 'id')) && at(job, 'run_id') === id && at(job, 'head_sha') === head && positive(attempt) && attempt <= last)
       if (attempt === last) {
         need(outcome(run) === result)
         current.push(at(job, 'id'))
       }
       known.set(at(job, 'id'), result)
-      found.push({ repo, sha: head, context, producer, attempt: id + '.' + attempt, order: number * 1000 + attempt, result, trigger: { workflow, event, ref } })
+      found.push({ repo, sha: head, context, producer, attempt: [id, attempt, at(job, 'id')].join('.'), order: number * 1000 + attempt, result, pr: Number(at(pull, 'number')) })
     }
   }
 
   // Another app or workflow can publish the same job name on this commit. Such a check belongs to no job above.
   const checks = await list(read, 'commits/' + head + '/check-runs?check_name=' + encodeURIComponent(context) + '&filter=all&', 'check_runs')
-  need(checks.every(check => at(check, 'app', 'id') === appId && at(check, 'name') === context && at(check, 'head_sha') === head &&
-    known.has(at(check, 'id')) && known.get(at(check, 'id')) === outcome(check)))
+  need(checks.every(check => at(check, 'app', 'id') === appId && belongs(check, pull) && at(check, 'name') === context && at(check, 'head_sha') === head &&
+    known.get(at(check, 'id')) === outcome(check)))
+  need(new Set(checks.map(check => at(check, 'id'))).size === checks.length)
   need(current.every(id => checks.some(check => at(check, 'id') === id)))
   return found
 }
@@ -90,19 +110,19 @@ export async function observed({ assignment, branch, pr, helpers }: Input, check
   if (!/^(?!donate\/)\w[\w-]*(?:[./][\w-]+)*$/.test(branch)) return hold('the branch name is not supported')
 
   const bound: Read = path => read('repos/' + repo + '/' + path), ref = 'refs/heads/' + branch, observedAtMs = clock()
-  const proof: Proof = { kind: 'check', context, producer, scope: 'commit', trigger: { workflow, event: 'pull_request', ref: branch } }
+  const proof: Proof = { kind: 'check', context, producer, scope: 'commit' }
   let runs: CheckRun[] | null = null
   const found = await inspectEvidence({ repo, pr }, {
     async revision() {
-      const pull = await bound('pulls/' + pr), head = at(pull, 'head', 'sha'), author = at(pull, 'user', 'id')
+      const pull = await bound('pulls/' + pr), head = at(pull, 'head', 'sha'), author = at(pull, 'user', 'id'), base = at(pull, 'base', 'sha')
       need(at(pull, 'number') === pr && at(pull, 'state') === 'open' && at(pull, 'base', 'ref') === 'v1' && at(pull, 'base', 'repo', 'id') === repoId)
-      need(at(pull, 'head', 'repo', 'id') === repoId && at(pull, 'head', 'ref') === branch && typeof head === 'string' && /^[a-f0-9]{40}$/.test(head))
+      need(at(pull, 'head', 'repo', 'id') === repoId && at(pull, 'head', 'ref') === branch && typeof head === 'string' && sha.test(head) && typeof base === 'string' && sha.test(base))
       need(at(pull, 'user', 'type') === 'User' && maintainers.includes(author))
       const remote = await bound('git/ref/heads/' + branch)
       need(at(remote, 'ref') === ref && at(remote, 'object', 'sha') === head)
-      runs = await attempts(bound, head, assignment.base, author).catch(() => null)
-      // The checks belong to the revision, so that a rerun between the two readings is a change.
-      return { head, scopeHash: JSON.stringify([author, runs]), policyRev: 'v1', required: [proof] }
+      runs = await attempts(bound, pull, head, assignment.base).catch(() => null)
+      // The checks belong to the revision, so that a rerun or a move of V1 between the readings is a change.
+      return { head, scopeHash: JSON.stringify([author, base, runs]), policyRev: 'v1', required: [proof] }
     },
     checks: async () => runs && [{ runs }],
     uploads: async () => null,
