@@ -85,4 +85,18 @@ It needs a signed-in `gh` and sends GET requests only. It reads everything twice
 
 The report names only the hosted check. Send the results of local checks separately, as your own statement. The assigned base and the base of the pull request can differ when `v1` moved. The hosted job tests the commit merged with `v1` at that time, so a later change of `v1` is not covered. A pass does not accept the work, approve it or release the assignment.
 
-Run `node --test components/work-claims/examples/{desk,peer,handoff,observed}.test.mts` from the trusted repository. The exercises use disposable files, real Node processes and injected clock readings. It makes no network requests.
+## Check an approved base update
+
+If the return lists `committed outside the assignment` after the lead requested a base merge, the lead can check that count offline. Without an update, use the ordinary handoff above.
+
+Use the lead's original `assignment.json`, exact work branch and independently approved newer base. Pin the returned head independently too. Both revisions must be full lowercase commit IDs. A worker, tracking ref or pull request cannot approve a base. Save the original output of `handoff.mts` or `observed.mts` as private `return.json`. Use a trusted checkout of the work branch while nobody is changing it.
+
+```sh
+node components/work-claims/examples/inherited.mts assignment.json work/42 "$approvedBase" "$head" return.json "$checkout"
+```
+
+`inherited` means that exactly one merge brought in those excess paths. The approved update must descend from the assigned base, stay outside the assignment and only add or modify regular files without changing existing modes. The merge must apply precisely those blob IDs and modes. Every other writer commit and the final comparison with the approved base must stay inside the assignment. Even a temporary edit outside the assignment that the writer later undoes gives `Hold` and exit code 2. Missing history, overlap, an uncertain checkout or a stale report also require review.
+
+Compare the printed assignment and report digests, revisions, branch and count with your records. Keep this evidence beside the unchanged return. It omits the excess names and leaves every open point in place. The reader never fetches, switches branches, merges or changes a claim. It grants no permission to publish or release.
+
+Run `node --test components/work-claims/examples/{desk,peer,handoff,observed,inherited}.test.mts` from the trusted repository. The exercises use disposable files, real Node processes and injected clock readings. They make no network requests.
