@@ -74,3 +74,53 @@ export function restoreFocus(root: HTMLElement, key?: string) {
   if (target) target.focus({ preventScroll: true })
   return !!target
 }
+
+function readingOrder(root: HTMLElement) {
+  const cards: { el: HTMLElement, y: number, x: number }[] = []
+  let top = 0
+  for (const section of root.querySelectorAll<HTMLElement>('[data-sec]')) {
+    for (const el of section.querySelectorAll<HTMLElement>('.bd-card[role=button]')) {
+      cards.push({ el,y:top+el.offsetTop,x:el.offsetLeft })
+    }
+    // The sticky Live band's on-screen position changes while scrolling.
+    top += section.offsetHeight
+  }
+  return cards.sort((a,b)=>a.y-b.y || a.x-b.x)
+}
+
+/** @internal Keep one Tab stop in visual order across History, Live and upcoming work. */
+export function bindAxisKeys(root: HTMLElement, signal: AbortSignal, current: () => boolean) {
+  const cards = readingOrder(root)
+  if (!cards.length) return
+  for (const { el } of cards) el.tabIndex = -1
+  let at = -1
+  function select(index: number) {
+    if (index < 0 || index === at) return
+    if (at >= 0) cards[at].el.tabIndex = -1
+    at = index
+    cards[at].el.tabIndex = 0
+  }
+  function visible() {
+    if (cards[at]?.el === document.activeElement) return
+    const top = root.scrollTop
+    select(Math.max(0,cards.findIndex(card=>card.y>=top)))
+  }
+  visible()
+  root.addEventListener('scroll',visible,{ passive:true,signal })
+  root.addEventListener('focusin',event => {
+    select(cards.findIndex(card=>card.el===event.target))
+  },{ signal })
+  root.addEventListener('keydown',event => {
+    if (event.target !== cards[at].el || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+    const last = cards.length-1
+    const move = new Map([['Home',0],['End',last],['ArrowRight',at+1],['ArrowDown',at+1],
+      ['ArrowLeft',at-1],['ArrowUp',at-1]])
+    const index = move.get(event.key)
+    if (index === undefined) return
+    event.preventDefault()
+    if (!current()) return
+    const target = cards[Math.max(0,Math.min(index,last))].el
+    target.focus({ preventScroll:true })
+    if (!signal.aborted) target.scrollIntoView({ block:'nearest',inline:'nearest' })
+  },{ signal })
+}

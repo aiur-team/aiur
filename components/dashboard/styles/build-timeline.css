@@ -735,11 +735,19 @@ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
 .bd-content { --fs: 13px; }
 .bd-content .bd-card:focus-visible,.bd-now-min:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .bd-content .bd-lbl { overflow: hidden; }
+@container bd (max-width: 640px) {
+  .bd-sec[data-sec=hist] .bd-lbl { padding-left: .25rem; }
+}
 .bd-content .bd-lbl b, .bd-content .bd-lbl span { text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
 .bd-content .lr-pg { margin-top: auto; }
 .bd-content .lr-pg + .bd-status { margin-top: 0; }
 .bd-content .bd-now:focus-within { z-index: 8; }
 .bd-content .bd-card { scroll-margin-top: 48px; }
+.bd-content .bd-card:focus { scroll-margin-bottom: var(--app-bottom, 0px); }
+.bd-content .bd-sec[data-sec=hist] .bd-card:focus {
+  scroll-margin-top: 48px;
+  scroll-margin-bottom: calc(var(--pinned) - 48px + var(--app-bottom, 0px));
+}
 .bd-content .bd-sec .bd-card { scroll-margin-top: var(--pinned); }
 .bd-content .bd-now-min { display: inline-flex; align-items: center; justify-content: center; }
 .bd-content .bd-now-min[aria-expanded="true"] svg { transform: rotate(180deg); }
