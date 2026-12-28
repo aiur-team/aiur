@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
-import { encodeAdmission, type Admission } from './identity.ts'
+import { encodeAdmission, storedText, text, validAdmission, validAttemptKey, type Admission } from './identity.ts'
 
 type Scope = { work: string, generation: string, child: string }
 type Intent = { key: string, intentDigest: string, coordinated?: Scope }
@@ -12,6 +12,13 @@ type Binding = {
   }
 }
 
+function admissionDigest(binding: Binding) {
+  if (!binding?.payload) return
+  const { inputHash, revision, deadlineMs, limitRef } = binding.payload
+  const payload = { inputHash, revision, deadlineMs, limitRef }
+  if (validAdmission(payload)) return encodeAdmission(payload)
+}
+
 /**
  * Reserve an attempt by intent or bind its first admission.
  * @param db - One trusted database per project and authority.
@@ -21,16 +28,18 @@ type Binding = {
 export function reserveAttempt(intent: Intent, db: DatabaseSync, binding?: Binding):
   { attempt: string, admitted?: boolean } | 'conflict' | 'denied' {
   const { key, intentDigest, coordinated } = intent
-  if (!key || !intentDigest || db.isTransaction) return 'denied'
-  if (coordinated && (!coordinated.work || !coordinated.generation || !coordinated.child)) return 'denied'
-  const scope = coordinated
-    ? JSON.stringify([coordinated.work, coordinated.generation, coordinated.child]) : null
+  if (!validAttemptKey(key) || !storedText(intentDigest) || db.isTransaction) return 'denied'
+  const fields = coordinated === undefined ? null : [coordinated?.work, coordinated?.generation, coordinated?.child]
+  if (fields && !fields.every(text)) return 'denied'
+  const scope = fields && JSON.stringify(fields)
+  const digest = binding === undefined ? null : admissionDigest(binding)
+  if (digest === undefined) return 'denied'
 
   db.exec(`CREATE TABLE IF NOT EXISTS attempts (
     key TEXT PRIMARY KEY, intent TEXT NOT NULL, scope TEXT UNIQUE,
     attempt TEXT UNIQUE NOT NULL, binding TEXT
   ) STRICT`)
-  if (!binding) {
+  if (digest === null) {
     db.prepare('INSERT INTO attempts VALUES (?, ?, ?, ?, NULL) ON CONFLICT DO NOTHING')
       .run(key, intentDigest, scope, randomUUID())
   }
@@ -39,16 +48,11 @@ export function reserveAttempt(intent: Intent, db: DatabaseSync, binding?: Bindi
   const row = lookup.get(key, intentDigest, scope)
   if (!row || typeof row.attempt !== 'string') return 'conflict'
   const attempt = row.attempt
-  if (!binding) return { attempt }
-  if (binding.attempt !== attempt) return 'conflict'
+  if (digest === null) return { attempt }
+  if (binding?.attempt !== attempt) return 'conflict'
 
-  const { grant, payload } = binding
-  const { inputHash, revision, deadlineMs, limitRef } = payload
-  if (!inputHash || !revision || !limitRef || !Number.isSafeInteger(deadlineMs) || deadlineMs <= 0) {
-    return 'denied'
-  }
+  const { grant } = binding
   // A lost reply must find the saved admission, even if a grant changed since.
-  const digest = encodeAdmission({ inputHash, revision, deadlineMs, limitRef })
   if (row.binding !== null) return row.binding === digest ? { attempt, admitted: false } : 'conflict'
   if (coordinated && (!grant || grant.attempt !== attempt || grant.work !== coordinated.work ||
       grant.generation !== coordinated.generation || grant.child !== coordinated.child ||

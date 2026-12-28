@@ -6,13 +6,16 @@ import type { Recovery } from '../src/recovery.ts'
 
 // Pass the three installed exports. This example supplies no provider behavior.
 type Runner = typeof import('../src/attempt.ts') & typeof import('../src/public-session.ts') & typeof import('../src/recovery.ts')
-type Job = Omit<Binding, 'attempt' | 'generation'> & {
+type Job = Omit<Binding, 'attempt' | 'generation' | 'funding'> & {
   generation?: never
+  funding?: never
   key: string, revision: string, deadlineMs: number, limitRef: string, baseline: string
 }
 type Observation = {
   attempt: string, revision: string, inputHash: string, deadlineMs: number, turn: number,
   test: string, subjectExit: number, finishedMs: number, snapshot: string
+  // The host witnessed report.txt being published into this snapshot.
+  publication?: { attempt: string, turn: number, answerRef: string, digest: string }
 }
 type Client = { recovery: Recovery } & (
   | { kind: 'start', provider: Provider }
@@ -21,6 +24,7 @@ type Client = { recovery: Recovery } & (
 )
 
 const hash = (value: string | Buffer) => createHash('sha256').update(value).digest('hex')
+const present = (value: unknown) => typeof value === 'string' && value.trim().length > 0
 const report = 'report.txt'
 const prompt = 'Run trim.test.mjs once. Write only report.txt with the observed test name, a colon, a space, passed or failed, and one LF.'
 
@@ -44,7 +48,9 @@ export async function reproduceFailure(runner: Runner, job: Job, client: Client)
   const { key, revision, deadlineMs, limitRef, baseline, route, account, role, model, effort } = job
   const { recovery } = client
   const unverified = { kind: 'unverified' } as const
-  if (job.generation !== undefined || (effort !== undefined && (typeof effort !== 'string' || !effort.trim()))) return unverified
+  if (job.generation !== undefined || job.funding !== undefined ||
+      ![revision, limitRef, route, account, role, model].every(present) ||
+      (effort !== undefined && !present(effort)) || !Number.isSafeInteger(deadlineMs) || deadlineMs <= 0) return unverified
   const fingerprint = (initial: string) => {
     const fields = [prompt, initial, route, account, model, role, limitRef]
     if (effort !== undefined) fields.push(effort)
@@ -64,7 +70,9 @@ export async function reproduceFailure(runner: Runner, job: Job, client: Client)
           observed.deadlineMs !== deadlineMs || !Number.isSafeInteger(observed.finishedMs) ||
           observed.finishedMs <= 0 || observed.finishedMs > deadlineMs) return unverified
       if (recovery.access(attempt) !== 'result') return unverified
-      const { snapshot } = observed
+      const { snapshot, publication } = observed
+      if (!publication || publication.attempt !== attempt || publication.turn !== observed.turn ||
+          publication.answerRef !== receipt.answerRef || publication.digest !== receipt.outputDigest) return unverified
       const initial = tree(baseline)
       const payload = { inputHash: fingerprint(initial), revision, deadlineMs, limitRef }
       if (observed.inputHash !== payload.inputHash || tree(snapshot, true) !== initial) return unverified
@@ -82,7 +90,7 @@ export async function reproduceFailure(runner: Runner, job: Job, client: Client)
       return { kind: 'verified', attempt, digest } as const
     }
 
-    if (!key.trim() || Date.now() >= deadlineMs || readdirSync(baseline).includes(report) ||
+    if (Date.now() >= deadlineMs || readdirSync(baseline).includes(report) ||
         !lstatSync(join(baseline, 'trim.test.mjs')).isFile()) return unverified
     const inputHash = fingerprint(tree(baseline))
     const payload = { inputHash, revision, deadlineMs, limitRef }

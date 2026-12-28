@@ -2,7 +2,8 @@ import { isDeepStrictEqual } from 'node:util'
 import { DatabaseSync } from 'node:sqlite'
 import type { ProgressEvent as Event } from './progress.ts'
 import type { Binding, Store } from './session.ts'
-import { bindingFields, encodeAdmission, sameBinding, type Admission } from './identity.ts'
+import { bindingFields, encodeAdmission, sameBinding, storedText, text, validAdmission, validAttemptKey,
+  type Admission } from './identity.ts'
 
 /** Evidence from the original worker owner for one attempt, turn and retained event window. */
 export type Receipt = {
@@ -46,8 +47,6 @@ export type Recovery = {
 }
 
 const count = (n: number) => Number.isSafeInteger(n) && n >= 0
-
-const text = (s: string) => typeof s === 'string' && s.trim().length > 0
 
 function replay(events: readonly Event[], attempt: string, after: number) {
   const seen = new Map<string, Event>()
@@ -111,9 +110,8 @@ function matchesRefusal(
       !text(proof.requestRef) || (proof.nonStart !== 'denied' && proof.nonStart !== 'retryable')) return false
   const { inputHash, revision, deadlineMs, limitRef, requestRef, nonStart } = proof
   const { attempt, intent } = original
-  if (!text(inputHash) || !text(revision) || !text(limitRef) || !count(deadlineMs) || !deadlineMs ||
-      typeof attempt !== 'string' || !text(attempt) || typeof intent !== 'string' || !text(intent) ||
-      encodeAdmission(proof) !== original.binding) return false
+  if (!validAdmission(proof) || !text(attempt) || !storedText(intent) || encodeAdmission(proof) !== original.binding)
+    return false
   const expected: AdmissionRefusal = {
     attempt, intentDigest: intent, inputHash, revision, deadlineMs, limitRef,
     ...(scope && { coordinated: { work: scope[0], generation: scope[1], child: scope[2] } }),
@@ -128,8 +126,7 @@ function matchesRefusal(
  * @returns A matching receipt, including any replay gap, or uncertain if the evidence cannot be verified.
  */
 export async function recoverAttempt(key: string, after: number, source: Recovery): Promise<Recovered | 'uncertain'> {
-  if (!text(key) || !key.isWellFormed() || key.includes('\0') ||
-      !count(after) || typeof source?.cancel !== 'function') return 'uncertain'
+  if (!validAttemptKey(key) || !count(after) || typeof source?.cancel !== 'function') return 'uncertain'
   try {
     const row = admission(source.reservations, key)
     if (!row || typeof row.attempt !== 'string' || !row.binding) return 'uncertain'

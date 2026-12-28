@@ -12,12 +12,12 @@ const payload = { inputHash: 'input', revision: 'main-A', deadlineMs: 600_000, l
 const scope = { work: 'T', generation: '4', child: 'A' }
 
 // Use the real reservation database across a disconnect. Only the session store and owner are simulated.
-function fixture(t: TestContext, local = false) {
+function fixture(t: TestContext, local = false, key = 'K') {
   const dir = mkdtempSync(join(tmpdir(), 'recover-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const path = join(dir, 'runs.db')
   const db = new DatabaseSync(path)
-  const intent = { key: 'K', intentDigest: 'first', coordinated: local ? undefined : scope }
+  const intent = { key, intentDigest: 'first', coordinated: local ? undefined : scope }
   const saved = reserveAttempt(intent, db)
   assert.equal(typeof saved, 'object')
   if (typeof saved !== 'object') throw Error('reservation failed')
@@ -502,11 +502,26 @@ test('the final grant check cannot replace the admission or add a session unnoti
   }
 })
 
-test('ill-formed keys cannot recover an admission stored under the Unicode replacement character', async t => {
-  const { path, source, calls } = fixture(t)
+test('the cold reader preserves exact valid keys including the replacement character', async t => {
+  for (const [key, other] of [['\ufffd', '\ud800'], [' e\u0301 ', 'e\u0301'], ['\u00e9', 'e\u0301'], ['🤝', '\ud83e']]) {
+    const { source, calls, attempt } = fixture(t, false, key)
+    assert.equal(await recoverAttempt(other, 5, source), 'uncertain')
+    assert.deepEqual(calls, [])
+    assert.deepEqual(await recoverAttempt(key, 5, source), { attempt, disposition: 'Started', events: [] })
+    assert.deepEqual(calls, [attempt])
+  }
+})
+
+test('a legacy blank intent preserves a known exit but cannot prove a non-start', async t => {
+  const { path, source, record, attempt } = fixture(t, true)
   const writer = new DatabaseSync(path)
-  try { writer.prepare("UPDATE attempts SET key=? WHERE key='K'").run('\ufffd') }
+  try { writer.exec("UPDATE attempts SET intent=' ' WHERE key='K'") }
   finally { writer.close() }
-  assert.equal(await recoverAttempt('\ud800', 0, source), 'uncertain')
-  assert.deepEqual(calls, [])
+  record.disposition = 'Terminal'
+  record.exit = 1
+  assert.deepEqual(await recoverAttempt('K', 5, source), { attempt, disposition: 'Terminal', exit: 1, events: [] })
+  source.sessions = { transact: (_, decide) => decide(undefined).result }
+  source.refusal = async () => ({ attempt, intentDigest: ' ', ...payload,
+    disposition: 'ProvenNonStart', nonStart: 'denied', requestRef: 'proof', fenced: 'attempt' })
+  assert.equal(await recoverAttempt('K', 0, source), 'uncertain')
 })

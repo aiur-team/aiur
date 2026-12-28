@@ -117,3 +117,47 @@ for (const late of [plain, custom]) for (const early of [plain, custom]) {
     assert.deepEqual(samples(), before)
   })
 }
+
+test('an invalid binding never turns into a reservation or creates a database', t => {
+  const db = new DatabaseSync(':memory:')
+  t.after(() => db.close())
+  type Binding = NonNullable<Parameters<typeof reserveAttempt>[2]>
+  for (const invalid of [null, false, {}, { attempt: 'a' }, { attempt: 'a', payload: null },
+    { attempt: 'a', payload: { ...payload, deadlineMs: 0 } }]) {
+    assert.equal(reserveAttempt(intent, db, invalid as Binding), 'denied')
+  }
+  assert.equal(db.prepare("SELECT name FROM sqlite_schema WHERE name='attempts'").get(), undefined)
+})
+
+test('unrecoverable identities cannot reserve a key or take a coordinated slot', t => {
+  const db = new DatabaseSync(':memory:')
+  t.after(() => db.close())
+  for (const key of ['', ' \t', 'key\0tail', '\ud800', '\udc00', 1 as unknown as string]) {
+    assert.equal(reserveAttempt({ ...intent, key }, db), 'denied')
+    assert.equal(reserveAttempt({ ...intent, key, coordinated }, db), 'denied')
+  }
+  for (const intentDigest of [' ', '\ud800', '\udc00']) {
+    assert.equal(reserveAttempt({ ...intent, intentDigest }, db), 'denied')
+  }
+  for (const field of ['work', 'generation', 'child']) {
+    assert.equal(reserveAttempt({ ...intent, coordinated: { ...coordinated, [field]: ' ' } }, db), 'denied')
+  }
+  assert.equal(db.prepare("SELECT name FROM sqlite_master WHERE name='attempts'").get(), undefined)
+})
+
+test('a malformed request cannot bind an existing reservation with a replacement character', t => {
+  const db = new DatabaseSync(':memory:')
+  t.after(() => db.close())
+  const request = { key: '\ufffd', intentDigest: '\ufffd' }
+  const held = reserveAttempt(request, db)
+  assert.ok(typeof held !== 'string')
+  const bind = { ...held, payload }
+  for (const field of ['key', 'intentDigest']) {
+    assert.equal(reserveAttempt({ ...request, [field]: '\ud800' }, db, bind), 'denied')
+  }
+  for (const field of ['inputHash', 'revision', 'limitRef']) {
+    assert.equal(reserveAttempt(request, db, { ...held, payload: { ...payload, [field]: '\t' } }), 'denied')
+  }
+  assert.deepEqual(reserveAttempt(request, db, bind), { ...held, admitted: true })
+  assert.deepEqual(reserveAttempt(request, db, bind), { ...held, admitted: false })
+})
