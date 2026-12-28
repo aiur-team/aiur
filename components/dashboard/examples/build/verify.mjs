@@ -1,5 +1,5 @@
 import { order,gantt,timing,late,failed,authorized,insets,zoom } from './order.mjs'
-import { list,timeline,dense,scope,isolated,absent,progress } from './layers.mjs'
+import { list,timeline,dense,jumpLive,scope,isolated,absent,progress } from './layers.mjs'
 import { controls,ticket,alternative,revoke,unsafe,invalid,permissions,retiredTicket } from './checks.mjs'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -96,6 +96,7 @@ try {
     await run(width,'dark',path,absent,'no-runs')
     await run(width,'dark',path,scope,'layers')
     await run(width,'dark',path,dense,'dense')
+    await run(width,'light',path,jumpLive,'dense')
     for(const mode of ['all','only-order','complete'])await run(width,'dark',path,order,mode)
     for(const mode of ['all','only-gantt','dense'])await run(width,'light',path,gantt,mode)
     await run(width,'dark',path,timing,'timing')

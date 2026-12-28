@@ -45,7 +45,29 @@ function tools(view: BuildView, settings: Settings) {
   value.title = span + (span === 1 ? ' day' : ' days') + ' of history'
   value.setAttribute('aria-live','polite')
   zoom.append(step(1,'−','Zoom out'),value,step(-1,'+','Zoom in'))
-  view.toolbar?.right.append(range,zoom)
+  const live = labelled(button('bd-live','Live',() => {
+    if (!view.current()) return
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches || view.root.closest('.bd-root.rm')
+    view.root.scrollTo({ top:Number(view.root.dataset.origin),behavior:reduced ? 'instant' : 'smooth' })
+  }),'Jump to live')
+  live.title = 'Jump to live'
+  live.dataset.focus = 'live'
+  live.prepend(node('i'))
+  view.toolbar?.right.append(range,zoom,live)
+  return live
+}
+
+function trackLive(view: BuildView, live: HTMLButtonElement, model: Layout) {
+  const vp = view.root
+  const lanes = vp.querySelector<HTMLElement>('.bd-lanes')!
+  const room = vp.clientHeight - lanes.offsetHeight - model.now.height
+  const sync = () => {
+    const offset = model.hist.height - vp.scrollTop
+    vp.classList.toggle('live-top',offset < 6)
+    live.classList.toggle('at',offset > 30 && offset < room-30)
+  }
+  sync()
+  vp.addEventListener('scroll',sync,{ passive:true,signal:view.signal })
 }
 
 function lanes(view: BuildView, content: HTMLElement, grid: Layout['grid'], time: boolean) {
@@ -230,7 +252,7 @@ export function axisView(draw: (view: BuildView, state: Settings) => Layout, run
     const vp = view.root
     const state = values.get(view.lifetime) ?? { span:1,minimized:false }
     values.set(view.lifetime,state)
-    tools(view,state)
+    const live = tools(view,state)
     const { span } = state
     vp.style.scrollbarGutter = 'stable'
     vp.style.setProperty('--dot',px(Math.max(14,30-16*Math.log(span)/Math.log(3))))
@@ -248,6 +270,7 @@ export function axisView(draw: (view: BuildView, state: Settings) => Layout, run
     vp.append(content)
     vp.dataset.origin = String(Math.min(model.hist.height,vp.scrollHeight-vp.clientHeight))
     vp.scrollTop = model.hist.height
+    trackLive(view,live,model)
     const resize = new ResizeObserver(() => {
       if (view.current() && (width !== vp.clientWidth || height !== vp.clientHeight)) view.change(()=>{})
     })
