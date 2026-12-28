@@ -52,3 +52,15 @@ At [f6eaba1c](https://github.com/aiur-team/aiur/tree/f6eaba1c57b33d815c5e5d6d008
 - **Tested offline.** Two disposable Git worktrees restored private copies of one build. The local bare remote received both branches. Simulated notice delivery and a deliberately lost reply exercised recovery without another push.
 
 **Limits.** The first five acknowledged assignments include the lead. The lead used native messaging locally and Khala remotely. No automatic provider launch, unattended takeover, cross-machine lock or time and token saving was demonstrated. Use the [current contract](../2026-12-15-aiur-v1-component-review/implementation/launch/DISPATCH.md#before-the-first-turn) for the next comparison. Preserve a failed or held start in the record as well as successful work.
+
+## Third pickup
+
+At [dba848f1](https://github.com/aiur-team/aiur/tree/dba848f13f6e0550b81aa20952fedb89e3932a0d), Scheduler prepared two worktrees at one base, checked the installed tools and held both attempts on replay. Each ticket got one branch notice — [PR Evidence](https://github.com/aiur-team/aiur/issues/10129#issuecomment-8155618761) and [Runner](https://github.com/aiur-team/aiur/issues/10130#issuecomment-8155610320). The remote worker regenerated the same instructions as the lead and confirmed the live reservation before editing.
+
+| Step | Evidence |
+| --- | --- |
+| Stop at the scope boundary | The first Runner return at `fa1264e9` reported a failed focused check. Two CI input files were outside the assignment. The worker stopped. The lead checked the return, released the first claim and included those files in a new assignment on the same branch. The notice stayed in place. |
+| Verify the correction | Independent review of [Runner #10134](https://github.com/aiur-team/aiur/pull/10134) prompted corrections before landing. A clean caller on the merged revision accepted four cases and refused eleven. Approved original tickets now use the same handoff as follow-ups. The pilot and donor restrictions still apply. |
+| Protect existing CI | [PR Evidence #10131](https://github.com/aiur-team/aiur/pull/10131) keeps an active check visible alongside a stale rerun. A separate reviewer checked the change. After landing, 80 installed-package cases and a local branch test with two advances checked when to push or wait. |
+
+**Still manual.** The lead relayed the assignment and verified each GitHub action. The worker reported preparing a second checkout, copying two messages, checking repeat deliveries and typing the upstream and test results. A matching return digest establishes what the worker reported. The lead checked GitHub separately. Track [worker pickup](https://github.com/aiur-team/aiur/issues/10137) and [hosted results](https://github.com/aiur-team/aiur/issues/10136) separately from [live launch](https://github.com/aiur-team/aiur/issues/9064).

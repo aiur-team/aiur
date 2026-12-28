@@ -6,6 +6,29 @@
 
 ## Readiness on December 28
 
+### December 28 at 16:47 UTC
+
+At [566c6045](https://github.com/aiur-team/aiur/tree/566c6045762bea2cdaf4b5437ae4364a610afc91), **260 of 285** original issues were closed as completed. [Terminal #9261](https://github.com/aiur-team/aiur/issues/9261) is the latest. Follow-ups count separately.
+
+| Unit | Current evidence |
+| --- | --- |
+| Component groups | 29 of 48 have all original work closed, 15 have open checks and four have no original tickets. |
+| Active owner packages | 57 of 76 have all original tickets closed. A group can span multiple packages. |
+| Remaining work | 18 integration checks across 14 groups. Six Phone and Watch tickets stay deferred. The Tests group’s [final check](https://github.com/aiur-team/aiur/issues/9343) needs both apps. |
+
+**First two checks**
+
+- The [Runner caller](https://github.com/aiur-team/aiur/issues/9064) recovered one submission without a retry against a simulated provider. The [live pilot](../2026-12-15-aiur-v1-component-review/implementation/launch/PROVIDER.md#can-a-codex-message-identify-one-start) still needs approval and independent evidence of the accepted turn, output and exit.
+- [Sandbox](https://github.com/aiur-team/aiur/issues/9112) passed seven cases, including a real worker and helper in threads. The host still needs to demonstrate isolation, effective resource limits and cleanup of both processes on a disposable machine.
+
+The 17 Runner and eight Sandbox reference checks cover the rules. Neither model qualifies a live host.
+
+**What those checks unlock.** Passing Runner removes the last ticket dependency for Tickets, Workflows, History and Listeners. Gateway needs both. The [original order](../2026-12-15-aiur-v1-component-review/implementation/launch/ORDER.md) gives five dependency waves of **2 → 5 → 5 → 5 → 1** when the deferred work is set aside. These are opportunities for parallel work. Permission, available machines and passing checks still matter.
+
+**Cross-check.** Using one fixed snapshot, the installed planner and local dashboard both returned 285 issues and 383 links. The table and graph worked at widths of 320, 390 and 1,440 pixels. For each of the 3,493 unfinished states that respected prerequisites, the planner’s first wave matched a direct count of tickets with all dependencies complete. This check excluded permissions and resource limits. See the [actual worker handoffs](maintainers.md#third-pickup) for what needed supervision.
+
+### Earlier comparison
+
 | Measure | Evidence | What it tells us |
 | --- | --- | --- |
 | Original work | 259 of 285 tickets closed as completed | Progress through the original plan |
@@ -13,7 +36,7 @@
 | V0 tasks | 28 replayed, 160 partial, 3 different, 7 open, 2 deferred | Results at the [December 27 snapshot](https://github.com/aiur-team/aiur/tree/b1e52c2b046be163d680cc8597ec7fa4c436ef31) |
 | Second pass | 160 partial cases inspected, one selected for direct replay | Source review at [dfce40fb](https://github.com/aiur-team/aiur/tree/dfce40fb21614d06cd2bd33f5fb68a04d4b5ffc6) with subsequent work below |
 
-A component group counts once when every original ticket for every active member closed as completed. Sixteen groups have some work still open. Four have no original packets in that denominator. Verify and Donate have standalone tools. Aiur and Updates have design work. The 56 of 76 active owner packages with closed packets are a different unit. Phone and Watch remain deferred.
+A component group counts once when every original ticket for every active member closed as completed. At the earlier snapshot, sixteen groups had open work. Four have no original packets in that denominator. Verify and Donate have standalone tools. Aiur and Updates have design work. At that point, 56 of 76 active owner packages had all their original packets closed. Phone and Watch remain deferred.
 
 **Keep the original results intact.** The second pass read code and tests for all 160 partial scenarios, including the 30 with footnotes. It did not run all 160 or revisit every pass. A partial result can mean working parts with a missing handoff, a simulated host, or an absent feature. Each local replay names its simulated boundaries.
 

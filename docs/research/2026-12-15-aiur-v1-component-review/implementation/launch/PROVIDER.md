@@ -60,6 +60,14 @@ Extend the existing [recovery check](../components/BO-01.md#v1-01-c) and [indepe
 
 The [bounded replay](../../../2026-12-17-reuse-options/probes/RUNNER.md) checks retry rules for a single logical submission. It does not model provider thread identity. Record this separate fixture before crediting a live route with recovery.
 
+### Can a Codex message identify one start?
+
+**Use the ID to find a candidate. Keep retries off.** In the offline schema from `codex-cli 0.172.0-alpha.2`, `turn/start` accepts an optional `clientUserMessageId`. A `thread/read` with `includeTurns` can return a user message's nullable `clientId`. Check for full items. A summary can omit the input.
+
+Separate source check at `8eb11e41` — the app server [passes the ID into the input](https://github.com/openai/codex/blob/8eb11e410dab255ba2cb9ab4545b73e4805a3e1a/codex-rs/app-server/src/request_processors/turn_processor.rs#L806-L813). A response can identify [a new turn or an existing turn that received more input](https://github.com/openai/codex/blob/8eb11e410dab255ba2cb9ab4545b73e4805a3e1a/codex-rs/app-server/src/request_processors/turn_processor.rs#L875-L890). In a [counterexample](https://github.com/openai/codex/blob/8eb11e410dab255ba2cb9ab4545b73e4805a3e1a/codex-rs/core/src/session/turn_input_tests.rs#L1449-L1480), two inputs with the same text and client ID get distinct item IDs within one active turn. The [event test](https://github.com/openai/codex/blob/8eb11e410dab255ba2cb9ab4545b73e4805a3e1a/codex-rs/app-server/tests/suite/v2/turn_start.rs#L1263-L1295) and [history test](https://github.com/openai/codex/blob/8eb11e410dab255ba2cb9ab4545b73e4805a3e1a/codex-rs/app-server/tests/suite/v2/thread_read.rs#L2599-L2610) exercise separate observations. Neither demonstrates recovery after losing a start reply.
+
+For [#9064](https://github.com/aiur-team/aiur/issues/9064), bind the reservation to a fresh, exclusive, durable thread and an opaque input label **before** submitting. After a lost reply, let an independent reader check the first input, its turn and the original scope. A later addition, duplicate, incomplete history or unavailable store leaves the attempt uncertain. Do not resubmit. Require independent exit and output checks even after a unique match. Host loss requires evidence outside that host. This live exercise remains on hold.
+
 ## Smallest discriminating exercise
 
 1. Before submission, give the independent observer K, intent, T, target, scope and deadline, without secrets. Implement the control with an existing native route if possible. Keep any adapter-specific identifiers inside that adapter.
@@ -80,4 +88,4 @@ If a named caller still needs launch after a failed control, **propose one corre
 
 This proposed action would follow B and C and precede D’s live proof. It is **outside** the current 285 tickets and their permitted paths. If adopted, the owner updates the graph, ticket, scope and dependency receipt together, then rechecks the original losing case. Do not hide the change in a test, temporary manifest or consumer. A helper that still cannot identify an accepted worker after loss must preserve uncertainty. It cannot discharge the test. Decline the provider for that scope if the guarantee is unattainable.
 
-No paid call, process launch against a real provider, release, assignment or new issue was made for this review.
+The original review used no paid call, real provider launch, release, assignment or new issue. The December 28 follow-up inspected public source and generated the schema offline.
