@@ -23,7 +23,7 @@ export type Batch = {
 type Original = { original: number, order: number, needs: number[], excluded?: boolean }
 type Choice = Job & { worker: string, gateway: string, sample: string, base: string }
 type Hold = { number: number, reason: string }
-type Plan = { choices: Choice[], held: Hold[] }
+type Plan = { choices: Choice[], held: Hold[], problem?: string }
 
 const numbered = (n: number) => Number.isSafeInteger(n) && n > 0
 const distinct = <T,>(xs: T[]) => new Set(xs).size === xs.length
@@ -47,15 +47,21 @@ export function originals(rows: readonly Ranked[], exclude: (component: string, 
   }))
 }
 
+const canonical = (s: string) => named(s) && !/[\\\0]/.test(s) &&
+  s.split('/').every(p => !!p && p !== '.' && p !== '..')
+const list = <T,>(items: T[], valid: (item: T) => boolean) => Array.isArray(items) && [...items].every(valid)
+
 function current(b: Batch, catalog: Original[], at: number) {
+  if (!b || ![b.issues, b.jobs, b.offers, catalog].every(rows =>
+    Array.isArray(rows) && [...rows].every(row => !!row && typeof row === 'object'))) return false
   return commit(b.revision) && [b.observedMs, b.validUntilMs, at, b.newWork].every(n => Number.isSafeInteger(n) && n >= 0) &&
-    b.observedMs <= at && at < b.validUntilMs && b.claimed.every(named) && b.checked.every(numbered) &&
+    b.observedMs <= at && at < b.validUntilMs && list(b.claimed, canonical) && list(b.checked, numbered) &&
     distinct(b.jobs.map(j => j.number)) && distinct(b.issues.map(t => t.number)) && distinct(b.issues.map(t => t.id)) &&
     distinct(b.offers.map(h => h.optionId)) && distinct(catalog.map(t => t.original)) &&
     b.issues.every(t => numbered(t.number) && named(t.id) && named(t.updated)) &&
-    catalog.every(t => numbered(t.original) && numbered(t.order) && t.needs.every(numbered)) &&
-    b.jobs.every(j => numbered(j.number) && numbered(j.original) && j.scopes.length && j.scopes.every(named) &&
-      j.workers.every(named) && j.needs.every(numbered) && ['code','repair','review'].includes(j.operation))
+    catalog.every(t => numbered(t.original) && numbered(t.order) && list(t.needs, numbered)) &&
+    b.jobs.every(j => numbered(j.number) && numbered(j.original) && list(j.scopes, named) && j.scopes.length > 0 &&
+      list(j.workers, named) && list(j.needs, numbered) && ['code','repair','review'].includes(j.operation))
 }
 
 function dependencies(batch: Batch, catalog: Original[]) {
@@ -84,8 +90,7 @@ function dependencies(batch: Batch, catalog: Original[]) {
 }
 
 function reason(batch: Batch, job: Job, ticket: Ticket | undefined, needs: string | undefined) {
-  if (job.scopes.some(s => /[\\\0]/.test(s) || s.split('/').some(p => !p || p === '.' || p === '..')))
-    return 'use canonical scopes'
+  if (!job.scopes.every(canonical)) return 'use canonical scopes'
   if (!ticket || ticket.id !== job.id || ticket.updated !== job.updated) return 'refresh ticket'
   if (ticket.open !== true) return 'closed or unknown'
   if (ticket.clear !== true) return 'unresolved hold'
@@ -98,6 +103,8 @@ function reason(batch: Batch, job: Job, ticket: Ticket | undefined, needs: strin
         !named(pr.writer) || pr.action !== job.operation) return 'check PR status'
     if (batch.issues.some(t => t.pull?.number === pr.number &&
         (t.pull.head !== pr.head || t.pull.writer !== pr.writer || t.pull.action !== pr.action))) return 'check PR status'
+    if (job.operation === 'review' && !job.workers.some(id => id !== pr.writer)) return 'independent reviewer required'
+    if (job.operation === 'repair' && !job.workers.includes(pr.writer)) return 'original writer required'
   }
 }
 
@@ -130,7 +137,11 @@ function consume(offers: Host[], worker: string, debits: string[]) {
  * @returns Ordered proposals and reasons for every omitted job. Nothing is reserved or sent.
  */
 export function planTeam(batch: Batch, catalog: Original[], atMs: number): Plan {
-  const hold = (reason: string) => ({ choices: [], held: batch.jobs.map(j => ({ number: j.number, reason })) })
+  const hold = (problem: string) => ({
+    choices: [], problem,
+    held: Array.isArray(batch?.jobs) ? batch.jobs.filter(j => numbered(j?.number))
+      .map(j => ({ number: j.number, reason: problem })) : [],
+  })
   if (!current(batch, catalog, atMs)) return hold('refresh snapshot')
   const order = dependencies(batch, catalog)
   if (!order.ok) return hold(order.message)
@@ -138,6 +149,15 @@ export function planTeam(batch: Batch, catalog: Original[], atMs: number): Plan 
   const { revision } = batch
   const pulls = new Set<number>()
   const reserved = new Set(batch.claimed), outstanding = new Map<string, Job>()
+  const linked = new Map<number, Set<string>>()
+  for (const job of batch.jobs) {
+    const pr = batch.issues.find(t => t.number === job.number)?.pull
+    if (!pr) continue
+    const paths = linked.get(pr.number) ?? new Set<string>()
+    for (const scope of job.scopes) paths.add(scope)
+    linked.set(pr.number, paths)
+  }
+  const active = new Set([...linked.values()].flatMap(paths => [...paths]))
   const choices: Choice[] = [], held: Hold[] = []
   let offers = [...batch.offers], allowance = batch.newWork
   for (const job of batch.jobs) {
@@ -162,7 +182,9 @@ export function planTeam(batch: Batch, catalog: Original[], atMs: number): Plan 
         outstanding.delete(work)
         continue
       }
-      const busy = job.scopes.some(scope => reserved.has(scope))
+      // Hold the whole PR footprint without extending a worker's permission beyond its own ticket.
+      const paths = (job.pull && linked.get(job.pull)) || job.scopes
+      const busy = [...paths].some(scope => reserved.has(scope) || (!job.pull && active.has(scope)))
       if (busy || (job.operation === 'code' && !allowance)) {
         held.push({ number: job.number, reason: busy ? 'overlapping work' : 'intake limit' })
         outstanding.delete(work)
@@ -187,7 +209,8 @@ export function planTeam(batch: Batch, catalog: Original[], atMs: number): Plan 
     const job = outstanding.get(choice.work)!
     choices.push({ ...structuredClone(job), base: revision, gateway: choice.gateway, worker: choice.optionId, sample: choice.sampleId })
     if (job.pull) pulls.add(job.pull)
-    for (const scope of job.scopes) reserved.add(scope)
+    const footprint = (job.pull && linked.get(job.pull)) || job.scopes
+    for (const scope of footprint) reserved.add(scope)
     if (job.operation === 'code') allowance--
     outstanding.delete(choice.work)
     offers = consume(offers, choice.optionId, choice.debits)

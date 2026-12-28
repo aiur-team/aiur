@@ -115,6 +115,27 @@ test('a PR with inconsistent observed heads needs a refresh before either assign
   assert.equal(p.choices.length, 3)
 })
 
+test('missing evidence and malformed claims cannot free a worker', () => {
+  const { batch, catalog } = snapshot()
+  for (const partial of [{ claimed: undefined }, { checked: null }, { offers: [null] }, { jobs: [undefined] },
+    { claimed: ['work/../work/9920'] }, { claimed: Array<string>(1) }, { issues: [null] }]) {
+    const result = planTeam({ ...batch, ...partial } as unknown as Batch, catalog, 2)
+    assert.equal(result.choices.length, 0)
+    assert.equal(result.problem, 'refresh snapshot')
+  }
+  batch.jobs[0].scopes = Array<string>(1)
+  assert.equal(planTeam(batch, catalog, 3).choices.length, 0)
+})
+
+test('the reviewer has to be independent, even when the writer has spare capacity', () => {
+  const { batch, catalog } = snapshot()
+  const head = 'e'.repeat(40)
+  batch.issues[0].pull = { number: 771, head, action: 'review', writer: 'B' }
+  Object.assign(batch.jobs[0], { operation: 'review', pull: 771, head, workers: ['B'] })
+  const result = planTeam(batch, catalog, 3)
+  assert.ok(result.held.some(h => h.number === 9920 && h.reason === 'independent reviewer required'))
+})
+
 test('a shared PR gets a single reviewer even if its tickets name different files', () => {
   const { batch, catalog } = snapshot()
   const head = 'e'.repeat(40)
@@ -126,6 +147,12 @@ test('a shared PR gets a single reviewer even if its tickets name different file
   const p = planTeam(batch, catalog, 3)
   assert.deepEqual(p.choices.map(x => [x.number, x.worker]), [[9920, 'B']])
   assert.ok(p.held.some(x => x.number === 9349 && x.reason === 'PR already selected'))
+  batch.newWork = 3
+  batch.jobs[2].scopes = [...batch.jobs[1].scopes]
+  const mixed = planTeam(batch, catalog, 3)
+  assert.ok(mixed.held.some(h => h.number === 10101 && h.reason === 'overlapping work'))
+  assert.deepEqual(mixed.choices[0].scopes, batch.jobs[0].scopes)
+  assert.equal(mixed.choices.length, 3)
 })
 
 test('a job cannot borrow a prerequisite or a satisfied check from a still-open ticket', () => {
