@@ -53,6 +53,8 @@ export type BuildHost = {
   current(): BuildStamp | null
   read(filter: Filters): { stamp: BuildStamp, result: Projection } | null
   theme?: Theme
+  /** Resolve this viewer's desktop rail choice locally at mount. The host owns storage and scope. */
+  rail?: (viewer: Readonly<BuildBinding>) => { collapsed?: boolean, save(collapsed: boolean): void } | undefined
   /** Dedicated browser host only. Omit when another shell owns navigation. */
   history?: BuildHistory
   view?: View
@@ -75,6 +77,25 @@ const same = (a: BuildBinding, b: BuildBinding) =>
   (a.instance === undefined || named(a.instance))
 const matches = (a: BuildStamp, b: BuildStamp | null) => b && same(a,b) && a.generation === b.generation &&
   a.activityRevision === b.activityRevision && a.expiresAtMs === b.expiresAtMs && a.orderRevision === b.orderRevision && a.queueRevision === b.queueRevision
+
+function railPreference(host: BuildHost, binding: BuildBinding, current: () => boolean) {
+  try {
+    const resolve = host.rail
+    if (!resolve) return
+    const pin = host.current(), now = host.now()
+    if (!pin || !same(binding,pin) || !count(now) || !count(pin.expiresAtMs) || now >= pin.expiresAtMs) return
+    const choice = resolve(Object.freeze({ ...binding }))
+    if (!choice) return
+    return {
+      collapsed: choice.collapsed === true,
+      save(collapsed: boolean) {
+        try {
+          if (host.rail === resolve && current()) choice.save(collapsed)
+        } catch { /* Keep the local choice if the host cannot save it. */ }
+      },
+    }
+  } catch { /* Preferences are optional. Start expanded. */ }
+}
 
 function requestCount(host: BuildHost, stamp: BuildStamp) {
   try {
@@ -135,7 +156,9 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
   for (const [name, run] of Object.entries(host.links ?? {})) {
     if (name !== 'Commands' && typeof run === 'function') links[name as Page] = () => { if (active && current(active)) run() }
   }
-  const frame = shell(host.theme ?? 'dark', links, life.signal)
+  const rail = railPreference(host, binding, () => !!active && current(active))
+  if (host.signal.aborted) return 'invalidRoute' as const
+  const frame = shell(host.theme ?? 'dark', links, life.signal, rail)
   root.replaceChildren(frame.root)
   let small = frame.build.clientWidth < 700
 
