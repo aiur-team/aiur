@@ -1,101 +1,8 @@
-// The real GitHub and Linear adapters read saved replies. The conditional edit, accounts and hosts are simulated.
-// A SQLite file is the shared record. Nothing is sent to GitHub or Linear.
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
-import test, { type TestContext } from 'node:test'
-import { deserialize, serialize } from 'node:v8'
-import { githubTracker } from '../src/github.ts'
-import { linearTracker } from '../src/linear.ts'
-import { inspectTarget, recoverUpdate, updateTarget, viewPage, type Adapter, type Change, type Desk, type Inspection, type Records } from './intake-consumer.mts'
-
-const uid = '00000000-0000-4000-8000-000000000001'
-const github = { provider: 'github', instance: 'github.com', project: 'o/r', nativeId: '7', fields: ['title'] }
-const linear = { provider: 'linear', instance: 'org-1', project: 'P', nativeId: uid, fields: ['title'] }
-const ref = JSON.stringify(['github', 'github.com', 'o/r', '7']), pause: Change = { do: 'remove label', label: 'aiur:paused' }
-
-function world(t: TestContext) {
-  const root = mkdtempSync(join(tmpdir(), 'intake-consumer-')), file = join(root, 'record.sqlite')
-  t.after(() => rmSync(root, { recursive: true, force: true }))
-  const open = () => new DatabaseSync(file, { timeout: 5000 }), first = open(), empty: Records = { operations: new Map(), pages: [] }
-  first.exec('create table record (state blob not null)')
-  first.prepare('insert into record values (?)').run(serialize(empty))
-  first.close()
-  const w = {
-    account: 'one', granted: new Map([['one o/r', 1], ['two o/r', 1], ['one P', 1]]), calls: [] as string[], sent: [] as string[], repository: 'o/r', team: 'P', revision: 1,
-    events: [{ id: 1, event: 'labeled', label: { name: 'aiur:paused' } }] as { id: number, event: string, label: { name: string } }[],
-    labels: ['aiur:paused', 'aiur:blocked'], lostPage: false, lose: false, vanish: false, receipts: new Map<string, string>(), blind: false,
-    onRead: () => {}, onSend: () => {}, onReceipt: () => {},
-    /** A person changes the pause. */
-    set(on: boolean) {
-      w.labels = [...w.labels.filter(name => name !== 'aiur:paused'), ...(on ? ['aiur:paused'] : [])]
-      w.events.push({ id: w.events.length + 1, event: on ? 'labeled' : 'unlabeled', label: { name: 'aiur:paused' } })
-      w.revision++
-    },
-  }
-  /** A new process on some host: fresh adapters, the same tracker and the same shared records. */
-  function host({ installed = ['github', 'linear'], conditional = true } = {}): Desk {
-    const adapters: Record<string, (account: string) => Adapter> = {
-      github(account) {
-        const allowed = () => w.granted.has(account + ' o/r')
-        const tracker = githubTracker({
-          host: 'github.com', repo: 'o/r',
-          async get(path) {
-            w.calls.push(account + ' ' + path)
-            w.onRead()
-            if (!allowed()) return { status: 404, body: { message: 'Not Found' } }
-            if (path.includes('/events')) return w.lostPage ? { status: 502, body: null } : { status: 200, body: w.events }
-            return { status: 200, etag: 'W/"' + w.revision + '"', body: { number: 7, title: 'Fix it', state: 'open', labels: w.labels.map(name => ({ name })),
-              repository_url: 'https://api.github.com/repos/' + w.repository } }
-          },
-          ...(conditional && { guarded: {
-            controls: ['aiur:paused'], authorized: allowed,
-            async removeLabel({ path, label, expectedRevision }) {
-              assert.ok(path.startsWith('repos/o/r/issues/7/'))
-              w.sent.push([account, label, expectedRevision].join(' '))
-              w.onSend()
-              if (w.vanish) throw new Error('connection lost')
-              const last = w.events.findLast(item => item.label.name === label)
-              if (!allowed() || last?.event !== 'labeled' || String(last.id) !== expectedRevision) return 'stale'
-              w.set(false)
-              w.receipts.set(label + ' ' + expectedRevision, 'R' + expectedRevision)
-              if (w.lose) throw new Error('connection lost')
-              return { receipt: 'R' + expectedRevision, revision: String(w.events.length) }
-            },
-          } }),
-        })
-        return { ...tracker, async receipt({ label, expectedRevision }) { w.onReceipt(); if (w.blind) throw new Error('offline'); return w.receipts.get(label + ' ' + expectedRevision) } }
-      },
-      linear: account => ({ fetchPage: linearTracker({ organizationId: 'org-1', projectId: 'P', states: { Y: 'open' }, async query({ variables }) {
-        w.calls.push(account + ' ' + variables.id)
-        const page = { nodes: [], pageInfo: { hasNextPage: false } }
-        return { data: { organization: { id: 'org-1' }, issue: { id: uid, title: 'Fix it', updatedAt: 't' + w.revision, project: { id: w.team }, state: { id: 'Y', type: 'unstarted' }, labels: page, inverseRelations: page } } }
-      } }) }),
-    }
-    return {
-      account: () => w.account, grant: (account, project) => w.granted.get(account + ' ' + project),
-      adapter: (provider, account) => installed.includes(provider) ? adapters[provider](account) : undefined,
-      transact(change) {
-        const db = open()
-        try {
-          db.exec('begin immediate')
-          const saved = deserialize(db.prepare('select state from record').get()!.state as Uint8Array) as Records, result = change(saved)
-          db.prepare('update record set state = ?').run(serialize(saved))
-          db.exec('commit')
-          return result
-        } finally { db.close() }
-      },
-    }
-  }
-  return { w, host }
-}
-async function inspect(desk: Desk, request = github) {
-  const seen = await inspectTarget(desk, request)
-  assert.equal(seen.kind, 'ok')
-  return seen as Inspection
-}
+import test from 'node:test'
+import type { githubTracker } from '../src/github.ts'
+import { recoverUpdate, updateTarget, viewPage, savePage, inspectTarget, type Desk, type Change, type Inspection } from '../src/recovery.ts'
+import { github, linear, ref, pause, world, inspect } from './intake-consumer.mts'
 
 test('one consumer reads both trackers, and one installed adapter is enough', async t => {
   const { w, host } = world(t)
@@ -187,16 +94,64 @@ test('after a lost reply, a second host finds the target and the result by key, 
   const before = w.calls.length
   assert.deepEqual([await recoverUpdate(host(), 'k'), w.calls.length], [{ kind: 'other account' }, before])
   w.account = 'one'
-  w.granted.delete('one o/r')
-  assert.deepEqual(await recoverUpdate(host(), 'k'), { kind: 'inaccessible' })
-  w.granted.set('one o/r', 2)
-  w.blind = false
+  w.blind = w.lostPage = false
   const done = { kind: 'changed', key: 'k', target: ref, receipt: 'R1' }
   assert.deepEqual(await recoverUpdate(host(), 'k'), done)
   // The receipt is saved now.
   w.blind = true
   assert.deepEqual(await updateTarget(first, seen, pause, 'k'), done)
   assert.deepEqual(await recoverUpdate(first, 'other'), { kind: 'unknown' })
+  w.granted.delete('one o/r')
+  assert.deepEqual(await recoverUpdate(host(), 'k'), { kind: 'inaccessible' })
+  w.granted.set('one o/r', 2)
+  assert.deepEqual(await recoverUpdate(host(), 'k'), { kind: 'inaccessible' })
+  assert.equal(w.sent.length, 1)
+})
+
+test('losing write access alone leaves a readable proposal, never a delayed edit', async t => {
+  const { w, host } = world(t), seen = await inspect(host())
+  w.writable = false
+  assert.equal((await updateTarget(host(), seen, pause, 'paused')).kind, 'proposal')
+  assert.equal((await recoverUpdate(host(), 'paused')).kind, 'proposal')
+  w.writable = true
+  assert.equal((await updateTarget(host(), seen, pause, 'paused')).kind, 'proposal')
+  assert.equal(w.sent.length, 0)
+  assert.equal((await updateTarget(host(), await inspect(host()), pause, 'fresh')).kind, 'changed')
+  assert.equal(w.sent.length, 1)
+})
+
+test('a viewer switch during receipt commit cannot charge live reads to the new viewer', async t => {
+  const { w, host } = world(t), desk = host()
+  w.lose = true
+  assert.equal((await updateTarget(desk, await inspect(desk), pause, 'k')).kind, 'uncertain')
+  const rotate: Desk = {
+    ...desk,
+    transact(decide) {
+      const result = desk.transact(decide)
+      if (desk.transact(s => s.operations.get('k')?.state) === 'changed') w.account = 'two'
+      return result
+    },
+  }
+  w.calls.length = 0
+  assert.deepEqual(await recoverUpdate(rotate, 'k'), { kind: 'other account' })
+  assert.equal(w.calls.some(call => call.startsWith('two ')), false)
+  w.account = 'one'
+  w.blind = true
+  assert.equal((await recoverUpdate(host(), 'k')).kind, 'changed')
+  assert.equal(w.sent.length, 1)
+})
+
+test('keep an exact late receipt across a history outage without disclosing it early', async t => {
+  const { w, host } = world(t)
+  w.lose = true
+  assert.equal((await updateTarget(host(), await inspect(host()), pause, 'k')).kind, 'uncertain')
+  w.lostPage = true
+  assert.deepEqual(await recoverUpdate(host(), 'k'), { kind: 'uncertain', key: 'k', target: ref })
+  w.lostPage = false
+  w.blind = true
+  assert.deepEqual(await recoverUpdate(host(), 'k'), { kind: 'changed', key: 'k', target: ref, receipt: 'R1' })
+  w.granted.set('one o/r', 2)
+  assert.deepEqual(await recoverUpdate(host(), 'k'), { kind: 'inaccessible' })
   assert.equal(w.sent.length, 1)
 })
 
@@ -209,7 +164,7 @@ test('without a receipt, only a moved label settles a lost edit', async t => {
   assert.equal((await recoverUpdate(host(), 'k')).kind, 'uncertain')
   assert.equal(w.sent.length, 1)
   // An adapter that throws has not said no.
-  const broken = world(t), desk = broken.host(), adapter = { ...desk.adapter('github', 'one')!, async removeControl(): Promise<never> { throw new Error('crashed') } }
+  const broken = world(t), desk = broken.host(), adapter = { ...desk.adapter('github', 'one', 'github.com', 'o/r')!, async removeControl(): Promise<never> { throw new Error('crashed') } }
   assert.equal((await updateTarget({ ...desk, adapter: () => adapter }, await inspect(desk), pause, 'k')).kind, 'uncertain')
   w.set(false)
   assert.deepEqual(await recoverUpdate(host(), 'k'), { kind: 'moved', key: 'k', target: ref })
@@ -218,6 +173,99 @@ test('without a receipt, only a moved label settles a lost edit', async t => {
   w.vanish = false
   assert.equal((await updateTarget(host(), await inspect(host()), pause, 'k2')).kind, 'changed')
   assert.deepEqual(w.sent, ['one aiur:paused 1', 'one aiur:paused 3'])
+})
+
+test('a second adapter forgets an uncertain send, but a second journal client cannot repeat it', async t => {
+  const direct = world(t)
+  direct.w.vanish = true
+  for (let i = 0; i < 2; i++) {
+    const tracker = direct.host().adapter('github', 'one', 'github.com', 'o/r') as ReturnType<typeof githubTracker>
+    assert.deepEqual(await tracker.removeControl!({ nativeId: '7', label: pause.label, expectedRevision: '1' }), { kind: 'uncertain' })
+  }
+  assert.equal(direct.w.sent.length, 2)
+  const { w, host } = world(t)
+  w.vanish = true
+  const seen = await inspect(host())
+  for (const key of ['first', 'first', 'second'])
+    assert.deepEqual(await updateTarget(host(), seen, pause, key), { kind: 'uncertain', key: 'first', target: ref })
+  assert.equal(w.sent.length, 1)
+})
+
+test('a replacement grant cannot discover the pending key, read a late receipt or repeat the same change', async t => {
+  const { w, host } = world(t)
+  w.vanish = true
+  const original = await inspect(host())
+  await updateTarget(host(), original, pause, 'private')
+  w.granted.set('one o/r', 2)
+  assert.deepEqual(await recoverUpdate(host(), 'private'), { kind: 'inaccessible' })
+  assert.deepEqual(await updateTarget(host(), original, pause, 'private'), { kind: 'inaccessible' })
+  assert.deepEqual(await updateTarget(host(), await inspect(host()), pause, 'new'), { kind: 'busy' })
+  assert.equal(w.sent.length, 1)
+})
+
+test('reopening an issue with the same ETag and pause cannot transfer an edit to its next incarnation', async t => {
+  const { w, host } = world(t)
+  w.vanish = true
+  const original = await inspect(host())
+  await updateTarget(host(), original, pause, 'first')
+  w.events.push({ id: 2, event: 'reopened', label: { name: '' } })
+  assert.equal((await recoverUpdate(host(), 'first')).kind, 'stale')
+  assert.equal((await updateTarget(host(), original, pause, 'second')).kind, 'stale')
+  assert.deepEqual(await updateTarget(host(), await inspect(host()), pause, 'new'), { kind: 'busy' })
+  assert.equal(w.sent.length, 1)
+})
+
+test('the journal precedes transmission, and a late success stays with the original incarnation', async t => {
+  const { w, host } = world(t), desk = host(), seen = await inspect(desk)
+  let recorded: unknown
+  w.onSend = () => {
+    recorded = host().transact(({ operations }) => operations.get('first')?.edit)
+    queueMicrotask(() => w.events.push({ id: 3, event: 'reopened', label: { name: '' } }))
+  }
+  const result = await updateTarget(desk, seen, pause, 'first')
+  assert.deepEqual(recorded, { account: 'one', grant: 1, key: 'first', provider: 'github', instance: 'github.com',
+    project: 'o/r', nativeId: '7', generation: 'created', revision: 'W/"1"', label: pause.label, expectedRevision: '1' })
+  assert.deepEqual(result, { kind: 'stale', key: 'first', target: ref })
+  assert.deepEqual(await recoverUpdate(host(), 'first'), result)
+  assert.equal(w.sent.length, 1)
+})
+
+test('only a matching receipt can identify the writer of an observed change', async t => {
+  const { w, host } = world(t)
+  w.lose = true
+  await updateTarget(host(), await inspect(host()), pause, 'key')
+  const proof = w.receipts.get('key')!
+  for (const wrong of [{ grant: 2 }, { generation: '2' }, { key: 'other' }, { label: 'aiur:blocked' }]) {
+    w.receipts.set('key', { edit: { ...proof.edit, ...wrong }, receipt: 'wrong' })
+    assert.deepEqual(await recoverUpdate(host(), 'key'), { kind: 'moved', key: 'key', target: ref })
+  }
+  w.receipts.set('key', proof)
+  assert.deepEqual(await recoverUpdate(host(), 'key'), { kind: 'changed', key: 'key', target: ref, receipt: 'R1' })
+  assert.equal(w.sent.length, 1)
+})
+
+test('a replay from before the inspected label application proves no later change', async t => {
+  const { w, host } = world(t)
+  w.set(false)
+  w.set(true)
+  w.vanish = true
+  await updateTarget(host(), await inspect(host()), pause, 'key')
+  w.events = w.events.slice(0, 1)
+  assert.deepEqual(await recoverUpdate(host(), 'key'), { kind: 'uncertain', key: 'key', target: ref })
+  assert.equal(w.sent.length, 1)
+})
+
+test('a reused ETag does not let a different label application reuse an operation key', async t => {
+  const { w, host } = world(t)
+  w.vanish = true
+  const original = await inspect(host())
+  await updateTarget(host(), original, pause, 'key')
+  w.set(false)
+  w.set(true)
+  w.revision = 1
+  assert.deepEqual(await updateTarget(host(), await inspect(host()), pause, 'key'), { kind: 'conflict' })
+  assert.deepEqual(await updateTarget(host(), original, pause, 'key'), { kind: 'moved', key: 'key', target: ref })
+  assert.equal(w.sent.length, 1)
 })
 
 test('only the copied input counts, and any text is a key', async t => {
@@ -246,8 +294,10 @@ test('an answer that arrives after a change of account or grant is saved but not
     if (during === 'known') w.onRead = () => { if (w.calls.at(-1)!.includes('/events')) once() }
     if (during !== 'send') assert.deepEqual(await recoverUpdate(desk, 'k'), { kind })
     w.account = 'one'
+    if (kind === 'other account')
+      assert.deepEqual(await recoverUpdate(host(), 'k'), { kind: 'changed', key: 'k', target: ref, receipt: 'R1' })
     w.granted.set('one o/r', 3)
-    assert.deepEqual(await recoverUpdate(host(), 'k'), { kind: 'changed', key: 'k', target: ref, receipt: 'R1' })
+    assert.deepEqual(await recoverUpdate(host(), 'k'), { kind: 'inaccessible' })
     assert.equal(w.sent.length, 1)
   }
 })
@@ -257,8 +307,8 @@ test('a change between the check of the read and the next step sends and shows n
   for (const [kind, change] of [...changes, ['same', () => {}] as const]) {
     const { w, host } = world(t), desk = host(), seen = await inspect(desk)
     // The last check of the read asks for the grant. The change comes after that answer, and before the caller goes on.
-    const late: Desk = { ...desk, grant(account, project) {
-      const grant = desk.grant(account, project)
+    const late: Desk = { ...desk, grant(...args) {
+      const grant = desk.grant(...args)
       if (w.calls.at(-1)?.includes('/events')) { w.calls.length = 0; queueMicrotask(() => change(w)) }
       return grant
     } }
@@ -270,7 +320,7 @@ test('a change between the check of the read and the next step sends and shows n
       assert.deepEqual(w.sent, [])
       w.account = 'one'
       w.granted.set('one o/r', 3)
-      await updateTarget(desk, seen, pause, 'k')
+      await updateTarget(desk, await inspect(desk), pause, 'k')
     }
     w.calls.length = 0
     assert.equal((await recoverUpdate(late, 'k')).kind, kind === 'same' ? 'changed' : kind)
@@ -286,6 +336,32 @@ test('another account learns nothing about an open edit, and sends no second one
   assert.deepEqual(await updateTarget(host(), await inspect(host()), pause, 'k'), { kind: 'busy' })
   assert.deepEqual(await updateTarget(host(), await inspect(host()), pause, 'secret'), { kind: 'conflict' })
   assert.equal(w.sent.length, 1)
+})
+
+test('revoking a grant after the intent commits but before transmission leaves no phantom send', async t => {
+  const { w, host } = world(t), desk = host(), seen = await inspect(desk)
+  const rotate: Desk = {
+    ...desk,
+    transact(decide) {
+      const result = desk.transact(decide)
+      if (result === 'send') w.granted.set('one o/r', 2)
+      return result
+    },
+  }
+  assert.deepEqual(await updateTarget(rotate, seen, pause, 'old'), { kind: 'inaccessible' })
+  assert.equal(w.sent.length, 0)
+  const other = host()
+  assert.equal((await updateTarget(other, await inspect(other), pause, 'new')).kind, 'changed')
+  assert.equal(w.sent.length, 1)
+  assert.deepEqual(await recoverUpdate(other, 'old'), { kind: 'inaccessible' })
+})
+
+test('losing history on the fresh read is missing evidence, not an observed change', async t => {
+  const { w, host } = world(t), desk = host(), seen = await inspect(desk)
+  w.lostPage = true
+  assert.deepEqual(await updateTarget(desk, seen, pause, 'missing'), { kind: 'unknown' })
+  assert.deepEqual(await recoverUpdate(desk, 'missing'), { kind: 'unknown' })
+  assert.equal(w.sent.length, 0)
 })
 
 test('two hosts at once send one edit', async t => {
@@ -317,46 +393,85 @@ test('a tracker without a safe edit, and every creation, leaves one proposal for
   w.lostPage = false
   assert.deepEqual(w.sent, [])
   // The control is not in the list that this adapter may change.
-  const seen = await inspect(host())
   w.events.push({ id: 2, event: 'labeled', label: { name: 'aiur:blocked' } })
+  const seen = await inspect(host())
   assert.equal((await updateTarget(host(), seen, { do: 'remove label', label: 'aiur:blocked' }, 'b')).kind, 'proposal')
   assert.deepEqual(w.sent, [])
 })
 
 test('viewers read saved pages at their original time after a restart, without one tracker call', async t => {
   const { w, host } = world(t), desk = host(), { ticket } = await inspect(desk), other = (await inspect(desk, linear)).ticket
-  const page = (account: string, project: string, snapshot: string, number: number, observedAtMs: number, more = false) => ({ account, project, snapshot, number, observedAtMs, rows: [project === 'P' ? other : ticket], more })
-  desk.transact(({ pages }) => { pages.push(page('one', 'o/r', 's1', 1, 100, true), page('one', 'o/r', 's2', 1, 200, true), page('one', 'o/r', 's1', 2, 101), page('one', 'o/r', 's2', 2, 210, true), page('one', 'P', 's9', 1, 300), page('two', 'o/r', 's5', 1, 400, true), page('two', 'o/r', 's5', 2, 401)) })
+  const one = { account: 'one', provider: 'github', instance: 'github.com', project: 'o/r' }
+  const two = { ...one, account: 'two' }, org = { account: 'one', provider: 'linear', instance: 'org-1', project: 'P' }
+  const page = (viewer: typeof one, snapshot: string, number: number, observedAtMs: number, more = false) => {
+    w.account = viewer.account
+    const rows = [viewer.provider === 'linear' ? other : ticket]
+    assert.equal(savePage(desk, { ...viewer, grant: 1, snapshot, number, observedAtMs, rows, more }), 'saved')
+  }
+  page(one, 's1', 1, 100, true)
+  page(one, 's2', 1, 200, true)
+  page(one, 's1', 2, 101)
+  page(one, 's2', 2, 210, true)
+  page(org, 's9', 1, 300)
+  page(two, 's5', 1, 400, true)
+  page(two, 's5', 2, 401)
   w.calls.length = 0
   w.revision++
-  const one = { account: 'one', project: 'o/r' }, two = { ...one, account: 'two' }
-  const show = (viewer: typeof one, cursor?: string) => viewPage(host(), viewer, cursor) as Extract<ReturnType<typeof viewPage>, { kind: 'ok' }>
+  const show = (viewer: typeof one, cursor?: string) => {
+    w.account = viewer.account
+    return viewPage(host(), viewer, cursor)
+  }
+  const open = (viewer: typeof one, cursor?: string) => {
+    const page = show(viewer, cursor)
+    assert.equal(page.kind, 'ok')
+    return page
+  }
   let cursor: string | undefined, theirs: string | undefined
   // Each round is a new process, as after a restart or a new connection.
   for (let i = 0; i < 3; i++) {
-    const first = show(one), second = show(one, first.next), foreign = show(two)
-    assert.deepEqual([first.observedAtMs, second.observedAtMs, foreign.observedAtMs, show(two, foreign.next).observedAtMs], [200, 210, 400, 401])
-    assert.deepEqual([first.rows, show(two, foreign.next).next], [[ticket], undefined])
+    const first = open(one), second = open(one, first.next), foreign = open(two)
+    assert.deepEqual([first.observedAtMs, second.observedAtMs, foreign.observedAtMs, open(two, foreign.next).observedAtMs], [200, 210, 400, 401])
+    assert.deepEqual([first.rows, open(two, foreign.next).next], [[ticket], undefined])
     // Page 3 was never saved.
     assert.deepEqual(show(one, second.next), { kind: 'unavailable' })
     cursor = first.next
     theirs = foreign.next
   }
-  assert.deepEqual(show({ account: 'one', project: 'P' }).rows, [other])
+  assert.deepEqual(open(org).rows, [other])
   const denied = { kind: 'denied' }
   // A cursor belongs to one account and one project. A changed one opens nothing.
-  for (const wrong of [theirs, cursor!.replace('o/r', 'P'), 'x', 'null', '7', '{}']) assert.deepEqual(show(one, wrong), denied)
+  for (const wrong of [theirs, cursor + 'x', 'x', 'null', '7', '{}']) assert.deepEqual(show(one, wrong), denied)
+  assert.deepEqual(show(org, cursor), denied)
+  assert.deepEqual(show({ ...one, instance: 'different' }, cursor), denied)
   w.granted.delete('one o/r')
   assert.deepEqual([show(one, cursor), show(one)], [denied, denied])
   assert.equal(show(two, theirs).kind, 'ok')
-  // A new grant opens the first page again, but no old cursor.
+  // A new grant can see neither the old first page nor a continuation.
   w.granted.set('one o/r', 2)
-  assert.deepEqual([show(one).observedAtMs, show(one, cursor), show(one, show(one).next).observedAtMs], [200, denied, 210])
+  assert.deepEqual([show(one), show(one, cursor)], [{ kind: 'unavailable' }, denied])
+  assert.equal(savePage(desk, { ...one, grant: 2, snapshot: 's2', number: 1, observedAtMs: 500, rows: [], more: false }), 'saved')
+  assert.deepEqual(show(one), { kind: 'ok', rows: [], observedAtMs: 500, next: undefined })
   w.granted.set('two P', 1)
-  assert.deepEqual(show({ account: 'two', project: 'P' }), { kind: 'unavailable' })
+  assert.deepEqual(show({ ...org, account: 'two' }), { kind: 'unavailable' })
   assert.deepEqual(w.calls, [])
   // A decision reads the tracker again, although a saved page exists.
   w.account = 'two'
   const live = await inspect(host())
   assert.deepEqual([live.ticket.revision, ticket.revision, w.calls.length], ['W/"2"', 'W/"1"', 2])
+})
+
+test('saved pages reject foreign rows, stale grants and replacement content', async t => {
+  const { w, host } = world(t), desk = host(), { ticket } = await inspect(desk)
+  const viewer = { account: 'one', provider: 'github', instance: 'github.com', project: 'o/r' }
+  const page = { ...viewer, grant: 1, snapshot: 's', number: 1, observedAtMs: 100, rows: [ticket], more: true }
+  w.calls.length = 0
+  assert.equal(savePage(desk, { ...page, instance: 'another' }), 'denied')
+  assert.equal(savePage(desk, { ...page, grant: 0 }), 'denied')
+  assert.equal(savePage(desk, page), 'saved')
+  assert.equal(savePage(host(), { ...page, rows: [] }), 'conflict')
+  page.rows.length = 0
+  const saved = viewPage(host(), viewer)
+  assert.equal(saved.kind, 'ok')
+  assert.deepEqual(saved.rows, [ticket])
+  assert.deepEqual(w.calls, [])
 })
