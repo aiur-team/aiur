@@ -41,7 +41,7 @@ host.views = {
 host.view = 'Timeline'
 ```
 
-- List groups visible tickets by state. Lanes and Features count closures among visible tickets only. Selecting a group requests the corresponding owner filter. Queue-set priority editing is unavailable.
+- List groups visible tickets by state. Lanes and Features count closures among visible tickets only. Selecting a group requests the corresponding owner filter. [Priority](PRIORITY.md) shows the complete queue and accepts moves with a separate operator grant.
 - Timeline orders history by closure time, pins Live, groups planned tickets by wave and shows the backlog. Range and zoom adapt card density to the loaded history. Unknown waves display as W?.
 - Gantt places closures on the time axis. Gaps compress and overlaps split into columns. Optional `times(identity)` reads supply a start for the same recorded closure or an estimate for a planned or active ticket. Missing evidence gets a dashed marker. Both time views support range controls and pinch zoom. Select **Live** to return to active tickets without changing zoom. Tab into the board, move between tickets with the arrow keys or jump to either end with Home and End. Enter or Space opens a ticket.
 - Build order uses `@aiur/group-build-order/review`. Return `{ stamp, order, feature, bindings }` from `readHeldOrder` using the same scoped order and ticket generations as planning. The table and graph include only visible tickets. A failed import leaves dependency holds readable.
@@ -79,6 +79,6 @@ The [example host](operator-host.ts) loads a frozen synthetic build. Planning, R
 
 ## V0 provenance
 
-The layout and controls are adapted from Aiur commit `be8676b3be01919d599e82492bc8e64ec71921fc`, including `dashboard_shell.ex`, `build_live.ex`, `src/priv/static/build-home/{kanban,cards,filters,tools,a11y,icons,list,layout,columns,band-layout,band-scroll,span,gantt,build-order}.js`, `packages/aiur-build-order/src/{review,graph,styles}.js`, the Build styles, dashboard palette, shell and aiur-style tokens. The compact mark comes from `packages/streamdeck/assets/aiur-logo.png`. The style and icon notices retain the upstream licenses. The optional font stylesheet includes the three upstream OFL notices.
+The layout and controls are adapted from Aiur commit `be8676b3be01919d599e82492bc8e64ec71921fc`, including `dashboard_shell.ex`, `build_live.ex`, `src/priv/static/build-home/{kanban,cards,filters,tools,a11y,icons,list,priority,layout,columns,band-layout,band-scroll,span,gantt,build-order}.js`, `packages/aiur-build-order/src/{review,graph,styles}.js`, the Build styles, dashboard palette, shell and aiur-style tokens. The compact mark comes from `packages/streamdeck/assets/aiur-logo.png`. The style and icon notices retain the upstream licenses. The optional font stylesheet includes the three upstream OFL notices.
 
-Full-catalog Build Order, critical-path estimates, external review actions, queue edits, historical pagination and route history need separate integrations. A closed ticket carries no merge assertion.
+Full-catalog Build Order, critical-path estimates, external review actions, named multi-ticket queue sets, historical pagination and route history need separate integrations. A closed ticket carries no merge assertion.
