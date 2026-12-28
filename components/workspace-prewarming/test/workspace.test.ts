@@ -19,9 +19,15 @@ const files = ['package.json', 'pnpm-lock.yaml', 'sample.tgz']
 const flags = ['--offline', '--ignore-scripts', '--package-import-method=copy', '--config.node-linker=hoisted']
 const digest = (data: Buffer | string) => createHash('sha256').update(data).digest('hex')
 
+// An interrupted checkout stays for reconciliation. Only the current user can read this folder.
+function privateHome(t: TestContext) {
+  const home = realpathSync(mkdtempSync(join(tmpdir(), 'warm checkout '))), kept: string[] = []
+  t.after(() => { if (!kept.length) rmSync(home, { recursive: true, force: true }) })
+  return { home, kept }
+}
+
 function fixture(t: TestContext) {
-  const home = realpathSync(mkdtempSync(join(tmpdir(), 'warm checkout ')))
-  t.after(() => rmSync(home, { recursive: true, force: true }))
+  const { home, kept } = privateHome(t)
   const repo = join(home, 'repo')
   mkdirSync(join(repo, 'package'), { recursive: true })
   const env = { HOME: home, PATH: process.env.PATH, GIT_CONFIG_NOSYSTEM: '1', COREPACK_ENABLE_NETWORK: '0',
@@ -46,7 +52,7 @@ function fixture(t: TestContext) {
   command('git', '-c', 'user.name=Fixture', '-c', 'user.email=test@example.invalid', 'commit', '-qm', 'input')
   const revision = command('git', 'rev-parse', 'HEAD')
   t.diagnostic(JSON.stringify({ revision, manager, node: process.version, slots }))
-  return { home, repo, revision, manager, env }
+  return { home, repo, revision, manager, env, kept }
 }
 
 type Project = ReturnType<typeof fixture>
@@ -174,8 +180,55 @@ async function installNative(home: string, store: string, manager: string, env: 
   }
 }
 
+// The last step that createManaged entered. A repeat of an unfinished start stays at reserve.
+type Stage = 'reserve' | 'add' | 'register' | 'restore' | 'restored' | 'confirm'
+type Entered = (stage: Stage, path: string) => void
+
+function watch(path: string, records: Map<string, ManagedRecord>, restore: NonNullable<ManagedHost['restore']>, entered?: Entered) {
+  let stage: Stage = 'reserve'
+  const notes: string[] = []
+  const enter = (next: Stage) => {
+    stage = next
+    entered?.(next, path)
+  }
+  // One host process. Synchronous visits serialize the fixture's in-memory ownership records.
+  const host: ManagedHost = {
+    exclusive(visit) {
+      if (stage !== 'reserve') enter('confirm')
+      return visit({ all: () => [...records.values()], save(item) {
+        records.set(item.ownershipRef, item)
+        if (stage === 'reserve') enter('add')
+      } })
+    },
+    log(_, note) {
+      notes.push(note)
+      if (note.startsWith('created\n')) enter('register')
+    },
+    async restore(checkout, manifestDigest) {
+      enter('restore')
+      const restored = await restore(checkout, manifestDigest)
+      enter('restored')
+      return restored
+    },
+  }
+  return { host, notes, stage: () => stage }
+}
+
+type Failure = { mode: Mode, worker?: number, stage: Stage | 'fetch' | 'install' | 'check', result: string }
+
+// Hosted logs are public. Print these fields only, never the error, its command or a path.
+function stop(failure: Failure): never {
+  assert.fail(JSON.stringify(failure))
+}
+
+function outcome(error: unknown) {
+  const { killed, code } = error as { killed?: boolean, code?: unknown }
+  if (killed) return 'timeout'
+  return typeof code === 'number' ? 'exit ' + code : 'failed'
+}
+
 async function compareStarts(t: TestContext, p: Project, mode: Mode, workers = compatible,
-  { removeSeed = false, prewarmed = p }: { removeSeed?: boolean, prewarmed?: Project } = {}) {
+  { removeSeed = false, prewarmed = p, entered }: { removeSeed?: boolean, prewarmed?: Project, entered?: Entered } = {}) {
   const home = mkdtempSync(join(p.home, mode)), root = join(home, 'cache'), store = join(home, 'store')
   mkdirSync(root)
   // Start each mode with the same worktree registry. No preceding mode's registrations or package store.
@@ -186,6 +239,8 @@ async function compareStarts(t: TestContext, p: Project, mode: Mode, workers = c
   const clock = measure()
   const env = { ...p.env, NODE_COMPILE_CACHE: join(home, 'compile') }
   let firstPassMs: number | undefined
+  const paths: string[] = []
+  const worker = (path: string) => paths.indexOf(path) + 1 || undefined
   async function pnpm(cwd: string, cache: string, action: 'install' | 'fetch') {
     if (action === 'fetch') counts.fetches++
     else {
@@ -194,7 +249,7 @@ async function compareStarts(t: TestContext, p: Project, mode: Mode, workers = c
     }
     const args = action === 'fetch' ? ['fetch'] : ['install', '--frozen-lockfile']
     const { stdout } = await run('pnpm', [...args, ...flags, '--store-dir', cache, '--reporter=ndjson'],
-      { cwd, env, timeout: 20_000 })
+      { cwd, env, timeout: 20_000 }).catch(error => stop({ mode, worker: worker(cwd), stage: action, result: outcome(error) }))
     counts.fetchedLocalPackages += events(stdout).filter(line => line.status === 'fetched').length
   }
   if (mode === 'native') {
@@ -210,40 +265,43 @@ async function compareStarts(t: TestContext, p: Project, mode: Mode, workers = c
   }) : undefined
   if (seed && removeSeed) rmSync(join(root, seed.key), { recursive: true })
 
-  // One host process. Synchronous visits serialize the fixture's in-memory ownership records.
   const records = new Map<string, ManagedRecord>()
-  const exclusive: ManagedHost['exclusive'] = visit =>
-    visit({ all: () => [...records.values()], save: item => records.set(item.ownershipRef, item) })
   const outputs: string[] = []
   async function check(path: string) {
     await run(process.execPath, ['check.cjs'], { cwd: path, env: p.env, timeout: 5000 })
+      .catch(error => stop({ mode, worker: worker(path), stage: 'check', result: outcome(error) }))
     assert.equal(readFileSync(join(path, 'result'), 'utf8'), '42')
     firstPassMs ??= clock.elapsed()
     counts.passed++
     outputs.push(path)
   }
 
-  const paths: string[] = []
   await parallel(workers, async (variant, index) => {
     const attempt = 'worker-' + String(index + 1).padStart(2, '0'), path = join(home, attempt)
     paths[index] = path
     let restored = false
-    const result = await createManaged({
-      mode: 'managed', repo, revision: p.revision, path, attempt, seedDigest: seed?.manifestDigest,
-    }, {
-      exclusive, log() {},
-      async restore(checkout, manifestDigest) {
-        assert.ok(seed)
-        assert.equal(manifestDigest, seed.manifestDigest)
-        const local = variant === 'other host' ? join(home, 'other') : root
-        if (local !== root) mkdirSync(local)
-        const input = inputs(p, checkout, variant === 'different platform' ? 'other' : process.platform)
-        restored = await restore(input, checkout, local, manifestDigest)
-        if (restored) counts.restores++
-        return restored
-      },
-    })
-    if (typeof result === 'string') assert.fail(attempt + ': ' + result)
+    const request = {
+      mode: 'managed' as const, repo, revision: p.revision, path, attempt, seedDigest: seed?.manifestDigest,
+    }
+    const { host, notes, stage } = watch(path, records, async (checkout, manifestDigest) => {
+      assert.ok(seed)
+      assert.equal(manifestDigest, seed.manifestDigest)
+      const local = variant === 'other host' ? join(home, 'other') : root
+      if (local !== root) mkdirSync(local)
+      const input = inputs(p, checkout, variant === 'different platform' ? 'other' : process.platform)
+      restored = await restore(input, checkout, local, manifestDigest)
+      if (restored) counts.restores++
+      return restored
+    }, entered)
+    const result = await createManaged(request, host)
+    if (typeof result === 'string') {
+      if (result === 'interrupted') {
+        const file = join(home, attempt + '.json')
+        p.kept.push(file)
+        writeFileSync(file, JSON.stringify({ request, records: [...records.values()], notes }), { flag: 'wx', mode: 0o600 })
+      }
+      stop({ mode, worker: index + 1, stage: stage(), result })
+    }
     assert.equal(result.head, p.revision)
     assert.equal(records.get(result.ownershipRef)?.path, path)
     assert.equal(restored, mode === 'seeded' && variant === 'compatible' && !removeSeed && prewarmed.revision === p.revision)
@@ -262,6 +320,7 @@ async function compareStarts(t: TestContext, p: Project, mode: Mode, workers = c
   if (mode === 'native') {
     counts.installProcesses++
     const { log, rejected } = await installNative(home, store, p.manager, env)
+      .catch(error => stop({ mode, stage: 'install', result: outcome(error) }))
     counts.fetchedLocalPackages += log.filter(line => line.status === 'fetched').length
     const copied = log.filter(line => line.status === 'imported' && line.method === 'copy').map(line => line.requester)
     const attempted = [...copied, ...rejected.map(row => row.prefix)]
@@ -335,4 +394,71 @@ test('parallel workspace starts on one pinned checkout', async t => {
     assert.deepEqual([result.passed, result.complete], [15, false])
     assert.deepEqual(result.failures, [{ worker: 16, error: 'ERR_PNPM_OUTDATED_LOCKFILE' }])
   })
+
+  await t.test('a failed command reports its step and exit without the command or a path', async t => {
+    const edit: Entered = (stage, path) => {
+      if (stage === 'restored') writeFileSync(join(path, dependency), 'module.exports = 41')
+    }
+    await assert.rejects(compareStarts(t, p, 'seeded', ['compatible'], { entered: edit }),
+      { message: '{"mode":"seeded","worker":1,"stage":"check","result":"exit 1"}' })
+    await assert.rejects(compareStarts(t, p, 'cold', ['compatible', 'changed manifest']),
+      { message: '{"mode":"cold","worker":2,"stage":"install","result":"exit 1"}' })
+    const slow = await run(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { timeout: 50 }).catch(outcome)
+    assert.equal(slow, 'timeout')
+    assert.equal(outcome(Object.assign(Error('spawn /private/path'), { code: 'ENOENT' })), 'failed')
+  })
+
+  await t.test('cleanup removes a finished comparison and keeps an interrupted one', async t => {
+    const homes: string[] = []
+    for (const interrupted of [false, true]) await t.test('interrupted ' + interrupted, t => {
+      const { home, kept } = privateHome(t)
+      assert.equal(statSync(home).mode & 0o777, 0o700)
+      homes.push(home)
+      if (interrupted) kept.push(home)
+    })
+    assert.deepEqual(homes.map(home => existsSync(home)), [false, true])
+    rmSync(homes[1], { recursive: true })
+  })
+
+  const cause = Error('private detail')
+  const interruptions: { stage: Stage, worker?: Variant, fault: Entered }[] = [
+    // Git itself refuses a folder that appears after the reservation.
+    { stage: 'add', fault(stage, path) {
+      if (stage !== 'add') return
+      mkdirSync(path)
+      writeFileSync(join(path, 'other'), '')
+    } },
+    { stage: 'register', fault(stage) { if (stage === 'register') throw cause } },
+    { stage: 'restore', fault(stage) { if (stage === 'restore') throw cause } },
+    { stage: 'restored', worker: 'different platform', fault(stage, path) {
+      if (stage === 'restored') writeFileSync(join(path, 'left over'), '')
+    } },
+    { stage: 'confirm', fault(stage, path) {
+      if (stage === 'restore') writeFileSync(join(path, 'check.cjs'), 'changed')
+    } },
+  ]
+  for (const { stage, worker = 'compatible', fault } of interruptions) {
+    await t.test('name an interruption at ' + stage + ' and keep its checkout without a second start', async t => {
+      const kept: string[] = []
+      await assert.rejects(compareStarts(t, { ...p, kept }, 'seeded', [worker], { entered: fault }),
+        { name: 'AssertionError', message: JSON.stringify({ mode: 'seeded', worker: 1, stage, result: 'interrupted' }) })
+      const [file, ...others] = kept
+      assert.deepEqual(others, [])
+      assert.equal(statSync(file).mode & 0o777, 0o600)
+      const { request, records, notes } = JSON.parse(readFileSync(file, 'utf8'))
+      assert.equal(records.length, 1)
+      assert.equal(records[0].path, request.path)
+      assert.equal(records[0].made, undefined)
+      assert.match(notes.at(-1), /^interrupted\n/)
+      const list = () => execFileSync('git', ['worktree', 'list', '--porcelain'], { cwd: request.repo, env: p.env, encoding: 'utf8' })
+      const before = list(), { ino } = statSync(request.path)
+      const saved = new Map<string, ManagedRecord>([[records[0].ownershipRef, records[0]]])
+      const repeat = watch(request.path, saved, async () => assert.fail('no second start'))
+      assert.equal(await createManaged(request, repeat.host), 'interrupted')
+      assert.equal(repeat.stage(), 'reserve')
+      assert.deepEqual([...saved.values()], records)
+      assert.equal(list(), before)
+      assert.equal(statSync(request.path).ino, ino)
+    })
+  }
 })
