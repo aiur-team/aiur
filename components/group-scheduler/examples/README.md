@@ -44,3 +44,37 @@ node --test components/group-scheduler/examples/{team,prepare}.test.mts
 ```
 
 The tests use a real journal, two private Git worktrees, one reusable setup and a local bare remote. They substitute packet content, issue comments and worker replies. The default host runs `node docs/v1.mts assign` from the trusted clean lead checkout. No provider starts here. See [the supervised runs](../../../docs/research/2026-12-27-v0-outcomes/maintainers.md) for live ticket evidence.
+
+## Pick up work on another machine
+
+For a fresh TypeScript writer on Aiur, use a trusted Node 24 checkout at the assigned commit. The reader can be detached with a local origin. Keep it clean and separate from the writing clone. This supervised example starts no agent and makes no network calls.
+
+**Once per host.** All local writers must use the same private state directory outside any checkout. Use an absolute path, owner-only access and a local disk. Put these trusted settings in `host.json` there.
+
+| Setting | Value |
+| --- | --- |
+| `holder`, `journal` | Your worker identity and the lead’s journal ID, verified independently |
+| `repo` | Absolute path to a trusted writing clone with origin `https://github.com/aiur-team/aiur.git` |
+| `tools` | Absolute path to the isolated CI installation with the two [.github/ci](../../../.github/ci) manifests and installed modules |
+
+**One private delivery.** The lead takes a prepared writer from `prepareTeam`. Send the following object over the authenticated channel. Keep private data off the issue. Never accept paths to local tools or commands from a message.
+
+```ts
+const { digest, ...fields } = ready.assignment
+const delivery = {
+  input: ready.input,
+  expected: { ...fields, priorGeneration: step.expectedGeneration, status: 'reserved' },
+}
+```
+
+**Worker.** Verify the ticket, scope, branch and sender. Save the delivery privately. Fetch `v1` and the approved branch into the writing clone. Both remote-tracking refs must point at the assigned base. Choose a new absolute writer path outside the reader, state, tools and repository. Run from the clean reader.
+
+```sh
+node components/group-scheduler/examples/pickup.mts "$state" "$delivery" "$branch" "$writer"
+```
+
+Relay the request and reply using the [peer check](../../work-claims/examples/README.md). The worker checks the live reservation, regenerates the packet, prepares a managed worktree and runs the installed compiler there. No dependency install. Send the resulting receipt to the lead. Under the receipt digest in the private directory, read `packet.md` and retain `assignment.json` for handoff. **Wait for the lead to recheck the live issue, branch and claim and confirm acknowledgement before editing.**
+
+**On a hold or lost message**, preserve the writer and state. Ask the lead to look up the original operation. Use the existing peer flow and a separate clean reader to confirm a revised assignment. Never reset a prior writer or create a second copy to resolve uncertainty. A local ref cannot confirm the current remote.
+
+Try `node --test components/group-scheduler/examples/pickup.test.mts` with `AIUR_TYPESCRIPT` pointing at the isolated installation’s `node_modules/typescript/lib/typescript.js`. It uses disposable Git clones, separate lead and worker stores and the actual compiler. GitHub refs and channel transport are local fixtures.
