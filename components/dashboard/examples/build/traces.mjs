@@ -47,20 +47,58 @@ export async function tracing({page,$,hit,width,mobile}) {
       assert.deepEqual(await marked(),visible,'Fresh focus traces again')
     }
   }
+  // The focus event of a redraw in a background tab arrives on return. Use a real second tab.
+  const away=async work=>{
+    const opened=page.context().waitForEvent('page'), cdp=await page.context().newCDPSession(page)
+    const {targetInfo:{browserContextId}}=await cdp.send('Target.getTargetInfo')
+    await cdp.send('Target.createTarget',{url:'about:blank',browserContextId})
+    const other=await opened, tab=await page.context().newCDPSession(other)
+    for(const session of [cdp,tab]) await session.send('Emulation.setFocusEmulationEnabled',{enabled:false})
+    await other.bringToFront()
+    await other.waitForFunction(()=>document.hasFocus())
+    assert.equal(await page.evaluate(()=>document.hasFocus()),false)
+    await work()
+    assert.equal(await page.evaluate(()=>document.hasFocus()),false)
+    await page.bringToFront()
+    await page.waitForFunction(()=>document.hasFocus())
+    assert.equal(await other.evaluate(()=>document.hasFocus()),false)
+    await cdp.send('Emulation.setFocusEmulationEnabled',{enabled:true})
+    await other.close()
+    await cdp.detach()
+  }
   // Browser Back also changes the view before focus leaves the ticket.
   const revisited=async(mode,id,visible)=>{
-    await page.keyboard.press('Escape')
-    for(const view of ['kanban',mode]) await $('[data-v='+view+']').evaluate(tab=>tab.click())
-    assert.deepEqual(await marked(),[])
-    await $(row(id)).focus()
-    assert.deepEqual(await marked(),visible,'Focus after a return is a new choice')
+    const leave=async()=>{
+      for(const view of ['kanban',mode]) await $('[data-v='+view+']').evaluate(tab=>tab.click())
+    }
+    for(const run of [leave,()=>away(leave)]) {
+      await page.keyboard.press('Escape')
+      await run()
+      assert.deepEqual(await marked(),[])
+      await $(row(id)).focus()
+      assert.deepEqual(await marked(),visible,'Focus after a return is a new choice')
+    }
+  }
+  const background=async(id,other,visible)=>{
+    for(const refreshes of [0,1,2]) {
+      await page.keyboard.press('Escape')
+      await away(async()=>{
+        for(let i=0;i<refreshes;i++) assert(await page.evaluate(()=>window.view.update(0)))
+      })
+      assert.equal(await page.evaluate(()=>document.activeElement.dataset.id),id)
+      assert.deepEqual(await marked(),[],refreshes+' refreshes in the background keep the trace closed')
+      await $(row(other)).focus()
+      await $(row(id)).focus()
+      assert.deepEqual(await marked(),visible,'A choice after the return traces')
+    }
   }
   const replaced=async()=>{
     for(const returns of [false,true]) {
       await $(row(2)).focus()
       assert.equal(await $(row(2)).getAttribute('data-chain'),'root')
       await page.keyboard.press('Escape')
-      assert(await page.evaluate(()=>window.view.generationChange()))
+      if(returns) assert(await page.evaluate(()=>window.view.generationChange()))
+      else await away(async()=>assert(await page.evaluate(()=>window.view.generationChange())))
       await resting(3,[])
       if(returns) assert(await page.evaluate(()=>window.view.update()))
       await $(row(2)).focus()
@@ -143,6 +181,7 @@ export async function tracing({page,$,hit,width,mobile}) {
       assert.deepEqual(await marked(),['4','5','6'],'Leaving returns to the focused ticket')
     }
     await dismissed('4','3',['4','5','6'])
+    await background('4','3',['4','5','6'])
     await revisited(mode,'4',['4','5','6'])
     assert.equal(await $('.bd-trace-summary sup').count(),0,'A complete sibling chain needs no warning')
     await hit('[data-g=ticket]')

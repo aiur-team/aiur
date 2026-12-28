@@ -166,6 +166,7 @@ test('a resting pointer cannot replace the trace of the focused ticket', async t
   }
   // Browser Back retires the view while a ticket has focus. The return focuses the view tab instead.
   send('keydown',second,{key:'Escape'})
+  Object.assign(document,{activeElement:left})
   redraw(false)
   await Promise.resolve()
   send('focusin',second)
@@ -178,6 +179,29 @@ test('a resting pointer cannot replace the trace of the focused ticket', async t
   Object.assign(document,{activeElement:null})
   send('focusout',second,{relatedTarget:null})
   send('focusin',second)
+  // In a background tab a redraw moves the active element at once. Its focusin waits for the return.
+  for(const times of [1,2]) {
+    send('keydown',second,{key:'Escape'})
+    Object.assign(document,{activeElement:second})
+    for(let i=0;i<times;i++)redraw(false)
+    await Promise.resolve()
+    send('focusin',second)
+    assert.deepEqual(marked(),[],'delayed focus is not a new choice')
+    Object.assign(document,{activeElement:null})
+    send('focusout',second,{relatedTarget:null})
+    send('focusin',second)
+    assert.deepEqual(marked(),['1','2'],'a choice after the return is')
+  }
+  send('keydown',second,{key:'Escape'})
+  second.dataset.focus='2 replacement'
+  Object.assign(document,{activeElement:second})
+  redraw(false)
+  await Promise.resolve()
+  send('focusin',second)
+  assert.deepEqual(marked(),['1','2'],'a replacement in the background was never dismissed')
+  Object.assign(document,{activeElement:null})
+  second.dataset.focus='2 first'
+  redraw()
   const hoverReturns=(why:string)=>{
     send('focusout',second,{relatedTarget:null})
     send('pointerover',other)

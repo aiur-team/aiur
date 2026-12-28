@@ -204,10 +204,15 @@ export function traceAxis(view:BuildView, content:HTMLElement, state:{trace?:boo
   const ticket = (event:Event) => card(event)?.id
   reset()
   // Build restores focus before this paint returns. Focus on the same ticket after that is a new choice.
+  // In a background tab only the active element changes now. The browser reports focusin on return.
   const prior = dismissals.get(state)
   let restoring = prior?.ticket
   if (prior) prior.ticket = undefined
-  queueMicrotask(()=>{ restoring = undefined })
+  queueMicrotask(()=>{
+    const active = document.activeElement
+    if (prior && restoring && active instanceof HTMLElement && active.dataset.focus===restoring) prior.ticket = restoring
+    restoring = undefined
+  })
   function hover(event:PointerEvent) {
     if (state.trace && !pinned && event.pointerType!=='touch') highlight(ticket(event) ?? focused)
   }
