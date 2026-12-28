@@ -3,7 +3,8 @@ import { copyBinding } from './identity.ts'
 import { isDeepStrictEqual } from 'node:util'
 import { findGuide } from '../../group-discovery/catalog.ts'
 import { planSkills, type Entry as Skill } from '../../group-skills/manifest.ts'
-import { openSession, retireSession, type Binding, type Guide, type Provider, type Run, type Store } from './session.ts'
+import { preflight } from './checks.ts'
+import { identified, openSession, retireSession, type Binding, type Guide, type Provider, type Run, type Store } from './session.ts'
 
 /**
  * The lead's immutable, authorized assignment for one step. The revision pins the
@@ -152,6 +153,35 @@ function selectStep(input: ProfiledTurn, run: ProfiledTurn['run'], binding: Bind
   const denied = missing()
   if (denied) return unsupported('missingGrant ' + denied.id)
   return { ...prepared, include, grants, ticket, settings, missing, step }
+}
+
+/**
+ * Read the instructions that a turn with this profile would deliver now, for a reader who may see them. It starts, sends and saves nothing.
+ * @param input - The assignment of the turn without its ticket. No optional context is loaded.
+ * @param clock - Milliseconds on the same clock as the Runner deadline.
+ * @returns Each required body once, in delivery order, with its sources. Otherwise the reasons that a turn would give for the same local check.
+ * A preview grants no authority. Claim ownership, funding and the settings of the provider stay unchecked until runProfiledTurn.
+ */
+export function previewProfile({ project, profile, run, directory, skills }: Omit<ProfiledTurn, 'ticket' | 'include'>, clock: () => number) {
+  let step = 'profile'
+  try {
+    const binding = copyBinding(run.binding)
+    const selected = selectStep({ project, profile, run, directory, skills, ticket: '' }, run, binding)
+    if (selected.kind === 'unsupported') return selected
+    if (!identified(binding)) return unsupported('binding')
+    step = 'instructions'
+    const { settings, sources, missing } = selected
+    const { guides, invalid } = preflight(settings, binding, clock())
+    if (invalid.length) return { kind: 'unsupported', unmet: invalid } as const
+    step = 'deadline'
+    const now = clock()
+    if (!(now >= 0 && now < settings.limits.deadlineMs)) return unsupported(step)
+    const denied = missing()
+    if (denied) return unsupported('missingGrant ' + denied.id)
+    return { kind: 'preview', required: [...guides.values()], sources } as const
+  } catch {
+    return unsupported(step)
+  }
 }
 
 /**

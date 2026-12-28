@@ -30,6 +30,21 @@ node components/group-runner/examples/peer.mts --peer
 
 The local relay exercises reservation, replay and one Runner turn. It discards its state at exit. The channel may retain the task and reply. Keep only the trusted revision, result, time and transport class in shared evidence. A matching answer cannot prove who answered, that an external worker stopped, or that a model provider can resume or cancel the original turn.
 
+## Instructions for an existing worker
+
+Use `previewProfile` from `@aiur/group-runner/profile` to hand a role to a worker that already runs. Pass the assignment of `runProfiledTurn` without its ticket, and the Runner clock.
+
+```ts
+const preview = previewProfile(assignment, clock)
+if (preview.kind === 'unsupported') return preview.unmet
+```
+
+1. Confirm that the recipient may read these instructions. The call checks the grants in the assignment. It cannot see who reads the result.
+2. Send the bodies in `required` in their order, each with its digest. `sources` names their origins. Send the ticket separately, as data.
+3. Preview again after any change, and just before sending. Send nothing on a refusal.
+
+The preview starts, delivers and saves nothing. It grants no authority and does not show that a worker received or followed the text. `runProfiledTurn` checks everything again, and also the claim, the funding and the settings that the provider enforces.
+
 ## Two writers
 
 ```bash
