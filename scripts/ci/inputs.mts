@@ -41,6 +41,10 @@ const fixtures: Record<string, string[]> = {
     ...packet, 'components/verify/tools/check.mts',
     ...['code-review', 'ponytail', 'tdd', 'typescript', 'bash', 'rust'].map(name => '.agents/skills/aiur-' + name + '/SKILL.md'),
   ],
+  'group-scheduler/examples/team.test.mts': [
+    ...packet, 'components/group-runner/examples/assignment.mts', 'components/verify/tools/check.mts',
+    ...['ponytail', 'tdd', 'typescript'].map(name => '.agents/skills/aiur-' + name + '/SKILL.md'),
+  ],
   'group-skills/features.test.mts': ['.agents/skills/aiur-tdd/SKILL.md', '.agents/skills/aiur-typescript/SKILL.md'],
   'group-build-order/features.test.mts': [design + 'graph.json'],
   'group-delivery/features.test.mts': ['scripts/test-components.mts'],
@@ -71,6 +75,11 @@ export function addFileReads(path: string, edge: (from: string, to: string) => v
   if (catalog.includes(path)) edge(path, 'docs/formal/catalog.mts')
   if (readsPacket(path) || catalog.includes(path)) edge(path, 'docs/v1.mts')
   if (/^docs\/formal\/(?:BO-77|BO-01|Aiur|flows\/Resume)(?:\.mts|\/)/.test(path)) feeds('verify/test/tool.test.ts')
+  // Both packet tests run the model of #9172.
+  if (/^docs\/formal\/BO-30(?:\.mts|\/)/.test(path)) {
+    feeds('group-runner/examples/assignment.test.mts')
+    feeds('group-scheduler/examples/team.test.mts')
+  }
   if (path.startsWith(volunteers) && path.endsWith('.md')) feeds('donate/cli.test.mjs')
   if (/^components\/donate\/(?!.*\.test\.)[^/]+\.mjs$/.test(path)) feeds('donate/cli.test.mjs')
 }

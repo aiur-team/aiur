@@ -81,6 +81,67 @@ test('a follow-up keeps its own scope while its original supplies order, reuse a
   assert.equal(git(root, 'status', '--porcelain'), '')
 })
 
+const planned = ['components/group-scheduler/src/place.ts', 'components/group-scheduler/src/place.test.ts']
+// A closed ticket, used as data only.
+const direct = { ...lead, original: 9172, followUp: 9172, paths: planned }
+
+test('an original keeps to its own planned files and shows its filed conditions', () => {
+  const run = assign(direct)
+  assert.equal(run.status, 0, run.stderr)
+  const text = run.stdout
+  assert.match(text, /^# Prepared assignment · original #9172\n/)
+  const own = text.split('## Original #9172 · the only scope\n')[1].split('\n## ')[0]
+  assert.ok(own.includes('\nPaths · ' + planned.join(', ') + '\nTools · read, edit, test\n'))
+  assert.match(own, /^Filed conditions · Parked for research\. .+ The lead confirms each one before assigning\.$/m)
+  assert.doesNotMatch(text, /[Ff]ollow-up #|Paths of the original that are not/)
+  assert.deepEqual(paths(text).map(row => row[0]), ['ponytail', 'tdd', 'typescript', 'verify'].map(skill).concat(procedure))
+  assert.match(text, /### Order\n\n[^]*### Reuse\n\n[^]*### Verify\n\nBO-30 · reference model/)
+  const [body, digest] = text.trimEnd().split('\n\nPacket · sha256 ')
+  assert.equal(digest, sha(body))
+  const peer = join(temporary, 'original-peer')
+  git(temporary, 'clone', '-q', root, peer)
+  assert.equal(spawnSync(process.execPath, ['docs/v1.mts', 'assign', file], { cwd: peer, env, encoding: 'utf8' }).stdout, text)
+  // The lead may allow less than the plan, and a reviewer only reads.
+  const narrow = assign({ ...direct, paths: planned.slice(1) }).stdout
+  assert.ok(narrow.includes('\nPaths · ' + planned[1] + '\n'))
+  assert.ok(narrow.includes('\nPaths of the original that are not in this scope · ' + planned[0] + '\n'))
+  const review = assign({ ...direct, role: 'review', tools: ['read'] }).stdout
+  assert.ok(review.includes('\nPaths · ' + planned.join(', ') + ' · read only\nTools · read\n'))
+  assert.deepEqual(paths(review).map(row => row[0]), ['code-review', 'typescript', 'verify'].map(skill).concat(procedure))
+})
+
+test('an original without a positive answer from the catalog gives no packet', () => {
+  // Pilot, donor, deferred app and full coverage tickets. The donor #9062 stays usable as a reference.
+  for (const id of [9064, 9062, 9318, 9343]) refused(assign({ ...direct, original: id, followUp: id }), /needs separate owner direction/)
+  for (const [change, reason] of [
+    [{ paths: [...planned, 'docs/v1.mts'] }, /Outside original #9172: docs\/v1\.mts/],
+    [{ paths: ['components/group-scheduler/src'] }, /This path is a folder/],
+    [{ followUp: 9173 }, /#9173 has its own packet/], [{ original: 9173 }, /#9172 has its own packet/],
+    [{ original: 10102, followUp: 10102 }, /Unknown original #10102/],
+    [{ role: 'review' }, /read only/], [{ base: '0'.repeat(40) }, /Stale checkout/],
+  ] as const) refused(assign({ ...direct, ...change }), reason)
+  const ticket = local().original(9172)!
+  for (const answer of [undefined, false, 'yes'] as const) {
+    const result = prepareAssignment({ ...direct, paths: [], tools: ['read'] }, local({ original: () => ({ ...ticket, direct: answer as boolean }) }))
+    assert.ok(result.kind === 'refused', String(answer))
+    assert.match(result.reason, /needs separate owner direction/)
+  }
+})
+
+test('a held pilot ticket stays refused after it leaves the donor list', () => {
+  const list = 'docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/donate-scopes.json'
+  const rows: { issue: number }[] = JSON.parse(readFileSync(join(root, list), 'utf8'))
+  assert.ok(rows.some(row => row.issue === 9064))
+  try {
+    writeFileSync(join(root, list), JSON.stringify(rows.filter(row => row.issue !== 9064)))
+    git(root, 'add', list)
+    commit()
+    const pilot = { ...lead, base: git(root, 'rev-parse', 'HEAD').trim(), original: 9064, paths: ['components/group-runner/examples/delegate.mts'] }
+    refused(assign({ ...pilot, followUp: 9064 }), /Original #9064 needs separate owner direction/)
+    assert.equal(assign(pilot).status, 0, 'A follow-up can still refer to it')
+  } finally { git(root, 'reset', '-q', '--hard', base) }
+})
+
 test('each role gets only its own skills', () => {
   for (const [role, languages, expected] of [
     ['review', ['rust', 'bash'], ['bash', 'code-review', 'rust', 'verify']], ['research', [], ['ponytail']], ['design', [], []],
@@ -136,6 +197,7 @@ test('an optional account ticket is no original and needs no follow-up packet', 
     commit()
     const head = git(root, 'rev-parse', 'HEAD').trim()
     refused(assign({ ...lead, base: head, original: 99999 }), /Unknown original #99999/)
+    refused(assign({ ...lead, base: head, original: 99999, followUp: 99999 }), /Unknown original #99999/)
     refused(assign({ ...lead, base: head, followUp: 99999 }), /#99999 has its own packet/)
   } finally { git(root, 'reset', '-q', '--hard', base) }
 })
@@ -143,7 +205,7 @@ test('an optional account ticket is no original and needs no follow-up packet', 
 test('unrelated tickets and invalid lead files give no packet', () => {
   for (const [change, reason] of [
     [{ original: 10102, followUp: 9062 }, /Unknown original #10102/], [{ original: 10101 }, /Unknown original #10101/],
-    [{ followUp: 9087 }, /#9087 has its own packet/], [{ followUp: 9062 }, /#9062 has its own packet/],
+    [{ followUp: 9087 }, /#9087 has its own packet/],
     [{ role: 'admin' }, /Unknown role/], [{ role: 'constructor' }, /Unknown role/], [{ role: 'design' }, /no language skill/],
     [{ languages: ['python'] }, /languages/], [{ languages: ['bash', 'bash'] }, /Repeated/],
     [{ base: base.slice(0, 12) }, /full commit SHA/], [{ base: '0'.repeat(40) }, /Stale checkout/],

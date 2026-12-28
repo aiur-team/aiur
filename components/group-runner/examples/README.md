@@ -45,6 +45,8 @@ if (preview.kind === 'unsupported') return preview.unmet
 
 The preview starts, delivers and saves nothing. It grants no authority and does not show that a worker received or followed the text. `runProfiledTurn` checks everything again, and also the claim, the funding and the settings that the provider enforces.
 
+For a complete packet with the order, reuse and Verify limits of a V1 ticket, use [`node docs/v1.mts assign FILE`](../../../CONTRIBUTORS.md#hand-over-a-follow-up). It takes a follow-up, or an original that the catalog leaves open to maintainers. [assignment.mts](assignment.mts) prepares the text only. It activates nothing.
+
 ## Two writers
 
 ```bash

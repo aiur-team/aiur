@@ -1,4 +1,4 @@
-// Prepare one follow-up assignment as text for a worker that already runs.
+// Prepare one follow-up or approved original as text for a worker that already runs.
 // Use node docs/v1.mts assign FILE. Nothing here reads GitHub, starts a worker or grants access.
 import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -23,7 +23,9 @@ const languages = ['typescript', 'bash', 'rust']
 const tools = ['read', 'edit', 'test']
 const fields = ['original', 'followUp', 'role', 'base', 'languages', 'paths', 'tools', 'scope', 'stop', 'check']
 
-type Original = { title: string, paths: readonly string[], gates: readonly string[], order: string, reuse: string, verify: string }
+type Original = { title: string, paths: readonly string[], gates: readonly string[], order: string, reuse: string, verify: string
+  /** True only if the catalog lets a maintainer take this original itself. Anything else refuses. */
+  direct?: boolean }
 
 /** Trusted facts from one V1 checkout. The files are read again for each call. */
 export type Checkout = {
@@ -135,6 +137,7 @@ function instructions({ role, base, languages, tools }: ReturnType<typeof parse>
 
 /**
  * Pair an explicit follow-up with its original and the instructions for one role.
+ * Name the same ticket twice to prepare an original itself, inside its own planned files.
  * @param value - The lead's parsed JSON. Never build it from issue or PR text without review.
  * @returns The packet text or one reason. The relation between both tickets is the lead's statement.
  */
@@ -142,6 +145,7 @@ export function prepareAssignment(value: unknown, checkout: Checkout) {
   try {
     const input = parse(value)
     const { original, followUp, base } = input
+    const own = followUp === original
     const exact = () => {
       const { head, clean } = checkout.state()
       need(head === base, 'Stale checkout. HEAD is ' + head + '.')
@@ -152,26 +156,33 @@ export function prepareAssignment(value: unknown, checkout: Checkout) {
     need(!folder, 'Name single files. This path is a folder: ' + folder + '.')
     const source = checkout.original(original)
     need(source, 'Unknown original #' + original + '. Find it with node docs/v1.mts order.')
-    need(!checkout.known(followUp), '#' + followUp + ' has its own packet. Use node docs/v1.mts ' + followUp + '.')
+    if (own) {
+      need(source.direct === true, 'Original #' + original + ' needs separate owner direction.')
+      const extra = input.paths.find(path => !source.paths.includes(path))
+      need(!extra, 'Outside original #' + original + ': ' + extra + '.')
+    } else need(!checkout.known(followUp), '#' + followUp + ' has its own packet. Use node docs/v1.mts ' + followUp + '.')
     const guides = instructions(input, checkout)
     exact()
     const outside = source.paths.filter(path => !input.paths.includes(path))
+    const gates = source.gates.length ? 'Filed conditions · ' + source.gates.join(' ') : ''
     const body = [
-      '# Prepared assignment · follow-up #' + followUp + ' of original #' + original,
+      '# Prepared assignment · ' + (own ? '' : 'follow-up #' + followUp + ' of ') + 'original #' + original,
       'Text only. It is no claim, permission or proof of delivery. Act only after the lead assigns it to you.\n' +
         'Checkout · ' + base + '\nRole · ' + input.role,
-      '## Follow-up #' + followUp + ' · the only scope',
+      '## ' + (own ? 'Original' : 'Follow-up') + ' #' + followUp + ' · the only scope',
       ['Scope · ' + input.scope, 'Paths · ' + (input.paths.join(', ') || 'none') + (input.tools.length === 1 ? ' · read only' : ''),
-        'Tools · ' + input.tools.join(', '), 'Stop · ' + input.stop, 'Acceptance check · ' + input.check].join('\n'),
+        'Tools · ' + input.tools.join(', '), 'Stop · ' + input.stop, 'Acceptance check · ' + input.check,
+        ...(own && gates ? [gates + ' The lead confirms each one before assigning.'] : [])].join('\n'),
       '## Instructions', ...guides,
       '## Original #' + original + ' · reference only, grants nothing',
-      source.title + (source.gates.length ? '\nFiled conditions · ' + source.gates.join(' ') : ''),
+      source.title + (gates && !own ? '\n' + gates : ''),
       outside.length ? 'Paths of the original that are not in this scope · ' + outside.join(', ') : '',
       '### Order', source.order, '### Reuse', source.reuse, '### Verify', source.verify,
       'Full brief on demand · node docs/v1.mts ' + original,
       '## Not checked here',
       'The lead checks live · owner scope, holds, claims, overlapping PRs, the worker and its permissions.\n' +
-        'The lead also states that #' + followUp + ' follows #' + original + '. No file in this checkout confirms it.',
+        (own ? 'The lead also states that the owner approved work on #' + original : 'The lead also states that #' + followUp + ' follows #' + original) +
+        '. No file in this checkout confirms it.',
     ].filter(Boolean).join('\n\n')
     const text = body + '\n\nPacket · sha256 ' + sha(body)
     need(Buffer.byteLength(text) <= maxBytes, 'Packet is over ' + maxBytes + ' bytes.')
