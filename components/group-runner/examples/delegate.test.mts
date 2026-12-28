@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { test } from 'node:test'
-import type { Binding, Provider, Saved, Store } from '../src/session.ts'
+import type { Binding, Provider, Saved, Store } from '../src/public-session.ts'
 import type { Receipt, Recovery } from '../src/recovery.ts'
 
 const hash = (bytes: Buffer | string) => createHash('sha256').update(bytes).digest('hex')
@@ -24,6 +24,7 @@ const subject = "import {test} from 'node:test'; import assert from 'node:assert
 async function client(action: string) {
   const pkg = '@fixture/runner/'
   const runner = { ...await import(pkg + 'attempt'), ...await import(pkg + 'session'), ...await import(pkg + 'recovery') }
+  assert.ok(!('retireSession' in runner))
   const { reproduceFailure } = await import('./delegate.mjs')
   const path = (name: string) => join(process.argv[4], name)
   const reservations = new DatabaseSync(path('attempts.db'), { readOnly: action !== 'start' })
@@ -107,12 +108,14 @@ async function client(action: string) {
       assert.equal(run.status, 1)
       const report = name + ': failed\n'
       writeFileSync(path('work/report.txt'), report, { flag: 'wx', mode: 0o600 })
+      const answerRef = 'answer-' + opened.attempt
+      const publication = { attempt: opened.attempt, turn: 1, answerRef, digest: hash(readFileSync(path('work/report.txt'))) }
       const head = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: path('work'), encoding: 'utf8', timeout: 3000 })
       assert.equal(head.status, 0)
       write(path('observation'), { attempt: opened.attempt, turn: 1, ...payload(), revision: head.stdout.trim(),
-        test: name, subjectExit: run.status, finishedMs: Date.now(), snapshot: path('work') })
+        test: name, subjectExit: run.status, finishedMs: Date.now(), snapshot: path('work'), publication })
       write(path('receipt'), { binding: opened, session, turn: 1, ...payload(),
-        disposition: 'Terminal', exit: 0, outcome: 'answer', answerRef: 'private', outputDigest: hash(report),
+        disposition: 'Terminal', exit: 0, outcome: 'answer', answerRef, outputDigest: hash(report),
         events: [] } satisfies Receipt)
       process.exit(74) // accepted, caller lost before the reply reached Runner
     },
@@ -140,11 +143,12 @@ if (process.argv[2] === 'fixture-client') {
     const js = stripTypeScriptTypes(readFileSync(new URL(source, import.meta.url), 'utf8'))
     writeFileSync(out, source.startsWith('../src/') ? js.replaceAll(/from '(\.\/\w+)\.ts'/g, "from '$1.mjs'") : js)
   }
-  for (const name of ['identity', 'checks', 'progress']) emit('../src/' + name + '.ts', join(pack, name + '.mjs'))
+  for (const name of ['identity', 'checks', 'progress', 'session']) emit('../src/' + name + '.ts', join(pack, name + '.mjs'))
   const exports: Record<string, string> = {}
   for (const name of ['attempt', 'session', 'recovery']) {
-    exports['./' + name] = './' + name + '.mjs'
-    emit('../src/' + name + '.ts', join(pack, name + '.mjs'))
+    const entry = name === 'session' ? 'public-session' : name
+    exports['./' + name] = './' + entry + '.mjs'
+    emit('../src/' + entry + '.ts', join(pack, entry + '.mjs'))
   }
   write(join(pack, 'package.json'), { name: '@fixture/runner', version: '0.0.0', exports })
   const tar = invoke(pack, 'npm', ['pack', '--offline', '--ignore-scripts', '--silent']).trim()
@@ -174,11 +178,15 @@ if (process.argv[2] === 'fixture-client') {
   cpSync(path('work'), path('start'), { recursive: true })
   const job = { key: 'one', baseline: path('start'), revision, deadlineMs: Date.now() + 30_000,
     route: 'local', account: 'fixture', model: 'test', effort: 'high', role: 'worker', limitRef: 'test-only' }
-  for (const patch of [{ deadlineMs: Date.now() - 1 }, { generation: 'g1' }, { effort: ' ' }]) {
+  for (const patch of [{ deadlineMs: Date.now() - 1 }, { deadlineMs: job.deadlineMs + 0.5 },
+    { generation: 'g1' }, { funding: 'unbound' }, { key: 'x\0y' }, { key: '\ud800' }, { route: ' ' }, { effort: ' ' }]) {
     write(path('job'), { ...job, ...patch })
     assert.equal(JSON.parse(call('start')).kind, 'unverified')
   }
   assert.ok(!existsSync(path('starts')))
+  const empty = new DatabaseSync(path('attempts.db'), { readOnly: true })
+  try { assert.equal(empty.prepare("SELECT name FROM sqlite_master WHERE name='attempts'").get(), undefined) }
+  finally { empty.close() }
   write(path('job'), { ...job, key: 'downgrade', lowerEffort: true })
   assert.equal(JSON.parse(call('start')).reason, 'unsupported')
   assert.equal(read(path('saved')).binding.effort, 'high')
@@ -211,18 +219,26 @@ if (process.argv[2] === 'fixture-client') {
   assert.equal(JSON.parse(call('late-revoke')).kind, 'unverified')
   const refuse = () => assert.equal(recover().kind, 'unverified')
   for (const patch of [{ key: 'wrong' }, { model: 'new' }, { deadlineMs: job.deadlineMs + 1 },
-    { effort: 'low' }, { effort: undefined }, { generation: 'g1' }]) {
+    { effort: 'low' }, { effort: undefined }, { generation: 'g1' }, { funding: 'unbound' }]) {
     write(path('job'), { ...job, ...patch })
     refuse()
   }
   write(path('job'), job)
   for (const patch of [{ turn: 2 }, { revision: 'other' }, { exit: 1 }, { exit: undefined },
-    { outcome: 'turn-exception' }, { outputDigest: hash('wrong') }]) {
+    { outcome: 'turn-exception' }, { session: 'other' }, { disposition: 'Started', exit: undefined },
+    { outputDigest: hash('wrong') }]) {
     write(path('receipt'), { ...receipt, ...patch })
     refuse()
   }
   write(path('receipt'), receipt)
   const observation = read(path('observation'))
+  const { publication } = observation
+  for (const proof of [undefined, { ...publication, attempt: 'another' }, { ...publication, turn: 2 },
+    { ...publication, answerRef: 'earlier' }, { ...publication, digest: hash('wrong') }]) {
+    write(path('observation'), { ...observation, publication: proof })
+    refuse()
+    assert.equal(read(path('receipt')).exit, 0)
+  }
   for (const patch of [{ attempt: 'another' }, { turn: 2 }, { revision: 'old' }, { subjectExit: 0 },
     { test: 'unrelated' }, { test: undefined }, { finishedMs: job.deadlineMs + 1 }]) {
     write(path('observation'), { ...observation, ...patch })
@@ -253,12 +269,13 @@ if (process.argv[2] === 'fixture-client') {
   chmodSync(output, 0o700)
   refuse()
   chmodSync(output, 0o600)
-  writeFileSync(output, 'trim: passed\n')
-  write(path('receipt'), { ...receipt, outputDigest: hash('trim: passed\n') })
-  refuse()
-  writeFileSync(output, 'trim: failed\r\n')
-  write(path('receipt'), { ...receipt, outputDigest: hash('trim: failed\r\n') })
-  refuse()
+  for (const wrong of ['trim: passed\n', 'trim: failed\r\n']) {
+    writeFileSync(output, wrong)
+    write(path('receipt'), { ...receipt, outputDigest: hash(wrong) })
+    write(path('observation'), { ...observation, publication: { ...publication, digest: hash(wrong) } })
+    refuse()
+  }
+  write(path('observation'), observation)
   write(path('receipt'), receipt)
   rmSync(output)
   refuse()
