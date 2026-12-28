@@ -13,6 +13,8 @@ export type GuideReceipt = { session: string, step: string, digest: string, scop
 /** Pin the chosen route, exact model release, requested effort when required and claim generation when coordinated. */
 export type Binding = {
   attempt: string, route: string, account: string, model: string, role: string, effort?: string, generation?: string
+  /** Opaque reservation fingerprint supplied with the matching funded provider. */
+  funding?: string
 }
 /**
  * One step’s inputs and limits. Set maxGuideBytes to a nonnegative safe integer for the required UTF-8 content.
@@ -43,6 +45,8 @@ export type TurnInput = {
 }
 /** Adapter that enforces current permissions when opening, restricting and using a worker session. */
 export interface Provider {
+  /** Optional funded route check. Required whenever the binding carries a reservation fingerprint. */
+  funding?(binding: Binding): boolean
   // The adapter must enforce current authority at each effect, including opening an empty session.
   open(binding: Binding): Promise<string>
   // Find the session already created for this attempt, without creating one.
@@ -76,7 +80,7 @@ export interface Store {
 const sha = (body: string) => createHash('sha256').update(body).digest('hex')
 const present = (value: unknown) => typeof value === 'string' && value.trim().length > 0
 const identified = (binding: Binding) => bindingFields.every(field => present(binding[field])) &&
-  [binding.effort, binding.generation].every(value => value === undefined || present(value))
+  [binding.effort, binding.generation, binding.funding].every(value => value === undefined || present(value))
 
 /** @internal A trusted caller rejecting a refresh can retire only its exact binding. Active turns settle normally. */
 export function retireSession(binding: Binding, store: Store): void {
@@ -131,6 +135,8 @@ export async function openSession(input: Run, provider: Provider, store: Store, 
     try {
       if (generation && store.owns?.(attempt, generation) !== true) return 'permissions'
       if (canUse && canUse(id) !== true) return 'permissions'
+      if ((binding.funding !== undefined || provider.funding !== undefined) &&
+          provider.funding?.(copyBinding(binding)) !== true) return 'permissions'
       const now = clock()
       return Number.isFinite(now) && now < limits.deadlineMs ? now : 'deadline'
     } catch {
@@ -176,7 +182,7 @@ export async function openSession(input: Run, provider: Provider, store: Store, 
   if (accepted.unmet.length) return unsupported(accepted.unmet, accepted.setup)
 
   // A provider can reuse a session ID across attempts and checkouts.
-  const identity = binding.effort || generation ? [binding] : bindingFields.map(field => binding[field])
+  const identity = binding.effort || generation || binding.funding ? [binding] : bindingFields.map(field => binding[field])
   const scope = sha(JSON.stringify([...identity, run.revision]))
   async function confirmed() {
     if (!guides.size) return new Set<string>()

@@ -1,4 +1,5 @@
 import type { chooseProvider } from './choose.ts'
+import { efforts } from './levels.ts'
 
 type Candidate = Parameters<typeof chooseProvider>[0]['candidates'][number]
 type Account = Pick<Candidate['route'], 'provider' | 'account'>
@@ -123,4 +124,36 @@ export function classifyRoute(request: Request): Health {
   if (facts.limited.length) return { ...facts, blocked: 'unavailable', reason: 'rate limit' }
   if (facts.attempt === 'transient') return { ...facts, blocked: 'unavailable', reason: 'outage' }
   return { ...facts, reason: 'clear' }
+}
+
+/** One admitted proposal. Preserve the original choice and boost when recovering a lost reply. */
+export type FundedChoice = Pick<Request, 'preview' | 'operation' | 'attempt' | 'windows'> & {
+  limitRef: string
+  effort: typeof efforts[number]
+}
+
+/** Current host evidence for one funded attempt. Omitted effort means unknown, null means unsupported. */
+export type RouteReport = Pick<Request, 'current' | 'attempt' | 'events'> & {
+  limitRef: string
+  fresh: boolean
+  /** Spend Limits still holds this reservation for the original attempt. */
+  held: boolean
+  effort?: string | null
+}
+
+/**
+ * Check the host's observation against the admitted selection before each worker effect.
+ * @param choice - Immutable inputs from the reservation owner, including the original limit reference.
+ * @param report - Independently observed route, login and effort. Supply fresh evidence for this hold.
+ * @returns Permission to continue this route check only. A refusal cannot settle a hold or prove nonlaunch.
+ */
+export function confirmRoute(choice: FundedChoice, report?: RouteReport): boolean {
+  try {
+    if (!report || !plain(report) || !plain(choice) || report.fresh !== true || report.held !== true ||
+        !named(choice.limitRef) || report.limitRef !== choice.limitRef ||
+        report.attempt !== choice.attempt || !efforts.includes(choice.effort) || report.effort !== choice.effort) return false
+    const { preview, operation, attempt, windows } = choice
+    const { current, events } = report
+    return classifyRoute({ preview, operation, attempt, windows, current, events }).reason === 'clear'
+  } catch { return false }
 }
