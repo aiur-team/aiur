@@ -70,7 +70,7 @@ export function localWriters(input: LocalProject): Pick<Host, 'workspace' | 'pub
       const task = bind(job, assignment, project, target, ticket)
       if (!task || !ticket || setup.project !== project || ticket.path !== checkout.path ||
           checkout.base !== job.base || planBranch(task)?.branch !== checkout.branch) return false
-      const current = () => Date.now() < ticket.deadlineMs && setup.project === project && active()
+      const current = () => active() && setup.project === project && Date.now() < ticket.deadlineMs
       return current() && confirm(task, assignment, tracker, supervise, current)
     },
   }

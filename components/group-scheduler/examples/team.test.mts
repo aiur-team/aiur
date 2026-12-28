@@ -178,8 +178,14 @@ test('hold missing or altered instructions before reserving any work', async t =
 })
 
 test('a review of existing work is read only, pinned and independent of the writer', async t => {
-  const { run, batch, trace } = fixture(t)
+  const { run, batch, trace, host } = fixture(t)
   const head = 'd'.repeat(40)
+  batch.claimed = [...batch.jobs[0].scopes]
+  const writer = host.desk.reserve({
+    action: 'acquire', repoId: 'repo', holder: 'worker-12', workKey: '11', op: 'original-writer',
+    expectedGeneration: '0', ttlMs: 500, base, scopes: batch.claimed, packetDigest: 'e'.repeat(64),
+  })
+  assert.equal(typeof writer, 'object')
   batch.issues[0].pull = { number: 52, head, writer: 'worker-12', action: 'review' }
   Object.assign(batch.jobs[0], { pull: 52, head, operation: 'review' })
   batch.newWork = 0
@@ -195,6 +201,52 @@ test('a review of existing work is read only, pinned and independent of the writ
   assert.deepEqual(trace, ['brief 11', 'verify 11'])
   assert.equal(item.checkout, undefined)
   assert.equal(item.assignment.workKey, 'review-52')
+  assert.deepEqual(host.desk.lookup('original-writer')?.assignment, writer)
+  assert.equal(host.desk.lookup('original-writer')?.live, true)
+})
+
+test('the final read cannot age out this worker or a faster sibling silently', async t => {
+  for (const wait of ['live facts', 'journal', 'late sibling', 'lease', 'batch']) {
+    const { run, advance, batch, host, steps } = fixture(t)
+    if (wait === 'batch') batch.validUntilMs = 20
+    else if (wait === 'lease') steps.get(11)!.ttlMs = 10
+    else batch.offers[0].validUntilMs = 20
+    const slow = wait === 'late sibling' || wait === 'lease' ? 12 : 11
+    let verified = false, reads = 0
+    host.verify = async ({ number }) => {
+      if (number === slow) verified = true
+      return true
+    }
+    // The first read after verify is for this worker. The next is the whole batch's final check.
+    const pause = () => { if (verified && ++reads === 2) advance(10) }
+    const lookup = host.desk.lookup
+    host.desk = { ...host.desk, lookup(op) {
+      const row = lookup(op)
+      if (wait !== 'live facts' && op === 'op-' + slow) pause()
+      return row
+    } }
+    host.current = ({ number }) => {
+      if (wait === 'live facts' && number === slow) pause()
+      return true
+    }
+    const { ready, held } = await run()
+    assert.equal(reads, 2)
+    assert.deepEqual(ready.map(row => row.assignment.workKey), wait === 'batch' ? [] : ['12'], wait)
+    assert.ok(held.some(row => row.number === 11 && row.reason === 'recheck worker'), wait)
+  }
+})
+
+test('a slow live check cannot reserve after the snapshot expires', async t => {
+  const { run, host, batch, advance, trace } = fixture(t)
+  batch.offers[0].validUntilMs = 20
+  host.current = ({ number }) => {
+    if (number === 11 && trace.includes('brief 11')) advance(10)
+    return true
+  }
+  const { ready } = await run()
+  assert.deepEqual(ready.map(row => row.assignment.workKey), ['12'])
+  assert.equal(host.desk.lookup('op-11'), undefined)
+  assert.ok(!trace.includes('worktree 11'))
 })
 
 test('drop an earlier prepared worker if its assignment is no longer live at delivery', async t => {

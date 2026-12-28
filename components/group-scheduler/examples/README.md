@@ -27,13 +27,15 @@ const { ready, held } = await prepareTeam(batch, catalog, steps, host)
 | Input | What the lead supplies |
 | --- | --- |
 | `steps` | Map issue number to operation, expected prior generation, lease length, approved branch, scope, languages, stop condition and acceptance check. |
-| `current` | Recheck this authenticated worker, capacity sample, permissions, funding, live issue, PR and target. Exclude other claims. Recognize only our confirmed effects on the ticket. |
+| `current` | Recheck the authenticated worker, capacity, permissions, funding, live issue, PR and target. Exclude conflicting writes. A read-only review can coexist with the original writer. Recognize only our confirmed effects on the ticket. |
 | `project` | [Local writer inputs](prepare.mts) for one trusted repository. Give each new ticket its own path, generation, reviewed slug, scope, notice policy and deadline. Share one [setup host](../../workspace-prewarming/examples/README.md) for identical inputs. |
 | `verify` | Check the prepared branch and commit, ownership record, actual tools, permitted skills and delivery route to this session. A reader needs only trusted context and read access. |
 
 `localWriters` covers new branches. Its [Tickets adapter](../../group-tickets/examples/publication.md) requires a verified destination. For GitHub, use one supervised publisher. Recheck access and live facts before each action, persist the intended operation before sending and verify its receipt after sending. A lost response leaves the action unresolved. An existing PR needs a recovery host that checks its exact branch and head. A review skips both workspace and publication.
 
-A ready item still needs a live check and the worker's acknowledgement. Send the packet only to the chosen worker. Confirm the same assignment, packet digest, deadline and scope before edits. If a reply goes missing, use `desk.lookup(op)` and [reconcile the original operation](../../work-claims/examples/README.md). Leave the checkout and ownership intact. Independent tickets can continue.
+Serialize each operation with a single lead. Give every writer a distinct folder. Use the same clock as the desk and bound each host call by the remaining time. The batch waits for all calls to settle and rechecks every deadline before returning. A timeout never proves that a worker stopped, a checkout is clean or a PR succeeded. Use a fresh operation only after reconciling the previous one.
+
+A ready item still needs a live check and the worker's acknowledgement. Send the packet only to the chosen worker. Confirm the same assignment, packet digest, deadline and scope before edits. If a reply goes missing, use `desk.lookup(op)` and [reconcile the original operation](../../work-claims/examples/README.md). Leave the checkout and ownership intact. Recover with the original operation, work key and scopes even if the packet format changes. Independent tickets can continue.
 
 **Try it locally** with Node 24 in a trusted checkout.
 

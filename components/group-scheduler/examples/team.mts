@@ -54,7 +54,7 @@ export type Step = Pick<Brief, 'scope' | 'stop' | 'check' | 'languages'> & {
   op: string, expectedGeneration: string, ttlMs: number, branch?: string
 }
 
-/** The trusted host owns live observations, installation, publication and independent verification. */
+/** Use the desk clock throughout. Bound every callback by its deadline and reconcile uncertain effects. */
 export type Host = {
   desk: Desk
   repoId: string
@@ -62,7 +62,7 @@ export type Host = {
   /** Recheck ticket, holds, PR head, assigned worker, authorizations and funding. */
   current(job: Choice): boolean
   instructions?(input: Brief): string
-  /** Use a managed writer or recover the verified existing PR. Return only after testing required tools. */
+  /** Give each writer its own verified folder. Recover an existing PR at its head. Test the required tools. */
   workspace(job: Choice, claim: Assignment, branch: string): Promise<Checkout | undefined>
   /** Confirm the branch and any required issue link, or explicit local-only policy. */
   publish(job: Choice, checkout: Checkout, claim: Assignment, active: () => boolean): Promise<boolean>
@@ -86,15 +86,28 @@ function footprint(job: Job) {
   return { workKey: String(job.number), scopes: job.scopes }
 }
 
-function live(host: Host, assignment: Assignment, current: () => boolean) {
+function availability(job: Choice, batch: Batch, host: Host) {
+  const option = batch.offers.find(row => row.optionId === job.worker && row.sampleId === job.sample)
+  const at = (time: number) => Number.isSafeInteger(time) && batch.observedMs <= time && time < batch.validUntilMs &&
+    !!option && option.observedMs <= time && time < option.validUntilMs
+  const current = () => at(host.now()) && host.current(structuredClone(job)) === true && at(host.now())
+  return { at, current }
+}
+
+type Window = ReturnType<typeof availability>
+
+function live(host: Host, assignment: Assignment, window: Window) {
   try {
-    if (!current()) return false
+    if (!window.current()) return false
     const row = host.desk.lookup(assignment.op)
-    return row?.live === true && row.status === 'reserved' && row.assignment.digest === assignment.digest
+    const now = host.now()
+    return window.at(now) && now < assignment.expiresAtMs && row?.live === true &&
+      row.status === 'reserved' && row.assignment.digest === assignment.digest
   } catch { return false }
 }
 
-async function prepareOne(job: Choice, step: Step, host: Host, current: () => boolean) {
+async function prepareOne(job: Choice, step: Step, host: Host, window: Window) {
+  const { current } = window
   const { op, expectedGeneration, ttlMs, branch } = step
   let phase = 'check assignment'
   try {
@@ -113,7 +126,7 @@ async function prepareOne(job: Choice, step: Step, host: Host, current: () => bo
       op, expectedGeneration, ttlMs, base: job.base, packetDigest: digest,
     })
     if (typeof assignment === 'string') return assignment
-    const active = () => live(host, assignment, current)
+    const active = () => live(host, assignment, window)
     let checkout: Checkout | undefined
     if (!review) {
       phase = 'reconcile workspace'
@@ -152,20 +165,16 @@ export async function prepareTeam(snapshot: Batch, catalog: Catalog, steps: Read
     if (!step?.op || drafts.some((other, j) => j !== i && other?.op === step.op)) {
       return { number, reason: 'check operation' }
     }
-    const option = batch.offers.find(row => row.optionId === job.worker && row.sampleId === job.sample)
-    const current = () => {
-      const time = host.now()
-      return Number.isSafeInteger(time) && batch.observedMs <= time && time < batch.validUntilMs &&
-        !!option && option.observedMs <= time && time < option.validUntilMs &&
-        host.current(structuredClone(job)) === true
-    }
-    const outcome = await prepareOne(job, step, host, current)
-    return typeof outcome === 'string' ? { number, op: step.op, reason: outcome } : { number, outcome, current }
+    const window = availability(job, batch, host)
+    const outcome = await prepareOne(job, step, host, window)
+    return typeof outcome === 'string' ? { number, op: step.op, reason: outcome } : { number, outcome, window }
   }))
-  // Another checkout may have taken longer than the first writer's remaining lease.
-  for (const row of outcomes) {
+  const checked = outcomes.map(row => row.reason === undefined && live(host, row.outcome.assignment, row.window))
+  // After every external read, use a single cutoff. A slow sibling can exhaust a faster worker's lease.
+  const cutoff = host.now()
+  for (const [i, row] of outcomes.entries()) {
     if (row.reason !== undefined) result.held.push(row)
-    else if (live(host, row.outcome.assignment, row.current)) result.ready.push(row.outcome)
+    else if (checked[i] && row.window.at(cutoff) && cutoff < row.outcome.assignment.expiresAtMs) result.ready.push(row.outcome)
     else result.held.push({ number: row.number, op: row.outcome.assignment.op, reason: 'recheck worker' })
   }
   return result
