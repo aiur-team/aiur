@@ -115,7 +115,7 @@ function connectors(view: BuildView, content: HTMLElement, cards: Map<string,HTM
 
 // A redraw restores focus and can move content under a pointer at rest. Neither undoes a dismissal.
 // The ticket is the focus key of one opening. Any other focus is a new choice.
-const dismissals = new WeakMap<object,{ ticket?:string, still:boolean }>()
+const dismissals = new WeakMap<object,{ ticket?:string, still:boolean, restoring?:string }>()
 
 /** @internal Scope highlighting, keyboard and touch locks to this authorized paint of the two time views. */
 export function traceAxis(view:BuildView, content:HTMLElement, state:{trace?:boolean}) {
@@ -202,12 +202,27 @@ export function traceAxis(view:BuildView, content:HTMLElement, state:{trace?:boo
     return event.target instanceof Element ? event.target.closest<HTMLElement>('.bd-card')?.dataset : undefined
   }
   const ticket = (event:Event) => card(event)?.id
+  function active(key?:string) {
+    const element = document.activeElement
+    return element instanceof HTMLElement && content.contains(element) && element.dataset.focus===key
+  }
   reset()
   // Build restores focus before this paint returns. Focus on the same ticket after that is a new choice.
+  // In a background tab only the active element changes now. The browser reports focusin on return.
   const prior = dismissals.get(state)
-  let restoring = prior?.ticket
-  if (prior) prior.ticket = undefined
-  queueMicrotask(()=>{ restoring = undefined })
+  // Keep the key while redraws follow each other. Only the check of the latest one may use or clear it.
+  const restoring = prior?.ticket ?? prior?.restoring
+  if (prior) Object.assign(prior,{ ticket:undefined,restoring })
+  queueMicrotask(()=>{
+    if (!prior || !restoring || signal.aborted) return
+    prior.restoring = undefined
+    if (active(restoring)) prior.ticket = restoring
+  })
+  // Focus that moves in a background tab reports nothing to the element it leaves. The window hears of the return first.
+  document.defaultView?.addEventListener('focus',()=>{
+    const dismissed = dismissals.get(state)
+    if (dismissed && !active(dismissed.ticket)) dismissed.ticket = undefined
+  },{signal})
   function hover(event:PointerEvent) {
     if (state.trace && !pinned && event.pointerType!=='touch') highlight(ticket(event) ?? focused)
   }
@@ -223,9 +238,9 @@ export function traceAxis(view:BuildView, content:HTMLElement, state:{trace?:boo
     if (!state.trace || pinned) return
     const id = ticket(event)
     const key = card(event)?.focus, dismissed = dismissals.get(state)
-    if (dismissed && key && (key===restoring || key===dismissed.ticket)) {
+    if (dismissed && key && (key===dismissed.restoring || key===dismissed.ticket)) {
       dismissed.ticket = key
-      restoring = undefined
+      dismissed.restoring = undefined
       return
     }
     if (id) dismissals.delete(state)
