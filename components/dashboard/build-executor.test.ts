@@ -215,6 +215,109 @@ test('another attempt, thread or access starts closed with no draft and no old c
   assert.equal(h.find('executor-footer__panel')!.hidden,true)
 })
 
+test('opening asks for access again before it shows anything', async t => {
+  const lost:[string,(h:Awaited<ReturnType<typeof display>>)=>void,RegExp|null][] = [
+    ['revoked',h=>h.grant(null),null],
+    ['expired',h=>{ h.host.now = () => h.stamp!.expiresAtMs },null],
+    ['no access',h=>h.change(null),null],
+    ['outage',h=>h.change('unavailable'),/Unavailable/],
+    ['removed',h=>{ delete h.host.executor },null],
+  ]
+  for (const [name,change,bar] of lost) {
+    let reads = 0
+    const h = await display(t,{bind:host=>({...host,read(stamp) { reads++; return host.read(stamp) }})})
+    const toggle = h.find('executor-footer__toggle')
+    change(h)
+    reads = 0
+    h.click(toggle)
+    if (['revoked','expired','removed'].includes(name)) assert.equal(reads,0,'ended access asks the host nothing')
+    assert.doesNotMatch(h.text(),/Hello from the Executor/,name)
+    if (bar) assert.match(h.text(),bar)
+    else assert.equal(h.find('executor-footer'),undefined,name)
+    h.click(toggle)
+    assert.doesNotMatch(h.text(),/Hello from the Executor/,name)
+    h.build.dispose()
+  }
+  const other = await display(t)
+  other.type('For the first one')
+  const input = other.input()!
+  other.change({attempt:'two',entries:[{id:'2',attempt:'two',atMs:null,text:'Second session'}]})
+  other.toggle()
+  assert.equal(input.value,'')
+  assert.equal(other.find('executor-footer__panel')!.hidden,true,'another conversation starts closed')
+  assert.doesNotMatch(other.text(),/Hello from the Executor|Second session/)
+  other.toggle()
+  assert.match(other.text(),/Second session/)
+  assert.equal(other.input()!.value,'')
+  other.toggle()
+  const retired = other.find('executor-footer__toggle')
+  other.change({attempt:'three'})
+  assert(other.advance())
+  const next = other.find('executor-footer')
+  assert(other.advance())
+  other.click(retired)
+  assert.equal(other.find('executor-footer'),next,'a retired button leaves the next panel alone')
+
+  const reader = await display(t)
+  reader.change({writable:false,entries:[{id:'2',attempt:'one',atMs:null,text:'Newest line'}]})
+  reader.toggle()
+  assert.match(reader.text(),/Newest line/)
+  assert.match(reader.text(),/Read only/)
+  assert.equal(reader.input(),undefined)
+})
+
+test('a host may refresh Build during a read', async t => {
+  let during = () => {}
+  const h = await display(t,{bind:host=>({...host,read(stamp) {
+    const run = during
+    during = () => {}
+    run()
+    return host.read(stamp)
+  }})})
+  during = () => { h.advance() }
+  h.toggle()
+  assert.equal(h.find('executor-footer__panel')!.hidden,false)
+  assert.match(h.text(),/Hello from the Executor/)
+  h.type('Kept')
+  const input = h.input()
+  during = () => { h.advance() }
+  h.build.refresh()
+  assert.equal(h.input(),input,'the older update leaves the newer panel alone')
+  assert.equal(input!.value,'Kept')
+  h.toggle()
+  during = () => { h.change({attempt:'two',entries:[]}); h.build.refresh() }
+  h.toggle()
+  assert.equal(h.all('executor-footer').length,1)
+  assert.equal(h.find('executor-footer__panel')!.hidden,true)
+  assert.doesNotMatch(h.text(),/Hello from the Executor/)
+  assert.equal(input!.value,'')
+})
+
+test('a host that changes its own reading cannot move a draft to another conversation', async t => {
+  for (const next of [{attempt:'two'},{thread:'other'}]) for (const refresh of [true,false]) {
+    let held:ExecutorReading|undefined
+    const h = await display(t,{bind:host=>({...host,read:stamp=>held ??= {...host.read(stamp) as ExecutorReading}})})
+    h.toggle()
+    h.type('For the first one')
+    const input = h.input()!, send = h.find('cv-send')!
+    Object.assign(held!,next)
+    if (refresh) assert(h.build.refresh())
+    else h.click(send)
+    await setImmediate()
+    assert.equal(h.sent.length,0)
+    assert.equal(input.value,'')
+    assert.notEqual(h.input(),input)
+    assert.equal(h.find('executor-footer__panel')!.hidden,true)
+    h.toggle()
+    h.type('For the next one')
+    h.send()
+    await setImmediate()
+    assert.deepEqual(h.sent.map(({text,scope})=>[text,scope.thread,scope.attempt]),
+      [['For the next one',held!.thread,held!.attempt]])
+    h.build.dispose()
+  }
+})
+
 test('sending checks access again before it reaches the host', async t => {
   const h = await display(t)
   h.toggle()

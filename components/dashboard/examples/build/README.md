@@ -59,7 +59,7 @@ host.executor = buildExecutor({ read: readHeldExecutor, send: sendText, lookup: 
 ```
 
 - `read(stamp)` returns the reading this viewer may see, held locally and bound to the current Build `stamp`. Return `null` without an Executor or access. `'unavailable'`, an error or a reading of another snapshot shows an unavailable bar and hides the conversation. Refresh Build when the reading changes. The panel starts no reads of its own.
-- `writable` is a separate grant from the host. Without it, without `send` or after the session ends, the transcript is read-only. The panel reads access again right before a send. The host must check it too, and match `thread` and `attempt`.
+- `writable` is a separate grant from the host. Without it, without `send` or after the session ends, the transcript is read-only. The panel reads access again before it opens and right before a send. The host must check it too, and match `thread` and `attempt`.
 - **Sent** means the host accepted the message. Set `delivery` on that transcript entry only from [evidence of delivery](CHAT.md). After a lost answer, **Check & retry** asks `lookup` first. A message is plain text and cannot answer a Request.
 - The panel starts closed. The choice, draft and reading place stay through updates of the same thread and attempt. They end with an outage, a lost grant or another conversation. Nothing goes to the address or browser storage.
 - Escape closes the panel while focus is inside it. V0 closed it from anywhere on the page and remembered the choice in browser storage.

@@ -39,9 +39,11 @@ const canWrite = (host: ExecutorHost, sample: ExecutorReading) =>
 
 function read(host: ExecutorHost, view: ExecutorView): ExecutorReading | 'unavailable' | null {
   try {
-    const sample = host.read({ ...view.stamp })
-    if (sample === null) return null
-    if (typeof sample === 'object' && view.accepts(sample.stamp) && count(sample.expiresAtMs) &&
+    const held = host.read({ ...view.stamp })
+    if (held === null) return null
+    // Copy it. The host may reuse its object for another conversation.
+    const sample = held !== 'unavailable' && { ...held }
+    if (sample && view.accepts(sample.stamp) && count(sample.expiresAtMs) &&
         sample.expiresAtMs >= view.stamp.expiresAtMs && label(sample.thread) && label(sample.attempt) &&
         Object.hasOwn(states,sample.state) && Array.isArray(sample.entries)) return sample
   } catch { /* An Executor outage must not retire Build. */ }
@@ -118,7 +120,11 @@ function conversation(host: ExecutorHost, first: ExecutorReading, recheck: (view
   const { root, bar, status } = footer()
   const panel = node('div','executor-footer__panel')
   panel.id = 'executor-'+crypto.randomUUID()
-  const toggle = button('executor-footer__toggle','',()=>show(panel.hidden))
+  const toggle = button('executor-footer__toggle','',()=>{
+    // Access can end between two updates. Read it again before any text appears.
+    if (panel.hidden && !signal.aborted) recheck(view)
+    show(panel.hidden)
+  })
   toggle.setAttribute('aria-controls',panel.id)
   const facts = node('dl','executor-footer__facts')
   const rail = labelled(node('section','executor-footer__rail'),'Executor status')
@@ -230,7 +236,7 @@ function conversation(host: ExecutorHost, first: ExecutorReading, recheck: (view
 export function buildExecutor(host: ExecutorHost): NonNullable<BuildHost['executor']> {
   return ({ root, signal }) => {
     let open: { life: AbortController, panel: ReturnType<typeof conversation> } | undefined
-    let outage = false
+    let outage = false, latest = 0
     function end() {
       const old = open
       open = undefined
@@ -240,9 +246,10 @@ export function buildExecutor(host: ExecutorHost): NonNullable<BuildHost['execut
     }
     signal.addEventListener('abort',end,{once:true})
     return function update(view) {
-      if (signal.aborted || !view.current()) return end()
-      const sample = read(host,view)
-      if (!view.current() || !sample) return end()
+      const turn = ++latest, sample = view.current() ? read(host,view) : null, current = view.current()
+      // The host refreshed Build during the read. That newer update already decided.
+      if (turn !== latest) return
+      if (signal.aborted || !current || !sample) return end()
       if (sample === 'unavailable') {
         if (outage) return
         end()

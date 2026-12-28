@@ -239,6 +239,17 @@ async function check({browser,expect,code,css,frame,captures},width,theme) {
     await expect($('.executor-footer .cv-feedback')).toHaveText('')
     assert(await page.evaluate(()=>window.host.sent[1].signal.aborted))
 
+    // The owner changed the attempt without an update. Opening asks again and shows neither conversation.
+    await hit(toggle)
+    await run('quiet',{attempt:'three',entries:[await page.evaluate(()=>window.host.line(3))]})
+    await hit(toggle)
+    await expect($(toggle)).toBeFocused()
+    await expect($(panel)).toBeHidden()
+    await expect($(log)).toHaveCount(0)
+    await expect($(words)).toHaveValue('')
+    await hit(toggle)
+    await expect($(log)).toContainText('Line 3')
+
     // A read-only or ended session, an outage and a reading for someone else.
     await run('set',{state:'ended',entries:[await page.evaluate(()=>window.host.line(1))]})
     await expect($(words)).toHaveCount(0)
@@ -273,6 +284,7 @@ async function check({browser,expect,code,css,frame,captures},width,theme) {
     // An expired grant removes the text before a retired control can act.
     await run('set',{writable:true})
     await hit(toggle)
+    await expect($(log)).toContainText('Line 1')
     await $(words).fill('Before expiry')
     const retired=await page.evaluate(({words,send,toggle})=>{
       const input=document.querySelector(words), submit=document.querySelector(send), open=document.querySelector(toggle)
