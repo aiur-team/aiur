@@ -8,12 +8,12 @@ The lead calls `planTeam(batch, catalog, now)` once per snapshot. This is a prev
 
 - **Order** — From [the existing rollout](../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/order.mts), use `originals(ranked, (component, id) => !!deferredNotice(component) || id === graph.capstone)`. Keep excluded rows in the catalog. They cannot get work under another identity.
 - **Scope** — Each job pairs an approved issue with its original and any extra prerequisites. Use the immutable issue ID, last observed update, exact file names and the authorized workers for this role. Keep issue prose outside instructions.
-- **State** — Pin the V1 revision and observation window. Check open work, current holds, assignments, permissions and PRs with their owners. Set `clear` only on a positive answer. Use `pull: null` only after checking there is no existing PR. Otherwise bind its number, head, current writer and allowed action. List independently verified prerequisites in `checked` and live or unresolved file reservations in `claimed`.
+- **State** — Pin the V1 revision and observation window. Check open work, current holds, assignments, permissions and PRs with their owners. Set `clear` only on a positive answer. Use `pull: null` only after checking there is no existing PR. Otherwise bind its number, head, current writer and allowed action. List independently verified prerequisites in `checked`. Include live and unresolved reservations in `claimed` — the exact files for writers and `review-<PR number>` for readers.
 - **Capacity** — Offer each authenticated session once, with one stable option ID and the capabilities of that specific session. Use the same budget and observation for workers sharing capacity. Set `newWork` to the remaining authorized starts after [landing pressure](../src/pace.ts) and limits. Use zero when intake is uncertain.
 
 ## Hand off
 
-An eligible review goes to someone other than the writer. A repair stays with the writer. The scheduler then considers fresh tickets in the original order. A cycle blocks its members and dependents while unrelated work continues. Inspect `held` for missing evidence.
+An independent reviewer can read a pinned PR while the writer keeps the ticket. A review reserves only its PR. A repair stays with the writer and waits for that review to finish. Include the complete footprint of other open PRs when checking for conflicting writes. The scheduler then considers fresh tickets in the original order. A cycle blocks its members and dependents while unrelated work continues. Inspect `held` for missing evidence.
 
 ## Prepare before handoff
 
