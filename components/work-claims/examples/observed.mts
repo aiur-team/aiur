@@ -48,39 +48,44 @@ async function list(read: Read, path: string, name: string): Promise<unknown[]> 
   return rows
 }
 
-/**
- * Every attempt of the V1 job for this pull request. The run, its job and the published check must tell the same story.
- * @param assigned - The base of the assignment. V1 can be further by now, and the pull request then has another base.
- */
-async function attempts(read: Read, pull: unknown, head: string, assigned: string): Promise<CheckRun[]> {
-  // A branch that changes the hosted checks would write its own result.
-  const rules = async (ref: string) => {
-    const rows = await read('contents/.github?ref=' + ref)
-    need(Array.isArray(rows) && rows.length && rows.every(row => at(row, 'path') && at(row, 'sha')))
-    return JSON.stringify(rows.map(row => [at(row, 'path'), at(row, 'sha')]))
+/** A branch that changes the hosted checks would write its own result. V1 can also change them after the assignment. */
+async function sameRules(read: Read, commits: string[]) {
+  const seen = new Set<string>()
+  for (const commit of new Set(commits)) {
+    const rows = await read('contents/.github?ref=' + commit)
+    need(Array.isArray(rows) && rows.every(row => typeof at(row, 'path') === 'string' && sha.test(String(at(row, 'sha')))) &&
+      rows.some(row => at(row, 'path') === '.github/workflows' && at(row, 'type') === 'dir'))
+    seen.add(JSON.stringify(rows.map(row => [at(row, 'path'), at(row, 'sha')])))
   }
-  need(await rules(assigned) === await rules(head))
+  need(seen.size === 1)
+}
 
+/** Every attempt of the V1 job for this pull request. The run, its job and the published check must tell the same story. */
+async function attempts(read: Read, pull: unknown, head: string): Promise<CheckRun[]> {
   const runs = await list(read, 'actions/workflows/' + workflowId + '/runs?head_sha=' + head + '&', 'workflow_runs')
   need(runs.length <= 10)
+  // GitHub can rerun an older run after a newer one. The run numbers then no longer give the order.
+  const newest = Math.max(...runs.map(run => Number(at(run, 'run_number'))))
   const found: CheckRun[] = [], known = new Map<unknown, unknown>(), current: unknown[] = []
   for (const run of runs) {
     const id = at(run, 'id'), last = at(run, 'run_attempt'), number = at(run, 'run_number')
-    need(positive(id) && positive(last) && last < 1000 && positive(number) && belongs(run, pull))
+    need(positive(id) && positive(last) && last < 1000 && positive(number) && (last === 1 || number === newest) && belongs(run, pull))
     need(at(run, 'workflow_id') === workflowId && at(run, 'path') === workflow && at(run, 'event') === 'pull_request')
     need(at(run, 'head_sha') === head && at(run, 'head_branch') === at(pull, 'head', 'ref'))
     need(at(run, 'repository', 'id') === repoId && at(run, 'head_repository', 'id') === repoId)
     need(at(run, 'actor', 'id') === at(pull, 'user', 'id') && maintainers.includes(at(run, 'triggering_actor', 'id')))
     const jobs = (await list(read, 'actions/runs/' + id + '/jobs?filter=all&', 'jobs')).filter(job => at(job, 'name') === context)
-    need(jobs.some(job => at(job, 'run_attempt') === last))
+    // One job for each attempt. If two share an attempt, latestChecks finds no order.
+    need(jobs.length === last && positive(at(run, 'check_suite_id')))
     for (const job of jobs) {
       const attempt = at(job, 'run_attempt'), result = outcome(job)
-      need(positive(at(job, 'id')) && !known.has(at(job, 'id')) && at(job, 'run_id') === id && at(job, 'head_sha') === head && positive(attempt) && attempt <= last)
+      need(positive(at(job, 'id')) && !known.has(at(job, 'id')) && at(job, 'run_id') === id && at(job, 'head_sha') === head && at(job, 'head_branch') === at(pull, 'head', 'ref') && positive(attempt) && attempt <= last)
+      need(at(job, 'check_run_url') === 'https://api.github.com/repos/' + repo + '/check-runs/' + at(job, 'id'))
       if (attempt === last) {
         need(outcome(run) === result)
         current.push(at(job, 'id'))
       }
-      known.set(at(job, 'id'), result)
+      known.set(at(job, 'id'), at(run, 'check_suite_id') + ' ' + result)
       found.push({ repo, sha: head, context, producer, attempt: [id, attempt, at(job, 'id')].join('.'), order: number * 1000 + attempt, result, pr: Number(at(pull, 'number')) })
     }
   }
@@ -88,7 +93,7 @@ async function attempts(read: Read, pull: unknown, head: string, assigned: strin
   // Another app or workflow can publish the same job name on this commit. Such a check belongs to no job above.
   const checks = await list(read, 'commits/' + head + '/check-runs?check_name=' + encodeURIComponent(context) + '&filter=all&', 'check_runs')
   need(checks.every(check => at(check, 'app', 'id') === appId && belongs(check, pull) && at(check, 'name') === context && at(check, 'head_sha') === head &&
-    known.get(at(check, 'id')) === outcome(check)))
+    known.get(at(check, 'id')) === at(check, 'check_suite', 'id') + ' ' + outcome(check)))
   need(new Set(checks.map(check => at(check, 'id'))).size === checks.length)
   need(current.every(id => checks.some(check => at(check, 'id') === id)))
   return found
@@ -120,7 +125,8 @@ export async function observed({ assignment, branch, pr, helpers }: Input, check
       need(at(pull, 'user', 'type') === 'User' && maintainers.includes(author))
       const remote = await bound('git/ref/heads/' + branch)
       need(at(remote, 'ref') === ref && at(remote, 'object', 'sha') === head)
-      runs = await attempts(bound, pull, head, assignment.base).catch(() => null)
+      await sameRules(bound, [assignment.base, base, head])
+      runs = await attempts(bound, pull, head).catch(() => null)
       // The checks belong to the revision, so that a rerun or a move of V1 between the readings is a change.
       return { head, scopeHash: JSON.stringify([author, base, runs]), policyRev: 'v1', required: [proof] }
     },
@@ -129,12 +135,15 @@ export async function observed({ assignment, branch, pr, helpers }: Input, check
     storage: { maxBytes: 0, open: async () => null },
   })
   if (found.kind === 'headChanged' || found.kind === 'requirementsChanged') return hold('the pull request or its check changed during the reading')
-  if (found.kind !== 'report') return hold('GitHub does not confirm this open maintainer pull request and its branch')
+  if (found.kind !== 'report') return hold('GitHub does not confirm this open maintainer pull request, its branch and the assigned workflow')
 
   const { head, proofs: [{ verdict }] } = found, passed = verdict === 'satisfied'
   const result = handoff({ ...evidence, upstream: { repoId: assignment.repoId, ref, head, observedAtMs },
     checks: { hosted: passed || verdict === 'failed' ? { head, clean: true, passed } : null } } satisfies Evidence, checkout, clock)
-  return result.kind === 'report' && result.report.head !== local.report.head ? hold('the checkout changed during the report') : result
+  if (result.kind === 'hold') return result
+  // The caller can still change its own object while GitHub answers.
+  if (result.report.head !== local.report.head || result.report.assignment !== local.report.assignment) return hold('the checkout or the assignment changed during the report')
+  return result.report.upstreamReported === 'same' ? result : hold('the branch on GitHub is not at this head, or the reading took too long')
 }
 
 const gh: Read = async path => JSON.parse((await promisify(execFile)('gh', ['api', '--hostname', 'github.com', '--method', 'GET', path],
