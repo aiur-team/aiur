@@ -98,6 +98,16 @@ function split(items: Item[]) {
   }
 }
 
+function* localTicks({ start,end }: Interval, step: number) {
+  const at = new Date(start)
+  at.setMinutes(0,0,0)
+  for (let n=0; n<400 && at.getTime()<=end; n++) {
+    const offset = at.getHours()%step
+    if (!offset && at.getTime()>=start) yield at.getTime()
+    at.setHours(at.getHours()+step-offset)
+  }
+}
+
 function history(view: BuildView, reads: GanttReads, grid: Layout['grid'], span: number, pph: number) {
   const min = span<=2 ? 2.3*13 : 4
   const sectionData = section()
@@ -121,10 +131,10 @@ function history(view: BuildView, reads: GanttReads, grid: Layout['grid'], span:
     sectionData.items.push({ ticket,y,col:grid.flow?0:grid.index.get(ticket.lane)!,time:{height:h,unknown,caption} })
   }
   split(sectionData.items)
-  sectionData.height = height
   sectionData.breaks = []
-  const step = ([1,2,3,6,12,24].find(n=>n*pph>=30) ?? 24)*hour
-  let prior = ''
+  const step = [1,2,3,6,12,24].find(n=>n*pph>=30) ?? 24
+  const format = new Intl.DateTimeFormat(undefined,{ hour:'2-digit',minute:'2-digit',hourCycle:'h23' })
+  let prior = '', nextLabel = 0
   for (const part of scale) {
     if (part.idle) {
       const ms = part.end-part.start
@@ -132,12 +142,17 @@ function history(view: BuildView, reads: GanttReads, grid: Layout['grid'], span:
       sectionData.breaks.push({y:part.y,height:part.height,label})
       continue
     }
-    for (let t = Math.ceil(part.start/step)*step, n=0; t<=part.end && n<400; t+=step,n++) {
-      const date = day(t), sub = new Date(t).toLocaleTimeString(undefined,{ hour:'2-digit',minute:'2-digit',hour12:false })
-      sectionData.labels.push({ y:position(t),title:prior===date?'':date,sub,rule:!!prior && prior!==date })
+    for (const t of localTicks(part,step)) {
+      const y = position(t)
+      // Adjacent segments share an endpoint. A compressed gap can also crowd two distinct ticks.
+      if (y < nextLabel) continue
+      const date = day(t), title = prior===date ? '' : date
+      sectionData.labels.push({ y,title,sub:format.format(t),rule:!!prior && prior!==date })
+      nextLabel = y + (title ? 32 : 16)
       prior = date
     }
   }
+  sectionData.height = Math.max(height,nextLabel)
   return sectionData
 }
 

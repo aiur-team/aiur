@@ -9,7 +9,7 @@ import { PassThrough, Writable } from 'node:stream'
 import test, { after, before } from 'node:test'
 import type { confirmChoice } from '../dialog.ts'
 import type { scopeControls } from '../scope.ts'
-import { address, connect, findBrowser, launch, openPage as open, patience, startBrowser } from './browser.ts'
+import { address, connect, findBrowser, firstPage, launch, openPage as open, patience, startBrowser } from './browser.ts'
 
 type Host = 'dashboard' | 'editor'
 type Scope = Exclude<ReturnType<typeof scopeControls>, string>
@@ -110,6 +110,11 @@ export async function compareControlRoots(page: Page) {
   await page.run(() => { for (const scope of kit.scopes.values()) scope.dispose() })
   return { first, mounted, dialogs, toggled, last: await read(), same: picture === await page.picture() }
 }
+
+test('the browser starts on a blank tab outside the intercepted test pages', async () => {
+  const { targetInfos } = await browser.send('Target.getTargets')
+  assert.ok(Array.isArray(targetInfos) && targetInfos.some(tab => tab?.type === 'page' && tab.url === 'about:blank'))
+})
 
 const dark = 'rgb(237, 238, 240)', light = 'rgb(42, 37, 32)', plain = 'rgb(17, 17, 17)'
 for (const width of [1440, 390]) test(`two hosts keep their own controls and leave the page alone at ${width} pixels`, async () => {
@@ -238,11 +243,31 @@ test('the end of the browser has one reason, whether its pipe or its process end
   }
 })
 
-test('slow creation and a stalled attachment share one startup deadline and one forced shutdown', async t => {
+test('one cold launch can take longer than a warm action without starting a second browser', async t => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1 })
+  const { link, output, written, end } = fake()
+  const result = firstPage(link, Date.now()).then(() => 'ready', e => e.message)
+  t.mock.timers.tick(patience + 500)
+  for (let i = 0; i < written.length && i < 16; i++) {
+    const response = written[i] === 'Target.createTarget' ? { targetId: 'target' } :
+      written[i] === 'Target.attachToTarget' ? { sessionId: 'session' } :
+      written[i] === 'Runtime.evaluate' ? { result: { value: 'ready' } } : {}
+    output.write(JSON.stringify({ id: i + 1, result: response }) + '\0')
+    await new Promise(resolve => { setImmediate(resolve) })
+  }
+  await end('process')
+  await link.close()
+  assert.equal(await result, 'ready')
+  assert.equal(written.filter(method => method === 'Target.createTarget').length, 1)
+  assert.equal(written.at(-1), 'Target.closeTarget')
+})
+
+for (const cold of [true, false]) test((cold ? 'cold' : 'warm') + ' page shares one deadline across creation and attachment', async t => {
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1 })
   const { link, written, output, child, end } = fake()
-  const outcome = open(link, 390).then(() => 'opened', error => [error.message, Date.now() - 1])
-  t.mock.timers.tick(patience - 100)
+  const budget = cold ? 30_000 : 10_000
+  const outcome = (cold ? firstPage(link, Date.now()) : open(link, 390)).then(() => 'opened', error => [error.message, Date.now() - 1])
+  t.mock.timers.tick(budget - 100)
   output.write(JSON.stringify({ id: 1, result: { targetId: 'target' } }) + '\0')
   await new Promise(resolve => { setImmediate(resolve) })
   t.mock.timers.tick(100)
@@ -251,7 +276,7 @@ test('slow creation and a stalled attachment share one startup deadline and one 
   t.mock.timers.tick(3000)
   await end('process')
   await closing
-  assert.deepEqual([await outcome, written, child.killed], [['Browser protocol stalled', patience], ['Target.createTarget', 'Target.attachToTarget', 'Browser.close'], 1])
+  assert.deepEqual([await outcome, written, child.killed], [['Browser protocol stalled', budget], ['Target.createTarget', 'Target.attachToTarget', 'Browser.close'], 1])
 })
 
 test('an explicit protocol failure does not repeat a browser response or private arguments', async () => {

@@ -45,7 +45,8 @@ AIUR_PREPARE_WIRE=1 node scripts/ci/run.mts --base "$base"
 | Model or helper | That model, its types, the inventory and any test that reads the changed file |
 | Documentation | Links, relevant project checks and readers of the changed guide |
 | [API index](docs/api.md) | Check the saved output when the index or its generator changes. An index-only edit runs the generator and selector checks. A generator test alone builds no packages. |
-| Shared CI or unknown scope | All test suites. Check the saved API index only if it or its generator changed. |
+| Existing [selector test](scripts/ci/plan.test.mts) | Run and type-check the selector test. Other edits retain their normal scope. |
+| Shared CI logic, adding or removing the selector test, or unknown scope | All test suites. Check the saved API index only if it or its generator changed. |
 | Missing base or explicit `node scripts/ci/run.mts --all` | All test suites and the saved API index. |
 
 The selector checks its declared readers and fixtures on every run. If a test moves, update its paths and restore any affected coverage in the same change. Removing a repository check runs all suites. Keep at least one test with a component that already has tests. A narrow result covers the selected changes only. Repair a failing base or audit it explicitly before relying on the whole branch.

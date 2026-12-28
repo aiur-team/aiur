@@ -3,7 +3,7 @@ import { attachBuildOrder, type BuildOrder, type GraphRenderer } from '../../bui
 import type { OrderReview } from '../../group-build-order/renderer/review.ts'
 import type { BuildStamp, BuildView } from './build.ts'
 import type { Ticket } from './build-board.ts'
-import { node } from './build-dom.ts'
+import { node, orderReady } from './build-dom.ts'
 import { reading, type RunReads } from './build-readings.ts'
 
 /** Use the exact scoped order and ticket generations that fed projectPlanning. No tracker reads on tab change. */
@@ -85,6 +85,7 @@ function render(view: BuildView, source: OrderViewer, board: NonNullable<ReturnT
           if (view.current() && onBoard.has(row.id)) events.open(row.id,origin)
         }
         reviewOrder(root,review,view.interactive ? open : undefined)
+        view.root.dispatchEvent(new Event(orderReady))
       },
       dispose() { root.replaceChildren() },
     })

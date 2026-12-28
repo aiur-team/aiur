@@ -61,6 +61,22 @@ export async function order({page,$,hit,width,extra}) {
   assert.match(await text($,table+'[data-ticket="5"]'),/68%/)
 }
 
+async function historyTicks($) {
+  const labels=await $('.bd-sec[data-sec=hist] .bd-lbl').evaluateAll(nodes=>nodes.map(el=>{
+    const {top,bottom}=el.getBoundingClientRect()
+    const clipped=Array.from(el.children).some(child=>child.scrollWidth>child.clientWidth)
+    return {top,bottom,clipped,date:el.querySelector('b').textContent,time:el.querySelector('span').textContent}
+  }))
+  const history=await $('.bd-sec[data-sec=hist]').boundingBox()
+  for(const [i,label] of labels.entries()){
+    if(i)assert(label.top>=labels[i-1].bottom,'Overlapping Gantt times at '+label.time)
+    assert(label.bottom<=history.y+history.height,'Gantt time under Live')
+    assert(!label.clipped,'Clipped Gantt date or time')
+  }
+  const dates=labels.filter(row=>row.time==='00:00').map(row=>row.date)
+  assert.deepEqual(dates,['Dec 21','Dec 22'])
+}
+
 export async function gantt({page,$,hit,width,extra}) {
   if(extra!=='only-gantt')await hit(clock)
   await $('.ghist').first().waitFor()
@@ -76,6 +92,7 @@ export async function gantt({page,$,hit,width,extra}) {
   if(extra==='dense') {
     const pair=await $('.ghist').evaluateAll(els=>els.slice(0,2).map(el=>el.getBoundingClientRect().x))
     assert.notEqual(pair[0],pair[1])
+    await historyTicks($)
   }
   await hit('.gplan[data-id="2"]')
   await $('.tk-body').getByText('Open',{exact:true}).waitFor()
@@ -84,6 +101,11 @@ export async function gantt({page,$,hit,width,extra}) {
   await hit('[data-span="7"]')
   assert.equal(await text($,'.bd-zv'),'14%')
   assert.equal(await $('.gplan.bar').count(),3)
+  if(extra==='dense'){
+    await historyTicks($)
+    await hit('[data-span="30"]')
+    await historyTicks($)
+  }
   await hit('[data-span="1"]')
   assert.equal(await $('.gplan.line').count(),3)
   assert(await page.evaluate(()=>document.body.scrollWidth)<=width)
@@ -108,6 +130,48 @@ export async function timing({page,$,hit}) {
   }
 }
 
+async function graphReturn(page,$,hit,target) {
+  const position = () => $('.bd-vp').evaluate(el => [el.scrollTop, el.querySelector('.aiur-bo-graph-wrap').scrollLeft])
+  const key = JSON.stringify(['graph','3','created'])
+  await $('.aiur-bo-graph-wrap').evaluate(el => {
+    el.scrollIntoView({ block:'start' })
+    el.scrollLeft = el.scrollWidth
+  })
+  await hit(target)
+  await $('.tk-body').getByText('Open',{exact:true}).waitFor()
+  const before = await position()
+  assert(before[0]>0)
+  await page.evaluate(()=>{ window.view.delayOrder(); window.view.update() })
+  await $('.tk-body').getByText('Open',{exact:true}).waitFor()
+  assert.equal(await $(target).count(),0)
+  await page.evaluate(()=>window.view.allow())
+  await $(target).waitFor()
+  assert.equal(await $('dialog').count(),1)
+  await page.keyboard.press('Escape')
+  assert.deepEqual([await active(page),await position()],[key,before])
+
+  await page.evaluate(()=>{ window.view.delayOrder(); window.view.refresh() })
+  await next(page)
+  await page.evaluate(()=>{ window.view.refresh(); window.view.allow() })
+  await $(target).waitFor()
+  assert.deepEqual([await active(page),await position()],[key,before])
+
+  await page.keyboard.press('Enter')
+  await $('.tk-body').getByText('Open',{exact:true}).waitFor()
+  await page.evaluate(()=>{ window.view.delayOrder(); window.view.refresh() })
+  await $('.tk-body').getByText('Open',{exact:true}).waitFor()
+  await page.keyboard.press('Escape')
+  await page.evaluate(()=>window.view.allow())
+  await $(target).waitFor()
+  assert.deepEqual([await active(page),await position()],[key,before])
+
+  await page.evaluate(()=>{ window.view.delayOrder(); window.view.refresh() })
+  await $(graph).focus()
+  await page.evaluate(()=>window.view.allow())
+  await $(target).waitFor()
+  assert.equal(await active(page),'view:Build order')
+}
+
 export async function late({page,$,hit}) {
   await hit(graph)
   await next(page)
@@ -120,8 +184,13 @@ export async function late({page,$,hit}) {
   assert.equal(await $('.lr[data-id]').count(),7)
   await hit(graph)
   await $('.aiur-bo-table').waitFor()
-  const old=await $('.aiur-bo-hit').first().elementHandle()
-  await page.evaluate(()=>window.view.revoke())
+  const target = '.aiur-bo-hit[data-id="3"]'
+  await graphReturn(page,$,hit,target)
+  const old=await $(target).elementHandle()
+  await page.evaluate(()=>{ window.view.delayOrder(); window.view.refresh() })
+  await next(page)
+  await page.evaluate(()=>{ window.view.revoke(); window.view.allow() })
+  await next(page)
   await old.evaluate(el=>el.click())
   assert.equal(await $('.aiur-bo, dialog').count(),0)
 }
