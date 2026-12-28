@@ -11,11 +11,14 @@
     "dist/eventRead.js", "dist/eventRead.d.ts",
     "dist/eventPublish.js", "dist/eventPublish.d.ts",
     "dist/eventPage.js", "dist/eventPage.d.ts",
+    "dist/watchBook.js", "dist/watchBook.d.ts",
+    "dist/watches.js", "dist/watches.d.ts",
     "dist/cursor.js", "dist/cursor.d.ts",
     "NOTICE"
   ],
-  "aiurTypes": { "./eventPublish": "node", "./eventRead": "node", "./cursor": "node", "./retained": "node" },
+  "aiurTypes": { "./watches": "node", "./eventPublish": "node", "./eventRead": "node", "./cursor": "node", "./retained": "node" },
   "exports": {
+    "./watches": { "types": "./dist/watches.d.ts", "import": "./dist/watches.js" },
     "./topics": { "types": "./dist/topics.d.ts", "import": "./dist/topics.js" },
     "./retained": { "types": "./dist/retained.d.ts", "import": "./dist/retained.js" },
     "./eventRead": { "types": "./dist/eventRead.d.ts", "import": "./dist/eventRead.js" },
