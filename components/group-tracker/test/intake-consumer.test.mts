@@ -108,6 +108,20 @@ test('after a lost reply, a second host finds the target and the result by key, 
   assert.equal(w.sent.length, 1)
 })
 
+test('keep an exact late receipt across a history outage without disclosing it early', async t => {
+  const { w, host } = world(t)
+  w.lose = true
+  assert.equal((await updateTarget(host(), await inspect(host()), pause, 'k')).kind, 'uncertain')
+  w.lostPage = true
+  assert.deepEqual(await recoverUpdate(host(), 'k'), { kind: 'uncertain', key: 'k', target: ref })
+  w.lostPage = false
+  w.blind = true
+  assert.deepEqual(await recoverUpdate(host(), 'k'), { kind: 'changed', key: 'k', target: ref, receipt: 'R1' })
+  w.granted.set('one o/r', 2)
+  assert.deepEqual(await recoverUpdate(host(), 'k'), { kind: 'inaccessible' })
+  assert.equal(w.sent.length, 1)
+})
+
 test('without a receipt, only a moved label settles a lost edit', async t => {
   const { w, host } = world(t), seen = await inspect(host())
   w.vanish = true

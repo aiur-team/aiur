@@ -113,6 +113,9 @@ export async function recoverUpdate(desk: Desk, key: string): Promise<Outcome> {
   }
   const revoked = denied(desk, saved)
   if (revoked) return revoked
+  // Keep exact receipts before a fallible read, but disclose them only for the same grant and incarnation.
+  const proven = edit && proof && same(proof.edit, edit) && typeof proof.receipt === 'string' && proof.receipt.trim()
+    ? settle(desk, edit, 'changed', proof.receipt) : undefined
   const now = await inspectTarget(desk, request)
   const blocked = denied(desk, saved)
   if (blocked) return blocked
@@ -121,13 +124,12 @@ export async function recoverUpdate(desk: Desk, key: string): Promise<Outcome> {
     if (!now.ticket.generation && edit) return { kind: 'uncertain', key, target: now.ticket.ref }
     return { kind: 'stale', key, target: now.ticket.ref }
   }
+  if (proven) return proven
   if (!pending) return outcome(key, saved)
   const history = labelEvents(now.ticket, edit.label)
   const moved = history?.some(item => item.id === edit.expectedRevision && item.event === 'labeled') &&
     history.at(-1)?.id !== edit.expectedRevision
-  const receipt = proof && same(proof.edit, edit) && typeof proof.receipt === 'string' && proof.receipt.trim()
-    ? proof.receipt : undefined
-  const settled = settle(desk, edit, receipt ? 'changed' : moved ? 'moved' : 'sent', receipt)
+  const settled = settle(desk, edit, moved ? 'moved' : 'sent')
   return denied(desk, saved) ?? settled
 }
 
