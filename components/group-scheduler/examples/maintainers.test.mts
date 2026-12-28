@@ -153,6 +153,12 @@ test('a shared PR gets a single reviewer even if its tickets name different file
   assert.ok(mixed.held.some(h => h.number === 10101 && h.reason === 'overlapping work'))
   assert.deepEqual(mixed.choices[0].scopes, batch.jobs[0].scopes)
   assert.equal(mixed.choices.length, 3)
+  batch.jobs[1].scopes = ['work/../work/9349']
+  for (const claimed of [[], ['work/9349']]) {
+    const unsafe = planTeam({ ...batch, claimed }, catalog, 3)
+    assert.equal(unsafe.problem, 'refresh snapshot')
+    assert.equal(unsafe.choices.length, 0)
+  }
 })
 
 test('a job cannot borrow a prerequisite or a satisfied check from a still-open ticket', () => {

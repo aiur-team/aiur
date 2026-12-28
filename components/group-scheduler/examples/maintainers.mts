@@ -153,6 +153,7 @@ export function planTeam(batch: Batch, catalog: Original[], atMs: number): Plan 
   for (const job of batch.jobs) {
     const pr = batch.issues.find(t => t.number === job.number)?.pull
     if (!pr) continue
+    if (!numbered(pr.number) || !job.scopes.every(canonical)) return hold('refresh snapshot')
     const paths = linked.get(pr.number) ?? new Set<string>()
     for (const scope of job.scopes) paths.add(scope)
     linked.set(pr.number, paths)
