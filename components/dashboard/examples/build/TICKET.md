@@ -11,6 +11,7 @@ host.ticket = ticketPanel(reader, host.now, {
 })
 ```
 
+- **Build snapshot** · Open a ticket in any view to see its pauses, blockers and waiting steps together. The age reflects the oldest planning sample at load. Restricted dependencies stay unnamed. Refresh the board to replace these observations.
 - **Reader** · Return authorized held detail, earlier pages and a subscription. Key by project, repository, ticket and incarnation. Raise the snapshot revision whenever any source, action permission or thread binding changes. Signal denied on access loss. A missing or disconnected stream leaves the view read only. Reconnect with a fresh read.
 - **Context** · Optional synchronous description and native issue action for the exact key and revision. Revalidate any action in the host. Ticket text is plain text. The viewer never resolves an embedded URL or attachment.
 - **Chat** · Resolve the authorized thread for this viewer, ticket, revision and active attempt locally. Return null without permission. Keep drafts private. Honor the abort signal and recheck identity and authorization at the effect. An explicit retry first asks for the original receipt by draft ID and version. An uncertain result cannot authorize another send.
@@ -34,7 +35,7 @@ The [fixture](ticket-host.ts) binds simulated reads, transmission, grant checks 
 node components/dashboard/examples/build/verify-ticket.mjs "$consumer" "$tools" "$existing_capture_directory"
 ```
 
-Omit the last argument for no captures. Tests exercise both themes at 390 and 1440 px, earlier history, five thousand entries, reply loss, retyping, worker change, reconnect, Request replacement, stale details, denial, focus and late callbacks. Coverage is limited to the text composer and local evidence.
+Omit the last argument for no captures. Tests exercise both themes at 390 and 1440 px, simultaneous holds across a refresh, earlier history, five thousand entries, reply loss, retyping, worker change, reconnect, Request replacement, stale details, denial, focus and late callbacks. Coverage is limited to the text composer and local evidence.
 
 ## Provenance
 

@@ -28,6 +28,24 @@ type Reading = ReturnType<typeof reading>
 const date = (at: number) => new Date(at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
 const ticketKey = (row: Ticket) => JSON.stringify([row.id, row.identity.generation])
 
+/** @internal Copy only visible causes for this ticket. The age belongs to the planning read. */
+export function ticketPlan(ticket: Ticket, ageMs: number) {
+  const rows: [string, string][] = []
+  const add = (label: string, causes: Ticket['pauses']) => {
+    const values = causes.map(({ reason, step }) => step ? reason + ' (' + step + ')' : reason)
+    if (values.length) rows.push([label, values.join(' · ')])
+  }
+  add('Paused', ticket.pauses)
+  add('Blocked', ticket.blockers)
+  if (ticket.queueHeld) rows.push(['Queue','On hold'])
+  if (ticket.dependency === 'outside') rows.push(['Dependency','Outside this view'])
+  if (ticket.dependency === 'unmet') rows.push(['Dependency','Waiting for other work'])
+  if (ticket.dependency === 'incomplete') rows.push(['Dependency','Unknown'])
+  if (ticket.stalled) rows.push(['Progress','Stalled'])
+  const snapshot = rows.length ? { ageMs, rows } : undefined
+  return { qpos: ticket.qpos, wave: ticket.wave, snapshot }
+}
+
 function labels(row: Ticket) {
   const cues: string[] = []
   if (row.queueHeld) cues.push('Held')

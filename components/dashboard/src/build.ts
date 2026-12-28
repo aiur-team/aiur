@@ -1,5 +1,5 @@
 import type { Scope } from '../shell.ts'
-import { kanban, step, type Board, type Projection, type Ticket } from './build-board.ts'
+import { kanban, step, ticketPlan, type Board, type Projection, type Ticket } from './build-board.ts'
 import { controls, toolbar, type Filters, type View } from './build-controls.ts'
 import { reading, type RunReads } from './build-readings.ts'
 import { node, rememberScroll, restoreFocus } from './build-dom.ts'
@@ -15,7 +15,7 @@ export type BuildStamp = BuildBinding & {
 type Context = { root: HTMLElement, signal: AbortSignal, current(): boolean }
 type TicketContext = Context & {
   viewer: Pick<BuildBinding, 'actor' | 'account' | 'grantRevision' | 'grant' | 'instance'>
-  plan: Pick<Ticket, 'qpos' | 'wave'>
+  plan: ReturnType<typeof ticketPlan>
   key: { project: string, repository: string, ticket: string, generation: string }, title: string, close(): void
 }
 /** The mounted view can add scoped controls and request a fresh, authorized render. */
@@ -151,7 +151,7 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
     return owns(owner) ? unavailable() : false
   }
 
-  function show(row: Ticket, origin: HTMLElement | undefined, owner: AbortController, opener = origin?.dataset.focus) {
+  function show(row: Ticket, origin: HTMLElement | undefined, owner: AbortController, ageMs: number, opener = origin?.dataset.focus) {
     if (!host.ticket || !current(owner)) return
     panel?.abort()
     if (!current(owner)) return
@@ -172,7 +172,7 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
     opening.signal.addEventListener('abort', () => area.remove(), { once: true })
     const { actor, account, grantRevision, grant, instance } = binding
     const viewer = { actor, account, grantRevision, grant, instance }
-    const plan = { qpos: row.qpos, wave: row.wave }
+    const plan = ticketPlan(row,ageMs)
     try { host.ticket({ root: area, key, viewer, plan, title: row.title, close, current: valid, signal: opening.signal }) }
     catch { close() }
   }
@@ -187,7 +187,7 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
     }
     const open = (id: string, generation: string, origin: HTMLElement) => {
       const row = find(board,{ id, generation })
-      if (row && frame.build.contains(origin)) show(row, origin, owner)
+      if (row && frame.build.contains(origin)) show(row, origin, owner, board.ageMs)
     }
     const laneIds = new Map<string|undefined,number>()
     for (const row of Object.values(all.sections).flat().sort((a,b) => a.id.localeCompare(b.id))) {
@@ -229,7 +229,7 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
     frame.build.append(usage, workers, status, content)
     frame.placeUsage(usage, signal)
     if (state.view === 'Kanban') {
-      const openCard = host.ticket ? (row: Ticket, origin: HTMLElement) => show(row, origin, owner) : undefined
+      const openCard = host.ticket ? (row: Ticket, origin: HTMLElement) => show(row, origin, owner, board.ageMs) : undefined
       draw(vp,view => {
         const more = () => change(() => { state.count += step },'more')
         const grid = kanban(board,display,more,openCard,row => reading(view,row,host.runs))
@@ -243,7 +243,7 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
     if (!current(owner)) return
     if (selected) {
       const row = find(board,selected)
-      if (row) return show(row,undefined,owner,selected.opener)
+      if (row) return show(row,undefined,owner,board.ageMs,selected.opener)
       selected = undefined
     }
     if (focus && !restoreFocus(frame.build, focus)) frame.label.focus({ preventScroll:true })

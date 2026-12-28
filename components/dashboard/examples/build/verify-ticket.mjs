@@ -11,7 +11,16 @@ const tools=createRequire(resolve(toolsRoot,'package.json'))
 const consumer=createRequire(resolve(pkgRoot,'package.json'))
 const { chromium, expect }=tools('@playwright/test')
 const planning=consumer(resolve(pkgRoot,'node_modules/@aiur/build-activity-board/dist/planning.js'))
-const data=await snapshot(planning)
+async function sample(second) {
+  return snapshot(planning,second,0,1,{ configure(read) {
+    read.maxAgeMs=30_000
+    read.activity.observedMs=read.asOfMs-(second?4_000:12_000)
+    const row=read.activity.data.tickets.find(item=>item.id==='5')
+    row.pauses=second?[]:[{reason:'aiur:paused'}]
+    row.blockers=[{reason:'aiur:blocked'},{reason:'prerequisite:X',step:'review'},{reason:'request:Q',step:'review'}]
+  } })
+}
+const data=await sample(false), resumed=await sample(true)
 const css=['build','build-fonts','build-ticket'].map(name=>readFileSync(consumer.resolve('@aiur/dashboard/'+name+'.css'),'utf8')).join('\n')
 const source=installedHost(join(import.meta.dirname,'ticket-host.ts'))
 const script=await tools('esbuild').build({stdin:{contents:source,loader:'ts',resolveDir:resolve(pkgRoot)},bundle:true,
@@ -42,7 +51,9 @@ async function run(width,theme) {
     const card='.kb .bd-card[data-id="2"]'
     await hit(card)
     await expect($('.tk-body')).toContainText('Robin',{timeout:1500})
-    await expect($('.tk-body')).not.toContainText('HIDDEN')
+    const conditions=page.getByRole('region',{name:'Build snapshot'})
+    await expect(conditions).toContainText('Outside this view')
+    assert.doesNotMatch(await $('dialog').textContent(),/HIDDEN|secret-|admitted-/)
     const click=text=>page.getByRole('tab',{name:text,exact:true}).click()
     const invoke=(key,arg)=>page.evaluate(([key,arg])=>window.fixture[key](arg),[key,arg])
     const state=()=>invoke('status'), input=$('dialog textarea'), log=$('dialog .cv-main .cv-log')
@@ -137,6 +148,7 @@ async function run(width,theme) {
     await expect($('.bm-art')).toContainText('Description unavailable')
     await invoke('change','failure')
     await expect($('.tk-body')).toContainText('Ticket unavailable')
+    await expect(conditions).toHaveCount(0)
     assert.doesNotMatch(await $('dialog').textContent(),/Robin|Only for Kim/)
     await invoke('change','stale')
     await expect($('.tk-body')).toContainText('Ticket unavailable')
@@ -158,6 +170,35 @@ async function run(width,theme) {
     await expect($('dialog')).toHaveCount(0)
     const final=await state()
     assert.equal(final.releases,final.subscriptions)
+    await page.evaluate(([frame,theme])=>{ window.fixture=window.start(frame,theme) },[data,theme])
+    const active='.kb .bd-card[data-id="5"]'
+    if(mobile) await hit(active)
+    else await $(active).press('Enter')
+    await expect(conditions).toBeVisible({timeout:1500})
+    await expect($('.bm-st')).toContainText('Active')
+    await expect(conditions).toContainText('12s old at load')
+    await expect(conditions).toContainText('Paused')
+    await expect(conditions).toContainText('aiur:paused')
+    async function blocked(){
+      for(const item of ['Blocked','aiur:blocked','prerequisite:X (review)','request:Q (review)'])
+        await expect(conditions).toContainText(item)
+      assert.doesNotMatch(await conditions.innerText(),/HIDDEN|secret-|admitted-/)
+      assert.ok(await conditions.evaluate(el=>el.scrollWidth<=el.clientWidth+1))
+    }
+    await blocked()
+    await capture('holds')
+    assert.equal((await state()).reads,1)
+    assert.equal(await invoke('publish',resumed),true)
+    await expect(conditions).toContainText('4s old at load')
+    await expect(conditions).not.toContainText('Paused')
+    await expect(conditions).not.toContainText('aiur:paused')
+    await blocked()
+    assert.equal((await state()).reads,2)
+    await invoke('deny')
+    await expect(conditions).toHaveCount(0)
+    assert.doesNotMatch(await $('dialog').textContent(),/aiur:blocked|request:Q/)
+    await invoke('revoke')
+    assert.equal((await state()).releases,(await state()).subscriptions)
     assert.deepEqual(errors,[])
     assert.equal(await page.evaluate(()=>performance.getEntriesByType('resource').filter(e=>!e.name.startsWith('data:')).length),0)
     console.log(width,theme,'ok')

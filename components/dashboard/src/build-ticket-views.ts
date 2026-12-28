@@ -6,6 +6,19 @@ import { button, labelled, node } from './build-dom.ts'
 const age = (ms: number | null) => ms === null ? 'Unknown' : ms < 60000 ? '< 1 min ago' : Math.floor(ms / 60000) + ' min ago'
 const earlier = (head: string) => head === 'currentHead' ? '' : ' · Other or unknown head'
 
+/** @internal */
+export type BuildSample = { ageMs: number, rows: readonly [string, string][] }
+
+/** @internal A board sample can be older than the selected ticket’s own details. */
+export function buildConditions(root: HTMLElement, snapshot: BuildSample) {
+  const { ageMs, rows } = snapshot
+  const age = ageMs < 60_000 ? Math.floor(ageMs / 1000) + 's' : Math.floor(ageMs / 60_000) + 'm'
+  const when = Number.isSafeInteger(ageMs) && ageMs >= 0 ? age + ' old at load' : 'Age unknown'
+  const list = node('dl')
+  for (const [label, value] of rows) list.append(node('dt','',label),node('dd','',value))
+  root.append(node('small','','Build · ' + when),list)
+}
+
 /** @internal Show independent owner evidence without inferring permission from a displayed claim. */
 export function summary(detail: Detail, plan?: { qpos: number | null, wave?: number }) {
   const area = node('aside', 'bm-side'), facts = node('div', 'bm-facts')
