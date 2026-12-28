@@ -66,12 +66,24 @@ export function agentTags(view: Gate, row: Ticket, runs?: RunReads) {
   return { Agent, Model, phase: source.phase }
 }
 
+// A reader may reuse its objects for the next row. Keep only our own copy of the fields we check and show.
+function detach({ model, stamp, key, expiresAtMs, startedAtMs, source }: Evidence): Evidence {
+  const { position, coverage, freshness, progress, phase, exit } = source
+  return { model, stamp: { ...stamp }, key: { ...key }, expiresAtMs, startedAtMs, source: {
+    position, coverage, freshness, phase, exit, progress: progress && {
+      percent: progress.percent, observedMs: progress.observedMs, freshness: progress.freshness,
+    },
+  } }
+}
+
 function readRun(view: Gate, row: Ticket, runs: RunReads) {
   try {
-    const key = runs.pin({ ...row.identity })
+    const pin = runs.pin({ ...row.identity })
+    const key = pin && { ...pin }
     if (!key || key.ticket !== row.id || key.generation !== row.identity.generation ||
         !key.run.trim() || !key.attempt.trim() || !count(key.through) || !view.current()) return
-    const proof = runs.read({ ...key })
+    const sample = runs.read({ ...key })
+    const proof = sample && detach(sample)
     if (!proof || !view.accepts(proof.stamp) || !pinFields.every(k => key[k] === proof.key[k]) ||
         !count(proof.expiresAtMs) || proof.expiresAtMs < view.stamp.expiresAtMs) return
     const { source } = proof
