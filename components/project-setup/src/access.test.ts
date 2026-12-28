@@ -378,6 +378,28 @@ test('the view of a saved link serves only the same private service', () => {
   }
 })
 
+test('an approved repair keeps the routes that the owner reviewed, also when the caller edits its copies', () => {
+  for (const edit of ['intended', 'saved', 'none'] as const) {
+    const { host, state, writes } = fixture()
+    const original = previewAccess('serve', host), receipt = applyAccess(original, original.planDigest, host)
+    assert.ok(typeof receipt === 'object' && original.route && state.mapping && state.mapping !== 'unknown')
+    Object.assign(state, { port: 4001, nowMs: 15, expiresAtMs: 40 })
+    const saved = structuredClone(original.route), intended = previewAccess('serve', host).route!
+    const old = savedSlot(host, saved, intended), undo = previewAccess('serve', old, receipt)
+    assert.equal(undo.action, 'remove')
+    if (edit === 'intended') {
+      // The live port and the caller's own route move together while the approval is pending.
+      state.port = 4002
+      intended.target = intended.target.replace('4001', '4002')
+    }
+    if (edit === 'saved') saved.expiresAtMs = 30
+    const held = structuredClone(state), done = applyAccess(undo, undo.planDigest, old)
+    assert.equal(done, edit === 'intended' ? 'stale' : 'removed', edit)
+    assert.equal(writes(), edit === 'intended' ? 1 : 2)
+    if (edit === 'intended') assert.deepEqual(state, held)
+  }
+})
+
 test('remote routes stop at their own deadline and remain removable while local access stays available', () => {
   for (const edge of ['serve', 'funnel', 'cloudflare'] as const) {
     const { host, state, writes } = fixture()
