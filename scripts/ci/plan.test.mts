@@ -22,6 +22,8 @@ const runner = (path: string) => owner('group-runner', path)
 const progress = ['group-providers','group-runner','group-telemetry','run-snapshots']
 // The Runner bundle already packs Model Registry as an optional peer for funded workers.
 const operator = ['cli', 'group-build-order', 'request-service', 'shared-contracts']
+const subscription = ['aiur-sdk','cli','event-journal','shared-contracts']
+const cliHosts = [...new Set([...operator, ...subscription])].sort()
 const landing = ['merge-queue','review-policy']
 const family = ['group-providers','group-runner', ...landing]
 const running = [...progress.filter(name => name !== 'group-providers'), ...landing].sort()
@@ -393,7 +395,7 @@ test('pack the changed owner and installed callers without reaching into unrelat
   assert.ok(tests(service, owner('group-workflow', 'review.test.ts')))
   assert.deepEqual(select(owner('group-workflow', 'review.ts')).packages, ['group-workflow'])
   assert.deepEqual(select('scripts/packages/cases/decision.test.mjs').packages, decision)
-  assert.deepEqual(select(owner('cli', 'output.ts')).packages, operator)
+  assert.deepEqual(select(owner('cli', 'output.ts')).packages, cliHosts)
   assert.ok(tests(service, owner('request','request-widget/card.test.ts')))
   assert.ok(tests(service,decisions))
   assert.ok(!select(owner('request','request-widget/card.ts')).tests.some(path => path.includes('/request-service/')))
@@ -411,7 +413,10 @@ test('pack the changed owner and installed callers without reaching into unrelat
 
 test('a selected command exercises its installed owners without taking the whole CLI catalog', () => {
   assert.deepEqual(select('scripts/packages/cases/operator.handoff.test.mjs').packages, operator)
-  for (const source of ['cli/process', 'request/request-service/cli',
+  assert.deepEqual(select('scripts/packages/cases/subscription.handoff.test.mjs').packages, subscription)
+  assert.deepEqual(select(owner('event-journal','subscriptions.ts')).packages, subscription)
+  assert.deepEqual(select(owner('cli','process.ts')).packages, cliHosts)
+  for (const source of ['request/request-service/cli',
     'group-build-order/planner/orderShow']) {
     assert.deepEqual(select('components/' + source + '.ts').packages, operator)
   }
@@ -441,7 +446,7 @@ test('installed handoffs follow their public inputs without installing the other
   assert.deepEqual(select('scripts/packages/cases/local-endpoint.handoff.test.mjs').packages, endpoint)
   assert.deepEqual(select(owner('project-runtime','src/endpoint.ts')).packages, endpoint)
   assert.deepEqual(select(owner('shared-contracts','src/declaration.ts')).packages,
-    [...new Set([...operator, ...endpoint])].sort())
+    [...new Set([...cliHosts, ...endpoint])].sort())
   assert.deepEqual(dispatch.packages, [...new Set(['group-workflow', ...access, ...endpoint])].sort())
   assert.ok(tests(dispatch, owner('group-workflow', 'review-http.test.ts')))
   assert.deepEqual(select(owner('group-workflow', 'review-http.ts')).packages, ['group-workflow'])

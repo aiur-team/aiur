@@ -12,12 +12,15 @@
     "dist/eventPublish.js", "dist/eventPublish.d.ts",
     "dist/eventPage.js", "dist/eventPage.d.ts",
     "dist/watchBook.js", "dist/watchBook.d.ts",
+    "dist/subscriptions.js", "dist/subscriptions.d.ts",
+    "dist/subscriptionValues.js", "dist/subscriptionValues.d.ts",
     "dist/watches.js", "dist/watches.d.ts",
     "dist/cursor.js", "dist/cursor.d.ts",
     "NOTICE"
   ],
-  "aiurTypes": { "./watches": "node", "./eventPublish": "node", "./eventRead": "node", "./cursor": "node", "./retained": "node" },
+  "aiurTypes": { "./subscriptions": "node", "./watches": "node", "./eventPublish": "node", "./eventRead": "node", "./cursor": "node", "./retained": "node" },
   "exports": {
+    "./subscriptions": { "types": "./dist/subscriptions.d.ts", "import": "./dist/subscriptions.js" },
     "./watches": { "types": "./dist/watches.d.ts", "import": "./dist/watches.js" },
     "./topics": { "types": "./dist/topics.d.ts", "import": "./dist/topics.js" },
     "./retained": { "types": "./dist/retained.d.ts", "import": "./dist/retained.js" },
