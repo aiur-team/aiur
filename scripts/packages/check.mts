@@ -4,7 +4,7 @@ import { copyFileSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync,
 import { join } from 'node:path'
 import { ts } from '../api-docs/inspect.mts'
 import { check, options } from './compile.mts'
-import { casePackages, localPeers, requireCase, scenarios } from './index.mts'
+import { caseImports, handoffName, localPeers, requireCase, scenarios } from './index.mts'
 import { alternate, consumerRoot, install } from './isolated.mts'
 import { pack } from './pack.mts'
 import { consumerInstalls, consumerPrograms, consumerTypes, type Consumer } from './consumer-types.mts'
@@ -123,14 +123,22 @@ try {
   }
   const slugs = new Set(packages.map(pkg => pkg.owner.slug))
   const dir = join(import.meta.dirname, 'cases')
-  for (const name of scenarios.handoff) {
+  const files = readdirSync(dir).sort()
+  const handoffs = files.flatMap(file => handoffName(file) ?? [])
+  for (const name of scenarios.handoff) assert(handoffs.includes(name), 'Missing installed case ' + name)
+  for (const name of handoffs) {
     const file = name + '.test.mjs'
-    const needed = casePackages(file, readFileSync(join(dir, file), 'utf8'))
-    if (!needed.every(slug => slugs.has(slug))) continue
-    const bundles = new Set(needed.flatMap(slug => closure(get(slug))))
+    const imports = caseImports(file, readFileSync(join(dir, file), 'utf8'))
+    if (!imports.every(id => slugs.has(id.split('/')[1]))) continue
+    const bundles = new Set(imports.flatMap(id => {
+      const [, slug, entry] = id.split('/')
+      const pkg = get(slug)
+      return closure(pkg, pkg.owner.manifest.aiurPeers?.['./' + entry])
+    }))
     use(install(work, [...bundles]), [name])
+    console.log('handoff passed', file, [...bundles].map(pkg => pkg.owner.slug).sort().join(' '))
   }
-  for (const file of readdirSync(dir)) {
+  for (const file of files) {
     requireCase(file, readFileSync(join(dir, file), 'utf8'), slugs, exercised, names.includes('--all'))
   }
   for (const files of consumerPrograms(node)) check(ts.createProgram(files, { ...options(), lib: ['lib.es2024.d.ts'], noEmit: true }))
