@@ -2,17 +2,18 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 // Sources: docs/research/2026-12-15-aiur-v1-component-review/implementation/components/BO-16.md, integration/FRESHNESS.md, integration/reviews/14-26.md (V1-16-A to D),
-// components/event-journal/topics.ts, retained.ts and cursor.ts.
+// components/event-journal/topics.ts, retained.ts and cursor.ts. Watch rules in launch/PROGRESS.md and integration/CLI-SURFACE.md (#10050).
 // Domain of the run: topic build.ready of origins A and B, events 7, 8 and 9 (7 also with changed bytes), one live pulse, a journal that keeps two facts
 // and numbers up to three, one replacement of that journal, one work view that connects, leaves, reads one or two facts and loses its saved position, every order.
 // Domain of one page: every newest number up to four, every oldest kept number, one lost row, every cursor in three journals, three limits.
 export const contract = {
   owner: 'BO-16',
-  scope: 'Facts of one topic, from their one numbered entry in a journal to one work view that can be away.',
+  scope: 'Facts of one topic, from the journal to a work view, including the reasons for one shared watch.',
   assumptions: [
     'The journal saves a fact with its number in one step, and a reader sees one moment of it.',
     'Each journal of each project, origin and topic has its own unique generation name. A replacement gets a new one.',
     'The source can give its complete current state after a gap.',
+    'The host serializes watch edits and rechecks claims, access and reported coverage at commit.',
     'Access is decided by the caller and checked again before any result, also a gap, is returned.',
   ],
   invariants: [
@@ -23,12 +24,15 @@ export const contract = {
     'A view without a position begins at the source too. It cannot know whether an earlier journal was replaced.',
     'A damaged page returns no fact and moves no position. A reader without access learns nothing.',
     'A live pulse has no number and no history. If nobody listened, it stays absent.',
+    'An optional edit preserves mandatory reasons. An incomplete report cannot silently retire a reason.',
+    'Handoff keeps only confirmed progress in the same authorized stream. Reading never acknowledges or wakes.',
   ],
-  progress: 'After any failure, reading until the end makes the view current without a wakeup. Each gap costs one fetch: two if the journal was replaced, or lost the next fact, while an earlier gap was still open, and never more.',
+  progress: 'After reauthorization and a complete binding, a missing watch position needs a source snapshot. For a retained view, reading until the end makes the view current without a wakeup. Each gap costs one fetch: two if the journal was replaced, or lost the next fact, while an earlier gap was still open, and never more.',
   exclusions: [
     'In the direct callback model a repeat after expiry may be saved as new. A guarded project publication has a separate recovery check.',
     'The direct append compares digests only. Guarded publication also compares references. The host must supply the correct first or lookup grant.',
     'A listener that fails, and order between two topics. Neither has a promise.',
+    'How the host verifies a watch receipt, stores claims and serializes concurrent updates. BO-50 owns attention.',
     'What an event may start (BO-18), whether the source is right (BO-17), and SQLite itself (its own tests).',
   ],
   tickets: {
@@ -336,4 +340,157 @@ test('BO-16 bounded: one page of every small journal is complete, a gap or refus
     assert.deepEqual(page(damaged, null, 1, true), { is: 'corrupt' })
   const replaced = { generation: 'A2', last: 15, facts: Array.from({ length: 15 }, (_, i) => ({ number: i + 1, id: 'n' + i, digest: 'x' as const })) }
   assert.deepEqual(page(replaced, { generation: 'A1', number: 12 }, 5, true), { is: 'gap', generation: 'A2', oldest: 1 })
+})
+
+// One exact stream. The host supplies increasing claim generations and rechecks access at each step.
+// A confirm is a proved contiguous receipt or a fresh source snapshot, never just a page read.
+type Reason = 'ticket' | 'upstream'
+type Grant = { claim: number, stream: string, allowed: boolean }
+type Watch = Grant & { revision: number, required: readonly Reason[], extra: boolean, complete: boolean, confirmed: number | null }
+type WatchAction = Grant & (
+  | { kind: 'bind', required: readonly Reason[], complete: boolean }
+  | { kind: 'edit', revision: number, extra: boolean }
+  | { kind: 'read' }
+  | { kind: 'confirm', through: number }
+)
+type WatchFault = 'erase other reasons' | 'ignore revision' | 'trust partial' | 'ignore scope' | 'inherit optional' |
+  'start at head' | 'ack on read' | 'wake on read' | 'allow old claim' | 'trust old grant'
+
+function watchStep(w: Watch, a: WatchAction, head: number, fault?: WatchFault) {
+  const reply = (answer: string | number[], watch = w) =>
+    ({ answer, watch, wake: fault === 'wake on read' && Array.isArray(answer) && answer.length > 0 })
+  const same = a.stream === w.stream || fault === 'ignore scope'
+  if (a.kind === 'bind') {
+    if (a.claim < w.claim) return reply('denied')
+    const keep = same && (a.allowed && w.allowed || fault === 'trust old grant')
+    const sameClaim = keep && a.claim === w.claim
+    const prior = sameClaim && !a.complete && fault !== 'trust partial' ? w.required : []
+    const required = a.allowed ? [...new Set([...prior, ...a.required])] : []
+    const extra = (sameClaim || keep && fault === 'inherit optional') && w.extra
+    const confirmed = !keep ? null : fault === 'start at head' ? head : w.confirmed
+    const { claim, stream, allowed, complete } = a
+    return reply('bound', { claim, stream, allowed, complete, revision: w.revision + 1, required, extra, confirmed })
+  }
+  if (!w.allowed || !a.allowed || !same || (a.claim !== w.claim && fault !== 'allow old claim')) return reply('denied')
+  if (a.kind === 'edit') {
+    if (a.revision !== w.revision && fault !== 'ignore revision') return reply('stale')
+    const required = fault === 'erase other reasons' && !a.extra ? [] : w.required
+    return reply('edited', { ...w, extra: a.extra, required, revision: w.revision + 1 })
+  }
+  if (!w.complete) return reply('gap')
+  if (!w.required.length && !w.extra) return reply('absent')
+  if (a.kind === 'confirm') {
+    if (a.through < (w.confirmed ?? 0) || a.through > head) return reply('stale')
+    return reply('confirmed', { ...w, confirmed: a.through })
+  }
+  const through = w.confirmed
+  if (through === null) return reply('gap')
+  const numbers = [1, 2, 3].slice(through, head)
+  return reply(numbers, fault === 'ack on read' ? { ...w, confirmed: head } : w)
+}
+
+// #10050. Start at 1, then interleave registration and a first read with two appends.
+const source = { project: 'P', audience: 'team', ticket: '7', opening: '1', origin: 'repo', topic: 'push', ref: 'main', journal: 'J' }
+const assigned = { claim: 1, stream: JSON.stringify(source), allowed: true }
+const initial: Watch = { ...assigned, required: ['ticket'], extra: false, complete: true, revision: 1, confirmed: 1 }
+
+function watchProbe(fault?: WatchFault) {
+  return (before: Watch, action: WatchAction, head = 3) => {
+    const result = watchStep(before, action, head, fault)
+    assert.equal(result.wake, false, 'hidden wake')
+    return result
+  }
+}
+
+function checkWatches(fault?: WatchFault) {
+  let cases = 0
+  const apply = watchProbe(fault)
+  const inspect = { ...assigned, kind: 'read' } as const
+  const reasons: Reason[][] = [[], ['ticket'], ['upstream'], ['ticket', 'upstream']]
+  for (const required of reasons) for (const extra of [false, true]) {
+    const before = { ...initial, required, extra }
+    const edit = { ...assigned, kind: 'edit', revision: 1, extra: !extra } as const
+    const changed = apply(before, edit).watch
+    assert.deepEqual(changed.required, required, 'required reason lost')
+    assert.equal(changed.extra, !extra)
+    assert.equal(changed.confirmed, before.confirmed)
+    assert.equal(changed.revision, 2)
+    const stale = apply(changed, { ...edit, extra })
+    assert.equal(stale.answer, 'stale', 'stale edit')
+    assert.deepEqual(stale.watch, changed, 'stale edit')
+    assert.deepEqual(apply(before, { ...edit, allowed: false }).watch, before)
+    assert.deepEqual(apply(changed, inspect).answer, required.length || !extra ? [2, 3] : 'absent')
+    for (const reported of reasons) for (const complete of [false, true]) {
+      const refresh = { ...assigned, kind: 'bind', required: reported, complete } as const
+      const next = apply(before, refresh).watch
+      assert.deepEqual(new Set(next.required), new Set(complete ? reported : [...required, ...reported]), 'partial erasure')
+      assert.equal(next.extra, extra)
+      if (!complete) assert.equal(apply(next, inspect).answer, 'gap', 'missing coverage hidden')
+      const hidden = apply(before, { ...refresh, allowed: false }).watch
+      assert.equal(apply(hidden, inspect).answer, 'denied', 'hidden stream exposed')
+      cases++
+    }
+  }
+  return cases
+}
+
+function checkRebinding(fault?: WatchFault) {
+  const apply = watchProbe(fault)
+  const watch = { ...initial, extra: true }
+  const read = { ...assigned, kind: 'read' } as const
+  const bind = { ...assigned, kind: 'bind', required: ['upstream'], complete: true } as const
+  for (const atBind of [1, 2, 3]) for (const atRead of [1, 2, 3]) {
+    if (atRead < atBind) continue
+    const attached = apply(watch, bind, atBind).watch
+    const pending = apply(attached, read, atRead)
+    assert.deepEqual(pending.answer, [2, 3].filter(n => n <= atRead), 'registration skipped an append')
+    assert.deepEqual(pending.watch, attached, 'read acknowledged')
+    assert.deepEqual(apply(pending.watch, read).answer, [2, 3], 'registration skipped an append')
+  }
+  const receipt = { ...assigned, kind: 'confirm', through: 2 } as const
+  const confirmed = apply(apply(watch, bind).watch, receipt).watch
+  assert.equal(apply(confirmed, { ...receipt, through: 1 }).answer, 'stale')
+  assert.equal(apply(confirmed, { ...receipt, through: 4 }).answer, 'stale')
+  const other = { ...bind, claim: 2 }
+  const partial = apply(confirmed, { ...other, complete: false, required: [] }).watch
+  assert.deepEqual(partial.required, [], 'new claim requires a scope check')
+  assert.equal(apply(partial, { ...read, claim: 2 }).answer, 'gap')
+  const next = apply(partial, other).watch
+  assert.equal(next.extra, false, 'personal preference transferred')
+  assert.deepEqual(next.required, ['upstream'])
+  assert.deepEqual(apply(next, { ...read, claim: 2 }).answer, [3], 'pending fact lost on transfer')
+  assert.equal(apply(next, read).answer, 'denied', 'retired claim still reads')
+  for (const late of [bind, { ...receipt, through: 3 }, { ...assigned, kind: 'edit', revision: next.revision, extra: true }] as const)
+    assert.deepEqual(apply(next, late).watch, next, 'superseded claim changed the watch')
+
+  const revoked = apply(confirmed, { ...other, allowed: false }).watch
+  assert.equal(apply(revoked, { ...read, claim: 2 }).answer, 'denied')
+  const restored = apply(revoked, other).watch
+  assert.equal(apply(restored, { ...read, claim: 2 }).answer, 'gap', 'revoked cursor reused')
+
+  for (const field of Object.keys(source)) {
+    const stream = JSON.stringify({ ...source, [field]: 'different' })
+    const replaced = apply(confirmed, { ...other, stream }).watch
+    const inspect = { ...read, claim: 2, stream }
+    assert.equal(apply(replaced, inspect).answer, 'gap', 'foreign position reused')
+    const stale = apply(replaced, { ...receipt, claim: 2 })
+    assert.deepEqual(stale.watch, replaced)
+    const repaired = apply(replaced, { ...inspect, kind: 'confirm', through: 1 }).watch
+    assert.deepEqual(apply(repaired, inspect).answer, [2, 3])
+  }
+}
+
+test('BO-16 watches preserve required reasons and expose incomplete coverage', () => assert.equal(checkWatches(), 64))
+test('BO-16 registration and handoff replay only after the last confirmed position', () => checkRebinding())
+
+test('BO-16 watch negative controls expose lost reasons, skipped facts and forbidden effects', () => {
+  const violations: Record<WatchFault, string> = {
+    'erase other reasons': 'required reason lost', 'ignore revision': 'stale edit', 'trust partial': 'partial erasure',
+    'ignore scope': 'foreign position reused', 'inherit optional': 'personal preference transferred',
+    'start at head': 'registration skipped an append', 'ack on read': 'read acknowledged',
+    'wake on read': 'hidden wake', 'allow old claim': 'retired claim still reads',
+    'trust old grant': 'revoked cursor reused',
+  }
+  for (const fault of Object.keys(violations) as WatchFault[])
+    assert.throws(() => { checkWatches(fault); checkRebinding(fault) }, new RegExp(violations[fault]), fault)
 })
