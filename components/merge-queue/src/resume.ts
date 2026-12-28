@@ -60,11 +60,32 @@ function writer(store: QueueStore, host: QueueHost, request: ReviewRequest, reco
   }
 }
 
+// A group read may have waited behind another observer. Check every saved approval under the same lock.
+function settleGroup(operations: QueueRecord['operations'], original: Submission, read: LandingRead) {
+  const { admissions } = read
+  if (!Array.isArray(admissions) || admissions.length < 2 || read.exit ||
+      !admissions.some(item => same(item, original))) return false
+
+  const updates = new Map<Operation, Resolution>()
+  for (const item of admissions) {
+    const sibling = operations.get(item?.key)
+    if (!sibling || sibling.observation.kind !== 'queued' || !same(submission(sibling.observation), item)) return false
+    const prior = resolution(sibling)
+    if (prior?.kind === 'left') return false
+    const result = confirmLanding(item, read, prior)
+    if (result.kind !== 'landed' || result.commit !== read.history?.path?.[0]?.commit) return false
+    updates.set(sibling, result)
+  }
+  if (updates.size !== admissions.length) return false
+  for (const [row, result] of updates) row.settlement = result
+  return true
+}
+
 async function settle(store: QueueStore, host: QueueHost, observation: Queued) {
   const original = submission(observation)
   let read: LandingRead | undefined
   try {
-    read = await host.landing(structuredClone(original))
+    read = structuredClone(await host.landing(structuredClone(original)))
   } catch {
     return
   }
@@ -72,6 +93,13 @@ async function settle(store: QueueStore, host: QueueHost, observation: Queued) {
   store.transact(({ operations }) => {
     const current = operations.get(original.key)
     if (!current || settled(current) || !same(current.observation, observation)) return
+    if (read.admissions && read.admissions.length > 1) {
+      if (settleGroup(operations, original, read)) return
+      // Keep evidence of an observed commit without treating a disputed group as a release.
+      const held = confirmLanding(original, { ...read, admissions: undefined, exit: undefined }, resolution(current))
+      if (held.kind === 'uncertain') current.settlement = held
+      return
+    }
     current.settlement = confirmLanding(original, read, resolution(current))
   })
 }

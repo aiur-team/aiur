@@ -242,6 +242,42 @@ test('a target without a queue writer gets a preview, and one with two writers o
   }
 })
 
+test('a joined landing pins every admission and settles the group together, even with concurrent observers', async t => {
+  for (const other of ['active', 'changed proof', 'left', 'landed elsewhere', 'same commit']) {
+    const store = shared(t), { sim, host, land } = provider()
+    await resumeQueue(store(), host, [ask('one', 'M', [1]), ask('two', 'M', [2])])
+    const admissions: Submission[] = []
+    await resumeQueue(store(), { ...host, async landing(plan) { admissions.push(plan); return undefined } }, [])
+    assert.equal(admissions.length, 2)
+    // Both the supplied admissions and the host mappings repeat this substitution.
+    if (other === 'changed proof') admissions[1].proofRefs = ['replacement']
+    const members = admissions.flatMap(a => a.members)
+    const route = { kind: 'group', sha: 'group', entries: ['E1', 'E2'] } as const
+    const { repo, branch } = target, commit = 'S', tree = 'tree-S'
+    const read: LandingRead = {
+      history: { repo, branch, path: [{ parent: 'M', commit, tree }], tip: commit }, admissions,
+      mappings: admissions.map(request => ({
+        test: { request, members, tree, route, result: 'success', authorized: true },
+        association: { repo, branch, base: 'M', commit, members, route },
+      })),
+    }
+    const lines = await resumeQueue(store(), { ...host, async landing({ key }) {
+      if (key !== 'one') return
+      if (other === 'left') sim.left.add('two')
+      if (other === 'landed elsewhere' || other === 'same commit') land('two', other === 'same commit' ? 'S' : 'T')
+      await resumeQueue(store(), host, [])
+      return read
+    } }, [])
+    const expected = other === 'changed proof' ? ['one queued', 'two queued']
+      : other === 'left' ? ['one queued', 'two left']
+      : other === 'landed elsewhere' ? ['one queued', 'two landed'] : ['one landed', 'two landed']
+    assert.deepEqual(states(lines), expected, other)
+    sim.offline = true
+    assert.deepEqual(await resumeQueue(store(), host, []), lines, other)
+    assert.deepEqual(sim.sent, ['one', 'two'])
+  }
+})
+
 test('two observers finish one operation, and the later reply never replaces the first final answer', async t => {
   for (const late of ['landed', 'left']) {
     const store = shared(t), { sim, host, land } = provider()
