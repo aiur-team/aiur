@@ -167,6 +167,21 @@ test('the public docs example follows the installed verifier, guide and both ren
   assert.ok(!tests(select('docs/api.md'), spec))
 })
 
+test('a remote pickup follows the worker packet and tool inputs without broadening unrelated cases', () => {
+  const pickup = owner('group-scheduler', 'examples/pickup.test.mts')
+  const command = owner('group-scheduler', 'examples/pickup.mts')
+  assert.deepEqual(select(command).tests, [pickup])
+  const host = owner('group-scheduler', 'examples/pickup-host.mts')
+  assert.deepEqual(select(host).tests, [pickup])
+  for (const file of [
+    'docs/v1.mts', 'docs/formal/BO-30.mts', verify('tools/check.mts'), runner('examples/assignment.mts'),
+    '.agents/skills/aiur-verify/SKILL.md', '.agents/skills/aiur-typescript/SKILL.md',
+    owner('work-claims', 'examples/peer.mts'), owner('workspace-prewarming', 'examples/ready.mts'),
+    owner('workspace-manager', 'examples/local.mts'),
+  ]) assert.ok(tests(select(file), pickup), file)
+  assert.ok(!tests(select(owner('work-claims', 'examples/handoff.mts')), pickup))
+})
+
 test('declared inputs cover skills, subprocesses, rendered assets and the Git fixture', () => {
   for (const guide of [verify('SKILL.md'), '.agents/skills/aiur-verify/SKILL.md', 'docs/v1.mts']) {
     const p = select(guide)
