@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { changeMode } from './settings.ts'
-import { deliver, type DeliveryState, type DeliveryStore, type Direction, type Observation } from './receipts.ts'
+import { deliver, readReceipt, type ReceiptSnapshot, type DeliveryState, type DeliveryStore, type Direction, type Observation } from './receipts.ts'
 
 const x: Direction = {
   source: 'project', channel: 'build', messageId: 'm7', digest: 'd1', recipient: 'worker',
@@ -513,4 +513,127 @@ test('the authority chooses chat or the current event subscription, independentl
   const forged = { ...submit, event: { attention: 'off', revision: 1 } }
   deliver(forged, connect())
   assert.deepEqual(sent.map(row => row.action), ['steer'])
+})
+
+const endpoint = { key: x, kind: 'delivered', atMs: 6 } as const
+
+test('delivery time is the earliest valid observation across batch orders and restarts', () => {
+  const later = { ...endpoint, atMs: 7 }
+  const orders: Observation[][] = [[later, endpoint], [endpoint,later], [queued,later,endpoint], [consumed,endpoint,queued]]
+  for (const facts of orders) {
+    for (const batch of [false,true]) {
+      const {live,connect,journal,sent} = fixture()
+      deliver(submit,connect())
+      live.nowMs = 8
+      for (const events of batch ? [facts] : facts.map(fact=>[fact])) {
+        live.observations = events
+        deliver(inspect,connect())
+      }
+      const record = [...journal.values()][0]!
+      assert.equal(record.deliveredAtMs,6)
+      assert.equal(record.status.receipt,facts.includes(consumed)?'consumed':'delivered')
+      assert.equal(sent.length,1)
+    }
+  }
+})
+
+test('a partial delivery record cannot turn into a new dispatch or prove arrival', () => {
+  const {live,connect,journal,sent} = fixture()
+  deliver(submit,connect())
+  live.nowMs=8
+  live.observations=[endpoint]
+  deliver(inspect,connect())
+  live.observations=[]
+  const saved=[...journal.values()][0]!
+  delete saved.deliveredAtMs
+  assert.equal(deliver(inspect,connect()),'unavailable')
+  delete saved.issued
+  assert.equal(deliver(submit,connect()),'unavailable')
+  assert.equal(sent.length,1)
+})
+
+test('a scoped endpoint acknowledgement advances a queue without claiming a turn or reviving dispatch', () => {
+  const { live, connect, sent } = fixture()
+  deliver(submit, connect())
+  live.observations = [queued]
+  assert.equal(status(deliver(inspect, connect())).receipt, 'queued')
+  live.nowMs = 8
+  live.observations = [endpoint, queued, endpoint, { key: x, kind: 'accepted', turn: 't1', task: 'private' }]
+  const arrived = status(deliver(inspect, connect()))
+  assert.equal(arrived.receipt, 'delivered')
+  assert.equal(arrived.turn, undefined)
+  assert.equal(arrived.acceptedTask, undefined)
+  live.current = y
+  live.settings.mode = 'mute'
+  live.nowMs = 10
+  live.observations = [queued, { ...consumed, key: y }]
+  const replay = status(deliver(submit, connect()))
+  assert.equal(replay.receipt, 'delivered')
+  assert.equal(replay.missed, true)
+  live.observations = [consumed]
+  const seen = status(deliver(inspect, connect()))
+  assert.equal(seen.receipt, 'consumed')
+  assert.equal(seen.turn, 't1')
+  assert.equal(seen.missed, true)
+  assert.equal(sent.length, 1)
+})
+
+test('inspect an immutable original snapshot without dispatch, reconciliation or disclosure of private fields', () => {
+  const { live, connect, journal, sent } = fixture()
+  deliver(submit, connect())
+  const saved = structuredClone([...journal.values()][0]!)
+  const snapshot: ReceiptSnapshot = {
+    saved, lookup: 'existing', nowMs: 8, origin: x, readUntilMs: 20, observations: [],
+  }
+  const original = structuredClone(snapshot)
+  assert.deepEqual(readReceipt(x, snapshot), { receipt: 'unknown', missed: false })
+  const withFacts = (...observations: Observation[]) => readReceipt(x, { ...snapshot, observations })
+  assert.deepEqual(withFacts(queued), { receipt: 'queued', missed: false })
+  for (const atMs of [4, 9, NaN, 6.5]) assert.deepEqual(withFacts({ ...endpoint, atMs }), { receipt: 'unknown', missed: false })
+  for (const field of Object.keys(x) as (keyof Direction)[]) {
+    const key = { ...x, [field]: typeof x[field] === 'boolean' ? false : 'other' }
+    assert.deepEqual(withFacts({ ...endpoint, key }), { receipt: 'unknown', missed: false }, field)
+    assert.equal(readReceipt(key, snapshot), 'locked', field)
+    assert.equal(readReceipt(x, { ...snapshot, saved: { ...saved, key } }), 'locked', field)
+  }
+  assert.deepEqual(withFacts(queued, endpoint, queued), { receipt: 'delivered', missed: false })
+  assert.deepEqual(readReceipt(x, { ...snapshot, nowMs: 10, observations: [endpoint] }), { receipt: 'delivered', missed: true })
+  for (const terminal of [failed, superseded, consumed]) {
+    for (const facts of [[terminal, endpoint], [endpoint, terminal]])
+      assert.deepEqual(withFacts(...facts), { receipt: terminal.kind, missed: false })
+  }
+  assert.equal(withFacts(consumed, endpoint, failed), 'conflict')
+  assert.deepEqual(snapshot, original)
+  assert.deepEqual([...journal.values()], [saved])
+  assert.equal(sent.length, 1)
+  assert.deepEqual(live.observations, [])
+})
+
+test('held messages, pings, expired grants and incomplete journals never manufacture delivery', () => {
+  for (const mode of ['mute', 'async', 'sync'] as const) {
+    const { live, connect, journal } = fixture()
+    live.settings.mode = mode
+    live.target = 'idle'
+    deliver(submit, connect())
+    const saved = [...journal.values()][0]!
+    const snapshot: ReceiptSnapshot = { ...live, lookup: 'existing', nowMs: 8, saved, observations: [endpoint] }
+    assert.deepEqual(readReceipt(x, snapshot), { receipt: mode === 'sync' ? 'delivered' : 'held', missed: false })
+    assert.equal(readReceipt(x, { ...snapshot, readUntilMs: 8 }), 'locked')
+    assert.equal(readReceipt(x, { ...snapshot, readUntilMs: undefined }), 'locked')
+    assert.equal(readReceipt(x, { ...snapshot, lookup: 'unknown' }), 'unavailable')
+    assert.equal(readReceipt(x, { ...snapshot, saved: undefined }), 'unavailable')
+    if (mode !== 'sync') continue
+    for (const partial of [
+      { ...saved, issued: undefined },
+      { ...saved, issued: { ...saved.issued!, atMs: 9 } },
+      { ...saved, status: { ...saved.status, receipt: 'consumed' } },
+      { ...saved, status: { ...saved.status, receipt: 'delivered' } },
+    ]) assert.equal(readReceipt(x, { ...snapshot, saved: partial as typeof saved }), 'unavailable')
+    live.observations = [endpoint]
+    live.nowMs = 8
+    deliver(inspect, connect())
+    const persisted = [...journal.values()][0]!
+    assert.deepEqual(readReceipt(x, { ...snapshot, saved: persisted, observations: [] }), { receipt: 'delivered', missed: false })
+    assert.equal(readReceipt(x, { ...snapshot, saved: { ...persisted, deliveredAtMs: 4 } }), 'unavailable')
+  }
 })
