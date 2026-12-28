@@ -26,8 +26,8 @@ export const contract = {
   ],
   progress: 'After any failure, reading until the end makes the view current without a wakeup. Each gap costs one fetch: two if the journal was replaced, or lost the next fact, while an earlier gap was still open, and never more.',
   exclusions: [
-    'A repeat after its fact expired. It is saved as a new fact, also with changed bytes. The view still shows the event ID once, and keeps the first bytes.',
-    'A changed reference with the same digest. The owner compares the digest only.',
+    'In the direct callback model a repeat after expiry may be saved as new. A guarded project publication has a separate recovery check.',
+    'The direct append compares digests only. Guarded publication also compares references. The host must supply the correct first or lookup grant.',
     'A listener that fails, and order between two topics. Neither has a promise.',
     'What an event may start (BO-18), whether the source is right (BO-17), and SQLite itself (its own tests).',
   ],
@@ -185,6 +185,48 @@ function run(path: Action[], weaker?: Weaker, from = start) {
   })
   return { state, answers: answers.map(({ is }) => is), last: answers.at(-1)!, shown: state.view.shown }
 }
+
+// BO-16 project publication (#10051). One authorized host pins an immutable intent before first
+// use. Once a send is possible it permits only lookups, even across restart or retention loss.
+type Intent = 'original' | 'changed digest' | 'changed reference'
+type PublishFault = 'append on lookup' | 'trust digest alone' | 'late revocation' | 'echo an expired receipt'
+const issue = (step: 'first' | 'lookup', matching: Intent, stored: boolean, current: boolean, fault?: PublishFault) => {
+  if (!current && fault !== 'late revocation') return 'denied'
+  if (stored) {
+    if (matching === 'original' || matching === 'changed reference' && fault === 'trust digest alone') return 'found'
+    return 'conflict'
+  }
+  if (step === 'first' || fault === 'append on lookup') return 'write'
+  return fault === 'echo an expired receipt' ? 'found' : 'uncertain'
+}
+
+function checkPublisher(fault?: PublishFault) {
+  let cases = 0
+  for (const first of [false,true]) for (const evicted of [false,true]) {
+    let writes = 0
+    if (issue('first','original',false,first,fault) === 'write') writes++
+    assert.equal(writes,Number(first),'grant at commit')
+    for (const payload of ['original','changed digest','changed reference'] as const) {
+      for (const grant of [false,true]) {
+        const outcome = issue('lookup',payload,!!writes && !evicted,grant,fault)
+        assert.notEqual(outcome,'write','no new send')
+        if (!grant) assert.equal(outcome,'denied','no access')
+        else if (evicted || !first) assert.equal(outcome,'uncertain','no receipt')
+        else assert.equal(outcome,payload === 'original' ? 'found' : 'conflict','content and reference')
+        cases++
+      }
+    }
+  }
+  return cases
+}
+
+test('BO-16 bounded: a project key survives a lost reply and never grants a second append', () => {
+  assert.equal(checkPublisher(),24)
+  assert.throws(()=>checkPublisher('append on lookup'),/no new send/)
+  assert.throws(()=>checkPublisher('trust digest alone'),/content and reference/)
+  assert.throws(()=>checkPublisher('late revocation'),/grant at commit/)
+  assert.throws(()=>checkPublisher('echo an expired receipt'),/no receipt/)
+})
 
 test('BO-16 allowed: a pulse has no number, and a kept fact is saved, heard once and read once', () => {
   assert.deepEqual(run([connect, pulse]).last, { is: 'live', number: null, calls: 1 })

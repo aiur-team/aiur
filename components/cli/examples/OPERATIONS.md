@@ -68,6 +68,18 @@ message show --key m7 --json
 
 The [host](../../message-delivery/messageShow.ts) resolves the sender’s original handle. Read `value.receipt` for the current stage and `value.missed` for the read deadline. **Delivered** means the endpoint received the message. Only **consumed** confirms a turn read it. Neither grants task approval. An unknown or unavailable result cannot justify resending. See [the same labels in Build](../../dashboard/examples/build/CHAT.md).
 
+## Publish a project fact
+
+```text
+event emit --topic build.ready --key e7 --stdin --json
+```
+
+Supply `{"digest":"sha256:X","ref":"build/7"}` on stdin. The [host](../../event-journal/eventPublish.test.ts) must already know the matching record and its publisher. Select `eventPublish` and `bindEventPublish` from `@aiur/event-journal/eventPublish`. Bound stdin and the complete input to 4 KiB each.
+
+- Permit `build.ready` or a specific `project.*` topic under an authorized `project:<id>` origin. The journal records one reference. No command or wake follows.
+- Reserve a fresh intent once in the host. Keep its key, source, event ID and contents across restarts. Supply `mode: "first"` only to the initial publisher. Recheck its grant through commit.
+- After possible issuance use `mode: "lookup"` with the same key. A duplicate returns the original position. On eviction or an unresolved receipt, reconcile at the source. Never issue a new send to infer the outcome.
+
 ## Read events and inspect the fleet
 
 ```text
