@@ -131,6 +131,42 @@ test('a new head, expired claim or missing tool cannot begin work', async t => {
   }
 })
 
+test('an expired worker offer holds just that handoff, even with a valid batch and claim', async t => {
+  const { host, run, batch, advance, trace } = fixture(t)
+  batch.offers[0].validUntilMs = 20
+  const prepare = host.workspace
+  host.workspace = async (...items) => {
+    const workspace = await prepare(...items)
+    if (items[0].number === 11) advance(10)
+    return workspace
+  }
+  const { held, ready } = await run()
+  assert.deepEqual(ready.map(row => row.assignment.workKey), ['12'])
+  assert.deepEqual(held.map(row => row.number), [11])
+  assert.equal(host.desk.lookup('op-11')?.live, true)
+  assert.ok(!trace.includes('publish aiur/11'))
+})
+
+test('a repair recovers the existing PR head and never publishes a new branch', async t => {
+  for (const stale of [false, true]) {
+    const { run, batch, trace, host } = fixture(t)
+    const head = 'd'.repeat(40)
+    batch.issues[0].pull = { number: 52, head, writer: 'worker-11', action: 'repair' }
+    Object.assign(batch.jobs[0], { pull: 52, head, operation: 'repair' })
+    batch.newWork = 0
+    const prepare = host.workspace
+    host.workspace = async (...items) => {
+      const checkout = await prepare(...items)
+      return checkout && { ...checkout, base: stale ? base : head }
+    }
+    const { ready } = await run()
+    assert.equal(ready.length, stale ? 0 : 1)
+    assert.equal(trace.includes('verify 11'), !stale)
+    assert.ok(!trace.some(item => item.startsWith('publish')))
+    if (!stale) assert.equal(ready[0].checkout?.base, head)
+  }
+})
+
 test('hold missing or altered instructions before reserving any work', async t => {
   const { run, host, steps } = fixture(t)
   steps.delete(12)

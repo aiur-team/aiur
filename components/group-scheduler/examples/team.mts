@@ -152,9 +152,11 @@ export async function prepareTeam(snapshot: Batch, catalog: Catalog, steps: Read
     if (!step?.op || drafts.some((other, j) => j !== i && other?.op === step.op)) {
       return { number, reason: 'check operation' }
     }
+    const option = batch.offers.find(row => row.optionId === job.worker && row.sampleId === job.sample)
     const current = () => {
       const time = host.now()
       return Number.isSafeInteger(time) && batch.observedMs <= time && time < batch.validUntilMs &&
+        !!option && option.observedMs <= time && time < option.validUntilMs &&
         host.current(structuredClone(job)) === true
     }
     const outcome = await prepareOne(job, step, host, current)
