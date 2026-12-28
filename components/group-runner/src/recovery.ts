@@ -108,6 +108,24 @@ function currentAdmission(db: DatabaseSync, key: string, timeout = 0) {
   finally { reader.close() }
 }
 
+function confirmRefusal(
+  db: DatabaseSync, key: string, original: NonNullable<ReturnType<typeof admission>>,
+  check: () => Access | undefined,
+) {
+  const same = (timeout = 0) => isDeepStrictEqual(original, currentAdmission(db, key, timeout))
+  const access = check()
+  if (!access) return
+  try { return same() ? access : undefined }
+  catch (error) {
+    // Only SQLITE_BUSY can spend the caller's wait. Recheck every fact after that one wait.
+    if (!(error instanceof Error) || !('errcode' in error) || error.errcode !== 5) throw error
+  }
+  const timeout = busyTimeout(db)
+  if (!timeout || !same(timeout)) return
+  const latest = check()
+  if (latest && same()) return latest === 'status' ? latest : access
+}
+
 function matchesRefusal(
   proof: AdmissionRefusal | undefined, original: NonNullable<ReturnType<typeof admission>>,
   scope: string[] | null,
@@ -148,12 +166,12 @@ export async function recoverAttempt(key: string, after: number, source: Recover
       if (!source.refusal || source.reservations.isTransaction) return 'uncertain'
       const proof = structuredClone(await source.refusal(attempt))
       if (!matchesRefusal(proof, row, scope)) return 'uncertain'
-      // Wait before checking access. The final read must catch changes during those checks without waiting again.
-      const timeout = busyTimeout(source.reservations)
-      if (timeout && !isDeepStrictEqual(row, currentAdmission(source.reservations, key, timeout))) return 'uncertain'
-      const now = source.access(attempt, generation)
-      if ((now !== 'result' && now !== 'status') || read() !== undefined || source.reservations.isTransaction ||
-          !isDeepStrictEqual(row, currentAdmission(source.reservations, key))) return 'uncertain'
+      const now = confirmRefusal(source.reservations, key, row, () => {
+        const grant = source.access(attempt, generation)
+        if ((grant === 'result' || grant === 'status') && read() === undefined && !source.reservations.isTransaction)
+          return grant
+      })
+      if (!now) return 'uncertain'
       const { nonStart, requestRef } = proof
       return { attempt, disposition: 'ProvenNonStart', events: [],
         ...(access === 'result' && now === 'result' && { nonStart, requestRef }) }

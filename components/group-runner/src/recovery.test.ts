@@ -432,17 +432,20 @@ const competingWriter = `
   const { path, signal, mode } = workerData
   const db = new DatabaseSync(path)
   try {
+    parentPort.postMessage('ready')
+    if (Atomics.wait(signal, 0, 0, 10000) === 'timed-out') throw Error('reader never arrived')
     db.exec('BEGIN EXCLUSIVE')
     if (mode === 'changed') db.exec("UPDATE attempts SET intent='changed' WHERE key='K'")
-    parentPort.postMessage('locked')
-    if (Atomics.wait(signal, 0, 0, 10000) === 'timed-out') throw Error('reader never arrived')
-    if (mode !== 'no wait') Atomics.wait(signal, 0, 1, 100)
     Atomics.store(signal, 0, 2)
+    Atomics.notify(signal, 0)
+    if (mode !== 'no wait') Atomics.wait(signal, 0, 2, 100)
+    else if (Atomics.wait(signal, 0, 2, 10000) === 'timed-out') throw Error('reader never finished')
+    Atomics.store(signal, 0, 3)
     db.exec('COMMIT')
   } finally { db.close() }
 `
 
-for (const mode of ['unchanged', 'arrays', 'changed', 'no wait', 'revoked', 'status', 'late session']) {
+for (const mode of ['unchanged', 'arrays', 'changed', 'no wait', 'revoked', 'status', 'late session', 'late lock']) {
   test('fresh refusal read honors the caller busy timeout with ' + mode, async t => {
     const { source, attempt, path, calls, session } = fixture(t, true)
     const arrays = mode === 'arrays'
@@ -455,13 +458,15 @@ for (const mode of ['unchanged', 'arrays', 'changed', 'no wait', 'revoked', 'sta
     const setting = () => reservations.prepare('PRAGMA busy_timeout').get()
     const before = setting()
     const signal = new Int32Array(new SharedArrayBuffer(4))
-    const release = () => {
+    const lock = () => {
       Atomics.store(signal, 0, 1)
       Atomics.notify(signal, 0)
+      assert.notEqual(Atomics.wait(signal, 0, 1, 10000), 'timed-out')
     }
-    const changed = () => Atomics.load(signal, 0) === 2
+    const changed = () => Atomics.load(signal, 0) === 3
     let exit: Promise<unknown[]> | undefined
     source.access = () => {
+      if (mode === 'late lock' && exit && Atomics.load(signal, 0) === 0) lock()
       if (changed() && mode === 'revoked') return undefined
       if (changed() && mode === 'status') return 'status'
       return 'result'
@@ -474,20 +479,23 @@ for (const mode of ['unchanged', 'arrays', 'changed', 'no wait', 'revoked', 'sta
         workerData: { path, signal, mode },
       })
       exit = once(writer, 'exit')
-      assert.deepEqual(await once(writer, 'message'), ['locked'])
-      if (mode !== 'no wait') release()
+      assert.deepEqual(await once(writer, 'message'), ['ready'])
+      if (mode !== 'late lock') lock()
       return { ...payload, attempt, intentDigest: 'first', disposition: 'ProvenNonStart',
         nonStart: 'denied', requestRef: 'proof', fenced: 'attempt' }
     }
     const result = await recoverAttempt('K', 0, { ...source, reservations }).finally(() => {
-      if (mode === 'no wait') release()
+      if (mode === 'no wait') {
+        Atomics.store(signal, 0, 3)
+        Atomics.notify(signal, 0)
+      }
     })
     assert.deepEqual(await exit, [0])
     assert.deepEqual(setting(), before)
     assert.deepEqual(calls, [])
     const status = { attempt, disposition: 'ProvenNonStart', events: [] }
     if (mode === 'status') assert.deepEqual(result, status)
-    else if (mode === 'unchanged' || arrays) {
+    else if (mode === 'unchanged' || mode === 'late lock' || arrays) {
       assert.deepEqual(result, { ...status, nonStart: 'denied', requestRef: 'proof' })
     } else assert.equal(result, 'uncertain')
   })
