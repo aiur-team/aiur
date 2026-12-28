@@ -33,7 +33,7 @@ function world(t: TestContext, units: Record<string, string> = { short: '5' }) {
   const w = {
     main, ms: 1000, allowed: true,
     /** What the provider did, and what its owner can prove about it. */
-    starts: [] as string[], arrives: true, replies: true, upload: true, truth: new Map<string, Truth>(), 
+    starts: [] as string[], arrives: true, replies: true, upload: true, truth: new Map<string, Truth>(),
     /** The final meter of one attempt. Without it nobody knows the cost, and a missing answer is never a zero. */
     meter: (attempt: string): number | undefined => w.used.get(attempt) ?? (w.metered && !w.starts.includes(attempt) ? 0 : undefined), metered: true, used: new Map<string, number>(), before: new Map<string, () => void>(),
     /** The person approves one attempt and its limit. */
@@ -149,14 +149,15 @@ async function recoverAdmission({ key, intentDigest, place, hosted, deadlineMs, 
   })
   if (lease === 'conflict') return { kind: 'held', why: 'claim is unknown' }
   // The answers above can be old. Everything is read again now, and once more at the start itself.
-  const current = () => lease !== 'lost' && claims.live(place) === key + ' ' + lease.generation && host.allowed() && host.now() < payload.deadlineMs && policy(db) === spend.policyRev && granted(db, spend)
+  const current = () => lease !== 'lost' && claims.live(place) === key + ' ' + lease.generation &&
+    host.allowed() && host.now() < payload.deadlineMs && granted(db, spend, ours.account, limitRef)
   if (!current()) return release() ?? await outcome()
   const admission = effect('admit', () => reserveAttempt(intent, db, { attempt, payload }))
   if (typeof admission === 'string') return release() ?? { kind: 'held', why: admission }
   if (!admission.admitted) return outcome()
   let refused = false
   const session = await openSession({
-    binding: { attempt, route: 'direct', account: 'Q', model: 'm-1', role: 'worker' }, step: 'work', revision: input.revision, required: [], optional: [], maxGuideBytes: 0, tools: { required: [], permitted: [] },
+    binding: { attempt, route: 'direct', account: ours.account, model: 'm-1', role: 'worker' }, step: 'work', revision: input.revision, required: [], optional: [], maxGuideBytes: 0, tools: { required: [], permitted: [] },
     limits: { turns: 1, callsPerTurn: 1, deadlineMs: payload.deadlineMs, spendCap: limitRef }, hosted, progressIntervalMs: 0,
   }, { ...host.provider, open: async binding => effect('start', () => {
     // The provider was not called, and only this caller could call it.
@@ -168,8 +169,20 @@ async function recoverAdmission({ key, intentDigest, place, hosted, deadlineMs, 
   return session.kind === 'ready' ? { kind: 'running' } : outcome()
 }
 const unsettled = (db: DatabaseSync, key: string) => !!db.prepare('SELECT 1 FROM spend_holds WHERE key=? AND open=1').get(key)
-const granted = (db: DatabaseSync, { project, run, attempt, policyRev, ceiling }: ReserveRequest) => !!db.prepare("SELECT 1 FROM spend_grants WHERE project=? AND run=? AND attempt=? AND policyRev=? AND ceiling=? AND enforcement='verified'").get(project, run, attempt, policyRev, ceiling)
-const policy = (db: DatabaseSync) => { const row = db.prepare('SELECT revision, accepting FROM spend_policy').get(); return row?.accepting === 1 ? row.revision : undefined }
+
+function granted(db: DatabaseSync, r: ReserveRequest, account: string, limitRef: string) {
+  // This caller permits included units only. The worker and hold must match the account behind the alias.
+  return !!db.prepare(`SELECT 1 FROM spend_grants g
+    JOIN spend_holds h USING (project, run, attempt, account, unit)
+    JOIN spend_policy p ON p.revision=g.policyRev
+    WHERE p.accepting=1 AND h.open=1 AND h.limitRef=? AND h.key=? AND h.held=g.ceiling
+      AND g.project=? AND g.provider=? AND g.run=? AND g.attempt=?
+      AND g.alias=? AND g.account=? AND g.initiative=? AND g.policyRev=?
+      AND g.enforcementRef=? AND g.unit=? AND g.ceiling=? AND g.enforcement='verified'
+      AND g.includedOnly=1 AND g.overage='blocked'`)
+    .get(limitRef, r.key, r.project, r.provider, r.run, r.attempt, r.account, account, r.initiative,
+      r.policyRev, r.enforcementRef, r.unit, r.ceiling)
+}
 
 const held = { kind: 'held', why: 'launch is uncertain' }, go = (w: World, launch: Launch, options = {}) => recoverAdmission(launch, w, w.host(options))
 
@@ -284,6 +297,13 @@ test('a share, a permission, a deadline or a claim that changes after the reserv
     ['a grant that is taken back', w => { w.main.exec('DELETE FROM spend_grants') }], ['a grant for less', w => { w.main.exec("UPDATE spend_grants SET ceiling='1'") }],
     ['a claim that ran out', w => { w.ms += 60_000 }],
   ]
+  for (const [field, value] of [
+    ['account', 'R'], ['alias', 'other'], ['provider', 'other'], ['initiative', 'other'], ['policyRev', 'v2'],
+    ['enforcementRef', 'other'], ['enforcement', 'advisory'], ['unit', 'money'], ['includedOnly', 0],
+    ['overage', 'possible'], ['overage', 'unknown'], ['overage', null],
+  ] as const) {
+    changes.push([`grant ${field} changed to ${value}`, w => { w.main.prepare(`UPDATE spend_grants SET ${field}=?`).run(value) }])
+  }
   // Right after the reservation, and as the very last thing before the provider is called. A claim cannot run out before it is given.
   for (const [reason, change] of changes) for (const step of ['claim', 'start']) {
     if (reason === 'a claim that ran out' && step === 'claim') continue
@@ -291,6 +311,7 @@ test('a share, a permission, a deadline or a claim that changes after the reserv
     w.before.set(step, () => { change(w) })
     const [left] = reason === 'a smaller share' ? ['2'] : ['5']
     assert.deepEqual([await go(w, launch), w.starts, w.left(), w.exposure()], [{ kind: 'settled', charged: '0', released: '5' }, [], [left], ['short-1 5 0']], name)
+    assert.equal(w.before.has(step), false, name)
     // The same launch is over, and nothing is returned twice.
     assert.deepEqual([(await go(w, launch)).kind, w.starts, w.bills()], ['refused', [], ['0']], name)
   }
