@@ -114,6 +114,7 @@ function connectors(view: BuildView, content: HTMLElement, cards: Map<string,HTM
 }
 
 // A redraw restores focus and can move content under a pointer at rest. Neither undoes a dismissal.
+// The ticket is the focus key of one opening. Any other focus is a new choice.
 const dismissals = new WeakMap<object,{ ticket?:string, still:boolean }>()
 
 /** @internal Scope highlighting, keyboard and touch locks to this authorized paint of the two time views. */
@@ -202,10 +203,11 @@ export function traceAxis(view:BuildView, content:HTMLElement, state:{trace?:boo
   }
   const ticket = (event:Event) => card(event)?.id
   reset()
-  // A dismissal covers one opening of a ticket. It ends once that opening leaves the view.
+  // Build restores focus before this paint returns. Focus on the same ticket after that is a new choice.
   const prior = dismissals.get(state)
-  if (prior && !Array.from(content.querySelectorAll<HTMLElement>('.bd-card')).some(el=>el.dataset.focus===prior.ticket))
-    prior.ticket = undefined
+  let restoring = prior?.ticket
+  if (prior) prior.ticket = undefined
+  queueMicrotask(()=>{ restoring = undefined })
   function hover(event:PointerEvent) {
     if (state.trace && !pinned && event.pointerType!=='touch') highlight(ticket(event) ?? focused)
   }
@@ -220,14 +222,19 @@ export function traceAxis(view:BuildView, content:HTMLElement, state:{trace?:boo
   content.addEventListener('focusin',event=>{
     if (!state.trace || pinned) return
     const id = ticket(event)
-    if (id && dismissals.get(state)?.ticket===card(event)!.focus) return
+    const key = card(event)?.focus, dismissed = dismissals.get(state)
+    if (dismissed && key && (key===restoring || key===dismissed.ticket)) {
+      dismissed.ticket = key
+      restoring = undefined
+      return
+    }
     if (id) dismissals.delete(state)
     highlight(focused = id)
   },{signal})
   content.addEventListener('focusout',event=>{
     const dismissed = dismissals.get(state)
-    // Removing rows for a redraw also reports focusout.
-    if (dismissed && view.current()) dismissed.ticket = undefined
+    // Removing rows for a redraw also reports focusout. So does leaving the window, which keeps the active element.
+    if (dismissed && view.current() && document.activeElement!==event.target) dismissed.ticket = undefined
     if (!pinned && (!(event.relatedTarget instanceof Node) || !content.contains(event.relatedTarget))) highlight(focused = undefined)
   },{signal})
   content.addEventListener('click',event=>{

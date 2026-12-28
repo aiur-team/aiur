@@ -47,6 +47,14 @@ export async function tracing({page,$,hit,width,mobile}) {
       assert.deepEqual(await marked(),visible,'Fresh focus traces again')
     }
   }
+  // Browser Back also changes the view before focus leaves the ticket.
+  const revisited=async(mode,id,visible)=>{
+    await page.keyboard.press('Escape')
+    for(const view of ['kanban',mode]) await $('[data-v='+view+']').evaluate(tab=>tab.click())
+    assert.deepEqual(await marked(),[])
+    await $(row(id)).focus()
+    assert.deepEqual(await marked(),visible,'Focus after a return is a new choice')
+  }
   const replaced=async()=>{
     for(const returns of [false,true]) {
       await $(row(2)).focus()
@@ -135,6 +143,7 @@ export async function tracing({page,$,hit,width,mobile}) {
       assert.deepEqual(await marked(),['4','5','6'],'Leaving returns to the focused ticket')
     }
     await dismissed('4','3',['4','5','6'])
+    await revisited(mode,'4',['4','5','6'])
     assert.equal(await $('.bd-trace-summary sup').count(),0,'A complete sibling chain needs no warning')
     await hit('[data-g=ticket]')
     await $('.bd-opt').filter({hasText:'Held'}).click()

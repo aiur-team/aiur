@@ -77,7 +77,7 @@ test('no discovery by ticket number when a filtered or ambiguous opening lacks a
 })
 
 // The browser is simulated. The packed check in examples/build/traces.mjs uses real layout and input.
-test('a resting pointer cannot replace the trace of the focused ticket', t => {
+test('a resting pointer cannot replace the trace of the focused ticket', async t => {
   const content=simulatedDOM(t), make=()=>document.createElement('div') as unknown as typeof content
   Object.assign(document,{createElementNS:make})
   for(const [name,value] of Object.entries({Element:content.constructor,Node:content.constructor,cancelAnimationFrame(){}})) {
@@ -158,11 +158,26 @@ test('a resting pointer cannot replace the trace of the focused ticket', t => {
       second.dataset.focus='2 first'
       redraw(false)
     }
+    await Promise.resolve()
     send('focusin',second)
     assert.deepEqual(marked(),['1','2'],returns?'a ticket that left and came back traces':'the replacement traces')
     second.dataset.focus='2 first'
     redraw()
   }
+  // Browser Back retires the view while a ticket has focus. The return focuses the view tab instead.
+  send('keydown',second,{key:'Escape'})
+  redraw(false)
+  await Promise.resolve()
+  send('focusin',second)
+  assert.deepEqual(marked(),['1','2'],'focus after a return is a new choice')
+  send('keydown',second,{key:'Escape'})
+  Object.assign(document,{activeElement:second})
+  send('focusout',second,{relatedTarget:null})
+  send('focusin',second)
+  assert.deepEqual(marked(),[],'a return to the browser window is not')
+  Object.assign(document,{activeElement:null})
+  send('focusout',second,{relatedTarget:null})
+  send('focusin',second)
   const hoverReturns=(why:string)=>{
     send('focusout',second,{relatedTarget:null})
     send('pointerover',other)
