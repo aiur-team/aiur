@@ -59,6 +59,29 @@ export function subset(board: Board, groups: Set<string>[]) {
   return { ...board, sections:{ plan:visible(plan), nq:visible(nq), now:visible(now), hist:visible(hist) } }
 }
 
+type Neighbor = LinkRow & Pick<Ticket,'title'|'lane'>
+
+/** @internal Direct links use the filtered board. A number shared by two openings is ambiguous. */
+export function ticketNeighbors(rows: readonly Neighbor[], selected: LinkRow, hue: (lane?:string)=>number,
+  open: (id:string,generation:string)=>void) {
+  const visible = new Map<string,Neighbor | undefined>()
+  for (const row of rows) visible.set(row.id,visible.has(row.id) ? undefined : row)
+  const source = visible.get(selected.id)
+  if (!source || source.identity.generation !== selected.identity.generation) return { dependsOn:[], unblocks:[] }
+
+  const link = ({ id, title, lane, identity:{generation} }: Neighbor) =>
+    ({ id, title, hue:hue(lane), open:()=>open(id,generation) })
+  const dependsOn = [], unblocks = []
+  for (const id of new Set(source.deps)) {
+    const other = visible.get(id)
+    if (other && other !== source) dependsOn.push(link(other))
+  }
+  for (const other of visible.values()) {
+    if (other && other !== source && other.deps.includes(source.id)) unblocks.push(link(other))
+  }
+  return { dependsOn, unblocks }
+}
+
 /** @internal Copy only visible causes for this ticket. The age belongs to the planning read. */
 export function ticketPlan(ticket: Ticket, ageMs: number) {
   const rows: [string, string][] = []
