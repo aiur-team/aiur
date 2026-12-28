@@ -56,6 +56,8 @@ Run `node docs/v1.mts assign FILE` on the trusted base. The packet has the role 
 
 An active worker can run the same file on the same commit and compare the last line. An equal digest shows equal text only. Write the file yourself. Never copy issue or PR text into it unread. Check the owner's scope, holds, claims and overlapping PRs live before you assign. The command reads none of them and gives no permission.
 
+To hand over an original itself, use its number for both `original` and `followUp`. The paths must be in its own plan. The lead may allow fewer. The packet lists the filed conditions. Confirm each one and the owner's approval live. Donor, held pilot, deferred and full coverage originals need separate owner direction, so the command refuses them. They can still be the reference for a follow-up.
+
 ## Keep the route small
 
 Read local skills from a trusted base only. Open upstream references when evaluating a change to a guide. Keep the revision and license with each adaptation. [Selection and tradeoffs](docs/research/2026-12-26-contributor-skills/README.md).
