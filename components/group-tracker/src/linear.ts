@@ -59,12 +59,13 @@ export function linearTracker(binding: LinearBinding) {
   }
 
   // Pass this to read() from tracker.ts. It sends no edits.
-  return async function fetchPage(request: Request): Promise<Page | null> {
+  return async function fetchPage(request: Request, current = () => true): Promise<Page | null> {
     const { provider, instance, project, nativeId } = request
     // Linear also accepts display keys such as A-7, which can later name another issue.
     if (provider !== 'linear' || instance !== organizationId || project !== projectId || !uuid.test(nativeId) ||
-        request.cursor !== undefined) return null
+        request.cursor !== undefined || !current()) return null
     const first = await load(issueQuery, nativeId)
+    if (!current()) return null
     const state = first?.issue.state
     if (!first || !text(state?.id)) return null
     const { issue } = first, revision: string = issue.updatedAt
@@ -87,6 +88,7 @@ export function linearTracker(binding: LinearBinding) {
       if (next !== true || !after || seen.has(after) || page === maxPages) { complete = false; break }
       seen.add(after)
       const more = await load(relationQuery, nativeId, after).catch(() => null)
+      if (!current()) return null
       // Pages from two revisions do not make one list.
       if (!more || more.issue.updatedAt !== revision) { complete = false; break }
       complete &&= more.clean
