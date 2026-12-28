@@ -298,18 +298,35 @@ test('retained files still stop a repair, a moved head, an own review and confli
   assert.equal(changed(b => { for (const i of [0, 1]) b.issues[i].clear = null }), 'unresolved hold')
 })
 
-test('two PRs that share a file can both get a reviewer, but a repair waits', () => {
+test('two PRs that share a file can both get a reviewer, but a repair waits in either order', () => {
   const { batch, catalog, held } = retained(0)
   const pull = { number: 501, head: 'e'.repeat(40), action: 'review' as const, writer: 'A' }
   batch.issues[1].pull = pull
   Object.assign(batch.jobs[1], { pull: 501, head: pull.head, scopes: ['work/9920'] })
   assert.deepEqual(planTeam(batch, catalog, 2).choices.map(x => [x.number, x.worker]), [[9920, 'B'], [9349, 'C']])
-  batch.claimed = []
-  batch.issues[1].pull = { ...pull, action: 'repair' }
-  batch.jobs[1].operation = 'repair'
-  const plan = planTeam(batch, catalog, 2)
-  assert.deepEqual(plan.choices.map(x => x.number), [9920])
-  assert.equal(held(plan, 9349), 'overlapping work')
+  // #9920 ranks before #9349, so each case puts the repair on the other side of the review.
+  for (const [repair, review] of [[1, 0], [0, 1]]) {
+    const b = structuredClone(batch)
+    b.issues[repair].pull!.action = 'repair'
+    b.jobs[repair].operation = 'repair'
+    const [write, read] = [b.jobs[repair], b.jobs[review]]
+    for (const claimed of [[], ['review-' + read.pull]]) {
+      const plan = planTeam({ ...b, claimed }, catalog, 2)
+      assert.deepEqual(plan.choices.map(x => x.number), claimed.length ? [] : [read.number])
+      assert.equal(held(plan, write.number), 'overlapping work')
+    }
+    // A held or unknown PR keeps its files too.
+    b.issues[review].clear = null
+    assert.equal(held(planTeam({ ...b, claimed: [] }, catalog, 2), write.number), 'overlapping work')
+    write.scopes = ['work/other']
+    assert.deepEqual(planTeam({ ...b, claimed: [] }, catalog, 2).choices.map(x => [x.number, x.worker]), [[write.number, 'A']])
+  }
+})
+
+test('a file that looks like a reservation cannot stall work without a PR', () => {
+  const { batch, catalog } = snapshot()
+  batch.claimed = ['review-undefined', 'review-null']
+  assert.equal(planTeam(batch, catalog, 2).choices.length, 3)
 })
 
 test('the real desk keeps the writer and one review of the same PR', t => {
