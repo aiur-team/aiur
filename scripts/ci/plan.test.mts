@@ -99,7 +99,7 @@ test('a generator change verifies the saved result even if no component changed'
     const p = select(input)
     assert.equal(p.apiIndex, true)
     assert.equal(p.apiTools, true)
-    assert.deepEqual(p.tests, [])
+    assert.deepEqual(p.tests, input.endsWith('inspect.mts') ? [sdk] : [])
   }
 })
 
@@ -265,6 +265,7 @@ test('a renamed fixture or its reader needs a new declaration', () => {
   }
 })
 
+const sdk = 'components/aiur-sdk/test/isolated-client.test.ts'
 const outside = 'components/shared-contracts/test/outside-consumer.test.mts'
 
 test('the two wire readers follow each other and their original bytes without unrelated crates', () => {
@@ -470,7 +471,7 @@ test('a combined build cannot supply a missing type-only peer or a private modul
 test('a shared packer change checks all packages without starting unrelated suites', () => {
   const p = select('scripts/packages/pack.mts')
   assert.equal(p.full, undefined)
-  assert.deepEqual(p.tests, [outside])
+  assert.deepEqual(p.tests, [sdk, outside])
   assert.equal(p.wire, false)
   assert.deepEqual(p.models, [])
   assert.ok(p.types.includes('scripts/packages/pack.mts'))
@@ -484,6 +485,15 @@ test('a shared packer change checks all packages without starting unrelated suit
   assert.deepEqual(entries.tests, [])
   assert.equal(entries.wire, false)
   assert.ok(!select(verify('src/page.ts')).checks.includes('checks/package-types.test.mjs'))
+})
+
+test('the independent SDK reader follows exactly the entries used by its installed clients', () => {
+  for (const entry of ['aiur-sdk/bind', 'aiur-sdk/native', 'aiur-sdk/http', 'cli/invoke',
+    'request/request-service/open', 'request/request-service/respond', 'shared-contracts/src/declaration']) {
+    assert.ok(select('components/' + entry + '.ts').tests.includes(sdk), entry)
+  }
+  assert.deepEqual(select('scripts/packages/isolated.mts').tests, [sdk])
+  assert.ok(!select('components/incident-alerts/src/open.ts').tests.includes(sdk))
 })
 
 test('removing a source still checks the installed entries of its surviving owner', () => {
@@ -550,10 +560,10 @@ test('a new ticket can add a source before a maintainer packs it', () => {
   assert.deepEqual(q.packages, ['group-build-order','group-scheduler','group-tickets'])
 })
 
-test('a shared tooling type reaches its callers without running component suites', () => {
+test('a shared tooling type reaches only its actual component consumers', () => {
   for (const input of ['scripts/api-docs/inspect.mts','scripts/packages/index.mts']) {
     const p = select(input)
-    assert.deepEqual(p.tests, [])
+    assert.deepEqual(p.tests, input.endsWith('inspect.mts') ? [sdk] : [])
     assert.ok(p.types.includes('scripts/ci/packages.mts'))
     assert.ok(p.types.includes('scripts/packages/check.mts'))
   }
