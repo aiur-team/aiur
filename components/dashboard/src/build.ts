@@ -57,7 +57,7 @@ export type BuildHost = {
   history?: BuildHistory
   view?: View
   views?: Partial<Record<Exclude<View, 'Kanban'>, Slot>>
-  panels?: Partial<Record<'usage' | 'workers' | 'status', Slot>>
+  panels?: Partial<Record<'usage' | 'workers' | 'status' | 'revision', Slot>>
   runs?: RunReads
   /** Optional Settings control for one independently authorized Project Runtime instance. */
   newStarts?: (view: Pick<BuildView,'stamp'|'signal'|'lifetime'|'current'|'accepts'> &
@@ -276,6 +276,12 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
     if (!current(owner)) return
     frame.build.append(usage, workers, status, content)
     frame.placeUsage(usage, signal)
+    if (host.panels?.revision) {
+      const area = node('div','ax-loaded')
+      draw(area,host.panels.revision)
+      if (!current(owner)) return
+      if (area.children.length) frame.placeRevision(area,signal)
+    }
     if (state.view === 'Kanban') {
       const openCard = host.ticket ? (row: Ticket, origin: HTMLElement) => show(row, origin, owner, {board,hue}) : undefined
       draw(vp,view => {

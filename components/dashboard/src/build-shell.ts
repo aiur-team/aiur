@@ -9,7 +9,7 @@ export type Page = Exclude<typeof pages[number], 'Build'>
 export type Theme = 'dark' | 'light'
 
 // V0 nav-toggle-hook.js, with the choice local to this mount.
-function dragRail(root: HTMLElement, desktop: MediaQueryList, signal: AbortSignal) {
+function dragRail(root: HTMLElement, desktop: MediaQueryList, signal: AbortSignal, changed: () => void) {
   const grip = labelled(node('div','ax-drag aiur-shell__drag'), 'Resize navigation', 'separator')
   grip.tabIndex = 0
   grip.title = 'Drag to resize or click to toggle'
@@ -21,6 +21,7 @@ function dragRail(root: HTMLElement, desktop: MediaQueryList, signal: AbortSigna
   function show(width: number) {
     root.classList.toggle('nav-collapsed', width < 124)
     grip.setAttribute('aria-valuenow', String(width))
+    changed()
   }
   function settle(closed: boolean) {
     const pointer = drag?.id
@@ -182,7 +183,22 @@ export function shell(theme: Theme, links: Partial<Record<Page, () => void>>, si
     root.scrollTo(0, 0)
     body.scrollTo(0, 0)
   })
-  sidebar.prepend(dragRail(root,desktop,signal))
+  let revision: HTMLElement | undefined
+  function moveRevision() {
+    if (!revision) return
+    const destination = desktop.matches && !root.classList.contains('nav-collapsed') ? rail : menu
+    if (revision.parentNode !== destination) destination.append(revision)
+  }
+  function placeRevision(area: HTMLElement, signal: AbortSignal) {
+    revision = area
+    desktop.addEventListener('change',moveRevision,{signal})
+    signal.addEventListener('abort',()=>{
+      area.remove()
+      if (revision === area) revision = undefined
+    },{once:true})
+    moveRevision()
+  }
+  sidebar.prepend(dragRail(root,desktop,signal,moveRevision))
   layout.append(sidebar, page)
   frame.append(heading, layout)
   main.append(frame)
@@ -208,7 +224,7 @@ export function shell(theme: Theme, links: Partial<Record<Page, () => void>>, si
     signal.addEventListener('abort', () => usage.remove(), { once: true })
     place()
   }
-  return { root, main, build, heading, menu, label, status, placeUsage, showCount, linkCommands }
+  return { root, main, build, heading, menu, label, status, placeUsage, placeRevision, showCount, linkCommands }
 }
 
 /** @internal */
