@@ -81,6 +81,20 @@ test('unselected or unknown parent work blocks a stacked pull request', () => {
   assert.equal(preview({ members: [a, stacked([a.pr])] }).kind, 'preview')
 })
 
+test('diagnosis spends no probes on a split that would separate a PR from its parent', () => {
+  const c = candidate(5, 'C'), d = candidate(6, 'D')
+  const members = [a, { ...b, carried: [a.pr] }, c, d]
+  const failed = [members, members.slice(0, 2), members.slice(2)]
+  const frozen = preview({ members })
+  const probes = planProbes(frozen, preview({ members }), failed, 4, true)
+  assert.deepEqual(probes.map(group => group.map(m => m.head).join('')), ['AB', 'CD', 'C', 'D'])
+
+  members[1].carried.length = 0
+  assert.deepEqual(planProbes(frozen, preview({ members }), failed, 4, true), [])
+  const crossing = preview({ members: [a, b, { ...c, carried: [a.pr] }, d] })
+  assert.deepEqual(planProbes(crossing, crossing, failed, 4, true), [])
+})
+
 test('a repeated batch failure splits only a complete, unchanged ordered preview', () => {
   const batch = [a, b, candidate(5, 'C'), candidate(6, 'D'), candidate(7, 'E')]
   const four = batch.slice(0, 4)
