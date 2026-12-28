@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Workflow instance — backend ticket</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="aiur.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bungee&amp;family=Space+Grotesk:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="aiur {{theme}}" style="font-family: var(--sans); color: var(--fg); background: var(--bg);">
+  <header class="top">
+    <span class="logo" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l9 5v10l-9 5-9-5V7z"></path><path d="M12 8v8M8 10l4-2 4 2"></path></svg></span>
+    <span class="wm">aiur</span>
+    <span class="vt">Workflows</span>
+    <span class="crumb">aiur · #8322</span>
+    <span class="sp"></span>
+    <span class="chip good"><i></i>Live</span>
+    <span class="chip">PC · NUC</span>
+  </header>
+  <div class="shell">
+    <div class="side"><dc-import name="Sidebar" active="workflows" hint-size="188px,900px"></dc-import></div>
+    <main class="main">
+      <div class="head">
+        <div style="display: flex; flex-direction: column; gap: 6px; min-width: 0;">
+          <div class="eyebrow">Workflow instance · Deliver a ticket v2 · started 09:12</div>
+          <h1 class="page-title">#8322 Delegate claims across machines</h1>
+          <div class="row" style="gap: 6px;">
+            <span class="chip" style="color: var(--epic-infra); border-color: currentColor;">Gateways</span>
+            <span class="chip">aiur</span>
+            <span class="chip accent">PC</span>
+            <span class="chip good"><i></i>Human review: off · checks gate merge</span>
+            <span class="chip">stage 4 of 5</span>
+            <span class="chip mono">2h 18m since request</span>
+          </div>
+        </div>
+        <span class="sp"></span>
+        <div class="seg" role="group" aria-label="View"><button type="button" class="on">Map</button><a href="Chat.dc.html">Chat</a><a href="Chat.dc.html">Timeline</a></div>
+      </div>
+
+      <section class="panel">
+        <div class="row"><span class="eyebrow">Stages</span><span class="meta">the workflow type picks stages from the work: no UI paths touched, so no mock or prototype</span></div>
+        <div class="wf">
+          <div class="stage done">
+            <div class="sh"><span class="dot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"></path></svg></span><span class="nm">Frame + plan</span><span class="rail"></span></div>
+            <div class="card old"><div class="row" style="gap: 6px;"><span class="disc cx">CX</span><span class="t">Plan: claim lease over gateway RPC</span></div><span class="meta">22m · 1 delegated decision</span></div>
+            <div class="gate ok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"></path></svg>Delegated · Executor</div>
+          </div>
+          <div class="stage skip">
+            <div class="sh"><span class="dot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 12h12"></path></svg></span><span class="nm" style="text-decoration: line-through; color: var(--muted);">Visual mock</span><span class="rail"></span></div>
+            <div class="card plan"><span class="t muted">Skipped</span><span class="meta">rule: no files under src/lib/aiur_web or assets</span></div>
+          </div>
+          <div class="stage back">
+            <div class="sh"><span class="dot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"></path><path d="M4 9h11a5 5 0 0 1 0 10h-3"></path></svg></span><span class="nm">Work + self-review</span><span class="rail"></span></div>
+            <div class="card old"><div class="row" style="gap: 6px;"><span class="chip" style="height: 18px; font-size: .6rem;">#1</span><span class="t">Lease + handoff RPC</span></div><span class="meta">PR #8351 opened after focused checks</span></div>
+            <div class="card old" style="border-color: var(--attn-line);"><div class="row" style="gap: 6px;"><span class="chip attn" style="height: 18px; font-size: .6rem;">#2</span><span class="t">Release lease on NUC restart</span></div><span class="meta">from failed verification · 18m</span></div>
+            <div class="gate none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"></circle></svg>Code review in-lane (ce-code-review)</div>
+          </div>
+          <div class="stage now">
+            <div class="sh"><span class="dot"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="5"></circle></svg></span><span class="nm">CI + land</span><span class="rail"></span></div>
+            <div class="card now" style="--p: 70%;"><div class="row" style="gap: 6px;"><span class="disc run" style="color: var(--super-ink);">CI</span><span class="t">Full suite · 14 of 20 jobs</span></div><span class="meta">head 3f9c2e1 · ≈6m left</span></div>
+            <div class="card"><div class="row" style="gap: 6px;"><span class="disc cl">CL</span><span class="t">Deep review (parallel)</span></div><span class="meta">approved 11:20 · no blockers</span></div>
+            <div class="gate none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"></path></svg>Merge when checks pass</div>
+          </div>
+          <div class="stage">
+            <div class="sh"><span class="dot"><span class="mono" style="font-size: .6rem; font-weight: 700;">5</span></span><span class="nm">Verify in product</span></div>
+            <div class="card old" style="border-color: var(--block-line);"><div class="row" style="gap: 6px;"><span class="chip block" style="height: 18px; font-size: .6rem;">#1 failed</span><span class="meta">10:41</span></div><span class="meta">NUC restart left lease held 5m → back to Work</span></div>
+            <div class="card plan"><span class="t">#2 two-machine dispatch test</span><span class="meta">claim on PC, hand to NUC, restart NUC</span></div>
+            <div class="gate none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>Deterministic check · evidence log</div>
+          </div>
+        </div>
+      </section>
+
+      <div class="grid2">
+        <section class="panel">
+          <div class="row"><span class="eyebrow">Stage timing</span><span class="sp"></span><span class="meta">2h 18m total</span></div>
+          <div class="tstrip" role="img" aria-label="Work 61 percent, CI 27 percent, slot 7 percent, review 5 percent"><span class="w-work" style="width: 61%;"></span><span class="w-ci" style="width: 27%;"></span><span class="w-slot" style="width: 7%;"></span><span class="w-review" style="width: 5%;"></span></div>
+          <div class="row" style="gap: 14px;"><span class="lg"><b class="w-work"></b>work 1h 24m</span><span class="lg"><b class="w-ci"></b>CI 37m</span><span class="lg"><b class="w-slot"></b>slot 10m</span><span class="lg"><b class="w-review"></b>delegated decision 7m</span></div>
+          <table class="tbl">
+            <thead><tr><th>Stage</th><th>Tries</th><th style="text-align: right;">Total</th><th>Waiting cause</th></tr></thead>
+            <tbody>
+              <tr><td>Frame + plan</td><td class="mono">1</td><td class="num">29m</td><td class="muted">Executor answered lease timeout question</td></tr>
+              <tr><td class="muted">Visual mock</td><td class="mono faint">–</td><td class="num faint">0m</td><td class="faint">skipped by rule</td></tr>
+              <tr><td>Work + self-review</td><td class="mono">2</td><td class="num">1h 06m</td><td class="muted">slot on PC (game yield 10m)</td></tr>
+              <tr><td>CI + land</td><td class="mono">2</td><td class="num">31m ▸</td><td class="muted">full CI on merge ref</td></tr>
+              <tr><td>Verify in product</td><td class="mono">1</td><td class="num">12m</td><td class="muted">failed · returned to Work</td></tr>
+            </tbody>
+          </table>
+        </section>
+        <section class="panel">
+          <div class="row"><span class="eyebrow">Evidence</span><span class="sp"></span><span class="meta">backend work shows logs, not screenshots</span></div>
+          <div class="card old"><div class="row"><span class="chip block">verify #1</span><span class="meta">10:41 · NUC</span></div><pre class="mono" style="margin: 0; font-size: .7rem; color: var(--muted); white-space: pre-wrap;">gateway.claim #8329 lease=pc ttl=300s
+nuc restart 10:38:02
+dispatch #8329 refused: lease held by pc (5m)</pre></div>
+          <div class="card"><div class="row"><span class="chip good">focused checks</span><span class="meta">09:58 · PC</span></div><span class="meta">gateway claim tests 18/18 · lease handoff tests 7/7</span></div>
+          <div class="card plan"><span class="meta">verify #2 dispatch log attaches here</span></div>
+        </section>
+      </div>
+    </main>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"light":{"editor":"boolean","default":false},"$preview":{"width":1440,"height":1080}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return { theme: (this.props.light ?? false) ? 'light' : '' };
+  }
+}
+</script>
+</body>
+</html>

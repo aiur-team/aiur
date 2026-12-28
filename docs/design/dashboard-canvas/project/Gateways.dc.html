@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Gateways and build queue</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="aiur.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bungee&amp;family=Space+Grotesk:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="aiur {{theme}}" style="font-family: var(--sans); color: var(--fg); background: var(--bg);">
+  <header class="top">
+    <span class="logo" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l9 5v10l-9 5-9-5V7z"></path><path d="M12 8v8M8 10l4-2 4 2"></path></svg></span>
+    <span class="wm">aiur</span>
+    <span class="vt">Gateways</span>
+    <span class="sp"></span>
+    <span class="chip good"><i></i>Live</span>
+    <span class="chip">PC · NUC</span>
+  </header>
+  <div class="shell">
+    <div class="side"><dc-import name="Sidebar" active="gateways" hint-size="188px,900px"></dc-import></div>
+    <main class="main">
+      <div class="head">
+        <div style="display: flex; flex-direction: column; gap: 6px;">
+          <div class="eyebrow">Machines · repositories · one ordered build queue</div>
+          <h1 class="page-title">Gateways</h1>
+        </div>
+        <span class="sp"></span>
+        <span class="meta">14 of 16 workers active · 62 to go · ETA 51h</span>
+      </div>
+
+      <div class="grid2">
+        <section class="panel">
+          <div class="row"><span class="disc" style="width: 32px; height: 32px;">PC</span><div style="display: flex; flex-direction: column;"><span style="font-weight: 700;">PC</span><span class="meta">daemon 24bcf1e · upgrade window 18:00</span></div><span class="sp"></span><span class="chip good"><i></i>online</span></div>
+          <div class="row" style="flex-wrap: nowrap;"><span class="eyebrow" style="width: 90px;">Workers</span><div class="bar" style="flex: 1;"><span style="width: 80%;"></span></div><span class="mono" style="font-size: .74rem;">8 / 10</span></div>
+          <div class="row" style="gap: 6px;"><span class="eyebrow" style="width: 90px;">Repos</span><span class="chip">aiur</span><span class="chip">ogm-game</span></div>
+          <div class="row" style="gap: 6px;"><span class="eyebrow" style="width: 90px;">Providers</span><span class="chip">Codex first</span><span class="chip">Claude fallback</span></div>
+          <div class="row" style="gap: 6px;"><span class="eyebrow" style="width: 90px;">Rules</span><span class="chip attn">yields to games · cap 4</span><span class="chip">no game assets</span></div>
+        </section>
+        <section class="panel">
+          <div class="row"><span class="disc" style="width: 32px; height: 32px;">NU</span><div style="display: flex; flex-direction: column;"><span style="font-weight: 700;">NUC</span><span class="meta">daemon 24bcf1e · upgrade window 18:30</span></div><span class="sp"></span><span class="chip good"><i></i>online</span></div>
+          <div class="row" style="flex-wrap: nowrap;"><span class="eyebrow" style="width: 90px;">Workers</span><div class="bar" style="flex: 1;"><span style="width: 100%; background: var(--attn);"></span></div><span class="mono" style="font-size: .74rem;">6 / 6</span></div>
+          <div class="row" style="gap: 6px;"><span class="eyebrow" style="width: 90px;">Repos</span><span class="chip">ogm-game</span><span class="chip">ogm-assets</span></div>
+          <div class="row" style="gap: 6px;"><span class="eyebrow" style="width: 90px;">Providers</span><span class="chip">Codex first</span><span class="chip">Claude fallback</span></div>
+          <div class="row" style="gap: 6px;"><span class="eyebrow" style="width: 90px;">Holds</span><span class="chip accent">game assets 38 GB</span><span class="chip">two-browser rig</span></div>
+        </section>
+      </div>
+
+      <div class="grid2" style="grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); align-items: start;">
+        <section class="panel" style="padding: 0; overflow: hidden;">
+          <div class="row" style="padding: 12px 16px 0;">
+            <span class="eyebrow">Build queue</span>
+            <span class="sp"></span>
+            <div class="row" style="gap: 8px; flex-wrap: nowrap;"><span class="chip super">fast lane 3 · max 7</span><span class="meta">ceiling 50% of 14 active · not reserved</span></div>
+          </div>
+          <div style="padding: 10px 16px 0;"><div class="bar" style="height: 10px;" role="img" aria-label="Fast lane uses 3 of 14 workers, ceiling 7"><span style="width: 21.4%; background: var(--super);"></span><span style="width: 28.6%; background: repeating-linear-gradient(90deg, var(--super-soft) 0 4px, transparent 4px 8px);"></span><span style="width: 50%; background: var(--accent); opacity: .55;"></span></div><div class="row meta" style="justify-content: space-between; margin-top: 4px; font-size: .66rem;"><span>fast lane in use 3</span><span>unused fast room → ordinary work</span><span>ordinary 11</span></div></div>
+          <div class="scroll-x" style="border: 0; border-radius: 0; margin-top: 8px;">
+            <table class="tbl">
+              <thead><tr><th style="width: 40px;">#</th><th>Ticket</th><th>Initiative</th><th>Machine</th><th>State</th></tr></thead>
+              <tbody>
+                <tr><td class="mono">1</td><td><span class="mono">#8290</span> Helper exit ends main worker <span class="chip block" style="height: 18px; font-size: .58rem;">defect</span></td><td class="muted">aiur ops</td><td class="mono">PC</td><td><span class="chip accent"><i></i>running</span></td></tr>
+                <tr><td class="mono">2</td><td><span class="mono">#8291</span> Review-round merge closes ticket <span class="chip block" style="height: 18px; font-size: .58rem;">defect</span></td><td class="muted">aiur ops</td><td class="mono">PC</td><td><span class="chip accent"><i></i>running</span></td></tr>
+                <tr><td class="mono">3</td><td><span class="mono">#8292</span> Blocked with no alert <span class="chip block" style="height: 18px; font-size: .58rem;">defect</span></td><td class="muted">aiur ops</td><td class="mono">PC</td><td><span class="chip">review</span></td></tr>
+                <tr style="background: var(--super-soft);"><td class="mono">↯</td><td><span class="mono">#8356</span> Stale usage after reset <span class="chip super" style="height: 18px; font-size: .58rem;">fast</span></td><td class="muted">aiur ops</td><td class="mono">PC</td><td><span class="chip">CI</span></td></tr>
+                <tr><td class="mono">4</td><td><span class="mono">#8322</span> Delegate claims across machines</td><td class="muted">Gateways</td><td class="mono">PC</td><td><span class="chip">CI</span></td></tr>
+                <tr><td class="mono">5</td><td><span class="mono">#8341</span> Cellar entrance torchlight</td><td class="muted">Goblin Cellar</td><td class="mono">NUC</td><td><span class="chip accent"><i></i>prototype</span></td></tr>
+                <tr><td class="mono">6</td><td><span class="mono">#8347</span> Blobs: rejoin after drop</td><td class="muted">Blobs</td><td class="mono">NUC</td><td><span class="chip attn">your answer</span></td></tr>
+                <tr style="background: var(--super-soft);"><td class="mono">↯</td><td><span class="mono">#8358</span> Fix lobby button overlap <span class="chip super" style="height: 18px; font-size: .58rem;">fast</span></td><td class="muted">Blobs</td><td class="mono">NUC</td><td><span class="chip accent"><i></i>running</span></td></tr>
+                <tr><td class="mono">7</td><td><span class="mono">#8333</span> Voice review cards in OGM chat</td><td class="muted">OGM Core</td><td class="mono">PC</td><td><span class="chip accent"><i></i>running</span></td></tr>
+                <tr><td class="mono">8</td><td><span class="mono">#8294</span> Native Workflows engine</td><td class="muted">Workflows</td><td class="mono">PC</td><td><span class="chip accent"><i></i>running</span></td></tr>
+                <tr><td class="mono">9</td><td><span class="mono">#8288</span> Asset index migration</td><td class="muted">OGM Core</td><td class="mono">NUC</td><td><span class="chip block"><i></i>error · holds 11</span></td></tr>
+                <tr><td class="mono">10</td><td><span class="mono">#8329</span> Cellar shop sign set</td><td class="muted">Goblin Cellar</td><td class="mono">NUC</td><td><span class="chip dash">ready</span></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="row" style="padding: 10px 16px 14px;"><span class="meta">↯ fast-lane items skip bulk merge batches; eligibility checked by code (≤2 points, no migration, no policy files)</span><span class="sp"></span><button type="button" class="btn sm">Reorder…</button></div>
+        </section>
+
+        <div style="display: flex; flex-direction: column; gap: 1rem; min-width: 0;">
+          <section class="panel">
+            <div class="row"><span class="eyebrow">Delegation across machines</span><span class="sp"></span><span class="meta">last 24 h</span></div>
+            <div class="card"><div class="row" style="gap: 6px;"><span class="tid">#8329</span><span class="chip">PC</span><span class="faint">→</span><span class="chip accent">NUC</span><span class="sp"></span><span class="meta">10:44</span></div><span class="meta">Needs cellar assets. Lease handed over; PC worker released.</span></div>
+            <div class="card"><div class="row" style="gap: 6px;"><span class="tid">#8333</span><span class="chip">NUC</span><span class="faint">→</span><span class="chip accent">PC</span><span class="sp"></span><span class="meta">09:20</span></div><span class="meta">No assets needed; NUC full. Takes OGM Core overflow on PC.</span></div>
+            <div class="card err"><div class="row" style="gap: 6px;"><span class="tid">#8288</span><span class="chip">NUC</span><span class="sp"></span><span class="meta">yesterday</span></div><span class="meta" style="color: var(--block-ink);">Cannot move: needs assets. One alert raised.</span><a class="meta" href="Commands.dc.html">Open alert ›</a></div>
+          </section>
+          <section class="panel">
+            <div class="row"><span class="eyebrow">Repositories</span></div>
+            <table class="tbl">
+              <thead><tr><th>Repo</th><th>Runs on</th><th style="text-align: right;">Open</th></tr></thead>
+              <tbody>
+                <tr><td>aiur</td><td class="mono">PC</td><td class="num">24</td></tr>
+                <tr><td>ogm-game</td><td class="mono">NUC · PC</td><td class="num">31</td></tr>
+                <tr><td>ogm-assets</td><td class="mono">NUC only</td><td class="num">7</td></tr>
+              </tbody>
+            </table>
+            <a class="btn sm" href="Allocation.dc.html">Effort shares ›</a>
+          </section>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"light":{"editor":"boolean","default":false},"$preview":{"width":1440,"height":1460}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return { theme: (this.props.light ?? false) ? 'light' : '' };
+  }
+}
+</script>
+</body>
+</html>
