@@ -403,3 +403,110 @@ test('a session cursor reads only the authenticated generation and never reveals
   session.progress = [{ ...first, attempt: 'another' }]
   assert.equal(await recoverAttempt('K', 0, local), 'uncertain')
 })
+
+test('a vanished caller can recover an exact fenced refusal before the first session', async t => {
+  for (const local of [false, true]) {
+    const { source, attempt, calls } = fixture(t, local)
+    source.sessions = { transact: (_, decide) => decide(undefined).result }
+    const answer = {
+      attempt, intentDigest: 'first', ...payload, ...(local ? {} : { coordinated: scope }),
+      disposition: 'ProvenNonStart', nonStart: 'denied', requestRef: 'fence-1', fenced: 'attempt',
+    } as const
+    const expected = { attempt, disposition: answer.disposition, events: [] }
+    assert.equal(await recoverAttempt('K', 0, source), 'uncertain')
+    source.refusal = async id => id === attempt ? answer : undefined
+    for (let i = 0; i < 2; i++) {
+      assert.deepEqual(await recoverAttempt('K', 0, source), { ...expected, nonStart: 'denied', requestRef: 'fence-1' })
+    }
+    source.access = () => 'status'
+    assert.deepEqual(await recoverAttempt('K', 0, source), expected)
+    assert.deepEqual(calls, [])
+  }
+})
+
+test('a missing session cannot turn a different or ambiguous admission into a refusal', async t => {
+  const { source, attempt, session, path, calls } = fixture(t)
+  const proof = { attempt, intentDigest: 'first', ...payload, coordinated: scope,
+    disposition: 'ProvenNonStart', nonStart: 'retryable', requestRef: 'proof', fenced: 'attempt' } as const
+  let live: Saved | undefined
+  source.sessions = { transact: (_, decide) => decide(live).result }
+  for (const change of [
+    { disposition: 'Queued' }, { fenced: false }, { fenced: 'one-send' }, { requestRef: ' ' }, { nonStart: null },
+    { attempt: 'other' }, { intentDigest: 'next' }, { limitRef: 'other' }, { inputHash: 'other' },
+    { deadlineMs: 50 }, { revision: 'other' }, { session: 'late' }, { exit: 0 }, { turn: 1 },
+    { coordinated: undefined }, ...Object.keys(scope).map(k => ({ coordinated: { ...scope, [k]: 'other' } })),
+  ]) {
+    source.refusal = async () => Object.assign({}, proof, change) as typeof proof
+    assert.equal(await recoverAttempt('K', 0, source), 'uncertain', JSON.stringify(change))
+  }
+  source.refusal = async () => undefined
+  assert.equal(await recoverAttempt('K', 0, source), 'uncertain')
+  source.refusal = async () => { throw Error('no connection') }
+  assert.equal(await recoverAttempt('K', 0, source), 'uncertain')
+  source.refusal = async () => { live = session; return proof }
+  assert.equal(await recoverAttempt('K', 0, source), 'uncertain')
+  live = undefined
+  source.refusal = async () => { source.access = () => undefined; return proof }
+  assert.equal(await recoverAttempt('K', 0, source), 'uncertain')
+  source.access = () => 'result'
+  source.refusal = async () => {
+    const db = new DatabaseSync(path)
+    try { db.exec("UPDATE attempts SET intent = 'changed' WHERE key = 'K'") } finally { db.close() }
+    return proof
+  }
+  assert.equal(await recoverAttempt('K', 0, source), 'uncertain')
+  assert.deepEqual(calls, [])
+})
+
+test('a separate admission reader sees a change while this connection still reads an old page', async t => {
+  const { attempt, source, path } = fixture(t)
+  const writer = new DatabaseSync(path)
+  t.after(() => writer.close())
+  writer.exec('PRAGMA journal_mode=WAL')
+  const page = source.reservations.prepare('SELECT intent FROM attempts').iterate()
+  try {
+    assert.equal(page.next().done, false)
+    source.sessions = { transact: (_, decide) => decide(undefined).result }
+    source.refusal = async () => {
+      writer.exec("UPDATE attempts SET intent='changed' WHERE key='K'")
+      return { attempt, intentDigest: 'first', ...payload, coordinated: scope,
+        disposition: 'ProvenNonStart', nonStart: 'denied', requestRef: 'proof', fenced: 'attempt' }
+    }
+    assert.equal(await recoverAttempt('K', 0, source), 'uncertain')
+  } finally {
+    page.return?.(undefined)
+  }
+})
+
+test('the final grant check cannot replace the admission or add a session unnoticed', async t => {
+  for (const change of ['late session', 'new admission']) {
+    const { attempt, session, source, path } = fixture(t)
+    let live: Saved | undefined
+    let checks = 0
+    source.access = () => {
+      if (++checks === 2) {
+        if (change === 'late session') live = session
+        else {
+          const writer = new DatabaseSync(path)
+          try { writer.exec("UPDATE attempts SET attempt = 'next' WHERE key = 'K'") }
+          finally { writer.close() }
+        }
+      }
+      return 'result'
+    }
+    source.sessions = { transact: (_, decide) => decide(live).result }
+    source.refusal = async () => ({ attempt, intentDigest: 'first', ...payload, coordinated: scope,
+      disposition: 'ProvenNonStart', nonStart: 'denied', requestRef: 'proof', fenced: 'attempt' })
+    assert.equal(await recoverAttempt('K', 0, source), 'uncertain', change)
+    assert.equal(checks, 2)
+  }
+})
+
+test('ill-formed keys cannot recover an admission stored under the Unicode replacement character', async t => {
+  const { path, source, calls } = fixture(t)
+  const writer = new DatabaseSync(path)
+  try { writer.prepare("UPDATE attempts SET key=? WHERE key='K'").run('\ufffd') }
+  finally { writer.close() }
+  assert.equal(await recoverAttempt('\ud800', 0, source), 'uncertain')
+  assert.deepEqual(calls, [])
+})

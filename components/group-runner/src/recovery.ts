@@ -1,7 +1,8 @@
-import type { DatabaseSync } from 'node:sqlite'
+import { isDeepStrictEqual } from 'node:util'
+import { DatabaseSync } from 'node:sqlite'
 import type { ProgressEvent as Event } from './progress.ts'
 import type { Binding, Store } from './session.ts'
-import { bindingFields, encodeAdmission, sameBinding } from './identity.ts'
+import { bindingFields, encodeAdmission, sameBinding, type Admission } from './identity.ts'
 
 /** Evidence from the original worker owner for one attempt, turn and retained event window. */
 export type Receipt = {
@@ -25,6 +26,12 @@ type Access = 'status' | 'result'
 type Recovered = { attempt: string, gap?: 'expired' | 'ahead', unconfirmedTurn?: number } & Pick<Receipt,
   'disposition' | 'events' | 'requestRef' | 'nonStart' | 'exit' | 'answerRef' | 'outputDigest' | 'outcome'>
 
+/** A durable refusal from the original launch owner. The fence covers all sends for this admission. */
+export type AdmissionRefusal = Admission & {
+  attempt: string, intentDigest: string, coordinated?: { work: string, generation: string, child: string }
+  disposition: 'ProvenNonStart', nonStart: 'denied' | 'retryable', requestRef: string, fenced: 'attempt'
+}
+
 /** Look up receipts by attempt. Cancellation survives caller loss and must never run during a read. */
 export type Recovery = {
   reservations: DatabaseSync, sessions: Store
@@ -33,6 +40,8 @@ export type Recovery = {
   // Omit private fields, including outcome if the answer is withheld.
   // For local result reads, events: 'session' selects Runner's saved progress journal.
   lookup(binding: Binding, after: number, access: Access): Promise<Receipt | LocalReceipt | undefined>
+  /** Optional read for a missing journal. A rejected request or an empty search cannot fence future sends. */
+  refusal?(attempt: string): Promise<AdmissionRefusal | undefined>
   cancel(attempt: string): Promise<void>
 }
 
@@ -79,18 +88,50 @@ function consistent(record: Receipt) {
     (exit !== undefined || stopped === true)
 }
 
+function admission(db: DatabaseSync, key: string) {
+  const statement = db.prepare('SELECT attempt, intent, scope, binding FROM attempts WHERE key=?')
+  statement.setReturnArrays(false)
+  return statement.get(key)
+}
+
+function currentAdmission(db: DatabaseSync, key: string) {
+  // An open iterator can pin an older WAL snapshot even when isTransaction is false.
+  const path = db.location()
+  if (!path) return admission(db, key)
+  const reader = new DatabaseSync(path, { readOnly: true })
+  try { return admission(reader, key) }
+  finally { reader.close() }
+}
+
+function matchesRefusal(
+  proof: AdmissionRefusal | undefined, original: NonNullable<ReturnType<typeof admission>>,
+  scope: string[] | null,
+): proof is AdmissionRefusal {
+  if (!proof || proof.disposition !== 'ProvenNonStart' || proof.fenced !== 'attempt' ||
+      !text(proof.requestRef) || (proof.nonStart !== 'denied' && proof.nonStart !== 'retryable')) return false
+  const { inputHash, revision, deadlineMs, limitRef, requestRef, nonStart } = proof
+  const { attempt, intent } = original
+  if (!text(inputHash) || !text(revision) || !text(limitRef) || !count(deadlineMs) || !deadlineMs ||
+      typeof attempt !== 'string' || !text(attempt) || typeof intent !== 'string' || !text(intent) ||
+      encodeAdmission(proof) !== original.binding) return false
+  const expected: AdmissionRefusal = {
+    attempt, intentDigest: intent, inputHash, revision, deadlineMs, limitRef,
+    ...(scope && { coordinated: { work: scope[0], generation: scope[1], child: scope[2] } }),
+    disposition: 'ProvenNonStart', nonStart, requestRef, fenced: 'attempt',
+  }
+  return isDeepStrictEqual(proof, expected)
+}
+
 /**
  * Read the original attempt without launching or cancelling a worker.
  * @param after - Last consumed event cursor. Status-only readers receive no events.
  * @returns A matching receipt, including any replay gap, or uncertain if the evidence cannot be verified.
  */
 export async function recoverAttempt(key: string, after: number, source: Recovery): Promise<Recovered | 'uncertain'> {
-  if (!text(key) || !count(after) || typeof source?.cancel !== 'function') return 'uncertain'
+  if (!text(key) || !key.isWellFormed() || key.includes('\0') ||
+      !count(after) || typeof source?.cancel !== 'function') return 'uncertain'
   try {
-    // Read the original admission without reserving a missing key or refreshing a grant.
-    const lookup = source.reservations.prepare('SELECT attempt, scope, binding FROM attempts WHERE key=?')
-    lookup.setReturnArrays(false)
-    const row = lookup.get(key)
+    const row = admission(source.reservations, key)
     if (!row || typeof row.attempt !== 'string' || !row.binding) return 'uncertain'
     const { attempt } = row
     const scope: unknown = row.scope === null ? null : JSON.parse(String(row.scope))
@@ -100,7 +141,18 @@ export async function recoverAttempt(key: string, after: number, source: Recover
     const access = source.access(attempt, generation)
     if (access !== 'result' && access !== 'status') return 'uncertain'
     const original = read()
-    if (original?.binding.attempt !== attempt) return 'uncertain'
+    if (original === undefined) {
+      if (!source.refusal || source.reservations.isTransaction) return 'uncertain'
+      const proof = structuredClone(await source.refusal(attempt))
+      if (!matchesRefusal(proof, row, scope)) return 'uncertain'
+      const now = source.access(attempt, generation)
+      if ((now !== 'result' && now !== 'status') || read() !== undefined || source.reservations.isTransaction ||
+          !isDeepStrictEqual(row, currentAdmission(source.reservations, key))) return 'uncertain'
+      const { nonStart, requestRef } = proof
+      return { attempt, disposition: 'ProvenNonStart', events: [],
+        ...(access === 'result' && now === 'result' && { nonStart, requestRef }) }
+    }
+    if (original.binding.attempt !== attempt) return 'uncertain'
     const owner = await source.lookup({ ...original.binding }, after, access)
     const current = read()
     const now = source.access(attempt, generation)

@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite'
-import type { ReserveRequest, SettleRequest, SettleResult } from './quote.ts'
+import type { ReleaseRequest, ReleaseResult, ReserveRequest, SettleRequest, SettleResult } from './quote.ts'
 
 type Scope = Pick<ReserveRequest, 'project' | 'provider' | 'run' | 'attempt' | 'account' | 'unit'>
 type Measurement = Scope & { usageRef: string, snapshot: string, actual: string, complete: true }
@@ -94,7 +94,10 @@ function post(r: SettleRequest, db: DatabaseSync, source: SettlementSource): Set
     if (previous.stopReceipt !== r.stopReceipt || !units(previous.charged)) return 'conflict'
     prior = BigInt(previous.charged)
     if (previous.usageRef === r.usageRef) {
-      return previous.reported === previous.charged ? receipt(prior, held) : 'conflict'
+      const latest = readEvidence(r, request, source)
+      if (typeof latest === 'string') return latest
+      return latest.snapshot === previous.snapshot && latest.actual === prior && previous.reported === previous.charged
+        ? receipt(prior, held) : 'conflict'
     }
   }
   if (prepare(db, 'SELECT 1 FROM spend_settlements WHERE usageRef=?').get(r.usageRef)) return 'conflict'
@@ -132,13 +135,70 @@ export function settle(request: SettleRequest, db: DatabaseSync | null, source: 
   if (!request) return 'uncertain'
   const { limitRef, usageRef, stopReceipt } = request
   if (![limitRef, usageRef, stopReceipt].every(text) || !db?.isOpen || db.isTransaction) return 'uncertain'
+  return transaction(db, () => post({ limitRef, usageRef, stopReceipt }, db, source))
+}
+
+function transaction<T>(db: DatabaseSync, write: () => T | 'uncertain' | 'conflict' | 'disputed'): T | 'uncertain' | 'conflict' {
   try {
     db.exec('BEGIN IMMEDIATE')
-    const result = post({ limitRef, usageRef, stopReceipt }, db, source)
+    const result = write()
     db.exec(result === 'uncertain' || result === 'conflict' ? 'ROLLBACK' : 'COMMIT')
     return result === 'disputed' ? 'conflict' : result
   } catch {
     if (db.isTransaction) db.exec('ROLLBACK')
     return 'uncertain'
   }
+}
+
+/** The launch owner has closed every possible send. The billing owner confirms no charge can follow. */
+export type NonStartSource = {
+  /** Current release authority at the writer, including receipt recovery. */
+  permits(limitRef: string): boolean
+  /** Resolve both facts independently of the presented reference. Missing metering alone never suffices. */
+  refusal(limitRef: string): (Scope & {
+    limitRef: string, requestRef: string, policyRev: string, enforcementRef: string
+    disposition: 'ProvenNonStart', fenced: 'attempt', noCharge: true
+  }) | undefined
+}
+
+function retire(db: DatabaseSync, limitRef: string, requestRef: string, source: NonStartSource): ReleaseResult {
+  if (source.permits(limitRef) !== true) return 'uncertain'
+  const hold = prepare(db, 'SELECT * FROM spend_holds WHERE limitRef=?').get(limitRef)
+  if (!hold) return 'conflict'
+  if (!text(hold.request) || !text(hold.account) || !units(hold.held)) return 'uncertain'
+  const original: ReserveRequest = { ...JSON.parse(hold.request), account: hold.account }
+  if (original.key !== hold.key || original.ceiling !== hold.held ||
+      (['project', 'run', 'attempt', 'unit'] as const).some(field => original[field] !== hold[field])) return 'uncertain'
+  const proof = structuredClone(source.refusal(limitRef))
+  if (!proof || proof.disposition !== 'ProvenNonStart' || proof.noCharge !== true || proof.fenced !== 'attempt' ||
+      source.permits(limitRef) !== true) return 'uncertain'
+  if (proof.limitRef !== limitRef || proof.requestRef !== requestRef ||
+      proof.policyRev !== original.policyRev || proof.enforcementRef !== original.enforcementRef ||
+      fields.some(field => proof[field] !== original[field])) return 'conflict'
+
+  db.exec(`CREATE TABLE IF NOT EXISTS spend_non_starts (
+    limitRef TEXT PRIMARY KEY REFERENCES spend_holds(limitRef), requestRef TEXT NOT NULL
+  ) STRICT`)
+  const saved = prepare(db, 'SELECT requestRef FROM spend_non_starts WHERE limitRef=?').get(limitRef)
+  const receipt = { requestRef, released: hold.held }
+  if (saved) return hold.open === 0 && saved.requestRef === requestRef ? receipt : 'conflict'
+  // Exposure is subtracted while the hold is open. Never add these units to a replacement window.
+  if (hold.open !== 1 || prepare(db, 'UPDATE spend_holds SET open=0 WHERE limitRef=? AND open=1')
+    .run(limitRef).changes !== 1) return 'conflict'
+  const keep = prepare(db, 'INSERT INTO spend_non_starts (limitRef, requestRef) VALUES (?, ?)')
+  return keep.run(limitRef, requestRef).changes === 1 ? receipt : 'uncertain'
+}
+
+/**
+ * Retire an unused exposure after matching the original admission and a final no-charge decision.
+ * @param request - The hold reference and the launch owner's durable refusal.
+ * @param db - The shared reservation writer.
+ * @param source - Authorized evidence for the original account, attempt, policy and enforced limit.
+ * @returns The same release on authorized replay. A worker that started must use measured settlement.
+ */
+export function releaseNonStart(request: ReleaseRequest, db: DatabaseSync | null, source: NonStartSource): ReleaseResult {
+  if (!request || !db?.isOpen || db.isTransaction) return 'uncertain'
+  const { limitRef, requestRef } = request
+  if (!text(limitRef) || !text(requestRef)) return 'uncertain'
+  return transaction(db, () => retire(db, limitRef, requestRef, source))
 }
