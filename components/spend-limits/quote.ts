@@ -14,12 +14,20 @@ export type SettleRequest = { limitRef: string, usageRef: string, stopReceipt: s
 /** Settlement in the hold's original unit. Incomplete evidence leaves the hold open. */
 export type SettleResult = { charged: string, released: string } | 'uncertain' | 'conflict'
 
+/** Match one original hold to a final, attempt-wide refusal at its launch owner. */
+export type ReleaseRequest = { limitRef: string, requestRef: string }
+
+/** Verified release without a measured usage event or change to a balance. */
+export type ReleaseResult = { requestRef: string, released: string } | 'uncertain' | 'conflict'
+
 /** Only the reservation owner can change balances. Quoting requires neither operation. */
 export type SpendPorts = {
   /** Resolve every applicable window under one lock. A caller's list cannot narrow that set. */
   reserve(request: ReserveRequest): ReserveResult | Promise<ReserveResult>
   /** Charge measured usage and release verified unused units once against the original hold. */
   settle(request: SettleRequest): SettleResult | Promise<SettleResult>
+  /** Optional when the launch owner can prove that no charge can arrive. */
+  releaseNonStart?(request: ReleaseRequest): ReleaseResult | Promise<ReleaseResult>
 }
 
 /** Request a positive whole amount. Set advisory only when a soft target alone is acceptable. */
