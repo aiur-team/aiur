@@ -5,6 +5,7 @@ import { reserveAttempt } from '../../group-runner/src/attempt.ts'
 import { claim, ownsChild, type ConditionalStore, type RepositoryState } from '../../work-claims/src/claim.ts'
 import { changeHolder } from '../../work-claims/src/transfer.ts'
 import { projectAction, type ProjectContext } from './context.ts'
+import { bindEndpoint, type EndpointHost } from './endpoint.ts'
 import { changeGeneration, type GenerationState } from './generation.ts'
 import { bindAttempt, type Launch, type LaunchPorts } from './launch.ts'
 
@@ -111,6 +112,28 @@ test('two projects share a single slot and keep distinct histories for ticket 42
   assert.equal(starts[1].project, 'B')
   assert.notEqual(starts[1].history, starts[0].history)
   assert.notEqual(starts[1].attempt, starts[0].attempt)
+})
+
+test('an occupied dashboard port leaves the other project running and this worker free to start headless', async t => {
+  const { ports, scope, a, b, starts, slots } = machine(t, 2)
+  const host: EndpointHost = { allow: () => true, serve: () => assert.fail('No HTTP requests needed') }
+  const first = await bindAttempt(scope(a), task, ports)
+  assert.ok(typeof first === 'object' && first.kind === 'running')
+  const dashboard = await bindEndpoint(scope(a), { ...a, address: '127.0.0.1', port: 0 }, host)
+  assert.equal(dashboard.kind, 'bound')
+  t.after(dashboard.close)
+  const original = [...slots]
+  const retry = await bindEndpoint(scope(b), { ...b, address: '127.0.0.1', port: dashboard.endpoint.port }, host)
+  if (retry.kind === 'bound') t.after(retry.close)
+  assert.deepEqual(retry, {
+    kind: 'bind-failed', reason: 'occupied', target: { host: 'H', project: 'B', instance: 'X', generation: '3' },
+  })
+  assert.deepEqual([...slots], original)
+  const next = await bindAttempt(scope(b), direct, ports)
+  assert.ok(typeof next === 'object' && next.kind === 'running')
+  assert.deepEqual(starts.map(s => s.project), ['A', 'B'])
+  assert.deepEqual([...slots].slice(0, 1), original)
+  assert.equal(slots.size, 2)
 })
 
 test('a pause while preparing retires the old reservation and cannot admit a delayed start', async t => {

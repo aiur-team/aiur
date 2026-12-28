@@ -411,7 +411,7 @@ test('pack the changed owner and installed callers without reaching into unrelat
 
 test('a selected command exercises its installed owners without taking the whole CLI catalog', () => {
   assert.deepEqual(select('scripts/packages/cases/operator.handoff.test.mjs').packages, operator)
-  for (const source of ['cli/process', 'request/request-service/cli', 'shared-contracts/src/declaration',
+  for (const source of ['cli/process', 'request/request-service/cli',
     'group-build-order/planner/orderShow']) {
     assert.deepEqual(select('components/' + source + '.ts').packages, operator)
   }
@@ -437,7 +437,12 @@ test('installed handoffs follow their public inputs without installing the other
   assert.deepEqual(select(owner('project-setup', 'src/access.ts')).packages, access)
   assert.deepEqual(select(owner('repository-mirror', 'comment.ts')).packages, access)
   const dispatch = select(owner('web-api-host', 'dispatch.ts'))
-  assert.deepEqual(dispatch.packages, ['group-workflow', ...access])
+  const endpoint = ['project-runtime','shared-contracts','web-api-host']
+  assert.deepEqual(select('scripts/packages/cases/local-endpoint.handoff.test.mjs').packages, endpoint)
+  assert.deepEqual(select(owner('project-runtime','src/endpoint.ts')).packages, endpoint)
+  assert.deepEqual(select(owner('shared-contracts','src/declaration.ts')).packages,
+    [...new Set([...operator, ...endpoint])].sort())
+  assert.deepEqual(dispatch.packages, [...new Set(['group-workflow', ...access, ...endpoint])].sort())
   assert.ok(tests(dispatch, owner('group-workflow', 'review-http.test.ts')))
   assert.deepEqual(select(owner('group-workflow', 'review-http.ts')).packages, ['group-workflow'])
   assert.deepEqual(select(owner('project-setup', 'src/access.test.ts')).packages, [])
