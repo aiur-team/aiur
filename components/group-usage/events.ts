@@ -59,7 +59,7 @@ function prepare(db: DatabaseSync, sql: string) {
 }
 
 /** Save a row once. All tables share one count, so a snapshot fixes them together. */
-function append(table: 'measurements' | 'assignments', row: Record<string, string | number | null>, db: DatabaseSync) {
+function append(table: 'measurements' | 'assignments', row: Record<string, string | number | null>, db: DatabaseSync, initial = false) {
   // The caller could still undo its own transaction after it got the receipt.
   if (db.isTransaction) return 'unavailable'
   try {
@@ -80,6 +80,13 @@ function append(table: 'measurements' | 'assignments', row: Record<string, strin
       CREATE INDEX IF NOT EXISTS assignments_attempt ON assignments (attempt, run)`)
     const names = Object.keys(row), values = Object.values(row)
     const saved = prepare(db, `SELECT position FROM ${table} WHERE ${names.map(name => name + ' IS ?').join(' AND ')}`).get(...values)
+    // Test for any other assignment under the write lock, even when the original receipt still exists.
+    if (initial && prepare(db, `SELECT 1 FROM assignments
+      WHERE project=? AND provider=? AND run=? AND attempt=? AND position IS NOT ?`)
+      .get(row.project, row.provider, row.run, row.attempt, saved?.position ?? null)) {
+      db.exec('ROLLBACK')
+      return 'invalid' as const
+    }
     const ledger = prepare(db, 'SELECT id FROM usage_ledger').get()?.id ??
       prepare(db, 'INSERT INTO usage_ledger VALUES (?) RETURNING id').get(randomUUID())!.id
     const position = saved?.position ?? lastPosition(db) + 1
@@ -110,20 +117,23 @@ export function applyMeasurement(measurement: Measurement, db: DatabaseSync): Re
   if (![project, provider, run, attempt, unit].every(text) || ![account, stream].every(value => value === null || text(value)) ||
     !['event', 'counter'].includes(kind) || ![epoch, event, version].every(value => whole(value, 1)) || !(amount === null || whole(amount, 0))) return 'invalid'
   const saved = append('measurements', { project, provider, run, attempt, account, unit, stream, kind, epoch, event, version, amount }, db)
-  if (saved === 'unavailable') return saved
+  if (typeof saved === 'string') return saved
   return { usageRef: account === null ? null : reference({ project, provider, run, attempt, account, unit, snapshot: saved.snapshot }), ...saved }
 }
 
 /**
  * Store which ticket an attempt worked for and which model its runner observed. The caller must authenticate that runner.
  * Two different records with the same version contradict each other, and a read then says so.
+ * @param mode - Use initial for a Runner handoff. Only version one and its identical replay are allowed.
  * @returns `invalid` for a record without a usable identity, or `unavailable` when nothing was saved and the host can send it again.
  */
-export function assignAttempt(assignment: Assignment, db: DatabaseSync): Omit<Receipt, 'usageRef'> | 'invalid' | 'unavailable' {
+export function assignAttempt(assignment: Assignment, db: DatabaseSync, mode: 'record' | 'initial' = 'record'):
+  Omit<Receipt, 'usageRef'> | 'invalid' | 'unavailable' {
   const { project, provider, run, attempt, ticket, model, version } = assignment
   const family = model?.family ?? null, release = model?.release ?? null
   if (![project, provider, run, attempt, ticket].every(text) || !(model === null || [family, release].every(text)) || !whole(version, 1)) return 'invalid'
-  return append('assignments', { project, provider, run, attempt, ticket, family, release, version }, db)
+  if (mode !== 'record' && (mode !== 'initial' || version !== 1)) return 'invalid'
+  return append('assignments', { project, provider, run, attempt, ticket, family, release, version }, db, mode === 'initial')
 }
 
 /** Add up what one attempt used in one stream. A counter gives each reading only the growth since the reading before it. */
