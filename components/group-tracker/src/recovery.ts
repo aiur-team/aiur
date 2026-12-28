@@ -116,6 +116,8 @@ export async function recoverUpdate(desk: Desk, key: string): Promise<Outcome> {
   // Keep exact receipts before a fallible read, but disclose them only for the same grant and incarnation.
   const proven = edit && proof && same(proof.edit, edit) && typeof proof.receipt === 'string' && proof.receipt.trim()
     ? settle(desk, edit, 'changed', proof.receipt) : undefined
+  const interrupted = proven && denied(desk, saved)
+  if (interrupted) return interrupted
   const now = await inspectTarget(desk, request)
   const blocked = denied(desk, saved)
   if (blocked) return blocked

@@ -120,6 +120,27 @@ test('losing write access alone leaves a readable proposal, never a delayed edit
   assert.equal(w.sent.length, 1)
 })
 
+test('a viewer switch during receipt commit cannot charge live reads to the new viewer', async t => {
+  const { w, host } = world(t), desk = host()
+  w.lose = true
+  assert.equal((await updateTarget(desk, await inspect(desk), pause, 'k')).kind, 'uncertain')
+  const rotate: Desk = {
+    ...desk,
+    transact(decide) {
+      const result = desk.transact(decide)
+      if (desk.transact(s => s.operations.get('k')?.state) === 'changed') w.account = 'two'
+      return result
+    },
+  }
+  w.calls.length = 0
+  assert.deepEqual(await recoverUpdate(rotate, 'k'), { kind: 'other account' })
+  assert.equal(w.calls.some(call => call.startsWith('two ')), false)
+  w.account = 'one'
+  w.blind = true
+  assert.equal((await recoverUpdate(host(), 'k')).kind, 'changed')
+  assert.equal(w.sent.length, 1)
+})
+
 test('keep an exact late receipt across a history outage without disclosing it early', async t => {
   const { w, host } = world(t)
   w.lose = true
