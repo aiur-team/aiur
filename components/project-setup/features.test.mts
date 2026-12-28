@@ -10,23 +10,26 @@ import { admitCall, settleCall, type QuotaState, type QuotaStore } from '../gith
 import { receiveComment } from '../repository-mirror/comment.ts'
 import { checkpointSweep, type Ports } from '../repository-mirror/sweep.ts'
 import { listDestinations, selectDestination, type DestinationHost } from './src/destinations.ts'
-import { applyAccess, matchAccess, previewAccess, type AccessHost, type AccessState } from './src/access.ts'
+import { savedSlot } from './examples/restore-link.ts'
+import { applyAccess, matchAccess, previewAccess, recoverAccess, type AccessHost, type AccessState } from './src/access.ts'
 
 const project = 'demo'
 const pin = { kind: 'local', host: 'station', instance: 'first' } as const
 
-async function receiver(instance = 'first') {
+type Answer = { instance?: string, boot?: string | null, now?: number, observedMs?: number, permitted?: boolean }
+async function receiver({ instance = 'first', boot = 'boot', now = 10, observedMs = now - 2, permitted = true }: Answer = {}) {
   const seen = await inspectGateway({ gateway: 'office', project }, {
-    directory: () => pin, permits: () => true, now: () => 10, deadlineMs: 500,
+    directory: () => pin, permits: () => permitted, now: () => now, deadlineMs: 500,
     client: {
-      async identify() { return { ...pin, instance, boot: 'boot' } },
+      async identify() { return { ...pin, instance, boot } },
       async read() {
-        return { status: 'read', project, binding: { ...pin, instance, boot: 'boot' }, revision: '1',
-          draining: false, sampleId: 'sample', observedMs: 8, validUntilMs: 20, limits: [], options: [] }
+        return { status: 'read', project, binding: { ...pin, instance, boot }, revision: '1',
+          draining: false, sampleId: 'sample', observedMs, validUntilMs: observedMs + 12, limits: [], options: [] }
       },
     },
   })
-  return typeof seen === 'object' && seen.fresh ? JSON.stringify([seen.gateway, seen.binding]) : null
+  // Machine Gateway reports a fresh reading without a boot ID as well. Such a machine stays unproven here.
+  return typeof seen === 'object' && seen.fresh && seen.binding.kind === 'local' && seen.binding.boot !== null ? JSON.stringify([seen.gateway, seen.binding]) : null
 }
 
 type Edge = Parameters<typeof previewAccess>[0]
@@ -61,7 +64,7 @@ async function fixture(edge: Edge) {
   }
   const { endpoint, receiver: actual, method, target } = plan.route
   const incoming = { endpoint, receiver: actual, method, target, headers: {} }
-  return { host, state, receipt, incoming, match: (change = {}) => matchAccess(edge, host, { ...incoming, ...change }) }
+  return { host, state, plan, receipt, incoming, match: (change = {}) => matchAccess(edge, host, { ...incoming, ...change }) }
 }
 
 test('local, private Serve and explicit public Funnel use a live host grant even when the URL is reused', async () => {
@@ -101,7 +104,7 @@ test('local, private Serve and explicit public Funnel use a live host grant even
     assert.equal((await visit('2')).status, 403)
     live = '3'
     assert.equal((await visit('3')).status, 200)
-    state.receiver = await receiver('another')
+    state.receiver = await receiver({ instance: 'another' })
     assert.equal((await visit('3')).status, edge === 'local' ? 200 : 404)
   }
 })
@@ -134,6 +137,135 @@ test('the registry finds a second machine for a private route without a platform
   registry.delete('studio')
   const ended = await preview()
   assert.deepEqual([ended.action, ended.route, ended.gaps], ['none', null, ['gateway']])
+})
+
+/** A private link was installed on port 4000. Then the dashboard restarted on 4001, with new settings and a new lifetime. */
+async function restarted() {
+  const { host, state, plan, receipt, incoming, match } = await fixture('serve')
+  const funnel = await fixture('funnel')
+  const other = structuredClone(funnel.state)
+  // Each edge has its own native slot. The public one is only here to show that it stays the same.
+  const edits: string[] = []
+  const link = { silent: false }
+  const native: AccessHost = {
+    inspect(edge) { if (link.silent) throw Error('no answer'); return (edge === 'serve' ? host : funnel.host).inspect(edge) },
+    change(step) {
+      edits.push(step.action + ' ' + step.route.edge + ' ' + step.route.target)
+      ;(step.route.edge === 'serve' ? host : funnel.host).change(step)
+      link.silent = true
+      throw Error('lost reply')
+    },
+  }
+  // The owner keeps the original preview and its receipt. Every reader starts from this text alone.
+  const file = JSON.stringify({ plan, receipt })
+  const load = (): { plan: typeof plan, receipt: { installedBy: string, revision: string, settings: string } } => JSON.parse(file)
+  /** Ask Machine Gateway again, with the current clock and grant. */
+  const ask = async (change: Answer = {}) => { state.receiver = await receiver({ now: state.nowMs!, ...change }) }
+  assert.ok(match())
+  Object.assign(state, { port: 4001, settings: 'restarted', nowMs: 25, expiresAtMs: 40, receiver: null })
+  function review() {
+    const wanted = previewAccess('serve', native), saved = load()
+    if (!wanted.route || !saved.plan.route) return null
+    const old = savedSlot(native, saved.plan.route, wanted.route)
+    return { old, wanted, undo: previewAccess('serve', old, saved.receipt) }
+  }
+  const untouched = () => { assert.deepEqual(funnel.state, other); assert.ok(funnel.match()) }
+  return { state, native, link, edits, load, ask, review, receipt, incoming, match, untouched }
+}
+
+test('a private dashboard link returns on a new local port after two approvals, lost replies and a restarted reader', async () => {
+  const { state, native, link, edits, load, ask, review, receipt, incoming, match, untouched } = await restarted()
+  await ask()
+  assert.equal(match(), null)
+  assert.equal(match({ target: incoming.target.replace('4000', '4001') }), null)
+  assert.equal(applyAccess(load().plan, load().plan.planDigest, native), 'stale')
+  assert.equal(previewAccess('serve', native, load().receipt).action, 'none')
+
+  // First step: the live slot is exactly the saved installation, so its removal can be reviewed.
+  assert.deepEqual(recoverAccess(load().plan, native), receipt)
+  const before = load().plan.route!
+  const { old, wanted, undo } = review()!
+  assert.deepEqual(wanted.gaps, ['occupied slot'])
+  assert.deepEqual([undo.action, undo.route], ['remove', before])
+  assert.equal(applyAccess(undo, load().plan.planDigest, old), 'stale')
+  assert.equal(applyAccess(undo, undo.planDigest, old), 'unknown')
+  assert.equal(recoverAccess(undo, native), 'unknown')
+  link.silent = false
+  assert.equal(recoverAccess(JSON.parse(JSON.stringify(undo)), native), 'removed')
+
+  // Another service that takes the free slot meanwhile stays. The removal is no longer confirmed either.
+  const free = structuredClone(state)
+  state.revision = '9'
+  state.mapping = { route: { ...before, target: 'http://127.0.0.1:9000/api/v1/dashboard' }, installedBy: 'someone else' }
+  assert.equal(recoverAccess(undo, native), 'unknown')
+  const blocked = previewAccess('serve', native)
+  assert.deepEqual([blocked.action, blocked.gaps], ['none', ['occupied slot']])
+  assert.equal(applyAccess(blocked, blocked.planDigest, native), 'stale')
+  Object.assign(state, free, { revision: '10', mapping: null })
+
+  // Second step: a new reading of the machine and a new approval. Neither earlier approval counts.
+  state.nowMs = 38
+  await ask()
+  const next = previewAccess('serve', native)
+  assert.deepEqual([next.action, next.route], ['add', wanted.route])
+  assert.deepEqual(next.route, { ...before, target: before.target.replace('4000', '4001'), expiresAtMs: 40 })
+  for (const used of [undo.planDigest, load().plan.planDigest]) assert.equal(applyAccess(next, used, native), 'stale')
+  // The grant ends after the approval.
+  await ask({ permitted: false })
+  assert.equal(applyAccess(next, next.planDigest, native), 'stale')
+  assert.deepEqual(previewAccess('serve', native).gaps, ['gateway'])
+  assert.equal(state.mapping, null)
+  await ask()
+  assert.equal(applyAccess(next, next.planDigest, native), 'unknown')
+  link.silent = false
+  const renewed = recoverAccess(JSON.parse(JSON.stringify(next)), native)
+  assert.ok(typeof renewed === 'object')
+  assert.deepEqual(edits, ['remove serve ' + before.target, 'add serve ' + next.route!.target])
+
+  // The same private address works again only after another reading and the owner's grant for the new installation.
+  const target = next.route!.target
+  assert.equal(match({ target }), null)
+  await ask({ permitted: false })
+  assert.ok(previewAccess('serve', native).gaps.includes('gateway'))
+  await ask()
+  assert.deepEqual(previewAccess('serve', native).gaps, ['route grant'])
+  state.grant = renewed
+  assert.deepEqual(match({ target }), next.route)
+  assert.equal(match(), null)
+  untouched()
+})
+
+test('a machine that is denied, stale, replaced or rebooted keeps its old link, and so does a repair that changed', async () => {
+  for (const [reason, answer] of Object.entries({ denied: { permitted: false }, stale: { observedMs: 8 }, replaced: { instance: 'another' }, rebooted: { boot: 'later' }, 'boot not told': { boot: null } })) {
+    const { state, native, edits, load, ask, review, untouched } = await restarted()
+    // Before the review.
+    await ask(answer)
+    const held = structuredClone(state), early = review()
+    if (early) assert.equal(applyAccess(early.undo, early.undo.planDigest, early.old), 'stale', reason)
+    else assert.ok(previewAccess('serve', native).gaps.includes('gateway'), reason)
+    assert.equal(recoverAccess(load().plan, native), 'unknown', reason)
+    assert.deepEqual(state, held)
+    // After the approval.
+    await ask()
+    const { old, undo } = review()!
+    assert.equal(undo.action, 'remove')
+    await ask(answer)
+    assert.equal(applyAccess(undo, undo.planDigest, old), 'stale', reason)
+    assert.deepEqual(edits, [], reason)
+    untouched()
+  }
+  // Two answers without a boot ID are no proof of the same machine.
+  assert.equal(await receiver({ boot: null }), null)
+  for (const drift of [{ port: 4002 }, { port: 4000 }, { nowMs: 40 }, { expiresAtMs: 50 }, { listener: null }, { protection: null }, { origin: 'https://other.team.ts.net' }, { settings: 'edited' }]) {
+    const { state, edits, ask, review, untouched } = await restarted()
+    await ask()
+    const { old, undo } = review()!
+    assert.equal(undo.action, 'remove')
+    Object.assign(state, drift)
+    assert.equal(applyAccess(undo, undo.planDigest, old), 'stale', JSON.stringify(drift))
+    assert.deepEqual(edits, [])
+    untouched()
+  }
 })
 
 test('only a signed comment enters the hook. A bounded read repairs the gap while local access stays available', async t => {

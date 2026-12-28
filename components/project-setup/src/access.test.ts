@@ -1,9 +1,11 @@
 import test from 'node:test'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
+import { isDeepStrictEqual } from 'node:util'
 import { checkTable } from '../../verify/src/table.ts'
 import { inspect, type Plan } from '../../verify/src/evidence.ts'
 import assert from 'node:assert/strict'
+import { savedSlot } from '../examples/restore-link.ts'
 import { previewAccess, describeAccess, applyAccess, matchAccess, recoverAccess, type AccessHost, type AccessState } from './access.ts'
 
 // Native routes are in memory. Revisions and operation receipts survive the simulated lost reply.
@@ -240,10 +242,10 @@ test('lost reply and failed inspection recover the original installation without
   assert.equal(writes(), 3)
 })
 
-function comparison(operation: string, rule: string, bounds: string, cases: number): Plan {
-  const digest = (path: URL) => createHash('sha256').update(readFileSync(path)).digest('hex')
+function comparison(operation: string, rule: string, bounds: string, cases: number, sources = ['./access.ts']): Plan {
+  const digest = (...paths: URL[]) => paths.reduce((hash, path) => hash.update(readFileSync(path)), createHash('sha256')).digest('hex')
   return { project: 'aiur', subject: 'Project Setup', operation, environment: 'fixture',
-    digest: digest(new URL('./access.ts', import.meta.url)), harness: digest(new URL(import.meta.url)),
+    digest: digest(...sources.map(path => new URL(path, import.meta.url))), harness: digest(new URL(import.meta.url)),
     method: 'typescript', checker: process.version, producer: 'local-comparison', rule, bounds, cases,
     assumptions: 'The native owner supplies independent settings, grant and slot revisions, and serializes edits.',
     outside: 'Actual network, native tools and session identity.' }
@@ -295,6 +297,107 @@ test('Verify compares the BO-54 access matrix with the native writes and catches
   const observed = inspect(plan, [checkTable(table, run)])
   assert.equal(observed.status, 'passed', JSON.stringify(observed.failure ?? observed.reason))
   assert.equal(observed.checked, 1536)
+})
+
+test('Verify moves a saved private link to a new port and leaves every other occupant alone', () => {
+  const slots = ['saved', 'other installer', 'other target', 'replaced', 'absent', 'unknown'] as const
+  const approvals = ['both', 'removal', 'addition', 'original'] as const
+  const machines = ['same', 'other', 'unproven'] as const
+  const changes = ['none', 'port', 'expired', 'authority'] as const
+  type Input = { slot: typeof slots[number], approved: typeof approvals[number], machine: typeof machines[number], listening: boolean, change: typeof changes[number] }
+  const rows: { label: string, input: Input, expected: string }[] = []
+  for (const slot of slots) for (const approved of approvals) for (const machine of machines) for (const listening of [true, false]) for (const change of changes) {
+    const input = { slot, approved, machine, listening, change }
+    // The port and the deadline change before the removal, the authority ends after it.
+    const removed = slot === 'saved' && machine === 'same' && listening && (approved === 'both' || approved === 'removal') && (change === 'none' || change === 'authority')
+    const expected = !removed ? 'untouched' : approved === 'both' && change === 'none' ? 'moved' : 'removed'
+    rows.push({ input, label: Object.values(input).join(' '), expected })
+  }
+  function run({ slot, approved, machine, listening, change }: Input, trustLiveSlot = false) {
+    const { host, state, writes } = fixture()
+    // Port 80 has no number in a URL.
+    state.port = 80
+    const original = previewAccess('serve', host)
+    let receipt = applyAccess(original, original.planDigest, host)
+    assert.ok(typeof receipt === 'object' && original.route && state.mapping && state.mapping !== 'unknown')
+    state.grant = receipt
+    if (slot === 'other installer') state.mapping.installedBy = 'someone else'
+    if (slot === 'other target') state.mapping.route.target = 'http://127.0.0.1:9000/api/v1/dashboard'
+    if (slot === 'replaced') state.revision = '7'
+    if (slot === 'absent') state.mapping = null
+    if (slot === 'unknown') state.mapping = 'unknown'
+    state.receiver = { same: 'box1', other: 'box2', unproven: null }[machine]
+    Object.assign(state, { port: 4001, settings: 'restarted', nowMs: 25, expiresAtMs: 40, listener: listening ? 401 : null })
+    assert.equal(isDeepStrictEqual(recoverAccess(original, host), receipt), slot === 'saved' && machine === 'same')
+    // Continue even when that readback says no. The removal has to refuse on its own.
+    if (trustLiveSlot && state.mapping && state.mapping !== 'unknown') receipt = { ...receipt, installedBy: state.mapping.installedBy! }
+    const before = writes(), wanted = previewAccess('serve', host).route
+    const old = wanted && savedSlot(host, original.route, wanted)
+    const undo = old && previewAccess('serve', old, receipt)
+    if (change === 'port') state.port = 4002
+    if (change === 'expired') state.nowMs = 40
+    const held = structuredClone(state)
+    if (undo) {
+      const yes = approved === 'both' || approved === 'removal'
+      if (applyAccess(undo, yes ? undo.planDigest : original.planDigest, old) === 'removed') {
+        const next = previewAccess('serve', host)
+        if (change === 'authority') state.receiver = null
+        applyAccess(next, approved === 'both' ? next.planDigest : undo.planDigest, host)
+      }
+    }
+    if (writes() === before) { assert.deepEqual(state, held); return 'untouched' }
+    if (state.mapping === null) return 'removed'
+    assert.ok(state.mapping !== 'unknown')
+    assert.deepEqual(state.mapping.route, wanted)
+    // The grant of the first installation opens nothing at the new port.
+    assert.equal(matchAccess('serve', host, { ...state.mapping.route, headers: {} }), null)
+    return 'moved'
+  }
+  const plan = comparison('applyAccess', 'A changed port moves only the exact saved installation, one approval for each edit.',
+    'Six slot states, four sets of approvals, same, other or unproven receiver, answering or silent new port, and no change, another port, the deadline or lost authority on the way.', 576, ['./access.ts', '../examples/restore-link.ts'])
+  const observed = inspect(plan, [checkTable({ plan, rows, positive: 'saved both same true none',
+    trace: { observationId: 'port-change', attempt: 'offline', evidence: 'route changes' },
+    control: { label: 'other installer both same true none', wrong: 'moved', run: input => run(input, true) },
+  }, run)])
+  assert.equal(observed.status, 'passed', JSON.stringify(observed.failure ?? observed.reason))
+  assert.equal(observed.checked, 576)
+})
+
+test('the view of a saved link serves only the same private service', () => {
+  for (const edge of ['serve', 'funnel', 'cloudflare'] as const) for (const change of [{}, { endpoint: 'https://other.team.ts.net/api/v1/dashboard' }, { project: 'other' }, { receiver: 'box2' }]) {
+    const { host, state, writes } = fixture()
+    if (edge === 'cloudflare') state.protection = 'github-signature'
+    const original = previewAccess(edge, host), receipt = applyAccess(original, original.planDigest, host)
+    assert.ok(typeof receipt === 'object' && original.route)
+    Object.assign(state, { port: 4001, nowMs: 25, expiresAtMs: 40 })
+    const old = savedSlot(host, { ...original.route, ...change }, previewAccess(edge, host).route!)
+    const undo = previewAccess(edge, old, receipt)
+    assert.equal(undo.action, edge === 'serve' && !Object.keys(change).length ? 'remove' : 'none')
+    if (undo.action === 'none') assert.equal(applyAccess(undo, undo.planDigest, old), 'stale')
+    assert.equal(writes(), 1)
+  }
+})
+
+test('an approved repair keeps the routes that the owner reviewed, also when the caller edits its copies', () => {
+  for (const edit of ['intended', 'saved', 'none'] as const) {
+    const { host, state, writes } = fixture()
+    const original = previewAccess('serve', host), receipt = applyAccess(original, original.planDigest, host)
+    assert.ok(typeof receipt === 'object' && original.route && state.mapping && state.mapping !== 'unknown')
+    Object.assign(state, { port: 4001, nowMs: 15, expiresAtMs: 40 })
+    const saved = structuredClone(original.route), intended = previewAccess('serve', host).route!
+    const old = savedSlot(host, saved, intended), undo = previewAccess('serve', old, receipt)
+    assert.equal(undo.action, 'remove')
+    if (edit === 'intended') {
+      // The live port and the caller's own route move together while the approval is pending.
+      state.port = 4002
+      intended.target = intended.target.replace('4001', '4002')
+    }
+    if (edit === 'saved') saved.expiresAtMs = 30
+    const held = structuredClone(state), done = applyAccess(undo, undo.planDigest, old)
+    assert.equal(done, edit === 'intended' ? 'stale' : 'removed', edit)
+    assert.equal(writes(), edit === 'intended' ? 1 : 2)
+    if (edit === 'intended') assert.deepEqual(state, held)
+  }
 })
 
 test('remote routes stop at their own deadline and remain removable while local access stays available', () => {
