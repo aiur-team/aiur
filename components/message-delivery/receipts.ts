@@ -11,6 +11,7 @@ export type Direction = Readonly<{
 /** Authenticated endpoint or turn evidence. atMs is the event time, not the time of the lookup. */
 export type Observation = { key: Direction } & (
   | { kind: 'queued' }
+  | { kind: 'delivered', atMs: number }
   | { kind: 'failed' | 'superseded', atMs: number }
   | { kind: 'consumed', turn: string, atMs: number }
   | { kind: 'accepted', turn: string, task: string }
@@ -20,7 +21,7 @@ type Submission = Direction & { settingsRevision: number, operation: 'dispatch' 
 type Policy = ReturnType<typeof previewMode>
 type Action = Exclude<Policy['action'], 'none'>
 type Status = Omit<Policy, 'action'> & {
-  receipt: 'held' | 'queued' | 'consumed' | 'unknown' | 'failed' | 'superseded'
+  receipt: 'held' | 'queued' | 'delivered' | 'consumed' | 'unknown' | 'failed' | 'superseded'
   turn?: string
   acceptedTask?: string
   taskConflict?: true
@@ -32,6 +33,7 @@ type Record = {
   key: Direction, readByMs: number
   status: Status | { receipt: 'conflict', missed: boolean, turn?: never, acceptedTask?: never }
   issued?: { action: Action, atMs: number }
+  deliveredAtMs?: number
   consumedAtMs?: number
 }
 
@@ -78,22 +80,34 @@ const same = (a: Direction, b: Direction) => directionId(a) === directionId(b) &
   a.account === b.account && a.session === b.session && a.targetAttempt === b.targetAttempt &&
   a.route === b.route && a.addressed === b.addressed && a.fromAgent === b.fromAgent
 
-function observe(saved: Record, state: DeliveryState): Record {
+function valid(direction: Direction) {
+  const { source, channel, messageId, digest, recipient, account, session, targetAttempt, route, addressed, fromAgent } = direction
+  return [source, channel, messageId, digest, recipient, account, session, targetAttempt, route].every(text) &&
+    typeof addressed === 'boolean' && typeof fromAgent === 'boolean'
+}
+
+function observe(saved: Record, state: Pick<DeliveryState, 'nowMs' | 'observations'>): Record {
   const { issued, key, readByMs } = saved
   const status = { ...saved.status }
   const overdue = state.nowMs >= readByMs
-  let consumedAtMs = saved.consumedAtMs
+  let { consumedAtMs, deliveredAtMs } = saved
   if (status.receipt === 'conflict') return { ...saved, status: { ...status, missed: status.missed || overdue } }
-  if (issued && issued.action !== 'ping') {
+  if (issued && issued.action !== 'ping' && time(issued.atMs) && issued.atMs <= state.nowMs) {
     for (const fact of state.observations) {
       if (!same(key, fact.key)) continue
       if (fact.kind === 'queued' && status.receipt === 'unknown') status.receipt = 'queued'
-      if (fact.kind !== 'consumed' && fact.kind !== 'failed' && fact.kind !== 'superseded') continue
+      if (fact.kind === 'queued' || fact.kind === 'accepted') continue
       if (!time(fact.atMs) || fact.atMs < issued.atMs || fact.atMs > state.nowMs) continue
+      if (fact.kind === 'delivered') {
+        deliveredAtMs = Math.min(deliveredAtMs ?? fact.atMs, fact.atMs)
+        if (status.receipt === 'unknown' || status.receipt === 'queued') status.receipt = 'delivered'
+        continue
+      }
+      if (fact.kind !== 'consumed' && fact.kind !== 'failed' && fact.kind !== 'superseded') continue
       if (fact.kind === 'consumed' && !text(fact.turn)) continue
 
-      // A queue receipt can precede any final result. Two incompatible final results prove no turn.
-      if (status.receipt !== 'unknown' && status.receipt !== 'queued') {
+      // Queue and endpoint receipts can precede any final result. Two incompatible final results prove no turn.
+      if (status.receipt !== 'unknown' && status.receipt !== 'queued' && status.receipt !== 'delivered') {
         if (status.receipt !== fact.kind || (fact.kind === 'consumed' &&
             (status.turn !== fact.turn || consumedAtMs !== fact.atMs))) {
           return { key, readByMs, issued, status: { receipt: 'conflict', missed: status.missed || overdue } }
@@ -122,7 +136,47 @@ function observe(saved: Record, state: DeliveryState): Record {
     }
   }
   status.missed ||= !status.turn && overdue
-  return { ...saved, status, consumedAtMs }
+  return { ...saved, status, consumedAtMs, ...(deliveredAtMs !== undefined && { deliveredAtMs }) }
+}
+
+/** Evidence for one authenticated read. No send grant, settings, worker or storage callbacks are required. */
+export type ReceiptSnapshot = Pick<DeliveryState, 'lookup' | 'saved' | 'origin' | 'nowMs' | 'readUntilMs' | 'observations'>
+
+function complete(saved: Record, nowMs: number) {
+  const { issued, readByMs, status, deliveredAtMs, consumedAtMs } = saved
+  if (!time(readByMs) || typeof status.missed !== 'boolean') return false
+  if (status.receipt === 'conflict') return true
+  if (issued && (!time(issued.atMs) || issued.atMs > nowMs)) return false
+  if (status.receipt !== 'consumed' && (status.turn !== undefined || status.acceptedTask !== undefined)) return false
+  if (status.receipt === 'held') return !issued || issued.action === 'ping'
+  if (!issued || !['wake', 'queue', 'steer', 'nextTurn'].includes(issued.action)) return false
+
+  if (status.receipt === 'consumed')
+    return !!status.turn && text(status.turn) && time(consumedAtMs) && consumedAtMs >= issued.atMs && consumedAtMs <= nowMs
+  if (status.receipt === 'delivered')
+    return time(deliveredAtMs) && deliveredAtMs >= issued.atMs && deliveredAtMs <= nowMs
+  return ['unknown', 'queued', 'failed', 'superseded'].includes(status.receipt)
+}
+
+/**
+ * Inspect authorized evidence without persisting a reconciliation or issuing any action.
+ * @param key - The original direction resolved by the host for the viewer's message handle.
+ * @param snapshot - A pinned journal read. Keep the grant current through disclosure.
+ * @returns The highest evidenced stage and missed read deadline. Unknown requires an actual issuance.
+ */
+export function readReceipt(key: Direction, snapshot: ReceiptSnapshot):
+  Pick<Status, 'receipt' | 'missed'> | 'locked' | 'conflict' | 'unavailable' {
+  try {
+    const { readUntilMs, nowMs, saved, origin, lookup, observations } = snapshot
+    if (!time(nowMs) || !time(readUntilMs) || nowMs >= readUntilMs || !valid(key) || !same(origin, key)) return 'locked'
+    if (lookup !== 'existing' || !saved || !Array.isArray(observations)) return 'unavailable'
+    if (!same(saved.key, key)) return 'locked'
+    if (!complete(saved, nowMs)) return 'unavailable'
+    const { receipt, missed } = observe(saved, { nowMs, observations }).status
+    return receipt === 'conflict' ? 'conflict' : { receipt, missed }
+  } catch {
+    return 'unavailable'
+  }
 }
 
 function decide(key: Direction, revision: number, operation: Submission['operation'], state: DeliveryState): Step {
@@ -133,6 +187,9 @@ function decide(key: Direction, revision: number, operation: Submission['operati
   if (!same(saved?.key ?? state.origin, key)) return { result: read ? 'conflict' : 'locked' }
   const readByMs = saved?.readByMs ?? state.readByMs
   if (!time(readByMs)) return { result: 'unavailable' }
+  // An unissued preview can be retried. An incomplete receipt can never justify another dispatch.
+  if (saved && (saved.issued || saved.status.receipt !== 'unknown') && !complete(saved,nowMs))
+    return { result: read ? 'unavailable' : 'locked' }
   const prior = saved && observe(saved, state)
   // Missing issuance history cannot justify a second send, even after a change of session or access.
   if (!prior?.issued && prior?.status.receipt !== 'held' &&
@@ -190,11 +247,9 @@ function decide(key: Direction, revision: number, operation: Submission['operati
 export function deliver(input: Submission, store: DeliveryStore): Result {
   const { source, channel, messageId, digest, recipient, account, session, targetAttempt, route,
     addressed, fromAgent, settingsRevision, operation } = input
-  if (![source, channel, messageId, digest, recipient, account, session, targetAttempt, route].every(text) ||
-      typeof addressed !== 'boolean' || typeof fromAgent !== 'boolean' || !time(settingsRevision) ||
-      (operation !== 'dispatch' && operation !== 'reconcile')) return 'conflict'
   const key = Object.freeze({ source, channel, messageId, digest, recipient, account, session, targetAttempt,
     route, addressed, fromAgent })
+  if (!valid(key) || !time(settingsRevision) || (operation !== 'dispatch' && operation !== 'reconcile')) return 'conflict'
   const direction = directionId(key)
   let open = true, expected: Result | undefined
   try {

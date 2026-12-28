@@ -225,7 +225,7 @@
     "features": [
       ["Set attention by channel","Choose Steer, Sync, Async or Mute for each agent within the owner’s limits."],
       ["Choose when events arrive","Within the owner’s limits, an agent can silence notices, queue them or ask for the next turn."],
-      ["Check delivery receipts","See which worker read a message and which deliveries failed, were superseded or remain unknown."]
+      ["Check delivery receipts","Distinguish queued, delivered and read. Spot failures, replacements and missing evidence."]
     ],
     "diagram": {
       "input": ["envelope","Message"],
