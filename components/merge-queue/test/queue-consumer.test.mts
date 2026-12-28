@@ -255,6 +255,35 @@ function joinedRead(admissions: Submission[]): LandingRead {
   }
 }
 
+test('a verified exit can retain its old group and frees only its own admission', async t => {
+  for (const grouped of [true, false]) {
+    const store = shared(t), { sim, host } = provider()
+    await resumeQueue(store(), host, [ask('one', 'M', [1]), ask('two', 'M', [2])])
+    const admissions: Submission[] = []
+    await resumeQueue(store(), { ...host, async landing(plan) { admissions.push(plan); return undefined } }, [])
+    const observe = async (entries?: Submission[]) => resumeQueue(store(), {
+      ...host, async landing(plan) {
+        const read = await host.landing(plan)
+        return read?.exit ? { ...read, admissions: entries } : read
+      },
+    }, [])
+    sim.left.add('one')
+    const changed = { ...admissions[1], proofRefs: ['different'] }
+    assert.deepEqual(states(await observe([admissions[0], changed])), ['one queued', 'two queued'])
+    assert.deepEqual(states(await observe([admissions[0], admissions[0]])), ['one queued', 'two queued'])
+    const original = grouped ? admissions : undefined
+    const first = await observe(original)
+    assert.deepEqual(states(first), ['one left', 'two queued'])
+    sim.left.add('two')
+    const last = await observe(original)
+    assert.deepEqual(states(last), ['one left', 'two left'])
+    assert.deepEqual(first[0], last[0])
+    assert.notEqual(last[0].followUp?.key, last[1].followUp?.key)
+    assert.deepEqual(await observe(original), last)
+    assert.deepEqual(sim.sent, ['one', 'two'])
+  }
+})
+
 test('a target association holds a second submission even before its lost reply is recovered', async t => {
   for (const journal of [true, false]) for (const exit of ['absent', 'incomplete', 'complete']) {
     for (const lost of [true, false]) {

@@ -63,22 +63,35 @@ function writer(store: QueueStore, host: QueueHost, request: ReviewRequest, reco
 // A group read may have waited behind another observer. Check every saved approval under the same lock.
 function settleGroup(operations: QueueRecord['operations'], original: Submission, read: LandingRead) {
   const { admissions } = read
-  if (!Array.isArray(admissions) || admissions.length < 2 || read.exit ||
-      !admissions.some(item => same(item, original))) return false
+  if (!Array.isArray(admissions) || admissions.length < 2) return
+  const group = new Map<string, Operation>()
+  for (const item of admissions) {
+    const sibling = operations.get(item?.key)
+    if (!sibling || sibling.observation.kind !== 'queued' || !same(submission(sibling.observation), item) ||
+        group.has(item.key) || item.provider !== original.provider || item.generation !== original.generation ||
+        item.repo !== original.repo || item.branch !== original.branch || item.base !== original.base) return
+    group.set(item.key, sibling)
+  }
+  const current = group.get(original.key)
+  if (!current) return
+
+  // The host can retain group metadata on a departure. Its receipt covers only the named entry.
+  if (read.exit) {
+    const result = confirmLanding(original, read, resolution(current))
+    if (result.kind === 'left' && !current.associatedAt) current.settlement = result
+    return
+  }
 
   const updates = new Map<Operation, Resolution>()
   for (const item of admissions) {
-    const sibling = operations.get(item?.key)
-    if (!sibling || sibling.observation.kind !== 'queued' || !same(submission(sibling.observation), item)) return false
+    const sibling = group.get(item.key)!
     const prior = resolution(sibling)
-    if (prior?.kind === 'left') return false
+    if (prior?.kind === 'left') return
     const result = confirmLanding(item, read, prior)
-    if (result.kind !== 'landed' || result.commit !== read.history?.path?.[0]?.commit) return false
+    if (result.kind !== 'landed' || result.commit !== read.history?.path?.[0]?.commit) return
     updates.set(sibling, result)
   }
-  if (updates.size !== admissions.length) return false
   for (const [row, result] of updates) row.settlement = result
-  return true
 }
 
 // A PR may already appear on the target before its enqueue receipt arrives. Preserve that fact across lookup.
