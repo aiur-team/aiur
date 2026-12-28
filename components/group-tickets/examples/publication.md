@@ -56,5 +56,40 @@ Use `assessPublication` from `@aiur/group-tickets/publication` when reserving
 or using a PR place. Recheck the actual base, expected head, evidence and
 authority through the write. A successful pickup grants no push or PR permission.
 
+### Save or resume one milestone
+
+Use [`checkpoint(milestone, host)`](checkpoint.mts) from a trusted Node 24
+supervisor. Start with a reviewed index in the assigned checkout. The example
+reads Git locally. Only the host can commit or push.
+
+1. Pin the original `BranchTask`, canonical checkout, parent, staged tree and
+   exact changed paths. Include both names for a rename. Bind one private
+   operation ID to this request, including the policy, recipe, environment,
+   external inputs, expected upstream commit and PR number (`null` for no PR).
+   Supply authenticated results for `checkpointDigest(milestone)` from Tests.
+   Reuse those results on handoff. The digest carries no authority.
+2. Under one writer lock, independently verify the repository identity,
+   assignment, scope, live Work Claims grant and separate effect approvals.
+   Commit exactly that tree with the checked parent. Disable user hooks,
+   compare the old ref through the update and leave the index and edits alone.
+3. Recheck the target, tests, complete review and queue evidence, CI budget
+   and grant **after** saving. Without a PR this example requires a reserved
+   publication place. For an open PR, submit a complete batch only on its
+   current failing head once all jobs are idle, including optional ones.
+   Advance just the assigned upstream by fast-forward
+   from the expected commit. Never open, approve or merge a PR here.
+4. Keep a private durable journal outside the checkout. Persist intent before
+   each write. Stop on a missing or partial journal. On `held`, keep any
+   reported commit and resolve the reason.
+   Replay the identical request. After a lost reply the host must prove the
+   original operation and the observed destination. Uncertainty blocks another
+   submission. `published` records the confirmed advance.
+
+The supervisor must fence all writers and enforce each precondition through
+the effect. If it cannot, withhold approval. A local lock cannot fence GitHub.
+Run `node --test components/group-tickets/examples/checkpoint.test.mts` to try
+real commits and pushes to a disposable bare repository. The fixture simulates
+permissions, claim and provider receipts, review state, CI and exclusive control.
+
 Replay the simulated destinations and the tracker handoff from the repository root
 with `node scripts/test-components.mts --selected components/group-tickets/src/branch.test.ts components/group-tickets/features.test.mts`.

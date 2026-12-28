@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { realpathSync } from 'node:fs'
+import { existsSync, realpathSync } from 'node:fs'
+import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { assess } from '../../group-testing/src/assess.ts'
 import { latestChecks } from '../../pr-evidence-check/src/checks.ts'
@@ -19,7 +20,8 @@ export type Entry = { request: Milestone } & (
 
 export type Publication = {
   base: string, capacity: boolean, batchReady: boolean, nowMs: number, window: PublicationWindow
-  review: null | 'unknown' | { pull: number } & Pick<Parameters<typeof latestChecks>[0], 'required' | 'pages'>
+  /** Idle covers all work on the PR head, including jobs outside the required checks. */
+  review: null | 'unknown' | ({ pull: number, idle: boolean } & Pick<Parameters<typeof latestChecks>[0], 'required' | 'pages'>)
 }
 
 /**
@@ -30,6 +32,7 @@ export type Publication = {
 export interface CheckpointHost {
   approved(effect: 'commit' | 'push'): Milestone | null
   checks(): Pick<Parameters<typeof assess>[0], 'required' | 'observations'>
+  /** One current record per operation on this destination. Throw on missing or partial state. */
   records(): readonly Entry[]
   record(entry: Entry): void
   commit(request: Milestone, ref: string): void
@@ -57,13 +60,22 @@ function git(cwd: string, ...args: string[]) {
 
 function checkoutMatches(root: string, ref: string, head: string) {
   return realpathSync(root) === root && git(root, 'rev-parse', '--show-toplevel') === root &&
-    git(root, 'symbolic-ref', 'HEAD') === ref && git(root, 'rev-parse', 'HEAD') === head
+    git(root, 'rev-parse', '--symbolic-full-name', 'HEAD') === ref &&
+    git(root, 'symbolic-ref', '--no-recurse', 'HEAD') === ref &&
+    git(root, 'rev-parse', 'HEAD') === head
 }
 
 function staged({ checkout, parent, tree, paths }: Milestone) {
-  if (git(checkout, 'diff', '--cached', '--raw', '-z', '--ignore-submodules=none', tree, '--'))
+  if (git(checkout, 'cat-file', '-t', tree) !== 'tree') return 'invalid tree'
+  if (git(checkout, 'ls-files', '--unmerged', '-z')) return 'unmerged index'
+  const dir = git(checkout, 'rev-parse', '--absolute-git-dir')
+  const operations = ['MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'rebase-merge', 'rebase-apply', 'sequencer']
+  if (operations.some(name => existsSync(join(dir, name)))) return 'unfinished Git operation'
+  if (git(checkout, 'diff', '--cached', '--raw', '-z', '--no-ext-diff', '--no-textconv',
+    '--ita-invisible-in-index', '--ignore-submodules=none', tree, '--'))
     return 'staged tree changed'
-  const names = git(checkout, 'diff-tree', '--name-only', '--no-renames', '-r', '-z', parent, tree)
+  const names = git(checkout, 'diff-tree', '--name-only', '--no-renames', '--ignore-submodules=none',
+    '--no-ext-diff', '--no-textconv', '-r', '-z', parent, tree)
   if (!names) return 'empty change'
   const files = names.slice(0, -1).split('\0')
   if (names.includes('\ufffd') || !isDeepStrictEqual(files.sort(), [...paths].sort())) return 'outside approved paths'
@@ -74,8 +86,8 @@ function passed(request: Milestone, host: CheckpointHost) {
   return result !== 'invalid_evidence' && !result.failed.length && !result.unverified.length
 }
 
-function holdReason(request: Milestone, facts: Publication) {
-  const { task, pull, policy, upstream } = request
+function holdReason(request: Milestone, upstream: string, facts: Publication) {
+  const { task, pull, policy } = request
   const { review, window, nowMs } = facts
   if (facts.base !== task.base) return 'base moved'
   if (facts.capacity !== true) return 'CI capacity'
@@ -83,18 +95,20 @@ function holdReason(request: Milestone, facts: Publication) {
   if (review === 'unknown' || (review === null ? null : review.pull) !== pull) return 'review changed'
   const intent = { target: task.project + '/' + task.target, revision: policy, key: task.workKey }
   const fit = assessPublication(review
-    ? { ...intent, kind: 'repair', pull: String(pull), head: upstream! }
+    ? { ...intent, kind: 'repair', pull: String(pull), head: upstream }
     : { ...intent, kind: 'publish' }, window, nowMs)
   if (fit.status !== 'fits') return 'publication ' + fit.status
   if (!review) return
+  if (review.idle !== true) return 'active CI'
   const { required, pages } = review
   if (required.some(rule => rule.pr !== pull)) return 'wrong PR'
-  const runs = latestChecks({ repo: task.project, head: upstream!, required, pages })
+  const runs = latestChecks({ repo: task.project, head: upstream, required, pages })
   if (runs === 'invalidEvidence' || runs.some(run => !run.latest || run.unknown)) return 'unknown checks'
-  if (runs.some(run => run.history.some(row => row.sha === upstream &&
+  // PR Check retains concurrent active attempts but drops superseded queue entries.
+  if (runs.some(run => run.receipts.some(row =>
     ['queued', 'pending', 'in_progress', 'running'].includes(row.result)))) return 'active CI'
-  if (runs.some(run => !['failure', 'success'].includes(run.latest!.result))) return 'unknown checks'
-  if (runs.every(run => run.latest!.result === 'success')) return 'green PR'
+  if (runs.some(run => run.latest?.result !== 'failure' && run.latest?.result !== 'success')) return 'unknown checks'
+  if (runs.every(run => run.latest?.result === 'success')) return 'green PR'
 }
 
 /** Only previously saved checkpoints for this assignment may sit above the remote tip. */
@@ -126,6 +140,7 @@ export function checkpoint(input: Milestone, host: CheckpointHost) {
   let entry: Entry | undefined
   try {
     const records = host.records()
+    if (new Set(records.map(row => row.request.op)).size !== records.length) return held('ambiguous journal')
     entry = records.find(row => row.request.op === op)
     if (entry && !isDeepStrictEqual(entry.request, request)) return held('operation changed')
     if (entry?.state === 'published') return { status: 'published', commit: entry.commit } as const
@@ -155,7 +170,7 @@ export function checkpoint(input: Milestone, host: CheckpointHost) {
       if (!batch(request, records)) return held('unverified local history', commit)
       if (!checkoutMatches(checkout, ref, commit)) return held('checkout changed', commit)
       if (!passed(request, host)) return held('local checks', commit)
-      const reason = holdReason(request, host.publication(commit))
+      const reason = holdReason(request, upstream, host.publication(commit))
       if (reason) return held(reason, commit)
       if (!isDeepStrictEqual(host.approved('push'), request)) return held('push approval', commit)
       entry = { request, state: 'sending', commit }
