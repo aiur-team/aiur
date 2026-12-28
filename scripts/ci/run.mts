@@ -6,6 +6,7 @@ import { validateInputs } from './inputs.mts'
 import { checkWire } from './wire.mts'
 import { checkCrate } from './crates.mts'
 import { plan } from './plan.mts'
+import { timed } from './timing.mts'
 import { baseTree, compare, snapshot } from './revisions.mts'
 
 const fetchWire = process.env.AIUR_PREPARE_WIRE === '1'
@@ -21,11 +22,13 @@ if (!audit && (args.length !== 2 || args[0] !== '--base')) {
   throw Error('Use node scripts/ci/run.mts [--list] --base FULL_SHA or --all')
 }
 
-const tree = snapshot('HEAD')
-validateInputs(tree)
-const before = audit ? undefined : baseTree(args[1])
-const changed = before && compare(before, tree)
-const selection = plan(before, tree, changed)
+function select() {
+  const tree = snapshot('HEAD')
+  validateInputs(tree)
+  const before = audit ? undefined : baseTree(args[1])
+  const changed = before && compare(before, tree)
+  return { base: args[1], changed, ...plan(before, tree, changed) }
+}
 
 function types(files: string[]) {
   const compiler = process.env.AIUR_TYPESCRIPT
@@ -42,25 +45,36 @@ function types(files: string[]) {
   }))
 }
 
-function execute() {
+async function execute(selection: ReturnType<typeof select>) {
   const node = (...args: string[]) => execFileSync(process.execPath, args, { stdio: 'inherit' })
   const { api, apiIndex, bash, checks, full, models, packages, tests } = selection
   if (selection.unpacked.length) {
     if (audit) throw Error('Delivery audit found unpackaged source')
     console.warn('Awaiting packaging', selection.unpacked)
   }
-  if (selection.wire) checkWire(fetchWire, wireHome)
-  if (selection.types.length) types(selection.types)
-  for (const path of bash) execFileSync('bash', ['-n', '--', path], { stdio: 'inherit' })
-  const errors = api.flatMap(file => inspect(file, readFileSync(file, 'utf8')).errors)
-  if (errors.length) throw Error(errors.join('\n'))
-  if (apiIndex) node('scripts/api-docs.mts', '--check')
-  node('scripts/test-components.mts', '--checks', ...checks)
-  if (models.length) node('checks/verify-models.mjs', ...models)
-  for (const manifest of selection.crates) checkCrate(manifest)
-  if (packages.length) node('scripts/packages/check.mts', ...(full ? ['--all'] : packages))
-  if (tests.length) node('scripts/test-components.mts', '--require-managers', ...(full ? [] : ['--selected', ...tests]))
+  if (selection.wire) await timed('wire', () => checkWire(fetchWire, wireHome))
+  if (selection.types.length) await timed('types', () => types(selection.types))
+  if (bash.length) await timed('bash', () => {
+    for (const path of bash) execFileSync('bash', ['-n', '--', path], { stdio: 'inherit' })
+  })
+  if (api.length || apiIndex) await timed('api', () => {
+    const errors = api.flatMap(file => inspect(file, readFileSync(file, 'utf8')).errors)
+    if (errors.length) throw Error(errors.join('\n'))
+    if (apiIndex) node('scripts/api-docs.mts', '--check')
+  })
+  await timed('repository', () => node('scripts/test-components.mts', '--checks', ...checks))
+  if (models.length) await timed('models', () => node('checks/verify-models.mjs', ...models))
+  if (selection.crates.length) await timed('crates', () => {
+    for (const manifest of selection.crates) checkCrate(manifest)
+  })
+  if (packages.length) await timed('packages', () => node('scripts/packages/check.mts', ...(full ? ['--all'] : packages)))
+  if (tests.length) await timed('components', () =>
+    node('scripts/test-components.mts', '--require-managers', ...(full ? [] : ['--selected', ...tests])))
 }
 
-console.log(JSON.stringify({ base: args[1], changed, ...selection }))
-if (!list) execute()
+if (list) console.log(JSON.stringify(select()))
+else await timed('verification', async () => {
+  const selection = await timed('selection', select)
+  console.log(JSON.stringify(selection))
+  await execute(selection)
+})
