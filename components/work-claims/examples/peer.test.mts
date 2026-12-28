@@ -38,17 +38,19 @@ function fixture(t: TestContext, clock?: () => number) {
   return { dir, desk, assignment, expected, files }
 }
 
-// Both machines read their own clock. The lead's is far ahead.
+// Both machines read their own clock. The lead's is far ahead. The worker also has a steady timer.
 function local(t: TestContext) {
-  let lead = 5_000_000, worker = 100
+  let lead = 5_000_000, worker = 100, steady = 7
   const f = fixture(t, () => lead)
-  const ask = (expected: unknown = f.expected, windowMs = 1000) => openCheck(expected, windowMs, () => worker)
+  const ask = (expected: unknown = f.expected, windowMs = 1000) => openCheck(expected, windowMs, () => ({ wall: worker, steady }))
   const reply = (request: unknown) => {
     const result = answer(JSON.stringify(request), 'peer-1', f.desk(), () => lead)
     assert.ok(result?.kind === 'peer-reply-v1')
     return result
   }
-  return { ...f, ask, reply, pass: (ms: number) => { lead += ms; worker += ms }, setWorker: (ms: number) => { worker = ms } }
+  return { ...f, ask, reply, pass: (ms: number) => { lead += ms; worker += ms; steady += ms },
+    // A clock correction moves the date only. Sleep can stop the steady timer only.
+    correct: (ms: number) => { worker += ms }, sleep: (ms: number) => { lead += ms; worker += ms } }
 }
 
 function startWorker(file: string, windowMs = 20_000) {
@@ -73,7 +75,7 @@ test('separate lead and worker processes agree on one live assignment and record
   worker.send(reply.stdout.trim())
   const receipt = await worker.line()
   assert.equal(await worker.exit, 0)
-  assert.match(await worker.notes, /Ignored one line.*\nMatch at this instant\. Reserved with prior generation 0, delivered generation 1, about \d+ s left\. This grants no permission\./)
+  assert.match(await worker.notes, /Ignored one line.*\nMatch when the lead looked\. Reserved with prior generation 0, delivered generation 1, about \d+ s left\. This grants no permission\./)
   assert.deepEqual(JSON.parse(receipt), { kind: 'peer-receipt-v1', challenge: JSON.parse(request).challenge, op: 'first', digest: assignment.digest })
   assert.deepEqual(readdirSync(dir), before, 'The worker writes no file')
   for (let i = 0; i < 2; i++) assert.equal(runLead(files.location, receipt).status, 0)
@@ -158,15 +160,14 @@ test('each altered field stops the handoff, also with a recomputed digest', t =>
 })
 
 test('a delayed reply, a clock that moves back and an ended lease are not fresh', t => {
-  const { ask, reply, pass, setWorker } = local(t)
+  const { ask, reply, pass, correct } = local(t)
   for (const [delay, kind] of [[999, 'match'], [1000, 'hold']] as const) {
     const check = ask(), line = JSON.stringify(reply(check.request))
     pass(delay)
     assert.equal(check.receive(line).kind, kind)
   }
-  setWorker(500)
   const back = ask(), line = JSON.stringify(reply(back.request))
-  setWorker(499)
+  correct(-1)
   assert.equal(back.receive(line).kind, 'hold')
 
   // 58,001 ms are left. A reply that travels as long as the rest of the lease arrives too late.
@@ -181,6 +182,22 @@ test('a delayed reply, a clock that moves back and an ended lease are not fresh'
   ended.pass(60_000)
   const check = ended.ask()
   assert.deepEqual(check.receive(JSON.stringify(ended.reply(check.request))), { kind: 'hold', reason: 'lease is not live' })
+})
+
+test('a clock correction or sleep during the request cannot stretch the window or the lease', t => {
+  for (const [windowMs, wait, change, kind] of [
+    [600_000, 59_999, -30_000, 'match'], [600_000, 60_000, -30_000, 'hold'], [600_000, 300_000, -270_000, 'hold'], [1000, 1000, -500, 'hold'],
+  ] as const) {
+    const f = local(t), check = f.ask(f.expected, windowMs), line = JSON.stringify(f.reply(check.request))
+    f.pass(wait)
+    f.correct(change)
+    assert.equal(check.receive(line).kind, kind, wait + ' ' + change)
+  }
+  for (const [ms, kind] of [[59_999, 'match'], [60_000, 'hold']] as const) {
+    const f = local(t), check = f.ask(f.expected, 600_000), line = JSON.stringify(f.reply(check.request))
+    f.sleep(ms)
+    assert.equal(check.receive(line).kind, kind)
+  }
 })
 
 test('the lead answers only the authenticated recipient and acknowledges only the exact digest', t => {

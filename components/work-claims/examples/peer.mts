@@ -19,8 +19,11 @@ type Status = 'reserved' | 'acknowledged'
  */
 export type Expected = Omit<Assignment, 'digest'> & { priorGeneration: string, status: Status }
 type Request = { kind: typeof kinds.request, challenge: string, op: string }
-/** The worker's answer to one matching reply. It shows agreement at one instant and grants nothing. */
+/** The worker's answer to one matching reply. It shows agreement when the lead looked and grants nothing. */
 export type Receipt = { kind: typeof kinds.receipt, challenge: string, op: string, digest: string }
+/** Local milliseconds. A correction can move the date back, and the steady timer can stop during sleep. */
+type Moment = { wall: number, steady: number }
+const now = (): Moment => ({ wall: Date.now(), steady: performance.now() })
 type Desk = Pick<ReturnType<typeof openDesk>, 'lookup' | 'acknowledge'>
 
 /** Waiting keeps the request open. Hold and match close it for good. */
@@ -64,20 +67,22 @@ function readExpected(value: unknown): Expected {
  * Open one request and judge the replies to it. Keep the returned value in the process that asked.
  * @param value - The independently expected assignment.
  * @param windowMs - How long a reply counts as fresh, at most ten minutes.
- * @param clock - Local milliseconds. Only elapsed time is used, so both machines may disagree about the date.
+ * @param clock - Local milliseconds. Only elapsed time counts, so both machines may disagree about the date.
  */
-export function openCheck(value: unknown, windowMs: number, clock: () => number = Date.now) {
+export function openCheck(value: unknown, windowMs: number, clock: () => Moment = now) {
   const expected = readExpected(value)
   if (!Number.isSafeInteger(windowMs) || windowMs <= 0 || windowMs > maxWindowMs) throw new Error('Choose a window of 1 to ' + maxWindowMs + ' ms')
   const { priorGeneration, status, ...assignment } = expected
   const digest = assignmentDigest(assignment)
   const request: Request = { kind: kinds.request, challenge: randomBytes(16).toString('hex'), op: expected.op }
-  const askedAt = clock()
+  const asked = clock()
   let open = true
 
   function decide(line: string): Outcome {
-    const elapsed = clock() - askedAt
-    if (!(elapsed >= 0 && elapsed < windowMs)) return { kind: 'hold', reason: 'no fresh reply in the window' }
+    const at = clock(), wall = at.wall - asked.wall
+    // Charge the larger one, so neither a correction nor sleep gives extra time.
+    const elapsed = Math.ceil(Math.max(wall, at.steady - asked.steady))
+    if (!(wall >= 0 && elapsed < windowMs)) return { kind: 'hold', reason: 'no fresh reply in the window' }
     const reply = parse(line)
     // A late or foreign reply must neither pass nor close this request.
     if (!record(reply) || reply.kind !== kinds.reply || reply.challenge !== request.challenge)
@@ -148,7 +153,7 @@ async function worker(file: string, windowMs: number) {
       if (outcome.kind === 'hold') return hold(outcome.reason)
       const { receipt, generation, priorGeneration, remainingMs } = outcome
       console.log(JSON.stringify(receipt))
-      console.error('Match at this instant. Reserved with prior generation ' + priorGeneration + ', delivered generation ' + generation +
+      console.error('Match when the lead looked. Reserved with prior generation ' + priorGeneration + ', delivered generation ' + generation +
         ', about ' + Math.floor(remainingMs / 1000) + ' s left. This grants no permission.')
       return
     }

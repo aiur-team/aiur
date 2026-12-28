@@ -33,17 +33,17 @@ The worker writes `expected.json` from the assignment message, never from a repl
 {
   "journal": "<journal ID>", "repoId": "R", "workKey": "42", "op": "first", "holder": "peer-1",
   "scopes": ["src/a.ts", "src/b.ts"], "base": "<full commit SHA>", "packetDigest": "<SHA-256>",
-  "priorGeneration": "0", "generation": "1", "expiresAtMs": 1798472926508, "status": "reserved"
+  "priorGeneration": "0", "generation": "1", "expiresAtMs": 1800000000000, "status": "reserved"
 }
 ```
 
 1. The worker runs `node components/work-claims/examples/peer.mts worker expected.json 600000` and leaves it open. It prints one request with a random challenge.
 2. The lead checks who sent that line. Then the lead runs `node components/work-claims/examples/peer.mts lead location.json peer-1` with the line on standard input, and returns the printed reply. The last argument is the authenticated recipient, never a name from the message.
 3. The worker enters the reply on the standard input of the same process. A match prints one receipt and exits 0. Anything else exits 2 with `Hold`.
-4. The lead passes the receipt to the same `lead` command, which acknowledges the delivery.
+4. The lead passes the receipt to the same `lead` command, which acknowledges the delivery. Tell the worker. The `lead` command reads until the end of its input and has no time limit.
 
-The request lives only in the worker process. It accepts one reply, for at most ten minutes. After a restart, ask again. A line for another request is ignored. A different field, status, digest or generation closes the request. The worker charges the whole round trip against the lease, so the two clocks can disagree about the date.
+The request lives only in the worker process. It accepts one reply, for at most ten minutes. After a restart, ask again. A line for another request is ignored. A different field, status, digest or generation closes the request. The worker charges the whole round trip against the lease, using the larger of its date and its steady timer. The two machines can disagree about the date. A clock that was set back and a sleep in the same window can still hide time.
 
-A match shows agreement at that instant. It does not prove who sent a line, renew the lease, or allow an edit or a publication. Check again before a later protected step.
+A match shows agreement at the moment of the lead's lookup. A release or reconciliation after that is visible only when the lead refuses the receipt, so start work after the acknowledgement. A match does not prove who sent a line, renew the lease, or allow an edit or a publication. Check again before a later protected step.
 
 Run `node --test components/work-claims/examples/desk.test.mts components/work-claims/examples/peer.test.mts` from the trusted repository. The exercises use disposable files, real Node processes and injected clock readings. It makes no network requests.
