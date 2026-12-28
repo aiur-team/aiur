@@ -78,23 +78,26 @@ function dependencies(ticket: Ticket, below: number) {
 
 function entry(view: BuildView, ticket: Ticket, below: number, runs?: RunReads) {
   const mark = /^\d+$/.test(ticket.id) ? '#' + ticket.id : ticket.id
-  const { Agent, Model } = ticket.sec === 'now' ? agentTags(view,ticket,runs) : {}
+  const { Agent, Model, phase } = ticket.sec === 'now' ? agentTags(view,ticket,runs) : {}
   const [kind,text] = status(ticket,Agent)
   const model = Agent ? Model || 'Model unknown' : ''
   const agent = cell('c-ag',muted(model || '—'))
   if (model) agent.title = model
   const state = node('span','lst st-' + kind,text)
   state.prepend(node('u'))
+  const worker = ticket.paused && phase ? 'Worker ' + phase : ''
+  const stateCell = cell('c-st',state)
+  if (worker) stateCell.append(node('span','lst-worker',worker))
   const glyph = node('span','lr-ep' + (ticket.lane ? '' : ' un'))
   glyph.append(icon(ticket.lane ? 'ticket' : 'unsorted'))
   const value = progress(view,ticket,runs)
-  const label = [mark,ticket.title,text,model,value.textContent].filter(Boolean).join(' · ')
+  const label = [mark,ticket.title,text,worker,model,value.textContent].filter(Boolean).join(' · ')
   const row = labelled(node('div','lr ' + ticket.sec),label,'row')
   row.style.setProperty('--h',String(view.hue(ticket.lane)))
   row.dataset.id = ticket.id
   row.dataset.focus = JSON.stringify([ticket.id,ticket.identity.generation])
   row.append(cell('c-id',glyph,node('span','',mark)),cell('c-tt',ticket.title),
-    cell('c-ep',ticket.lane ?? 'Unsorted'),cell('c-st',state),agent,
+    cell('c-ep',ticket.lane ?? 'Unsorted'),stateCell,agent,
     cell('c-pg',value),dependencies(ticket,below))
   if (view.interactive) choose(row,() => view.open(ticket.id,ticket.identity.generation,row))
   return { row,text }

@@ -203,10 +203,46 @@ async function cardSignals({page,width,$,hit}) {
   assert.doesNotMatch(await card(5).getAttribute('aria-label'),/Aurora|Running/)
   assert.match(await card(5).getAttribute('aria-label'),/Paused/)
 }
+const pausedWorkers=phase=>async function pausedWorkers({page,width,$,hit}) {
+  await hit('[data-v=list]')
+  const row=id=>$('.bd-list [data-id="'+id+'"]'), cue=row(5).locator('.lst-worker')
+  assert.equal(await cue.textContent(),'Worker '+phase)
+  assert.equal(await row(5).locator('.lst').textContent(),'Paused')
+  assert.equal(await $('.lr-live .lh em').textContent(),'1 running · 1 waiting · 1 paused')
+  assert.equal(await $('.lst-worker').count(),1)
+  await expect(page.getByRole('row',{name:new RegExp(' · Paused · Worker '+phase+' · Aurora · 42%$')})).toHaveCount(1)
+  await expect(cue).toBeInViewport({ratio:0.99})
+  const bounds=await row(5).locator('.c-st').boundingBox()
+  for(const part of ['.lst','.lst-worker']){
+    const box=await row(5).locator(part).boundingBox()
+    assert(box.width>0 && box.x>=bounds.x-1 && box.x+box.width<=bounds.x+bounds.width+1,part+' fits its cell')
+  }
+  assert((await row(5).boundingBox()).height<=46,'The cue keeps the row height')
+  assert(await page.evaluate(()=>document.body.scrollWidth)<=width)
+  for(const [title,shown] of [['Aurora',1],['Sol',0]]) {
+    await hit('[data-g=model]')
+    await $('.bd-opt').filter({hasText:title}).first().press('Enter')
+    await page.keyboard.press('Escape')
+    assert.equal(await $('.lst-worker').count(),shown)
+    await hit('.bd-fclear')
+  }
+  for(const lost of ['wrong-attempt','wrong-grant','stale','finished','partial']) {
+    assert(await page.evaluate(which=>window.view.alter(which),lost))
+    assert.equal(await $('.lst-worker').count(),0,lost)
+    assert.equal(await row(5).locator('.lst').textContent(),'Paused')
+    assert.doesNotMatch(await row(5).getAttribute('aria-label'),/Worker|Aurora/)
+  }
+}
 try {
   const links=[await tracedWork(planning),frames[1]]
   for(const width of [320,390,1440]) await run(width,width===390?'light':'dark','/build',loaded)
   await run(1182,'light','/build',filteredViews,'filters')
+  const active=structuredClone(frames)
+  active[4].evidence.source.phase='running'
+  for(const width of [320,390,820,1440]) {
+    await run(width,'dark','/build',pausedWorkers('waiting'),'filters')
+    await run(width,'light','/build',pausedWorkers('running'),'filters',active)
+  }
   for(const [width,path] of [[1440,'/'],[390,'/build']]) {
     for(const theme of ['dark','light'])await run(width,theme,path,compare)
     for(const theme of ['dark','light'])for(const check of [list,timeline])await run(width,theme,path,check,'layers')

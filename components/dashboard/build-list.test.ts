@@ -41,8 +41,9 @@ async function display(t: TestContext, cases: Case[], withRuns = true) {
   const row = (id: string) => root.querySelectorAll('.lr').find(el=>el.dataset.id===id)!
   const state = (id: string) => row(id).querySelector('.lst')!.textContent
   const agent = (id: string) => row(id).querySelector('.c-ag')!.children[0].textContent
+  const worker = (id: string) => row(id).querySelector('.lst-worker')?.textContent
   const summary = () => root.querySelector('.lr-live')!.querySelector('.lh')!.children[1].textContent
-  return { root,row,state,agent,summary,samples,pins,reads,refresh:board.refresh }
+  return { root,row,state,agent,worker,summary,samples,pins,reads,runs,refresh:board.refresh }
 }
 
 test('List counts each visible ticket by its displayed state and uses the authorized model', async t=>{
@@ -70,7 +71,8 @@ test('List counts each visible ticket by its displayed state and uses the author
 })
 
 test('without a run reader, keep known holds and leave unconfirmed work unknown', async t=>{
-  const {state,agent,summary} = await display(t,[{}, {flags:{paused:false}}],false)
+  const {state,agent,worker,summary} = await display(t,[{}, {flags:{paused:false}}],false)
+  assert.equal(worker('5'),undefined)
   assert.equal(state('5'),'Paused')
   assert.equal(state('11'),'Unknown')
   assert.equal(summary(),'0 running · 1 paused · 1 state unknown')
@@ -80,8 +82,10 @@ test('without a run reader, keep known holds and leave unconfirmed work unknown'
 
 test('a model filter also narrows the Live tally and keeps zero running visible', async t=>{
   const {root,row,summary} = await display(t,[
-    {model:'Atlas'},{model:'Nova',flags:{paused:false},phase:'running'},
+    {model:'Atlas',phase:'waiting'},{model:'Nova',flags:{paused:false},phase:'running'},
   ])
+  root.all().find(el=>el.dataset.g==='agent')!.dispatchEvent(new Event('click'))
+  assert.deepEqual(root.querySelectorAll('.bd-opt').map(el=>el.textContent),['Paused','Running'])
   root.all().find(el=>el.dataset.g==='model')!.dispatchEvent(new Event('click'))
   root.querySelectorAll('.bd-opt').find(el=>el.textContent==='Atlas')!.dispatchEvent(new Event('click'))
   assert.equal(row('11'),undefined)
@@ -113,4 +117,108 @@ test('fresh paints clear old models, progress and run state when evidence is los
   assert(refresh())
   assert.equal(state('5'),'Waiting')
   assert.equal(agent('5'),'Model unknown')
+})
+
+test('a paused ticket shows whether its worker is running or waiting, separately from its state', async t=>{
+  const {row,state,agent,worker,summary,pins,reads} = await display(t,[
+    {model:'Atlas',phase:'running'},
+    {model:'Nova',phase:'waiting'},
+    {flags:{blocked:true,stalled:true,queueHeld:true},phase:'running'},
+    {missing:true},
+    {flags:{paused:false},phase:'running'},
+    {flags:{paused:false,stalled:true},phase:'running'},
+  ])
+  assert.deepEqual(pins.map(worker),['Worker running','Worker waiting','Worker running',undefined,undefined,undefined])
+  assert.deepEqual(pins.map(state),['Paused','Paused','Paused','Paused','Running','Stalled'])
+  assert.match(row('5').getAttribute('aria-label')!,/ · Paused · Worker running · Atlas$/)
+  assert.match(row('11').getAttribute('aria-label')!,/ · Paused · Worker waiting · Nova$/)
+  assert.match(row('13').getAttribute('aria-label')!,/ · Paused · —$/)
+  assert(!row('5').querySelector('.lst')!.querySelector('.lst-worker'),'The cue stays outside the state')
+  assert.equal(agent('5'),'Atlas')
+  assert.equal(summary(),'1 running · 4 paused · 1 stalled')
+  assert.deepEqual(reads,pins)
+  assert.equal(new Set(reads).size,6)
+})
+
+test('a paused ticket follows a new phase and keeps only its state once the evidence is unusable', async t=>{
+  const {row,state,agent,worker,summary,samples,refresh} = await display(t,[{model:'Atlas',phase:'running'}])
+  const proof = samples.get('5')!
+  const { source,stamp,key } = proof
+  for (const invalid of [
+    {...proof,stamp:{...stamp,grantRevision:'retired'}},
+    {...proof,key:{...key,attempt:'later'}},
+    {...proof,source:{...source,freshness:'stale' as const}},
+    {...proof,source:{...source,coverage:'partial' as const}},
+    {...proof,source:{...source,phase:null}},
+    {...proof,source:{...source,exit:0}},
+    {...proof,expiresAtMs:proof.expiresAtMs-1},
+    null,
+  ]) {
+    samples.set('5',proof)
+    assert(refresh())
+    assert.equal(worker('5'),'Worker running')
+    samples.set('5',invalid)
+    assert(refresh())
+    assert.equal(worker('5'),undefined)
+    assert.equal(state('5'),'Paused')
+    assert.equal(agent('5'),'—')
+    assert.equal(summary(),'0 running · 1 paused')
+    assert.match(row('5').getAttribute('aria-label')!,/ · Paused · —$/)
+  }
+  samples.set('5',{...proof,source:{...source,phase:'waiting'}})
+  assert(refresh())
+  assert.equal(worker('5'),'Worker waiting')
+})
+
+test('a rejected sample cannot change an accepted row when the reader reuses its objects', async t=>{
+  const {row,state,agent,worker,summary,samples,reads,refresh,runs} = await display(t,[
+    {model:'Atlas',phase:'running'},{model:'Nova',phase:'waiting'},
+  ])
+  const second = samples.get('11')!
+  second.stamp = {...second.stamp,grantRevision:'retired'}
+  second.source.progress = {...second.source.progress!,percent:99}
+  const shared = structuredClone(samples.get('5')!)
+  runs!.read = ({ticket}) => {
+    reads.push(ticket)
+    const { stamp,key,source,...rest } = samples.get(ticket)!
+    Object.assign(shared.stamp,stamp)
+    Object.assign(shared.key,key)
+    Object.assign(shared.source.progress!,source.progress)
+    Object.assign(shared.source,{...source,progress:shared.source.progress})
+    return Object.assign(shared,rest)
+  }
+  for (let paint = 0; paint < 2; paint++) {
+    reads.length = 0
+    assert(refresh())
+    assert.deepEqual(reads,['5','11'])
+    assert.equal(state('5'),'Paused')
+    assert.equal(worker('5'),'Worker running')
+    assert.equal(agent('5'),'Atlas')
+    assert.equal(row('5').querySelector('.bd-bar')!.getAttribute('aria-valuenow'),'42')
+    assert.match(row('5').querySelector('.lr-pg')!.title,/ · 4s since start$/)
+    assert.equal(worker('11'),undefined)
+    assert.equal(agent('11'),'—')
+    assert.equal(summary(),'0 running · 2 paused')
+  }
+})
+
+test('a reader cannot change the assignment it is checked against', async t=>{
+  const {state,agent,worker,samples,refresh,runs} = await display(t,[{model:'Atlas',phase:'running'}])
+  const pin = {...samples.get('5')!.key}
+  runs!.pin = () => pin
+  assert(refresh())
+  assert.equal(worker('5'),'Worker running')
+  const proof = samples.get('5')!
+  const later = {...proof,key:{...proof.key,attempt:'later'}}
+  for (const target of ['pin','argument']) {
+    runs!.read = key => {
+      Object.assign(target === 'pin' ? pin : key,{attempt:'later'})
+      return later
+    }
+    assert(refresh())
+    assert.equal(state('5'),'Paused')
+    assert.equal(worker('5'),undefined,target)
+    assert.equal(agent('5'),'—')
+    pin.attempt = proof.key.attempt
+  }
 })
