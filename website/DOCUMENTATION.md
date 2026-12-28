@@ -91,7 +91,7 @@ git restore --source=origin/v1 -- V1.md docs/v1.mts docs/spec/volunteer-agents.m
 git restore --source=origin/v1 -- "$R/library/src/catalog.json" \
   "$R/library/src/policies.json" "$R/library/src/home/trials.js" \
   "$R/library/src/home/factories.js" "$R/library/src/factory-trial.js"
-git restore --source=origin/v1 -- components/dashboard/pulls.ts
+git restore --source=origin/v1 -- components/dashboard/pulls.ts components/documentation-site/src/publication.ts
 git restore --source=origin/v1 -- components/verify/src/page.ts components/verify/src/view.ts \
   components/verify/src/page.css components/verify/examples/public.json
 node website/scripts/check-v1-source.mjs --pin
@@ -111,7 +111,11 @@ Install the docs dependencies in the release checkout. From `website/docs-app`, 
 `test "$(realpath node_modules/vitepress)" = "$(pwd -P)/node_modules/vitepress"`.
 A shared dependency symlink changes Vue scope identifiers and page hashes even with the same source.
 Build the approved commit with the locked dependencies used by `website.yml`. Keep the full hash check in
-[the manual publication steps](netlify.toml). Compare the local and hosted builds before requesting a new release.
+[the manual publication steps](netlify.toml). The build records the website checkout’s commit in each page.
+For an archive without Git metadata, supply its full commit as `COMMIT_REF` at build time. The V1 source pin
+has a separate revision. Run `node scripts/test-published-docs.mjs` from `website` to check the release gate offline.
+The [production check](scripts/check-publication.mts) requires that exact website commit and every VitePress page
+hash on aiur.team. A preview, a missing stamp or an incomplete response leaves publication unverified.
 
 ### V1 overview
 

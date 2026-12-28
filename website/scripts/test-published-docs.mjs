@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, chmodSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, chmodSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -22,27 +22,30 @@ for (const [sha, expected] of [['a'.repeat(40), 0], ['', 1], ['main', 1], ['a'.r
 console.log('PASS: dispatch requires a full deployed SHA');
 const command = gate.split('        run: |\n')[1]?.replace(/^          /gm, '');
 assert.ok(command, 'smoke step must have an executable run block');
-const smoke = readFileSync(new URL('./smoke-published-docs.sh', import.meta.url), 'utf8');
+const sha = 'a'.repeat(40);
 const root = mkdtempSync(join(tmpdir(), 'published-docs-'));
 try {
-  mkdirSync(join(root, 'scripts'));
+  symlinkSync(new URL('.', import.meta.url), join(root, 'scripts'), 'dir');
   mkdirSync(join(root, 'dist/docs/guide'), { recursive: true });
-  writeFileSync(join(root, 'scripts/smoke-published-docs.sh'), smoke);
-  const html = (hash) => `window.__VP_HASH_MAP__=JSON.parse(${JSON.stringify(JSON.stringify({ 'guide_stream-deck.md': hash }))})`;
+  const html = (hash, revision = sha, extra = {}) => {
+    const pages = { 'guide_stream-deck.md': hash, ...extra };
+    const literal = JSON.stringify(JSON.stringify(pages));
+    return `<meta name="aiur-revision" content="${revision}"><script>window.__VP_HASH_MAP__=JSON.parse(${literal});</script>`;
+  };
   writeFileSync(join(root, 'dist/docs/guide/stream-deck.html'), html('new'));
   // Replace transport only: execute the actual workflow gate and smoke parser/comparison.
   const curl = join(root, 'curl');
-  writeFileSync(curl, '#!/usr/bin/env bash\ncp "$LIVE_FIXTURE" "$3"\nprintf "%s" "$LIVE_STATUS"\n');
+  writeFileSync(curl, '#!/usr/bin/env bash\ncp "$LIVE_FIXTURE" "$3"\nprintf "%s" "$LIVE_STATUS"\nexit "$TRANSFER_EXIT"\n');
   chmodSync(curl, 0o755);
   const live = join(root, 'live.html');
-  const run = (deployedSha, content, status = '200') => {
+  const run = (deployedSha, content, status = '200', transfer = '0') => {
     writeFileSync(live, content);
     return spawnSync('bash', ['-e', '-c', command], {
       cwd: root,
       encoding: 'utf8',
       env: {
         ...process.env, PATH: `${root}:${process.env.PATH}`, DEPLOYED_SHA: deployedSha,
-        LIVE_FIXTURE: live, LIVE_STATUS: status, SMOKE_POLL_TIMEOUT_SECONDS: '0',
+        LIVE_FIXTURE: live, LIVE_STATUS: status, TRANSFER_EXIT: transfer, SMOKE_POLL_TIMEOUT_SECONDS: '0',
       },
     });
   };
@@ -51,16 +54,25 @@ try {
   assert.match(skipped.stdout, /SKIP: no production deploy triggered/);
   assert.doesNotMatch(skipped.stdout, /attempt/, 'skip must not contact the stale/unreachable site');
   console.log('PASS: push without deploy skips smoke');
-  const sha = 'a'.repeat(40);
-  // Future-regression guards: the existing smoke script already rejects these bad deploys.
+  assert.equal(run('b'.repeat(40), html('new')).status, 1, 'checkout must match dispatch');
+  const preview = spawnSync('bash', ['scripts/smoke-published-docs.sh', 'dist/docs/guide/stream-deck.html',
+    'https://preview.invalid/docs/guide/stream-deck.html'], { cwd: root, encoding: 'utf8',
+    env: { ...process.env, PATH: `${root}:${process.env.PATH}`, SMOKE_POLL_TIMEOUT_SECONDS: '0' } });
+  assert.equal(preview.status, 1);
+  assert.match(preview.stderr, /production check requires/);
   const fresh = run(sha, html('new'));
   assert.equal(fresh.status, 0, fresh.stderr);
   assert.match(fresh.stdout, /content hash map matches/);
   console.log('PASS: deployed fresh docs pass');
-  for (const [name, content, status] of [
+  for (const [name, content, status, transfer] of [
+    ['interrupted after HTTP 200', html('new'), '200', '18'],
+    ['other revision', html('new', 'b'.repeat(40)), '200'],
+    ['unstamped', html('new', ''), '200'],
+    ['extra page', html('new', sha, { 'old.md': 'old' }), '200'],
+    ['duplicate metadata', html('new') + html('new'), '200'],
     ['stale', html('old'), '200'], ['unreachable', '', '503'], ['malformed', '<html></html>', '200'],
   ]) {
-    const result = run(sha, content, status);
+    const result = run(sha, content, status, transfer);
     assert.equal(result.status, 1, `${name}: ${result.stdout}\n${result.stderr}`);
     assert.match(result.stderr, /published docs site is stale or unreachable/);
     console.log(`PASS: deployed ${name} docs fail`);

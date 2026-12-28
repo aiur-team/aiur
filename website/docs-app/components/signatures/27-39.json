@@ -43,17 +43,30 @@
     "calls": [
       {
         "name": "editQueue",
-        "summary": "Preview a change to order, holds or project shares before a separate commit.",
+        "summary": "Check a proposed order, hold or allocation without saving it.",
         "inputs": [
           ["expected","string","Queue revision you reviewed before making the change"],
-          ["preview","boolean","Set to true to see the effect without saving"],
-          ["order","string[]","Proposed order of work in this queue"],
-          ["holds","string[]","Items to keep on hold"]
+          ["preview","true","Require a dry run"],
+          ["order","readonly string[]","Work keys in the proposed order"],
+          ["holds","readonly string[]","Work keys to keep on hold"]
         ],
         "outputs": [
           ["revision","string","Queue revision associated with the result"],
-          ["changed","string[]","Items affected by the edit"],
-          ["peers","Record<string,'applied'|'pending'|'stale'>","Which machines applied the revision and which still need confirmation"]
+          ["changed","string[]","Names of fields that would change"]
+        ]
+      },
+      {
+        "name": "readQueueGroups",
+        "summary": "Show one project’s groups in queue order.",
+        "inputs": [
+          ["queue","string","Queue to inspect"],
+          ["project","string","Project whose work is visible"],
+          ["expected","string","Queue revision to read"]
+        ],
+        "outputs": [
+          ["membership","string|null","Group revision, or null before any groups exist"],
+          ["order","string[]","All project work keys, including ungrouped work"],
+          ["held","string[]","Keys on hold in each group"]
         ]
       }
     ]

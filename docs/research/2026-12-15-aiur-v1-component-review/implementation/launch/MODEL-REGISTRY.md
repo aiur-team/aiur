@@ -76,6 +76,8 @@ For a layered choice, run a pure `resolveModel` step in `choose.ts` before `choo
 
 ## Before dispatch
 
+**[Funded worker](https://github.com/aiur-team/aiur/issues/9971)** · Keep the original choice with its reservation. Use `confirmRoute` from `@aiur/group-providers/health` for both the current host observation and the provider’s independent reply. [Runner](../components/BO-01.md#interfaces) checks these at different times. A successful preview cannot stand in for a later reply. The adapter must enforce the same choice atomically when it starts or sends work.
+
 Recheck the decision reference against current settings, ticket, delegation, catalog, grants and login generation before reserving the exact proposal. A changed input invalidates an uncommitted preview. Release or reconcile any existing hold before a new choice. [Runner](../components/BO-01.md) keeps an admitted model, account, payer, role and effort with the attempt. Recover by the original key after a lost reply. A later tag or newer release can affect a fresh authorized turn only after checking session support and funding. Never retarget a running chat.
 
 Keep requested, proposed, acknowledged and measured effort separate. Unsupported or conflicting effort holds. A provider acknowledgement proves only what it confirms. Without usage evidence the actual effort remains unknown. A missing required acknowledgement blocks further work until reconciled.
