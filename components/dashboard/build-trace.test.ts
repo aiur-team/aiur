@@ -79,7 +79,8 @@ test('no discovery by ticket number when a filtered or ambiguous opening lacks a
 // The browser is simulated. The packed check in examples/build/traces.mjs uses real layout and input.
 test('a resting pointer cannot replace the trace of the focused ticket', async t => {
   const content=simulatedDOM(t), make=()=>document.createElement('div') as unknown as typeof content
-  Object.assign(document,{createElementNS:make})
+  const page=new EventTarget()
+  Object.assign(document,{createElementNS:make,defaultView:page})
   for(const [name,value] of Object.entries({Element:content.constructor,Node:content.constructor,cancelAnimationFrame(){}})) {
     Object.defineProperty(globalThis,name,{value,configurable:true})
     t.after(()=>Reflect.deleteProperty(globalThis,name))
@@ -180,11 +181,17 @@ test('a resting pointer cannot replace the trace of the focused ticket', async t
   send('focusout',second,{relatedTarget:null})
   send('focusin',second)
   // In a background tab a redraw moves the active element at once. Its focusin waits for the return.
-  for(const times of [1,2]) {
+  // Another redraw can also run between the checks of the first two.
+  const between=()=>{
+    redraw(false)
+    queueMicrotask(()=>redraw(false))
+    redraw(false)
+  }
+  for(const work of [()=>redraw(false),()=>{ redraw(false);redraw(false) },between]) {
     send('keydown',second,{key:'Escape'})
     Object.assign(document,{activeElement:second})
-    for(let i=0;i<times;i++)redraw(false)
-    await Promise.resolve()
+    work()
+    for(let i=0;i<4;i++)await Promise.resolve()
     send('focusin',second)
     assert.deepEqual(marked(),[],'delayed focus is not a new choice')
     Object.assign(document,{activeElement:null})
@@ -193,6 +200,16 @@ test('a resting pointer cannot replace the trace of the focused ticket', async t
     assert.deepEqual(marked(),['1','2'],'a choice after the return is')
   }
   const sibling=Object.assign(make(),{dataset:{...second.dataset}})
+  // Focus that moves in a background tab reports nothing to the element it leaves.
+  for(const [active,expected,why] of [[second,[],'a return alone is no choice'],[sibling,['1','2'],'a choice after focus moved away is']] as const) {
+    send('keydown',second,{key:'Escape'})
+    Object.assign(document,{activeElement:second})
+    send('focusout',second,{relatedTarget:null})
+    Object.assign(document,{activeElement:active})
+    page.dispatchEvent(new Event('focus'))
+    send('focusin',second)
+    assert.deepEqual(marked(),expected,why)
+  }
   for(const [elsewhere,why] of [[sibling,'the same ticket in another Build'],[other,'another ticket']] as const) {
     send('keydown',second,{key:'Escape'})
     redraw(false)

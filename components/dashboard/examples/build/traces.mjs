@@ -82,7 +82,15 @@ export async function tracing({page,$,hit,width,mobile}) {
   const background=async(id,other,visible)=>{
     const update=()=>page.evaluate(()=>window.view.update(0))
     const twice=()=>page.evaluate(()=>window.view.update(0)&&window.view.update(0))
-    for(const refreshes of [[],[update],[update,update],[twice]]) {
+    // The third redraw runs after the check of the first and before that of the second.
+    const between=()=>page.evaluate(async()=>{
+      const done=[window.view.update(0)]
+      queueMicrotask(()=>done.push(window.view.update(0)))
+      done.push(window.view.update(0))
+      await new Promise(resolve=>queueMicrotask(resolve))
+      return done.length===3&&done.every(Boolean)
+    })
+    for(const refreshes of [[],[update],[update,update],[twice],[between],[between,between]]) {
       await page.keyboard.press('Escape')
       await away(async()=>{ for(const refresh of refreshes) assert(await refresh()) })
       assert.equal(await page.evaluate(()=>document.activeElement.dataset.id),id)
@@ -95,16 +103,19 @@ export async function tracing({page,$,hit,width,mobile}) {
   // Another Build on the page can show the same opening of a ticket.
   const siblings=async(id,visible)=>{
     await page.evaluate(()=>{window.second()})
-    await page.keyboard.press('Escape')
-    await away(()=>page.evaluate(()=>{
+    const update=()=>window.view.update(0), move=()=>{
       const {focus}=document.activeElement.dataset
-      window.view.update(0)
       ;[...document.querySelectorAll('#other .bd-card')].find(card=>card.dataset.focus===focus).focus()
-    }))
-    assert.equal(await page.evaluate(()=>document.activeElement.closest('#other .bd-card')?.dataset.id),id)
-    assert.deepEqual(await marked(),[])
-    await $(row(id)).focus()
-    assert.deepEqual(await marked(),visible,'Focus from another Build is a new choice')
+    }
+    const both=`(${update})();(${move})()`
+    for(const steps of [[both],[update,move],[move],[move,update]]) {
+      await page.keyboard.press('Escape')
+      await away(async()=>{ for(const step of steps) await page.evaluate(step) })
+      assert.equal(await page.evaluate(()=>document.activeElement.closest('#other .bd-card')?.dataset.id),id)
+      assert.deepEqual(await marked(),[])
+      await $(row(id)).focus()
+      assert.deepEqual(await marked(),visible,'Focus from another Build is a new choice')
+    }
     await page.evaluate(()=>window.other.dispose())
   }
   const replaced=async()=>{

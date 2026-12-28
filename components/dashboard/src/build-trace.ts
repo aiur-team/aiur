@@ -202,19 +202,27 @@ export function traceAxis(view:BuildView, content:HTMLElement, state:{trace?:boo
     return event.target instanceof Element ? event.target.closest<HTMLElement>('.bd-card')?.dataset : undefined
   }
   const ticket = (event:Event) => card(event)?.id
+  function active(key?:string) {
+    const element = document.activeElement
+    return element instanceof HTMLElement && content.contains(element) && element.dataset.focus===key
+  }
   reset()
   // Build restores focus before this paint returns. Focus on the same ticket after that is a new choice.
   // In a background tab only the active element changes now. The browser reports focusin on return.
   const prior = dismissals.get(state)
-  // Keep the key for another redraw in the same task. Only the last one still holds the active element.
+  // Keep the key while redraws follow each other. Only the check of the latest one may use or clear it.
   const restoring = prior?.ticket ?? prior?.restoring
   if (prior) Object.assign(prior,{ ticket:undefined,restoring })
   queueMicrotask(()=>{
-    if (!prior || !restoring) return
+    if (!prior || !restoring || signal.aborted) return
     prior.restoring = undefined
-    const active = document.activeElement
-    if (active instanceof HTMLElement && content.contains(active) && active.dataset.focus===restoring) prior.ticket = restoring
+    if (active(restoring)) prior.ticket = restoring
   })
+  // Focus that moves in a background tab reports nothing to the element it leaves. The window hears of the return first.
+  document.defaultView?.addEventListener('focus',()=>{
+    const dismissed = dismissals.get(state)
+    if (dismissed && !active(dismissed.ticket)) dismissed.ticket = undefined
+  },{signal})
   function hover(event:PointerEvent) {
     if (state.trace && !pinned && event.pointerType!=='touch') highlight(ticket(event) ?? focused)
   }
