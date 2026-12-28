@@ -81,6 +81,19 @@ function settleGroup(operations: QueueRecord['operations'], original: Submission
   return true
 }
 
+// A partial association can mention another queued PR. That evidence must survive its next read too.
+function rememberMembership(operations: QueueRecord['operations'], original: Submission, read: LandingRead) {
+  const evidence = { ...read, admissions: undefined, exit: undefined }
+  for (const row of operations.values()) {
+    if (row.observation.kind !== 'queued' || settled(row)) continue
+    const plan = submission(row.observation)
+    if (plan.provider !== original.provider || plan.generation !== original.generation ||
+        plan.repo !== original.repo || plan.branch !== original.branch || plan.base !== original.base) continue
+    const held = confirmLanding(plan, evidence, resolution(row))
+    if (held.kind === 'uncertain' && held.observed) row.settlement = held
+  }
+}
+
 async function settle(store: QueueStore, host: QueueHost, observation: Queued) {
   const original = submission(observation)
   let read: LandingRead | undefined
@@ -94,13 +107,12 @@ async function settle(store: QueueStore, host: QueueHost, observation: Queued) {
     const current = operations.get(original.key)
     if (!current || settled(current) || !same(current.observation, observation)) return
     if (read.admissions && read.admissions.length > 1) {
-      if (settleGroup(operations, original, read)) return
-      // Keep evidence of an observed commit without treating a disputed group as a release.
-      const held = confirmLanding(original, { ...read, admissions: undefined, exit: undefined }, resolution(current))
-      if (held.kind === 'uncertain') current.settlement = held
+      if (!settleGroup(operations, original, read)) rememberMembership(operations, original, read)
       return
     }
-    current.settlement = confirmLanding(original, read, resolution(current))
+    const result = confirmLanding(original, read, resolution(current))
+    current.settlement = result
+    if (result.kind === 'uncertain' && result.observed && !read.exit) rememberMembership(operations, original, read)
   })
 }
 

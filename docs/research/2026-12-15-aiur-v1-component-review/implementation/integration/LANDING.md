@@ -109,7 +109,7 @@ Keep the tested inputs fixed. Require [new evidence](../launch/REVIEW-CYCLE.md#d
 
 ### Recover a removed entry
 
-Call `resumeQueue(store, host, [])` from `@aiur/merge-queue/resume` to check prior entries without offering new work. Start each target with `{ operations: new Map() }` once. All writers and observers use the same serialized, durable store. Preserve each approved request, submission and final outcome together. For a native group, recheck every admission against this record in one transaction. Settle the group together only if all members match the same target commit. If an older journal lacks the original approval, reconcile it with its owner before switching writers.
+Call `resumeQueue(store, host, [])` from `@aiur/merge-queue/resume` to check prior entries without offering new work. Start each target with `{ operations: new Map() }` once. All writers and observers use the same serialized, durable store. Preserve each approved request, submission and final outcome together. For a native group, recheck every admission against this record in one transaction. Settle the group together only if all members match the same target commit. Retain incomplete membership evidence for each affected PR across restarts. A later exit by itself cannot disprove it. If an older journal lacks the original approval, reconcile it with its owner before switching writers.
 
 | Observed result | What the caller does |
 | --- | --- |

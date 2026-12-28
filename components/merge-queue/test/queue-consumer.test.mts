@@ -243,7 +243,7 @@ test('a target without a queue writer gets a preview, and one with two writers o
 })
 
 test('a joined landing pins every admission and settles the group together, even with concurrent observers', async t => {
-  for (const other of ['active', 'changed proof', 'left', 'landed elsewhere', 'same commit']) {
+  for (const other of ['active', 'changed proof', 'left', 'landed elsewhere', 'same commit', 'partial', 'missing journal']) {
     const store = shared(t), { sim, host, land } = provider()
     await resumeQueue(store(), host, [ask('one', 'M', [1]), ask('two', 'M', [2])])
     const admissions: Submission[] = []
@@ -260,6 +260,15 @@ test('a joined landing pins every admission and settles the group together, even
         test: { request, members, tree, route, result: 'success', authorized: true },
         association: { repo, branch, base: 'M', commit, members, route },
       })),
+    }
+    if (other === 'partial' || other === 'missing journal') {
+      const incomplete = { ...read, mappings: read.mappings.slice(0, 1),
+        admissions: other === 'partial' ? admissions : undefined }
+      await resumeQueue(store(), { ...host, async landing({ key }) { return key === 'one' ? incomplete : undefined } }, [])
+      sim.left.add('two')
+      const replay = await resumeQueue(store(), host, [ask('retry', 'M', [2])])
+      assert.deepEqual(states(replay), ['one queued', 'two queued', 'retry blocked'], other)
+      sim.left.clear()
     }
     const lines = await resumeQueue(store(), { ...host, async landing({ key }) {
       if (key !== 'one') return
