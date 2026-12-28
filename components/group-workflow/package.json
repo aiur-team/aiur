@@ -7,10 +7,15 @@
   "files": [
     "dist/graph.js", "dist/graph.d.ts",
     "dist/instance.js", "dist/instance.d.ts",
+    "dist/review.js", "dist/review.d.ts",
     "NOTICE"
   ],
   "exports": {
+    "./review": { "types": "./dist/review.d.ts", "import": "./dist/review.js" },
     "./graph": { "types": "./dist/graph.d.ts", "import": "./dist/graph.js" },
     "./instance": { "types": "./dist/instance.d.ts", "import": "./dist/instance.js" }
-  }
+  },
+  "aiurPeers": { "./review": ["@aiur/request-service"] },
+  "peerDependencies": { "@aiur/request-service": "0.0.0-local" },
+  "peerDependenciesMeta": { "@aiur/request-service": { "optional": true } }
 }

@@ -384,7 +384,9 @@ test('pack the changed owner and installed callers without reaching into unrelat
   assert.deepEqual(select(owner('request','request-widget/card.ts')).packages, ['request-widget'])
   const service = select(owner('request','request-service/package.json'))
   const decision = ['cli', 'request-service']
-  assert.deepEqual(service.packages, decision)
+  assert.deepEqual(service.packages, ['cli', 'group-workflow', 'request-service'])
+  assert.ok(tests(service, owner('group-workflow', 'review.test.ts')))
+  assert.deepEqual(select(owner('group-workflow', 'review.ts')).packages, ['group-workflow'])
   assert.deepEqual(select('scripts/packages/cases/decision.test.mjs').packages, decision)
   assert.deepEqual(select(owner('cli', 'output.ts')).packages, decision)
   assert.ok(tests(service, owner('request','request-widget/card.test.ts')))
