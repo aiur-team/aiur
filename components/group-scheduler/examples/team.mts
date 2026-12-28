@@ -59,7 +59,7 @@ export type Host = {
   desk: Desk
   repoId: string
   now(): number
-  /** Recheck ticket, holds, PR head, assigned worker, authorizations and funding. */
+  /** Recheck ticket, holds, PR head, worker identity, permissions and funding. A newly reserved review stops a repair. */
   current(job: Choice): boolean
   instructions?(input: Brief): string
   /** Give each writer its own verified folder. Recover an existing PR at its head. Test the required tools. */
