@@ -221,11 +221,18 @@ test('another pull request, author or branch gives a hold', async t => {
 })
 
 test('movement on GitHub or in the checkout during the reading gives no report', async t => {
-  const { held, save, head, linked, run, job, check, pull, list, at, host, input, checkout } = fixture(t)
+  const { held, look, folder, save, head, linked, run, job, check, pull, list, at, host, input, checkout } = fixture(t)
   assert.match(await held({}, { [at.pull]: { ...pull, state: 'closed' } }), /^GitHub does not confirm/)
   assert.match(await held({}, { [at.runs]: list('workflow_runs', { ...run, run_attempt: 2, status: 'queued', conclusion: null }) }), /changed/)
   assert.match(await held({}, { [at.checks]: null }), /changed/)
   assert.match(await held({}, { [at.jobs]: list('jobs', { ...job, id: 701 }), [at.checks]: list('check_runs', { ...check, id: 701 }) }), /changed/, 'Another job took the place of the first')
+  // Each reading agrees with itself, but the second one shows another suite, another maintainer or other workflows.
+  const flows = folder.map(row => row.type === 'dir' ? { ...row, sha: 'f'.repeat(40) } : row)
+  for (const later of [{ [at.runs]: list('workflow_runs', { ...run, check_suite_id: 801 }), [at.checks]: list('check_runs', { ...check, check_suite: { id: 801 } }) },
+    { [at.runs]: list('workflow_runs', { ...run, triggering_actor: { id: owner } }) }, { [at.before]: flows, [at.target]: flows, [at.after]: flows }]) {
+    assert.match(await held({}, later), /changed/, JSON.stringify(later))
+    assert.equal((await look(later)).kind, 'report', 'The same answers pass when both readings show them')
+  }
   const newer = { [at.target.replace('a'.repeat(40), 'd'.repeat(40))]: host[at.target] }
   const base = { ...linked.base, sha: 'd'.repeat(40) }, links = { pull_requests: [{ ...linked, base }] }
   assert.match(await held({}, { ...newer, [at.pull]: { ...pull, base }, [at.runs]: list('workflow_runs', { ...run, ...links }), [at.checks]: list('check_runs', { ...check, ...links }) }), /changed/, 'The base moved everywhere')

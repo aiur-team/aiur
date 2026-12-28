@@ -48,7 +48,7 @@ async function list(read: Read, path: string, name: string): Promise<unknown[]> 
   return rows
 }
 
-/** A branch that changes the hosted checks would write its own result. V1 can also change them after the assignment. */
+/** A branch that changes the hosted checks would write its own result. V1 can also change them after the assignment. Returns the common rules. */
 async function sameRules(read: Read, commits: string[]) {
   const seen = new Set<string>()
   for (const commit of new Set(commits)) {
@@ -58,6 +58,7 @@ async function sameRules(read: Read, commits: string[]) {
     seen.add(JSON.stringify(rows.map(row => [at(row, 'path'), at(row, 'sha')])))
   }
   need(seen.size === 1)
+  return [...seen][0]
 }
 
 /** Every attempt of the V1 job for this pull request. The run, its job and the published check must tell the same story. */
@@ -86,7 +87,9 @@ async function attempts(read: Read, pull: unknown, head: string): Promise<CheckR
         current.push(at(job, 'id'))
       }
       known.set(at(job, 'id'), at(run, 'check_suite_id') + ' ' + result)
-      found.push({ repo, sha: head, context, producer, attempt: [id, attempt, at(job, 'id')].join('.'), order: number * 1000 + attempt, result, pr: Number(at(pull, 'number')) })
+      found.push({ repo, sha: head, context, producer, result, pr: Number(at(pull, 'number')),
+        // These identities stay private. They only show whether the second reading saw the same run.
+        attempt: [id, attempt, at(job, 'id'), at(run, 'check_suite_id'), at(run, 'triggering_actor', 'id')].join('.'), order: number * 1000 + attempt })
     }
   }
 
@@ -125,10 +128,10 @@ export async function observed({ assignment, branch, pr, helpers }: Input, check
       need(at(pull, 'user', 'type') === 'User' && maintainers.includes(author))
       const remote = await bound('git/ref/heads/' + branch)
       need(at(remote, 'ref') === ref && at(remote, 'object', 'sha') === head)
-      await sameRules(bound, [assignment.base, base, head])
+      const rules = await sameRules(bound, [assignment.base, base, head])
       runs = await attempts(bound, pull, head).catch(() => null)
       // The checks belong to the revision, so that a rerun or a move of V1 between the readings is a change.
-      return { head, scopeHash: JSON.stringify([author, base, runs]), policyRev: 'v1', required: [proof] }
+      return { head, scopeHash: JSON.stringify([author, base, rules, runs]), policyRev: 'v1', required: [proof] }
     },
     checks: async () => runs && [{ runs }],
     uploads: async () => null,
