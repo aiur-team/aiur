@@ -1,12 +1,52 @@
 import { type Assignment, type openDesk } from '../../work-claims/examples/desk.mts'
 import { type Batch, type Job, planTeam } from './maintainers.mts'
-import { type Brief, instructions, packetDigest } from './prepare.mts'
+import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { mkdtempSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+
+/** One explicit contributor instruction. Obtain the text from the trusted lead, never from a PR. */
+export type Brief = {
+  original: number, followUp: number, base: string, role: 'code' | 'review'
+  scope: string, stop: string, check: string, languages: string[], paths: string[], tools: string[]
+}
+
+/** Compare a complete CLI packet with its final digest, excluding the label and terminal line break. */
+export function packetDigest(text: string) {
+  if (!text || typeof text !== 'string' || Buffer.byteLength(text) > 32769) return
+  const [body, line, ...extra] = text.split('\n\nPacket · sha256 ')
+  if (!body || !line || extra.length) return
+  const actual = createHash('sha256').update(body).digest('hex')
+  if (line === actual || line === actual + '\n') return actual
+}
+
+/**
+ * Run the same contributor route used by a peer, including role selection and model limits.
+ * Run this module only from the trusted lead checkout. No worker checkout supplies code here.
+ */
+export function instructions(input: Brief) {
+  const cwd = resolve(import.meta.dirname, '../../..')
+  const dir = mkdtempSync(join(tmpdir(), 'aiur-brief-'))
+  const file = join(dir, 'assignment.json')
+  try {
+    writeFileSync(file, JSON.stringify(input), { mode: 0o600, flag: 'wx' })
+    try {
+      return execFileSync(process.execPath, ['docs/v1.mts', 'assign', file], {
+        cwd, encoding: 'utf8', timeout: 60_000, maxBuffer: 32769, stdio: ['ignore', 'pipe', 'ignore'],
+      })
+    } finally { unlinkSync(file) }
+  } finally { rmdirSync(dir) }
+}
 
 type Catalog = Parameters<typeof planTeam>[1]
 type Choice = ReturnType<typeof planTeam>['choices'][number]
-type Checkout = { base: string, path: string, branch: string, ready: boolean }
+type Checkout = {
+  base: string, path: string, branch: string, ready: boolean
+  ownershipRef?: string, source?: 'native' | 'restored' | 'cold'
+}
 type Desk = ReturnType<typeof openDesk>
-type Result = { ready: Ready[], held: { number: number, op?: string, reason: string }[] }
+type Result = { problem?: string, ready: Ready[], held: { number: number, op?: string, reason: string }[] }
 type Ready = { assignment: Assignment, text: string, input: Brief, checkout?: Checkout }
 
 /** One approved follow-up. Retain op with this input before reserving, including after a lost reply. */
@@ -25,7 +65,7 @@ export type Host = {
   /** Use a managed writer or recover the verified existing PR. Return only after testing required tools. */
   workspace(job: Choice, claim: Assignment, branch: string): Promise<Checkout | undefined>
   /** Confirm the branch and any required issue link, or explicit local-only policy. */
-  publish(job: Choice, checkout: Checkout, claim: Assignment): Promise<boolean>
+  publish(job: Choice, checkout: Checkout, claim: Assignment, active: () => boolean): Promise<boolean>
   /** Confirm the current checkout, available tools and session delivery capability. Never start a turn. */
   verify(job: Choice, assignment: Assignment, input: Brief, checkout?: Checkout): Promise<boolean>
 }
@@ -84,7 +124,7 @@ async function prepareOne(job: Choice, step: Step, host: Host, current: () => bo
       checkout = structuredClone(checkout)
       phase = 'reconcile publication'
       if (job.operation === 'code' &&
-          await host.publish(structuredClone(job), structuredClone(checkout), structuredClone(assignment)) !== true) return phase
+          await host.publish(structuredClone(job), structuredClone(checkout), structuredClone(assignment), active) !== true) return phase
     }
     phase = 'recheck worker'
     if (!active() || await host.verify(structuredClone(job), structuredClone(assignment),
@@ -104,6 +144,7 @@ export async function prepareTeam(snapshot: Batch, catalog: Catalog, steps: Read
   const batch = structuredClone(snapshot)
   const plan = planTeam(batch, catalog, host.now())
   const result: Result = { ready: [], held: [...plan.held] }
+  if (plan.problem) return { ...result, problem: plan.problem }
   const drafts = plan.choices.map(job => structuredClone(steps.get(job.number)))
   const outcomes = await Promise.all(plan.choices.map(async (job, i) => {
     const { number } = job
