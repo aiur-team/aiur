@@ -68,6 +68,87 @@ export async function controls({page,$,hit,mobile}) {
   assert.equal(await count($,'.aiur-build'),0)
 }
 
+export async function assignments({page,$,hit,mobile}) {
+  const trigger=key=>'[data-g="'+key+'"]'
+  const now=async()=> (await ids($,'now')).sort()
+  const menu=async key=>{
+    if(await $(trigger(key)).getAttribute('aria-expanded')!=='true') await hit(trigger(key))
+    const box=await $('.bd-pop').boundingBox()
+    const edge=await $('.aiur-shell__sidebar').boundingBox()
+    const width=page.viewportSize().width
+    assert(box.x>=0&&box.x+box.width<=width+1)
+    if(mobile) assert(box.y+box.height<=edge.y)
+    return $('.bd-opt').allTextContents()
+  }
+  const pick=async(key,name)=>{
+    const labels=await menu(key)
+    const choice=$('.bd-opt').nth(labels.indexOf(name))
+    assert(labels.includes(name))
+    if(mobile) await choice.tap()
+    else await choice.press('Enter')
+    assert.equal(await page.evaluate(()=>document.activeElement.textContent),name)
+    assert.equal(await choice.getAttribute('aria-pressed'),'true')
+  }
+  const reads=await page.evaluate(()=>{
+    const before=window.view.status().samples
+    window.view.refresh()
+    return window.view.status().samples-before
+  })
+  assert.equal(reads,3,'One local sample per current assignment supplies both filters and progress')
+  assert.equal(await $(trigger('model')).isEnabled(),true)
+  assert.deepEqual((await menu('model')).sort(),['Aurora','Sol'])
+  await page.keyboard.press('Escape')
+  assert.deepEqual((await menu('agent')).sort(),['Paused','Running','Waiting'])
+  await page.keyboard.press('Escape')
+  await pick('model','Aurora')
+  assert.deepEqual(await now(),['1','5'])
+  await pick('agent','Paused')
+  assert.deepEqual(await now(),['5'])
+  await pick('agent','Running')
+  assert.deepEqual(await now(),['5'])
+  await pick('model','Sol')
+  assert.deepEqual(await now(),['5','7'])
+  assert.equal(await text($,trigger('model')+' b'),'2')
+  assert.equal(await text($,trigger('agent')+' b'),'2')
+  await page.keyboard.press('Escape')
+  assert.equal(await page.evaluate(()=>document.activeElement.dataset.g),'model')
+  await hit('[data-v=list]')
+  const rows=await $('.lr[data-id]').evaluateAll(items=>items.map(row=>row.dataset.id))
+  assert.deepEqual(rows.sort(),['5','7'])
+  await hit('[data-v=kanban]')
+  await hit('.bd-fclear')
+  await pick('lane','docs')
+  assert.deepEqual(await ids($,'plan'),['2'])
+  await pick('lane','general')
+  assert.deepEqual(await ids($,'plan'),['3','2','4'])
+  await pick('ticket','Held')
+  await pick('ticket','Blocked')
+  assert.deepEqual(await ids($,'plan'),['3','2'])
+  assert.deepEqual(await now(),[])
+  await hit('.bd-fclear')
+  await pick('model','Aurora')
+  for(const failure of ['wrong-grant','wrong-attempt','wrong-position','short','partial','stale','finished']){
+    assert(await page.evaluate(which=>window.view.alter(which),failure))
+    assert.equal(await $(trigger('model')).isEnabled(),false,failure)
+    assert.equal(await $(trigger('agent')).isEnabled(),false,failure)
+  }
+  assert.equal(await count($,'.bd-fclear'),0)
+  assert.doesNotMatch(await $('.aiur-build').innerText(),/Aurora|Sol/)
+  await page.evaluate(()=>window.view.update(4))
+  await pick('model','Aurora')
+  await menu('model')
+  assert(await page.evaluate(()=>window.view.update()))
+  assert.equal(await count($,'.bd-pop,.bd-fclear'),0)
+  assert.equal(await $(trigger('model')).isEnabled(),false)
+  assert(await $(trigger('agent')).evaluate(button=>{
+    if(button.disabled) return false
+    window.view.lose()
+    button.click()
+    return true
+  }))
+  assert.equal(await count($,'.bd-card,.bd-pop,.bd-filters'),0)
+}
+
 export async function ticket({page,$,hit,mobile}){
   if (mobile) await hit(card(2))
   else await $(card(2)).press('Enter')

@@ -1,6 +1,6 @@
 import { order,gantt,timing,late,failed,authorized,insets,zoom } from './order.mjs'
 import { list,timeline,dense,jumpLive,axisKeys,scope,isolated,absent,progress } from './layers.mjs'
-import { controls,ticket,alternative,revoke,unsafe,invalid,permissions,retiredTicket } from './checks.mjs'
+import { controls,assignments,ticket,alternative,revoke,unsafe,invalid,permissions,retiredTicket } from './checks.mjs'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -37,7 +37,18 @@ assert(!Object.keys(solo.metafile.inputs).some(name=>/ticket-details|build-activ
 assert(Object.keys(solo.metafile.inputs).some(name=>name.endsWith('/build-readings.js')))
 assert(Object.keys(compiled.metafile.inputs).some(name=>name.endsWith('ticket-details/dist/controller.js')))
 const code=compiled.outputFiles[0].text
-const frames=await Promise.all([snapshot(planning),snapshot(planning,true),snapshot(planning,false,37),snapshot(planning,false,0,0)])
+async function assignedWork(){
+  return snapshot(planning,false,0,1,{configure(read){
+    for(const id of ['1','7']){
+      const index=read.current.members.findIndex(member=>member.id===id)
+      read.activity.data.tickets[index].lifecycle='Active'
+      const changed=read.tracker.data[index]
+      changed.lifecycle='Active'
+      changed.values.launch='confirmed'
+    }
+  }})
+}
+const frames=await Promise.all([snapshot(planning),snapshot(planning,true),snapshot(planning,false,37),snapshot(planning,false,0,0),assignedWork()])
 console.log('isolated Build js bytes, gzip',solo.outputFiles[0].contents.length,gzipSync(solo.outputFiles[0].contents).length)
 const browser=await chromium.launch({
   executablePath:process.env.CHROME||'/usr/bin/chromium',
@@ -95,6 +106,7 @@ try {
     await run(width,'dark',path,progress,'only-kanban')
     await run(width,'dark',path,absent,'no-runs')
     await run(width,'dark',path,scope,'layers')
+    await run(width,'dark',path,assignments,'filters')
     await run(width,'dark',path,dense,'dense')
     await run(width,'light',path,jumpLive,'dense')
     await run(width,'dark',path,axisKeys,'dense')

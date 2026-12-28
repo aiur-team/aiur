@@ -1,7 +1,7 @@
 import type { Scope } from '../shell.ts'
 import { kanban, step, ticketPlan, type Board, type Projection, type Ticket } from './build-board.ts'
-import { controls, toolbar, type Filters, type View } from './build-controls.ts'
-import { reading, type RunReads } from './build-readings.ts'
+import { controls, filterBoard, toolbar, type Filters, type View } from './build-controls.ts'
+import { agentTags, reading, type RunReads } from './build-readings.ts'
 import { node, rememberScroll, restoreFocus } from './build-dom.ts'
 import { shell, usageUnavailable, type Page, type Theme } from './build-shell.ts'
 
@@ -34,7 +34,7 @@ export type BuildView = Context & {
 }
 type Slot = (context: BuildView) => void
 type Selection = { id: string, generation: string, opener?: string }
-type Render = { stamp: BuildStamp, all: Board, board: Board }
+type Render = { stamp: BuildStamp, all: Board }
 
 /**
  * Bind local reads already authorized for this viewer. Do not pass credentials or raw tracker records.
@@ -80,7 +80,7 @@ function read(host: BuildHost, stamp: BuildStamp, filter: Filters) {
   return board
 }
 
-function snapshot(host: BuildHost, binding: BuildBinding, last: BuildStamp | undefined, filter: Filters) {
+function snapshot(host: BuildHost, binding: BuildBinding, last: BuildStamp | undefined) {
   const pin = host.current()
   if (!pin || !same(binding, pin) || !count(pin.generation) || !count(pin.expiresAtMs) ||
       !named(pin.orderRevision) || !named(pin.queueRevision)) return
@@ -89,8 +89,7 @@ function snapshot(host: BuildHost, binding: BuildBinding, last: BuildStamp | und
   const now = host.now()
   if (!count(now) || now >= stamp.expiresAtMs) return
   const all = read(host, stamp, {})
-  const board = Object.keys(filter).length ? read(host, stamp, filter) : all
-  if (all && board && matches(stamp, host.current())) return { stamp, board, all }
+  if (all && matches(stamp, host.current())) return { stamp, all }
 }
 
 function find(board: Board, target: Selection) {
@@ -132,7 +131,8 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
   function unavailable() {
     const turn = ++revision
     selected = undefined
-    state.filters = {}
+    state.filters.clear()
+    delete state.reopen
     retire()
     if (turn !== revision || life.signal.aborted) return false
     frame.status.textContent = 'Unavailable'
@@ -178,7 +178,13 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
   }
 
   function paint(data: Render, owner: AbortController, focus?: string) {
-    const { all, board } = data, { signal } = owner
+    const { all, stamp } = data, { signal } = owner
+    const gate = { stamp, signal, current:()=>current(owner), accepts:(sample: BuildStamp)=>!!matches(stamp,sample) && current(owner) }
+    const selectedRows = filterBoard(all,state.filters,filter=>gate.current() ? read(host,stamp,filter) : undefined,
+      row=>agentTags(gate,row,host.runs))
+    if (!current(owner)) return
+    if (!selectedRows) return unavailable()
+    const { board, menus } = selectedRows
     const display = { ...state, density: state.density ?? (small ? 'line' : 'full') }
     const change = (mutate: () => void, key?: string) => {
       if (!current(owner)) return
@@ -196,16 +202,15 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
     const hue = (lane?: string) => (176+137.5*(laneIds.get(lane) ?? 0))%360
     function draw(area: HTMLElement, slot: Slot, toolbar?: BuildView['toolbar']) {
       const filter = (key: 'feature' | 'lane', value: string) => change(() => {
-        state.filters[key] = value
+        state.filters.set(key === 'lane' ? 'Lane' : 'Feature', new Set([value]))
         state.count = step
       }, key === 'lane' ? 'filter:Lane' : 'filter:Feature')
       if (!current(owner)) return
       try {
         const asOfMs = host.now()
         if (!current(owner)) return
-        slot({ root: area, signal, board, current: () => current(owner), open, lifetime: life.signal,
-          hue, asOfMs, accepts: stamp => !!matches(data.stamp, stamp) && current(owner),
-          stamp: { ...data.stamp }, interactive: !!host.ticket, toolbar, change, filter })
+        slot({ ...gate, root: area, board, open, lifetime: life.signal, hue, asOfMs,
+          stamp: { ...stamp }, interactive: !!host.ticket, toolbar, change, filter })
       }
       catch { area.replaceChildren(node('p', 'kb-unavailable', 'View unavailable')) }
     }
@@ -221,7 +226,7 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
     vp.setAttribute('role','tabpanel')
     vp.setAttribute('aria-label', state.view)
     outer.append(vp)
-    const bar = toolbar({ display, state, all, available, change, signal })
+    const bar = toolbar({ display, state, menus, current:gate.current, available, change, signal })
     content.append(bar.root,outer)
     frame.build.classList.toggle('list-view', state.view === 'List' || state.view === 'Build order')
     frame.build.classList.toggle('kanban-view', state.view === 'Kanban')
@@ -258,7 +263,7 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
     retire()
     if (turn !== revision || life.signal.aborted) return false
     try {
-      const data = snapshot(host,binding,last,state.filters)
+      const data = snapshot(host,binding,last)
       if (turn !== revision || life.signal.aborted) return false
       if (!data) return unavailable()
       const owner = active = new AbortController()

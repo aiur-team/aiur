@@ -10,6 +10,12 @@ The viewer accepts a local read from the currently authorized host. No startup r
 4. Refresh on updates. Abort the host signal before any scope, grant, account, executor or project switch. Use a new mount on return. A denial clears the board. No new ticket opens from a retired card.
 5. Supply `ticketPanel(reader, now)` from `@aiur/dashboard/build-ticket` only with an independent authorized Ticket Details reader. Load `@aiur/dashboard/build-ticket.css` with it. [Ticket Details and Chat](TICKET.md) explains the optional text composer and independent Request slot. [Build panels](panels.md) covers workers, gateway status and usage. The generic List fallback in the case uses `planningInput` and `mountActivityViews` from `@aiur/build-activity-board`. Other views, usage, workers and routes remain separate opt-ins.
 
+## Filter the board
+
+Choose several lanes, ticket conditions, models or agent states. A ticket can match any choice in one menu and must match each active menu. Escape closes a menu and returns to its button. Feature stays single-select. The host supplies a current planning read for each chosen scope. A missing read clears the board.
+
+**Model** uses an optional public `model` display name alongside `key` and `source` in the held run reading. Never pass an account or provider identifier as a model. **Agent** shows confirmed running or waiting attempts with the same pause and stall cues as Live agents. Both use matching, unexpired assignment evidence. No current choices leaves that menu disabled. Refresh when a reading changes.
+
 ## Optional views
 
 Each optional tab has its own web entry. Omit unused factories, peers and styles. Gantt shares the Timeline stylesheet. None of the tabs fetches data.

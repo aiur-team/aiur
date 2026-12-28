@@ -8,16 +8,16 @@ import { ticketPanel } from '../../src/build-ticket.ts'
 import type { Snapshot } from '../../../ticket-details/src/controller.ts'
 type Answer = NonNullable<ReturnType<BuildHost['read']>>
 type Runs = NonNullable<Parameters<typeof buildList>[0]>
-type Views = boolean | 'layers' | 'only-kanban' | 'only-list' | 'only-graph' | 'no-runs' | 'dense' | 'all' | 'only-order' | 'only-gantt' | 'deferred' | 'fail' | 'complete' | 'timing'
+type Views = boolean | 'filters' | 'layers' | 'only-kanban' | 'only-list' | 'only-graph' | 'no-runs' | 'dense' | 'all' | 'only-order' | 'only-gantt' | 'deferred' | 'fail' | 'complete' | 'timing'
 type Frame = { plan:BuildOrderRead,assigned:NonNullable<ReturnType<Runs['pin']>>,evidence:NonNullable<ReturnType<Runs['read']>>,activity:ActivityInput, binding:BuildHost['binding'],stamp:BuildStamp,answers:Answer[],details:Snapshot[],now:number }
 const data:Frame[] = []
 function attach(root: HTMLElement, theme: 'dark'|'light', extra:Views = false) {
-  let frame=structuredClone(data[extra==='dense'?2:extra==='complete'?3:0]), grant:BuildStamp|null = {...frame.stamp}
+  let frame=structuredClone(data[extra==='filters'?4:extra==='dense'?2:extra==='complete'?3:0]), grant:BuildStamp|null = {...frame.stamp}
   let queued:PromiseWithResolvers<void>|undefined
   let subscribed=0, stopped=0, count=0, aborted=0, nextKey='', changes=0, gone=0
   let imports=Promise.withResolvers<void>()
   let timing='valid'
-  let loads=0,orderReads=0
+  let loads=0,orderReads=0,samples=0
   const now=()=>frame.now
   const life=new AbortController()
   const ticket=ticketPanel({
@@ -48,7 +48,22 @@ function attach(root: HTMLElement, theme: 'dark'|'light', extra:Views = false) {
     },
   }
   if(typeof extra==='string') {
-    const runs:Runs|undefined=extra==='no-runs'?undefined:{
+    const runs:Runs|undefined=extra==='no-runs'?undefined:extra==='filters'?{
+      pin(identity){
+        if(identity.id==='5') return frame.assigned
+        if(!['1','7'].includes(identity.id)) return null
+        return {...frame.assigned,ticket:identity.id,generation:identity.generation,attempt:'test-'+identity.id}
+      },
+      read(key){
+        samples++
+        const proof=frame.evidence
+        if(frame.stamp.generation!==1) return proof
+        if(key.ticket==='5') return {...proof,model:'Aurora'}
+        const running=key.ticket==='7'
+        return {...proof,key:{...key},model:running?'Sol':'Aurora',
+          source:{...proof.source,phase:running?'running':'waiting'}}
+      },
+    }:{
       pin:identity=>identity.id===frame.assigned.ticket?frame.assigned:null,
       read:()=>frame.evidence,
     }
@@ -103,7 +118,7 @@ function attach(root: HTMLElement, theme: 'dark'|'light', extra:Views = false) {
   const mounted=mountBuild(root,host)
   if(mounted==='invalidRoute')throw Error('invalidRoute')
   return {
-    status:()=>({loads,orderReads,count,nextKey,subscribed,stopped,aborted,changes,gone}),
+    status:()=>({loads,orderReads,samples,count,nextKey,subscribed,stopped,aborted,changes,gone}),
     dispose:mounted.dispose, refresh:mounted.refresh,
     panels(mode:'fail'|'stop'|'clock'|'change') {
       const calls:string[]=[]
