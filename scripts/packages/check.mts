@@ -1,49 +1,15 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { createHash } from 'node:crypto'
-import { dirname, join, sep } from 'node:path'
+import { copyFileSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { ts } from '../api-docs/inspect.mts'
 import { check, options } from './compile.mts'
 import { casePackages, localPeers, requireCase, scenarios } from './index.mts'
-import { npm, pack } from './pack.mts'
+import { alternate, consumerRoot, install } from './isolated.mts'
+import { pack } from './pack.mts'
 import { consumerInstalls, consumerPrograms, consumerTypes, type Consumer } from './consumer-types.mts'
 
 type Bundle = ReturnType<typeof pack>[number]
-
-function installedFiles(cwd: string, bundles: Bundle[], reference?: string) {
-  const modules = join(cwd, 'node_modules')
-  assert.deepEqual(readdirSync(join(modules, '@aiur')).sort(), bundles.map(b => b.owner.slug).sort())
-  for (const { owner, contents } of bundles) {
-    const dir = realpathSync(join(modules, owner.manifest.name))
-    assert(dir.startsWith(modules + sep))
-    const files = readdirSync(dir, { recursive: true, withFileTypes: true })
-      .filter(e => !e.isDirectory()).map(e => {
-        assert(e.isFile())
-        const file = join(e.parentPath, e.name)
-        const name = file.slice(dir.length + 1)
-        if (reference) {
-          const other = join(reference, 'node_modules', owner.manifest.name, name)
-          assert(readFileSync(file).equals(readFileSync(other)), 'Changed bytes ' + name)
-        }
-        return name
-      })
-    assert.deepEqual(files.sort(), contents)
-  }
-}
-
-function install(dir: string, bundles: Bundle[]) {
-  const cwd = mkdtempSync(join(dir, 'consumer-'))
-  writeFileSync(join(cwd, 'package.json'), '{"private":true,"type":"module"}')
-  npm(cwd, cwd, ['install', '--save-exact', ...bundles.map(b => b.file)])
-  const lock = JSON.parse(readFileSync(join(cwd, 'package-lock.json'), 'utf8')).packages
-  const wanted = bundles.map(b => 'node_modules/' + b.owner.manifest.name)
-  assert.deepEqual(Object.keys(lock).sort(), ['', ...wanted].sort())
-  for (const [index, key] of wanted.entries()) assert.equal(lock[key].integrity, bundles[index].integrity)
-  installedFiles(cwd, bundles)
-  return cwd
-}
 
 const exercised = new Set<string>()
 function use(cwd: string, cases: readonly string[]) {
@@ -86,33 +52,6 @@ function probe(cwd: string, pkg: Bundle, keys: string[], entryName: string) {
   return { entry, packages: readdirSync(join(cwd, 'node_modules', '@aiur')) }
 }
 
-function alternate(work: string, manager: 'pnpm' | 'yarn', reference: string, bundles: Bundle[]) {
-  const cwd = mkdtempSync(join(work, manager + '-'))
-  writeFileSync(join(cwd, 'package.json'), '{"name":"viewer","private":true,"type":"module"}')
-  const tarballs = bundles.map(({ file, owner, integrity }) => {
-    const target = './' + owner.slug + '.tgz'
-    copyFileSync(file, join(cwd, target))
-    const bytes = readFileSync(join(cwd, target))
-    assert.equal('sha512-' + createHash('sha512').update(bytes).digest('base64'), integrity)
-    return 'file:' + target
-  })
-  const compiler = process.env.AIUR_TYPESCRIPT
-  assert(compiler, 'Use the isolated CI tools')
-  const yarn = manager === 'yarn'
-  const cli = join(dirname(compiler), '../..', yarn ? 'yarn/bin/yarn.js' : 'pnpm/bin/pnpm.mjs')
-  const opts = yarn ? ['--non-interactive', '--no-default-rc'] : ['--ignore-pnpmfile', '--ignore-workspace']
-  execFileSync(process.execPath, [cli, 'add', '--offline', '--ignore-scripts', ...opts, ...tarballs], {
-    cwd, env: { HOME: cwd, TMPDIR: cwd, PATH: dirname(process.execPath), COREPACK_ENABLE_NETWORK: '0',
-      YARN_IGNORE_PATH: '1', npm_config_offline: 'true', npm_config_update_notifier: 'false',
-      npm_config_userconfig: join(cwd, 'u'), npm_config_globalconfig: join(cwd, 'g') },
-    stdio: 'pipe', timeout: 60_000,
-  })
-  installedFiles(cwd, bundles, reference)
-  const lock = readFileSync(join(cwd, yarn ? 'yarn.lock' : 'pnpm-lock.yaml'))
-  console.log('consumer', manager, bundles.map(b => b.owner.slug), 'lock', createHash('sha256').update(lock).digest('hex'))
-  return cwd
-}
-
 function paired(cwd: string) {
   use(cwd, scenarios.evaluator)
   const peer = join(cwd, 'node_modules/@aiur/group-testing/dist/assess.js')
@@ -122,13 +61,8 @@ function paired(cwd: string) {
 }
 
 const names = process.argv.slice(2)
-const work = mkdtempSync(join(realpathSync(tmpdir()), 'aiur-consumer-'))
+const work = consumerRoot()
 try {
-  for (let dir = dirname(work); ; dir = dirname(dir)) {
-    for (const name of ['node_modules','package.json','.npmrc','.yarnrc','pnpm-workspace.yaml'])
-      assert(!existsSync(join(dir, name)), 'Use an isolated temp directory')
-    if (dir === dirname(dir)) break
-  }
   const folder = join(work, 'packs')
   mkdirSync(folder)
   const packages = pack(folder, names, true)
