@@ -238,7 +238,7 @@ export function shell(theme: Theme, links: Partial<Record<Page, () => void>>, si
     signal.addEventListener('abort', () => usage.remove(), { once: true })
     place()
   }
-  return { root, main, build, heading, menu, label, status, placeUsage, placeRevision, showCount, linkCommands }
+  return { root, body, main, build, heading, menu, label, status, placeUsage, placeRevision, showCount, linkCommands }
 }
 
 /** @internal */

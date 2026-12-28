@@ -1,0 +1,386 @@
+import assert from 'node:assert/strict'
+import test, { type TestContext } from 'node:test'
+import { setImmediate } from 'node:timers/promises'
+import { planningInput, projectPlanning } from '../build-activity-board/src/planning.ts'
+import type { OutgoingMessage, SendReply } from '../conversation-widget/src/bind.ts'
+import type { Projection } from './src/build-board.ts'
+import { snapshot } from './examples/build/owner.mts'
+import { simulatedDOM } from './test/simulated-dom.ts'
+import { buildExecutor, type ExecutorHost, type ExecutorReading } from './src/build-executor.ts'
+import { mountBuild, type BuildHost, type BuildStamp } from './src/build.ts'
+
+// The browser is simulated. The installed check in examples/build/executor.mjs uses real layout, focus and input.
+async function display(t:TestContext, options:{ readonly?:boolean, bind?:(host:ExecutorHost)=>ExecutorHost }={}) {
+  const root = simulatedDOM(t)
+  const frame = await snapshot({planningInput,projectPlanning})
+  let stamp:BuildStamp|null = frame.stamp
+  const answer = structuredClone(frame.answers[0]) as { stamp:BuildStamp, result:Projection }
+  const life = new AbortController()
+  const sent:OutgoingMessage[] = [], replies:PromiseWithResolvers<SendReply>[] = []
+  const signals:AbortSignal[] = [], stamps:BuildStamp[] = []
+  let sample:ExecutorReading|'unavailable'|null = {
+    stamp:frame.stamp,expiresAtMs:frame.stamp.expiresAtMs,observedAtMs:frame.now-4000,thread:'main',attempt:'one',
+    state:'working',activity:'Reviewing a change',writable:true,gap:false,
+    entries:[{id:'1',attempt:'one',atMs:null,text:'Hello from the Executor'}],
+  }
+  const service:ExecutorHost = {
+    read:()=>sample,
+    send(stamp,message,signal) {
+      stamps.push(stamp)
+      const reply = Promise.withResolvers<SendReply>()
+      sent.push(message)
+      signals.push(signal)
+      replies.push(reply)
+      return reply.promise
+    },
+  }
+  if (options.readonly) delete service.send
+  const host:BuildHost = {
+    path:'/build',binding:frame.binding,signal:life.signal,now:()=>frame.now,current:()=>stamp,read:()=>answer,
+    executor:buildExecutor(options.bind?.(service) ?? service),
+  }
+  const build = mountBuild(root as unknown as HTMLElement,host)
+  if (build==='invalidRoute') assert.fail('Invalid mount')
+  t.after(build.dispose)
+  type Item = ReturnType<typeof simulatedDOM> & { value:string, hidden:boolean, onkeydown?:(event:unknown)=>void }
+  const all = (name:string)=>root.all().filter(item=>item.className.split(' ').includes(name)) as Item[]
+  const find = (name:string)=>all(name)[0] as Item|undefined
+  const text = ()=>root.all().map(item=>item.textContent).join('\n')
+  const click = (item:Item|undefined)=>item!.dispatchEvent(new Event('click'))
+  return {
+    host,build,sent,replies,signals,stamps,find,all,text,click,life,
+    input:()=>root.all().find(item=>'rows' in item) as Item|undefined,
+    type(value:string) {
+      const input = this.input()!
+      input.value = value
+      input.dispatchEvent(new Event('input'))
+    },
+    toggle:()=>click(find('executor-footer__toggle')),
+    send:()=>click(find('cv-send')),
+    change(next:Partial<ExecutorReading>|'unavailable'|null) {
+      sample = next && typeof next==='object' ? {...sample as ExecutorReading,...next} : next
+    },
+    // A new generation of the same access. The Executor reading follows it.
+    advance() {
+      stamp = {...stamp!,generation:stamp!.generation+1}
+      answer.stamp = stamp
+      if (answer.result.kind==='ready') answer.result = {...answer.result,generation:stamp.generation}
+      if (sample && typeof sample==='object') sample = {...sample,stamp}
+      return build.refresh()
+    },
+    grant(next:BuildStamp|null) { stamp = next },
+    get stamp() { return stamp },
+  }
+}
+
+const board = 'bd-card'
+
+test('no Executor leaves Build and its own navigation alone', async t => {
+  const h = await display(t)
+  assert(h.find('executor-footer'))
+  h.change(null)
+  assert(h.build.refresh())
+  assert.equal(h.find('executor-footer'),undefined)
+  assert(h.find(board))
+  delete h.host.executor
+  assert(h.build.refresh())
+  assert(h.find(board))
+})
+
+test('a panel starts closed and shows only the reading for this snapshot', async t => {
+  const h = await display(t)
+  assert.equal(h.find('executor-footer__panel')!.hidden,true)
+  assert.match(h.text(),/Working · Reviewing a change/)
+  assert.doesNotMatch(h.text(),/Hello from the Executor/)
+  h.toggle()
+  assert.equal(h.find('executor-footer__panel')!.hidden,false)
+  assert.match(h.text(),/Hello from the Executor/)
+  assert.match(h.text(),/4s old/)
+  h.change({observedAtMs:Number.MAX_SAFE_INTEGER})
+  assert(h.build.refresh())
+  assert.match(h.text(),/Age unknown/)
+  assert.equal(h.sent.length,0,'drawing never sends')
+})
+
+test('an outage or a reading of another snapshot hides the conversation and keeps the board', async t => {
+  const h = await display(t), stamp = h.stamp!
+  h.toggle()
+  h.type('Private draft')
+  const input = h.input()!
+  const bad:(Partial<ExecutorReading>|'unavailable')[] = [
+    'unavailable',{stamp:{...stamp,grant:'other'}},{stamp:{...stamp,project:'other'}},{stamp:{...stamp,actor:'other'}},
+    {stamp:{...stamp,generation:stamp.generation+1}},{expiresAtMs:stamp.expiresAtMs-1},{thread:' '},{attempt:''},
+    {state:'constructor' as never},
+  ]
+  const good = {stamp,expiresAtMs:stamp.expiresAtMs,thread:'main',attempt:'one',state:'working'} as const
+  for (const change of bad) {
+    h.change(change)
+    assert(h.build.refresh())
+    const bar = h.find('executor-footer')
+    assert(h.build.refresh())
+    assert.equal(h.find('executor-footer'),bar,'an ongoing outage is announced once')
+    assert.match(h.text(),/Unavailable/)
+    assert.doesNotMatch(h.text(),/Hello|Reviewing/,JSON.stringify(change))
+    assert.equal(h.input(),undefined)
+    assert(h.find(board),'the board stays')
+    if (change!=='unavailable') h.change(good)
+    else h.change({...good,observedAtMs:0,writable:true,gap:false,entries:[]})
+  }
+  assert.equal(input.value,'')
+})
+
+test('a contribution that throws leaves the board usable', async t => {
+  let fault = false
+  const h = await display(t,{bind:host=>({...host,read(stamp) { if (fault) throw Error('Offline'); return host.read(stamp) }})})
+  fault = true
+  assert(h.build.refresh())
+  assert.match(h.text(),/Unavailable/)
+  assert(h.find(board))
+  h.host.executor = () => { throw Error('Broken') }
+  assert(h.build.refresh())
+  assert.equal(h.find('executor-footer'),undefined)
+  assert(h.find(board))
+})
+
+test('a failing or careless contribution is removed with everything it drew', async t => {
+  const h = await display(t)
+  let fault = false
+  h.host.executor = ({root}) => {
+    root.append(Object.assign(document.createElement('p'),{textContent:'Drawn by a contribution'}))
+    return () => { if (fault) throw Error('Broken') }
+  }
+  assert(h.build.refresh())
+  assert.match(h.text(),/Drawn by a contribution/)
+  fault = true
+  assert(h.build.refresh())
+  assert.doesNotMatch(h.text(),/Drawn by a contribution/)
+  assert(h.find(board))
+})
+
+test('a panel removed during its own read shows nothing', async t => {
+  let during = () => {}
+  const h = await display(t,{bind:host=>({...host,read(stamp) { during(); return host.read(stamp) }})})
+  during = () => { delete h.host.executor }
+  assert(h.build.refresh())
+  assert.equal(h.find('executor-footer'),undefined)
+})
+
+test('one conversation keeps its elements, draft and choice through a redraw', async t => {
+  const h = await display(t)
+  h.toggle()
+  h.type('Half a thought')
+  const input = h.input(), panel = h.find('executor-footer'), log = h.find('cv-log')
+  assert(h.advance())
+  assert.equal(h.find('cv-log'),log,'an unchanged transcript keeps its selection')
+  h.change({state:'idle',activity:undefined,entries:[{id:'1',attempt:'one',atMs:null,text:'Hello from the Executor'},
+    {id:'2',attempt:'one',atMs:null,text:'A later line'}]})
+  assert(h.advance())
+  assert.equal(h.find('executor-footer'),panel)
+  assert.equal(h.input(),input)
+  assert.equal(input!.value,'Half a thought')
+  assert.equal(h.find('executor-footer__panel')!.hidden,false)
+  assert.match(h.text(),/A later line/)
+  assert.match(h.text(),/Idle/)
+})
+
+test('another attempt, thread or access starts closed with no draft and no old callback', async t => {
+  for (const next of [{attempt:'two'},{thread:'other'}]) {
+    const h = await display(t)
+    h.toggle()
+    h.type('For the first one')
+    const input = h.input()!, send = h.find('cv-send')!
+    h.change(next)
+    assert(h.build.refresh())
+    assert.equal(input.value,'')
+    assert.notEqual(h.input(),input)
+    assert.equal(h.input()!.value,'')
+    assert.equal(h.find('executor-footer__panel')!.hidden,true)
+    input.value = 'For the first one'
+    input.dispatchEvent(new Event('input'))
+    send.disabled = false
+    h.click(send)
+    await setImmediate()
+    assert.equal(h.sent.length,0)
+    h.build.dispose()
+  }
+  const h = await display(t), stamp = h.stamp
+  h.toggle()
+  h.type('Before the grant ended')
+  h.grant(null)
+  assert.equal(h.build.refresh(),false)
+  assert.equal(h.find('executor-footer'),undefined)
+  h.grant(stamp)
+  assert(h.build.refresh())
+  assert.equal(h.input()!.value,'')
+  assert.equal(h.find('executor-footer__panel')!.hidden,true)
+})
+
+test('sending checks access again before it reaches the host', async t => {
+  const h = await display(t)
+  h.toggle()
+  h.type('Too late')
+  assert(h.advance())
+  h.change({writable:false})
+  h.send()
+  await setImmediate()
+  assert.equal(h.sent.length,0)
+  assert.equal(h.input(),undefined,'the lost permission removes the composer at once')
+  assert.match(h.text(),/Read only/)
+  assert.match(h.text(),/Hello from the Executor/)
+
+  const other = await display(t)
+  other.toggle()
+  other.type('Too late')
+  other.change({attempt:'two',entries:[]})
+  other.send()
+  await setImmediate()
+  assert.equal(other.sent.length,0)
+  assert.doesNotMatch(other.text(),/Hello from the Executor/)
+
+  const gone = await display(t)
+  gone.toggle()
+  gone.type('Too late')
+  gone.grant(null)
+  gone.send()
+  await setImmediate()
+  assert.equal(gone.sent.length,0)
+  assert.equal(gone.find('executor-footer'),undefined)
+})
+
+test('a send continues through a redraw and its answer settles only the words it sent', async t => {
+  const h = await display(t)
+  h.toggle()
+  h.type('First')
+  assert(h.advance())
+  h.send()
+  await setImmediate()
+  assert.deepEqual(h.stamps,[h.stamp],'the host gets the current snapshot')
+  assert.deepEqual(h.sent.map(({text,scope})=>[text,scope.thread,scope.attempt]),[['First','main','one']])
+  assert(h.advance())
+  assert.equal(h.signals[0].aborted,false)
+  h.type('Second')
+  const {draftId,version} = h.sent[0]
+  h.replies[0].resolve({status:'accepted',messageId:'m1',draftId,version})
+  await setImmediate()
+  assert.equal(h.input()!.value,'Second')
+  assert.match(h.text(),/Sent/)
+  assert.doesNotMatch(h.text(),/Operator/,'accepted is no delivery')
+  h.change({entries:[{id:'m1',attempt:'one',atMs:null,text:'First',delivery:'delivered'}]})
+  assert(h.build.refresh())
+  assert.match(h.text(),/Operator · delivered/)
+})
+
+test('a late answer cannot clear the draft of the next conversation', async t => {
+  const h = await display(t)
+  h.toggle()
+  h.type('First')
+  h.send()
+  await setImmediate()
+  h.change({attempt:'two'})
+  assert(h.build.refresh())
+  assert(h.signals[0].aborted)
+  h.toggle()
+  h.type('For the second one')
+  const {draftId,version} = h.sent[0]
+  h.replies[0].resolve({status:'accepted',messageId:'m1',draftId,version})
+  await setImmediate()
+  assert.equal(h.input()!.value,'For the second one')
+  assert.equal(h.find('cv-feedback')!.textContent,'')
+})
+
+test('a late refusal cannot put the words back into a retired text box', async t => {
+  const h = await display(t)
+  h.toggle()
+  h.type('Private words')
+  h.send()
+  await setImmediate()
+  const input = h.input()!
+  h.change(null)
+  assert(h.build.refresh())
+  h.replies[0].resolve({status:'refused'})
+  await setImmediate()
+  assert.equal(input.value,'')
+})
+
+test('access that ends while a lookup is open stops the next send', async t => {
+  const lookup = Promise.withResolvers<SendReply>()
+  const h = await display(t,{bind:host=>({...host,lookup:()=>lookup.promise})})
+  h.toggle()
+  h.type('Once')
+  h.send()
+  await setImmediate()
+  h.replies[0].resolve({status:'uncertain'})
+  await setImmediate()
+  h.send()
+  h.change({writable:false})
+  lookup.resolve({status:'refused'})
+  await setImmediate()
+  assert.equal(h.sent.length,1)
+  assert.equal(h.input(),undefined)
+})
+
+test('an unanswered send is looked up, never repeated blindly', async t => {
+  const lookups:unknown[] = []
+  const h = await display(t,{bind:host=>({...host,async lookup(_stamp,key) { lookups.push(key); return {status:'uncertain'} }})})
+  h.toggle()
+  h.type('Once')
+  h.send()
+  await setImmediate()
+  h.replies[0].reject(Error('Lost'))
+  await setImmediate()
+  assert.equal(h.find('cv-feedback')!.textContent,'Delivery unconfirmed')
+  assert(h.advance())
+  assert.equal(h.find('cv-send')!.textContent,'Check & retry')
+  h.send()
+  await setImmediate()
+  assert.equal(lookups.length,1)
+  assert.equal(h.sent.length,1)
+})
+
+test('a read-only host and an ended session offer no text box', async t => {
+  const h = await display(t,{readonly:true})
+  h.toggle()
+  assert.equal(h.input(),undefined)
+  assert.match(h.text(),/Read only/)
+  const ended = await display(t)
+  ended.toggle()
+  ended.type('Unsent')
+  ended.change({state:'ended'})
+  assert(ended.build.refresh())
+  assert.equal(ended.input(),undefined)
+  assert.match(ended.text(),/Session ended/)
+  assert.match(ended.text(),/Hello from the Executor/)
+})
+
+test('Escape closes the panel from inside and returns to its button', async t => {
+  const h = await display(t)
+  h.toggle()
+  const press = (more={})=>h.find('executor-footer')!.dispatchEvent(Object.assign(new Event('keydown'),{key:'Escape',...more}))
+  press({isComposing:true})
+  assert.equal(h.find('executor-footer__panel')!.hidden,false)
+  press()
+  assert.equal(h.find('executor-footer__panel')!.hidden,true)
+  assert.equal(document.activeElement,h.find('executor-footer__toggle') as unknown)
+  assert.doesNotMatch(h.text(),/Hello from the Executor/)
+})
+
+test('removing the panel or ending the mount retires its text', async t => {
+  const h = await display(t)
+  h.toggle()
+  h.type('Draft')
+  const input = h.input()!
+  delete h.host.executor
+  h.send()
+  await setImmediate()
+  assert.equal(h.sent.length,0)
+  assert(h.build.refresh())
+  assert.equal(h.find('executor-footer'),undefined)
+  assert.equal(input.value,'')
+  const other = await display(t)
+  other.toggle()
+  other.type('Draft')
+  const kept = other.input()!
+  other.life.abort()
+  assert.equal(kept.value,'')
+  assert.equal(other.find('executor-footer'),undefined)
+})

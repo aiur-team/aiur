@@ -38,6 +38,9 @@ export type BuildView = Context & {
   open(id: string, generation: string, origin: HTMLElement): void
 }
 type Slot = (context: BuildView) => void
+/** One authorized redraw for a contribution that stays mounted next to the board. */
+export type ExecutorView = Pick<BuildView,'stamp'|'current'|'accepts'|'asOfMs'>
+type ExecutorSlot = (context: Pick<Context,'root'|'signal'>) => (view: ExecutorView) => void
 type Selection = { id: string, generation: string, opener?: string }
 type Render = { stamp: BuildStamp, all: Board }
 
@@ -67,6 +70,8 @@ export type BuildHost = {
   /** Owner-projected Requests addressed to this user. Requires a separately authorized Commands route. */
   commands?: { stamp: BuildStamp, recipient: string, complete: boolean, count: number } | null
   ticket?: (context: TicketContext) => void
+  /** Optional panel below every view. Its signal ends with this access or when the host removes the panel. */
+  executor?: ExecutorSlot
   links?: Partial<Record<Page, () => void>>
 }
 const fields = ['actor','account','project','repository','grantRevision','executor','epoch','grant'] as const
@@ -156,6 +161,7 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
   let navigation: ReturnType<BuildHistory>
   let last: BuildStamp | undefined, active: AbortController | undefined, timer: number | undefined
   let selected: (Selection & {continuity:object}) | undefined, panel: AbortController | undefined
+  let footer: { slot: ExecutorSlot, life: AbortController, update?: ReturnType<ExecutorSlot> } | undefined
   const links: Partial<Record<Page, () => void>> = {}
   for (const [name, run] of Object.entries(host.links ?? {})) {
     if (name !== 'Commands' && typeof run === 'function') links[name as Page] = () => { if (active && current(active)) run() }
@@ -181,6 +187,7 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
     selected = undefined
     state.filters.clear()
     delete state.reopen
+    closeFooter()
     retire()
     if (turn !== revision || life.signal.aborted) return false
     frame.linkCommands()
@@ -198,6 +205,32 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
       if (last && count(now) && now < last.expiresAtMs && matches(last, host.current())) return owns(owner)
     } catch { /* The host can revoke a grant between input and paint. */ }
     return owns(owner) ? unavailable() : false
+  }
+
+  function closeFooter() {
+    const old = footer
+    footer = undefined
+    old?.life.abort()
+  }
+
+  // The panel keeps its own elements, so typing and reading continue while the board is replaced.
+  function showFooter(gate: Pick<ExecutorView,'stamp'|'current'|'accepts'>) {
+    const slot = host.executor
+    if (footer?.slot !== slot) closeFooter()
+    if (!slot || !gate.current()) return
+    const mounted = footer ??= { slot, life: new AbortController() }
+    const live = () => footer === mounted && host.executor === slot && gate.current()
+    try {
+      if (!mounted.update) {
+        const area = node('div'), { signal } = mounted.life
+        area.style.display = 'contents'
+        signal.addEventListener('abort',()=>area.remove(),{once:true})
+        frame.body.append(area)
+        mounted.update = slot({ root:area, signal })
+      }
+      const asOfMs = host.now()
+      if (live()) mounted.update({ stamp:{...gate.stamp}, asOfMs, current:live, accepts:sample=>gate.accepts(sample) && live() })
+    } catch { if (footer === mounted) closeFooter() }
   }
 
   function show(row: Ticket, origin: HTMLElement | undefined, owner: AbortController,
@@ -253,6 +286,7 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
       slot?.({ ...gate, stamp:{...stamp}, lifetime:life.signal, menu:frame.menu, heading:frame.heading,
         current:()=>current(owner) && host.newStarts === slot })
     } catch { /* A missing Runtime control does not disable the board. */ }
+    showFooter(gate)
     if (!current(owner)) return
     const visit = navigation?.begin(state.view,gate.current)
     const display = { ...state, density: state.density ?? (small ? 'line' : 'full') }
@@ -372,6 +406,7 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
     if (life.signal.aborted) return
     life.abort()
     observer.disconnect()
+    closeFooter()
     retire()
     frame.root.remove()
     source.removeEventListener('abort',dispose)

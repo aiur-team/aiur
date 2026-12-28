@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { resolve, join } from 'node:path'
 import { readFileSync } from 'node:fs'
+import { executorDemo } from './executor.mjs'
 
 const [preview, toolsRoot, captures] = process.argv.slice(2)
 assert(preview && toolsRoot, 'Pass a generated operator preview and local browser tools')
@@ -148,7 +149,8 @@ async function check(width,theme) {
       await expect($('.bd-root .ax-usage')).toHaveCount(0)
       await expect($(rail+' .ax-ln:visible')).toHaveCount(4)
       const box=await $(rail).boundingBox()
-      assert(box.y+box.height>=880 && box.y+box.height<=900)
+      const footer=await $('.executor-footer').boundingBox()
+      assert(footer.y-box.y-box.height>=0 && footer.y-box.y-box.height<=20)
       const line=$(rail+' .api .ax-ln')
       await line.focus()
       await expect(line.locator('.ax-rs')).toBeVisible()
@@ -283,7 +285,7 @@ async function check(width,theme) {
     const node='.aiur-bo-hit[data-id="5"]'
     await hit(node)
     await expect(input).toHaveValue('Leave room for a thumb')
-    await hit('.cv-send')
+    await hit('dialog .cv-send')
     await expect(input).toHaveValue('')
     await expect(transcript).toContainText('Leave room for a thumb')
     await expect(transcript.getByText('Leave room for a thumb')).toHaveCount(1)
@@ -359,6 +361,7 @@ async function check(width,theme) {
     await expect($('.bd-vp')).toContainText('No matching tickets')
     await hit('.bd-fclear')
     await expect($('.aiur-bo-table tbody tr')).toHaveCount(11)
+    const executor=await executorDemo({page,$,hit,expect,screen})
     await hit('#options summary')
     await screen('options')
     await hit('#advance')
@@ -367,6 +370,7 @@ async function check(width,theme) {
       await disclosure(api,false)
       await disclosure(model,true)
     } else await desktopMeters()
+    await executor.updated()
     await hit('.bd-fleet .bd-now-min')
     await expect($(fleet)).toContainText('68%')
     await hit('.aiur-shell__cog')
@@ -382,7 +386,7 @@ async function check(width,theme) {
     assert.ok(await page.evaluate(()=>window.observers()>0))
     await page.evaluate(()=>{
       const retired=document.querySelector('.bd-fleet [data-id="5"]')
-      const send=document.querySelector('.cv-send'), input=document.querySelector('dialog textarea')
+      const send=document.querySelector('dialog .cv-send'), input=document.querySelector('dialog textarea')
       document.querySelector('#stop').click()
       retired.click()
       send.click()
@@ -392,6 +396,7 @@ async function check(width,theme) {
     await expect($('#ended')).toBeVisible()
     await expect($('dialog')).toHaveCount(0)
     await expect($('body')).not.toContainText('Leave room for a thumb')
+    await expect($('body')).not.toContainText('Keep the radar on the left')
     assert.equal(await page.evaluate(()=>window.observers()),0)
     assert.equal(await page.evaluate(()=>performance.getEntriesByType('resource').filter(e=>!e.name.startsWith('data:')).length),0)
     assert.deepEqual(errors,[])

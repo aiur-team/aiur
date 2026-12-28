@@ -49,6 +49,29 @@ For the optional dot, prepare [commandNotice](commands.mts) on the host from the
 
 Use one bounded local Request read. Never send a question or receipt to the rail. Advance the Build generation and refresh when the reading changes. Follow the grant and expiry rules above. No polling.
 
+## Executor panel
+
+Set `host.executor = buildExecutor(client)` from `@aiur/dashboard/build-executor` and load `@aiur/dashboard/build-executor.css` for V0's bar below every view. Add the `conversation-widget` and `ticket-details` peers. Omit all of them in a project without an Executor. The rest of Build stays the same.
+
+```ts
+import { buildExecutor } from '@aiur/dashboard/build-executor'
+host.executor = buildExecutor({ read: readHeldExecutor, send: sendText, lookup: findText })
+```
+
+- `read(stamp)` returns the reading this viewer may see, held locally and bound to the current Build `stamp`. Return `null` without an Executor or access. `'unavailable'`, an error or a reading of another snapshot shows an unavailable bar and hides the conversation. Refresh Build when the reading changes. The panel starts no reads of its own.
+- `writable` is a separate grant from the host. Without it, without `send` or after the session ends, the transcript is read-only. The panel reads access again right before a send. The host must check it too, and match `thread` and `attempt`.
+- **Sent** means the host accepted the message. Set `delivery` on that transcript entry only from [evidence of delivery](CHAT.md). After a lost answer, **Check & retry** asks `lookup` first. A message is plain text and cannot answer a Request.
+- The panel starts closed. The choice, draft and reading place stay through updates of the same thread and attempt. They end with an outage, a lost grant or another conversation. Nothing goes to the address or browser storage.
+- Escape closes the panel while focus is inside it. V0 closed it from anywhere on the page and remembered the choice in browser storage.
+
+This is separate from [the chat on a ticket](TICKET.md), which reaches that ticket's worker. Full history, voice, blockers and background agents need their own contributions.
+
+```bash
+node components/dashboard/examples/build/executor.mjs "$consumer" "$tools"
+```
+
+[The check](executor.mjs) uses the consumer from the [offline demo](#offline-operator-demo). It simulates grants, delivery and late answers at 1440, 390 and 320 px.
+
 ## Pause new starts
 
 Set `host.newStarts = buildPause(client)` from `@aiur/dashboard/build-pause` to add the Settings switch and paused header. [Host example](pause-owner.mts) uses Project Runtime's selected instance, action grants and generation. The Build service instance and board generation identify different things. A read alone never authorizes a change.
@@ -135,7 +158,7 @@ node components/dashboard/examples/build/operator.mjs "$consumer" "$tools" "$out
 node components/dashboard/examples/build/verify-operator.mjs "$output" "$tools"
 ```
 
-Open **Refine the radar** from Live agents or any of the five views. Try an unsent reply, switch views and reopen it. Compare a chat message with a confirmed Request. **Offline demo → Next update** advances the same run from 42% to 68% and changes queue order. **End access** discards the local session.
+Open **Refine the radar** from Live agents or any of the five views. Try an unsent reply, switch views and reopen it. Compare a chat message with a confirmed Request. The bar below opens a sample Executor conversation. **Offline demo → Next update** advances the same run from 42% to 68% and changes queue order. **End access** discards the local session.
 
 The [example host](operator-host.ts) loads a frozen synthetic build. Planning, Run Snapshots, Quota Monitor, Fleet View and the installed renderers process the local fixture. The Rust fleet response, provider observations, project permissions, tracker and message delivery are simulated. Messages and choices stay in memory. Use sample text only.
 

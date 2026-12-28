@@ -15,18 +15,21 @@ const tools=createRequire(resolve(toolsPath,'package.json'))
 const local=(file)=>resolve(import.meta.dirname,file)
 const text=(file)=>readFileSync(file,'utf8')
 const content=(body)=>body.replaceAll('&','&amp;').replaceAll('<','&lt;')
+// Its other imports are types only. The build below fails if one of them reaches the checkout.
+const executor=text(local('operator-executor.ts')).replace("'../../src/build-executor.ts'","'@aiur/dashboard/build-executor'")
 const script=await tools('esbuild').build({
   stdin:{contents:installedHost(local('operator-host.ts')),resolveDir:root,loader:'ts'}, absWorkingDir:root,
   plugins:[{name:'sample',setup(build) {
-    build.onResolve({filter:/^\.\/operator-ticket\.ts$/},()=>({path:'ticket',namespace:'demo'}))
+    build.onResolve({filter:/^\.\/operator-(ticket|executor)\.ts$/},({path})=>({path:path.slice(11,-3),namespace:'demo'}))
     build.onLoad({filter:/^ticket$/,namespace:'demo'},()=>({contents:installedHost(local('operator-ticket.ts')),resolveDir:root,loader:'ts'}))
+    build.onLoad({filter:/^executor$/,namespace:'demo'},()=>({contents:executor,resolveDir:root,loader:'ts'}))
   }}],
   format:'iife', target:'es2024', bundle:true, minify:true, write:false, metafile:true,
   legalComments:'inline', nodePaths:[modules],
 })
 const entries=Object.keys(script.metafile.inputs).map(file=>resolve(root,file))
 const allowed=resolve(modules,'@aiur')+sep
-assert(entries.every(file=>file.startsWith(allowed) || file===resolve(root,'<stdin>') || file===resolve(root,'demo:ticket')))
+assert(entries.every(file=>file.startsWith(allowed) || file===resolve(root,'<stdin>') || ['ticket','executor'].some(name=>file===resolve(root,'demo:'+name))))
 for (const owner of ['dashboard','build-activity-board','ticket-details','conversation-widget','request-widget','group-build-order']) {
   assert(entries.some(file=>file.startsWith(allowed+owner+sep)), 'Missing installed package '+owner)
 }
@@ -40,7 +43,7 @@ const policy=[
 const encoded=JSON.stringify(await operatorFrames(root)).replaceAll('<','\\u003c')
 assert(!/private-|secret-|Not for export|admitted-|repository_url|Bearer |https?:|\/workspace\b|access_token/i.test(encoded))
 const styles=['build-fonts','build','build-list','build-timeline','build-gantt','build-order',
-  'build-ticket','build-fleet','build-usage'].map(name=>packages.resolve('@aiur/dashboard/'+name+'.css'))
+  'build-ticket','build-fleet','build-usage','build-executor'].map(name=>packages.resolve('@aiur/dashboard/'+name+'.css'))
 styles.push(packages.resolve('@aiur/group-build-order/review.css'),local('operator.css'))
 const css=styles.map(text).join('\n')
 assert(!/<\/style|@import\s|url\((?!['"]?data:|%23n\))/i.test(css))
@@ -64,7 +67,7 @@ const html=`<!doctype html>
     <summary aria-label="Offline demo options"><span>Offline </span>demo</summary>
     <div>
       <strong>Offline demo</strong>
-      <p>Open ticket #5 to chat with the designer. Only this page sees your messages and choices.</p>
+      <p>Open ticket #5 to chat with the designer, or the bar below for a sample Executor. Only this page sees your messages and choices.</p>
       <button type="button" id="advance">Next update</button>
       <button type="button" id="stop">End access</button>
     </div>
