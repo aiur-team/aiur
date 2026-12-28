@@ -7,7 +7,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test, { type TestContext } from 'node:test'
-import { promisify } from 'node:util'
+import { inspect, promisify } from 'node:util'
 import { createManaged, type ManagedHost, type ManagedRecord } from '../../workspace-manager/worktree.ts'
 import { publishSeed } from '../src/publish.ts'
 import { restoreSeed } from '../src/restore.ts'
@@ -17,11 +17,12 @@ const run = promisify(execFile)
 const dependency = 'node_modules/sample/index.js', code = 'module.exports = 42\n'
 const files = ['package.json', 'pnpm-lock.yaml', 'sample.tgz']
 const flags = ['--offline', '--ignore-scripts', '--package-import-method=copy', '--config.node-linker=hoisted']
+const folder = 'warm checkout '
 const digest = (data: Buffer | string) => createHash('sha256').update(data).digest('hex')
 
 // An interrupted checkout stays for reconciliation. Only the current user can read this folder.
 function privateHome(t: TestContext) {
-  const home = realpathSync(mkdtempSync(join(tmpdir(), 'warm checkout '))), kept: string[] = []
+  const home = realpathSync(mkdtempSync(join(tmpdir(), folder))), kept: string[] = []
   t.after(() => { if (!kept.length) rmSync(home, { recursive: true, force: true }) })
   return { home, kept }
 }
@@ -214,7 +215,9 @@ function watch(path: string, records: Map<string, ManagedRecord>, restore: NonNu
   return { host, notes, stage: () => stage }
 }
 
-type Failure = { mode: Mode, worker?: number, stage: Stage | 'fetch' | 'install' | 'check', result: string }
+type Failure = {
+  mode?: Mode, worker?: number, stage: Stage | 'fetch' | 'install' | 'check' | 'setup' | 'verify', result: string, save?: 'failed',
+}
 
 // Hosted logs are public. Print these fields only, never the error, its command or a path.
 function stop(failure: Failure): never {
@@ -227,8 +230,29 @@ function outcome(error: unknown) {
   return typeof code === 'number' ? 'exit ' + code : 'failed'
 }
 
-async function compareStarts(t: TestContext, p: Project, mode: Mode, workers = compatible,
-  { removeSeed = false, prewarmed = p, entered }: { removeSeed?: boolean, prewarmed?: Project, entered?: Entered } = {}) {
+// Keep ordinary assertion details. Replace any failure that would show a path in the private folder.
+async function guard<T>(at: Omit<Failure, 'result'>, work: () => T | Promise<T>) {
+  try {
+    return await work()
+  } catch (error) {
+    if (!inspect(error, { depth: null, maxStringLength: null, maxArrayLength: null }).includes(folder)) throw error
+    stop({ ...at, result: outcome(error) })
+  }
+}
+
+// Compare workers without their paths. An unknown folder is 0. A repeated one stays visible.
+function numbers(paths: string[], seen: (string | undefined)[]) {
+  return seen.map(path => paths.indexOf(path ?? '') + 1).sort((a, b) => a - b)
+}
+
+type Options = { removeSeed?: boolean, prewarmed?: Project, entered?: Entered }
+
+function compareStarts(t: TestContext, p: Project, mode: Mode, workers = compatible, options: Options = {}) {
+  return guard({ mode, stage: 'verify' }, () => measureStarts(t, p, mode, workers, options))
+}
+
+async function measureStarts(t: TestContext, p: Project, mode: Mode, workers: Variant[],
+  { removeSeed = false, prewarmed = p, entered }: Options) {
   const home = mkdtempSync(join(p.home, mode)), root = join(home, 'cache'), store = join(home, 'store')
   mkdirSync(root)
   // Start each mode with the same worktree registry. No preceding mode's registrations or package store.
@@ -259,10 +283,15 @@ async function compareStarts(t: TestContext, p: Project, mode: Mode, workers = c
     await pnpm(fetch, store, 'fetch')
   }
 
-  const seed = mode === 'seeded' ? await publish(prewarmed, root, work => {
+  // The publisher turns every setup error into a cold result. Report the original failed command instead.
+  let failedInstall: unknown
+  const seed = mode === 'seeded' ? await publish(prewarmed, root, async work => {
     counts.builds++
-    return pnpm(work, store, 'install')
-  }) : undefined
+    await pnpm(work, store, 'install').catch(error => {
+      failedInstall = error
+      throw error
+    })
+  }).catch(error => { throw failedInstall ?? error }) : undefined
   if (seed && removeSeed) rmSync(join(root, seed.key), { recursive: true })
 
   const records = new Map<string, ManagedRecord>()
@@ -276,7 +305,7 @@ async function compareStarts(t: TestContext, p: Project, mode: Mode, workers = c
     outputs.push(path)
   }
 
-  await parallel(workers, async (variant, index) => {
+  await parallel(workers, (variant, index) => guard({ mode, worker: index + 1, stage: 'verify' }, async () => {
     const attempt = 'worker-' + String(index + 1).padStart(2, '0'), path = join(home, attempt)
     paths[index] = path
     let restored = false
@@ -295,12 +324,15 @@ async function compareStarts(t: TestContext, p: Project, mode: Mode, workers = c
     }, entered)
     const result = await createManaged(request, host)
     if (typeof result === 'string') {
+      const failure: Failure = { mode, worker: index + 1, stage: stage(), result }
       if (result === 'interrupted') {
         const file = join(home, attempt + '.json')
         p.kept.push(file)
-        writeFileSync(file, JSON.stringify({ request, records: [...records.values()], notes }), { flag: 'wx', mode: 0o600 })
+        try {
+          writeFileSync(file, JSON.stringify({ request, records: [...records.values()], notes }), { flag: 'wx', mode: 0o600 })
+        } catch { failure.save = 'failed' }
       }
-      stop({ mode, worker: index + 1, stage: stage(), result })
+      stop(failure)
     }
     assert.equal(result.head, p.revision)
     assert.equal(records.get(result.ownershipRef)?.path, path)
@@ -315,7 +347,7 @@ async function compareStarts(t: TestContext, p: Project, mode: Mode, workers = c
       await pnpm(path, join(home, 'store-' + index), 'install')
     }
     await check(path)
-  })
+  }))
 
   if (mode === 'native') {
     counts.installProcesses++
@@ -324,7 +356,7 @@ async function compareStarts(t: TestContext, p: Project, mode: Mode, workers = c
     counts.fetchedLocalPackages += log.filter(line => line.status === 'fetched').length
     const copied = log.filter(line => line.status === 'imported' && line.method === 'copy').map(line => line.requester)
     const attempted = [...copied, ...rejected.map(row => row.prefix)]
-    assert.deepEqual(attempted.sort(), paths)
+    assert.deepEqual(numbers(paths, attempted), numbers(paths, paths))
     counts.installs = attempted.length
     for (const row of rejected) {
       assert.equal(existsSync(join(row.prefix, dependency)), false)
@@ -350,8 +382,10 @@ async function compareStarts(t: TestContext, p: Project, mode: Mode, workers = c
 }
 
 test('parallel workspace starts on one pinned checkout', async t => {
-  const p = fixture(t)
-  await t.test('compare sixteen private starts including all preparation and checks', async t => {
+  const p = await guard({ stage: 'setup' }, () => fixture(t))
+  const scenario = (name: string, work: (t: TestContext) => Promise<void>) =>
+    t.test(name, t => guard({ stage: 'verify' }, () => work(t)))
+  await scenario('compare sixteen private starts including all preparation and checks', async t => {
     const cold = await compareStarts(t, p, 'cold')
     const native = await compareStarts(t, p, 'native')
     const seeded = await compareStarts(t, p, 'seeded')
@@ -365,14 +399,14 @@ test('parallel workspace starts on one pinned checkout', async t => {
     assert.deepEqual([seeded.builds, seeded.installs, seeded.restores], [1, 1, 16])
   })
 
-  await t.test('a missing local generation or a different platform takes the measured cold path', async t => {
+  await scenario('a missing local generation or a different platform takes the measured cold path', async t => {
     const mixed = await compareStarts(t, p, 'seeded', ['compatible', 'other host', 'different platform'])
     assert.deepEqual([mixed.restores, mixed.installs, mixed.passed], [1, 3, 3])
     const miss = await compareStarts(t, p, 'seeded', ['compatible'], { removeSeed: true })
     assert.deepEqual([miss.builds, miss.restores, miss.installs, miss.passed], [1, 0, 2, 1])
   })
 
-  await t.test('charge a superseded seed even when neither worker can reuse it', async t => {
+  await scenario('charge a superseded seed even when neither worker can reuse it', async t => {
     const repo = join(p.home, 'updated')
     execFileSync('git', ['clone', '-q', '--local', '--no-hardlinks', '--template=', p.repo, repo], { env: p.env })
     const git = (...args: string[]) => execFileSync('git', args, { cwd: repo, env: p.env, encoding: 'utf8' }).trim()
@@ -388,14 +422,15 @@ test('parallel workspace starts on one pinned checkout', async t => {
     for (const sample of [native, churn]) assert.ok(sample.complete && sample.firstPassMs !== undefined)
   })
 
-  await t.test('a stale manifest withholds the sixteen-worker comparison despite fifteen passes', async t => {
+  await scenario('a stale manifest withholds the sixteen-worker comparison despite fifteen passes', async t => {
     const result = await compareStarts(t, p, 'native', [...compatible.slice(0, 15), 'changed manifest'])
     assert.deepEqual([result.fetches, result.fetchedLocalPackages, result.installs, result.installProcesses], [1, 1, 16, 1])
     assert.deepEqual([result.passed, result.complete], [15, false])
     assert.deepEqual(result.failures, [{ worker: 16, error: 'ERR_PNPM_OUTDATED_LOCKFILE' }])
   })
 
-  await t.test('a failed command reports its step and exit without the command or a path', async t => {
+  const cause = Error('private detail')
+  await scenario('a failed command reports its step and exit without the command or a path', async t => {
     const edit: Entered = (stage, path) => {
       if (stage === 'restored') writeFileSync(join(path, dependency), 'module.exports = 41')
     }
@@ -403,12 +438,31 @@ test('parallel workspace starts on one pinned checkout', async t => {
       { message: '{"mode":"seeded","worker":1,"stage":"check","result":"exit 1"}' })
     await assert.rejects(compareStarts(t, p, 'cold', ['compatible', 'changed manifest']),
       { message: '{"mode":"cold","worker":2,"stage":"install","result":"exit 1"}' })
+    const stale = join(p.home, 'stale')
+    mkdirSync(stale)
+    copyInputs(p, stale)
+    const file = join(stale, 'package.json')
+    writeFileSync(file, readFileSync(file, 'utf8').replace('sample.tgz', 'changed.tgz'))
+    await assert.rejects(compareStarts(t, p, 'seeded', ['compatible'], { prewarmed: { ...p, repo: stale } }),
+      { message: '{"mode":"seeded","stage":"install","result":"exit 1"}' })
     const slow = await run(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { timeout: 50 }).catch(outcome)
     assert.equal(slow, 'timeout')
     assert.equal(outcome(Object.assign(Error('spawn /private/path'), { code: 'ENOENT' })), 'failed')
   })
 
-  await t.test('cleanup removes a finished comparison and keeps an interrupted one', async t => {
+  await scenario('a failure that would show the private folder is reduced to safe fields', async () => {
+    const path = join(p.home, 'worker-01'), at = { mode: 'native' as const, worker: 1, stage: 'verify' as const }
+    const reduced = { message: '{"mode":"native","worker":1,"stage":"verify","result":"failed"}' }
+    await assert.rejects(guard(at, () => readFileSync(path)), reduced)
+    await assert.rejects(guard(at, () => assert.deepEqual([{ list: [path] }], [])), reduced)
+    const nested = Object.assign(Error('refused'), { a: { b: { c: { d: [path] } } } })
+    await assert.rejects(guard(at, () => { throw nested }), reduced)
+    const plain = Error('counts differ')
+    await assert.rejects(guard(at, () => { throw plain }), error => error === plain)
+    assert.deepEqual(numbers(['a', 'b', 'c'], ['c', 'b', 'b', 'x', undefined]), [0, 0, 2, 2, 3])
+  })
+
+  await scenario('cleanup removes a finished comparison and keeps an interrupted one', async t => {
     const homes: string[] = []
     for (const interrupted of [false, true]) await t.test('interrupted ' + interrupted, t => {
       const { home, kept } = privateHome(t)
@@ -420,7 +474,19 @@ test('parallel workspace starts on one pinned checkout', async t => {
     rmSync(homes[1], { recursive: true })
   })
 
-  const cause = Error('private detail')
+  await scenario('a refused save still names the interruption and keeps the folder', async t => {
+    const kept: string[] = []
+    const refuse: Entered = (stage, path) => {
+      if (stage !== 'register') return
+      writeFileSync(path + '.json', 'occupied')
+      throw cause
+    }
+    await assert.rejects(compareStarts(t, { ...p, kept }, 'seeded', ['compatible'], { entered: refuse }),
+      { message: '{"mode":"seeded","worker":1,"stage":"register","result":"interrupted","save":"failed"}' })
+    assert.equal(kept.length, 1)
+    assert.equal(readFileSync(kept[0], 'utf8'), 'occupied')
+  })
+
   const interruptions: { stage: Stage, worker?: Variant, fault: Entered }[] = [
     // Git itself refuses a folder that appears after the reservation.
     { stage: 'add', fault(stage, path) {
@@ -438,7 +504,7 @@ test('parallel workspace starts on one pinned checkout', async t => {
     } },
   ]
   for (const { stage, worker = 'compatible', fault } of interruptions) {
-    await t.test('name an interruption at ' + stage + ' and keep its checkout without a second start', async t => {
+    await scenario('name an interruption at ' + stage + ' and keep its checkout without a second start', async t => {
       const kept: string[] = []
       await assert.rejects(compareStarts(t, { ...p, kept }, 'seeded', [worker], { entered: fault }),
         { name: 'AssertionError', message: JSON.stringify({ mode: 'seeded', worker: 1, stage, result: 'interrupted' }) })
