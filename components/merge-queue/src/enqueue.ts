@@ -33,7 +33,8 @@ export type QueueJournal = Map<string, Observation>
 
 /**
  * transact persists before returning and serializes all writers for a target.
- * An atomic adapter tests fresh authority in the same operation as insertion and enforces it through landing.
+ * An atomic adapter checks fresh authority on insertion. Repeat allowsProtectedWrite with current
+ * review decisions, grants and checks at the final protected write. Decline if either check is unavailable.
  * Both reads and writes report authenticated provider bindings, never an echo of the request.
  * A refusal is final. Missing records, partial transport errors and unsupported results prove no refusal.
  */
@@ -73,14 +74,27 @@ function bind(request: ReviewRequest): Stop | { kind: 'ready', intent: QueueInte
   const { repo, branch, base, policyRev, members } = decision
   const { actor, principals, allowAuthorMerge } = admission
   const required = admission.required!.map(({ name, producer }) => Object.freeze({ name, producer }))
-  const reviews = admission.members.map(({ author, review }) => Object.freeze({
-    author, ...(review.decision && { decision: Object.freeze({ ...review.decision }) }),
-  }))
+  const reviews = admission.members.map(({ author, review }) => {
+    const { decision } = review
+    if (!decision) return Object.freeze({ author })
+    const proof = decision.modelReview
+    const modelReview = proof && Object.freeze({ key: proof.key, writers: Object.freeze([...proof.writers]) })
+    return Object.freeze({ author, decision: Object.freeze({ ...decision, ...(modelReview && { modelReview }) }) })
+  })
   return { kind: 'ready', intent: Object.freeze({
     key, provider, generation, mode, method, authorityRef, repo, branch, base, policyRev, actor, allowAuthorMerge,
     action: 'merge_queue', bypassRules: false, principals: Object.freeze([...principals]), proofRefs: Object.freeze([...proofRefs]),
     reviews: Object.freeze(reviews), required: Object.freeze(required), members: Object.freeze(members.map(m => Object.freeze(m))),
   }) }
+}
+
+/**
+ * Rebuild the current admission inside the protected write, including after a queue restart.
+ * Compare against the original journaled intent. A host unable to enforce this through landing must decline.
+ */
+export function allowsProtectedWrite(intent: QueueIntent, live: ReviewRequest): boolean {
+  const fresh = prepare(live)
+  return fresh.kind === 'ready' && isDeepStrictEqual(intent, fresh.intent)
 }
 
 function reserve(journal: QueueJournal, intent: QueueIntent): Stop | Observation | { kind: 'send' } {
@@ -136,8 +150,7 @@ export async function enqueueReviewed(request: ReviewRequest, queue: ProtectedQu
     try {
       if (start.kind === 'send') {
         reply = await enqueue(intent, live => {
-          const fresh = prepare(live)
-          allowed = allowed === undefined && fresh.kind === 'ready' && isDeepStrictEqual(intent, fresh.intent)
+          allowed = allowed === undefined && allowsProtectedWrite(intent, live)
           return allowed
         })
         if (reply?.kind === 'queued' && !allowed) reply = undefined

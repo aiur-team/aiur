@@ -13,6 +13,7 @@ export const contract = {
   assumptions: [
     'Project rules, the assigned ticket, the origin of the work and the list of human reviewers come from a trusted place. Links in the PR text do not.',
     'The identity of an approver or dismisser is verified. A model has its own identity and is never in the list of humans.',
+    'The trusted host binds all actual attempts, represented principals, canonical families, diff and current grants to immutable receipts.',
     'A finding digest covers its lines and its evidence. An approval names the head that the person saw, and belongs to this PR.',
   ],
   invariants: [
@@ -21,15 +22,17 @@ export const contract = {
     'A person counts only if listed now, independent of the author, and for this head. Outside work needs the owner.',
     'A finding at or above the threshold, or a binding one, stays open until a listed independent person dismisses this exact evidence with a reason.',
     'An open objection of a listed person, also of the author, a check that is not green, or a queue that keeps old approvals blocks in every case where it applies.',
+    'When selected, compare a fresh read-only model reviewer against every actual writer and represented principal. Neither a second login nor a handoff proves independence.',
+    'A different authorized model reviewer can provide fresh evidence. That new decision cannot inherit a prior queue intent.',
     'Missing pages, an unknown risk or a missing evaluator never clear anything. A landing uses the rules and facts of that moment.',
   ],
-  progress: 'If a listed independent person approves this head, dismisses the open findings and resolves the objection, the worker reviews its own work, and the checks are green, no reason is left at that moment.',
+  progress: 'If a listed independent person approves this head, dismisses the open findings and resolves the objection, the worker reviews its own work, any required independent model review is current, and the checks are green, no reason is left at that moment.',
   exclusions: [
     'Whether a risk number is right, and whether the person read the change.',
     'A change after the answer. The caller asks again in the step that lands.',
     'Merging. An empty list of reasons is an input for BO-11, not a permission to write.',
     'An objection of a person who was removed from the list. This rule does not count it, so the owner must read it.',
-    'The different-model reviewer setting. It asks for one more review and can never replace a person.',
+    'Real worker behavior and the completeness of host identity, authority and model reports.',
   ],
   tickets: {
     'V1-14-A': 'review: ticket 42 allows self-review only on PR 17, and a link to a required ticket strengthens it. The reason names its source.',
@@ -354,4 +357,33 @@ test('BO-14 aliases deny independence and outside dismissals require the owner',
   assert.deepEqual(explain({ approvals, author: ' Reviewer ', findings: [finding('reviewer')] }).reasons, ['finding F'])
   assert.deepEqual(explain({ approvals, origin: 'fork', findings: [finding('reviewer')] }).reasons, ['finding F'])
   assert.deepEqual(explain({ approvals, origin: 'fork', findings: [finding('owner')] }).reasons, [])
+})
+
+test('BO-14 bounded: delegation, model families and human approval remain independent at landing', () => {
+  const families = new Map([['writer', 'code'], ['another-login', 'code'], ['reader', 'other']])
+  const bits = [true, false]
+  let cases = 0, allowed = 0, aliasErrors = 0, sharedErrors = 0, staleErrors = 0
+  for (const login of ['another-login', 'reader', 'unknown']) for (const shared of bits) {
+    for (const human of bits) for (const approved of bits) for (const current of bits) for (const unchanged of bits) {
+      const actor = shared ? 'builder' : 'peer'
+      const initial = [login, actor, 'receipt']
+      const latest = [login, actor, unchanged ? 'receipt' : 'new']
+      const review = (weak?: 'account' | 'delegate' | 'replacement') => {
+        const family = families.get(login)
+        if (!current || !family || (human && !approved)) return false
+        if (weak !== 'account' && family === families.get('writer')) return false
+        if (weak !== 'delegate' && actor === 'builder') return false
+        return weak === 'replacement' || latest.every((field, index) => initial[index] === field)
+      }
+      const expected = login === 'reader' && !shared && (!human || approved) && current && unchanged
+      assert.equal(review(), expected)
+      if (review()) allowed++
+      if (!expected && review('account')) aliasErrors++
+      if (!expected && review('delegate')) sharedErrors++
+      if (!expected && review('replacement')) staleErrors++
+      cases++
+    }
+  }
+  assert.deepEqual({ cases, allowed, aliasErrors, sharedErrors, staleErrors },
+    { cases: 96, allowed: 3, aliasErrors: 3, sharedErrors: 3, staleErrors: 3 })
 })

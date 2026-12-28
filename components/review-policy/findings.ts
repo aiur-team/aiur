@@ -26,14 +26,15 @@ function readable(finding: Finding | null | undefined) {
   return filled(finding?.id) && filled(finding?.head) && filled(finding?.digest) && isRisk(finding?.risk) && typeof finding?.binding === 'boolean'
 }
 
-function dismissed({ id, head, digest, dismissal }: Finding, { policy, author, provenance, head: current }: FindingsInput) {
+function dismissed({ id, head, digest, dismissal }: Finding, { policy, author, provenance, head: current }: FindingsInput,
+  excluded: readonly string[] = []) {
   if (!dismissal || !filled(dismissal.by) || !filled(dismissal.rationale)) return false
   const { by } = dismissal
   // Outside work, or work of an unknown author, needs the owner, as it does for an approval.
   const ownerOnly = provenance !== 'internal' || !filled(author)
   // GitHub names ignore letter case, so another spelling is not another person.
   return head === current && dismissal.head === head && dismissal.id === id && dismissal.digest === digest && policy.humans.includes(by) &&
-    by.trim().toLowerCase() !== author?.trim().toLowerCase() && (!ownerOnly || by === policy.owner)
+    !excluded.includes(by.trim().toLowerCase()) && by.trim().toLowerCase() !== author?.trim().toLowerCase() && (!ownerOnly || by === policy.owner)
 }
 
 /**
@@ -49,7 +50,7 @@ export function reviewFindings(input: FindingsInput, simulate?: Risk) {
       !Array.isArray(findings) || !Array.from(findings).every(readable)) return { kind: 'incompleteEvidence' } as const
 
   const decide = (threshold: Risk) => {
-    const blocking = findings.filter(finding => (finding.binding || finding.risk >= threshold) && !dismissed(finding, input))
+    const blocking = findings.filter(finding => (finding.binding || finding.risk >= threshold) && !dismissed(finding, input, review.model?.excluded))
       .map(({ id, risk, binding }) => ({ id, risk, binding }))
     return { threshold, blocking, requiresHuman: review.requiresHuman || blocking.length > 0,
       reasons: [...review.reasons, ...blocking.map(({ id, risk }) =>
@@ -78,12 +79,17 @@ export function reviewForLanding(input: FindingsInput, scope: {
   const { branch, base, queued } = scope
   const reasons = [...review.reasons]
   const reviewers = new Set([input.policy.owner, ...input.policy.humans].map(id => id.trim().toLowerCase()))
+  const reviewer = input.modelReview?.kind === 'model' ? input.modelReview.reviewer : undefined
+  if (reviewer?.authorized === true && filled(reviewer.actor)) reviewers.add(reviewer.actor.trim().toLowerCase())
   for (const by of scope.objections) {
     if (reviewers.has(by.trim().toLowerCase()))
       reasons.push('Changes requested by ' + by)
   }
   if (mode === 'required' && queued && !scope.dropsOldApprovals) reasons.push('The queue keeps old approvals')
-  const identity = { source, author, provenance, queued }
+  if (review.model && (review.model.branch !== branch || review.model.base !== base))
+    reasons.push('Model review covers a different target')
+  const modelReview = review.model && { key: review.model.key, writers: review.model.writers }
+  const identity = { source, author, provenance, queued, ...(modelReview && { modelReview }) }
   const decision = mode === 'required' ? { ...identity, mode, reviewer: approvedBy }
     : { ...identity, mode, attestedHead: input.attestedHead, handoffHead: input.handoffHead }
   const receipt = { repo, branch, base, pr, head, policyRev, approved: !reasons.length,

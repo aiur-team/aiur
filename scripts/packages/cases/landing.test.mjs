@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { reviewForLanding } from '@aiur/review-policy/findings'
 import { admitLanding } from '@aiur/merge-queue/admit'
-import { enqueueReviewed } from '@aiur/merge-queue/enqueue'
+import { allowsProtectedWrite, enqueueReviewed } from '@aiur/merge-queue/enqueue'
 import { confirmLanding } from '@aiur/merge-queue/observe-landing'
 
 const target = { repo: 'team/project', branch: 'main', base: 'B', policyRev: 'rules' }
@@ -145,8 +145,72 @@ async function recheckAtInsertion() {
   }
 }
 
+async function checkFamilyAtLanding() {
+  const writer = { actor: 'author', principals: [], attempt: 'write', family: 'one', receipt: 'worker' }
+  const reviewer = { actor: 'reviewer', principals: [], attempt: 'read', family: 'two', receipt: 'verdict',
+    fresh: true, readOnly: true, authorized: true, approved: true }
+  const proof = { ...member, repository: target.repo, policyRev: target.policyRev, branch: target.branch, base: target.base,
+    author: 'author', complete: true, kind: 'model', evidenceRef: 'current-diff', writers: [writer], reviewer }
+  const policy = { ...off, requireDifferentModel: true }
+  const reviewed = (now = proof, other = {}) => self({ policy, review: { ...worker, modelReview: now }, ...other })
+  const by = change => reviewed({ ...proof, reviewer: { ...reviewer, ...change } })
+  const original = reviewed()
+  assert.equal(original.admission.members[0].review.independentHuman, false)
+  assert.equal(await submit(self({ policy })), 'blocked')
+  assert.equal(await submit(reviewed(proof, { merge: { mode: 'after_approval' } })), 'blocked')
+  assert.equal(await submit(reviewed(proof, { policy: { ...policy, humanOnly: true } })), 'blocked')
+  assert.equal(await submit(reviewed(proof, { admission: { principals: ['Author'] } })), 'blocked')
+  const delegated = { ...proof, writers: [{ ...writer, actor: 'builder' }] }
+  assert.equal(await submit(reviewed(delegated, { admission: { principals: ['Builder'] } })), 'blocked')
+  const byDelegate = { ...proof, writers: [{ ...writer, actor: 'builder', principals: ['caller'] }] }
+  assert.equal(await submit(reviewed(byDelegate, { admission: { actor: 'Caller' } })), 'blocked')
+  assert.equal(await submit(reviewed(byDelegate, { admission: { principals: ['CALLER'] } })), 'blocked')
+  const objection = reviewed(proof, { scope: { objections: ['Reviewer'] } })
+  assert.equal(await submit(objection), 'blocked')
+  assert.equal(await submit(original, objection), 'refused')
+  const writersOnly = { ...delegated, reviewer: undefined }
+  assert.equal(await submit(reviewed(writersOnly, { policy: off })), 'queued')
+  assert.equal(await submit(reviewed(writersOnly, { policy: off, admission: { principals: ['Builder'] } })), 'blocked')
+  assert.equal(await submit(by({ family: 'one' })), 'blocked')
+  assert.equal(await submit(by({ family: null })), 'blocked')
+  assert.equal(await submit(by({ principals: ['author'] })), 'blocked')
+  assert.equal(await submit(original, by({ actor: 'other' })), 'refused')
+
+  const journal = new Map()
+  const queued = await enqueueReviewed(original, {
+    provider: 'native', atomic: true, transact: decide => decide(journal),
+    async enqueue(intent, allowed) {
+      assert.ok(Object.isFrozen(intent.reviews[0].decision.modelReview.writers))
+      assert.equal(allowed(reviewed()), true)
+      return { kind: 'queued', intent, entry: 'Q', complete: true }
+    },
+    async lookup() { assert.fail('unexpected recovery') },
+  })
+  assert.equal(queued.kind, 'queued')
+  const saved = structuredClone(journal.get(original.key).intent)
+  let writes = 0
+  const land = live => {
+    if (allowsProtectedWrite(saved, live)) writes++
+  }
+  const failed = reviewed()
+  failed.admission.members[0].checks[0].result = 'failure'
+  const changed = reviewed()
+  changed.admission.members[0].head = 'other'
+  for (const live of [failed, changed, objection, self(), reviewed(delegated), reviewed(byDelegate), by({ actor: 'other' }), by({ family: 'three' }),
+    by({ receipt: 'changed' }), by({ attempt: 'new' }), by({ authorized: false }), by({ fresh: false }),
+    reviewed({ ...proof, evidenceRef: 'changed' }), reviewed({ ...proof, base: 'old' }),
+    reviewed({ ...proof, writers: [{ ...writer, receipt: 'other' }] }),
+    reviewed(proof, { scope: { objections: ['owner'] } }), reviewed(proof, { merge: { authorized: false } }),
+    reviewed(proof, { admission: { enforced: false } }), reviewed(proof, { admission: { principals: ['author'] } })])
+    land(live)
+  assert.equal(writes, 0)
+  land(reviewed())
+  assert.equal(writes, 1)
+}
+
 test('review policy and admission preserve authority through a lost reply, recheck and landing', async () => {
   await recoverReviewedEntry()
   await checkAdmissionPaths()
   await recheckAtInsertion()
+  await checkFamilyAtLanding()
 })
