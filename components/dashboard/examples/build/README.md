@@ -48,6 +48,12 @@ host.view = 'Timeline'
 
 All tabs use the same authorized planning projection and ticket controller. For run progress, provide one scoped reader as `host.runs` for Kanban. Pass that same reader to List and Timeline, or as `runs` to Gantt and Build order. Kanban needs only the shared stylesheet. See `host.ts` for the binding and `owner.mts` for the Run Snapshots source. Pin the assignment independently of the observed run. Provide only the authorized fields shown. Cap the host stamp to the earliest owner and progress expiry, and advance generation whenever that evidence changes. Missing or mismatched readings leave progress unknown.
 
+## Trace dependencies
+
+In Timeline or Gantt, turn on **Trace**. Hover or focus a ticket to highlight its prerequisites and dependents. The arrows count visible tickets in each direction. A star marks a chain with a known dependency outside the view. Tap or press Space to pin the trace. Enter or a second tap opens the ticket. Escape clears the trace.
+
+This control requires an interactive board. Filters and folded sections limit every trace. A new snapshot drops the pin.
+
 ## Offline browser check
 
 Run from a trusted checkout with Node 24 and an isolated consumer containing reviewed, extracted local packages for `@aiur/dashboard`, `@aiur/build-activity-board`, `@aiur/group-build-order` and `@aiur/ticket-details`. A separate reviewed tools directory supplies Playwright Test and esbuild. Pass the two directories that contain their respective `node_modules` directories. Set `CHROME` to the installed Chromium binary if it is outside `/usr/bin/chromium`.

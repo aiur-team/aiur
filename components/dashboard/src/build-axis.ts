@@ -1,5 +1,6 @@
 // Port of build-home/{columns,layout,band-layout,span}.js at be8676b3. See build-timeline.css.
 import type { BuildView } from './build.ts'
+import { traceAxis } from './build-trace.ts'
 import { card, type Ticket } from './build-board.ts'
 import { bindAxisKeys, button, labelled, node } from './build-dom.ts'
 import { icon } from './build-icons.ts'
@@ -10,7 +11,7 @@ import { duration, reading, type RunReads } from './build-readings.ts'
 export type Layout = ReturnType<typeof layout>
 type Section = 'hist' | 'plan' | 'now' | 'nq'
 /** @internal */
-export type Settings = { span: number, minimized: boolean }
+export type Settings = { span: number, minimized: boolean, trace?: boolean }
 const spans = [1,2,3,5,7,10,14,21,30]
 const ranges = [[1,'Day'],[7,'Week'],[30,'Month']] as const
 const px = (n: number) => n + 'px'
@@ -256,6 +257,7 @@ export function axisView(draw: (view: BuildView, state: Settings) => Layout, run
     vp.dataset.origin = String(Math.min(model.hist.height,vp.scrollHeight-vp.clientHeight))
     vp.scrollTop = model.hist.height
     trackLive(view,live,model)
+    traceAxis(view,content,state)
     if (view.interactive) bindAxisKeys(vp,view.signal,view.current)
     const resize = new ResizeObserver(() => {
       if (view.current() && (width !== vp.clientWidth || height !== vp.clientHeight)) view.change(()=>{})

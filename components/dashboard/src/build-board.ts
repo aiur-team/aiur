@@ -7,7 +7,9 @@ import { icon } from './build-icons.ts'
 /** @internal */
 export type Projection = ReturnType<typeof projectPlanning>
 /** @internal */
-export type Board = Extract<Projection, { kind: 'ready' }>
+export type Board = Extract<Projection, { kind: 'ready' }> & {
+  clipped?: { up: ReadonlySet<string>, down: ReadonlySet<string> }
+}
 /** @internal */
 export type Ticket = Board['sections']['plan'][number]
 /** @internal */
@@ -28,6 +30,23 @@ type Reading = ReturnType<typeof reading>
 const date = (at: number) => new Date(at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
 /** @internal */
 export const ticketKey = (row: Ticket) => JSON.stringify([row.id, row.identity.generation])
+
+type LinkRow = Pick<Ticket,'id'|'deps'> & { identity: Pick<Ticket['identity'],'generation'> }
+
+/** @internal Mark visible endpoints only. A hidden link does not change the owner's hold state. */
+export function clippedLinks(rows: readonly LinkRow[], displayed: readonly LinkRow[]) {
+  const generations = new Map(displayed.map(row=>[row.id,row.identity.generation]))
+  const ids = new Set(rows.filter(row=>generations.get(row.id)===row.identity.generation).map(row=>row.id))
+  const up = new Set<string>(), down = new Set<string>()
+  for (const row of rows) {
+    if (ids.has(row.id)) {
+      if (row.deps.some(id=>!ids.has(id))) up.add(row.id)
+    } else {
+      for (const id of row.deps) if (ids.has(id)) down.add(id)
+    }
+  }
+  return { up,down }
+}
 
 /** @internal Keep owner order and queue rank. Count dependencies only among the displayed tickets. */
 export function subset(board: Board, groups: Set<string>[]) {

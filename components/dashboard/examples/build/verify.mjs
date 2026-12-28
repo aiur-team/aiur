@@ -1,6 +1,7 @@
 import { order,gantt,timing,late,failed,authorized,insets,zoom } from './order.mjs'
 import { list,timeline,dense,jumpLive,axisKeys,scope,isolated,absent,progress } from './layers.mjs'
 import { controls,assignments,ticket,alternative,revoke,unsafe,invalid,permissions,retiredTicket } from './checks.mjs'
+import { tracedWork,tracing } from './traces.mjs'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -31,9 +32,10 @@ for(const name of ['build-list','build-timeline','build-gantt','build-order']) {
     if(entry!==name)assert(!touched.some(file=>file.endsWith('/'+entry+'.js')))
   }
   assert(!touched.some(file=>file.endsWith('/build.js')||/readOrder|analyzeOrder/.test(file)))
+  assert.equal(touched.some(file=>file.endsWith('/build-trace.js')),name==='build-timeline'||name==='build-gantt')
   console.log(name,'js bytes, gzip',tab.outputFiles[0].contents.length,gzipSync(tab.outputFiles[0].contents).length)
 }
-assert(!Object.keys(solo.metafile.inputs).some(name=>/ticket-details|build-activity-board|group-delivery|build-list|build-timeline|build-layout|build-axis|build-gantt|build-order|review-graph/.test(name)))
+assert(!Object.keys(solo.metafile.inputs).some(name=>/ticket-details|build-activity-board|group-delivery|build-list|build-timeline|build-layout|build-axis|build-trace|build-gantt|build-order|review-graph/.test(name)))
 assert(Object.keys(solo.metafile.inputs).some(name=>name.endsWith('/build-readings.js')))
 assert(Object.keys(compiled.metafile.inputs).some(name=>name.endsWith('ticket-details/dist/controller.js')))
 const code=compiled.outputFiles[0].text
@@ -54,7 +56,7 @@ const browser=await chromium.launch({
   executablePath:process.env.CHROME||'/usr/bin/chromium',
   args:['--disable-dev-shm-usage','--disable-background-networking','--host-resolver-rules=MAP * ~NOTFOUND'],
 })
-const run=async (width,theme,route,exercise,extra=false)=>{
+const run=async (width,theme,route,exercise,extra=false,example=frames)=>{
   const mobile=width<700
   const page=await browser.newPage({
     viewport:{width,height:mobile?844:900},isMobile:mobile,hasTouch:mobile,
@@ -77,7 +79,7 @@ const run=async (width,theme,route,exercise,extra=false)=>{
   const hit=selector=>mobile ? $(selector).tap() : $(selector).click()
   try {
     await page.goto(url)
-    await page.evaluate(([items,appearance,installed])=>window.start(items,appearance,installed),[frames,theme,extra])
+    await page.evaluate(([items,appearance,installed])=>window.start(items,appearance,installed),[example,theme,extra])
     const initial=extra==='only-order'?'.aiur-bo-table':extra==='only-gantt'?'.bd-card.ghist':extra==='only-list'?'.bd-list .lr[data-id]':extra==='only-graph'?'.bd-content .bd-card':'.kb .bd-card'
     await expect($(initial).first()).toBeVisible()
     await page.evaluate(()=>document.fonts.ready)
@@ -99,6 +101,7 @@ async function compare({page,width,$,mobile}) {
   assert((await page.evaluate(()=>document.body.scrollWidth))<=width)
 }
 try {
+  const links=[await tracedWork(planning),frames[1]]
   for(const [width,path] of [[1440,'/'],[390,'/build']]) {
     for(const theme of ['dark','light'])await run(width,theme,path,compare)
     for(const theme of ['dark','light'])for(const check of [list,timeline])await run(width,theme,path,check,'layers')
@@ -110,6 +113,7 @@ try {
     await run(width,'dark',path,dense,'dense')
     await run(width,'light',path,jumpLive,'dense')
     await run(width,'dark',path,axisKeys,'dense')
+    await run(width,'light',path,tracing,'layers',links)
     for(const mode of ['all','only-order','complete'])await run(width,'dark',path,order,mode)
     for(const mode of ['all','only-gantt','dense'])await run(width,'light',path,gantt,mode)
     await run(width,'dark',path,timing,'timing')
