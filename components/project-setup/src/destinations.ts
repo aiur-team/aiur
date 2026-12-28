@@ -46,6 +46,9 @@ function permitted(gateway: string, project: string, host: DestinationHost) {
   try { return host.permits(gateway, project) } catch { return false }
 }
 
+// The caller can edit its own objects while a machine answers.
+const copyWork = ({ project, need: { operation, major } }: Work): Work => ({ project, need: { operation, major } })
+
 /** Whether Machine Gateway may be asked about this entry, or its answer be shown, at this moment. */
 function admit(gateway: string, project: string, registered: readonly string[], host: DestinationHost) {
   if (!registered.includes(gateway)) return { refused: 'unknown-target' as const }
@@ -98,20 +101,20 @@ function publish({ gateway, pin, seen }: Look, project: string, registered: read
  * @throws If the registry or the clock cannot be read, without its details. An empty list would look like no machines.
  */
 export async function listDestinations(work: Work, host: DestinationHost, named: readonly string[] = []): Promise<ListedDestination[]> {
-  const { project, need: { operation, major } } = work
+  const wanted = copyWork(work), typed = [...named]
   function trusted<T>(read: () => T) { try { return read() } catch { throw Error('registry unavailable') } }
-  const gateways = new Set([...trusted(() => host.registered()), ...named])
-  const looks = await Promise.all([...gateways].map(gateway => look(gateway, work, host)))
+  const gateways = new Set([...trusted(() => host.registered()), ...typed])
+  const looks = await Promise.all([...gateways].map(gateway => look(gateway, wanted, host)))
   return trusted(() => {
     const registered = host.registered()
     return looks.flatMap((answer): ListedDestination[] => {
-      const { gateway } = answer, seen = publish(answer, project, registered, host)
-      const row = { gateway, project, need: { operation, major } }
+      const { gateway } = answer, seen = publish(answer, wanted.project, registered, host)
+      const row = { gateway, ...copyWork(wanted) }
       if (typeof seen !== 'string') {
         const state = stateOf(seen)
         return [{ ...row, state, binding: seen.binding, revision: seen.revision, ageMs: seen.ageMs, options: state === 'ready' ? fitting(seen) : [] }]
       }
-      const hidden = (seen === 'denied' || seen === 'unknown-target') && !named.includes(gateway)
+      const hidden = (seen === 'denied' || seen === 'unknown-target') && !typed.includes(gateway)
       return hidden ? [] : [{ ...row, state: seen, binding: null, revision: null, ageMs: null, options: [] }]
     })
   })
@@ -123,15 +126,15 @@ export async function listDestinations(work: Work, host: DestinationHost, named:
  * @returns The confirmed destination, or only the reason for the refusal.
  */
 export async function selectDestination(work: Work, row: ListedDestination, optionId: string, host: DestinationHost): Promise<SelectedDestination | { state: Exclude<DestinationState, 'ready'> | 'changed' }> {
-  const { project, need } = work
-  if (project !== row.project || need.operation !== row.need.operation || need.major !== row.need.major || !row.options.includes(optionId)) return { state: 'changed' }
-  const answer = await look(row.gateway, work, host)
+  const wanted = copyWork(work), shown = structuredClone(row), { project, need } = wanted
+  if (shown.state !== 'ready' || project !== shown.project || need.operation !== shown.need.operation || need.major !== shown.need.major || !shown.options.includes(optionId)) return { state: 'changed' }
+  const answer = await look(shown.gateway, wanted, host)
   let seen: Seen
   try { seen = publish(answer, project, host.registered(), host) } catch { return { state: 'unknown' } }
   if (typeof seen === 'string') return { state: seen }
   const state = stateOf(seen), { gateway, binding, revision, validUntilMs } = seen
   if (state !== 'ready') return { state }
-  if (revision === null || revision !== row.revision || !same(binding, row.binding)) return { state: 'changed' }
+  if (revision === null || revision !== shown.revision || !same(binding, shown.binding)) return { state: 'changed' }
   if (validUntilMs === null || !fitting(seen).includes(optionId)) return { state: 'unfit' }
   return { state, gateway, project, binding, revision, optionId, validUntilMs }
 }

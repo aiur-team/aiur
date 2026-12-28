@@ -278,6 +278,49 @@ test('a machine that leaves the registry while it identifies itself never learns
   }
 })
 
+test('a request or a row that the caller edits while it waits keeps its first meaning', async () => {
+  const { list, host, refused, machines } = office({ nook: { host: 'box-b' }, vault: { host: 'box-v' } })
+  const [row] = await list()
+  const request = () => ({ project: 'demo', need: { operation: 'worker.start', major: 1 } })
+  type Request = ReturnType<typeof request>
+  const edits: ((w: Request) => void)[] = [w => { w.need.major = 1 }, w => { w.need.operation = 'worker.start' }, w => { w.project = 'demo' }]
+  // The machine offers only major 1 of worker.start. Each request asks for something else first.
+  const asked: Request[] = [{ ...request(), need: { operation: 'worker.start', major: 2 } }, { ...request(), need: { operation: 'worker.stop', major: 1 } }, { ...request(), project: 'other' }]
+  for (const [i, live] of asked.entries()) {
+    const first = structuredClone(live)
+    const listing = listDestinations(live, host)
+    edits[i](live)
+    const [shown] = await listing
+    assert.deepEqual([shown.project, shown.need], [first.project, first.need])
+    assert.equal(shown.state, i === 2 ? 'ready' : 'unfit')
+    const again = structuredClone(first), choice = selectDestination(again, { ...row, ...structuredClone(first) }, 'codex', host)
+    edits[i](again)
+    const chosen = await choice
+    assert.equal(chosen.state, i === 2 ? 'ready' : 'unfit')
+    if (chosen.state === 'ready') assert.equal(chosen.project, 'other')
+  }
+  // Named IDs: adding one later shows nothing, removing one later hides nothing.
+  refused.add('vault')
+  const later: string[] = [], typed = ['vault']
+  const quiet = listDestinations(work, host, later), named = listDestinations(work, host, typed)
+  later.push('vault')
+  typed.length = 0
+  assert.deepEqual([states(await quiet), states(await named)], [[['nook', 'ready']], [['nook', 'ready'], ['vault', 'denied']]])
+  // The machine restarted under a new policy. A screen that refreshes the row in place cannot approve that for the owner.
+  Object.assign(machines.nook, { boot: 'b2', change: { revision: '2' } })
+  const [fresh] = await list()
+  for (const part of ['revision', 'binding', 'gateway'] as const) {
+    const shown = structuredClone({ ...fresh, [part]: row[part], ...(part === 'gateway' && { gateway: 'vault' }) })
+    const choice = selectDestination(work, shown, 'codex', host)
+    if (part === 'binding') Object.assign(shown.binding!, fresh.binding)
+    else Object.assign(shown, { [part]: fresh[part] })
+    assert.deepEqual(await choice, { state: part === 'gateway' ? 'denied' : 'changed' }, part)
+  }
+  // Options alone make no offer.
+  for (const state of ['stale', 'unknown', 'ambiguous'] as const) assert.deepEqual(await selectDestination(work, { ...fresh, state }, 'codex', host), { state: 'changed' })
+  assert.equal((await selectDestination(work, fresh, 'codex', host)).state, 'ready')
+})
+
 test('revocation wins, also while the machine is answering', async () => {
   for (const [end, expected] of [['registry', 'unknown-target'], ['listing', 'unknown-target'], ['grant', 'denied']] as const) for (const during of [false, true]) {
     const { list, host, registry, refused, duringRead } = office({ nook: { host: 'box-b' } })
