@@ -49,6 +49,8 @@ function build(custom = false) {
       lifecycle: { ...at, value: { state: 'Active', revision: 'r' + revision } }, holds: { ...at, value: [{ id: 'h', kind: 'paused', reason: 'Waits for art', release: 'resume' }, { kind: 'blocked', restricted: true }] },
       attempt: { ...at, value: { id: worker + '-1', worker, outcome: 'running' } }, claim: { ...at, value: { holder: worker, acquiredMs: now - HOUR, expiresMs: now + HOUR } },
       pull: { ...at, value: { number: 7, head: 'bbb' } }, checks: { status: 'unavailable' }, review: { ...at, value: { head: 'aaa', state: 'approved' } }, progress: { status: 'denied' },
+      replies: { ...at, value: [{ id: 'm1', worker, attempt: worker + '-1', queued: true,
+        endpoint: { message: 'm1', worker, attempt: worker + '-1', observedMs: at.observedMs } }] },
     }, history: {
       review: { entries: [{ id: 'r2', attempt: 'first-1', atMs: now - 2 * HOUR, text: 'Last review of ' + ticket }], cursor: 'R1', gap: false },
       chat: { entries: [{ id: 'c1', attempt: 'first-1', atMs: now - HOUR, text: '<img src=x onerror=alert(1)>' }, { id: 'c2', attempt: null, atMs: null, text: 'a note' }], cursor: null, gap: true },
@@ -139,7 +141,7 @@ test('open Active #4 with the keyboard, read the last review, press Escape, and 
     const { page, open, key, log } = await start(width), shown = await open()
     assert.deepEqual([shown.open, shown.title, shown.focus, shown.said, shown.fits, shown.wide], [true, '#4 Secret plan 4', 'aiur-ticket-detail', '', true, false])
     for (const text of ['Active · revision r8', 'first · attempt first-1 · running', 'Paused · Waits for art · ends with resume', 'Blocked · you may not see the reason', 'Approved · for another commit aaa', '#7 at bbb', 'Could not be checked', 'No access', 'Not known',
-      'checked 5 min ago', 'Last review of 4', 'time not known', 'Something is missing here', 'org/A · revision 8', 'Issue on GitHub']) assert.ok(shown.text.includes(text), text)
+      'checked 5 min ago', 'm1 to first, attempt first-1 · delivered to endpoint', 'Last review of 4', 'time not known', 'Something is missing here', 'org/A · revision 8', 'Issue on GitHub']) assert.ok(shown.text.includes(text), text)
     assert.ok(!/None/.test(shown.text), 'a section without an answer is not empty')
     // Text of a ticket is never markup, and only plain web addresses are links.
     assert.deepEqual(await page.run(() => [document.querySelectorAll('dialog [part=entry] img').length, [...document.querySelectorAll('dialog a')].map(node => (node as HTMLAnchorElement).href)]), [0, ['https://github.com/org/A/issues/4']])

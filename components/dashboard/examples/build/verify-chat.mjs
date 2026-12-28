@@ -75,6 +75,7 @@ function host() {
       const status = delivery('reconcile')
       const id = publication.messageId
       replies.push({id,attempt,worker,queued:status.receipt==='queued',
+        endpoint:status.receipt==='delivered' ? {message:id,attempt,worker,observedMs:now} : null,
         receipt:status.receipt==='consumed' ? {message:id,attempt,turn:status.turn} : null})
     }
     const field = value=>({key,status:'read',observedMs:now,value})
@@ -186,8 +187,12 @@ async function check(browser,width) {
     assert.equal(action,'queue')
     assert.deepEqual([request.account,request.session,request.targetAttempt],[source.account,source.session,attempt])
     const turn = {key:request,kind:'consumed',turn:'reply',atMs:now}
-    await notify(local.change({key:request,kind:'queued'},{...turn,key:{...request,targetAttempt:'other'}}))
+    const endpoint = {key:request,kind:'delivered',atMs:now}
+    await notify(local.change({key:request,kind:'queued'},{...turn,key:{...request,targetAttempt:'other'}},
+      {...endpoint,key:{...request,session:'other'}},{...endpoint,atMs:now-1}))
     await expect(reply).toContainText('Operator · queued')
+    await notify(local.change(endpoint))
+    await expect(reply).toContainText('Operator · delivered')
     await notify(local.change(turn))
     await expect(reply).toContainText('Operator · consumed')
     await expect(reply).toHaveCount(1)
@@ -205,7 +210,7 @@ async function check(browser,width) {
     assert.equal(local.issued.length,1)
     assert.deepEqual(await page.evaluate(()=>performance.getEntriesByType('resource').map(entry=>entry.name)),[])
     assert.deepEqual(errors,[])
-    console.log(width,'one publication, one lookup, one dispatch · unknown → queued → consumed · late send denied')
+    console.log(width,'one publication, one lookup, one dispatch · unknown → queued → delivered → consumed · late send denied')
   } finally { await page.close() }
 }
 

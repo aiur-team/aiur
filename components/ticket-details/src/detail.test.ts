@@ -215,6 +215,53 @@ test('only the receipt of the same message and attempt shows that a reply was re
   assert.deepEqual(value(show({ history: read({ attempts: [], gap: undefined as unknown as boolean }) }).history), { attempts: [], gap: true })
 })
 
+test('a current endpoint observation proves delivery but only a matching turn proves consumption', () => {
+  const address = { message: 'm1', attempt: 'a7', worker: 'codex-1' }
+  const reply = { id: address.message, attempt: address.attempt, worker: address.worker }
+  const endpoint = { ...address, observedMs: noon - 5_000 }
+  const turn = { message: 'm1', attempt: 'a7', turn: 't9' }
+  const states = [
+    [{ queued: false }, 'unknown'], [{ queued: true }, 'queued'],
+    [{ queued: false, endpoint }, 'delivered'],
+    [{ queued: true, endpoint, receipt: { ...turn, message: 'another' } }, 'delivered'],
+    [{ queued: false, endpoint, receipt: turn }, 'consumed'],
+    [{ queued: false, receipt: turn }, 'consumed'],
+  ] as const
+  for (const [input, delivery] of states) {
+    const section = show({ replies: read([{ ...reply, ...input }]) }).replies
+    assert.deepEqual(value(section), [{ ...reply, delivery }])
+  }
+})
+
+test('endpoint evidence cannot follow a replacement, outlive its reading or cross a ticket opening', () => {
+  const reply = { id: 'm1', attempt: 'a7', worker: 'codex-1' }
+  const checked = noon - 5_000
+  const endpoint = { message: reply.id, attempt: reply.attempt, worker: reply.worker, observedMs: checked }
+  const delivery = (row: typeof endpoint, queued: boolean, observedMs: number | null = checked, ticket = key, extra: Sources = {}) => {
+    const section = show({ replies: read([{ ...reply, queued, endpoint: row }], ticket, observedMs), ...extra }).replies
+    assert('value' in section)
+    return section.value[0].delivery
+  }
+  for (const wrong of [{ message: 'm2' }, { attempt: 'a8' }, { worker: 'replacement' }, { observedMs: checked - 1 }]) {
+    assert.equal(delivery({ ...endpoint, ...wrong }, false), 'unknown')
+    assert.equal(delivery({ ...endpoint, ...wrong }, true), 'queued')
+  }
+  for (const observedMs of [noon + 1, -1, 0.5]) assert.equal(delivery({ ...endpoint, observedMs }, true, observedMs), 'queued')
+  assert.equal(delivery(endpoint, false, null), 'unknown')
+  assert.equal(delivery(endpoint, false, checked, old), 'unknown')
+  const recipient = (id: string): Sources => ({ attempt: read({ id, worker: 'replacement', outcome: 'running' }) })
+  assert.equal(delivery(endpoint, false, checked, key, recipient('a7')), 'unknown')
+  assert.equal(delivery(endpoint, false, checked, key, recipient('a8')), 'delivered')
+  const receipt = { message: reply.id, attempt: reply.attempt, turn: 't7' }
+  const replies = read([{ ...reply, endpoint, receipt, queued: true }])
+  for (const [attempt, expected] of [['a7', 'unknown'], ['a8', 'consumed']]) {
+    const section = show({ ...recipient(attempt), replies }).replies
+    assert('value' in section)
+    assert.equal(section.value[0].delivery, expected)
+  }
+  assert.deepEqual(show({ replies: { status: 'stale' } }).replies, { status: 'stale' })
+})
+
 test('an unusable answer or selection is no evidence, and private fields never pass', () => {
   const bad: [Name, unknown][] = [['lifecycle', { state: 'Paused', revision: '8' }], ['lifecycle', { state: 'Open', revision: '' }], ['attempt', { id: 'a7', worker: '', outcome: 'failed' }],
     ['attempt', { id: 'a7', worker: 'w', outcome: 'ok' }], ['claim', { holder: ' ', acquiredMs: 1, expiresMs: 2 }], ['pull', { number: 1.5, head: 'H' }], ['pull', { number: 1, head: '' }],
