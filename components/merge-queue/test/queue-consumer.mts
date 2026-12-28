@@ -1,88 +1,18 @@
-// A queue observer that can disappear at any moment. Every call starts from the shared record alone.
-// Admission, submission and landing proof are the merged code. The record and the provider are supplied by the caller.
 import { isDeepStrictEqual as same } from 'node:util'
 import { admitLanding, planProbes, type Admission } from '../src/admit.ts'
-import { enqueueReviewed, type ProtectedQueue, type QueueJournal, type ReviewRequest } from '../src/enqueue.ts'
-import { confirmLanding, type LandingRead, type Submission } from '../src/observe-landing.ts'
+import type { QueueRecord as Admissions } from '../src/resume.ts'
+export { resumeQueue, type QueueHost } from '../src/resume.ts'
 
-type Observation = QueueJournal extends Map<string, infer Row> ? Row : never
-type Resolution = ReturnType<typeof confirmLanding>
 type Members = readonly { pr: number, head: string }[]
 
-/** An operation is never deleted. Its settlement is added next to what was sent. */
-export type Operation = { request: ReviewRequest, observation: Observation, settlement?: Resolution }
 /** The failed queue group that is explained, and how its parts are tested. Every name comes from a trusted source. */
 export type ProbeContext = { provider: string, entry: string, generation: number, inputs: string, recipe: string, environment: string, trustRef: string }
 /** One small test of a part of a failed batch, with everything that its result depends on. */
 export type Probe = { repo: string, branch: string, base: string, policyRev: string, required: Admission['required'], context: ProbeContext, batch: Members, group: Members }
 type ProbeResult = 'passed' | 'failed'
-export type QueueRecord = { operations: Map<string, Operation>, probes: Map<string, { probe: Probe, started?: true, result?: ProbeResult }> }
+export type QueueRecord = Admissions & { probes: Map<string, { probe: Probe, started?: true, result?: ProbeResult }> }
 /** Runs one change of the shared record at a time and saves it before it returns. */
 export type RecordStore = { transact<T>(decide: (saved: QueueRecord) => T): T }
-
-export type QueueHost = Pick<ProtectedQueue, 'provider' | 'atomic' | 'enqueue' | 'lookup'> & {
-  landing(submission: Submission): Promise<LandingRead>
-}
-/** One line per operation. A landing says what reached the target. It says nothing about a release. */
-export type QueueLine = { key: string, members: Members, state: string, entry?: string, commit?: string, reason?: string }
-
-// Both are final. An entry that left the queue did not land, but nothing can land from it any more.
-const settled = (operation?: Operation) => operation?.settlement?.kind === 'landed' || operation?.settlement?.kind === 'left'
-
-/** The journal as one request sees it. A settled operation no longer holds the target, but its own key stays used. */
-function writer(store: RecordStore, host: QueueHost, request: ReviewRequest): ProtectedQueue {
-  return {
-    provider: host.provider, atomic: host.atomic,
-    enqueue: (intent, allowed) => host.enqueue(intent, allowed), lookup: (intent, id) => host.lookup(intent, id),
-    transact: decide => store.transact(({ operations }) => {
-      const journal: QueueJournal = new Map([...operations].filter(([key, operation]) => key === request.key || !settled(operation))
-        .map(([key, { observation }]) => [key, observation]))
-      const result = decide(journal)
-      for (const [key, observation] of journal) operations.set(key, { ...(operations.get(key) ?? { request: structuredClone(request) }), observation })
-      return result
-    }),
-  }
-}
-
-async function settle(store: RecordStore, host: QueueHost, key: string, observation: Observation & { kind: 'queued' }) {
-  const { intent, entry } = observation
-  const submission: Submission = { action: intent.action, key, provider: intent.provider, entry, generation: intent.generation, repo: intent.repo, branch: intent.branch,
-    base: intent.base, policyRev: intent.policyRev, authorityRef: intent.authorityRef, proofRefs: intent.proofRefs, method: intent.method, members: intent.members }
-  const read = await host.landing(submission).catch(() => undefined)
-  if (!read) return
-  store.transact(({ operations }) => {
-    const operation = operations.get(key)!
-    // Another observer can have finished it while this read was under way. The first final answer stays.
-    if (!settled(operation)) operation.settlement = confirmLanding(submission, read, operation.settlement)
-  })
-}
-
-function line(key: string, { observation, settlement }: Operation): QueueLine {
-  const { kind: state, intent: { members } } = observation, entry = 'entry' in observation ? { entry: observation.entry } : {}
-  if (!settlement || settlement.kind === 'uncertain') return { key, members, state, ...entry }
-  return { key, members, state: settlement.kind, ...entry, ...('commit' in settlement && { commit: settlement.commit }), ...('followUp' in settlement && { reason: settlement.followUp.reason }) }
-}
-
-/**
- * Continue after a disconnect. Recover what was sent, look for its landing, then offer the next requests.
- * A request that was sent is only looked up, with its original content, however the target moved since.
- * @param next - Requests with current evidence. Each needs its own key. A sent key is never sent again.
- */
-export async function resumeQueue(store: RecordStore, host: QueueHost, next: readonly ReviewRequest[]): Promise<QueueLine[]> {
-  const known = store.transact(({ operations }) => structuredClone([...operations]))
-  for (const [key, operation] of known) {
-    if (settled(operation)) continue
-    const observation = await enqueueReviewed(operation.request, writer(store, host, operation.request))
-    if (observation.kind === 'queued') await settle(store, host, key, observation)
-  }
-  const refused: QueueLine[] = []
-  for (const request of next) {
-    const answer = await enqueueReviewed(request, writer(store, host, request))
-    // An answer without an intent sent nothing.
-    if (!('intent' in answer)) refused.push({ key: request.key, members: request.admission.members.map(({ pr, head }) => ({ pr, head })), state: answer.kind, reason: answer.reason })
-  }
-  return [...store.transact(({ operations }) => structuredClone([...operations])).map(([key, operation]) => line(key, operation)), ...refused]
-}
 
 /** An isolated test operation that cannot publish or merge. `find` returns a finished result for exactly these inputs. */
 export type ProbeRunner = {

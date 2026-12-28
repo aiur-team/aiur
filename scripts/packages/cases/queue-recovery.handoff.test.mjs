@@ -12,6 +12,7 @@ import { mayStartStep } from '@aiur/group-tickets/reconcile'
 import { admitLanding } from '@aiur/merge-queue/admit'
 import { allowsProtectedWrite, enqueueReviewed } from '@aiur/merge-queue/enqueue'
 import { confirmLanding } from '@aiur/merge-queue/observe-landing'
+import { resumeQueue } from '@aiur/merge-queue/resume'
 import { reviewForLanding } from '@aiur/review-policy/findings'
 
 const repo = 'team/game', branch = 'main', policyRev = 'P'
@@ -56,7 +57,7 @@ function client(file, provider) {
     async enqueue(intent, allowed) {
       provider.sends.push(intent.key)
       const current = intent.key === '8' ? first : provider.current
-      if (!allowed(plan(current))) return { intent, kind: 'refused', complete: true }
+      if (!allowed({ ...plan(current), key: intent.key })) return { intent, kind: 'refused', complete: true }
       const result = { intent, kind: 'queued', entry: 'E' + intent.key, complete: true }
       provider.entries.set(intent.key, structuredClone(result))
       if (intent.key === provider.lose) {
@@ -86,11 +87,15 @@ function offer(starts, record) {
   if (mayStartStep(ticket, grant, { ...binding, kind: 'start', step: step.id })) starts.push(binding.ref)
 }
 
-async function recover(file, lose) {
+function initialize(file, record) {
   const db = new DatabaseSync(file)
   db.exec('CREATE TABLE journal (data BLOB NOT NULL)')
-  db.prepare('INSERT INTO journal VALUES (?)').run(serialize(new Map()))
+  db.prepare('INSERT INTO journal VALUES (?)').run(serialize(record))
   db.close()
+}
+
+async function recover(file, lose) {
+  initialize(file, new Map())
   const starts = []
   offer(starts, null)
   const provider = { entries: new Map(), sends: [], reads: [], current: second, lose }
@@ -146,7 +151,7 @@ function outcome(record, result, reached) {
   })
 }
 
-function follow(record) {
+function tracker(record) {
   const { base, members: [member], key } = record.intent
   const ticket = { scope: repo, ref: key, revision: 't1', generation: '1' }
   const writer = { holder: 'writer', claimGeneration: '2' }
@@ -172,11 +177,17 @@ function follow(record) {
     } : null
     return close()
   }
+  return { state, settle, close, writes: () => writes }
+}
+
+function follow(record) {
+  const { state, settle, close, writes } = tracker(record)
+  const { key } = record.intent
   for (const read of [outcome(record, 'cancelled', false), outcome(record, 'cancelled', true), outcome(record, 'success', false)]) {
     assert.equal(read.kind, 'uncertain')
     assert.deepEqual(settle(read), { status: 'withheld', delivered: null })
   }
-  assert.equal(writes, 0)
+  assert.equal(writes(), 0)
   const landed = outcome(record, 'success', true)
   assert.equal(landed.kind, 'landed')
   const done = settle(landed)
@@ -197,7 +208,7 @@ function follow(record) {
   state.postLanding = 'passed'
   if (close().postLanding === 'passed') facts.push(event('verified', 'release-' + landed.commit, state.atMs))
   assert.deepEqual(report(), [[key, 'verified', 15, 44]])
-  assert.equal(writes, 1)
+  assert.equal(writes(), 1)
   return landed.commit
 }
 
@@ -218,8 +229,52 @@ function checkNext(record, base) {
   return edited
 }
 
-test('SIZE-15 and OPS-17 keep both entries across a lost queue reply and recheck the second against the landing', async t => {
+test('SIZE-15, OPS-17 and LAND-02 recover each lost reply, recheck after landing and reconcile a verified exit', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'landing-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   for (const lost of ['8', '9']) await recover(join(dir, lost), lost)
+  await recoverExit(join(dir, 'exit'))
 })
+
+async function recoverExit(file) {
+  initialize(file, { operations: new Map() })
+  const edited = { ...first, head: 'revised', base: 'next' }
+  const provider = { entries: new Map(), sends: [], reads: [], current: edited, lose: '8' }
+  const fresh = { ...plan(edited), key: 'again' }
+  let complete = false
+  async function landing(request) {
+    const tip = edited.base
+    return {
+      history: { repo, branch, tip, path: [{ parent: first.base, commit: tip, tree: 'other' }] }, mappings: [],
+      exit: { request, tip, complete, active: [], open: true, removedWithoutLanding: true, reason: 'returned to draft' },
+    }
+  }
+  function resume(next = []) {
+    const store = client(file, provider)
+    return resumeQueue(store, { ...store, landing }, next)
+  }
+  assert.equal((await resume([plan(first)]))[0].state, 'uncertain')
+  assert.deepEqual((await resume([fresh])).map(r => r.state), ['queued', 'blocked'])
+  complete = true
+  const [left] = await resume()
+  assert.equal(left.state, 'left')
+  assert.deepEqual(left.followUp, {
+    key: JSON.stringify([repo, branch, 'native', 4, '8', 'E8']), reason: 'returned to draft',
+  })
+  assert.deepEqual(await resume([plan(first)]), [left])
+  const saved = client(file, provider).transact(({ operations }) => operations.get('8'))
+  assert.deepEqual(saved.request, plan(first))
+  assert.equal(saved.observation.kind, 'queued')
+  assert.deepEqual(saved.settlement.followUp, left.followUp)
+  const ticket = tracker(saved.observation)
+  assert.deepEqual(ticket.settle(saved.settlement), { status: 'withheld', delivered: null })
+  assert.equal(ticket.writes(), 0)
+  for (const stale of [plan(edited, first.head), plan(edited, edited.head, first.base)])
+    assert.equal((await resume([{ ...stale, key: fresh.key }])).at(-1).state, 'blocked')
+  assert.deepEqual(provider.sends, ['8'])
+  assert.deepEqual(provider.reads, ['8'])
+  const admitted = await resume([fresh])
+  assert.deepEqual(admitted.map(r => r.state), ['left', 'queued'])
+  assert.deepEqual(admitted[0], left)
+  assert.deepEqual(provider.sends, ['8', 'again'])
+}

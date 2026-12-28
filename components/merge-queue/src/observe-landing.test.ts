@@ -6,7 +6,7 @@ import { inspect, type Plan } from '../../verify/src/evidence.ts'
 import { checkTable } from '../../verify/src/table.ts'
 import { decide } from '../../group-tickets/src/decide.ts'
 import { qualifyReceipt } from '../../run-snapshots/src/evidence.ts'
-import { confirmLanding, type Submission, type LandingRead, type Mapping } from './observe-landing.ts'
+import { confirmLanding, observedHeads, type Submission, type LandingRead, type Mapping } from './observe-landing.ts'
 
 const a = { pr: 8, head: 'A' }
 const b = { pr: 9, head: 'B' }
@@ -282,6 +282,23 @@ test('a native queue cannot silently switch to a direct merge or borrow a group 
   assert.equal(confirmLanding(native, read(link(native))).kind, 'uncertain')
   const missing = { ...native, entry: undefined, members: [a, b] }
   assert.equal(confirmLanding(missing, read(link(missing))).kind, 'uncertain')
+})
+
+test('an associated head can hold a retry before the provider returns its queue entry', () => {
+  const result = read(link(request, [a, b]))
+  const seen = observedHeads(request, result)
+  assert.deepEqual(seen, { commit: 'S', members: [a, b] })
+  assert.equal(observedHeads({ ...request, base: 'other' }, result), undefined)
+  assert.equal(observedHeads({ ...request, branch: 'other' }, result), undefined)
+  assert.equal(observedHeads({ ...request, repo: 'other' }, result), undefined)
+  assert.equal(observedHeads(request, { ...result, history: { ...result.history, tip: 'unrelated' } }), undefined)
+  const mapping = result.mappings[0]
+  for (const changed of [{ commit: 'T' }, { base: 'other' }, { branch: 'other' }, { repo: 'other' }]) {
+    const wrong = { ...mapping, association: { ...mapping.association, ...changed } }
+    assert.equal(observedHeads(request, { ...result, mappings: [wrong] }), undefined)
+  }
+  if (seen) seen.members[0].head = 'different'
+  assert.deepEqual(observedHeads(request, result), { commit: 'S', members: [a, b] })
 })
 
 test('a native group built from separate admissions must match every original entry in order', () => {
