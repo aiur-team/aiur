@@ -174,6 +174,43 @@ test('a setup and a worker that were killed keep their folders and logs while a 
   assert.equal(present(unfinished.path), false)
 })
 
+test('a named writer keeps its branch reservation after a process stop, and only its own branch can move or recover', async t => {
+  const { repo, jobs, trash, state, store, ask, clean, revision } = machine(t)
+  const stopped = ask('stopped', { branch: 'aiur/stopped' })
+  killed(state, 'before confirmation', setUp, stopped)
+  const [unfinished] = store.entries()
+  assert.equal(git(stopped.path, 'branch', '--show-current'), stopped.branch)
+  assert.deepEqual(reopen(store, unfinished.ownershipRef, 1), { kind: 'interrupted', path: stopped.path })
+  assert.equal(await createManaged(stopped, store.managed), 'interrupted')
+  assert.equal(await createManaged(ask('other', { branch: stopped.branch }), store.managed), 'occupied')
+
+  const branch = 'aiur/ready', request = ask('writer', { branch })
+  const job = await createManaged(request, store.managed)
+  assert.ok(typeof job === 'object')
+  const { ownershipRef, path } = job
+  const recover = (destination?: string) => reopen(openStore(state), ownershipRef, 10 * day, destination)
+  assert.deepEqual(recover(), { kind: 'ready', path })
+  git(path, 'switch', '-q', '--detach')
+  assert.equal(clean(ownershipRef, 9 * day).kind, 'preserved')
+  assert.deepEqual(recover(), { kind: 'unknown', inspect: [path] })
+  git(path, 'switch', '-q', branch)
+  const stage = { ownershipRef, attempt: 'writer', outputReceipt: 'saved', revision: 'r', mode: 'apply' }
+  killed(state, 'after the move', tidy, { request: stage, place: { repo, jobs, trash, now: 9 * day } })
+  const saved = store.entries(), moved = saved.find(e => e.ownershipRef === ownershipRef)!.pending!.destination!
+  git(moved, 'branch', '-m', 'renamed')
+  assert.deepEqual(recover(), { kind: 'unknown', inspect: [path, moved] })
+  assert.deepEqual(store.entries(), saved)
+  git(moved, 'branch', '-m', branch)
+  assert.deepEqual(recover(), { kind: 'staged', path: moved })
+  assert.deepEqual(recover(path), { kind: 'ready', path })
+  assert.deepEqual(await createManaged(request, store.managed), job)
+  assert.equal(git(path, 'symbolic-ref', 'HEAD'), 'refs/heads/' + branch)
+  assert.equal(clean(ownershipRef, 11 * day).kind, 'staged')
+  assert.equal(clean(ownershipRef, 18 * day).kind, 'purged')
+  assert.equal(git(repo, 'rev-parse', 'refs/heads/' + branch), revision)
+  assert.equal(git(stopped.path, 'branch', '--show-current'), stopped.branch)
+})
+
 test('another machine prepares the exact commit without the files or the seed of the first one', async t => {
   const a = machine(t), b = machine(t)
   killed(a.state, 'before confirmation', setUp, a.ask('job'))

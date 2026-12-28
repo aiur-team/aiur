@@ -1,18 +1,20 @@
 // Borrow a real Git checkout, bind a local fixture process, and preserve the caller's files.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import test from 'node:test'
+import test, { type TestContext } from 'node:test'
 import { prepare } from './prepare.ts'
+import { createManaged, type ManagedHost, type ManagedRecord } from './worktree.ts'
 import { prepare as restrict, type Observation } from '../agent-sandbox/src/profile.ts'
 import { bindWorker, type Host } from '../agent-sandbox/src/binding.ts'
 import { finish, type Tree } from '../agent-sandbox/src/cleanup.ts'
 
-test('A borrowed checkout pins the worker revision. A dirty checkout refuses reuse without discarding the edit.', async t => {
-  const repo = realpathSync(mkdtempSync(join(tmpdir(), 'borrow-')))
-  t.after(() => rmSync(repo, { recursive: true, force: true }))
+function fixture(t: TestContext) {
+  const home = realpathSync(mkdtempSync(join(tmpdir(), 'workspace-'))), repo = join(home, 'repo')
+  t.after(() => rmSync(home, { recursive: true, force: true }))
+  mkdirSync(repo)
   const run = (bin: string, ...args: string[]) => execFileSync(bin, args, {
     cwd: repo, env: { PATH: process.env.PATH, HOME: repo, GIT_CONFIG_NOSYSTEM: '1' },
     encoding: 'utf8', timeout: 5000,
@@ -21,7 +23,33 @@ test('A borrowed checkout pins the worker revision. A dirty checkout refuses reu
   writeFileSync(join(repo, 'subject'), 'before')
   run('git', 'add', 'subject')
   run('git', '-c', 'user.name=fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'example')
-  const revision = run('git', 'rev-parse', 'HEAD')
+  return { home, repo, run, revision: run('git', 'rev-parse', 'HEAD') }
+}
+
+test('A writer can commit on the assigned branch and resume its draft without editing the borrowed checkout.', async t => {
+  const { home, repo, run, revision } = fixture(t)
+  const branch = 'aiur/worker', path = join(home, 'writer')
+  const request = { mode: 'managed', attempt: 'worker', branch, repo, path, revision } as const
+  // One caller supplies the approved name and an in-memory host. Git and the worker process are real.
+  let saved: ManagedRecord | undefined
+  const host: ManagedHost = { log() {}, exclusive: visit => visit({
+    all: () => saved ? [saved] : [], save: record => { saved = structuredClone(record) },
+  }) }
+  const writer = await createManaged(request, host)
+  assert.ok(typeof writer === 'object' && writer.branch === branch)
+  const edit = (text: string) => execFileSync(process.execPath, ['-e', "require('node:fs').writeFileSync('subject', process.argv[1])", text], { cwd: writer.path })
+  edit('work')
+  run('git', '-C', writer.path, '-c', 'user.name=fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qam', 'work')
+  const head = run('git', 'rev-parse', 'refs/heads/' + branch)
+  edit('draft')
+  assert.deepEqual(await createManaged(request, host), { ...writer, head })
+  assert.equal(readFileSync(join(path, 'subject'), 'utf8'), 'draft')
+  assert.equal(run('git', 'show', head + ':subject'), 'work')
+  assert.deepEqual(prepare({ mode: 'borrowed', repo, path: repo, revision }), { path: repo, head: revision })
+})
+
+test('A borrowed checkout pins the worker revision. A dirty checkout refuses reuse without discarding the edit.', async t => {
+  const { repo, run, revision } = fixture(t)
   const checkout = { repo, path: repo, revision, mode: 'borrowed' } as const
   const ready = prepare(checkout)
   assert.ok(ready !== 'mismatch')
