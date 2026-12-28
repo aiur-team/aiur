@@ -200,6 +200,30 @@ export async function dense({page,$,hit}) {
   assert.equal((await ids($,'.lr.hist'))[0],'6')
 }
 
+export async function returnToList({page,$,hit}) {
+  await choose($,hit,'lane','general')
+  await page.keyboard.press('Escape')
+  const row=$('.lr[data-id="116"]')
+  const y=()=>row.evaluate(el=>el.getBoundingClientRect().top-el.closest('.bd-vp').getBoundingClientRect().top)
+  await row.evaluate(el=>el.scrollIntoView({block:'center'}))
+  const before=await y()
+  await row.press('Enter')
+  await $('.tk-body').getByText('Done',{exact:true}).waitFor()
+  assert(await page.evaluate(()=>window.view.update()))
+  await $('.tk-body').getByText('Done',{exact:true}).waitFor()
+  await page.keyboard.press('Escape')
+  assert.equal(await active(page),JSON.stringify(['116','created']))
+  assert.equal(await $('.lr.hist').count(),56)
+  assert.equal(await $('.lr[data-id="2"]').count(),0,'Lane filter should survive')
+  assert(Math.abs(await y()-before)<=1,'Escape must return to the same visible ticket after new closures')
+  for(const key of ['repository','actor','project','grantRevision']){
+    assert.equal(await page.evaluate(k=>window.view.mutate(k,'foreign'),key),false)
+    assert.equal(await row.count(),0)
+    assert(await page.evaluate(()=>window.view.update()))
+    assert.equal(await $('.bd-vp').evaluate(el=>el.scrollTop),0,'An unavailable board must forget its anchor')
+  }
+}
+
 export async function jumpLive({page,$,hit,width}){
   for(const mode of ['graph','gantt','kanban','list']){
     await hit(tab(mode))

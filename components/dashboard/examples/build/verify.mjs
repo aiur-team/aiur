@@ -1,5 +1,5 @@
 import { order,gantt,timing,late,failed,authorized,insets,zoom } from './order.mjs'
-import { list,timeline,dense,jumpLive,axisKeys,scope,isolated,absent,progress } from './layers.mjs'
+import { list,timeline,dense,returnToList,jumpLive,axisKeys,scope,isolated,absent,progress } from './layers.mjs'
 import { controls,assignments,ticket,alternative,revoke,unsafe,invalid,permissions,retiredTicket } from './checks.mjs'
 import { tracedWork,tracing } from './traces.mjs'
 import assert from 'node:assert/strict'
@@ -52,6 +52,13 @@ async function assignedWork(){
   }})
 }
 const frames=await Promise.all([snapshot(planning),snapshot(planning,true),snapshot(planning,false,37),snapshot(planning,false,0,0),assignedWork()])
+const closures=await snapshot(planning,true,55,1,{configure(read) {
+  // Seventeen new closures above the viewport. One more immediately above the selected ticket.
+  for(const [index,row] of read.tracker.data.slice(-18).entries()) {
+    const age=index===17 ? 16.5*3_600_000 : index*1_000
+    row.history.find(event=>event.event==='closed').at=new Date(read.tracker.observedMs-age).toISOString()
+  }
+}})
 console.log('isolated Build js bytes, gzip',solo.outputFiles[0].contents.length,gzipSync(solo.outputFiles[0].contents).length)
 const browser=await chromium.launch({
   executablePath:process.env.CHROME||'/usr/bin/chromium',
@@ -210,6 +217,7 @@ try {
     await run(width,'dark',path,assignments,'filters')
     await run(width,'light',path,cardSignals,'filters')
     await run(width,'dark',path,dense,'dense')
+    await run(width,'light',path,returnToList,'only-list',[frames[2],closures])
     await run(width,'light',path,jumpLive,'dense')
     await run(width,'dark',path,axisKeys,'dense')
     await run(width,'light',path,tracing,'layers',links)

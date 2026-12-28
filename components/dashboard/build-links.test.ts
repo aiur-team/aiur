@@ -16,6 +16,7 @@ function address(path:string) {
   const browser=Object.assign(new EventTarget(),{
     history:{
       get state(){return entries[at].state},
+      get length(){return entries.length},
       pushState(state:unknown,_title:string,url:string){
         if(denied)throw Error('Unavailable')
         entries.splice(++at,entries.length,{state,url})
@@ -184,6 +185,100 @@ test('each selection remembers its own scroll in memory, including visits to the
   assert.notEqual(viewport().scrollTop,310)
   for(const entry of h.entries) {
     assert.deepEqual(Object.keys(entry.state as object).sort(),['aiurBuild','cursor'])
+  }
+})
+
+function remount(t:TestContext,h:Awaited<ReturnType<typeof setup>>,reload=true) {
+  h.mounted.dispose()
+  if(reload) {
+    const nav={type:'reload',name:h.browser.location.href}
+    Object.assign(h.browser,{document:{},performance:{getEntriesByType:()=>[nav]}})
+  }
+  const mounted=mountBuild(h.root as unknown as HTMLElement,h.host)
+  if(mounted==='invalidRoute') assert.fail('Unexpected mount failure')
+  t.after(mounted.dispose)
+  return mounted
+}
+
+test('reload in the middle of the stack accepts public tabs in either direction and forgets local scroll',async t=>{
+  const h=await setup(t,'/build?view=list&list=lanes',{tickets:true})
+  h.root.querySelector('.bd-vp')!.scrollTop=123
+  h.press('view:Gantt')
+  h.press('span:7')
+  h.press('view:Kanban')
+  h.back()
+  remount(t,h)
+  assert.equal(h.selected(),'Gantt')
+  h.back()
+  assert.equal(h.selected(),'List')
+  assert.equal(h.button('list:lanes').attrs.get('aria-pressed'),'true')
+  assert.equal(h.root.querySelector('.bd-vp')!.scrollTop,0)
+  h.forward()
+  assert.equal(h.here(),'/build?view=gantt&span=7')
+  assert.equal(h.button('span:7').attrs.get('aria-pressed'),'true')
+  h.forward()
+  assert.equal(h.selected(),'Kanban')
+  h.back()
+  h.press('view:Timeline')
+  assert.equal(h.entries.length,3)
+  assert.equal(h.here(),'/build')
+  assert.equal(h.writes(),0)
+})
+
+test('a reloaded link must still be authorized to open its previous tab',async t=>{
+  const h=await setup(t,'/build?view=build-order')
+  h.press('view:List')
+  remount(t,h)
+  h.revoke()
+  h.back()
+  assert.equal(h.selected(),undefined)
+  assert.equal(h.opened(),1)
+})
+
+test('Back on reload rejects a private target and respects the new host’s available views',async t=>{
+  const h=await setup(t,'/build?view=build-order',{tickets:true})
+  h.press('view:Kanban')
+  remount(t,h)
+  h.entries[0].url='/build?view=build-order&ticket=private'
+  h.back()
+  assert.equal(h.selected(),'Kanban')
+  h.forward()
+  h.entries[0].url='/build?view=build-order'
+  delete h.host.views!['Build order']
+  h.back()
+  assert.equal(h.selected(),'Timeline')
+  assert.equal(h.opened(),1)
+  assert.equal(h.writes(),0)
+})
+
+test('a second mount on the reloaded document belongs to a new host',async t=>{
+  const h=await setup(t,'/build?view=list')
+  h.press('view:Kanban')
+  remount(t,h).dispose()
+  remount(t,h,false)
+  h.back()
+  assert.equal(h.selected(),'Kanban')
+})
+
+test('private or malformed locations and unrelated state cannot continue a navigation chain',async t=>{
+  const h=await setup(t,'/build?view=list')
+  h.press('view:Kanban')
+  const [previous,current]=h.entries
+  const state=current.state as {aiurBuild:string,cursor:number}
+  for(const [suffix,entry] of [
+    ['&ticket=private',state],['#chat',state],['&view=kanban',state],
+    ['',{...state,cursor:-1}],['',{...state,cursor:1.5}],['',{...state,cursor:'1'}],
+    ['',{...state,viewer:'private'}],['',{...state,aiurBuild:'other'}],
+  ] as const) {
+    previous.state={aiurBuild:entry.aiurBuild,cursor:0}
+    current.url='/build?view=kanban'+suffix
+    current.state=entry
+    const next=remount(t,h)
+    assert.equal(h.here(),'/build?view=kanban')
+    h.back()
+    assert.equal(h.selected(),'Kanban')
+    next.dispose()
+    h.forward()
   }
 })
 

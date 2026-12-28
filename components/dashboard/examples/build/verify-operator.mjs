@@ -81,8 +81,12 @@ async function check(width,theme) {
     page.on('console', m=>{if(m.type()==='error')errors.push(m.text().slice(0,140))})
     page.on('websocket', ()=>errors.push('Socket'))
     const initial=url+'?view=list&list=epics&ticket=inactive&model=private'
+    let expectedDocument=initial
     await page.route('**/*',route=>{
-      if(route.request().isNavigationRequest() && route.request().url()===initial)return route.fulfill({status:200,body:source,contentType:'text/html'})
+      if(route.request().isNavigationRequest() && route.request().url()===expectedDocument){
+        expectedDocument=''
+        return route.fulfill({status:200,body:source,contentType:'text/html'})
+      }
       errors.push('Network request')
       return route.abort()
     })
@@ -95,13 +99,20 @@ async function check(width,theme) {
     const depth=await page.evaluate(()=>history.length)
     await hit('[data-v="kanban"]')
     await expect(page).toHaveURL(url+'?view=kanban')
-    await page.goBack()
-    await expect($('[data-v="list"]')).toBeFocused()
-    await expect($('[data-list="features"]')).toHaveAttribute('aria-pressed','true')
-    await expect(page).toHaveURL(url+'?view=list&list=features')
-    await page.goForward()
-    await expect($('[data-v="kanban"]')).toBeFocused()
-    await expect(page).toHaveURL(url+'?view=kanban')
+    for(const reload of [false,true]) {
+      if(reload) {
+        expectedDocument=url+'?view=kanban'
+        await page.reload()
+        await expect($('[data-v="kanban"]')).toHaveAttribute('aria-selected','true')
+      }
+      await page.goBack()
+      await expect($('[data-v="list"]')).toBeFocused()
+      await expect($('[data-list="features"]')).toHaveAttribute('aria-pressed','true')
+      await expect(page).toHaveURL(url+'?view=list&list=features')
+      await page.goForward()
+      await expect($('[data-v="kanban"]')).toBeFocused()
+      await expect(page).toHaveURL(url+'?view=kanban')
+    }
     assert.equal(await page.evaluate(()=>history.length),depth+1)
     assert.deepEqual(await page.evaluate(()=>Object.keys(history.state).sort()),['aiurBuild','cursor'])
     const fleet='.bd-fleet [data-id="5"]'

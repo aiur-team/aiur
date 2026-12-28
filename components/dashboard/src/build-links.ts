@@ -53,39 +53,69 @@ function address(path: string, initial: View, view: View, value: Settings) {
   return params.size ? path + '?' + params.toString() : path
 }
 
+// Only public addresses that this adapter writes can continue a chain after a reload.
+function entry(browser: Window, path: string, initial: View) {
+  let state: unknown
+  try { state = browser.history.state } catch { return }
+  if (!state || typeof state !== 'object' || Object.keys(state).length !== 2 ||
+      !('aiurBuild' in state) || !('cursor' in state)) return
+  const { aiurBuild, cursor } = state
+  if (typeof aiurBuild !== 'string' || typeof cursor !== 'number' || !Number.isSafeInteger(cursor) || cursor < 0) return
+  const words = aiurBuild.split('-',5)
+  if (words.length !== 4 || !words.every(word => /^(0|[1-9]\d{0,9})$/.test(word) && Number(word) <= 0xffffffff)) return
+  const settings = decode(browser.location.search,initial)
+  if (browser.location.href !== browser.location.origin + address(path,initial,settings.view,settings)) return
+  return { aiurBuild, cursor, settings }
+}
+
+// Navigation timing describes the entire document. A later remount must start independently.
+const mounted = new WeakSet<Document>()
+function reloaded(browser: Window, path: string, initial: View) {
+  const doc = browser.document
+  if (!doc || mounted.has(doc)) return
+  mounted.add(doc)
+  try {
+    const nav = browser.performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined
+    if (nav?.type === 'reload' && nav.name === browser.location.href) return entry(browser,path,initial)
+  } catch { /* Missing navigation information starts a fresh history. */ }
+}
+
 /**
  * Opt in to shareable V0 Build view links on a dedicated / or /build browser host.
  * Use one history owner. Do not share this window with a second router or bindNavigation.
- * Back and Forward request a new authorized paint. History stores only a mount marker and index.
+ * Back and Forward request a new authorized paint. History stores only a navigation marker and index.
  */
 export function buildLinks(browser: Window): BuildHistory {
   return ({path,initial,open,signal}) => {
     if (signal.aborted || !['/','/build'].includes(path) || browser.location.pathname !== path) return
-    const marker = crypto.getRandomValues(new Uint32Array(4)).join('-')
+    const resume = reloaded(browser,path,initial)
+    const marker = resume?.aiurBuild ?? crypto.getRandomValues(new Uint32Array(4)).join('-')
     let requested: ReturnType<typeof decode> | undefined = decode(browser.location.search,initial)
-    const positions: Scroll[] = []
-    let cursor = 0, displayed = 0, target = 0
+    const positions = new Map<number,Scroll>()
+    let cursor = resume?.cursor ?? 0, displayed = cursor, target = cursor
     let previous: View | undefined
     let last = '', enabled = true
 
     function restore(event: PopStateEvent) {
-      if (!enabled || signal.aborted || event.state?.aiurBuild !== marker || browser.location.pathname !== path) return
-      const index = event.state.cursor
-      if (!Number.isSafeInteger(index) || index < 0 || index !== cursor && !positions[index]) return
+      if (!enabled || signal.aborted || event.state?.aiurBuild !== marker) return
+      const page = entry(browser,path,initial)
+      if (!page || page.aiurBuild !== marker || page.cursor !== event.state.cursor) return
+      const index = page.cursor
+      if (index !== cursor && !positions.has(index) && (!resume || Math.abs(index-cursor) >= browser.history.length)) return
       target = index
-      requested = decode(browser.location.search,initial)
+      requested = page.settings
       try { open(requested.view) }
       finally { requested = undefined }
     }
     browser.addEventListener('popstate',restore,{signal})
-    signal.addEventListener('abort',()=>{positions.length=0},{once:true})
+    signal.addEventListener('abort',()=>positions.clear(),{once:true})
     return {
       requested: requested.view,
       scroll(previous) {
         if (displayed === cursor) return previous
-        positions[displayed] = previous
+        positions.set(displayed,previous)
         displayed = cursor
-        return positions[cursor] ?? previous
+        return positions.get(cursor) ?? previous
       },
       begin(view, current) {
         const restore = requested?.view === view ? requested : undefined
@@ -100,11 +130,12 @@ export function buildLinks(browser: Window): BuildHistory {
             const url = address(path,initial,view,settings)
             const push = previous && previous !== view && !arriving
             const index = push ? cursor + 1 : arriving ? target : cursor
+            if (!Number.isSafeInteger(index)) return
             const state = { aiurBuild:marker,cursor:index }
             if (!current()) return
             if (push) {
               browser.history.pushState(state,'',url)
-              positions.length = index
+              for (const saved of positions.keys()) if (saved >= index) positions.delete(saved)
             } else if (arriving || last !== url) browser.history.replaceState(state,'',url)
             cursor = index
             previous = view
