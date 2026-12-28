@@ -113,6 +113,10 @@ function connectors(view: BuildView, content: HTMLElement, cards: Map<string,HTM
   }
 }
 
+// A redraw restores focus and can move content under a pointer at rest. Neither undoes a dismissal.
+// The ticket is the focus key of one opening. Any other focus is a new choice.
+const dismissals = new WeakMap<object,{ ticket?:string, still:boolean }>()
+
 /** @internal Scope highlighting, keyboard and touch locks to this authorized paint of the two time views. */
 export function traceAxis(view:BuildView, content:HTMLElement, state:{trace?:boolean}) {
   const { toolbar,signal } = view
@@ -122,6 +126,7 @@ export function traceAxis(view:BuildView, content:HTMLElement, state:{trace?:boo
   const toggle = labelled(button('bd-fg bd-trace','Trace',()=>{
     if (!view.current()) return
     state.trace = !state.trace
+    dismissals.delete(state)
     view.presentation?.save(state)
     reset()
   }),'Trace dependencies')
@@ -140,7 +145,7 @@ export function traceAxis(view:BuildView, content:HTMLElement, state:{trace?:boo
     return { cards,outside,cut,select:traceLinks(visible),lines:connectors(view,content,cards) }
   }
   let graph: ReturnType<typeof prepare> | undefined
-  let shown:string|undefined, pinned:string|undefined
+  let shown:string|undefined, pinned:string|undefined, focused:string|undefined
   let selected = new Set<string>()
   function highlight(id?:string) {
     if (shown===id || !view.current()) return
@@ -175,12 +180,16 @@ export function traceAxis(view:BuildView, content:HTMLElement, state:{trace?:boo
     if (partial) summary.append(node('sup','','*'))
   }
   function reset() {
-    pinned = undefined
+    pinned = focused = undefined
     toggle.removeAttribute('data-lock')
     toggle.classList.toggle('has',!!state.trace)
     toggle.setAttribute('aria-pressed',String(!!state.trace))
     toggle.title = 'Trace dependencies · Tap or press Space to pin · Enter or tap again to open'
     highlight()
+  }
+  function dismiss(ticket?:string) {
+    reset()
+    dismissals.set(state,{ ticket,still:true })
   }
   function pin(id:string) {
     if (!view.current()) return
@@ -189,17 +198,44 @@ export function traceAxis(view:BuildView, content:HTMLElement, state:{trace?:boo
     toggle.title = 'Pinned · Escape clears the trace'
     highlight(id)
   }
-  function ticket(event:Event) {
-    return event.target instanceof Element ? event.target.closest<HTMLElement>('.bd-card')?.dataset.id : undefined
+  function card(event:Event) {
+    return event.target instanceof Element ? event.target.closest<HTMLElement>('.bd-card')?.dataset : undefined
   }
+  const ticket = (event:Event) => card(event)?.id
   reset()
-  content.addEventListener('pointerover',event=>{
-    if (state.trace && !pinned && event.pointerType!=='touch') highlight(ticket(event))
+  // Build restores focus before this paint returns. Focus on the same ticket after that is a new choice.
+  const prior = dismissals.get(state)
+  let restoring = prior?.ticket
+  if (prior) prior.ticket = undefined
+  queueMicrotask(()=>{ restoring = undefined })
+  function hover(event:PointerEvent) {
+    if (state.trace && !pinned && event.pointerType!=='touch') highlight(ticket(event) ?? focused)
+  }
+  // The focused ticket keeps its trace until the pointer moves.
+  content.addEventListener('pointerover',event=>{ if (!focused && !dismissals.get(state)?.still) hover(event) },{signal})
+  content.addEventListener('pointermove',event=>{
+    const dismissed = dismissals.get(state)
+    if (dismissed) dismissed.still = false
+    hover(event)
   },{signal})
-  content.addEventListener('pointerleave',()=>{ if (!pinned) highlight() },{signal})
-  content.addEventListener('focusin',event=>{ if (state.trace && !pinned) highlight(ticket(event)) },{signal})
+  content.addEventListener('pointerleave',()=>{ if (!pinned) highlight(focused) },{signal})
+  content.addEventListener('focusin',event=>{
+    if (!state.trace || pinned) return
+    const id = ticket(event)
+    const key = card(event)?.focus, dismissed = dismissals.get(state)
+    if (dismissed && key && (key===restoring || key===dismissed.ticket)) {
+      dismissed.ticket = key
+      restoring = undefined
+      return
+    }
+    if (id) dismissals.delete(state)
+    highlight(focused = id)
+  },{signal})
   content.addEventListener('focusout',event=>{
-    if (!pinned && (!(event.relatedTarget instanceof Node) || !content.contains(event.relatedTarget))) highlight()
+    const dismissed = dismissals.get(state)
+    // Removing rows for a redraw also reports focusout. So does leaving the window, which keeps the active element.
+    if (dismissed && view.current() && document.activeElement!==event.target) dismissed.ticket = undefined
+    if (!pinned && (!(event.relatedTarget instanceof Node) || !content.contains(event.relatedTarget))) highlight(focused = undefined)
   },{signal})
   content.addEventListener('click',event=>{
     if (!state.trace) return
@@ -211,12 +247,12 @@ export function traceAxis(view:BuildView, content:HTMLElement, state:{trace?:boo
   },{capture:true,signal})
   content.addEventListener('keydown',event=>{
     if (!state.trace || event.metaKey || event.altKey || event.ctrlKey || event.shiftKey) return
-    if (event.key==='Escape') return reset()
     const id = ticket(event)
+    if (event.key==='Escape') return dismiss(card(event)?.focus)
     if (id && event.key===' ') {
       event.preventDefault()
       event.stopPropagation()
-      if (!event.repeat) pinned ? reset() : pin(id)
+      if (!event.repeat) pinned ? dismiss(card(event)?.focus) : pin(id)
     }
   },{capture:true,signal})
 }

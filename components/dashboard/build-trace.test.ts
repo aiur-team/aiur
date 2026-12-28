@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { clippedLinks, ticketNeighbors } from './src/build-board.ts'
-import { traceLinks } from './src/build-trace.ts'
+import { traceAxis, traceLinks } from './src/build-trace.ts'
+import { simulatedDOM } from './test/simulated-dom.ts'
 
 const row = (id: number, ...deps: number[]) => ({id:String(id),deps:deps.map(String)})
 const keys = (ids:Set<string>) => [...ids].sort()
@@ -73,4 +74,125 @@ test('no discovery by ticket number when a filtered or ambiguous opening lacks a
   assert.deepEqual(ambiguous.dependsOn,[])
   assert.deepEqual(ambiguous.unblocks.map(t=>t.id),['3'])
   assert.deepEqual(ticketNeighbors(rows,rows[0],()=>0,()=>{}).unblocks.map(t=>t.id),['2'])
+})
+
+// The browser is simulated. The packed check in examples/build/traces.mjs uses real layout and input.
+test('a resting pointer cannot replace the trace of the focused ticket', async t => {
+  const content=simulatedDOM(t), make=()=>document.createElement('div') as unknown as typeof content
+  Object.assign(document,{createElementNS:make})
+  for(const [name,value] of Object.entries({Element:content.constructor,Node:content.constructor,cancelAnimationFrame(){}})) {
+    Object.defineProperty(globalThis,name,{value,configurable:true})
+    t.after(()=>Reflect.deleteProperty(globalThis,name))
+  }
+  const cards=['1','2','3'].map(id=>Object.assign(make(),{className:'bd-card',dataset:{id,focus:id+' first'} as Record<string,string>}))
+  const band=Object.assign(make(),{className:'bd-now'}), heads=Object.assign(make(),{className:'bd-lanes'})
+  band.append(...cards)
+  content.append(heads,band)
+  Object.assign(content,{closest:()=>null,querySelectorAll:()=>cards})
+  for(const card of cards)Object.assign(card,{closest:(name:string)=>name==='.bd-card'?card:band})
+  const rows=[row(1),row(2,1),row(3)], left=make()
+  let owner=new AbortController(), retired=false
+  const view={
+    root:make(),toolbar:{left},interactive:true,signal:owner.signal,
+    board:{sections:{now:rows}},current:()=>!retired,
+  }
+  const state={trace:true}, paint=()=>traceAxis(view as never,content as never,state)
+  paint()
+  const send=(type:string,target=content,more={})=>content.dispatchEvent(
+    Object.defineProperties(new Event(type),Object.getOwnPropertyDescriptors({target,pointerType:'mouse',...more})))
+  const marked=()=>cards.filter(card=>card.dataset.chain).map(card=>card.dataset.id)
+  const [first,second,other]=cards
+
+  send('pointerover',other)
+  assert.deepEqual(marked(),['3'],'hover alone still traces')
+  send('focusin',second)
+  for(const [type,target] of [['pointerover',content],['pointerover',other],['pointerleave',content]] as const) {
+    send(type,target)
+    assert.deepEqual(marked(),['1','2'],type+' without movement')
+  }
+  send('pointermove',other)
+  assert.deepEqual(marked(),['3'],'a moving pointer takes over')
+  send('pointermove')
+  assert.deepEqual(marked(),['1','2'],'the focused ticket returns')
+
+  // Build removes the old rows, which reports focusout, before it aborts their view.
+  const redraw=(refocus=true)=>{
+    retired=true
+    send('focusout',second,{relatedTarget:null})
+    owner.abort()
+    retired=false
+    owner=new AbortController()
+    view.signal=owner.signal
+    for(const card of cards)delete card.dataset.chain
+    paint()
+    if(refocus)send('focusin',second)
+  }
+  for(const key of ['Escape','pinned Escape',' ']) {
+    if(key!=='Escape')send('keydown',second,{key:' '})
+    send('keydown',second,{key:key===' '?key:'Escape'})
+    send('pointerleave')
+    send('pointerover',other)
+    assert.deepEqual(marked(),[],'a pointer at rest cannot undo Escape')
+    redraw()
+    assert.deepEqual(marked(),[],'restored focus is not a new choice')
+    send('pointerover',other)
+    assert.deepEqual(marked(),[],'nor is a pointer at rest after the redraw')
+    send('pointermove')
+    assert.deepEqual(marked(),[])
+    send('pointerover',other)
+    assert.deepEqual(marked(),['3'],'hover traces again after movement')
+    send('pointermove')
+    redraw()
+    assert.deepEqual(marked(),[],'the ticket stays dismissed until focus moves')
+    send('focusout',second,{relatedTarget:null})
+    send('focusin',second)
+    assert.deepEqual(marked(),['1','2'],'fresh focus traces again')
+  }
+  for(const returns of [false,true]) {
+    send('keydown',second,{key:'Escape'})
+    second.dataset.focus='2 replacement'
+    redraw(false)
+    send('pointerover',other)
+    assert.deepEqual(marked(),[],'a replacement does not start hover for a pointer at rest')
+    if(returns) {
+      second.dataset.focus='2 first'
+      redraw(false)
+    }
+    await Promise.resolve()
+    send('focusin',second)
+    assert.deepEqual(marked(),['1','2'],returns?'a ticket that left and came back traces':'the replacement traces')
+    second.dataset.focus='2 first'
+    redraw()
+  }
+  // Browser Back retires the view while a ticket has focus. The return focuses the view tab instead.
+  send('keydown',second,{key:'Escape'})
+  redraw(false)
+  await Promise.resolve()
+  send('focusin',second)
+  assert.deepEqual(marked(),['1','2'],'focus after a return is a new choice')
+  send('keydown',second,{key:'Escape'})
+  Object.assign(document,{activeElement:second})
+  send('focusout',second,{relatedTarget:null})
+  send('focusin',second)
+  assert.deepEqual(marked(),[],'a return to the browser window is not')
+  Object.assign(document,{activeElement:null})
+  send('focusout',second,{relatedTarget:null})
+  send('focusin',second)
+  const hoverReturns=(why:string)=>{
+    send('focusout',second,{relatedTarget:null})
+    send('pointerover',other)
+    assert.deepEqual(marked(),['3'],why)
+    send('focusin',second)
+  }
+  send('keydown',second,{key:'Escape'})
+  send('focusout',second,{relatedTarget:null})
+  send('focusin',second)
+  hoverReturns('fresh focus ends the dismissal')
+  send('keydown',second,{key:'Escape'})
+  for(let i=0;i<2;i++)left.children.at(-1)!.dispatchEvent(new Event('click'))
+  hoverReturns('turning Trace on again starts fresh')
+  send('focusin',first)
+  send('focusout',first,{relatedTarget:null})
+  send('pointerleave')
+  assert.deepEqual(marked(),[],'focus left the view')
 })
