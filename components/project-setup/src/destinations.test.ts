@@ -15,13 +15,13 @@ type Machine = { host: string, boot?: string, free?: number | null, instance?: s
 function office(machines: Record<string, Machine>) {
   const registry = new Map<string, Enrolled>(Object.entries(machines).map(([id, { host }]) => [id, pin(host)]))
   const refused = new Set<string>(), asked: string[] = []
-  let onRead = () => {}
+  let onRead: (id: string) => void | Promise<void> = () => {}, now = 100
   const binding = (id: string): Binding => ({ kind: 'local', host: machines[id].host, instance: machines[id].instance ?? '1', boot: machines[id].boot ?? 'b1' })
   const host: DestinationHost = {
     registered: () => [...registry.keys()],
     directory: id => registry.get(id),
     permits: id => !refused.has(id),
-    now: () => 100,
+    now: () => now,
     deadlineMs: 40,
     client: {
       async identify(id) {
@@ -31,7 +31,7 @@ function office(machines: Record<string, Machine>) {
         return binding(id)
       },
       async read(id, { project }) {
-        onRead()
+        await onRead(id)
         const { free = 1, ageMs = 5, change } = machines[id]
         return { status: 'read', project, binding: binding(id), revision: '1', draining: false, sampleId: 's', observedMs: 100 - ageMs, validUntilMs: 110 - ageMs,
           limits: [{ budget: 'seats', revision: '1', ceiling: 2, free }],
@@ -41,7 +41,7 @@ function office(machines: Record<string, Machine>) {
     },
   }
   return { host, machines, registry, refused, asked, list: (named?: string[]) => listDestinations(work, host, named),
-    duringRead(change: () => void) { onRead = change } }
+    duringRead(change: typeof onRead) { onRead = change }, clock(at: number) { now = at } }
 }
 const states = (rows: readonly ListedDestination[]) => rows.map(({ gateway, state }) => [gateway, state])
 
@@ -49,7 +49,7 @@ test('without a platform tool the registry alone finds the second machine, and t
   const { host, list, asked } = office({ desk: { host: 'box-a', free: 0 }, nook: { host: 'box-b' } })
   const rows = await list()
   assert.deepEqual(states(rows), [['desk', 'unfit'], ['nook', 'ready']])
-  assert.deepEqual(rows[1], { gateway: 'nook', state: 'ready', binding: { kind: 'local', host: 'box-b', instance: '1', boot: 'b1' }, revision: '1', ageMs: 5, options: ['codex'] })
+  assert.deepEqual(rows[1], { gateway: 'nook', ...work, state: 'ready', binding: { kind: 'local', host: 'box-b', instance: '1', boot: 'b1' }, revision: '1', ageMs: 5, options: ['codex'] })
   const { validUntilMs, ...chosen } = await selectDestination(work, rows[1], 'codex', host) as Extract<Awaited<ReturnType<typeof selectDestination>>, { state: 'ready' }>
   assert.equal(validUntilMs, 105)
   assert.deepEqual(chosen, { state: 'ready', gateway: 'nook', project: 'demo', binding: rows[1].binding, revision: '1', optionId: 'codex' })
@@ -111,7 +111,7 @@ test('one silent or broken machine does not hide or delay the others beyond its 
   assert.deepEqual(states(rows), [['gone', 'unreachable'], ['lost', 'unreachable'], ['nook', 'ready'], ['torn', 'unknown']])
   assert.doesNotMatch(JSON.stringify(rows), /secret|damaged/)
   host.registered = () => { throw Error('registry offline') }
-  await assert.rejects(list(), /registry offline/)
+  await assert.rejects(list(), { message: 'registry unavailable' })
   assert.deepEqual(await selectDestination(work, rows[2], 'codex', host), { state: 'unknown' })
   host.registered = () => [...registered(), 'torn']
   assert.deepEqual(await selectDestination(work, { ...rows[2], gateway: 'torn' }, 'codex', host), { state: 'unknown' })
@@ -152,7 +152,130 @@ test('a machine that was not ready in the list, or another option, needs a new c
   machines.nook.free = 1
   assert.deepEqual(await selectDestination(work, full, 'codex', host), { state: 'changed' })
   const [row] = await list()
-  assert.deepEqual(await selectDestination(work, row, 'claude', host), { state: 'unfit' })
+  assert.deepEqual(await selectDestination(work, row, 'claude', host), { state: 'changed' })
+})
+
+test('a choice counts only for the work and the options that the list showed', async () => {
+  const { list, host, asked, machines } = office({ nook: { host: 'box-b' } })
+  const [row] = await list()
+  asked.length = 0
+  for (const other of [{ ...work, project: 'other' }, { ...work, need: { ...work.need, operation: 'worker.stop' } }, { ...work, need: { ...work.need, major: 2 } }]) {
+    assert.deepEqual(await selectDestination(other, row, 'codex', host), { state: 'changed' })
+  }
+  // The machine offers more since then. The owner has not seen that option.
+  const [codex] = (await host.client.read('nook', { project: 'demo', localOnly: true }, new AbortController().signal) as Observation).options
+  machines.nook.change = { options: [codex, { ...codex, optionId: 'claude' }] }
+  assert.deepEqual(await selectDestination(work, row, 'claude', host), { state: 'changed' })
+  assert.deepEqual(asked, [])
+  assert.equal((await selectDestination(work, row, 'codex', host)).state, 'ready')
+  machines.nook.change = { options: [{ ...codex, optionId: 'claude' }] }
+  assert.deepEqual(await selectDestination(work, row, 'codex', host), { state: 'unfit' })
+})
+
+/** The first machine has answered. The second one is still busy while the change happens, and then it answers. */
+async function whileWaiting(change: (o: ReturnType<typeof office>) => void, first: Partial<Machine> = {}, named?: string[]) {
+  const o = office({ quick: { host: 'box-a', ...first }, slow: { host: 'box-b' } })
+  let reached = () => {}, release = () => {}
+  const waiting = new Promise<void>(resolve => { reached = resolve }), gate = new Promise<void>(resolve => { release = resolve })
+  o.duringRead(id => { if (id === 'slow') { reached(); return gate } })
+  const list = o.list(named)
+  await waiting
+  // Let every finished answer settle, so the first row is complete before the change.
+  await new Promise(resolve => setImmediate(resolve))
+  change(o)
+  release()
+  return list
+}
+const bare = (state: string) => ({ gateway: 'quick', ...work, state, binding: null, revision: null, ageMs: null, options: [] })
+
+test('a finished row is checked again when the slowest machine has answered', async () => {
+  const kept = await whileWaiting(() => {})
+  assert.deepEqual(states(kept), [['quick', 'ready'], ['slow', 'ready']])
+  assert.deepEqual([kept[0].options, kept[0].ageMs, kept[0].revision], [['codex'], 5, '1'])
+  const lost: [string, (o: ReturnType<typeof office>) => void, string][] = [
+    ['grant', o => { o.refused.add('quick') }, 'denied'],
+    ['enrollment', o => { o.registry.delete('quick') }, 'unknown-target'],
+    ['pin without a registry entry', o => { const { directory } = o.host; o.host.directory = id => id === 'quick' ? undefined : directory(id) }, 'unknown-target'],
+    ['scope that cannot be checked', o => { o.host.permits = id => { if (id === 'quick') throw Error('grants offline'); return true } }, 'denied'],
+  ]
+  // A row without an answer is a row as well: its name is private too.
+  for (const first of [{}, { down: 'broken' }, { ageMs: 10 }] as const) for (const [name, change, state] of lost) {
+    const label = name + JSON.stringify(first)
+    assert.deepEqual(states(await whileWaiting(change, first)), [['slow', 'ready']], label)
+    // An operator who typed the ID gets the refusal and nothing else.
+    assert.deepEqual((await whileWaiting(change, first, ['quick']))[0], bare(state), label)
+  }
+  const damaged = (o: ReturnType<typeof office>) => { const { directory } = o.host; o.host.directory = id => { if (id === 'quick') throw Error('damaged'); return directory(id) } }
+  for (const [change, state] of [
+    [(o: ReturnType<typeof office>) => { o.registry.set('quick', pin('box-new')) }, 'wrong-target'],
+    [(o: ReturnType<typeof office>) => { o.registry.set('alias', pin('box-a')) }, 'ambiguous'],
+    [damaged, 'unknown'],
+  ] as const) assert.deepEqual((await whileWaiting(change))[0], bare(state))
+})
+
+test('a reading that expires while another machine answers is stale and offers nothing', async () => {
+  for (const [at, state, options] of [[104, 'ready', ['codex']], [105, 'stale', []], [94, 'stale', []]] as const) {
+    const [row] = await whileWaiting(o => { o.clock(at) })
+    assert.deepEqual([row.state, row.options], [state, options], String(at))
+    if (at > 100) assert.equal(row.ageMs, at - 95)
+  }
+  // Expired once stays expired, also when the clock is set back.
+  const [old] = await whileWaiting(o => { o.clock(95) }, { ageMs: 10 })
+  assert.deepEqual([old.state, old.options], ['stale', []])
+})
+
+test('a registry that fails at any moment gives no list and no name', async () => {
+  const failing = (o: ReturnType<typeof office>) => { o.host.registered = () => { throw Error('cannot open quick at box-a') } }
+  for (const named of [undefined, ['quick']]) await assert.rejects(whileWaiting(failing, {}, named), { message: 'registry unavailable' })
+  // It fails for one reading only. The later check decides about the row.
+  const o = office({ nook: { host: 'box-b' } })
+  const { registered } = o.host
+  let calls = 0
+  o.host.registered = () => { if (++calls === 2) throw Error('busy'); return registered() }
+  assert.deepEqual(states(await o.list()), [['nook', 'unknown']])
+  calls = 0
+  o.refused.add('nook')
+  assert.deepEqual(await o.list(), [])
+})
+
+test('the last look at the registry can still end a selection', async () => {
+  const swap = (o: ReturnType<typeof office>) => { o.registry.set('nook', pin('box-new')) }
+  const end = (o: ReturnType<typeof office>) => { o.registry.delete('nook') }
+  // Each owner is asked once more after the machine has answered. The change happens inside that question.
+  for (const owner of ['registered', 'permits'] as const) for (const [change, expected] of [
+    [swap, 'wrong-target'], [end, 'unknown-target'], [(o: ReturnType<typeof office>) => { o.clock(105) }, 'stale'], [() => {}, 'ready'],
+  ] as const) {
+    const o = office({ nook: { host: 'box-b' } })
+    const [row] = await o.list()
+    let answered = false
+    const { client, registered, permits } = o.host, { read } = client
+    client.read = async (...input) => { const answer = await read(...input); setImmediate(() => { answered = true }); await new Promise(resolve => setImmediate(resolve)); return answer }
+    // Machine Gateway asks each owner once more itself. Only the question after it belongs to Setup.
+    let asked = 0
+    const act = () => { if (answered && ++asked === 2) change(o) }
+    if (owner === 'registered') o.host.registered = () => { act(); return registered() }
+    else o.host.permits = (...input) => { act(); return permits(...input) }
+    assert.equal((await selectDestination(work, row, 'codex', o.host)).state, expected, owner + expected)
+    assert.equal(asked, 2)
+  }
+})
+
+test('a machine that leaves the registry while it identifies itself never learns the project', async () => {
+  for (const end of ['listing', 'grant', 'nothing'] as const) for (const choose of [false, true]) {
+    const o = office({ nook: { host: 'box-b' } })
+    const [row] = await o.list()
+    const { client } = o.host, { identify, read } = client, sent: string[] = []
+    client.identify = async (...input) => {
+      // The directory keeps its old entry.
+      if (end === 'listing') o.host.registered = () => []
+      if (end === 'grant') o.refused.add('nook')
+      return identify(...input)
+    }
+    client.read = async (...input) => { sent.push(input[1].project); return read(...input) }
+    const state = choose ? (await selectDestination(work, row, 'codex', o.host)).state : (await o.list(['nook']))[0].state
+    assert.equal(state, { listing: 'unknown-target', grant: 'denied', nothing: 'ready' }[end])
+    assert.deepEqual(sent, end === 'nothing' ? ['demo'] : [])
+  }
 })
 
 test('revocation wins, also while the machine is answering', async () => {
