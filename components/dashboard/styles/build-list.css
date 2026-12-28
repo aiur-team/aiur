@@ -348,5 +348,6 @@ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
 .bd-list .lr[data-id]:not([tabindex]) { cursor: default; }
 .bd-list .lh em { overflow: hidden; text-overflow: ellipsis; }
 .bd-list .lr > span { min-width: 0; }
+.lst-worker { display: block; margin-top: 2px; color: var(--muted); font: .62rem/1.2 "Aiur Build JetBrains Mono", monospace; white-space: nowrap; }
 .bd-list .lr .c-id span:last-child { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
 }

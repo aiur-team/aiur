@@ -63,7 +63,7 @@ export function agentTags(view: Gate, row: Ticket, runs?: RunReads) {
   const Agent = row.paused ? 'Paused' : row.stalled ? 'Stalled' : source.phase === 'waiting' ? 'Waiting' : 'Running'
   const Model = typeof model === 'string' && model.length <= 100 && model.trim() === model && model.isWellFormed() && !/[\p{Cc}\p{Cf}]/u.test(model)
     ? model : undefined
-  return { Agent, Model }
+  return { Agent, Model, phase: source.phase }
 }
 
 function readRun(view: Gate, row: Ticket, runs: RunReads) {
