@@ -519,6 +519,63 @@ test('a sibling service cannot replace the last test of the widget package', () 
   assert.throws(() => plan(current, next, [file]), /last test under components\/request\/request-widget\//)
 })
 
+const handoff = 'scripts/packages/cases/guide.handoff.test.mjs'
+const guide = "import '@aiur/documentation-site/catalog'\nimport '@aiur/group-discovery/catalog'"
+
+function withCase(code: string, path = handoff) {
+  return new Map(current).set(path, { code, oid: code })
+}
+
+test('a new handoff selects its imported owners and follows either entry without editing the package tools', () => {
+  const head = withCase(guide + "\nimport '@aiur/documentation-site/routes'")
+  const pair = ['documentation-site', 'group-discovery']
+  const selection = plan(current, head, compare(current, head))
+  assert.equal(selection.full, undefined)
+  assert.deepEqual(selection.packages, pair)
+  assert.deepEqual(selection.tests, [])
+  for (const file of [owner('documentation-site', 'src/routes.ts'), owner('group-discovery', 'package.json')]) {
+    const baseline = select(file).packages
+    assert.deepEqual(plan(head, head, [file]).packages, [...new Set([...baseline, ...pair])].sort())
+  }
+  assert.deepEqual(plan(head, head, [owner('group-testing', 'src/assess.ts')]).packages, ['group-testing', 'verify'])
+})
+
+test('a handoff follows the required dependency or integration used by its entry', () => {
+  const head = withCase("import '@aiur/group-delivery/checks'\nimport '@aiur/documentation-site/routes'")
+  const add = (name: string, code: string) => head.set('scripts/packages/cases/' + name + '.handoff.test.mjs', { oid: code, code })
+  add('snapshots', "import '@aiur/run-snapshots/snapshot'\nimport '@aiur/group-discovery/catalog'")
+  add('unrelated', "import '@aiur/group-delivery/measure'\nimport '@aiur/cli/output'")
+  for (const file of ['src/observe.ts', 'package.json']) {
+    const input = owner('group-telemetry', file)
+    const expected = new Set([...select(input).packages, 'documentation-site', 'group-discovery'])
+    assert.deepEqual(plan(head, head, [input]).packages, [...expected].sort())
+  }
+})
+
+test('replacing imports checks both pairs, while retiring a handoff preserves the full package audit', () => {
+  const before = withCase(guide)
+  const head = withCase("import '@aiur/cli/output'\nimport '@aiur/request-service/open'")
+  assert.deepEqual(plan(before, head, compare(before, head)).packages, ['cli', 'documentation-site', 'group-discovery', 'request-service'])
+  const all = select('scripts/packages/check.mts').packages
+  assert.deepEqual(plan(before, current, compare(before, current)).packages, all)
+  assert.deepEqual(plan(undefined, head).packages, all)
+})
+
+test('invalid or ambiguous handoffs cannot disappear from the installed checks', () => {
+  const inspect = (head: typeof current) => packagesFor(head, new Set(compare(current, head)), [], false, current)
+  for (const invalid of ['runner.handoff.test.mjs', 'page.handoff.test.mjs', 'level/other.handoff.test.mjs', 'other.hybrid.test.mjs']) {
+    const head = withCase(guide, 'scripts/packages/cases/' + invalid)
+    assert.throws(() => inspect(head), /Register the installed case/)
+  }
+  for (const code of ['', '// ' + guide.replace('\n', '\n// '), "import '@aiur/cli/output'", guide + '\nawait import(name)', guide + '\nrequire(id)',
+    guide + "\nimport './other.mjs'", guide + "\nexport * from '@aiur/cli/output'",
+    guide + "\nimport '@aiur/not-present/path'", guide + "\nimport '@aiur/documentation-site/private'"]) {
+    assert.throws(() => inspect(withCase(code)), /installed|handoff/)
+  }
+  const pair = new Set(['documentation-site', 'group-discovery'])
+  assert.throws(() => requireCase(handoff, guide, pair, new Set(), false), /Installed case did not run/)
+})
+
 test('an unregistered installed caller cannot silently pass a targeted run', () => {
   const file = 'scripts/packages/cases/extra.test.mjs'
   const next = new Map(current)

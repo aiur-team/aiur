@@ -131,9 +131,11 @@ An installed import must type-check with ES2024 alone by default. For an entry t
 
 Every new import must work with just the package and its required dependencies. For an integration, declare only the optional Aiur peers that entry needs, such as `"aiurPeers": { "./checks": ["@aiur/group-telemetry"] }`. Keep versions in `peerDependencies` and mark each peer optional in `peerDependenciesMeta`. A peer used only to build the source needs no entry here. CI checks both the import and its types in the smallest declared install and again with all peers. TypeScript can reuse the first copy of a declaration it sees. CI keeps installations with any package in common in separate compiler runs.
 
-Local packages can add public entries. Removing or redirecting an existing entry requires a maintainer to update the caller and version checks first. Register each new installed caller under the scenario that actually runs it in [the package tools](scripts/packages/index.mts).
+Local packages can add public entries. Removing or redirecting an existing entry requires a maintainer to update the caller and version checks first.
 
-For a handoff, import the public entries used by the caller. Each case gets a separate offline project with the imported packages and their required dependencies. Run one example from the V1 root.
+Register an ordinary cross-package test once by naming it `scripts/packages/cases/<name>.handoff.test.mjs`. Use a unique lowercase name starting with a letter. Digits and hyphens are allowed. Keep existing named cases and special installs such as missing or damaged peers in [the package tools](scripts/packages/index.mts).
+
+Write one `test('description', ...)` with direct static imports from at least two public `@aiur/<owner>/<entry>` packages. Use `node:` for built-ins. CI installs each case offline with those packages, their required dependencies and the peers declared for the imported entries. Run one example from the V1 root.
 
 | Command | What the check exercises |
 | --- | --- |
