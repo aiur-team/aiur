@@ -17,6 +17,27 @@ export type Preview = {
   attention?: 'off' | 'queued' | 'immediate'
 }
 
+function route(target: Preview['target'], adapter: Preview['adapter'], attention?: Preview['attention']):
+  { action: Action, reason: string, unverified?: true } | undefined {
+  if (attention === 'off') return { action: 'none', reason: 'quiet' }
+  if (target !== 'idle' && target !== 'active') return { action: 'none', reason: 'explicit read only' }
+  if (adapter.verified !== true) return { action: 'none', reason: 'unverified adapter', unverified: true }
+  if (attention === undefined) return
+  if (attention === 'queued' && adapter.queue) return { action: 'queue', reason: 'next independent turn' }
+  if (attention === 'immediate' && adapter.wake && (target === 'idle' || adapter.queue)) {
+    return { action: target === 'idle' ? 'wake' : 'nextTurn', reason: 'next safe boundary' }
+  }
+  return { action: 'none', reason: 'unsupported event attention' }
+}
+
+/** Preview event attention for an authorized watch independently of any chat channel. */
+export function previewAttention(attention: NonNullable<Preview['attention']>, target: Preview['target'], adapter: Preview['adapter']) {
+  const decision = route(target, adapter, attention)
+  if (!decision) return
+  const effective = attention === 'off' || decision.action !== 'none' ? attention : null
+  return { effective, reason: decision.reason }
+}
+
 /**
  * Choose a chat or event delivery action without sending anything.
  * @returns The requested and effective modes, action, settings revision and reason.
@@ -39,19 +60,8 @@ export function previewMode(input: Preview) {
     if (!selfMinimum || !modes.includes(selfMinimum)) return result('none', 'self adjustment disabled', mode)
     if (modes.indexOf(requested) < modes.indexOf(selfMinimum)) return result('none', 'below owner minimum', mode)
   }
-  if (attention === 'off' || (attention === undefined && requested === 'mute')) {
-    return result('none', 'quiet')
-  }
-  if (target !== 'idle' && target !== 'active') return result('none', 'explicit read only')
-  if (adapter.verified !== true) return result('none', 'unverified adapter', null)
-
-  if (attention !== undefined) {
-    if (attention === 'queued' && adapter.queue) return result('queue', 'next independent turn')
-    if (attention === 'immediate' && adapter.wake && (target === 'idle' || adapter.queue)) {
-      return result(target === 'idle' ? 'wake' : 'nextTurn', 'next safe boundary')
-    }
-    return result('none', 'unsupported event attention')
-  }
+  const decision = route(target, adapter, attention === undefined && requested === 'mute' ? 'off' : attention)
+  if (decision) return result(decision.action, decision.reason, decision.unverified ? null : requested)
 
   if (typeof fromAgent !== 'boolean' || typeof addressed !== 'boolean') {
     return result('none', 'unknown sender or addressing')
