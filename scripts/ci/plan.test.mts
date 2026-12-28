@@ -379,7 +379,9 @@ test('pack the changed owner and installed callers without reaching into unrelat
   assert.deepEqual(select(runner('src/session.ts')).packages, [...session, 'spend-limits'])
   const entry = select(runner('src/public-session.ts'))
   assert.deepEqual(entry.packages, session)
-  assert.deepEqual(entry.tests, [runner('examples/delegate.test.mts'),runner('src/funded.test.ts')])
+  assert.deepEqual(entry.tests, [
+    owner('group-providers','test/admission.test.ts'), runner('examples/delegate.test.mts'), runner('src/funded.test.ts'),
+  ])
   assert.deepEqual(select('scripts/packages/cases/page.test.mjs').packages, ['verify'])
 })
 
