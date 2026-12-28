@@ -61,6 +61,7 @@ Add `group-workflow`, `request-service`, `shared-contracts` and `web-api-host` t
 Build passes the current ticket, reader, clock and opener to `mountTicketDetail` from `@aiur/ticket-details/view`.
 
 - **Ticket Details** reads the evidence, keeps one subscription and owns refresh, keyboard dismissal and focus. Loading earlier history preserves the open panel and draft.
+- **Reading position** · In Conversation, stay near the bottom to follow new messages. Scroll up to keep the first visible reply in place on refresh. **New messages** returns to the latest reply. If the entry is missing, use **Earlier** to request more history. A new ticket opening, worker attempt or access change starts fresh.
 - **Dashboard** renders the ticket tabs, queue, wave and direct links. Selecting a dependency replaces the panel. Closing returns to the original row or its fallback.
 - **Host** grants Chat, Request and native actions separately. Access loss or reassignment retires the old controls immediately. A changed worker cannot inherit a draft.
 

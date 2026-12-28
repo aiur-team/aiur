@@ -30,6 +30,56 @@ for (const owner of ['ticket-details/dist/view.js','ticket-details/dist/controll
   assert.ok(inputs.some(file=>file.endsWith(owner)),'Missing owner '+owner)
 const browser=await chromium.launch({executablePath:process.env.CHROME||'/usr/bin/chromium',
   args:['--disable-background-networking','--host-resolver-rules=MAP * ~NOTFOUND']})
+async function whileReading(page,log,invoke,click,mobile,capture) {
+  const position = row => row.evaluate(el=>Math.round(el.getBoundingClientRect().top-el.parentElement.getBoundingClientRect().top))
+  const line = number=>log.getByRole('article').filter({hasText:'Entry '+number})
+  const latest = page.getByRole('button',{name:'New messages',exact:true})
+  const entry=line(4955)
+  const anchor=async row=>{
+    await row.evaluate(async el=>{
+      const parent=el.parentElement
+      parent.scrollTop+=el.getBoundingClientRect().top-parent.getBoundingClientRect().top+7
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+    })
+    assert(Math.abs(await position(row)+7)<=1)
+  }
+  await anchor(entry)
+  await invoke('change','added')
+  await expect(latest).toBeVisible()
+  assert(Math.abs(await position(entry)+7)<=1)
+  await click('Description')
+  await invoke('redraw')
+  await expect(page.getByRole('tab',{name:'Description'})).toHaveAttribute('aria-selected','true')
+  await click('Conversation')
+  assert(Math.abs(await position(entry)+7)<=1)
+  await expect(latest).toBeVisible()
+  const transcript=await log.boundingBox(), badge=await latest.boundingBox()
+  assert(badge.y>=transcript.y+transcript.height-1,'The jump button must not cover the reply being read')
+  await capture('keep-reading')
+  if (mobile) await latest.tap()
+  else { await latest.focus();await page.keyboard.press('Enter') }
+  await expect(latest).toBeHidden()
+  await expect(line(5000)).toBeInViewport()
+  await invoke('change','another')
+  await expect(line(5001)).toBeInViewport()
+  await expect(latest).toBeHidden()
+  await page.getByRole('button',{name:'Earlier',exact:true}).click()
+  const earlier=line(4902)
+  await anchor(earlier)
+  await invoke('redraw')
+  await expect(earlier).toBeVisible()
+  assert(Math.abs(await position(earlier)+7)<=1)
+  await invoke('change','trimmed')
+  await expect(log).toContainText('Earlier position unavailable')
+  await expect(log.locator('article')).toHaveCount(60)
+  await expect(earlier).toHaveCount(0)
+  await invoke('change','moved')
+  await expect(log).not.toContainText('Earlier position unavailable')
+  await expect(log).toContainText('The new draft')
+  await invoke('change','big')
+  await expect(line(4999)).toBeInViewport()
+}
+
 async function run(width,theme) {
   const mobile=width===390, errors=[]
   const page=await browser.newPage({offline:true,serviceWorkers:'block',reducedMotion:'reduce',
@@ -144,6 +194,7 @@ async function run(width,theme) {
     assert.equal(await log.locator('article').count(),60)
     await expect(log).toContainText('Entry 4999')
     assert.equal(await typing.evaluate(el=>el.isConnected),false)
+    await whileReading(page,log,invoke,click,mobile,capture)
     const editor=await input.elementHandle()
     await input.fill('Reading back')
     await hit('.cv-main .cv-more')

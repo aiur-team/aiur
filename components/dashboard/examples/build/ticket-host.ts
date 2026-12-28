@@ -26,7 +26,8 @@ function start(frame: Frame, theme: 'dark' | 'light') {
       if (mode === 'denied') return { status: 'denied' }
       const field = <T,>(value: T) => ({ value, key, status: 'read' as const, observedMs: now - 90000 })
       const text = ['Keep the old controls readable.', 'I’ll check the keyboard path and keep the defaults.', 'The new draft is ready to review.']
-      const count = mode === 'big' ? 5000 : text.length
+      const count = mode === 'big' ? 5000 : mode === 'added' ? 5001 :
+        mode === 'another' ? 5002 : mode === 'trimmed' ? 80 : text.length
       const detail: Snapshot = { ...held, revision, history: {
         chat: { cursor:'past', gap:false, entries: Array.from({ length: count }, (_,i) => ({
           id: String(i), text: text[i] ?? 'Entry '+i, atMs: now - (count-i)*120000, attempt: i === 0 ? 'old' : 'run',
@@ -113,6 +114,7 @@ function start(frame: Frame, theme: 'dark' | 'light') {
     reply(as:string){reply=as},
     delay(){delayed=Promise.withResolvers<void>()}, finish(){delayed?.resolve();delayed=undefined},
     revise(){version++},
+    redraw() { return mounted.refresh() },
     publish(next: Frame) { frame=next; return mounted.refresh() },
     reopen() {
       const { stamp, answers } = frame

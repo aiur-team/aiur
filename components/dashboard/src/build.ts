@@ -15,6 +15,7 @@ export type BuildStamp = BuildBinding & {
 }
 type Context = { root: HTMLElement, signal: AbortSignal, current(): boolean }
 type TicketContext = Context & {
+  continuity: object
   opener: HTMLElement
   viewer: Pick<BuildBinding, 'actor' | 'account' | 'grantRevision' | 'grant' | 'instance'>
   plan: ReturnType<typeof ticketPlan>
@@ -129,7 +130,7 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
   const state = controls(initial)
   let navigation: ReturnType<BuildHistory>
   let last: BuildStamp | undefined, active: AbortController | undefined, timer: number | undefined
-  let selected: Selection | undefined, panel: AbortController | undefined
+  let selected: (Selection & {continuity:object}) | undefined, panel: AbortController | undefined
   const links: Partial<Record<Page, () => void>> = {}
   for (const [name, run] of Object.entries(host.links ?? {})) {
     if (name !== 'Commands' && typeof run === 'function') links[name as Page] = () => { if (active && current(active)) run() }
@@ -173,12 +174,12 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
   }
 
   function show(row: Ticket, origin: HTMLElement | undefined, owner: AbortController,
-    view: Pick<BuildView,'board'|'hue'>, opener = origin?.dataset.focus) {
+    view: Pick<BuildView,'board'|'hue'>, opener = origin?.dataset.focus, continuity = Object.freeze({})) {
     if (!host.ticket || !current(owner)) return
     panel?.abort()
     if (!current(owner)) return
     const opening = panel = new AbortController()
-    selected = { id: row.id, generation: row.identity.generation, opener }
+    selected = { id: row.id, generation: row.identity.generation, opener, continuity }
     const key = { project: binding.project, repository: binding.repository, ticket: row.id, generation: row.identity.generation }
     const valid = () => !opening.signal.aborted && current(owner)
     const close = () => {
@@ -200,7 +201,7 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
       const other = find(view.board,{ id, generation })
       if (other) show(other,origin,owner,view,opener)
     })
-    try { host.ticket({ root: area, opener: origin ?? frame.label, key, viewer, plan, neighbors, title: row.title, close, current: valid, signal: opening.signal }) }
+    try { host.ticket({ root: area, continuity, opener: origin ?? frame.label, key, viewer, plan, neighbors, title: row.title, close, current: valid, signal: opening.signal }) }
     catch { close() }
   }
 
@@ -293,7 +294,7 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
     visit?.finish()
     if (selected) {
       const row = find(board,selected)
-      if (row) return show(row,undefined,owner,{board,hue},selected.opener)
+      if (row) return show(row,undefined,owner,{board,hue},selected.opener,selected.continuity)
       selected = undefined
     }
     if (focus && !restoreFocus(frame.build, focus)) frame.label.focus({ preventScroll:true })

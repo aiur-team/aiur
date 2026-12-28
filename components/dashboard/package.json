@@ -20,6 +20,7 @@
     "dist/build-ticket.js", "dist/build-ticket.d.ts",
     "dist/build-ticket-chat.js", "dist/build-ticket-chat.d.ts",
     "dist/build-ticket-request.js", "dist/build-ticket-request.d.ts",
+    "dist/build-ticket-reading.js", "dist/build-ticket-reading.d.ts",
     "dist/build-ticket-views.js", "dist/build-ticket-views.d.ts", "dist/build-ticket.css",
     "dist/build-shell.js", "dist/build-shell.d.ts",
     "dist/build-icons.js", "dist/build-icons.d.ts",

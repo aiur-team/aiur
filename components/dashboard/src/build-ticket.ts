@@ -4,12 +4,15 @@ import type { DetailReader } from '../../ticket-details/src/controller.ts'
 import type { TicketKey } from '../../ticket-details/src/detail.ts'
 import { button, labelled, node } from './build-dom.ts'
 import { icon } from './build-icons.ts'
+import type { Reading } from './build-ticket-reading.ts'
 import { buildConditions, showNeighbors, summary, transcript, type BuildSample, type Neighbors } from './build-ticket-views.ts'
 
 type Viewer = { actor: string, account: string, grantRevision: string, grant: string, instance?: string }
 /** The board has already matched the full ticket incarnation to the current access scope. */
 export type Selection = {
   root: HTMLElement
+  /** Opaque for one board opening. Replace on close, navigation or any change of viewer access. */
+  continuity?: object
   /** Stable opener in the board. The board resolves its fallback when the row leaves. */
   opener?: HTMLElement
   key: TicketKey
@@ -91,12 +94,24 @@ function frame(dialog: HTMLDialogElement) {
 
 /** Render the V0 Build tabs inside a single Ticket Details selection. */
 export function ticketPanel(reader: DetailReader, now: () => number, options: TicketOptions = {}) {
-  return ({ root, opener, key: identity, viewer, plan, neighbors, title, signal, current, close }: Selection) => {
+  const visits = new WeakMap<object, Reading>()
+  return ({ root, opener, continuity = {}, key: identity, viewer, plan, neighbors, title, signal, current, close }: Selection) => {
     if (signal.aborted || !current()) return
     const key = Object.freeze({ ...identity })
-    let selected = '', editing = false
+    const reading = visits.get(continuity) ?? {}
+    visits.set(continuity,reading)
+    let editing = false
+    function reset() {
+      delete reading.scope
+      delete reading.tab
+      delete reading.mark
+      editing = false
+    }
     const owner = mountTicketDetail(root,{
       reader, now, panel,
+      onState(state) {
+        if (state.status !== 'ready' && state.status !== 'loading' && state.status !== 'closed') reset()
+      },
       card: target => same(key,target) && current() ? { key, title } : null,
       onClose() { if (!signal.aborted && current()) close() },
     })
@@ -112,9 +127,15 @@ export function ticketPanel(reader: DetailReader, now: () => number, options: Ti
       const valid = () => !signal.aborted && !state.signal.aborted && owner.dialog.open && owner.dialog.isConnected && current()
       const { detail, revision } = state
       if (!valid() || detail.lifecycle.status !== 'current') {
+        reset()
         pane.append(node('p','cv-sys','Ticket unavailable'))
         return pane
       }
+      const target = detail.attempt.status === 'current' ? detail.attempt.value : null
+      const scope = JSON.stringify([key.project,key.repository,key.ticket,key.generation,viewer?.actor,viewer?.account,
+        viewer?.instance,viewer?.grant,viewer?.grantRevision,target?.worker,target?.id])
+      if (reading.scope !== scope || !state.live) reset()
+      reading.scope = scope
       const number = '#'+key.ticket
       const meta = node('div','bm-meta'), tools = node('div','bm-native')
       header.heading.replaceChildren(node('span','bm-num tk-id',number+' '),node('span','tk-title',title))
@@ -147,10 +168,11 @@ export function ticketPanel(reader: DetailReader, now: () => number, options: Ti
       const log = (source: string) => transcript(source,state.history[source],detail,async () => {
         const entries = valid() ? await state.loadEarlier(source) : null
         return valid() ? entries : null
-      })
+      }, source === 'chat' ? reading : undefined)
       const chat = node('section','cv-main')
-      const history = log('chat')
+      const { log:history,position } = log('chat')
       chat.append(history)
+      if (position) chat.append(position.jump)
       const gates = node('div','bm-gates')
       let showWorkflow: (()=>void) | undefined
       if (viewer && state.live) {
@@ -175,23 +197,24 @@ export function ticketPanel(reader: DetailReader, now: () => number, options: Ti
         panels.set('Conversation',chat)
       }
       panels.set('Description',description)
-      panels.set('Timeline',log('timeline'))
+      panels.set('Timeline',log('timeline').log)
       if (showWorkflow) {
         const review = node('section','bm-review')
         review.append(gates)
-        if (state.history.review) review.append(log('review'))
+        if (state.history.review) review.append(log('review').log)
         panels.set('Review',review)
-      } else if (state.history.review) panels.set('Review',log('review'))
+      } else if (state.history.review) panels.set('Review',log('review').log)
       const select = tabs(bar,body,panels,name=>{
-        selected = name
-        if (name === 'Review' && valid()) showWorkflow?.()
+        if (!valid()) return
+        reading.tab = name
+        if (name === 'Review') showWorkflow?.()
+        if (name === 'Conversation') queueMicrotask(()=>{
+          if (!valid() || chat.hidden) return
+          position?.reveal()
+          if (editing && !bar.contains(document.activeElement)) chat.querySelector('textarea')?.focus({ preventScroll:true })
+        })
       })
-      select(panels.has(selected) ? selected : panels.keys().next().value!)
-      if (!chat.hidden) queueMicrotask(()=>{
-        if (!valid() || chat.hidden) return
-        history.scrollTop = history.scrollHeight
-        if (editing) chat.querySelector('textarea')?.focus({ preventScroll:true })
-      })
+      select(reading.tab && panels.has(reading.tab) ? reading.tab : panels.keys().next().value!)
       return pane
     }
   }
