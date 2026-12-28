@@ -119,7 +119,9 @@ function options(all: Board, tags: Tags[]) {
 /** @internal Union choices within a menu, then intersect menus on the same authorized ticket generations. */
 export function filterBoard(all: Board, picks: Picks, read: (scope: Filters) => Board | undefined, tagsFor: (row: Ticket) => Tags) {
   const tags = new Map(all.sections.now.map(row => [ticketKey(row),tagsFor(row)]))
-  const menus = options(all,[...tags.values()])
+  const samples = [...tags.values()]
+  const menus = options(all,samples)
+  const running = samples.every(tag=>tag.Agent) ? samples.filter(tag=>tag.Agent==='Running').length : undefined
   const required: Filters = {}
   const groups: Filters[][] = []
   for (const [menu, selected] of picks) {
@@ -147,9 +149,9 @@ export function filterBoard(all: Board, picks: Picks, read: (scope: Filters) => 
     if (selected) matches.push(new Set([...tags].flatMap(([key,tag])=>selected.has(tag[name] ?? '') ? [key] : [])))
   }
   const selected = matches.length ? subset(board,matches) : board
-  if (selected===all) return { menus, board:all }
+  if (selected===all) return { menus, running, board:all }
   const clipped = clippedLinks(Object.values(all.sections).flat(),Object.values(selected.sections).flat())
-  return { menus, board:{ ...selected,clipped } }
+  return { menus, running, board:{ ...selected,clipped } }
 }
 
 function filters({ menus, current, state, change, signal }: Render) {

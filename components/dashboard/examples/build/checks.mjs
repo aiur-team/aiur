@@ -12,9 +12,66 @@ async function filter($,hit,key,label){
   await $('.bd-opt').filter({hasText:label}).first().click({timeout:1200})
 }
 
+async function desktopRail(page,$) {
+  const grip=$('.ax-drag')
+  const width=async()=>(await $('.aiur-shell__sidebar').boundingBox()).width
+  for(const [key,size] of [['ArrowLeft',60],['ArrowRight',188],['Enter',60],['Space',188]]) {
+    await grip.press(key)
+    assert.equal(await width(),size,'Rail width after '+key)
+  }
+  await grip.click()
+  assert.equal(await width(),60,'A click toggles the rail')
+  const {x,y}=await grip.boundingBox()
+  await page.mouse.move(x+5,y+20)
+  await page.mouse.down()
+  await page.mouse.move(x+57,y+20)
+  assert.equal(await width(),112,'The rail follows the pointer before release')
+  await page.mouse.move(x+94,y+20)
+  await page.mouse.up()
+  assert.equal(await width(),188)
+  assert.equal(await grip.getAttribute('aria-valuenow'),'188')
+  await grip.hover()
+  await page.mouse.down()
+  await grip.evaluate(el=>el.addEventListener('pointermove',event=>el.releasePointerCapture(event.pointerId),{once:true}))
+  await page.mouse.move(x+32,y+20)
+  await page.mouse.up()
+  assert.equal(await width(),188,'Lost pointer capture cancels the preview')
+  assert.equal(await grip.getAttribute('aria-valuenow'),'188')
+}
+
+async function narrowShell(page,$,hit,mobile) {
+  const gear=$('.ax-cog')
+  await gear.press('Enter')
+  await $('.aiur-shell__menu-item').press('Tab')
+  assert.equal(await gear.getAttribute('aria-expanded'),'false','Tab out of Settings closes the menu')
+  if(!mobile) await $('.ax-drag').press('ArrowLeft')
+  await page.setViewportSize({width:320,height:390})
+  const fits=el=>el.clientWidth>0&&el.scrollWidth<=el.clientWidth&&el.getBoundingClientRect().right<=innerWidth
+  assert(await gear.isVisible(),'A collapsed desktop rail must not hide phone Settings')
+  assert(await $('.ax-title b').evaluate(fits),'The full Build title fits beside its snapshot state')
+  assert(await $('.brand-live').evaluate(fits))
+  assert.equal(await $('.snav').count(),5)
+  assert.equal(await $('.snav:disabled').count(),4)
+  for(const label of await $('.snav-label').all())assert(await label.evaluate(fits),await label.textContent())
+  const body=$('.build-body')
+  await body.evaluate(el=>el.scrollTo(0,el.scrollHeight))
+  assert(await body.evaluate(el=>el.scrollTop>0))
+  await hit('.snav[aria-current="page"]')
+  assert.equal(await body.evaluate(el=>el.scrollTop),0,'Build returns the phone scroll owner to the top')
+  await page.evaluate(()=>window.view.missing())
+  assert.equal(await $('.brand-live').innerText(),'Unavailable')
+  assert(await $('.brand-live').evaluate(fits))
+  assert(await $('.ax-title b').evaluate(fits),'The failure badge must not displace Build')
+  if(!mobile) {
+    await page.setViewportSize({width:1440,height:900})
+    assert.equal((await $('.aiur-shell__sidebar').boundingBox()).width,60)
+  }
+}
+
 export async function controls({page,$,hit,mobile}) {
   assert.deepEqual(await ids($,'plan'),['3','2','4'])
   assert.deepEqual(await ids($,'now'),['5'])
+  assert.equal(await count($,'.aiur-shell__count'),0,'No run reader')
   assert.equal(await count($,'.kb-col'),2)
   assert.equal(await count($,mobile?'.kb .line':'.kb .full'),4)
   assert.equal(await count($,'.bd-seg.vw button:disabled'),4)
@@ -29,13 +86,7 @@ export async function controls({page,$,hit,mobile}) {
   await hit('.ax-cog')
   await hit('.aiur-shell__menu-item')
   assert.notEqual(await $('.aiur-build').getAttribute('data-theme'),initial)
-  if(!mobile){
-    const drag=$('.ax-drag')
-    await drag.press('ArrowLeft')
-    assert.equal((await $('.aiur-shell__sidebar').boundingBox()).width,60)
-    await drag.press('ArrowRight')
-    assert.equal((await $('.aiur-shell__sidebar').boundingBox()).width,188)
-  }
+  if(!mobile)await desktopRail(page,$)
   await hit(col('nq'));await hit(col('hist'))
   assert.deepEqual(await ids($,'nq'),['1','7'])
   assert.deepEqual(await ids($,'hist'),['6'])
@@ -64,6 +115,7 @@ export async function controls({page,$,hit,mobile}) {
   await hit('.bd-fclear')
   await hit('[data-ksize=line]')
   assert.equal(await count($,'.kb .line'),4)
+  await narrowShell(page,$,hit,mobile)
   await page.evaluate(()=>window.view.dispose())
   assert.equal(await count($,'.aiur-build'),0)
 }
@@ -94,7 +146,19 @@ export async function assignments({page,$,hit,mobile}) {
     window.view.refresh()
     return window.view.status().samples-before
   })
-  assert.equal(reads,3,'One local sample per current assignment supplies both filters and progress')
+  assert.equal(reads,3,'One local sample per assignment supplies filters, progress and navigation')
+  const build=$('.aiur-shell__item[aria-current=page]')
+  const badge=build.locator('.aiur-shell__count')
+  assert.deepEqual(await badge.allTextContents(),['1'],'Only the running ticket counts, excluding paused and waiting')
+  const desktop=page.viewportSize().width>960
+  assert.equal(await badge.isVisible(),desktop)
+  assert.match(await build.getAttribute('aria-description'),/1 ticket running/)
+  if(desktop) {
+    await $('.ax-drag').press('Home')
+    const chip=await badge.boundingBox(),parent=await build.boundingBox()
+    assert(chip && chip.x>=parent.x && chip.x+chip.width<=parent.x+parent.width)
+    await $('.ax-drag').press('End')
+  }
   assert.equal(await $(trigger('model')).isEnabled(),true)
   assert.deepEqual((await menu('model')).sort(),['Aurora','Sol'])
   await page.keyboard.press('Escape')
@@ -125,12 +189,23 @@ export async function assignments({page,$,hit,mobile}) {
   await pick('ticket','Blocked')
   assert.deepEqual(await ids($,'plan'),['3','2'])
   assert.deepEqual(await now(),[])
+  assert.deepEqual(await badge.allTextContents(),['1'],'Filtering the board does not narrow the Build badge')
   await hit('.bd-fclear')
+  await page.evaluate(()=>window.view.expire())
+  await $('.kb-unavailable').waitFor()
+  assert.equal(await badge.count(),0,'Expired snapshot')
+  assert(await page.evaluate(()=>window.view.update(4)))
+  assert(await page.evaluate(()=>window.view.alter('incomplete-roster')))
+  assert.equal(await $(trigger('agent')).isEnabled(),true)
+  assert.equal(await badge.count(),0,'A mismatched assignment makes the whole count unknown')
+  assert(await page.evaluate(()=>window.view.update(4)))
   await pick('model','Aurora')
   for(const failure of ['wrong-grant','wrong-attempt','wrong-position','short','partial','stale','finished']){
     assert(await page.evaluate(which=>window.view.alter(which),failure))
     assert.equal(await $(trigger('model')).isEnabled(),false,failure)
     assert.equal(await $(trigger('agent')).isEnabled(),false,failure)
+    assert.equal(await badge.count(),0,failure)
+    assert.equal(await build.getAttribute('aria-description'),null,failure)
   }
   assert.equal(await count($,'.bd-fclear'),0)
   assert.doesNotMatch(await $('.aiur-build').innerText(),/Aurora|Sol/)
@@ -140,6 +215,7 @@ export async function assignments({page,$,hit,mobile}) {
   assert(await page.evaluate(()=>window.view.update()))
   assert.equal(await count($,'.bd-pop,.bd-fclear'),0)
   assert.equal(await $(trigger('model')).isEnabled(),false)
+  assert.deepEqual(await badge.allTextContents(),['0'],'A complete snapshot with only paused work is different from unavailable')
   assert(await $(trigger('agent')).evaluate(button=>{
     if(button.disabled) return false
     window.view.lose()
@@ -147,6 +223,8 @@ export async function assignments({page,$,hit,mobile}) {
     return true
   }))
   assert.equal(await count($,'.bd-card,.bd-pop,.bd-filters'),0)
+  assert.equal(await badge.count(),0)
+  assert.equal(await build.getAttribute('aria-description'),null)
 }
 
 export async function ticket({page,$,hit,mobile}){

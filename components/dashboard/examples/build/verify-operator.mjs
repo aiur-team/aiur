@@ -12,6 +12,55 @@ const { chromium, expect } = createRequire(resolve(toolsRoot,'package.json'))('@
 const browser = await chromium.launch({executablePath:process.env.CHROME||'/usr/bin/chromium',
   args:['--disable-background-networking','--host-resolver-rules=MAP * ~NOTFOUND']})
 
+async function checkOrderWidth(page,phone) {
+  await expect(page.locator('.aiur-bo-table tbody tr')).toHaveCount(11)
+  await expect(page.locator('.aiur-bo-hit')).toHaveCount(11)
+  if (phone) {
+    const filters = await page.locator('.bd-filters button[data-g]:enabled').all()
+    await filters[0].focus()
+    for (const key of ['Tab','Shift+Tab']) {
+      for (const next of filters.slice(1)) {
+        await page.keyboard.press(key)
+        await expect(next).toBeFocused()
+        await expect(next).toBeInViewport({ratio:1})
+      }
+      filters.reverse()
+    }
+  }
+  const measure = narrow => page.locator('.bd-vp.bd-bo').evaluate((host, narrow)=>{
+    const one = key => host.querySelector('.aiur-bo-'+key)
+    const label = one('card-label')
+    const previous = label.textContent, saved = host.style.maxWidth
+    if (narrow) {
+      host.style.maxWidth = '280px'
+      label.textContent = 'BuildOrderWithAnExtremelyLongUnbrokenLaneNameForTheOperatorToRead'
+    }
+    function scrolls(el) {
+      const before = el.scrollLeft
+      el.scrollLeft = el.scrollWidth
+      const reached = el.scrollLeft > 0 && el.scrollWidth - el.clientWidth - el.scrollLeft <= 1
+      el.scrollLeft = before
+      return reached && ['auto','scroll'].includes(getComputedStyle(el).overflowX)
+    }
+    try {
+      const checks = [host,host.querySelector('.aiur-bo'),one('header'),one('meta'),one('summary'),
+        one('counts'),one('cards'),one('card'),label,one('waves'),one('tickets')]
+      return {
+        overflow: checks.filter(el=>el.scrollWidth>el.clientWidth+1).map(el=>el.className),
+        table: scrolls(one('table-wrap')), graph: scrolls(one('graph-wrap')),
+        stacked: one('card-count').getBoundingClientRect().top >= label.getBoundingClientRect().bottom,
+      }
+    } finally {
+      host.style.maxWidth = saved
+      label.textContent = previous
+    }
+  },narrow)
+  const normal = {overflow:[],table:phone,graph:phone,stacked:phone}
+  assert.deepEqual(await measure(false),normal)
+  assert.deepEqual(await measure(true),{overflow:[],table:true,graph:true,stacked:true})
+  assert.deepEqual(await measure(false),normal)
+}
+
 async function check(width,theme) {
   const phone = width<=390, errors=[]
   const page=await browser.newPage({offline:true,serviceWorkers:'block',reducedMotion:'reduce',timezoneId:'UTC',
@@ -116,6 +165,7 @@ async function check(width,theme) {
       await hit('[data-v="'+tab+'"]')
       await expect($(origin)).toBeVisible()
       await expect($('.bd-vp')).toContainText('42%')
+      if (tab==='build-order') await checkOrderWidth(page,phone)
       if (tab!=='kanban') await screen(tab)
       await hit(origin)
       await expect(input).toHaveValue('Leave room for a thumb')

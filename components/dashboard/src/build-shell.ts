@@ -8,37 +8,70 @@ export type Page = Exclude<typeof pages[number], 'Build'>
 /** @internal */
 export type Theme = 'dark' | 'light'
 
-function dragRail(root: HTMLElement, frame: HTMLElement) {
+// V0 nav-toggle-hook.js, with the choice local to this mount.
+function dragRail(root: HTMLElement, desktop: MediaQueryList, signal: AbortSignal) {
   const grip = labelled(node('div','ax-drag aiur-shell__drag'), 'Resize navigation', 'separator')
   grip.tabIndex = 0
+  grip.title = 'Drag to resize or click to toggle'
   grip.setAttribute('aria-orientation', 'vertical')
   grip.setAttribute('aria-valuemin', '60')
   grip.setAttribute('aria-valuemax', '188')
-  const set = (closed: boolean) => {
-    grip.dataset.navCollapsed = String(closed)
-    root.classList.toggle('nav-collapsed', closed)
-    grip.setAttribute('aria-valuenow', closed ? '60' : '188')
+  let collapsed = false
+  let drag: { id: number, x: number, width: number } | undefined
+  function show(width: number) {
+    root.classList.toggle('nav-collapsed', width < 124)
+    grip.setAttribute('aria-valuenow', String(width))
   }
-  set(false)
+  function settle(closed: boolean) {
+    const pointer = drag?.id
+    drag = undefined
+    if (pointer !== undefined && grip.hasPointerCapture(pointer)) grip.releasePointerCapture(pointer)
+    root.classList.remove('nav-drag')
+    root.style.removeProperty('--navw')
+    collapsed = closed
+    grip.dataset.navCollapsed = String(closed)
+    show(closed ? 60 : 188)
+  }
+  settle(false)
+  desktop.addEventListener('change', () => { if (drag) settle(collapsed) }, { signal })
   grip.addEventListener('keydown', event => {
-    const collapse = ['ArrowLeft', 'Home'].includes(event.key)
-    if (!collapse && !['ArrowRight', 'End'].includes(event.key)) return
+    const toggle = event.key === 'Enter' || event.key === ' '
+    const close = event.key === 'ArrowLeft' || event.key === 'Home'
+    if (!toggle && !close && event.key !== 'ArrowRight' && event.key !== 'End') return
     event.preventDefault()
-    set(collapse)
+    if (!toggle || !event.repeat) settle(toggle ? !collapsed : close)
   })
-  grip.addEventListener('pointerdown', event => grip.setPointerCapture(event.pointerId))
+  grip.addEventListener('pointerdown', event => {
+    if (!desktop.matches || drag || event.button !== 0) return
+    grip.setPointerCapture(event.pointerId)
+    drag = { id:event.pointerId, x:event.clientX, width:collapsed ? 60 : 188 }
+    root.classList.add('nav-drag')
+  })
   grip.addEventListener('pointermove', event => {
-    if (grip.hasPointerCapture(event.pointerId)) set(event.clientX - frame.getBoundingClientRect().left < 124)
+    if (drag?.id !== event.pointerId) return
+    const width = Math.max(60, Math.min(188, Math.round(drag.width + event.clientX - drag.x)))
+    root.style.setProperty('--navw', width + 'px')
+    show(width)
   })
+  grip.addEventListener('pointerup', event => {
+    if (drag?.id !== event.pointerId) return
+    const delta = event.clientX - drag.x
+    settle(Math.abs(delta) <= 3 ? !collapsed : drag.width + delta < 124)
+  })
+  const cancel = (event: PointerEvent) => { if (event.pointerId === drag?.id) settle(collapsed) }
+  grip.addEventListener('pointercancel', cancel)
+  grip.addEventListener('lostpointercapture', cancel)
   return grip
 }
 
-function navigation(root: HTMLElement, frame: HTMLElement, links: Partial<Record<Page, () => void>>) {
+function navigation(links: Partial<Record<Page, () => void>>, home: () => void) {
   const sidebar = node('aside', 'sidenav aiur-shell__sidebar')
   const rail = node('div', 'aiur-shell__rail has-meters')
   const nav = labelled(node('nav', 'sidenav-nav aiur-shell__nav'), 'Views')
+  const build = node('button')
   for (const name of pages) {
-    const item = node('button', 'snav aiur-shell__item')
+    const item = name === 'Build' ? build : node('button')
+    item.className = 'snav aiur-shell__item'
     item.type = 'button'
     item.title = name
     const glyph = node('span','snav-ic aiur-shell__icon')
@@ -46,7 +79,7 @@ function navigation(root: HTMLElement, frame: HTMLElement, links: Partial<Record
     item.append(glyph, node('span','snav-label aiur-shell__label',name))
     if (name === 'Build') {
       item.setAttribute('aria-current','page')
-      item.onclick = () => root.scrollTo(0, 0)
+      item.onclick = home
     } else {
       const run = links[name]
       if (run) item.onclick = run
@@ -59,8 +92,19 @@ function navigation(root: HTMLElement, frame: HTMLElement, links: Partial<Record
     nav.append(item)
   }
   rail.append(nav)
-  sidebar.append(dragRail(root, frame), rail)
-  return { sidebar, rail }
+  sidebar.append(rail)
+  function showRunning(count: number, signal: AbortSignal) {
+    const badge = node('span','snav-c aiur-shell__count',String(count))
+    badge.title = count + (count === 1 ? ' ticket' : ' tickets') + ' running in this snapshot'
+    badge.setAttribute('aria-hidden','true')
+    build.setAttribute('aria-description',badge.title)
+    build.append(badge)
+    signal.addEventListener('abort', () => {
+      badge.remove()
+      build.removeAttribute('aria-description')
+    }, { once:true })
+  }
+  return { sidebar, rail, showRunning }
 }
 
 function settings(root: HTMLElement, signal: AbortSignal) {
@@ -91,9 +135,11 @@ function settings(root: HTMLElement, signal: AbortSignal) {
   host.addEventListener('keydown', event => {
     if (event.key === 'Escape' && !menu.hidden) { toggle(); gear.focus() }
   })
-  document.addEventListener('pointerdown', event => {
+  const closeOutside = (event: Event) => {
     if (!menu.hidden && !host.contains(event.target as Node)) toggle()
-  }, { signal })
+  }
+  document.addEventListener('pointerdown', closeOutside, { signal })
+  document.addEventListener('focusin', closeOutside, { signal })
   return host
 }
 
@@ -127,7 +173,12 @@ export function shell(theme: Theme, links: Partial<Record<Page, () => void>>, si
   const build = node('div','bd-root kanban-view')
   build.dataset.node = 'build-root'
   page.append(build)
-  const { sidebar, rail } = navigation(root, frame, links)
+  const desktop = matchMedia('(min-width: 961px)')
+  const { sidebar, rail, showRunning } = navigation(links, () => {
+    root.scrollTo(0, 0)
+    body.scrollTo(0, 0)
+  })
+  sidebar.prepend(dragRail(root,desktop,signal))
   layout.append(sidebar, page)
   frame.append(heading, layout)
   main.append(frame)
@@ -142,7 +193,6 @@ export function shell(theme: Theme, links: Partial<Record<Page, () => void>>, si
   })
   for (const el of [root,heading,sidebar]) measure.observe(el)
   signal.addEventListener('abort',()=>measure.disconnect(),{once:true})
-  const desktop = matchMedia('(min-width: 961px)')
   function placeUsage(usage: HTMLElement, signal: AbortSignal) {
     function place() {
       if (signal.aborted) return
@@ -154,7 +204,7 @@ export function shell(theme: Theme, links: Partial<Record<Page, () => void>>, si
     signal.addEventListener('abort', () => usage.remove(), { once: true })
     place()
   }
-  return { root, main, build, label, status, placeUsage }
+  return { root, main, build, label, status, placeUsage, showRunning }
 }
 
 /** @internal */

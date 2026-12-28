@@ -180,11 +180,13 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
   function paint(data: Render, owner: AbortController, focus?: string) {
     const { all, stamp } = data, { signal } = owner
     const gate = { stamp, signal, current:()=>current(owner), accepts:(sample: BuildStamp)=>!!matches(stamp,sample) && current(owner) }
+    const runs = host.runs
     const selectedRows = filterBoard(all,state.filters,filter=>gate.current() ? read(host,stamp,filter) : undefined,
-      row=>agentTags(gate,row,host.runs))
+      row=>agentTags(gate,row,runs))
     if (!current(owner)) return
     if (!selectedRows) return unavailable()
-    const { board, menus } = selectedRows
+    const { board, menus, running } = selectedRows
+    if (runs && running !== undefined) frame.showRunning(running,signal)
     const display = { ...state, density: state.density ?? (small ? 'line' : 'full') }
     const change = (mutate: () => void, key?: string) => {
       if (!current(owner)) return
@@ -237,7 +239,7 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
       const openCard = host.ticket ? (row: Ticket, origin: HTMLElement) => show(row, origin, owner, board.ageMs) : undefined
       draw(vp,view => {
         const more = () => change(() => { state.count += step },'more')
-        const grid = kanban(board,display,more,openCard,row => reading(view,row,host.runs))
+        const grid = kanban(board,display,more,openCard,row => reading(view,row,runs))
         if (view.current()) vp.append(grid)
       })
     } else {

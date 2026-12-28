@@ -145,7 +145,7 @@ SOFTWARE.
   .aiur-bo-counts b { font-size: var(--aiur-text-md); }
   .aiur-bo-counts span { color: var(--aiur-color-muted); font-size: var(--aiur-text-xs); }
 
-  .aiur-bo-cards { display: grid; gap: var(--aiur-space-2); }
+  .aiur-bo-cards { container: aiur-bo-lanes / inline-size; display: grid; gap: var(--aiur-space-2); }
 
   .aiur-bo-card-list, .aiur-bo-feature-list, .aiur-bo-wave-list, .aiur-bo-critical-list,
   .aiur-bo-legend-list, .aiur-bo-gate-list {
@@ -372,7 +372,7 @@ SOFTWARE.
     .aiur-bo-bar > span { transition: width var(--aiur-motion-fast) var(--aiur-ease-standard); }
   }
 
-  @media (max-width: 640px) {
+  @container aiur-bo-lanes (max-width: 640px) {
     .aiur-bo-card { grid-template-columns: 1fr; }
   }
 }
