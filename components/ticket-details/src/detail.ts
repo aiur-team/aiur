@@ -14,8 +14,13 @@ type HoldKind = { kind: 'paused' | 'blocked' | 'waiting', untilMs?: number }
 export type Hold = HoldKind & ({ restricted?: false, id: string, reason: string, release: string } | { restricted: true, id?: string, reason?: string, release?: string })
 /** A step and the results it needs. producer is the only one whose result counts. met is null while nobody knows. */
 export type Step = { id: string, needs: readonly { producer: string, milestone: string, met: boolean | null }[] }
-/** A message to one attempt. Only the receipt of that attempt and message shows that a turn read it. */
-export type Reply = { id: string, attempt: string, worker: string, queued: boolean, receipt?: { message: string, attempt: string, turn: string } | null }
+/** A message to one worker attempt. Only a matching turn receipt establishes consumption. */
+export type Reply = {
+  id: string, attempt: string, worker: string, queued: boolean
+  /** Include only for an observed endpoint receipt. Copy the enclosing reading time, not the event time. */
+  endpoint?: { message: string, attempt: string, worker: string, observedMs: number } | null
+  receipt?: { message: string, attempt: string, turn: string } | null
+}
 
 /** The separate evidence owners of one ticket. Leave out a source that was never asked. */
 export type Sources = {
@@ -58,14 +63,14 @@ export function projectDetail(selected: TicketKey, atMs: number, sources: Source
   const key = copyKey(selected)
   if (!keys.every(name => text(key[name])) || !time(atMs)) return 'invalid'
 
-  function section<T, V>(reading: Reading<T> | undefined, show: (value: T, current: boolean) => V | undefined): Section<V> {
+  function section<T, V>(reading: Reading<T> | undefined, show: (value: T, current: boolean, observedMs: number | null) => V | undefined): Section<V> {
     if (!reading) return { status: 'unknown' }
     if (reading.status !== 'read') return { status: oneOf(reading.status, 'denied', 'missing', 'stale') ? reading.status : 'unavailable' }
     try {
       const { key: found, observedMs, value } = reading
       // Another ticket's answer is not shown at all, not even as history.
       if (keys.some(name => name !== 'generation' && found[name] !== key[name]) || !text(found.generation)) return { status: 'missing' }
-      const current = found.generation === key.generation, shown = show(value, current)
+      const current = found.generation === key.generation, shown = show(value, current, observedMs)
       if (shown !== undefined) return { status: current ? 'current' : 'historical', generation: found.generation,
         observedMs: time(observedMs) ? observedMs : null, checkedAgoMs: since(observedMs, atMs), value: shown }
     } catch { /* One broken answer must not take the other sections with it. */ }
@@ -83,6 +88,8 @@ export function projectDetail(selected: TicketKey, atMs: number, sources: Source
   })
   const pull = section(sources.pull, ({ number, head }) => time(number) && text(head) ? { number, head } : undefined)
   const head = pull.status === 'current' ? pull.value.head : null
+  const assignment = section(sources.attempt, ({ id, worker, outcome }) =>
+    [id, worker].every(text) && oneOf(outcome, 'running', 'failed', 'stopped', 'finished', 'unknown') ? { id, worker, outcome } : undefined)
   /** Does a result belong to the head that the pull request owner reported? Two owners can have looked at different times, so another head is not always an older one. */
   const appliesTo = (its: string, current: boolean) => !current || head === null ? 'unknown' as const : its === head ? 'currentHead' as const : 'otherHead' as const
 
@@ -103,8 +110,7 @@ export function projectDetail(selected: TicketKey, atMs: number, sources: Source
       // This says only that the needed results exist. The holds still stand next to it.
       return text(id) && waitsFor ? { id, ready: current && waitsFor.every(need => need.met === true), waitsFor: waitsFor.filter(need => need.met !== true) } : undefined
     })),
-    attempt: section(sources.attempt, ({ id, worker, outcome }) =>
-      [id, worker].every(text) && oneOf(outcome, 'running', 'failed', 'stopped', 'finished', 'unknown') ? { id, worker, outcome } : undefined),
+    attempt: assignment,
     claim: section(sources.claim, ({ holder, acquiredMs, expiresMs }, current) => {
       if (!text(holder)) return
       const checked = sources.claim?.status === 'read' ? sources.claim.observedMs : null, seen = since(checked, atMs) !== null
@@ -124,10 +130,17 @@ export function projectDetail(selected: TicketKey, atMs: number, sources: Source
       // Anything but a clear "no gap" is a gap.
       return shown && { attempts: shown, gap: gap !== false }
     }),
-    replies: section(sources.replies, rows => list(rows, ({ id, attempt, worker, queued, receipt }) => {
+    replies: section(sources.replies, (rows, current, observedMs) => list(rows, reply => {
+      const { id, attempt, worker, queued, receipt, endpoint } = reply
       if (![id, attempt, worker].every(text)) return
-      const consumed = !!receipt && receipt.message === id && receipt.attempt === attempt && text(receipt.turn)
-      return { id, attempt, worker, delivery: consumed ? 'consumed' as const : queued === true ? 'queued' as const : 'unknown' as const }
+      if (assignment.status === 'current' && assignment.value.id === attempt && assignment.value.worker !== worker)
+        return { id, attempt, worker, delivery: 'unknown' as const }
+      if (receipt?.message === id && receipt.attempt === attempt && text(receipt.turn))
+        return { id, attempt, worker, delivery: 'consumed' as const }
+      if (current && endpoint?.message === id && endpoint.attempt === attempt && endpoint.worker === worker &&
+          endpoint.observedMs === observedMs && since(observedMs, atMs) !== null)
+        return { id, attempt, worker, delivery: 'delivered' as const }
+      return { id, attempt, worker, delivery: queued === true ? 'queued' as const : 'unknown' as const }
     })),
     progress: section(sources.progress, ({ attempt, turn, text: said }) => [attempt, turn, said].every(text) ? { attempt, turn, text: said } : undefined),
   }

@@ -93,7 +93,7 @@ function describe(detail: Detail): [name: string, lines: string[], note: string]
     row('Checks', detail.checks, checks => checks.map(({ name, result, head, appliesTo }) => name + ' · ' + result + ' · ' + applies[appliesTo] + ' ' + head)),
     row('Review', detail.review, ({ state, head, appliesTo }) => [{ outstanding: 'Waiting for a review', approved: 'Approved', changesRequested: 'Changes requested' }[state] + ' · ' + applies[appliesTo] + ' ' + head]),
     row('Progress', detail.progress, ({ attempt, text }) => [text, 'attempt ' + attempt]),
-    row('Messages', detail.replies, replies => replies.map(({ id, attempt, worker, delivery }) => id + ' to ' + worker + ', attempt ' + attempt + ' · ' + { consumed: 'read', queued: 'waiting', unknown: 'not known if it arrived' }[delivery])),
+    row('Messages', detail.replies, replies => replies.map(({ id, attempt, worker, delivery }) => id + ' to ' + worker + ', attempt ' + attempt + ' · ' + { consumed: 'read', delivered: 'delivered to endpoint', queued: 'waiting', unknown: 'not known if it arrived' }[delivery])),
     row('Attempts', detail.history, ({ attempts, gap }) => [...attempts, ...gap ? ['Some are missing'] : []]),
   ]
 }

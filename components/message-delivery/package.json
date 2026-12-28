@@ -10,6 +10,7 @@
     "dist/policy.js", "dist/policy.d.ts",
     "dist/settings.js", "dist/settings.d.ts",
     "dist/receipts.js", "dist/receipts.d.ts",
+    "dist/messageShow.js", "dist/messageShow.d.ts",
     "NOTICE"
   ],
   "exports": {
@@ -17,6 +18,7 @@
     "./listenerShow": { "types": "./dist/listenerShow.d.ts", "import": "./dist/listenerShow.js" },
     "./listenerSet": { "types": "./dist/listenerSet.d.ts", "import": "./dist/listenerSet.js" },
     "./policy": { "types": "./dist/policy.d.ts", "import": "./dist/policy.js" },
+    "./messageShow": { "types": "./dist/messageShow.d.ts", "import": "./dist/messageShow.js" },
     "./settings": { "types": "./dist/settings.d.ts", "import": "./dist/settings.js" }
   }
 }
