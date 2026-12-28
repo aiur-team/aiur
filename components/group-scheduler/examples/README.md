@@ -15,6 +15,30 @@ The lead calls `planTeam(batch, catalog, now)` once per snapshot. This is a prev
 
 An eligible review goes to someone other than the writer. A repair stays with the writer. The scheduler then considers fresh tickets in the original order. A cycle blocks its members and dependents while unrelated work continues. Inspect `held` for missing evidence.
 
-Recheck each choice against live state, checkout and available capacity before recording a grant. Prepare the role and skill packet for the specific task. Keep the original operation ID and the [private Work Claims journal](../../work-claims/examples/README.md) before delivery. After an interrupted reply, look up that ID. Reusing it retrieves the historical decision, including an earlier loss. Use a fresh operation only for a new, reconciled decision.
+## Prepare before handoff
 
-The lead still authenticates participants, resolves aliases, accepts evidence and checks the merge independently. Never infer a stopped worker, clean checkout or successful PR from a timeout.
+For a trusted lead with existing workers, [team.mts](team.mts) joins Build Order, Scheduler, Work Claims and the [worker packet](../../../CONTRIBUTORS.md#hand-over-a-follow-up). Supply one durable operation key per attempt. Keep the input and the original key private before calling.
+
+```ts
+const host = { desk, repoId, now, current, verify, ...localWriters(project) }
+const { ready, held } = await prepareTeam(batch, catalog, steps, host)
+```
+
+| Input | What the lead supplies |
+| --- | --- |
+| `steps` | Map issue number to operation, expected prior generation, lease length, approved branch, scope, languages, stop condition and acceptance check. |
+| `current` | Recheck this authenticated worker, capacity sample, permissions, funding, live issue, PR and target. Exclude other claims. Recognize only our confirmed effects on the ticket. |
+| `project` | [Local writer inputs](prepare.mts) for one trusted repository. Give each new ticket its own path, generation, reviewed slug, scope, notice policy and deadline. Share one [setup host](../../workspace-prewarming/examples/README.md) for identical inputs. |
+| `verify` | Check the prepared branch and commit, ownership record, actual tools, permitted skills and delivery route to this session. A reader needs only trusted context and read access. |
+
+`localWriters` covers new branches. Its [Tickets adapter](../../group-tickets/examples/publication.md) requires a verified destination. For GitHub, use one supervised publisher. Recheck access and live facts before each action, persist the intended operation before sending and verify its receipt after sending. A lost response leaves the action unresolved. An existing PR needs a recovery host that checks its exact branch and head. A review skips both workspace and publication.
+
+A ready item still needs a live check and the worker's acknowledgement. Send the packet only to the chosen worker. Confirm the same assignment, packet digest, deadline and scope before edits. If a reply goes missing, use `desk.lookup(op)` and [reconcile the original operation](../../work-claims/examples/README.md). Leave the checkout and ownership intact. Independent tickets can continue.
+
+**Try it locally** with Node 24 in a trusted checkout.
+
+```sh
+node --test components/group-scheduler/examples/{team,prepare}.test.mts
+```
+
+The tests use a real journal, two private Git worktrees, one reusable setup and a local bare remote. They substitute packet content, issue comments and worker replies. The default host runs `node docs/v1.mts assign` from the trusted clean lead checkout. No provider starts here. See [the supervised runs](../../../docs/research/2026-12-27-v0-outcomes/maintainers.md) for live ticket evidence.

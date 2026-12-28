@@ -30,4 +30,24 @@ V0 [resolved a branch](https://github.com/aiur-team/aiur/blob/be8676b3/src/lib/a
 4. **Publish.** The lead created five branch refs at the same approved commit and verified one comment each on [#10103](https://github.com/aiur-team/aiur/issues/10103), [#10112](https://github.com/aiur-team/aiur/issues/10112), [#10113](https://github.com/aiur-team/aiur/issues/10113), [#10114](https://github.com/aiur-team/aiur/issues/10114) and [#10115](https://github.com/aiur-team/aiur/issues/10115). No placeholder commit. The lead supervised those GitHub writes.
 5. **Deliver.** A local code worker and a remote peer reproduced the same assignment independently. Only the peer accepted that ticket. The peer prepared its own local checkout and compared an answer to a fresh request. The first reply established some previously unknown receipt fields. It did not independently authenticate them.
 
-**Limits.** Five acknowledged assignments include the lead. The lead used native messaging locally and Khala remotely. No automatic provider launch, unattended takeover, cross-machine lock or time and token saving was demonstrated. Use the [current contract](../2026-12-15-aiur-v1-component-review/implementation/launch/DISPATCH.md#before-the-first-turn) for the next comparison. Preserve a failed or held start in the record as well as successful work.
+## From assignment to merge
+
+The lead checked each return, requested independent review and released the original assignment after landing. Each merge passed V1 verification again on the target.
+
+| Work | What the exercise established |
+| --- | --- |
+| [Peer receipt](https://github.com/aiur-team/aiur/pull/10116) | A [second live check](https://github.com/aiur-team/aiur/issues/10112#issuecomment-8153214936) matched a prior assignment across machines after the lead reopened the journal. The channel carried the lines manually. |
+| [Workspace](https://github.com/aiur-team/aiur/pull/10118) and [Prewarming](https://github.com/aiur-team/aiur/pull/10117) | The checkout can start on its assigned branch. A repeated attempt preserves edits. Each restored checkout has to pass its own tool check. |
+| [Ticket branch](https://github.com/aiur-team/aiur/pull/10119) | Tickets owns the public ref and notice. The comment identifies the work. The claim still decides who may write. |
+| [Worker report](https://github.com/aiur-team/aiur/pull/10121) | The lead reproduced the digest and matched the PR head. The worker flagged an outdated API index already on the base. A green component run alone could not establish that the published reference was current. The return preserves that open point. |
+
+## Second pickup
+
+At [f6eaba1c](https://github.com/aiur-team/aiur/tree/f6eaba1c57b33d815c5e5d6d0080e00980315428) the lead tested the [combined preparation example](../../../components/group-scheduler/examples/README.md#prepare-before-handoff) against two real issues.
+
+- **Prepared by code.** Scheduler selected two workers. Work Claims reserved separate paths. Each managed worktree started on its own branch at the same pinned target. Both ran the installed toolchain. No fresh install.
+- **Supervised.** The lead verified the target, scope and current claim before each GitHub action. Each issue received one link after readback — [Tickets](https://github.com/aiur-team/aiur/issues/10122#issuecomment-8153852127) and [Dashboard](https://github.com/aiur-team/aiur/issues/10123#issuecomment-8153859578). The lead connected the upstreams and sent the prepared instructions to existing sessions.
+- **Replayed.** Repeating the same batch returned two recovery holds, no new assignments, branches or comments. Both workers regenerated the exact packet and acknowledged before editing. A separate regression test expired one worker's capacity sample during setup. Only its handoff waited.
+- **Tested offline.** Two disposable Git worktrees restored private copies of one build. The local bare remote received both branches. Simulated notice delivery and a deliberately lost reply exercised recovery without another push.
+
+**Limits.** The first five acknowledged assignments include the lead. The lead used native messaging locally and Khala remotely. No automatic provider launch, unattended takeover, cross-machine lock or time and token saving was demonstrated. Use the [current contract](../2026-12-15-aiur-v1-component-review/implementation/launch/DISPATCH.md#before-the-first-turn) for the next comparison. Preserve a failed or held start in the record as well as successful work.

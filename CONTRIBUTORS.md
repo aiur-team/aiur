@@ -27,6 +27,12 @@ Keep Python out of V1 code, helper scripts and required tools. Reuse V0 behavior
 
 Prefer an existing component, standard API or maintained library that passes the same example. For a new dependency, document the missing capability, license, version, cost and failure behavior. A popular plugin is no reason to install its hooks.
 
+## Start a coordinated task
+
+1. **Lead.** Use the [Scheduler handoff](components/group-scheduler/examples/README.md#prepare-before-handoff) before assigning an active worker. Check the current ticket, exact commit, scope and claim. Prepare a private checkout, branch and working tools. Where authorized, publish that ref and verify one link on the issue. Reviews stay read-only.
+2. **Worker.** Match the role packet and required guides to the trusted base. Confirm the assignment with the lead before editing. Stop on a changed scope, missing tool, stale claim or uncertain prior attempt.
+3. **Authorized writer.** [Save each tested milestone](docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/CLOUD.md#published-work). Check publication before pushing. If the lead owns commits, send the tested paths and evidence instead. At handoff, report the upstream revision or hold, pending edits, checks and stopped helpers. Keep the [original claim](components/work-claims/examples/README.md) until the lead verifies the return.
+
 ## Hand over a follow-up
 
 A follow-up ticket has no packet of its own. The lead names its original in a small file and prepares one text for the worker.
