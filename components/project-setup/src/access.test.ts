@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { checkTable } from '../../verify/src/table.ts'
 import { inspect, type Plan } from '../../verify/src/evidence.ts'
 import assert from 'node:assert/strict'
-import { previewAccess, applyAccess, matchAccess, recoverAccess, type AccessHost, type AccessState } from './access.ts'
+import { previewAccess, describeAccess, applyAccess, matchAccess, recoverAccess, type AccessHost, type AccessState } from './access.ts'
 
 // Native routes are in memory. Revisions and operation receipts survive the simulated lost reply.
 function fixture() {
@@ -26,6 +26,95 @@ function fixture() {
   }
   return { state, host, writes: () => writes }
 }
+
+function mapped(edge: 'funnel' | 'cloudflare') {
+  const slot = fixture()
+  const { host, state } = slot
+  if (edge === 'cloudflare') {
+    state.protection = 'github-signature'
+    state.listener = 405
+  }
+  const { route, planDigest } = previewAccess(edge, host)
+  assert.ok(route)
+  state.revision = '2'
+  state.mapping = { route, installedBy: planDigest }
+  state.grant = { revision: state.revision, settings: state.settings, installedBy: planDigest }
+  return { ...slot, grant: state.grant }
+}
+
+test('a local 401 and an outside 503 leave sign-in and the cause of the HTTP error unverified', () => {
+  const { host, state, writes } = mapped('funnel')
+  state.outside = 503
+  const current = previewAccess('funnel', host)
+  assert.deepEqual([current.active, current.gaps], [true, []])
+  const saved = structuredClone(current)
+  assert.deepEqual(describeAccess(current), {
+    listener: { state: 'responded', status: 401 }, mapping: 'matched', grant: 'verified',
+    outside: { state: 'http_error', status: 503 }, session: 'unverified', delivery: null, fallback: null,
+  })
+  assert.deepEqual(current, saved)
+  state.outside = 401
+  const challenged = describeAccess(previewAccess('funnel', host))
+  assert.deepEqual(challenged.outside, { state: 'responded', status: 401 })
+  assert.equal(challenged.session, 'unverified')
+  assert.equal(writes(), 0)
+})
+
+test('local details need one local inspection and no outside observation', () => {
+  const { host, state } = fixture()
+  state.outside = 503
+  const inspected: string[] = []
+  const local = previewAccess('local', { ...host, inspect: edge => {
+    inspected.push(edge)
+    return state
+  } })
+  const expected = { listener: { state: 'responded', status: 401 }, mapping: null, grant: null,
+    outside: null, session: 'unverified', delivery: null, fallback: null }
+  for (let i = 0; i < 20; i++) assert.deepEqual(describeAccess(local), expected)
+  assert.deepEqual(inspected, ['local'])
+})
+
+test('an unknown slot, an absent mapping and another target stay distinct', () => {
+  const { host, state } = fixture()
+  state.outside = 200
+  const absent = previewAccess('serve', host)
+  assert.ok(absent.route)
+  assert.equal(describeAccess(absent).mapping, 'absent')
+  state.mapping = 'unknown'
+  assert.equal(describeAccess(previewAccess('serve', host)).mapping, 'unknown')
+  state.mapping = { route: absent.route, installedBy: null }
+  state.port++
+  const wrong = describeAccess(previewAccess('serve', host))
+  assert.equal(wrong.mapping, 'mismatch')
+  assert.deepEqual(wrong.outside, { state: 'unknown', status: null })
+  assert.equal(wrong.grant, 'unknown')
+  const lost = previewAccess('serve', { ...host, inspect() { throw Error('private host details') } })
+  assert.deepEqual(describeAccess(lost), {
+    listener: { state: 'unknown', status: null }, mapping: 'unknown', grant: 'unknown',
+    outside: { state: 'unknown', status: null }, session: 'unverified', delivery: null, fallback: null,
+  })
+})
+
+test('a hook response never proves delivery and a rollback cannot vouch for the grant', () => {
+  const { host, state, grant } = mapped('cloudflare')
+  const read = () => describeAccess(previewAccess('cloudflare', host))
+  assert.equal(read().fallback, 'poll_if_authorized')
+  state.outside = 200
+  assert.deepEqual(read(), {
+    listener: { state: 'responded', status: 405 }, mapping: 'matched', grant: 'verified',
+    outside: { state: 'responded', status: 200 }, session: null, delivery: 'unverified', fallback: null,
+  })
+  state.outside = 503
+  assert.equal(read().fallback, 'poll_if_authorized')
+  state.grant = null
+  assert.equal(read().grant, 'unverified')
+  assert.equal(describeAccess(previewAccess('cloudflare', host, grant)).grant, 'unknown')
+  state.grant = grant
+  state.nowMs = null
+  assert.equal(read().grant, 'unknown')
+  state.nowMs = state.expiresAtMs
+  assert.equal(read().grant, 'expired')
+})
 
 test('local never proposes a tool. Serve and Funnel expose only their reviewed path and read back rollback', () => {
   for (const [kind, path] of [['serve', 'dashboard'], ['funnel', 'build-order']] as const) {

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { createHmac } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
-import { applyAccess, matchAccess, previewAccess, recoverAccess } from '@aiur/project-setup/access'
+import { applyAccess, describeAccess, matchAccess, previewAccess, recoverAccess } from '@aiur/project-setup/access'
 import { dispatchScoped } from '@aiur/web-api-host/dispatch'
 import { receiveComment } from '@aiur/repository-mirror/comment'
 import { checkpointSweep } from '@aiur/repository-mirror/sweep'
@@ -36,6 +36,7 @@ function slot(edge) {
   }
   return {
     state,
+    describe: () => describeAccess(previewAccess(edge, host)),
     match: (fields = {}) => matchAccess(edge, host, { ...plan.route, headers: {}, ...fields }),
     remove() {
       const receipt = recoverAccess(JSON.parse(JSON.stringify(plan)), { inspect: host.inspect })
@@ -52,6 +53,11 @@ test('installed hosts enforce a route deadline independently of sign-in, hook id
   const grant = { viewer: 'operator', project: 'demo', ticket: '42', revision: 'one', operation: 'view', permission: 'read' }
   for (const name of ['serve', 'funnel']) {
     const edge = slot(name)
+    edge.state.outside = 503
+    assert.deepEqual(edge.describe(), {
+      listener: { state: 'responded', status: 401 }, mapping: 'matched', grant: 'verified',
+      outside: { state: 'http_error', status: 503 }, session: 'unverified', delivery: null, fallback: null,
+    })
     const current = edge.match()
     assert.equal(current.audience, name === 'serve' ? 'tailnet' : 'public')
     assert.equal(edge.match({ headers: { Cookie: 'session' } }), null)
@@ -73,6 +79,7 @@ test('installed hosts enforce a route deadline independently of sign-in, hook id
     signedIn = true
     assert.deepEqual(await (await read(19)).json(), { title: 'Build', revision: 'report' })
     edge.state.settings = 'changed'
+    assert.equal(edge.describe().grant, 'unverified')
     assert.equal((await read(19)).status, 403)
     edge.state.settings = 'one'
     const late = await read(20)
@@ -100,7 +107,9 @@ test('installed hosts enforce a route deadline independently of sign-in, hook id
   assert.equal(receive({ ...packet, signature: '' }), 'denied')
   assert.equal(receive(packet), 'emit')
   assert.equal(receive(packet), 'duplicate')
+  assert.equal(hook.describe().delivery, 'unverified')
   hook.state.nowMs = 20
+  assert.equal(hook.describe().fallback, 'poll_if_authorized')
   assert.equal(receive(packet), 'denied')
   hook.remove()
   const seen = []
@@ -111,4 +120,5 @@ test('installed hosts enforce a route deadline independently of sign-in, hook id
   assert.deepEqual(seen, ['31'])
   local.state.nowMs = 30
   assert.equal(local.match().audience, 'loopback')
+  assert.equal(local.describe().outside, null)
 })

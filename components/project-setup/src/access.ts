@@ -109,6 +109,46 @@ export function previewAccess(edge: Edge, host: AccessHost, undo?: Receipt) {
   return { ...plan, planDigest: digest(plan) }
 }
 
+type AccessPreview = ReturnType<typeof previewAccess>
+
+function observedResponse(value: number | null, hook: boolean) {
+  const code = status(value)
+  if (code === null) return { state: 'unknown', status: null } as const
+  const responded = code < 400 || code === 401 || (hook && code === 405)
+  return { state: responded ? 'responded' : 'http_error', status: code } as const
+}
+
+function selectedMapping({ edge, route, active, gaps }: AccessPreview) {
+  if (edge === 'local') return null
+  if (!route || gaps.includes('mapping')) return 'unknown'
+  if (active) return 'matched'
+  return gaps.includes('occupied slot') ? 'mismatch' : 'absent'
+}
+
+function observedGrant(plan: AccessPreview) {
+  if (plan.edge === 'local') return null
+  // Removal deliberately skips the live grant check.
+  if (!plan.active || !plan.route || 'undo' in plan || plan.gaps.includes('route lifetime')) return 'unknown'
+  if (plan.gaps.includes('route expired')) return 'expired'
+  return plan.gaps.includes('route grant') ? 'unverified' : 'verified'
+}
+
+/**
+ * Explain a trusted preview without another inspection. Null means the check does not apply.
+ * A verified grant describes the installation at inspection time. The host still checks each session
+ * or hook delivery. Polling requires its own approval. No route details or receipts leave this read.
+ */
+export function describeAccess(plan: AccessPreview) {
+  const hook = plan.edge === 'cloudflare'
+  const mapping = selectedMapping(plan)
+  const listener = observedResponse(plan.listener, hook)
+  const outside = mapping === null ? null : observedResponse(mapping === 'matched' ? plan.outside : null, hook)
+  const fallback = hook && (plan.gaps.length > 0 || outside?.state !== 'responded')
+  return { listener, mapping, grant: observedGrant(plan), outside,
+    session: hook ? null : 'unverified', delivery: hook ? 'unverified' : null,
+    fallback: fallback ? 'poll_if_authorized' : null } as const
+}
+
 /**
  * Re-read before and after one approved change. A lost reply never triggers another write.
  * Approval comes independently from the owner. Keep the receipt for rollback. The trusted
