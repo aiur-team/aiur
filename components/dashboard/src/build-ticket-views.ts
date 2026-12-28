@@ -1,4 +1,5 @@
 // Adapted from Aiur V0 be8676b3, build-home/modal/header.js and conversation.js.
+import { pageSize as limit, trackReading, windowFor, type Reading } from './build-ticket-reading.ts'
 import type { History } from '../../ticket-details/src/controller.ts'
 import type { Detail } from '../../ticket-details/src/detail.ts'
 import { button, labelled, node } from './build-dom.ts'
@@ -88,17 +89,19 @@ export function summary(detail: Detail, plan?: { qpos: number | null, wave?: num
   return area
 }
 
-const limit = 60
 /** @internal Render a bounded window. The controller owns the paging cursor and validates late pages. */
-export function transcript(source: string, history: History | undefined, detail: Detail, load: () => Promise<History | null>) {
+export function transcript(source: string, history: History | undefined, detail: Detail, load: () => Promise<History | null>, reading?:Reading) {
   const log = labelled(node('section','cv-log'), source === 'chat' ? 'Agent transcript' : source+' history')
   log.tabIndex = 0
   let entries = history?.entries ?? []
   const messages = new Map(source === 'chat' && detail.replies.status === 'current' ? detail.replies.value.map(message => [message.id,message]) : [])
   const active = detail.attempt.status === 'current' ? detail.attempt.value : null
-  function draw(end: number) {
+  const initial = windowFor(entries,reading?.mark)
+  const position = reading && trackReading(log,reading,entries,()=>draw(entries.length),initial)
+  function draw(end: number, missing=false) {
     const from = Math.max(0,end-limit)
     log.replaceChildren()
+    if (missing) log.append(node('p','cv-sys','Earlier position unavailable'))
     if (from > 0 || history?.cursor) {
       const older = button('cv-more','Earlier', async () => {
         if (from) { draw(from); log.focus(); return }
@@ -126,7 +129,8 @@ export function transcript(source: string, history: History | undefined, detail:
     }
     if (end < entries.length) log.append(button('cv-more','Newer', () => { draw(Math.min(entries.length,end+limit)); log.focus() }))
     log.scrollTop = 0
+    position?.draw(entries,from,end)
   }
-  draw(entries.length)
-  return log
+  draw(initial.end,initial.missing)
+  return { log,position }
 }
