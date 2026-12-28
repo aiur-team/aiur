@@ -166,12 +166,12 @@ function attach(root: HTMLElement, theme: 'dark'|'light', extra:Views = false) {
       return mounted.refresh()
     },
     alter(name:string) {
-      frame=structuredClone(data[0])
+      frame=structuredClone(data[name==='incomplete-roster'?4:0])
       const proof=frame.evidence
       if(name==='untimed')delete proof.startedAtMs
       if(name==='wrong-repo')proof.stamp={...proof.stamp,repository:'foreign'}
       if(name==='wrong-executor')proof.stamp={...proof.stamp,executor:'other'}
-      if(name==='wrong-attempt')proof.key.attempt='other'
+      if(name==='incomplete-roster'||name==='wrong-attempt')proof.key.attempt='other'
       if(name==='wrong-generation')proof.key.generation='other'
       if(name==='wrong-ticket')proof.key.ticket='999'
       if(name==='wrong-grant')proof.stamp={...proof.stamp,grant:'different'}

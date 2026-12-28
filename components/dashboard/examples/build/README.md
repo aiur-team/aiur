@@ -16,6 +16,8 @@ Choose several lanes, ticket conditions, models or agent states. A ticket can ma
 
 **Model** uses an optional public `model` display name alongside `key` and `source` in the held run reading. Never pass an account or provider identifier as a model. **Agent** shows confirmed running or waiting attempts with the same pause and stall cues as Live agents. Both use matching, unexpired assignment evidence. No current choices leaves that menu disabled. Refresh when a reading changes.
 
+The desktop **Build** badge counts tickets with a running agent across the authorized snapshot, before filters. Zero means none running. The badge disappears without a run reader or if any in-progress ticket lacks current evidence.
+
 ## Optional views
 
 Each optional tab has its own web entry. Omit unused factories, peers and styles. Gantt shares the Timeline stylesheet. None of the tabs fetches data.
