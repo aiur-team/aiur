@@ -39,9 +39,9 @@ export type Effective = {
   session: string, role: string, model?: string | null, effort?: string | null, revision: string
   tools: readonly string[], callsPerTurn?: number, uploadApproved?: boolean
 }
-/** One prompt with the remaining time, spending context and any due progress request. */
+/** One prompt with absolute expiry and time left at dispatch (both ms), spend and any progress request. */
 export type TurnInput = {
-  prompt: string, remainingMs: number, spendCap: string, spent: string | 'unknown', progressRequest?: string
+  prompt: string, deadlineMs: number, remainingMs: number, spendCap: string, spent: string | 'unknown', progressRequest?: string
 }
 /** Adapter that enforces current permissions when opening, restricting and using a worker session. */
 export interface Provider {
@@ -68,6 +68,8 @@ export interface Provider {
 export type Saved = {
   binding: Binding, handle?: string, retired?: boolean, session?: string, delivered: string[]
   turns: number, turnOpen: boolean, spent?: string, progress?: readonly ProgressEvent[]
+  /** Original absolute expiry in ms. Older rows without one support recovery reads only. */
+  deadlineMs?: number
   /** Opaque, immutable ticket attribution saved by the optional usage entry before sending. */
   usageIntent?: { key: string, ticket: string, model: string }
 }
@@ -82,6 +84,12 @@ const present = (value: unknown) => typeof value === 'string' && value.trim().le
 const identified = (binding: Binding) => bindingFields.every(field => present(binding[field])) &&
   [binding.effort, binding.generation, binding.funding].every(value => value === undefined || present(value))
 
+function boundDeadline(saved: Saved | undefined, requested: number) {
+  if (!saved) return requested
+  const prior = saved.deadlineMs
+  return prior !== undefined && Number.isSafeInteger(prior) ? Math.min(prior, requested) : 0
+}
+
 /** @internal A trusted caller rejecting a refresh can retire only its exact binding. Active turns settle normally. */
 export function retireSession(binding: Binding, store: Store): void {
   if (!identified(binding)) return
@@ -95,6 +103,7 @@ export function retireSession(binding: Binding, store: Store): void {
 /**
  * Open or resume a worker and verify its permissions and required instructions before accepting prompts.
  * A matching refresh retires the previous handle even if local validation fails. A pending turn can still settle its cost.
+ * A refresh may shorten this handle's time but cannot extend the attempt's original deadline.
  * @param input - Settings for this handle, captured at entry. The provider still checks live authority at each effect.
  * @param clock - Current time in milliseconds on the same clock as the deadline.
  * @param canUse - A synchronous veto from the caller. Check all required grants and the optional ID, if given.
@@ -125,20 +134,29 @@ export async function openSession(input: Run, provider: Provider, store: Store, 
   if (invalid.length) {
     retireSession(binding, store)
     const allowed = settings.setup && store.transact(attempt, saved => ({
-      result: (!saved || sameBinding(saved.binding, binding)) && typeof admittedAt() === 'number',
+      result: (!saved || sameBinding(saved.binding, binding)) &&
+        typeof admittedAt(undefined, boundDeadline(saved, limits.deadlineMs)) === 'number',
     }))
     return unsupported(invalid, allowed ? settings.setup : undefined)
   }
 
   // Store access and receipt checks may outlast a grant or deadline.
-  function admittedAt(id?: string): number | 'permissions' | 'deadline' {
+  function currentTime(deadlineMs = limits.deadlineMs) {
+    try {
+      const now = clock()
+      return Number.isFinite(now) && now >= 0 && now < deadlineMs ? now : 'deadline'
+    } catch {
+      return 'deadline'
+    }
+  }
+
+  function admittedAt(id?: string, deadlineMs = limits.deadlineMs): number | 'permissions' | 'deadline' {
     try {
       if (generation && store.owns?.(attempt, generation) !== true) return 'permissions'
       if (canUse && canUse(id) !== true) return 'permissions'
       if ((binding.funding !== undefined || provider.funding !== undefined) &&
           provider.funding?.(copyBinding(binding)) !== true) return 'permissions'
-      const now = clock()
-      return Number.isFinite(now) && now < limits.deadlineMs ? now : 'deadline'
+      return currentTime(deadlineMs)
     } catch {
       return 'permissions'
     }
@@ -146,25 +164,29 @@ export async function openSession(input: Run, provider: Provider, store: Store, 
 
   // A resume retires the previous handle before any asynchronous permission check.
   const handle = randomUUID()
-  type Opening = { kind: 'opening', isNew: boolean, session?: string }
+  type Opening = { kind: 'opening', isNew: boolean, session?: string, deadlineMs: number }
     | { kind: 'conflict', original: Binding } | typeof uncertain | ReturnType<typeof unsupported>
   const start = store.transact<Opening>(attempt, saved => {
     if (saved && !sameBinding(saved.binding, binding))
       return { result: { kind: 'conflict', original: copyBinding(saved.binding) } }
     // The outstanding turn may finish accounting. No further prompts may follow on that handle.
     if (saved?.turnOpen) return { result: uncertain, save: { ...saved, retired: true } }
-    const start = admittedAt()
+    const deadlineMs = boundDeadline(saved, limits.deadlineMs)
+    const start = admittedAt(undefined, deadlineMs)
     if (typeof start === 'string') return { result: unsupported([start]), save: saved && { ...saved, retired: true } }
-    const prior = saved ?? { binding, delivered: [], turns: 0, turnOpen: false }
-    return { result: { kind: 'opening', isNew: !saved, session: saved?.session }, save: { ...prior, handle, retired: false, delivered: [] } }
+    const prior = saved ?? { binding, deadlineMs, turns: 0, turnOpen: false }
+    return { result: { kind: 'opening', isNew: !saved, session: saved?.session, deadlineMs },
+      save: { ...prior, handle, retired: false, delivered: [] } }
   })
   if (start.kind !== 'opening') return start
+  limits.deadlineMs = start.deadlineMs
+  if (currentTime() === 'deadline') return unsupported(['deadline'])
   const session = start.session ??
     await (start.isNew ? provider.open(copyBinding(binding)) : provider.find(attempt)).catch(() => null)
   // Session identity survives a late reply. Only the current owner can use it.
   type SetupCheck = number | ReturnType<typeof unsupported> | typeof uncertain
   function checkpoint(change?: Partial<Saved>) {
-    return store.transact<SetupCheck>(attempt, saved => {
+    const checked = store.transact<SetupCheck>(attempt, saved => {
       if (saved?.handle !== handle || saved.retired) return { result: uncertain }
       const now = admittedAt()
       if (typeof now === 'string') return {
@@ -172,6 +194,9 @@ export async function openSession(input: Run, provider: Provider, store: Store, 
       }
       return { result: now, ...(change && { save: { ...saved, ...change } }) }
     })
+    if (typeof checked !== 'number') return checked
+    const now = currentTime()
+    return now === 'deadline' ? unsupported([now]) : now
   }
   if (!session) return uncertain
   const opened = checkpoint({ session })
@@ -205,20 +230,21 @@ export async function openSession(input: Run, provider: Provider, store: Store, 
   let checking = false, delivering = false
   const canLoad = (id: string) => !checking && !delivering && store.transact(attempt, saved => ({
     result: saved?.handle === handle && !saved.retired && !saved.turnOpen && typeof admittedAt(id) === 'number',
-  }))
+  })) && currentTime() !== 'deadline'
 
   // A receipt read can cross a refresh. Count a turn only after the final check.
   function claimTurn(reserve: boolean) {
-    type Admission = { claim: Saved, now: number } | 'busy' | 'turns' | 'stale' | 'permissions' | 'deadline'
-    return store.transact<Admission>(attempt, saved => {
+    type Admission = Saved | 'busy' | 'turns' | 'stale' | 'permissions' | 'deadline'
+    const claim = store.transact<Admission>(attempt, saved => {
       if (saved?.handle !== handle || saved.retired) return { result: 'stale' }
       if (saved.turnOpen) return { result: 'busy' as const }
       const now = admittedAt()
       if (typeof now === 'string') return { result: now }
       if (saved.turns >= limits.turns) return { result: 'turns' }
-      const result = { claim: saved, now }
-      return reserve ? { result, save: { ...saved, turns: saved.turns + 1, turnOpen: true } } : { result }
+      return reserve ? { result: saved, save: { ...saved, turns: saved.turns + 1, turnOpen: true } } : { result: saved }
     })
+    if (!reserve && typeof claim !== 'string' && currentTime() === 'deadline') return 'deadline'
+    return claim
   }
 
   const optional = run.optional.filter(({ digest }) => !guides.has(digest))
@@ -264,16 +290,25 @@ export async function openSession(input: Run, provider: Provider, store: Store, 
       } finally {
         checking = false
       }
-      const admission = claimTurn(true)
-      if (typeof admission === 'string') return { kind: 'stopped', reason: admission } as const
-      const { claim, now } = admission
+      const claim = claimTurn(true)
+      if (typeof claim === 'string') return { kind: 'stopped', reason: claim } as const
+      const now = currentTime()
+      if (now === 'deadline') {
+        // The reservation committed but the prompt has not left this process.
+        return store.transact(attempt, saved => {
+          const result = { kind: 'stopped', reason: 'deadline' } as const
+          if (saved?.handle !== handle || !saved.turnOpen || saved.turns !== claim.turns + 1) return { result }
+          return { result, save: { ...saved, turns: claim.turns, turnOpen: false, retired: true } }
+        })
+      }
       // Missed intervals leave one request, carried by a turn that was happening anyway.
       request = undefined
       if (run.progressIntervalMs > 0 && now >= nextRequestMs) {
         request = attempt + '/' + (claim.turns + 1)
         nextRequestMs = now + run.progressIntervalMs
       }
-      const input = { prompt, remainingMs: limits.deadlineMs - now, spendCap: limits.spendCap, spent: claim.spent ?? 'unknown', ...(request && { progressRequest: request }) }
+      const input = { prompt, deadlineMs: limits.deadlineMs, remainingMs: limits.deadlineMs - now,
+        spendCap: limits.spendCap, spent: claim.spent ?? 'unknown', ...(request && { progressRequest: request }) }
       const requested = request
       const report = (reply: Progress) => requested !== undefined && requested === request && updates.report(reply)
       const worker = { binding: copyBinding(binding), report, milestone: updates.milestone }
