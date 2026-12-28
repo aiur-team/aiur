@@ -177,7 +177,7 @@ test('a ready handle uses its original budget and progress interval with the cur
   assert.equal(session.kind, 'ready')
   f.now = 100
   assert.equal((await session.turn('once')).kind, 'done')
-  assert.deepEqual(f.turns, [{ prompt: 'once', remainingMs: 9900, spendCap: '5 USD', spent: 'unknown', progressRequest: 'a1/1' }])
+  assert.deepEqual(f.turns, [{ prompt: 'once', deadlineMs: 10_000, remainingMs: 9900, spendCap: '5 USD', spent: 'unknown', progressRequest: 'a1/1' }])
   assert.deepEqual(await session.turn('extra'), { kind: 'stopped', reason: 'turns' })
   f.now = 10_000
   assert.equal(await session.loadOptional('layout'), false)
@@ -278,7 +278,7 @@ test('a missing tool starts no turn, and the exact required guides unlock one', 
   const session = await ready(f)
   assert.deepEqual(f.saved().delivered, [H1.digest, H2.digest])
   assert.deepEqual(await session.turn('Review it'), { kind: 'done', output: 'ok' })
-  assert.deepEqual(f.turns, [{ prompt: 'Review it', remainingMs: 10_000, spendCap: '5 USD', spent: 'unknown' }])
+  assert.deepEqual(f.turns, [{ prompt: 'Review it', deadlineMs: 10_000, remainingMs: 10_000, spendCap: '5 USD', spent: 'unknown' }])
   assert.equal(f.opened, 1)
 })
 

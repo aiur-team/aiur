@@ -64,6 +64,7 @@ test('A worker reports without a tick and corrects its estimate after a cold rec
     async receipts() { return receipts },
     async deliver(session, step, guide, scope) { receipts.push({ session, step, digest: guide.digest, scope }) },
     async turn(_, input, worker) {
+      assert.deepEqual([input.deadlineMs, input.remainingMs], [800, 750])
       prompts.push(input.prompt)
       assert.deepEqual(worker.binding, binding)
       assert.equal(worker.report({ attempt, request: input.progressRequest, percent: 40, step: 'fix' }), true)
@@ -83,6 +84,7 @@ test('A worker reports without a tick and corrects its estimate after a cold rec
   db = new DatabaseSync(file)
   now = 30
   run.progressIntervalMs = 10
+  run.limits.deadlineMs += now
   const next = await open()
   assert.equal(first.milestone({ ...update, key: 'late' }), false)
   assert.equal(next.milestone(update), true)
@@ -101,6 +103,9 @@ test('A worker reports without a tick and corrects its estimate after a cold rec
   assert.equal((await next.turn('continue')).kind, 'done')
   effort = 'medium'
   assert.equal((await open()).setup.problem.reason, 'changed')
+  assert.deepEqual([opened, prompts], [1, ['continue']])
+  now = 800
+  assert.deepEqual(await open(), { kind: 'unsupported', unmet: ['deadline'] })
   assert.deepEqual([opened, prompts], [1, ['continue']])
   const after = await replay(0)
   assert.deepEqual(after.events.map(e => e.requestId), [undefined, attempt + '/1'])
