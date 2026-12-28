@@ -8,13 +8,15 @@
   "files": [
     "dist/comment.js", "dist/comment.d.ts",
     "dist/observe.js", "dist/observe.d.ts",
+    "dist/recovery.js", "dist/recovery.d.ts",
     "dist/sweep.js", "dist/sweep.d.ts",
     "NOTICE"
   ],
-  "aiurTypes": { "./sweep": "node", "./comment": "node" },
+  "aiurTypes": { "./recovery": "node", "./sweep": "node", "./comment": "node" },
   "exports": {
     "./comment": { "types": "./dist/comment.d.ts", "import": "./dist/comment.js" },
     "./observe": { "types": "./dist/observe.d.ts", "import": "./dist/observe.js" },
+    "./recovery": { "types": "./dist/recovery.d.ts", "import": "./dist/recovery.js" },
     "./sweep": { "types": "./dist/sweep.d.ts", "import": "./dist/sweep.js" }
   },
   "peerDependencies": { "@types/node": "^24.0.0" },
