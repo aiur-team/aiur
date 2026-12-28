@@ -10,8 +10,9 @@ type Message = { id?: number, sessionId?: string, method?: string, params?: Reco
 type Load = { deadline: number, failure?: string }
 /** The made-up address of the test page. */
 export const address = 'https://host.test/'
-/** Startup shares this budget. Each later command receives its own. */
+/** One page load or one action on a running browser. */
 export const patience = 10_000
+const startupBudget = 30_000
 const types: Record<string, string> = { js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml' }
 /**
  * A small client for the browser's own debugging pipe. It opens no port. Each command ends within a fixed time.
@@ -46,7 +47,7 @@ export function connect(child: ChildProcess, files: Readonly<Record<string, stri
   function send(method: string, params: object = {}, sessionId?: string, deadline = sessionId ? loads.get(sessionId)?.deadline : undefined) {
     if (gone) return Promise.reject(new Error(gone))
     if (broken) return closed.then(() => { throw new Error(gone) })
-    const remaining = deadline === undefined ? patience : Math.min(patience, deadline - Date.now())
+    const remaining = deadline === undefined ? patience : Math.min(startupBudget, deadline - Date.now())
     if (remaining <= 0) return Promise.reject(new Error('Browser protocol stalled'))
     const id = ++last, reply = Promise.withResolvers<Record<string, unknown>>()
     const timer = setTimeout(() => { waiting.delete(id); reply.reject(new Error('Browser protocol stalled')) }, remaining)
@@ -107,7 +108,7 @@ export function findBrowser() {
 }
 /** Start the browser with its own empty home, and open one page first. A browser that cannot show it fails here once, and not again in every test. */
 export async function startBrowser(files: Readonly<Record<string, string>>) {
-  const program = findBrowser(), end = Date.now() + patience
+  const program = findBrowser(), started = Date.now()
   let home: string, browser: Browser
   try { home = mkdtempSync(join(tmpdir(), 'aiur-browser-')) } catch { throw new Error('Browser startup failed') }
   function clear() {
@@ -118,12 +119,19 @@ export async function startBrowser(files: Readonly<Record<string, string>>) {
   async function close() {
     try { await browser.close() } finally { clear() }
   }
-  try { await (await openPage(browser, 390, false, address, end)).close(end) } catch (error) {
+  try { await firstPage(browser, started) } catch (error) {
     await close()
     if (error instanceof Error && error.message.startsWith('Browser ')) throw error
     throw new Error('Browser transport closed')
   }
   return { ...browser, home, close }
+}
+
+/** A single deadline covers process startup, the first fixture and its disposal. */
+export async function firstPage(browser: Browser, started: number) {
+  const end = started + startupBudget
+  const page = await openPage(browser, 390, false, address, end)
+  await page.close(end)
 }
 
 const codes: Record<string, number> = { Tab: 9, Enter: 13, Escape: 27 }
