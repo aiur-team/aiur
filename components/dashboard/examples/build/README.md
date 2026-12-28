@@ -14,6 +14,8 @@ The viewer accepts a local read from the currently authorized host. No startup r
 
 Choose several lanes, ticket conditions, models or agent states. A ticket can match any choice in one menu and must match each active menu. Escape closes a menu and returns to its button. Feature stays single-select. The host supplies a current planning read for each chosen scope. A missing read clears the board.
 
+Use **Ticket** to find **In progress** work, including paused tickets. **Queued** shows ranked tickets with a clear queue and dependency check. Their positions stay the same when you filter. **Not queued** shows the backlog. In Kanban, turn on the Backlog column to see those tickets.
+
 **Model** uses an optional public `model` display name alongside `key` and `source` in the held run reading. Never pass an account or provider identifier as a model. **Agent** shows confirmed running or waiting attempts with the same pause and stall cues as Live agents. Both use matching, unexpired assignment evidence. No current choices leaves that menu disabled. Refresh when a reading changes.
 
 The desktop **Build** badge counts tickets with a running agent across the authorized snapshot, before filters. Zero means none running. The badge disappears without a run reader or if any in-progress ticket lacks current evidence.

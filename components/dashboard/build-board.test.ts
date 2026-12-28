@@ -1,9 +1,78 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { isDeepStrictEqual } from 'node:util'
 import { planningInput, projectPlanning } from '../build-activity-board/src/planning.ts'
 import { snapshot } from './examples/build/owner.mts'
 import { mountBuild } from './src/build.ts'
+import { buildList } from './src/build-list.ts'
+import { controls, filterBoard } from './src/build-controls.ts'
 import { simulatedDOM } from './test/simulated-dom.ts'
+
+test('Ticket combines backlog, in-progress and held work in List without granting access to stale rows',async t=>{
+  const root=simulatedDOM(t)
+  const frame=await snapshot({planningInput,projectPlanning})
+  let retired=false
+  const board=mountBuild(root as unknown as HTMLElement,{
+    binding:frame.binding, path:'/build', signal:new AbortController().signal, now:()=>frame.now,
+    current:()=>frame.stamp, view:'List', views:{List:buildList()},
+    read(scope) {
+      const answer=frame.answers.find(({result})=>isDeepStrictEqual(result.state.scope,scope))
+      if (answer && retired && scope.queueHeld) return {...answer,stamp:{...answer.stamp,grantRevision:'old'}}
+      return answer ?? null
+    },
+  })
+  if (board==='invalidRoute') assert.fail('Expected List')
+  t.after(board.dispose)
+  const ids=()=>root.querySelectorAll('.lr').flatMap(row=>row.dataset.id ? [row.dataset.id] : [])
+  function pick(title:string) {
+    root.all().find(item=>item.dataset.g==='ticket')!.dispatchEvent(new Event('click'))
+    const option=root.querySelectorAll('.bd-opt').find(item=>item.textContent===title)
+    assert(option,'Missing Ticket option '+title)
+    option.dispatchEvent(new Event('click'))
+  }
+  pick('Not queued')
+  assert.deepEqual(ids(),['1','7'])
+  pick('In progress')
+  assert.deepEqual(ids(),['5','1','7'])
+  assert.equal(root.querySelector('.lr-live')!.querySelector('.lst')!.textContent,'Paused')
+  pick('Held')
+  assert.deepEqual(ids(),['5','3','1','7'])
+  retired=true
+  assert.equal(board.refresh(),false)
+  assert.deepEqual(ids(),[])
+})
+
+test('Queued needs a known rank and an unblocked, unheld plan. It never renumbers a filtered ticket',async()=>{
+  const initial=await snapshot({planningInput,projectPlanning})
+  const next=await snapshot({planningInput,projectPlanning},true)
+  const {filters}=controls('List')
+  filters.set('Ticket',new Set(['queued']))
+  const unavailable=()=>assert.fail('A section filter must use only the held projection')
+  const select=()=>filterBoard(next.answers[0].result,filters,unavailable,()=>({}))!.board
+  assert.deepEqual(filterBoard(initial.answers[0].result,filters,unavailable,()=>({}))!.board.sections.plan,[])
+  assert.deepEqual(select().sections.plan.map(row=>[row.id,row.qpos]),[['1',2]])
+  const row=next.answers[0].result.sections.plan[1]
+  row.blocked=null
+  assert.deepEqual(select().sections.plan,[])
+})
+
+test('mixed Ticket choices intersect with lane and model and retain only visible dependency links',async()=>{
+  const frame=await snapshot({planningInput,projectPlanning})
+  const {filters}=controls('List')
+  filters.set('Ticket',new Set(['notQueued','inProgress','blocked']))
+  filters.set('Lane',new Set(['docs']))
+  const select=()=>filterBoard(frame.answers[0].result,filters,
+    scope=>frame.answers.find(({result})=>isDeepStrictEqual(scope,result.state.scope))?.result,
+    ()=>({Model:'Aurora'}))!.board
+  const visible=select()
+  assert.deepEqual(visible.sections.plan.map(row=>[row.id,row.qpos,row.dependency]),[['2',2,'outside']])
+  assert.deepEqual(visible.sections.plan[0].deps,[])
+  assert.deepEqual(visible.sections.nq,[])
+  assert.deepEqual(visible.sections.now,[])
+  filters.set('Lane',new Set(['general']))
+  filters.set('Model',new Set(['Aurora']))
+  assert.deepEqual(Object.values(select().sections).flat().map(row=>row.id),['5'])
+})
 
 test('Kanban shares an authorized model without a percentage and forgets it on refresh',async t => {
   const root = simulatedDOM(t)
