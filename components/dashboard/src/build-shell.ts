@@ -8,60 +8,74 @@ export type Page = Exclude<typeof pages[number], 'Build'>
 /** @internal */
 export type Theme = 'dark' | 'light'
 
-// V0 nav-toggle-hook.js, with the choice local to this mount.
-function dragRail(root: HTMLElement, desktop: MediaQueryList, signal: AbortSignal, changed: () => void) {
+type Rail = { collapsed: boolean, save(collapsed: boolean): void }
+
+// V0 layouts.ex and nav-toggle-hook.js. Mirror the desktop choice without saving a preview.
+function dragRail(root: HTMLElement, desktop: MediaQueryList, signal: AbortSignal, changed: () => void, rail?: Rail) {
   const grip = labelled(node('div','ax-drag aiur-shell__drag'), 'Resize navigation', 'separator')
   grip.tabIndex = 0
   grip.title = 'Drag to resize or click to toggle'
   grip.setAttribute('aria-orientation', 'vertical')
   grip.setAttribute('aria-valuemin', '60')
   grip.setAttribute('aria-valuemax', '188')
-  let collapsed = false
+  let collapsed = rail?.collapsed ?? false
   let drag: { id: number, x: number, width: number } | undefined
   function show(width: number) {
     root.classList.toggle('nav-collapsed', width < 124)
     grip.setAttribute('aria-valuenow', String(width))
     changed()
   }
-  function settle(closed: boolean) {
+  function mirror() {
     const pointer = drag?.id
     drag = undefined
     if (pointer !== undefined && grip.hasPointerCapture(pointer)) grip.releasePointerCapture(pointer)
     root.classList.remove('nav-drag')
     root.style.removeProperty('--navw')
-    collapsed = closed
+    const closed = desktop.matches && collapsed
     grip.dataset.navCollapsed = String(closed)
     show(closed ? 60 : 188)
   }
-  settle(false)
-  desktop.addEventListener('change', () => { if (drag) settle(collapsed) }, { signal })
+  function commit(closed: boolean) {
+    if (!desktop.matches || closed === collapsed) return mirror()
+    collapsed = closed
+    mirror()
+    rail?.save(closed)
+  }
+  mirror()
+  desktop.addEventListener('change', mirror, { signal })
+  signal.addEventListener('abort', mirror, { once:true })
   grip.addEventListener('keydown', event => {
+    if (!desktop.matches) return
+    if (drag) {
+      if (event.key === 'Escape') mirror()
+      return
+    }
     const toggle = event.key === 'Enter' || event.key === ' '
     const close = event.key === 'ArrowLeft' || event.key === 'Home'
     if (!toggle && !close && event.key !== 'ArrowRight' && event.key !== 'End') return
     event.preventDefault()
-    if (!toggle || !event.repeat) settle(toggle ? !collapsed : close)
-  })
+    if (!toggle || !event.repeat) commit(toggle ? !collapsed : close)
+  }, { signal })
   grip.addEventListener('pointerdown', event => {
     if (!desktop.matches || drag || event.button !== 0) return
     grip.setPointerCapture(event.pointerId)
     drag = { id:event.pointerId, x:event.clientX, width:collapsed ? 60 : 188 }
     root.classList.add('nav-drag')
-  })
+  }, { signal })
   grip.addEventListener('pointermove', event => {
     if (drag?.id !== event.pointerId) return
     const width = Math.max(60, Math.min(188, Math.round(drag.width + event.clientX - drag.x)))
     root.style.setProperty('--navw', width + 'px')
     show(width)
-  })
+  }, { signal })
   grip.addEventListener('pointerup', event => {
     if (drag?.id !== event.pointerId) return
     const delta = event.clientX - drag.x
-    settle(Math.abs(delta) <= 3 ? !collapsed : drag.width + delta < 124)
-  })
-  const cancel = (event: PointerEvent) => { if (event.pointerId === drag?.id) settle(collapsed) }
-  grip.addEventListener('pointercancel', cancel)
-  grip.addEventListener('lostpointercapture', cancel)
+    commit(Math.abs(delta) <= 3 ? !collapsed : drag.width + delta < 124)
+  }, { signal })
+  const cancel = (event: PointerEvent) => { if (event.pointerId === drag?.id) mirror() }
+  grip.addEventListener('pointercancel', cancel, { signal })
+  grip.addEventListener('lostpointercapture', cancel, { signal })
   return grip
 }
 
@@ -165,7 +179,7 @@ function top(root: HTMLElement, signal: AbortSignal) {
 }
 
 /** @internal */
-export function shell(theme: Theme, links: Partial<Record<Page, () => void>>, signal: AbortSignal) {
+export function shell(theme: Theme, links: Partial<Record<Page, () => void>>, signal: AbortSignal, preference?: Rail) {
   const root = node('div', 'aiur-build')
   root.dataset.theme = theme
   root.dataset.palette = 'gruvbox'
@@ -198,7 +212,7 @@ export function shell(theme: Theme, links: Partial<Record<Page, () => void>>, si
     },{once:true})
     moveRevision()
   }
-  sidebar.prepend(dragRail(root,desktop,signal,moveRevision))
+  sidebar.prepend(dragRail(root,desktop,signal,moveRevision,preference))
   layout.append(sidebar, page)
   frame.append(heading, layout)
   main.append(frame)

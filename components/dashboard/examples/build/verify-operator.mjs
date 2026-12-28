@@ -160,7 +160,41 @@ async function check(width,theme) {
       await disclosure(api,false)
       await disclosure(model,false)
       assert((await $('.ax-usage').boundingBox()).height<=110)
-    } else await desktopMeters()
+    } else {
+      await desktopMeters()
+      const grip = page.getByRole('separator',{name:'Resize navigation'})
+      const size = async pixels => {
+        await expect(grip).toHaveAttribute('aria-valuenow',String(pixels))
+        await expect.poll(async () => (await $('.aiur-shell__sidebar').boundingBox()).width).toBe(pixels)
+        await expect($('.aiur-shell__meters .ax-usage')).toHaveCount(1)
+        await expect($('.bd-root .ax-usage')).toHaveCount(0)
+      }
+      await grip.click()
+      await size(60)
+      await page.setViewportSize({width:960,height:900})
+      await expect(grip).toBeHidden()
+      await expect($('.bd-root > :first-child .ax-usage')).toHaveCount(1)
+      await disclosure(api,false)
+      await disclosure(model,false)
+      await page.setViewportSize({width:961,height:900})
+      await size(60)
+      await page.setViewportSize({width,height:900})
+      await grip.press('End')
+      await size(188)
+      for (const cancel of [true,false]) {
+        await grip.hover()
+        await page.mouse.down()
+        await page.mouse.move(80,400)
+        await expect($('.aiur-build')).toHaveClass(/nav-drag/)
+        if (cancel) await page.keyboard.press('Escape')
+        await page.mouse.up()
+        await size(cancel ? 188 : 60)
+      }
+      await grip.press('Enter')
+      await size(188)
+      await desktopMeters()
+      await expect($('.aiur-build')).toHaveAttribute('data-theme',theme)
+    }
     await screen('kanban')
     const settings = '.aiur-shell__cog', pause = '.ax-pause'
     await hit(settings)

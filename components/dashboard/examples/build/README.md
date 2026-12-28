@@ -10,6 +10,27 @@ The viewer accepts a local read from the currently authorized host. No startup r
 4. Refresh on updates. Abort the host signal before any scope, grant, account, executor or project switch. Use a new mount on return. A denial clears the board. No new ticket opens from a retired card.
 5. Supply `ticketPanel(reader, now)` from `@aiur/dashboard/build-ticket` only with an independent authorized Ticket Details reader. Load `@aiur/dashboard/build-ticket.css` with it. [Ticket Details and Chat](TICKET.md) explains the optional text composer and independent Request slot. [Build panels](panels.md) covers workers, gateway status and usage. The generic List fallback in the case uses `planningInput` and `mountActivityViews` from `@aiur/build-activity-board`. Other views, usage, workers and routes remain separate opt-ins.
 
+## Remember the desktop rail
+
+The optional `host.rail` callback reads one viewer's saved choice synchronously before layout. For example, a host with a local map of preferences can reuse the same map across mounts.
+
+```ts
+const choices = new Map<string, boolean>()
+host.rail = ({ actor, account, instance, project, repository, executor, grant, grantRevision }) => {
+  const key = JSON.stringify([actor, account, instance, project, repository, executor, grant, grantRevision])
+  return {
+    collapsed: choices.get(key),
+    save(collapsed) { choices.set(key, collapsed) },
+  }
+}
+```
+
+Keep this map in the host. Use a fresh mount epoch and abort the old signal on every scope change. The host controls how long the preference lives. A missing or invalid choice starts expanded. If the store is unavailable, the local controls still work. The package uses no browser storage.
+
+At 961 px and wider, click the separator or press Enter or Space to toggle between 188 and 60 px. Left or Home collapses it. Right or End expands it. Drag to preview and release to choose, or press Escape to cancel. Only a changed desktop choice is saved. At 960 px and below, APIs and Models use their existing Usage accordions above the board. Returning to desktop restores the rail and keeps Usage in it.
+
+This follows the initial desktop check in [V0 layouts.ex](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur_web/components/layouts.ex#L26) and the [rail hook](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/priv/static/nav-toggle-hook.js). The installed [dashboard test](../../test/dashboard.spec.ts) exercises two accounts sharing one host. The offline demo omits the callback and starts expanded.
+
 ## Filter the board
 
 Choose several lanes, ticket conditions, models or agent states. A ticket can match any choice in one menu and must match each active menu. Escape closes a menu and returns to its button. Feature stays single-select. The host supplies a current planning read for each chosen scope. A missing read clears the board.

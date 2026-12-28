@@ -258,6 +258,7 @@ function files() {
     <link rel="icon" href="data:,"><link rel="stylesheet" href="/review.css">
     <link rel="stylesheet" href="/controls.css">
     <link rel="stylesheet" href="/build-fonts.css"><link rel="stylesheet" href="/build.css">
+    <link rel="stylesheet" href="/build-usage.css">
     <style>body{margin:0}button{font:inherit}
       #viewer [data-orders]{max-height:48vh}</style>
     <div id="viewer"></div>
@@ -270,16 +271,18 @@ function files() {
       import {renderRequest} from './card.js'
       import {reviewOrder} from './review.js'
       import {mountBuild} from './build.js'
-      globalThis.kit={mountBuild,scopeControls,bindNavigation,pullActivity,mountActivityViews,projectActivity,renderRequest,reviewOrder}
+      import {buildUsage} from './build-usage.js'
+      globalThis.kit={mountBuild,buildUsage,scopeControls,bindNavigation,pullActivity,mountActivityViews,projectActivity,renderRequest,reviewOrder}
     </script></html>`
   return {
     [address]: html, [address + 'build']: html,
     [address + 'build.js']: module('dashboard/src/build.ts', 'dashboard/build'),
-    ...Object.fromEntries(['board', 'shell', 'controls', 'icons', 'readings', 'dom'].map(part => {
+    [address + 'build-usage.js']: module('dashboard/src/build-usage.ts', 'dashboard/build-usage'),
+    ...Object.fromEntries(['board', 'shell', 'controls', 'icons', 'readings', 'dom', 'panel'].map(part => {
       const base = 'build-' + part
       return [address + base + '.js', module('dashboard/src/' + base + '.ts', 'dashboard/build', base + '.js')]
     })),
-    ...Object.fromEntries(['build.css', 'build-fonts.css'].map(file => [address + file,
+    ...Object.fromEntries(['build.css', 'build-fonts.css', 'build-usage.css'].map(file => [address + file,
       readFileSync(installed ? installed.resolve('@aiur/dashboard/' + file) : new URL('../styles/' + file, import.meta.url), 'utf8')])),
     [address + 'scope.js']: module('ui-kit/scope.ts', 'ui-kit/scope'),
     [address + 'controls.css']: readFileSync(installed ? installed.resolve('@aiur/ui-kit/scoped-controls.css') :
@@ -303,6 +306,8 @@ type Viewer = Exclude<ReturnType<Bind>, string>
 declare const kit: {
   scopeControls: typeof import('../../ui-kit/scope.ts').scopeControls
   mountBuild: typeof import('../src/build.ts').mountBuild
+  buildUsage: typeof import('../src/build-usage.ts').buildUsage
+  rail(account?: string): Promise<{ width:number, value:string | null, meters:number, phone:number, writes:string[] }>
   paint: (frame: ReturnType<typeof planning> | null) => boolean
   bindNavigation: Bind
   pullActivity: typeof import('../pulls.ts').pullActivity
@@ -651,6 +656,72 @@ function planning(ticket: Snapshot, generation: number) {
   return { result, stamp: { ...binding, orderRevision, queueRevision, generation, activityRevision: revision, expiresAtMs: ticket.atMs + maxAgeMs } }
 }
 
+// One shared local host. Read layout synchronously on remount, before a resize or another paint.
+async function rememberRail(browser: Browser) {
+  const page = await openPage(browser, 1440, true, address + 'build')
+  try {
+    await page.run((frame, now) => {
+      const root = document.querySelector<HTMLElement>('#viewer')!
+      const saved = new Map<string,boolean>(), writes: string[] = []
+      let life = new AbortController(), epoch = 0
+      const rail: NonNullable<Parameters<typeof kit.mountBuild>[1]['rail']> = ({ account }) => ({
+        collapsed: saved.get(account),
+        save(value) { saved.set(account,value); writes.push(account + '/' + value) },
+      })
+      const grip = () => root.querySelector<HTMLElement>('.aiur-shell__drag')!
+      kit.rail = async account => {
+        if (account) {
+          const retired = grip()
+          life.abort()
+          life = new AbortController()
+          const stamp = { ...frame.stamp, account, epoch: String(++epoch) }
+          const result = { ...frame.result, epoch: stamp.epoch }
+          const view = kit.mountBuild(root, {
+            path:'/build', binding:stamp, signal:life.signal, rail,
+            current:() => stamp, now:() => now, read:() => ({ stamp, result }),
+            panels:{ usage:kit.buildUsage(() => ({ stamp, expiresAtMs:stamp.expiresAtMs, accounts:[] })) },
+          })
+          if (typeof view === 'string') throw Error(view)
+          retired?.dispatchEvent(new KeyboardEvent('keydown', { key:'Enter' }))
+          grip().focus()
+        } else await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))
+        const width = root.querySelector('.aiur-shell__sidebar')!.getBoundingClientRect().width
+        const value = grip().getAttribute('aria-valuenow')
+        // The authorized Usage panel resolves after the synchronous layout.
+        await new Promise(done => requestAnimationFrame(done))
+        return { width, value, writes,
+          meters:root.querySelectorAll('.aiur-shell__meters .ax-usage .ax-uc').length,
+          phone:root.querySelectorAll('.bd-root .ax-usage button[aria-expanded]').length }
+      }
+    }, planning(held(),1), nowMs)
+    const writes: string[] = []
+    const expect = async (width:number, account?:string) => {
+      const phone = width === 390
+      assert.deepEqual(await page.run(user => kit.rail(user), account), {
+        width, value:String(phone ? 188 : width), meters:phone ? 0 : 2, phone:phone ? 2 : 0, writes,
+      })
+    }
+    await expect(188, 'primary')
+    await page.press('Enter')
+    writes.push('primary/true')
+    await expect(60, 'primary')
+    await page.resize(390)
+    await expect(390)
+    await expect(390, 'primary')
+    await page.resize(1440)
+    await expect(60)
+    await expect(188, 'backup')
+    await expect(60, 'primary')
+    await page.press('Enter')
+    writes.push('primary/false')
+    await expect(188, 'primary')
+    await page.resize(390)
+    await expect(390)
+    await page.resize(1440)
+    await expect(188)
+  } finally { await page.close() }
+}
+
 async function compareBuild(page: Page, width: number, design: string, before: Snapshot, after: Snapshot) {
   await page.run((frame, design, now) => {
     const host = document.querySelector<HTMLElement>('#viewer')!
@@ -829,6 +900,7 @@ async function capture(page: Page, width: number, design: string, revision: stri
 export async function compareDashboard() {
   const browser = await startBrowser(files())
   try {
+    await rememberRail(browser)
     for (const width of [390, 1440]) {
       await example(browser, width)
       assert.deepEqual(browser.refused, [])
