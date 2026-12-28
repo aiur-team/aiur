@@ -119,9 +119,9 @@ class Element {
 }
 
 /** One open widget with its own page and HTTP port. `port` can delay, lose or replace a reply. */
-async function widget({ as }: ReturnType<typeof setup>, port: (send: () => ReturnType<typeof answers.respond>) => ReturnType<NonNullable<RequestClient['submit']>> = send => send()) {
+async function widget({ as }: ReturnType<typeof setup>, port: (send: () => ReturnType<typeof answers.respond>) => ReturnType<NonNullable<RequestClient['submit']>> = send => send(), id = 'design') {
   const page = new Element(), { reads, writes } = as('creator'), sent: Response[] = []
-  const card = renderRequest(page as unknown as HTMLElement, 'design', {
+  const card = renderRequest(page as unknown as HTMLElement, id, {
     read(id) {
       const question = questions.read(reads, id)
       if (typeof question === 'string') return question === 'forbidden' ? question : 'unavailable'
@@ -285,4 +285,40 @@ test('after a provisional delivery the same answer creates nothing, and another 
   answers.respond(writes, { request_id: 'color', revision: 1, choice: 'revise', key: 'b' })
   for (let i = 0; i < 3; i++) deliver()
   assert.deepEqual([...intake], [['["color",1]', 'revise']])
+})
+
+test('a lost revise reply leaves one author task and no unanswered question until B2', async t => {
+  const world = setup(t)
+  const { root, file, open, as, notices, stillOpen } = world
+  const pending = (actor = 'writer', project = 'P') => questions.revisions({ project, ...as(actor, project).reads }, { limit: 5 })
+  const ask = (request_id: string, revision: number) => open(revision, { request_id, evidenceHash: 'same' })
+  const a = { request_id: 'A', revision: 1, key: 'a', choice: 'approve' }
+  const b = { request_id: 'B', revision: 1, key: 'b', choice: 'revise' }
+  const empty = { project: 'P', items: [], coverage: { complete: true, gaps: [] } }
+  ask('A', 1)
+  ask('B', 1)
+  assert.equal(typeof terminal(root, file, 'respond', a), 'object')
+  assert.deepEqual([stillOpen(), pending()], [[['B', 1]], empty])
+  const hostA = join(root, 'A'), hostB = join(root, 'B')
+  for (const host of [hostA, hostB]) mkdirSync(host)
+  terminal(hostA, file, 'respond', b, { lost: true })
+  rmSync(hostA, { recursive: true })
+  const saved = pending()
+  assert.ok(typeof saved === 'object')
+  const command = terminal(hostB, file, 'respond', b)
+  assert.ok((await widget(world, undefined, 'B')).says('Recorded choice · revise'))
+  assert.deepEqual([stillOpen(), notices(), pending()], [[], 4, saved])
+  assert.deepEqual(saved.items, [{ reference: saved.items[0].reference, author: 'writer', command_id: command.command_id,
+    request_id: 'B', revision: 1, evidenceHash: 'same', step: 'publish' }])
+  assert.equal(pending('guest'), 'forbidden')
+  assert.deepEqual(pending('writer', 'Q'), { ...empty, project: 'Q' })
+  ask('B', 2)
+  assert.deepEqual(terminal(root, file, 'respond', b), command, 'the old receipt still belongs to B1')
+  assert.equal(terminal(root, file, 'respond', { ...b, key: 'late', choice: 'approve' }), 'stale')
+  assert.deepEqual([stillOpen(), pending(), notices()], [[['B', 2]], empty, 5])
+  const replacement = await widget(world, undefined, 'B')
+  assert.ok(replacement.says('Revision 2'))
+  await replacement.confirm('approve')
+  assert.ok(replacement.says('Recorded choice · approve'))
+  assert.deepEqual([stillOpen(), pending(), notices()], [[], empty, 6])
 })

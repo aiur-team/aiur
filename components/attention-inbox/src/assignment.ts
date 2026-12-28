@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto'
-import type { CaseLink } from './inbox.ts'
+import type { CaseLink, CasePage } from './inbox.ts'
 
 type Receipt = { handler: string, receipt: string }
 type Claim = { link: CaseLink, key: string, reassign?: Receipt }
 type Access = {
   actor: string
-  current: CaseLink & { open: boolean }
+  current: CaseLink & { open: boolean, author?: string }
   allowed: (id: string) => boolean
   canReassign?: boolean
 }
@@ -15,12 +15,14 @@ export type Assignment = Receipt & { link: CaseLink, actor: string, key: string,
 
 /** Serialize assignments with the owner's current revision, open state and routing grants. */
 export interface CaseStore {
-  /** Check the caller and target inside the lock. Commit the full row before returning. */
+  /** Check caller and target inside the lock. Supply the current Request reference and author for revisions.
+   * Commit the full row before returning. */
   transact<T>(link: CaseLink, decide: (routes: Map<string, Assignment>, access: Access) => T): T | 'denied' | 'unavailable'
   /** Optional post-commit hint. Recheck live eligibility and the current receipt before delivery. */
   notify?(notice: Receipt & { link: CaseLink }): void
 }
 
+const caseId = ({ project, source, object, revision }: CaseLink) => JSON.stringify([project, source, object, revision])
 const text = (value: unknown) => typeof value === 'string' && value.trim().length > 0 && value.isWellFormed()
 
 /**
@@ -35,11 +37,11 @@ export function takeCase(input: Claim, store: CaseStore): Receipt | 'denied' | '
   const reassign = input.reassign === undefined ? undefined : {
     handler: input.reassign?.handler, receipt: input.reassign?.receipt,
   }
-  if (!text(project) || !text(object) || !text(key) || (source !== 'requests' && source !== 'incidents') ||
+  if (!text(project) || !text(object) || !text(key) || (source !== 'requests' && source !== 'incidents' && source !== 'revisions') ||
       !Number.isSafeInteger(revision) || revision < 1 ||
       (reassign && (!text(reassign.handler) || !text(reassign.receipt)))) return 'denied'
   const link = { project, source, object, revision }
-  const id = JSON.stringify([project, source, object, revision])
+  const id = caseId(link)
   try {
     const result = store.transact(link, (routes, { actor, current, allowed, canReassign }) => {
       const handler = reassign?.handler ?? actor
@@ -48,6 +50,8 @@ export function takeCase(input: Claim, store: CaseStore): Receipt | 'denied' | '
       if (current.revision !== revision || current.open !== true) return 'stale'
 
       const prior = routes.get(id)
+      if (prior && caseId(prior.link) !== id) return 'stale'
+      if (source === 'revisions' && (!text(current.author) || (!prior && actor !== current.author))) return 'denied'
       const replaces = reassign?.receipt ?? null
       if (prior && prior.actor === actor && prior.key === key) {
         if (prior.handler !== handler || prior.replaces !== replaces) return 'taken'
@@ -68,4 +72,50 @@ export function takeCase(input: Claim, store: CaseStore): Receipt | 'denied' | '
   } catch {
     return 'uncertain'
   }
+}
+
+type Revisions = {
+  project: string
+  items: readonly { reference: string, revision: number, author: string }[]
+  coverage: { complete: boolean }
+  next?: string
+  after?: string
+}
+
+/**
+ * Show the author or reassigned handler their current revision work, without claiming or notifying.
+ * @param owner - A fresh request.revisions page from this project. Never infer completion from a page cut or stale assignment.
+ * @param store - Recheck each reference, author, reader grant and assignment in one transaction.
+ */
+export function revisionCases(project: string, owner: Revisions | 'forbidden' | 'unavailable' | 'invalid',
+  store: CaseStore): CasePage | 'forbidden' | 'unavailable' {
+  if (owner === 'forbidden') return 'forbidden'
+  if (typeof owner === 'string' || owner.coverage.complete !== true) return 'unavailable'
+  if (!text(project) || project !== owner.project) return 'forbidden'
+  const items: CasePage['items'][number][] = []
+  let complete = owner.next === undefined && owner.after === undefined
+  let reader: string | undefined
+  try {
+    for (const { reference, revision, author } of owner.items) {
+      const link: CaseLink = { project, source: 'revisions', object: reference, revision }
+      const id = caseId(link)
+      const visible = store.transact(link, (routes, { actor, current, allowed }) => {
+        if (!text(actor) || allowed(actor) !== true || (reader !== undefined && actor !== reader)) return 'denied'
+        reader = actor
+        if (current.open !== true || caseId(current) !== id || !text(author) || current.author !== author) return 'stale'
+        const prior = routes.get(id)
+        if (prior && (caseId(prior.link) !== id || !text(prior.receipt))) return 'stale'
+        const handler = prior?.handler ?? author
+        if (!text(handler) || allowed(handler) !== true) return 'stale'
+        return handler === actor
+      })
+      if (visible === 'denied') return 'forbidden'
+      if (visible === 'unavailable') return 'unavailable'
+      if (visible === 'stale') complete = false
+      if (visible === true) items.push({ ...link, open: true, createdMs: null })
+    }
+  } catch {
+    return 'unavailable'
+  }
+  return { complete, items }
 }

@@ -1,4 +1,4 @@
-type Source = 'requests' | 'incidents'
+type Source = 'requests' | 'incidents' | 'revisions'
 type Query = { projects: readonly string[], sources: readonly Source[], nowMs: number, limit: number }
 
 /** A scoped reference for opening an exact revision through its owner, which checks access again. */
@@ -19,7 +19,7 @@ type Row = { link: CaseLink, ageMs: number | null }
 type Gap = { kind: 'source', project: string, source: Source } | { kind: 'conflict', link: CaseLink } | { kind: 'more' }
 
 const text = (value: unknown) => typeof value === 'string' && value.trim() !== '' && value.isWellFormed()
-const known = (source: unknown) => source === 'requests' || source === 'incidents'
+const known = (source: unknown) => source === 'requests' || source === 'incidents' || source === 'revisions'
 const objectKey = ({ project, source, object }: CaseLink) => JSON.stringify([project, source, object])
 
 function valid({ projects, sources, nowMs, limit }: Query) {
@@ -42,6 +42,7 @@ function read(project: string, reader: Readers[Source]) {
  * List unresolved references oldest first, breaking ties by scoped origin. Viewing takes no case.
  * @param query - Requested projects and sources, current epoch milliseconds and a positive row limit.
  * @param readers - Trusted adapters check the caller on each read, including forwarded origins.
+ * Revision work requires its own current assignment read and cannot be forwarded.
  * Each requested project and source pair is read once. A forbidden pair contributes no data or gap.
  * @returns Denied for invalid, empty or entirely forbidden scope. Missing pages, disputed revisions
  * and a page cut leave gaps. An open revision stays visible when contradicted or older than another
@@ -74,7 +75,7 @@ export function inbox(query: Query, readers: Readers): { rows: Row[], gaps: Gap[
         if (known(source) && !pages.has(source)) continue
         if (item?.project !== project || !known(source) || !text(object) ||
             !Number.isSafeInteger(revision) || revision < 1 || typeof open !== 'boolean' ||
-            (source !== by && proven !== true)) {
+            (source !== by && (source === 'revisions' || by === 'revisions' || proven !== true))) {
           if (open !== false) complete = false
           continue
         }
