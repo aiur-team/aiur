@@ -34,9 +34,10 @@ const isNumber = (value: unknown) => Number.isSafeInteger(value) && Number(value
 const parts = ['workflow', 'event', 'ref'] as const
 
 /** Copy the known fields in one order, so that equal runs have equal text. */
-function copy({ repo, sha, context, producer, attempt, order, result, pr, scopeHash, policyRev, checkRef, trigger }: CheckRun): CheckRun {
+function copy({ repo, sha, context, producer, attempt, order, result, pr, scopeHash, policyRev, checkRef, descriptionRev, trigger }: CheckRun): CheckRun {
   const { workflow, event, ref } = trigger ?? {}
-  return { repo, sha, context, producer, attempt, order, result, pr, scopeHash, policyRev, checkRef, ...(trigger && { trigger: { workflow, event, ref } }) }
+  return { repo, sha, context, producer, attempt, order, result, pr, scopeHash, policyRev, checkRef,
+    ...(descriptionRev !== undefined && { descriptionRev }), ...(trigger && { trigger: { workflow, event, ref } }) }
 }
 
 /** The pages must form one chain from the first page to the end, and hold as many attempts as the provider counted. */
@@ -94,8 +95,13 @@ export function latestChecks({ repo, head, required, pages }: {
     if (current.some(run => named.some(other => other !== run && other.attempt === run.attempt))) return doubt('contradictory attempt')
     const latest = newest(current)
     if (!latest) return doubt('attempt order')
-    const known = latest.repo === repo && latest.sha === head && latest.context === context && latest.producer === producer &&
-      (pr === undefined || latest.pr === pr) && (!trigger || parts.every(part => latest.trigger?.[part] === trigger[part]))
-    return known ? { rule, latest, history, receipts: [receipt(latest)] } : doubt('source')
+    const matches = (run: CheckRun) => run.repo === repo && run.sha === head && run.context === context &&
+      run.producer === producer && (pr === undefined || run.pr === pr) &&
+      (!trigger || parts.every(part => run.trigger?.[part] === trigger[part]))
+    if (!matches(latest)) return doubt('source')
+    // A rerun on older text can be newer than the check currently reading this description.
+    const active = current.filter(run => run !== latest && text(run.descriptionRev) && matches(run) &&
+      ['queued','pending','in_progress'].includes(run.result))
+    return { rule, latest, history, receipts: [receipt(latest), ...active.map(receipt)] }
   })
 }
