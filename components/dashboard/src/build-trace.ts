@@ -115,7 +115,7 @@ function connectors(view: BuildView, content: HTMLElement, cards: Map<string,HTM
 
 // A redraw restores focus and can move content under a pointer at rest. Neither undoes a dismissal.
 // The ticket is the focus key of one opening. Any other focus is a new choice.
-const dismissals = new WeakMap<object,{ ticket?:string, still:boolean, restoring?:{ key:string } }>()
+const dismissals = new WeakMap<object,{ ticket?:string, still:boolean, restoring?:string }>()
 
 /** @internal Scope highlighting, keyboard and touch locks to this authorized paint of the two time views. */
 export function traceAxis(view:BuildView, content:HTMLElement, state:{trace?:boolean}) {
@@ -206,15 +206,14 @@ export function traceAxis(view:BuildView, content:HTMLElement, state:{trace?:boo
   // Build restores focus before this paint returns. Focus on the same ticket after that is a new choice.
   // In a background tab only the active element changes now. The browser reports focusin on return.
   const prior = dismissals.get(state)
-  // If another redraw follows in the same task, that one decides.
-  const key = prior?.ticket ?? prior?.restoring?.key
-  const restoring = key ? { key } : undefined
+  // Keep the key for another redraw in the same task. Only the last one still holds the active element.
+  const restoring = prior?.ticket ?? prior?.restoring
   if (prior) Object.assign(prior,{ ticket:undefined,restoring })
   queueMicrotask(()=>{
-    if (!prior || !restoring || prior.restoring!==restoring) return
+    if (!prior || !restoring) return
     prior.restoring = undefined
     const active = document.activeElement
-    if (active instanceof HTMLElement && content.contains(active) && active.dataset.focus===restoring.key) prior.ticket = restoring.key
+    if (active instanceof HTMLElement && content.contains(active) && active.dataset.focus===restoring) prior.ticket = restoring
   })
   function hover(event:PointerEvent) {
     if (state.trace && !pinned && event.pointerType!=='touch') highlight(ticket(event) ?? focused)
@@ -231,7 +230,7 @@ export function traceAxis(view:BuildView, content:HTMLElement, state:{trace?:boo
     if (!state.trace || pinned) return
     const id = ticket(event)
     const key = card(event)?.focus, dismissed = dismissals.get(state)
-    if (dismissed && key && (key===dismissed.restoring?.key || key===dismissed.ticket)) {
+    if (dismissed && key && (key===dismissed.restoring || key===dismissed.ticket)) {
       dismissed.ticket = key
       dismissed.restoring = undefined
       return
