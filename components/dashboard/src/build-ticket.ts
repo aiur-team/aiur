@@ -74,6 +74,21 @@ function tabs(bar: HTMLElement, body: HTMLElement, panels: Map<string, HTMLEleme
   return select
 }
 
+// Aiur V0 build-home/modal/live.js. A phone keyboard can obscure the layout viewport.
+function fitViewport(dialog:HTMLDialogElement, signal:AbortSignal) {
+  const viewport = dialog.ownerDocument.defaultView?.visualViewport
+  if (!viewport) return
+  const fit = () => {
+    const { scale, height, offsetTop } = viewport
+    if (scale !== 1 || height <= 0) return
+    dialog.style.setProperty('--cv-vvh',height+'px')
+    dialog.style.setProperty('--cv-top',offsetTop+'px')
+  }
+  viewport.addEventListener('resize',fit,{signal})
+  viewport.addEventListener('scroll',fit,{signal})
+  fit()
+}
+
 /** Style the owner's public parts without taking over keyboard, refresh or dismissal. */
 function frame(dialog: HTMLDialogElement) {
   const part = (name:string) => dialog.querySelector<HTMLElement>('[part='+name+']')!
@@ -116,6 +131,7 @@ export function ticketPanel(reader: DetailReader, now: () => number, options: Ti
       onClose() { if (!signal.aborted && current()) close() },
     })
     const header = frame(owner.dialog)
+    fitViewport(owner.dialog,signal)
     signal.addEventListener('abort',()=>owner.dispose(),{ once:true })
     if (!owner.open(key,opener ?? root) && !signal.aborted) {
       owner.dispose()
@@ -171,6 +187,7 @@ export function ticketPanel(reader: DetailReader, now: () => number, options: Ti
       }, source === 'chat' ? reading : undefined)
       const chat = node('section','cv-main')
       const { log:history,position } = log('chat')
+      position?.observe(state.signal)
       chat.append(history)
       if (position) chat.append(position.jump)
       const gates = node('div','bm-gates')

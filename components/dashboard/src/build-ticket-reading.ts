@@ -59,6 +59,15 @@ export function trackReading(log:HTMLElement, reading:Reading, entries:readonly 
 
   return {
     jump,
+    observe(signal:AbortSignal) {
+      if (signal.aborted || typeof ResizeObserver === 'undefined') return
+      const observer = new ResizeObserver(()=>{
+        if (!pending && !reading.mark && !initial.missing && end===entries.length && log.clientHeight)
+          log.scrollTop=log.scrollHeight
+      })
+      observer.observe(log)
+      signal.addEventListener('abort',()=>observer.disconnect(),{once:true})
+    },
     draw(items: readonly Entry[], first:number, through:number) {
       entries=items
       start=first

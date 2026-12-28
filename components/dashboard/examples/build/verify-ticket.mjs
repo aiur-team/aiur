@@ -30,6 +30,44 @@ for (const owner of ['ticket-details/dist/view.js','ticket-details/dist/controll
   assert.ok(inputs.some(file=>file.endsWith(owner)),'Missing owner '+owner)
 const browser=await chromium.launch({executablePath:process.env.CHROME||'/usr/bin/chromium',
   args:['--disable-background-networking','--host-resolver-rules=MAP * ~NOTFOUND']})
+
+// Simulate only the visual viewport. Resizing the layout viewport would also resize 100dvh.
+async function keyboard(page,height,offsetTop=0,scale=1,event='resize') {
+  await page.evaluate(async ({height,offsetTop,scale,event})=>{
+    for(const [key,value] of Object.entries({height,offsetTop,scale})) {
+      if (height) Object.defineProperty(visualViewport,key,{value,configurable:true})
+      else delete visualViewport[key]
+    }
+    visualViewport.dispatchEvent(new Event(event))
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+  },{height,offsetTop,scale,event})
+}
+
+async function typing(page,last) {
+  const dialog=page.locator('dialog'), input=dialog.locator('textarea')
+  const original=await dialog.boundingBox(), draft=await input.inputValue()
+  const height=page.viewportSize().width===320?320:420
+  await input.tap()
+  await keyboard(page,height,24)
+  async function inside(top) {
+    for (const target of [dialog,input,dialog.locator('.cv-send'),dialog.locator('.tk-request summary'),last]) {
+      const {y,height:size}=await target.boundingBox()
+      assert(y>=top-1&&y+size<=top+height+1,`Expected ${target} above the keyboard, got ${y}–${y+size}`)
+      await expect(target).toBeInViewport({ratio:0.95})
+    }
+    await expect(input).toBeFocused()
+    await expect(input).toHaveValue(draft)
+  }
+  await inside(24)
+  await keyboard(page,height,120,1,'scroll')
+  await inside(120)
+  const beforeZoom=await dialog.boundingBox()
+  await keyboard(page,210,48,2)
+  assert.deepEqual(await dialog.boundingBox(),beforeZoom,'Keep the layout steady during pinch zoom')
+  await keyboard(page)
+  assert.deepEqual(await dialog.boundingBox(),original)
+}
+
 async function whileReading(page,log,invoke,click,mobile,capture) {
   const position = row => row.evaluate(el=>Math.round(el.getBoundingClientRect().top-el.parentElement.getBoundingClientRect().top))
   const line = number=>log.getByRole('article').filter({hasText:'Entry '+number})
@@ -43,9 +81,22 @@ async function whileReading(page,log,invoke,click,mobile,capture) {
     })
     assert(Math.abs(await position(row)+7)<=1)
   }
+  if (mobile) await typing(page,line(4999))
   await anchor(entry)
   await invoke('change','added')
   await expect(latest).toBeVisible()
+  if (mobile) {
+    const input=page.locator('dialog textarea')
+    await input.fill('A longer\nfollow-up')
+    await keyboard(page,320,24)
+    await expect(latest).toBeInViewport({ratio:0.95})
+    await expect(page.locator('dialog .tk-request summary')).toBeInViewport({ratio:0.95})
+    await expect(entry).toBeInViewport({ratio:0.75})
+    await expect(input).toHaveValue('A longer\nfollow-up')
+    const offset=await position(entry)
+    assert(Math.abs(offset+7)<=1,`Opening the keyboard moved the entry being read from -7 to ${offset}`)
+    await keyboard(page)
+  }
   assert(Math.abs(await position(entry)+7)<=1)
   await click('Description')
   await invoke('redraw')
@@ -81,9 +132,9 @@ async function whileReading(page,log,invoke,click,mobile,capture) {
 }
 
 async function run(width,theme) {
-  const mobile=width===390, errors=[]
+  const mobile=width<=390, errors=[]
   const page=await browser.newPage({offline:true,serviceWorkers:'block',reducedMotion:'reduce',
-    viewport:{width,height:mobile?844:900},hasTouch:mobile,isMobile:mobile,timezoneId:'America/Los_Angeles'})
+    viewport:{width,height:width===320?568:mobile?844:900},hasTouch:mobile,isMobile:mobile,timezoneId:'America/Los_Angeles'})
   try {
     page.setDefaultTimeout(3000)
     const url='https://dashboard.invalid/build'
@@ -95,6 +146,7 @@ async function run(width,theme) {
     page.on('pageerror',e=>errors.push(e.message))
     page.on('console',m=>{if(m.type()==='error') errors.push(m.text().slice(0,100))})
     await page.goto(url)
+    if(!mobile&&theme==='dark') await page.evaluate(()=>Object.defineProperty(window,'visualViewport',{value:null}))
     await page.evaluate(([frame,theme])=>{ window.fixture=window.start(frame,theme) },[data,theme])
     const $=value=>page.locator(value)
     const hit=value=>mobile?$(value).tap():$(value).click()
@@ -110,7 +162,7 @@ async function run(width,theme) {
     const capture=async name=>{
       await page.evaluate(()=>document.fonts.ready)
       const modal=await $('.tk-modal').boundingBox()
-      assert.ok(modal.x>=0 && modal.y>=0 && modal.x+modal.width<=width+1 && modal.y+modal.height<=(mobile?845:901))
+      assert.ok(modal.x>=0 && modal.y>=0 && modal.x+modal.width<=width+1 && modal.y+modal.height<=page.viewportSize().height+1)
       assert.ok(await $('.tk-modal').evaluate(el=>el.scrollWidth<=el.clientWidth+1))
       if(captures)await page.screenshot({path:join(captures,[name,width,theme].join('-')+'.png')})
     }
@@ -176,7 +228,14 @@ async function run(width,theme) {
     assert.equal((await state()).commands,1)
     await expect(input).toHaveValue('Newer words')
     assert.equal((await state()).subscriptions,2) // Opening and one requested reconnect.
+    const prior=await $('dialog').elementHandle()
     await page.keyboard.press('Escape')
+    if (mobile) {
+      const style=await prior.getAttribute('style')
+      await keyboard(page,420,24)
+      assert.equal(await prior.getAttribute('style'),style,'Closed dialog should ignore viewport events')
+      await keyboard(page)
+    }
     assert.equal((await state()).releases,2)
     assert.equal(await page.evaluate(()=>document.activeElement.dataset.id),'2')
     await hit(card)
@@ -267,5 +326,5 @@ async function run(width,theme) {
     console.log(width,theme,'ok')
   } catch(error) { console.error(errors);throw error } finally { await page.close() }
 }
-try {for(const width of [1440,390]) for(const theme of ['dark','light']) await run(width,theme)}
+try {for(const width of [320,390,1440]) for(const theme of ['dark','light']) await run(width,theme)}
 finally {await browser.close()}
