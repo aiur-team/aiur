@@ -100,8 +100,64 @@ async function compare({page,width,$,mobile}) {
   if(mobile)assert(box.y+box.height<=845)
   assert((await page.evaluate(()=>document.body.scrollWidth))<=width)
 }
+async function filteredViews({page,$,hit}) {
+  const tabs=async live=>{
+    for(const view of ['list','kanban']){
+      await hit('[data-v='+view+']')
+      assert.equal(await $('.bd-live').count(),live)
+    }
+  }
+  await tabs(1)
+  for(const [key,choices] of [['lane',['docs','general']],['ticket',['Held','Blocked']]]){
+    await hit('[data-g='+key+']')
+    for(const title of choices)await $('.bd-opt').filter({hasText:title}).first().press('Enter')
+    await page.keyboard.press('Escape')
+  }
+  await tabs(0)
+  await hit('.bd-fclear')
+  await tabs(1)
+}
+async function cardSignals({page,width,$,hit}) {
+  const card=id=>$('.kb [data-id="'+id+'"]')
+  const hue=row=>row.evaluate(el=>el.style.getPropertyValue('--h'))
+  const docs=await hue(card(2))
+  assert(docs && docs!==await hue(card(3)),'Kanban distinguishes the two lanes')
+  assert.equal(await $('.kb-h .lh-live').count(),1)
+  assert.equal(await page.evaluate(()=>window.view.status().samples),3)
+  for(const size of ['full','line']){
+    await hit('[data-ksize='+size+']')
+    assert.equal(await $('.kb .bd-cx').count(),0)
+    assert.match(await card(2).getAttribute('aria-label'),/Lane docs/)
+    const paint=row=>row.locator('.bd-ic,.bd-dot').evaluate(el=>
+      getComputedStyle(el)[el.classList.contains('bd-dot')?'backgroundColor':'color'])
+    assert.notEqual(await paint(card(2)),await paint(card(3)))
+    if(size==='full'){
+      assert((await card(2).locator('.bd-status span').evaluateAll(parts=>
+        parts.every(el=>el.clientWidth>=el.scrollWidth))),'Queue rank and dependency both fit')
+      assert.equal((await card(2).innerText()).match(/blocked/gi)?.length,1)
+    }else if(width>=1000){
+      assert.equal((await card(5).boundingBox()).height,(await card(7).boundingBox()).height)
+    }
+    for(const [id,state,model] of [[1,'Waiting','Aurora'],[5,'Paused','Aurora'],[7,'Running','Sol']]){
+      const row=card(id)
+      const label=await row.getAttribute('aria-label')
+      assert(label.includes(state) && label.includes(model),label)
+      assert.equal(await row.locator('[role=progressbar]').getAttribute('aria-valuenow'),'42')
+      if(size==='full')assert((await row.innerText()).includes(model))
+      assert(await row.locator('.bd-title').evaluate(el=>el.clientWidth>24 && el.clientHeight>0))
+    }
+  }
+  await hit('[data-v=graph]')
+  assert.equal(await hue($('.bd-content [data-id="2"]')),docs)
+  await hit('[data-v=kanban]')
+  assert(await page.evaluate(()=>window.view.alter('wrong-attempt')))
+  assert.equal(await $('.kb .ag-active,.kb .bd-lg,.kb [role=progressbar]').count(),0)
+  assert.doesNotMatch(await card(5).getAttribute('aria-label'),/Aurora|Running/)
+  assert.match(await card(5).getAttribute('aria-label'),/Paused/)
+}
 try {
   const links=[await tracedWork(planning),frames[1]]
+  await run(1182,'light','/build',filteredViews,'filters')
   for(const [width,path] of [[1440,'/'],[390,'/build']]) {
     for(const theme of ['dark','light'])await run(width,theme,path,compare)
     for(const theme of ['dark','light'])for(const check of [list,timeline])await run(width,theme,path,check,'layers')
@@ -110,6 +166,7 @@ try {
     await run(width,'dark',path,absent,'no-runs')
     await run(width,'dark',path,scope,'layers')
     await run(width,'dark',path,assignments,'filters')
+    await run(width,'light',path,cardSignals,'filters')
     await run(width,'dark',path,dense,'dense')
     await run(width,'light',path,jumpLive,'dense')
     await run(width,'dark',path,axisKeys,'dense')

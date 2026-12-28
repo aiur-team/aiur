@@ -280,7 +280,7 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
       const openCard = host.ticket ? (row: Ticket, origin: HTMLElement) => show(row, origin, owner, {board,hue}) : undefined
       draw(vp,view => {
         const more = () => change(() => { state.count += step },'more')
-        const grid = kanban(board,display,more,openCard,row => reading(view,row,runs))
+        const grid = kanban(board,display,more,openCard,{ hue, read:row => reading(view,row,runs), tags:row => agentTags(view,row,runs) })
         if (view.current()) vp.append(grid)
       })
     } else {
