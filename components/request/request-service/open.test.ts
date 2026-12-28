@@ -146,8 +146,8 @@ test('R-15 retries once, binds the entire decision and rejects revision gaps', (
   assert.equal(optional.blocking, false)
   assert.deepEqual(required.requiredEffect, art.requiredEffect)
   assert.deepEqual(required.responder, art.responder)
-  assert.equal(optional.command, undefined)
-  assert.equal(required.command, undefined)
+  assert.ok(!Object.hasOwn(optional, 'command'))
+  assert.ok(!Object.hasOwn(required, 'command'))
 })
 
 test('missing project history withholds latest and pinned decisions but preserves receipts and scoped discovery', () => {
@@ -245,7 +245,7 @@ test('a fresh reader discovers only current unresolved P revisions after host lo
     { request_id: 'R-15', revision: 2, createdMs: 100 },
     { request_id: 'art', revision: 1, createdMs: 100 },
   ])
-  assert.equal(tail.next, undefined)
+  assert.ok(!Object.hasOwn(tail, 'next'))
   const latest = request.read(b, 'R-15')
   assert.ok(typeof latest === 'object')
   assert.equal(latest.command, undefined)
