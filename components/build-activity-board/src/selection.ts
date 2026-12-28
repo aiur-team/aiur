@@ -8,6 +8,7 @@ type Work = Member & {
 type Cause = { reason: string, step?: string }
 type Ticket = Work & {
   lifecycle: 'Open' | 'Active' | 'Done'
+  closure?: { end: number, status: 'closed' | 'not_planned' }
   planning?: { position: number | null, pickup: boolean }
   queueHeld?: boolean
   pauses: readonly Cause[]
@@ -117,7 +118,16 @@ function plan(ticket?: Ticket) {
   return { position, pickup, section: position !== null || pickup ? 'plan' as const : 'nq' as const }
 }
 
-function assemble(page: Snapshot, fresh: boolean) {
+function closure(ticket: Ticket | undefined, asOfMs: number) {
+  if (ticket?.lifecycle !== 'Done' || !ticket.closure) return
+  const { end, status } = ticket.closure
+  if (status !== 'closed' && status !== 'not_planned') return
+  if (Number.isSafeInteger(end) && end >= 0 && end <= asOfMs && Number.isFinite(new Date(end).valueOf())) {
+    return { end, status }
+  }
+}
+
+function assemble(page: Snapshot, fresh: boolean, asOfMs: number) {
   const { graph, attempts } = evidence(page)
   const members = [
     ...list(page.tickets).map(item => ({ kind: 'ticket', item, ticket: item } as const)),
@@ -146,6 +156,7 @@ function assemble(page: Snapshot, fresh: boolean) {
       paused: pauses.length > 0, pauses, blocked, blockers, dependency,
       stalled: attempt?.stalled ?? null, provider: attempt?.provider ?? null,
       ...(planning && { planning }),
+      ...(fresh && closure(ticket, asOfMs)),
       ...(fresh && ticket?.queueHeld === true && { queueHeld: true as const }),
       ...(showImpact && { impact: impact.count }),
     }
@@ -208,6 +219,7 @@ function reduce(rows: Row[], state: State, action?: Action): State {
  * @param input - The host supplies each current grant generation and revision separately from
  * its authorized owner snapshots. Use nonsecret grant IDs, safe causes and one dependency
  * summary per ticket. Supply empty arrays for known empty sections. Source sample time, observation cutoff and age limit use milliseconds.
+ * Optional tracker closure times are milliseconds. A closed ticket makes no claim about a merge.
  * @returns Visible rows, source freshness and serializable state. A null blocked flag means
  * unknown dependency evidence. Restore a link via the restore action to keep the current view
  * on failure. Only fresh, complete sources set complete. Rows never authorize work.
@@ -229,7 +241,7 @@ export function projectActivity(input: Input) {
     const page = pages.length === 1 ? pages[0] : undefined
     const source = status(frame, page, input)
     if (!page) return source
-    const rows = assemble(page, source.freshness === 'fresh')
+    const rows = assemble(page, source.freshness === 'fresh', input.asOfMs)
     if (!rows) return { ...source, freshness: 'unknown' as const, reasons: [...source.reasons, 'ambiguous identity'] }
     all.push(...rows)
     return source

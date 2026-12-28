@@ -43,6 +43,11 @@ const keyOf = ({ repository, grant, kind, id, generation }: ActivityIdentity) =>
 const time = (value: unknown): value is number => Number.isSafeInteger(value) && Number(value) >= 0
 const label = ({ identity: { kind, id }, title }: ActivityRow) => (kind === 'job' ? 'Job ' : '#') + id + ' ' + title
 
+function stateLabel({ lifecycle, end, status }: ActivityRow) {
+  if (end === undefined) return lifecycle ?? 'No ticket'
+  return (status === 'not_planned' ? 'Not planned' : 'Closed') + ' · ' + new Date(end).toISOString().split('T')[0]
+}
+
 /** Every reason that holds this work, in words. Unknown evidence is said and never shown as ready. */
 function reasons({ lifecycle, pauses, blockers, dependency, stalled, queueHeld }: ActivityRow) {
   const said = ({ reason, step }: { reason: string, step?: string }) => step ? reason + ' (' + step + ')' : reason
@@ -142,14 +147,15 @@ export function mountActivityViews(root: HTMLElement, options: ActivityOptions) 
   function mark(node: HTMLElement, row: ActivityRow) {
     const why = reasons(row)
     node.setAttribute('tabindex', '0')
-    node.setAttribute('aria-label', [label(row), row.lifecycle ?? 'No ticket', ...why].join(', '))
+    node.setAttribute('aria-label', [label(row), stateLabel(row), ...why].join(', '))
     if (row.selected) node.setAttribute('aria-current', 'true')
     rows.set(node, row)
     nodes.set(keyOf(row.identity), node)
     return why
   }
   function card(row: ActivityRow) {
-    const node = element('div', 'bd-card' + (row.lifecycle === 'Done' ? ' completed' : '')), why = mark(node, row)
+    const style = row.status === 'not_planned' ? ' np' : row.lifecycle === 'Done' && !row.status ? ' completed' : ''
+    const node = element('div', 'bd-card' + style), why = mark(node, row)
     node.setAttribute('role', 'button')
     // Ask the host once for each update, so a new view or order loads no picture again.
     const key = keyOf(row.identity)
@@ -166,6 +172,7 @@ export function mountActivityViews(root: HTMLElement, options: ActivityOptions) 
     }
     if (extra) { const slot = element('div', 'bd-media'); slot.append(extra); node.append(slot) }
     node.append(element('div', 'bd-title', label(row)))
+    if (row.end !== undefined) node.append(element('div', 'lr-mu', stateLabel(row)))
     for (const text of [...why, ...row.impact === undefined ? [] : [row.impact + ' waiting for this']]) node.append(element('div', 'lr-mu', text))
     return node
   }
@@ -182,8 +189,8 @@ export function mountActivityViews(root: HTMLElement, options: ActivityOptions) 
     }
     table.append(line(['Work', 'Title', 'State', 'Waits for'], 'columnheader', 'lr lr-h'))
     for (const row of all) {
-      const { identity: { kind, id, repository }, title, lifecycle } = row
-      const node = line([(kind === 'job' ? 'Job ' : '#') + id, title + ' · ' + repository, lifecycle ?? 'No ticket', reasons(row).join(' · ')], 'cell', 'lr')
+      const { identity: { kind, id, repository }, title } = row
+      const node = line([(kind === 'job' ? 'Job ' : '#') + id, title + ' · ' + repository, stateLabel(row), reasons(row).join(' · ')], 'cell', 'lr')
       mark(node, row)
       table.append(node)
     }
@@ -193,10 +200,11 @@ export function mountActivityViews(root: HTMLElement, options: ActivityOptions) 
   function kanban(all: readonly ActivityRow[], held: string) {
     const board = element('div', 'kb')
     // The focused and the selected ticket stay on the board, however old they are.
-    const last = all.filter(row => row.lifecycle === 'Done').findLastIndex(row => row.selected || keyOf(row.identity) === held)
+    const history = all.filter(row => row.lifecycle === 'Done').sort((a, b) => (b.end ?? -1) - (a.end ?? -1))
+    const last = history.findLastIndex(row => row.selected || keyOf(row.identity) === held)
     done = Math.max(done, Math.ceil((last + 1) / STEP) * STEP)
     for (const [lifecycle, name] of columns) {
-      const mine = all.filter(row => (row.planning?.section ?? row.lifecycle) === lifecycle)
+      const mine = lifecycle === 'Done' ? history : all.filter(row => (row.planning?.section ?? row.lifecycle) === lifecycle)
       if (!mine.length && (lifecycle === null || lifecycle === 'nq' || lifecycle === 'Open' ||
           (lifecycle === 'plan' && all.some(row => row.lifecycle === 'Open' && !row.planning)))) continue
       if (lifecycle === 'plan') mine.sort((a, b) => (a.planning?.position ?? Infinity) - (b.planning?.position ?? Infinity))

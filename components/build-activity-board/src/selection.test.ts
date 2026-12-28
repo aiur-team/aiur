@@ -376,3 +376,19 @@ test('an unavailable list leaves other sections readable for an untyped dashboar
     }
   }
 })
+
+test('only current Done rows carry a known closure, without any extra payload', () => {
+  const closure = { end: 88, status: 'not_planned' as const, detail: 'private' }
+  const done = { ...a, lifecycle: 'Done' as const, closure }
+  const show = (ticket: typeof a | typeof done, asOfMs = 100) =>
+    projectActivity({ ...input, asOfMs, snapshots: [{ ...north, tickets: [ticket] }] }).rows[0]
+  const current = show(done)
+  assert.deepEqual([current.end, current.status], [88, 'not_planned'])
+  assert.doesNotMatch(JSON.stringify(current), /private/)
+  const reopened = { ...a, closure }
+  const rows = [show(reopened), show(done, 120)]
+  for (const invalid of [{ end: -1 }, { end: 100.5 }, { end: 101 }, { status: 'merged' }]) {
+    rows.push(show(Object.assign(structuredClone(done), { closure: { ...closure, ...invalid } })))
+  }
+  for (const row of rows) assert.deepEqual([row.end, row.status], [undefined, undefined])
+})

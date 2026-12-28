@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { fixture, repository } from '../fixtures/planning.ts'
+import { projectActivity } from './selection.ts'
 import { projectPlanning, planningInput, type PlanningRead } from './planning.ts'
 
 const ticketIds = (rows: readonly { id: string }[]) => rows.map(row => row.id)
@@ -142,4 +143,23 @@ test('both orders preserve pickup and restricted holds through 128 reads', async
     }
   }
   assert.equal(checked, 128)
+})
+
+test('the mounted board gets the same closure as the planner, only from the pinned tracker', async () => {
+  const read = await fixture(false, 1, 1)
+  Object.assign(read.tracker.data.at(-1)!, { reason: 'not_planned' })
+  for (const ticket of read.activity.data.tickets) {
+    Object.assign(ticket, { closure: { end: 100, status: 'not_planned', detail: 'private' } })
+  }
+  const input = planningInput(read)
+  const rows = projectActivity(input).rows
+  assert.deepEqual(rows.filter(row => row.end !== undefined).map(row => [row.identity.id, row.status, row.end]), [
+    ['6', 'closed', Date.parse('2026-12-22T09:00:00Z')],
+    ['101', 'not_planned', Date.parse('2026-12-22T08:00:00Z')],
+  ])
+  assert.deepEqual(show(read).sections.hist.map(row => [row.id, row.status, row.end]),
+    rows.filter(row => row.lifecycle === 'Done').map(row => [row.identity.id, row.status, row.end]))
+  assert.doesNotMatch(JSON.stringify(input), /private|Not for export/)
+  read.tracker.grant = 'expired'
+  assert.deepEqual(projectActivity(planningInput(read)).rows, [])
 })
