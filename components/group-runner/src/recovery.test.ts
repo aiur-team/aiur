@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
+import { once } from 'node:events'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import test, { type TestContext } from 'node:test'
+import { Worker } from 'node:worker_threads'
 import { reserveAttempt } from './attempt.ts'
 import { openSession, type Provider, type Saved, type Store } from './session.ts'
 import { recoverAttempt, type Receipt, type Recovery } from './recovery.ts'
@@ -423,6 +425,57 @@ test('a vanished caller can recover an exact fenced refusal before the first ses
     assert.deepEqual(calls, [])
   }
 })
+
+const competingWriter = `
+  import { DatabaseSync } from 'node:sqlite'
+  import { parentPort, workerData } from 'node:worker_threads'
+  const { path, signal, change } = workerData
+  const db = new DatabaseSync(path)
+  try {
+    db.exec('BEGIN EXCLUSIVE')
+    if (change) db.exec("UPDATE attempts SET intent='changed' WHERE key='K'")
+    parentPort.postMessage('locked')
+    if (Atomics.wait(signal, 0, 0, 10000) === 'timed-out') throw Error('reader never arrived')
+    Atomics.wait(signal, 0, 1, 100)
+    db.exec('COMMIT')
+  } finally { db.close() }
+`
+
+for (const mode of ['unchanged', 'arrays', 'changed', 'no wait']) {
+  test('fresh refusal read honors the caller busy timeout with ' + mode, async t => {
+    const { source, attempt, path, calls } = fixture(t, true)
+    const arrays = mode === 'arrays'
+    const timeout = mode === 'no wait' ? 0 : 2000
+    const reservations = new DatabaseSync(path, {
+      readOnly: true, returnArrays: arrays, readBigInts: arrays, timeout: arrays ? 0 : timeout,
+    })
+    t.after(() => reservations.close())
+    if (arrays) reservations.exec('PRAGMA busy_timeout=2000')
+    const setting = () => reservations.prepare('PRAGMA busy_timeout').get()
+    const before = setting()
+    const signal = new Int32Array(new SharedArrayBuffer(4))
+    let exit: Promise<unknown[]> | undefined
+    source.sessions = { transact: (_, decide) => decide(undefined).result }
+    source.refusal = async () => {
+      const writer = new Worker(new URL('data:text/javascript,' + encodeURIComponent(competingWriter)), {
+        workerData: { path, signal, change: mode === 'changed' },
+      })
+      exit = once(writer, 'exit')
+      assert.deepEqual(await once(writer, 'message'), ['locked'])
+      Atomics.store(signal, 0, 1)
+      Atomics.notify(signal, 0)
+      return { ...payload, attempt, intentDigest: 'first', disposition: 'ProvenNonStart',
+        nonStart: 'denied', requestRef: 'proof', fenced: 'attempt' }
+    }
+    const result = await recoverAttempt('K', 0, { ...source, reservations })
+    assert.deepEqual(await exit, [0])
+    assert.deepEqual(setting(), before)
+    assert.deepEqual(calls, [])
+    if (mode === 'changed' || !timeout) assert.equal(result, 'uncertain')
+    else assert.deepEqual(result, { attempt, disposition: 'ProvenNonStart',
+      nonStart: 'denied', requestRef: 'proof', events: [] })
+  })
+}
 
 test('a missing session cannot turn a different or ambiguous admission into a refusal', async t => {
   const { source, attempt, session, path, calls } = fixture(t)

@@ -97,7 +97,9 @@ function currentAdmission(db: DatabaseSync, key: string) {
   // An open iterator can pin an older WAL snapshot even when isTransaction is false.
   const path = db.location()
   if (!path) return admission(db, key)
-  const reader = new DatabaseSync(path, { readOnly: true })
+  const wait = db.prepare('PRAGMA busy_timeout')
+  wait.setReturnArrays(false)
+  const reader = new DatabaseSync(path, { readOnly: true, timeout: Number(wait.get()?.timeout) })
   try { return admission(reader, key) }
   finally { reader.close() }
 }
