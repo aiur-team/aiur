@@ -210,18 +210,30 @@ test('unrelated tickets and invalid lead files give no packet', () => {
   for (const [change, reason] of [
     [{ original: 10102, followUp: 9062 }, /Unknown original #10102/], [{ original: 10101 }, /Unknown original #10101/],
     [{ followUp: 9087 }, /#9087 has its own packet/],
-    [{ role: 'admin' }, /Unknown role/], [{ role: 'constructor' }, /Unknown role/], [{ role: 'design' }, /no language skill/],
-    [{ languages: ['python'] }, /languages/], [{ languages: ['bash', 'bash'] }, /Repeated/],
-    [{ base: base.slice(0, 12) }, /full commit SHA/], [{ base: '0'.repeat(40) }, /Stale checkout/],
-    [{ tools: ['edit'] }, /include read/], [{ tools: [] }, /include read/], [{ tools: ['read', 'push'] }, /Invalid item in tools/],
-    ...['edit', 'test'].flatMap(tool => [{ role: 'review' }, { paths: [] }].map(change => [{ ...change, tools: ['read', tool] }, /read only/] as const)),
-    ...['../private', '/etc/passwd', '.git/config', '.GIT/config', 'components/', 'components/*', 'a//b'].map(path => [{ paths: [path] }, /paths/] as const),
-    ...['scope', 'stop', 'check'].flatMap(name => ['', ' ', 'One\n## Follow-up', 'x'.repeat(601), 7].map(text => [{ [name]: text }, new RegExp(name)] as const)),
+    [{ paths: ['.git/config'] }, /paths/], [{ scope: 'One\n## Follow-up' }, /scope/],
+    [{ role: 'admin' }, /Unknown role/], [{ base: '0'.repeat(40) }, /Stale checkout/],
     ...['components', 'docs', '.agents/skills/aiur-tdd'].map(path => [{ paths: ['docs/v1.mts', path] }, /This path is a folder/] as const),
     [{ original: '9062' }, /original/], [{ claim: 'granted' }, /Unknown field/], [{ stop: undefined }, /Missing field stop/],
   ] as const) refused(assign({ ...lead, ...change }), reason)
   for (const text of ['', '[]', 'null', '{"scope":']) refused(assign(text), /JSON/)
   refused(assign(lead, join(temporary, 'missing.json')), /readable JSON/)
+
+  // A malformed field must fail before the first checkout read.
+  const untouched = local({ state: () => assert.fail('Invalid input reached the checkout') })
+  for (const [change, reason] of [
+    [{ role: 'constructor' }, /Unknown role/], [{ role: 'design' }, /no language skill/],
+    [{ languages: ['python'] }, /languages/], [{ languages: ['bash', 'bash'] }, /Repeated/],
+    [{ base: base.slice(0, 12) }, /full commit SHA/],
+    [{ tools: ['edit'] }, /include read/], [{ tools: [] }, /include read/], [{ tools: ['read', 'push'] }, /Invalid item in tools/],
+    ...['edit', 'test'].flatMap(tool => [{ role: 'review' }, { paths: [] }].map(change => [{ ...change, tools: ['read', tool] }, /read only/] as const)),
+    ...['../private', '/etc/passwd', '.git/config', '.GIT/config', 'components/', 'components/*', 'a//b'].map(path => [{ paths: [path] }, /paths/] as const),
+    ...['scope', 'stop', 'check'].flatMap(name => ['', ' ', 'One\n## Follow-up', 'x'.repeat(601), 7].map(text => [{ [name]: text }, new RegExp(name)] as const)),
+  ] as const) {
+    const result = prepareAssignment({ ...lead, ...change }, untouched)
+    assert.ok(result.kind === 'refused')
+    assert.match(result.reason, reason)
+    assert.ok(!('text' in result))
+  }
 })
 
 test('a hidden edit of any trusted input is refused before the model check runs', () => {
