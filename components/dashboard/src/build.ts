@@ -15,6 +15,7 @@ export type BuildStamp = BuildBinding & {
 }
 type Context = { root: HTMLElement, signal: AbortSignal, current(): boolean }
 type TicketContext = Context & {
+  opener: HTMLElement
   viewer: Pick<BuildBinding, 'actor' | 'account' | 'grantRevision' | 'grant' | 'instance'>
   plan: ReturnType<typeof ticketPlan>
   neighbors: ReturnType<typeof ticketNeighbors>
@@ -199,7 +200,7 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
       const other = find(view.board,{ id, generation })
       if (other) show(other,origin,owner,view,opener)
     })
-    try { host.ticket({ root: area, key, viewer, plan, neighbors, title: row.title, close, current: valid, signal: opening.signal }) }
+    try { host.ticket({ root: area, opener: origin ?? frame.label, key, viewer, plan, neighbors, title: row.title, close, current: valid, signal: opening.signal }) }
     catch { close() }
   }
 
