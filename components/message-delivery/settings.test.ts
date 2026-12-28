@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
+import { mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import test from 'node:test'
-import { changeMode, type Change, type Current, type Setting } from './settings.ts'
+import { changeMode, type Authority, type Change, type Current, type Setting } from './settings.ts'
 
 const owner = { role: 'owner', id: 'creator' } as const, agent = { role: 'agent', id: 'A' } as const
 type Actor = { role: 'owner' | 'agent', id: string }
@@ -51,6 +54,88 @@ test('A lowers C, D stays on Sync, and an old restoration or a locked C changes 
   assert.deepEqual([refused.changed, refused.effective, refused.reason], [false, 'sync', 'owner lock'])
   assert.deepEqual(locked.get(C), row('sync'))
   assert.equal(set(locked, owner, chat('mute', 1)).changed, true)
+})
+
+test('a failed settings write retains the previous mode and permits one clean retry', t => {
+  const root = mkdtempSync(join(tmpdir(), 'listener-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const file = join(root, 'setting')
+  const first = JSON.stringify(row('async'))
+  writeFileSync(file, first)
+  // Staging under a regular file fails even when the test process can bypass file permissions.
+  const restore = (dir: string) => changeMode(chat('sync', 1), { transact(_, apply) {
+    const setting = JSON.parse(readFileSync(file, 'utf8'))
+    const { save, result } = apply({ setting, locked: false, pending: 3, held: 3 }, owner)
+    if (save) {
+      const next = join(dir, 'pending')
+      writeFileSync(next, JSON.stringify(save))
+      renameSync(next, file)
+    }
+    return result
+  } })
+  assert.equal(restore(file), 'unavailable')
+  assert.equal(readFileSync(file, 'utf8'), first)
+  const retried = restore(root)
+  assert.ok(typeof retried === 'object' && retried.changed)
+  assert.deepEqual(retried.notice, { revision: 2, held: 3 })
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { ...row('sync', 2, retried.notice), announced: 3 })
+})
+
+test('after a lost reply another gateway recovers the watch revision without a duplicate notice', () => {
+  const change = event('immediate', 1, 'w1')
+  let setting = row('off'), writes = 0
+  const gateway = (loseReply: boolean): Authority => ({ transact(scope, apply) {
+    const { save, result } = apply({ setting, pending: 2, held: 2, locked: false, limit: 'immediate' }, agent)
+    if (save && scope === w1) {
+      writes++
+      setting = structuredClone(save)
+    }
+    if (loseReply) throw Error('connection lost after commit')
+    return result
+  } })
+  assert.equal(changeMode(change, gateway(true)), 'unavailable')
+  const recovered = changeMode(change, gateway(false))
+  assert.ok(typeof recovered === 'object')
+  assert.deepEqual([recovered.reason, recovered.revision, recovered.effective, recovered.notice],
+    ['stale revision', 2, 'immediate', null])
+  assert.deepEqual([writes, setting.notice], [1, { revision: 2, held: 2 }])
+})
+
+test('a deferred authority cannot report or apply the change after handoff', async () => {
+  let proposed: Setting | undefined
+  const outcome = changeMode(event('immediate', 1, 'w1'), { transact(_, apply) {
+    const reply = Promise.resolve().then(() => {
+      const next = apply({ setting: row('off'), pending: 1, locked: false }, owner)
+      proposed = next.save
+      return next.result
+    })
+    return reply as never // An untyped caller supplied an async authority.
+  } })
+  await Promise.resolve()
+  assert.equal(proposed, undefined)
+  assert.equal(outcome, 'unavailable')
+})
+
+test('a lost listener cannot change a replacement through a delayed settings callback', () => {
+  const current = { setting: row('async'), locked: false, pending: 1 }
+  let late!: () => Setting | undefined
+  const lost: Authority = { transact(_, apply) {
+    late = () => apply(current, owner).save
+    throw Error('target unavailable')
+  } }
+  assert.equal(changeMode(chat('sync', 1), lost), 'unavailable')
+  current.setting = row('mute')
+  assert.equal(late(), undefined)
+  let repeated: Setting | undefined
+  const restored = changeMode(chat('sync', 1), { transact(_, apply) {
+    const first = apply(current, owner)
+    repeated = apply(current, owner).save
+    if (first.save) current.setting = first.save
+    return first.result
+  } })
+  assert.ok(typeof restored === 'object' && restored.changed)
+  assert.deepEqual(current.setting, { ...row('sync', 2, { revision: 2, held: 1 }), announced: 1 })
+  assert.equal(repeated, undefined)
 })
 
 test('restoring from Async gives one notice with a count and no replay', () => {
