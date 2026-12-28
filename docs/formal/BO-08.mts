@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 // Sources: docs/research/2026-12-15-aiur-v1-component-review/implementation/components/BO-08.md, integration/methods.json (V1-08-A), integration/reviews/01-13.md,
-// integration/INTAKE.md, components/group-intake/SKILL.md, src/intake-policy.ts and references/consolidation.md.
+// integration/INTAKE.md, components/group-intake/SKILL.md, src/intake-policy.ts, src/submit.ts, references/consolidation.md and history/operator.md (OPS-12).
 // Domain of the review: two needs, two tickets with four levels of coverage for each need, similar words or not, fifteen changes since the review or none,
 // with and without a reason, recommend or create, and a third ticket in this or another project when nothing changed.
 // Domain of the submission: hosts h1 and h2 with one work key, the same title in a second project, two requests under way, a lost host, an ended grant for each project, a new owner, every order.
@@ -13,6 +13,7 @@ export const contract = {
   assumptions: [
     'A reviewer decided which needs each ticket covers, and named other outcomes that must stay. This file does not judge meaning.',
     'A tracker with keyed creation keeps one ticket for a project and work key, and checks grant, revision and claim in the step of the edit.',
+    'For a separate body write all hosts resolve the durable reservation. The destination retains the approved text independently from the current ticket body.',
     'The tracker keeps an item written twice under one row key once. The merged checklist does not require this yet.',
     'The message sink keeps one message for one key. An expired grant is an ended grant. A grant is for one project.',
     'A pause, a hold or any other edit of a ticket by a person changes its revision. Source and survivor of a transfer are in one project.',
@@ -27,10 +28,12 @@ export const contract = {
     'One project and work key get at most one ticket, whatever happens to a reply or a host. The same title elsewhere is other work.',
     'A submission needs a full look at exactly its own project since the last reply and since the host was lost. A look at another project does not count.',
     'Every look, read and edit needs a current grant for that project. An edit lands only on the reviewed revision and owner generation. Its owner gets one message.',
+    'A non-atomic create stays unresolved until the same target has a complete matching body for the approved request. A lost reply never frees the key.',
     'The source closes only after every requirement, decision and link was read back from the survivor. A dependent never waits for nothing.',
     'A cycle, a missing decision or a changed ticket stops the transfer and leaves the source open.',
   ],
-  progress: 'With keyed creation, access and full reads, one ticket appears and holds the needs of both hosts. ' +
+  progress: 'With atomic keyed creation, access and full reads, one ticket appears and holds the needs of both hosts. ' +
+    'A separate body write can be confirmed once the original approved content is readable at its target. ' +
     'While its grant stays and nobody edits the tickets, a transfer can finish from every state, also after a lost request or reply, once the open decision has an answer. Without keyed creation a proposal waits for a person.',
   exclusions: [
     'Whether two outcomes mean the same, and whether the search finds other words for them (a blind comparison with real tickets).',
@@ -43,7 +46,7 @@ export const contract = {
     'V1-08-A': 'plan: extend the recovery ticket by the missing restore check and keep the export ticket, although it shares the file. Nothing is written.',
     'V1-08-B': 'plan: revision 7 to 8, or owner generation 4 to 6 with the first owner back, is stale. Creating beside a match in any searched project without a reason gives reasonRequired.',
     'V1-08-C': 'transfer and join: the source stays open after an interruption, keeps blocker and dependent, and a cycle shows its path.',
-    'V1-08-D': 'step: two submissions and a lost reply give one ticket, one extension and one message. A run over the real tracker client needs its own test.',
+    'V1-08-D': 'step: two submissions and a lost reply give one ticket, one extension and one message. readBack: even an acknowledged create needs the matching body. Test the actual tracker separately.',
   },
 } as const
 
@@ -461,6 +464,53 @@ test('BO-08 negative control: each weaker submission breaks its promise', () => 
     'message without a grant': 'write without a grant',
     'no look at another project': 'sent without a look at this project', 'one look fits all projects': 'sent without a look at this project' }
   for (const [weaker, fault] of Object.entries(expected)) assert.ok(explore(weaker !== 'create without a key', weaker as Weaker, fault).found.has(fault), weaker)
+})
+
+// After a durable create reservation, an acknowledgment and the authoritative ticket can disagree.
+// Host A loses its state. B knows only the same operation key and the destination's record.
+type BodyEvidence = { address: string, revision: string, complete: boolean, request: string, body: string }
+type BodyFault = 'trust reply' | 'trust another target' | 'reuse prior success' | 'forget unresolved key'
+function readBack(lost: boolean, observations: (BodyEvidence | null)[], fault?: BodyFault) {
+  let reserved = false, writes = 0, confirmed = false
+  const outcomes = observations.map((read, i) => {
+    const first = !reserved
+    if (first) writes++
+    reserved = true
+    const receipt = first && (i > 0 || !lost)
+    const match = read !== null && read.complete && read.revision.length > 0 &&
+      (read.address === 'project/key/1' || fault === 'trust another target') &&
+      read.request === 'approved' && read.body === 'expected text'
+    confirmed = match || (fault === 'trust reply' && receipt) || (fault === 'reuse prior success' && confirmed)
+    if (!confirmed && fault === 'forget unresolved key') reserved = false
+    return confirmed ? 'verified' : 'unresolved'
+  })
+  return { outcomes, writes }
+}
+
+const matchingBody = { address: 'project/key/1', revision: 'r1', complete: true, request: 'approved', body: 'expected text' }
+function checkBodies(fault?: BodyFault) {
+  const bad = [null, { ...matchingBody, complete: false }, { ...matchingBody, revision: '' },
+    { ...matchingBody, address: 'project/key/2' }, { ...matchingBody, request: 'different' }, { ...matchingBody, body: 'different' }]
+  const pages = [...bad, matchingBody]
+  let cases = 0
+  for (const lost of [true, false]) for (const a of pages) for (const b of pages) {
+    const { outcomes, writes } = readBack(lost, [a, b, matchingBody], fault)
+    const expected = [a, b, matchingBody].map(page => page === matchingBody ? 'verified' : 'unresolved')
+    assert.deepEqual(outcomes, expected, 'only the current matching body establishes success')
+    assert.equal(writes, 1, 'unverified creation repeated')
+    cases++
+  }
+  return cases
+}
+
+test('BO-08 bounded: two hosts and a final matching read under either create reply outcome', () => {
+  assert.equal(checkBodies(), 98)
+})
+
+test('BO-08 negative control: acknowledgment, scope, prior success and repeat creation', () => {
+  for (const fault of ['trust reply', 'trust another target', 'reuse prior success'] as const)
+    assert.throws(() => checkBodies(fault), /only the current matching body/)
+  assert.throws(() => checkBodies('forget unresolved key'), /unverified creation repeated/)
 })
 
 // [x, y]: x needs y. Replace the source by the survivor and look for a path back.

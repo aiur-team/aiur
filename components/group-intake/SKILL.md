@@ -27,6 +27,12 @@ Start with the caller, the observable result and a check that would prove it. If
 
 If coverage is partial, expired or inaccessible, return `incomplete` with the missing evidence. Never infer an empty search from a failed read. Bind the review to the scope, proposal, candidate revisions, claims, decisions and dependencies. If any change, including a new generation for the same holder, return `stale` and repeat the comparison. A review hash grants no ownership or permission to write.
 
+## Confirm a new ticket
+
+If the tracker saves the approved contents, reference and key together, use that receipt. Otherwise every host must use [keyed creation with readback](src/submit.ts). Keep the approved request and exact rendered text with the reserved key. A returned number only identifies where to look.
+
+After a lost reply, missing text or mismatch, leave the request unresolved. Look up that key again under current access. Confirm only a complete, matching ticket body at the recorded destination. Never file a second ticket or notify an owner to compensate for an unreadable result. Without a reliable reservation and lookup, stop at the proposal.
+
 ## Worked comparison
 
 Simulated snapshot S1 covers all pages for repository A. The editor asks to save drafts automatically and restore the latest saved draft after a crash. A supplied search hint for B/7 matches the wording exactly but lies outside scope. Exclude it without querying B.

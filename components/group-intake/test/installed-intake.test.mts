@@ -12,7 +12,7 @@ import { request as answers } from '../../request/request-service/respond.ts'
 import { claim, type RepositoryState } from '../../work-claims/src/claim.ts'
 import { commitEffect } from '../../work-claims/src/commit.ts'
 import { changeHolder } from '../../work-claims/src/transfer.ts'
-import { submitIntake, transferContext, type Desk, type Submission, type Transfer } from '../src/submit.ts'
+import { submitIntake, transferContext, type CreationReadback, type Desk, type Result, type Submission, type Transfer } from '../src/submit.ts'
 
 type State = IntakeState<RepositoryState>
 type Bytes = { state: State, count: number, busy: Set<string> }
@@ -618,4 +618,188 @@ test('a duplicate stays open when somebody works on it, when it is held, or when
   other.ticket(other.second, one => { one.rows = [{ key: 'decision', text: 'Use the sound' }] })
   const beforeDecision = other.survivor()
   assert.deepEqual([(await other.move()).result, other.source().open, other.survivor()], ['conflict', true, beforeDecision])
+})
+
+// The installed tracker protects the operation key. The simulated provider publishes the body later.
+function provider() {
+  const w = world(), calls: string[] = [], reads: string[] = []
+  const created: CreationReadback[] = []
+  const provider = {
+    w, calls, reads, created,
+    afterCreate(_request: CreationReadback) {},
+    inspect: async (receipt: CreationReadback): Promise<CreationReadback | null> => receipt,
+    host(actor: string) {
+      const { desk, installed } = w.host({ actor })
+      desk.tracker.create = async (project, key, content) => {
+        calls.push(key)
+        const answer = await installed.create(project, key, content)
+        if (answer.kind === 'created') {
+          const body = 'Requested by ' + content.consumer + '\n' + content.needs.join('\n')
+          const record = { project, key, ref: answer.ref, revision: 'body-1', complete: true,
+            approved: { content: structuredClone(content), body }, body }
+          created.push(record)
+          provider.afterCreate(record)
+        }
+        return answer
+      }
+      desk.tracker.readCreation = async (project, key, ref) => {
+        reads.push(ref)
+        const receipt = created.find(row => row.project === project && row.key === key && row.ref === ref)
+        return receipt ? provider.inspect(structuredClone(receipt)) : null
+      }
+      return desk
+    },
+    send(actor: string, input = contact) {
+      return submitIntake({ ...input, actor }, provider.host(actor))
+    },
+  }
+  return provider
+}
+
+const incidentKey = JSON.stringify([project, contact.workKey])
+const unresolved = { kind: 'held', key: incidentKey, why: 'outcome unknown' }
+
+test('OPS-12: another caller reads the same accepted ticket until the approved body is visible', async () => {
+  const p = provider()
+  p.afterCreate = row => { row.body = 'Requested by fighting\nother incident' }
+  let other: Result | undefined
+  p.inspect = async row => {
+    p.inspect = async current => current
+    other = await p.send('ben')
+    return row
+  }
+  assert.deepEqual(await p.send('ann'), unresolved)
+  assert.deepEqual(other, unresolved)
+  assert.deepEqual(p.w.asked, ['create'])
+  assert.deepEqual(p.w.told(), [])
+  const [accepted] = p.created
+  accepted.body = accepted.approved.body
+  accepted.revision = 'body-2'
+  assert.deepEqual(await p.send('ben'), { kind: 'already there', ref: 'T1' })
+  assert.deepEqual([p.calls, p.reads], [[incidentKey], ['T1', 'T1', 'T1']])
+  assert.deepEqual(p.w.tickets(), ['T1 true marker fighting'])
+})
+
+test('OPS-12: only a complete read of the approved request survives a lost reply', async () => {
+  const p = provider()
+  p.afterCreate = () => { throw Error('reply lost after ticket creation') }
+  p.inspect = async () => null
+  assert.deepEqual(await p.send('ann'), unresolved)
+  const [original] = p.created
+  const altered = { ...original.approved.content, consumer: 'other' }
+  for (const changed of [{ project: 'other' }, { key: 'different' }, { ref: 'T2' }, { revision: ' ' },
+    { complete: false }, { approved: { ...original.approved, content: altered } },
+    { body: original.body + '\nunapproved paragraph' }, { body: '' }]) {
+    p.inspect = async row => ({ ...row, ...changed })
+    assert.deepEqual(await p.send('ben'), unresolved)
+  }
+  p.inspect = async () => { throw Error('unavailable') }
+  assert.deepEqual(await p.send('ben'), unresolved)
+  p.inspect = async row => row
+  assert.deepEqual(await p.send('ben', sound), unresolved)
+  assert.deepEqual(await p.send('ben'), { kind: 'already there', ref: 'T1' })
+  assert.deepEqual([p.calls, p.w.asked, p.w.told()], [[incidentKey], ['create'], []])
+})
+
+test('OPS-12: no unverified fallback on lost capability, changed grant or another target', async () => {
+  const p = provider()
+  for (const change of [{ resolve: undefined }, { readCreation: null }, { readCreation: undefined }]) {
+    const desk = p.host('ann')
+    Object.assign(desk.tracker, change)
+    assert.deepEqual(await submitIntake(contact, desk), { ...unresolved, why: 'no safe create' })
+  }
+  assert.deepEqual(p.calls, [])
+  p.inspect = async row => { p.w.grants.set('ann', 2); return row }
+  assert.deepEqual(await p.send('ann'), { kind: 'denied' })
+  assert.deepEqual(p.calls, [incidentKey])
+  const wrong = provider(), host = wrong.host('ann')
+  const original = host.tracker.create!
+  host.tracker.create = async (...args) => { await original(...args); return { kind: 'created', ref: 'T2' } }
+  assert.deepEqual(await submitIntake(contact, host), unresolved)
+  assert.deepEqual(wrong.reads, [])
+  assert.deepEqual(wrong.calls, [incidentKey])
+})
+
+test('OPS-12: a correction waits for its own original and Command before telling the owner', async () => {
+  const p = provider(), w = p.w
+  assert.deepEqual(await p.send('ann'), { kind: 'created', ref: 'T1' })
+  w.take('T1', 'cid')
+  w.merge('T1')
+  w.command(1)
+  w.answer(1)
+  const input = change('1', ['corrected incident'])
+  p.inspect = async row => {
+    row.approved.content.corrects!.revision = 'stale'
+    return row
+  }
+  const key = JSON.stringify([project, 'correction', 'T1', 'layout', '1'])
+  assert.deepEqual(await p.send('ann', input), { ...unresolved, key })
+  assert.deepEqual(w.told(), [])
+  p.inspect = async row => { w.command(2); return row }
+  assert.deepEqual(await p.send('ben', input), { ...unresolved, key, why: 'command is not current' })
+  assert.deepEqual([p.calls, w.told()], [[incidentKey, key], []])
+})
+
+test('OPS-12 bounded: both reply outcomes and every pair of body reads recover through the same reference', async () => {
+  const pages = ['missing', 'partial', 'mismatch', 'match'] as const
+  let checked = 0
+  for (const lost of [true, false]) for (const first of pages) for (const next of pages) {
+    const p = provider()
+    if (lost) p.afterCreate = () => { throw Error('reply lost') }
+    const reads = [first, next, 'match']
+    p.inspect = async row => {
+      switch (reads.shift()) {
+        case 'missing': return null
+        case 'partial': return { ...row, complete: false }
+        case 'mismatch': return { ...row, body: 'another incident' }
+        case 'match': return row
+        default: throw Error('extra read')
+      }
+    }
+    const existing = { kind: 'already there', ref: 'T1' }
+    const answer = lost ? existing : { kind: 'created', ref: 'T1' }
+    assert.deepEqual(await p.send('ann'), first === 'match' ? answer : unresolved)
+    assert.deepEqual(await p.send('ben'), next === 'match' ? existing : unresolved)
+    assert.deepEqual(await p.send('ben'), existing)
+    assert.deepEqual([p.calls, p.reads, p.created.length], [[incidentKey], ['T1', 'T1', 'T1'], 1])
+    checked++
+  }
+  assert.equal(checked, 32)
+})
+
+test('OPS-12: an acknowledged ticket appearing during the search cannot be extended in place of confirmation', async () => {
+  const p = provider(), host = p.host('ben')
+  p.afterCreate = row => { row.body = 'wrong content' }
+  const search = host.tracker.search
+  host.tracker.search = async scope => {
+    host.tracker.search = search
+    await p.send('ann')
+    return search(scope)
+  }
+  assert.deepEqual(await submitIntake(sound, host), unresolved)
+  assert.deepEqual([p.calls, p.w.asked, p.w.tickets()], [[incidentKey], ['create'], ['T1 true marker fighting']])
+})
+
+test('OPS-12: a destination key arriving during final validation prevents a second create call', async () => {
+  const p = provider(), host = p.host('ben')
+  const search = host.tracker.search
+  let pages = 0
+  host.tracker.search = async scope => {
+    const page = await search(scope)
+    if (++pages === 2) await p.send('ann')
+    return page
+  }
+  assert.deepEqual(await submitIntake({ ...contact, actor: 'ben' }, host), { kind: 'already there', ref: 'T1' })
+  assert.deepEqual([p.calls, p.created.length], [[incidentKey], 1])
+})
+
+test('OPS-12: a completed ticket alone cannot verify the missing body of an earlier submission', async () => {
+  const p = provider()
+  p.inspect = async () => null
+  assert.deepEqual(await p.send('ann'), unresolved)
+  p.w.merge('T1')
+  assert.deepEqual(await p.send('ben'), unresolved)
+  p.inspect = async row => row
+  assert.deepEqual(await p.send('ben'), { kind: 'already there', ref: 'T1' })
+  assert.deepEqual([p.calls, p.reads], [[incidentKey], ['T1', 'T1', 'T1']])
 })
