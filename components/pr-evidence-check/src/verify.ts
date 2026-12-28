@@ -1,29 +1,43 @@
 type Source = { kind: 'check' | 'artifact', context: string, producer: string }
 
 /** One required result. checkRef pins approved inputs and the checker. A file must match its expected digest. */
-export type Requirement = Source & { scope: 'commit' | 'pr', checkRef?: string, digest?: string }
+export type Requirement = Source & {
+  scope: 'commit' | 'pr', checkRef?: string, digest?: string
+  /** Only for a description check. Pin the host's current revision and use null when unavailable. */
+  descriptionRev?: string | null
+}
 
 /** Authenticated source observation. Only supply a digest after checking the artifact bytes. */
 export type Receipt = Source & {
   repo: string, sha: string, attempt: string, result: string, order?: number
   pr?: number, scopeHash?: string, policyRev?: string, checkRef?: string, digest?: string
+  /** The authenticated revision the check actually inspected, even for a late result. */
+  descriptionRev?: string
 }
 
-/** One trusted head snapshot. The scope hash includes approved external revisions. */
+/** One trusted head snapshot. Keep independent checks on their own scope when only the description changes. */
 export type Inspection = {
   repo: string, pr: number, head: string, scopeHash: string, policyRev: string
   required: readonly Requirement[], checksComplete: boolean, evidence: readonly Receipt[]
 }
 
 type Gap = 'incomplete listing' | 'source' | 'attempt order' | 'scope' | 'checker' | 'artifact' |
-  'cancelled' | 'pending' | 'unverified result'
+  'cancelled' | 'pending' | 'unverified result' | 'description'
 type Verdict = 'satisfied' | 'missing' | 'stale' | 'failed'
+
+/** One request for the existing CI check. The key covers its trusted inputs without the text itself. */
+export type DescriptionRequest = Pick<Inspection, 'repo' | 'pr' | 'head' | 'scopeHash' | 'policyRev'> & {
+  context: string, producer: string, checkRef: string, descriptionRev: string, key: string
+}
 
 /**
  * Each requirement appears once, named by the JSON text of [kind, context, producer].
  * Reasons qualify unknown entries only.
  */
 export type Report = Record<Verdict | 'unknown', string[]> & {
+  /** Pass the successful reference to BO-11 and recompute it at the protected write. */
+  descriptions?: ({ kind: 'checked', requirement: string, proofRef: string } |
+    { kind: 'refresh', requirement: string, request: DescriptionRequest })[]
   head: string, reasons?: { requirement: string, reason: Gap }[]
 }
 
@@ -35,7 +49,9 @@ const names = (rule: Requirement) => JSON.stringify([rule.kind, rule.context, ru
 function valid(rule: Requirement) {
   return (rule?.kind === 'check' || rule?.kind === 'artifact') &&
     (rule.scope === 'pr' || rule.scope === 'commit') && text(rule.context) &&
-    text(rule.producer) && (rule.checkRef === undefined || text(rule.checkRef))
+    text(rule.producer) && (!Object.hasOwn(rule, 'descriptionRev') ||
+      rule.kind === 'check' && rule.scope === 'pr' && rule.digest === undefined) &&
+    (rule.checkRef === undefined || text(rule.checkRef))
 }
 
 function sameSource(row: Receipt, rule: Requirement, input: Inspection) {
@@ -51,7 +67,7 @@ function possiblyOurs(row: Receipt, rule: Requirement, input: Inspection) {
 }
 
 const fields = ['repo', 'sha', 'kind', 'context', 'producer', 'result', 'pr', 'scopeHash', 'policyRev',
-  'checkRef', 'digest'] as const
+  'checkRef', 'digest', 'descriptionRev'] as const
 
 function newest(rows: Receipt[]) {
   const attempts = new Map<string, Receipt>()
@@ -74,7 +90,11 @@ function newest(rows: Receipt[]) {
   return latest
 }
 
-function classify(rule: Requirement, input: Inspection): Verdict | Gap | 'invalidEvidence' {
+function classify(rule: Requirement, input: Inspection): Exclude<Verdict, 'satisfied'> | Receipt | Gap | 'invalidEvidence' {
+  if (Object.hasOwn(rule, 'descriptionRev')) {
+    if (!text(rule.descriptionRev)) return 'description'
+    if (!text(rule.checkRef)) return 'checker'
+  }
   if (input.checksComplete !== true) return 'incomplete listing'
   const source = input.evidence.filter(row => possiblyOurs(row, rule, input))
   const rows = source.filter(row => !text(row.sha) || row.sha === input.head)
@@ -91,15 +111,34 @@ function classify(rule: Requirement, input: Inspection): Verdict | Gap | 'invali
   if (rule.checkRef !== undefined && row.checkRef !== rule.checkRef)
     return text(row.checkRef) ? 'stale' : 'checker'
 
+  if (rule.descriptionRev !== undefined && row.descriptionRev !== rule.descriptionRev)
+    return text(row.descriptionRev) ? 'stale' : 'description'
+
   switch (row.result) {
     case 'failure': return 'failed'
     case 'cancelled': return 'cancelled'
     case 'queued': case 'pending': case 'in_progress': return 'pending'
     case 'success':
-      if (rule.kind === 'check' && rule.digest === undefined) return 'satisfied'
+      if (rule.kind === 'check' && rule.digest === undefined) return row
       if (!text(rule.digest) || !text(row.digest)) return 'artifact'
-      return row.digest === rule.digest ? 'satisfied' : 'invalidEvidence'
+      return row.digest === rule.digest ? row : 'invalidEvidence'
     default: return 'unverified result'
+  }
+}
+
+function description(input: Inspection, rule: Requirement, verdict: ReturnType<typeof classify>) {
+  const { context, producer, checkRef, descriptionRev } = rule
+  if (!text(checkRef) || !text(descriptionRev)) return
+  const { repo, pr, head, scopeHash, policyRev } = input
+  const key = JSON.stringify(['description', repo, pr, head, scopeHash, policyRev, context, producer, checkRef, descriptionRev])
+  const requirement = names(rule)
+  if (typeof verdict === 'object')
+    return { kind: 'checked', requirement, proofRef: JSON.stringify([key, verdict.attempt]) } as const
+  if (verdict === 'missing' || verdict === 'stale') {
+    // A newer rerun for older text can coexist with a check already running for this revision.
+    if (verdict === 'stale' && input.evidence.some(row => classify(rule, { ...input, evidence: [row] }) === 'pending')) return
+    const request = { key, repo, pr, head, scopeHash, policyRev, context, producer, checkRef, descriptionRev }
+    return { kind: 'refresh', requirement, request } as const
   }
 }
 
@@ -122,8 +161,11 @@ export function verify(input: Inspection): Report | 'invalidEvidence' {
     const requirement = names(rule)
     if (seen.has(requirement)) return 'invalidEvidence'
     seen.add(requirement)
-    const outcome = classify(rule, input)
-    if (outcome === 'invalidEvidence') return outcome
+    const verdict = classify(rule, input)
+    if (verdict === 'invalidEvidence') return verdict
+    const binding = description(input, rule, verdict)
+    if (binding) (report.descriptions ??= []).push(binding)
+    const outcome = typeof verdict === 'object' ? 'satisfied' : verdict
     if (outcome === 'satisfied' || outcome === 'missing' || outcome === 'stale' || outcome === 'failed') {
       report[outcome].push(requirement)
     } else {

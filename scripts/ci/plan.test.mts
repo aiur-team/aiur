@@ -453,7 +453,10 @@ test('review and landing install together only for the affected handoff', () => 
   assert.deepEqual(select('scripts/packages/cases/landing.test.mjs').packages, landing)
   assert.deepEqual(select('scripts/packages/cases/review-family.handoff.test.mjs').packages, family)
   assert.deepEqual(select(owner('review-policy', 'policy.ts')).packages, family)
-  assert.deepEqual(select(owner('merge-queue', 'src/enqueue.ts')).packages, family)
+  const description = ['group-tickets','merge-queue','pr-evidence-check']
+  assert.deepEqual(select('scripts/packages/cases/description.handoff.test.mjs').packages, description)
+  assert.deepEqual(select(owner('merge-queue', 'src/enqueue.ts')).packages,
+    [...new Set([...family, ...description])].sort())
   const batch = ['group-delivery','merge-queue']
   assert.deepEqual(select('scripts/packages/cases/batch-arrivals.handoff.test.mjs').packages, batch)
   assert.deepEqual(select(owner('group-delivery','src/landing.ts')).packages, batch)
@@ -474,7 +477,8 @@ test('recovery cases install only callers of the affected public entry', () => {
     ['event-journal','project-setup','repository-mirror','web-api-host'])
   assert.deepEqual(select(owner('event-journal', 'retained.ts')).packages, replay)
   assert.deepEqual(select(owner('group-workflow', 'instance.ts')).packages, resume)
-  assert.deepEqual(select(owner('group-tickets', 'src/reconcile.ts')).packages, resume)
+  assert.deepEqual(select(owner('group-tickets', 'src/reconcile.ts')).packages,
+    [...resume, 'merge-queue', 'pr-evidence-check'].sort())
   assert.deepEqual(select('scripts/packages/cases/progress.test.mjs').packages, progress)
   assert.deepEqual(select(runner('src/progress.ts')).packages, [...session, 'spend-limits'])
   const retirement = ['group-runner','spend-limits']

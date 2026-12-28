@@ -12,6 +12,7 @@ export const contract = {
   scope: 'Which required proofs a pull request has on its present head, from receipts and stored files that others made.',
   assumptions: [
     'The source of a receipt proves its producer, repository, pull request, commit, rules and checker. Text inside a report proves nothing.',
+    'For a description check the host attests the text revision and checker. It rechecks authority and evidence inside a durable transaction.',
     'The source gives the attempt order where it knows it, and says when a receipt list is not whole.',
     'A digest names one content. The scope hash covers the changed files and every approved revision from another repository.',
   ],
@@ -22,6 +23,7 @@ export const contract = {
     'A run that does not say its PR, repository, commit or source could belong here. If it is the newest one, the answer is unknown. A run of another known PR changes nothing, and a commit check does not need a PR.',
     'A list with a gap, an unknown order or an unreadable file gives unknown. Changed bytes give invalid evidence.',
     'Old proof is called stale and absent proof is called missing. Each requirement is in exactly one list.',
+    'A description edit invalidates only the check of that revision. Two readers and a restart can request its replacement at most once.',
     'A report names one head, and that head was still the head after the last receipt was read.',
   ],
   progress: 'If the head stays, all receipts are readable and the last run of each requirement is right, one inspection of five answers reports every requirement as satisfied.',
@@ -30,26 +32,27 @@ export const contract = {
     'Reuse of a result from another head with the same tree. This specification calls it stale.',
     'A push after the last head read, a rerun after its page was read, and a file that changes after it was read. The queue checks again when it submits (BO-11).',
     'New rules or a new scope during an inspection. The caller names both, and must ask again when they change.',
+    'CI execution, restart policy, journal durability and the actual protected write (BO-11).',
     'How a real host signs receipts, and how a digest is computed (live check of the host).',
   ],
   tickets: {
-    'V1-10-A': 'verify: tests at B satisfy tests, a screenshot at A is stale for B, and another PR, rule revision or producer satisfies nothing.',
+    'V1-10-A': 'verify: tests at B satisfy tests, a screenshot at A is stale for B, and another PR, rule revision or producer satisfies nothing. A description-only edit preserves independent checks.',
     'V1-10-B': 'verify with bytes: matching bytes validate, changed bytes give invalidEvidence, and absent storage gives unknown.',
     'V1-10-C': 'verify and the action ask: the newest attempt decides, a gap or a tie is unknown, and an old failure is not the current one.',
     'V1-10-D': 'step with inspect: the head is read again after all receipts. A push gives headChanged and no accepted proof.',
   },
 } as const
 
-export type Requirement = { kind: 'check' | 'artifact', context: string, producer: string, scope: 'commit' | 'pr', checkRef?: string }
+export type Requirement = { kind: 'check' | 'artifact', context: string, producer: string, scope: 'commit' | 'pr', checkRef?: string, descriptionRev?: string | null }
 export type Receipt = { repo: string, sha: string, kind: 'check' | 'artifact', context: string, producer: string, attempt: string, order?: number,
-  result: 'success' | 'failure' | 'cancelled' | 'queued', pr?: number, scopeHash?: string, policyRev?: string, checkRef?: string, digest?: string }
+  result: 'success' | 'failure' | 'cancelled' | 'queued', pr?: number, scopeHash?: string, policyRev?: string, checkRef?: string, digest?: string, descriptionRev?: string }
 export type Subject = { repo: string, pr: number, head: string, scopeHash: string, policyRev: string }
 export type Bytes = 'match' | 'changed' | 'unreadable'
 type List = 'satisfied' | 'missing' | 'stale' | 'failed' | 'unknown'
 export type Report = { head: string } & Record<List, string[]>
 export type Weaker = 'repo' | 'head' | 'pr' | 'scopeHash' | 'policyRev' | 'checkRef' | 'kind' | 'context' | 'producer' | 'result' | 'bytes' |
   'any success wins' | 'checker before newest' | 'a gap is nothing' | 'guess the order' | 'drop a run without its PR'
-const fields = ['attempt', 'order', 'repo', 'sha', 'pr', 'kind', 'context', 'producer', 'result', 'scopeHash', 'policyRev', 'checkRef', 'digest'] as const
+const fields = ['attempt', 'order', 'repo', 'sha', 'pr', 'kind', 'context', 'producer', 'result', 'scopeHash', 'policyRev', 'checkRef', 'digest', 'descriptionRev'] as const
 const nameOf = (r: Requirement) => JSON.stringify([r.kind, r.context, r.producer])
 
 /** Put each requirement in one list. A weaker name that is a field means: do not compare this field. */
@@ -64,6 +67,7 @@ export function verify(subject: Subject, required: readonly Requirement[], recei
   const single = receipts.filter((e, i) => !receipts.slice(0, i).some(other => fields.every(key => other[key] === e[key])))
   const place = (r: Requirement): List => {
     if (!complete && weaker !== 'a gap is nothing') return 'unknown'
+    if (r.descriptionRev !== undefined && (!r.descriptionRev?.trim() || !r.checkRef?.trim())) return 'unknown'
     // Another known identity excludes a run. An absent one does not.
     const known = (key: 'repo' | 'sha' | 'pr' | 'kind' | 'context' | 'producer', e: Receipt) => e[key] !== undefined && String(e[key]).trim() !== ''
     const fits = (key: Parameters<typeof known>[0], wanted: string | number, e: Receipt) => weaker === (key === 'sha' ? 'head' : key) || e[key] === wanted ||
@@ -87,6 +91,7 @@ export function verify(subject: Subject, required: readonly Requirement[], recei
       if (parts.some(key => newest[key] !== subject[key])) return 'stale'
     }
     if (r.checkRef !== undefined && newest.checkRef !== r.checkRef && weaker !== 'checkRef') return newest.checkRef === undefined ? 'unknown' : 'stale'
+    if (r.descriptionRev !== undefined && r.descriptionRev !== newest.descriptionRev) return newest.descriptionRev?.trim() ? 'stale' : 'unknown'
     if (newest.result !== 'success' && weaker !== 'result') return newest.result === 'failure' ? 'failed' : 'unknown'
     if (r.kind === 'artifact' && weaker !== 'bytes') {
       const read = newest.digest === undefined ? 'unreadable' : bytes(newest.digest)
@@ -360,4 +365,53 @@ test('BO-10 · context and producer stay distinct even when a name contains a sl
   const b = { ...requirements[0], context: 'a', producer: 'b/c' }
   const report = verify(subject, [a, b], [receipt(a)], true, store)
   assert.deepEqual(report, { head: 'B', satisfied: [nameOf(a)], missing: [nameOf(b)], failed: [], stale: [], unknown: [] })
+})
+
+// LIFE-25. Both readers observed the same stale success. The host serializes their requests
+// around one changed fact, then a third reader restarts with the same durable journal.
+type DescriptionFault = 'only compare head' | 'resubmit on restart' | 'trust preview' | 'refresh pending'
+
+function checkDescription(fault?: DescriptionFault) {
+  const unit = requirements[0], rule = { ...requirements[1], context: 'description', descriptionRev: 'two' }
+  const old = receipt(rule, { descriptionRev: 'one' })
+  const current = receipt(rule, { attempt: 'two', order: 2, descriptionRev: 'two' })
+  const waiting = { ...current, result: 'queued' } as const
+  const read = (revision: string, records: Receipt[]) => {
+    const check = fault === 'only compare head' ? { ...rule, descriptionRev: undefined } : { ...rule, descriptionRev: revision }
+    const report = verify(subject, [unit, check], [receipt(unit), ...records], true, store) as Report
+    assert.ok(report.satisfied.includes(nameOf(unit)), 'independent check lost')
+    return (['satisfied', 'unknown', 'stale', 'missing', 'failed'] as const).find(result => report[result].includes(nameOf(rule)))
+  }
+  const scenarios: [Receipt[], List][] = [
+    [[], 'missing'], [[old, old], 'stale'], [[waiting, old], 'unknown'], [[current, old, current], 'satisfied'],
+    [[{ ...current, result: 'failure' }], 'failed'], [[{ ...current, descriptionRev: undefined }], 'unknown'],
+  ]
+  let cases = 0
+  for (const [records, expected] of scenarios) {
+    const live = read('two', records)
+    assert.equal(live, expected, 'wrong description verdict')
+    for (const changeAt of [0, 1, 2, 3]) for (const granted of [true, false]) {
+      const journal: string[] = []
+      for (const turn of [0, 1, 2]) {
+        const verdict = turn < changeAt || fault === 'trust preview' ? 'stale' : live
+        const needs = verdict === 'missing' || verdict === 'stale' || fault === 'refresh pending' && verdict === 'unknown'
+        if (granted && needs && (!journal.length || fault === 'resubmit on restart' && turn === 2)) journal.push('two')
+      }
+      const once = granted && (changeAt > 0 || expected === 'stale' || expected === 'missing')
+      assert.deepEqual(journal, once ? ['two'] : [], 'wrong refresh count')
+      cases++
+    }
+  }
+  assert.equal(read('three', [current]), 'stale', 'second edit reused a verdict')
+  return cases
+}
+
+test('BO-10 · a description edit preserves unit tests and admits one refresh across restart', () => {
+  assert.equal(checkDescription(), 48)
+})
+
+test('BO-10 · a commit alone, duplicate request, stale preview or pending retry violates the rule', () => {
+  assert.throws(() => checkDescription('only compare head'), /wrong description verdict/)
+  for (const weaker of ['resubmit on restart', 'trust preview', 'refresh pending'] as const)
+    assert.throws(() => checkDescription(weaker), /wrong refresh count/)
 })

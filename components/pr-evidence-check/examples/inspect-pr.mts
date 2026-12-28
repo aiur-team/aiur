@@ -15,7 +15,7 @@ export type EvidenceReader = {
   storage: Storage
 }
 
-type Verdict = Exclude<keyof Report, 'head' | 'reasons'> | 'invalid'
+type Verdict = Exclude<keyof Report, 'head' | 'reasons' | 'descriptions'> | 'invalid'
 /** One answer per required proof, in the same order. `history` holds every attempt of a check. */
 export type Explained = { proof: Proof, verdict: Verdict, reason?: string, history?: CheckRun[] }
 export type Inspected =
