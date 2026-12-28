@@ -1,4 +1,4 @@
-import type { Receipt } from './verify.ts'
+import { isActiveCheck, type Receipt } from './verify.ts'
 
 /** The workflow, event and exact ref that started a run. A pull request and a merge group can share a job name. */
 export type Trigger = { workflow: string, event: string, ref: string }
@@ -101,7 +101,7 @@ export function latestChecks({ repo, head, required, pages }: {
     if (!matches(latest)) return doubt('source')
     // A rerun on older text can be newer than the check currently reading this description.
     const active = current.filter(run => run !== latest && text(run.descriptionRev) && matches(run) &&
-      ['queued','pending','in_progress'].includes(run.result))
+      isActiveCheck(run.result))
     return { rule, latest, history, receipts: [receipt(latest), ...active.map(receipt)] }
   })
 }

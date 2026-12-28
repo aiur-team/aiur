@@ -90,6 +90,11 @@ function newest(rows: Receipt[]) {
   return latest
 }
 
+/** Whether the provider reports an active check. An unrecognized result never establishes success or idleness. */
+export function isActiveCheck(result: string): boolean {
+  return ['queued', 'pending', 'in_progress', 'running', 'waiting', 'requested'].includes(result)
+}
+
 function classify(rule: Requirement, input: Inspection): Exclude<Verdict, 'satisfied'> | Receipt | Gap | 'invalidEvidence' {
   if (Object.hasOwn(rule, 'descriptionRev')) {
     if (!text(rule.descriptionRev)) return 'description'
@@ -117,12 +122,11 @@ function classify(rule: Requirement, input: Inspection): Exclude<Verdict, 'satis
   switch (row.result) {
     case 'failure': return 'failed'
     case 'cancelled': return 'cancelled'
-    case 'queued': case 'pending': case 'in_progress': return 'pending'
     case 'success':
       if (rule.kind === 'check' && rule.digest === undefined) return row
       if (!text(rule.digest) || !text(row.digest)) return 'artifact'
       return row.digest === rule.digest ? row : 'invalidEvidence'
-    default: return 'unverified result'
+    default: return isActiveCheck(row.result) ? 'pending' : 'unverified result'
   }
 }
 

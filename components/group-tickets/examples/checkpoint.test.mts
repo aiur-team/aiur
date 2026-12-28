@@ -416,8 +416,6 @@ test('two advances preserve a queued, running or green PR until its current head
     facts.review = state
     assert.deepEqual(checkpoint(next, host), { status: 'held', reason, commit })
   }
-  for (const result of ['in_progress', 'pending', 'running'])
-    held('active CI', { ...review, pages: [{ runs: [{ ...run, result }] }] })
   held('green PR', { ...review, pages: [{ runs: [{ ...run, result: 'success' }] }] })
   held('review changed', null)
   const failed = { ...run, result: 'failure', order: 2, attempt: 'b' }
@@ -426,11 +424,20 @@ test('two advances preserve a queued, running or green PR until its current head
   held('unknown checks', { ...review, pages: [{ runs: [{ ...failed, sha: request.parent }] }] })
   held('unknown checks', { ...review, pages: [{ runs: [failed], next: 'missing' }] })
   held('unknown checks', { ...review, pages: [{ runs: [failed, { ...run, order: 2 }] }] })
-  held('active CI', { ...review, pages: [{ runs: [failed, { ...run, descriptionRev: 'ongoing' }] }] })
+  for (const result of ['queued', 'pending', 'in_progress', 'running', 'waiting', 'requested']) {
+    const active = { ...run, result, descriptionRev: 'ongoing' }
+    held('active CI', { ...review, pages: [{ runs: [failed, active] }] })
+    assert.equal(bare('rev-parse', ref), next.upstream)
+    held('active CI', { ...review, pages: [{ runs: [{ ...run, result }] }] })
+  }
+  held('unknown checks', { ...review, pages: [{ runs: [{ ...run, result: 'new_status' }] }] })
   facts.window.pulls = [{ ...row, held: true }]
   held('publication hold', { ...review, pages: [{ runs: [failed] }] })
   facts.window.pulls = [row]
-  facts.review = { ...review, pages: [{ runs: [failed, run] }] }
+  const elsewhere = { ...run, result: 'waiting', descriptionRev: 'ongoing' }
+  facts.review = { ...review, pages: [{ runs: [failed, run,
+    { ...elsewhere, pr: 8, attempt: 'foreign' }, { ...elsewhere, attempt: 'prior', sha: request.parent },
+    { ...elsewhere, producer: 'other', attempt: 'other' }] }] }
   assert.equal(bare('rev-parse', ref), next.upstream)
   assert.deepEqual(checkpoint(next, host), { status: 'published', commit })
   assert.equal(bare('rev-parse', ref), commit)
