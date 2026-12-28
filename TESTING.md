@@ -139,6 +139,7 @@ Write one `test('description', ...)` with direct static imports from at least tw
 
 | Command | What the check exercises |
 | --- | --- |
+| `node scripts/packages/check.mts cli group-build-order request-service shared-contracts` | [Follow a held ticket](scripts/packages/cases/operator.handoff.test.mjs) from the saved graph to a Request. Answer through the owner. Reopen the CLI and check both the decision and revoked access. |
 | `node scripts/packages/check.mts project-setup group-skills configuration` | [Resume setup](scripts/packages/cases/setup.test.mjs) after losing a skill receipt. Preserve a newer edit and check the current limit before writing settings. |
 | `node scripts/packages/check.mts group-build-order group-tickets group-scheduler` | [Preview placement](scripts/packages/cases/placement.test.mjs) with missing delivery evidence, an expired observation and a restarted host. |
 | `node scripts/packages/check.mts event-journal repository-mirror` | [Replay a comment](scripts/packages/cases/replay.test.mjs) after losing the journal reply. Keep the cursor during a missing page and deliver the next edit once. |

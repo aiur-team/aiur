@@ -21,6 +21,7 @@ const owner = (slug: string, entry: string) => 'components/' + slug + '/' + entr
 const runner = (path: string) => owner('group-runner', path)
 const progress = ['group-providers','group-runner','group-telemetry','run-snapshots']
 // The Runner bundle already packs Model Registry as an optional peer for funded workers.
+const operator = ['cli', 'group-build-order', 'request-service', 'shared-contracts']
 const landing = ['merge-queue','review-policy']
 const family = ['group-providers','group-runner', ...landing]
 const running = [...progress.filter(name => name !== 'group-providers'), ...landing].sort()
@@ -388,11 +389,11 @@ test('pack the changed owner and installed callers without reaching into unrelat
   assert.deepEqual(select(owner('dashboard','src/build-ticket-request.ts')).packages, ['dashboard'])
   const service = select(owner('request','request-service/package.json'))
   const decision = ['cli', 'request-service']
-  assert.deepEqual(service.packages, ['cli', 'group-workflow', 'request-service'])
+  assert.deepEqual(service.packages, [...operator, 'group-workflow'].sort())
   assert.ok(tests(service, owner('group-workflow', 'review.test.ts')))
   assert.deepEqual(select(owner('group-workflow', 'review.ts')).packages, ['group-workflow'])
   assert.deepEqual(select('scripts/packages/cases/decision.test.mjs').packages, decision)
-  assert.deepEqual(select(owner('cli', 'output.ts')).packages, decision)
+  assert.deepEqual(select(owner('cli', 'output.ts')).packages, operator)
   assert.ok(tests(service, owner('request','request-widget/card.test.ts')))
   assert.ok(tests(service,decisions))
   assert.ok(!select(owner('request','request-widget/card.ts')).tests.some(path => path.includes('/request-service/')))
@@ -405,6 +406,15 @@ test('pack the changed owner and installed callers without reaching into unrelat
     owner('group-providers','test/admission.test.ts'), runner('examples/delegate.test.mts'), runner('src/funded.test.ts'),
   ])
   assert.deepEqual(select('scripts/packages/cases/page.test.mjs').packages, ['verify'])
+})
+
+test('a selected command exercises its installed owners without taking the whole CLI catalog', () => {
+  assert.deepEqual(select('scripts/packages/cases/operator.handoff.test.mjs').packages, operator)
+  for (const source of ['cli/process', 'request/request-service/cli', 'shared-contracts/src/declaration',
+    'group-build-order/planner/orderShow']) {
+    assert.deepEqual(select('components/' + source + '.ts').packages, operator)
+  }
+  assert.deepEqual(select(owner('cli', 'process.test.ts')).packages, [])
 })
 
 test('usage attribution selects the installed ledger and tracker only where needed', () => {
@@ -432,7 +442,8 @@ test('installed handoffs follow their public inputs without installing the other
   assert.deepEqual(select(owner('project-setup', 'src/access.test.ts')).packages, [])
   assert.deepEqual(select('scripts/packages/cases/placement.test.mjs').packages, placement)
   assert.deepEqual(select(owner('project-setup', 'src/apply.ts')).packages, setup)
-  assert.deepEqual(select(owner('group-build-order', 'planner/readOrder.ts')).packages, placement)
+  assert.deepEqual(select(owner('group-build-order', 'planner/readOrder.ts')).packages,
+    [...new Set([...placement, ...operator])].sort())
   assert.deepEqual(select(owner('group-scheduler', 'src/pace.ts')).packages, ['group-scheduler'])
   assert.deepEqual(select(owner('project-setup', 'src/apply.test.ts')).packages, [])
 })
