@@ -1,0 +1,338 @@
+import assert from 'node:assert/strict'
+import { execFile, execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import {
+  copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import test, { type TestContext } from 'node:test'
+import { promisify } from 'node:util'
+import { createManaged, type ManagedHost, type ManagedRecord } from '../../workspace-manager/worktree.ts'
+import { publishSeed } from '../src/publish.ts'
+import { restoreSeed } from '../src/restore.ts'
+import { prepareSeed } from '../src/seed.ts'
+
+const run = promisify(execFile)
+const dependency = 'node_modules/sample/index.js', code = 'module.exports = 42\n'
+const files = ['package.json', 'pnpm-lock.yaml', 'sample.tgz']
+const flags = ['--offline', '--ignore-scripts', '--package-import-method=copy', '--config.node-linker=hoisted']
+const digest = (data: Buffer | string) => createHash('sha256').update(data).digest('hex')
+
+function fixture(t: TestContext) {
+  const home = realpathSync(mkdtempSync(join(tmpdir(), 'warm checkout ')))
+  t.after(() => rmSync(home, { recursive: true, force: true }))
+  const repo = join(home, 'repo')
+  mkdirSync(join(repo, 'package'), { recursive: true })
+  const env = { HOME: home, PATH: process.env.PATH, GIT_CONFIG_NOSYSTEM: '1', COREPACK_ENABLE_NETWORK: '0',
+    CI: 'true', PNPM_MAX_WORKERS: '1' }
+  const command = (name: string, ...args: string[]) =>
+    execFileSync(name, args, { cwd: repo, env, encoding: 'utf8', timeout: 15_000 }).trim()
+  const manager = 'pnpm@' + command('pnpm', '--version')
+  const manifest = { name: 'fixture', private: true, packageManager: manager, dependencies: { sample: 'file:sample.tgz' } }
+  writeFileSync(join(repo, 'package.json'), JSON.stringify(manifest))
+  writeFileSync(join(repo, '.gitignore'), 'node_modules/\n')
+  writeFileSync(join(repo, 'package/package.json'), '{"name":"sample","version":"1.0.0"}')
+  writeFileSync(join(repo, 'package/index.js'), code)
+  writeFileSync(join(repo, 'check.cjs'), [
+    "const answer = require('sample')",
+    "require('node:assert/strict').equal(answer, 42)",
+    "require('node:fs').writeFileSync('result', String(answer), {flag:'wx'})",
+  ].join('\n'))
+  command('tar', '-czf', 'sample.tgz', 'package')
+  command('pnpm', 'install', '--lockfile-only', ...flags, '--store-dir', join(home, 'lock-store'))
+  command('git', 'init', '-q', '--template=')
+  command('git', 'add', '.')
+  command('git', '-c', 'user.name=Fixture', '-c', 'user.email=test@example.invalid', 'commit', '-qm', 'input')
+  const revision = command('git', 'rev-parse', 'HEAD')
+  t.diagnostic(JSON.stringify({ revision, manager, node: process.version, slots }))
+  return { home, repo, revision, manager, env }
+}
+
+type Project = ReturnType<typeof fixture>
+type Mode = 'cold' | 'native' | 'seeded'
+type Variant = 'compatible' | 'different platform' | 'other host' | 'changed manifest'
+const compatible = Array<Variant>(16).fill('compatible')
+
+function inputs(p: Project, path: string, platform: string) {
+  return {
+    project: 'fixture', revision: p.revision, platform, arch: process.arch, deadlineMs: Date.now() + 30_000,
+    toolchain: [p.manager, process.version, process.versions.modules].join('/'),
+    recipeDigest: digest(JSON.stringify(['install', '--frozen-lockfile', ...flags])), envDigest: digest('CI=true;PNPM_MAX_WORKERS=1'),
+    lockDigests: files.map(name => ({ name, digest: digest(readFileSync(join(path, name))) })),
+  }
+}
+
+// Count waited-for children separately. process.cpuUsage alone misses Git, pnpm and the final checks.
+function measure() {
+  const ticks = process.platform === 'linux' ? Number(execFileSync('getconf', ['CLK_TCK'])) : 0
+  const children = () => {
+    if (!ticks) return 0
+    const stat = readFileSync('/proc/self/stat', 'utf8')
+    const fields = stat.slice(stat.lastIndexOf(') ') + 2).split(' ')
+    return Number(fields[13]) + Number(fields[14])
+  }
+  const before = children(), cpu = process.cpuUsage(), start = performance.now()
+  const elapsed = () => Math.round(performance.now() - start)
+  return { elapsed, finish() {
+    const { user, system } = process.cpuUsage(cpu)
+    return { elapsedMs: elapsed(), selfCpuMs: Math.round((user + system) / 1000),
+      childCpuMs: ticks ? (children() - before) * 1000 / ticks : null }
+  } }
+}
+
+function copyInputs(p: Project, dest: string) {
+  for (const name of files) copyFileSync(join(p.repo, name), join(dest, name))
+}
+
+const host = { approved: () => true, nowMs: Date.now }
+
+async function publish(p: Project, root: string, install: (work: string) => Promise<void>) {
+  const built = await prepareSeed(inputs(p, p.repo, process.platform), {
+    ...host, read: () => null,
+    build: (key, deadlineMs) => publishSeed({ root, key, deadlineMs }, {
+      ...host, admit: () => ({ current: () => true, drained: () => true, release() {} }),
+      async setup(work) {
+        copyInputs(p, work)
+        await install(work)
+        return [dependency, 'node_modules/sample/package.json'].map(path => ({
+          kind: 'file' as const, path, digest: digest(readFileSync(join(work, path))),
+        }))
+      },
+    }),
+  })
+  if ('cold' in built) assert.fail('seed failed: ' + built.cold)
+  return built
+}
+
+async function restore(input: ReturnType<typeof inputs>, checkout: string, root: string, manifestDigest: string) {
+  const hit = await prepareSeed(input, {
+    ...host,
+    read: key => ({ manifest: readFileSync(join(root, key, 'manifest.json'), 'utf8'), manifestDigest }),
+    build: () => ({ cold: 'busy' }),
+  })
+  if ('cold' in hit) return false
+  const copy = restoreSeed({ root, key: hit.key, checkout, manifestDigest, deadlineMs: input.deadlineMs }, host)
+  if ('cold' in copy) return false
+  assert.deepEqual(copy.skipped, [])
+  return true
+}
+
+function checkPrivate(outputs: string[]) {
+  assert.equal(new Set(outputs).size, outputs.length)
+  for (const path of outputs) {
+    for (const name of [dependency, 'node_modules/sample/package.json', 'result']) {
+      const file = join(path, name)
+      assert.equal(realpathSync(file), file)
+      assert.equal(statSync(file).nlink, 1)
+    }
+  }
+  writeFileSync(join(outputs[0], dependency), 'edited')
+  writeFileSync(join(outputs[0], 'result'), 'edited')
+  for (const path of outputs.slice(1)) {
+    assert.equal(readFileSync(join(path, dependency), 'utf8'), code)
+    assert.equal(readFileSync(join(path, 'result'), 'utf8'), '42')
+  }
+}
+
+const slots = 2
+
+async function parallel<T>(items: T[], task: (item: T, index: number) => Promise<void>) {
+  for (let i = 0; i < items.length; i += slots) {
+    const batch = await Promise.allSettled(items.slice(i, i + slots).map((item, j) => task(item, i + j)))
+    for (const item of batch) if (item.status === 'rejected') throw item.reason
+  }
+}
+
+type Report = {
+  name: string, status?: string, method?: string, requester?: string, code?: string,
+  failures?: { prefix: string, error: { code: string } }[],
+}
+
+function events(stdout: string): Report[] {
+  return stdout.split('\n').filter(Boolean).map(line => JSON.parse(line))
+}
+
+// Batch the command only. Every checkout must use its own frozen lock and report its own private package copy.
+async function installNative(home: string, store: string, manager: string, env: NodeJS.ProcessEnv) {
+  writeFileSync(join(home, 'package.json'), JSON.stringify({ packageManager: manager, private: true }))
+  writeFileSync(join(home, 'pnpm-workspace.yaml'), [
+    'packages: [worker-*]', 'sharedWorkspaceLockfile: false', 'workspaceConcurrency: ' + slots,
+  ].join('\n'))
+  const args = ['--filter', './worker-*', 'install', '--frozen-lockfile', '--config.bail=false',
+    ...flags, '--store-dir', store, '--reporter=ndjson']
+  try {
+    const { stdout } = await run('pnpm', args, { cwd: home, env, timeout: 20_000 })
+    return { log: events(stdout), rejected: [] }
+  } catch (error) {
+    const failure = error as { stdout?: string, code?: number }
+    if (failure.code !== 1 || !failure.stdout) throw error
+    const log = events(failure.stdout)
+    const rejected = log.find(line => line.code === 'ERR_PNPM_RECURSIVE_FAIL')?.failures
+    if (!rejected?.length) throw error
+    return { log, rejected }
+  }
+}
+
+async function compareStarts(t: TestContext, p: Project, mode: Mode, workers = compatible,
+  { removeSeed = false, prewarmed = p }: { removeSeed?: boolean, prewarmed?: Project } = {}) {
+  const home = mkdtempSync(join(p.home, mode)), root = join(home, 'cache'), store = join(home, 'store')
+  mkdirSync(root)
+  // Start each mode with the same worktree registry. No preceding mode's registrations or package store.
+  const repo = join(home, 'repo')
+  execFileSync('git', ['clone', '-q', '--local', '--no-hardlinks', '--template=', p.repo, repo], { env: p.env, timeout: 10_000 })
+  const counts = { fetches: 0, fetchedLocalPackages: 0, installs: 0, installProcesses: 0, builds: 0, restores: 0, passed: 0 }
+  const failures: { worker: number, error: string }[] = []
+  const clock = measure()
+  const env = { ...p.env, NODE_COMPILE_CACHE: join(home, 'compile') }
+  let firstPassMs: number | undefined
+  async function pnpm(cwd: string, cache: string, action: 'install' | 'fetch') {
+    if (action === 'fetch') counts.fetches++
+    else {
+      counts.installProcesses++
+      counts.installs++
+    }
+    const args = action === 'fetch' ? ['fetch'] : ['install', '--frozen-lockfile']
+    const { stdout } = await run('pnpm', [...args, ...flags, '--store-dir', cache, '--reporter=ndjson'],
+      { cwd, env, timeout: 20_000 })
+    counts.fetchedLocalPackages += events(stdout).filter(line => line.status === 'fetched').length
+  }
+  if (mode === 'native') {
+    const fetch = join(home, 'fetch')
+    mkdirSync(fetch)
+    copyInputs(p, fetch)
+    await pnpm(fetch, store, 'fetch')
+  }
+
+  const seed = mode === 'seeded' ? await publish(prewarmed, root, work => {
+    counts.builds++
+    return pnpm(work, store, 'install')
+  }) : undefined
+  if (seed && removeSeed) rmSync(join(root, seed.key), { recursive: true })
+
+  // One host process. Synchronous visits serialize the fixture's in-memory ownership records.
+  const records = new Map<string, ManagedRecord>()
+  const exclusive: ManagedHost['exclusive'] = visit =>
+    visit({ all: () => [...records.values()], save: item => records.set(item.ownershipRef, item) })
+  const outputs: string[] = []
+  async function check(path: string) {
+    await run(process.execPath, ['check.cjs'], { cwd: path, env: p.env, timeout: 5000 })
+    assert.equal(readFileSync(join(path, 'result'), 'utf8'), '42')
+    firstPassMs ??= clock.elapsed()
+    counts.passed++
+    outputs.push(path)
+  }
+
+  const paths: string[] = []
+  await parallel(workers, async (variant, index) => {
+    const attempt = 'worker-' + String(index + 1).padStart(2, '0'), path = join(home, attempt)
+    paths[index] = path
+    let restored = false
+    const result = await createManaged({
+      mode: 'managed', repo, revision: p.revision, path, attempt, seedDigest: seed?.manifestDigest,
+    }, {
+      exclusive, log() {},
+      async restore(checkout, manifestDigest) {
+        assert.ok(seed)
+        assert.equal(manifestDigest, seed.manifestDigest)
+        const local = variant === 'other host' ? join(home, 'other') : root
+        if (local !== root) mkdirSync(local)
+        const input = inputs(p, checkout, variant === 'different platform' ? 'other' : process.platform)
+        restored = await restore(input, checkout, local, manifestDigest)
+        if (restored) counts.restores++
+        return restored
+      },
+    })
+    if (typeof result === 'string') assert.fail(attempt + ': ' + result)
+    assert.equal(result.head, p.revision)
+    assert.equal(records.get(result.ownershipRef)?.path, path)
+    assert.equal(restored, mode === 'seeded' && variant === 'compatible' && !removeSeed && prewarmed.revision === p.revision)
+    if (!restored) {
+      assert.equal(existsSync(join(path, 'node_modules')), false)
+      if (variant === 'changed manifest') {
+        const file = join(path, 'package.json')
+        writeFileSync(file, readFileSync(file, 'utf8').replace('sample.tgz', 'changed.tgz'))
+      }
+      if (mode === 'native') return
+      await pnpm(path, join(home, 'store-' + index), 'install')
+    }
+    await check(path)
+  })
+
+  if (mode === 'native') {
+    counts.installProcesses++
+    const { log, rejected } = await installNative(home, store, p.manager, env)
+    counts.fetchedLocalPackages += log.filter(line => line.status === 'fetched').length
+    const copied = log.filter(line => line.status === 'imported' && line.method === 'copy').map(line => line.requester)
+    const attempted = [...copied, ...rejected.map(row => row.prefix)]
+    assert.deepEqual(attempted.sort(), paths)
+    counts.installs = attempted.length
+    for (const row of rejected) {
+      assert.equal(existsSync(join(row.prefix, dependency)), false)
+      failures.push({ worker: paths.indexOf(row.prefix) + 1, error: row.error.code })
+    }
+    await parallel(paths.filter(path => copied.includes(path)), check)
+  }
+  const unusedBuilds = counts.restores === 0 ? counts.builds : 0
+  const report = { mode, revision: p.revision, workers: workers.length, ...counts, unusedBuilds, failures, complete: counts.passed === workers.length,
+    firstPassMs, ...clock.finish() }
+  checkPrivate(outputs)
+  if (seed && !removeSeed) {
+    assert.equal(readFileSync(join(root, seed.key, 'files', dependency), 'utf8'), code)
+    const changed = join(home, 'changed')
+    mkdirSync(changed)
+    copyInputs(p, changed)
+    writeFileSync(join(changed, 'pnpm-lock.yaml'), '\n# lock changed\n', { flag: 'a' })
+    assert.equal(await restore(inputs(p, changed, process.platform), changed, root, seed.manifestDigest), false)
+    assert.equal(existsSync(join(changed, 'node_modules')), false)
+  }
+  t.diagnostic(JSON.stringify(report))
+  return report
+}
+
+test('parallel workspace starts on one pinned checkout', async t => {
+  const p = fixture(t)
+  await t.test('compare sixteen private starts including all preparation and checks', async t => {
+    const cold = await compareStarts(t, p, 'cold')
+    const native = await compareStarts(t, p, 'native')
+    const seeded = await compareStarts(t, p, 'seeded')
+    for (const result of [cold, native, seeded]) {
+      assert.equal(result.complete, true)
+      assert.equal(result.passed, 16)
+      assert.deepEqual(result.failures, [])
+    }
+    assert.deepEqual([cold.fetchedLocalPackages, cold.installs, cold.installProcesses], [16, 16, 16])
+    assert.deepEqual([native.fetches, native.fetchedLocalPackages, native.installs, native.installProcesses], [1, 1, 16, 1])
+    assert.deepEqual([seeded.builds, seeded.installs, seeded.restores], [1, 1, 16])
+  })
+
+  await t.test('a missing local generation or a different platform takes the measured cold path', async t => {
+    const mixed = await compareStarts(t, p, 'seeded', ['compatible', 'other host', 'different platform'])
+    assert.deepEqual([mixed.restores, mixed.installs, mixed.passed], [1, 3, 3])
+    const miss = await compareStarts(t, p, 'seeded', ['compatible'], { removeSeed: true })
+    assert.deepEqual([miss.builds, miss.restores, miss.installs, miss.passed], [1, 0, 2, 1])
+  })
+
+  await t.test('charge a superseded seed even when neither worker can reuse it', async t => {
+    const repo = join(p.home, 'updated')
+    execFileSync('git', ['clone', '-q', '--local', '--no-hardlinks', '--template=', p.repo, repo], { env: p.env })
+    const git = (...args: string[]) => execFileSync('git', args, { cwd: repo, env: p.env, encoding: 'utf8' }).trim()
+    writeFileSync(join(repo, 'pnpm-lock.yaml'), '\n# revised lock input\n', { flag: 'a' })
+    git('-c', 'user.name=Fixture', '-c', 'user.email=test@example.invalid', 'commit', '-qam', 'new lock')
+    const current = { ...p, repo, revision: git('rev-parse', 'HEAD') }
+    assert.notEqual(current.revision, p.revision)
+    const pair = compatible.slice(0, 2)
+    const native = await compareStarts(t, current, 'native', pair)
+    const churn = await compareStarts(t, current, 'seeded', pair, { prewarmed: p })
+    assert.deepEqual([native.passed, native.installs, native.unusedBuilds], [2, 2, 0])
+    assert.deepEqual([churn.passed, churn.installs, churn.restores, churn.unusedBuilds], [2, 3, 0, 1])
+    for (const sample of [native, churn]) assert.ok(sample.complete && sample.firstPassMs !== undefined)
+  })
+
+  await t.test('a stale manifest withholds the sixteen-worker comparison despite fifteen passes', async t => {
+    const result = await compareStarts(t, p, 'native', [...compatible.slice(0, 15), 'changed manifest'])
+    assert.deepEqual([result.fetches, result.fetchedLocalPackages, result.installs, result.installProcesses], [1, 1, 16, 1])
+    assert.deepEqual([result.passed, result.complete], [15, false])
+    assert.deepEqual(result.failures, [{ worker: 16, error: 'ERR_PNPM_OUTDATED_LOCKFILE' }])
+  })
+})
