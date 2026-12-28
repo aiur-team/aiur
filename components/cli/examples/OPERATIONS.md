@@ -80,6 +80,20 @@ Supply `{"digest":"sha256:X","ref":"build/7"}` on stdin. The [host](../../event-
 - Reserve a fresh intent once in the host. Keep its key, source, event ID and contents across restarts. Supply `mode: "first"` only to the initial publisher. Recheck its grant through commit.
 - After possible issuance use `mode: "lookup"` with the same key. A duplicate returns the original position. On eviction or an unresolved receipt, reconcile at the source. Never issue a new send to infer the outcome.
 
+## Manage ticket watches
+
+```text
+subscription list --json
+subscription add --source repo --topic branch --ref refs/heads/library --key s7 --json
+subscription remove --id WATCH --expected-revision REV --key s8 --json
+```
+
+Use [the selected commands](../../event-journal/subscriptions.ts) from `@aiur/event-journal/subscriptions`. Before pickup, bind the ticket, its PR and upstream sources with the [current claim](../../event-journal/watches.ts). The host supplies the attempt and checks each source.
+
+Read the list for the watch ID and revision. An edit receipt records that change only. On a lost reply, repeat the same input and key. On `stale`, refresh the assignment and list. Removing optional attention preserves every required reason and the saved cursor.
+
+`complete` covers membership. A watch can still have a gap. Refresh that source before acknowledging delivery. [Replay across CLI and SDK](../../../scripts/packages/cases/subscription.handoff.test.mjs) with `node scripts/packages/check.mts cli shared-contracts event-journal aiur-sdk`.
+
 ## Read events and inspect the fleet
 
 ```text
