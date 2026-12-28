@@ -24,6 +24,7 @@ const progress = ['group-providers','group-runner','group-telemetry','run-snapsh
 const operator = ['cli', 'group-build-order', 'request-service', 'shared-contracts']
 const subscription = ['aiur-sdk','cli','event-journal','shared-contracts']
 const cliHosts = [...new Set([...operator, ...subscription])].sort()
+const admission = ['group-build-order','group-scheduler','group-tickets','group-tracker','repository-mirror']
 const landing = ['merge-queue','review-policy']
 const family = ['group-providers','group-runner', ...landing]
 const restart = ['configuration','group-queue','group-runner','host-capacity','project-runtime']
@@ -430,7 +431,8 @@ test('a selected command exercises its installed owners without taking the whole
 test('usage attribution selects the installed ledger and tracker only where needed', () => {
   const accounting = ['group-runner','group-tracker','group-usage']
   assert.deepEqual(select('scripts/packages/cases/accounting.test.mjs').packages, accounting)
-  assert.deepEqual(select(owner('group-tracker', 'src/tracker.ts')).packages, accounting)
+  assert.deepEqual(select(owner('group-tracker', 'src/tracker.ts')).packages,
+    [...new Set([...accounting,...admission])].sort())
   assert.deepEqual(select(owner('group-usage', 'events.ts')).packages, accounting)
   const attribution = select(runner('src/usage.ts'))
   assert.deepEqual(attribution.packages, ['group-runner','group-usage'])
@@ -456,9 +458,10 @@ test('installed handoffs follow their public inputs without installing the other
   assert.deepEqual(select(owner('group-workflow', 'review-http.ts')).packages, ['group-workflow'])
   assert.deepEqual(select(owner('project-setup', 'src/access.test.ts')).packages, [])
   assert.deepEqual(select('scripts/packages/cases/placement.test.mjs').packages, placement)
+  assert.deepEqual(select('scripts/packages/cases/dependency.handoff.test.mjs').packages, admission)
   assert.deepEqual(select(owner('project-setup', 'src/apply.ts')).packages, setup)
   assert.deepEqual(select(owner('group-build-order', 'planner/readOrder.ts')).packages,
-    [...new Set([...placement, ...operator])].sort())
+    [...new Set([...admission, ...operator])].sort())
   assert.deepEqual(select(owner('group-scheduler', 'src/pace.ts')).packages, ['group-scheduler'])
   assert.deepEqual(select(owner('project-setup', 'src/apply.test.ts')).packages, [])
 })
@@ -493,11 +496,11 @@ test('recovery cases install only callers of the affected public entry', () => {
   assert.deepEqual(select('scripts/packages/cases/replay.test.mjs').packages, replay)
   assert.deepEqual(select('scripts/packages/cases/resume.test.mjs').packages, resume)
   assert.deepEqual(select(owner('repository-mirror', 'sweep.ts')).packages,
-    [...recovery,'project-setup','web-api-host'].sort())
+    [...new Set([...recovery, ...admission, 'project-setup', 'web-api-host'])].sort())
   assert.deepEqual(select(owner('event-journal', 'retained.ts')).packages, recovery)
   assert.deepEqual(select(owner('group-workflow', 'instance.ts')).packages, resume)
   assert.deepEqual(select(owner('group-tickets', 'src/reconcile.ts')).packages,
-    [...new Set([...resume, 'group-delivery', ...landing, 'pr-evidence-check'])].sort())
+    [...new Set([...resume, ...admission, 'group-delivery', ...landing, 'pr-evidence-check'])].sort())
   assert.deepEqual(select('scripts/packages/cases/progress.test.mjs').packages, progress)
   assert.deepEqual(select(runner('src/progress.ts')).packages, [...session, 'spend-limits'])
   assert.deepEqual(select('scripts/packages/cases/restart-peers.handoff.test.mjs').packages, restart)
@@ -727,7 +730,7 @@ test('a new ticket can add a source before a maintainer packs it', () => {
   const source = owner('group-tickets', 'src/decide.ts')
   const q = packagesFor(after, new Set([source]), [source], false, current)
   assert.deepEqual(q.unpacked, [])
-  assert.deepEqual(q.packages, ['group-build-order','group-scheduler','group-tickets'])
+  assert.deepEqual(q.packages, admission)
 })
 
 test('a shared tooling type reaches only its actual component consumers', () => {
