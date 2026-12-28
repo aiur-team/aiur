@@ -1,5 +1,9 @@
 # Which tickets can restore daily use?
 
+**[28 December follow-up at V1 `28451314`](2026-12-28.md)** · Try the installed Build views, compare the dashboard and CLI, and see which real-host checks remain.
+
+## Original comparison · 27 December 2026
+
 **Restore the working Build page before counting Dashboard as ready.** [V0 feature history](origins.md) sets the target. [V1 at `b1e52c2b`](https://github.com/aiur-team/aiur/tree/b1e52c2b046be163d680cc8597ec7fa4c436ef31) passed **305 checks in 23 selected test files**. These cover package behavior, including process restart. A mounted browser, live provider session and remote network still need evidence.
 
 Issue states checked 27 December 2026 around 16:03 UTC. Closed means the tracked slice closed. Open includes parked work. The last column gives the next check or scope correction. Existing test tickets remain within their filed paths.
