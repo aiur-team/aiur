@@ -120,6 +120,7 @@ async function check(width,theme) {
       await hit(origin)
       await expect(input).toHaveValue('Leave room for a thumb')
       await expect($('.tk-title')).toHaveText('Refine the radar')
+      await expect($('dialog').getByRole('region',{name:'Build snapshot'})).toContainText('aiur:paused')
       await close(origin)
     }
     const node='.aiur-bo-hit[data-id="5"]'
@@ -145,6 +146,7 @@ async function check(width,theme) {
     await close(node)
     await hit('.aiur-bo-open[data-id="4"]')
     await expect($('.tk-title')).toContainText('practice flight')
+    await expect($('dialog')).not.toContainText('aiur:paused')
     await expect(input).toHaveCount(0)
     await expect($('dialog')).not.toContainText('Leave room for a thumb')
     await close('.aiur-bo-open[data-id="4"]')

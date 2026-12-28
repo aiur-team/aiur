@@ -61,6 +61,15 @@ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
   display:flex; align-items:center; gap:.7rem; color:var(--muted); overflow:hidden;
   font:.7rem "Aiur Build JetBrains Mono",monospace;
 }
+.bm-conditions {
+  flex:none; max-height:22dvh; overflow:auto; padding:.5rem 1rem; border-bottom:1px solid var(--line);
+  color:var(--fg); font-size:.8rem; line-height:1.45;
+}
+.bm-conditions:empty { display:none; }
+.bm-conditions small { color:var(--muted); font:.7rem "Aiur Build JetBrains Mono",monospace; }
+.bm-conditions dl { margin:.2rem 0 0; display:grid; grid-template-columns:auto minmax(0,1fr); gap:.12rem .7rem; }
+.bm-conditions dt { font-weight:600; }
+.bm-conditions dd { margin:0; overflow-wrap:anywhere; }
 .bm-st { display:inline-flex; align-items:center; gap:.35rem; color:var(--fg); }
 .bm-st i { width:7px; height:7px; border-radius:50%; background:var(--faint); }
 .bm-st.active i { background:var(--accent); box-shadow:0 0 0 3px var(--accent-soft); }

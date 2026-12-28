@@ -3,7 +3,7 @@ import { TicketDetailController, type DetailReader, type DetailState } from '../
 import type { TicketKey } from '../../ticket-details/src/detail.ts'
 import { button, labelled, node } from './build-dom.ts'
 import { icon } from './build-icons.ts'
-import { summary, transcript } from './build-ticket-views.ts'
+import { buildConditions, summary, transcript, type BuildSample } from './build-ticket-views.ts'
 
 type Viewer = { actor: string, account: string, grantRevision: string, grant: string, instance?: string }
 /** The board has already matched the full ticket incarnation to the current access scope. */
@@ -11,7 +11,7 @@ export type Selection = {
   root: HTMLElement
   key: TicketKey
   viewer?: Viewer
-  plan?: { qpos: number | null, wave?: number }
+  plan?: { qpos: number | null, wave?: number, snapshot?: BuildSample }
   title: string
   signal: AbortSignal
   current: () => boolean
@@ -85,7 +85,8 @@ export function ticketPanel(reader: DetailReader, now: () => number, options: Ti
     const tools = node('div','bm-act')
     head.append(mark,name,tools,exit)
     const body = node('div','tk-body'), bar = labelled(node('nav','bm-tabs'),'Ticket sections','tablist')
-    pane.append(head,bar,body)
+    const conditions = labelled(node('section','bm-conditions'),'Build snapshot')
+    pane.append(head,conditions,bar,body)
     dialog.append(pane)
     dialog.addEventListener('cancel', event => { event.preventDefault(); close() })
     dialog.addEventListener('click', event => { if (event.target === dialog) close() })
@@ -97,7 +98,7 @@ export function ticketPanel(reader: DetailReader, now: () => number, options: Ti
       previous?.abort()
       text.textContent = 'Ticket'
       number.textContent = ''
-      for (const el of [body,bar,meta,tools]) el.replaceChildren()
+      for (const el of [body,bar,meta,tools,conditions]) el.replaceChildren()
     }
     function reset(state: DetailState) {
       if (signal.aborted || !current()) return
@@ -125,6 +126,7 @@ export function ticketPanel(reader: DetailReader, now: () => number, options: Ti
       status.append(node('i'), detail.lifecycle.value.state)
       if (plan?.qpos != null) status.append(' · Q'+plan.qpos)
       meta.append(status,node('span','',key.repository))
+      if (plan?.snapshot) buildConditions(conditions,plan.snapshot)
       if (reader.subscribe && !state.live) tools.append(button('cv-more','Reconnect',()=>{ if (valid()) control.reconnect() }))
       const description = node('section','bm-doc'), article = node('article','bm-art')
       let local

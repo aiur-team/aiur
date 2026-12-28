@@ -9,8 +9,8 @@ type Frame = { binding: BuildHost['binding'], stamp: NonNullable<ReturnType<Buil
   answers: NonNullable<ReturnType<BuildHost['read']>>[], now: number, details: Snapshot[] }
 
 function start(frame: Frame, theme: 'dark' | 'light') {
-  const { binding, stamp, answers, now } = frame
-  const life = new AbortController(), clock = () => now
+  const { binding } = frame
+  const life = new AbortController(), clock = () => frame.now
   let emit: ((n: Notice) => void) | undefined, selected: Snapshot['key'], revision = 1, reads = 0
   let subscriptions = 0, releases = 0
   let mode = '', pending: PromiseWithResolvers<void> | undefined
@@ -18,6 +18,7 @@ function start(frame: Frame, theme: 'dark' | 'light') {
   let reply = 'accept', delayed: PromiseWithResolvers<void> | undefined
   const reader: DetailReader = {
     async read(key, signal) {
+      const { now } = frame
       selected = key
       reads++
       const held = frame.details.find(d => d.key.ticket === key.ticket)!
@@ -100,8 +101,8 @@ function start(frame: Frame, theme: 'dark' | 'light') {
     },
   })
   const mounted = mountBuild(document.querySelector('#host')!, {
-    binding, path:'/build', theme, signal:life.signal, ticket, now:clock, current:()=>stamp,
-    read: filter => answers.find(({ result }) => result.kind === 'ready' &&
+    binding, path:'/build', theme, signal:life.signal, ticket, now:clock, current:()=>frame.stamp,
+    read: filter => frame.answers.find(({ result }) => result.kind === 'ready' &&
       JSON.stringify(result.state.scope) === JSON.stringify(filter)) ?? null,
   })
   if (mounted === 'invalidRoute') throw Error('Mount failed')
@@ -112,7 +113,9 @@ function start(frame: Frame, theme: 'dark' | 'light') {
     reply(as:string){reply=as},
     delay(){delayed=Promise.withResolvers<void>()}, finish(){delayed?.resolve();delayed=undefined},
     revise(){version++},
+    publish(next: Frame) { frame=next; return mounted.refresh() },
     reopen() {
+      const { stamp, answers } = frame
       const id = selected.ticket, generation='next'
       const item = frame.details.find(d=>d.key.ticket===id)!
       item.key.generation=generation
