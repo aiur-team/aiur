@@ -556,13 +556,14 @@ test('a separate admission reader sees a change while this connection still read
 })
 
 test('the final grant check cannot replace the admission or add a session unnoticed', async t => {
-  for (const change of ['late session', 'new admission']) {
+  for (const change of ['late session', 'new admission', 'replacement reader']) {
     const { attempt, session, source, path } = fixture(t)
     let live: Saved | undefined
     let checks = 0
     source.access = () => {
       if (++checks === 2) {
         if (change === 'late session') live = session
+        else if (change === 'replacement reader') source.reservations = fixture(t).source.reservations
         else {
           const writer = new DatabaseSync(path)
           try { writer.exec("UPDATE attempts SET attempt = 'next' WHERE key = 'K'") }

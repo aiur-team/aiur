@@ -152,7 +152,8 @@ function matchesRefusal(
 export async function recoverAttempt(key: string, after: number, source: Recovery): Promise<Recovered | 'uncertain'> {
   if (!validAttemptKey(key) || !count(after) || typeof source?.cancel !== 'function') return 'uncertain'
   try {
-    const row = admission(source.reservations, key)
+    const db = source.reservations
+    const row = admission(db, key)
     if (!row || typeof row.attempt !== 'string' || !row.binding) return 'uncertain'
     const { attempt } = row
     const scope: unknown = row.scope === null ? null : JSON.parse(String(row.scope))
@@ -163,13 +164,13 @@ export async function recoverAttempt(key: string, after: number, source: Recover
     if (access !== 'result' && access !== 'status') return 'uncertain'
     const original = read()
     if (original === undefined) {
-      if (!source.refusal || source.reservations.isTransaction) return 'uncertain'
+      if (!source.refusal || source.reservations !== db || db.isTransaction) return 'uncertain'
       const proof = structuredClone(await source.refusal(attempt))
       if (!matchesRefusal(proof, row, scope)) return 'uncertain'
-      const now = confirmRefusal(source.reservations, key, row, () => {
+      const now = confirmRefusal(db, key, row, () => {
         const grant = source.access(attempt, generation)
-        if ((grant === 'result' || grant === 'status') && read() === undefined && !source.reservations.isTransaction)
-          return grant
+        if (grant !== 'result' && grant !== 'status') return
+        if (read() === undefined && source.reservations === db && !db.isTransaction) return grant
       })
       if (!now) return 'uncertain'
       const { nonStart, requestRef } = proof
