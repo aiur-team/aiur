@@ -37,6 +37,10 @@ const fixtures: Record<string, string[]> = {
   'group-runner/examples/delegate.test.mts': [
     'components/group-runner/examples/delegate.mts', 'LICENSE', 'NOTICE', 'scripts/packages/compile.mts',
   ],
+  'group-runner/examples/assignment.test.mts': [
+    ...packet, 'components/verify/tools/check.mts',
+    ...['code-review', 'ponytail', 'tdd', 'typescript', 'bash', 'rust'].map(name => '.agents/skills/aiur-' + name + '/SKILL.md'),
+  ],
   'group-skills/features.test.mts': ['.agents/skills/aiur-tdd/SKILL.md', '.agents/skills/aiur-typescript/SKILL.md'],
   'group-build-order/features.test.mts': [design + 'graph.json'],
   'group-delivery/features.test.mts': ['scripts/test-components.mts'],
