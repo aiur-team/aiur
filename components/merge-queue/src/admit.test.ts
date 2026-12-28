@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { admitLanding, planProbes, type Admission } from './admit.ts'
+import { admitLanding, planProbes, previewBatch, type Admission } from './admit.ts'
 
 // Simulated target inventory, independent review decisions and latest check receipts.
 const target = { repo: 'example/project', branch: 'main', base: 'H', policyRev: 'p1' }
@@ -145,4 +145,74 @@ test('an internal review exception needs its own complete decision, never a rena
   }
   const contradictory = { ...self, review: { ...self.review, independentHuman: true } }
   assert.equal(preview({ members: [contradictory] }).kind, 'blocked')
+})
+
+const ready = (pr: number, readyAtMs: number) => ({ ...candidate(pr, 'h' + pr), readyAtMs })
+const waiting = { ...input, members: [ready(4, 75_000), ready(2, 10_000)] }
+const clock = { cap: 4, maxWaitMs: 120_000, nowMs: 90_000 }
+
+test('start with one by default, and keep the first proven deadline across arrivals, a restart and a late tick', () => {
+  const first = { ...input, members: [ready(2, 10_000)] }
+  const now = previewBatch(first, { cap: 4, nowMs: clock.nowMs })
+  assert.equal(now.kind, 'preview')
+  assert.equal(now.timing, 'available')
+  const single = previewBatch(first, clock)
+  assert.equal(single.kind, 'preview')
+  assert.equal(single.timing, 'wait')
+  assert.equal(single.dueAtMs, 130_000)
+  for (const nowMs of [129_999, 130_000, 178_000]) {
+    const later = previewBatch(structuredClone(waiting), { ...clock, nowMs })
+    assert.equal(later.kind, 'preview')
+    assert.equal(later.timing, nowMs < 130_000 ? 'wait' : 'available')
+    assert.deepEqual([later.oldestReadyAtMs, later.dueAtMs], [10_000, 130_000])
+    assert.deepEqual(later.members.map(m => m.pr), [4, 2])
+  }
+  const full = previewBatch(waiting, { ...clock, cap: 2 })
+  assert.equal(full.kind, 'preview')
+  assert.equal(full.timing, 'available')
+  assert.equal(full.dueAtMs, 75_000)
+  const one = previewBatch(waiting, { ...clock, cap: 1 })
+  assert.equal(one.kind, 'preview')
+  assert.equal(one.timing, 'available')
+  assert.deepEqual(one.members, [{ pr: 4, head: 'h4' }])
+})
+
+test('keep the original order, stop at a failed check and never shrink away a broken snapshot', () => {
+  const members = [ready(4, 10), { ...ready(3, 20), carried: [4] }, ready(1, 1), ready(2, 2)]
+  const select = (rows: typeof members, cap = 4) => previewBatch({ ...input, members: rows }, { ...clock, cap })
+  const partial = select([members[0], members[1], { ...members[2], checks: [] }, members[3]])
+  assert.equal(partial.kind, 'preview')
+  assert.deepEqual(partial.members.map(m => m.pr), [4, 3])
+  assert.deepEqual(partial.parents, { 3: [4] })
+  assert.equal(partial.timing, 'wait')
+  assert.equal(partial.oldestReadyAtMs, 10)
+  assert.equal(select([{ ...members[0], draft: true }, members[2]]).kind, 'blocked')
+  assert.equal(select([{ ...members[0], head: 'changed' }, members[2]]).kind, 'stale')
+  for (const rows of [[...members, members[0]], [members[2], members[1], members[0]],
+    [...members, { ...ready(5, 1), carried: [10] }], []]) {
+    for (const cap of [1, 4, 10]) assert.equal(select(rows, cap).kind, 'blocked')
+  }
+})
+
+test('a due time gives no exception to current reviews, branch rules or a competing writer', () => {
+  const due = { ...clock, nowMs: 150_000 }
+  for (const change of [{ writers: ['external'] }, { writers: ['native', 'external'] }, { writers: null },
+    { current: false }, { protected: false }, { required: null }, { enforced: false }, { principals: ['writer'] }])
+    assert.equal(previewBatch({ ...waiting, ...change } as typeof waiting, due).kind, 'blocked')
+  for (const change of [{ base: 'new' }, { policyRev: 'new' }])
+    assert.equal(previewBatch({ ...waiting, ...change }, due).kind, 'stale')
+  const owner = previewBatch({ ...waiting, writers: [] }, clock)
+  assert.equal(owner.kind, 'preview')
+  assert.deepEqual([owner.path, owner.timing], ['protected PR for human review', 'review'])
+})
+
+test('unknown or impossible bounds cannot justify a dispatch time', () => {
+  for (const value of [NaN, Infinity, -1, 0.5, Number.MAX_SAFE_INTEGER + 1]) {
+    for (const key of ['maxWaitMs', 'nowMs', 'cap'])
+      assert.equal(previewBatch(waiting, { ...clock, [key]: value }).kind, 'blocked')
+    assert.equal(previewBatch({ ...input, members: [ready(1, value)] }, clock).kind, 'blocked')
+  }
+  assert.equal(previewBatch(waiting, { ...clock, cap: 0 }).kind, 'blocked')
+  assert.equal(previewBatch(waiting, { ...clock, nowMs: 5 }).kind, 'blocked')
+  assert.equal(previewBatch(waiting, { ...clock, maxWaitMs: Number.MAX_SAFE_INTEGER }).kind, 'blocked')
 })

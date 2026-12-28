@@ -6,7 +6,7 @@ export { admit } from './BO-11/admission.mts'
 export { plan, step as diagnosisStep } from './BO-11/diagnosis.mts'
 
 // Sources: docs/research/2026-12-15-aiur-v1-component-review/implementation/components/BO-11.md, integration/LANDING.md, integration/QUEUE-PROVIDERS.md,
-// integration/BISECT.md, integration/reviews/01-13.md (V1-11-A to D), components/merge-queue/src/admit.ts.
+// integration/BISECT.md, integration/reviews/01-13.md (V1-11-A to D), components/merge-queue/src/admit.ts, integration/history/ogm.md#ogm-08.
 // Domain of admission: two ordered members and every set of up to two of 39 changes to one right input.
 // Domain of landing: pull requests a and b that pass alone and fail together, one outside commit x, one new push to a, one end of authority,
 // a new approval for each moved base, one fence for the old writer and one switch, one request for each member, one removal of a, one merge of a to another branch,
@@ -24,6 +24,7 @@ export const contract = {
     'A test destination for probes checks permission and inputs itself, has one run for one key and cannot publish.',
     'Provider history shows an entry, a refusal or an exit for the original request, or shows nothing. Showing nothing proves nothing.',
     'Review decisions (BO-14), latest checks (BO-10) and branch health (BO-06) arrive bound to one revision.',
+    'The host supplies one effective cap and durable ready times for the current ordered heads. The clock is a read-only observation.',
   ],
   invariants: [
     'No entry is made for another head or base than the reviewed one, or after authority ended, also when the request arrives late.',
@@ -38,6 +39,7 @@ export const contract = {
     'A diagnosis blames a member only if this member failed alone twice, for the same reason as the group, on unchanged inputs.',
     'A probe is recorded before it is sent and is sent once. An unknown probe is looked up by its key and blocks every other probe, also after a restart. The budget counts it.',
     'If inputs change or permission ends, no probe of the old plan is sent. After changed inputs no member is blamed. A diagnosis never permits a landing.',
+    'Batch timing never skips an ineligible head or resets the earliest deadline. A full prefix needs no extra delay. Advice grants no write.',
   ],
   progress: 'If authority and head stay, an entry that works with the target lands after one new approval if the base moved, one test and one landing, and one look confirms it. After a lost reply one look finds the same entry.',
   exclusions: [
@@ -48,14 +50,14 @@ export const contract = {
     'A target whose readable rules require no check. Such a target passes the check rule.',
     'A new request after a recorded refusal or exit. It needs a new admission and its own key.',
     'A member that hides the fault of another one. The survivors must pass together again before they land.',
-    'Test speed, batch size, releases after a landing, and closing the ticket (BO-09).',
+    'Service time, choosing the cap or window, releases after a landing, and closing the ticket (BO-09).',
     'Merge methods. A squash counts through its verified link to the reviewed members.',
   ],
   tickets: {
     'V1-11-A': 'admit and plan: a changed head is stale, unknown rules admit nothing, and a group is split only after the same failure twice and within budget.',
     'V1-11-B': 'step with submit and arrive: the destination checks the revision and authority again. An uncertain reply never sends again.',
     'V1-11-C': 'step with look: a landing needs the target branch. A missing entry or a commit on another branch stays uncertain.',
-    'V1-11-D': 'step with test, land and look: a new reader finds the first entry, and the second member needs an approval and a pass on the new base. diagnosisStep: a lost probe is found by key.',
+    'V1-11-D': 'step with test, land and look: a new reader finds the first entry, and the second member needs an approval and a pass on the new base. diagnosisStep: a lost probe is found by key. batchClock: a sparse prefix is due at its original deadline.',
   },
 } as const
 
@@ -302,4 +304,44 @@ test('BO-11 negative control: each weaker rule breaks its promise', () => {
   // The visible harm: the new writer works, and the request that was given up enters the queue of the old one.
   const ghost = run([...each('submit', 'a'), ...each('give up', 'a'), { do: 'fence' }, { do: 'switch' }, ...each('arrive', 'a')], 'a destination without a fence').state
   assert.deepEqual([ghost.writer, ghost.a.entries], [2, 1])
+})
+
+// OGM-08. Count occupied ticks, independent of the production deadline arithmetic.
+// Times in this model range from zero to four. A null member fails admission on this observation.
+export function batchClock(rows: readonly (number | null)[], cap: number, window: number, now: number) {
+  const chosen: number[] = []
+  for (const ready of rows) {
+    if (ready === null || chosen.length === cap) break
+    chosen.push(ready)
+  }
+  if (!chosen.length) return { size: 0, timing: 'blocked' }
+  let spent = 0
+  for (let tick = 0; tick <= now; tick++) {
+    const present = chosen.filter(ready => ready <= tick).length
+    if (!present) continue
+    if (present === cap || spent === window) return { size: chosen.length, timing: 'available', due: tick }
+    spent++
+  }
+  return { size: chosen.length, timing: 'wait' }
+}
+
+test('batch advice respects the first barrier, cap and time already spent before a restart', () => {
+  const times = [null, 0, 1, 2]
+  let cases = 0
+  for (const a of times) for (const b of times) for (const c of times) {
+    const usable = a === null ? [] : b === null ? [a] : c === null ? [a, b] : [a, b, c]
+    for (const cap of [1, 2, 3]) for (const wait of [0, 1, 2]) for (const now of [2, 3, 4]) {
+      const prefix = usable.slice(0, cap)
+      const deadline = Math.min(...prefix) + wait
+      const due = prefix.length === cap ? Math.min(deadline, Math.max(...prefix)) : deadline
+      const result = batchClock([a, b, c], cap, wait, now)
+      assert.equal(result.size, prefix.length)
+      assert.equal(result.timing, !prefix.length ? 'blocked' : due <= now ? 'available' : 'wait')
+      if (result.timing === 'available') assert.equal(result.due, due)
+      cases++
+    }
+  }
+  assert.equal(cases, 1728)
+  assert.equal(batchClock([0, 1], 3, 2, 2).timing, 'available')
+  assert.equal(batchClock([1, 1], 3, 2, 2).timing, 'wait') // Losing the oldest timestamp would postpone the same pair.
 })

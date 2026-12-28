@@ -245,7 +245,8 @@
     "config": {"section": "merge_queue", "entries": [
       ["provider","auto","Detect the active queue or protected PR path. Choose observe for read-only advice."],
       ["merge_method","squash","Request a squash merge where branch rules allow it."],
-      ["batch_size",2,"Group compatible changes only when the host permits shared checks."],
+      ["batch_size",2,"Limit compatible changes to this many or the host cap, whichever is lower."],
+      ["batch_wait_ms",0,"Start with one ready change. A positive grouping window runs from the oldest ready time. A full batch proceeds immediately."],
       ["max_speculative_builds",0,"Limit extra Aiur test builds. Leave the host queue settings intact."],
       ["mode","human","Choose human, after_approval or automatic. Branch rules and required reviews always apply."],
       ["allow_author_merge",false,"Keep the writing agent from merging or queuing its own PR. Enabling this never permits self-approval."]
