@@ -49,14 +49,26 @@ h1,h2,h3,p,dl,dd{margin:0}svg{flex-shrink:0;vertical-align:middle;display:inline
 #main{display:flex;flex-direction:column;overflow:auto;min-width:0;min-height:0}
 #warn{padding:.35rem var(--pad);background:var(--surface-2);font-size:.9rem;color:var(--active)}
 .progress{padding:1.12rem var(--pad) 0}
-.totals{gap:1rem 1.5rem;flex-wrap:wrap;justify-content:space-between}
-.completion{display:flex;align-items:center;gap:.45rem .85rem;flex-wrap:wrap}
+.scope,.totals{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.48rem 1rem}
+.scope{margin-bottom:.65rem;font-size:.86rem}
+.scope h2{font:inherit;font-weight:650}
+.scope a{color:var(--accent);font-weight:550}
+.scope a:hover{text-decoration:underline}
+.completion{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%;gap:1.25rem}
+.metric{display:grid;grid-template-columns:max-content 1fr;align-items:center;gap:0 .8rem;min-width:0}
+.metric+.metric{border-left:1px solid var(--border);padding-left:1.25rem}
+.metric b,.metric strong{grid-column:1;grid-row:1/3;font-size:1.85rem;letter-spacing:-.045em;line-height:1.25;font-variant-numeric:tabular-nums;white-space:nowrap}
+.metric small{font:600 1.17rem var(--sans);letter-spacing:-.02em}
+.metric>span{font-weight:550;font-size:.95rem;color:var(--ink-2)}
+.metric:only-child{grid-column:1/-1;justify-self:start}
+@media(min-width:78rem){.metric em .sr{position:static;clip-path:none}}
+.metric em,.outside{font:500 .8rem/1.42 var(--sans);color:var(--ink-3)}
+.metric em{font-variant-numeric:tabular-nums}
+.summary em{color:var(--ok);font-family:var(--mono)}
+.outside{width:100%;text-wrap:pretty;margin:.1rem 0}
+.outside b{color:var(--ink-2);font-weight:600}
+.outside + .outside{margin-top:0}
 .stat.recheck{--tone:var(--pending);background:color-mix(in srgb,var(--tone) 7%,transparent);padding:.24rem .45rem}
-.summary{gap:.6rem;white-space:nowrap}
-.summary strong{font-size:1.83rem;letter-spacing:-.045em;line-height:1;font-variant-numeric:tabular-nums}
-.summary small{font:600 1.25rem "Space Grotesk",sans-serif;letter-spacing:-.02em}
-.summary span{font-weight:550;color:var(--ink-2);letter-spacing:-.02em}
-.summary b{color:var(--ok);font:600 .88rem var(--mono)}
 .stats{gap:.65rem;flex-wrap:wrap}
 .stat,.state{gap:.32rem;font-size:.89rem;font-weight:550;white-space:nowrap;color:var(--tone)}
 .stat{padding:.25rem .28rem;border-radius:.4rem;color:var(--ink-2)}
@@ -64,7 +76,7 @@ h1,h2,h3,p,dl,dd{margin:0}svg{flex-shrink:0;vertical-align:middle;display:inline
 .stat:hover,.stat[aria-pressed=true]{background:color-mix(in srgb,var(--tone) 11%,transparent)}
 .stat[aria-pressed=true]{box-shadow:inset 0 0 0 1px var(--tone)}
 .summary[aria-pressed=true] strong,.summary:hover strong{color:var(--ok)}
-.phases{display:flex;gap:4px;height:1.1rem;margin-top:1rem;overflow:hidden;border-radius:4px}
+.phases{display:flex;gap:4px;height:1.1rem;margin-top:.45rem;overflow:hidden;border-radius:4px}
 .phases button{display:flex;gap:1px;min-width:0}
 .phases i{display:block;flex:1;min-width:0;background:var(--tone);opacity:.8}
 .phases i.planned,.phases i.deferred{opacity:.28}
@@ -236,10 +248,12 @@ dialog::backdrop{background:#08090b78;backdrop-filter:blur(2px)}
   #stamp span{display:none}
   .controls{margin-top:.87rem;margin-bottom:.86rem}
   .selectors{flex-basis:100%}.progress{padding-top:1rem}.stats{padding:2px}
-  .totals{display:grid;grid-template-columns:100%;gap:.6rem}
+  .totals{gap:.42rem}
   .phases{height:.78rem;margin-top:.54rem;gap:2px}.phases button{gap:0}
-  .completion{justify-content:space-between;gap:.32rem}.stat.recheck{font-size:.8rem}
-  .summary strong{font-size:1.5rem}.summary b{margin-left:auto}
+  .completion{gap:.55rem}.stat.recheck{font-size:.8rem}
+  .metric{display:flex;flex-direction:column;align-items:flex-start;gap:.2rem}
+  .metric+.metric{padding-left:.55rem}
+  .metric b,.metric strong{font-size:1.45rem}.metric span{font-size:.83rem}
   .tile-foot .meta{font-size:.75rem}.bo-dep{display:none}
   .tile-head{display:block}.tile-head .owner{display:block}
   .ms-h{gap:.52rem;padding:.75rem}.ms-h h2{font-size:1rem}
@@ -270,8 +284,9 @@ dialog::backdrop{background:#08090b78;backdrop-filter:blur(2px)}
   .map-tools{font-size:.85rem}.map-tools>span span{display:none}
 }
 @media(max-width:34rem){
-  .stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.18rem .45rem}
-  .stats .stat{min-height:1.85rem;white-space:normal}
+  .scope{font-size:.8rem;gap:.4rem}
+  .stats{display:grid;width:100%;grid-template-columns:repeat(3,minmax(0,1fr));gap:.15rem .35rem}
+  .stats .stat{min-height:1.8rem;white-space:normal;font-size:.8rem;gap:.24rem;padding:.2rem .1rem}
   .axis div{font-size:.73rem}
   .axis span{display:none}
   .top-actions{gap:.1rem}#stamp{font-size:.72rem;margin:0 .18rem}#stamp time{display:block;max-width:5rem;text-align:right}
@@ -290,6 +305,8 @@ dialog::backdrop{background:#08090b78;backdrop-filter:blur(2px)}
   .map-foot{font-size:.79rem;padding:.5rem .72rem}
 }
 @media(max-width:22rem){
+  .metric b,.metric strong{font-size:1.26rem}.metric small{font-size:.97rem}
+  .metric em,.metric span,.scope,.outside{font-size:.76rem}
   #kinds button{font-size:.72rem;padding-inline:.1rem}
   .embedded #repo,.embedded #stamp span{display:none}
   .embedded #stamp{max-width:none;text-align:left;margin-right:auto}
@@ -301,7 +318,7 @@ dialog::backdrop{background:#08090b78;backdrop-filter:blur(2px)}
   .seg button{padding:0 .49rem}#stamp{max-width:4rem}
   .brand img{width:1.55rem;height:1.55rem}.tool{width:1.9rem}
   h1,.title h1{font-size:.94rem}.ms-v{display:none}
-  .bo{padding:.63rem}.summary{gap:.32rem}.summary span{font-size:.86rem}
+  .bo{padding:.63rem}
   .stat.recheck{font-size:.77rem;gap:.2rem;padding:.24rem .32rem}
   .tile{padding:.64rem .55rem}
 }

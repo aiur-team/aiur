@@ -23,7 +23,9 @@ type Graph = {
   version:number, tickets:Draft[], critical_path:string[], product_features:{slug:string, label:string}[]
 }
 type Milestone = {name:string, benefit:string, tickets:string[]}
-export type Plan = ReturnType<typeof prepare>
+type Product = {name:string, owners:string[]}
+type ProductGroup = {name:string, members:string[], capability?:{id:string}}
+export type Plan = ReturnType<typeof prepare> & {products?:Product[], capstone?:string}
 export type Saved = ReturnType<typeof capture>
 export type Ticket = Plan['tickets'][number] & {
   state:keyof typeof states, alsoPaused:boolean, done:number, next:number[], unfinished:number[], time?:string, tags:string[],
@@ -40,6 +42,48 @@ export type Pull = {
 }
 
 function expect(valid:unknown): asserts valid { if (!valid) throw Error('Inconsistent build data') }
+const deferred = new Set(['BO-70','BO-71'])
+
+/** Keep the full graph visible. Its last report requires the deferred device applications. */
+export function activeTickets(data:Ticket[], capstone:string) {
+  return data.filter(t=>!deferred.has(t.owner) && t.id!==capstone)
+}
+
+/** Carry only public names and original ticket owners into the offline plan. */
+export function productMap(tickets:{owner:string}[], inventory:{id:string,component:string}[], groups:ProductGroup[]): Product[] {
+  const pending=new Set(tickets.map(t=>t.owner).filter(id=>!deferred.has(id)))
+  const ids=new Map(inventory.map(row=>[row.component,row.id]))
+  const names=new Set<string>()
+  expect(ids.size===inventory.length && new Set(ids.values()).size===inventory.length)
+  const products=groups.map(({name,members,capability})=>{
+    expect(name && !names.has(name) && (members.length || capability?.id))
+    names.add(name)
+    const owners=members.map(member=>{
+      const id=ids.get(member)
+      expect(id && pending.delete(id))
+      return id
+    })
+    return {name,owners}
+  })
+  expect(!pending.size)
+  return products
+}
+
+/** Count only GitHub completions. A group without original tickets is outside that measure. */
+export function productProgress(products:Product[], data:Pick<Ticket,'owner'|'state'>[]) {
+  const done=new Set<string>(), pending=new Set<string>()
+  for(const {owner,state} of data) (state==='done'?done:pending).add(owner)
+  const complete=(id:string)=>done.has(id) && !pending.has(id)
+  const tracked=products.filter(p=>p.owners.length)
+  const tools=tracked.flatMap(p=>p.owners)
+  return {
+    complete:tracked.filter(p=>p.owners.every(complete)).length,total:products.length,
+    partial:tracked.filter(p=>p.owners.some(id=>done.has(id)) && !p.owners.every(complete)).length,
+    outside:products.length-tracked.length,tools:tools.filter(complete).length,active:tools.length,
+    deferred:new Set(data.filter(t=>deferred.has(t.owner)).map(t=>t.owner)).size
+  }
+}
+
 export function prepare(graph:Graph, order:Milestone[], sha:string) {
   expect(/^[a-f0-9]{40}$/.test(sha) && graph.version === 1)
   const source = new Map(graph.tickets.map(t => [t.id, t]))
@@ -148,7 +192,7 @@ export function project(plan:Plan, saved:Saved) {
     const blocked = tags.includes('agent:blocked') || tags.includes('aiur:blocked')
     const paused = tags.includes('agent:paused') || tags.includes('aiur:paused')
     const state = !f ? 'unknown' : f.complete ? 'done' : f.closed ? 'closed' :
-      ['BO-70','BO-71'].includes(t.owner) ? 'deferred' :
+      deferred.has(t.owner) ? 'deferred' :
       blocked ? 'blocked' : paused ? 'paused' :
       tags.includes('agent:human-review') ? 'feedback' :
       tags.includes('agent:rework') ? 'rework' :

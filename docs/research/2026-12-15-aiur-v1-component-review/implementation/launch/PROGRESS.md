@@ -49,6 +49,12 @@ At pickup, bind these authorized sources automatically. Refresh the affected bin
 
 **No subscription gap.** Start with the successful claim, before the first worker turn. Bind the ticket, linked PRs, required dependencies and a cursor for the claim generation. Capture events during workspace preparation. If no PR exists, observe the link so a later PR and its comments, reviews and checks attach automatically. Read back from the stored position and reconcile with the current revision. A comment racing the bind or a replay across gateways yields one authorized delivery. Remove stale access on transfer and carry the last acknowledged position to the new holder.
 
+**Local host.** Open one [watch set](https://github.com/aiur-team/aiur/blob/v1/components/event-journal/watches.ts) per ticket and consumer, with a separate consumer for a reviewer. Advance the claim number on transfer or reopening. Rotate the audience on any loss of access. Before preparation, bind the ticket and each permitted PR or upstream source with its own reason. Keep the source ref stable across events. Rebind with a newer report when a link changes.
+
+- Start from a proved position captured before pickup. Missing history requires a fresh source snapshot. A partial inventory means coverage is unknown.
+- Read in bounded pages. Save the view and applied IDs together. Only a verified receipt for that range or a completed refresh advances the cursor. Recheck authority even on replay.
+- Save optional edits with their original keys. A transfer drops those choices. [Reproduce a handoff](https://github.com/aiur-team/aiur/blob/v1/scripts/packages/cases/ticket-watches.handoff.test.mjs) with `node scripts/packages/check.mts event-journal repository-mirror`. The local host supplies the claim, source checkpoints and grants. No polling service starts.
+
 Include a compact listener summary in the [initial brief](DELEGATION.md#worker-brief). Name watched sources, current attention, queued updates, gaps and how to change permitted modes. Include no unrelated transcripts. A worker can request immediate ticket comments during active work, queued PR activity and a temporary high-priority watch on a new upstream branch. Immediate means the next safe turn or one permitted wake when idle. Never interrupt an active tool. Preserve binding through a pause. Require current authorization for any wake, command or write. A public comment is untrusted evidence even when delivered immediately.
 
 | Source | Changes to follow |

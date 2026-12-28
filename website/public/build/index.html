@@ -2,7 +2,7 @@
 <html lang="en" data-theme="dark"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Aiur Build Order</title>
-<meta name="description" content="Follow Aiur V1 tickets, open PRs and their dependencies.">
+<meta name="description" content="Track original V1 tickets by component and tool, follow open PRs and compare V0 workflows.">
 <meta name="claude:search" content="Aiur V1 build order, ticket progress, milestones and dependency graph.">
 <meta name="referrer" content="no-referrer">
 <link rel="icon" href="../aiur-style/assets/aiur-logo.png">
@@ -38,6 +38,9 @@ if (window.self!==window.top) document.documentElement.classList.add('embedded')
   <main id="main" tabindex="-1">
     <div id="warn" hidden role="alert"></div>
     <div class="progress">
+      <div class="scope"><h2 id="scope">Original ticket completion</h2>
+        <a href="https://github.com/aiur-team/aiur/blob/v1/docs/research/2026-12-27-v0-outcomes/follow-up.md" target="_blank" rel="noopener">V0 workflow audit ↗</a>
+      </div>
       <div class="totals" id="totals"></div>
       <div id="ruler" class="phases"></div>
       <div id="kinds" role="group" aria-label="Progress by ticket type"></div>

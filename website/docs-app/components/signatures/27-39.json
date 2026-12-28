@@ -43,17 +43,30 @@
     "calls": [
       {
         "name": "editQueue",
-        "summary": "Preview a change to order, holds or project shares before a separate commit.",
+        "summary": "Preview an order or allocation change before committing it.",
         "inputs": [
-          ["expected","string","Queue revision you reviewed before making the change"],
-          ["preview","boolean","Set to true to see the effect without saving"],
-          ["order","string[]","Proposed order of work in this queue"],
-          ["holds","string[]","Items to keep on hold"]
+          ["expected","string","Queue revision used for this preview"],
+          ["preview","true","Leave the queue unchanged"],
+          ["order","readonly string[]","Work keys in proposed order"],
+          ["holds","readonly string[]","Work that should stay on hold"]
         ],
         "outputs": [
-          ["revision","string","Queue revision associated with the result"],
-          ["changed","string[]","Items affected by the edit"],
-          ["peers","Record<string,'applied'|'pending'|'stale'>","Which machines applied the revision and which still need confirmation"]
+          ["revision","string","Revision that the preview covers"],
+          ["changed","string[]","Fields the proposal would change"]
+        ]
+      },
+      {
+        "name": "readQueueGroups",
+        "summary": "Read one project’s queue groups in order, including members and holds.",
+        "inputs": [
+          ["queue","string","Queue to inspect"],
+          ["project","string","Project whose work to show"],
+          ["expected","string","Last observed queue revision"]
+        ],
+        "outputs": [
+          ["membership","string|null","Group membership version, when available"],
+          ["order","string[]","Project work in queue order"],
+          ["groups","{id:string,name:string,members:string[],held:string[]}[]","Each group’s members and the subset on hold"]
         ]
       }
     ]

@@ -232,17 +232,17 @@
     "calls": [
       {
         "name": "deliver",
-        "summary": "Send once or check the original receipt. The worker accepts a task separately.",
+        "summary": "Track delivery, consumption and task acceptance separately.",
         "inputs": [
-          ["messageId","string","Original message to track across delivery attempts"],
-          ["route","string","Original route bound to the recipient and session"],
-          ["operation","'dispatch'|'reconcile'","Send or check the receipt without resending"],
-          ["targetAttempt","string","Specific run attempt that can confirm it used the message"]
+          ["messageId","string","Original message across all attempts"],
+          ["route","string","Authorized route to the recipient and session"],
+          ["operation","'dispatch'|'reconcile'","Send once or check an existing receipt"],
+          ["targetAttempt","string","Run attempt that must acknowledge the message"]
         ],
         "outputs": [
-          ["missed","boolean","Read deadline passed before confirmation, even if a receipt arrived later"],
-          ["receipt","'held'|'queued'|'consumed'|'unknown'|'failed'|'superseded'","Latest delivery evidence for the intended run attempt"],
-          ["acceptedTask?","string","Task the worker separately agreed to take on"]
+          ["receipt","'held'|'queued'|'delivered'|'consumed'|'unknown'|'failed'|'superseded'","Delivery confirms arrival. Consumption requires evidence from a turn."],
+          ["missed","boolean","The read deadline passed before confirmation"],
+          ["acceptedTask?","string","Task the worker explicitly agreed to take"]
         ]
       }
     ]

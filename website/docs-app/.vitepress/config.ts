@@ -1,7 +1,8 @@
 import { defineConfig } from 'vitepress'
 import { withMermaid } from 'vitepress-plugin-mermaid'
 import { fileURLToPath, URL } from 'node:url'
-import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
 import { resolve } from 'node:path'
 import { sourceApi } from '../scripts/source-api.mjs'
 import { overviewSearch } from '../scripts/journeys'
@@ -18,6 +19,20 @@ const [aiur, archon, khala] = products
 // physical .md file, so hand it the same public copy used by the pages.
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 const library = userGuides(root)
+
+// A workflow dispatch can rebuild an earlier checkout than the event's own SHA.
+// Archives may carry the original build reference without a local .git directory.
+function websiteRevision() {
+  let ref = process.env.COMMIT_REF
+  if (existsSync(resolve(root, '.git'))) {
+    // The visual test container can mount a checkout it cannot inspect. An unstamped preview cannot pass publication.
+    const git = spawnSync('git', ['rev-parse', '--verify', 'HEAD'], { cwd: root, encoding: 'utf8', timeout: 5000 })
+    ref = git.status === 0 ? git.stdout.trim() : undefined
+  }
+  return ref && /^[0-9a-f]{40}$/.test(ref) ? ref : ''
+}
+const revision = websiteRevision()
+
 function librarySearch(file: string) {
   if (file.replaceAll('\\', '/').endsWith('/v1/skills.md')) {
     const { entries } = publicSkills(root)
@@ -215,6 +230,7 @@ export default withMermaid(defineConfig({
   },
   head: [
     ['link', { rel: 'alternate', type: 'application/json', title: 'V1 component guide for agents', href: '/docs/components.json' }],
+    ['meta', { name: 'aiur-revision', content: revision }],
     ['meta', { name: 'aiur-reading-mode', content: 'Human by default. Agent reference is in the component HTML and available with ?view=agent.' }],
     ['script', { src: '/aiur-style/init/theme-init.js', 'data-default': 'dark', 'data-vitepress': 'true' }],
     ['link', { rel: 'icon', href: '/aiur-style/assets/favicon.ico', sizes: 'any' }]

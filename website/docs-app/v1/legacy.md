@@ -7,13 +7,13 @@ layout: page
 import GuideHeading from '../components/GuideHeading.vue'
 
 const workflows = [
-  ['Start work', 'An agent picked up an issue and opened an isolated workspace.', 'A missing prerequisite list holds the affected step. An empty list lets it proceed. The live Runner pilot is still on hold.'],
+  ['Start work', 'An agent picked up an issue and opened an isolated workspace.', 'Local tests recover a run after a disconnect and check its output. The live Runner pilot is still on hold.'],
 
-  ['Follow a build', 'Switch between Kanban, List, Timeline, Build Order and Gantt. Chat with a worker from its ticket.', 'Saved builds exercise the views. Live progress, replies after a reconnect and clearing data on access loss still need a full test.'],
+  ['Follow a build', 'Switch between Kanban, List, Timeline, Build Order and Gantt. Chat with a worker from its ticket.', 'Local tests cover all five views, ticket chat, pausing new work and access loss. A live fleet still needs a full test.'],
 
   ['Recover a message', 'A delivery receipt could record a failed or superseded message.', 'A queued message stays unconfirmed until the intended worker reads it. An uncertain send keeps its original route.'],
 
-  ['Connect a machine', 'Tailscale offered private dashboard access. Cloudflare Tunnel could receive GitHub webhooks.', 'The local checks cover access rules. Remote setup and reconnection still need an end-to-end check.'],
+  ['Connect a machine', 'Tailscale offered private dashboard access. Cloudflare Tunnel could receive GitHub webhooks.', 'Offline checks distinguish a local response from a working remote link. Live setup and reconnect still need testing.'],
 ]
 </script>
 

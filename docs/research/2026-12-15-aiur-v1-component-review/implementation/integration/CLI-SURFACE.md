@@ -2,6 +2,8 @@
 
 **V1 design review, 22 December 2026.** Agents should be able to inspect active work, coordinate a handoff and recover the result without loading a long list of guides. A CLI binding translates arguments into a call to an existing owner. Each component still works through its direct API without the shell. These are design candidates. No agent, service or ticket was activated.
 
+For the current implementation, [try the installed CLI](https://github.com/aiur-team/aiur/blob/v1/components/cli/examples/OPERATIONS.md). Its help lists the operations selected by the host. The examples below describe the wider plan.
+
 ## From declaration to call
 
 1. The trusted installer supplies the selected components and their operation contracts. Each owner opts in a qualified operation, major version, command words, typed fields, input sources, required capabilities, scope, grant, effect, result, redaction and failure shapes. The handler reference is an opaque key in the trusted installation. Text from a project, ticket, message or tool cannot supply an executable, module path or permission.

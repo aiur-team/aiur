@@ -1,6 +1,6 @@
 ---
 title: Build Order
-description: Track Aiur V1 tickets and dependencies, compare merges with open PRs, and explore saved Verify examples.
+description: See how many components have closed all their original tickets. Compare V0 workflows, trace dependencies and explore saved Verify examples.
 layout: page
 ---
 <script setup>

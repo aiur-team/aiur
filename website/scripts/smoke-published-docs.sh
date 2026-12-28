@@ -8,9 +8,8 @@
 # commit — the silent-stale failure mode from #1921, where a broken deploy hook
 # kept serving an old build for days with no signal.
 #
-# Freshness is decided by the VitePress content hash map (__VP_HASH_MAP__),
-# which maps every source page to a content hash. Comparing the whole map means
-# the check notices staleness no matter which page the merged commit changed.
+# Check the deployed website revision and all VitePress page hashes using
+# the Documentation Site component pinned to this build.
 #
 # Usage:
 #   smoke-published-docs.sh [built-page] [live-url]
@@ -32,59 +31,49 @@ if [[ ! -f "$BUILT_PAGE" ]]; then
   exit 1
 fi
 
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+[[ "$BUILT_PAGE" = /* ]] || BUILT_PAGE="$PWD/$BUILT_PAGE"
+case "$LIVE_URL" in
+  https://aiur.team/docs/*) ;;
+  *) echo 'error: the production check requires https://aiur.team/docs/' >&2; exit 1 ;;
+esac
+
+check_publication() (
+  cd "$script_dir/.."
+  node --import tsx scripts/check-publication.mts "$BUILT_PAGE" "$@"
+)
+
+check_publication
 tmp="$(mktemp)"
+[[ "$tmp" = /* ]] || tmp="$PWD/$tmp"
 trap 'rm -f "$tmp"' EXIT
-
-# Print the canonical JSON form of the page's VitePress content hash map, or
-# exit non-zero if the page does not carry one.
-extract_hash_map() {
-  python3 - "$1" <<'PY'
-import json, re, sys
-
-html = open(sys.argv[1], encoding="utf-8").read()
-match = re.search(r'window\.__VP_HASH_MAP__=JSON\.parse\("((?:[^"\\]|\\.)*)"\)', html)
-if not match:
-    print(f"error: __VP_HASH_MAP__ not found in {sys.argv[1]}", file=sys.stderr)
-    sys.exit(1)
-raw = match.group(1)
-# Unescape the JS string literal before parsing it as JSON. VitePress emits
-# only the two escapes handled here.
-raw = raw.replace("\\\\", "\\").replace('\\"', '"')
-print(json.dumps(json.loads(raw), sort_keys=True))
-PY
-}
-
-expected="$(extract_hash_map "$BUILT_PAGE")"
 
 deadline=$(( $(date +%s) + POLL_TIMEOUT_SECONDS ))
 attempt=0
-code="000"
-
 while :; do
   attempt=$((attempt + 1))
-  code="$(curl -sS -o "$tmp" -w '%{http_code}' --max-time 30 "$LIVE_URL" || true)"
-
+  : > "$tmp"
+  if ! code="$(curl -sS -o "$tmp" -w '%{http_code}' --max-time 30 "$LIVE_URL")"; then
+    code="000"
+  fi
   if [[ "$code" == "200" ]]; then
-    if live="$(extract_hash_map "$tmp" 2>/dev/null)"; then
-      if [[ "$live" == "$expected" ]]; then
-        echo "OK: $LIVE_URL serves the build from the merged commit (HTTP 200, content hash map matches)"
-        exit 0
-      fi
-      echo "attempt $attempt: $LIVE_URL is HTTP 200 but its content lags the merged commit (hash map differs)"
-    else
-      echo "attempt $attempt: $LIVE_URL returned HTTP 200 but no parseable content hash map"
-    fi
+    result="$(check_publication "$tmp" "$LIVE_URL")"
+    case "$result" in
+      verified)
+        echo "OK: $LIVE_URL serves the deployed revision (HTTP 200, content hash map matches)"
+        exit 0 ;;
+      stale) echo "attempt $attempt: $LIVE_URL serves another revision or page set" ;;
+      *) echo "attempt $attempt: $LIVE_URL has incomplete publication evidence" ;;
+    esac
   else
     echo "attempt $attempt: $LIVE_URL returned HTTP $code (expected 200)"
   fi
-
   if [[ "$(date +%s)" -ge "$deadline" ]]; then
     echo "error: published docs site is stale or unreachable" >&2
     echo "  url: $LIVE_URL" >&2
     echo "  last http status: $code" >&2
-    echo "  live content did not match the build from the merged commit within ${POLL_TIMEOUT_SECONDS}s" >&2
+    echo "  no verified response within ${POLL_TIMEOUT_SECONDS}s" >&2
     exit 1
   fi
-
   sleep "$POLL_INTERVAL_SECONDS"
 done
