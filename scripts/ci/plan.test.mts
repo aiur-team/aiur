@@ -468,10 +468,40 @@ test('a combined build cannot supply a missing type-only peer or a private modul
   assert.throws(() => check(erased), /Undeclared dependency/)
 })
 
+function packClients(files: typeof current) {
+  const clients: string[] = []
+  for (const [path, { code }] of files) {
+    if (!componentCase.test(path) || !code.includes('packages/pack.mts')) continue
+    const { importedFiles } = ts.preProcessFile(code, true, true)
+    if (importedFiles.some(ref => ref.fileName.endsWith('/scripts/packages/pack.mts'))) clients.push(path)
+  }
+  return clients.sort()
+}
+
+test('an isolated packer test does not need to register itself here', () => {
+  const head = new Map(current)
+  const direct = owner('fixture', 'test/static.test.mts')
+  const dynamic = owner('fixture', 'test/dynamic.test.ts')
+  const text = owner('fixture', 'test/guide.spec.ts')
+  const pack = '../../../scripts/packages/pack.mts'
+  for (const [path, code] of [
+    [direct, "import { npm } from '" + pack + "'"],
+    [dynamic, "const { pack } = await import('" + pack + "')"],
+    [text, "const docs = \"import('" + pack + "')\""],
+  ]) head.set(path, { oid: path, code })
+  const check = () => plan(head, head, ['scripts/packages/pack.mts']).tests
+  const expected = packClients(current)
+  assert.deepEqual(packClients(head), [...expected, direct, dynamic].sort())
+  assert.deepEqual(check(), packClients(head))
+  head.delete(dynamic)
+  assert.deepEqual(check(), [...expected, direct].sort())
+})
+
 test('a shared packer change checks all packages without starting unrelated suites', () => {
   const p = select('scripts/packages/pack.mts')
   assert.equal(p.full, undefined)
-  assert.deepEqual(p.tests, [sdk, outside])
+  assert.ok(p.tests.includes(sdk) && p.tests.includes(outside))
+  assert.deepEqual(p.tests, packClients(current))
   assert.equal(p.wire, false)
   assert.deepEqual(p.models, [])
   assert.ok(p.types.includes('scripts/packages/pack.mts'))
