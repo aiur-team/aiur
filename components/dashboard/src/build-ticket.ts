@@ -3,7 +3,7 @@ import { TicketDetailController, type DetailReader, type DetailState } from '../
 import type { TicketKey } from '../../ticket-details/src/detail.ts'
 import { button, labelled, node } from './build-dom.ts'
 import { icon } from './build-icons.ts'
-import { buildConditions, summary, transcript, type BuildSample } from './build-ticket-views.ts'
+import { buildConditions, showNeighbors, summary, transcript, type BuildSample, type Neighbors } from './build-ticket-views.ts'
 
 type Viewer = { actor: string, account: string, grantRevision: string, grant: string, instance?: string }
 /** The board has already matched the full ticket incarnation to the current access scope. */
@@ -12,6 +12,7 @@ export type Selection = {
   key: TicketKey
   viewer?: Viewer
   plan?: { qpos: number | null, wave?: number, snapshot?: BuildSample }
+  neighbors?: Neighbors
   title: string
   signal: AbortSignal
   current: () => boolean
@@ -67,7 +68,7 @@ function tabs(bar: HTMLElement, body: HTMLElement, panels: Map<string, HTMLEleme
 
 /** Open held evidence, scoped history and optional chat. The Build host restores focus on dismissal. */
 export function ticketPanel(reader: DetailReader, now: () => number, options: TicketOptions = {}) {
-  return ({ root, key: identity, viewer, plan, title, signal, current, close }: Selection) => {
+  return ({ root, key: identity, viewer, plan, neighbors, title, signal, current, close }: Selection) => {
     if (signal.aborted || !current()) return
     const key = Object.freeze({ ...identity })
     const dialog = labelled(node('dialog','tk-backdrop show'),'Ticket context')
@@ -138,7 +139,9 @@ export function ticketPanel(reader: DetailReader, now: () => number, options: Ti
         if (open) tools.append(button('cv-more','Open ticket',()=>{ if (valid()) open() }))
       } else article.append(node('p','bm-sum',detail.progress.status === 'current' && detail.attempt.status === 'current' &&
           detail.progress.value.attempt === detail.attempt.value.id ? detail.progress.value.text : 'Description unavailable'))
-      description.append(article,summary(detail,plan))
+      const side = summary(detail,plan)
+      if (neighbors) showNeighbors(side,neighbors,valid)
+      description.append(article,side)
       const panels = new Map<string,HTMLElement>()
       const log = (source: string) => transcript(source,state.history[source],detail,async () => {
         if (!valid()) return null

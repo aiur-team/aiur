@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { clippedLinks } from './src/build-board.ts'
+import { clippedLinks, ticketNeighbors } from './src/build-board.ts'
 import { traceLinks } from './src/build-trace.ts'
 
 const row = (id: number, ...deps: number[]) => ({id:String(id),deps:deps.map(String)})
@@ -41,4 +41,36 @@ test('long and wide traces stay linear and do not use the call stack', () => {
   assert.equal(wide('1').down.size,size-1)
   assert.equal(wide('12').up.size,1)
   assert.equal(wide('12').down.size,0)
+})
+
+const item = (id: number, ...deps: number[]) => ({
+  ...row(id,...deps), identity: {generation:'v'+id}, lane:'build', title:'Work '+id,
+})
+
+test('detail links only direct visible tickets and pins the opening it displayed', () => {
+  const rows = [item(1),item(2,1),item(3,2,2,3,99),item(4,2),item(5,3),item(6,5)]
+  const saved = structuredClone(rows)
+  const opened: string[][] = []
+  const links = ticketNeighbors(rows,rows[2],lane=>lane==='build'?48:0,(id,revision)=>opened.push([id,revision]))
+  assert.deepEqual(links.dependsOn.map(({id,title,hue})=>[id,title,hue]),[['2','Work 2',48]])
+  assert.deepEqual(links.unblocks.map(t=>t.id),['5'])
+  assert.deepEqual(rows,saved)
+  assert.deepEqual(opened,[])
+  rows[1].identity.generation='reopened'
+  links.dependsOn[0].open()
+  links.unblocks[0].open()
+  assert.deepEqual(opened,[['2','v2'],['5','v5']])
+})
+
+test('no discovery by ticket number when a filtered or ambiguous opening lacks an exact match', () => {
+  const rows=[item(1),item(2,1),item(3,2)]
+  const read=(visible:typeof rows)=>ticketNeighbors(visible,rows[1],()=>0,()=>assert.fail('unexpected activation'))
+  const none={dependsOn:[],unblocks:[]}
+  assert.deepEqual(read([rows[1]]),none)
+  assert.deepEqual(read([rows[0],rows[2]]),none)
+  assert.deepEqual(read([rows[0],{...rows[1],identity:{generation:'new'}},rows[2]]),none)
+  const ambiguous=read([...rows,{...rows[0],identity:{generation:'new'}}])
+  assert.deepEqual(ambiguous.dependsOn,[])
+  assert.deepEqual(ambiguous.unblocks.map(t=>t.id),['3'])
+  assert.deepEqual(ticketNeighbors(rows,rows[0],()=>0,()=>{}).unblocks.map(t=>t.id),['2'])
 })

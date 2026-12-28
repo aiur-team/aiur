@@ -19,6 +19,31 @@ export function buildConditions(root: HTMLElement, snapshot: BuildSample) {
   root.append(node('small','','Build · ' + when),list)
 }
 
+type Neighbor = { id: string, title: string, hue: number, open(): void }
+/** @internal Optional so a standalone ticket needs no board reader. */
+export type Neighbors = { dependsOn: readonly Neighbor[], unblocks: readonly Neighbor[] }
+
+/** @internal V0 build-home/modal/doc.js placed direct links beside the ticket description. */
+export function showNeighbors(side: HTMLElement, links: Neighbors, current: () => boolean) {
+  function group(label: string, items: readonly Neighbor[]) {
+    if (!items.length) return
+    const area = labelled(node('div','bm-dg'),label,'group')
+    area.append(node('small','',label))
+    for (const item of items) {
+      const ref = /^\d+$/.test(item.id) ? '#'+item.id : item.id
+      const control = labelled(button('bm-dep','',()=>{ if (current()) item.open() }), 'Open '+ref+' '+item.title)
+      control.title = ref+' '+item.title
+      const dot = node('span')
+      dot.style.setProperty('--h',String(item.hue))
+      control.append(dot,node('b','',ref),node('em','',item.title))
+      area.append(control)
+    }
+    side.append(area)
+  }
+  group('Depends on',links.dependsOn)
+  group('Unblocks',links.unblocks)
+}
+
 /** @internal Show independent owner evidence without inferring permission from a displayed claim. */
 export function summary(detail: Detail, plan?: { qpos: number | null, wave?: number }) {
   const area = node('aside', 'bm-side'), facts = node('div', 'bm-facts')

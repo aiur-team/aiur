@@ -251,6 +251,42 @@ async function check(width,theme) {
     await expect($('dialog')).not.toContainText('aiur:paused')
     await expect(input).toHaveCount(0)
     await expect($('dialog')).not.toContainText('Leave room for a thumb')
+    const beforeJump = page.url()
+    const go = async (label, target, title) => {
+      await tab('Description')
+      const group = $('dialog').getByRole('group',{name:label,exact:true})
+      const jump = group.getByRole('button',{name:'Open #'+target+' '+title,exact:true})
+      await expect(jump).toBeVisible()
+      await jump.scrollIntoViewIfNeeded()
+      await expect(jump).toBeInViewport({ratio:0.9})
+      const slot = await jump.evaluate(el=>[el.clientWidth,el.scrollWidth,el.closest('dialog').scrollWidth,
+        el.closest('dialog').clientWidth])
+      assert(slot[1]<=slot[0]+1 && slot[2]<=slot[3]+1,'Ticket links should fit on a narrow screen')
+      const retained = await jump.elementHandle()
+      if (target===6) {
+        if (phone) {
+          const metrics=await $('dialog').evaluate(dialog=>{
+            const title=dialog.querySelector('h2'), item=dialog.querySelector('.bm-sum')
+            const side=dialog.querySelector('.bm-side')
+            return { titleFits:title.scrollWidth<=title.clientWidth+1,
+              gap:side.getBoundingClientRect().top-item.getBoundingClientRect().bottom }
+          })
+          assert(metrics.titleFits && metrics.gap<=34,'A short ticket should keep its full title and related links together')
+        }
+        await screen('neighbors')
+      }
+      if (phone) await jump.tap()
+      else { await jump.focus(); await page.keyboard.press('Enter') }
+      await expect($('.tk-title')).toHaveText(title)
+      await expect($('dialog')).toHaveCount(1)
+      await expect(page).toHaveURL(beforeJump)
+      return retained
+    }
+    const first = await go('Depends on',6,'Load the flight deck')
+    await go('Unblocks',4,'Add a practice flight')
+    await first.evaluate(el=>el.click())
+    await expect($('.tk-title')).toHaveText('Add a practice flight')
+    await first.dispose()
     await close('.aiur-bo-open[data-id="4"]')
     await hit('[data-g=lane]')
     await $('.bd-opt').filter({hasText:'docs'}).click()
