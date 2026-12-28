@@ -202,7 +202,8 @@ export function planTeam(batch: Batch, catalog: Original[], atMs: number): Plan 
     if (choice.hold) {
       if (choice.hold === 'invalid') return hold('invalid capacity')
       for (const [work, job] of outstanding) {
-        const errors = choice.excluded.filter(e => e.work === work && (!e.target || job.workers.includes(e.target.optionId)))
+        const candidates = tasks.find(t => t.work === work)!.routes.map(r => r.optionId)
+        const errors = choice.excluded.filter(e => e.work === work && (!e.target || candidates.includes(e.target.optionId)))
         held.push({ number: job.number, reason: errors[0]?.reason ?? 'no approved worker' })
       }
       break

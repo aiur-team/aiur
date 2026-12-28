@@ -134,6 +134,12 @@ test('the reviewer has to be independent, even when the writer has spare capacit
   Object.assign(batch.jobs[0], { operation: 'review', pull: 771, head, workers: ['B'] })
   const result = planTeam(batch, catalog, 3)
   assert.ok(result.held.some(h => h.number === 9920 && h.reason === 'independent reviewer required'))
+  batch.newWork = 0
+  batch.jobs[0].workers = ['A', 'B']
+  batch.offers[0].slots = 0
+  batch.offers.reverse()
+  const waiting = planTeam(batch, catalog, 3)
+  assert.ok(waiting.held.some(h => h.number === 9920 && h.reason === 'full'))
 })
 
 test('a shared PR gets a single reviewer even if its tickets name different files', () => {
