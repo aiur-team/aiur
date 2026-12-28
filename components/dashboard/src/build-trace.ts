@@ -140,7 +140,7 @@ export function traceAxis(view:BuildView, content:HTMLElement, state:{trace?:boo
     return { cards,outside,cut,select:traceLinks(visible),lines:connectors(view,content,cards) }
   }
   let graph: ReturnType<typeof prepare> | undefined
-  let shown:string|undefined, pinned:string|undefined
+  let shown:string|undefined, pinned:string|undefined, focused:string|undefined
   let selected = new Set<string>()
   function highlight(id?:string) {
     if (shown===id || !view.current()) return
@@ -175,7 +175,7 @@ export function traceAxis(view:BuildView, content:HTMLElement, state:{trace?:boo
     if (partial) summary.append(node('sup','','*'))
   }
   function reset() {
-    pinned = undefined
+    pinned = focused = undefined
     toggle.removeAttribute('data-lock')
     toggle.classList.toggle('has',!!state.trace)
     toggle.setAttribute('aria-pressed',String(!!state.trace))
@@ -193,13 +193,16 @@ export function traceAxis(view:BuildView, content:HTMLElement, state:{trace?:boo
     return event.target instanceof Element ? event.target.closest<HTMLElement>('.bd-card')?.dataset.id : undefined
   }
   reset()
-  content.addEventListener('pointerover',event=>{
-    if (state.trace && !pinned && event.pointerType!=='touch') highlight(ticket(event))
-  },{signal})
-  content.addEventListener('pointerleave',()=>{ if (!pinned) highlight() },{signal})
-  content.addEventListener('focusin',event=>{ if (state.trace && !pinned) highlight(ticket(event)) },{signal})
+  function hover(event:PointerEvent) {
+    if (state.trace && !pinned && event.pointerType!=='touch') highlight(ticket(event) ?? focused)
+  }
+  // A redraw can move content under a pointer at rest. The focused ticket keeps its trace until the pointer moves.
+  content.addEventListener('pointerover',event=>{ if (!focused) hover(event) },{signal})
+  content.addEventListener('pointermove',hover,{signal})
+  content.addEventListener('pointerleave',()=>{ if (!pinned) highlight(focused) },{signal})
+  content.addEventListener('focusin',event=>{ if (state.trace && !pinned) highlight(focused = ticket(event)) },{signal})
   content.addEventListener('focusout',event=>{
-    if (!pinned && (!(event.relatedTarget instanceof Node) || !content.contains(event.relatedTarget))) highlight()
+    if (!pinned && (!(event.relatedTarget instanceof Node) || !content.contains(event.relatedTarget))) highlight(focused = undefined)
   },{signal})
   content.addEventListener('click',event=>{
     if (!state.trace) return

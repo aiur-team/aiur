@@ -20,6 +20,13 @@ export async function tracing({page,$,hit,width,mobile}) {
     assert.match(await summary.getAttribute('aria-label'),/outside this view/i)
     await page.keyboard.press('Escape')
   }
+  // A redraw can move content under a pointer at rest. The browser then reports it without a pointermove.
+  const resting=async(other,visible)=>{
+    for(const [type,target] of [['pointerover','.bd-content'],['pointerover',row(other)],['pointerleave','.bd-content']]) {
+      await $(target).dispatchEvent(type,{pointerType:'mouse',bubbles:type==='pointerover'})
+      assert.deepEqual(await marked(),visible,type+' at rest keeps the focused chain')
+    }
+  }
   const locked=()=>$('.bd-trace[data-lock]').count()
   for(const mode of ['graph','gantt']) {
     await hit('[data-v='+mode+']')
@@ -80,11 +87,19 @@ export async function tracing({page,$,hit,width,mobile}) {
     await hit('.bd-now-min')
     await $(row(3)).focus()
     assert.deepEqual(await marked(),['2','3'],'A collapsed band breaks links to hidden work')
+    await resting(4,['2','3'])
     assert.doesNotMatch(await $('.bd-content').innerText(),/secret-/)
     await partial(4,['4','6'],'A collapsed Live card must mark a partial trace with no outside hold')
     await hit('.bd-now-min')
     await $(row(4)).focus()
     assert.deepEqual(await marked(),['4','5','6'])
+    await resting(3,['4','5','6'])
+    if(!mobile) {
+      await $(row(3)).hover()
+      assert.deepEqual(await marked(),['2','3','5','6'],'A moving pointer takes over')
+      await $('.bd-trace').hover()
+      assert.deepEqual(await marked(),['4','5','6'],'Leaving returns to the focused ticket')
+    }
     assert.equal(await $('.bd-trace-summary sup').count(),0,'A complete sibling chain needs no warning')
     await hit('[data-g=ticket]')
     await $('.bd-opt').filter({hasText:'Held'}).click()
