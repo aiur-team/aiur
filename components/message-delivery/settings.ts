@@ -106,17 +106,21 @@ function updated(current: Current, previous: Setting['mode'], mode: Setting['mod
   return next
 }
 
-function commit(authority: Authority, scope: string, decide: (current: Current, actor: Actor) => Decision<Result>): Result {
-  let open = true, answer: Result = 'unavailable'
+type Apply<T> = (current: Current, actor: Actor, prior?: ModeReceipt | null) => Decision<T> & { receipt?: ModeReceipt }
+
+// A late callback must not publish a setting after its caller already returned unavailable.
+function commit<T>(transact: (apply: Apply<boolean>) => unknown, decide: Apply<T>): T | 'denied' | 'unavailable' {
+  let open = true, answer: T | 'unavailable' = 'unavailable'
   try {
-    const confirmed: unknown = authority.transact<boolean>(scope, (current, actor) => {
+    const confirmed = transact((current, actor, prior) => {
       if (!open) return { result: false }
       open = false
-      const { result, save } = decide(current, actor)
+      const { result, ...update } = decide(current, actor, prior)
       answer = result
-      return save ? { result: true, save } : { result: true }
+      return { result: true, ...update }
     })
     if (confirmed instanceof Promise) void confirmed.catch(() => {})
+    if (confirmed === 'denied') return 'denied'
     return confirmed === true ? answer : 'unavailable'
   } catch {
     return 'unavailable'
@@ -132,13 +136,19 @@ function commit(authority: Authority, scope: string, decide: (current: Current, 
  * @returns The effective mode and any new notice or a refusal. A pending count alone supports only the first notice.
  */
 export function changeMode(change: Change, authority: Authority) {
-  // Read each value once, so the value that was checked is the value saved.
-  const { listener, channel, run, watch, requested, expectedRevision } = change
-  if ((channel === undefined) === (run === undefined) || (channel !== undefined && watch !== undefined)) return 'mixedScope'
-  const scope = JSON.stringify(channel !== undefined ? [listener, 'channel', channel] :
-    watch !== undefined ? [listener, 'watch', run, watch] : [listener, 'run', run])
+  const plan = prepare(change)
+  return plan ? commit(apply => authority.transact(plan.scope, apply), plan.decide) : 'mixedScope' as const
+}
 
-  return commit(authority, scope, (current, actor) => {
+function prepare(change: Change) {
+  // Capture each field once so the receipt describes the exact decision.
+  const { listener, channel, run, watch, requested, expectedRevision } = change
+  if ((channel === undefined) === (run === undefined) || (channel !== undefined && watch !== undefined)) return
+  const route = channel !== undefined ? [listener, 'channel', channel] :
+    watch !== undefined ? [listener, 'watch', run, watch] : [listener, 'run', run]
+  return { scope: JSON.stringify(route), listener, requested, expectedRevision, route, decide }
+
+  function decide(current: Current, actor: Actor): Decision<Result> {
     // Another agent learns nothing about this listener, not even its revision.
     const self = actor.role === 'agent'
     if (actor.role !== 'owner' && !(self && actor.id === listener)) return { result: 'denied' }
@@ -163,5 +173,60 @@ export function changeMode(change: Change, authority: Authority) {
       result: { changed: true, requested, effective: requested, previous: mode, reason: 'changed', revision: save.revision,
         pending, notice: save.notice?.revision === save.revision ? { ...save.notice } : null },
     }
+  }
+}
+
+/** Store the exact caller and edit beside the setting. A receipt is historical, never a dispatch token. */
+export type ModeReceipt = {
+  key: string, scope: string, role: Actor['role'], actor: string, expectedRevision: number,
+  mode: Setting['mode'], revision: number, changed: boolean
+}
+
+type Edit = Pick<ModeReceipt, 'mode' | 'revision' | 'changed'>
+type Outcome = Edit | 'invalid' | 'denied' | 'unavailable' | 'stale' | 'conflict'
+
+/**
+ * Recheck access to this project and attempt, then serialize by actor and key across all routes.
+ * Pass null only for a confirmed first use. Persist the receipt and optional setting together.
+ * Return the callback result only after commit. A failed lookup cannot authorize an edit.
+ */
+export interface ModeJournal {
+  transact(scope: string, key: string, apply: (current: Current, actor: Actor, prior: ModeReceipt | null | undefined) =>
+    { result: boolean, receipt?: ModeReceipt, save?: Setting }): boolean | 'denied' | 'unavailable'
+}
+
+const named = (s: unknown): s is string => typeof s === 'string' && !!s.trim()
+
+/**
+ * Apply one authorized change or recover its original revision. Reuse the same key and payload
+ * after an interrupted reply. Read the listener separately to find its current mode.
+ */
+export function changeModeOnce(change: Change, key: string, journal: ModeJournal): Outcome {
+  const plan = prepare(change)
+  if (!plan || !named(key)) return 'invalid'
+  const { scope, listener, requested, expectedRevision } = plan
+  if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 0 || !named(listener) || !named(requested) ||
+      !plan.route.every(named)) return 'invalid'
+
+  return commit<Outcome>(apply => journal.transact(scope, key, apply), (current, actor, prior) => {
+    const { role, id } = actor
+    if (!named(id) || !(role === 'owner' || role === 'agent' && id === listener)) return { result: 'denied' }
+    if (prior === undefined) return { result: 'unavailable' }
+    if (prior !== null) {
+      if (prior.role !== role || prior.actor !== id) return { result: 'denied' }
+      if (prior.key !== key || prior.scope !== scope || prior.expectedRevision !== expectedRevision ||
+          prior.mode !== requested) return { result: 'conflict' }
+      const { changed, revision } = prior
+      if (typeof changed !== 'boolean' || !Number.isSafeInteger(revision) ||
+          revision !== expectedRevision + Number(changed)) return { result: 'unavailable' }
+      return { result: { mode: requested, revision, changed } }
+    }
+    const { result, save } = plan.decide(current, actor)
+    if (typeof result === 'string') return { result }
+    if (!result.changed && result.reason !== 'unchanged')
+      return { result: result.reason === 'stale revision' ? 'stale' : 'denied' }
+    const edit = { mode: requested, revision: result.revision, changed: result.changed }
+    const receipt = { ...edit, scope, key, expectedRevision, role, actor: id }
+    return { result: edit, receipt, ...(save && { save }) }
   })
 }
