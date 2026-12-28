@@ -76,6 +76,7 @@ export function admitLanding(input: Admission) {
     return blocked('Need the full list of accounts the actor represents')
   const submitters = new Set([actor, ...input.principals].map(id => id.trim().toLowerCase()))
   const earlier = new Set<number>()
+  const parents: Record<number, number[]> = {}
   for (const { pr, head, review, checks, carried, draft, internal, author } of members) {
     if (!Number.isSafeInteger(pr) || pr < 1 || !head?.trim() || !author?.trim() || !review)
       return blocked('Missing candidate identity or review')
@@ -90,6 +91,7 @@ export function admitLanding(input: Admission) {
       return blocked('Author or delegate cannot submit PR ' + pr)
     if (!carried || carried.some(parent => !earlier.has(parent)))
       return blocked('Unknown or unselected parent work in PR ' + pr)
+    if (carried.length) parents[pr] = [...new Set(carried)].sort((a, b) => a - b)
     earlier.add(pr)
     for (const { name, producer } of required) {
       const receipts = checks.filter(c => c.name === name && c.producer === producer)
@@ -99,14 +101,15 @@ export function admitLanding(input: Admission) {
   }
 
   return { kind: 'preview', path: writers[0] ?? 'protected PR for human review',
-    repo, branch, base, policyRev, members: members.map(({ pr, head }) => ({ pr, head })) } as const
+    repo, branch, base, policyRev, members: members.map(({ pr, head }) => ({ pr, head })),
+    ...(Object.keys(parents).length ? { parents } : {}) } as const
 }
 
 /**
  * Plan smaller test batches while the approved base stays healthy and the batch stays unchanged.
  * @param failed - Ordered groups that repeated the same failure on identical inputs.
  * @param budget - Total probes allowed. Each split requires two.
- * @returns Ordered halves to test. Planning runs no checks and clears no failures.
+ * @returns Ordered halves to test. A split across a stack stays unresolved and consumes no probes.
  */
 export function planProbes(frozen: ReturnType<typeof admitLanding>, now: ReturnType<typeof admitLanding>,
   failed: readonly (readonly Member[])[], budget: number, baseHealthy: boolean) {
@@ -115,10 +118,16 @@ export function planProbes(frozen: ReturnType<typeof admitLanding>, now: ReturnT
   const key = (group: readonly Member[]) => JSON.stringify(group.map(m => [m.pr, m.head]))
   const reproduced = new Set(failed.map(key))
   const groups: (readonly Member[])[] = [now.members]
+  const { parents } = now
   for (const group of groups) {
     if (group.length < 2 || !(budget >= 2) || !reproduced.has(key(group))) continue
     const mid = Math.floor(group.length / 2)
     const halves = [group.slice(0, mid), group.slice(mid)]
+    if (parents) {
+      // Admission places parents first, so only the right half can lose one.
+      const right = new Set(halves[1].map(member => member.pr))
+      if (halves[1].some(member => parents[member.pr]?.some(pr => !right.has(pr)))) continue
+    }
     budget -= 2
     probes.push(...halves)
     groups.push(...halves)
