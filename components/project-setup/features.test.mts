@@ -9,6 +9,7 @@ import { dispatchScoped } from '../web-api-host/dispatch.ts'
 import { admitCall, settleCall, type QuotaState, type QuotaStore } from '../github-access/src/admission.ts'
 import { receiveComment } from '../repository-mirror/comment.ts'
 import { checkpointSweep, type Ports } from '../repository-mirror/sweep.ts'
+import { listDestinations, selectDestination, type DestinationHost } from './src/destinations.ts'
 import { applyAccess, matchAccess, previewAccess, type AccessHost, type AccessState } from './src/access.ts'
 
 const project = 'demo'
@@ -103,6 +104,36 @@ test('local, private Serve and explicit public Funnel use a live host grant even
     state.receiver = await receiver('another')
     assert.equal((await visit('3')).status, edge === 'local' ? 200 : 404)
   }
+})
+
+test('the registry finds a second machine for a private route without a platform tool, until its enrollment ends', async () => {
+  const registry = new Map([['office', { ...pin }], ['studio', { ...pin, host: 'tower' }]])
+  const work = { project, need: { operation: 'worker.start', major: 1 } }
+  const host: DestinationHost = {
+    registered: () => [...registry.keys()], directory: id => registry.get(id), permits: () => true, now: () => 10, deadlineMs: 500,
+    client: {
+      async identify(id) { return registry.get(id)! },
+      async read(id) {
+        return { status: 'read', project, binding: { ...registry.get(id)!, boot: 'boot' }, revision: '1',
+          draining: id === 'office', sampleId: 'sample', observedMs: 8, validUntilMs: 20, limits: [],
+          options: [{ optionId: 'codex', session: null, operations: [{ id: 'worker.start', major: 1, evidence: 'enforced', needs: [] }] }] }
+      },
+    },
+  }
+  const rows = await listDestinations(work, host)
+  assert.deepEqual(rows.map(({ gateway, state }) => [gateway, state]), [['office', 'draining'], ['studio', 'ready']])
+  const { state, host: route } = await fixture('serve')
+  async function preview() {
+    const chosen = await selectDestination(work, rows[1], 'codex', host)
+    Object.assign(state, { mapping: null, grant: null, receiver: chosen.state === 'ready' ? JSON.stringify([chosen.gateway, chosen.binding]) : null })
+    return previewAccess('serve', route)
+  }
+  const plan = await preview()
+  assert.deepEqual([plan.action, plan.gaps], ['add', []])
+  assert.equal(plan.route?.receiver, '["studio",{"kind":"local","host":"tower","instance":"first","boot":"boot"}]')
+  registry.delete('studio')
+  const ended = await preview()
+  assert.deepEqual([ended.action, ended.route, ended.gaps], ['none', null, ['gateway']])
 })
 
 test('only a signed comment enters the hook. A bounded read repairs the gap while local access stays available', async t => {
