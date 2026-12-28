@@ -57,7 +57,7 @@
       },
       {
         "name": "readQueueGroups",
-        "summary": "Show one project’s groups in queue order.",
+        "summary": "Show a project’s groups in queue order, with members and holds in each group.",
         "inputs": [
           ["queue","string","Queue to inspect"],
           ["project","string","Project whose work is visible"],
@@ -65,8 +65,7 @@
         ],
         "outputs": [
           ["membership","string|null","Group revision, or null before any groups exist"],
-          ["order","string[]","All project work keys, including ungrouped work"],
-          ["held","string[]","Keys on hold in each group"]
+          ["order","string[]","All project work keys, including ungrouped work"]
         ]
       }
     ]

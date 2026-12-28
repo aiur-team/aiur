@@ -2,7 +2,7 @@ import { defineConfig } from 'vitepress'
 import { withMermaid } from 'vitepress-plugin-mermaid'
 import { fileURLToPath, URL } from 'node:url'
 import { copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs'
-import { execFileSync } from 'node:child_process'
+import { spawnSync } from 'node:child_process'
 import { resolve } from 'node:path'
 import { sourceApi } from '../scripts/source-api.mjs'
 import { overviewSearch } from '../scripts/journeys'
@@ -23,9 +23,12 @@ const library = userGuides(root)
 // A workflow dispatch can rebuild an earlier checkout than the event's own SHA.
 // Archives may carry the original build reference without a local .git directory.
 function websiteRevision() {
-  const ref = existsSync(resolve(root, '.git'))
-    ? execFileSync('git', ['rev-parse', '--verify', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim()
-    : process.env.COMMIT_REF
+  let ref = process.env.COMMIT_REF
+  if (existsSync(resolve(root, '.git'))) {
+    // The visual test container can mount a checkout it cannot inspect. An unstamped preview cannot pass publication.
+    const git = spawnSync('git', ['rev-parse', '--verify', 'HEAD'], { cwd: root, encoding: 'utf8', timeout: 5000 })
+    ref = git.status === 0 ? git.stdout.trim() : undefined
+  }
   return ref && /^[0-9a-f]{40}$/.test(ref) ? ref : ''
 }
 const revision = websiteRevision()
