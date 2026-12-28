@@ -37,6 +37,7 @@ for(const name of ['build-list','build-timeline','build-gantt','build-order']) {
 }
 assert(!Object.keys(solo.metafile.inputs).some(name=>/ticket-details|build-activity-board|group-delivery|build-list|build-timeline|build-layout|build-axis|build-trace|build-gantt|build-order|review-graph/.test(name)))
 assert(Object.keys(solo.metafile.inputs).some(name=>name.endsWith('/build-readings.js')))
+assert(!Object.keys(solo.metafile.inputs).some(name=>name.endsWith('/build-revision.js')))
 assert(Object.keys(compiled.metafile.inputs).some(name=>name.endsWith('ticket-details/dist/controller.js')))
 const code=compiled.outputFiles[0].text
 async function assignedWork(){
@@ -100,6 +101,46 @@ async function compare({page,width,$,mobile}) {
   if(mobile)assert(box.y+box.height<=845)
   assert((await page.evaluate(()=>document.body.scrollWidth))<=width)
 }
+async function loaded({page,width,$,mobile,hit}) {
+  const show=mode=>page.evaluate(mode=>window.view.revision(mode),mode)
+  const revision=$('.ax-revision'), gear=$('.ax-cog')
+  await expect($('.ax-loaded')).toHaveCount(0)
+  assert(await show('behind'))
+  await expect(revision).toHaveCount(1)
+  if(!mobile) {
+    await expect($('.aiur-shell__rail .ax-revision')).toBeInViewport()
+    const meters=await $('.aiur-shell__meters').boundingBox()
+    assert((await revision.boundingBox()).y>=meters.y+meters.height-1)
+    await $('.ax-drag').press('Home')
+    const logo=await $('.aiur-shell__logo').boundingBox(), cog=await gear.boundingBox()
+    const heading=await $('.aiur-page__header b').boundingBox()
+    assert(logo.x+logo.width<cog.x&&cog.x+cog.width<heading.x,'Collapsed navigation needs room for Settings')
+  }
+  await expect(revision).toBeHidden()
+  for(const [mode,expected] of [['behind','18 behind main'],['diverged','Diverged from main'],['unknown','Comparison unknown']]) {
+    if(mobile) await hit('.ax-cog')
+    else await gear.press('Enter')
+    assert(await show(mode))
+    await expect($('.ax-menu .ax-revision')).toBeInViewport({ratio:0.99})
+    await expect(revision).toContainText(expected)
+    await expect(revision).toContainText('Aiur aaaaaaaa')
+    assert(await revision.evaluate(el=>el.scrollWidth<=el.clientWidth+1))
+    await page.keyboard.press('Escape')
+    await expect(revision).toBeHidden()
+    await expect(gear).toBeFocused()
+  }
+  if(!mobile) {
+    await $('.ax-drag').press('End')
+    await expect($('.aiur-shell__rail .ax-revision')).toBeVisible()
+  }
+  assert(await show('other'))
+  await expect($('.ax-loaded')).toHaveCount(0)
+  assert(await show('behind'))
+  assert(await page.evaluate(()=>window.view.update(1)))
+  await expect(revision).toHaveCount(0)
+  await expect($('.brand-live')).toHaveText('Snapshot')
+  assert(await page.evaluate(()=>document.body.scrollWidth)<=width)
+}
 async function filteredViews({page,$,hit}) {
   const tabs=async live=>{
     for(const view of ['list','kanban']){
@@ -157,6 +198,7 @@ async function cardSignals({page,width,$,hit}) {
 }
 try {
   const links=[await tracedWork(planning),frames[1]]
+  for(const width of [320,390,1440]) await run(width,width===390?'light':'dark','/build',loaded)
   await run(1182,'light','/build',filteredViews,'filters')
   for(const [width,path] of [[1440,'/'],[390,'/build']]) {
     for(const theme of ['dark','light'])await run(width,theme,path,compare)

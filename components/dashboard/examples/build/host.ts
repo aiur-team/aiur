@@ -3,6 +3,7 @@ import { buildOrder,type BuildOrderRead } from '../../src/build-order.ts'
 import { buildList } from '../../src/build-list.ts'
 import { buildTimeline } from '../../src/build-timeline.ts'
 import { mountBuild, type BuildHost, type BuildStamp } from '../../src/build.ts'
+import { buildRevision } from '../../src/build-revision.ts'
 import { mountActivityViews, type ActivityInput } from '../../../build-activity-board/src/views.ts'
 import { ticketPanel } from '../../src/build-ticket.ts'
 import type { Snapshot } from '../../../ticket-details/src/controller.ts'
@@ -120,6 +121,18 @@ function attach(root: HTMLElement, theme: 'dark'|'light', extra:Views = false) {
   return {
     status:()=>({loads,orderReads,samples,count,nextKey,subscribed,stopped,aborted,changes,gone}),
     dispose:mounted.dispose, refresh:mounted.refresh,
+    revision(mode:'behind'|'diverged'|'unknown'|'other') {
+      const {stamp}=frame
+      const target={host:'private-host',project:stamp.project,instance:'sample',generation:'run-1'}
+      const value={
+        target:mode==='other'?{...target,project:'other'}:target,
+        revision:'a'.repeat(40),ageMs:90_000,branch:'main',tip:mode==='unknown'?null:'b'.repeat(40),
+        status:mode==='other'?'behind' as const:mode,
+        ahead:mode==='unknown'?null:mode==='diverged'?2:0,behind:mode==='unknown'?null:18,
+      }
+      host.panels={revision:buildRevision(target,{stamp,expiresAtMs:stamp.expiresAtMs,value})}
+      return mounted.refresh()
+    },
     panels(mode:'fail'|'stop'|'clock'|'change') {
       const calls:string[]=[]
       host.panels={

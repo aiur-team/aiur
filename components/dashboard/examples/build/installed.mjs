@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 const entries = new Map([
   ['../../src/build-links.ts', '@aiur/dashboard/build-links'],
   ['../../src/build-pause.ts', '@aiur/dashboard/build-pause'],
+  ['../../src/build-revision.ts', '@aiur/dashboard/build-revision'],
   ['../../src/build-ticket-chat.ts', '@aiur/dashboard/build-ticket-chat'],
   ['../../src/build-ticket-request.ts', '@aiur/dashboard/build-ticket-request'],
   ['../../src/build-fleet.ts', '@aiur/dashboard/build-fleet'],

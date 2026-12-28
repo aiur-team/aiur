@@ -32,6 +32,19 @@ Set `host.newStarts = buildPause(client)` from `@aiur/dashboard/build-pause` to 
 
 Refresh when Runtime changes and abort the mount before switching targets or grants. Retry an unconfirmed change with its original key. The receipt returns current state. Pausing leaves active workers running. Resuming leaves ticket holds in place.
 
+## Running revision
+
+To show the running build under Usage, pass the approved Project Runtime snapshot to the optional panel. On phones and with the rail collapsed, open Settings.
+
+```ts
+import { buildRevision } from '@aiur/dashboard/build-revision'
+host.panels = { ...host.panels, revision: buildRevision(target, { stamp, expiresAtMs, value }) }
+```
+
+Select the Runtime `target` independently and bind its authorized revision `value` to the current Build `stamp`. Keep Git paths and boot data on the host. Cap the Build deadline at the earliest read expiry. Refresh with a new sample when the comparison changes. Remove the panel or pass `null` on lost access.
+
+Age is measured at the snapshot. As in V0's `main_line_build.ex`, missing branch evidence leaves the running revision visible. A matching commit alone cannot establish which build serves traffic.
+
 ## Share a Build view
 
 On a dedicated `/` or `/build` page, set `host.history = buildLinks(window)` from `@aiur/dashboard/build-links`. Omit it when another router or `bindNavigation` owns the window. The adapter replaces the query and fragment. Keep credentials, tenant selection and private details out of the address.

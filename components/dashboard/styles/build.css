@@ -1881,7 +1881,21 @@ dialog.tk-backdrop::backdrop {
 .bd-card .bd-status > span:has(.bd-hold) { white-space: normal; overflow: visible; }
 .aiur-shell__rail { display: contents; }
 .aiur-shell__meters { display: none; }
+.ax-loaded { flex:none; margin:.45rem .8rem 0; border-top:1px solid var(--line); padding-top:.5rem; }
+.aiur-shell__menu .ax-loaded { margin:.2rem .6rem .4rem; }
+.ax-revision {
+  display:grid; gap:.15rem; color:var(--muted); overflow-wrap:anywhere;
+  font:500 .75rem/1.35 "Aiur Build Space Grotesk",system-ui,sans-serif;
+}
+.ax-revision > div:first-child { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.2rem; }
+.ax-revision code { color:var(--fg); font:600 .7rem "Aiur Build JetBrains Mono",monospace; }
+.ax-revision:is([data-state=behind],[data-state=ahead],[data-state=diverged]) .ax-distance { color:var(--attn-ink); }
 @media (min-width: 961px) {
+  :scope.nav-collapsed .aiur-shell--dashboard .aiur-shell__brand:has(.ax-loaded) {
+    position:relative;
+    .aiur-shell__settings { display:block; position:absolute; left:calc(100% + .5rem); }
+    + .aiur-page__header { padding-left:3.5rem; }
+  }
   .aiur-shell__rail.has-meters { display: flex; flex-direction: column; position: sticky; top: calc(56px + .6rem); height: calc(100vh - 56px - 1.4rem); min-height: 0; }
   .aiur-shell__rail.has-meters > .aiur-shell__nav { position: static; flex: none; }
   .aiur-shell__rail.has-meters > .aiur-shell__meters { display: block; margin-top: auto; flex: 0 1 auto; min-height: 0; overflow: hidden auto; padding: .5rem .8rem 0; }
