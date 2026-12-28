@@ -93,13 +93,37 @@ function admission(db: DatabaseSync, key: string) {
   return statement.get(key)
 }
 
-function currentAdmission(db: DatabaseSync, key: string) {
+function busyTimeout(db: DatabaseSync) {
+  const wait = db.prepare('PRAGMA busy_timeout')
+  wait.setReturnArrays(false)
+  return Number(wait.get()?.timeout)
+}
+
+function currentAdmission(db: DatabaseSync, key: string, timeout = 0) {
   // An open iterator can pin an older WAL snapshot even when isTransaction is false.
   const path = db.location()
   if (!path) return admission(db, key)
-  const reader = new DatabaseSync(path, { readOnly: true })
+  const reader = new DatabaseSync(path, { readOnly: true, timeout })
   try { return admission(reader, key) }
   finally { reader.close() }
+}
+
+function confirmRefusal(
+  db: DatabaseSync, key: string, original: NonNullable<ReturnType<typeof admission>>,
+  check: () => Access | undefined,
+) {
+  const same = (timeout = 0) => isDeepStrictEqual(original, currentAdmission(db, key, timeout))
+  const access = check()
+  if (!access) return
+  try { return same() ? access : undefined }
+  catch (error) {
+    // Only SQLITE_BUSY can spend the caller's wait. Recheck every fact after that one wait.
+    if (!(error instanceof Error) || !('errcode' in error) || error.errcode !== 5) throw error
+  }
+  const timeout = busyTimeout(db)
+  if (!timeout || !same(timeout)) return
+  const latest = check()
+  if (latest && same()) return latest === 'status' ? latest : access
 }
 
 function matchesRefusal(
@@ -128,7 +152,8 @@ function matchesRefusal(
 export async function recoverAttempt(key: string, after: number, source: Recovery): Promise<Recovered | 'uncertain'> {
   if (!validAttemptKey(key) || !count(after) || typeof source?.cancel !== 'function') return 'uncertain'
   try {
-    const row = admission(source.reservations, key)
+    const db = source.reservations
+    const row = admission(db, key)
     if (!row || typeof row.attempt !== 'string' || !row.binding) return 'uncertain'
     const { attempt } = row
     const scope: unknown = row.scope === null ? null : JSON.parse(String(row.scope))
@@ -139,12 +164,15 @@ export async function recoverAttempt(key: string, after: number, source: Recover
     if (access !== 'result' && access !== 'status') return 'uncertain'
     const original = read()
     if (original === undefined) {
-      if (!source.refusal || source.reservations.isTransaction) return 'uncertain'
+      if (!source.refusal || source.reservations !== db || db.isTransaction) return 'uncertain'
       const proof = structuredClone(await source.refusal(attempt))
       if (!matchesRefusal(proof, row, scope)) return 'uncertain'
-      const now = source.access(attempt, generation)
-      if ((now !== 'result' && now !== 'status') || read() !== undefined || source.reservations.isTransaction ||
-          !isDeepStrictEqual(row, currentAdmission(source.reservations, key))) return 'uncertain'
+      const now = confirmRefusal(db, key, row, () => {
+        const grant = source.access(attempt, generation)
+        if (grant !== 'result' && grant !== 'status') return
+        if (read() === undefined && source.reservations === db && !db.isTransaction) return grant
+      })
+      if (!now) return 'uncertain'
       const { nonStart, requestRef } = proof
       return { attempt, disposition: 'ProvenNonStart', events: [],
         ...(access === 'result' && now === 'result' && { nonStart, requestRef }) }
