@@ -242,6 +242,43 @@ test('a grant or deadline that ends during the preview discloses nothing', () =>
   assert.equal(previewProfile(input, () => 999).kind, 'preview')
 })
 
+const replacements: [string, (i: Input) => void][] = [
+  ['an empty grant set', i => { i.skills.grants = new Set() }],
+  ['other skills access', i => { i.skills = { ...i.skills, grants: new Set(['verify']) } }],
+  ['an unreadable grant set', i => { Object.defineProperty(i.skills, 'grants', { get: () => { throw Error('private grants') } }) }],
+]
+for (const [label, replace] of replacements) {
+  test('nothing is shown or sent after replacement by ' + label, async () => {
+    const f = worker()
+    let asked = 0
+    const denied = previewProfile(f.input, () => { if (++asked === 2) replace(f.input); return 0 })
+    assert.equal(asked, 2)
+    assert.deepEqual(denied, { kind: 'unsupported', unmet: ['missingGrant ' + (label === 'other skills access' ? 'verify-text' : 'verify')] })
+
+    // The real turn asks the live grants at every step. The replacement comes before the first body, between two bodies and after the last.
+    for (const sent of [0, 1, expected.length]) {
+      const g = worker(), { deliver, restrict } = g.provider
+      if (sent === 0) g.provider.restrict = async (...input) => { const answer = await restrict(...input); replace(g.input); return answer }
+      else g.provider.deliver = async (...input) => { await deliver(...input); if (g.deliveries.length === sent) replace(g.input) }
+      assert.deepEqual(await runProfiledTurn(g.input, g.provider, g.store, () => 0), { kind: 'unsupported', unmet: ['permissions'] })
+      assert.deepEqual([g.deliveries.length, g.prompts.length], [sent, 0])
+    }
+  })
+}
+
+test('replaced grants also hold optional context and the ticket after it', async () => {
+  for (const [label, replace] of replacements) for (const during of ['load', 'delivery']) {
+    const f = worker(), { deliver } = f.provider
+    f.input.skills.grants.add('notes')
+    f.input.include = ['notes']
+    f.input.run.optional = [{ id: 'notes', digest: sha('note'), about: 'notes', load: async () => { if (during === 'load') replace(f.input); return 'note' } }]
+    f.provider.deliver = async (...input) => { await deliver(...input); if (during === 'delivery' && f.deliveries.length > expected.length) replace(f.input) }
+    const result = await runProfiledTurn(f.input, f.provider, f.store, () => 0)
+    assert.deepEqual(result, { kind: 'unsupported', unmet: ['missingGrant ' + (label === 'other skills access' ? 'verify-text' : 'verify')] }, label + during)
+    assert.deepEqual([f.deliveries.length, f.prompts.length], [expected.length + (during === 'load' ? 0 : 1), 0])
+  }
+})
+
 test('unreadable or unnamed assignments refuse for the same reason as a real turn', async () => {
   const broken = { get: () => { throw Error('private path') } }
   for (const [change, reason] of [
@@ -249,6 +286,7 @@ test('unreadable or unnamed assignments refuse for the same reason as a real tur
     [(i: Input) => { i.run.limits.spendCap = '' }, 'binding'],
     [(i: Input) => { Object.defineProperty(i.run, 'binding', broken) }, 'profile'],
     [(i: Input) => { Object.defineProperty(i.skills, 'files', broken) }, 'profile'],
+    ...(['project', 'profile', 'run', 'directory', 'skills'] as const).map(name => [(i: Input) => { Object.defineProperty(i, name, broken) }, 'profile'] as const),
     [(i: Input) => { Object.assign(i.run, { required: [] }) }, 'profile'],
     [(i: Input) => { Object.assign(i, { profile: null }) }, 'profile'],
   ] as const) {

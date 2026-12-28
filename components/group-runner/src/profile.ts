@@ -109,23 +109,25 @@ function receiptStep(scope: readonly string[]) {
   return 'profile/v1/' + createHash('sha256').update(JSON.stringify(scope)).digest('hex')
 }
 
-function context(options: Run['optional'], skills: ProfiledTurn['skills'], missing: () => Skill | undefined) {
+function context(options: Run['optional'], skills: ProfiledTurn['skills'], granted: (id: string) => boolean, missing: () => Skill | undefined) {
   const entries = options.map(({ id, digest, about, load }) => ({ id, digest, about, load }))
-  const allowed = entries.filter(({ id, digest }) => skills.grants.has(id) &&
+  const allowed = entries.filter(({ id, digest }) => granted(id) &&
     !skills.manifest.some(row => row.id === id || row.action === id || row.sha256 === digest) &&
     entries.filter(row => row.id === id).length === 1)
   return allowed.map(({ id, digest, about, load }) => ({
     id, digest, about,
     async load() {
       const body = await load.call({ id, digest, about, load })
-      if (!skills.grants.has(id) || missing()) throw Error('Context access ended')
+      if (!granted(id) || missing()) throw Error('Context access ended')
       return body
     },
   }))
 }
 
-function selectStep(input: ProfiledTurn, run: ProfiledTurn['run'], binding: Binding) {
-  const { project, profile: approved, ticket } = input
+type Assignment = Omit<ProfiledTurn, 'ticket' | 'include'>
+
+function selectStep(input: Assignment, run: ProfiledTurn['run'], binding: Binding) {
+  const { project, profile: approved } = input
   const profile = structuredClone(approved)
   const { revision, step, hosted, progressIntervalMs, limits, maxGuideBytes, tools } = run
   const { role } = binding
@@ -142,9 +144,12 @@ function selectStep(input: ProfiledTurn, run: ProfiledTurn['run'], binding: Bind
   const scope = [project, host, client, step, revision, profile.revision]
   const prepared = prepare(profile, directory, skills)
   if (prepared.kind === 'unsupported') return prepared
-  const include = new Set(input.include)
-  const missing = () => profile.pins.find(pin => !grants.has(pin.id))
-  const optional = context(run.optional, skills, missing)
+  // Ask the caller's current grants each time. A replaced or unreadable set ends the access as well.
+  const granted = (id: string) => {
+    try { return input.skills.grants.has(id) } catch { return false }
+  }
+  const missing = () => profile.pins.find(pin => !granted(pin.id))
+  const optional = context(run.optional, skills, granted, missing)
   const settings: Run = {
     binding, revision, hosted, progressIntervalMs, maxGuideBytes,
     limits: { turns, callsPerTurn, deadlineMs, spendCap }, tools: { permitted, required },
@@ -152,7 +157,7 @@ function selectStep(input: ProfiledTurn, run: ProfiledTurn['run'], binding: Bind
   }
   const denied = missing()
   if (denied) return unsupported('missingGrant ' + denied.id)
-  return { ...prepared, include, grants, ticket, settings, missing, step }
+  return { ...prepared, granted, settings, missing, step }
 }
 
 /**
@@ -162,11 +167,12 @@ function selectStep(input: ProfiledTurn, run: ProfiledTurn['run'], binding: Bind
  * @returns Each required body once, in delivery order, with its sources. Otherwise the reasons that a turn would give for the same local check.
  * A preview grants no authority. Claim ownership, funding and the settings of the provider stay unchecked until runProfiledTurn.
  */
-export function previewProfile({ project, profile, run, directory, skills }: Omit<ProfiledTurn, 'ticket' | 'include'>, clock: () => number) {
+export function previewProfile(input: Assignment, clock: () => number) {
   let step = 'profile'
   try {
+    const { run } = input
     const binding = copyBinding(run.binding)
-    const selected = selectStep({ project, profile, run, directory, skills, ticket: '' }, run, binding)
+    const selected = selectStep(input, run, binding)
     if (selected.kind === 'unsupported') return selected
     if (!identified(binding)) return unsupported('binding')
     step = 'instructions'
@@ -193,11 +199,13 @@ export function previewProfile({ project, profile, run, directory, skills }: Omi
  * and optional context sent. No session handle survives for a later unchecked turn.
  */
 export async function runProfiledTurn(input: ProfiledTurn, provider: Provider, store: Store, clock: () => number) {
-  let binding: Binding | undefined, selected: ReturnType<typeof selectStep>
+  let binding: Binding | undefined, selected: ReturnType<typeof selectStep>, ticket: string, include: Set<string>
   try {
     const run = input.run
     binding = copyBinding(run.binding)
+    ticket = input.ticket
     selected = selectStep(input, run, binding)
+    include = new Set(input.include)
   } catch {
     if (binding) retireSession(binding, store)
     return unsupported('profile')
@@ -206,15 +214,15 @@ export async function runProfiledTurn(input: ProfiledTurn, provider: Provider, s
     retireSession(binding, store)
     return selected
   }
-  const { settings, ticket, sources, grants, missing, include, step } = selected
-  const canUse = (id?: string) => !missing() && (id === undefined || grants.has(id))
+  const { settings, sources, granted, missing, step } = selected
+  const canUse = (id?: string) => !missing() && (id === undefined || granted(id))
   const session = await openSession(settings, provider, store, clock, canUse)
   if (session.kind === 'unsupported' && session.setup) session.setup.step = step
   if (session.kind !== 'ready') return session
   const loaded: string[] = []
   const sent = new Set(settings.required.map(row => row.digest))
   for (const { id, digest } of settings.optional) {
-    if (!include.has(id) || sent.has(digest) || !grants.has(id)) continue
+    if (!include.has(id) || sent.has(digest) || !granted(id)) continue
     if (missing()) break
     if (await session.loadOptional(id)) {
       loaded.push(id)
@@ -225,6 +233,6 @@ export async function runProfiledTurn(input: ProfiledTurn, provider: Provider, s
   if (denied) return unsupported('missingGrant ' + denied.id)
   const result = await session.turn(ticket)
   if ('setup' in result && result.setup) result.setup.step = step
-  const available = session.optional.filter(row => grants.has(row.id))
+  const available = session.optional.filter(row => granted(row.id))
   return { ...result, sources, optional: available, loaded }
 }
