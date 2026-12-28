@@ -5,11 +5,13 @@
   "license": "Apache-2.0",
   "type": "module",
   "files": [
+    "dist/access.js", "dist/access.d.ts",
     "dist/preview.js", "dist/preview.d.ts",
     "dist/apply.js", "dist/apply.d.ts",
     "NOTICE"
   ],
   "exports": {
+    "./access": { "types": "./dist/access.d.ts", "import": "./dist/access.js" },
     "./preview": { "types": "./dist/preview.d.ts", "import": "./dist/preview.js" },
     "./apply": { "types": "./dist/apply.d.ts", "import": "./dist/apply.js" }
   }

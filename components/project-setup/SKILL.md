@@ -21,4 +21,21 @@ Preview the planning guide at the chosen client's project path, such as `.claude
 2. **Call `previewSetup`** with the canonical root, selected IDs, verified manifests, origins, observed file hashes, package states and base digest. Use `null` only for confirmed absence. On `choose_scope`, explain which defaults point elsewhere and offer project scope. Retry with `scope: 'project'` only if chosen. On `conflict`, report the missing or conflicting evidence and refresh it before retrying.
 3. **Show the plan.** Name the target, scope, sources and selected revisions. Separate file diffs from native steps. List required permissions, checks and deferred packages with reasons. Return the base and plan digests. Stop here. Applying requires approval of this exact plan. If inputs change, preview again.
 
+### Preview access only when requested
+
+Keep the dashboard on loopback by default. Use `@aiur/project-setup/access` with a trusted offline host. Preview one choice at a time with `previewAccess`. Never start a tunnel, change DNS, request secrets or infer sign-in from a URL.
+
+| Choice | What to show |
+| --- | --- |
+| Local | Loopback dashboard. No outside probe. |
+| Tailscale Serve | Private dashboard. The host still checks each browser session. |
+| Tailscale Funnel | Public Build Order path only, by explicit choice. Keep login and all admin routes private. |
+| Cloudflare Tunnel | Separate public POST for the selected repository's signed GitHub hook. The offline example handles issue comments. |
+
+Show the exact audience, method, endpoint, local target, expiry and rollback. Report listener, mapping, outside response and sign-in separately. A 401 shows a responding listener. An expired mapping can still exist. Stay local on missing evidence. Keep approved polling available if hooks stop.
+
+Keep the installation receipt with the owner. A remote handoff needs a current route grant for that receipt, slot revision and settings. Recheck the browser session separately, including before returning a page.
+
+After a lost response, use `recoverAccess` with the original preview for readback only. An unknown result remains unresolved. Preview removal with the exact installation receipt. Stop for separate approval.
+
 **Subscription only.** Either official client can use its own eligible sign-in without a developer key or second provider. Check effective billing and permissions through client status without collecting credentials or starting a paid turn. If billing is uncertain, keep the preview offline. Never switch payers. If cloud automation is missing, offer an authorized manual handoff with the repository, revision, task, limits and expected evidence. Preserve any required location. Denied access stops that action.
