@@ -160,6 +160,19 @@ test('a failing or careless contribution is removed with everything it drew', as
   assert(h.find(board))
 })
 
+test('a panel stays removed after its own signal ends', async t => {
+  const h = await display(t), life = new AbortController(), root = document.createElement('div') as unknown as ReturnType<typeof simulatedDOM>
+  const stamp = h.stamp!, reading:ExecutorReading = {stamp,expiresAtMs:stamp.expiresAtMs,observedAtMs:0,thread:'main',attempt:'one',
+    state:'working',entries:[],gap:false,writable:false}
+  const update = buildExecutor({read:()=>reading})({root:root as unknown as HTMLElement,signal:life.signal})
+  const view = {stamp,asOfMs:1,current:()=>true,accepts:()=>true}
+  update(view)
+  assert.equal(root.children.length,1)
+  life.abort()
+  update(view)
+  assert.equal(root.children.length,0)
+})
+
 test('a panel removed during its own read shows nothing', async t => {
   let during = () => {}
   const h = await display(t,{bind:host=>({...host,read(stamp) { during(); return host.read(stamp) }})})
@@ -373,7 +386,7 @@ test('a host may refresh Build while it cancels a send', async t => {
   assert.doesNotMatch(granted.text(),/Build unavailable/)
 })
 
-test('access that ends silently while a send is cancelled shows nothing', async t => {
+test('access that ends while a send is cancelled shows nothing, with or without a refresh first', async t => {
   type Panel = Awaited<ReturnType<typeof display>>
   const lost:[string,(h:Panel)=>void,RegExp|null][] = [
     ['expired',h=>{ h.host.now = () => h.stamp!.expiresAtMs },null],
@@ -388,26 +401,92 @@ test('access that ends silently while a send is cancelled shows nothing', async 
     ['replace',h=>{ h.change({attempt:'two',activity:'Now private'}); h.toggle(); h.toggle() }],
     ['update',h=>{ h.change({attempt:'two',activity:'Now private'}); h.build.refresh() }],
   ]
-  for (const [path,start] of outer) for (const [name,end,bar] of lost) {
+  for (const nested of [false,true]) for (const [path,start] of outer) for (const [name,end,bar] of lost) {
     let reads = 0
     const h = await display(t,{bind:host=>({...host,read(stamp) { reads++; return host.read(stamp) }})})
     h.toggle()
     h.type('A')
     h.send()
     await setImmediate()
-    // The host changes its own state here and does not refresh Build.
-    h.signals[0].addEventListener('abort',()=>end(h),{once:true})
+    // The host's last change here is silent. Build gets no refresh for it.
+    h.signals[0].addEventListener('abort',()=>{ if (nested) h.advance(); end(h) },{once:true})
     reads = 0
     start(h)
-    const at = path+' · '+name
+    const at = path+' · '+name+(nested ? ' after a refresh' : '')
     assert(h.signals[0].aborted,at)
     assert.doesNotMatch(h.text(),/Hello from the Executor|Now private/,at)
     assert.equal(h.input(),undefined,at)
     if (bar) assert.match(h.text(),bar,at)
     else assert.equal(h.find('executor-footer'),undefined,at)
-    assert(reads<=3,at+' reads '+reads)
+    assert(reads<=(nested ? 4 : 3),at+' reads '+reads)
     h.build.dispose()
   }
+})
+
+test('a new grant during a cancellation counts only while it lasts', async t => {
+  for (const lasts of [true,false]) {
+    const h = await display(t), first = h.host.executor
+    h.toggle()
+    h.type('A')
+    h.send()
+    await setImmediate()
+    h.signals[0].addEventListener('abort',()=>{
+      h.change({stamp:h.stamp!,expiresAtMs:h.stamp!.expiresAtMs,observedAtMs:0,thread:'main',attempt:'two',state:'working',
+        activity:'Newest',writable:true,gap:false,entries:[]})
+      h.advance()
+      if (!lasts) h.change(null)
+    },{once:true})
+    h.change(null)
+    h.build.refresh()
+    assert.equal(h.host.executor,first)
+    assert.equal(h.all('executor-footer').length,lasts ? 1 : 0)
+    assert.equal(/Newest/.test(h.text()),lasts)
+    h.build.dispose()
+  }
+})
+
+test('opening waits for a reading that no other refresh replaced', async t => {
+  for (const end of [(h:Awaited<ReturnType<typeof display>>)=>h.grant(null),(h:Awaited<ReturnType<typeof display>>)=>h.change(null)]) {
+    let during = () => {}
+    const h = await display(t,{bind:host=>({...host,read(stamp) {
+      const run = during, held = host.read(stamp)
+      during = () => {}
+      run()
+      return held
+    }})})
+    during = () => { h.advance(); end(h) }
+    h.toggle()
+    assert.doesNotMatch(h.text(),/Hello from the Executor/)
+    assert.equal(h.find('executor-footer'),undefined)
+  }
+  let replace = () => {}
+  const other = await display(t,{bind:host=>({...host,read(stamp) {
+    const run = replace, held = host.read(stamp)
+    replace = () => {}
+    run()
+    return held
+  }})})
+  replace = () => { other.advance() }
+  other.toggle()
+  assert.equal(other.find('executor-footer__panel')!.hidden,false)
+  other.toggle()
+  replace = () => { other.change({attempt:'two',activity:'Now private'}); other.advance(); other.change(null) }
+  other.toggle()
+  assert.equal(other.find('executor-footer'),undefined,'the replacement needs access too')
+
+  // This host refreshes Build in every other read. The panel must neither loop nor trust a replaced reading.
+  let reads = 0, busy = false
+  const h = await display(t,{bind:host=>({...host,read(stamp) {
+    if (busy && ++reads%2) h.advance()
+    return host.read(stamp)
+  }})})
+  busy = true
+  h.toggle()
+  assert.equal(h.find('executor-footer__panel')!.hidden,true)
+  assert.equal(reads,4)
+  busy = false
+  h.toggle()
+  assert.equal(h.find('executor-footer__panel')!.hidden,false)
 })
 
 test('a host that changes its own reading cannot move a draft to another conversation', async t => {

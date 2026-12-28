@@ -116,13 +116,13 @@ function composer(host: ExecutorHost, stamp: () => Readonly<BuildStamp>, sample:
   return root
 }
 
-function conversation(host: ExecutorHost, first: ExecutorReading, recheck: (view: ExecutorView) => void, signal: AbortSignal) {
+function conversation(host: ExecutorHost, first: ExecutorReading, recheck: (view: ExecutorView) => boolean, signal: AbortSignal) {
   const { root, bar, status } = footer()
   const panel = node('div','executor-footer__panel')
   panel.id = 'executor-'+crypto.randomUUID()
   const toggle = button('executor-footer__toggle','',()=>{
     // Access can end between two updates. Read it again before any text appears.
-    if (panel.hidden && !signal.aborted) recheck(view)
+    if (panel.hidden && !signal.aborted && !recheck(view)) return
     show(panel.hidden)
   })
   toggle.setAttribute('aria-controls',panel.id)
@@ -212,9 +212,8 @@ function conversation(host: ExecutorHost, first: ExecutorReading, recheck: (view
         const old = writing
         writing = undefined
         old.abort()
-        // Cancelling a send runs host code, which can end access or refresh Build. Read once more, unless a newer update did.
-        if (sample === next && !signal.aborted) recheck(at)
-        return
+        // Cancelling a send runs host code, which can refresh Build and then end access. Read once more for the newest view.
+        return !signal.aborted && recheck(view)
       }
       const checked = age(next,at.asOfMs), summary = states[next.state] + (next.activity ? ' · '+next.activity : '')
       if (status.textContent !== summary) status.textContent = summary
@@ -230,6 +229,7 @@ function conversation(host: ExecutorHost, first: ExecutorReading, recheck: (view
       note.hidden = write
       note.textContent = write ? '' : next.state === 'ended' ? 'Session ended · Read only' : 'Read only'
       drawLog()
+      return true
     },
   }
 }
@@ -241,7 +241,7 @@ function conversation(host: ExecutorHost, first: ExecutorReading, recheck: (view
 export function buildExecutor(host: ExecutorHost): NonNullable<BuildHost['executor']> {
   return ({ root, signal }) => {
     let open: { life: AbortController, panel: ReturnType<typeof conversation> } | undefined
-    let outage = false, focused = false, latest = 0
+    let outage = false, focused = false, retrying = false, latest = 0, newest: ExecutorView
     function end() {
       const old = open
       open = undefined
@@ -250,39 +250,52 @@ export function buildExecutor(host: ExecutorHost): NonNullable<BuildHost['execut
       old?.life.abort()
     }
     signal.addEventListener('abort',end,{once:true})
-    return function update(view) {
-      const turn = ++latest, sample = view.current() ? read(host,view) : null, current = view.current()
-      // Reading runs host code, which can refresh Build. The newer update then decides.
-      if (turn !== latest) return
-      if (signal.aborted || !current || !sample) return end()
-      if (open && (sample === 'unavailable' || !open.panel.fits(sample))) {
+    /** False when nothing is shown, or when another update replaced this one. */
+    return function update(view: ExecutorView): boolean {
+      const turn = ++latest
+      newest = view
+      const sample = view.current() ? read(host,view) : null, current = view.current()
+      // Reading runs host code, which can refresh Build and then end access. Read once more for the newest view.
+      if (turn !== latest) {
+        if (retrying) return false
+        retrying = true
+        const shown = update(newest)
+        retrying = false
+        return shown
+      }
+      const allowed = !signal.aborted && current && sample
+      if (open && (!allowed || allowed === 'unavailable' || !open.panel.fits(allowed))) {
         const inside = root.contains(document.activeElement)
         end()
-        // Cancelling a send runs host code too. Read once more, now without anything to cancel.
-        if (turn !== latest) return
+        // Cancelling a send runs host code too. Read once more for the newest view, now without a send to cancel.
         focused = inside
-        update(view)
+        const shown = update(newest)
         focused = false
-        return
+        return shown
       }
-      if (sample === 'unavailable') {
-        if (outage) return
+      if (!allowed) {
+        end()
+        return false
+      }
+      if (allowed === 'unavailable') {
+        if (outage) return false
         outage = true
         const { root:bar, status } = footer()
         status.textContent = 'Unavailable'
         status.dataset.state = 'unavailable'
-        return root.append(bar)
+        root.append(bar)
+        return false
       }
       if (!open) {
         end()
         const life = new AbortController()
-        open = { life, panel:conversation(host,sample,update,life.signal) }
+        open = { life, panel:conversation(host,allowed,update,life.signal) }
         root.append(open.panel.root)
-        open.panel.update(sample,view)
+        open.panel.update(allowed,view)
         if (focused) open.panel.toggle.focus({ preventScroll:true })
-        return
+        return true
       }
-      open.panel.update(sample,view)
+      return open.panel.update(allowed,view)
     }
   }
 }
