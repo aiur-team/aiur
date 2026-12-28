@@ -143,6 +143,44 @@ test('a caller who lost the grant learns nothing, and gets the receipt when it i
   assert.deepEqual([await ask(), at.sent], [done(call), 1])
 })
 
+test('a revoked caller cannot ask the owner again after an asynchronous wait', async () => {
+  for (const wait of ['journal', 'identity']) {
+    const { at, ask, host } = world()
+    at.onReply = lose
+    assert.deepEqual(await ask(), unknown())
+    const { read } = host.journal, { identify } = host.target
+    let identities = 0
+    host.journal.read = async id => {
+      const record = await read(id)
+      if (wait === 'journal') at.granted = false
+      return record
+    }
+    host.target.identify = async signal => {
+      identities++
+      const target = await identify(signal)
+      if (wait === 'identity') at.granted = false
+      return target
+    }
+    assert.equal(await ask(), 'denied')
+    assert.deepEqual([identities, at.looked], [wait === 'journal' ? 0 : 1, 0])
+    host.journal.read = read
+    host.target.identify = identify
+    at.granted = true
+    assert.deepEqual([await ask(), at.paused, at.sent, at.looked], [done(signed()), 1, 1, 1])
+  }
+})
+
+test('a caller losing the journal race and grant cannot read the other copy', async () => {
+  const { host, at, memory, ask } = world()
+  const { begin } = host.journal
+  host.journal.begin = async (...args) => {
+    await begin(...args)
+    at.granted = false
+    return false
+  }
+  assert.deepEqual([await ask(), memory.steps, at.sent], ['denied', ['read', 'begin'], 0])
+})
+
 test('a replacement at the same address is never asked, and the first machine still has the receipt', async () => {
   const { at, ask } = world()
   at.onReply = lose
@@ -189,11 +227,53 @@ test('a queued receipt that arrives after the connection changed belongs to the 
 
 test('only a receipt of exactly this request counts, from the reply and from the lookup', async () => {
   const right: Receipt = { caller: 'ann', target: '["A","local","box-a","3"]', project: 'game', key: 'k1', digest: signed().digest, receipt: 'r1', applied: 'g5' }
-  const wrong = [{ caller: 'bob' }, { target: '["B","local","box-a","3"]' }, { project: 'site' }, { key: 'k2' }, { digest: 'x' }, { receipt: '' }, { receipt: 7 }, { applied: '' }, { applied: 7 }, { applied: undefined }]
+  const wrong = [{ caller: 'bob' }, { target: '["B","local","box-a","3"]' }, { project: 'site' }, { key: 'k2' },
+    { digest: 'x' }, { receipt: '' }, { receipt: ' ' }, { receipt: 7 }, { applied: '' }, { applied: '\t' }, { applied: 7 }, { applied: undefined }]
   for (const odd of [...wrong.map(change => ({ ...right, ...change })), {}, 'paused']) {
     const { at, ask, memory } = world()
     Object.assign(at, { reply: odd, find: odd })
     assert.deepEqual([await ask(), await ask(), [...memory.records.values()][0].outcome], [unknown(), unknown(), null], JSON.stringify(odd))
+  }
+})
+
+test('a journal row for another call is never returned or repaired in place', async () => {
+  const { at, ask, memory } = world()
+  const first = await ask(), [record] = memory.records.values()
+  const writes = () => memory.steps.filter(step => step === 'finish').length
+  for (const change of [{ caller: 'bob' }, { project: 'site' }, { target: 'B' }, { key: 'k2' }, { expiresMs: 300 }]) {
+    const original = { ...record }
+    Object.assign(record, change)
+    assert.deepEqual([await ask(), at.looked, at.sent, writes()], [unknown(), 0, 1, 1])
+    Object.assign(record, original)
+  }
+  assert.deepEqual([await ask(), writes()], [first, 1])
+})
+
+test('a mixed-up saved outcome requires a fresh receipt from the original owner', async () => {
+  const { at, ask, memory } = world(), first = done(signed())
+  assert.deepEqual(await ask(), first)
+  const [record] = memory.records.values()
+  for (const change of [{ caller: 'bob' }, { project: 'site' }, { target: 'B' }, { key: 'k2' },
+    { digest: 'other' }, { receipt: ' ' }, { applied: ' ' }]) {
+    record.outcome = { ...first, ...change, status: 'done' }
+    at.find = null
+    assert.deepEqual(await ask(), unknown())
+    at.find = undefined
+    assert.deepEqual(await ask(), first)
+    assert.deepEqual(record.outcome, first)
+    const reads = at.looked
+    assert.deepEqual([await ask(), at.looked, at.sent, at.paused], [first, reads, 1, 1])
+  }
+})
+
+test('a nonfinal refusal saved by mistake cannot hide the original pause', async () => {
+  const { at, ask, memory } = world()
+  at.onReply = lose
+  assert.deepEqual(await ask(), unknown())
+  const [record] = memory.records.values()
+  for (const reason of ['invalid', 'wrong-target', 'not-selected', 'conflict'] as const) {
+    record.outcome = { status: 'refused', reason }
+    assert.deepEqual([await ask(), at.sent, at.paused], [done(signed()), 1, 1])
   }
 })
 

@@ -10,40 +10,66 @@ export type HostReport = {
   /** Tasks that may start on this host now. funded is null when nobody knows. The list is null when the queue was not read. */
   waiting: readonly { task: string, funded: boolean | null }[] | null
 }
-type Machine = { boot: string, free: Set<string>, tasks: Set<string> }
+type Machine = { boot: string, free: Set<string>, assigned: Set<string> }
+
+// All free slots on the same host share eligibility. Search each host once, then
+// work back from the first spare slot, moving only the tasks on that path.
+function place(first: string, eligible: Map<string, Set<Machine>>) {
+  const queue = [first], incoming = new Map<Machine, string>(), previous = new Map<string, Machine>()
+  for (const task of queue) {
+    for (const host of eligible.get(task)!) {
+      if (incoming.has(host)) continue
+      incoming.set(host, task)
+      if (host.assigned.size === host.free.size) {
+        for (const occupant of host.assigned) {
+          previous.set(occupant, host)
+          queue.push(occupant)
+        }
+        continue
+      }
+      let spare: Machine | undefined = host
+      while (spare) {
+        const next = incoming.get(spare)!
+        spare.assigned.add(next)
+        spare = previous.get(next)
+        spare?.assigned.delete(next)
+      }
+      return true
+    }
+  }
+  return false
+}
 
 /** Count the free slots that a funded task could have used, or return why nobody can tell. */
 function idleSlots(reports: Iterable<HostReport>, hosts: ReadonlySet<string>) {
   const machines = new Map<string, Machine>(), funding = new Map<string, boolean>(), reasons = new Set<string>()
+  const eligible = new Map<string, Set<Machine>>()
   for (const { host, boot, free, waiting } of reports) {
     if (host === null || !hosts.has(host) || !boot) { reasons.add('host or boot unclear'); continue }
     if (!free) reasons.add('slots not read')
     if (!waiting) reasons.add('queue not read')
-    const slots = new Set(free), machine = machines.get(host) ?? { boot, free: slots, tasks: new Set() }
+    const slots = new Set(free), machine = machines.get(host) ?? { boot, free: slots, assigned: new Set<string>() }
     machines.set(host, machine)
     if (machine.boot !== boot || machine.free.size !== slots.size || [...slots].some(slot => !machine.free.has(slot))) reasons.add('reports disagree')
     for (const { task, funded } of waiting ?? []) {
       if (funded === null || (funding.get(task) ?? funded) !== funded) { reasons.add('funding unclear'); continue }
       funding.set(task, funded)
-      if (funded) machine.tasks.add(task)
+      if (!funded) continue
+      const choices = eligible.get(task) ?? new Set<Machine>()
+      choices.add(machine)
+      eligible.set(task, choices)
     }
   }
   if (machines.size < hosts.size) reasons.add('host did not report')
   if (reasons.size) return [...reasons].sort()
 
-  // Give each task one slot. A task moves to another free slot when that lets one more task start.
-  const used = new Map<string, string>()
-  const place = (task: string, tried: Set<string>): boolean => [...machines].some(([host, { free, tasks }]) => tasks.has(task) &&
-    [...free].some(name => {
-      const slot = JSON.stringify([host, name])
-      if (tried.has(slot)) return false
-      tried.add(slot)
-      const holder = used.get(slot)
-      if (holder !== undefined && !place(holder, tried)) return false
-      used.set(slot, task)
-      return true
-    }))
-  return [...funding.keys()].filter(task => place(task, new Set())).length
+  const capacity = [...machines.values()].reduce((total, host) => total + host.free.size, 0)
+  let count = 0
+  for (const task of eligible.keys()) {
+    if (count === capacity) break
+    if (place(task, eligible)) count++
+  }
+  return count
 }
 
 /**

@@ -4,8 +4,8 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { appendFileSync, chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync,
-  symlinkSync, writeFileSync } from 'node:fs'
+import { appendFileSync, chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync,
+  renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { stripTypeScriptTypes } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -38,7 +38,6 @@ async function client(action: string) {
       return result
     },
   }
-  const job = read(path('job'))
   let permitted = true, inspected = false
   const recovery: Recovery = {
     reservations, sessions,
@@ -60,6 +59,12 @@ async function client(action: string) {
       return record
     },
   }
+  if (action === 'launch-status') {
+    const reader: Recovery = { ...recovery, access: () => 'status' }
+    console.log(JSON.stringify(await runner.recoverAttempt(process.argv[5], 0, reader)))
+    return
+  }
+  const job = read(path('job'))
   if (action !== 'start') {
     const result = await reproduceFailure(runner, job, { kind: 'recover', recovery,
       observe() {
@@ -165,8 +170,8 @@ if (process.argv[2] === 'fixture-client') {
   // records and the now quiescent fixture workspace are shared.
   const second = join(root, 'second')
   mkdirSync(second)
-  const call = (action: string, exit = 0) => invoke(action === 'start' ? app : second,
-    process.execPath, [path('client.mjs'), 'fixture-client', action, app], exit)
+  const call = (action: string, exit = 0, ...args: string[]) => invoke(action === 'start' ? app : second,
+    process.execPath, [path('client.mjs'), 'fixture-client', action, app, ...args], exit)
   const recover = () => JSON.parse(call('recover'))
   const git = (...args: string[]) => invoke(path('work'), 'git', args)
   git('init', '--quiet', '--template=')
@@ -193,15 +198,30 @@ if (process.argv[2] === 'fixture-client') {
   assert.ok(!existsSync(path('turns')))
   rmSync(path('saved'))
   rmSync(path('starts'))
-  write(path('job'), { ...job, effort: undefined, key: 'lost', loseOpen: true })
+  const lost = { ...job, effort: undefined, key: 'lost', loseOpen: true }
+  write(path('job'), lost)
   call('start', 73)
-  assert.equal(read(path('saved')).session, undefined)
+  const admission = read(path('saved'))
+  assert.equal(admission.session, undefined)
   assert.equal(recover().kind, 'unverified')
-  assert.equal(JSON.parse(call('start')).kind, 'recover')
+  // B has the original key and the shared owners. A never saved a provider handle.
+  rmSync(path('job'))
+  const status = () => JSON.parse(call('launch-status', 0, lost.key))
+  const started = { attempt: admission.binding.attempt, disposition: 'Started', events: [] }
+  assert.deepEqual(status(), started)
+  renameSync(path('receipt'), path('unavailable'))
+  assert.equal(status(), 'uncertain')
+  write(path('job'), lost)
+  assert.deepEqual(JSON.parse(call('start')), { kind: 'recover', attempt: started.attempt, reason: 'already admitted' })
+  rmSync(path('job'))
+  renameSync(path('unavailable'), path('receipt'))
+  assert.deepEqual(status(), started)
+  assert.deepEqual(read(path('saved')), admission)
+  rmSync(path('saved'))
+  assert.equal(status(), 'uncertain') // A receipt alone cannot replace the shared binding.
   assert.equal(readFileSync(path('starts'), 'utf8'), '1')
   assert.ok(!existsSync(path('turns')))
   // A fresh isolated task, with its own session store.
-  rmSync(path('saved'))
   rmSync(path('starts'))
   write(path('job'), job)
   call('start', 74)

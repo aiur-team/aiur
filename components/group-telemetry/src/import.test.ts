@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import test, { type TestContext } from 'node:test'
-import { coverage, importTrace, type Line, type Trace } from './import.ts'
+import { coverage, importTrace, tracePositions, type Line, type Trace } from './import.ts'
 
 const stream = { scope: { project: 'game', run: 'r1', attempt: 'a1' }, source: 'runner', epoch: 'e1' }
 const event = (seq: number, change: Partial<Line> = {}): Line =>
@@ -245,4 +245,84 @@ test('negative control: the same checks catch three wrong importers', async () =
     const page = await file.read(offset, size - 1)
     return page.length && page.at(-1) !== 10 ? Buffer.concat([page, Buffer.from('\n')]) : page
   } }, db, most)), assert.AssertionError)
+})
+
+test('a saved progress gap survives later import and a correction', async t => {
+  const db = memory(t)
+  const pin = { through: 2, permits: () => true }
+  await importTrace(trace('start', lines(event(1), event(3))), db, 4096)
+  const then = coverage(stream, db)
+  await importTrace(trace('mirror', lines(event(2), event(3), event(3, { revision: 2, data: 'corrected' }))), db, 4096)
+  assert.deepEqual(coverage(stream, db), { first: 1, last: 3, events: 3, gaps: [] })
+  assert.deepEqual(coverage(stream, db, pin), then)
+  assert.equal(coverage(stream, db, { ...pin, through: 0 }), null)
+})
+
+test('feature: reconnect to the same saved progress positions after a correction', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'progress-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const file = join(dir, 'journal.db')
+  const page = { through: 'latest' as const, after: 0, limit: 1, permits: () => true }
+  const first = new DatabaseSync(file)
+  t.after(() => { if (first.isOpen) first.close() })
+  const progress = event(3, { kind: 'progress', data: '60%', dataRef: 'private' })
+  const foreign = { ...stream.scope, project: 'other' }
+  const start = { position: 1, seq: 1, revision: 1 }
+  await importTrace(trace('start', lines(event(1), event(2, { scope: foreign }), progress, event(4, { scope: foreign }))), first, 4096)
+  const old = tracePositions(stream, first, page)
+  first.close()
+  assert.deepEqual(old, { through: 3, rows: [start] })
+
+  const db = new DatabaseSync(file, { returnArrays: true, readBigInts: true })
+  t.after(() => db.close())
+  await importTrace(trace('more', lines(event(2), progress, { ...progress, revision: 2, data: '40%' })), db, 4096)
+  const second = { position: 3, seq: 3, revision: 1 }
+  const next = { ...page, through: old.through, after: old.rows[0].position }
+  assert.deepEqual(tracePositions(stream, db, next), { through: 3, rows: [second] })
+  assert.deepEqual(tracePositions(stream, db, { ...next, after: 3 }).rows, [])
+  assert.deepEqual(coverage(stream, db, next)?.gaps, [{ from: 2, to: 2 }])
+  assert.deepEqual(tracePositions(stream, db, { ...page, limit: 10 }), { through: 6, rows: [
+    start, second, { position: 5, seq: 2, revision: 1 }, { position: 6, seq: 3, revision: 2 },
+  ] })
+})
+
+test('a missing saved position is not silently replaced by the closest available progress', async t => {
+  const db = memory(t)
+  const other = { ...stream.scope, project:'other' }
+  await importTrace(trace('start', lines(event(1), event(2,{scope:other}), event(3))), db, 4096)
+  for (const through of [2,4]) {
+    const page = { through, after:0, limit:5, permits:()=>true }
+    assert.throws(()=>tracePositions(stream,db,page), /position unavailable/)
+    assert.throws(()=>coverage(stream,db,page), /position unavailable/)
+  }
+  assert.deepEqual(tracePositions(stream,db,{through:0,after:0,limit:1,permits:()=>true}),{through:0,rows:[]})
+})
+
+test('each historical read checks the current grant for the entire stream and cut', async t => {
+  const db = memory(t)
+  await importTrace(trace('a', lines(event(1), event(3), event(2))), db, 4096)
+  const page = { through: 2, after: 0, limit: 1,
+    permits: (who: typeof stream, cut: number | 'latest') => cut === 2 && who.source === stream.source &&
+      who.epoch === stream.epoch && who.scope.project === stream.scope.project &&
+      who.scope.run === stream.scope.run && who.scope.attempt === stream.scope.attempt }
+  const unauthorized = { ...page, permits: () => false }
+  const empty = memory(t)
+  assert.throws(() => tracePositions(stream, empty, unauthorized), /not authorized/)
+  assert.throws(() => coverage(stream, empty, unauthorized), /not authorized/)
+  const denied = (who: typeof stream, read: Parameters<typeof tracePositions>[2]) => {
+    assert.throws(() => tracePositions(who, db, read), /not authorized/)
+    assert.throws(() => coverage(who, db, read), /not authorized/)
+  }
+  assert.equal(tracePositions(stream, db, page).through, 2)
+  for (const field of ['project', 'run', 'attempt']) denied({ ...stream, scope: { ...stream.scope, [field]: 'other' } }, page)
+  denied({ ...stream, source: 'other' }, page)
+  denied({ ...stream, epoch: 'other' }, page)
+  denied(stream, { ...page, through: 3 })
+  denied(stream, { ...page, through: 'latest' })
+  denied(stream, { ...page, after: 1, permits: () => false })
+  denied(stream, { ...page, permits: () => { throw Error('unavailable') } })
+  let checks = 0
+  denied(stream, { ...page, permits: () => ++checks % 2 === 1 })
+  for (const bad of [{ after: -1 }, { after: 3 }, { limit: 0 }, { limit: 0.5 }, { through: NaN }])
+    assert.throws(() => tracePositions(stream, db, { ...page, ...bad }), /invalid/)
 })

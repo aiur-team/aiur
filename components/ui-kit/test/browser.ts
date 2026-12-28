@@ -14,6 +14,21 @@ export const address = 'https://host.test/'
 export const patience = 10_000
 const startupBudget = 30_000
 const types: Record<string, string> = { js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml' }
+const stages = new Map([
+  ['Target.createTarget', 'page creation'], ['Target.attachToTarget', 'page attachment'],
+  ['Target.closeTarget', 'page close'], ['Page.navigate', 'navigation'],
+  ['Input.dispatchKeyEvent', 'keyboard input'], ['Page.captureScreenshot', 'screenshot'],
+  ['Fetch.fulfillRequest', 'fixture response'], ['Fetch.failRequest', 'request blocking'],
+])
+
+// Never put caller-supplied method names, arguments or session IDs in test output.
+class Stall extends Error {
+  constructor(method: string, loading: boolean, laterAnswer = false) {
+    const stage = method === 'Runtime.evaluate' ? (loading ? 'page readiness' : 'page evaluation')
+      : stages.get(method) ?? (loading ? 'page setup' : 'browser action')
+    super('Browser protocol stalled during ' + stage + (laterAnswer ? ' (later command answered)' : ''))
+  }
+}
 /**
  * A small client for the browser's own debugging pipe. It opens no port. Each command ends within a fixed time.
  * `files` holds everything that a page can load, by address. Every other request is refused and kept in `refused`.
@@ -23,12 +38,12 @@ export function launch(program: string, home: string, files: Readonly<Record<str
   return connect(spawn(program, ['--headless', '--remote-debugging-pipe', '--user-data-dir=' + home, '--no-first-run', '--hide-scrollbars', '--disable-gpu',
     '--disable-background-networking', '--disable-component-update', '--disable-sync', '--no-default-browser-check', 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'], env: { HOME: home, PATH: process.env.PATH } }), files)
 }
-/** Talk to a started browser. Its end has one reason: the end of the process, or this test that closed it. A closed pipe comes before or after that and is no reason of its own. */
+/** Talk to a started browser. Keep the first confirmed reason when the browser or its transport ends. */
 export function connect(child: ChildProcess, files: Readonly<Record<string, string>>) {
   const refused: string[] = []
   const loads = new Map<string, Load>()
   const input = child.stdio[3] as Writable, output = child.stdio[4] as Readable, waiting = new Map<number, { resolve(value: Record<string, unknown>): void, reject(error: Error): void }>()
-  let last = 0, rest = '', gone: string | undefined, broken = false, closing: Promise<void> | undefined
+  let last = 0, answered = 0, rest = '', gone: string | undefined, broken = false, closing: Promise<void> | undefined
   function stopped(reason: string) {
     gone ??= reason
     for (const { reject } of waiting.values()) reject(new Error(gone))
@@ -43,14 +58,25 @@ export function connect(child: ChildProcess, files: Readonly<Record<string, stri
   function lostPipe() { if (!broken) { broken = true; kill() } }
   input.on('error', lostPipe)
   output.on('error', lostPipe)
+  // A clean EOF can precede process exit. No more replies can arrive on this pipe.
+  function disconnected() {
+    if (gone || broken) return
+    stopped('Browser transport closed')
+    lostPipe()
+  }
+  output.once('end', disconnected)
+  output.once('close', disconnected)
   process.once('exit', kill)
   function send(method: string, params: object = {}, sessionId?: string, deadline = sessionId ? loads.get(sessionId)?.deadline : undefined) {
     if (gone) return Promise.reject(new Error(gone))
     if (broken) return closed.then(() => { throw new Error(gone) })
     const remaining = deadline === undefined ? patience : Math.min(startupBudget, deadline - Date.now())
-    if (remaining <= 0) return Promise.reject(new Error('Browser protocol stalled'))
+    if (remaining <= 0) return Promise.reject(new Stall(method, deadline !== undefined))
     const id = ++last, reply = Promise.withResolvers<Record<string, unknown>>()
-    const timer = setTimeout(() => { waiting.delete(id); reply.reject(new Error('Browser protocol stalled')) }, remaining)
+    const timer = setTimeout(() => {
+      waiting.delete(id)
+      reply.reject(new Stall(method, deadline !== undefined, answered > id))
+    }, remaining)
     waiting.set(id, reply)
     input.write(JSON.stringify({ id, method, params, sessionId }) + '\0')
     return reply.promise.finally(() => clearTimeout(timer))
@@ -80,7 +106,8 @@ export function connect(child: ChildProcess, files: Readonly<Record<string, stri
           : send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' }, sessionId)
         answer.catch(() => { if (load) load.failure ??= 'Browser protocol failed' })
       }
-      if (id === undefined) continue
+      if (id === undefined || !waiting.has(id)) continue
+      answered = Math.max(answered, id)
       if (error || !result) waiting.get(id)?.reject(new Error('Browser protocol failed'))
       else waiting.get(id)?.resolve(result)
       waiting.delete(id)
@@ -130,8 +157,14 @@ export async function startBrowser(files: Readonly<Record<string, string>>) {
 /** A single deadline covers process startup, the first fixture and its disposal. */
 export async function firstPage(browser: Browser, started: number) {
   const end = started + startupBudget
-  const page = await openPage(browser, 390, false, address, end)
-  await page.close(end)
+  try {
+    const page = await openPage(browser, 390, false, address, end)
+    await page.close(end)
+  } catch (error) {
+    // Shared before hooks forward only this allowlisted category. Keep the stage for direct callers.
+    if (error instanceof Stall) throw new Error('Browser protocol stalled', { cause: error })
+    throw error
+  }
 }
 
 const codes: Record<string, number> = { Tab: 9, Enter: 13, Escape: 27 }

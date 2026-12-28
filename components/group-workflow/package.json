@@ -8,14 +8,23 @@
     "dist/graph.js", "dist/graph.d.ts",
     "dist/instance.js", "dist/instance.d.ts",
     "dist/review.js", "dist/review.d.ts",
+    "dist/review-http.js", "dist/review-http.d.ts",
     "NOTICE"
   ],
   "exports": {
     "./review": { "types": "./dist/review.d.ts", "import": "./dist/review.js" },
+    "./review-http": { "types": "./dist/review-http.d.ts", "import": "./dist/review-http.js" },
     "./graph": { "types": "./dist/graph.d.ts", "import": "./dist/graph.js" },
     "./instance": { "types": "./dist/instance.d.ts", "import": "./dist/instance.js" }
   },
-  "aiurPeers": { "./review": ["@aiur/request-service"] },
-  "peerDependencies": { "@aiur/request-service": "0.0.0-local" },
-  "peerDependenciesMeta": { "@aiur/request-service": { "optional": true } }
+  "aiurTypes": { "./review-http": "web+node" },
+  "aiurPeers": {
+    "./review": ["@aiur/request-service"],
+    "./review-http": ["@aiur/request-service", "@aiur/web-api-host"]
+  },
+  "peerDependencies": { "@aiur/request-service": "0.0.0-local", "@aiur/web-api-host": "0.0.0-local" },
+  "peerDependenciesMeta": {
+    "@aiur/request-service": { "optional": true },
+    "@aiur/web-api-host": { "optional": true }
+  }
 }

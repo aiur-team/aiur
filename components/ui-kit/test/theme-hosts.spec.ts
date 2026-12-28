@@ -266,7 +266,8 @@ for (const cold of [true, false]) test((cold ? 'cold' : 'warm') + ' page shares 
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1 })
   const { link, written, output, child, end } = fake()
   const budget = cold ? 30_000 : 10_000
-  const outcome = (cold ? firstPage(link, Date.now()) : open(link, 390)).then(() => 'opened', error => [error.message, Date.now() - 1])
+  const outcome = (cold ? firstPage(link, Date.now()) : open(link, 390)).then(() => 'opened',
+    error => [error.message, error.cause?.message, Date.now() - 1])
   t.mock.timers.tick(budget - 100)
   output.write(JSON.stringify({ id: 1, result: { targetId: 'target' } }) + '\0')
   await new Promise(resolve => { setImmediate(resolve) })
@@ -276,7 +277,9 @@ for (const cold of [true, false]) test((cold ? 'cold' : 'warm') + ' page shares 
   t.mock.timers.tick(3000)
   await end('process')
   await closing
-  assert.deepEqual([await outcome, written, child.killed], [['Browser protocol stalled', budget], ['Target.createTarget', 'Target.attachToTarget', 'Browser.close'], 1])
+  const stage = 'Browser protocol stalled during page attachment'
+  assert.deepEqual(await outcome, cold ? ['Browser protocol stalled', stage, budget] : [stage, undefined, budget])
+  assert.deepEqual([written, child.killed], [['Target.createTarget', 'Target.attachToTarget', 'Browser.close'], 1])
 })
 
 test('an explicit protocol failure does not repeat a browser response or private arguments', async () => {
@@ -296,4 +299,68 @@ test('losing the output pipe during startup also stops the process and accepts n
   await end('process')
   await link.close()
   assert.deepEqual([await first, await second, child.killed, written], ['the browser stopped with 0', 'the browser stopped with 0', 1, ['Target.createTarget']])
+})
+
+test('a clean pipe loss settles unanswered commands before the browser process exits', async t => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1 })
+  for (const loss of ['end', 'close'] as const) {
+    const { link, written, output, child, end } = fake()
+    const begin = Date.now()
+    const outcome = link.send('Runtime.evaluate', { expression: 'private' })
+      .then(() => 'opened', error => [error.message, Date.now() - begin])
+    if (loss === 'end') output.end()
+    else output.destroy()
+    await new Promise(resolve => { setImmediate(resolve) })
+    const second = link.send('Target.createTarget').catch(error => error.message)
+    t.mock.timers.tick(patience)
+    await end('process')
+    await link.close()
+    assert.deepEqual([await outcome, await second, written, child.killed],
+      [['Browser transport closed', 0], 'Browser transport closed', ['Runtime.evaluate'], 1])
+  }
+})
+
+test('a complete reply before EOF reaches its caller even with another command outstanding', async () => {
+  const { link, output, end } = fake()
+  const answered = link.send('Page.enable')
+  const pending = link.send('Runtime.evaluate').catch(error => error.message)
+  const response = JSON.stringify({ id: 1, result: { answered: true } }) + '\0'
+  output.write(response.slice(0, 8))
+  output.end(response.slice(8))
+  await new Promise(resolve => { setImmediate(resolve) })
+  await end('process')
+  await link.close()
+  assert.deepEqual([await answered, await pending], [{ answered: true }, 'Browser transport closed'])
+})
+
+test('a silent live pipe reports only a known stage without resetting the deadline', async t => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1 })
+  const { link, end } = fake()
+  const cases = [
+    ['Page.navigate', true, 'navigation'],
+    ['Runtime.evaluate', true, 'page readiness'],
+    ['Runtime.evaluate', false, 'page evaluation'],
+    ['Page.captureScreenshot', false, 'screenshot'],
+    ['Target.closeTarget', false, 'page close'],
+    ['private', false, 'browser action'],
+  ] as const
+  const outcomes = cases.map(([method, loading]) => link.send(method, { private: true }, 'private',
+    loading ? Date.now() + patience : undefined).catch(error => error.message))
+  t.mock.timers.tick(patience)
+  await end('process')
+  await link.close()
+  assert.deepEqual(await Promise.all(outcomes), cases.map(([, , stage]) => 'Browser protocol stalled during ' + stage))
+})
+
+test('a later command can answer while an earlier evaluation is still outstanding', async t => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1 })
+  const { link, output, end } = fake()
+  const first = link.send('Runtime.evaluate', { expression: 'private' }).catch(error => error.message)
+  const second = link.send('Fetch.failRequest', { requestId: 'private' })
+  output.write(JSON.stringify({ id: 2, result: { answered: true } }) + '\0')
+  assert.deepEqual(await second, { answered: true })
+  t.mock.timers.tick(patience)
+  await end('process')
+  await link.close()
+  assert.equal(await first, 'Browser protocol stalled during page evaluation (later command answered)')
 })
