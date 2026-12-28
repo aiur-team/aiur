@@ -46,4 +46,27 @@ The request lives only in the worker process. It accepts one reply, for at most 
 
 A match shows agreement at the moment of the lead's lookup. A release or reconciliation after that is visible only when the lead refuses the receipt, so start work after the acknowledgement. A match does not prove who sent a line, renew the lease, or allow an edit or a publication. Check again before a later protected step.
 
-Run `node --test components/work-claims/examples/desk.test.mts components/work-claims/examples/peer.test.mts` from the trusted repository. The exercises use disposable files, real Node processes and injected clock readings. It makes no network requests.
+## Return the work with a report
+
+`handoff.mts` reads one known maintainer checkout and prints a report with its SHA-256 for `returnEvidence`. It changes nothing and makes no network request. Use it only for a trusted checkout. A Git filter in the checkout's configuration or a submodule gives a hold before Git could start a command.
+
+The worker keeps `evidence.json` private. `assignment` is the complete delivered record with its digest. Use `null` for anything that was not done or read.
+
+```json
+{
+  "assignment": { "...": "the delivered record" }, "branch": "work/42", "helpers": "stopped",
+  "upstream": { "repoId": "R", "ref": "refs/heads/work/42", "head": "<commit from the server>", "observedAtMs": 1800000000000 },
+  "checks": { "component": { "head": "<tested commit>", "clean": true, "passed": true }, "hosted": null }
+}
+```
+
+1. Commit and push. Read the branch from the server with `git ls-remote origin refs/heads/work/42` and enter the repository ID, the full ref, that commit and the current time in milliseconds. A reading of another repository or branch stays unknown, also for the same commit. A local tracking branch does not show a push.
+2. Stop every helper, server and test process that you started. Only then enter `stopped`. List each required check, also one that did not run.
+3. Run `node components/work-claims/examples/handoff.mts evidence.json <checkout>`. Send the printed line to the lead. After any further edit, collect the evidence again.
+4. The lead repeats the command with its own evidence and its own clean checkout of the same commit. Equal content gives the same digest. The desk accepts one digest for each return and no replacement. Share a report with open points for review, resolve them, and only then let the lead call `desk.returnEvidence(assignment, digest)` with the final digest.
+
+`open` lists what is not done or not known. The report still prints, so a partial return stays honest. A check counts only for the exact commit without uncommitted changes. A server reading counts for ten minutes. Edits outside the assignment appear as counts without names. Ignored files are reported only for assigned paths. Another branch, a missing base, any Git warning, a file name that is not valid UTF-8 or a checkout that changes while it is read gives `Hold` and exit code 2.
+
+Everything with `Reported` in its name repeats the worker. An empty `open` list, a clean checkout or a recorded return does not show that the worker stopped or that the work is correct. Before `desk.release`, the lead checks the source, the scope, the tests and the stopped worker independently.
+
+Run `node --test components/work-claims/examples/{desk,peer,handoff}.test.mts` from the trusted repository. The exercises use disposable files, real Node processes and injected clock readings. It makes no network requests.
