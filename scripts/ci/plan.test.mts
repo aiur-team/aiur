@@ -400,7 +400,10 @@ test('pack the changed owner and installed callers without reaching into unrelat
   assert.ok(tests(service,decisions))
   assert.ok(!select(owner('request','request-widget/card.ts')).tests.some(path => path.includes('/request-service/')))
   assert.deepEqual(select('scripts/packages/cases/claims.test.mjs').packages, ['group-runner','work-claims'])
-  assert.deepEqual(select('components/work-claims/src/claim.ts').packages, ['group-runner','work-claims'])
+  const publication = ['group-intake','group-tickets','repository-mirror','work-claims']
+  assert.deepEqual(select('scripts/packages/cases/repository-cap.handoff.test.mjs').packages, publication)
+  assert.deepEqual(select(owner('group-tickets','src/publication.ts')).packages, publication)
+  assert.deepEqual(select('components/work-claims/src/claim.ts').packages, [...publication,'group-runner'].sort())
   assert.deepEqual(select(runner('src/session.ts')).packages, [...session, 'spend-limits'])
   const entry = select(runner('src/public-session.ts'))
   assert.deepEqual(entry.packages, session)

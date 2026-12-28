@@ -7,6 +7,7 @@
   "files": [
     "dist/decide.js", "dist/decide.d.ts",
     "dist/intake.js", "dist/intake.d.ts",
+    "dist/publication.js", "dist/publication.d.ts",
     "dist/close.js", "dist/close.d.ts",
     "dist/reconcile.js", "dist/reconcile.d.ts",
     "NOTICE"
@@ -14,6 +15,7 @@
   "exports": {
     "./reconcile": { "types": "./dist/reconcile.d.ts", "import": "./dist/reconcile.js" },
     "./close": { "types": "./dist/close.d.ts", "import": "./dist/close.js" },
+    "./publication": { "types": "./dist/publication.d.ts", "import": "./dist/publication.js" },
     "./decide": { "types": "./dist/decide.d.ts", "import": "./dist/decide.js" },
     "./intake": { "types": "./dist/intake.d.ts", "import": "./dist/intake.js" }
   }
