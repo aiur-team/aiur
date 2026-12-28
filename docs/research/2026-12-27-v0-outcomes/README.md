@@ -2,7 +2,7 @@
 
 **Keep using the V0 dashboard as the reference.** At the audit snapshot V1 had working libraries, including real Git recovery and durable local reads. A person could not use those libraries together to run the same build from a browser. The largest risk is treating a check of one package as proof that a whole task works.
 
-[Feature introductions](origins.md) · [67 component mappings](components.md) · [Daily tasks and tickets](daily-use.md) · [Acceptance criteria](../2026-12-15-aiur-v1-component-review/implementation/integration/OPERATOR-OUTCOMES.md)
+[December 28 follow-up](follow-up.md) · [Feature introductions](origins.md) · [67 component mappings](components.md) · [Daily tasks and tickets](daily-use.md) · [Acceptance criteria](../2026-12-15-aiur-v1-component-review/implementation/integration/OPERATOR-OUTCOMES.md)
 
 ## What the checks prove
 
