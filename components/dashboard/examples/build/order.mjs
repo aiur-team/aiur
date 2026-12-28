@@ -61,6 +61,22 @@ export async function order({page,$,hit,width,extra}) {
   assert.match(await text($,table+'[data-ticket="5"]'),/68%/)
 }
 
+async function historyTicks($) {
+  const labels=await $('.bd-sec[data-sec=hist] .bd-lbl').evaluateAll(nodes=>nodes.map(el=>{
+    const {top,bottom}=el.getBoundingClientRect()
+    const clipped=Array.from(el.children).some(child=>child.scrollWidth>child.clientWidth)
+    return {top,bottom,clipped,date:el.querySelector('b').textContent,time:el.querySelector('span').textContent}
+  }))
+  const history=await $('.bd-sec[data-sec=hist]').boundingBox()
+  for(const [i,label] of labels.entries()){
+    if(i)assert(label.top>=labels[i-1].bottom,'Overlapping Gantt times at '+label.time)
+    assert(label.bottom<=history.y+history.height,'Gantt time under Live')
+    assert(!label.clipped,'Clipped Gantt date or time')
+  }
+  const dates=labels.filter(row=>row.time==='00:00').map(row=>row.date)
+  assert.deepEqual(dates,['Dec 21','Dec 22'])
+}
+
 export async function gantt({page,$,hit,width,extra}) {
   if(extra!=='only-gantt')await hit(clock)
   await $('.ghist').first().waitFor()
@@ -76,6 +92,7 @@ export async function gantt({page,$,hit,width,extra}) {
   if(extra==='dense') {
     const pair=await $('.ghist').evaluateAll(els=>els.slice(0,2).map(el=>el.getBoundingClientRect().x))
     assert.notEqual(pair[0],pair[1])
+    await historyTicks($)
   }
   await hit('.gplan[data-id="2"]')
   await $('.tk-body').getByText('Open',{exact:true}).waitFor()
@@ -84,6 +101,11 @@ export async function gantt({page,$,hit,width,extra}) {
   await hit('[data-span="7"]')
   assert.equal(await text($,'.bd-zv'),'14%')
   assert.equal(await $('.gplan.bar').count(),3)
+  if(extra==='dense'){
+    await historyTicks($)
+    await hit('[data-span="30"]')
+    await historyTicks($)
+  }
   await hit('[data-span="1"]')
   assert.equal(await $('.gplan.line').count(),3)
   assert(await page.evaluate(()=>document.body.scrollWidth)<=width)

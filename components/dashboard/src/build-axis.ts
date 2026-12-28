@@ -1,10 +1,10 @@
 // Port of build-home/{columns,layout,band-layout,span}.js at be8676b3. See build-timeline.css.
 import type { BuildView } from './build.ts'
 import { card, type Ticket } from './build-board.ts'
-import { button, labelled, node } from './build-dom.ts'
+import { bindAxisKeys, button, labelled, node } from './build-dom.ts'
 import { icon } from './build-icons.ts'
 import type { layout } from './build-layout.ts'
-import { duration, meter, reading, type RunReads } from './build-readings.ts'
+import { duration, reading, type RunReads } from './build-readings.ts'
 
 /** @internal */
 export type Layout = ReturnType<typeof layout>
@@ -104,31 +104,12 @@ function liveHeader(view: BuildView, state: Settings) {
   clock.title = 'Snapshot time'
   const { now,plan } = view.board.sections
   const left = now.length+plan.length
-  head.append(label,clock,node('span','bd-now-st',now.length + ' active'),
+  const paused = now.filter(row=>row.paused).length
+  const active = now.length-paused
+  const counts = [active || !paused ? active+' active' : '',paused ? paused+' paused' : '']
+  head.append(label,clock,node('span','bd-now-st',counts.filter(Boolean).join(' · ')),
     node('span','bd-now-eta',left+' to go · ETA —'),toggle)
   return head
-}
-
-function currentInfo(el: HTMLElement, view: BuildView, row: Ticket, runs?: RunReads) {
-  if (row.paused) {
-    const label = el.querySelector<HTMLElement>('.bd-status span')
-    if (label) label.textContent = 'Paused'
-    const badges = el.querySelector('.bd-cues')
-    if (badges?.childElementCount === 1) badges.remove()
-  }
-  const value = reading(view,row,runs)
-  if (!value) return
-  const line = el.querySelector<HTMLElement>('.bd-status')
-  const time = value.elapsed === undefined ? '—' : duration(value.elapsed)
-  if (line?.lastElementChild) {
-    line.lastElementChild.textContent = time
-    line.lastElementChild.setAttribute('title','Time since start')
-    line.before(meter(value))
-  }
-  const inner = el.querySelector<HTMLElement>('.bd-in')!
-  inner.title = [row.title, row.paused ? 'Paused' : 'Active',value.percent+'%',time].join(' · ')
-  el.setAttribute('aria-label',inner.title)
-  return value.percent+'% · '+time
 }
 
 function drawTicket(view: BuildView, item: Layout['hist']['items'][number], model: Layout, runs?: RunReads) {
@@ -137,7 +118,8 @@ function drawTicket(view: BuildView, item: Layout['hist']['items'][number], mode
   const mode = item.time ? (ch>=122 ? 'full' : ch>=32 ? 'line' : ch>=22 ? 'mini' : 'bar') : spacing.mode
   const { ticket } = item
   const open = (row: Ticket, target: HTMLElement) => view.open(row.id,row.identity.generation,target)
-  const el = card(ticket,mode === 'full' ? 'full' : 'line',view.interactive ? open : undefined)
+  const value = ticket.sec === 'now' ? reading(view,ticket,runs) : undefined
+  const el = card(ticket,mode === 'full' ? 'full' : 'line',view.interactive ? open : undefined,value,'label')
   if (mode === 'bar' || mode === 'mini') {
     el.classList.replace('line',mode)
     el.querySelectorAll('.bd-title,.bd-q').forEach(label=>label.remove())
@@ -150,13 +132,16 @@ function drawTicket(view: BuildView, item: Layout['hist']['items'][number], mode
   el.style.height = px(ch)
   const compact = !item.time && !grid.flow && (mode === 'bar' || mode === 'mini')
   el.style.width = px(compact ? Math.min(70,grid.w) : Math.max(1,width-(split>1 ? 2 : 0)))
-  const progress = ticket.sec === 'now' ? currentInfo(el,view,ticket,runs) : undefined
   if (item.time) {
     el.classList.add('g'+ticket.sec)
     el.classList.toggle('unknown-time',!!item.time.unknown)
     const inside = el.querySelector<HTMLElement>('.bd-in')!
     inside.title += ' · ' + item.time.caption
-    if (mode === 'line') inside.append(node('span',progress ? 'bd-time live-read' : 'bd-time',progress ?? item.time.caption))
+    if (mode === 'line') {
+      const time = value?.elapsed === undefined ? '—' : duration(value.elapsed)
+      const text = value ? value.percent+'% · '+time : item.time.caption
+      inside.append(node('span',value ? 'bd-time live-read' : 'bd-time',text))
+    }
     if (view.interactive) el.setAttribute('aria-label',inside.title)
   }
   return el
@@ -271,6 +256,7 @@ export function axisView(draw: (view: BuildView, state: Settings) => Layout, run
     vp.dataset.origin = String(Math.min(model.hist.height,vp.scrollHeight-vp.clientHeight))
     vp.scrollTop = model.hist.height
     trackLive(view,live,model)
+    if (view.interactive) bindAxisKeys(vp,view.signal,view.current)
     const resize = new ResizeObserver(() => {
       if (view.current() && (width !== vp.clientWidth || height !== vp.clientHeight)) view.change(()=>{})
     })
