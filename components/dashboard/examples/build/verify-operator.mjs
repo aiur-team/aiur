@@ -98,7 +98,7 @@ async function check(width,theme) {
     const screen=async(name)=>{
       await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))))
       assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
-      assert.equal((await $('.aiur-shell__topbar').boundingBox()).height,56)
+      if (name !== 'paused') assert.equal((await $('.aiur-shell__topbar').boundingBox()).height,56)
       if (captures)await page.screenshot({path:join(captures,[name,width,theme].join('-')+'.png')})
     }
     const transcript=$('.cv-log:visible')
@@ -134,6 +134,33 @@ async function check(width,theme) {
       assert((await $('.ax-usage').boundingBox()).height<=110)
     } else await desktopMeters()
     await screen('kanban')
+    const settings = '.aiur-shell__cog', pause = '.ax-pause'
+    await hit(settings)
+    await expect($(pause)).toHaveAttribute('aria-checked','false')
+    await hit(pause)
+    await expect($(pause)).toHaveAttribute('aria-checked','true')
+    await expect($('.ax-paused')).toHaveText('New starts paused')
+    const checkPlacement = () => page.evaluate(()=>{
+      const bounds = selector=>document.querySelector(selector).getBoundingClientRect()
+      const [header,menu,notice,button,theme] = [
+        '.aiur-shell__topbar','.aiur-shell__menu','.ax-paused','.ax-pause','.aiur-shell__menu-item:not(.ax-pause)',
+      ].map(bounds)
+      const fits = rect => rect.left >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight
+      const compact = innerWidth > 640 || (bounds('#demo').bottom <= notice.top && header.height <= 88)
+      return compact && [menu,notice,button,theme].every(fits) && notice.bottom <= header.bottom + 1 &&
+        button.bottom <= theme.top + 1 && button.top >= notice.bottom - 1
+    })
+    await expect.poll(checkPlacement).toBe(true)
+    await hit(settings)
+    await expect($('.aiur-shell__menu')).toBeHidden()
+    await expect($('.bd-fleet')).toContainText('1 paused')
+    await screen('paused')
+    await hit(settings)
+    await hit(pause)
+    await expect($(pause)).toHaveAttribute('aria-checked','false')
+    await expect($('.ax-paused')).toBeHidden()
+    await hit(settings)
+
     if (phone) {
       await hit(api)
       await disclosure(api,true)
@@ -220,7 +247,7 @@ async function check(width,theme) {
     await hit('.bd-fleet .bd-now-min')
     await expect($(fleet)).toContainText('68%')
     await hit('.aiur-shell__cog')
-    await hit('.aiur-shell__menu-item')
+    await hit('.aiur-shell__menu-item:not(.ax-pause)')
     await expect($('.aiur-build')).toHaveAttribute('data-theme',theme==='light'?'dark':'light')
     await hit(fleet)
     await expect(transcript).toContainText('Leave room for a thumb')

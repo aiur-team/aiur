@@ -18,6 +18,20 @@ Choose several lanes, ticket conditions, models or agent states. A ticket can ma
 
 The desktop **Build** badge counts tickets with a running agent across the authorized snapshot, before filters. Zero means none running. The badge disappears without a run reader or if any in-progress ticket lacks current evidence.
 
+## Commands
+
+Supply `host.links.Commands` only with a current grant to open the Commands page. Check access again at the destination. Remove the callback and refresh to retire the route. A badge never grants navigation, assignment or permission to answer.
+
+For the optional dot, prepare [commandNotice](commands.mts) on the host from the same authorized project snapshot. Pass only its result as `host.commands`. It counts open Requests addressed solely to the signed-in user. A cut page, missing coverage or unresolved Executor routing leaves the count unknown. A confirmed zero hides the dot and remains available to screen readers.
+
+Use one bounded local Request read. Never send a question or receipt to the rail. Advance the Build generation and refresh when the reading changes. Follow the grant and expiry rules above. No polling.
+
+## Pause new starts
+
+Set `host.newStarts = buildPause(client)` from `@aiur/dashboard/build-pause` to add the Settings switch and paused header. [Host example](pause-owner.mts) uses Project Runtime's selected instance, action grants and generation. The Build service instance and board generation identify different things. A read alone never authorizes a change.
+
+Refresh when Runtime changes and abort the mount before switching targets or grants. Retry an unconfirmed change with its original key. The receipt returns current state. Pausing leaves active workers running. Resuming leaves ticket holds in place.
+
 ## Optional views
 
 Each optional tab has its own web entry. Omit unused factories, peers and styles. Gantt shares the Timeline stylesheet. None of the tabs fetches data.

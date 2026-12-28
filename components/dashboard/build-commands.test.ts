@@ -1,0 +1,184 @@
+import assert from 'node:assert/strict'
+import test, { type TestContext } from 'node:test'
+import { planningInput, projectPlanning } from '../build-activity-board/src/planning.ts'
+import { request, type Authority, type Project } from '../request/request-service/open.ts'
+import { request as answers } from '../request/request-service/respond.ts'
+import { simulatedDOM } from './test/simulated-dom.ts'
+import { snapshot } from './examples/build/owner.mts'
+import { commandNotice } from './examples/build/commands.mts'
+import { mountBuild, type BuildHost, type BuildStamp } from './src/build.ts'
+
+const user = { kind:'user',id:'operator' } as const
+
+function records() {
+  const project: Project = { history:new Map(),receipts:new Map(),notifications:new Map(),gaps:[] }
+  const status = { reads:0, granted:true, verified:true, now:10 }
+  const authority: Authority = {
+    transact(permission, read) {
+      if (permission==='request:read') status.reads++
+      if (!status.granted) return 'forbidden'
+      return read(project,user.id,status.now,status.verified ? user : undefined)
+    },
+  }
+  function ask(id:string, responder: {user:string,executor?:string}, revision=1) {
+    const receipt = request.open(authority,{
+      request_id:id,revision,key:id+revision,responder,blocking:true,
+      question:'private question', options:['Yes','No'],evidenceHash:'private proof',
+      requiredEffect:{step:'Build',reason:'Approval'},
+    })
+    assert.equal(typeof receipt,'object')
+  }
+  function answer(id:string, revision:number) {
+    const command = answers.respond({transact:(_,write)=>write(project,user)},
+      {request_id:id,revision,key:'resolve-'+id+revision,choice:'Yes'})
+    assert.equal(typeof command,'object')
+  }
+  return { ask,answer,status,project,authority }
+}
+
+test('one authorized transaction counts current human requests without exposing the questions or taking a case',async()=>{
+  const {stamp} = await snapshot({planningInput,projectPlanning})
+  const { authority,ask,answer,project,status } = records()
+  const read = (limit=12)=>commandNotice({authority,stamp,limit})
+  assert.equal(commandNotice(),null)
+  assert.equal(status.reads,0)
+  assert.equal(read()?.count,0)
+  status.reads=0
+  ask('private-id',{user:user.id})
+  ask('private-id',{user:user.id},2)
+  ask('somebody-else',{user:'other'})
+  ask('resolved',{user:user.id})
+  answer('resolved',1)
+  const before = structuredClone(project)
+  assert.deepEqual(read(),{stamp,complete:true,recipient:user.id,count:1})
+  assert.equal(status.reads,1)
+  assert.deepEqual(project,before)
+  assert.equal(read(1),null,'A truncated list cannot establish a total')
+  project.gaps.push('unknown')
+  assert.equal(read(),null)
+  project.gaps.length=0
+  answer('private-id',2)
+  assert.equal(read()?.count,0)
+  status.now=stamp.expiresAtMs
+  assert.equal(read(),null)
+  status.now=10
+  status.verified=false
+  assert.equal(read(),null)
+  status.verified=true
+  assert.equal(commandNotice({authority,stamp:{...stamp,actor:'other'},limit:12}),null)
+  status.granted=false
+  assert.equal(read(),null)
+  status.granted=true
+  ask('uncertain-route',{user:user.id,executor:'executor'})
+  assert.equal(read(),null,'Delegation does not prove that this decision is routed to the human')
+})
+
+async function open(t:TestContext,route=true) {
+  const root = simulatedDOM(t)
+  const first = await snapshot({planningInput,projectPlanning})
+  const second = await snapshot({planningInput,projectPlanning},true)
+  let frame=first, grant:BuildStamp|null=first.stamp, visits=0
+  const life=new AbortController(), owner=records()
+  owner.ask('private-id',{user:user.id})
+  const notice = ()=>commandNotice({authority:owner.authority,stamp:frame.stamp,limit:10})
+  const host: BuildHost = {
+    binding:frame.binding, path:'/build', signal:life.signal, now:()=>frame.now,
+    current:()=>grant,read:()=>frame.answers[0],
+    links:route?{Commands(){visits++}}:undefined,
+    commands:notice(),
+  }
+  const view=mountBuild(root as unknown as HTMLElement,host)
+  assert.notEqual(view,'invalidRoute')
+  if(view==='invalidRoute')throw Error('invalid route')
+  t.after(view.dispose)
+  const item=root.all().find(row=>row.title.startsWith('Commands'))!
+  const dots=()=>item.children.filter(child=>child.className.includes('attn'))
+  return {host,owner,dots,item,view,visits:()=>visits,lose(){grant=null},revoke(){life.abort()},
+    advance(){ frame=second;grant=second.stamp;return view.refresh() },notice}
+}
+
+test('refresh removes old notices, never spends a receipt and rechecks navigation at click time',async t=>{
+  const {owner,dots,host,item,view,visits,lose,advance,notice}=await open(t)
+  assert.deepEqual(dots().map(dot=>dot.textContent),['1'])
+  assert.equal(item.attrs.get('aria-description'),'1 open request for you')
+  item.onclick!()
+  assert.equal(visits(),1)
+  assert(view.refresh())
+  assert.equal(dots().length,1)
+  assert.equal(owner.status.reads,1,'Repainting uses held evidence')
+  owner.answer('private-id',1)
+  assert(advance())
+  assert.equal(dots().length,0,'Never reuse the previous generation')
+  host.commands=notice()
+  assert(view.refresh())
+  assert.equal(dots().length,0)
+  assert.equal(item.attrs.get('aria-description'),'0 open requests for you')
+  lose()
+  item.onclick!()
+  assert.equal(visits(),1)
+  assert.equal(item.attrs.has('aria-description'),false)
+})
+
+test('a count cannot grant a route',async t=>{
+  const {item,dots,host,view}=await open(t,false)
+  assert.equal(item.disabled,true)
+  assert.equal(dots().length,0)
+  let reads=0
+  Object.defineProperty(host,'commands',{get(){reads++;return null}})
+  assert(view.refresh())
+  assert.equal(reads,0)
+})
+
+test('wrong-scope, missing or retired counts disappear without exposing the request',async t=>{
+  const {host,item,dots,view,revoke,visits}=await open(t)
+  const saved=host.commands!
+  for(const key of ['actor','account','repository','instance','project','grant','grantRevision','executor','epoch','orderRevision']){
+    host.commands={...saved,stamp:{...saved.stamp,[key]:'other'}}
+    assert(view.refresh())
+    assert.equal(dots().length,0,key)
+  }
+  for(const invalid of [null,undefined,{...saved,complete:false},{...saved,count:-1},{...saved,count:0.5},
+    {...saved,recipient:'other'},{...saved,stamp:{...saved.stamp,expiresAtMs:saved.stamp.expiresAtMs-1}}]){
+    host.commands=invalid
+    assert(view.refresh())
+    assert.equal(item.attrs.has('aria-description'),false)
+  }
+  host.commands=saved
+  assert(view.refresh())
+  assert.equal(dots().length,1)
+  revoke()
+  item.onclick!()
+  assert.equal(visits(),0)
+  assert.equal(dots().length,0)
+  assert.equal(item.attrs.has('aria-description'),false)
+})
+
+test('removing Commands retires its navigation callback even if Build remains authorized',async t=>{
+  const {host,item,dots,view,visits}=await open(t)
+  const click=item.onclick!
+  delete host.links!.Commands
+  click()
+  assert.equal(visits(),0)
+  assert(view.refresh())
+  assert.equal(dots().length,0)
+  assert.equal(item.disabled,true)
+  assert.equal(item.attrs.has('aria-description'),false)
+  click()
+  assert.equal(visits(),0)
+  let other=0
+  host.links!.Commands=()=>{other++}
+  assert(view.refresh())
+  assert.equal(item.disabled,false)
+  item.onclick!()
+  click()
+  assert.deepEqual([visits(),other],[0,1])
+})
+
+test('a failed optional notice cannot disable a valid route or the board',async t=>{
+  const {host,item,dots,view,visits}=await open(t)
+  Object.defineProperty(host,'commands',{get(){throw Error('Badge unavailable')}})
+  assert(view.refresh())
+  assert.equal(dots().length,0)
+  item.onclick!()
+  assert.equal(visits(),1)
+})

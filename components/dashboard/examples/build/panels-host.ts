@@ -13,7 +13,7 @@ type Frame = {
 
 function start(frames: Frame[], theme: Host['theme']) {
   let frame = structuredClone(frames[0]), current: Host['current'] = () => frame.stamp
-  const calls = { fleet: 0, usage: 0, aborts: 0, opened: [] as string[] }
+  const calls = { commands: 0, fleet: 0, usage: 0, aborts: 0, opened: [] as string[] }
   const life = new AbortController()
   let hold: PromiseWithResolvers<void> | undefined
   const saved = async <T>(value: T, signal: AbortSignal) => {
@@ -34,6 +34,10 @@ function start(frames: Frame[], theme: Host['theme']) {
   })
   const mounted = mountBuild(document.querySelector('#host')!, {
     path: '/build', theme, signal: life.signal, binding: frame.binding,
+    links: { Commands() { calls.commands++ } },
+    get commands() {
+      return { stamp:frame.stamp, recipient:frame.stamp.actor, count:2, complete:true }
+    },
     now: () => frame.now, current: () => current(), panels: { ...panels, usage },
     read: filter => frame.answers.find(({ result }) => result.kind === 'ready' &&
       JSON.stringify(result.state.scope) === JSON.stringify(filter)) ?? null,

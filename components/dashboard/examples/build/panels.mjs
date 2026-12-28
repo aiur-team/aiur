@@ -21,11 +21,11 @@ const dashboard = name => name.endsWith('.css') ? packages.resolve('@aiur/dashbo
   : resolve(root,'node_modules','@aiur','dashboard','dist',name+'.js')
 const styles = ['build','build-fonts','build-fleet','build-usage'].map(n => readFileSync(dashboard(n+'.css'),'utf8')).join('\n')
 const compiler = { bundle:true,format:'iife',target:'es2024',write:false,minify:true,metafile:true }
-for (const name of ['build','build-usage','build-fleet']) {
+for (const name of ['build','build-usage','build-fleet','build-pause']) {
   const bundle = await esbuild.build({ ...compiler, entryPoints:[dashboard(name)] })
   for (const input of Object.keys(bundle.metafile.inputs)) {
     assert(!/fleet-view|group-quota|run-snapshots|ticket-details|build-activity-board/.test(input))
-    for (const absent of ['build','build-usage','build-fleet'])
+    for (const absent of ['build','build-usage','build-fleet','build-pause'])
       if (absent !== name) assert(!input.endsWith('/'+absent+'.js'))
   }
   console.log(name, gzipSync(bundle.outputFiles[0].contents).length,'gzip bytes')
@@ -68,7 +68,12 @@ async function exercise(width, theme) {
     await expect(get('.ax-usage')).toContainText('Second')
     await page.evaluate(()=>document.fonts.ready)
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+    const commands = get('.aiur-shell__nav [title="Commands"]')
+    await expect(commands).toHaveAttribute('aria-description', '2 open requests for you')
+    await expect(get('.aiur-shell__nav .attn')).toHaveText('2')
+    await commands.click()
     const calls = await page.evaluate(()=>window.demo.calls)
+    assert.equal(calls.commands, 1)
     assert.deepEqual([calls.fleet,calls.usage],[1,1])
     await get(worker).press('Enter')
     assert.deepEqual(await page.evaluate(()=>window.demo.calls.opened),['5/'+frames[0].assigned.generation])
