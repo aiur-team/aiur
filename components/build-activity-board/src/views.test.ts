@@ -363,3 +363,25 @@ test('an open ticket without a plan stays Open, distinct from scheduled and back
   board.update(old)
   assert.deepEqual(columns(), ['To do1', 'Open1', 'In progress0', 'Done0'])
 })
+
+test('Done sorts before paging and retains the keyboard on older work after switching views', () => {
+  const history = data(Array.from({ length: 41 }, (_, i) => ticket(String(i + 1), {
+    lifecycle: 'Done', closure: { end: i, status: i === 40 ? 'not_planned' : 'closed' },
+  })))
+  const { board, card, cards, selected, find } = open({ ...history, state: { view: 'kanban' } })
+  assert.equal(cards()[0], card('41'))
+  assert.equal(cards().length, 40)
+  assert.deepEqual(find('np'), [card('41')])
+  assert.deepEqual(find('completed'), [])
+  assert.match(card('41').textContent, /Not planned · 1970-01-01/)
+  assert.match(card('40').attrs.get('aria-label')!, /Closed · 1970-01-01/)
+  board.setView('list')
+  assert.match(card('41').textContent, /Not planned · 1970-01-01/)
+  card('1').focus()
+  card('1').fire('click')
+  board.setView('kanban')
+  assert.deepEqual([focused(), selected(), cards().length], ['#1', ['#1'], 41])
+  assert.equal(cards().at(-1), card('1'))
+  board.update({ ...history, access: [] })
+  assert.equal(cards().length, 0)
+})

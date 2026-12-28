@@ -11,6 +11,7 @@ export type BuildOrder = {
 
 type Input = Parameters<typeof projectActivity>[0]
 type Snapshot = Input['snapshots'][number]
+type Closure = NonNullable<Snapshot['tickets'][number]['closure']>
 type Stamp = Input['access'][number] & { executor: string, epoch: string, generation: number }
 type Page<T> = Stamp & { observedMs: number, coverage: Snapshot['coverage'], data: T }
 type Member = { id: string, generation: string }
@@ -86,7 +87,7 @@ function closedAt(history: readonly unknown[] | undefined) {
 function membership(pin: Authority, { data: reads, observedMs }: PlanningRead['tracker']) {
   const members = index(pin.members, row => row.id), tracker = index(reads, row => row.ref)
   if (!members || !tracker || members.size !== tracker.size) return
-  const seen = new Set<string>(), byWork = new Map<string, Pin>(), closed = new Map<string, number>()
+  const seen = new Set<string>(), byWork = new Map<string, Pin>(), closed = new Map<string, Closure>()
   for (const entry of members.values()) {
     const { ref, work, revision, generation } = entry, row = tracker.get(ref)
     if (!named(revision) || !named(generation) || seen.has(ref) || row?.kind !== 'ok' ||
@@ -99,7 +100,7 @@ function membership(pin: Authority, { data: reads, observedMs }: PlanningRead['t
     if (row.lifecycle === 'Done') {
       const at = closedAt(row.history)
       if (!time(at) || at > observedMs) return
-      closed.set(entry.id, at)
+      closed.set(entry.id, { end: at, status: row.reason === 'not_planned' ? 'not_planned' : 'closed' })
     }
     seen.add(ref)
     if (work === null) continue
@@ -201,7 +202,7 @@ function activity(read: PlanningRead, pin: Authority, scope: Membership, ageMs: 
     if ([epic, feature, lane].some(value => value !== undefined && !named(value))) return
     const planning = { position: queue.rank.get(id) ?? null, pickup: source.values.ready === true }
     work.push({ id, generation, title, epic, feature, lane, lifecycle, repository, pauses: safe(pauses),
-      blockers: safe(blockers), planning, queueHeld: entry.work !== null && queue.held.has(entry.work) })
+      blockers: safe(blockers), closure: scope.closed.get(id), planning, queueHeld: entry.work !== null && queue.held.has(entry.work) })
   }
   const { asOfMs, maxAgeMs } = read
   const frame = { repository: pin.repository, grant: pin.grant, revision: pin.revision }
@@ -253,10 +254,8 @@ function project(read: PlanningRead, pin: Authority) {
       row.planning!.section
     const cue = sec === 'plan' && (qpos !== null || row.queueHeld || row.blocked) ?
       { held: row.queueHeld ? 'Queue hold' : null, waitAny: row.blocked === true } : null
-    const end = scope.closed.get(id)
-    const ord = end === undefined ? qpos ?? queue.rank.size + i + 1 : -end
+    const ord = row.end === undefined ? qpos ?? queue.rank.size + i + 1 : -row.end
     return { ...row, id, sec, pickup, qpos, cue, ord,
-      ...(end !== undefined && { end, status: tracker.reason === 'not_planned' ? 'not_planned' : 'closed' }),
       deps: (order.links.get(id) ?? []).filter(key => visible.has(key)),
       wave: read.order.data.view.complete ? order.subjects.get(id)!.wave : undefined }
   })
