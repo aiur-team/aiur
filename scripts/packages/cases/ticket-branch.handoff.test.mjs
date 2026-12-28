@@ -26,9 +26,9 @@ test('Only a live writer can publish the installed Tickets branch and one issue 
   assert.deepEqual(writes, [])
   const grant = claim({ repoId: task.repoId, workKey: task.workKey, scopes: [task.scope], holder: task.holder,
     op: 'writer', expectedGeneration: '0', action: 'acquire', ttlMs: 20 }, {
-    transact(id, visit) { assert.equal(id, task.repoId); return visit(claims, 1) },
+    transact(id, visit) { assert.equal(id, task.repoId); return visit(claims, view.nowMs) },
   })
-  assert.equal(grant.generation, task.claimGeneration)
+  assert.deepEqual(grant, { generation: task.claimGeneration, expiresAtMs: 22 })
   const plan = planBranch(task)
   for (let i = 0; i < 2; ++i) assert.deepEqual(publishBranch(task, destination), { status: 'confirmed', plan })
   assert.equal(view.branch.head, task.base)
