@@ -291,6 +291,32 @@ test('another account learns nothing about an open edit, and sends no second one
   assert.equal(w.sent.length, 1)
 })
 
+test('revoking a grant after the intent commits but before transmission leaves no phantom send', async t => {
+  const { w, host } = world(t), desk = host(), seen = await inspect(desk)
+  const rotate: Desk = {
+    ...desk,
+    transact(decide) {
+      const result = desk.transact(decide)
+      if (result === 'send') w.granted.set('one o/r', 2)
+      return result
+    },
+  }
+  assert.deepEqual(await updateTarget(rotate, seen, pause, 'old'), { kind: 'inaccessible' })
+  assert.equal(w.sent.length, 0)
+  const other = host()
+  assert.equal((await updateTarget(other, await inspect(other), pause, 'new')).kind, 'changed')
+  assert.equal(w.sent.length, 1)
+  assert.deepEqual(await recoverUpdate(other, 'old'), { kind: 'inaccessible' })
+})
+
+test('losing history on the fresh read is missing evidence, not an observed change', async t => {
+  const { w, host } = world(t), desk = host(), seen = await inspect(desk)
+  w.lostPage = true
+  assert.deepEqual(await updateTarget(desk, seen, pause, 'missing'), { kind: 'unknown' })
+  assert.deepEqual(await recoverUpdate(desk, 'missing'), { kind: 'unknown' })
+  assert.equal(w.sent.length, 0)
+})
+
 test('two hosts at once send one edit', async t => {
   for (const keys of [['k', 'k'], ['k', 'k2']]) {
     const { w, host } = world(t), seen = await inspect(host())

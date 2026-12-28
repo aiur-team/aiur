@@ -173,7 +173,9 @@ export async function updateTarget(desk: Desk, seen: Inspection, change: Change,
   if (blocked) return blocked
   if (now.kind !== 'ok') return { kind: 'inaccessible' }
   const stale = { kind: 'stale', key, target } as const
-  if (now.ticket.ref !== target || now.ticket.revision !== revision || now.ticket.generation !== generation) return stale
+  if (now.ticket.ref !== target || now.ticket.revision !== revision) return stale
+  if (now.ticket.generation !== generation)
+    return !generation || !now.ticket.generation ? { kind: 'unknown' } : stale
   const { provider, instance, project, nativeId } = request
   const adapter = desk.adapter(provider, account, instance, project)
   let edit: ControlIntent | undefined
@@ -193,7 +195,11 @@ export async function updateTarget(desk: Desk, seen: Inspection, change: Change,
     return edit ? 'send' : outcome(key, saved)
   })
   const revoked = denied(desk, wanted)
-  if (revoked) return revoked
+  if (revoked) {
+    // Only the worker granted this send can know the transport was never invoked.
+    if (next === 'send' && edit) settle(desk, edit, 'stale')
+    return revoked
+  }
   if (next === 'same') return recoverUpdate(desk, key)
   if (next !== 'send') return next
   if (!edit || !adapter?.removeControl) return { kind: 'unknown' }
