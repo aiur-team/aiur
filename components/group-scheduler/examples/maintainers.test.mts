@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import test from 'node:test'
+import { createDesk, openDesk } from '../../work-claims/examples/desk.mts'
 import { originals, planTeam, type Batch, type Job } from './maintainers.mts'
 
 test('keep canonical ranks and dependencies, including unavailable prerequisites', () => {
@@ -223,4 +227,109 @@ test('cycles leave unrelated work ready, conflicting observations and missing ro
   batch.offers.pop()
   for (const job of batch.jobs) job.workers = []
   assert.equal(planTeam(batch, catalog, 2).choices.length, 0)
+})
+
+// Two linked tickets of one open PR. A is the writer and still holds the files of both.
+function retained(newWork = 3) {
+  const { batch, catalog } = snapshot()
+  const head = 'c'.repeat(40)
+  for (const i of [0, 1]) {
+    batch.issues[i].pull = { number: 500, head, action: 'review', writer: 'A' }
+    Object.assign(batch.jobs[i], { operation: 'review', pull: 500, head })
+  }
+  batch.newWork = newWork
+  batch.claimed = ['work/9920', 'work/9349']
+  const held = (plan: ReturnType<typeof planTeam>, number: number) => plan.held.find(h => h.number === number)?.reason
+  return { batch, catalog, held }
+}
+
+test('a review goes to another worker while the writer keeps every file of the PR', () => {
+  for (const intake of [0, 3]) {
+    const { batch, catalog, held } = retained(intake)
+    batch.jobs[2].scopes = ['work/9349']
+    const plan = planTeam(batch, catalog, 2)
+    assert.deepEqual(plan.choices.map(x => [x.number, x.worker]),
+      intake ? [[9920, 'B'], [10102, 'A'], [10103, 'C']] : [[9920, 'B']])
+    assert.deepEqual(plan.choices[0].scopes, ['work/9920'])
+    assert.equal(held(plan, 9349), 'PR already selected')
+    assert.equal(held(plan, 10101), 'overlapping work')
+    assert.equal(held(plan, 10102), intake ? undefined : 'intake limit')
+    assert.deepEqual(batch.claimed, ['work/9920', 'work/9349'])
+  }
+})
+
+test('a reserved review holds every ticket of that PR and nothing else', () => {
+  const { batch, catalog, held } = retained()
+  batch.claimed.push('review-500')
+  const plan = planTeam(batch, catalog, 2)
+  assert.deepEqual(plan.choices.map(x => x.number), [10101, 10102, 10103])
+  for (const number of [9920, 9349]) assert.equal(held(plan, number), 'review already reserved')
+  // The head must not move under a reviewer, even if nobody holds the files.
+  for (const i of [0, 1]) {
+    batch.issues[i].pull!.action = 'repair'
+    batch.jobs[i].operation = 'repair'
+  }
+  batch.claimed = ['review-500']
+  batch.jobs[2].scopes = ['work/9349']
+  const waiting = planTeam(batch, catalog, 2)
+  assert.equal(held(waiting, 9920), 'review already reserved')
+  assert.equal(held(waiting, 10101), 'overlapping work')
+  batch.claimed = ['review-5001']
+  assert.equal(planTeam(batch, catalog, 2).choices[0].number, 9920)
+})
+
+test('retained files still stop a repair, a moved head, an own review and conflicting observations', () => {
+  const { batch, catalog, held } = retained(0)
+  const changed = (edit: (b: Batch) => void) => {
+    const copy = structuredClone(batch)
+    edit(copy)
+    const plan = planTeam(copy, catalog, 2)
+    assert.deepEqual(plan.choices, [])
+    return held(plan, 9920)
+  }
+  // The claim is on the linked ticket's file only.
+  assert.equal(changed(b => { b.claimed = ['work/9349']; for (const i of [0, 1]) {
+    b.issues[i].pull!.action = 'repair'
+    b.jobs[i].operation = 'repair'
+  } }), 'overlapping work')
+  assert.equal(changed(b => { for (const i of [0, 1]) b.issues[i].pull!.head = 'd'.repeat(40) }), 'check PR status')
+  assert.equal(changed(b => { b.issues[1].pull!.writer = 'B' }), 'check PR status')
+  assert.equal(changed(b => { for (const i of [0, 1]) b.jobs[i].workers = ['A'] }), 'independent reviewer required')
+  assert.equal(changed(b => { for (const i of [0, 1]) b.issues[i].clear = null }), 'unresolved hold')
+})
+
+test('two PRs that share a file can both get a reviewer, but a repair waits', () => {
+  const { batch, catalog, held } = retained(0)
+  const pull = { number: 501, head: 'e'.repeat(40), action: 'review' as const, writer: 'A' }
+  batch.issues[1].pull = pull
+  Object.assign(batch.jobs[1], { pull: 501, head: pull.head, scopes: ['work/9920'] })
+  assert.deepEqual(planTeam(batch, catalog, 2).choices.map(x => [x.number, x.worker]), [[9920, 'B'], [9349, 'C']])
+  batch.claimed = []
+  batch.issues[1].pull = { ...pull, action: 'repair' }
+  batch.jobs[1].operation = 'repair'
+  const plan = planTeam(batch, catalog, 2)
+  assert.deepEqual(plan.choices.map(x => x.number), [9920])
+  assert.equal(held(plan, 9349), 'overlapping work')
+})
+
+test('the real desk keeps the writer and one review of the same PR', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'maintainers-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const { batch, catalog, held } = retained(0)
+  const desk = openDesk(createDesk(join(dir, 'desk.sqlite'), 'R'), () => 2)
+  const reserve = (op: string, holder: string, workKey: string, scopes: readonly string[]) => desk.reserve({
+    action: 'acquire', repoId: 'R', op, holder, workKey, scopes, expectedGeneration: '0', ttlMs: 100,
+    base: batch.revision, packetDigest: 'f'.repeat(64),
+  })
+  const writer = reserve('write', 'A', '9920', batch.claimed)
+  assert.ok(typeof writer === 'object')
+  const [choice] = planTeam({ ...batch, claimed: [...writer.scopes] }, catalog, 2).choices
+  const key = 'review-' + choice.pull
+  const review = reserve('review', choice.worker, key, [key])
+  assert.ok(typeof review === 'object')
+  assert.equal(desk.lookup('write')?.live, true)
+  assert.equal(reserve('again', 'C', key, [key]), 'lost')
+  const next = planTeam({ ...batch, claimed: [...writer.scopes, ...review.scopes] }, catalog, 2)
+  assert.deepEqual(next.choices, [])
+  assert.equal(held(next, 9920), 'review already reserved')
 })

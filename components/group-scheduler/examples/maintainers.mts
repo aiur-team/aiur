@@ -17,7 +17,9 @@ type Ticket = Pick<Job,'number' | 'id' | 'updated'> & {
 /** Current scoped facts from the lead. An unknown PR, assignment, hold, authorization or work status cannot set clear. */
 export type Batch = {
   revision: string, observedMs: number, validUntilMs: number, newWork: number
-  offers: Host[], jobs: Job[], issues: Ticket[], checked: number[], claimed: string[]
+  offers: Host[], jobs: Job[], issues: Ticket[], checked: number[]
+  /** Every scope in use. Writers hold files. A reviewer holds review-<PR number>. */
+  claimed: string[]
 }
 
 type Original = { original: number, order: number, needs: number[], excluded?: boolean }
@@ -185,9 +187,12 @@ export function planTeam(batch: Batch, catalog: Original[], atMs: number): Plan 
       }
       // Hold the whole PR footprint without extending a worker's permission beyond its own ticket.
       const paths = (job.pull && linked.get(job.pull)) || job.scopes
-      const busy = [...paths].some(scope => reserved.has(scope) || (!job.pull && active.has(scope)))
+      // A review only reads, so file claims do not stop it. Its own reservation also stops a repair from moving the head.
+      const busy = reserved.has('review-' + job.pull) ? 'review already reserved'
+        : job.operation !== 'review' && [...paths].some(scope => reserved.has(scope) || (!job.pull && active.has(scope)))
+          ? 'overlapping work' : undefined
       if (busy || (job.operation === 'code' && !allowance)) {
-        held.push({ number: job.number, reason: busy ? 'overlapping work' : 'intake limit' })
+        held.push({ number: job.number, reason: busy ?? 'intake limit' })
         outstanding.delete(work)
         continue
       }
