@@ -44,8 +44,15 @@ async function narrowShell(page,$,hit,mobile) {
   await gear.press('Enter')
   await $('.aiur-shell__menu-item').press('Tab')
   assert.equal(await gear.getAttribute('aria-expanded'),'false','Tab out of Settings closes the menu')
-  if(!mobile) await $('.ax-drag').press('ArrowLeft')
+  const rail=$('.aiur-shell__sidebar')
+  if(!mobile) {
+    await $('.ax-drag').press('ArrowLeft')
+    assert.equal((await rail.boundingBox()).width,60)
+  }
   await page.setViewportSize({width:320,height:390})
+  // The media query listener can run after setViewportSize resolves. The grip is hidden on phones.
+  await $('.ax-drag[aria-valuenow="188"]').waitFor({state:'attached'})
+  assert.equal((await rail.boundingBox()).width,320)
   const fits=el=>el.clientWidth>0&&el.scrollWidth<=el.clientWidth&&el.getBoundingClientRect().right<=innerWidth
   assert(await gear.isVisible(),'A collapsed desktop rail must not hide phone Settings')
   assert(await $('.ax-title b').evaluate(fits),'The full Build title fits beside its snapshot state')
@@ -64,7 +71,8 @@ async function narrowShell(page,$,hit,mobile) {
   assert(await $('.ax-title b').evaluate(fits),'The failure badge must not displace Build')
   if(!mobile) {
     await page.setViewportSize({width:1440,height:900})
-    assert.equal((await $('.aiur-shell__sidebar').boundingBox()).width,60)
+    await $('.ax-drag[aria-valuenow="60"]').waitFor({state:'visible'})
+    assert.equal((await rail.boundingBox()).width,60)
   }
 }
 
