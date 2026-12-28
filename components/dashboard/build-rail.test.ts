@@ -101,6 +101,43 @@ test('Only a completed click or drag saves. Cancellation, layout and teardown re
   assert.deepEqual(writes, [true, false])
 })
 
+test('An earlier abort listener cannot finish a drag and save a preference during teardown', async t => {
+  const { host, mount, life } = await fixture(t)
+  const writes: boolean[] = []
+  host.rail = () => ({ save: value => writes.push(value) })
+  let finish: () => void
+  life.signal.addEventListener('abort', () => finish(), { once: true })
+  const { grip } = mount()
+  let captured = false
+  Object.assign(grip, {
+    setPointerCapture() { captured = true },
+    hasPointerCapture() { return captured },
+    releasePointerCapture() { captured = false },
+  })
+  const send = (type: string, clientX: number) =>
+    grip.dispatchEvent(Object.assign(new Event(type), { clientX, pointerId: 1, button: 0 }))
+  finish = () => { send('pointerup', 85) }
+  send('pointerdown', 188)
+  send('pointermove', 85)
+  assert.equal(captured, true)
+  life.abort()
+  assert.equal(captured, false)
+  assert.deepEqual(writes, [])
+})
+
+test('A host replaced during the final read cannot save an old choice', async t => {
+  const { host, mount, frame } = await fixture(t)
+  let writes = 0
+  host.rail = () => ({ save() { writes++ } })
+  const { key } = mount()
+  host.current = () => {
+    host.signal = new AbortController().signal
+    return frame.stamp
+  }
+  key('Home')
+  assert.equal(writes, 0)
+})
+
 test('Missing, malformed and unavailable preferences leave local controls usable', async t => {
   const { host, mount } = await fixture(t)
   for (const rail of [undefined, () => undefined, () => { throw Error('unavailable') },

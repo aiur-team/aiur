@@ -78,19 +78,22 @@ const same = (a: BuildBinding, b: BuildBinding) =>
 const matches = (a: BuildStamp, b: BuildStamp | null) => b && same(a,b) && a.generation === b.generation &&
   a.activityRevision === b.activityRevision && a.expiresAtMs === b.expiresAtMs && a.orderRevision === b.orderRevision && a.queueRevision === b.queueRevision
 
-function railPreference(host: BuildHost, binding: BuildBinding, current: () => boolean) {
+function railPreference(host: BuildHost, binding: BuildBinding, signal: AbortSignal, current: () => boolean) {
   try {
     const resolve = host.rail
-    if (!resolve) return
+    const live = () => host.rail === resolve && host.signal === signal && !signal.aborted
+    if (!resolve || !live()) return
     const pin = host.current(), now = host.now()
     if (!pin || !same(binding,pin) || !count(now) || !count(pin.expiresAtMs) || now >= pin.expiresAtMs) return
+    if (!live()) return
     const choice = resolve(Object.freeze({ ...binding }))
-    if (!choice) return
+    if (!choice || !live()) return
     return {
       collapsed: choice.collapsed === true,
       save(collapsed: boolean) {
         try {
-          if (host.rail === resolve && current()) choice.save(collapsed)
+          // The host may abort before the mount's dispose listener runs, even during current().
+          if (live() && current() && live()) choice.save(collapsed)
         } catch { /* Keep the local choice if the host cannot save it. */ }
       },
     }
@@ -143,7 +146,8 @@ function find(board: Board, target: Selection) {
  * One mount owns its DOM, observer, expiry timer, panel callbacks and current ticket.
  */
 export function mountBuild(root: HTMLElement, host: BuildHost) {
-  if (!['/', '/build'].includes(host.path) || host.signal.aborted) return 'invalidRoute' as const
+  const source = host.signal
+  if (!['/', '/build'].includes(host.path) || source.aborted) return 'invalidRoute' as const
   const binding = { ...host.binding }, life = new AbortController()
   const available = (name: View) => name === 'Kanban' || typeof host.views?.[name] === 'function'
   const initial = host.view ?? (available('Timeline') ? 'Timeline' : 'Kanban')
@@ -156,8 +160,8 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
   for (const [name, run] of Object.entries(host.links ?? {})) {
     if (name !== 'Commands' && typeof run === 'function') links[name as Page] = () => { if (active && current(active)) run() }
   }
-  const rail = railPreference(host, binding, () => !!active && current(active))
-  if (host.signal.aborted) return 'invalidRoute' as const
+  const rail = railPreference(host, binding, source, () => !!active && current(active))
+  if (source.aborted || source !== host.signal) return 'invalidRoute' as const
   const frame = shell(host.theme ?? 'dark', links, life.signal, rail)
   root.replaceChildren(frame.root)
   let small = frame.build.clientWidth < 700
@@ -370,9 +374,9 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
     observer.disconnect()
     retire()
     frame.root.remove()
-    host.signal.removeEventListener('abort',dispose)
+    source.removeEventListener('abort',dispose)
   }
-  host.signal.addEventListener('abort',dispose,{ once: true })
+  source.addEventListener('abort',dispose,{ once: true })
   try {
     navigation = host.history?.({ path:host.path, initial, signal:life.signal, open(view) {
       if (!active || !current(active)) return
