@@ -192,9 +192,15 @@ async function check(width,theme) {
       await disclosure(api,false)
       await disclosure(model,true)
     }
+    if (phone) assert.equal(await $(fleet).evaluate(el=>getComputedStyle(el).webkitTapHighlightColor),'rgba(0, 0, 0, 0)')
     await hit(fleet)
     await expect($('.tk-title')).toContainText('radar')
     await expect($('.cv-log:visible')).toContainText('Designer')
+    if (phone) {
+      const tabs = $('dialog .bm-tabs')
+      assert.ok(await tabs.evaluate(bar=>bar.scrollWidth <= bar.clientWidth), 'Ticket tabs fit the phone')
+      for (const tab of await tabs.getByRole('tab').all()) await expect(tab).toBeInViewport({ratio:1})
+    }
     await screen('chat')
     await input.fill('Leave room for a thumb')
     await close(fleet)
@@ -222,6 +228,10 @@ async function check(width,theme) {
       await hit(origin)
       await expect(input).toHaveValue('Leave room for a thumb')
       await expect($('.tk-title')).toHaveText('Refine the radar')
+      if (phone) {
+        const height = await $('dialog [part=header]').evaluate(node=>node.getBoundingClientRect().height)
+        assert(height<=88, 'Phone ticket tools should fit beside a short title')
+      }
       await expect($('dialog').getByRole('region',{name:'Build snapshot'})).toContainText('aiur:paused')
       await close(origin)
     }

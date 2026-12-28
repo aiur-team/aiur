@@ -268,7 +268,7 @@ export async function alternative({page,$,hit}){
 export async function revoke({page,$,hit}){
   await page.evaluate(()=>{window.second();window.view.delay()})
   await hit(card(2))
-  assert.match(await text($,'.tk-body'),/Loading/)
+  assert.match(await text($,'dialog [part=announcement]'),/Loading/)
   await page.evaluate(()=>{window.view.revoke();window.view.release()})
   assert.equal(await count($,'.bd-card'),0)
   assert.equal(await page.locator('#other .bd-card').count(),4)
@@ -284,7 +284,7 @@ export async function unsafe({page,$,hit}){
   assert.equal(await count($,'img'),0)
   await page.evaluate(()=>window.view.wrongDetails())
   await hit(card(2))
-  assert.match(await text($,'.tk-body'),/unavailable/)
+  assert.match(await text($,'dialog [part=announcement]'),/newer version/)
   assert.doesNotMatch(await text($,'dialog'),/Work 2/)
   await page.keyboard.press('Escape')
   await page.evaluate(()=>window.view.delay())

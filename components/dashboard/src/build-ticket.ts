@@ -1,5 +1,6 @@
 // Native dialog, tab order and dismissal follow Aiur V0 be8676b3, aiur-ticket-detail/frame.mts and build-home/modal.
-import { TicketDetailController, type DetailReader, type DetailState } from '../../ticket-details/src/controller.ts'
+import { mountTicketDetail, type DetailPanel } from '../../ticket-details/src/view.ts'
+import type { DetailReader } from '../../ticket-details/src/controller.ts'
 import type { TicketKey } from '../../ticket-details/src/detail.ts'
 import { button, labelled, node } from './build-dom.ts'
 import { icon } from './build-icons.ts'
@@ -9,6 +10,8 @@ type Viewer = { actor: string, account: string, grantRevision: string, grant: st
 /** The board has already matched the full ticket incarnation to the current access scope. */
 export type Selection = {
   root: HTMLElement
+  /** Stable opener in the board. The board resolves its fallback when the row leaves. */
+  opener?: HTMLElement
   key: TicketKey
   viewer?: Viewer
   plan?: { qpos: number | null, wave?: number, snapshot?: BuildSample }
@@ -66,75 +69,71 @@ function tabs(bar: HTMLElement, body: HTMLElement, panels: Map<string, HTMLEleme
   return select
 }
 
-/** Open held evidence, scoped history and optional chat. The Build host restores focus on dismissal. */
+/** Style the owner's public parts without taking over keyboard, refresh or dismissal. */
+function frame(dialog: HTMLDialogElement) {
+  const part = (name:string) => dialog.querySelector<HTMLElement>('[part='+name+']')!
+  dialog.classList.add('tk-backdrop','show','tk-modal','bdm')
+  const head = part('header'), exit = part('close'), heading = part('heading')
+  const mark = node('span','bm-ep')
+  mark.append(icon('ticket'))
+  head.classList.add('tk-head','bm-h')
+  head.prepend(mark)
+  part('title').classList.add('bm-tt')
+  part('actions').classList.add('bm-act')
+  part('refresh').classList.add('bm-refresh')
+  exit.classList.add('tk-close','bm-ib')
+  exit.setAttribute('aria-label','Close ticket')
+  exit.replaceChildren(icon('x'))
+  return { heading, name:part('title'), tools:part('actions') }
+}
+
+/** Render the V0 Build tabs inside a single Ticket Details selection. */
 export function ticketPanel(reader: DetailReader, now: () => number, options: TicketOptions = {}) {
-  return ({ root, key: identity, viewer, plan, neighbors, title, signal, current, close }: Selection) => {
+  return ({ root, opener, key: identity, viewer, plan, neighbors, title, signal, current, close }: Selection) => {
     if (signal.aborted || !current()) return
     const key = Object.freeze({ ...identity })
-    const dialog = labelled(node('dialog','tk-backdrop show'),'Ticket context')
-    const pane = node('div','tk-modal bdm')
-    const head = node('header','tk-head bm-h')
-    const mark = node('span','bm-ep')
-    mark.append(icon('ticket'))
-    const name = node('div','bm-tt'), heading = node('h2'), number = node('span','bm-num tk-id'), text = node('span','tk-title','Ticket')
-    heading.tabIndex = -1
-    heading.append(number,text)
-    const meta = node('div','bm-meta')
-    name.append(heading,meta)
-    const exit = labelled(button('tk-close bm-ib','',close),'Close ticket')
-    exit.append(icon('x'))
-    const tools = node('div','bm-act')
-    head.append(mark,name,tools,exit)
-    const body = node('div','tk-body'), bar = labelled(node('nav','bm-tabs'),'Ticket sections','tablist')
-    const conditions = labelled(node('section','bm-conditions'),'Build snapshot')
-    pane.append(head,conditions,bar,body)
-    dialog.append(pane)
-    dialog.addEventListener('cancel', event => { event.preventDefault(); close() })
-    dialog.addEventListener('click', event => { if (event.target === dialog) close() })
-    dialog.addEventListener('close', () => { if (!signal.aborted) close() })
-    let active: AbortController | undefined, last = '', selected = '', focused = false
-    function clear() {
-      const previous = active
-      active = undefined
-      previous?.abort()
-      text.textContent = 'Ticket'
-      number.textContent = ''
-      for (const el of [body,bar,meta,tools,conditions]) el.replaceChildren()
+    let selected = '', editing = false
+    const owner = mountTicketDetail(root,{
+      reader, now, panel,
+      card: target => same(key,target) && current() ? { key, title } : null,
+      onClose() { if (!signal.aborted && current()) close() },
+    })
+    const header = frame(owner.dialog)
+    signal.addEventListener('abort',()=>owner.dispose(),{ once:true })
+    if (!owner.open(key,opener ?? root) && !signal.aborted) {
+      owner.dispose()
+      if (!signal.aborted) close()
     }
-    function reset(state: DetailState) {
-      if (signal.aborted || !current()) return
-      const stamp = JSON.stringify([state.status,state.revision,state.live])
-      if (stamp === last && active) return
-      last = stamp
-      if (body.contains(document.activeElement)) focused = document.activeElement?.tagName === 'TEXTAREA'
-      clear()
-      const owner = active = new AbortController()
-      const valid = () => active === owner && !signal.aborted && current()
-      const detail = state.status === 'ready' ? control.detail(now()) : null
-      if (!detail || detail.lifecycle.status !== 'current' || state.revision === null) {
-        const status = state.status === 'loading' ? 'Loading ticket…' : state.status === 'missing' ? 'Ticket not found' : 'Ticket unavailable'
-        const unavailable = node('p','cv-sys',status)
-        unavailable.setAttribute('role','status')
-        body.append(unavailable)
-        if (state.status === 'unavailable' || state.status === 'stale')
-          body.append(button('cv-more','Retry',()=>{ if (valid()) control.reconnect() }))
-        return
+
+    function panel(state:DetailPanel) {
+      const pane = node('div','bm-content')
+      const valid = () => !signal.aborted && !state.signal.aborted && owner.dialog.open && owner.dialog.isConnected && current()
+      const { detail, revision } = state
+      if (!valid() || detail.lifecycle.status !== 'current') {
+        pane.append(node('p','cv-sys','Ticket unavailable'))
+        return pane
       }
-      const revision = state.revision
-      number.textContent = /^\d+$/.test(key.ticket) ? '#'+key.ticket : key.ticket
-      text.textContent = title
+      const number = '#'+key.ticket
+      const meta = node('div','bm-meta'), tools = node('div','bm-native')
+      header.heading.replaceChildren(node('span','bm-num tk-id',number+' '),node('span','tk-title',title))
+      header.name.append(meta)
+      header.tools.prepend(tools)
+      const body = node('div','tk-body'), bar = labelled(node('nav','bm-tabs'),'Ticket sections','tablist')
+      const conditions = labelled(node('section','bm-conditions'),'Build snapshot')
+      pane.append(conditions,bar,body)
+      state.signal.addEventListener('abort',()=>{ meta.remove(); tools.remove() },{ once:true })
+      pane.addEventListener('focusin',event=>{ editing = (event.target as HTMLElement).tagName==='TEXTAREA' })
       const status = node('span','bm-st '+detail.lifecycle.value.state.toLowerCase())
       status.append(node('i'), detail.lifecycle.value.state)
       if (plan?.qpos != null) status.append(' · Q'+plan.qpos)
       meta.append(status,node('span','',key.repository))
       if (plan?.snapshot) buildConditions(conditions,plan.snapshot)
-      if (reader.subscribe && !state.live) tools.append(button('cv-more','Reconnect',()=>{ if (valid()) control.reconnect() }))
       const description = node('section','bm-doc'), article = node('article','bm-art')
       let local
       try { local = options.context?.({ ...key },revision) } catch { /* The description has an independent owner. */ }
-      if (!valid()) return
+      if (!valid()) return pane
       if (local && local.revision === revision && same(local.key,key)) {
-        article.append(node('small','bm-src',number.textContent),node('p','bm-sum',local.description))
+        article.append(node('small','bm-src',number),node('p','bm-sum',local.description))
         const open = local.openNative
         if (open) tools.append(button('cv-more','Open ticket',()=>{ if (valid()) open() }))
       } else article.append(node('p','bm-sum',detail.progress.status === 'current' && detail.attempt.status === 'current' &&
@@ -144,9 +143,8 @@ export function ticketPanel(reader: DetailReader, now: () => number, options: Ti
       description.append(article,side)
       const panels = new Map<string,HTMLElement>()
       const log = (source: string) => transcript(source,state.history[source],detail,async () => {
-        if (!valid()) return null
-        await control.loadEarlier(source)
-        return valid() ? control.state.history[source] : null
+        const entries = valid() ? await state.loadEarlier(source) : null
+        return valid() ? entries : null
       })
       const chat = node('section','cv-main')
       const history = log('chat')
@@ -158,9 +156,9 @@ export function ticketPanel(reader: DetailReader, now: () => number, options: Ti
           if (!mount || (slot === 'chat' && !attempt)) continue
           const area = node('div','tk-'+slot)
           chat.append(area)
-          try { mount({ key, root:area, viewer:{...viewer}, revision, attempt, current:valid, signal:owner.signal }) }
+          try { mount({ key, root:area, viewer:{...viewer}, revision, attempt, current:()=>state.current() && valid(), signal:state.signal }) }
           catch { area.replaceChildren(node('p','cv-sys','Control unavailable')) }
-          if (!valid()) return
+          if (!valid()) return pane
         }
       }
       if (state.history.chat || chat.querySelector('.tk-chat:not(:empty),.tk-request:not(:empty)')) {
@@ -172,22 +170,12 @@ export function ticketPanel(reader: DetailReader, now: () => number, options: Ti
       if (state.history.review) panels.set('Review',log('review'))
       const select = tabs(bar,body,panels,name=>{ selected=name })
       select(panels.has(selected) ? selected : panels.keys().next().value!)
-      if (!chat.hidden) {
+      if (!chat.hidden) queueMicrotask(()=>{
+        if (!valid() || chat.hidden) return
         history.scrollTop = history.scrollHeight
-        if (focused) chat.querySelector('textarea')?.focus({ preventScroll: true })
-      }
-      focused = false
+        if (editing) chat.querySelector('textarea')?.focus({ preventScroll:true })
+      })
+      return pane
     }
-    const control = new TicketDetailController(reader, reset)
-    signal.addEventListener('abort', () => {
-      clear()
-      control.close()
-      dialog.close()
-      dialog.remove()
-    }, { once:true })
-    root.append(dialog)
-    dialog.showModal()
-    heading.focus()
-    if (!control.open(key)) close()
   }
 }

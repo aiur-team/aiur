@@ -38,15 +38,13 @@ Use absolute paths for the consumer and browser tools. Install both Request pack
 
 The offline browser sends one choice to an in-memory project, loses the reply and reopens the ticket. No external notification leaves the host.
 
-## Move the dialog to Ticket Details
+## One ticket, one dialog
 
-The installed package currently exposes the controller. When [#9285](https://github.com/aiur-team/aiur/issues/9285) exports `mountTicketDetail`, replace the dialog and controller in `ticketPanel` with one mount per board selection. Pass the selected incarnation, scoped reader, clock and opener. Dispose on the selection signal. Return dismissal to Build once. Never mount a second dialog or subscribe twice.
+Build passes the current ticket, reader, clock and opener to `mountTicketDetail` from `@aiur/ticket-details/view`.
 
-- **Ticket Details** owns the selection, evidence and page reads, permission changes, slot lifetimes, native link, keyboard dismissal and focus return. Build supplies a fallback if the opener left the board.
-- **Dashboard** keeps the V0 layout, tabs, responsive styles, queue and wave. Render the owner's evidence in those regions. If the mount lacks a region or disposal hook, add it there before cutting over.
-- **Host** supplies only granted actions. Bind the existing Chat and Request adapters to the owner's current slots. Keep draft and receipt reconciliation in Conversation Widget. Keep Command submission in Request.
-
-Run the same installed browser check after the swap. Require one subscription per opening, one dismissal and no draft or authority transfer on replacement.
+- **Ticket Details** reads the evidence, keeps one subscription and owns refresh, keyboard dismissal and focus. Loading earlier history preserves the open panel and draft.
+- **Dashboard** renders the ticket tabs, queue, wave and direct links. Selecting a dependency replaces the panel. Closing returns to the original row or its fallback.
+- **Host** grants Chat, Request and native actions separately. Access loss or reassignment retires the old controls immediately. A changed worker cannot inherit a draft.
 
 ## Offline check
 
