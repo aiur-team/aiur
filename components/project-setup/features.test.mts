@@ -10,7 +10,7 @@ import { admitCall, settleCall, type QuotaState, type QuotaStore } from '../gith
 import { receiveComment } from '../repository-mirror/comment.ts'
 import { checkpointSweep, type Ports } from '../repository-mirror/sweep.ts'
 import { listDestinations, selectDestination, type DestinationHost } from './src/destinations.ts'
-import { applyAccess, matchAccess, previewAccess, type AccessHost, type AccessState } from './src/access.ts'
+import { applyAccess, matchAccess, previewAccess, recoverAccess, type AccessHost, type AccessState } from './src/access.ts'
 
 const project = 'demo'
 const pin = { kind: 'local', host: 'station', instance: 'first' } as const
@@ -61,7 +61,7 @@ async function fixture(edge: Edge) {
   }
   const { endpoint, receiver: actual, method, target } = plan.route
   const incoming = { endpoint, receiver: actual, method, target, headers: {} }
-  return { host, state, receipt, incoming, match: (change = {}) => matchAccess(edge, host, { ...incoming, ...change }) }
+  return { host, state, plan, receipt, incoming, match: (change = {}) => matchAccess(edge, host, { ...incoming, ...change }) }
 }
 
 test('local, private Serve and explicit public Funnel use a live host grant even when the URL is reused', async () => {
@@ -134,6 +134,79 @@ test('the registry finds a second machine for a private route without a platform
   registry.delete('studio')
   const ended = await preview()
   assert.deepEqual([ended.action, ended.route, ended.gaps], ['none', null, ['gateway']])
+})
+
+test('a private dashboard link returns on a new local port after two approvals, lost replies and a restarted reader', async () => {
+  const { host, state, plan, receipt, incoming, match } = await fixture('serve')
+  const funnel = await fixture('funnel')
+  // Each edge has its own native slot. The public one is only here to show that it stays the same.
+  const edits: string[] = []
+  let silent = false
+  const native: AccessHost = {
+    inspect(edge) { if (silent) throw Error('no answer'); return (edge === 'serve' ? host : funnel.host).inspect(edge) },
+    change(step) {
+      edits.push(step.action + ' ' + step.route.edge + ' ' + step.route.target)
+      ;(step.route.edge === 'serve' ? host : funnel.host).change(step)
+      silent = true
+      throw Error('lost reply')
+    },
+  }
+  const other = structuredClone(funnel.state)
+  // The owner keeps the original preview and its receipt. Every reader below starts from this text alone.
+  const file = JSON.stringify({ plan, receipt })
+  const load = (): { plan: typeof plan, receipt: { installedBy: string, revision: string, settings: string } } => JSON.parse(file)
+  assert.ok(match())
+
+  // The dashboard restarts on another port, with new settings and a new lifetime. The old grant is still there.
+  Object.assign(state, { port: 4001, settings: 'restarted', nowMs: 25, expiresAtMs: 40 })
+  assert.equal(match(), null)
+  assert.equal(match({ target: incoming.target.replace('4000', '4001') }), null)
+  assert.deepEqual(previewAccess('serve', native).gaps, ['occupied slot'])
+  assert.equal(applyAccess(load().plan, load().plan.planDigest, native), 'stale')
+  assert.equal(previewAccess('serve', native, load().receipt).action, 'none')
+
+  // First step: the live slot is exactly the saved installation, so its removal can be reviewed.
+  assert.deepEqual(recoverAccess(load().plan, native), receipt)
+  const before = load().plan.route!
+  const old: AccessHost = { ...native, inspect: edge => ({ ...native.inspect(edge), port: Number(new URL(before.target).port), expiresAtMs: before.expiresAtMs }) }
+  const undo = previewAccess('serve', old, load().receipt)
+  assert.deepEqual([undo.action, undo.route], ['remove', before])
+  assert.equal(applyAccess(undo, load().plan.planDigest, old), 'stale')
+  assert.equal(applyAccess(undo, undo.planDigest, old), 'unknown')
+  assert.equal(recoverAccess(undo, native), 'unknown')
+  silent = false
+  assert.equal(recoverAccess(JSON.parse(JSON.stringify(undo)), native), 'removed')
+
+  // Another service that takes the free slot meanwhile stays. The removal is no longer confirmed either.
+  const free = structuredClone(state)
+  state.revision = '9'
+  state.mapping = { route: { ...before, target: 'http://127.0.0.1:9000/api/v1/dashboard' }, installedBy: 'someone else' }
+  assert.equal(recoverAccess(undo, native), 'unknown')
+  const blocked = previewAccess('serve', native)
+  assert.deepEqual([blocked.action, blocked.gaps], ['none', ['occupied slot']])
+  assert.equal(applyAccess(blocked, blocked.planDigest, native), 'stale')
+  Object.assign(state, free, { revision: '10', mapping: null })
+
+  // Second step: a new preview with its own approval. Neither earlier approval counts.
+  const next = previewAccess('serve', native)
+  assert.deepEqual([next.action, next.route?.endpoint, next.route?.target], ['add', before.endpoint, before.target.replace('4000', '4001')])
+  for (const used of [undo.planDigest, load().plan.planDigest]) assert.equal(applyAccess(next, used, native), 'stale')
+  assert.equal(applyAccess(next, next.planDigest, native), 'unknown')
+  silent = false
+  const renewed = recoverAccess(JSON.parse(JSON.stringify(next)), native)
+  assert.ok(typeof renewed === 'object')
+  assert.deepEqual(edits, ['remove serve ' + before.target, 'add serve ' + next.route!.target])
+
+  // The same private address works again only after the owner grants the new installation.
+  const target = next.route!.target
+  assert.equal(match({ target }), null)
+  assert.deepEqual(previewAccess('serve', native).gaps, ['route grant'])
+  state.grant = renewed
+  assert.deepEqual(match({ target }), next.route)
+  assert.equal(match(), null)
+  assert.equal(next.route?.audience, 'tailnet')
+  assert.deepEqual(funnel.state, other)
+  assert.ok(funnel.match())
 })
 
 test('only a signed comment enters the hook. A bounded read repairs the gap while local access stays available', async t => {

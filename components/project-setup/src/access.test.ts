@@ -1,6 +1,7 @@
 import test from 'node:test'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
+import { isDeepStrictEqual } from 'node:util'
 import { checkTable } from '../../verify/src/table.ts'
 import { inspect, type Plan } from '../../verify/src/evidence.ts'
 import assert from 'node:assert/strict'
@@ -295,6 +296,61 @@ test('Verify compares the BO-54 access matrix with the native writes and catches
   const observed = inspect(plan, [checkTable(table, run)])
   assert.equal(observed.status, 'passed', JSON.stringify(observed.failure ?? observed.reason))
   assert.equal(observed.checked, 1536)
+})
+
+test('Verify moves a saved private link to a new port and leaves every other occupant alone', () => {
+  const slots = ['saved', 'other installer', 'other target', 'replaced', 'absent', 'unknown'] as const
+  const approvals = ['both', 'removal', 'addition', 'original'] as const
+  type Input = { slot: typeof slots[number], approved: typeof approvals[number], receiver: boolean, listening: boolean }
+  const rows: { label: string, input: Input, expected: string }[] = []
+  for (const slot of slots) for (const approved of approvals) for (const receiver of [true, false]) for (const listening of [true, false]) {
+    const input = { slot, approved, receiver, listening }
+    const start = slot === 'saved' && receiver && listening
+    const expected = start && approved === 'both' ? 'moved' : start && approved === 'removal' ? 'removed' : 'untouched'
+    rows.push({ input, label: Object.values(input).join(' '), expected })
+  }
+  function run({ slot, approved, receiver, listening }: Input, trustLiveSlot = false) {
+    const { host, state, writes } = fixture()
+    const original = previewAccess('serve', host)
+    let receipt = applyAccess(original, original.planDigest, host)
+    assert.ok(typeof receipt === 'object' && original.route && state.mapping && state.mapping !== 'unknown')
+    state.grant = receipt
+    if (slot === 'other installer') state.mapping.installedBy = 'someone else'
+    if (slot === 'other target') state.mapping.route.target = 'http://127.0.0.1:9000/api/v1/dashboard'
+    if (slot === 'replaced') state.revision = '7'
+    if (slot === 'absent') state.mapping = null
+    if (slot === 'unknown') state.mapping = 'unknown'
+    if (!receiver) state.receiver = 'box2'
+    Object.assign(state, { port: 4001, settings: 'restarted', nowMs: 25, expiresAtMs: 40, listener: listening ? 401 : null })
+    const held = structuredClone(state), before = writes()
+    if (trustLiveSlot && state.mapping && state.mapping !== 'unknown') receipt = { ...receipt, installedBy: state.mapping.installedBy! }
+    const { target, expiresAtMs } = original.route
+    const old = { ...host, inspect: () => ({ ...host.inspect('serve'), port: Number(new URL(target).port), expiresAtMs }) }
+    assert.equal(isDeepStrictEqual(recoverAccess(original, host), receipt), slot === 'saved' && receiver)
+    // Continue even when that readback says no. The removal has to refuse on its own.
+    if (previewAccess('serve', host).gaps.join() === 'occupied slot') {
+      const undo = previewAccess('serve', old, receipt)
+      const yes = approved === 'both' || approved === 'removal'
+      if (applyAccess(undo, yes ? undo.planDigest : original.planDigest, old) === 'removed') {
+        const next = previewAccess('serve', host)
+        applyAccess(next, approved === 'both' ? next.planDigest : undo.planDigest, host)
+      }
+    }
+    if (writes() === before) { assert.deepEqual(state, held); return 'untouched' }
+    if (state.mapping === null) return 'removed'
+    assert.ok(state.mapping !== 'unknown' && state.mapping.route.target === 'http://127.0.0.1:4001/api/v1/dashboard')
+    // The grant of the first installation opens nothing at the new port.
+    assert.equal(matchAccess('serve', host, { ...state.mapping.route, headers: {} }), null)
+    return 'moved'
+  }
+  const plan = comparison('applyAccess', 'A changed port moves only the exact saved installation, one approval for each edit.',
+    'Six slot states, four sets of approvals, same or other receiver, answering or silent new port.', 96)
+  const observed = inspect(plan, [checkTable({ plan, rows, positive: 'saved both true true',
+    trace: { observationId: 'port-change', attempt: 'offline', evidence: 'route changes' },
+    control: { label: 'other installer both true true', wrong: 'moved', run: input => run(input, true) },
+  }, run)])
+  assert.equal(observed.status, 'passed', JSON.stringify(observed.failure ?? observed.reason))
+  assert.equal(observed.checked, 96)
 })
 
 test('remote routes stop at their own deadline and remain removable while local access stays available', () => {

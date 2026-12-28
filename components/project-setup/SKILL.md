@@ -38,6 +38,17 @@ Keep the installation receipt with the owner. A remote handoff needs a current r
 
 After a lost response, use `recoverAccess` with the original preview for readback only. An unknown result remains unresolved. Preview removal with the exact installation receipt. Stop for separate approval.
 
+#### Restore a private link after a port change
+
+A restart can move the dashboard to another local port. The saved link then shows `occupied slot` and stops working. That grants no edit. Continue only if this is the single gap and the owner still has the original preview and its receipt.
+
+1. Call `recoverAccess` with the original preview. Continue only if the result equals the saved receipt.
+2. Preview the removal with that receipt. Use a host view that replaces only `port` and `expiresAtMs` with the values of the saved route. Everything else stays a live reading. Get approval for this exact plan and apply it.
+3. After `removed`, preview the new port on the unchanged host. Show the new target and expiry. Get a second approval, then apply it. The private address stays the same.
+4. The owner issues a new route grant for the new receipt. The old grant opens nothing.
+
+Leave the slot alone if the installation, target, receiver or revision differs, or cannot be read. Never copy a receipt from the live slot. After a lost reply, read back with `recoverAccess` and the preview of that step. The [example](features.test.mts) runs all steps offline.
+
 ### Find a second machine only when requested
 
 Use `listDestinations` from `@aiur/project-setup/destinations` with the trusted host of Machine Gateway. Its registry is enough when no platform tool is available. Never scan a network, enroll a machine or fill the registry from a cached hint. A machine that is not enrolled or not permitted is left out. Pass an ID as `named` only if the operator typed it, to show why it cannot be used.
