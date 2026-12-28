@@ -78,8 +78,10 @@ function settleGroup(operations: QueueRecord['operations'], original: Submission
   // The host can retain group metadata on a departure. Its receipt covers only the named entry.
   if (read.exit) {
     const result = confirmLanding(original, read, resolution(current))
-    if (result.kind === 'left' && !current.associatedAt) current.settlement = result
-    return
+    if (result.kind === 'left') {
+      if (!current.associatedAt) current.settlement = result
+      return
+    }
   }
 
   const updates = new Map<Operation, Resolution>()
@@ -121,9 +123,11 @@ async function settle(store: QueueStore, host: QueueHost, observation: Queued) {
     if (!current || !same(current.observation, observation)) return
     rememberMembership(operations, original, read)
     if (settled(current)) return
-    if (read.admissions && read.admissions.length > 1) {
-      settleGroup(operations, original, read)
-      return
+    const { admissions } = read
+    if (admissions !== undefined) {
+      if (!Array.isArray(admissions)) return
+      if (admissions.length > 1) return settleGroup(operations, original, read)
+      if (admissions.length === 1 && !same(admissions[0], original)) return
     }
     const result = confirmLanding(original, read, resolution(current))
     if (result.kind !== 'left' || !current.associatedAt) current.settlement = result

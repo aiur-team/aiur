@@ -255,6 +255,24 @@ function joinedRead(admissions: Submission[]): LandingRead {
   }
 }
 
+test('a group can land with exit status, while a contradictory receipt still holds the entire group', async t => {
+  const store = shared(t), { sim, host } = provider()
+  await resumeQueue(store(), host, [ask('one', 'M', [1]), ask('two', 'M', [2])])
+  const admissions: Submission[] = []
+  await resumeQueue(store(), { ...host, async landing(plan) { admissions.push(plan); return undefined } }, [])
+  const observe = (request: Submission, removed: boolean) => resumeQueue(store(), {
+    ...host, async landing(plan) {
+      if (plan.key !== 'one') return
+      return { ...joinedRead(admissions), exit: { request, tip: 'S', complete: true, active: [],
+        open: removed, removedWithoutLanding: removed, reason: removed ? 'removed' : 'merged' } }
+    },
+  }, [])
+  for (const item of admissions)
+    assert.deepEqual(states(await observe(item, true)), ['one queued', 'two queued'])
+  assert.deepEqual(states(await observe(admissions[0], false)), ['one landed', 'two landed'])
+  assert.deepEqual(sim.sent, ['one', 'two'])
+})
+
 test('a verified exit can retain its old group and frees only its own admission', async t => {
   for (const grouped of [true, false]) {
     const store = shared(t), { sim, host } = provider()
@@ -271,6 +289,8 @@ test('a verified exit can retain its old group and frees only its own admission'
     const changed = { ...admissions[1], proofRefs: ['different'] }
     assert.deepEqual(states(await observe([admissions[0], changed])), ['one queued', 'two queued'])
     assert.deepEqual(states(await observe([admissions[0], admissions[0]])), ['one queued', 'two queued'])
+    assert.deepEqual(states(await observe([admissions[1]])), ['one queued', 'two queued'])
+    assert.deepEqual(states(await observe([{ ...admissions[0], proofRefs: ['other'] }])), ['one queued', 'two queued'])
     const original = grouped ? admissions : undefined
     const first = await observe(original)
     assert.deepEqual(states(first), ['one left', 'two queued'])
