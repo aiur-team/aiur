@@ -8,11 +8,13 @@
     "dist/commands.js", "dist/commands.d.ts",
     "dist/invoke.js", "dist/invoke.d.ts",
     "dist/output.js", "dist/output.d.ts",
+    "dist/process.js", "dist/process.d.ts",
     "NOTICE"
   ],
   "exports": {
     "./commands": { "types": "./dist/commands.d.ts", "import": "./dist/commands.js" },
     "./invoke": { "types": "./dist/invoke.d.ts", "import": "./dist/invoke.js" },
-    "./output": { "types": "./dist/output.d.ts", "import": "./dist/output.js" }
+    "./output": { "types": "./dist/output.d.ts", "import": "./dist/output.js" },
+    "./process": { "types": "./dist/process.d.ts", "import": "./dist/process.js" }
   }
 }
