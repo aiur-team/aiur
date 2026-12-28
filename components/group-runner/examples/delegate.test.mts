@@ -7,7 +7,6 @@ import { createHash } from 'node:crypto'
 import { appendFileSync, chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync,
   renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { stripTypeScriptTypes } from 'node:module'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { test } from 'node:test'
@@ -19,10 +18,10 @@ const read = (file: string) => JSON.parse(readFileSync(file, 'utf8'))
 const write = (file: string, data: unknown) => writeFileSync(file, JSON.stringify(data))
 const subject = "import {test} from 'node:test'; import assert from 'node:assert/strict'; test('trim',()=>assert.equal(' x','x'))"
 
-// This function also runs as the isolated client. No Aiur source imports survive
-// the type strip. All Runner operations come from the installed package.
+// Only the parent test loads the packer. The isolated client gets every
+// Runner operation from the installed package.
 async function client(action: string) {
-  const pkg = '@fixture/runner/'
+  const pkg = '@aiur/group-runner/'
   const runner = { ...await import(pkg + 'attempt'), ...await import(pkg + 'session'), ...await import(pkg + 'recovery') }
   assert.ok(!('retireSession' in runner))
   const { reproduceFailure } = await import('./delegate.mjs')
@@ -131,47 +130,39 @@ async function client(action: string) {
 
 if (process.argv[2] === 'fixture-client') {
   await client(process.argv[3])
-} else test('offline consumer recovers one lost turn and independently verifies the whole task', { timeout: 60_000 }, t => {
-  const root = mkdtempSync(join(tmpdir(), 'runner-consumer-'))
+} else test('offline consumer recovers one lost turn and independently verifies the whole task', { timeout: 60_000 }, async t => {
+  const { pack } = await import('../../../scripts/packages/pack.mts')
+  const { consumerRoot, install } = await import('../../../scripts/packages/isolated.mts')
+  const root = consumerRoot()
   t.after(() => rmSync(root, { recursive: true, force: true }))
-  const pack = join(root, 'pack'), app = join(root, 'app')
-  for (const dir of [pack, app, join(app, 'start'), join(app, 'work')]) mkdirSync(dir)
-  const env = { PATH: process.env.PATH, HOME: root, npm_config_cache: join(root, 'cache'), npm_config_offline: 'true',
-    npm_config_update_notifier: 'false' }
+  const bundles = pack(mkdtempSync(join(root, 'pack-')), ['group-runner'])
+  assert.deepEqual(bundles.map(b => b.owner.manifest.name), ['@aiur/group-runner'])
+  const app = install(root, bundles)
+  t.diagnostic('@aiur/group-runner ' + bundles[0].size + ' bytes ' + bundles[0].integrity)
+  const path = (name: string) => join(app, name)
+  mkdirSync(path('start'))
+  mkdirSync(path('work'))
+  const env = { PATH: process.env.PATH, HOME: root, TMPDIR: root }
   function invoke(cwd: string, bin: string, args: string[], exit = 0) {
     const result = spawnSync(bin, args, { cwd, env, encoding: 'utf8', timeout: 20_000 })
     assert.ifError(result.error)
     assert.equal(result.status, exit, result.stdout + result.stderr)
     return result.stdout
   }
-  const emit = (source: string, out: string) => {
-    const js = stripTypeScriptTypes(readFileSync(new URL(source, import.meta.url), 'utf8'))
-    writeFileSync(out, source.startsWith('../src/') ? js.replaceAll(/from '(\.\/\w+)\.ts'/g, "from '$1.mjs'") : js)
+  for (const [source, file] of [['./delegate.mts', 'delegate.mjs'], ['./delegate.test.mts', 'client.mjs']]) {
+    writeFileSync(path(file), stripTypeScriptTypes(readFileSync(new URL(source, import.meta.url), 'utf8')))
   }
-  for (const name of ['identity', 'checks', 'progress', 'session']) emit('../src/' + name + '.ts', join(pack, name + '.mjs'))
-  const exports: Record<string, string> = {}
-  for (const name of ['attempt', 'session', 'recovery']) {
-    const entry = name === 'session' ? 'public-session' : name
-    exports['./' + name] = './' + entry + '.mjs'
-    emit('../src/' + entry + '.ts', join(pack, entry + '.mjs'))
-  }
-  write(join(pack, 'package.json'), { name: '@fixture/runner', version: '0.0.0', exports })
-  const tar = invoke(pack, 'npm', ['pack', '--offline', '--ignore-scripts', '--silent']).trim()
-  const file = join(pack, tar)
-  write(join(app, 'package.json'), { private: true })
-  invoke(app, 'npm', ['install', '--offline', '--ignore-scripts', '--no-audit', '--no-fund', '--install-links', file])
-  const installed = read(join(app, 'node_modules/@fixture/runner/package.json'))
-  assert.deepEqual(Object.keys(installed.exports).sort(), ['./attempt', './recovery', './session'])
-  t.diagnostic('fixture @fixture/runner/{attempt,session,recovery} sha256=' + hash(readFileSync(file)))
-  emit('./delegate.mts', join(app, 'delegate.mjs'))
-  emit('./delegate.test.mts', join(app, 'client.mjs'))
-  const path = (name: string) => join(app, name)
   // B is an empty working directory. Only the installed client, independent
   // records and the now quiescent fixture workspace are shared.
   const second = join(root, 'second')
   mkdirSync(second)
-  const call = (action: string, exit = 0, ...args: string[]) => invoke(action === 'start' ? app : second,
-    process.execPath, [path('client.mjs'), 'fixture-client', action, app, ...args], exit)
+  const call = (action: string, exit = 0, ...args: string[]) => {
+    const start = action === 'start'
+    const permissions = ['--permission', '--allow-fs-read=' + app, '--allow-fs-write=' + (start ? app : path('reads'))]
+    if (start) permissions.push('--allow-child-process')
+    return invoke(start ? app : second, process.execPath,
+      [...permissions, path('client.mjs'), 'fixture-client', action, app, ...args], exit)
+  }
   const recover = () => JSON.parse(call('recover'))
   const git = (...args: string[]) => invoke(path('work'), 'git', args)
   git('init', '--quiet', '--template=')

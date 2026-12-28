@@ -34,7 +34,9 @@ const fixtures: Record<string, string[]> = {
   'group-runner/test/profile.test.mts': packet,
   'group-runner/test/handoff.test.mts': packet,
   'group-runner/features.test.mts': ['components/group-runner/examples/peer.mts'],
-  'group-runner/examples/delegate.test.mts': ['components/group-runner/examples/delegate.mts'],
+  'group-runner/examples/delegate.test.mts': [
+    'components/group-runner/examples/delegate.mts', 'LICENSE', 'NOTICE', 'scripts/packages/compile.mts',
+  ],
   'group-skills/features.test.mts': ['.agents/skills/aiur-tdd/SKILL.md', '.agents/skills/aiur-typescript/SKILL.md'],
   'group-build-order/features.test.mts': [design + 'graph.json'],
   'group-delivery/features.test.mts': ['scripts/test-components.mts'],

@@ -603,12 +603,23 @@ test('a shared packer change checks all packages without starting unrelated suit
   assert.ok(!select(verify('src/page.ts')).checks.includes('checks/package-types.test.mjs'))
 })
 
+test('the disconnect exercise follows the Runner tarball and its installed entries', () => {
+  const delegate = runner('examples/delegate.test.mts')
+  assert.deepEqual(select('scripts/packages/isolated.mts').tests, [sdk, delegate])
+  for (const input of ['LICENSE', 'NOTICE', 'scripts/packages/compile.mts', 'scripts/packages/pack.mts',
+    runner('package.json'), runner('examples/delegate.mts'), runner('src/attempt.ts'),
+    runner('src/public-session.ts'), runner('src/recovery.ts')]) {
+    assert.ok(tests(select(input), delegate), input)
+  }
+  for (const other of ['scripts/packages/check.mts', runner('examples/peer.mts'), runner('src/usage.ts')])
+    assert.ok(!tests(select(other), delegate), other)
+})
+
 test('the independent SDK reader follows exactly the entries used by its installed clients', () => {
   for (const entry of ['aiur-sdk/bind', 'aiur-sdk/native', 'aiur-sdk/http', 'cli/invoke',
     'request/request-service/open', 'request/request-service/respond', 'shared-contracts/src/declaration']) {
     assert.ok(select('components/' + entry + '.ts').tests.includes(sdk), entry)
   }
-  assert.deepEqual(select('scripts/packages/isolated.mts').tests, [sdk])
   assert.ok(!select('components/incident-alerts/src/open.ts').tests.includes(sdk))
 })
 
