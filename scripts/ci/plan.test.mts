@@ -26,7 +26,8 @@ const subscription = ['aiur-sdk','cli','event-journal','shared-contracts']
 const cliHosts = [...new Set([...operator, ...subscription])].sort()
 const landing = ['merge-queue','review-policy']
 const family = ['group-providers','group-runner', ...landing]
-const running = [...progress.filter(name => name !== 'group-providers'), ...landing].sort()
+const restart = ['configuration','group-queue','group-runner','host-capacity','project-runtime']
+const running = [...new Set([...progress.filter(name => name !== 'group-providers'), ...landing, ...restart])].sort()
 const session = [...running, 'group-usage'].sort()
 const verify = (path: string) => owner('verify', path)
 const tests = (p: ReturnType<typeof plan>, path: string) => p.tests.some(file => file === path)
@@ -465,15 +466,17 @@ test('installed handoffs follow their public inputs without installing the other
 test('review and landing install together only for the affected handoff', () => {
   assert.deepEqual(select('scripts/packages/cases/landing.test.mjs').packages, landing)
   assert.deepEqual(select('scripts/packages/cases/review-family.handoff.test.mjs').packages, family)
-  assert.deepEqual(select(owner('review-policy', 'policy.ts')).packages, family)
+  const recovery = ['group-delivery','group-tickets', ...landing]
+  assert.deepEqual(select('scripts/packages/cases/queue-recovery.handoff.test.mjs').packages, recovery)
+  assert.deepEqual(select(owner('review-policy', 'policy.ts')).packages, [...new Set([...family, ...recovery])].sort())
   const description = ['group-tickets','merge-queue','pr-evidence-check']
   assert.deepEqual(select('scripts/packages/cases/description.handoff.test.mjs').packages, description)
   assert.deepEqual(select(owner('merge-queue', 'src/enqueue.ts')).packages,
-    [...new Set([...family, ...description])].sort())
+    [...new Set([...family, ...description, ...recovery])].sort())
   const batch = ['group-delivery','merge-queue']
   assert.deepEqual(select('scripts/packages/cases/batch-arrivals.handoff.test.mjs').packages, batch)
   assert.deepEqual(select(owner('group-delivery','src/landing.ts')).packages, batch)
-  assert.deepEqual(select(owner('merge-queue', 'src/observe-landing.ts')).packages, ['group-delivery', ...landing])
+  assert.deepEqual(select(owner('merge-queue', 'src/observe-landing.ts')).packages, recovery)
   assert.deepEqual(select(owner('merge-queue', 'src/enqueue.test.ts')).packages, [])
 })
 
@@ -491,9 +494,11 @@ test('recovery cases install only callers of the affected public entry', () => {
   assert.deepEqual(select(owner('event-journal', 'retained.ts')).packages, replay)
   assert.deepEqual(select(owner('group-workflow', 'instance.ts')).packages, resume)
   assert.deepEqual(select(owner('group-tickets', 'src/reconcile.ts')).packages,
-    [...resume, 'merge-queue', 'pr-evidence-check'].sort())
+    [...new Set([...resume, 'group-delivery', ...landing, 'pr-evidence-check'])].sort())
   assert.deepEqual(select('scripts/packages/cases/progress.test.mjs').packages, progress)
   assert.deepEqual(select(runner('src/progress.ts')).packages, [...session, 'spend-limits'])
+  assert.deepEqual(select('scripts/packages/cases/restart-peers.handoff.test.mjs').packages, restart)
+  assert.deepEqual(select(owner('project-runtime','src/launch.ts')).packages, restart)
   const retirement = ['group-runner','spend-limits']
   assert.deepEqual(select('scripts/packages/cases/nonstart.handoff.test.mjs').packages, retirement)
   assert.deepEqual(select(owner('spend-limits','settle.ts')).packages, retirement)
