@@ -7,6 +7,7 @@ import { modelsFor } from './proofs.mts'
 import { apiGenerator, design, wireInputs, wireModel } from './inputs.mts'
 import type { Tree } from './revisions.mts'
 
+const selectorTest = 'scripts/ci/plan.test.mts'
 const generatorTest = 'scripts/api-docs.test.mts'
 const repository = /^checks\/[^/]+\.test\.mjs$/
 const component = /^components\/[a-z][a-z0-9-]*\//
@@ -95,7 +96,8 @@ export function plan(before: Tree | undefined, head: Tree, changes?: string[]) {
   const audit = !before || !changes
   const generatorChanged = diff.some(apiGenerator)
   const apiIndex = audit || generatorChanged || diff.includes('docs/api.json')
-  const full = audit ? 'audit or unavailable base' : removal ?? diff.map(broadReason).find(Boolean)
+  const shared = diff.filter(path => path !== selectorTest || !before?.has(path) || !head.has(path))
+  const full = audit ? 'audit or unavailable base' : removal ?? shared.map(broadReason).find(Boolean)
   const reasons = full ? [full] : ['changed files, their callers and declared inputs']
   const impact = full ? new Set(paths) : selectConsumers(before!, head, diff, reasons)
   const repo = full ? new Set(allChecks) : checksFor(diff, head, allChecks)
@@ -135,6 +137,6 @@ export function plan(before: Tree | undefined, head: Tree, changes?: string[]) {
     reasons.push(diff.length ? 'no executable owner for these inputs' : 'identical trees')
   }
   if (apiTools || apiIndex || diff.includes(generatorTest)) repo.add(generatorTest)
-  repo.add('scripts/ci/plan.test.mts')
+  repo.add(selectorTest)
   return { full, reasons, checks: sorted(repo), types, tests, models, api, apiTools, apiIndex, bash, crates, wire, packages, unpacked }
 }
