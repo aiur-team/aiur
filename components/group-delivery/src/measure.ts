@@ -20,14 +20,29 @@ const verify = 'delivery-speed/request_to_verification'
 const text = (value: string) => typeof value === 'string' && value.trim().length > 0
 const time = (value: number) => Number.isSafeInteger(value) && value >= 0
 
+type Permit = (scope: Scope) => boolean
+
+function permitted(scope: Scope, permits: Permit) {
+  try {
+    return Array.isArray(scope) && (scope[0] === 'factory' ? scope.length === 3 : scope[0] === 'product' && scope.length === 4) &&
+      scope.every(text) && permits(scope) === true
+  } catch { return false }
+}
+
+function includes(scope: Scope, fact: Fact) {
+  const other = fact.scope
+  return Array.isArray(other) && other.length === scope.length &&
+    scope.every((value, i) => value === other[i]) && (scope[0] !== 'product' || fact.kind === 'sample')
+}
+
 // BO-31 supplies the effective records for this frozen export. A correction
 // points to its predecessor. A replay is not a second observation.
 function reference(fact: Fact) {
   const { source, subject, occurredMs, observedMs, correction, event, kind } = fact
-  const ref = { source, subject, occurredMs, observedMs, correction, event, kind }
-  if (fact.kind !== 'sample') return ref
+  const ref = { source, subject, occurredMs, observedMs, correction, event }
+  if (kind !== 'sample') return { ...ref, kind }
   const { id, version, unit, value } = fact
-  return { ...ref, id, version, unit, value, kind: fact.kind }
+  return { ...ref, kind, id, version, unit, value }
 }
 
 // The earliest creation claim, also after the cutoff. Null when there is none or one has no usable time.
@@ -121,14 +136,10 @@ function samples(selected: Fact[], definition: Sample, gaps: string[], bad: Set<
  */
 export function measure(query: Query, permits: (scope: Scope) => boolean) {
   const { scope, fromMs, untilMs, evidenceDigest, definitions } = query
-  try {
-    if (!Array.isArray(scope) || (scope[0] === 'factory' ? scope.length !== 3 : scope[0] !== 'product' || scope.length !== 4) ||
-        !scope.every(text) || permits(scope) !== true) return 'forbidden'
-  } catch { return 'forbidden' }
+  if (!permitted(scope, permits)) return 'forbidden'
   if (!time(fromMs) || !time(untilMs) || fromMs >= untilMs || !text(evidenceDigest)) return 'invalid-window'
   const facts = query.facts
-  if (facts.some(f => !Array.isArray(f.scope) || f.scope.length !== scope.length ||
-      scope.some((value, i) => value !== f.scope[i]) || (scope[0] === 'product' && f.kind !== 'sample'))) return 'forbidden'
+  if (!facts.every(f => includes(scope, f))) return 'forbidden'
 
   // Only explicitly supplied sample definitions extend the two built-ins.
   for (const { id, version, unit } of definitions) {
@@ -204,4 +215,61 @@ export function measure(query: Query, permits: (scope: Scope) => boolean) {
   const cohortDigest = createHash('sha256').update(JSON.stringify(
     [scope, fromMs, untilMs, evidenceDigest, rows, [...unique.values()].map(reference), gaps, excluded])).digest('hex')
   return { rows, trail, tickets, later, unfinished, gaps, excluded, cohortDigest }
+}
+
+type Window = Pick<Query, 'scope' | 'fromMs' | 'untilMs' | 'evidenceDigest'> & { knownAtMs: number }
+type Measurement = Exclude<ReturnType<typeof measure>, string>
+
+/** Keep this receipt with the trusted owner. The digest identifies the result and its exact window, not the reader. */
+export type MeasurementReceipt = Window & { digest: string }
+
+function windowOf(input: Window, permits: Permit): Window | null {
+  const original = input.scope
+  if (!Array.isArray(original)) return null
+  const scope = Object.freeze([...original]) as Scope
+  if (!permitted(scope, permits)) return null
+  const { fromMs, untilMs, knownAtMs, evidenceDigest } = input
+  return { scope, fromMs, untilMs, knownAtMs, evidenceDigest }
+}
+
+function digest(window: Window, data: string) {
+  return createHash('sha256').update('measurement/v1\n').update(JSON.stringify(window)).update(data).digest('hex')
+}
+
+/**
+ * Save one measurement for replay without reading the sources again.
+ * @param query - Supply the owner's effective export at knownAtMs, inclusive, and its evidence digest.
+ * The event window is [fromMs, untilMs). A later correction requires its own export.
+ * @param permits - Check the current reader for this exact factory or product scope.
+ * @returns A trusted receipt and private report bytes. An incompatible export needs the original evidence.
+ */
+export function freezeMeasurement(query: Query & { knownAtMs: number }, permits: Permit) {
+  const window = windowOf(query, permits)
+  if (!window) return 'forbidden'
+  if (!time(window.knownAtMs) || window.knownAtMs < window.untilMs) return 'invalid-window'
+  const supplied = Array.from(query.facts)
+  if (!supplied.every(f => includes(window.scope, f))) return 'forbidden'
+  const facts = supplied.map(f => ({ scope: window.scope, ...reference(f) }))
+  // Filtering newer records could erase the only version of a corrected observation.
+  if (facts.some(f => !time(f.observedMs) || f.observedMs > window.knownAtMs)) return 'incompatible-export'
+  const report = measure({ ...window, facts, definitions: query.definitions }, permits)
+  if (typeof report === 'string') return report
+  const data = JSON.stringify(report)
+  return { receipt: { ...window, digest: digest(window, data) }, data }
+}
+
+/**
+ * Read the original measurement without loading facts or recalculating.
+ * @param receipt - Obtain the original pin independently from the trusted owner. A digest alone grants no access.
+ * @param data - The unchanged JSON string returned by freezeMeasurement.
+ * @param permits - Recheck this viewer against the pinned scope on each read.
+ * @returns A fresh copy of the report and its cutoffs, or a refusal without measurements.
+ */
+export function readMeasurement(receipt: MeasurementReceipt, data: string, permits: Permit) {
+  const window = windowOf(receipt, permits)
+  if (!window) return 'forbidden'
+  if (typeof data !== 'string' || digest(window, data) !== receipt.digest) return 'invalid-report'
+  try {
+    return { ...window, report: JSON.parse(data) as Measurement }
+  } catch { return 'invalid-report' }
 }
