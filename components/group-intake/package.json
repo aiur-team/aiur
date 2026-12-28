@@ -6,9 +6,11 @@
   "type": "module",
   "files": [
     "dist/intake-policy.js", "dist/intake-policy.d.ts",
+    "dist/submit.js", "dist/submit.d.ts",
     "NOTICE"
   ],
   "exports": {
-    "./intake-policy": { "types": "./dist/intake-policy.d.ts", "import": "./dist/intake-policy.js" }
+    "./intake-policy": { "types": "./dist/intake-policy.d.ts", "import": "./dist/intake-policy.js" },
+    "./submit": { "types": "./dist/submit.d.ts", "import": "./dist/submit.js" }
   }
 }

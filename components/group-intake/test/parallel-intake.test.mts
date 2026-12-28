@@ -2,7 +2,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { Claim } from '../src/intake-policy.ts'
-import { compareProposals, submitIntake, transferContext, type Desk, type Page, type Result, type Shelf, type Submission, type Ticket } from './parallel-intake.mts'
+import { submitIntake, transferContext, type Desk, type Page, type Result, type Shelf, type Submission, type Ticket } from '../src/submit.ts'
+
+/** Run every submission at the same time, each on its own host, and name the tickets that they ended in. */
+async function compareProposals(submissions: readonly { input: Submission, desk: Desk }[]) {
+  const results = await Promise.all(submissions.map(({ input, desk }) => submitIntake(input, desk)))
+  return { results, refs: [...new Set(results.flatMap(result => 'ref' in result ? [result.ref] : []))] }
+}
 
 const contact: Submission = { project: 'combat', actor: 'ann', workKey: 'contact-marker', consumer: 'fighting', needs: ['marker'] }
 const sound: Submission = { ...contact, actor: 'ben', consumer: 'audio', needs: ['marker', 'sample event'] }
@@ -19,18 +25,20 @@ function world(first: Ticket[] = []) {
     /** A new host. It knows nothing except the submission. */
     host: (change: Partial<Desk> = {}, tracker: Partial<Desk['tracker']> = {}): Desk => ({
       grant: actor => w.grants.get(actor),
+      recorded: async () => true,
       covers: (needs, ticket) => needs.filter(need => ticket.needs.includes(need)),
       approve: async proposal => { await arrive('approve'); w.log.push('ask ' + proposal.action); return true },
-      async tell({ key, to, ref }) { await arrive('tell'); w.log.push('tell'); if (!told.has(key)) told.set(key, { to, ref }); fail('tell') },
+      async tell({ key, to, ref }) { await arrive('tell'); w.log.push('tell'); if (!told.has(key)) told.set(key, { to, ref }); fail('tell'); return 'sent' },
       tracker: {
         async search(project) { await arrive('search'); return structuredClone({ complete: w.complete, tickets: [...tickets.values()].filter(ticket => ticket.project === project && !w.done.has(ticket.ref) && !w.hidden.has(ticket.ref)) }) },
         async resolve(_, key) { await arrive('resolve'); fail('resolve'); const ref = keys.get(key); return ref ? { ref, ...(w.done.has(ref) && { done: { needs: tickets.get(ref)!.needs } }) } : null },
-        async finished(_, ref) { return w.done.has(ref) ? { claim: w.done.get(ref)! } : null },
+        async owner(_, ref) { return tickets.get(ref)!.claim },
+        async finished(_, ref) { return w.done.has(ref) ? { claim: w.done.get(ref)!, revision: tickets.get(ref)!.revision } : null },
         async create(project, key, { needs, consumer, corrects }) {
           await arrive('create')
           w.log.push('create')
           const old = keys.get(key), ref = old ?? 'T' + (tickets.size + 1)
-          if (!old) { keys.set(key, ref); tickets.set(ref, { project, ref, revision: '1', claim: null, needs, consumers: [consumer], applied: [], ...(corrects && { corrects }) }) }
+          if (!old) { keys.set(key, ref); tickets.set(ref, { project, ref, revision: '1', claim: null, needs, consumers: [consumer], applied: [], ...(corrects && { corrects: corrects.ref }) }) }
           fail('create')
           return { kind: old ? 'exists' : 'created', ref }
         },
@@ -280,15 +288,19 @@ test('without a yes or without access nothing is written or shown', async () => 
 })
 
 test('an interrupted transfer leaves the source open, and the next one finishes without a copy too many', async () => {
+  const transfer = { source: { ref: 'old', revision: '3' }, survivor: { ref: 'kept', revision: '7', claim: null } }
   function shelves() {
-    const pages: Record<string, Page> = { old: { revision: '3', state: 'open', rows: [{ key: 'decision', text: 'Use the clip marker' }, { key: 'blocks', text: 'T5' }] }, kept: { revision: '7', state: 'open', rows: [{ key: 'own', text: 'Damage' }] } }
+    const pages: Record<string, Page> = { old: { revision: '3', state: 'open', claim: null, rows: [{ kind: 'context', key: 'decision', text: 'Use the clip marker' }, { kind: 'context', key: 'blocks', text: 'T5' }] }, kept: { revision: '7', state: 'open', claim: null, rows: [{ kind: 'context', key: 'own', text: 'Damage' }] } }
+    const named = (row: Page['rows'][number]) => row.kind === 'context' ? row.key : row.kind
     let steps = 0
     const s = { pages, stop: Infinity, before: (_step: number) => {} }
     const step = () => { s.before(++steps); if (steps === s.stop) throw new Error('interrupted') }
+    // The survivor has the approved revision, or the one that the last copy of this transfer gave it.
+    let mine = '7'
     const shelf: Shelf = {
       async read(ref) { step(); return structuredClone(pages[ref]) },
-      async copy(ref, row) { const page = pages[ref]; if (!page.rows.some(({ key }) => key === row.key)) pages[ref] = { ...page, revision: page.revision + '+', rows: [...page.rows, row] }; step() },
-      async close({ ref, expectedRevision }, survivor) { step(); if (pages[ref].revision !== expectedRevision) return 'source changed'; if (pages[survivor.ref].revision !== survivor.expectedRevision) return 'survivor changed'; pages[ref] = { ...pages[ref], state: 'closed' }; return 'closed' },
+      async copy({ survivor: { ref } }, row) { const page = pages[ref]; if (page.revision !== mine) return 'survivor changed'; if (!page.rows.some(other => named(other) === named(row))) pages[ref] = { ...page, revision: mine = page.revision + '+', rows: [...page.rows, row] }; step(); return 'saved' },
+      async close({ source: { ref, revision }, survivor }) { step(); if (pages[ref].revision !== revision) return 'source changed'; if (pages[survivor.ref].revision !== mine) return 'survivor changed'; pages[ref] = { ...pages[ref], state: 'closed', survivor: survivor.ref }; return 'closed' },
     }
     return { s, shelf, restart: () => { steps = 0; s.stop = Infinity } }
   }
@@ -296,27 +308,27 @@ test('an interrupted transfer leaves the source open, and the next one finishes 
   for (let stop = 1; stop <= 6; stop++) {
     const { s, shelf, restart } = shelves()
     s.stop = stop
-    assert.equal(await transferContext('old', 'kept', shelf), 'interrupted')
+    assert.equal(await transferContext(transfer, shelf), 'interrupted')
     assert.equal(s.pages.old.state, 'open')
     restart()
-    assert.equal(await transferContext('old', 'kept', shelf), 'closed')
-    assert.deepEqual([s.pages.old.state, s.pages.kept.rows.map(({ key }) => key)], ['closed', ['own', 'decision', 'blocks']])
+    assert.equal(await transferContext(transfer, shelf), 'closed')
+    assert.deepEqual([s.pages.old.state, s.pages.kept.rows.map(row => row.kind === 'context' && row.key)], ['closed', ['own', 'decision', 'blocks']])
     // Later edits of the survivor are its own. A repeat does not bring the rows back.
     s.pages.kept.rows = []
-    assert.deepEqual([await transferContext('old', 'kept', shelf), s.pages.kept.rows], ['closed', []])
+    assert.deepEqual([await transferContext(transfer, shelf), s.pages.kept.rows], ['closed', []])
   }
   const changes: [string, number, (pages: Record<string, Page>) => void][] = [
-    ['source changed', 5, pages => { pages.old = { ...pages.old, revision: '4', rows: [...pages.old.rows, { key: 'new', text: 'Late' }] } }],
+    ['source changed', 5, pages => { pages.old = { ...pages.old, revision: '4', rows: [...pages.old.rows, { kind: 'context', key: 'new', text: 'Late' }] } }],
     // Between the last read and the close, the survivor closes or loses what was copied.
     ['survivor changed', 6, pages => { pages.kept = { ...pages.kept, revision: '99', state: 'closed' } }], ['survivor changed', 6, pages => { pages.kept = { ...pages.kept, revision: '99', rows: [] } }], ['source changed', 6, pages => { pages.old = { ...pages.old, revision: '4' } }],
     ['survivor is closed', 5, pages => { pages.kept.state = 'closed' }], ['survivor is closed', 1, pages => { pages.kept.state = 'closed' }],
-    ['conflict', 1, pages => { pages.kept.rows = [{ key: 'decision', text: 'Use the sound' }] }], ['conflict', 5, pages => { pages.kept.rows = [] }]]
+    ['conflict', 1, pages => { pages.kept.rows = [{ kind: 'context', key: 'decision', text: 'Use the sound' }] }], ['conflict', 5, pages => { pages.kept.rows = [] }]]
   for (const [answer, at, change] of changes) {
     const { s, shelf } = shelves()
     s.before = step => { if (step === at) change(s.pages) }
-    assert.deepEqual([await transferContext('old', 'kept', shelf), s.pages.old.state], [answer, 'open'])
+    assert.deepEqual([await transferContext(transfer, shelf), s.pages.old.state], [answer, 'open'])
     if (at === 1 && answer === 'survivor is closed') assert.equal(s.pages.kept.rows.length, 1)
   }
   const { s, shelf } = shelves()
-  assert.deepEqual([await transferContext('old', 'old', shelf), s.pages.old.state], ['conflict', 'open'])
+  assert.deepEqual([await transferContext({ ...transfer, survivor: { ...transfer.survivor, ref: 'old' } }, shelf), s.pages.old.state], ['conflict', 'open'])
 })
