@@ -212,6 +212,8 @@ SOFTWARE.
     font-family: var(--aiur-font-mono);
   }
 
+  .aiur-bo-tickets { min-width: 0; }
+
   .aiur-bo-table-wrap { max-width: 100%; min-width: 0; overflow: auto; }
 
   .aiur-bo-table { width: 100%; border-collapse: collapse; font-size: var(--aiur-text-sm); }
