@@ -47,7 +47,9 @@ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
   }
 }
 .build-body dialog.tk-backdrop.bdm[open] {
-  width:min(1080px,calc(100% - 2.4rem)); height:min(820px,calc(100dvh - 2.4rem)); max-height:none;
+  container:ticket / size; --cv-gap:clamp(.5rem,var(--cv-vvh,100dvh) - 26rem,2.4rem);
+  width:min(1080px,calc(100% - 2.4rem)); height:min(820px,calc(var(--cv-vvh,100dvh) - var(--cv-gap))); max-height:none;
+  top:var(--cv-top,0px); bottom:calc(100% - var(--cv-top,0px) - var(--cv-vvh,100%));
   margin:auto; padding:0; border:1px solid var(--line-strong); border-radius:18px; overflow:hidden;
   display:flex; align-items:stretch; justify-content:flex-start; background:var(--bg-2); backdrop-filter:none;
 }
@@ -209,6 +211,23 @@ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
   .bdm .bm-ep { display:none; }
   .bm-tabs:has(:nth-child(4)) .bm-tab { padding-inline:.16rem; flex:1 0 auto; }
   .bm-h:has(.bm-native:not(:empty)) .bm-tt { flex-basis:100%; }
+}
+@container ticket (max-height:26rem) {
+  .build-body .bdm .bm-h:has(.bm-native:not(:empty)) { flex-wrap:nowrap; padding-block:.25rem; }
+  .build-body .bm-tt h2 { -webkit-line-clamp:1; }
+  .bm-conditions { max-height:2.75rem; padding-block:.2rem; }
+  .cv-log { padding-bottom:.25rem; }
+  .cv-in { margin-block:.1rem; }
+  .cv-feedback { min-height:1.1rem; padding-bottom:.2rem; }
+  .cv-feedback:empty { display:none; }
+  .tk-backdrop .cv-in textarea { max-height:max(38px,15cqh); overflow:auto; }
+  .cv-main:has(.cv-jump:not([hidden])):has(.tk-request > details:not([open])) {
+    display:grid; grid-template:minmax(0,1fr) auto auto / auto minmax(0,1fr);
+    .cv-log,.tk-chat { grid-column:1/-1; }
+    .cv-jump { margin:0 .4rem; }
+    .tk-request { max-height:none; margin:0 .35rem; }
+    .tk-request summary { padding-inline:.3rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  }
 }
 @media (prefers-reduced-motion:reduce) {
   .build-body .tk-modal.bdm { animation:none; }

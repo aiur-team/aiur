@@ -62,6 +62,7 @@ Build passes the current ticket, reader, clock and opener to `mountTicketDetail`
 
 - **Ticket Details** reads the evidence, keeps one subscription and owns refresh, keyboard dismissal and focus. Loading earlier history preserves the open panel and draft.
 - **Reading position** · In Conversation, stay near the bottom to follow new messages. Scroll up to keep the first visible reply in place on refresh. **New messages** returns to the latest reply. If the entry is missing, use **Earlier** to request more history. A new ticket opening, worker attempt or access change starts fresh.
+- **Phone keyboard** · The dialog fits the visible screen as the keyboard opens or moves. Pinch zoom leaves sizing to the browser. Without visual viewport support, the dialog uses the page height.
 - **Dashboard** renders the ticket tabs, queue, wave and direct links. Selecting a dependency replaces the panel. Closing returns to the original row or its fallback.
 - **Host** grants Chat, Request and native actions separately. Access loss or reassignment retires the old controls immediately. A changed worker cannot inherit a draft.
 
@@ -73,8 +74,8 @@ The [fixture](ticket-host.ts) binds simulated reads, transmission, grant checks 
 node components/dashboard/examples/build/verify-ticket.mjs "$consumer" "$tools" "$existing_capture_directory"
 ```
 
-Omit the last argument for no captures. Tests exercise both themes at 390 and 1440 px, simultaneous holds across a refresh, earlier history, five thousand entries, reply loss, retyping, worker change, reconnect, Request replacement, stale details, denial, focus and late callbacks. Coverage is limited to the text composer and local evidence.
+Omit the last argument for no captures. Tests exercise both themes at 320, 390 and 1440 px, simultaneous holds across a refresh, earlier history, five thousand entries, reply loss, retyping, worker change, reconnect, Request replacement, stale details, denial, focus and late callbacks. Chromium simulates keyboard resize, pan and zoom by changing the visual viewport independently of the layout. Physical keyboards and live delivery remain untested.
 
 ## Provenance
 
-Adapted from Aiur V0 `be8676b3be01919d599e82492bc8e64ec71921fc`, including `packages/aiur-ticket-detail/src/frame.mts`, `src/priv/static/build-home/modal/{header,conversation}.js` and the three `home/*-conversation.css` stylesheets. The scoped stylesheet retains the original MIT notices. V1 supplies the mounted controller and composer. Live sessions, HTTP adapters and unsafe HTML rendering are excluded.
+Adapted from Aiur V0 `be8676b3be01919d599e82492bc8e64ec71921fc`, including `packages/aiur-ticket-detail/src/frame.mts`, `src/priv/static/build-home/modal/{header,conversation,live}.js` and the three `home/*-conversation.css` stylesheets. The scoped stylesheet retains the original MIT notices. V1 supplies the mounted controller and composer. Live sessions, HTTP adapters and unsafe HTML rendering are excluded.
