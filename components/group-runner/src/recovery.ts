@@ -93,13 +93,17 @@ function admission(db: DatabaseSync, key: string) {
   return statement.get(key)
 }
 
-function currentAdmission(db: DatabaseSync, key: string) {
+function busyTimeout(db: DatabaseSync) {
+  const wait = db.prepare('PRAGMA busy_timeout')
+  wait.setReturnArrays(false)
+  return Number(wait.get()?.timeout)
+}
+
+function currentAdmission(db: DatabaseSync, key: string, timeout = 0) {
   // An open iterator can pin an older WAL snapshot even when isTransaction is false.
   const path = db.location()
   if (!path) return admission(db, key)
-  const wait = db.prepare('PRAGMA busy_timeout')
-  wait.setReturnArrays(false)
-  const reader = new DatabaseSync(path, { readOnly: true, timeout: Number(wait.get()?.timeout) })
+  const reader = new DatabaseSync(path, { readOnly: true, timeout })
   try { return admission(reader, key) }
   finally { reader.close() }
 }
@@ -144,6 +148,9 @@ export async function recoverAttempt(key: string, after: number, source: Recover
       if (!source.refusal || source.reservations.isTransaction) return 'uncertain'
       const proof = structuredClone(await source.refusal(attempt))
       if (!matchesRefusal(proof, row, scope)) return 'uncertain'
+      // Wait before checking access. The final read must catch changes during those checks without waiting again.
+      const timeout = busyTimeout(source.reservations)
+      if (timeout && !isDeepStrictEqual(row, currentAdmission(source.reservations, key, timeout))) return 'uncertain'
       const now = source.access(attempt, generation)
       if ((now !== 'result' && now !== 'status') || read() !== undefined || source.reservations.isTransaction ||
           !isDeepStrictEqual(row, currentAdmission(source.reservations, key))) return 'uncertain'
