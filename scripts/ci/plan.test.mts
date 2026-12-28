@@ -403,7 +403,8 @@ test('pack the changed owner and installed callers without reaching into unrelat
   const entry = select(runner('src/public-session.ts'))
   assert.deepEqual(entry.packages, session)
   assert.deepEqual(entry.tests, [
-    owner('group-providers','test/admission.test.ts'), runner('examples/delegate.test.mts'), runner('src/funded.test.ts'),
+    owner('group-providers','test/admission.test.ts'), runner('examples/delegate.test.mts'),
+    runner('src/agentProgress.test.ts'), runner('src/funded.test.ts'),
   ])
   assert.deepEqual(select('scripts/packages/cases/page.test.mjs').packages, ['verify'])
 })

@@ -9,6 +9,8 @@
     "dist/attempt.js", "dist/attempt.d.ts",
     "dist/public-session.js", "dist/public-session.d.ts",
     "dist/checks.js", "dist/checks.d.ts",
+    "dist/agentProgress.js", "dist/agentProgress.d.ts",
+    "dist/milestoneCommand.js", "dist/milestoneCommand.d.ts",
     "dist/progress.js", "dist/progress.d.ts",
     "dist/session.js", "dist/session.d.ts",
     "dist/funded.js", "dist/funded.d.ts",
@@ -24,6 +26,7 @@
     "./usage": { "types": "./dist/usage.d.ts", "import": "./dist/usage.js" },
     "./profile": { "types": "./dist/profile.d.ts", "import": "./dist/profile.js" },
     "./attempt": { "types": "./dist/attempt.d.ts", "import": "./dist/attempt.js" },
+    "./agentProgress": { "types": "./dist/agentProgress.d.ts", "import": "./dist/agentProgress.js" },
     "./session": { "types": "./dist/public-session.d.ts", "import": "./dist/public-session.js" },
     "./recovery": { "types": "./dist/recovery.d.ts", "import": "./dist/recovery.js" }
   },
