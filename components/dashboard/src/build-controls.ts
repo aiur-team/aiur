@@ -1,5 +1,5 @@
 // Adapted from build-home/{tools,filters}.js at be8676b3. See build.css for the original licenses.
-import { columns, step, subset, ticketKey, type Ticket, type Board, type Column, type Display, type Density } from './build-board.ts'
+import { clippedLinks, columns, step, subset, ticketKey, type Ticket, type Board, type Column, type Display, type Density } from './build-board.ts'
 import { button, labelled, node } from './build-dom.ts'
 import { icon } from './build-icons.ts'
 
@@ -146,7 +146,10 @@ export function filterBoard(all: Board, picks: Picks, read: (scope: Filters) => 
     const selected = picks.get(name)
     if (selected) matches.push(new Set([...tags].flatMap(([key,tag])=>selected.has(tag[name] ?? '') ? [key] : [])))
   }
-  return { menus, board:matches.length ? subset(board,matches) : board }
+  const selected = matches.length ? subset(board,matches) : board
+  if (selected===all) return { menus, board:all }
+  const clipped = clippedLinks(Object.values(all.sections).flat(),Object.values(selected.sections).flat())
+  return { menus, board:{ ...selected,clipped } }
 }
 
 function filters({ menus, current, state, change, signal }: Render) {
