@@ -42,12 +42,12 @@ After a lost response, use `recoverAccess` with the original preview for readbac
 
 A restart can move the dashboard to another local port. The saved link then shows `occupied slot` and stops working. That grants no edit. Continue only if this is the single gap and the owner still has the original preview and its receipt.
 
-1. Call `recoverAccess` with the original preview. Continue only if the result equals the saved receipt.
-2. Preview the removal with that receipt. Use a host view that replaces only `port` and `expiresAtMs` with the values of the saved route. Everything else stays a live reading. Get approval for this exact plan and apply it.
-3. After `removed`, preview the new port on the unchanged host. Show the new target and expiry. Get a second approval, then apply it. The private address stays the same.
-4. The owner issues a new route grant for the new receipt. The old grant opens nothing.
+1. Read the machine again with `inspectGateway`, the current clock and the live grant. Call `recoverAccess` with the original preview. Continue only if the result equals the saved receipt.
+2. Preview the new port and keep its route as the intended repair. Only the port and the expiry may differ from the saved route. Preview the removal through [`savedSlot`](examples/restore-link.ts) with that receipt. It shows the saved port and expiry only while the live reading still asks for this repair. Get approval for this exact plan and apply it through the same view.
+3. After `removed`, read the machine again. Preview the new port on the unchanged host, show the target and expiry, get a second approval and apply it. The private address stays the same.
+4. Read the machine once more. Then the owner can issue a route grant for the new receipt. The old grant opens nothing.
 
-Leave the slot alone if the installation, target, receiver or revision differs, or cannot be read. Never copy a receipt from the live slot. After a lost reply, read back with `recoverAccess` and the preview of that step. The [example](features.test.mts) runs all steps offline.
+Leave the slot alone if the machine is denied, stale, replaced or rebooted, or if the installation, target or revision differs. If the port, expiry or login changes on the way, start again. Never copy a receipt from the live slot. After a lost reply, read back with `recoverAccess` and the preview of that step. The [example](features.test.mts) simulates the native slot, the transport and the clock. It touches no real link.
 
 ### Find a second machine only when requested
 
