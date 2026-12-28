@@ -4,7 +4,9 @@ import test from 'node:test'
 import { githubTracker } from '../group-tracker/src/github.ts'
 import { read } from '../group-tracker/src/tracker.ts'
 import { claim, type ConditionalStore, type RepositoryState } from '../work-claims/src/claim.ts'
+import { publishBranch, type BranchView, type BranchWrite } from './src/branch.ts'
 import { decide, type Snapshot } from './src/decide.ts'
+import { assessPublication } from './src/publication.ts'
 
 const enumerated = { prerequisiteCoverage: 'complete', prerequisites: [] } as const
 
@@ -111,4 +113,59 @@ test('A step that is listed twice reaches no claim until the list is repaired. A
     assert.deepEqual(await dispatch(next, [twice, [stopped], [x]]), [1, 1, 2])
     assert.deepEqual(await dispatch(anyFree, [twice, [stopped], [x]]), [2, 2, 2])
   }
+})
+
+test('The supervised pickup reconciles one original issue and ref without spending a PR place', async () => {
+  const project = 'aiur-team/aiur', repoId = '1241902373', issue = '10115'
+  const base = '98f43872a4b34270d4403c279cd9506b7c6aa9b6'
+  const tracker = githubTracker({
+    host: 'github.com', repo: project,
+    async get(path) {
+      const body = path.includes('/events') ? [] : { number: 10115, node_id: 'node-10115', state: 'open',
+        labels: [], repository_url: 'https://api.github.com/repos/' + project, body: 'Use a different branch' }
+      return { status: 200, etag: 'revision', body }
+    },
+  })
+  const row = await read({ provider: 'github', instance: 'github.com', project,
+    nativeId: issue, fields: ['nodeId'] }, tracker.fetchPage)
+  assert.ok(row.kind === 'ok' && row.generation && typeof row.values.nodeId === 'string')
+
+  const claims: RepositoryState = { leases: new Map(), receipts: new Map() }
+  const workKey = row.ref, holder = 'operator', scope = 'ticket-sources'
+  const lease = claim({ repoId, workKey, scopes: [scope], holder, op: 'pickup',
+    expectedGeneration: '0', ttlMs: 10, action: 'acquire' }, { transact: (_, apply) => apply(claims, 1) })
+  assert.ok(typeof lease === 'object')
+  const task = { project, repoId, issue, issueId: row.values.nodeId, generation: row.generation,
+    workKey, holder, scope, claimGeneration: lease.generation, role: 'writer' as const, target: 'v1',
+    base, slug: 'branch-notice', announce: true }
+  const view: BranchView = { current: structuredClone(task), branch: null, notices: [] }
+  let original: readonly BranchWrite[] = []
+  const inspect = () => publishBranch(task, { observe(_, actions) {
+    if (original.length === 0) original = actions
+    return view
+  } })
+  const first = inspect()
+  assert.ok(first.status === 'supervised' && first.next === 'create')
+  const [create, comment] = original
+  assert.ok(create.kind === 'create' && comment.kind === 'announce')
+  assert.equal(comment.issueId, task.issueId)
+  assert.equal(create.ref, 'refs/heads/aiur/10115-branch-notice')
+
+  // An operator supplies the ref creation receipt. No host callback executes a write here.
+  view.branch = { ref: create.ref, head: base, op: create.op }
+  assert.deepEqual(inspect(), { ...first, next: 'announce' })
+  view.notices = 'unknown'
+  assert.deepEqual(inspect(), { status: 'uncertain' })
+  view.notices = [{ id: '8152320744', issueId: comment.issueId, op: comment.op, body: comment.body }]
+  assert.deepEqual(inspect(), { ...first, next: 'complete' })
+  assert.deepEqual(inspect(), { ...first, next: 'complete' })
+  view.current = { ...task, generation: 'reopened' }
+  assert.deepEqual(inspect(), { status: 'withheld' })
+
+  const policy = { target: project + '/v1', revision: 'approved' }
+  const window = { ...policy, observedAtMs: 1, expiresAtMs: 10, complete: true, healthy: true,
+    limit: 0, freezeAbove: null, reserved: [], pulls: [] }
+  assert.equal(assessPublication({ ...policy, key: workKey, kind: 'reserve' }, window, 2).status, 'hold')
+  assert.deepEqual(claims.leases.get(workKey)?.scopes, [scope])
+  assert.equal(claims.receipts.size, 1)
 })
