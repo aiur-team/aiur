@@ -5,12 +5,14 @@
   "license": "Apache-2.0",
   "type": "module",
   "files": [
+    "dist/cli.js", "dist/cli.d.ts",
     "dist/open.js", "dist/open.d.ts",
     "dist/respond.js", "dist/respond.d.ts",
     "dist/submission.js", "dist/submission.d.ts",
     "NOTICE"
   ],
   "exports": {
+    "./cli": { "types": "./dist/cli.d.ts", "import": "./dist/cli.js" },
     "./open": { "types": "./dist/open.d.ts", "import": "./dist/open.js" },
     "./respond": { "types": "./dist/respond.d.ts", "import": "./dist/respond.js" }
   }
