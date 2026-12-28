@@ -3,7 +3,7 @@ import test from 'node:test'
 import { request, type Project, type Authority } from '../../request/request-service/open.ts'
 import { request as answers } from '../../request/request-service/respond.ts'
 import type { CaseLink } from './inbox.ts'
-import { takeCase, type Assignment, type CaseStore } from './assignment.ts'
+import { revisionCases, takeCase, type Assignment, type CaseStore } from './assignment.ts'
 
 const link: CaseLink = { project: 'P', source: 'requests', object: 'R', revision: 3 }
 const take = { link, key: 'K' }
@@ -161,4 +161,79 @@ test('an incomplete reference or reassignment is denied before opening a transac
     assert.equal(takeCase(input as Parameters<typeof takeCase>[0], store), 'denied')
   }
   assert.equal(calls, 0)
+})
+
+
+test('revision work requires a current source, a matching assignment and a live reader grant', () => {
+  const item = { author: 'writer', reference: 'command-on-preview-B', revision: 1 }
+  const owner = { project: 'P', items: [item], coverage: { complete: true } }
+  const ref: CaseLink = { project: 'P', source: 'revisions', object: item.reference, revision: 1 }
+  const original = { ...ref, author: item.author, open: true }
+  const key = JSON.stringify(['P', 'revisions', item.reference, 1])
+  let checked = 0
+  for (const actor of ['writer', 'editor', 'creator']) for (const allowed of [true, false]) {
+    for (const patch of [{}, { open: false }, { revision: 2 }, { object: 'another preview' }, { author: 'new' }, { project: 'Q' }]) {
+      for (const assigned of ['unassigned', 'editor', 'another project']) {
+        const routes = new Map<string, Assignment>()
+        if (assigned !== 'unassigned') routes.set(key, {
+          link: assigned === 'editor' ? ref : { ...ref, project: 'Q' }, actor: 'creator',
+          handler: 'editor', receipt: 'assignment', key: 'handoff', replaces: 'original',
+        })
+        const before = structuredClone(routes)
+        const store: CaseStore = {
+          transact: (_, decide) => decide(routes, { actor, current: { ...original, ...patch }, allowed: () => allowed }),
+          notify: () => assert.fail('viewing work must never wake a worker'),
+        }
+        const stale = Object.keys(patch).length > 0 || assigned === 'another project'
+        const handler = assigned === 'unassigned' ? 'writer' : 'editor'
+        const items = !stale && handler === actor ? [{ ...ref, open: true, createdMs: null }] : []
+        assert.deepEqual(revisionCases('P', owner, store), allowed ? { complete: !stale, items } : 'forbidden')
+        assert.deepEqual(routes, before)
+        checked++
+      }
+    }
+  }
+  assert.equal(checked, 108)
+  const offline: CaseStore = { transact: () => 'unavailable' }
+  assert.equal(revisionCases('P', owner, offline), 'unavailable')
+  assert.equal(revisionCases('P', { ...owner, coverage: { complete: false } }, offline), 'unavailable')
+  assert.equal(revisionCases('P', 'forbidden', offline), 'forbidden')
+})
+
+test('a handoff cannot replay a different routing receipt or convert a partial read into completion', () => {
+  const ref: CaseLink = { project: 'P', source: 'revisions', object: 'B', revision: 1 }
+  const work = { reference: 'B', author: 'writer', revision: 1 }
+  const page = { project: 'P', items: [work], coverage: { complete: true } }
+  const routes = new Map<string, Assignment>()
+  const store: CaseStore = {
+    transact: (_, decide) => decide(routes, {
+      actor: 'writer', current: { ...ref, open: true, author: 'writer' }, allowed: () => true,
+    }),
+  }
+  for (const pageCut of [{ next: 'B' }, { after: 'A' }]) {
+    const result = revisionCases('P', { ...page, ...pageCut }, store)
+    assert.ok(typeof result === 'object' && !result.complete && result.items.length === 1)
+  }
+  assert.equal(revisionCases('Q', page, store), 'forbidden')
+  assert.equal(revisionCases('P', page, { transact: () => { throw Error('read lost') } }), 'unavailable')
+  const claim = { link: ref, key: 'claim' }
+  const receipt = takeCase(claim, store)
+  assert.ok(typeof receipt === 'object')
+  const row = [...routes.values()][0]
+  row.link = { ...ref, project: 'Q' }
+  assert.equal(takeCase(claim, store), 'stale')
+  assert.deepEqual(revisionCases('P', page, store), { complete: false, items: [] })
+})
+
+test('a change of signed-in reader cancels the entire revision page', () => {
+  const items = ['writer', 'editor'].map(author => ({ reference: 'work/' + author, revision: 1, author }))
+  let reads = 0
+  const store: CaseStore = {
+    transact(link, decide) {
+      const actor = items[reads++].author
+      return decide(new Map(), { actor, allowed: () => true, current: { ...link, open: true, author: actor } })
+    },
+  }
+  assert.equal(revisionCases('P', { project: 'P', items, coverage: { complete: true } }, store), 'forbidden')
+  assert.equal(reads, 2)
 })

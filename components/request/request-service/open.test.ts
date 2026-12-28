@@ -254,3 +254,48 @@ test('a fresh reader discovers only current unresolved P revisions after host lo
   assert.ok(typeof partial === 'object')
   assert.deepEqual(partial.coverage, { complete: false, gaps: ['missing page'] })
 })
+
+test('only explicit blocking changes create revision work, scoped to one project and exact evidence', () => {
+  const { client, projects } = fixture()
+  const writer = { project: 'P', ...client('P') }
+  const page = (cursor?: string, project = 'P') => request.revisions({ ...client(project), project }, { limit: 1, cursor })
+  for (const request_id of ['A', 'B', 'C', 'D']) {
+    const blocking = request_id !== 'A'
+    const choice = request_id === 'D' ? 'revise later' : 'revise'
+    const result = request.open(writer, { ...(blocking ? art : layout), request_id,
+      key: 'ask' + request_id, options: ['compact', choice] })
+    assert.ok(typeof result === 'object')
+    const reply = answers.respond({ transact: (_, decide) => decide(projects.get('P')!, { kind: 'user', id: 'owner' }) },
+      { request_id, revision: 1, choice, key: 'reply' + request_id })
+    assert.ok(typeof reply === 'object')
+  }
+  const first = page()
+  assert.ok(typeof first === 'object' && first.next === 'B' && first.items.length === 1)
+  const last = page(first.next)
+  assert.ok(typeof last === 'object' && last.after === 'B' && !Object.hasOwn(last, 'next'))
+  assert.deepEqual(last.items.map(item => item.request_id), ['C'])
+  assert.ok(!JSON.stringify(first).includes('askB'))
+  const initial = first.items[0]
+  const owner = projects.get('P')!
+  projects.set('Q', structuredClone(owner))
+  const copy = page(undefined, 'Q')
+  assert.ok(typeof copy === 'object')
+  assert.notEqual(initial.reference, copy.items[0].reference)
+  for (const change of ['author', 'receipt', 'command', 'evidence', 'step']) {
+    const journal = structuredClone(owner)
+    const entry = journal.history.get('B')![0]
+    if (change === 'author') entry.actor = 'new'
+    if (change === 'receipt') entry.command!.receipt = 'other'
+    if (change === 'command') entry.command!.command_id = 'other'
+    if (change === 'evidence') entry.input.evidenceHash = 'other'
+    if (change === 'step') entry.input.requiredEffect!.step = 'other'
+    projects.set('P', journal)
+    const changed = page()
+    assert.ok(typeof changed === 'object')
+    assert.notEqual(changed.items[0].reference, initial.reference)
+  }
+  projects.set('P', owner)
+  owner.gaps.push('missing')
+  assert.equal(page(), 'unavailable')
+  assert.equal(page(undefined, ''), 'invalid')
+})

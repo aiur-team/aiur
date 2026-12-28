@@ -56,4 +56,20 @@ test('a new caller can read a decision after losing the CLI reply', () => {
   assert.deepEqual(format(request.list(reader, { limit: 2 })).items, last.items)
   assert.equal(format(request.read({ transact: () => 'forbidden' }, 'layout'), 1), 'forbidden')
   assert.equal(format({ value: undefined }, 1), 'invalidResult')
+  checkRevision()
 })
+
+function checkRevision() {
+  const state = { history: new Map(), receipts: new Map(), notifications: new Map(), gaps: [] }
+  const writer = { project: 'P', transact: (_, read) => read(state, 'author', 10) }
+  const { provisionalOption, ...input } = question
+  request.open(writer, { ...input, blocking: true, requiredEffect: { step: 'ship', reason: 'review' },
+    options: ['approve', 'revise'] })
+  const result = decisions.respond({ transact: (_, run) => run(state, actor) }, { ...answer, choice: 'revise' })
+  const pending = format(request.list(writer, { limit: 5 }))
+  assert.deepEqual(pending.items, [])
+  const work = format(request.revisions(writer, { limit: 5 }))
+  assert.deepEqual(work.items.map(row => [row.command_id, row.step]), [[result.command_id, 'ship']])
+  assert.equal(Object.hasOwn(work, 'next') || Object.hasOwn(work, 'after'), false)
+  assert.equal(JSON.stringify(work).includes(result.receipt), false)
+}

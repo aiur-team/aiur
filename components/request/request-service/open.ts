@@ -135,33 +135,67 @@ function read(authority: Authority, id: string, revision?: number, query?: Submi
   })
 }
 
-function list(authority: Authority, { limit, cursor }: {
-  unresolved?: true, limit: number, cursor?: string
-}) {
+type Paging = { limit: number, cursor?: string }
+type Page<T> = { items: T[], next?: string, coverage: { complete: boolean, gaps: string[] } }
+type PageError = 'unavailable' | 'forbidden' | 'invalid'
+
+/** Work owed to a blocking decision. The reference identifies one exact answer, preview and step in its project. */
+export type RevisionWork = {
+  reference: string, request_id: string, revision: number, author: string,
+  command_id: string, evidenceHash: string, step: string
+}
+
+function page<T extends { request_id: string }>(authority: Authority, { limit, cursor }: Paging,
+  select: (entry: Entry) => T | undefined): Page<T> | PageError {
   return authority.transact('request:read', project => {
     if (!Number.isSafeInteger(limit) || limit < 1) return 'invalid'
-    const items: { request_id: string, revision: number, createdMs: number }[] = []
+    const items: T[] = []
     let next: string | undefined
     for (const id of [...project.history.keys()].sort()) {
       if (cursor !== undefined && id <= cursor) continue
       const entry = project.history.get(id)!.at(-1)
-      if (!entry) return 'unavailable'
-      if (entry.command) continue
+      if (!entry || entry.input.request_id !== id) return 'unavailable'
+      const item = select(entry)
+      if (item === undefined) continue
       if (items.length === limit) {
         next = items.at(-1)!.request_id
         break
       }
-      items.push({ request_id: id, revision: entry.input.revision, createdMs: entry.createdMs })
+      items.push(item)
     }
     return { items, ...(next !== undefined && { next }), coverage: { complete: !project.gaps.length, gaps: [...project.gaps] } }
   })
 }
 
+function list(authority: Authority, query: Paging & { unresolved?: true }) {
+  return page(authority, query, ({ input, command, createdMs }) => {
+    if (!command) return { request_id: input.request_id, revision: input.revision, createdMs }
+  })
+}
+
+// A provisional choice follows delivery correction. Only the exact blocking choice returns work to its author.
+function revisions(authority: Authority & { readonly project: string }, query: Paging):
+  PageError | (Page<RevisionWork> & { project: string, after?: string }) {
+  const project = authority.project
+  if (!text(project) || (query.cursor !== undefined && !text(query.cursor))) return 'invalid'
+  const result = page<RevisionWork>(authority, query, ({ input, command, actor }) => {
+    if (!input.blocking || command?.choice !== 'revise' || !input.requiredEffect) return
+    const { request_id, revision, evidenceHash, requiredEffect: { step } } = input
+    const work = { request_id, revision, author: actor, command_id: command.command_id, evidenceHash, step }
+    const reference = createHash('sha256').update(JSON.stringify([project, work, command.responder, command.receipt])).digest('hex')
+    return { reference, ...work }
+  })
+  if (typeof result === 'string') return result
+  if (!result.coverage.complete) return 'unavailable'
+  return { project, ...result, ...(query.cursor !== undefined && { after: query.cursor }) }
+}
+
 /**
  * Open a request revision, read a decision or list unresolved requests.
+ * revisions lists pending author work using the authenticated authority's project. A replacement returns to list.
  * To check a lost reply, pass the revision and original { choice, key } to read. Only a matched submission
  * confirms this caller's answer. Reading a past answer never approves the current revision.
  * Incomplete project history makes latest and pinned reads unavailable. Lists report coverage gaps
  * and matching retries still recover the original opening receipt.
  */
-export const request = { open, read, list }
+export const request = { open, read, list, revisions }
