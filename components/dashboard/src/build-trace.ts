@@ -113,6 +113,9 @@ function connectors(view: BuildView, content: HTMLElement, cards: Map<string,HTM
   }
 }
 
+// A redraw restores focus and can move content under a pointer at rest. Neither undoes a dismissal.
+const dismissals = new WeakMap<object,{ ticket?:string, still:boolean }>()
+
 /** @internal Scope highlighting, keyboard and touch locks to this authorized paint of the two time views. */
 export function traceAxis(view:BuildView, content:HTMLElement, state:{trace?:boolean}) {
   const { toolbar,signal } = view
@@ -122,6 +125,7 @@ export function traceAxis(view:BuildView, content:HTMLElement, state:{trace?:boo
   const toggle = labelled(button('bd-fg bd-trace','Trace',()=>{
     if (!view.current()) return
     state.trace = !state.trace
+    dismissals.delete(state)
     view.presentation?.save(state)
     reset()
   }),'Trace dependencies')
@@ -182,6 +186,10 @@ export function traceAxis(view:BuildView, content:HTMLElement, state:{trace?:boo
     toggle.title = 'Trace dependencies · Tap or press Space to pin · Enter or tap again to open'
     highlight()
   }
+  function dismiss(ticket?:string) {
+    reset()
+    dismissals.set(state,{ ticket,still:true })
+  }
   function pin(id:string) {
     if (!view.current()) return
     pinned = id
@@ -196,12 +204,25 @@ export function traceAxis(view:BuildView, content:HTMLElement, state:{trace?:boo
   function hover(event:PointerEvent) {
     if (state.trace && !pinned && event.pointerType!=='touch') highlight(ticket(event) ?? focused)
   }
-  // A redraw can move content under a pointer at rest. The focused ticket keeps its trace until the pointer moves.
-  content.addEventListener('pointerover',event=>{ if (!focused) hover(event) },{signal})
-  content.addEventListener('pointermove',hover,{signal})
+  // The focused ticket keeps its trace until the pointer moves.
+  content.addEventListener('pointerover',event=>{ if (!focused && !dismissals.get(state)?.still) hover(event) },{signal})
+  content.addEventListener('pointermove',event=>{
+    const dismissed = dismissals.get(state)
+    if (dismissed) dismissed.still = false
+    hover(event)
+  },{signal})
   content.addEventListener('pointerleave',()=>{ if (!pinned) highlight(focused) },{signal})
-  content.addEventListener('focusin',event=>{ if (state.trace && !pinned) highlight(focused = ticket(event)) },{signal})
+  content.addEventListener('focusin',event=>{
+    if (!state.trace || pinned) return
+    const id = ticket(event)
+    if (id && dismissals.get(state)?.ticket===id) return
+    if (id) dismissals.delete(state)
+    highlight(focused = id)
+  },{signal})
   content.addEventListener('focusout',event=>{
+    const dismissed = dismissals.get(state)
+    // Removing rows for a redraw also reports focusout.
+    if (dismissed && view.current()) dismissed.ticket = undefined
     if (!pinned && (!(event.relatedTarget instanceof Node) || !content.contains(event.relatedTarget))) highlight(focused = undefined)
   },{signal})
   content.addEventListener('click',event=>{
@@ -214,12 +235,12 @@ export function traceAxis(view:BuildView, content:HTMLElement, state:{trace?:boo
   },{capture:true,signal})
   content.addEventListener('keydown',event=>{
     if (!state.trace || event.metaKey || event.altKey || event.ctrlKey || event.shiftKey) return
-    if (event.key==='Escape') return reset()
     const id = ticket(event)
+    if (event.key==='Escape') return dismiss(id)
     if (id && event.key===' ') {
       event.preventDefault()
       event.stopPropagation()
-      if (!event.repeat) pinned ? reset() : pin(id)
+      if (!event.repeat) pinned ? dismiss(id) : pin(id)
     }
   },{capture:true,signal})
 }

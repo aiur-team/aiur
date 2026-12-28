@@ -24,7 +24,27 @@ export async function tracing({page,$,hit,width,mobile}) {
   const resting=async(other,visible)=>{
     for(const [type,target] of [['pointerover','.bd-content'],['pointerover',row(other)],['pointerleave','.bd-content']]) {
       await $(target).dispatchEvent(type,{pointerType:'mouse',bubbles:type==='pointerover'})
-      assert.deepEqual(await marked(),visible,type+' at rest keeps the focused chain')
+      assert.deepEqual(await marked(),visible,type+' at rest changes no trace')
+    }
+  }
+  const dismissed=async(id,other,visible)=>{
+    for(const pin of [false,true]) {
+      if(pin) await $(row(id)).press('Space')
+      await page.keyboard.press('Escape')
+      await resting(other,[])
+      assert(await page.evaluate(()=>window.view.update(0)))
+      assert.equal(await page.evaluate(()=>document.activeElement.dataset.id),id)
+      assert.deepEqual(await marked(),[],'A redraw keeps the dismissed trace closed')
+      await resting(other,[])
+      if(!mobile) {
+        await $(row(other)).hover()
+        assert.equal(await $(row(other)).getAttribute('data-chain'),'root','A moving pointer traces again')
+        await $('.bd-trace').hover()
+        assert.deepEqual(await marked(),[])
+      }
+      await $(row(other)).focus()
+      await $(row(id)).focus()
+      assert.deepEqual(await marked(),visible,'Fresh focus traces again')
     }
   }
   const locked=()=>$('.bd-trace[data-lock]').count()
@@ -88,6 +108,7 @@ export async function tracing({page,$,hit,width,mobile}) {
     await $(row(3)).focus()
     assert.deepEqual(await marked(),['2','3'],'A collapsed band breaks links to hidden work')
     await resting(4,['2','3'])
+    await dismissed('3','4',['2','3'])
     assert.doesNotMatch(await $('.bd-content').innerText(),/secret-/)
     await partial(4,['4','6'],'A collapsed Live card must mark a partial trace with no outside hold')
     await hit('.bd-now-min')
@@ -100,6 +121,7 @@ export async function tracing({page,$,hit,width,mobile}) {
       await $('.bd-trace').hover()
       assert.deepEqual(await marked(),['4','5','6'],'Leaving returns to the focused ticket')
     }
+    await dismissed('4','3',['4','5','6'])
     assert.equal(await $('.bd-trace-summary sup').count(),0,'A complete sibling chain needs no warning')
     await hit('[data-g=ticket]')
     await $('.bd-opt').filter({hasText:'Held'}).click()

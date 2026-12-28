@@ -91,11 +91,13 @@ test('a resting pointer cannot replace the trace of the focused ticket', t => {
   Object.assign(content,{closest:()=>null,querySelectorAll:()=>cards})
   for(const card of cards)Object.assign(card,{closest:(name:string)=>name==='.bd-card'?card:band})
   const rows=[row(1),row(2,1),row(3)], left=make()
+  let owner=new AbortController(), retired=false
   const view={
-    root:make(),toolbar:{left},interactive:true,signal:new AbortController().signal,
-    board:{sections:{now:rows}},current:()=>true,
+    root:make(),toolbar:{left},interactive:true,signal:owner.signal,
+    board:{sections:{now:rows}},current:()=>!retired,
   }
-  traceAxis(view as never,content as never,{trace:true})
+  const state={trace:true}, paint=()=>traceAxis(view as never,content as never,state)
+  paint()
   const send=(type:string,target=content,more={})=>content.dispatchEvent(
     Object.defineProperties(new Event(type),Object.getOwnPropertyDescriptors({target,pointerType:'mouse',...more})))
   const marked=()=>cards.filter(card=>card.dataset.chain).map(card=>card.dataset.id)
@@ -112,10 +114,53 @@ test('a resting pointer cannot replace the trace of the focused ticket', t => {
   assert.deepEqual(marked(),['3'],'a moving pointer takes over')
   send('pointermove')
   assert.deepEqual(marked(),['1','2'],'the focused ticket returns')
+
+  // Build removes the old rows, which reports focusout, before it aborts their view.
+  const redraw=()=>{
+    retired=true
+    send('focusout',second,{relatedTarget:null})
+    owner.abort()
+    retired=false
+    owner=new AbortController()
+    view.signal=owner.signal
+    for(const card of cards)delete card.dataset.chain
+    paint()
+    send('focusin',second)
+  }
+  for(const key of ['Escape','pinned Escape',' ']) {
+    if(key!=='Escape')send('keydown',second,{key:' '})
+    send('keydown',second,{key:key===' '?key:'Escape'})
+    send('pointerleave')
+    send('pointerover',other)
+    assert.deepEqual(marked(),[],'a pointer at rest cannot undo Escape')
+    redraw()
+    assert.deepEqual(marked(),[],'restored focus is not a new choice')
+    send('pointerover',other)
+    assert.deepEqual(marked(),[],'nor is a pointer at rest after the redraw')
+    send('pointermove')
+    assert.deepEqual(marked(),[])
+    send('pointerover',other)
+    assert.deepEqual(marked(),['3'],'hover traces again after movement')
+    send('pointermove')
+    redraw()
+    assert.deepEqual(marked(),[],'the ticket stays dismissed until focus moves')
+    send('focusout',second,{relatedTarget:null})
+    send('focusin',second)
+    assert.deepEqual(marked(),['1','2'],'fresh focus traces again')
+  }
+  const hoverReturns=(why:string)=>{
+    send('focusout',second,{relatedTarget:null})
+    send('pointerover',other)
+    assert.deepEqual(marked(),['3'],why)
+    send('focusin',second)
+  }
   send('keydown',second,{key:'Escape'})
-  send('pointermove')
-  send('pointerleave')
-  assert.deepEqual(marked(),[],'Escape stays cleared')
+  send('focusout',second,{relatedTarget:null})
+  send('focusin',second)
+  hoverReturns('fresh focus ends the dismissal')
+  send('keydown',second,{key:'Escape'})
+  for(let i=0;i<2;i++)left.children.at(-1)!.dispatchEvent(new Event('click'))
+  hoverReturns('turning Trace on again starts fresh')
   send('focusin',first)
   send('focusout',first,{relatedTarget:null})
   send('pointerleave')
