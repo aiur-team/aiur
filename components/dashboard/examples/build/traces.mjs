@@ -80,17 +80,32 @@ export async function tracing({page,$,hit,width,mobile}) {
     }
   }
   const background=async(id,other,visible)=>{
-    for(const refreshes of [0,1,2]) {
+    const update=()=>page.evaluate(()=>window.view.update(0))
+    const twice=()=>page.evaluate(()=>window.view.update(0)&&window.view.update(0))
+    for(const refreshes of [[],[update],[update,update],[twice]]) {
       await page.keyboard.press('Escape')
-      await away(async()=>{
-        for(let i=0;i<refreshes;i++) assert(await page.evaluate(()=>window.view.update(0)))
-      })
+      await away(async()=>{ for(const refresh of refreshes) assert(await refresh()) })
       assert.equal(await page.evaluate(()=>document.activeElement.dataset.id),id)
-      assert.deepEqual(await marked(),[],refreshes+' refreshes in the background keep the trace closed')
+      assert.deepEqual(await marked(),[],'Refreshes in the background keep the trace closed')
       await $(row(other)).focus()
       await $(row(id)).focus()
       assert.deepEqual(await marked(),visible,'A choice after the return traces')
     }
+  }
+  // Another Build on the page can show the same opening of a ticket.
+  const siblings=async(id,visible)=>{
+    await page.evaluate(()=>{window.second()})
+    await page.keyboard.press('Escape')
+    await away(()=>page.evaluate(()=>{
+      const {focus}=document.activeElement.dataset
+      window.view.update(0)
+      ;[...document.querySelectorAll('#other .bd-card')].find(card=>card.dataset.focus===focus).focus()
+    }))
+    assert.equal(await page.evaluate(()=>document.activeElement.closest('#other .bd-card')?.dataset.id),id)
+    assert.deepEqual(await marked(),[])
+    await $(row(id)).focus()
+    assert.deepEqual(await marked(),visible,'Focus from another Build is a new choice')
+    await page.evaluate(()=>window.other.dispose())
   }
   const replaced=async()=>{
     for(const returns of [false,true]) {
@@ -182,6 +197,7 @@ export async function tracing({page,$,hit,width,mobile}) {
     }
     await dismissed('4','3',['4','5','6'])
     await background('4','3',['4','5','6'])
+    await siblings('4',['4','5','6'])
     await revisited(mode,'4',['4','5','6'])
     assert.equal(await $('.bd-trace-summary sup').count(),0,'A complete sibling chain needs no warning')
     await hit('[data-g=ticket]')

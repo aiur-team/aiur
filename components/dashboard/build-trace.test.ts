@@ -192,6 +192,15 @@ test('a resting pointer cannot replace the trace of the focused ticket', async t
     send('focusin',second)
     assert.deepEqual(marked(),['1','2'],'a choice after the return is')
   }
+  const sibling=Object.assign(make(),{dataset:{...second.dataset}})
+  for(const [elsewhere,why] of [[sibling,'the same ticket in another Build'],[other,'another ticket']] as const) {
+    send('keydown',second,{key:'Escape'})
+    redraw(false)
+    Object.assign(document,{activeElement:elsewhere})
+    await Promise.resolve()
+    send('focusin',second)
+    assert.deepEqual(marked(),['1','2'],why+' holds no dismissal here')
+  }
   send('keydown',second,{key:'Escape'})
   second.dataset.focus='2 replacement'
   Object.assign(document,{activeElement:second})
