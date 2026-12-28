@@ -1,7 +1,8 @@
 // Simulated local transport for one authorized worker. Chat messages never submit a Request.
 import { ticketPanel, type TicketSlot } from '../../src/build-ticket.ts'
 import { ticketChat, type TicketChatHost } from '../../src/build-ticket-chat.ts'
-import { renderRequest, type Preview } from '../../../request/request-widget/card.ts'
+import { ticketRequest } from '../../src/build-ticket-request.ts'
+import type { Preview } from '../../../request/request-widget/card.ts'
 import type { Entry, Notice, Snapshot } from '../../../ticket-details/src/controller.ts'
 import type { TicketKey } from '../../../ticket-details/src/detail.ts'
 import type { DraftKey, SavedDraft, SendReply } from '../../../conversation-widget/src/bind.ts'
@@ -86,32 +87,31 @@ export function operatorTicket(frame:()=>TicketInput, signal:AbortSignal) {
     },
   }
 
-  function request(slot:TicketSlot) {
-    const valid=()=>slot.current() && !slot.signal.aborted && authorized(slot)
-    if (!valid()) return
-    const box=document.createElement('details'), title=document.createElement('summary'), area=document.createElement('div')
-    title.textContent=command?'Radar position · '+command.choice:'Choose a radar position'
-    box.append(title,area)
-    slot.root.append(box)
-    const id='radar-placement'
-    const mounted=renderRequest(area,id,{
-      read:()=>valid()?{
-        request_id:id,revision:1,evidenceHash:'layout-v1',question:'Where should the radar sit?',
+  const request = ticketRequest({
+    link(target) {
+      return authorized(target) ? {
+        request_id:'radar-placement',revision:1,evidenceHash:'layout-v1',step:'Layout',answerAs:'Operator',
+      } : null
+    },
+    read(target) {
+      if (!authorized(target)) return 'forbidden'
+      const {request_id,revision,evidenceHash}=target.link
+      return {
+        request_id,revision,evidenceHash,question:'Where should the radar sit?',
         responder:{user:'Operator'},blocking:true,requiredEffect:{step:'Layout',reason:'Choose a position'},
         options:['Left','Right'],recommendation:'Left',tradeoff:'Clearer view or shorter reach',
         previews:[{choice:'Left',description:'Leaves the action buttons clear.'},{choice:'Right',description:'Keeps the radar near the controls.'}],
         command,
-      }:'forbidden',
-      submit(answer) {
-        if (!valid()) return 'forbidden'
-        if (command || answer.revision!==1 || answer.request_id!==id || !['Left','Right'].includes(answer.choice)) return 'stale'
-        command={choice:answer.choice,command_id:'local-choice',responder:'Operator'}
-        title.textContent='Radar position · '+command.choice
-        return {...answer,...command,receipt:'local-receipt'}
-      },
-    })
-    slot.signal.addEventListener('abort',()=>mounted.dispose(),{once:true})
-  }
+      }
+    },
+    submit(target,answer) {
+      if (!authorized(target)) return 'forbidden'
+      if (command || answer.revision!==1 || answer.request_id!==target.link.request_id ||
+        !['Left','Right'].includes(answer.choice)) return 'stale'
+      command={choice:answer.choice,command_id:'local-choice',responder:'Operator'}
+      return {...answer,...command,receipt:'local-receipt'}
+    },
+  },'Radar position')
 
   function activeDetail(key:TicketKey, base:Snapshot):Snapshot {
     const { progress }=frame(), attempt=pin.attempt

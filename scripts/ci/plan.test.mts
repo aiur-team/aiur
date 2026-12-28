@@ -381,7 +381,11 @@ test('pack the changed owner and installed callers without reaching into unrelat
   const assessed = ['group-testing', 'verify']
   assert.deepEqual(select(owner('group-testing', 'src/assess.ts')).packages, assessed)
   assert.deepEqual(select(owner('group-testing', 'package.json')).packages, assessed)
-  assert.deepEqual(select(owner('request','request-widget/card.ts')).packages, ['request-widget'])
+  const widget = select(owner('request','request-widget/card.ts'))
+  assert.deepEqual(widget.packages, ['dashboard','request-widget'])
+  const decisions = owner('dashboard','build-ticket-request.test.ts')
+  assert.ok(tests(widget,decisions))
+  assert.deepEqual(select(owner('dashboard','src/build-ticket-request.ts')).packages, ['dashboard'])
   const service = select(owner('request','request-service/package.json'))
   const decision = ['cli', 'request-service']
   assert.deepEqual(service.packages, ['cli', 'group-workflow', 'request-service'])
@@ -390,6 +394,7 @@ test('pack the changed owner and installed callers without reaching into unrelat
   assert.deepEqual(select('scripts/packages/cases/decision.test.mjs').packages, decision)
   assert.deepEqual(select(owner('cli', 'output.ts')).packages, decision)
   assert.ok(tests(service, owner('request','request-widget/card.test.ts')))
+  assert.ok(tests(service,decisions))
   assert.ok(!select(owner('request','request-widget/card.ts')).tests.some(path => path.includes('/request-service/')))
   assert.deepEqual(select('scripts/packages/cases/claims.test.mjs').packages, ['group-runner','work-claims'])
   assert.deepEqual(select('components/work-claims/src/claim.ts').packages, ['group-runner','work-claims'])

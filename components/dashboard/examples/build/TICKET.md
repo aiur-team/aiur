@@ -5,9 +5,10 @@ Load `@aiur/dashboard/build.css` and `@aiur/dashboard/build-ticket.css`. Use the
 ```ts
 import { ticketPanel } from '@aiur/dashboard/build-ticket'
 import { ticketChat } from '@aiur/dashboard/build-ticket-chat'
+import { ticketRequest } from '@aiur/dashboard/build-ticket-request'
 
 host.ticket = ticketPanel(reader, host.now, {
-  context, chat: ticketChat(chatOwner), request: mountRequest,
+  context, chat: ticketChat(chatOwner), request: ticketRequest(requestOwner),
 })
 ```
 
@@ -16,6 +17,26 @@ host.ticket = ticketPanel(reader, host.now, {
 - **Context** · Optional synchronous description and native issue action for the exact key and revision. Revalidate any action in the host. Ticket text is plain text. The viewer never resolves an embedded URL or attachment.
 - **Chat** · Resolve the authorized thread for this viewer, ticket, revision and active attempt locally. Return null without permission. Keep drafts private. Honor the abort signal and recheck identity and authorization at the effect. An explicit retry first asks for the original receipt by draft ID and version. An uncertain result cannot authorize another send.
 - **Request** · Mount an independently authorized Request card in the supplied root. Recheck revision, evidence and permissions before submitting. Dispose on the slot signal. Only that owner may submit a Command. Chat words never answer a Request.
+
+## Answer a review
+
+Use `ticketRequest` with the optional Request Widget. Keep the Request Service with the authenticated host.
+
+| Call | Host responsibility |
+| --- | --- |
+| `link(selection)` | Match project, repo, ticket opening, revision, viewer, grant and attempt. Return the Request ID, revision and evidence hash. Include the blocked step for a blocking question. Omit `answerAs` for read-only access. |
+| `read(target, signal, check?)` | Read the current Request and attach its own previews and tradeoff. For a lost reply call `request.read(authority, id, revision, check)` with the original choice and key. |
+| `submit(target, answer, signal)` | Recheck the link and signer at commit. Use `request.respond` to save the Command and notification together. |
+
+Abort the slot on revocation or replacement. A missing reply triggers one readback. A matching choice from another submission stays unconfirmed.
+
+Use absolute paths for the consumer and browser tools. Install both Request packages in the consumer. Run the example there so Node resolves the public imports from that installation.
+
+```bash
+(cd "$consumer" && node --input-type=module - "$consumer" "$tools") < components/dashboard/examples/build/verify-request.mjs
+```
+
+The offline browser sends one choice to an in-memory project, loses the reply and reopens the ticket. No external notification leaves the host.
 
 ## Move the dialog to Ticket Details
 

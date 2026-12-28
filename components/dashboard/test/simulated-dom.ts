@@ -23,6 +23,7 @@ class Item extends EventTarget {
   title = ''
   parent?: Item
   onclick?: () => void
+  get ownerDocument() { return document }
   get content() { return {firstElementChild:new Item()} }
   append(...items:Item[]) { for (const item of items) item.parent=this; this.children.push(...items) }
   prepend(...items:Item[]) { for (const item of items) item.parent=this; this.children.unshift(...items) }
