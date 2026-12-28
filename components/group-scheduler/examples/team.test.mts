@@ -1,0 +1,201 @@
+import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import test, { type TestContext } from 'node:test'
+import { createDesk, openDesk } from '../../work-claims/examples/desk.mts'
+import { prepareTeam, type Host, type Step } from './team.mts'
+import { packetDigest } from './prepare.mts'
+import { type Batch } from './maintainers.mts'
+import { createHash } from 'node:crypto'
+
+const base = 'c'.repeat(40)
+const catalog = [{ original: 9157, order: 25, needs: [9156] }]
+const packet = (text: string) => text + '\n\nPacket · sha256 ' + createHash('sha256').update(text).digest('hex')
+
+function fixture(t: TestContext) {
+  const home = mkdtempSync(join(tmpdir(), 'aiur-team-'))
+  t.after(() => rmSync(home, { force: true, recursive: true }))
+  let now = 10
+  const location = createDesk(join(home, 'owner.sqlite'), 'repo')
+  const clock = () => now
+  const trace: string[] = []
+  const steps = new Map<number, Step>()
+  const batch: Batch = {
+    revision: base, observedMs: 1, validUntilMs: 1000, newWork: 2, checked: [9156, 9157],
+    offers: [], claimed: [], jobs: [], issues: [],
+  }
+  for (const n of [11, 12]) {
+    const worker = 'worker-' + n
+    const key = { number: n, id: 'ticket-' + n, updated: 'r1' }
+    batch.issues.push({ ...key, open: true, clear: true, pull: null })
+    batch.jobs.push({ ...key, operation: 'code', workers: [worker], original: 9157, needs: [], scopes: ['src/' + n + '.ts'] })
+    batch.offers.push({
+      gateway: 'local', optionId: worker, budget: worker, sampleId: 'fresh', slots: 1,
+      binding: { service: 'peer', tenantRef: 'approved', projectRef: 'repo', connectionRevision: base },
+      observedMs: 1, validUntilMs: 1000, capabilities: ['code'],
+    })
+    steps.set(n, {
+      op: 'op-' + n, expectedGeneration: '0', ttlMs: 200, branch: 'aiur/' + n,
+      scope: 'Implement approved behavior', stop: 'Stop on drift', check: 'Prove one replay', languages: ['typescript'],
+    })
+  }
+  const host: Host = {
+    desk: openDesk(location, clock), repoId: 'repo', now: clock, current: () => true,
+    instructions(input) {
+      trace.push('brief ' + input.followUp)
+      return packet(JSON.stringify(input))
+    },
+    async workspace({ number, base, worker }, claim) {
+      assert.equal(host.desk.lookup(claim.op)?.live, true)
+      assert.equal(worker, claim.holder)
+      trace.push('worktree ' + number)
+      return { base, path: join(home, String(number)), branch: 'aiur/' + number, ready: true }
+    },
+    async publish({ number }, checkout) {
+      trace.push('publish ' + checkout.branch)
+      return number > 0
+    },
+    async verify({ number }) {
+      trace.push('verify ' + number)
+      return true
+    },
+  }
+  const run = () => prepareTeam(batch, catalog, steps, host)
+  const restart = () => { host.desk = openDesk(location, clock) }
+  return { batch, host, steps, trace, run, restart, advance: (ms: number) => { now += ms } }
+}
+
+test('plan, reserve, prepare and verify the selected workers without starting a session', async t => {
+  const { run, host, trace, restart } = fixture(t)
+  const { ready, held } = await run()
+  assert.deepEqual(held, [])
+  assert.deepEqual(ready.map(x => x.assignment.holder), ['worker-11', 'worker-12'])
+  for (const item of ready) {
+    const { assignment, text, checkout } = item
+    const request = JSON.parse(text.split('\n')[0])
+    assert.equal(request.original, 9157)
+    assert.equal(request.role, 'code')
+    assert.deepEqual(request.paths, assignment.scopes)
+    assert.equal(assignment.packetDigest, packetDigest(text))
+    assert.equal(assignment.base, base)
+    assert.equal(assignment.generation, '1')
+    assert.equal(assignment.workKey, String(request.followUp))
+    assert.equal(checkout?.branch, 'aiur/' + assignment.workKey)
+    assert.equal(host.desk.lookup(assignment.op)?.status, 'reserved')
+    const number = assignment.workKey
+    assert.deepEqual(trace.filter(row => row.endsWith(number)),
+      ['brief ' + number, 'worktree ' + number, 'publish aiur/' + number, 'verify ' + number])
+  }
+  restart()
+  trace.length = 0
+  assert.deepEqual((await run()).ready, [])
+  assert.deepEqual(trace, [])
+  assert.ok(host.desk.acknowledge(ready[0].assignment))
+  assert.equal(host.desk.lookup('op-11')?.status, 'acknowledged')
+})
+
+test('a lost response requires lookup of the same operation and leaves independent work ready', async t => {
+  const { run, host, restart, trace } = fixture(t)
+  host.publish = async job => {
+    if (job.number === 11) throw Error('reply lost')
+    return true
+  }
+  const result = await run()
+  assert.deepEqual(result.ready.map(r => r.assignment.workKey), ['12'])
+  assert.deepEqual(result.held, [{ number: 11, op: 'op-11', reason: 'reconcile publication' }])
+  assert.ok(!trace.includes('verify 11'))
+  restart()
+  assert.ok(host.desk.lookup('op-11')?.live)
+  assert.equal((await run()).ready.length, 0)
+})
+
+test('a new head, expired claim or missing tool cannot begin work', async t => {
+  for (const issue of ['moved', 'expired', 'tool', 'permission', 'stale', 'notice']) {
+    const { host, run, advance, trace } = fixture(t)
+    let granted = true
+    const prepare = host.workspace
+    host.current = () => granted
+    host.workspace = async (...args) => {
+      const result = await prepare(...args)
+      if (issue === 'expired') advance(205)
+      if (issue === 'stale') advance(1001)
+      if (issue === 'permission') granted = false
+      return issue === 'moved' && result ? { ...result, base: 'a'.repeat(40) } : result
+    }
+    host.verify = async () => issue !== 'tool'
+    if (issue === 'notice') host.publish = async () => false
+    const result = await run()
+    assert.equal(result.ready.length, 0, issue)
+    assert.equal(result.held.length, 2)
+    if (issue !== 'tool') assert.equal(trace.some(x => x.startsWith('publish ')), false, issue)
+  }
+})
+
+test('hold missing or altered instructions before reserving any work', async t => {
+  const { run, host, steps } = fixture(t)
+  steps.delete(12)
+  host.instructions = () => packet('valid').replace('valid', 'other')
+  const result = await run()
+  assert.equal(result.ready.length, 0)
+  assert.equal(result.held.length, 2)
+  assert.equal(host.desk.lookup('op-11'), undefined)
+})
+
+test('a review of existing work is read only, pinned and independent of the writer', async t => {
+  const { run, batch, trace } = fixture(t)
+  const head = 'd'.repeat(40)
+  batch.issues[0].pull = { number: 52, head, writer: 'worker-12', action: 'review' }
+  Object.assign(batch.jobs[0], { pull: 52, head, operation: 'review' })
+  batch.newWork = 0
+  batch.offers[0].capabilities = ['review']
+  const result = await run()
+  assert.equal(result.ready.length, 1)
+  const [item] = result.ready
+  const packet = JSON.parse(item.text.split('\n')[0])
+  assert.deepEqual(packet.tools, ['read'])
+  assert.equal(packet.role, 'review')
+  assert.ok(packet.scope.includes(head))
+  assert.ok(packet.scope.includes('#52'))
+  assert.deepEqual(trace, ['brief 11', 'verify 11'])
+  assert.equal(item.checkout, undefined)
+  assert.equal(item.assignment.workKey, 'review-52')
+})
+
+test('drop an earlier prepared worker if its assignment is no longer live at delivery', async t => {
+  const { run, advance, steps, host } = fixture(t)
+  const row = steps.get(11)!
+  row.ttlMs = 40
+  const job = steps.get(12)!
+  job.ttlMs = 900
+  host.verify = async ({ number }) => {
+    if (number === 12) advance(45)
+    return true
+  }
+  const result = await run()
+  assert.deepEqual(result.ready.map(r => r.assignment.workKey), ['12'])
+  assert.ok(result.held.some(r => r.number === 11 && r.reason === 'recheck worker'))
+})
+
+test('a repeated operation key, wrong branch or mixed checkout does not grant a start', async t => {
+  const { run, host, steps, trace } = fixture(t)
+  steps.get(12)!.op = 'op-11'
+  assert.equal((await run()).ready.length, 0)
+  assert.equal(trace.length, 0)
+  steps.get(12)!.op = 'op-12'
+  const original = host.workspace
+  host.workspace = async (...args) => {
+    const out = await original(...args)
+    return out && { ...out, branch: out.branch + '-other' }
+  }
+  assert.equal((await run()).ready.length, 0)
+  assert.equal(trace.some(row => row.startsWith('publish')), false)
+})
+
+test('the packet checksum covers every byte except the final label and optional terminal line break', () => {
+  const text = packet('role\ncheck')
+  assert.equal(packetDigest(text), packetDigest(text + '\n'))
+  assert.ok(packetDigest(text))
+  for (const invalid of [text + '\n\n', text + ' ', text.replace('role', 'task'), text + text, packet('')])
+    assert.equal(packetDigest(invalid), undefined)
+})
