@@ -5,7 +5,7 @@ import { button, labelled, node } from './build-dom.ts'
 import { icon } from './build-icons.ts'
 import { day, meter, reading, type RunReads } from './build-readings.ts'
 
-type Group = 'tickets' | 'lanes' | 'features'
+type Group = 'tickets' | 'lanes' | 'features' | 'priority'
 const modes = [['tickets','Tickets','ticket'],['features','Features','feature'],
   ['lanes','Lanes','layers'],['priority','Priority','list']] as const
 const sections = [['now','Live'],['plan','Planned'],['nq','Not queued'],['hist','History']] as const
@@ -118,7 +118,7 @@ function tickets(view: BuildView, all: Ticket[], runs?: RunReads) {
   return table
 }
 
-function groups(view: BuildView, all: Ticket[], mode: Exclude<Group,'tickets'>, back: () => void) {
+function groups(view: BuildView, all: Ticket[], mode: 'lanes' | 'features', back: () => void) {
   const lane = mode === 'lanes', key = lane ? 'lane' : 'feature'
   const grid = lane ? 'ln-grid' : 'fp-grid'
   const table = labelled(node('div','bd-list ' + (lane ? 'epic-list' : 'feature-list')),
@@ -164,14 +164,14 @@ function groups(view: BuildView, all: Ticket[], mode: Exclude<Group,'tickets'>, 
   return table
 }
 
-function choices(view: BuildView, mode: Group, select: (next: Group) => void) {
+function choices(view: BuildView, mode: Group, select: (next: Group) => void, priority: boolean) {
   const wrap = node('span','bd-list-group')
   const group = labelled(node('div','bd-seg bd-list-shows'),'List shows','group')
   wrap.append(node('span','bd-list-label','List shows'),group)
   for (const [id,label,name] of modes) {
-    const run = id === 'priority' ? undefined : () => view.change(() => select(id),'list:' + id)
+    const run = id === 'priority' && !priority ? undefined : () => view.change(() => select(id),'list:' + id)
     const el = labelled(button(mode === id ? 'on' : '','',run),label)
-    el.title = run ? label : 'Queue sets unavailable'
+    el.title = run ? label : 'Build queue unavailable'
     el.dataset.list = id
     el.dataset.focus = 'list:' + id
     el.setAttribute('aria-pressed',String(id === mode))
@@ -181,15 +181,16 @@ function choices(view: BuildView, mode: Group, select: (next: Group) => void) {
   view.toolbar?.left.append(wrap)
 }
 
-/** Install the original grouped list. All counts are scoped to the owner’s filtered projection. */
-export function buildList(runs?: RunReads) {
+/** Install the grouped list. Pass buildPriority as the optional second slot for queue reads and authorized moves. */
+export function buildList(runs?: RunReads, priority?: (view: BuildView) => void) {
   const selected = new WeakMap<AbortSignal,Group>()
   return (view: BuildView) => {
     if (!view.current()) return
     const mode = selected.get(view.lifetime) ?? 'tickets'
     const select = (next: Group) => selected.set(view.lifetime,next)
     const all = Object.values(view.board.sections).flat()
-    choices(view,mode,select)
+    choices(view,mode,select,!!priority)
+    if (mode === 'priority') return priority?.(view)
     const content = mode === 'tickets' ? tickets(view,all,runs) : groups(view,all,mode,() => select('tickets'))
     if (!view.current()) return
     view.root.append(all.length ? content : node('p','kb-unavailable','No matching tickets'))

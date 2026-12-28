@@ -1,0 +1,37 @@
+/*! Adapted from Aiur be8676b3 build-home/home.css. Original MIT notices in build-list.css. */
+@scope (.aiur-build) to (.bd-fleet) {
+  .pr-list .pr-row:not([draggable="true"]) { cursor: default; }
+  .pr-list[aria-busy="true"] .pr-row { cursor: progress; }
+  .pr-list .pr-row .fp-name { display:flex; align-items:center; gap:.35rem; }
+  .pr-title { min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+  .pr-pos { font:.75rem "Aiur Build JetBrains Mono",monospace; color:var(--muted); margin:0 .3rem; }
+  .pr-mv {
+    flex:none;
+    width:30px;
+    height:30px;
+    border:1px solid var(--line);
+    border-radius:6px;
+    background:var(--surface);
+    color:var(--fg);
+    font:600 .9rem "Aiur Build JetBrains Mono",monospace;
+    cursor:pointer;
+  }
+  .pr-mv:not(:disabled):hover { color:var(--accent); border-color:currentColor; }
+  .pr-mv:disabled { opacity:.35; cursor:default; }
+  .pr-mv:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+  .pr-live { padding:0 1rem .7rem; color:var(--fg); font:.74rem/1.6 "Aiur Build JetBrains Mono",monospace; }
+  .pr-live:empty { padding:0; }
+  @container (max-width:640px) {
+    .pr-list .lr.fp-grid { grid-template-columns:minmax(0,1fr) max-content; gap:.35rem .8rem; padding:.5rem .65rem; }
+    .pr-list .fp-name { grid-column:1; }
+    .pr-list .fp-count { grid-row:2; grid-column:2; }
+    .pr-list .fp-left { display:block; grid-row:1; grid-column:2; max-width:6rem; }
+    .pr-list .lr-h .fp-count, .pr-list .lr-h .fp-pg { display:none; }
+    .pr-list .pr-row .fp-pg { grid-row:2; grid-column:1; }
+    .pr-mv { width:36px; height:36px; }
+  }
+  @media (forced-colors: active) {
+    .pr-list .fp-bar { border:1px solid CanvasText; }
+    .pr-list .fp-bar i { forced-color-adjust:none; background:CanvasText; }
+  }
+}
