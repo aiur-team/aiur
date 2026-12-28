@@ -30,6 +30,8 @@ export type TicketOptions = {
   context?(key: TicketKey, revision: number): { key: TicketKey, revision: number, description: string, openNative?(): void } | null
   chat?(slot: TicketSlot): void
   request?(slot: TicketSlot): void
+  /** Mount locally. Return a refresh handler to read reviews when the user selects Review. */
+  workflow?(slot: TicketSlot): (()=>void) | undefined
 }
 
 const same = (a: TicketKey,b: TicketKey) => a.project === b.project && a.repository === b.repository &&
@@ -149,14 +151,21 @@ export function ticketPanel(reader: DetailReader, now: () => number, options: Ti
       const chat = node('section','cv-main')
       const history = log('chat')
       chat.append(history)
+      const gates = node('div','bm-gates')
+      let showWorkflow: (()=>void) | undefined
       if (viewer && state.live) {
         const attempt = detail.attempt.status === 'current' && detail.attempt.value.outcome === 'running' ? detail.attempt.value.id : undefined
-        for (const slot of ['request','chat'] as const) {
-          const mount = options[slot]
-          if (!mount || (slot === 'chat' && !attempt)) continue
-          const area = node('div','tk-'+slot)
+        const slot = (root:HTMLElement):TicketSlot => ({
+          key, root, viewer:{...viewer}, revision, attempt, current:()=>state.current() && valid(), signal:state.signal,
+        })
+        try { showWorkflow = options.workflow?.(slot(gates)) } catch { /* Transcript remains available. */ }
+        if (!valid()) return pane
+        for (const name of ['request','chat'] as const) {
+          const mount = options[name]
+          if (!mount || (name === 'chat' && !attempt)) continue
+          const area = node('div','tk-'+name)
           chat.append(area)
-          try { mount({ key, root:area, viewer:{...viewer}, revision, attempt, current:()=>state.current() && valid(), signal:state.signal }) }
+          try { mount(slot(area)) }
           catch { area.replaceChildren(node('p','cv-sys','Control unavailable')) }
           if (!valid()) return pane
         }
@@ -167,8 +176,16 @@ export function ticketPanel(reader: DetailReader, now: () => number, options: Ti
       }
       panels.set('Description',description)
       panels.set('Timeline',log('timeline'))
-      if (state.history.review) panels.set('Review',log('review'))
-      const select = tabs(bar,body,panels,name=>{ selected=name })
+      if (showWorkflow) {
+        const review = node('section','bm-review')
+        review.append(gates)
+        if (state.history.review) review.append(log('review'))
+        panels.set('Review',review)
+      } else if (state.history.review) panels.set('Review',log('review'))
+      const select = tabs(bar,body,panels,name=>{
+        selected = name
+        if (name === 'Review' && valid()) showWorkflow?.()
+      })
       select(panels.has(selected) ? selected : panels.keys().next().value!)
       if (!chat.hidden) queueMicrotask(()=>{
         if (!valid() || chat.hidden) return

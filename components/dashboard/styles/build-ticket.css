@@ -125,6 +125,27 @@ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
 .bm-dep b { flex:none; max-width:42%; font:inherit; }
 .bm-dep em { font:400 .8rem "Aiur Build Space Grotesk",system-ui,sans-serif; color:var(--muted); }
 .bm-note { font-size:.84rem; color:var(--muted); }
+.bm-review { display:flex; flex:1; flex-direction:column; min-width:0; min-height:0; }
+.bm-gates { overflow:auto; scrollbar-width:thin; }
+.bm-gates:has(+ .cv-log) { max-height:48%; border-bottom:1px solid var(--line); }
+.bm-gates:empty { display:none; }
+.bm-reviews { padding:.8rem 1rem; color:var(--muted); font-size:.82rem; }
+.bm-reviews h3 { margin:0 0 .55rem; color:var(--fg); font-size:.9rem; }
+.bm-reviews ul { margin:0; padding:0; display:grid; gap:.3rem; list-style:none; grid-template-columns:minmax(0,1fr); }
+.bdm .bm-verdict {
+  display:flex; align-items:center; gap:.5rem; box-sizing:border-box; width:100%; min-height:44px;
+  padding:.45rem .65rem; border-radius:9px; border:1px solid var(--line,currentColor);
+  text-align:left; font:inherit; color:var(--fg); background:none; overflow-wrap:anywhere; white-space:normal;
+}
+.bdm button.bm-verdict:hover { background:var(--surface-2); }
+.bm-verdict strong {
+  margin-left:auto; flex:none; font-size:.75rem; font-weight:600;
+  padding:.15rem .45rem; border-radius:2rem; color:var(--muted); background:color-mix(in srgb,currentColor 10%,transparent);
+}
+.bm-verdict[data-verdict=pending] strong { color:var(--attn-ink); }
+.bm-verdict[data-verdict=approved] strong { color:var(--good-ink); }
+.bm-verdict[data-verdict=needs_changes] strong { color:var(--block-ink); }
+.bm-open { color:var(--muted); font-size:1.15rem; }
 .cv-main { position:relative; flex:1; min-height:0; min-width:0; display:flex; flex-direction:column; }
 .cv-log { flex:1; min-height:0; overflow-y:auto; padding:1rem 1.2rem .6rem; display:flex; flex-direction:column; gap:.85rem; scrollbar-width:thin; }
 .cv-log > * { flex:none; }
