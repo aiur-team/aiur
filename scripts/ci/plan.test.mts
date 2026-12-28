@@ -444,7 +444,7 @@ test('installed handoffs follow their public inputs without installing the other
   assert.deepEqual(select('scripts/packages/cases/setup.test.mjs').packages, setup)
   assert.deepEqual(select('scripts/packages/cases/access.handoff.test.mjs').packages, access)
   assert.deepEqual(select(owner('project-setup', 'src/access.ts')).packages, access)
-  assert.deepEqual(select(owner('repository-mirror', 'comment.ts')).packages, access)
+  assert.deepEqual(select(owner('repository-mirror', 'comment.ts')).packages, ['event-journal','github-access', ...access])
   const dispatch = select(owner('web-api-host', 'dispatch.ts'))
   const endpoint = ['project-runtime','shared-contracts','web-api-host']
   assert.deepEqual(select('scripts/packages/cases/local-endpoint.handoff.test.mjs').packages, endpoint)
@@ -486,12 +486,15 @@ test('recovery cases install only callers of the affected public entry', () => {
   assert.deepEqual(select(owner('workspace-manager', 'recovery.ts')).packages, workspace)
   assert.deepEqual(select(owner('workspace-manager', 'test/worktree.test.ts')).packages, [])
   const replay = ['event-journal','repository-mirror']
+  const recovery = ['event-journal','github-access','repository-mirror']
+  assert.deepEqual(select('scripts/packages/cases/hook-recovery.handoff.test.mjs').packages, recovery)
+  assert.deepEqual(select(owner('repository-mirror', 'recovery.ts')).packages, recovery)
   const resume = ['group-runner','group-tickets','group-workflow']
   assert.deepEqual(select('scripts/packages/cases/replay.test.mjs').packages, replay)
   assert.deepEqual(select('scripts/packages/cases/resume.test.mjs').packages, resume)
   assert.deepEqual(select(owner('repository-mirror', 'sweep.ts')).packages,
-    ['event-journal','project-setup','repository-mirror','web-api-host'])
-  assert.deepEqual(select(owner('event-journal', 'retained.ts')).packages, replay)
+    [...recovery,'project-setup','web-api-host'].sort())
+  assert.deepEqual(select(owner('event-journal', 'retained.ts')).packages, recovery)
   assert.deepEqual(select(owner('group-workflow', 'instance.ts')).packages, resume)
   assert.deepEqual(select(owner('group-tickets', 'src/reconcile.ts')).packages,
     [...new Set([...resume, 'group-delivery', ...landing, 'pr-evidence-check'])].sort())
