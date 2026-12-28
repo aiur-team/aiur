@@ -8,6 +8,8 @@ Each ticket ID opens the current specification. The issue tracks scope and state
 
 [Full graph and structural waves](../validation.md) · [Later requests and conditional gaps](PRIORITIES.md#outside-the-baseline) · [Change the order](PRIORITIES.md#change-the-order) · [Source](order.json)
 
+278 recommended tickets · 285 tickets in the full plan
+
 - [1–4 · Recover one delegation](#recover-one-delegation)
 - [5–6 · Capture a baseline](#capture-a-baseline)
 - [7–11 · Reuse the plan and role](#reuse-the-plan-and-role)
@@ -27,9 +29,8 @@ Each ticket ID opens the current specification. The issue tracks scope and state
 - [240–265 · Support other interfaces](#support-other-interfaces)
 - [266–275 · Assess broader claims](#assess-broader-claims)
 - [276–278 · Inspect saved work in the TUI](#inspect-saved-work-in-the-tui)
-- [285–285 · Verify full coverage](#verify-full-coverage)
 
-For reference · [Phone App and Watch App are deferred indefinitely](#defer-phone-and-watch).
+For reference · [Phone App and Watch App are deferred indefinitely](#defer-phone-and-watch). The [full coverage report](#verify-full-coverage) requires both apps.
 
 ## Recover one delegation
 

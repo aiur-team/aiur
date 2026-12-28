@@ -84,6 +84,31 @@ test('Read only the selected role and fail closed on an unknown one',()=>{
   assert.throws(()=>cmd('lead','--run'),/Choose one/)
 })
 
+test('The default order includes every prerequisite and leaves the full report in the reference plan', () => {
+  const summary = readOrder()
+  assert.doesNotMatch(summary, /Verify full coverage|285–285/)
+  assert.match(summary, /278 recommended tickets/)
+  const recommended = new Set()
+  for (const [, start, end] of summary.matchAll(/^(\d+)–(\d+) · /gm)) {
+    assert.equal(Number(start), recommended.size + 1)
+    for (const { t } of ranked.slice(Number(start) - 1, Number(end))) {
+      for (const dep of t.depends_on) assert(recommended.has(dep), t.id + ' needs ' + dep)
+      recommended.add(t.id)
+    }
+  }
+  assert.equal(recommended.size, 278)
+  assert.deepEqual(ranked.filter(({ t }) => !recommended.has(t.id)).map(({ t }) => t.tracker),
+    [9318, 9319, 9320, 9321, 9322, 9323, 9343])
+
+  const full = readOrder('all')
+  assert.match(full, /278 recommended tickets · 285 tickets in the full plan/)
+  assert.equal([...full.matchAll(/^\| \d+ \| /gm)].length, 285)
+  assert.match(full, /\]\(#verify-full-coverage\)/)
+  const report = readOrder('9343')
+  assert(report.includes('285/285 · V1-77-D #9343'))
+  for (const issue of ['#9261', '#9323']) assert(report.includes(issue))
+})
+
 test('TUI stays available last and no other component needs it to run', () => {
   const tui = ranked.filter(({t}) => t.component === 'BO-52')
   assert.deepEqual(tui.map(({rank,t}) => [rank,t.tracker]), [[276,9259],[277,9260],[278,9261]])
