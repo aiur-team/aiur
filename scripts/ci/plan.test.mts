@@ -365,8 +365,10 @@ test('pack the changed owner and installed callers without reaching into unrelat
   assert.deepEqual(select(owner('group-testing', 'package.json')).packages, assessed)
   assert.deepEqual(select(owner('request','request-widget/card.ts')).packages, ['request-widget'])
   const service = select(owner('request','request-service/package.json'))
-  assert.deepEqual(service.packages, ['request-service'])
-  // The card case calls the service. Only the service tarball changes.
+  const decision = ['cli', 'request-service']
+  assert.deepEqual(service.packages, decision)
+  assert.deepEqual(select('scripts/packages/cases/decision.test.mjs').packages, decision)
+  assert.deepEqual(select(owner('cli', 'output.ts')).packages, decision)
   assert.ok(tests(service, owner('request','request-widget/card.test.ts')))
   assert.ok(!select(owner('request','request-widget/card.ts')).tests.some(path => path.includes('/request-service/')))
   assert.deepEqual(select('scripts/packages/cases/claims.test.mjs').packages, ['group-runner','work-claims'])

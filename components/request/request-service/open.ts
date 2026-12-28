@@ -130,7 +130,8 @@ function read(authority: Authority, id: string, revision?: number, query?: Submi
       result.submission = pinned && signer && signer.id === actor && matches(project, entry, signer, query)
         ? 'matched' : 'unknown'
     }
-    return structuredClone({ ...question, optionsHash: entry.optionsHash, command: entry.command, ...result })
+    const { optionsHash, command } = entry
+    return structuredClone({ ...question, optionsHash, ...(command !== undefined && { command }), ...result })
   })
 }
 
@@ -152,7 +153,7 @@ function list(authority: Authority, { limit, cursor }: {
       }
       items.push({ request_id: id, revision: entry.input.revision, createdMs: entry.createdMs })
     }
-    return { items, next, coverage: { complete: !project.gaps.length, gaps: [...project.gaps] } }
+    return { items, ...(next !== undefined && { next }), coverage: { complete: !project.gaps.length, gaps: [...project.gaps] } }
   })
 }
 
