@@ -47,6 +47,8 @@ function owner(tree: Tree, file: string) {
   if (!root) return
   const pkg = JSON.parse(tree.get(root + 'package.json')!.code) as Manifest
   if (pkg.name !== '@aiur/' + posix.basename(root)) throw Error('Mismatched package identity for ' + file)
+  // The packer reads styles directly from src/ or styles/ under this manifest.
+  if (file.endsWith('.css') && !['src', 'styles'].includes(posix.dirname(file.slice(root.length)))) return
   const output = 'dist/' + posix.basename(file).replace(/\.ts$/, '.js')
   if (manifest.test(file) || pkg.files.includes(output)) return pkg
 }

@@ -793,6 +793,15 @@ test('private example styles keep Dashboard checks without claiming public files
   assert.deepEqual(packagesFor(tree, new Set([shipped]), [], false, current).packages, ['dashboard'])
 })
 
+test('a product style cannot borrow the name of a packaged file from another directory', () => {
+  const tree = new Map(current)
+  const nested = owner('dashboard', 'styles/nested/build.css')
+  tree.set(nested, { oid: 'added', code: '' })
+  const p = packagesFor(tree, new Set([nested]), [], false, current)
+  assert.deepEqual(p.unpacked, [nested])
+  assert.deepEqual(p.packages, [])
+})
+
 test('private example styles are relative to the nearest package manifest', () => {
   const tree = new Map(current)
   const root = 'dashboard/examples/panel'
