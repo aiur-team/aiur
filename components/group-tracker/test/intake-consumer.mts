@@ -1,157 +1,107 @@
-import { isDeepStrictEqual as same } from 'node:util'
-import { read, type Page } from '../src/tracker.ts'
+// The real GitHub and Linear adapters read saved replies. The conditional edit, accounts and hosts are simulated.
+// A SQLite file is the shared record. Nothing is sent to GitHub or Linear.
+import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import type { TestContext } from 'node:test'
+import { deserialize, serialize } from 'node:v8'
+import { githubTracker } from '../src/github.ts'
+import { linearTracker } from '../src/linear.ts'
+import { inspectTarget, type Adapter, type ControlIntent, type Desk, type Records } from '../src/recovery.ts'
 
-type Request = Parameters<typeof read>[0]
-type Ticket = Extract<Awaited<ReturnType<typeof read>>, { kind: 'ok' }>
-type Edit = { nativeId: string, label: string, expectedRevision: string }
-/** One installed adapter, bound to one account. An adapter without `removeControl` is read-only. */
-export type Adapter = {
-  fetchPage(request: Request): Promise<Page | null>
-  removeControl?(edit: Edit): Promise<{ kind: 'changed', receipt: string, revision: string } | { kind: 'unsupported' | 'stale' | 'uncertain' }>
-  /** Look up an accepted edit at the destination. Nothing found proves nothing. */
-  receipt?(edit: Edit): Promise<string | undefined>
-}
-/** A removal of one control label, or a new ticket that came from the inspected one. */
-export type Change = { do: 'remove label', label: string } | { do: 'create', title: string }
-type Operation = { account: string, request: Request, revision: string, change: Change, edit?: Edit, state: 'sent' | 'changed' | 'stale' | 'moved' | 'proposal', receipt?: string }
-type SavedPage = { account: string, project: string, snapshot: string, number: number, observedAtMs: number, rows: readonly Ticket[], more: boolean }
-/** Records that every host shares and that outlive a restart. */
-export type Records = { operations: Map<string, Operation>, pages: SavedPage[] }
-export type Desk = {
-  account(): string
-  /** The generation of the current grant, or undefined without one. A new grant has a new number. This must not ask the tracker. */
-  grant(account: string, project: string): number | undefined
-  adapter(provider: string, account: string): Adapter | undefined
-  /** Run one change of the shared records at a time, and save it before returning. */
-  transact<T>(change: (records: Records) => T): T
-}
-export type Inspection = { kind: 'ok', account: string, request: Request, ticket: Ticket }
-/** `moved` means that the label changed since then. It does not say who did it. `busy` means that another account has an open edit of this label. */
-export type Outcome = { kind: 'changed' | 'moved' | 'stale' | 'uncertain' | 'proposal', key: string, target: string, receipt?: string } |
-  { kind: 'conflict' | 'busy' | 'other account' | 'inaccessible' | 'unknown' }
+const uid = '00000000-0000-4000-8000-000000000001'
+export const github = { provider: 'github', instance: 'github.com', project: 'o/r', nativeId: '7', fields: ['title'] }
+export const linear = { provider: 'linear', instance: 'org-1', project: 'P', nativeId: uid, fields: ['title'] }
+export const ref = JSON.stringify(['github', 'github.com', 'o/r', '7'])
+export const pause = { do: 'remove label' as const, label: 'aiur:paused' }
 
-/** Give an answer only while the same account still has the same grant. Everything can change during a read. */
-function disclose<T>(desk: Desk, account: string, project: string, grant: number | undefined, answer: () => T) {
-  if (desk.account() !== account) return { kind: 'other account' } as const
-  return grant === undefined || desk.grant(account, project) !== grant ? { kind: 'inaccessible' } as const : answer()
-}
-
-/** Read one ticket live for a decision. A saved dashboard page is never used here. */
-export async function inspectTarget(desk: Desk, request: Request): Promise<Inspection | { kind: 'not installed' | 'inaccessible' | 'unmapped' | 'other account' }> {
-  const account = desk.account(), asked = structuredClone(request), adapter = desk.adapter(asked.provider, account), grant = desk.grant(account, asked.project)
-  if (!adapter) return { kind: 'not installed' }
-  const ticket = await read(asked, adapter.fetchPage)
-  return disclose(desk, account, asked.project, grant, () => ticket.kind === 'ok' ? { kind: 'ok', account, request: asked, ticket } : { kind: ticket.kind })
-}
-
-// The newest event of this label, or null if it was never set. Undefined means that a part of the history is missing.
-function lastLabel(ticket: Ticket, label: string) {
-  if (ticket.coverage.history !== 'complete') return undefined
-  const events = (ticket.history ?? []) as { id: string, event: string, label?: string }[]
-  return events.findLast(({ label: name }) => name?.toLowerCase() === label.toLowerCase()) ?? null
-}
-const targetOf = ({ request: { provider, instance, project, nativeId } }: Operation) => JSON.stringify([provider, instance, project, nativeId])
-const outcome = (key: string, saved: Operation): Outcome =>
-  ({ kind: saved.state === 'sent' ? 'uncertain' : saved.state, key, target: targetOf(saved), ...(saved.receipt && { receipt: saved.receipt }) })
-
-/**
- * Find out what became of an operation, from any host. It never sends anything.
- * @param key - The key that was saved before the edit left the first host.
- */
-export async function recoverUpdate(desk: Desk, key: string): Promise<Outcome> {
-  const saved = desk.transact(({ operations }) => structuredClone(operations.get(key)))
-  if (!saved) return { kind: 'unknown' }
-  const { account, request: { provider, project } } = saved, grant = desk.grant(account, project)
-  if (desk.account() !== account) return { kind: 'other account' }
-  const now = await inspectTarget(desk, saved.request)
-  if (now.kind !== 'ok') return { kind: now.kind === 'other account' ? now.kind : 'inaccessible' }
-  // The caller resumes a moment after the check inside the read. Check again before anything is shown.
-  if (saved.state !== 'sent' || !saved.edit) return disclose(desk, account, project, grant, () => outcome(key, saved))
-  const receipt = await desk.adapter(provider, account)?.receipt?.(saved.edit).catch(() => undefined)
-  const last = lastLabel(now.ticket, saved.edit.label)
-  const state = receipt ? 'changed' : last && last.id !== saved.edit.expectedRevision ? 'moved' : 'sent'
-  const settled = desk.transact(({ operations }) => {
-    // The first host can have saved its answer in the meantime.
-    const latest = operations.get(key)!
-    if (latest.state === 'sent') operations.set(key, { ...latest, state, ...(receipt && { receipt }) })
-    return outcome(key, operations.get(key)!)
-  })
-  return disclose(desk, account, project, grant, () => settled)
-}
-
-/**
- * Apply one change to the inspected ticket, or keep it as a proposal if the tracker cannot do it safely.
- * @param key - A stable name for this operation. Another host needs it to find the result.
- */
-export async function updateTarget(desk: Desk, seen: Inspection, change: Change, key: string): Promise<Outcome> {
-  if (!key.trim()) throw new TypeError('Name the operation')
-  // The caller can change its objects during a read. From here on, only this copy counts.
-  const { ref, revision } = seen.ticket, wanted = structuredClone({ account: seen.account, request: seen.request, revision, change })
-  const { account, request } = wanted, grant = desk.grant(account, request.project)
-  if (desk.account() !== account) return { kind: 'other account' }
-  const known = ({ operations }: Records) => {
-    const saved = operations.get(key)
-    if (!saved) return undefined
-    const { account, request, revision, change } = saved
-    return same({ account, request, revision, change }, wanted) ? 'same' : 'conflict'
+export function world(t: TestContext) {
+  const root = mkdtempSync(join(tmpdir(), 'intake-consumer-')), file = join(root, 'record.sqlite')
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const open = () => new DatabaseSync(file, { timeout: 5000 }), first = open(), empty: Records = { operations: new Map(), pages: [] }
+  first.exec('create table record (state blob not null)')
+  first.prepare('insert into record values (?)').run(serialize(empty))
+  first.close()
+  const w = {
+    account: 'one', granted: new Map([['one o/r', 1], ['two o/r', 1], ['one P', 1]]), calls: [] as string[], sent: [] as string[], repository: 'o/r', team: 'P', revision: 1,
+    events: [{ id: 1, event: 'labeled', label: { name: 'aiur:paused' } }] as { id: number, event: string, label: { name: string } }[],
+    labels: ['aiur:paused', 'aiur:blocked'], lostPage: false, lose: false, vanish: false, blind: false, writable: true,
+    receipts: new Map<string, { edit: ControlIntent, receipt: string }>(),
+    onRead: () => {}, onSend: () => {}, onReceipt: () => {},
+    /** A person changes the pause. */
+    set(on: boolean) {
+      w.labels = [...w.labels.filter(name => name !== 'aiur:paused'), ...(on ? ['aiur:paused'] : [])]
+      w.events.push({ id: w.events.length + 1, event: on ? 'labeled' : 'unlabeled', label: { name: 'aiur:paused' } })
+      w.revision++
+    },
   }
-  const earlier = desk.transact(known)
-  if (earlier) return earlier === 'same' ? recoverUpdate(desk, key) : { kind: 'conflict' }
-
-  const now = await inspectTarget(desk, request), target = ref
-  if (now.kind !== 'ok') return { kind: now.kind === 'other account' ? now.kind : 'inaccessible' }
-  const access = disclose(desk, account, request.project, grant, () => undefined)
-  if (access) return access
-  if (now.ticket.ref !== ref || now.ticket.revision !== revision) return { kind: 'stale', key, target }
-  const adapter = desk.adapter(request.provider, account), label = wanted.change.do === 'remove label' ? wanted.change.label : undefined
-  let edit: Edit | undefined
-  if (label !== undefined && adapter?.removeControl && now.ticket.capabilities.includes('remove-control-label')) {
-    const last = lastLabel(now.ticket, label)
-    if (last === undefined) return { kind: 'unknown' }
-    if (last?.event !== 'labeled') return { kind: 'stale', key, target }
-    edit = { nativeId: request.nativeId, label, expectedRevision: last.id }
+  /** A new process on some host: fresh adapters, the same tracker and the same shared records. */
+  function host({ installed = ['github', 'linear'], conditional = true } = {}): Desk {
+    const adapters: Record<string, (account: string) => Adapter> = {
+      github(account) {
+        const allowed = () => w.granted.has(account + ' o/r')
+        const tracker = githubTracker({
+          host: 'github.com', repo: 'o/r',
+          async get(path) {
+            w.calls.push(account + ' ' + path)
+            w.onRead()
+            if (!allowed()) return { status: 404, body: { message: 'Not Found' } }
+            if (path.includes('/events')) return w.lostPage ? { status: 502, body: null } : { status: 200, body: w.events }
+            return { status: 200, etag: 'W/"' + w.revision + '"', body: { number: 7, title: 'Fix it', state: 'open', labels: w.labels.map(name => ({ name })),
+              repository_url: 'https://api.github.com/repos/' + w.repository } }
+          },
+          ...(conditional && { guarded: {
+            journaled: true, controls: ['aiur:paused'], authorized: () => w.writable && allowed(),
+            async removeLabel({ path, label, expectedRevision, intent }) {
+              assert.ok(path.startsWith('repos/o/r/issues/7/'))
+              w.sent.push([account, label, expectedRevision].join(' '))
+              w.onSend()
+              if (w.vanish) throw new Error('connection lost')
+              const last = w.events.findLast(item => item.label.name === label)
+              const generation = String(w.events.findLast(item => item.event === 'reopened')?.id ?? 'created')
+              if (!w.writable || !allowed() || last?.event !== 'labeled' || String(last.id) !== expectedRevision ||
+                  !intent || intent.account !== account || intent.grant !== w.granted.get(account + ' o/r') ||
+                  intent.generation !== generation || intent.revision !== 'W/"' + w.revision + '"') return 'stale'
+              w.set(false)
+              w.receipts.set(intent.key, { edit: intent, receipt: 'R' + expectedRevision })
+              if (w.lose) throw new Error('connection lost')
+              return { receipt: 'R' + expectedRevision, revision: String(w.events.length) }
+            },
+          } }),
+        })
+        return { ...tracker, async receipt({ key }) {
+          w.onReceipt()
+          if (w.blind) throw new Error('offline')
+          return structuredClone(w.receipts.get(key))
+        } }
+      },
+      linear: account => ({ fetchPage: linearTracker({ organizationId: 'org-1', projectId: 'P', states: { Y: 'open' }, async query({ variables }) {
+        w.calls.push(account + ' ' + variables.id)
+        const page = { nodes: [], pageInfo: { hasNextPage: false } }
+        return { data: { organization: { id: 'org-1' }, issue: { id: uid, title: 'Fix it', updatedAt: 't' + w.revision, project: { id: w.team }, state: { id: 'Y', type: 'unstarted' }, labels: page, inverseRelations: page } } }
+      } }) }),
+    }
+    return {
+      account: () => w.account, grant: (account, project) => w.granted.get(account + ' ' + project),
+      adapter: (provider, account) => installed.includes(provider) ? adapters[provider](account) : undefined,
+      transact(change) {
+        const db = open()
+        try {
+          db.exec('begin immediate')
+          const saved = deserialize(db.prepare('select state from record').get()!.state as Uint8Array) as Records, result = change(saved)
+          db.prepare('update record set state = ?').run(serialize(saved))
+          db.exec('commit')
+          return result
+        } finally { db.close() }
+      },
+    }
   }
-  // Save the intent before the edit leaves. The adapter remembers a lost reply only in its own process.
-  const next = desk.transact(records => {
-    const raced = known(records)
-    if (raced) return raced
-    const twin = edit && [...records.operations].find(([, other]) => other.state === 'sent' && targetOf(other) === ref && same(other.edit, edit))
-    if (twin) return twin[1].account === account ? outcome(...twin) : { kind: 'busy' } as const
-    const saved: Operation = { ...wanted, ...(edit && { edit }), state: edit ? 'sent' : 'proposal' }
-    records.operations.set(key, saved)
-    return edit ? 'send' : outcome(key, saved)
-  })
-  if (typeof next === 'object') return next
-  if (next !== 'send') return next === 'same' ? recoverUpdate(desk, key) : { kind: 'conflict' }
-  const result = await adapter!.removeControl!(edit!).catch(() => ({ kind: 'uncertain' as const }))
-  const done = desk.transact(({ operations }) => {
-    // The adapter answers "unsupported" before it sends anything.
-    if (result.kind !== 'uncertain') operations.set(key, { ...operations.get(key)!, state: result.kind === 'unsupported' ? 'proposal' : result.kind, ...('receipt' in result && { receipt: result.receipt }) })
-    return outcome(key, operations.get(key)!)
-  })
-  return disclose(desk, account, request.project, grant, () => done)
+  return { w, host }
 }
-
-/**
- * Show one saved dashboard page. This never asks the tracker, whatever is missing.
- * @param cursor - The `next` value of an earlier page. Access is checked again for each page.
- * @returns Rows with the time of the original reading.
- */
-export function viewPage(desk: Desk, viewer: { account: string, project: string }, cursor?: string) {
-  const { account, project } = viewer, denied = { kind: 'denied' } as const, grant = desk.grant(account, project)
-  if (grant === undefined) return denied
-  let at: { grant?: unknown, account?: unknown, project?: unknown, snapshot?: unknown, number?: unknown } | null = null
-  if (cursor !== undefined) {
-    try { at = JSON.parse(cursor) } catch { return denied }
-    // A cursor ends with its grant, also when the account gets a new one.
-    if (at?.account !== account || at.project !== project || at.grant !== grant) return denied
-  }
-  const page = desk.transact(({ pages }) => {
-    const own = pages.filter(one => one.account === account && one.project === project)
-    const snapshot = at ? at.snapshot : own.reduce<SavedPage | undefined>((newest, one) => newest && newest.observedAtMs >= one.observedAtMs ? newest : one, undefined)?.snapshot
-    return structuredClone(own.find(one => one.snapshot === snapshot && one.number === (at ? at.number : 1)))
-  })
-  if (!page) return { kind: 'unavailable' } as const
-  const { rows, observedAtMs, snapshot, number, more } = page
-  return { kind: 'ok', rows, observedAtMs, next: more ? JSON.stringify({ account, project, grant, snapshot, number: number + 1 }) : undefined } as const
+export async function inspect(desk: Desk, request = github) {
+  const seen = await inspectTarget(desk, request)
+  assert.equal(seen.kind, 'ok')
+  return seen
 }

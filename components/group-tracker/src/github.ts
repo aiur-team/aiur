@@ -1,4 +1,5 @@
 import type { Page, read } from './tracker.ts'
+import type { ControlIntent } from './recovery.ts'
 
 type Request = Parameters<typeof read>[0]
 type Issue = Pick<Page, 'provider' | 'instance' | 'project' | 'nativeId' | 'revision'> & { generation: string }
@@ -21,11 +22,13 @@ export type GitHubBinding = {
   // Supply this only if the destination checks the expected label event during the edit.
   // GitHub's own label endpoint does not.
   guarded?: {
+    /** Opt in only when removeLabel checks the full intent atomically and saves receipts by key. */
+    journaled?: true
     controls: readonly string[]
     /** Check the caller’s permission for this specific control. */
     authorized(label: string): boolean
-    /** Require the expected label event at the destination before applying the edit. */
-    removeLabel(edit: { path: string, label: string, expectedRevision: string }): Promise<{ receipt: string, revision: string } | 'stale'>
+    /** Check authority and the label event atomically. For a journaled intent, also verify the grant, incarnation and revision and keep its receipt by key. */
+    removeLabel(edit: { path: string, label: string, expectedRevision: string, intent?: ControlIntent }): Promise<{ receipt: string, revision: string } | 'stale'>
   }
 }
 /** Only a changed result confirms a label edit. Reconcile uncertain writes before retrying. */
@@ -48,14 +51,16 @@ export function githubTracker(binding: GitHubBinding) {
   const issuePath = (number: string) => 'repos/' + repo + '/issues/' + number
 
   // Keep the pages that arrived. Only an unbroken read to the end is complete.
-  async function events(number: string) {
+  async function events(number: string, current: () => boolean) {
     const items: HistoryItem[] = []
     for (let page = 1; page <= maxPages; page++) {
+      if (!current()) return { items, coverage: 'unknown' as const }
       const reply = await get(issuePath(number) + '/events?per_page=' + pageSize + '&page=' + page).catch(() => undefined)
       if (reply?.status !== 200 || !Array.isArray(reply.body)) return { items, coverage: 'unknown' as const }
       for (const raw of reply.body) {
         const row = object(raw)
-        if (!Number.isSafeInteger(row?.id) || !text(row?.event)) return { items, coverage: 'unknown' as const }
+        if (!Number.isSafeInteger(row?.id) || !text(row?.event) ||
+            (['labeled', 'unlabeled'].includes(row!.event) && !text(row!.label?.name))) return { items, coverage: 'unknown' as const }
         items.push({ id: String(row!.id), event: row!.event, at: text(row!.created_at), actorId: row!.actor?.id, label: text(row!.label?.name) })
       }
       if (reply.body.length < pageSize && !/rel="?next"?/.test(reply.link ?? ''))
@@ -67,10 +72,10 @@ export function githubTracker(binding: GitHubBinding) {
     items.findLast(item => (item.event === 'labeled' || item.event === 'unlabeled') && same(item.label, label))
 
   /** Read one issue with bounded history. A null page leaves the issue state unknown. */
-  async function fetchPage(request: Request): Promise<Page | null> {
+  async function fetchPage(request: Request, current = () => true): Promise<Page | null> {
     const { provider, instance, project, nativeId } = request
     if (provider !== 'github' || instance !== host || project !== repo || !/^[1-9]\d*$/.test(nativeId) ||
-        request.cursor !== undefined) return null
+        request.cursor !== undefined || !current()) return null
     const reply = await get(issuePath(nativeId)), issue = object(reply.body), revision = text(reply.etag)
     // GitHub serves pull requests here too, and a transferred issue can answer from another repository.
     if (reply.status !== 200 || !issue || !revision || 'pull_request' in issue || String(issue.number) !== nativeId ||
@@ -79,7 +84,8 @@ export function githubTracker(binding: GitHubBinding) {
 
     const names = issue.labels.map((label: any) => text(typeof label === 'string' ? label : label?.name))
     const labels = names.filter(name => name !== undefined)
-    const history = await events(nativeId), items = [...history.items]
+    const history = await events(nativeId, current), items = [...history.items]
+    if (!current()) return null
     // The two reads are separate. Use an incarnation only when they agree on the state.
     const turn = items.findLast(item => item.event === 'closed' || item.event === 'reopened')
     const agrees = (turn?.event === 'closed' ? 'closed' : 'open') === issue.state
@@ -96,6 +102,7 @@ export function githubTracker(binding: GitHubBinding) {
       }
     } catch { /* An unreachable authority leaves the start unknown. */ }
 
+    if (!current()) return null
     let prerequisites: Page['prerequisites']
     if (generation && binding.prerequisites && request.fields.includes('prerequisites')) {
       try {
@@ -105,6 +112,7 @@ export function githubTracker(binding: GitHubBinding) {
             Array.isArray(page.items)) prerequisites = { items: page.items, coverage: page.coverage }
       } catch { /* A failed enumeration leaves this field unknown. */ }
     }
+    if (!current()) return null
     const values: Record<string, unknown> = {
       title: issue.title, body: issue.body, url: issue.html_url, author: issue.user?.login, nodeId: issue.node_id, launch: started,
     }
@@ -129,21 +137,30 @@ export function githubTracker(binding: GitHubBinding) {
    * Request removal only for the observed application of the control label.
    * @param edit - expectedRevision is the label event ID, distinct from the issue ETag.
    */
-  async function removeControl(edit: { nativeId: string, label: string, expectedRevision: string }): Promise<ChangeResult> {
+  async function removeControl(edit: { nativeId: string, label: string, expectedRevision: string } | ControlIntent,
+    current?: () => boolean): Promise<ChangeResult> {
     const { nativeId, label, expectedRevision } = edit
-    if (!guarded || !guarded.controls.includes(label) || !guarded.authorized(label) || !/^[1-9]\d*$/.test(nativeId)) return { kind: 'unsupported' }
-    const history = await events(nativeId)
-    if (history.coverage !== 'complete') return { kind: 'unsupported' }
-    const current = lastLabel(history.items, label)
-    if (current?.event !== 'labeled' || current.id !== expectedRevision) return { kind: 'stale' }
+    const intent = 'key' in edit ? structuredClone(edit) : undefined
+    if (!guarded || !/^[1-9]\d*$/.test(nativeId) ||
+        (intent && (guarded.journaled !== true || intent.provider !== 'github' || intent.instance !== host || intent.project !== repo || !current)))
+      return { kind: 'unsupported' }
+    const eligible = () => guarded.controls.includes(label) && guarded.authorized(label) && (!current || current())
+    const history = await events(nativeId, eligible)
+    if (history.coverage !== 'complete' || !eligible()) return { kind: 'unsupported' }
+    const last = lastLabel(history.items, label)
+    const generation = history.items.findLast(item => item.event === 'reopened')?.id ?? 'created'
+    if (last?.event !== 'labeled' || last.id !== expectedRevision || (intent && intent.generation !== generation))
+      return { kind: 'stale' }
     // After a lost reply, wait for the label history to move instead of sending again.
     const key = nativeId + ' ' + expectedRevision
     if (lost.has(key)) return { kind: 'uncertain' }
     lost.add(key)
     try {
-      const result = await guarded.removeLabel({ path: issuePath(nativeId) + '/labels/' + encodeURIComponent(label), label, expectedRevision })
+      const result = await guarded.removeLabel({ path: issuePath(nativeId) + '/labels/' + encodeURIComponent(label),
+        label, expectedRevision, ...(intent && { intent }) })
+      if (result !== 'stale' && (!text(result?.receipt) || !text(result?.revision))) return { kind: 'uncertain' }
       lost.delete(key)
-      return result === 'stale' ? { kind: 'stale' } : { kind: 'changed', ...result }
+      return result === 'stale' ? { kind: 'stale' } : { kind: 'changed', receipt: result.receipt, revision: result.revision }
     } catch {
       return { kind: 'uncertain' }
     }

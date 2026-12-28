@@ -448,9 +448,14 @@ test('workflow reviews select only the installed readers even alongside selector
 
 test('usage attribution selects the installed ledger and tracker only where needed', () => {
   const accounting = ['group-runner','group-tracker','group-usage']
+  const history = ['github-access','group-tracker']
+  assert.deepEqual(select('scripts/packages/cases/tracker-recovery.handoff.test.mjs').packages, history)
+  assert.deepEqual(select(owner('group-tracker', 'src/linear.ts')).packages, history)
+  assert.deepEqual(select(owner('group-tracker', 'src/recovery.ts')).packages, ['github-access', ...admission])
+  assert.deepEqual(select(owner('group-tracker', 'src/submission.ts')).packages, ['group-tracker'])
   assert.deepEqual(select('scripts/packages/cases/accounting.test.mjs').packages, accounting)
   assert.deepEqual(select(owner('group-tracker', 'src/tracker.ts')).packages,
-    [...new Set([...accounting,...admission])].sort())
+    [...new Set([...accounting, ...admission, ...history])].sort())
   assert.deepEqual(select(owner('group-usage', 'events.ts')).packages, accounting)
   const attribution = select(runner('src/usage.ts'))
   assert.deepEqual(attribution.packages, ['group-runner','group-usage'])

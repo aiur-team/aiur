@@ -193,6 +193,38 @@ test('a control is removed only by a guarded edit against the exact stop', async
   assert.equal(edits.length, 3)
 })
 
+test('a label-only guard cannot authorize a journaled edit', async () => {
+  let sends = 0
+  const f = fixture({ guarded: { controls: ['aiur:paused'], authorized: () => true, async removeLabel() {
+    sends++
+    return { receipt: 'legacy', revision: 'next' }
+  } } })
+  f.events = [event(1, 'labeled', 'aiur:paused')]
+  const old = { nativeId: '7', label: 'aiur:paused', expectedRevision: '1' }
+  const edit = { ...old, key: 'pause', account: 'one', project: 'o/r', provider: 'github',
+    instance: 'github.com', grant: 1, generation: 'created', revision: 'base' }
+  assert.deepEqual(await f.tracker.removeControl(edit, () => true), { kind: 'unsupported' })
+  assert.equal(sends, 0)
+  assert.equal((await f.tracker.removeControl(old)).kind, 'changed')
+  assert.equal(sends, 1)
+})
+
+test('lost authority stops follow-up reads and edits, and a blank receipt confirms nothing', async () => {
+  const stop = { nativeId: '7', label: 'aiur:paused', expectedRevision: '1' }
+  let sends = 0
+  const f = fixture({ guarded: { controls: [stop.label], authorized: () => true, async removeLabel() {
+    sends++
+    return { receipt: ' ', revision: '2' }
+  } } })
+  f.events = [event(1, 'labeled', stop.label)]
+  assert.equal(await f.tracker.fetchPage(query, () => !f.gets.length), null)
+  assert.equal(f.gets.length, 1)
+  assert.deepEqual(await f.tracker.removeControl(stop, () => f.gets.length === 1), { kind: 'unsupported' })
+  assert.equal(sends, 0)
+  for (let i = 0; i < 2; i++) assert.deepEqual(await f.tracker.removeControl(stop), { kind: 'uncertain' })
+  assert.equal(sends, 1)
+})
+
 test('a reopened issue cannot inherit pickup or a prerequisite list from the previous incarnation', async () => {
   let revision = 'W/"1"', generation = 'created', nativeId = '7', reads = 0
   const f = fixture({

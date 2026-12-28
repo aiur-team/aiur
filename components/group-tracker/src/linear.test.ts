@@ -20,7 +20,8 @@ function fixture(more: Partial<LinearBinding> = {}) {
       labels: page([{ name: 'bug' }]) as any, inverseRelations: page([]) as any },
     // Replies for later relation pages, by cursor.
     pages: {} as Record<string, unknown>,
-    show: (more: Partial<typeof query> = {}) => read({ ...query, ...more }, fetchPage),
+    show: (more: Partial<typeof query> = {}, current?: () => boolean) =>
+      read({ ...query, ...more }, request => fetchPage(request, current)),
   }
   const fetchPage = linearTracker({
     organizationId: 'org-1', projectId: 'P', states: { Y: 'open', S: 'in_progress', D: 'closed', C: 'closed' }, ready: ['Y', 'S'],
@@ -79,6 +80,13 @@ test('a reused display key, another workspace or a moved issue is never read as 
   assert.deepEqual(await read(query, linearTracker({ organizationId: 'org-1', projectId: 'P', states: {},
     query: async () => ({ data: null, errors: [{ message: 'forbidden' }] }) })), { kind: 'inaccessible' })
   assert.throws(() => fixture({ projectId: '' }), TypeError)
+})
+
+test('a grant that ends after the first Linear page permits no continuation', async () => {
+  const f = fixture()
+  f.issue.inverseRelations = page([], 'p2')
+  assert.deepEqual(await f.show({}, () => f.calls.length === 0), { kind: 'inaccessible' })
+  assert.equal(f.calls.length, 1)
 })
 
 test('a workflow state is mapped by ID and never by its label', async () => {
