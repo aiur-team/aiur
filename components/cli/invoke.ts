@@ -6,12 +6,12 @@ type Command = Extract<ReturnType<typeof resolveCommand>, { kind: 'command' }>['
 type Identity = Pick<Command, 'owner' | 'operation' | 'major'>
 type Source = { kind: 'stdin' } | { kind: 'file', path: string }
 type Scope = { project: string, actor: string | object, grant: string | object }
-type Outcome = { ok: true, value: unknown } | { ok: false, code: string, key?: string, message?: string }
+type Outcome = { ok: true, value: unknown } | { ok: false, code: string, key?: string, message?: string, choices?: string[] }
 type Owner<S> = Identity & { invoke(input: unknown, scope: S): Outcome | Promise<Outcome> }
 type Invocation<S> = Pick<Discovery, 'selected' | 'validateOperation'> & {
   argv: readonly string[]
   scope: S | null
-  lookup(entryRef: string): Identity & { load(): Promise<Owner<S>> } | undefined
+  lookup(entryRef: string, identity: Identity): Identity & { load(): Promise<Owner<S>> } | undefined
   read?(source: Source): string | Promise<string>
 }
 type Reply = { json: boolean, status: 0 | 1 | 2, outcome: Outcome }
@@ -91,7 +91,8 @@ function decode(text: string, fields: Record<string, unknown>): Record<string, u
 /**
  * Decode one selected command and call only its installed adapter. The owner checks the current grant.
  * @param host - Pass command words then flags, trusted BO-04 metadata and validateOperation, and a stable
- * authenticated scope. Resolve entryRef only in the installer. Read one bounded JSON object on demand.
+ * authenticated scope. Look up the chosen owner, operation and major by entryRef in the installer.
+ * Read one bounded JSON object on demand.
  * Single-value string, boolean and integer flags map to fields of the same name. Keep keys as strings.
  * @returns The owner's safe reply and output mode. Status 2 means usage, 1 means failure and 0 means success.
  * Reconcile an uncertain effect under its original key before trying again.
@@ -107,6 +108,7 @@ export async function invokeCommand<S extends Scope>(host: Invocation<S>): Promi
   const words = argv.slice(0, start < 0 ? argv.length : start)
   const resolve = () => resolveCommand({ selected: host.selected, validateOperation, words })
   const found = resolve()
+  if (found.kind === 'choose') return { status: 2, json, outcome: { ok: false, code: 'usage', choices: found.choices } }
   if (found.kind !== 'command') return usage
   const command = structuredClone(found.command)
   let plan
@@ -125,7 +127,8 @@ export async function invokeCommand<S extends Scope>(host: Invocation<S>): Promi
   let owner: Owner<S>
   let input = fields
   try {
-    const binding = host.lookup(command.cli.entryRef)
+    const { owner: name, operation, major } = command
+    const binding = host.lookup(command.cli.entryRef, { owner: name, operation, major })
     if (!binding) return failure('unavailable')
     if (!matches(command, binding)) return failure('incompatible')
     owner = await binding.load()

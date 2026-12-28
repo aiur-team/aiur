@@ -1,5 +1,5 @@
 // A script in a clean project uses the packed CLI. The graph reader and the Request owner are the real packages.
-// The two contributions, the launcher that joins them and the caller's grant are fixtures.
+// The two contributions, their installer and the caller's grant are fixtures.
 import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
@@ -16,6 +16,7 @@ import type { validateOperation } from '../../shared-contracts/src/declaration.t
 import type { resolveCommand } from '../commands.ts'
 import type { invokeCommand } from '../invoke.ts'
 import type { emitResult } from '../output.ts'
+import type { runCli } from '../process.ts'
 
 type Outcome = Awaited<ReturnType<typeof invokeCommand>>['outcome']
 type Order = Extract<ReturnType<typeof readOrder>, { ok: true }>['value']
@@ -77,39 +78,27 @@ const outcome = operations[operation](input, { actor: 'kim' })
 console.log(JSON.stringify(outcome))
 process.exitCode = outcome.ok ? 0 : 1
 `
-/** The composed entry. It reads the declarations as data and loads an owner only for its own command. */
+/** The installer selects metadata and supplies the current binding for one operation. */
 const launcher = `import { appendFileSync, existsSync, readFileSync } from 'node:fs'
-import { resolveCommand } from '@aiur/cli/commands'
-import { invokeCommand } from '@aiur/cli/invoke'
-import { emitResult } from '@aiur/cli/output'
+import { runCli } from '@aiur/cli/process'
 import { validateOperation } from '@aiur/shared-contracts/declaration'
 const json = path => JSON.parse(readFileSync(path, 'utf8'))
 const names = Object.keys(json('package.json').dependencies).filter(name => existsSync('node_modules/' + name + '/commands.json'))
 const installed = name => json('node_modules/' + name + '/commands.json')
 const selected = existsSync('discovered.json') ? json('discovered.json') : names.flatMap(installed)
-const argv = process.argv.slice(2), { stdout, stderr } = process
-if (argv.includes('--help')) {
-  const found = resolveCommand({ selected, validateOperation, help: true, words: argv.filter(word => !word.startsWith('-')) })
-  if (found.kind === 'help' && !argv.includes('--json')) stdout.write(found.text + '\\n')
-  else process.exitCode = emitResult({ json: true, status: 2, stdout, stderr, outcome: found.kind === 'help' ? { ok: true, value: found.commands } : { ok: false, code: 'usage' } })
-} else {
-  const reply = await invokeCommand({
-    selected, validateOperation, argv, scope: { project: 'demo', actor: 'kim', grant: 'local' },
-    read({ path }) { appendFileSync(process.env.TRACE, 'read\\n'); return readFileSync(path, 'utf8') },
-    lookup(name) {
-      if (!names.includes(name)) return
-      const firstOption = argv.findIndex(word => word.startsWith('-'))
-      const words = firstOption < 0 ? argv : argv.slice(0, firstOption)
-      const { command } = resolveCommand({ selected, validateOperation, words })
-      const now = installed(name).find(row => row.operation === command.operation)
-      return now && { ...now, async load() {
-        const module = await import(name)
-        return { owner: module.owner, major: module.major, operation: now.operation, invoke: module.operations[now.operation] }
-      } }
-    },
-  })
-  process.exitCode = emitResult({ ...reply, stdout, stderr })
-}
+process.exitCode = await runCli({
+  selected, validateOperation, argv: process.argv.slice(2), stdout: process.stdout, stderr: process.stderr,
+  scope: { project: 'demo', actor: 'kim', grant: 'local' },
+  read({ path }) { appendFileSync(process.env.TRACE, 'read\\n'); return readFileSync(path, 'utf8') },
+  lookup(name, { operation }) {
+    if (!names.includes(name)) return
+    const now = installed(name).find(row => row.operation === operation)
+    return now && { ...now, async load() {
+      const module = await import(name)
+      return { owner: module.owner, major: module.major, operation, invoke: module.operations[operation] }
+    } }
+  },
+})
 `
 /**
  * Record every module that a process loads, also the built-in ones, and every use of the global fetch.
@@ -182,7 +171,7 @@ function scriptConsumer(...packages: string[]) {
       const { options, traced } = traceable(), { stdout, stderr, status } = spawnSync(process.execPath, command(args), { ...options, encoding: 'utf8' })
       return { stdout, stderr, status, ...traced() }
     },
-    aiur: (...args: string[]) => project.run('aiur.mjs', ...args),
+    aiur: (...args: Parameters<typeof runCli>[0]['argv']) => project.run('aiur.mjs', ...args),
     direct: (name: string, ...args: string[]) => project.run('node_modules/' + name + '/direct.mjs', ...args),
     /** Start without waiting. */
     start: (...args: string[]) => new Promise<Run>((resolve, reject) => {
@@ -244,6 +233,15 @@ test('graph output keeps every byte while a Request contribution is added and re
   assert.match(both.help.stdout, /\n  Read a saved order \(graph-command, order\.show@1, read\)\n[^]*\n  Answer a question \(request-command, request\.answer@1, execute\)\n/)
   for (const run of [alone.help, both.help, alone.one, packed, project.aiur('--help', '--json')]) assert.deepEqual([contributed(run), run.reads, run.status], [[], 0, 0])
   assert.deepEqual([project.aiur('request', '--help').status, project.aiur('request', '--help').stdout], [2, failed('usage')])
+})
+
+test('invalid help flags fail before any input read or owner import', () => {
+  const project = scriptConsumer(...kit.graph)
+  for (const flag of ['--help', '--json', '--stdin', '--unknown']) {
+    const run = project.aiur('order', 'show', '--help', '--json', flag)
+    assert.deepEqual([run.status, run.stdout, run.stderr, contributed(run), run.reads, run.calls],
+      [2, failed('usage'), '', [], 0, 0], flag)
+  }
 })
 
 test('a removal keeps a package that was there before and an answer that was given', () => {
