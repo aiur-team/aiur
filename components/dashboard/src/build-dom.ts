@@ -26,6 +26,25 @@ export function labelled<T extends HTMLElement>(el: T, name: string, role?: stri
 /** @internal Build Order mounts its table and graph after the shell is painted. */
 export const orderReady = 'aiur:order-ready'
 
+const ticketRows = '.bd-list .lr[data-id][data-focus]:not(.now)'
+
+// V0 list.js keeps the visible row through live updates. Prefer the ticket that will receive focus on Escape.
+function listAnchor(viewport: HTMLElement, focus?: string) {
+  if (!viewport.scrollTop && !focus) return
+  const rows = Array.from(viewport.querySelectorAll<HTMLElement>(ticketRows))
+  if (!rows.length) return
+  const { top, bottom } = viewport.getBoundingClientRect()
+  const pinned = viewport.querySelector('.lr-live') ?? viewport.querySelector('.lr-h')
+  const start = pinned?.getBoundingClientRect().bottom ?? top
+  const visible = (row: HTMLElement) => {
+    const y = row.getBoundingClientRect().top
+    return y >= start && y < bottom
+  }
+  const focused = focus && rows.find(row => row.dataset.focus === focus)
+  const anchor = focused && visible(focused) ? focused : viewport.scrollTop ? rows.find(visible) : undefined
+  if (anchor) return { key: anchor.dataset.focus, offset: anchor.getBoundingClientRect().top - top }
+}
+
 function capture(root: HTMLElement, order: boolean, focus?: string) {
   const scrolls = order ? ['.bd-vp', '.aiur-bo-graph-wrap', '.aiur-bo-table-wrap'] : ['.bd-vp', '.kb']
   const areas = scrolls.map(key => {
@@ -44,13 +63,19 @@ export function rememberScroll(root: HTMLElement, focus?: string) {
   const lastView = last?.getAttribute('aria-label')
   const order = !!last?.classList.contains('bd-bo')
   const saved = (last && waiting.get(last)) ?? capture(root, order, focus)
+  const anchor = last && lastView === 'List' ? listAnchor(last,focus) : undefined
   const filters = root.querySelector('.bd-filters')
   const left = filters?.scrollLeft ?? 0, top = filters?.scrollTop ?? 0
   function restore() {
     for (const { key, x, y, prior } of saved.areas) {
       const el = root.querySelector<HTMLElement>(key)
       const start = Number(el?.dataset.origin ?? 0)
-      el?.scrollTo(x, prior && y < prior ? y * start / prior : y + start - prior)
+      let offset = prior && y < prior ? y * start / prior : y + start - prior
+      if (anchor && el && key === '.bd-vp') {
+        const row = Array.from(el.querySelectorAll<HTMLElement>(ticketRows)).find(item => item.dataset.focus === anchor.key)
+        if (row) offset = el.scrollTop + row.getBoundingClientRect().top - el.getBoundingClientRect().top - anchor.offset
+      }
+      el?.scrollTo(x, offset)
     }
   }
   return (view: string, signal: AbortSignal, current: () => boolean, fallback: HTMLElement) => {

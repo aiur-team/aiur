@@ -51,7 +51,7 @@ On a dedicated `/` or `/build` page, set `host.history = buildLinks(window)` fro
 
 Copy the browser address to share a tab, List grouping or axis settings. For example, `/build?view=gantt&live=min&span=7` opens a week with Live collapsed. The receiving host supplies its own authorized board, tabs and actions. Ticket selection, filters and chat stay private.
 
-Arrow keys move focus. Enter, Space or a tap selects a tab. Tab changes push once. Adjustments replace the current entry. Back and Forward restore the tab, focus and local scroll. The mount keeps scroll positions in memory and discards them on disposal.
+Arrow keys move focus. Enter, Space or a tap selects a tab. Tab changes push once. Adjustments replace the current entry. Back and Forward restore the tab, focus and local scroll. Reloading a public Build link keeps tab history when the browser confirms the reload. The new mount checks access again and starts with no saved scroll positions.
 
 ## Optional views
 
@@ -79,7 +79,8 @@ host.view = 'Timeline'
 ```
 
 - In Kanban and List tickets, select **Live** to return to the top without changing filters or columns. It appears when the view includes in-progress work.
-- List groups visible tickets by state. Lanes and Features count closures among visible tickets only. Selecting a group requests the corresponding owner filter. [Priority](PRIORITY.md) shows the complete queue and accepts moves with a separate operator grant.
+- List groups visible tickets by state. If new rows arrive while you read a ticket, Escape returns to its position in the list when the same ticket is still visible to you.
+- Lanes and Features count closures among visible tickets only. Selecting a group requests the corresponding owner filter. [Priority](PRIORITY.md) shows the complete queue and accepts moves with a separate operator grant.
 - Timeline orders history by closure time, pins Live, groups planned tickets by wave and shows the backlog. Range and zoom adapt card density to the loaded history. Unknown waves display as W?.
 - Gantt places closures on the time axis. Gaps compress and overlaps split into columns. Optional `times(identity)` reads supply a start for the same recorded closure or an estimate for a planned or active ticket. Missing evidence gets a dashed marker. Both time views support range controls and pinch zoom. Select **Live** to return to active tickets without changing zoom. Tab into the board, move between tickets with the arrow keys or jump to either end with Home and End. Enter or Space opens a ticket.
 - Build order uses `@aiur/group-build-order/review`. Return `{ stamp, order, feature, bindings }` from `readHeldOrder` using the same scoped order and ticket generations as planning. The table and graph include only visible tickets. A failed import leaves dependency holds readable.
