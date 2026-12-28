@@ -247,7 +247,7 @@ test('movement on GitHub or in the checkout during the reading gives no report',
 })
 
 test('a slow reading, a changed clock or a replaced assignment gives no report', async t => {
-  const { input, checkout, host } = fixture(t), reasons: unknown[] = []
+  const { input, checkout, host, folder, at, pull } = fixture(t), reasons: unknown[] = []
   for (const passed of [599_999, 600_000, -1]) {
     let asked = false
     const result = await observed(input, checkout, async path => { asked = true; return host[path] }, () => now + (asked ? passed : 0))
@@ -258,6 +258,15 @@ test('a slow reading, a changed clock or a replaced assignment gives no report',
   const assignment = { ...input.assignment }, { digest: _, ...fields } = { ...assignment, op: 'second', generation: '2' }
   const swapped = await observed({ ...input, assignment }, checkout, async path => { Object.assign(assignment, fields, { digest: assignmentDigest(fields) }); return host[path] }, () => now)
   assert.deepEqual(swapped, { kind: 'hold', reason: 'the checkout or the assignment changed during the report' })
+  // Another base during each reading, restored before its end, must not hide that the assigned rules differ.
+  const brief = { ...input.assignment }, answers = { ...host, [at.before]: folder.map(row => ({ ...row, sha: 'f'.repeat(40) })) }
+  const hidden = await observed({ ...input, assignment: brief }, checkout, async path => {
+    if (path === at.pull) brief.base = pull.base.sha
+    if (path === at.checks) brief.base = input.assignment.base
+    return answers[path]
+  }, () => now)
+  assert.ok(hidden.kind === 'hold', JSON.stringify(hidden))
+  assert.match(hidden.reason, /^GitHub does not confirm/)
 })
 
 test('the command asks gh for reads only and never prints a provider answer', t => {

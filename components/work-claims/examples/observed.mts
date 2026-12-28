@@ -128,7 +128,7 @@ export async function observed({ assignment, branch, pr, helpers }: Input, check
       need(at(pull, 'user', 'type') === 'User' && maintainers.includes(author))
       const remote = await bound('git/ref/heads/' + branch)
       need(at(remote, 'ref') === ref && at(remote, 'object', 'sha') === head)
-      const rules = await sameRules(bound, [assignment.base, base, head])
+      const rules = await sameRules(bound, [local.report.base, base, head])
       runs = await attempts(bound, pull, head).catch(() => null)
       // The checks belong to the revision, so that a rerun or a move of V1 between the readings is a change.
       return { head, scopeHash: JSON.stringify([author, base, rules, runs]), policyRev: 'v1', required: [proof] }
