@@ -61,6 +61,26 @@ Before admitting a child, [check the live grant](../integration/COORDINATION.md#
 
 **GitHub state across workers.** [GitHub Access](../components/BO-02.md#v1-02-a) shares identical reads only within the same effective visibility, account, repository, resource and query. Parallel workers reuse a recent permitted response or join one in-flight refresh. Keep the source revision and age visible. [Repo Events](../components/BO-17.md#v1-17-a) schedules refreshes from changes or a recovery sweep. An edit invalidates an older response, including a late fill after restart. Drop access on permission loss. A passive view reads locally. For a claim, review or merge, [obtain a live read for that decision](../integration/FRESHNESS.md). It cannot join a background refresh. Hold only the affected decision if evidence is missing. This cache is independent of the checkout cache.
 
+## Before the first turn
+
+**Full factory contract** · The host prepares a writer without a model call. Direct Runner users may still supply a verified checkout. A read-only review needs no writer branch. Before a coordinated start, observe the following in order.
+
+| Stage | Owner | Required result |
+| --- | --- | --- |
+| Select and claim | [Scheduler](../components/BO-30.md) → [Work Claims](../components/BO-03.md) | One eligible option. One live writer for this ticket and all overlapping paths. Bind subscriptions, grant, budget, attempt and generation. |
+| Pin the starting point | [Tickets](../components/BO-09.md) | Recover any existing attempt or PR first. Otherwise pin the approved target commit and ticket branch. Use the project's integration branch, such as `v1` for Aiur. |
+| Prepare the checkout | [Workspace Manager](../components/BO-26.md) | One private worktree on that branch. Preserve the original registration, branch and edits on retry. A pre-existing name without ownership evidence is a hold. |
+| Make the tools ready | [Prewarming](../components/BO-27.md) | Use the host's matching toolchain first. Otherwise restore a verified private copy or run approved cold setup. Finish path-specific steps and check the actual tools. A cache hit alone is insufficient. |
+| Show the branch | Tickets → [Tracker](../components/BO-07.md) | Under project publishing authority, create the remote ref at the pinned commit. Read it back and link it once on the original issue. Never create an empty commit. Neither the branch nor the comment grants ownership. |
+| Prepare the worker | [Runner](../components/BO-01.md) → [Skills](../components/BO-41.md) | Resolve the [current brief and skill grants](DELEGATION.md#worker-brief). Check the actual option, step, required tools and inputs against the live grant. Supply required text before work. Keep unrelated guides on demand. |
+| Admit one start | Runner | Recheck the ticket, applicable base, writer, grant, workspace, delivery and limits. Use one original attempt key. Confirm delivery to that session before its first task action. |
+
+**Warm the target.** On an approved base or setup-input change, invalidate incompatible material. Admit one build per eligible host and input key under [Host Capacity](../components/BO-28.md). A moving base requires a fresh decision for a new start. Never reset an active writer to refresh its cache.
+
+**Keep effects recoverable.** Use a stable ticket name and a scoped creation receipt. For a remote worker, publication may precede local checkout. Compare the advertised ref, local commit and current claim before work. After a lost reply, reconcile the same effect by ticket, branch and generation. Require proof of authorship and identity for an existing notice. If the destination cannot enforce the current grant, use supervised publication. When publication is required, unresolved effects hold that start. Private projects may explicitly keep work local.
+
+**Verify the sequence.** Race two workers, interrupt setup and lose the branch or notice reply. Expect one claim and one notice. Change the grant, checkout, role or required tool after preparation. Expect zero starts until refreshed. Recover any uncertain admission by the original key. Continue other independent tickets. Follow [checkpoint policy](CLOUD.md#published-work) after admission.
+
 ## Gateway snapshot
 
 Inspect an [enrolled destination](../integration/DESTINATIONS.md#identity) and match a single worker option. A cloud adapter may offer reach only, or provider-managed admission with no numeric headroom. Keep unknown slot counts unknown. Queue only with a bounded grant and a durable recovery path. Include admitted and uncertain work in the outstanding limit.
