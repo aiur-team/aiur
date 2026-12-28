@@ -2,7 +2,7 @@ import { realpathSync, statSync } from 'node:fs'
 import { basename, dirname, join, resolve, sep } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import type { Action, Receipt, RecordView, Snapshot } from './cleanup.ts'
-import { absent, actionIdentity, evidence, git, hold, positive, removed, rows } from './inspection.ts'
+import { absent, actionIdentity, basedOn, branchConflict, evidence, git, hold, marked, positive, removed, rows } from './inspection.ts'
 import type { ManagedRecord } from './worktree.ts'
 
 type Restore = Omit<Action, 'action' | 'destination'> & { action: 'restore', destination: string }
@@ -51,12 +51,14 @@ function consistent(s: Snapshot, e: RecoveryEntry, r: RecordView, req: RecoveryR
     child(join(registry, 'worktrees'), r.registration) &&
     e.made?.registration === r.registration && e.made.identity === r.identity &&
     e.attempt === r.attempt && req.attempt === r.attempt && req.outputReceipt === r.outputReceipt &&
-    !evidence(s, r, 0)
+    !evidence(s, r, 0) && (e.branch === undefined || e.registry === registry) && basedOn(e, r.head) &&
+    (absent(r.registration) || marked(r.registration, e.ownershipRef, e.branch))
 }
 
 function reservation(entries: readonly RecoveryEntry[], e: RecoveryEntry, paths: string[]) {
   return entries.some(other => {
     if (other.ownershipRef === e.ownershipRef || other.purged) return false
+    if (branchConflict(other, e)) return true
     if (other.made && (other.made.identity === e.made!.identity ||
         other.made.registration === e.made!.registration)) return true
     return paths.some(p => overlaps(p, other.path) ||
@@ -67,15 +69,14 @@ function reservation(entries: readonly RecoveryEntry[], e: RecoveryEntry, paths:
 function registeredPaths(repo: string) {
   return rows(repo).filter(row => row[0]).map(row => {
     if (!row[0].startsWith('worktree ')) throw Error('Unknown registration')
-    return { path: row[0].slice('worktree '.length), detached: row.includes('detached') }
+    return row[0].slice('worktree '.length)
   })
 }
 
 function verified(s: Snapshot, record: RecordView, path: string) {
   const active = { ...record, path, stagedAt: child(s.workRoot, path) ? null : record.stagedAt ?? s.now }
   const observed = { ...s, records: s.records.map(r => r === record ? active : r) }
-  return !hold(observed, active, 0) &&
-    registeredPaths(s.repo).some(w => w.path === path && w.detached)
+  return !hold(observed, active, 0)
 }
 
 function planFor(s: Snapshot, r: RecordView, move: Action | Pick<Restore, 'action' | 'destination'>): Action | Restore | undefined {
@@ -116,7 +117,7 @@ function location(s: Snapshot, r: RecordView, destination?: string) {
   const source = !absent(r.path)
   if (destination && source === !absent(destination)) return
   const missing = source ? destination : r.path
-  if (missing && registeredPaths(s.repo).some(w => overlaps(w.path, missing))) return
+  if (missing && registeredPaths(s.repo).some(path => overlaps(path, missing))) return
   if (source) return verified(s, r, r.path) ? 'source' : undefined
   if (destination) return verified(s, r, destination) ? 'destination' : undefined
   if (removed(s.repo, r.path, r.registration)) return 'removed'

@@ -4,6 +4,7 @@ import { closeSync, lstatSync, openSync, readdirSync, readFileSync, readSync, re
 import { dirname, join } from 'node:path'
 import type { RecordView, Snapshot } from './cleanup.ts'
 import { prepare } from './prepare.ts'
+import type { ManagedRecord } from './worktree.ts'
 
 const oid = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/
 
@@ -46,16 +47,45 @@ export function rows(repo: string) {
   return git(repo, ['worktree', 'list', '--porcelain', '-z']).split('\0\0').map(row => row.split('\0'))
 }
 
+/** @internal All linked worktrees share one namespace, including reservations made before Git starts. */
+export function branchConflict(a: ManagedRecord, b: ManagedRecord) {
+  return a.branch !== undefined && b.branch !== undefined && (a.repo === b.repo || a.registry === b.registry) &&
+    (a.branch === b.branch || a.branch.startsWith(b.branch + '/') || b.branch.startsWith(a.branch + '/'))
+}
+
+/** @internal A named writer may advance its branch, but cannot resume on an unrelated history. */
+export function basedOn(record: ManagedRecord, head: string) {
+  return record.branch === undefined || (oid.test(record.revision) && oid.test(head) &&
+    (head === record.revision || git(record.repo, ['merge-base', '--is-ancestor', record.revision, head]) === ''))
+}
+
+/** @internal Resolve both sides of a single live Git registration, including its exact local branch. */
+export function checkout(repo: string, path: string) {
+  const list = rows(repo)
+  const matches = list.slice(1).filter(row => row[0] === 'worktree ' + path)
+  if (matches.length !== 1 || matches[0].some(v => /^(locked|prunable)( |$)/.test(v))) return
+  const row = matches[0], head = row.find(v => v.startsWith('HEAD '))?.slice(5)
+  if (!head || !oid.test(head) || git(path, ['rev-parse', '--verify', 'HEAD']) !== head + '\n') return
+  let branch: string | undefined
+  if (!row.includes('detached')) {
+    const ref = row.find(v => v.startsWith('branch refs/heads/'))
+    if (!ref || list.filter(r => r.includes(ref)).length !== 1 ||
+        git(path, ['symbolic-ref', '--no-recurse', 'HEAD']) !== ref.slice('branch '.length) + '\n') return
+    branch = ref.slice('branch refs/heads/'.length)
+  }
+  const registration = git(path, ['rev-parse', '--absolute-git-dir']).slice(0, -1)
+  const info = statSync(path, { bigint: true })
+  if (realpathSync.native(path) !== path || !info.isDirectory() ||
+      !lstatSync(join(path, '.git')).isFile() || realpathSync(registration) !== registration ||
+      readFileSync(join(registration, 'gitdir'), 'utf8') !== join(path, '.git') + '\n') return
+  return { head, branch, made: { registration, identity: info.dev + ':' + info.ino } }
+}
+
 /** @internal */
 export function registered(repo: string, path: string, r: RecordView) {
-  const info = statSync(path, { bigint: true })
-  if (realpathSync(path) !== path || info.dev + ':' + info.ino !== r.identity ||
-      !lstatSync(join(path, '.git')).isFile() || realpathSync(r.registration) !== r.registration ||
-      git(path, ['rev-parse', '--absolute-git-dir']) !== r.registration + '\n' ||
-      readFileSync(join(r.registration, 'gitdir'), 'utf8') !== join(path, '.git') + '\n') return false
-  const matches = rows(repo).slice(1).filter(row => row[0] === 'worktree ' + path)
-  return matches.length === 1 && matches[0]!.includes('HEAD ' + r.head)
-    && !matches[0]!.some(v => /^(locked|prunable)( |$)/.test(v))
+  const now = checkout(repo, path)
+  return now && now.head === r.head && now.made.identity === r.identity &&
+    now.made.registration === r.registration && marked(r.registration, r.ownershipRef, now.branch)
 }
 
 function localWork(repo: string, r: RecordView) {
@@ -112,15 +142,20 @@ export function hold(s: Snapshot, r: RecordView, idle: number) {
   if (reason) return reason
   try {
     if (dirname(r.path) !== (r.stagedAt === null ? s.workRoot : s.trashRoot) ||
-        !oid.test(r.head) || !registered(s.repo, r.path, r) || !marked(r.registration, r.ownershipRef)) return 'unconfirmed registration'
+        !oid.test(r.head) || !registered(s.repo, r.path, r)) return 'unconfirmed registration'
     return localWork(s.repo, r)
   } catch { return 'incomplete inspection' }
 }
 
+/** @internal Pin the branch across cleanup moves. Keep existing detached markers unchanged. */
+export function marker(ownershipRef: string, branch?: string) {
+  return branch === undefined ? ownershipRef : ownershipRef + '\nrefs/heads/' + branch
+}
+
 /** @internal Check the private registration, including the marker written by createManaged. */
-export function marked(registration: string, ownershipRef: string) {
+export function marked(registration: string, ownershipRef: string, branch?: string) {
   const file = join(registration, 'aiur-owner')
-  return realpathSync(file) === file && lstatSync(file).isFile() && readFileSync(file, 'utf8') === ownershipRef
+  return realpathSync(file) === file && lstatSync(file).isFile() && readFileSync(file, 'utf8') === marker(ownershipRef, branch)
 }
 
 /** @internal A missing checkout alone does not establish removal. */

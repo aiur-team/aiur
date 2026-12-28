@@ -84,6 +84,95 @@ test('two attempts at one commit have independent edits, and a repeat returns th
   assert.equal(host.records().length, 2)
 })
 
+test('a named writer starts at the pinned commit and keeps its branch, commits and dirty edits on retry', async t => {
+  const { repo, git, a, b, host, ask, make, subject } = fixture(t)
+  const branch = 'aiur/assigned', ref = 'refs/remotes/origin/base'
+  git(repo, 'update-ref', ref, a)
+  const writer = await make('writer', 'attempt', { branch, ref })
+  assert.equal(git(writer.path, 'branch', '--show-current'), branch)
+  assert.deepEqual([writer.branch, writer.head, subject(writer.path)], [branch, a, 'first'])
+  assert.equal(host.records()[0].branch, branch)
+  writeFileSync(join(writer.path, 'subject'), 'committed')
+  git(writer.path, 'commit', '-qam', 'work')
+  const head = git(writer.path, 'rev-parse', 'HEAD')
+  writeFileSync(join(writer.path, 'subject'), 'draft')
+  const retry = (more: Partial<CreateRequest>) => createManaged(ask('writer', 'attempt', more), host)
+  assert.deepEqual(await retry({ branch, ref }), { ...writer, head })
+  for (const more of [{ ref }, { branch }, { branch: 'aiur/other', ref }, { branch, ref, revision: b }]) {
+    assert.equal(await retry(more), 'mismatch')
+  }
+  git(repo, 'update-ref', ref, b)
+  assert.equal(await retry({ branch, ref }), 'mismatch')
+  assert.deepEqual([subject(writer.path), git(repo, 'rev-parse', 'refs/heads/' + branch), git(repo, 'rev-parse', 'HEAD')], ['draft', head, b])
+  const reader = await make('reader')
+  assert.equal(git(reader.path, 'branch', '--show-current'), '')
+  assert.deepEqual(reader, { path: reader.path, head: a, ownershipRef: reader.ownershipRef })
+  assert.equal(await createManaged(ask('reader', 'reader', { branch: 'aiur/later' }), host), 'mismatch')
+})
+
+test('only a fresh explicit local name is accepted, even if an existing branch has the same tip', async t => {
+  const { repo, jobs, git, a, b, host, ask } = fixture(t)
+  const run = (branch: string) => createManaged(ask('writer', 'writer', { branch }), host)
+  git(repo, 'branch', 'aiur/existing', a)
+  git(repo, 'symbolic-ref', 'refs/heads/alias', 'refs/heads/unborn')
+  const list = () => git(repo, 'for-each-ref', '--format=%(refname) %(objectname)')
+  const before = list()
+  for (const name of ['', '--detach', '-B', 'HEAD', '@', '@{-1}', 'refs/heads/name', 'a..b', 'a b', 'bad\nname']) {
+    assert.equal(await run(name), 'mismatch', name)
+  }
+  for (const name of ['main', 'aiur/existing', 'aiur', 'aiur/existing/nested', 'alias']) {
+    assert.equal(await run(name), 'occupied', name)
+  }
+  assert.equal(git(repo, 'symbolic-ref', 'refs/heads/alias'), 'refs/heads/unborn')
+  assert.deepEqual([list(), git(repo, 'rev-parse', 'HEAD'), host.records(), existsSync(join(jobs, 'writer'))], [before, b, [], false])
+})
+
+test('a branch reservation survives a stop before Git starts, including through another checkout of the repository', async t => {
+  const { home, repo, git, a, host, ask, make } = fixture(t)
+  const branch = 'aiur/claimed', request = ask('job', 'job', { branch }), linked = join(home, 'linked')
+  git(repo, 'worktree', 'add', '-q', '--detach', linked, a)
+  await assert.rejects(createManaged(request, { ...host, exclusive: visit => host.exclusive(records => visit({
+    ...records, save(record) { records.save(record); throw Error('stopped') },
+  })) }), /stopped/)
+  assert.equal(await createManaged(request, host), 'interrupted')
+  assert.equal(await createManaged({ ...request, branch: 'new' }, host), 'mismatch')
+  assert.equal(await createManaged(ask('other', 'other', { repo: linked, branch }), host), 'occupied')
+  assert.deepEqual([git(repo, 'branch', '--list', branch), host.records().length], ['', 1])
+  const separate = join(home, 'independent')
+  git(repo, 'clone', '-q', '--local', repo, separate)
+  assert.equal((await make('independent', 'other', { repo: separate, branch })).branch, branch)
+})
+
+test('replay refuses a different branch, an unrelated history and more than one owner without switching back', async t => {
+  const { repo, git, a, host, ask, make, subject } = fixture(t)
+  const branch = 'aiur/work', job = await make('writer', 'writer', { branch })
+  const retry = () => createManaged(ask('writer', 'writer', { branch }), host)
+  const verify = async (name: string, head = a) => {
+    assert.equal(await retry(), 'mismatch')
+    assert.deepEqual([git(job.path, 'branch', '--show-current'), git(job.path, 'rev-parse', 'HEAD'), subject(job.path)], [name, head, 'mine'])
+  }
+  writeFileSync(join(job.path, 'subject'), 'mine')
+  git(job.path, 'branch', '-m', 'renamed')
+  await verify('renamed')
+  git(job.path, 'branch', '-m', branch)
+  git(job.path, 'switch', '-q', '-c', 'other')
+  await verify('other')
+  git(job.path, 'switch', '-q', '--detach')
+  await verify('')
+  git(job.path, 'switch', '-q', branch)
+  const unrelated = git(repo, 'commit-tree', a + '^{tree}', '-m', 'another root')
+  git(repo, 'update-ref', 'refs/heads/' + branch, unrelated, a)
+  await verify(branch, unrelated)
+  git(repo, 'update-ref', 'refs/heads/' + branch, a, unrelated)
+  assert.deepEqual(await retry(), job)
+  git(repo, 'symbolic-ref', 'refs/heads/' + branch, 'refs/heads/other')
+  assert.equal(await retry(), 'mismatch')
+  git(repo, 'update-ref', '--no-deref', 'refs/heads/' + branch, a)
+  assert.deepEqual(await retry(), job)
+  host.exclusive(records => records.save({ ...records.all()[0], branch: 'other', ownershipRef: 'also mine' }))
+  await verify(branch)
+})
+
 test('setup starts only for an exact local commit that the named ref still has', async t => {
   const { repo, jobs, git, a, b, host, ask } = fixture(t)
   let setups = 0
@@ -122,10 +211,10 @@ test('two instances cannot reserve one folder inside the other, also through an 
     writeFileSync(state + '/ready ' + round + me, '')
     for (const end = Date.now() + 10_000; !existsSync(state + '/go ' + round) && Date.now() < end;) await new Promise(done => setTimeout(done, 1))
     console.log(JSON.stringify(await createManaged(JSON.parse(request), openHost(state))))`
-  async function race(round: string, paths: string[]) {
+  async function race(round: string, paths: string[], branch?: string) {
     const ready = paths.map((_, i) => join(state, 'ready ' + round + i))
     const both = Promise.all(paths.map((path, i) => run(process.execPath, ['--input-type=module', '-e', code, state, round, String(i),
-      JSON.stringify(ask('x', round + i, { path }))], { env: { PATH: process.env.PATH, HOME: home }, timeout: 30_000 })))
+      JSON.stringify(ask('x', round + i, { path, branch }))], { env: { PATH: process.env.PATH, HOME: home }, timeout: 30_000 })))
     while (!ready.every(existsSync)) await Promise.race([both, new Promise(done => setTimeout(done, 5))])
     writeFileSync(join(state, 'go ' + round), '')
     return (await both).map(({ stdout }) => JSON.parse(stdout.trim().split('\n').at(-1)!))
@@ -150,6 +239,14 @@ test('two instances cannot reserve one folder inside the other, also through an 
   assert.equal(await createManaged(ask('later'), host), 'occupied')
   assert.equal(readFileSync(join(jobs, 'person/file'), 'utf8'), 'keep')
   assert.equal(host.records().length, 5)
+
+  // Disjoint folders still share the repository's branch namespace.
+  const branch = 'aiur/race', paths = [join(jobs, 'writer one'), join(jobs, 'writer two')]
+  const writers = await race('writers', paths, branch)
+  assert.deepEqual(writers.map(r => typeof r === 'string' ? r : r.branch).sort(), [branch, 'occupied'])
+  assert.equal(paths.filter(existsSync).length, 1)
+  assert.equal(host.records().filter(r => r.branch === branch).length, 1)
+  assert.equal(git(paths.find(existsSync)!, 'symbolic-ref', 'HEAD'), 'refs/heads/' + branch)
 })
 
 test('a broken seed falls back to a cold checkout at the same commit. A good one is restored', async t => {
@@ -166,6 +263,13 @@ test('a broken seed falls back to a cold checkout at the same commit. A good one
   const seedDigest = hash(manifest), lib = (path: string) => existsSync(join(path, 'deps/lib'))
   const good = await make('good', 'good', { seedDigest }, seeded)
   assert.equal(readFileSync(join(good.path, 'deps/lib'), 'utf8'), 'ready')
+  const writer = await make('writer', 'writer', { seedDigest, branch: 'aiur/seed' }, seeded)
+  assert.equal(readFileSync(join(writer.path, 'deps/lib'), 'utf8'), 'ready')
+  assert.equal(git(writer.path, 'symbolic-ref', 'HEAD'), 'refs/heads/aiur/seed')
+  assert.equal(await createManaged(ask('writer', 'writer', { branch: 'aiur/seed', seedDigest: hash('else') }), seeded), 'mismatch')
+  writeFileSync(join(writer.path, 'deps/lib'), 'local')
+  assert.deepEqual(await make('writer', 'writer', { seedDigest, branch: 'aiur/seed' }, seeded), writer)
+  assert.equal(readFileSync(join(writer.path, 'deps/lib'), 'utf8'), 'local')
   writeFileSync(join(good.path, 'deps/lib'), 'changed')
   assert.equal(readFileSync(join(files, 'lib'), 'utf8'), 'ready')
 
@@ -193,6 +297,21 @@ test('a broken seed falls back to a cold checkout at the same commit. A good one
     assert.ok(existsSync(join(jobs, name, 'subject')))
   }
   assert.match(host.notes(), /interrupted\nError: rollback failed/)
+})
+
+test('setup requires the original branch and reservation after seed restore', async t => {
+  const { host, git, ask } = fixture(t)
+  for (const fault of ['branch', 'reservation']) {
+    const request = ask(fault, fault, { branch: 'aiur/' + fault, seedDigest: hash('seed') })
+    const result = await createManaged(request, { ...host, async restore(path) {
+      if (fault === 'branch') git(path, 'switch', '-q', '-c', 'switched')
+      else host.exclusive(records => records.save({ ...records.all().at(-1)!, branch: 'another' }))
+      return true
+    } })
+    assert.equal(result, 'interrupted')
+    assert.equal(host.records().at(-1)!.made, undefined)
+    assert.equal(git(request.path, 'branch', '--show-current'), fault === 'branch' ? 'switched' : request.branch)
+  }
 })
 
 test('a checkout that changed its identity before the handoff is kept, not handed over', async t => {
