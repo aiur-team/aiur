@@ -17,7 +17,9 @@ type Ticket = Pick<Job,'number' | 'id' | 'updated'> & {
 /** Current scoped facts from the lead. An unknown PR, assignment, hold, authorization or work status cannot set clear. */
 export type Batch = {
   revision: string, observedMs: number, validUntilMs: number, newWork: number
-  offers: Host[], jobs: Job[], issues: Ticket[], checked: number[], claimed: string[]
+  offers: Host[], jobs: Job[], issues: Ticket[], checked: number[]
+  /** Every scope in use. Writers hold files. A reviewer holds review-<PR number>. */
+  claimed: string[]
 }
 
 type Original = { original: number, order: number, needs: number[], excluded?: boolean }
@@ -158,7 +160,8 @@ export function planTeam(batch: Batch, catalog: Original[], atMs: number): Plan 
     for (const scope of job.scopes) paths.add(scope)
     linked.set(pr.number, paths)
   }
-  const active = new Set([...linked.values()].flatMap(paths => [...paths]))
+  // Each write leaves the files of every other open PR alone, also when that PR is held or ranks later.
+  const elsewhere = (scope: string, pull?: number) => [...linked].some(([number, paths]) => number !== pull && paths.has(scope))
   const choices: Choice[] = [], held: Hold[] = []
   let offers = [...batch.offers], allowance = batch.newWork
   for (const job of batch.jobs) {
@@ -185,9 +188,12 @@ export function planTeam(batch: Batch, catalog: Original[], atMs: number): Plan 
       }
       // Hold the whole PR footprint without extending a worker's permission beyond its own ticket.
       const paths = (job.pull && linked.get(job.pull)) || job.scopes
-      const busy = [...paths].some(scope => reserved.has(scope) || (!job.pull && active.has(scope)))
+      // A review only reads, so file claims do not stop it. Its own reservation also stops a repair from moving the head.
+      const busy = job.pull && reserved.has('review-' + job.pull) ? 'review already reserved'
+        : job.operation !== 'review' && [...paths].some(scope => reserved.has(scope) || elsewhere(scope, job.pull))
+          ? 'overlapping work' : undefined
       if (busy || (job.operation === 'code' && !allowance)) {
-        held.push({ number: job.number, reason: busy ? 'overlapping work' : 'intake limit' })
+        held.push({ number: job.number, reason: busy ?? 'intake limit' })
         outstanding.delete(work)
         continue
       }
