@@ -1,4 +1,5 @@
-const efforts = ['none', 'low', 'medium', 'high', 'xhigh', 'max'] as const
+import { efforts } from './levels.ts'
+
 type Effort = typeof efforts[number]
 type Route = {
   id: string, host: string, provider: string, transport: string, model: string,

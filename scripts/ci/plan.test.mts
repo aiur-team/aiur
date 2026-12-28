@@ -20,7 +20,9 @@ const select = (...paths: string[]) => plan(current, current, paths)
 const owner = (slug: string, entry: string) => 'components/' + slug + '/' + entry
 const runner = (path: string) => owner('group-runner', path)
 const progress = ['group-providers','group-runner','group-telemetry','run-snapshots']
-const session = [...progress, 'group-usage'].sort()
+// The Runner bundle already packs Model Registry as an optional peer for funded workers.
+const running = progress.filter(name => name !== 'group-providers')
+const session = [...running, 'group-usage'].sort()
 const verify = (path: string) => owner('verify', path)
 const tests = (p: ReturnType<typeof plan>, path: string) => p.tests.some(file => file === path)
 
@@ -377,7 +379,7 @@ test('pack the changed owner and installed callers without reaching into unrelat
   assert.deepEqual(select(runner('src/session.ts')).packages, session)
   const entry = select(runner('src/public-session.ts'))
   assert.deepEqual(entry.packages, session)
-  assert.deepEqual(entry.tests, [runner('examples/delegate.test.mts')])
+  assert.deepEqual(entry.tests, [runner('examples/delegate.test.mts'),runner('src/funded.test.ts')])
   assert.deepEqual(select('scripts/packages/cases/page.test.mjs').packages, ['verify'])
 })
 
@@ -426,11 +428,16 @@ test('recovery cases install only callers of the affected public entry', () => {
   assert.deepEqual(select(owner('group-tickets', 'src/reconcile.ts')).packages, resume)
   assert.deepEqual(select('scripts/packages/cases/progress.test.mjs').packages, progress)
   assert.deepEqual(select(runner('src/progress.ts')).packages, session)
-  for (const path of [runner('src/recovery.ts'), owner('group-providers', 'choose.ts'),
+  assert.deepEqual(select(runner('src/recovery.ts')).packages, running)
+  assert.deepEqual(select(runner('src/funded.ts')).packages, ['group-runner'])
+  const funded = ['group-providers','group-runner']
+  assert.deepEqual(select('scripts/packages/cases/funded.handoff.test.mjs').packages, funded)
+  assert.deepEqual(select(owner('group-providers', 'health.ts')).packages, funded)
+  for (const path of [owner('group-providers', 'choose.ts'),
     owner('run-snapshots', 'src/snapshot.ts')])
     assert.deepEqual(select(path).packages, progress)
   assert.deepEqual(select(owner('group-telemetry', 'src/observe.ts')).packages, ['group-delivery', ...progress])
-  assert.deepEqual(select(runner('src/attempt.ts')).packages, [...new Set([...resume, ...progress, 'work-claims'])].sort())
+  assert.deepEqual(select(runner('src/attempt.ts')).packages, [...new Set([...resume, ...running, 'work-claims'])].sort())
   assert.deepEqual(select(owner('event-journal', 'cursor.test.ts')).packages, [])
   assert.deepEqual(select(owner('group-workflow', 'instance.test.ts')).packages, [])
 })
