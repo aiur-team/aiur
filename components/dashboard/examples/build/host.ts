@@ -15,7 +15,7 @@ function attach(root: HTMLElement, theme: 'dark'|'light', extra:Views = false) {
   let frame=structuredClone(data[extra==='dense'?2:extra==='complete'?3:0]), grant:BuildStamp|null = {...frame.stamp}
   let queued:PromiseWithResolvers<void>|undefined
   let subscribed=0, stopped=0, count=0, aborted=0, nextKey='', changes=0, gone=0
-  const imports=Promise.withResolvers<void>()
+  let imports=Promise.withResolvers<void>()
   let timing='valid'
   let loads=0,orderReads=0
   const now=()=>frame.now
@@ -126,6 +126,7 @@ function attach(root: HTMLElement, theme: 'dark'|'light', extra:Views = false) {
         signal.addEventListener('abort',()=>life.abort(),{once:true})
       }
     },
+    delayOrder(){imports=Promise.withResolvers<void>()},
     allow(){imports.resolve()},
     timing(key:string){timing=key;return mounted.refresh()},
     corruptPlan(key:string) {

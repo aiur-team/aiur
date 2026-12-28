@@ -2,7 +2,7 @@ import type { Scope } from '../shell.ts'
 import { kanban, step, type Board, type Projection, type Ticket } from './build-board.ts'
 import { controls, toolbar, type Filters, type View } from './build-controls.ts'
 import { reading, type RunReads } from './build-readings.ts'
-import { node, rememberScroll } from './build-dom.ts'
+import { node, rememberScroll, restoreFocus } from './build-dom.ts'
 import { shell, usageUnavailable, type Page, type Theme } from './build-shell.ts'
 
 /** Full viewer identity plus non-secret planning identifiers. Rotate epoch on each mount or executor change. */
@@ -14,6 +14,8 @@ export type BuildStamp = BuildBinding & {
 }
 type Context = { root: HTMLElement, signal: AbortSignal, current(): boolean }
 type TicketContext = Context & {
+  viewer: Pick<BuildBinding, 'actor' | 'account' | 'grantRevision' | 'grant' | 'instance'>
+  plan: Pick<Ticket, 'qpos' | 'wave'>
   key: { project: string, repository: string, ticket: string, generation: string }, title: string, close(): void
 }
 /** The mounted view can add scoped controls and request a fresh, authorized render. */
@@ -31,7 +33,7 @@ export type BuildView = Context & {
   open(id: string, generation: string, origin: HTMLElement): void
 }
 type Slot = (context: BuildView) => void
-type Selection = { id: string, generation: string }
+type Selection = { id: string, generation: string, opener?: string }
 type Render = { stamp: BuildStamp, all: Board, board: Board }
 
 /**
@@ -96,12 +98,6 @@ function find(board: Board, target: Selection) {
     row.id === target.id && row.identity.generation === target.generation)
 }
 
-function restore(root: HTMLElement, key?: string) {
-  const target = key && Array.from(root.querySelectorAll<HTMLElement>('[data-focus]')).find(el => el.dataset.focus === key)
-  if (target) target.focus({ preventScroll: true })
-  return !!target
-}
-
 /**
  * Install Build at an authorized root. No fetch, global routing, worker start or permission inference.
  * One mount owns its DOM, observer, expiry timer, panel callbacks and current ticket.
@@ -155,12 +151,12 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
     return owns(owner) ? unavailable() : false
   }
 
-  function show(row: Ticket, origin: HTMLElement, owner: AbortController) {
+  function show(row: Ticket, origin: HTMLElement | undefined, owner: AbortController, opener = origin?.dataset.focus) {
     if (!host.ticket || !current(owner)) return
     panel?.abort()
     if (!current(owner)) return
     const opening = panel = new AbortController()
-    selected = { id: row.id, generation: row.identity.generation }
+    selected = { id: row.id, generation: row.identity.generation, opener }
     const key = { project: binding.project, repository: binding.repository, ticket: row.id, generation: row.identity.generation }
     const valid = () => !opening.signal.aborted && current(owner)
     const close = () => {
@@ -168,14 +164,16 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
       selected = undefined
       opening.abort()
       if (!current(owner)) return
-      const target = frame.build.contains(origin) && origin !== frame.label ? origin :
-        Array.from(frame.build.querySelectorAll<HTMLElement>('[data-id]')).find(el=>el.dataset.id===row.id) ?? frame.label
-      target.focus({ preventScroll: true })
+      if (origin && frame.build.contains(origin)) origin.focus({ preventScroll: true })
+      else if (!restoreFocus(frame.build, opener)) frame.label.focus({ preventScroll: true })
     }
     const area = node('div')
     frame.main.append(area)
     opening.signal.addEventListener('abort', () => area.remove(), { once: true })
-    try { host.ticket({ root: area, key, title: row.title, close, current: valid, signal: opening.signal }) }
+    const { actor, account, grantRevision, grant, instance } = binding
+    const viewer = { actor, account, grantRevision, grant, instance }
+    const plan = { qpos: row.qpos, wave: row.wave }
+    try { host.ticket({ root: area, key, viewer, plan, title: row.title, close, current: valid, signal: opening.signal }) }
     catch { close() }
   }
 
@@ -229,6 +227,7 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
     frame.build.classList.toggle('kanban-view', state.view === 'Kanban')
     if (!current(owner)) return
     frame.build.append(usage, workers, status, content)
+    frame.placeUsage(usage, signal)
     if (state.view === 'Kanban') {
       const openCard = host.ticket ? (row: Ticket, origin: HTMLElement) => show(row, origin, owner) : undefined
       draw(vp,view => {
@@ -244,18 +243,17 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
     if (!current(owner)) return
     if (selected) {
       const row = find(board,selected)
-      const origin = Array.from(vp.querySelectorAll<HTMLElement>('[data-id]')).find(card => card.dataset.id === selected?.id)
-      if (row) return show(row,origin ?? frame.label,owner)
+      if (row) return show(row,undefined,owner,selected.opener)
       selected = undefined
     }
-    if (focus && !restore(frame.build,focus)) frame.label.focus({ preventScroll:true })
+    if (focus && !restoreFocus(frame.build, focus)) frame.label.focus({ preventScroll:true })
   }
 
   function refresh(focus?: string) {
     if (life.signal.aborted) return false
     const activeNode = document.activeElement
     if (!focus && activeNode instanceof HTMLElement && frame.build.contains(activeNode)) focus = activeNode.dataset.focus
-    const restoreScroll = rememberScroll(frame.build)
+    const restoreScroll = rememberScroll(frame.build, selected?.opener ?? focus)
     const turn = ++revision
     retire()
     if (turn !== revision || life.signal.aborted) return false
@@ -268,7 +266,7 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
       frame.status.textContent = 'Snapshot'
       paint(data,owner,focus)
       if (!current(owner)) return false
-      restoreScroll(state.view)
+      restoreScroll(state.view, owner.signal, () => current(owner), frame.label)
       const expire = () => {
         if (!current(owner)) return
         const delay = data.stamp.expiresAtMs - host.now()

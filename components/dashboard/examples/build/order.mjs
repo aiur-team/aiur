@@ -108,6 +108,48 @@ export async function timing({page,$,hit}) {
   }
 }
 
+async function graphReturn(page,$,hit,target) {
+  const position = () => $('.bd-vp').evaluate(el => [el.scrollTop, el.querySelector('.aiur-bo-graph-wrap').scrollLeft])
+  const key = JSON.stringify(['graph','3','created'])
+  await $('.aiur-bo-graph-wrap').evaluate(el => {
+    el.scrollIntoView({ block:'start' })
+    el.scrollLeft = el.scrollWidth
+  })
+  await hit(target)
+  await $('.tk-body').getByText('Open',{exact:true}).waitFor()
+  const before = await position()
+  assert(before[0]>0)
+  await page.evaluate(()=>{ window.view.delayOrder(); window.view.update() })
+  await $('.tk-body').getByText('Open',{exact:true}).waitFor()
+  assert.equal(await $(target).count(),0)
+  await page.evaluate(()=>window.view.allow())
+  await $(target).waitFor()
+  assert.equal(await $('dialog').count(),1)
+  await page.keyboard.press('Escape')
+  assert.deepEqual([await active(page),await position()],[key,before])
+
+  await page.evaluate(()=>{ window.view.delayOrder(); window.view.refresh() })
+  await next(page)
+  await page.evaluate(()=>{ window.view.refresh(); window.view.allow() })
+  await $(target).waitFor()
+  assert.deepEqual([await active(page),await position()],[key,before])
+
+  await page.keyboard.press('Enter')
+  await $('.tk-body').getByText('Open',{exact:true}).waitFor()
+  await page.evaluate(()=>{ window.view.delayOrder(); window.view.refresh() })
+  await $('.tk-body').getByText('Open',{exact:true}).waitFor()
+  await page.keyboard.press('Escape')
+  await page.evaluate(()=>window.view.allow())
+  await $(target).waitFor()
+  assert.deepEqual([await active(page),await position()],[key,before])
+
+  await page.evaluate(()=>{ window.view.delayOrder(); window.view.refresh() })
+  await $(graph).focus()
+  await page.evaluate(()=>window.view.allow())
+  await $(target).waitFor()
+  assert.equal(await active(page),'view:Build order')
+}
+
 export async function late({page,$,hit}) {
   await hit(graph)
   await next(page)
@@ -120,8 +162,13 @@ export async function late({page,$,hit}) {
   assert.equal(await $('.lr[data-id]').count(),7)
   await hit(graph)
   await $('.aiur-bo-table').waitFor()
-  const old=await $('.aiur-bo-hit').first().elementHandle()
-  await page.evaluate(()=>window.view.revoke())
+  const target = '.aiur-bo-hit[data-id="3"]'
+  await graphReturn(page,$,hit,target)
+  const old=await $(target).elementHandle()
+  await page.evaluate(()=>{ window.view.delayOrder(); window.view.refresh() })
+  await next(page)
+  await page.evaluate(()=>{ window.view.revoke(); window.view.allow() })
+  await next(page)
   await old.evaluate(el=>el.click())
   assert.equal(await $('.aiur-bo, dialog').count(),0)
 }

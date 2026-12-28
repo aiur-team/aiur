@@ -1,0 +1,178 @@
+/*! Adapted from Aiur be8676b3be01919d599e82492bc8e64ec71921fc build-home and dashboard shell. Original selectors scoped, non-Build surfaces removed.
+MIT License
+
+Copyright (c) 2026 Aiur Contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+MIT License
+
+Copyright (c) 2026 Aiur contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+*/
+@scope (.aiur-build) {
+  .ax-usage { --mono: "Aiur Build JetBrains Mono", monospace; }
+  .ax-usage .ax-rows2 { display:grid; align-content:start; gap:.55rem; }
+  .ax-usage .ax-r2 {
+    display:grid;
+    grid-template-columns:minmax(0,92px) minmax(0,1fr);
+    align-items:center;
+    gap:.65rem;
+    min-width:0;
+  }
+  .ax-usage .ax-who { position:relative; display:flex; align-items:center; gap:.4rem; min-width:0; }
+  .ax-usage .ax-who b { font-size:.76rem; overflow:hidden; text-overflow:ellipsis; }
+  .ax-usage .ax-mono {
+    display:grid;
+    flex:none;
+    place-items:center;
+    width:20px;
+    height:20px;
+    border-radius:50%;
+    background:var(--accent-soft);
+    color:var(--accent-ink);
+    font:700 .71rem var(--mono);
+  }
+  /* V0 static display marks. No provider requests. */
+  .ax-usage [data-provider="GitHub" i] .ax-mono { color:transparent; background:var(--fg); mask:url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0iY3VycmVudENvbG9yIj48cGF0aCBkPSJNMTIgMkM2LjQ4IDIgMiA2LjU4IDIgMTIuMjZjMCA0LjUgMi44NyA4LjMyIDYuODQgOS42Ny41LjEuNjgtLjIyLjY4LS40OSAwLS4yNC0uMDEtLjg3LS4wMS0xLjcxLTIuNzguNjItMy4zNy0xLjM3LTMuMzctMS4zNy0uNDYtMS4xOC0xLjExLTEuNS0xLjExLTEuNS0uOTEtLjYzLjA3LS42Mi4wNy0uNjIgMSAuMDcgMS41MyAxLjA1IDEuNTMgMS4wNS45IDEuNTcgMi4zNSAxLjEyIDIuOTIuODUuMDktLjY2LjM1LTEuMTIuNjMtMS4zOC0yLjIyLS4yNi00LjU1LTEuMTQtNC41NS01LjA1IDAtMS4xMi4zOS0yLjAzIDEuMDMtMi43NS0uMS0uMjYtLjQ1LTEuMy4xLTIuNzEgMCAwIC44NC0uMjggMi43NSAxLjA1YTkuMzUgOS4zNSAwIDAgMSAyLjUtLjM0Yy44NSAwIDEuNzEuMTIgMi41LjM0IDEuOTEtMS4zMyAyLjc1LTEuMDUgMi43NS0xLjA1LjU1IDEuNDEuMiAyLjQ1LjEgMi43MS42NC43MiAxLjAzIDEuNjMgMS4wMyAyLjc1IDAgMy45Mi0yLjM0IDQuNzktNC41NyA1LjA0LjM2LjMyLjY4Ljk1LjY4IDEuOTIgMCAxLjM5LS4wMSAyLjUxLS4wMSAyLjg1IDAgLjI3LjE4LjYuNjkuNDlBMTAuMDIgMTAuMDIgMCAwIDAgMjIgMTIuMjZDMjIgNi41OCAxNy41MiAyIDEyIDJ6Ii8+PC9zdmc+") center/contain no-repeat; }
+  .ax-usage [data-provider="Claude" i] .ax-mono { color:transparent; background:url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTAwIiBmaWxsPSIjRDk3NzU3Ij48cGF0aCBkPSJtMTkuNiA2Ni41IDE5LjctMTEgLjMtMS0uMy0uNWgtMWwtMy4zLS4yLTExLjItLjNMMTQgNTNsLTkuNS0uNS0yLjQtLjVMMCA0OWwuMi0xLjUgMi0xLjMgMi45LjIgNi4zLjUgOS41LjYgNi45LjRMMzggNDkuMWgxLjZsLjItLjctLjUtLjQtLjQtLjRMMjkgNDFsLTEwLjYtNy01LjYtNC4xLTMtMi0xLjUtMi0uNi00LjIgMi43LTMgMy43LjMuOS4yIDMuNyAyLjkgOCA2LjFMMzcgMzZsMS41IDEuMi42LS40LjEtLjMtLjctMS4xTDMzIDI1bC02LTEwLjQtMi43LTQuMy0uNy0yLjZjLS4zLTEtLjQtMi0uNC0zbDMtNC4yTDI4IDBsNC4yLjZMMzMuOCAybDIuNiA2IDQuMSA5LjNMNDcgMjkuOWwyIDMuOCAxIDMuNC4zIDFoLjd2LS41bC41LTcuMiAxLTguNyAxLTExLjIuMy0zLjIgMS42LTMuOCAzLTJMNjEgMi42bDIgMi45LS4zIDEuOC0xLjEgNy43TDU5IDI3LjFsLTEuNSA4LjJoLjlsMS0xLjEgNC4xLTUuNCA2LjktOC42IDMtMy41TDc3IDEzbDIuMy0xLjhoNC4zbDMuMSA0LjctMS40IDQuOS00LjQgNS42LTMuNyA0LjctNS4zIDcuMS0zLjIgNS43LjMuNGguN2wxMi0yLjYgNi40LTEuMSA3LjYtMS4zIDMuNSAxLjYuNCAxLjYtMS40IDMuNC04LjIgMi05LjYgMi0xNC4zIDMuMy0uMi4xLjIuMyA2LjQuNiAyLjguMmg2LjhsMTIuNiAxIDMuMyAyIDEuOSAyLjctLjMgMi01LjEgMi42LTYuOC0xLjYtMTYtMy44LTUuNC0xLjNoLS44di40bDQuNiA0LjUgOC4zIDcuNUw4OSA4MC4xbC41IDIuNC0xLjMgMi0xLjQtLjItOS4yLTctMy42LTMtOC02LjhoLS41di43bDEuOCAyLjcgOS44IDE0LjcuNSA0LjUtLjcgMS40LTIuNiAxLTIuNy0uNi01LjgtOC02LTktNC43LTguMi0uNS40LTIuOSAzMC4yLTEuMyAxLjUtMyAxLjItMi41LTItMS40LTMgMS40LTYuMiAxLjYtOCAxLjMtNi40IDEuMi03LjkuNy0yLjZ2LS4ySDQ5TDQzIDcybC05IDEyLjMtNy4yIDcuNi0xLjcuNy0zLTEuNS4zLTIuOEwyNCA4NmwxMC0xMi44IDYtNy45IDQtNC42LS4xLS41aC0uM0wxNy4yIDc3LjRsLTQuNy42LTItMiAuMi0zIDEtMSA4LTUuNVoiPjwvcGF0aD48L3N2Zz4K") center/contain no-repeat; }
+  .ax-usage [data-provider="Codex" i] .ax-mono { color:transparent; background:url("data:image/svg+xml;base64,PHN2ZyB2aWV3Qm94PSIyLjMgMi45IDE5LjQgMTguMiIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48dGl0bGU+Q29kZXg8L3RpdGxlPjxwYXRoIGQ9Ik05LjA2NCAzLjM0NGE0LjU3OCA0LjU3OCAwIDAxMi4yODUtLjMxMmMxIC4xMTUgMS44OTEuNTQgMi42NzMgMS4yNzUuMDEuMDEuMDI0LjAxNy4wMzcuMDIxYS4wOS4wOSAwIDAwLjA0MyAwIDQuNTUgNC41NSAwIDAxMy4wNDYuMjc1bC4wNDcuMDIyLjExNi4wNTdhNC41ODEgNC41ODEgMCAwMTIuMTg4IDIuMzk5Yy4yMDkuNTEuMzEzIDEuMDQxLjMxNSAxLjU5NWE0LjI0IDQuMjQgMCAwMS0uMTM0IDEuMjIzLjEyMy4xMjMgMCAwMC4wMy4xMTVjLjU5NC42MDcuOTg4IDEuMzMgMS4xODMgMi4xNy4yODkgMS40MjUtLjAwNyAyLjcxLS44ODcgMy44NTRsLS4xMzYuMTY2YTQuNTQ4IDQuNTQ4IDAgMDEtMi4yMDEgMS4zODguMTIzLjEyMyAwIDAwLS4wODEuMDc2Yy0uMTkxLjU1MS0uMzgzIDEuMDIzLS43NCAxLjQ5NC0uOSAxLjE4Ny0yLjIyMiAxLjg0Ni0zLjcxMSAxLjgzOC0xLjE4Ny0uMDA2LTIuMjM5LS40NC0zLjE1Ny0xLjMwMmEuMTA3LjEwNyAwIDAwLS4xMDUtLjAyNGMtLjM4OC4xMjUtLjc4LjE0My0xLjIwNC4xMzhhNC40NDEgNC40NDEgMCAwMS0xLjk0NS0uNDY2IDQuNTQ0IDQuNTQ0IDAgMDEtMS42MS0xLjMzNWMtLjE1Mi0uMjAyLS4zMDMtLjM5Mi0uNDE0LS42MTdhNS44MSA1LjgxIDAgMDEtLjM3LS45NjEgNC41ODIgNC41ODIgMCAwMS0uMDE0LTIuMjk4LjEyNC4xMjQgMCAwMC4wMDYtLjA1Ni4wODUuMDg1IDAgMDAtLjAyNy0uMDQ4IDQuNDY3IDQuNDY3IDAgMDEtMS4wMzQtMS42NTEgMy44OTYgMy44OTYgMCAwMS0uMjUxLTEuMTkyIDUuMTg5IDUuMTg5IDAgMDEuMTQxLTEuNmMuMzM3LTEuMTEyLjk4Mi0xLjk4NSAxLjkzMy0yLjYxOC4yMTItLjE0MS40MTMtLjI1MS42MDEtLjMzLjIxNS0uMDg5LjQzLS4xNjQuNjQ2LS4yMjdhLjA5OC4wOTggMCAwMC4wNjUtLjA2NiA0LjUxIDQuNTEgMCAwMS44MjktMS42MTUgNC41MzUgNC41MzUgMCAwMTEuODM3LTEuMzg4em0zLjQ4MiAxMC41NjVhLjYzNy42MzcgMCAwMDAgMS4yNzJoMy42MzZhLjYzNy42MzcgMCAxMDAtMS4yNzJoLTMuNjM2ek04LjQ2MiA5LjIzYS42MzcuNjM3IDAgMDAtMS4xMDYuNjMxbDEuMjcyIDIuMjI0LTEuMjY2IDIuMTM2YS42MzYuNjM2IDAgMTAxLjA5NS42NDlsMS40NTQtMi40NTVhLjYzNi42MzYgMCAwMC4wMDUtLjY0TDguNDYyIDkuMjN6IiBmaWxsPSJ1cmwoI2xvYmUtaWNvbnMtY29kZXgtX1JfMF8pIj48L3BhdGg+PGRlZnM+PGxpbmVhckdyYWRpZW50IGdyYWRpZW50VW5pdHM9InVzZXJTcGFjZU9uVXNlIiBpZD0ibG9iZS1pY29ucy1jb2RleC1fUl8wXyIgeDE9IjEyIiB4Mj0iMTIiIHkxPSIzIiB5Mj0iMjEiPjxzdG9wIHN0b3AtY29sb3I9IiNCMUE3RkYiPjwvc3RvcD48c3RvcCBvZmZzZXQ9Ii41IiBzdG9wLWNvbG9yPSIjN0E5REZGIj48L3N0b3A+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjMzk0MUZGIj48L3N0b3A+PC9saW5lYXJHcmFkaWVudD48L2RlZnM+PC9zdmc+Cg==") center/contain no-repeat; }
+  .ax-usage .ax-x {
+    font:600 .58rem var(--mono);
+    color:var(--fg);
+    background:var(--surface-3);
+    border:1px solid var(--line);
+    border-radius:6px;
+  }
+  .ax-usage .ax-lns { display:grid; gap:3px; min-width:0; }
+  .ax-usage .ax-ln {
+    display:grid;
+    align-items:center;
+    gap:2px .5rem;
+    grid-template-rows:11px auto;
+    grid-template-columns:10ch minmax(28px,1fr) 12.5ch;
+    font:600 .68rem/1 "Aiur Build JetBrains Mono",monospace;
+    cursor:default;
+    border-radius:4px;
+    min-width:0;
+  }
+  .ax-usage .ax-pc { text-align:right; color:var(--fg); white-space:nowrap; }
+  .ax-usage .ax-pc.hi { color:var(--attn-ink); }
+  .ax-usage .ax-pc.max { color:var(--block-ink); }
+  .ax-usage .ax-ln .ax-bar { background:var(--surface-3); height:5px; border-radius:8px; overflow:hidden; }
+  .ax-usage .ax-bar i { display:block; height:100%; background:var(--accent); border-radius:inherit; }
+  .ax-usage .ax-pc.hi + .ax-bar i { background:var(--attn-ink); }
+  .ax-usage .ax-pc.max + .ax-bar i { background:var(--block-ink); }
+  .ax-usage .ax-bar.none { background:transparent; border:1px dashed var(--line-strong); box-sizing:border-box; }
+  .ax-usage .ax-ln:hover .ax-bar { filter:brightness(1.2); }
+  .ax-usage .ax-rs { text-align:right; white-space:nowrap; font-weight:500; color:var(--muted); }
+  .ax-usage .ax-acc {
+    grid-column:1/-1;
+    color:var(--muted);
+    font:500 .62rem/12px var(--mono);
+    overflow-wrap:anywhere;
+  }
+  .ax-usage .ax-worst { font:600 .62rem/14px var(--mono); color:var(--muted); }
+  .ax-usage .ax-ln.stale .ax-bar { opacity:.45; }
+  .ax-usage .ax-ln.stale .ax-pc { color:var(--muted); }
+  .ax-usage .ax-rows2 > .ax-no { margin:.46rem 0; }
+  .ax-usage .ax-no { color:var(--muted); font:500 .68rem/1.3 var(--mono); }
+  .ax-usage .ax-ln:focus-visible { outline:2px solid var(--accent-ink); outline-offset:2px; }
+  @container bd (max-width:520px) {
+    .ax-usage .ax-r2 { grid-template-columns:22px minmax(0,1fr); gap:.55rem; }
+    .ax-usage .ax-who b { display:none; }
+    .ax-usage .ax-ln { grid-template-columns:9ch minmax(28px,1fr) 11ch; }
+    .ax-usage .ax-acc { font-size:.66rem; }
+  }
+  @container bd (max-width:290px) {
+    .ax-usage .ax-ln { grid-template-columns:9ch minmax(12px,1fr); }
+    .ax-usage .ax-rs { grid-column:1/-1; }
+  }
+}
+@scope (.aiur-build) {
+  .ax-usage .ax-nh, .ax-usage .ax-short { display:none; }
+  .bd-root .ax-usage:not(.locked) { display:flex; flex-direction:column; gap:.4rem; }
+  .bd-root .ax-usage .ax-uc:not(.lock) { padding:0; gap:0; border-radius:12px; }
+  .ax-usage button.ax-uh {
+    width:100%; min-height:44px; padding:.6rem .85rem; border:0;
+    border-radius:inherit; background:none; cursor:pointer;
+  }
+  .ax-usage button.ax-uh::before {
+    content:""; order:3; width:6px; height:6px; border:solid var(--muted);
+    border-width:0 1.5px 1.5px 0; transform:translateY(-1px) rotate(45deg);
+  }
+  .ax-usage button.ax-uh:focus-visible { outline:2px solid var(--accent-ink); outline-offset:-3px; }
+  .ax-usage button.ax-uh[aria-expanded=true]::before { transform:translateY(1px) rotate(225deg); }
+  .bd-root .ax-usage .ax-rows2 { padding:0 .85rem .8rem; }
+  .bd-root .ax-usage [aria-expanded=false] + .ax-rows2 { display:none; }
+
+  /* V0 #7763 and #8772, one reading across the rail with the remaining amount below. */
+  .aiur-shell__meters .ax-usage { display:flex; flex-direction:column; gap:.55rem; }
+  .aiur-shell__meters .ax-usage .ax-uc {
+    padding:0; border:0; border-radius:0; gap:.25rem; background:none !important; box-shadow:none;
+  }
+  .aiur-shell__meters .ax-uc::after,
+  .aiur-shell__meters .ax-usage button,
+  .aiur-shell__meters .ax-usage .ax-acc,
+  .aiur-shell__meters .ax-usage .ax-rs,
+  .aiur-shell__meters .ax-usage .ax-who b,
+  .aiur-shell__meters .ax-usage.lay-rows .ax-who .ax-x { display:none; }
+  .aiur-shell__meters .ax-nh {
+    display:block; color:var(--muted); font:600 .61rem/1.6 var(--mono);
+    letter-spacing:.08em; text-transform:uppercase;
+  }
+  .aiur-shell__meters .ax-usage .ax-rows2 { gap:.38rem; }
+  .aiur-shell__meters .ax-usage .ax-uc .ax-r2 {
+    display:grid; grid-template-columns:16px minmax(0,1fr); align-items:start; gap:.4rem;
+  }
+  .aiur-shell__meters .ax-usage .ax-who { display:flex; justify-content:center; }
+  .aiur-shell__meters .ax-who .ax-mono { width:14px; height:14px; font-size:.55rem; }
+  .aiur-shell__meters .ax-usage .ax-lns { gap:.3rem; }
+  .aiur-shell__meters .ax-usage .ax-worst { display:flex; justify-content:space-between; gap:.3rem; }
+  .aiur-shell__meters .ax-usage .ax-worst::before {
+    content:attr(data-provider); color:var(--fg); overflow:hidden; white-space:nowrap; text-overflow:ellipsis;
+  }
+  .aiur-shell__meters .ax-usage .ax-ln {
+    grid-template-columns:auto minmax(0,1fr); grid-template-rows:8px 14px;
+    padding:1px 0; gap:1px .35rem; font:500 .625rem/14px var(--mono);
+  }
+  .aiur-shell__meters .ax-usage .ax-ln .ax-bar { grid-area:1/1/2/-1; height:4px; }
+  .aiur-shell__meters .ax-usage .ax-pc { grid-area:2/1; }
+  .aiur-shell__meters .ax-usage .ax-short, .aiur-shell__meters .ax-usage .ax-rs {
+    grid-area:2/2; min-width:0; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; color:var(--muted);
+  }
+  .aiur-shell__meters .ax-usage .ax-ln.stale { grid-template-rows:8px auto; }
+  .aiur-shell__meters .ax-usage .ax-ln.stale .ax-short { white-space:normal; overflow-wrap:anywhere; }
+  .aiur-shell__meters .ax-usage .ax-short,
+  .aiur-shell__meters .ax-usage .ax-ln:is(:hover,:focus) .ax-rs { display:block; }
+  .aiur-shell__meters .ax-usage .ax-ln:is(:hover,:focus) .ax-short { visibility:hidden; }
+}

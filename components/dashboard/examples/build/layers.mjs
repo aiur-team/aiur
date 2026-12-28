@@ -182,3 +182,30 @@ export async function dense({page,$,hit}) {
   assert.equal(await $('.lr.hist').count(),38)
   assert.equal((await ids($,'.lr.hist'))[0],'6')
 }
+
+export async function jumpLive({page,$,hit,width}){
+  for(const mode of ['graph','gantt']){
+    await hit(tab(mode))
+    const live=$('button.bd-live'), vp=$('.bd-vp')
+    assert.equal(await live.count(),1)
+    assert.equal(await live.getAttribute('aria-label'),'Jump to live')
+    const box=await live.boundingBox()
+    assert(box.x>=0 && box.x+box.width<=width)
+    const origin=await vp.evaluate(el=>el.scrollTop)
+    assert(origin>0)
+    await vp.evaluate(el=>el.scrollTop=0)
+    assert.equal(await vp.evaluate(el=>el.scrollTop),0)
+    assert.equal(await live.locator('i').evaluate(el=>el.getAnimations().length),0)
+    await live.press('Enter')
+    assert.equal(await vp.evaluate(el=>el.scrollTop),origin)
+    assert.equal(await active(page),'live')
+
+    await page.emulateMedia({reducedMotion:'no-preference'})
+    await vp.evaluate(el=>el.scrollTop=0)
+    await hit('.bd-live')
+    await page.waitForFunction(y=>document.querySelector('#host .bd-vp').scrollTop===y,origin)
+    await page.emulateMedia({reducedMotion:'reduce'})
+  }
+  await hit(tab('list'))
+  assert.equal(await $('.bd-live').count(),0)
+}

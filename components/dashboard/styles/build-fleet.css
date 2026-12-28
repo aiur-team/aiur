@@ -1,0 +1,104 @@
+/*! Adapted from Aiur be8676b3be01919d599e82492bc8e64ec71921fc build-home and dashboard shell. Original selectors scoped, non-Build surfaces removed.
+MIT License
+
+Copyright (c) 2026 Aiur Contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+MIT License
+
+Copyright (c) 2026 Aiur contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+*/
+@scope (.aiur-build) {
+  .bd-fleet {
+    font:600 .72rem/1.4 "Aiur Build JetBrains Mono",monospace;
+    border:1px solid var(--line);
+    border-radius:16px;
+    padding:.4rem .8rem;
+    background:var(--surface-2);
+  }
+  .bd-fleet .bd-now-h { display:flex; align-items:center; gap:.7rem; min-height:30px; }
+  .bd-fleet .bd-now-h > b { text-transform:uppercase; letter-spacing:.08em; font-size:.64rem; }
+  .bd-fleet time, .bd-fleet .bd-now-empty { color:var(--muted); font-size:.68rem; }
+  .bd-fleet .bd-now-st { display:flex; gap:.45rem; flex-wrap:wrap; }
+  .bd-fleet .bd-now-st button, .bd-fleet .bd-now-min {
+    display:inline-flex;
+    align-items:center;
+    gap:.35rem;
+    background:transparent;
+    border:1px solid transparent;
+    border-radius:8px;
+    padding:.35rem;
+    color:var(--muted);
+    font:inherit;
+    cursor:pointer;
+  }
+  .bd-fleet .bd-now-st button[aria-pressed="true"], .bd-fleet button:hover { background:var(--surface-3); border-color:var(--line); }
+  .bd-fleet .bd-now-st i, .bd-gateways i { width:7px; height:7px; border-radius:50%; background:var(--muted); }
+  .bd-fleet .running i { background:var(--good-ink); }
+  .bd-fleet .waiting i, .bd-gateways.off i { background:var(--attn-ink); }
+  .bd-fleet .stalled i { background:var(--block-ink); }
+  .bd-fleet .bd-now-min { margin-left:auto; }
+  .bd-fleet .bd-now-min svg { width:15px; height:15px; }
+  .bd-fleet .bd-now-min[aria-expanded="true"] svg { transform:rotate(180deg); }
+  .bd-fleet .bd-workers:not([hidden]) {
+    display:grid;
+    grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));
+    gap:.6rem;
+    padding:.42rem 0;
+    max-height:20rem;
+    overflow:auto;
+    scrollbar-width:thin;
+  }
+  .bd-fleet .bd-card { position:relative; min-width:0; --fs:.81rem; font-family:"Aiur Build Space Grotesk",sans-serif; }
+  .bd-fleet .bd-card:not([role]) .bd-in { cursor:default; }
+  .bd-fleet .bd-card .bd-operator {
+    white-space:nowrap;
+    overflow:hidden;
+    text-overflow:ellipsis;
+    margin-left:auto;
+    color:var(--muted);
+    font:500 .66rem "Aiur Build JetBrains Mono",monospace;
+  }
+  .bd-fleet .bd-card .bd-status { text-transform:capitalize; margin-top:auto; }
+  .bd-fleet .bd-card .bd-status .lr-pg { display:inline-flex; align-items:center; justify-content:flex-end; gap:.5rem; }
+  .bd-fleet .bd-bar { display:inline-block; width:64px; border-radius:5px; height:5px; background:var(--surface-3); }
+  .bd-fleet .bd-bar i { display:block; height:100%; background:var(--accent-ink); border-radius:inherit; }
+  .bd-gateways { display:flex; align-items:center; gap:.4rem; color:var(--muted); font:500 .68rem "Aiur Build JetBrains Mono",monospace; }
+  @container bd (max-width:500px) {
+    .bd-fleet .bd-now-h { gap:.35rem; flex-wrap:wrap; }
+    .bd-fleet time { display:none; }
+    .bd-fleet .bd-now-min { min-width:32px; min-height:32px; }
+    .bd-fleet .bd-workers { max-height:12rem; }
+  }
+}
