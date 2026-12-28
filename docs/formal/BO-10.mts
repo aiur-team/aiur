@@ -23,7 +23,7 @@ export const contract = {
     'A run that does not say its PR, repository, commit or source could belong here. If it is the newest one, the answer is unknown. A run of another known PR changes nothing, and a commit check does not need a PR.',
     'A list with a gap, an unknown order or an unreadable file gives unknown. Changed bytes give invalid evidence.',
     'Old proof is called stale and absent proof is called missing. Each requirement is in exactly one list.',
-    'A description edit invalidates only the check of that revision. Two readers and a restart can request its replacement at most once.',
+    'A description edit invalidates only its own check. Two readers and a restart may request one replacement, and none while that revision is already being checked.',
     'A report names one head, and that head was still the head after the last receipt was read.',
   ],
   progress: 'If the head stays, all receipts are readable and the last run of each requirement is right, one inspection of five answers reports every requirement as satisfied.',
@@ -38,7 +38,7 @@ export const contract = {
   tickets: {
     'V1-10-A': 'verify: tests at B satisfy tests, a screenshot at A is stale for B, and another PR, rule revision or producer satisfies nothing. A description-only edit preserves independent checks.',
     'V1-10-B': 'verify with bytes: matching bytes validate, changed bytes give invalidEvidence, and absent storage gives unknown.',
-    'V1-10-C': 'verify and the action ask: the newest attempt decides, a gap or a tie is unknown, and an old failure is not the current one.',
+    'V1-10-C': 'verify and the action ask: the newest attempt decides, a gap or a tie is unknown, and an old failure is not the current one. A rerun on stale text cannot hide active work on current text.',
     'V1-10-D': 'step with inspect: the head is read again after all receipts. A push gives headChanged and no accepted proof.',
   },
 } as const
@@ -369,7 +369,7 @@ test('BO-10 · context and producer stay distinct even when a name contains a sl
 
 // LIFE-25. Both readers observed the same stale success. The host serializes their requests
 // around one changed fact, then a third reader restarts with the same durable journal.
-type DescriptionFault = 'only compare head' | 'resubmit on restart' | 'trust preview' | 'refresh pending'
+type DescriptionFault = 'only compare head' | 'resubmit on restart' | 'trust preview' | 'refresh pending' | 'drop active'
 
 function checkDescription(fault?: DescriptionFault) {
   const unit = requirements[0], rule = { ...requirements[1], context: 'description', descriptionRev: 'two' }
@@ -382,22 +382,30 @@ function checkDescription(fault?: DescriptionFault) {
     assert.ok(report.satisfied.includes(nameOf(unit)), 'independent check lost')
     return (['satisfied', 'unknown', 'stale', 'missing', 'failed'] as const).find(result => report[result].includes(nameOf(rule)))
   }
-  const scenarios: [Receipt[], List][] = [
+  const rerun = { ...old, attempt: 'three', order: 3 }
+  const scenarios: [Receipt[], List, alreadyActive?: boolean][] = [
     [[], 'missing'], [[old, old], 'stale'], [[waiting, old], 'unknown'], [[current, old, current], 'satisfied'],
     [[{ ...current, result: 'failure' }], 'failed'], [[{ ...current, descriptionRev: undefined }], 'unknown'],
+    [[rerun, waiting], 'stale', true], [[waiting, { ...rerun, result: 'failure' }], 'stale', true],
+    [[rerun, { ...waiting, pr: 18 }], 'stale'], [[rerun, { ...waiting, checkRef: 'other' }], 'stale'],
+    [[rerun, { ...waiting, result: 'cancelled' }], 'stale'],
   ]
   let cases = 0
-  for (const [records, expected] of scenarios) {
+  for (const [records, expected, alreadyActive] of scenarios) {
     const live = read('two', records)
     assert.equal(live, expected, 'wrong description verdict')
+    // All active states map to queued. Only a run whose success would count can suppress a request.
+    const pending = fault !== 'drop active' && records.some(row =>
+      row.result === 'queued' && read('two', [{ ...row, result: 'success' }]) === 'satisfied')
     for (const changeAt of [0, 1, 2, 3]) for (const granted of [true, false]) {
       const journal: string[] = []
       for (const turn of [0, 1, 2]) {
-        const verdict = turn < changeAt || fault === 'trust preview' ? 'stale' : live
-        const needs = verdict === 'missing' || verdict === 'stale' || fault === 'refresh pending' && verdict === 'unknown'
+        const preview = turn < changeAt || fault === 'trust preview'
+        const needs = preview || live === 'missing' || live === 'stale' && !pending ||
+          fault === 'refresh pending' && live === 'unknown'
         if (granted && needs && (!journal.length || fault === 'resubmit on restart' && turn === 2)) journal.push('two')
       }
-      const once = granted && (changeAt > 0 || expected === 'stale' || expected === 'missing')
+      const once = granted && (changeAt > 0 || expected === 'stale' && !alreadyActive || expected === 'missing')
       assert.deepEqual(journal, once ? ['two'] : [], 'wrong refresh count')
       cases++
     }
@@ -407,11 +415,11 @@ function checkDescription(fault?: DescriptionFault) {
 }
 
 test('BO-10 · a description edit preserves unit tests and admits one refresh across restart', () => {
-  assert.equal(checkDescription(), 48)
+  assert.equal(checkDescription(), 88)
 })
 
 test('BO-10 · a commit alone, duplicate request, stale preview or pending retry violates the rule', () => {
   assert.throws(() => checkDescription('only compare head'), /wrong description verdict/)
-  for (const weaker of ['resubmit on restart', 'trust preview', 'refresh pending'] as const)
+  for (const weaker of ['resubmit on restart', 'trust preview', 'refresh pending', 'drop active'] as const)
     assert.throws(() => checkDescription(weaker), /wrong refresh count/)
 })

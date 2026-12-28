@@ -93,18 +93,35 @@ test('a changed subject, check or attempt invalidates the exact protected write 
   }
 })
 
-test('a current check already in progress prevents a duplicate refresh after an unrelated rerun', () => {
-  const active = { ...checked, result: 'pending' }
+test('an active check on this description survives a newer rerun of stale text across pages', () => {
   const newer = { ...late, order: 3, attempt: 'late rerun' }
-  const result = review(snapshot([newer, active]))
-  const checks = latestChecks({repo:pull.repo,head:pull.head,
-    required:[{context:body.context,producer:body.producer,pr:pull.pr}],
-    pages:[{runs:[newer],next:'next'}, {cursor:'next',runs:[active]}]})
-  assert.ok(typeof checks === 'object')
-  assert.deepEqual(review(snapshot(checks[0].receipts)),result)
-  assert.deepEqual(result.stale, [bodyName])
-  assert.equal(result.descriptions, undefined)
-  assert.deepEqual(refreshOf(snapshot([newer, { ...active, pr: 9 }])), refreshOf(snapshot([late])))
+  const rule = { context: body.context, producer: body.producer, pr: pull.pr }
+  const listed = (row: Receipt) => {
+    const checks = latestChecks({ repo: pull.repo, head: pull.head, required: [rule],
+      pages: [{ runs: [newer], next: 'next' }, { cursor: 'next', runs: [row] }] })
+    assert.ok(typeof checks === 'object')
+    assert.equal(checks[0].latest?.attempt, newer.attempt)
+    return checks[0].receipts
+  }
+  for (const result of ['queued', 'in_progress', 'pending', 'running', 'waiting', 'requested']) {
+    const active = { ...checked, result }
+    const rows = listed(active)
+    assert.deepEqual(rows.map(row => row.result), ['success', result])
+    const report = review(snapshot(rows))
+    assert.deepEqual(report, review(snapshot([newer, active])))
+    assert.deepEqual(report.stale, [bodyName])
+    assert.deepEqual(report.satisfied, [testName])
+    assert.equal(report.descriptions, undefined)
+    assert.equal(review(snapshot([active])).reasons?.[0].reason, 'pending')
+  }
+  const expected = refreshOf(snapshot([late]))
+  for (const other of [{ pr: 9 }, { producer: 'another' }, { sha: 'prior' }, { result: 'cancelled' },
+    { result: 'failure' }, { result: 'success' }, { result: 'new_status' }]) {
+    const row = { ...checked, result: 'waiting', ...other }
+    assert.deepEqual(refreshOf(snapshot(listed(row))), expected)
+    assert.deepEqual(refreshOf(snapshot([newer, row])), expected)
+  }
+  assert.equal(review(snapshot([{ ...checked, result: 'new_status' }])).reasons?.[0].reason, 'unverified result')
 })
 
 test('the host rechecks authority and the snapshot under the lock, including after an unknown commit', () => {

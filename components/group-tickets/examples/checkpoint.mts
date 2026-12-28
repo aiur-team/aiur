@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { isDeepStrictEqual, types } from 'node:util'
 import { assess } from '../../group-testing/src/assess.ts'
 import { latestChecks } from '../../pr-evidence-check/src/checks.ts'
+import { isActiveCheck } from '../../pr-evidence-check/src/verify.ts'
 import { planBranch, type BranchTask } from '../src/branch.ts'
 import { assessPublication, type PublicationWindow } from '../src/publication.ts'
 
@@ -105,8 +106,7 @@ function holdReason(request: Milestone, upstream: string, facts: Publication) {
   const runs = latestChecks({ repo: task.project, head: upstream, required, pages })
   if (runs === 'invalidEvidence' || runs.some(run => !run.latest || run.unknown)) return 'unknown checks'
   // PR Check retains concurrent active attempts but drops superseded queue entries.
-  if (runs.some(run => run.receipts.some(row =>
-    ['queued', 'pending', 'in_progress', 'running'].includes(row.result)))) return 'active CI'
+  if (runs.some(run => run.receipts.some(row => isActiveCheck(row.result)))) return 'active CI'
   if (runs.some(run => run.latest?.result !== 'failure' && run.latest?.result !== 'success')) return 'unknown checks'
   if (runs.every(run => run.latest?.result === 'success')) return 'green PR'
 }
