@@ -8,11 +8,48 @@ import { consumerInstalls, consumerTypes, type Platform } from './consumer-types
 /** Named installed cases and the environments in which they must execute. */
 export const scenarios = {
   reader: ['page', 'missing'], evaluator: ['evidence', 'page'], damaged: ['broken', 'page'],
-  runner: ['runner'], handoff: ['claims', 'landing', 'placement', 'progress', 'replay', 'resume', 'setup', 'workspace'],
+  runner: ['runner'], handoff: ['accounting', 'claims', 'decision', 'landing', 'placement', 'progress', 'replay', 'resume', 'setup', 'workspace'],
 } as const
+
+const named = new Set<string>(Object.values(scenarios).flat())
+const legacy = new Set<string>(scenarios.handoff)
+
+/** Resolve an exact case filename. A special installation cannot silently become a standalone handoff. */
+export function handoffName(file: string) {
+  const name = file.slice(0, -'.test.mjs'.length)
+  if (file.endsWith('.test.mjs') && named.has(name)) return legacy.has(name) ? name : undefined
+  const match = /^([a-z][a-z0-9-]*)\.handoff\.test\.mjs$/.exec(file)
+  if (!match || named.has(match[1]) || Object.hasOwn(scenarios, match[1])) throw Error('Register the installed case ' + file)
+  return name
+}
+
+function staticImports(file: string, code: string) {
+  const entries = new Set<string>()
+  function visit(node: import('typescript').Node) {
+    if (ts.isImportDeclaration(node)) {
+      const ref = node.moduleSpecifier
+      assert(ts.isStringLiteral(ref), 'Use static imports in handoff ' + file)
+      if (ref.text.startsWith('node:')) return
+      assert.match(ref.text, /^@aiur\/[a-z][a-z0-9-]*\/[\w-]+$/, 'Use public entries in handoff ' + file)
+      entries.add(ref.text)
+      return
+    }
+    if (ts.isExportDeclaration(node) && node.moduleSpecifier) throw Error('Import entries directly in handoff ' + file)
+    if (ts.isCallExpression(node)) {
+      const target = node.expression
+      if (target.kind === ts.SyntaxKind.ImportKeyword || (ts.isIdentifier(target) && target.text === 'require'))
+        throw Error('Use static imports in handoff ' + file)
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(ts.createSourceFile(file, code, ts.ScriptTarget.Latest))
+  assert(new Set([...entries].map(id => id.split('/')[1])).size >= 2, 'Import two installed owners in ' + file)
+  return [...entries]
+}
 
 /** Inspect an installed caller without loading it in the source checkout. */
 export function caseImports(file: string, code: string) {
+  if (file.endsWith('.handoff.test.mjs')) return staticImports(file, code)
   const imports = ts.preProcessFile(code).importedFiles.map(i => i.fileName).filter(id => id.startsWith('@aiur/'))
   assert(imports.length, 'Declare an installed entry in ' + file)
   return imports

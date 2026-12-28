@@ -64,6 +64,8 @@ export interface Provider {
 export type Saved = {
   binding: Binding, handle?: string, retired?: boolean, session?: string, delivered: string[]
   turns: number, turnOpen: boolean, spent?: string, progress?: readonly ProgressEvent[]
+  /** Opaque, immutable ticket attribution saved by the optional usage entry before sending. */
+  usageIntent?: { key: string, ticket: string, model: string }
 }
 /** Serialize changes per attempt and commit the saved state only after the decision returns. */
 export interface Store {

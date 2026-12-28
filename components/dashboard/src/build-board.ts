@@ -26,7 +26,37 @@ export const step = 40
 
 type Reading = ReturnType<typeof reading>
 const date = (at: number) => new Date(at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
-const ticketKey = (row: Ticket) => JSON.stringify([row.id, row.identity.generation])
+/** @internal */
+export const ticketKey = (row: Ticket) => JSON.stringify([row.id, row.identity.generation])
+
+/** @internal Keep owner order and queue rank. Count dependencies only among the displayed tickets. */
+export function subset(board: Board, groups: Set<string>[]) {
+  const keep = (row: Ticket) => groups.every(group=>group.has(ticketKey(row)))
+  const ids = new Set(Object.values(board.sections).flat().filter(keep).map(row=>row.id))
+  const visible = (rows: Ticket[]) => rows.filter(keep).map(row=>({
+    ...row, deps:row.deps.filter(id=>ids.has(id)),
+  }))
+  const { plan, nq, now, hist } = board.sections
+  return { ...board, sections:{ plan:visible(plan), nq:visible(nq), now:visible(now), hist:visible(hist) } }
+}
+
+/** @internal Copy only visible causes for this ticket. The age belongs to the planning read. */
+export function ticketPlan(ticket: Ticket, ageMs: number) {
+  const rows: [string, string][] = []
+  const add = (label: string, causes: Ticket['pauses']) => {
+    const values = causes.map(({ reason, step }) => step ? reason + ' (' + step + ')' : reason)
+    if (values.length) rows.push([label, values.join(' · ')])
+  }
+  add('Paused', ticket.pauses)
+  add('Blocked', ticket.blockers)
+  if (ticket.queueHeld) rows.push(['Queue','On hold'])
+  if (ticket.dependency === 'outside') rows.push(['Dependency','Outside this view'])
+  if (ticket.dependency === 'unmet') rows.push(['Dependency','Waiting for other work'])
+  if (ticket.dependency === 'incomplete') rows.push(['Dependency','Unknown'])
+  if (ticket.stalled) rows.push(['Progress','Stalled'])
+  const snapshot = rows.length ? { ageMs, rows } : undefined
+  return { qpos: ticket.qpos, wave: ticket.wave, snapshot }
+}
 
 function labels(row: Ticket) {
   const cues: string[] = []
@@ -52,8 +82,10 @@ function status(row: Ticket, value?: Reading) {
   if (row.sec === 'hist') {
     append(row.status === 'not_planned' ? 'Not planned' : 'Closed', row.end === undefined ? '' : date(row.end))
   } else if (row.sec === 'now') {
-    if (value) append(row.paused ? 'Paused' : 'Active',value.elapsed === undefined ? '' : duration(value.elapsed))
-    else append('Active', row.stalled ? 'No progress' : 'Progress unknown')
+    const state = row.paused ? 'Paused' : 'Active'
+    if (value) append(state,value.elapsed === undefined ? '' : duration(value.elapsed))
+    else append(state,row.stalled ? 'No progress' : 'Progress unknown')
+    if (value?.elapsed !== undefined) line.lastElementChild?.setAttribute('title','Time since start')
   } else if (row.sec === 'nq') append('Open · not queued')
   else {
     const order = row.qpos === null ? 'To do' : 'Q' + row.qpos
@@ -64,7 +96,8 @@ function status(row: Ticket, value?: Reading) {
 }
 
 /** @internal */
-export function card(row: Ticket, density: Density, open?: Open, value?: Reading) {
+export function card(row: Ticket, density: Density, open?: Open, value?: Reading,
+  compactProgress: 'meter' | 'label' = 'meter') {
   const el = node('div', 'bd-card ' + density + ' ' + row.sec)
   el.dataset.id = row.id
   el.dataset.focus = ticketKey(row)
@@ -72,15 +105,17 @@ export function card(row: Ticket, density: Density, open?: Open, value?: Reading
   const id = node('span', 'bd-id', mark)
   const inner = node('div', 'bd-in')
   const title = node('div', 'bd-title', row.title)
-  const badges = labels(row).filter(b => !(value && density === 'full' && b === 'Paused'))
+  const badges = labels(row)
   const line = status(row,value)
-  const description = [mark, row.title, ...badges, ...Array.from(line.children, child => child.textContent)]
+  const details = Array.from(line.children, child => child.textContent)
+  const extra = badges.filter(badge => !details.includes(badge))
+  const description = [mark, row.title, ...extra, ...details]
   if (value) description.push(value.percent+'%')
   inner.title = description.filter(Boolean).join(' · ')
   if (density === 'line') {
     inner.append(node('span', 'bd-dot'), id, title)
     if (badges.length) inner.append(cue(badges[0] + (badges.length > 1 ? ' +' + (badges.length - 1) : '')))
-    if (value) inner.append(meter(value))
+    if (value && compactProgress === 'meter') inner.append(meter(value))
   } else {
     const top = node('div', 'bd-top')
     const glyph = node('span', 'bd-ic')
@@ -89,9 +124,9 @@ export function card(row: Ticket, density: Density, open?: Open, value?: Reading
     points.title = 'Complexity unknown'
     top.append(glyph, id, points)
     inner.append(top, title)
-    if (badges.length) {
+    if (extra.length) {
       const cues = node('div', 'bd-cues')
-      cues.append(...badges.map(cue))
+      cues.append(...extra.map(cue))
       inner.append(cues)
     }
     if (value) inner.append(meter(value))

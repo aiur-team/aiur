@@ -2,12 +2,13 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 // Sources: docs/research/2026-12-15-aiur-v1-component-review/implementation/components/BO-22.md, integration/reviews/14-26.md, integration/methods.json (V1-22-B),
-// integration/LOOPS.md, components/group-usage/ticket.ts. events.ts and price.ts have no merged code yet.
+// integration/LOOPS.md, components/group-usage/{ticket,events,price}.ts and #9930.
 // Domain of the ledger: every list of up to four deliveries from 15. They hold two sessions with the same event number, a correction, a second host,
 // a contradiction, another account, an unnamed session, a missing account, one session reported as events and as a counter, a counter with a correction, a drop and a new epoch, and one save that fails.
 // Domain of a ticket read: 144 combinations of access, snapshot, index, record and gaps. Of an attempt read: 7 identity fields, each right or changed,
 // access and 5 kinds of evidence. Of a price: 5 token counts per category, unknown included, and each rate known or missing.
 // Of the costs: 4 invoices and every order of up to four reads with two rate tables.
+// Assignment: one authorized attempt, two ticket generations, a missing or observed release, an attempted change and two delivery failures.
 export const contract = {
   owner: 'BO-22',
   scope: 'Measured tokens from many hosts in one ledger, what one ticket or attempt used, and an estimated price beside the charge that a provider reported.',
@@ -15,6 +16,7 @@ export const contract = {
     'A provider names its account, stream, event and version, and says when a counter starts again. Only an authenticated host can add a row.',
     'One store adds a row and gives its position in one step. A row never changes later.',
     'A higher version of one event corrects all lower ones. A counter reading includes everything before it in the same epoch.',
+    'Runner supplies authenticated attempt evidence. The first binding is durable before dispatch. Each retry uses the same Ledger.',
     'Rates come from a named rate table. Their unit is one millionth of a millionth of the currency for each token.',
   ],
   invariants: [
@@ -23,6 +25,7 @@ export const contract = {
     'A use that arrives both as events and as a counter of one stream is never added twice. The larger of the two counts, and the total is not complete.',
     'A total is called complete only if each account and stream is known, each stream has one kind, no version contradicts itself, no counter dropped without a new epoch and no epoch is missing.',
     'A row that was not saved gets no receipt. A repeated row gets its first position.',
+    'One Runner handoff keeps its original ticket incarnation and observed model or explicit gap, even after a lost reply and a reopen.',
     'A snapshot keeps its total after later rows.',
     'A permission counts only for the repository or project it names.',
     'No access, no record, removed history and an outage are four different answers. None of them is zero.',
@@ -32,6 +35,7 @@ export const contract = {
   ],
   progress: 'When every stream, version and epoch has arrived, in any order, the total is exact and complete. A contradiction stays open until a higher version arrives.',
   exclusions: [
+    'Authentication, tracker lookups, simultaneous storage failures and later authorized corrections outside the Runner handoff.',
     'Real provider records, currency exchange, taxes and subscription units.',
     'Limits of an account (BO-23), reserving or paying money (BO-25) and charts (BO-33).',
     'Measurements that a provider never sent. The ledger cannot know them, unless an epoch is missing.',
@@ -41,7 +45,7 @@ export const contract = {
     'V1-22-A': 'readTicket: 120 input and 30 output for one repository, noRecord for the other, compacted after the index was lost.',
     'V1-22-B': 'add and total: 7 and 11 under event 1 give 18, a correction gives 20, and a mirror changes nothing. A failed save has no receipt.',
     'V1-22-C': 'price and readCost: a new price in USD keeps the invoice in EUR. 100 input with 40 cached at 2 and 1 for each million cost 0.00016. A missing rate is reported.',
-    'V1-22-D': 'readAttempt and show: a reference opens only the attempt it was made for. Every reader shows the same numbers, and an outage shows no number.',
+    'V1-22-D': 'readAttempt and show: a reference opens only the attempt it was made for. Every reader shows the same numbers, and an outage shows no number. Handoff #9930 retains the original assignment across replay.',
   },
 } as const
 
@@ -435,4 +439,76 @@ test('BO-22 negative control: each weaker rule breaks the promise it was meant t
     assert.ok(costs(weaker).faults.has(fault), weaker)
   // The visible harm: the second session disappears, because both sessions call their first event 1.
   assert.deepEqual([total([row('s1', 7), row('s2', 7)], 2, 'streams share numbers'), total([row('s1', 7), row('s2', 7)])].map(({ tokens }) => tokens), [7, 14])
+})
+
+// One authenticated attempt. A and B are successive incarnations of the same issue.
+// A fresh host sees only the durable intent and the rows saved by the Ledger.
+type Evidence = { ticket: 'A' | 'B', observed: 'pinned' | 'changed' | null }
+type Delivery = { evidence: Evidence, current: 'A' | 'B', result: 'offline' | 'reply lost' | 'ok' | 'denied' | 'revoked after save' }
+type History = { intent?: Evidence, rows: number }
+type Defect = 'infer requested release' | 'forget on outage' | 'follow reopen' | 'repeat on retry' | 'show after revocation'
+
+/** One optional Runner handoff. A retry can reconcile the first delivery without using the ticket's new generation. */
+export function handoff(history: History, delivery: Delivery, defect?: Defect) {
+  const { evidence, current, result } = delivery
+  const { intent: prior, rows } = history
+  if (result === 'denied') return { history, answer: 'denied' }
+  if ((prior?.ticket ?? current) !== evidence.ticket && defect !== 'follow reopen') return { history, answer: 'mismatch' }
+  if (evidence.observed === 'changed' || (prior && prior.observed !== evidence.observed)) return { history, answer: 'new attempt' }
+  const intent = defect === 'infer requested release' && !evidence.observed ? { ...evidence, observed: 'pinned' as const } : evidence
+  if (result === 'offline') return { history: defect === 'forget on outage' ? history : { intent, rows }, answer: 'unavailable' }
+  const saved = { intent, rows: defect === 'repeat on retry' ? rows + 1 : 1 }
+  if (result === 'reply lost') return { history: saved, answer: 'unavailable' }
+  if (result === 'revoked after save' && defect !== 'show after revocation') return { history: saved, answer: 'denied' }
+  return { history: saved, answer: rows ? 'duplicate' : 'assigned' }
+}
+
+function checkHandoffs(defect?: Defect) {
+  const faults = new Set<string>()
+  let paths = 0
+  const outcomes = ['offline', 'reply lost', 'ok', 'denied', 'revoked after save'] as const
+  for (const observed of ['pinned', null] as const) for (const result of outcomes) {
+    const original = { ticket: 'A', observed } as const
+    const first = handoff({ rows: 0 }, { evidence: original, current: 'A', result }, defect)
+    if (result === 'denied') {
+      if (first.answer !== 'denied' || first.history.intent || first.history.rows) faults.add('unauthorized write')
+      continue
+    }
+    const committed = result !== 'offline'
+    if (first.history.intent?.ticket !== 'A') faults.add('lost intent')
+    if (first.history.intent && first.history.intent.observed !== observed) faults.add('invented model')
+    if (first.history.rows !== Number(committed)) faults.add('wrong commit')
+    if (result === 'revoked after save' && first.answer !== 'denied') faults.add('leaked receipt')
+    if ((result === 'offline' || result === 'reply lost') && first.answer !== 'unavailable') faults.add('false receipt')
+    if (result === 'ok' && first.answer !== 'assigned') faults.add('missing receipt')
+
+    for (const current of ['A', 'B'] as const) for (const retry of outcomes) {
+      const state = structuredClone(first.history)
+      const again = handoff(state, { evidence: original, current, result: retry }, defect)
+      const eventual = handoff(again.history, { evidence: original, current, result: 'ok' }, defect)
+      const secondCommit = retry !== 'offline' && retry !== 'denied'
+      if (eventual.history.rows !== 1 || eventual.answer !== (committed || secondCommit ? 'duplicate' : 'assigned')) faults.add('wrong replay')
+      if (eventual.history.intent?.ticket !== 'A' || eventual.history.intent?.observed !== observed) faults.add('wrong attribution')
+      if ((retry === 'denied' || retry === 'revoked after save') && again.answer !== 'denied') faults.add('leaked receipt')
+      for (const evidence of [
+        { ...original, ticket: 'B' }, { ...original, observed: 'changed' }, { ...original, observed: observed ? null : 'pinned' },
+      ] as const) {
+        paths++
+        const conflict = handoff(again.history, { evidence, current, result: 'ok' }, defect)
+        if (conflict.history !== again.history || conflict.answer !== (evidence.ticket === 'B' ? 'mismatch' : 'new attempt')) faults.add('rebound attempt')
+      }
+    }
+  }
+  return { paths, faults }
+}
+
+test('BO-22 handoff: a replacement host can recover one assignment without moving it to a reopened ticket', () => {
+  assert.deepEqual(checkHandoffs(), { paths: 240, faults: new Set() })
+})
+
+test('BO-22 handoff: missing evidence, lost intent, changed ticket, duplicate writes and stale grants each have a counterexample', () => {
+  for (const [defect, fault] of [
+    ['infer requested release', 'invented model'], ['forget on outage', 'lost intent'], ['follow reopen', 'rebound attempt'],
+    ['repeat on retry', 'wrong replay'], ['show after revocation', 'leaked receipt'],
+  ] as const) assert.ok(checkHandoffs(defect).faults.has(fault), defect)
 })

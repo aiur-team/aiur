@@ -53,8 +53,7 @@ import { deserialize, serialize } from 'node:v8'
 import { request } from '@aiur/request-service/open'
 import { request as answers } from '@aiur/request-service/respond'
 export const owner = 'request-command', major = 1
-// request.read gives an open question a command of undefined, and the CLI refuses a value that JSON would drop.
-const reply = result => typeof result === 'string' ? { ok: false, code: result } : { ok: true, value: JSON.parse(JSON.stringify(result)) }
+const reply = result => typeof result === 'string' ? { ok: false, code: result } : { ok: true, value: result }
 const load = () => { appendFileSync(process.env.TRACE, 'call\\n'); return deserialize(readFileSync('requests.bin')) }
 export const operations = {
   'request.show': ({ id }, { actor }) => reply(request.read({ transact: (_, decide) => decide(load(), actor, 1) }, id)),
@@ -94,12 +93,14 @@ if (argv.includes('--help')) {
   if (found.kind === 'help' && !argv.includes('--json')) stdout.write(found.text + '\\n')
   else process.exitCode = emitResult({ json: true, status: 2, stdout, stderr, outcome: found.kind === 'help' ? { ok: true, value: found.commands } : { ok: false, code: 'usage' } })
 } else {
-  const [operation] = argv, reply = await invokeCommand({
+  const reply = await invokeCommand({
     selected, validateOperation, argv, scope: { project: 'demo', actor: 'kim', grant: 'local' },
     read({ path }) { appendFileSync(process.env.TRACE, 'read\\n'); return readFileSync(path, 'utf8') },
     lookup(name) {
       if (!names.includes(name)) return
-      const { command } = resolveCommand({ selected, validateOperation, words: argv.slice(0, argv.findIndex(word => word.startsWith('-'))) })
+      const firstOption = argv.findIndex(word => word.startsWith('-'))
+      const words = firstOption < 0 ? argv : argv.slice(0, firstOption)
+      const { command } = resolveCommand({ selected, validateOperation, words })
       const now = installed(name).find(row => row.operation === command.operation)
       return now && { ...now, async load() {
         const module = await import(name)

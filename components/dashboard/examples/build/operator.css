@@ -1,0 +1,29 @@
+/* Only the demo controls. The product comes from the installed styles. */
+body { margin:0; background:#18191a; }
+#demo { margin-left:auto; position:relative; font:600 13px "Aiur Build Space Grotesk",sans-serif; }
+#options summary, #options button {
+  cursor:pointer; background:var(--surface-2); color:var(--fg); border:1px solid var(--line);
+  padding:.48rem .7rem; border-radius:9px; font:inherit;
+}
+#options summary { list-style:none; white-space:nowrap; }
+#options summary::-webkit-details-marker { display:none; }
+#options summary::after { content:""; display:inline-block; width:5px; height:5px; margin:0 3px 3px 10px;
+  border:solid currentColor; border-width:0 1.5px 1.5px 0; transform:rotate(45deg); }
+#options[open] summary::after { transform:rotate(225deg); margin-bottom:0; }
+#options > div { position:absolute; inset:calc(100% + .5rem) 0 auto auto; padding:1rem; width:min(280px,80vw);
+  border:1px solid var(--line); border-radius:14px; color:var(--fg); background:var(--surface);
+  box-shadow:0 10px 40px rgb(0 0 0 / .24); }
+#options strong { font-size:1rem; }
+#options p { font-size:.85rem; line-height:1.4; font-weight:500; color:var(--muted); margin:.4rem 0 .8rem; }
+#options button:first-of-type { background:var(--accent); color:var(--bg); }
+#options button:disabled { opacity:.65; cursor:default; }
+#ended { max-width:24rem; margin:24vh auto; padding:1.5rem; font:500 1rem "Aiur Build Space Grotesk",sans-serif; color:#ebdbb2; }
+@media(max-width:475px) {
+  #options summary span { display:none; }
+  #options summary { text-transform:capitalize; }
+  #host .brand-live { display:none; }
+}
+@media(max-width:355px) {
+  #host .ax-title { padding-left:0; }
+  #host .ax-title b { font-size:.94rem; }
+}

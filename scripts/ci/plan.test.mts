@@ -20,6 +20,7 @@ const select = (...paths: string[]) => plan(current, current, paths)
 const owner = (slug: string, entry: string) => 'components/' + slug + '/' + entry
 const runner = (path: string) => owner('group-runner', path)
 const progress = ['group-providers','group-runner','group-telemetry','run-snapshots']
+const session = [...progress, 'group-usage'].sort()
 const verify = (path: string) => owner('verify', path)
 const tests = (p: ReturnType<typeof plan>, path: string) => p.tests.some(file => file === path)
 
@@ -98,7 +99,7 @@ test('a generator change verifies the saved result even if no component changed'
     const p = select(input)
     assert.equal(p.apiIndex, true)
     assert.equal(p.apiTools, true)
-    assert.deepEqual(p.tests, [])
+    assert.deepEqual(p.tests, input.endsWith('inspect.mts') ? [sdk] : [])
   }
 })
 
@@ -182,6 +183,29 @@ test('the two trees keep old and new consumers, including import types and re-ex
   for (const file of ['from.ts','to.ts','old.test.ts','new.test.ts']) assert.ok(changed.includes(path(file)))
 })
 
+test('changing selector expectations preserves the scope of the other edits', () => {
+  const expectations = 'scripts/ci/plan.test.mts'
+  const single = select(expectations)
+  assert.equal(single.full, undefined)
+  assert.ok(single.checks.includes(expectations))
+  assert.ok(single.types.includes(expectations))
+  for (const field of ['tests', 'models', 'packages', 'crates'] as const) assert.deepEqual(single[field], [])
+  assert.equal(single.wire, false)
+
+  for (const file of ['components/request/request-service/open.ts', 'scripts/packages/cases/accounting.test.mjs',
+    'scripts/packages/pack.mts', 'scripts/ci/plan.mts', '.github/workflows/v1.yml', 'new-engine/future.data']) {
+    const prior = select(file), changed = select(file, expectations)
+    for (const field of ['full', 'tests', 'models', 'packages', 'wire', 'crates', 'api'] as const)
+      assert.deepEqual(changed[field], prior[field], file + ' ' + field)
+    for (const path of [...prior.types, ...prior.checks]) assert.ok([...changed.types, ...changed.checks].includes(path))
+  }
+
+  const missing = new Map(current)
+  missing.delete(expectations)
+  assert.ok(plan(current, missing, [expectations]).full)
+  assert.ok(plan(missing, current, [expectations]).full)
+})
+
 test('no guessed success for infrastructure, an unknown path or a missing Git base', () => {
   for (const input of [undefined, ['scripts/ci/plan.mts'], ['.github/workflows/v1.yml'], ['new-engine/future.data']]) {
     const p = plan(current, current, input)
@@ -241,6 +265,7 @@ test('a renamed fixture or its reader needs a new declaration', () => {
   }
 })
 
+const sdk = 'components/aiur-sdk/test/isolated-client.test.ts'
 const outside = 'components/shared-contracts/test/outside-consumer.test.mts'
 
 test('the two wire readers follow each other and their original bytes without unrelated crates', () => {
@@ -341,17 +366,29 @@ test('pack the changed owner and installed callers without reaching into unrelat
   assert.deepEqual(select(owner('group-testing', 'package.json')).packages, assessed)
   assert.deepEqual(select(owner('request','request-widget/card.ts')).packages, ['request-widget'])
   const service = select(owner('request','request-service/package.json'))
-  assert.deepEqual(service.packages, ['request-service'])
-  // The card case calls the service. Only the service tarball changes.
+  const decision = ['cli', 'request-service']
+  assert.deepEqual(service.packages, decision)
+  assert.deepEqual(select('scripts/packages/cases/decision.test.mjs').packages, decision)
+  assert.deepEqual(select(owner('cli', 'output.ts')).packages, decision)
   assert.ok(tests(service, owner('request','request-widget/card.test.ts')))
   assert.ok(!select(owner('request','request-widget/card.ts')).tests.some(path => path.includes('/request-service/')))
   assert.deepEqual(select('scripts/packages/cases/claims.test.mjs').packages, ['group-runner','work-claims'])
   assert.deepEqual(select('components/work-claims/src/claim.ts').packages, ['group-runner','work-claims'])
-  assert.deepEqual(select(runner('src/session.ts')).packages, progress)
+  assert.deepEqual(select(runner('src/session.ts')).packages, session)
   const entry = select(runner('src/public-session.ts'))
-  assert.deepEqual(entry.packages, progress)
+  assert.deepEqual(entry.packages, session)
   assert.deepEqual(entry.tests, [runner('examples/delegate.test.mts')])
   assert.deepEqual(select('scripts/packages/cases/page.test.mjs').packages, ['verify'])
+})
+
+test('usage attribution selects the installed ledger and tracker only where needed', () => {
+  const accounting = ['group-runner','group-tracker','group-usage']
+  assert.deepEqual(select('scripts/packages/cases/accounting.test.mjs').packages, accounting)
+  assert.deepEqual(select(owner('group-tracker', 'src/tracker.ts')).packages, accounting)
+  assert.deepEqual(select(owner('group-usage', 'events.ts')).packages, accounting)
+  const attribution = select(runner('src/usage.ts'))
+  assert.deepEqual(attribution.packages, ['group-runner','group-usage'])
+  assert.deepEqual(attribution.tests, [runner('src/usage.test.ts')])
 })
 
 test('installed handoffs follow their public inputs without installing the other scenario', () => {
@@ -388,7 +425,8 @@ test('recovery cases install only callers of the affected public entry', () => {
   assert.deepEqual(select(owner('group-workflow', 'instance.ts')).packages, resume)
   assert.deepEqual(select(owner('group-tickets', 'src/reconcile.ts')).packages, resume)
   assert.deepEqual(select('scripts/packages/cases/progress.test.mjs').packages, progress)
-  for (const path of [runner('src/progress.ts'), runner('src/recovery.ts'), owner('group-providers', 'choose.ts'),
+  assert.deepEqual(select(runner('src/progress.ts')).packages, session)
+  for (const path of [runner('src/recovery.ts'), owner('group-providers', 'choose.ts'),
     owner('run-snapshots', 'src/snapshot.ts')])
     assert.deepEqual(select(path).packages, progress)
   assert.deepEqual(select(owner('group-telemetry', 'src/observe.ts')).packages, ['group-delivery', ...progress])
@@ -430,10 +468,40 @@ test('a combined build cannot supply a missing type-only peer or a private modul
   assert.throws(() => check(erased), /Undeclared dependency/)
 })
 
+function packClients(files: typeof current) {
+  const clients: string[] = []
+  for (const [path, { code }] of files) {
+    if (!componentCase.test(path) || !code.includes('packages/pack.mts')) continue
+    const { importedFiles } = ts.preProcessFile(code, true, true)
+    if (importedFiles.some(ref => ref.fileName.endsWith('/scripts/packages/pack.mts'))) clients.push(path)
+  }
+  return clients.sort()
+}
+
+test('an isolated packer test does not need to register itself here', () => {
+  const head = new Map(current)
+  const direct = owner('fixture', 'test/static.test.mts')
+  const dynamic = owner('fixture', 'test/dynamic.test.ts')
+  const text = owner('fixture', 'test/guide.spec.ts')
+  const pack = '../../../scripts/packages/pack.mts'
+  for (const [path, code] of [
+    [direct, "import { npm } from '" + pack + "'"],
+    [dynamic, "const { pack } = await import('" + pack + "')"],
+    [text, "const docs = \"import('" + pack + "')\""],
+  ]) head.set(path, { oid: path, code })
+  const check = () => plan(head, head, ['scripts/packages/pack.mts']).tests
+  const expected = packClients(current)
+  assert.deepEqual(packClients(head), [...expected, direct, dynamic].sort())
+  assert.deepEqual(check(), packClients(head))
+  head.delete(dynamic)
+  assert.deepEqual(check(), [...expected, direct].sort())
+})
+
 test('a shared packer change checks all packages without starting unrelated suites', () => {
   const p = select('scripts/packages/pack.mts')
   assert.equal(p.full, undefined)
-  assert.deepEqual(p.tests, ['components/cli/test/cli-consumer.test.ts', outside])
+  assert.ok(p.tests.includes(sdk) && p.tests.includes(outside))
+  assert.deepEqual(p.tests, packClients(current))
   assert.equal(p.wire, false)
   assert.deepEqual(p.models, [])
   assert.ok(p.types.includes('scripts/packages/pack.mts'))
@@ -447,6 +515,15 @@ test('a shared packer change checks all packages without starting unrelated suit
   assert.deepEqual(entries.tests, [])
   assert.equal(entries.wire, false)
   assert.ok(!select(verify('src/page.ts')).checks.includes('checks/package-types.test.mjs'))
+})
+
+test('the independent SDK reader follows exactly the entries used by its installed clients', () => {
+  for (const entry of ['aiur-sdk/bind', 'aiur-sdk/native', 'aiur-sdk/http', 'cli/invoke',
+    'request/request-service/open', 'request/request-service/respond', 'shared-contracts/src/declaration']) {
+    assert.ok(select('components/' + entry + '.ts').tests.includes(sdk), entry)
+  }
+  assert.deepEqual(select('scripts/packages/isolated.mts').tests, [sdk])
+  assert.ok(!select('components/incident-alerts/src/open.ts').tests.includes(sdk))
 })
 
 test('removing a source still checks the installed entries of its surviving owner', () => {
@@ -470,6 +547,63 @@ test('a sibling service cannot replace the last test of the widget package', () 
   const next = new Map(current)
   next.delete(file)
   assert.throws(() => plan(current, next, [file]), /last test under components\/request\/request-widget\//)
+})
+
+const handoff = 'scripts/packages/cases/guide.handoff.test.mjs'
+const guide = "import '@aiur/documentation-site/catalog'\nimport '@aiur/group-discovery/catalog'"
+
+function withCase(code: string, path = handoff) {
+  return new Map(current).set(path, { code, oid: code })
+}
+
+test('a new handoff selects its imported owners and follows either entry without editing the package tools', () => {
+  const head = withCase(guide + "\nimport '@aiur/documentation-site/routes'")
+  const pair = ['documentation-site', 'group-discovery']
+  const selection = plan(current, head, compare(current, head))
+  assert.equal(selection.full, undefined)
+  assert.deepEqual(selection.packages, pair)
+  assert.deepEqual(selection.tests, [])
+  for (const file of [owner('documentation-site', 'src/routes.ts'), owner('group-discovery', 'package.json')]) {
+    const baseline = select(file).packages
+    assert.deepEqual(plan(head, head, [file]).packages, [...new Set([...baseline, ...pair])].sort())
+  }
+  assert.deepEqual(plan(head, head, [owner('group-testing', 'src/assess.ts')]).packages, ['group-testing', 'verify'])
+})
+
+test('a handoff follows the required dependency or integration used by its entry', () => {
+  const head = withCase("import '@aiur/group-delivery/checks'\nimport '@aiur/documentation-site/routes'")
+  const add = (name: string, code: string) => head.set('scripts/packages/cases/' + name + '.handoff.test.mjs', { oid: code, code })
+  add('snapshots', "import '@aiur/run-snapshots/snapshot'\nimport '@aiur/group-discovery/catalog'")
+  add('unrelated', "import '@aiur/group-delivery/measure'\nimport '@aiur/cli/output'")
+  for (const file of ['src/observe.ts', 'package.json']) {
+    const input = owner('group-telemetry', file)
+    const expected = new Set([...select(input).packages, 'documentation-site', 'group-discovery'])
+    assert.deepEqual(plan(head, head, [input]).packages, [...expected].sort())
+  }
+})
+
+test('replacing imports checks both pairs, while retiring a handoff preserves the full package audit', () => {
+  const before = withCase(guide)
+  const head = withCase("import '@aiur/cli/output'\nimport '@aiur/request-service/open'")
+  assert.deepEqual(plan(before, head, compare(before, head)).packages, ['cli', 'documentation-site', 'group-discovery', 'request-service'])
+  const all = select('scripts/packages/check.mts').packages
+  assert.deepEqual(plan(before, current, compare(before, current)).packages, all)
+  assert.deepEqual(plan(undefined, head).packages, all)
+})
+
+test('invalid or ambiguous handoffs cannot disappear from the installed checks', () => {
+  const inspect = (head: typeof current) => packagesFor(head, new Set(compare(current, head)), [], false, current)
+  for (const invalid of ['runner.handoff.test.mjs', 'page.handoff.test.mjs', 'level/other.handoff.test.mjs', 'other.hybrid.test.mjs']) {
+    const head = withCase(guide, 'scripts/packages/cases/' + invalid)
+    assert.throws(() => inspect(head), /Register the installed case/)
+  }
+  for (const code of ['', '// ' + guide.replace('\n', '\n// '), "import '@aiur/cli/output'", guide + '\nawait import(name)', guide + '\nrequire(id)',
+    guide + "\nimport './other.mjs'", guide + "\nexport * from '@aiur/cli/output'",
+    guide + "\nimport '@aiur/not-present/path'", guide + "\nimport '@aiur/documentation-site/private'"]) {
+    assert.throws(() => inspect(withCase(code)), /installed|handoff/)
+  }
+  const pair = new Set(['documentation-site', 'group-discovery'])
+  assert.throws(() => requireCase(handoff, guide, pair, new Set(), false), /Installed case did not run/)
 })
 
 test('an unregistered installed caller cannot silently pass a targeted run', () => {
@@ -513,10 +647,10 @@ test('a new ticket can add a source before a maintainer packs it', () => {
   assert.deepEqual(q.packages, ['group-build-order','group-scheduler','group-tickets'])
 })
 
-test('a shared tooling type reaches its callers without running component suites', () => {
+test('a shared tooling type reaches only its actual component consumers', () => {
   for (const input of ['scripts/api-docs/inspect.mts','scripts/packages/index.mts']) {
     const p = select(input)
-    assert.deepEqual(p.tests, [])
+    assert.deepEqual(p.tests, input.endsWith('inspect.mts') ? [sdk] : [])
     assert.ok(p.types.includes('scripts/ci/packages.mts'))
     assert.ok(p.types.includes('scripts/packages/check.mts'))
   }

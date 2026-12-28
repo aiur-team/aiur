@@ -1,0 +1,208 @@
+import assert from 'node:assert/strict'
+import { createRequire } from 'node:module'
+import { resolve, join } from 'node:path'
+import { readFileSync } from 'node:fs'
+
+const [preview, toolsRoot, captures] = process.argv.slice(2)
+assert(preview && toolsRoot, 'Pass a generated operator preview and local browser tools')
+const path = resolve(preview)
+const source = readFileSync(path,'utf8')
+const url = 'https://operator.invalid/build'
+const { chromium, expect } = createRequire(resolve(toolsRoot,'package.json'))('@playwright/test')
+const browser = await chromium.launch({executablePath:process.env.CHROME||'/usr/bin/chromium',
+  args:['--disable-background-networking','--host-resolver-rules=MAP * ~NOTFOUND']})
+
+async function check(width,theme) {
+  const phone = width<=390, errors=[]
+  const page=await browser.newPage({offline:true,serviceWorkers:'block',reducedMotion:'reduce',timezoneId:'UTC',
+    viewport:{width,height:phone?844:900},hasTouch:phone,isMobile:phone,colorScheme:theme})
+  page.setDefaultTimeout(5500)
+  const $ = selector => page.locator(selector)
+  const hit = selector => phone ? $(selector).tap() : $(selector).click()
+  try {
+    await page.addInitScript(()=>{
+      const active=new Set(), Native=ResizeObserver
+      window.ResizeObserver = class extends Native {
+        observe(target,options){ active.add(this);super.observe(target,options) }
+        disconnect(){ active.delete(this);super.disconnect() }
+      }
+      window.observers=()=>active.size
+    })
+    page.on('pageerror', e=>errors.push(e.message))
+    page.on('console', m=>{if(m.type()==='error')errors.push(m.text().slice(0,140))})
+    page.on('websocket', ()=>errors.push('Socket'))
+    await page.route('**/*',route=>{
+      if(route.request().isNavigationRequest() && route.request().url()===url)return route.fulfill({status:200,body:source,contentType:'text/html'})
+      errors.push('Network request')
+      return route.abort()
+    })
+    await page.goto(url)
+    await page.evaluate(()=>document.fonts.ready)
+    const fleet='.bd-fleet [data-id="5"]'
+    await expect($(fleet)).toContainText('Designer')
+    await expect($(fleet)).toContainText('42%')
+    assert(source.includes('Offline demo'))
+    await expect($('.bd-gateways')).toContainText('1 gateway')
+    await expect($('.ax-usage')).toContainText('Primary')
+    await expect($('.aiur-build')).toHaveAttribute('data-theme',theme)
+    assert.equal(await $('dialog').count(),0)
+    const screen=async(name)=>{
+      await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))))
+      assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+      assert.equal((await $('.aiur-shell__topbar').boundingBox()).height,56)
+      if (captures)await page.screenshot({path:join(captures,[name,width,theme].join('-')+'.png')})
+    }
+    const transcript=$('.cv-log:visible')
+    const input=$('dialog textarea')
+    const close=async origin=>{
+      if(phone)await hit('.tk-close')
+      else await page.keyboard.press('Escape')
+      await expect($('dialog')).toHaveCount(0)
+      await expect($(origin)).toBeFocused()
+    }
+    const api = '.ax-usage .api button', model = '.ax-usage .mdl button'
+    const disclosure = async (selector, open) => {
+      await expect($(selector)).toHaveAttribute('aria-expanded', String(open))
+      await expect($(selector+' + .ax-rows2')).toBeVisible({visible:open})
+    }
+    const desktopMeters = async () => {
+      const rail = '.aiur-shell__sidebar .aiur-shell__meters'
+      await expect($(rail+' .ax-usage')).toHaveCount(1)
+      await expect($('.bd-root .ax-usage')).toHaveCount(0)
+      await expect($(rail+' .ax-ln:visible')).toHaveCount(4)
+      const box=await $(rail).boundingBox()
+      assert(box.y+box.height>=880 && box.y+box.height<=900)
+      const line=$(rail+' .api .ax-ln')
+      await line.focus()
+      await expect(line.locator('.ax-rs')).toBeVisible()
+      await expect(line).toHaveAccessibleName(/GitHub.*Core.*60% left.*resets/)
+      await line.blur()
+    }
+    if (phone) {
+      await expect($('.bd-root > :first-child .ax-usage')).toHaveCount(1)
+      await disclosure(api,false)
+      await disclosure(model,false)
+      assert((await $('.ax-usage').boundingBox()).height<=110)
+    } else await desktopMeters()
+    await screen('kanban')
+    if (phone) {
+      await hit(api)
+      await disclosure(api,true)
+      await disclosure(model,false)
+      await $(model).press('Enter')
+      await disclosure(model,true)
+      await screen('meters')
+      await hit(api)
+      await page.setViewportSize({width:1440,height:900})
+      await desktopMeters()
+      await page.setViewportSize({width,height:844})
+      await disclosure(api,false)
+      await disclosure(model,true)
+    }
+    await hit(fleet)
+    await expect($('.tk-title')).toContainText('radar')
+    await expect($('.cv-log:visible')).toContainText('Designer')
+    await screen('chat')
+    await input.fill('Leave room for a thumb')
+    await close(fleet)
+    await hit('.bd-fleet .bd-now-min')
+    await expect($(fleet)).not.toBeVisible()
+    const tabs = [
+      ['kanban','.kb [data-id="5"]'], ['graph','.bd-now [data-id="5"]'],
+      ['gantt','.gnow[data-id="5"]'], ['list','.lr[data-id="5"]'],
+      ['build-order','.aiur-bo-open[data-id="5"]'],
+    ]
+    for (const [tab,origin] of tabs) {
+      await hit('[data-v="'+tab+'"]')
+      await expect($(origin)).toBeVisible()
+      await expect($('.bd-vp')).toContainText('42%')
+      if (tab!=='kanban') await screen(tab)
+      await hit(origin)
+      await expect(input).toHaveValue('Leave room for a thumb')
+      await expect($('.tk-title')).toHaveText('Refine the radar')
+      await expect($('dialog').getByRole('region',{name:'Build snapshot'})).toContainText('aiur:paused')
+      await close(origin)
+    }
+    const node='.aiur-bo-hit[data-id="5"]'
+    await hit(node)
+    await expect(input).toHaveValue('Leave room for a thumb')
+    await hit('.cv-send')
+    await expect(input).toHaveValue('')
+    await expect(transcript).toContainText('Leave room for a thumb')
+    await expect(transcript.getByText('Leave room for a thumb')).toHaveCount(1)
+    await hit('.tk-request summary')
+    await screen('request')
+    await page.getByRole('button',{name:'Left',exact:true}).click()
+    await page.getByRole('button',{name:'Confirm choice'}).click()
+    await expect($('.tk-request')).toContainText('Recorded choice · Left')
+    const tab=name=>$('dialog').getByRole('tab',{name,exact:true}).click()
+    await tab('Description')
+    await expect($('.bm-side')).toContainText('42%')
+    await screen('detail')
+    await tab('Review')
+    await expect(transcript).toContainText('Check visibility')
+    await tab('Timeline')
+    await expect(transcript).toContainText('42%')
+    await close(node)
+    await hit('.aiur-bo-open[data-id="4"]')
+    await expect($('.tk-title')).toContainText('practice flight')
+    await expect($('dialog')).not.toContainText('aiur:paused')
+    await expect(input).toHaveCount(0)
+    await expect($('dialog')).not.toContainText('Leave room for a thumb')
+    await close('.aiur-bo-open[data-id="4"]')
+    await hit('[data-g=lane]')
+    await $('.bd-opt').filter({hasText:'docs'}).click()
+    await expect($('.aiur-bo-table tbody tr')).toHaveCount(1)
+    await expect($('.bd-vp')).not.toContainText('Refine the radar')
+    await hit('[data-g=ticket]')
+    await $('.bd-opt').filter({hasText:'Paused'}).click()
+    await expect($('.bd-vp')).toContainText('No matching tickets')
+    await hit('.bd-fclear')
+    await expect($('.aiur-bo-table tbody tr')).toHaveCount(11)
+    await hit('#options summary')
+    await screen('options')
+    await hit('#advance')
+    await expect($('.bd-vp')).toContainText('68%')
+    if (phone) {
+      await disclosure(api,false)
+      await disclosure(model,true)
+    } else await desktopMeters()
+    await hit('.bd-fleet .bd-now-min')
+    await expect($(fleet)).toContainText('68%')
+    await hit('.aiur-shell__cog')
+    await hit('.aiur-shell__menu-item')
+    await expect($('.aiur-build')).toHaveAttribute('data-theme',theme==='light'?'dark':'light')
+    await hit(fleet)
+    await expect(transcript).toContainText('Leave room for a thumb')
+    await expect($('.tk-request summary')).toContainText('Left')
+    await tab('Description')
+    await expect($('.bm-side')).toContainText('68%')
+    await tab('Conversation')
+    await input.fill('Draft before revocation')
+    assert.ok(await page.evaluate(()=>window.observers()>0))
+    await page.evaluate(()=>{
+      const retired=document.querySelector('.bd-fleet [data-id="5"]')
+      const send=document.querySelector('.cv-send'), input=document.querySelector('dialog textarea')
+      document.querySelector('#stop').click()
+      retired.click()
+      send.click()
+      if (input.value!=='') throw Error('Retired composer still has text')
+    })
+    await expect($('#host')).toBeEmpty()
+    await expect($('#ended')).toBeVisible()
+    await expect($('dialog')).toHaveCount(0)
+    await expect($('body')).not.toContainText('Leave room for a thumb')
+    assert.equal(await page.evaluate(()=>window.observers()),0)
+    assert.equal(await page.evaluate(()=>performance.getEntriesByType('resource').filter(e=>!e.name.startsWith('data:')).length),0)
+    assert.deepEqual(errors,[])
+    console.log(width,theme,'passed')
+  } catch (error) {
+    if (captures)await page.screenshot({path:join(captures,'failure.png')})
+    console.error(errors)
+    console.error((await $('body').innerText()).slice(0,450))
+    throw error
+  } finally { await page.close() }
+}
+
+try { for (const width of [1440,390,320]) for (const theme of ['dark','light']) await check(width,theme) }
+finally { await browser.close() }
