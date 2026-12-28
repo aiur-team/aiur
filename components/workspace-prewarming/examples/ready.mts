@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
-import { dirname, join, sep } from 'node:path'
+import { dirname, join, resolve, sep } from 'node:path'
 import { prepare } from '../../workspace-manager/prepare.ts'
 import { createManaged, type CreateRequest, type ManagedHost } from '../../workspace-manager/worktree.ts'
 import { directory, inspect, publishSeed } from '../src/publish.ts'
@@ -39,6 +39,14 @@ const held = (reason: string) => ({ kind: 'held' as const, reason })
 const hash = (value: string | Buffer) => createHash('sha256').update(value).digest('hex')
 const present = (path: string) => lstatSync(path, { throwIfNoEntry: false }) !== undefined
 const overlap = (a: string, b: string) => a === b || a.startsWith(b + sep) || b.startsWith(a + sep)
+
+// A missing directory can still have an ancestor pointing into the seed store.
+function direct(path: string) {
+  if (resolve(path) !== path) return false
+  let parent = path
+  while (!present(parent)) parent = dirname(parent)
+  return realpathSync.native(parent) === parent
+}
 
 function git({ repo, deadlineMs }: ReadyRequest, ...args: string[]) {
   const remaining = deadlineMs - Date.now()
@@ -135,6 +143,9 @@ export function createReadyHost(host: ReadyHost) {
           !project.trim() || !recipe.trim() || !Number.isSafeInteger(deadlineMs) || deadlineMs <= Date.now() ||
           !names.every(named) || names.length !== new Set(names).size || host.current(request) !== true) return held('inputs')
       directory(repo)
+      const separate = () => direct(request.path) && (root === undefined ||
+        direct(root) && !overlap(root, repo) && !overlap(root, request.path))
+      if (!separate()) return held('inputs')
       if (present(request.path)) return held('occupied')
       const snapshot = profile(host), tools = host.tools()
       if (!tools?.toolchain.trim() || !tools.envDigest.trim() || typeof tools.native !== 'boolean') return held('tools')
@@ -142,7 +153,7 @@ export function createReadyHost(host: ReadyHost) {
       const approved = () => {
         const now = host.tools()
         return now?.toolchain === toolchain && now.envDigest === envDigest && now.native === native &&
-          snapshot === profile(host) && host.current(request) === true && Date.now() < deadlineMs &&
+          snapshot === profile(host) && separate() && host.current(request) === true && Date.now() < deadlineMs &&
           git(request, 'show-ref', '--hash', '--verify', '--', ref).toString().trim() === revision
       }
       if (!approved()) return held('inputs')
@@ -150,7 +161,6 @@ export function createReadyHost(host: ReadyHost) {
       const matches = (checkout: string) => files.every(({ name, digest }) => file(checkout, name) === digest)
       let seed: Seed | undefined
       if (!native && portable.length && root && present(root)) {
-        if (overlap(root, repo) || overlap(root, request.path)) return held('inputs')
         const result = await warm(host, running, root, {
           project, revision, recipeDigest: hash(JSON.stringify([recipe, portable, bound])),
           lockDigests: files.map(({ name, digest }) => ({ name, digest })),
@@ -165,11 +175,24 @@ export function createReadyHost(host: ReadyHost) {
       if (present(request.path) || managed.exclusive(records => records.all().some(item => item.attempt === request.attempt)))
         return held('occupied')
       let restored = false
+      let fresh: string | undefined
       const managedRequest = Object.freeze({ ...request, seedDigest: seed?.manifestDigest })
       const checkout = await createManaged(managedRequest, {
-        exclusive: visit => managed.exclusive(visit), log: (id, note) => managed.log(id, note),
+        log: (id, note) => managed.log(id, note),
+        exclusive: visit => managed.exclusive(records => visit({
+          all: () => records.all(),
+          save(record) {
+            if (!record.made) {
+              if (!separate() || record.path !== request.path || records.all().some(item => item.attempt === request.attempt))
+                throw Error('changed reservation')
+              fresh = record.ownershipRef
+            }
+            if (record.ownershipRef !== fresh) throw Error('different reservation')
+            records.save(record)
+          },
+        })),
         async restore(checkout, manifestDigest) {
-          if (!root || !seed || seed.manifestDigest !== manifestDigest || !matches(checkout)) throw Error('changed checkout')
+          if (!fresh || !root || !seed || seed.manifestDigest !== manifestDigest || !matches(checkout)) throw Error('changed checkout')
           const result = restoreSeed({ root, checkout, key: seed.key, manifestDigest, deadlineMs }, { approved, nowMs: Date.now })
           if ('cold' in result) return false
           if (JSON.stringify(result.skipped) !== JSON.stringify(bound)) throw Error('unexpected setup')
@@ -179,6 +202,8 @@ export function createReadyHost(host: ReadyHost) {
       })
       if (typeof checkout === 'string') return held(checkout)
       const { path, head, ownershipRef } = checkout
+      // The manager can also return an existing writer. Only the caller that reserved it may run setup.
+      if (ownershipRef !== fresh) return held('occupied')
       const current = () => approved() && head === revision && matches(path) && managed.exclusive(records =>
         records.all().some(item => item.ownershipRef === ownershipRef && item.path === path && item.made))
       if (!current()) return held('checkout')
@@ -190,7 +215,12 @@ export function createReadyHost(host: ReadyHost) {
       for (const name of [...(native ? [] : portable), ...bound]) file(path, name)
       if (!current()) return held('checkout')
       // Only the manager can validate its registration, branch and private ownership marker.
-      const confirmed = await createManaged(managedRequest, managed)
+      const confirmed = await createManaged(managedRequest, {
+        log: (id, note) => managed.log(id, note),
+        exclusive: visit => managed.exclusive(records => visit({
+          all: () => records.all(), save() { throw Error('confirmation is read only') },
+        })),
+      })
       if (typeof confirmed === 'string' || confirmed.ownershipRef !== ownershipRef || confirmed.head !== revision ||
           prepare({ mode: 'borrowed', repo, path, revision }) === 'mismatch' || !approved()) return held('checkout')
       const source = native ? 'native' as const : restored ? 'restored' as const : 'cold' as const

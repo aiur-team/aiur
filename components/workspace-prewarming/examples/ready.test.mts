@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import {
-  existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync,
+  existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import test, { type TestContext } from 'node:test'
 import { gunzipSync, gzipSync } from 'node:zlib'
-import type { ManagedRecord } from '../../workspace-manager/worktree.ts'
+import { createManaged, type ManagedRecord } from '../../workspace-manager/worktree.ts'
 import { createReadyHost, type ReadyHost } from './ready.mts'
 
 const archive = 'vendor/sample.gz'
@@ -201,6 +201,53 @@ test('a clean Git status alone cannot stand in for the original ownership receip
   assert.equal((await ready(request('first'))).kind, 'held')
   assert.equal((await ready(request('first'))).kind, 'held')
   assert.equal(calls.checks, 1)
+})
+
+test('a concurrent receipt between preflight and reservation cannot start a second setup', async t => {
+  const { host, request, home, calls, records } = fixture(t)
+  const job = request('worker')
+  delete host.root
+  const other = await createManaged(job, host.managed)
+  assert.notEqual(typeof other, 'string')
+  const original = [...records.values()][0]
+  assert.ok(original.made)
+  const editing = join(job.path, 'build', 'location')
+  mkdirSync(dirname(editing))
+  writeFileSync(editing, 'unfinished')
+  const hidden = join(home, 'before')
+  renameSync(job.path, hidden)
+  records.clear()
+  const service = host.managed
+  let visits = 0
+  host.managed = { ...service, exclusive(visit) {
+    if (++visits === 2) {
+      renameSync(hidden, job.path)
+      records.set(original.ownershipRef, original)
+    }
+    return service.exclusive(visit)
+  } }
+  assert.deepEqual(await createReadyHost(host)(job), { kind: 'held', reason: 'occupied' })
+  assert.equal(visits, 2)
+  assert.deepEqual(calls, { portable: 0, bound: 0, checks: 0, restored: 0 })
+  assert.equal(readFileSync(editing, 'utf8'), 'unfinished')
+  assert.equal(existsSync(join(job.path, library)), false)
+  assert.deepEqual([...records.values()], [original])
+})
+
+test('cache aliases are refused before setup even with native tools or a missing root', async t => {
+  for (const mode of ['portable', 'native', 'absent']) {
+    const { host, request, home, root, calls, records } = fixture(t)
+    const jobs = join(home, 'jobs')
+    symlinkSync(root, jobs, 'dir')
+    if (mode === 'native') host.tools = () => ({ native: true, toolchain: 'git', envDigest: 'offline' })
+    if (mode === 'absent') host.root = join(root, 'future')
+    const path = join(jobs, 'future', 'nested', 'worker')
+    const result = await createReadyHost(host)({ ...request(mode), path })
+    assert.equal(result.kind, 'held')
+    assert.deepEqual(calls, { portable: 0, bound: 0, checks: 0, restored: 0 })
+    assert.equal(records.size, 0)
+    assert.deepEqual(readdirSync(root), [])
+  }
 })
 
 test('a private seed cannot be staged in the original project', async t => {
