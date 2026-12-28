@@ -118,18 +118,77 @@ export async function importTrace(trace: Trace, db: DatabaseSync, most: number) 
   })
 }
 
+type Stream = Pick<Observation, 'scope' | 'source' | 'epoch'>
+type Cut = {
+  through: number | 'latest'
+  permits: (stream: Required<Stream>, through: number | 'latest') => boolean
+}
+const validPosition = (n: number) => Number.isSafeInteger(n) && n >= 0
+
+function atCut<T>(stream: Stream, db: DatabaseSync, cut: Cut | undefined, read: (key: string, ceiling: number) => T) {
+  const { scope: { project, run, attempt }, source, epoch } = stream
+  const key = JSON.stringify([project, run, attempt, source, epoch])
+  if (cut === undefined) return read(key, Number.MAX_SAFE_INTEGER)
+  const { through, permits } = cut
+  if (through !== 'latest' && !validPosition(through)) throw new TypeError('invalid position')
+  if (!source || ![project, run, attempt, source, epoch].every(s => typeof s === 'string' && s.trim()))
+    throw new TypeError('invalid stream')
+  const who = Object.freeze({ scope: Object.freeze({ project, run, attempt }), source, epoch })
+  const allowed = () => {
+    try { return permits(who, through) === true } catch { return false }
+  }
+  if (!allowed()) throw new Error('not authorized')
+  // A rebuilt or lagging journal may end earlier or have a different stream at this position.
+  if (through !== 'latest' && through !== 0 &&
+    !query(db, 'SELECT 1 FROM observations WHERE stream=? AND position=?').get(key, through)) {
+    throw new RangeError('position unavailable')
+  }
+  const result = read(key, through === 'latest' ? Number.MAX_SAFE_INTEGER : through)
+  if (!allowed()) throw new Error('not authorized')
+  return result
+}
+
+/**
+ * Read one page of journal coordinates for the owner's original records. No payload or file reference.
+ * Positions belong to this journal. Keep them with the owner. A missing saved position fails the read.
+ * @param page - Authorize the full prefix on every read. Start after zero with through 'latest',
+ * then keep the returned through and advance after to the last returned position. Stop on an empty page.
+ * @returns The last visible position in this stream (zero if empty) and at most limit revisions in commit order.
+ */
+export function tracePositions(stream: Stream, db: DatabaseSync, page: Cut & { after: number, limit: number }) {
+  const { after, limit } = page
+  if (!validPosition(after) || !validPosition(limit) || limit === 0) throw new TypeError('invalid page')
+  return atCut(stream, db, page, (key, ceiling) => {
+    if (after > ceiling) throw new TypeError('invalid page')
+    // Walk the position primary key. The stream index orders by sequence and sorts the entire prefix per page.
+    const through = Number(query(db, 'SELECT max(position) AS last FROM observations NOT INDEXED WHERE stream=? AND position<=?')
+      .get(key, ceiling)?.last ?? 0)
+    const rows = query(db, `SELECT position, seq, revision FROM observations NOT INDEXED
+      WHERE stream=? AND position>? AND position<=? ORDER BY position LIMIT ?`)
+      .all(key, after, through, limit).map(row => ({
+        position: Number(row.position), seq: Number(row.seq), revision: Number(row.revision),
+      }))
+    return { through, rows }
+  })
+}
+
 /**
  * Report distinct sequences and internal gaps for one stream, or `null` if none were observed.
  * Only the producer can establish completeness outside the first and last known positions.
+ * @param cut - Authorize a saved journal position. Omit only for the caller's preauthorized current stream.
  */
-export function coverage(stream: Pick<Observation, 'scope' | 'source' | 'epoch'>, db: DatabaseSync) {
-  const { scope: { project, run, attempt }, source, epoch } = stream
-  const rows = query(db, `SELECT seq, lead(seq) OVER (ORDER BY seq) AS next FROM
-    (SELECT DISTINCT seq FROM observations WHERE stream=?) ORDER BY seq`)
-    .all(JSON.stringify([project, run, attempt, source, epoch])) as { seq: number, next: number | null }[]
-  if (!rows.length) return null
-  return {
-    first: rows[0].seq, last: rows.at(-1)!.seq, events: rows.length,
-    gaps: rows.flatMap(({ seq, next }) => next !== null && next > seq + 1 ? [{ from: seq + 1, to: next - 1 }] : []),
-  }
+export function coverage(stream: Stream, db: DatabaseSync, cut?: Cut) {
+  return atCut(stream, db, cut, (key, ceiling) => {
+    const rows = query(db, 'SELECT DISTINCT seq FROM observations WHERE stream=? AND position<=? ORDER BY seq')
+    const gaps: { from: number, to: number }[] = []
+    let first = 0, last = 0, events = 0
+    for (const row of rows.iterate(key, ceiling)) {
+      const seq = Number(row.seq)
+      if (!events) first = seq
+      else if (seq > last + 1) gaps.push({ from: last + 1, to: seq - 1 })
+      last = seq
+      events++
+    }
+    return events ? { first, last, events, gaps } : null
+  })
 }
