@@ -144,6 +144,36 @@ async function held(worker: Worker, message?: string) {
   assert.equal(await worker.error, 'Hold. No receipt. Preserve any checkout and reconcile with the lead.\n')
 }
 
+test('three concurrent deliveries leave one writer and one receipt for the lead', async t => {
+  const f = fixture(t)
+  const contenders = await Promise.all(['first', 'second', 'third'].map(async name => {
+    const path = join(dirname(f.writer), name)
+    const worker = f.start(path)
+    const request = await worker.next()
+    assert.ok(request)
+    const reply = answer(request, holder, f.desk())
+    assert.equal(reply?.kind, 'peer-reply-v1')
+    return { path, worker, reply }
+  }))
+  for (const { worker, reply } of contenders) worker.child.stdin.end(JSON.stringify(reply) + '\n')
+  const results = await Promise.all(contenders.map(async ({ path, worker }) => {
+    if (await worker.done === 2) {
+      await held(worker)
+      assert.equal(existsSync(path), false)
+      return false
+    }
+    assert.equal(await worker.done, 0, await worker.error)
+    const receipt = await worker.next()
+    assert.ok(receipt)
+    assert.equal(JSON.parse(receipt).digest, f.receipt)
+    assert.equal(await worker.next(), undefined)
+    assert.equal(git(path, 'branch', '--show-current'), branch)
+    return true
+  }))
+  assert.equal(results.filter(Boolean).length, 1)
+  assert.equal(f.desk().lookup('try-1')?.status, 'reserved')
+})
+
 test('the prepared ticket, writer, tools and inputs must agree before any worktree is made', async t => {
   const f = fixture(t)
   const original = { expected: f.expected, input: f.input }
