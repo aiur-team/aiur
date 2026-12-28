@@ -1,4 +1,4 @@
-// Read-only planning aid. No checkout changes, tracker calls, execution or admission.
+// Read-only planning aid. No checkout changes, tracker calls, execution or admission. Only assign runs a local model check.
 import assert from 'node:assert/strict'
 import {readFileSync, existsSync} from 'node:fs'
 import {join, resolve} from 'node:path'
@@ -477,7 +477,7 @@ function check() {
 
 const [command='pilot',...extra]=process.argv.slice(2)
 const lookup=['reuse','review','order'].includes(command)
-if(extra.length>Number(lookup || command==='role' || command==='groups'))throw new Error('Choose one component or one ticket.')
+if(extra.length>Number(lookup || command==='role' || command==='assign' || command==='groups'))throw new Error('Choose one component or one ticket.')
 const key=canonical(command)
 if(lookup && extra.length)extra[0]=canonical(extra[0])
 const requested=lookup ? extra[0] : key
@@ -488,6 +488,10 @@ else if(/^#?\d+$/.test(requested ?? '') && !ticketFor(requested)){
   process.exitCode=2
 }
 else if(key==='--check')check()
+else if(key==='assign'){
+  const {assign}=await import('../components/group-runner/examples/assignment.mts')
+  assign(extra[0],{card:name=>role(name,dir+'/launch'),known:id=>!!(ticketFor(id) ?? readLoginProfiles(id)),original:id=>{const t=ticketFor(id)!;return {title:ref(t.id)+' · '+t.title,paths:[...allowedPaths(t)],gates:[deferredNotice(t.component),...t.gates].filter(Boolean),order:order(t.id),reuse:reuse(t.id)}}})
+}
 else if(key==='groups')console.log(groupLookup(extra[0]))
 else if(key==='order')console.log(order(extra[0]))
 else if(key==='role')console.log(role(extra[0],dir+'/launch'))

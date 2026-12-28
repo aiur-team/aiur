@@ -27,6 +27,29 @@ Keep Python out of V1 code, helper scripts and required tools. Reuse V0 behavior
 
 Prefer an existing component, standard API or maintained library that passes the same example. For a new dependency, document the missing capability, license, version, cost and failure behavior. A popular plugin is no reason to install its hooks.
 
+## Hand over a follow-up
+
+A follow-up ticket has no packet of its own. The lead names its original in a small file and prepares one text for the worker.
+
+```json
+{
+  "original": 9062,
+  "followUp": 10102,
+  "role": "code",
+  "base": "<full SHA of this clean checkout>",
+  "languages": ["typescript"],
+  "paths": ["docs/v1.mts"],
+  "tools": ["read", "edit", "test"],
+  "scope": "Prepare one bounded packet for a follow-up.",
+  "stop": "Another file or permission is needed.",
+  "check": "A stale base exits 2 and prints no packet."
+}
+```
+
+Run `node docs/v1.mts assign FILE` on the trusted base. The packet has the role card, only the skills for that role with their digests, and the order, reuse and Verify limits of the original. Only the follow-up section sets the scope. Paths are single files.
+
+An active worker can run the same file on the same commit and compare the last line. An equal digest shows equal text only. Write the file yourself. Never copy issue or PR text into it unread. Check the owner's scope, holds, claims and overlapping PRs live before you assign. The command reads none of them and gives no permission.
+
 ## Keep the route small
 
 Read local skills from a trusted base only. Open upstream references when evaluating a change to a guide. Keep the revision and license with each adaptation. [Selection and tradeoffs](docs/research/2026-12-26-contributor-skills/README.md).
