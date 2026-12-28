@@ -115,8 +115,14 @@ function choices(model: Render) {
 
 type Menu = 'Lane' | 'Feature' | 'Model' | 'Ticket' | 'Agent'
 type Picks = Map<Menu,Set<string>>
-type Option = { value: string, title: string, scope?: Filters }
+type Option = { value: string, title: string, scope?: Filters, matches?: (row: Ticket) => boolean }
 type Tags = Partial<Record<'Model' | 'Agent',string>>
+
+// V0 match.js leaves a plan with no queue evidence unclassified. BO-58 also distinguishes unknown blockers.
+function queued(row: Ticket) {
+  return row.sec === 'plan' && row.qpos !== null && row.blocked === false &&
+    row.cue?.held === null && row.cue.waitAny === false
+}
 
 function options(all: Board, tags: Tags[]) {
   const rows = Object.values(all.sections).flat()
@@ -124,9 +130,12 @@ function options(all: Board, tags: Tags[]) {
     .flatMap(value => value ? [{ value, title: name === 'feature' ? '#' + value : value, scope:{ [name]:value } }] : [])
   const values = (name:'Model' | 'Agent') => [...new Set(tags.flatMap(tag=>tag[name] ? [tag[name]] : []))]
     .sort().map(value=>({value,title:value}))
-  const ticket = [
+  const ticket: Option[] = [
+    { value:'inProgress', title:'In progress', matches:row=>row.sec==='now' },
+    { value:'queued', title:'Queued', matches:queued },
     { value:'queueHeld', title:'Held', scope:{queueHeld:true} }, { value:'paused', title:'Paused', scope:{paused:true} },
     { value:'blocked', title:'Blocked', scope:{blocked:true} }, { value:'stalled', title:'Stalled', scope:{stalled:true} },
+    { value:'notQueued', title:'Not queued', matches:row=>row.sec==='nq' },
   ]
   return new Map<Menu, Option[]>([['Lane', names('lane')], ['Feature', names('feature')],
     ['Model', values('Model')], ['Ticket', ticket], ['Agent', values('Agent')]])
@@ -139,24 +148,26 @@ export function filterBoard(all: Board, picks: Picks, read: (scope: Filters) => 
   const menus = options(all,samples)
   const running = samples.every(tag=>tag.Agent) ? samples.filter(tag=>tag.Agent==='Running').length : undefined
   const required: Filters = {}
-  const groups: Filters[][] = []
+  const groups: Option[][] = []
   for (const [menu, selected] of picks) {
     const available = menus.get(menu)!
     for (const value of selected) if (!available.some(item=>item.value===value)) selected.delete(value)
     if (!selected.size) { picks.delete(menu); continue }
-    const scopes = available.flatMap(({value,scope})=>scope && selected.has(value) ? [scope] : [])
-    if (scopes.length === 1) Object.assign(required,scopes[0])
-    else if (scopes.length) groups.push(scopes)
+    const choices = available.filter(option=>selected.has(option.value) && (option.scope || option.matches))
+    if (choices.length === 1 && choices[0].scope) Object.assign(required,choices[0].scope)
+    else if (choices.length) groups.push(choices)
   }
   const board = Object.keys(required).length ? read(required) : all
   if (!board) return
   const matches: Set<string>[] = []
-  for (const scopes of groups) {
+  for (const choices of groups) {
     const either = new Set<string>()
-    for (const scope of scopes) {
-      const source = read(scope)
+    for (const {scope,matches:accepts} of choices) {
+      const source = scope ? read(scope) : all
       if (!source) return
-      for (const row of Object.values(source.sections).flat()) either.add(ticketKey(row))
+      for (const row of Object.values(source.sections).flat()) {
+        if (!accepts || accepts(row)) either.add(ticketKey(row))
+      }
     }
     matches.push(either)
   }

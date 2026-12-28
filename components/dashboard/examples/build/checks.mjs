@@ -120,9 +120,8 @@ export async function controls({page,$,hit,mobile}) {
   assert.equal(await count($,'.aiur-build'),0)
 }
 
-export async function assignments({page,$,hit,mobile}) {
+function filterMenu({page,$,hit,mobile}) {
   const trigger=key=>'[data-g="'+key+'"]'
-  const now=async()=> (await ids($,'now')).sort()
   const menu=async key=>{
     if(await $(trigger(key)).getAttribute('aria-expanded')!=='true') await hit(trigger(key))
     const box=await $('.bd-pop').boundingBox()
@@ -141,6 +140,39 @@ export async function assignments({page,$,hit,mobile}) {
     assert.equal(await page.evaluate(()=>document.activeElement.textContent),name)
     assert.equal(await choice.getAttribute('aria-pressed'),'true')
   }
+  return {trigger,menu,pick}
+}
+
+export async function triage({page,$,hit,mobile}) {
+  const {pick}=filterMenu({page,$,hit,mobile})
+  const rows=()=>$('.lr[data-id]').evaluateAll(items=>items.map(row=>row.dataset.id))
+  await hit('[data-v=list]')
+  await pick('ticket','Not queued')
+  assert.deepEqual(await rows(),['1','7'])
+  await pick('ticket','In progress')
+  await pick('ticket','Held')
+  await page.keyboard.press('Escape')
+  assert.equal(await page.evaluate(()=>document.activeElement.dataset.g),'ticket')
+  assert.deepEqual(await rows(),['5','3','1','7'])
+  await hit('[data-v=kanban]')
+  assert.deepEqual(await ids($,'now'),['5'])
+  assert.deepEqual(await ids($,'plan'),['3'])
+  assert.deepEqual(await ids($,'nq'),[])
+  await hit(col('nq'))
+  assert.deepEqual(await ids($,'nq'),['1','7'])
+  await hit('[data-v=list]')
+  await hit('.bd-fclear')
+  await pick('ticket','Queued')
+  await page.keyboard.press('Escape')
+  assert.deepEqual(await rows(),[])
+  assert(await page.evaluate(()=>window.view.update()))
+  assert.deepEqual(await rows(),['1'])
+  assert.match(await text($,'.lr[data-id="1"] .c-pg'),/^Q2/)
+}
+
+export async function assignments({page,$,hit,mobile}) {
+  const {trigger,menu,pick}=filterMenu({page,$,hit,mobile})
+  const now=async()=> (await ids($,'now')).sort()
   const reads=await page.evaluate(()=>{
     const before=window.view.status().samples
     window.view.refresh()

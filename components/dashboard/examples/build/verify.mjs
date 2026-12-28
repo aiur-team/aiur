@@ -1,6 +1,6 @@
 import { order,gantt,timing,late,failed,authorized,insets,zoom } from './order.mjs'
 import { list,timeline,dense,returnToList,jumpLive,axisKeys,scope,isolated,absent,progress } from './layers.mjs'
-import { controls,assignments,ticket,alternative,revoke,unsafe,invalid,permissions,retiredTicket } from './checks.mjs'
+import { controls,assignments,triage,ticket,alternative,revoke,unsafe,invalid,permissions,retiredTicket } from './checks.mjs'
 import { tracedWork,tracing } from './traces.mjs'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -215,6 +215,7 @@ try {
     await run(width,'dark',path,absent,'no-runs')
     await run(width,'dark',path,scope,'layers')
     await run(width,'dark',path,assignments,'filters')
+    await run(width,'light',path,triage,'layers')
     await run(width,'light',path,cardSignals,'filters')
     await run(width,'dark',path,dense,'dense')
     await run(width,'light',path,returnToList,'only-list',[frames[2],closures])
