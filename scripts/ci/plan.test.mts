@@ -183,6 +183,29 @@ test('the two trees keep old and new consumers, including import types and re-ex
   for (const file of ['from.ts','to.ts','old.test.ts','new.test.ts']) assert.ok(changed.includes(path(file)))
 })
 
+test('changing selector expectations preserves the scope of the other edits', () => {
+  const expectations = 'scripts/ci/plan.test.mts'
+  const single = select(expectations)
+  assert.equal(single.full, undefined)
+  assert.ok(single.checks.includes(expectations))
+  assert.ok(single.types.includes(expectations))
+  for (const field of ['tests', 'models', 'packages', 'crates'] as const) assert.deepEqual(single[field], [])
+  assert.equal(single.wire, false)
+
+  for (const file of ['components/request/request-service/open.ts', 'scripts/packages/cases/accounting.test.mjs',
+    'scripts/packages/pack.mts', 'scripts/ci/plan.mts', '.github/workflows/v1.yml', 'new-engine/future.data']) {
+    const prior = select(file), changed = select(file, expectations)
+    for (const field of ['full', 'tests', 'models', 'packages', 'wire', 'crates', 'api'] as const)
+      assert.deepEqual(changed[field], prior[field], file + ' ' + field)
+    for (const path of [...prior.types, ...prior.checks]) assert.ok([...changed.types, ...changed.checks].includes(path))
+  }
+
+  const missing = new Map(current)
+  missing.delete(expectations)
+  assert.ok(plan(current, missing, [expectations]).full)
+  assert.ok(plan(missing, current, [expectations]).full)
+})
+
 test('no guessed success for infrastructure, an unknown path or a missing Git base', () => {
   for (const input of [undefined, ['scripts/ci/plan.mts'], ['.github/workflows/v1.yml'], ['new-engine/future.data']]) {
     const p = plan(current, current, input)
