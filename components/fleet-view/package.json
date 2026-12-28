@@ -5,13 +5,17 @@
   "license": "Apache-2.0",
   "type": "module",
   "files": [
+    "dist/show.js", "dist/show.d.ts",
+    "dist/project.js", "dist/project.d.ts",
     "dist/read.js", "dist/read.d.ts",
     "NOTICE"
   ],
   "exports": {
+    "./show": { "types": "./dist/show.d.ts", "import": "./dist/show.js" },
     "./read": { "types": "./dist/read.d.ts", "import": "./dist/read.js" }
   },
   "aiurTypes": {
+    "./show": "web+node",
     "./read": "web+node"
   }
 }
