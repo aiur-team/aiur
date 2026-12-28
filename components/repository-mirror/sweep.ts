@@ -83,8 +83,18 @@ function save(db: DatabaseSync, input: Observation, fresh: boolean) {
  * Save a verified webhook in the sweep journal. A `refresh` blocks completion for its scope
  * until a fresh read resolves the disagreement.
  */
-export function record(db: DatabaseSync, input: Observation) {
-  return transaction(db, () => save(db, input, false))
+export function record(db: DatabaseSync, input: Observation, delivery?: { id: string, digest: string }) {
+  return transaction(db, () => {
+    if (delivery) {
+      // Delivery IDs are retry hints. The durable object revision still joins hook and sweep.
+      db.exec('CREATE TABLE IF NOT EXISTS hook_deliveries (id TEXT PRIMARY KEY, digest TEXT NOT NULL) STRICT')
+      const id = JSON.stringify([input.repoId, input.scope, input.visibility, delivery.id])
+      const prior = query(db, 'SELECT digest FROM hook_deliveries WHERE id=?').get(id)
+      if (prior) return prior.digest === delivery.digest ? 'duplicate' : 'denied'
+      db.prepare('INSERT INTO hook_deliveries VALUES (?, ?)').run(id, delivery.digest)
+    }
+    return save(db, input, false)
+  })
 }
 
 /**

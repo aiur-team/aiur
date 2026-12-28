@@ -22,11 +22,15 @@ export const contract = {
     'A step runs only under an approval for this project, this place, this selection, this source revision and exactly the files as they are now.',
     'An approval for one project never permits a step in another, even if both look the same.',
     'A user edit is never lost, whenever it is made.',
+    'Each private or public route needs its own approval. Rollback may remove only the exact installation approved for removal.',
+    'An installed route can serve only while the owner grants its exact receipt and current settings.',
+    'Installation and forwarding require trusted time before the approved expiry. Expiry leaves cleanup available.',
     'A package that is there is never installed again, and nothing is installed that was not in the approved plan.',
   ],
   progress: 'From every state, a fresh approval followed by its steps leaves an empty plan, if nothing changes meanwhile and every installer leaves its package there.',
   exclusions: [
     'Whether a project needs a part. A person or the guide judges that.',
+    'Native route tools, live receiver identity, browser authentication and webhook signature verification.',
     'Versions, lockfiles and dependencies. The package manager owns them. Skill files belong to BO-41.',
     'Real files and installers, and a user who edits between the last look and an unsafe write.',
   ],
@@ -237,4 +241,48 @@ test('negative control: each check catches a real weaker rule, for the expected 
   fails(() => checkScopes(sources => scope({ ...sources, foreign: false })), /took over a foreign setting/)
   fails(() => checkSelections(parts => parts.map(part => ({ part, does: 'package' }))), /a guide installed a package/)
   assert.deepEqual([checkScopes(sources => scope({ ...sources })), checkSelections(parts => [...select([...parts])])], [64, 8])
+})
+
+test('BO-54 bounded: named access never replaces a service or inherits a different route approval', () => {
+  const choices = ['local', 'serve', 'funnel', 'cloudflare']
+  const observations = ['absent', 'same', 'replaced', 'unknown']
+  let count = 0, adds = 0, removes = 0, wrong = 0, expired = 0
+  for (const edge of choices) for (const approved of choices) for (const slot of observations) {
+    for (const live of [true, false]) for (const protectedRoute of [true, false]) for (const rollback of [true, false]) {
+      for (const lifetime of ['valid', 'expired', 'unknown']) {
+        count++
+        const edit = (omit?: 'consent' | 'expiry') => {
+          if (!live || edge === 'local' || (omit !== 'consent' && edge !== approved)) return 'none'
+          if (rollback) return slot === 'same' ? 'remove' : 'none'
+          if (omit !== 'expiry' && lifetime !== 'valid') return 'none'
+          return slot === 'absent' && protectedRoute ? 'add' : 'none'
+        }
+        const result = edit()
+        if (result === 'add') adds++
+        if (result === 'remove') removes++
+        if (result !== 'none') assert.ok(edge === approved && live && edge !== 'local')
+        if (result === 'remove') assert.equal(slot, 'same')
+        if (result === 'add') assert.ok(slot === 'absent' && protectedRoute && lifetime === 'valid')
+        if (approved === 'serve' && edge === 'funnel' && edit('consent') === 'add') wrong++
+        if (lifetime === 'expired' && edit('expiry') === 'add') expired++
+      }
+    }
+  }
+  assert.deepEqual({ count, adds, removes, wrong, expired }, { count: 1536, adds: 3, removes: 18, wrong: 1, expired: 3 })
+})
+
+test('BO-54 bounded: handoff ends at expiry, revision drift or withdrawal of the owner grant', () => {
+  let count = 0, admitted = 0, lostRevocation = 0
+  for (const edge of ['serve', 'funnel', 'cloudflare']) {
+    for (const [live, settings, slot, receipt, fresh] of choices([true, false], 5)) {
+      count++
+      const installed = [edge, 'settings', 'slot', 'plan']
+      const approved = [edge, settings ? 'settings' : 'old', slot ? 'slot' : 'old', receipt ? 'plan' : 'other']
+      const canServe = (current: boolean) => current && fresh && installed.every((value, i) => value === approved[i])
+      assert.equal(canServe(live), live && settings && slot && receipt && fresh)
+      if (canServe(live)) admitted++
+      if (!live && canServe(true)) lostRevocation++
+    }
+  }
+  assert.deepEqual({ count, admitted, lostRevocation }, { count: 96, admitted: 3, lostRevocation: 3 })
 })

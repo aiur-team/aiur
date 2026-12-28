@@ -397,8 +397,14 @@ test('usage attribution selects the installed ledger and tracker only where need
 
 test('installed handoffs follow their public inputs without installing the other scenario', () => {
   const setup = ['configuration','group-skills','project-setup']
+  const access = ['project-setup','repository-mirror','web-api-host']
   const placement = ['group-build-order','group-scheduler','group-tickets']
   assert.deepEqual(select('scripts/packages/cases/setup.test.mjs').packages, setup)
+  assert.deepEqual(select('scripts/packages/cases/access.handoff.test.mjs').packages, access)
+  assert.deepEqual(select(owner('project-setup', 'src/access.ts')).packages, access)
+  assert.deepEqual(select(owner('repository-mirror', 'comment.ts')).packages, access)
+  assert.deepEqual(select(owner('web-api-host', 'dispatch.ts')).packages, access)
+  assert.deepEqual(select(owner('project-setup', 'src/access.test.ts')).packages, [])
   assert.deepEqual(select('scripts/packages/cases/placement.test.mjs').packages, placement)
   assert.deepEqual(select(owner('project-setup', 'src/apply.ts')).packages, setup)
   assert.deepEqual(select(owner('group-build-order', 'planner/readOrder.ts')).packages, placement)
@@ -424,7 +430,8 @@ test('recovery cases install only callers of the affected public entry', () => {
   const resume = ['group-runner','group-tickets','group-workflow']
   assert.deepEqual(select('scripts/packages/cases/replay.test.mjs').packages, replay)
   assert.deepEqual(select('scripts/packages/cases/resume.test.mjs').packages, resume)
-  assert.deepEqual(select(owner('repository-mirror', 'sweep.ts')).packages, replay)
+  assert.deepEqual(select(owner('repository-mirror', 'sweep.ts')).packages,
+    ['event-journal','project-setup','repository-mirror','web-api-host'])
   assert.deepEqual(select(owner('event-journal', 'retained.ts')).packages, replay)
   assert.deepEqual(select(owner('group-workflow', 'instance.ts')).packages, resume)
   assert.deepEqual(select(owner('group-tickets', 'src/reconcile.ts')).packages, resume)

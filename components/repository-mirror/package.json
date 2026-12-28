@@ -6,12 +6,14 @@
   "type": "module",
   "engines": { "node": ">=24.2.0" },
   "files": [
+    "dist/comment.js", "dist/comment.d.ts",
     "dist/observe.js", "dist/observe.d.ts",
     "dist/sweep.js", "dist/sweep.d.ts",
     "NOTICE"
   ],
-  "aiurTypes": { "./sweep": "node" },
+  "aiurTypes": { "./sweep": "node", "./comment": "node" },
   "exports": {
+    "./comment": { "types": "./dist/comment.d.ts", "import": "./dist/comment.js" },
     "./observe": { "types": "./dist/observe.d.ts", "import": "./dist/observe.js" },
     "./sweep": { "types": "./dist/sweep.d.ts", "import": "./dist/sweep.js" }
   },
