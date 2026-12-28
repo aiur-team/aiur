@@ -23,4 +23,27 @@ The recipient compares the delivered record field by field with the independentl
 
 The lead authenticates callers and checks evidence outside the journal. SQLite serializes claim and delivery decisions together. Real Work Claims handles acquisition and live release. Expiry ends the lease while unresolved checkout paths stay blocked. This example cannot fence a remote publisher, stop a worker, coordinate independent journal copies or detect a backup restored over the same identity.
 
-Run `node --test components/work-claims/examples/desk.test.mts` from the trusted repository. The exercise uses disposable files, real Node processes and injected clock readings. It makes no network requests.
+## Check the assignment from another machine
+
+`peer.mts` asks, compares and acknowledges without a custom script. Both maintainers copy single lines over a channel that they already trust. The journal stays with the lead.
+
+The worker writes `expected.json` from the assignment message, never from a reply. Scopes are unique and sorted. `priorGeneration` is the `expectedGeneration` of the reservation. `generation` is the delivered lease, always the next number.
+
+```json
+{
+  "journal": "<journal ID>", "repoId": "R", "workKey": "42", "op": "first", "holder": "peer-1",
+  "scopes": ["src/a.ts", "src/b.ts"], "base": "<full commit SHA>", "packetDigest": "<SHA-256>",
+  "priorGeneration": "0", "generation": "1", "expiresAtMs": 1800000000000, "status": "reserved"
+}
+```
+
+1. The worker runs `node components/work-claims/examples/peer.mts worker expected.json 600000` and leaves it open. It prints one request with a random challenge.
+2. The lead checks who sent that line. Then the lead runs `node components/work-claims/examples/peer.mts lead location.json peer-1` with the line on standard input, and returns the printed reply. The last argument is the authenticated recipient, never a name from the message.
+3. The worker enters the reply on the standard input of the same process. A match prints one receipt and exits 0. Anything else exits 2 with `Hold`.
+4. The lead passes the receipt to the same `lead` command, which acknowledges the delivery. This records only that the authenticated holder says it matched and accepts. The lead keeps no list of issued challenges, so it never proves that the exchange took place. Tell the worker. The `lead` command reads until the end of its input and has no time limit.
+
+The request lives only in the worker process. It accepts one reply, for at most ten minutes. After a restart, ask again. A line for another request is ignored. A different field, status, digest or generation closes the request. The worker charges the whole round trip against the lease, using the larger of its date and its steady timer. The two machines can disagree about the date. A clock that was set back and a sleep in the same window can still hide time.
+
+A match shows agreement at the moment of the lead's lookup. A release or reconciliation after that is visible only when the lead refuses the receipt, so start work after the acknowledgement. A match does not prove who sent a line, renew the lease, or allow an edit or a publication. Check again before a later protected step.
+
+Run `node --test components/work-claims/examples/desk.test.mts components/work-claims/examples/peer.test.mts` from the trusted repository. The exercises use disposable files, real Node processes and injected clock readings. It makes no network requests.
