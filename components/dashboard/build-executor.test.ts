@@ -118,7 +118,7 @@ test('an outage or a reading of another snapshot hides the conversation and keep
     assert(h.build.refresh())
     const bar = h.find('executor-footer')
     assert(h.build.refresh())
-    assert.equal(h.find('executor-footer'),bar,'an ongoing outage is announced once')
+    assert.deepEqual(h.all('executor-footer'),[bar],'an ongoing outage is announced once')
     assert.match(h.text(),/Unavailable/)
     assert.doesNotMatch(h.text(),/Hello|Reviewing/,JSON.stringify(change))
     assert.equal(h.input(),undefined)
@@ -126,6 +126,9 @@ test('an outage or a reading of another snapshot hides the conversation and keep
     if (change!=='unavailable') h.change(good)
     else h.change({...good,observedAtMs:0,writable:true,gap:false,entries:[]})
   }
+  assert(h.build.refresh())
+  assert.equal(h.all('executor-footer').length,1,'the panel replaces the outage bar')
+  assert(h.input())
   assert.equal(input.value,'')
 })
 
@@ -368,6 +371,43 @@ test('a host may refresh Build while it cancels a send', async t => {
   assert(granted.find(board),'a newer grant keeps its board')
   assert.equal(granted.all('executor-footer').length,1)
   assert.doesNotMatch(granted.text(),/Build unavailable/)
+})
+
+test('access that ends silently while a send is cancelled shows nothing', async t => {
+  type Panel = Awaited<ReturnType<typeof display>>
+  const lost:[string,(h:Panel)=>void,RegExp|null][] = [
+    ['expired',h=>{ h.host.now = () => h.stamp!.expiresAtMs },null],
+    ['revoked',h=>h.grant(null),null],
+    ['no access',h=>h.change(null),null],
+    ['removed',h=>{ delete h.host.executor },null],
+    ['outage',h=>h.change('unavailable'),/Unavailable/],
+  ]
+  const outer:[string,(h:Panel)=>void][] = [
+    ['open',h=>{ h.toggle(); h.change({writable:false,activity:'Now private'}); h.toggle() }],
+    ['send',h=>{ h.toggle(); h.change({writable:false,activity:'Now private'}); h.build.refresh() }],
+    ['replace',h=>{ h.change({attempt:'two',activity:'Now private'}); h.toggle(); h.toggle() }],
+    ['update',h=>{ h.change({attempt:'two',activity:'Now private'}); h.build.refresh() }],
+  ]
+  for (const [path,start] of outer) for (const [name,end,bar] of lost) {
+    let reads = 0
+    const h = await display(t,{bind:host=>({...host,read(stamp) { reads++; return host.read(stamp) }})})
+    h.toggle()
+    h.type('A')
+    h.send()
+    await setImmediate()
+    // The host changes its own state here and does not refresh Build.
+    h.signals[0].addEventListener('abort',()=>end(h),{once:true})
+    reads = 0
+    start(h)
+    const at = path+' · '+name
+    assert(h.signals[0].aborted,at)
+    assert.doesNotMatch(h.text(),/Hello from the Executor|Now private/,at)
+    assert.equal(h.input(),undefined,at)
+    if (bar) assert.match(h.text(),bar,at)
+    else assert.equal(h.find('executor-footer'),undefined,at)
+    assert(reads<=3,at+' reads '+reads)
+    h.build.dispose()
+  }
 })
 
 test('a host that changes its own reading cannot move a draft to another conversation', async t => {
