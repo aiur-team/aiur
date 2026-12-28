@@ -454,7 +454,10 @@ test('review and landing install together only for the affected handoff', () => 
   assert.deepEqual(select('scripts/packages/cases/review-family.handoff.test.mjs').packages, family)
   assert.deepEqual(select(owner('review-policy', 'policy.ts')).packages, family)
   assert.deepEqual(select(owner('merge-queue', 'src/enqueue.ts')).packages, family)
-  assert.deepEqual(select(owner('merge-queue', 'src/observe-landing.ts')).packages, landing)
+  const batch = ['group-delivery','merge-queue']
+  assert.deepEqual(select('scripts/packages/cases/batch-arrivals.handoff.test.mjs').packages, batch)
+  assert.deepEqual(select(owner('group-delivery','src/landing.ts')).packages, batch)
+  assert.deepEqual(select(owner('merge-queue', 'src/observe-landing.ts')).packages, ['group-delivery', ...landing])
   assert.deepEqual(select(owner('merge-queue', 'src/enqueue.test.ts')).packages, [])
 })
 

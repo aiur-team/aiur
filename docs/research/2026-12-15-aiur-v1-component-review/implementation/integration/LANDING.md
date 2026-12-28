@@ -121,6 +121,19 @@ On ejection or a missing group, [Merge Queue](../components/BO-11.md#v1-11-c) re
 
 Resolve [one landing path per target](QUEUE-PROVIDERS.md#choose-the-path). Preserve the enabled native queue or verified existing service. When no queue is active, a personal or organization repository can prepare an authorized protected PR. A batch uses one integration PR with immutable reviewed members in order on one exact base. Uncertain rules permit observation only. Start a ready singleton without waiting. Bound a compatible batch by host and project limits. Try twice the expected landings in a full test interval, rounded up, with a minimum of one. The current project example allows two. Compare up to four only with enough capacity.
 
+[Preview a batch](https://github.com/aiur-team/aiur/blob/v1/components/merge-queue/src/admit.ts) from the current queue and its original ready times. Stop before the first ineligible change. Never skip it. For native queues, `merge_queue.batch_wait_ms` defaults to zero. An explicit wait expires at the oldest eligible member’s ready time plus that interval, or earlier when full. A new arrival or a restart cannot extend the deadline. A delayed tick checks readiness again. Protected PRs stay with the human reviewer. Advice never enqueues.
+
+[Local timing check](https://github.com/aiur-team/aiur/blob/v1/scripts/packages/cases/batch-arrivals.handoff.test.mjs) · One simulated runner, six minutes per integrated check, cap four. The fixture compares immediate dispatch with a two-minute window. Each member needs landing evidence.
+
+| Ready changes | p90 minutes to verified landing | Runner-minutes | Stale rebuilds |
+| --- | --- | --- | --- |
+| One | 6 → 8 | 6 → 6 | 0 → 0 |
+| Three, 15 minutes apart | 6 → 8 | 18 → 18 | 0 → 0 |
+| Eight in two minutes | 16 → 11 | 18 → 12 | 0 → 0 |
+| Four, then a base change | 12 → 13 | 12 → 12 | 1 → 1 |
+
+Only the burst benefited from waiting. Keep it opt-in and measure the target’s own arrivals and check costs. See [OGM-08](history/ogm.md#ogm-08).
+
 Where policy allows shared validation, run the full required set once on the composed candidate. If the host requires results per prefix, retain them all. [Speculative checks](QUEUE-PROVIDERS.md#budget-speculative-checks) cannot replace required results. Reuse computation only for identical trees, inputs, recipe, environment, scope and trust. Recheck the active policy, approvals and host evidence. A repeated red on a healthy exact base can trigger [bounded diagnostic splits](BISECT.md). A passing half never licenses a write. Preserve interactions. Recompose and fully test survivors together.
 
 The destination must reject stale base, changed members and lost authority through the write. A last read or a head-only match leaves a race. If protection cannot be proven, explain the limitation and leave a candidate for human review. Never bypass a rule, start a second writer or switch paths after an uncertain submission. Reconcile by the original key. Confirm target ancestry, resulting tree and each member, including squash mapping. A removed queue entry proves nothing.

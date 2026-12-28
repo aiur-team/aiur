@@ -50,6 +50,19 @@ function blocked(reason: string) {
   return { kind: 'blocked', reason } as const
 }
 
+function orderProblem(members: readonly Candidate[]) {
+  if (!Array.isArray(members) || !members.length) return blocked('Need distinct ordered pull requests')
+  const earlier = new Set<number>()
+  for (const member of members) {
+    if (!member) return blocked('Need distinct ordered pull requests')
+    const { pr, carried } = member
+    if (!Number.isSafeInteger(pr) || pr < 1 || earlier.has(pr)) return blocked('Need distinct ordered pull requests')
+    if (!Array.isArray(carried) || carried.some(parent => !earlier.has(parent)))
+      return blocked('Unknown or unselected parent work in PR ' + pr)
+    earlier.add(pr)
+  }
+}
+
 /**
  * Preview whether an ordered PR batch has current approvals and checks.
  * Use authenticated account IDs for authors, the actor and all accounts it acts for.
@@ -57,7 +70,7 @@ function blocked(reason: string) {
  */
 export function admitLanding(input: Admission) {
   const { repo, branch, base, policyRev, members, writers, required, actor } = input
-  if (input.current !== true || input.protected !== true || !required || !writers ||
+  if (input.current !== true || input.protected !== true || !Array.isArray(required) || !Array.isArray(writers) ||
       ![repo, branch, base, policyRev, actor, ...required.flatMap(r => [r?.name, r?.producer])].every(s => s?.trim()))
     return blocked('Need current target protection, writer inventory and evidence')
   // One receipt must not count for two entries. The list itself needs a correction.
@@ -69,16 +82,15 @@ export function admitLanding(input: Admission) {
     return blocked('An external queue owns landing. Observe only')
   if (writers.length && input.enforced !== true)
     return blocked('Queue cannot enforce the target rules through landing')
-  if (!members.length || new Set(members.map(m => m.pr)).size !== members.length)
-    return blocked('Need distinct ordered pull requests')
+  const invalid = orderProblem(members)
+  if (invalid) return invalid
 
   if (!Array.isArray(input.principals) || input.principals.some(id => typeof id !== 'string' || !id.trim()))
     return blocked('Need the full list of accounts the actor represents')
   const submitters = new Set([actor, ...input.principals].map(id => id.trim().toLowerCase()))
-  const earlier = new Set<number>()
   const parents: Record<number, number[]> = {}
   for (const { pr, head, review, checks, carried, draft, internal, author } of members) {
-    if (!Number.isSafeInteger(pr) || pr < 1 || !head?.trim() || !author?.trim() || !review)
+    if (!head?.trim() || !author?.trim() || !review)
       return blocked('Missing candidate identity or review')
     const matches = (r: Revision) => r.repo === repo && r.branch === branch &&
       r.base === base && r.policyRev === policyRev && r.pr === pr && r.head === head
@@ -89,10 +101,7 @@ export function admitLanding(input: Admission) {
     const authors = [author, ...(review.decision?.modelReview?.writers ?? [])]
     if (input.allowAuthorMerge !== true && authors.some(id => submitters.has(id.trim().toLowerCase())))
       return blocked('Author or delegate cannot submit PR ' + pr)
-    if (!carried || carried.some(parent => !earlier.has(parent)))
-      return blocked('Unknown or unselected parent work in PR ' + pr)
-    if (carried.length) parents[pr] = [...new Set(carried)].sort((a, b) => a - b)
-    earlier.add(pr)
+    if (carried?.length) parents[pr] = [...new Set(carried)].sort((a, b) => a - b)
     for (const { name, producer } of required) {
       const receipts = checks.filter(c => c.name === name && c.producer === producer)
       if (receipts.length !== 1 || !matches(receipts[0]) || receipts[0].result !== 'success')
@@ -100,9 +109,63 @@ export function admitLanding(input: Admission) {
     }
   }
 
-  return { kind: 'preview', path: writers[0] ?? 'protected PR for human review',
+  return { kind: 'preview', path: writers.length ? 'native' : 'protected PR for human review',
     repo, branch, base, policyRev, members: members.map(({ pr, head }) => ({ pr, head })),
     ...(Object.keys(parents).length ? { parents } : {}) } as const
+}
+
+type ReadyQueue = Omit<Admission, 'members'> & {
+  members: readonly (Candidate & { readyAtMs: number })[]
+}
+
+function prefix(input: ReadyQueue, cap: number) {
+  const check = (length: number) => admitLanding({ ...input, members: input.members.slice(0, length) })
+  let stop = Math.min(cap, input.members.length)
+  const all = check(stop)
+  if (all.kind === 'preview' || stop <= 1) return all
+
+  // A longer prefix cannot clear a failed member. Never skip ahead in the queue.
+  let best = check(1)
+  if (best.kind !== 'preview') return best
+  while (best.members.length + 1 < stop) {
+    const count = Math.floor((best.members.length + stop) / 2)
+    const next = check(count)
+    if (next.kind === 'preview') best = next
+    else stop = count
+  }
+  return best
+}
+
+const milliseconds = (value: number) => Number.isSafeInteger(value) && value >= 0
+
+/**
+ * Preview the longest compatible prefix on one target. Never enqueue, grant permission or infer a landing.
+ * @param input - Current queue order with the original proven ready time of each head, retained across restarts.
+ * @param timing - One effective project and host cap. Supply the observation time and optional grouping window
+ * in milliseconds. Omit maxWaitMs to proceed immediately, even for one member.
+ * @returns Native timing advice or a human review path. Refresh admission and authority at the protected write.
+ */
+export function previewBatch(input: ReadyQueue, timing: { cap: number, nowMs: number, maxWaitMs?: number }) {
+  const { cap, nowMs, maxWaitMs = 0 } = timing
+  if (!Number.isSafeInteger(cap) || cap < 1 || !milliseconds(nowMs) || !milliseconds(maxWaitMs))
+    return blocked('Need a positive batch cap and bounded times')
+  const invalid = orderProblem(input.members)
+  if (invalid) return invalid
+  const plan = prefix(input, cap)
+  if (plan.kind !== 'preview') return plan
+  if (plan.path !== 'native') return { ...plan, path: plan.path, timing: 'review' } as const
+
+  let oldestReadyAtMs = nowMs, lastReadyAtMs = 0
+  for (let i = 0; i < plan.members.length; i++) {
+    const { readyAtMs } = input.members[i]
+    if (!milliseconds(readyAtMs) || readyAtMs > nowMs) return blocked('Need a proven ready time for every member')
+    oldestReadyAtMs = Math.min(oldestReadyAtMs, readyAtMs)
+    lastReadyAtMs = Math.max(lastReadyAtMs, readyAtMs)
+  }
+  const deadline = oldestReadyAtMs + maxWaitMs
+  if (!milliseconds(deadline)) return blocked('Grouping deadline is out of range')
+  const dueAtMs = plan.members.length === cap ? Math.min(deadline, lastReadyAtMs) : deadline
+  return { ...plan, path: plan.path, timing: nowMs < dueAtMs ? 'wait' : 'available', oldestReadyAtMs, dueAtMs } as const
 }
 
 /**
