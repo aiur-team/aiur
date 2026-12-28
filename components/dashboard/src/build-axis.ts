@@ -1,5 +1,5 @@
 // Port of build-home/{columns,layout,band-layout,span}.js at be8676b3. See build-timeline.css.
-import { spans } from './build-controls.ts'
+import { liveButton, spans } from './build-controls.ts'
 import type { BuildView } from './build.ts'
 import { traceAxis } from './build-trace.ts'
 import { card, type Ticket } from './build-board.ts'
@@ -46,14 +46,7 @@ function tools(view: BuildView, settings: Settings) {
   value.title = span + (span === 1 ? ' day' : ' days') + ' of history'
   value.setAttribute('aria-live','polite')
   zoom.append(step(1,'−','Zoom out'),value,step(-1,'+','Zoom in'))
-  const live = labelled(button('bd-live','Live',() => {
-    if (!view.current()) return
-    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches || view.root.closest('.bd-root.rm')
-    view.root.scrollTo({ top:Number(view.root.dataset.origin),behavior:reduced ? 'instant' : 'smooth' })
-  }),'Jump to live')
-  live.title = 'Jump to live'
-  live.dataset.focus = 'live'
-  live.prepend(node('i'))
+  const live = liveButton(view.root,view.current)
   view.toolbar?.right.append(range,zoom,live)
   return live
 }

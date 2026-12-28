@@ -23,6 +23,8 @@ export async function list({page,width,$,hit}) {
   assert.equal(await $('.bd-list .lr-h [role=columnheader]').count(),7)
   assert.equal(await $('.bd-list .lr-live [role=progressbar]').getAttribute('aria-valuenow'),'42')
   assert.equal(await $(ticket(5)+' .lst').textContent(),'Paused')
+  assert.equal(await $('.lr-live .lh em').textContent(),'0 running · 1 paused')
+  assert.equal(await $(ticket(5)+' .c-ag').textContent(),'Model unknown')
   assert.match(await $(ticket(6)+' .c-pg').textContent(),/Dec 22/)
   assert.doesNotMatch(await $('.bd-list').textContent(),/Merged|secret-|Not for export/)
   assert.equal(await $(ticket(2)+' .lst').textContent(),'Blocked')
@@ -108,7 +110,9 @@ export async function progress({page,$,hit,mobile}) {
     assert(box.y>=bounds.y-1 && box.y+box.height<=bounds.y+bounds.height+1)
   }
   if(!mobile)assert.match(await $(row).textContent(),/4s/)
+  assert.equal(await $('.bd-live').evaluate(button=>getComputedStyle(button).borderRadius),'999px')
   await hit('[data-kcol=now]')
+  assert.equal(await $('.bd-live').count(),0)
   assert.equal(await $('[role=progressbar]').count(),0)
   await hit('[data-kcol=now]')
   await $(row).focus()
@@ -197,31 +201,43 @@ export async function dense({page,$,hit}) {
 }
 
 export async function jumpLive({page,$,hit,width}){
-  for(const mode of ['graph','gantt']){
+  for(const mode of ['graph','gantt','kanban','list']){
     await hit(tab(mode))
-    await pausedCard($)
+    if(mode==='kanban')await hit('[data-kcol=hist]')
+    if(mode!=='list')await pausedCard($)
     const live=$('button.bd-live'), vp=$('.bd-vp')
     assert.equal(await live.count(),1)
     assert.equal(await live.getAttribute('aria-label'),'Jump to live')
     const box=await live.boundingBox()
     assert(box.x>=0 && box.x+box.width<=width)
-    const origin=await vp.evaluate(el=>el.scrollTop)
-    assert(origin>0)
-    await vp.evaluate(el=>el.scrollTop=0)
-    assert.equal(await vp.evaluate(el=>el.scrollTop),0)
+    const axis=mode==='graph'||mode==='gantt'
+    const origin=axis?await vp.evaluate(el=>el.scrollTop):0
+    if(axis)assert(origin>0)
+    const away=async()=>{
+      await vp.evaluate((el,axis)=>el.scrollTop=axis?0:el.scrollHeight,axis)
+      assert.notEqual(await vp.evaluate(el=>el.scrollTop),origin)
+    }
+    await away()
     assert.equal(await live.locator('i').evaluate(el=>el.getAnimations().length),0)
     await live.press('Enter')
     assert.equal(await vp.evaluate(el=>el.scrollTop),origin)
     assert.equal(await active(page),'live')
 
     await page.emulateMedia({reducedMotion:'no-preference'})
-    await vp.evaluate(el=>el.scrollTop=0)
+    await away()
     await hit('.bd-live')
     await page.waitForFunction(y=>document.querySelector('#host .bd-vp').scrollTop===y,origin)
     await page.emulateMedia({reducedMotion:'reduce'})
   }
-  await hit(tab('list'))
+  for(const group of ['lanes','features']){
+    await hit('[data-list='+group+']')
+    assert.equal(await $('.bd-live').count(),0)
+  }
+  await hit('[data-list=tickets]')
+  await choose($,hit,'ticket','Held')
   assert.equal(await $('.bd-live').count(),0)
+  await hit('.bd-fclear')
+  assert.equal(await $('.bd-live').count(),1)
 }
 
 export async function axisKeys({page,$,hit}){

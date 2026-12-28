@@ -1,7 +1,7 @@
 import type { Scope } from '../shell.ts'
 import type { BuildHistory, BuildPresentation } from './build-links.ts'
 import { kanban, step, ticketPlan, ticketNeighbors, type Board, type Projection, type Ticket } from './build-board.ts'
-import { controls, filterBoard, toolbar, type Filters, type View } from './build-controls.ts'
+import { controls, filterBoard, liveButton, toolbar, type Filters, type View } from './build-controls.ts'
 import { agentTags, reading, type RunReads } from './build-readings.ts'
 import { node, rememberScroll, restoreFocus } from './build-dom.ts'
 import { shell, usageUnavailable, type Page, type Theme } from './build-shell.ts'
@@ -288,6 +288,8 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
       else vp.append(node('p','kb-unavailable','View unavailable'))
     }
     if (!current(owner)) return
+    const liveRows = state.view === 'Kanban' ? display.columns.has('now') : state.view === 'List' && vp.querySelector('.lr-live')
+    if (board.sections.now.length && liveRows) bar.right.append(liveButton(vp,gate.current))
     visit?.finish()
     if (selected) {
       const row = find(board,selected)
