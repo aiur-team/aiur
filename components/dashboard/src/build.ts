@@ -1,4 +1,5 @@
 import type { Scope } from '../shell.ts'
+import type { BuildHistory, BuildPresentation } from './build-links.ts'
 import { kanban, step, ticketPlan, type Board, type Projection, type Ticket } from './build-board.ts'
 import { controls, filterBoard, toolbar, type Filters, type View } from './build-controls.ts'
 import { agentTags, reading, type RunReads } from './build-readings.ts'
@@ -24,6 +25,7 @@ export type BuildView = Context & {
   stamp: Readonly<BuildStamp>
   lifetime: AbortSignal
   interactive: boolean
+  presentation?: BuildPresentation
   hue(lane?: string): number
   accepts(stamp: BuildStamp): boolean
   asOfMs: number
@@ -48,6 +50,8 @@ export type BuildHost = {
   current(): BuildStamp | null
   read(filter: Filters): { stamp: BuildStamp, result: Projection } | null
   theme?: Theme
+  /** Dedicated browser host only. Omit when another shell owns navigation. */
+  history?: BuildHistory
   view?: View
   views?: Partial<Record<Exclude<View, 'Kanban'>, Slot>>
   panels?: Partial<Record<'usage' | 'workers' | 'status', Slot>>
@@ -121,6 +125,7 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
   const initial = host.view ?? (available('Timeline') ? 'Timeline' : 'Kanban')
   if (!same(binding, binding) || !available(initial)) return 'invalidRoute' as const
   const state = controls(initial)
+  let navigation: ReturnType<BuildHistory>
   let last: BuildStamp | undefined, active: AbortController | undefined, timer: number | undefined
   let selected: Selection | undefined, panel: AbortController | undefined
   const links: Partial<Record<Page, () => void>> = {}
@@ -213,6 +218,7 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
         current:()=>current(owner) && host.newStarts === slot })
     } catch { /* A missing Runtime control does not disable the board. */ }
     if (!current(owner)) return
+    const visit = navigation?.begin(state.view,gate.current)
     const display = { ...state, density: state.density ?? (small ? 'line' : 'full') }
     const change = (mutate: () => void, key?: string) => {
       if (!current(owner)) return
@@ -238,7 +244,7 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
         const asOfMs = host.now()
         if (!current(owner)) return
         slot({ ...gate, root: area, board, open, lifetime: life.signal, hue, asOfMs,
-          stamp: { ...stamp }, interactive: !!host.ticket, toolbar, change, filter })
+          presentation: toolbar ? visit : undefined, stamp: { ...stamp }, interactive: !!host.ticket, toolbar, change, filter })
       }
       catch { area.replaceChildren(node('p', 'kb-unavailable', 'View unavailable')) }
     }
@@ -274,6 +280,7 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
       else vp.append(node('p','kb-unavailable','View unavailable'))
     }
     if (!current(owner)) return
+    visit?.finish()
     if (selected) {
       const row = find(board,selected)
       if (row) return show(row,undefined,owner,board.ageMs,selected.opener)
@@ -299,7 +306,8 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
       frame.status.textContent = 'Snapshot'
       paint(data,owner,focus)
       if (!current(owner)) return false
-      restoreScroll(state.view, owner.signal, () => current(owner), frame.label)
+      const restore = navigation?.scroll(restoreScroll) ?? restoreScroll
+      restore(state.view, owner.signal, () => current(owner), frame.label)
       const expire = () => {
         if (!current(owner)) return
         const delay = data.stamp.expiresAtMs - host.now()
@@ -325,6 +333,20 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
     host.signal.removeEventListener('abort',dispose)
   }
   host.signal.addEventListener('abort',dispose,{ once: true })
+  try {
+    navigation = host.history?.({ path:host.path, initial, signal:life.signal, open(view) {
+      if (!active || !current(active)) return
+      selected = undefined
+      state.view = available(view) ? view : available(initial) ? initial : 'Kanban'
+      if (refresh('view:' + state.view) && view !== state.view) {
+        const note = node('p','','Previous view unavailable. Showing ' + state.view + '.')
+        note.setAttribute('role','status')
+        frame.build.prepend(note)
+        frame.label.focus({preventScroll:true})
+      }
+    } })
+    if (navigation && available(navigation.requested)) state.view = navigation.requested
+  } catch { /* Browser history is optional. */ }
   refresh()
   return { refresh: () => refresh(), dispose }
 }

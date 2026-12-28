@@ -80,13 +80,30 @@ async function check(width,theme) {
     page.on('pageerror', e=>errors.push(e.message))
     page.on('console', m=>{if(m.type()==='error')errors.push(m.text().slice(0,140))})
     page.on('websocket', ()=>errors.push('Socket'))
+    const initial=url+'?view=list&list=epics&ticket=inactive&model=private'
     await page.route('**/*',route=>{
-      if(route.request().isNavigationRequest() && route.request().url()===url)return route.fulfill({status:200,body:source,contentType:'text/html'})
+      if(route.request().isNavigationRequest() && route.request().url()===initial)return route.fulfill({status:200,body:source,contentType:'text/html'})
       errors.push('Network request')
       return route.abort()
     })
-    await page.goto(url)
+    await page.goto(initial)
     await page.evaluate(()=>document.fonts.ready)
+    await expect(page).toHaveURL(url+'?view=list&list=lanes')
+    await expect($('[data-list="lanes"]')).toHaveAttribute('aria-pressed','true')
+    await hit('[data-list="features"]')
+    await expect(page).toHaveURL(url+'?view=list&list=features')
+    const depth=await page.evaluate(()=>history.length)
+    await hit('[data-v="kanban"]')
+    await expect(page).toHaveURL(url+'?view=kanban')
+    await page.goBack()
+    await expect($('[data-v="list"]')).toBeFocused()
+    await expect($('[data-list="features"]')).toHaveAttribute('aria-pressed','true')
+    await expect(page).toHaveURL(url+'?view=list&list=features')
+    await page.goForward()
+    await expect($('[data-v="kanban"]')).toBeFocused()
+    await expect(page).toHaveURL(url+'?view=kanban')
+    assert.equal(await page.evaluate(()=>history.length),depth+1)
+    assert.deepEqual(await page.evaluate(()=>Object.keys(history.state).sort()),['aiurBuild','cursor'])
     const fleet='.bd-fleet [data-id="5"]'
     await expect($(fleet)).toContainText('Designer')
     await expect($(fleet)).toContainText('42%')
@@ -190,6 +207,14 @@ async function check(width,theme) {
     ]
     for (const [tab,origin] of tabs) {
       await hit('[data-v="'+tab+'"]')
+      await expect.poll(()=>new URL(page.url()).searchParams.get('view')).toBe(tab)
+      assert.doesNotMatch(await page.evaluate(()=>location.href+JSON.stringify(history.state)),/actor|ticket|Leave room|private|#chat/)
+      if (tab==='list') {
+        await expect(page).toHaveURL(url+'?view=list&list=features')
+        await expect($('[data-list="features"]')).toHaveAttribute('aria-pressed','true')
+        await hit('[data-list="tickets"]')
+        await expect(page).toHaveURL(url+'?view=list')
+      }
       await expect($(origin)).toBeVisible()
       await expect($('.bd-vp')).toContainText('42%')
       if (tab==='build-order') await checkOrderWidth(page,phone)

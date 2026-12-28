@@ -32,6 +32,14 @@ Set `host.newStarts = buildPause(client)` from `@aiur/dashboard/build-pause` to 
 
 Refresh when Runtime changes and abort the mount before switching targets or grants. Retry an unconfirmed change with its original key. The receipt returns current state. Pausing leaves active workers running. Resuming leaves ticket holds in place.
 
+## Share a Build view
+
+On a dedicated `/` or `/build` page, set `host.history = buildLinks(window)` from `@aiur/dashboard/build-links`. Omit it when another router or `bindNavigation` owns the window. The adapter replaces the query and fragment. Keep credentials, tenant selection and private details out of the address.
+
+Copy the browser address to share a tab, List grouping or axis settings. For example, `/build?view=gantt&live=min&span=7` opens a week with Live collapsed. The receiving host supplies its own authorized board, tabs and actions. Ticket selection, filters and chat stay private.
+
+Arrow keys move focus. Enter, Space or a tap selects a tab. Tab changes push once. Adjustments replace the current entry. Back and Forward restore the tab, focus and local scroll. The mount keeps scroll positions in memory and discards them on disposal.
+
 ## Optional views
 
 Each optional tab has its own web entry. Omit unused factories, peers and styles. Gantt shares the Timeline stylesheet. None of the tabs fetches data.
@@ -97,4 +105,4 @@ The [example host](operator-host.ts) loads a frozen synthetic build. Planning, R
 
 The layout and controls are adapted from Aiur commit `be8676b3be01919d599e82492bc8e64ec71921fc`, including `dashboard_shell.ex`, `build_live.ex`, `src/priv/static/build-home/{kanban,cards,filters,tools,a11y,icons,list,priority,layout,columns,band-layout,band-scroll,span,gantt,build-order}.js`, `packages/aiur-build-order/src/{review,graph,styles}.js`, the Build styles, dashboard palette, shell and aiur-style tokens. The compact mark comes from `packages/streamdeck/assets/aiur-logo.png`. The style and icon notices retain the upstream licenses. The optional font stylesheet includes the three upstream OFL notices.
 
-Full-catalog Build Order, critical-path estimates, external review actions, named multi-ticket queue sets, historical pagination and route history need separate integrations. A closed ticket carries no merge assertion.
+The offline operator uses these links when served at `/build`. Opening the HTML file directly leaves history alone. Full-catalog Build Order, critical-path estimates, external review actions, shared routers and historical pagination need separate integrations. A closed ticket carries no merge assertion.

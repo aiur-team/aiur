@@ -3,10 +3,20 @@ import type { TestContext } from 'node:test'
 // The browser is simulated. Exercise the actual Build renderer, callbacks and abort signals.
 class Item extends EventTarget {
   children: Item[] = []
-  dataset = {}
+  dataset: Record<string,string> = {}
+  scrollLeft=0
+  scrollTop=0
+  clientWidth=1200
+  clientHeight=600
+  scrollHeight=3600
+  offsetHeight=42
+  scrollTo(left:number,top:number) { this.scrollLeft=left; this.scrollTop=top }
+  focus() { Object.assign(document,{activeElement:this}) }
+  contains(item:Item) { return this.all().includes(item) }
+  getAttribute(name:string) { return this.attrs.get(name) ?? null }
   style = { removeProperty(){}, setProperty(){} }
   attrs = new Map<string,string>()
-  classList = { toggle(){}, add(){}, remove(){} }
+  classList = { toggle(){}, add(){}, remove(){}, replace(){}, contains:(name:string)=>this.className.split(' ').includes(name) }
   className = ''
   textContent = ''
   disabled = false
@@ -20,8 +30,15 @@ class Item extends EventTarget {
   replaceChildren(...items:Item[]) { this.children=[];this.append(...items) }
   setAttribute(key:string,value:string) { this.attrs.set(key,value) }
   removeAttribute(key:string) { this.attrs.delete(key) }
-  querySelector(){ return null }
-  all(): Item[] { return [this,...this.children.flatMap(child=>child.all())] }
+  querySelectorAll(selector:string) {
+    return this.all().slice(1).filter(item=>selector.split(',').some(part=>{
+      if(part==='[data-focus]')return item.dataset.focus!==undefined
+      if(part==='[data-sec]')return item.dataset.sec!==undefined
+      return part.startsWith('.') && part.slice(1).split('.').every(key=>item.classList.contains(key))
+    }))
+  }
+  querySelector(selector:string){ return this.querySelectorAll(selector)[0] ?? null }
+  all(): Item[] { return [this,...this.children.flatMap(child=>child instanceof Item?child.all():[])] }
 }
 
 /** Set up a scoped Build DOM and restore the test environment after this case. */

@@ -21,11 +21,11 @@ const dashboard = name => name.endsWith('.css') ? packages.resolve('@aiur/dashbo
   : resolve(root,'node_modules','@aiur','dashboard','dist',name+'.js')
 const styles = ['build','build-fonts','build-fleet','build-usage'].map(n => readFileSync(dashboard(n+'.css'),'utf8')).join('\n')
 const compiler = { bundle:true,format:'iife',target:'es2024',write:false,minify:true,metafile:true }
-for (const name of ['build','build-usage','build-fleet','build-pause']) {
+for (const name of ['build','build-usage','build-fleet','build-pause','build-links']) {
   const bundle = await esbuild.build({ ...compiler, entryPoints:[dashboard(name)] })
   for (const input of Object.keys(bundle.metafile.inputs)) {
     assert(!/fleet-view|group-quota|run-snapshots|ticket-details|build-activity-board/.test(input))
-    for (const absent of ['build','build-usage','build-fleet','build-pause'])
+    for (const absent of ['build','build-usage','build-fleet','build-pause','build-links'])
       if (absent !== name) assert(!input.endsWith('/'+absent+'.js'))
   }
   console.log(name, gzipSync(bundle.outputFiles[0].contents).length,'gzip bytes')
