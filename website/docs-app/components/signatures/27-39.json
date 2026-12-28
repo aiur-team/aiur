@@ -43,29 +43,30 @@
     "calls": [
       {
         "name": "editQueue",
-        "summary": "Check a proposed order, hold or allocation without saving it.",
+        "summary": "Preview an order or allocation change before committing it.",
         "inputs": [
-          ["expected","string","Queue revision you reviewed before making the change"],
-          ["preview","true","Require a dry run"],
-          ["order","readonly string[]","Work keys in the proposed order"],
-          ["holds","readonly string[]","Work keys to keep on hold"]
+          ["expected","string","Queue revision used for this preview"],
+          ["preview","true","Leave the queue unchanged"],
+          ["order","readonly string[]","Work keys in proposed order"],
+          ["holds","readonly string[]","Work that should stay on hold"]
         ],
         "outputs": [
-          ["revision","string","Queue revision associated with the result"],
-          ["changed","string[]","Names of fields that would change"]
+          ["revision","string","Revision that the preview covers"],
+          ["changed","string[]","Fields the proposal would change"]
         ]
       },
       {
         "name": "readQueueGroups",
-        "summary": "Show a project’s groups in queue order, with members and holds in each group.",
+        "summary": "Read one project’s queue groups in order, including members and holds.",
         "inputs": [
           ["queue","string","Queue to inspect"],
-          ["project","string","Project whose work is visible"],
-          ["expected","string","Queue revision to read"]
+          ["project","string","Project whose work to show"],
+          ["expected","string","Last observed queue revision"]
         ],
         "outputs": [
-          ["membership","string|null","Group revision, or null before any groups exist"],
-          ["order","string[]","All project work keys, including ungrouped work"]
+          ["membership","string|null","Group membership version, when available"],
+          ["order","string[]","Project work in queue order"],
+          ["groups","{id:string,name:string,members:string[],held:string[]}[]","Each group’s members and the subset on hold"]
         ]
       }
     ]

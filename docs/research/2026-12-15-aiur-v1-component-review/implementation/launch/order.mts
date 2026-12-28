@@ -29,7 +29,8 @@ export function place(groups:Block[]) {
   return rows
 }
 export const ranked=place(blocks)
-const recommended=blocks.filter(block=>block.tickets.some(id=>!isDeferred(byId.get(id)!.component)))
+const recommended=ranked.filter(({t})=>!isDeferred(t.component) && t.id!==graph.capstone)
+const stages=[...new Set(recommended.map(row=>row.block))]
 export const deferredNotice=(id:string)=>isDeferred(id)?'Deferred indefinitely until the user explicitly requests this app.':''
 export const positions=new Map(ranked.map(row=>[row.t.id,row]))
 export const pilot=ranked.filter(r=>r.block.pilot).map(r=>r.t.id)
@@ -41,13 +42,13 @@ export function placeOf(id:string) {
 }
 
 function phase(block:Block) {
-  const rows=ranked.filter(row=>row.block===block)
+  const rows=recommended.filter(row=>row.block===block)
   return rows[0].rank+'–'+rows.at(-1)!.rank+' · '+block.name
 }
 
 export function readOrder(key?:string) {
   if(!key)return [budget,'Start with the role guide · node docs/v1.mts role lead',
-    ...recommended.map(phase),'node docs/v1.mts order 9061 · one ticket and its hard prerequisites',
+    recommended.length+' recommended tickets',...stages.map(phase),'node docs/v1.mts order 9061 · one ticket and its hard prerequisites',
     'node docs/v1.mts order all · full list with GitHub issue IDs and specification links'].join('\n')
   if(key==='all')return renderOrder().trim()
   const matches=ranked.filter(({t})=>t.component===key||t.id===key||String(t.tracker)===key.replace(/^#/,''))
@@ -70,8 +71,9 @@ export function renderOrder(){
     'Before the first edit use the [role guide](ROLES.md) and the [priority rules](PRIORITIES.md). Review a block only if the relevant caller needs it. Keep the [creator pilot](PILOT.md) short. All positions assume a full build. A narrower release needs only the selected work and its hard prerequisites.','',
     'Each ticket ID opens the current specification. The issue tracks scope and state. Use `node docs/v1.mts order 9061` for the reason behind a position and `node docs/v1.mts 9061` for the work. A dash means no prerequisite in the saved graph. Check live holds, authority and ownership separately.','',
     '[Full graph and structural waves](../validation.md) · [Later requests and conditional gaps](PRIORITIES.md#outside-the-baseline) · [Change the order](PRIORITIES.md#change-the-order) · [Source](order.json)','',
-    ...recommended.map(b=>'- ['+phase(b)+'](#'+title(b.name)+')'),'',
-    'For reference · [Phone App and Watch App are deferred indefinitely](#defer-phone-and-watch).','',
+    recommended.length+' recommended tickets · '+total+' tickets in the full plan','',
+    ...stages.map(b=>'- ['+phase(b)+'](#'+title(b.name)+')'),'',
+    'For reference · [Phone App and Watch App are deferred indefinitely](#defer-phone-and-watch). The [full coverage report](#'+positions.get(graph.capstone)!.anchor+') requires both apps.','',
     ...blocks.flatMap(b=>[
       '## '+b.name,'',b.benefit+' '+b.when,'',
       '| Rank | Spec | Issue | Outcome | Needs |',

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { api, chain, filterTasks, observation, prepare, project, workLinks } from '../src/build-order/model.ts'
+import { activeTickets, api, chain, filterTasks, observation, prepare, productMap, productProgress, project, workLinks } from '../src/build-order/model.ts'
 import { layout, table } from '../src/build-order/graph.ts'
 import { ticketRelations } from '../src/build-order/ui.ts'
 import { refresh, resume } from '../src/build-order/sync.ts'
@@ -12,6 +12,60 @@ const date=new Date(now).toISOString()
 const issue={number:9064,updated_at:date,state:'open',state_reason:null,labels:[{name:'progress: 60%'}]}
 const pr={number:10000,updated_at:date,head:{ref:'donate/9064'},base:{ref:'v1'},draft:true,state:'open',merged_at:null}
 const payload=(data:unknown)=>new Response(JSON.stringify(data),{status:200})
+
+test('Active totals exclude deferred devices and their final report without hiding the full graph',()=>{
+  const {data}=project(plan,saved)
+  const active=activeTickets(data,plan.capstone)
+  const ids=new Set(active.map(t=>t.n))
+  assert.equal(active.length,278)
+  assert.deepEqual(data.filter(t=>!ids.has(t.n)).map(t=>t.n),[9318,9319,9320,9321,9322,9323,9343])
+  assert.ok(active.every(t=>t.need.every(n=>ids.has(n))))
+  assert.equal(active.at(-1)?.n,9261)
+  assert.equal(data.find(t=>t.id===plan.capstone)?.n,9343)
+})
+
+test('Product progress reads every original ticket and keeps separate components outside the count',()=>{
+  const {data}=project(plan,saved)
+  const mapped=plan.products?.flatMap((p:{owners:string[]})=>p.owners)
+  assert.ok(mapped,'The offline plan needs its reviewed product map')
+  assert.equal(mapped.length,76)
+  assert.deepEqual(new Set(mapped),new Set(data.map(t=>t.owner).filter(id=>!['BO-70','BO-71'].includes(id))))
+  assert.deepEqual(plan.products.filter((p:{owners:string[]})=>!p.owners.length).map((p:{name:string})=>p.name).sort(),
+    ['Aiur','Donate','Updates','Verify'])
+})
+
+test('One unfinished ticket keeps the whole grouped component partial, including after reopening',()=>{
+  const products=[{name:'Pair',owners:['BO-01','BO-02']},{name:'Single',owners:['BO-03']},{name:'Extra',owners:[]}]
+  const tickets=['BO-01','BO-02','BO-02','BO-03','BO-70','BO-71'].map((owner,i)=>({
+    ...plan.tickets[0],owner,n:i+1,need:[],
+  }))
+  const inspect=(reason:string|null)=>{
+    const facts=tickets.map(({n})=>{
+      const outcome=n===3?reason:n>4?null:'completed'
+      return observation({...issue,number:n,state:outcome?'closed':'open',state_reason:outcome})
+    })
+    const {data}=project({...plan,tickets},{checked:date,issues:facts,prs:[{n:3,number:9,merged:true,draft:false}]})
+    return productProgress(products,data)
+  }
+  const partial={complete:1,total:3,partial:1,outside:1,tools:2,active:3,deferred:2}
+  assert.deepEqual(inspect('not_planned'),partial)
+  assert.deepEqual(inspect('completed'),{...partial,complete:2,partial:0,tools:3})
+  assert.deepEqual(inspect(null),partial)
+  const unknown=tickets.map(({owner})=>({owner,state:'unknown' as const}))
+  assert.deepEqual(productProgress(products,unknown),{...partial,complete:0,partial:0,tools:0})
+})
+
+test('The reviewed inventory assigns each active owner once, regardless of ticket path',()=>{
+  const tickets=[{owner:'BO-01'},{owner:'BO-70'}]
+  const inventory=[{id:'BO-01',component:'runner'},{id:'BO-70',component:'phone'}]
+  const group={name:'Runner',members:['runner']}
+  assert.deepEqual(productMap(tickets,inventory,[group]),[{name:'Runner',owners:['BO-01']}])
+  for(const members of [[],['missing'],['runner','runner'],['runner','phone']]){
+    assert.throws(()=>productMap(tickets,inventory,[{...group,members}]))
+  }
+  assert.throws(()=>productMap(tickets,inventory,[]))
+  assert.throws(()=>productMap(tickets,[...inventory,{id:'BO-01',component:'alias'}],[group]))
+})
 
 test('A prerequisite must be in the plan, unique, already scheduled and one wave earlier than the join',()=>{
   const src={id:'V1-01-A',title:'Runner — Reserve',kind:'contract',component:'BO-01',tracker:1,phase:1,depends_on:[],owner_paths:['a']}
