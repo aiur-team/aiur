@@ -108,6 +108,18 @@ test('after a lost reply, a second host finds the target and the result by key, 
   assert.equal(w.sent.length, 1)
 })
 
+test('losing write access alone leaves a readable proposal, never a delayed edit', async t => {
+  const { w, host } = world(t), seen = await inspect(host())
+  w.writable = false
+  assert.equal((await updateTarget(host(), seen, pause, 'paused')).kind, 'proposal')
+  assert.equal((await recoverUpdate(host(), 'paused')).kind, 'proposal')
+  w.writable = true
+  assert.equal((await updateTarget(host(), seen, pause, 'paused')).kind, 'proposal')
+  assert.equal(w.sent.length, 0)
+  assert.equal((await updateTarget(host(), await inspect(host()), pause, 'fresh')).kind, 'changed')
+  assert.equal(w.sent.length, 1)
+})
+
 test('keep an exact late receipt across a history outage without disclosing it early', async t => {
   const { w, host } = world(t)
   w.lose = true
