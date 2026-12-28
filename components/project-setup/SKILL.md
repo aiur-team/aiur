@@ -38,4 +38,10 @@ Keep the installation receipt with the owner. A remote handoff needs a current r
 
 After a lost response, use `recoverAccess` with the original preview for readback only. An unknown result remains unresolved. Preview removal with the exact installation receipt. Stop for separate approval.
 
+### Find a second machine only when requested
+
+Use `listDestinations` from `@aiur/project-setup/destinations` with the trusted host of Machine Gateway. Its registry is enough when no platform tool is available. Never scan a network, enroll a machine or fill the registry from a cached hint. A machine that is not enrolled or not permitted is left out. Pass an ID as `named` only if the operator typed it, to show why it cannot be used.
+
+Show each machine with its state and the age of the reading. Offer only `ready` ones and let the owner choose. Then call `selectDestination` for that row. On any other state, give the reason and list again. A selection grants no access and reserves no place. The receiver decides again when work starts.
+
 **Subscription only.** Either official client can use its own eligible sign-in without a developer key or second provider. Check effective billing and permissions through client status without collecting credentials or starting a paid turn. If billing is uncertain, keep the preview offline. Never switch payers. If cloud automation is missing, offer an authorized manual handoff with the repository, revision, task, limits and expected evidence. Preserve any required location. Denied access stops that action.
