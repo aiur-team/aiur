@@ -6,6 +6,18 @@ A check failed, somebody wrote a diagnosis, and time passed. Before it goes to a
 
 You need the [verified run](../SKILL.md) and the [separate causes](../references/mixed-failures.md) first. You may read. Starting a run again, waiving a check, opening a ticket or waking a second worker is not part of this.
 
+## Replay locally
+
+The [installed example](../../../scripts/packages/cases/repair-history.handoff.test.mjs) uses saved, simulated reads and a local recipient journal. From a prepared V1 checkout, run
+
+```sh
+node scripts/packages/check.mts main-branch-health pr-evidence-check group-intake message-delivery
+```
+
+Look for `handoff passed repair-history.handoff.test.mjs`. Missing main history leaves the last green unknown. A reproduction from another revision stays out. A complete match includes both references.
+
+The example rechecks the latest attempt and the existing repair owner before recording a suggestion. After a lost acknowledgment, it reads the original receipt without redirecting the message. It never contacts GitHub or a worker. An endpoint receipt alone says nothing about who read it.
+
 ## 1. Read every attempt
 
 Project `example/orchard`, pull request 41, run 70. Read through the approved GitHub account and budget. Use `GET` only.
@@ -57,14 +69,16 @@ For attempts 1 and 2 above the result is history:
 
 History keeps both links. It does not call the test flaky, because no test had failed. It does not clear another failed job either.
 
-## 3. Hand over a fresh failure
+## 3. Prepare a repair reference
+
+CI Diagnosis stops at the report. These steps show how an independently authorized caller can check delivery to the original owner.
 
 Later somebody with permission starts attempt 3 of run 70, and it fails at A. Step 1 now gives `latest` 3 and also reads job 703: `cart total` expected 12 and got 0. No newer run exists.
 
 1. **Find the repair thread of this fault.** Take it from the trusted record of this repository, never from a link in a log or comment. Repository, target branch, test and message must match. Here it is [repair 58](https://github.com/example/orchard/issues/58), owner Kim, target `main`. If the record is not complete, hold and open nothing.
 2. **Read step 1 again, right before sending.** If the head, attempt or run moved, decide again.
 3. **Reserve the message in the journal of the recipient.** The key is repository, pull request, head, run, attempt and job: `example/orchard/41/A/70/3/703`. The journal accepts each key once, so of two senders only one goes on. If the key is there, stop. **If there is no such journal, hold.** Looking at the thread is not enough, because two senders can look at the same time.
-4. **Send one message** with that key.
+4. **Queue one suggestion** through the approved sender with that key. Without permission, keep the draft local.
 
 > **`tests` fails on pull request 41 at A.** Attempt 3 of run 70, read at 14:32 UTC.
 > Failed: [job 703](https://github.com/example/orchard/actions/runs/70/job/703), `cart total` expected 12, got 0.
