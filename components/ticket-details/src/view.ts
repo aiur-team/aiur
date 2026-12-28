@@ -1,6 +1,6 @@
 // The ticket dialog of Aiur V0, packages/aiur-ticket-detail at be8676b3 (MIT, Aiur contributors).
 // The parts, class names, slots and ways to close follow it. The sections and the rules for actions come from detail.ts and controller.ts.
-import { TicketDetailController, type DetailReader, type DetailState, type Entry } from './controller.ts'
+import { TicketDetailController, type DetailReader, type DetailState, type Entry, type History } from './controller.ts'
 import type { Detail, Section, TicketKey } from './detail.ts'
 
 /** The attempt that a message or an approval is meant for. */
@@ -12,6 +12,13 @@ export type SlotContext = {
   current(): boolean
   /** Ends when this part is removed for any reason. */
   signal: AbortSignal
+}
+/** A single ready revision. The host grants its own actions only while live and current. */
+export type DetailPanel = SlotContext & {
+  live: boolean
+  history: DetailState['history']
+  /** Return the merged source, including any gap, or null after this panel retires. */
+  loadEarlier(source: string): Promise<History | null>
 }
 type Slot = (context: SlotContext) => HTMLElement | null | undefined
 /**
@@ -28,6 +35,12 @@ export type DetailCard = { key: TicketKey, title: string, links?: readonly { lab
 export type DetailOptions = {
   /** Reads held evidence after the host checked access to the details. Access to the board is not enough. */
   reader: DetailReader
+  /**
+   * Replace the default body and slots with one host layout under [part=panel]. The dialog keeps its
+   * heading, safe links, refresh, dismissal and focus. Paging preserves the panel. A changed revision,
+   * stream loss, stale read or close aborts it. Keep drafts with the host and recheck grants before effects.
+   */
+  panel?(context: DetailPanel): HTMLElement
   /** Asked again for each state with evidence, and never without access. */
   card?(key: TicketKey): DetailCard | null | undefined
   /** The parts that this viewer may have now. Asked again for each change, each redraw and each action. A part that is missing from the answer is removed at once. */
@@ -148,7 +161,8 @@ export function mountTicketDetail(root: HTMLElement, options: DetailOptions) {
   header.append(heading, actions)
   main.append(places.document, pictures, places.conversation, drafts, places.composer)
   panels.append(side, main)
-  dialog.append(element('style', '', styles), places.cover, header, said, panels)
+  const custom = options.panel, region = element('div', 'panel')
+  dialog.append(element('style', '', styles), places.cover, header, said, custom ? region : panels)
   root.append(dialog)
 
   type Visit = { key: TicketKey, back: HTMLElement }
@@ -190,6 +204,41 @@ export function mountTicketDetail(root: HTMLElement, options: DetailOptions) {
   /** The attempt of now. undefined means that nobody can say, which is not the same as another one. */
   const targetOf = (detail: Detail): DetailTarget | undefined => detail.attempt.status === 'current' ? { attempt: detail.attempt.value.id, worker: detail.attempt.value.worker } : undefined
   const sameTarget = (a: DetailTarget | null | undefined, b: DetailTarget | null | undefined) => a?.attempt === b?.attempt && a?.worker === b?.worker
+
+  type Panel = { revision: number, live: boolean, life: AbortController }
+  let panel: Panel | null = null
+  function retirePanel() {
+    const old = panel
+    if (!old) return
+    panel = null
+    region.replaceChildren()
+    old.life.abort()
+  }
+  function fillPanel(state: DetailState, detail: Detail) {
+    if (panel || !visit || !custom || state.revision === null) return
+    const { revision, live, history } = state, opening = visit
+    const life = new AbortController()
+    const mine = { revision, live, life }
+    panel = mine
+    const visible = () => panel === mine && visit === opening && !life.signal.aborted && dialog.open && dialog.isConnected
+    try {
+      const node = custom({
+        key: { ...opening.key }, revision, detail, target: targetOf(detail) ?? null, signal: life.signal,
+        live, history, current: () => live && visible(),
+        async loadEarlier(source) {
+          if (!visible() || !Object.hasOwn(history, source)) return null
+          await controller.loadEarlier(source)
+          return visible() ? controller.state.history[source] ?? null : null
+        },
+      })
+      if (visible()) region.append(node)
+    } catch {
+      if (visible()) {
+        region.replaceChildren(element('p', 'panel-error', 'Ticket panel unavailable'))
+        life.abort()
+      }
+    }
+  }
 
   /** Does this part still belong to what is shown? */
   function fits(name: Name, part: Mounted, state: DetailState, detail: Detail) {
@@ -293,10 +342,13 @@ export function mountTicketDetail(root: HTMLElement, options: DetailOptions) {
   function render(state: DetailState = controller.state) {
     if (!visit || !dialog.open) return false
     const mine = ++turn
-    const detail = controller.detail(now()), active = focused(), inside = !!active && active !== dialog && dialog.contains(active)
+    const active = focused(), inside = !!active && active !== dialog && dialog.contains(active)
+    if (panel && (!allowed(state) || panel.revision !== state.revision || panel.live !== state.live)) retirePanel()
+    if (turn !== mine || !visit) return false
+    const detail = custom && !allowed(state) ? null : controller.detail(now())
     let card: DetailCard | null | undefined
     if (detail) try { card = options.card?.({ ...visit.key }) } catch { /* The evidence has no title. */ }
-    const slots = detail ? granted() : {}
+    const slots = detail && !custom ? granted() : {}
     if (turn !== mine || !visit) return false
     if (!card || !sameKey(card.key, visit.key)) card = null
     const hidden = state.status === 'denied' || state.status === 'missing', name = hidden ? 'Ticket details' : '#' + visit.key.ticket + (card ? ' ' + card.title : '')
@@ -315,6 +367,17 @@ export function mountTicketDetail(root: HTMLElement, options: DetailOptions) {
       return node
     }))
     if (turn !== mine) return false
+    if (custom) {
+      if (detail) fillPanel(state, detail)
+      else retirePanel()
+    } else if (!drawBody(state, detail, slots, card, mine)) return false
+    if (turn !== mine) return false
+    // What had the focus is gone. The keyboard stays in the dialog.
+    if (inside && visit && dialog.open && (!focused() || !dialog.contains(focused()) || focused() === dialog)) title.focus({ preventScroll: true })
+    return turn === mine
+  }
+
+  function drawBody(state: DetailState, detail: Detail | null, slots: DetailSlots, card: DetailCard | null, mine: number) {
     const rows = detail ? describe(detail) : [], history = detail ? Object.entries(state.history) : [], present = detail && targetOf(detail)?.attempt
     paint(side, [rows, history, present], () => {
       if (!rows.length) return []
@@ -333,8 +396,6 @@ export function mountTicketDetail(root: HTMLElement, options: DetailOptions) {
     fill(state, detail, slots, mine)
     if (turn !== mine) return false
     for (const name of writing) if (mayAct(name)) places[name].removeAttribute('aria-disabled'); else places[name].setAttribute('aria-disabled', 'true')
-    // What had the focus is gone. The keyboard stays in the dialog.
-    if (inside && visit && dialog.open && (!focused() || !dialog.contains(focused()) || focused() === dialog)) title.focus({ preventScroll: true })
     return turn === mine
   }
 
@@ -359,6 +420,7 @@ export function mountTicketDetail(root: HTMLElement, options: DetailOptions) {
   })
 
   function clear() {
+    retirePanel()
     for (const name of names) drop(name)
     for (const region of [links, side, pictures]) { painted.delete(region); region.replaceChildren() }
     drafts.replaceChildren()

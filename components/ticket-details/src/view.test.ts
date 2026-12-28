@@ -8,7 +8,7 @@ import type { ActivityBoard, mountActivityViews } from '../../build-activity-boa
 import { address, openPage, startBrowser } from '../../ui-kit/test/browser.ts'
 import type { Notice, Page, Snapshot } from './controller.ts'
 import type { TicketKey } from './detail.ts'
-import type { DetailCard, DetailSlots, mountTicketDetail, SlotContext, TicketDetailDialog } from './view.ts'
+import type { DetailCard, DetailPanel, DetailSlots, mountTicketDetail, SlotContext, TicketDetailDialog } from './view.ts'
 
 type Slots = keyof DetailSlots
 /** What the page keeps between two steps. */
@@ -16,6 +16,7 @@ type World = {
   board: ActivityBoard, dialog: TicketDetailDialog, now: number, access: boolean, held: Map<string, Snapshot>, cards: Map<string, DetailCard>
   /** Reads and pages that wait here until the test ends them. */
   waiting: (() => void)[], hold: boolean, closing?: boolean, notice?: (event: Notice) => void
+  panels: DetailPanel[]
   given: { name: Slots, context: SlotContext }[], ticks: Map<number, () => void>, withdrawn: string[], effects: string[], log: string[], states: string[]
   /** Runs once inside the next host callback of this name. */
   inside: Partial<Record<'card' | 'slots' | 'part' | 'end', () => void>>
@@ -40,7 +41,7 @@ before(async () => { browser = await startBrowser(files) })
 after(() => browser?.close())
 
 /** Build the board and the dialog. Everything that a server would know is in `kit.w`. */
-function build() {
+function build(custom = false) {
   const HOUR = 3_600_000, now = 100 * HOUR, name = (key: TicketKey) => key.repository + '#' + key.ticket + '/' + key.generation
   const snapshot = (ticket: string, revision: number, worker = 'first', repository = 'org/A'): Snapshot => {
     const key: TicketKey = { project: 'A', repository, ticket, generation: '1' }, at = { status: 'read' as const, key, observedMs: now - 5 * 60_000 }
@@ -53,7 +54,7 @@ function build() {
       chat: { entries: [{ id: 'c1', attempt: 'first-1', atMs: now - HOUR, text: '<img src=x onerror=alert(1)>' }, { id: 'c2', attempt: null, atMs: null, text: 'a note' }], cursor: null, gap: true },
     } }
   }
-  const w = kit.w = { now, access: true, held: new Map(), cards: new Map(), waiting: [], hold: false, given: [], ticks: new Map(), withdrawn: [], effects: [], log: [], states: [], inside: {} } as unknown as World
+  const w = kit.w = { now, access: true, held: new Map(), cards: new Map(), waiting: [], hold: false, panels: [], given: [], ticks: new Map(), withdrawn: [], effects: [], log: [], states: [], inside: {} } as unknown as World
   for (const ticket of ['4', '5']) {
     const one = snapshot(ticket, 8)
     w.held.set(name(one.key), one)
@@ -81,6 +82,16 @@ function build() {
   }
   w.dialog = kit.mountTicketDetail(document.body, {
     now: () => w.now,
+    panel: custom ? context => {
+      w.panels.push(context)
+      inside('part')
+      context.signal.addEventListener('abort', () => inside('end'))
+      const body = document.createElement('article')
+      body.textContent = 'Build #' + context.key.ticket + ' · ' + context.revision + ' · ' + context.target?.worker
+      if (context.live && context.current()) body.append(document.createElement('textarea'))
+      else body.append(' · Read only')
+      return body
+    } : undefined,
     reader: {
       read: key => { w.log.push('read ' + key.ticket); return wait(() => w.access ? structuredClone(w.held.get(name(key))) ?? { status: 'missing' } : { status: 'denied' }) },
       earlier: (key, source, asked) => { w.log.push('page ' + source); return wait((): Page | { status: 'denied' } => w.access ? { status: 'read', key, source, asked, revision: 5, entries: [{ id: 'r1', attempt: 'zero', atMs: now - 9 * HOUR, text: 'First review' }], cursor: null, gap: false } : { status: 'denied' }) },
@@ -108,9 +119,9 @@ function look() {
     focus: at === document.body ? 'page' : at!.getAttribute('aria-label')?.split(',')[0] ?? (at!.id.replace(/-\d+$/, '') || at!.textContent), blocked: dialog.querySelectorAll('[aria-disabled=true]:has(*)').length,
     fits: box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight && dialog.scrollWidth <= dialog.clientWidth, wide: document.documentElement.scrollWidth > innerWidth }
 }
-async function start(width = 1180) {
+async function start(width = 1180, custom = false) {
   const page = await openPage(browser, width)
-  await page.run(build)
+  await page.run(build, custom)
   const see = () => page.run(look), act = async <A extends unknown[]>(step: (...args: A) => unknown, ...args: A) => { await page.run(step as (...args: A) => null, ...args); await page.run(settle); return see() }
   const row = (id: string) => act(id => { document.querySelector<HTMLElement>(`#board [aria-label^="#${id} "]`)!.focus(); return null }, id)
   /** Focus the row of the board and press Enter, as a person does. */
@@ -431,5 +442,122 @@ test('removing the open dialog gives the focus back and ends every host part', a
   assert.deepEqual(await page.run(() => [document.querySelectorAll('dialog').length, document.activeElement!.getAttribute('aria-label')?.split(',')[0]]), [0, '#4 Row 4'])
   assert.ok((await given()).every(([, , , ended, current]) => ended && !current))
   assert.deepEqual((await log()).filter(one => one.startsWith('closed')), ['closed 4'])
+  await page.close()
+})
+
+test('a host panel owns one history window. Earlier pages preserve the same controls and revision', async () => {
+  const { page, open, key, log } = await start(390, true)
+  await page.run(() => {
+    const snapshot = kit.w.held.get('org/A#4/1')!
+    const entries = Array.from({ length: 5000 }, (_, i) => ({ id: 'chat-' + i, attempt: null, atMs: i, text: 'Entry ' + i }))
+    snapshot.history = { ...snapshot.history, chat: { entries, cursor: null, gap: false } }
+    return null
+  })
+  const shown = await open()
+  assert.match(shown.text, /Build #4 · 8 · first/)
+  assert.deepEqual([shown.title, shown.fits, shown.wide], ['#4 Secret plan 4', true, false])
+  assert.ok(!/Entry 4999|Last review of 4|Approve/.test(shown.all))
+  assert.deepEqual(await page.run(() => {
+    const context = kit.w.panels[0]
+    const entries = context.history.chat.entries
+    const input = document.querySelector('dialog [part=panel] textarea') as HTMLTextAreaElement
+    input.focus()
+    input.value = 'My draft'
+    return [document.querySelectorAll('dialog').length, document.querySelectorAll('dialog [part=entry]').length,
+      context.detail.review.status, entries.length, entries.at(-1)?.text, context.current(), context.live]
+  }), [1, 0, 'current', 5000, 'Entry 4999', true, true])
+  assert.deepEqual(await page.run(async () => {
+    const { w } = kit
+    const earlier = await w.panels[0].loadEarlier('review')
+    for (const draw of w.ticks.values()) draw()
+    return [earlier?.entries.map(row => row.text), earlier?.cursor, w.dialog.state.revision, w.panels.length,
+      w.panels[0].signal.aborted, (document.activeElement as HTMLTextAreaElement).value]
+  }), [['First review', 'Last review of 4'], null, 8, 1, false, 'My draft'])
+  assert.equal((await key('Escape')).focus, '#4 Row 4')
+  assert.deepEqual(await page.run(async () => {
+    const context = kit.w.panels[0]
+    return [context.signal.aborted, context.current(), await context.loadEarlier('review')]
+  }), [true, false, null])
+  assert.deepEqual(await log(), ['read 4', 'page review', 'stop', 'closed 4'])
+  await page.close()
+})
+
+test('a host panel retires on every revision and stream change, even when the worker is unchanged', async () => {
+  const { page, open, act } = await start(1180, true)
+  await open()
+  const contexts = () => page.run(() => kit.w.panels.map(panel => [panel.revision, panel.live, panel.current(), panel.signal.aborted]))
+  await act(change, 9, 'first')
+  assert.deepEqual(await contexts(), [[8, true, false, true], [9, true, true, false]])
+  const lost = await act(() => { kit.w.notice!({ status: 'lost' }); return null })
+  assert.match(lost.text, /Build #4 · 9 · first · Read only/)
+  assert.equal(await page.run(() => document.querySelectorAll('dialog textarea').length), 0)
+  assert.deepEqual((await contexts()).slice(-2), [[9, true, false, true], [9, false, false, false]])
+  await act(click, 'dialog [part=refresh]')
+  assert.deepEqual((await contexts()).slice(-2), [[9, false, false, true], [9, true, true, false]])
+  const waiting = await act(() => {
+    const { w, snapshot } = kit as Built
+    w.hold = true
+    w.notice!({ status: 'changed', key: snapshot('4', 1).key, revision: 10 })
+    return null
+  })
+  assert.equal(waiting.said, 'Loading…')
+  assert.ok(!/Build #4/.test(waiting.all))
+  assert.ok((await contexts()).every(([, , current, ended]) => !current && ended))
+  const stale = await act(() => { kit.w.waiting.shift()!(); return null })
+  assert.match(stale.said, /newer version/)
+  assert.ok(!/Build #4/.test(stale.all))
+  assert.equal(await page.run(() => kit.w.panels.length), 4)
+  await page.close()
+})
+
+test('a host panel cannot use a late history page after denial or a new selection', async () => {
+  for (const loseAccess of [true, false]) {
+    const { page, open, act, log } = await start(1180, true)
+    await open()
+    const shown = await act(async deny => {
+      const { w, snapshot } = kit as Built
+      w.hold = true
+      const panel = w.panels[0]
+      const earlier = panel.loadEarlier('review')
+      w.hold = false
+      if (deny) w.notice!({ status: 'denied' })
+      else w.dialog.open(snapshot('5', 1).key, document.querySelector<HTMLElement>('#other')!)
+      w.waiting.shift()!()
+      w.effects.push(JSON.stringify([panel.signal.aborted, panel.current(), await earlier, await panel.loadEarlier('review')]))
+      return null
+    }, loseAccess)
+    assert.deepEqual(await page.run(() => kit.w.effects), ['[true,false,null,null]'])
+    assert.equal((await log()).filter(item => item === 'page review').length, 1)
+    assert.ok(!/Build #4|First review|Secret plan 4/.test(shown.all))
+    if (loseAccess) {
+      assert.equal(shown.said, 'You have no access to this ticket')
+      assert.equal(await page.run(() => document.querySelectorAll('dialog textarea').length), 0)
+    } else assert.match(shown.text, /Build #5/)
+    await page.close()
+  }
+})
+
+test('a host panel losing access during its own mount cannot put content back', async () => {
+  const { page, open, act } = await start(1180, true)
+  await act(() => { kit.w.inside.part = () => kit.w.notice!({ status: 'denied' }); return null })
+  const denied = await open()
+  assert.equal(denied.said, 'You have no access to this ticket')
+  assert.ok(!/Build #4|Secret plan 4/.test(denied.all))
+  assert.deepEqual(await page.run(() => kit.w.panels.map(context => [context.signal.aborted, context.current()])), [[true, false]])
+  await page.close()
+})
+
+test('a host panel ignores unknown sources and stops on native dismissal before the close event', async () => {
+  const { page, open, log } = await start(1180, true)
+  await open()
+  const result = await page.run(async () => {
+    const { w } = kit, context = w.panels[0]
+    const unknown = await context.loadEarlier('constructor')
+    w.dialog.dialog.close()
+    return [unknown === null, context.current(), await context.loadEarlier('review')]
+  })
+  assert.deepEqual(result, [true, false, null])
+  await page.run(settle)
+  assert.deepEqual(await log(), ['read 4', 'stop', 'closed 4'])
   await page.close()
 })
