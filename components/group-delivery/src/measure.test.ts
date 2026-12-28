@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { measure, type Fact, type Query } from './measure.ts'
+import { freezeMeasurement, measure, readMeasurement, type Fact, type Query } from './measure.ts'
 
 const scope = ['factory', 'aiur', 'v1'] as const
 const merge = { id: 'delivery-speed/creation_to_final_merge', version: 1 }
@@ -394,4 +394,102 @@ test('an end with an unusable time never leaves its ticket open, and a damaged l
   assert.deepEqual([report.tickets[0].status, report.tickets[0].mergeMs], ['unknown', null])
   // Alone it is still a time after the window.
   assert.equal(result([created, early]).tickets[0].status, 'open')
+})
+
+function freeze(facts: Fact[], knownAtMs = 100, options: Partial<Query> = {}) {
+  const saved = freezeMeasurement({ ...base, facts, knownAtMs, ...options }, allow)
+  assert.ok(typeof saved === 'object', String(saved))
+  return saved
+}
+
+function reopen({ receipt, data }: ReturnType<typeof freeze>) {
+  const result = readMeasurement(receipt, data, allow)
+  assert.ok(typeof result === 'object', String(result))
+  return result
+}
+
+test('an old delivery report keeps its open ticket when a closing PR is learned later', () => {
+  const facts = [event('b', 'created', 10), event('b', 'intermediate', 35)]
+  const first = freeze(facts)
+  const saved = JSON.parse(JSON.stringify(first))
+  facts.push({ ...event('b', 'merged', 80), observedMs: 120 })
+  assert.equal(freezeMeasurement({ ...base, facts, knownAtMs: 100 }, allow), 'incompatible-export')
+  const latest = freeze(facts, 120, { evidenceDigest: 'E2' })
+  const old = reopen(saved), updated = reopen(latest)
+  assert.deepEqual([old.scope, old.fromMs, old.untilMs, old.knownAtMs, old.evidenceDigest], [scope, 0, 100, 100, 'E1'])
+  assert.deepEqual(old.report.unfinished, [{ subject: 'b', ageMs: 90 }])
+  assert.deepEqual([updated.untilMs, updated.knownAtMs, updated.evidenceDigest], [100, 120, 'E2'])
+  assert.deepEqual([updated.report.tickets[0].mergeMs, updated.report.unfinished], [70, []])
+  assert.equal(updated.report.cohortDigest, result(facts, { evidenceDigest: 'E2' }).cohortDigest)
+  assert.deepEqual(reopen(first), old)
+  assert.notEqual(freeze(facts, 121, { evidenceDigest: 'E2' }).receipt.digest, latest.receipt.digest)
+})
+
+test('a corrected experiment observation belongs to the supplied export only', () => {
+  const app = ['product', 'editor', 'game', 'v2'] as const
+  const metric = { id: 'latency', unit: 'ms', version: 1 } as const
+  const sample = { scope: app, subject: 'load', kind: 'sample', ...metric, source: 'first',
+    occurredMs: 90, observedMs: 95, value: 9, private: 'not a reference' } as const
+  const corrected = { ...sample, source: 'second', correction: 'first', observedMs: 110, value: 12 }
+  const options = { scope: app, definitions: [metric] }
+  const old = freeze([sample], 100, options)
+  assert.ok(!old.data.includes('not a reference'))
+  assert.equal(freezeMeasurement({ ...base, ...options, knownAtMs: 100, facts: [corrected] }, allow), 'incompatible-export')
+  const later = freeze([corrected], 110, { ...options, evidenceDigest: 'E2' })
+  assert.deepEqual(reopen(later).report.rows, [{ ...metric, eligible: 1, observed: 1, value: 12 }])
+  const copy = reopen(old)
+  copy.report.rows[0].value = 100
+  assert.equal(reopen(old).report.rows[0].value, 9)
+  assert.equal(readMeasurement(old.receipt, old.data, s => s[0] === 'product' && s[3] === 'v1'), 'forbidden')
+})
+
+test('the observation cutoff covers the full window and all supplied evidence, including mirrors', () => {
+  const created = event('t', 'created', 0)
+  for (const knownAtMs of [99, 100.5, Infinity, NaN]) {
+    assert.equal(freezeMeasurement({ ...base, knownAtMs, facts: [] }, allow), 'invalid-window')
+  }
+  for (const observedMs of [101, -1, NaN, Infinity]) {
+    assert.equal(freezeMeasurement({ ...base, knownAtMs: 100,
+      facts: [created, { ...created, observedMs }] }, allow), 'incompatible-export')
+  }
+  assert.equal(freezeMeasurement({ ...base, knownAtMs: 100, definitions: [{ ...merge, version: 2 }], facts: [] }, allow), 'unsupported-version')
+  const report = reopen(freeze([created, event('t', 'merged', 100)]))
+  assert.deepEqual(report.report.unfinished, [{ subject: 't', ageMs: 100 }])
+})
+
+test('every read rechecks scope and matches the original receipt without recollecting facts', () => {
+  const created = event('ticket', 'created', 5)
+  let reads = 0, allowed = true
+  const grant = () => allowed
+  const query = { ...base, knownAtMs: 100, get facts() { reads++; return [created] } }
+  assert.equal(freezeMeasurement(query, () => false), 'forbidden')
+  assert.equal(reads, 0)
+  const first = freezeMeasurement(query, grant)
+  assert.ok(typeof first === 'object')
+  const { receipt, data } = first, another = freeze([event('other', 'created', 3)])
+  for (let i = 0; i < 20; i++) assert.deepEqual(reopen(first).report.unfinished, [{ subject: 'ticket', ageMs: 95 }])
+  assert.equal(reads, 1)
+  assert.equal(readMeasurement(receipt, another.data, grant), 'invalid-report')
+  assert.equal(readMeasurement(receipt, data + ' ', grant), 'invalid-report')
+  for (const change of [{ scope: ['factory', 'different', 'v1'] as const }, { knownAtMs: 101 }, { fromMs: 1 },
+    { untilMs: 99 }, { evidenceDigest: 'E2' }]) {
+    assert.equal(readMeasurement({ ...receipt, ...change }, data, grant), 'invalid-report')
+  }
+  allowed = false
+  assert.equal(readMeasurement(receipt, data, grant), 'forbidden')
+  assert.equal(readMeasurement(receipt, 'broken', () => { throw Error('unavailable') }), 'forbidden')
+  const foreign = { ...created, observedMs: 101, scope: ['factory', 'different', 'v1'] as const }
+  assert.equal(freezeMeasurement({ ...base, knownAtMs: 100, facts: [created, foreign] }, allow), 'forbidden')
+})
+
+test('freezing reads only declared fields and cannot stamp a different observation time', () => {
+  let reads = 0
+  const first = { ...event('t', 'created', 1), get observedMs() { reads++; return reads === 1 ? 100 : 101 },
+    get attachment(): never { throw Error('must not open attachments') } }
+  const report = reopen(freeze([first]))
+  assert.equal(reads, 1)
+  assert.equal(report.report.trail[0].observedMs, 100)
+  const foreign = { ...event('t', 'created', 1), scope: ['factory', 'other', 'repo'] as const,
+    get observedMs(): never { throw Error('must not read another project') } }
+  assert.equal(freezeMeasurement({ ...base, knownAtMs: 100, facts: [foreign] }, allow), 'forbidden')
 })
