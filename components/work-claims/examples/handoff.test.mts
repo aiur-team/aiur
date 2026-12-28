@@ -55,7 +55,18 @@ function fixture(t: TestContext) {
     assert.ok(result.kind === 'hold', JSON.stringify(result))
     return result.reason
   }
-  return { home, checkout, git, write, commit, base, head, desk, assignment, evidence, run, held }
+  // Run the command with a Git that does one extra thing for a matching call.
+  const wrapped = (match: string, extra: string) => {
+    const real = execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim()
+    const bin = join(home, 'bin'), file = join(home, 'evidence.json')
+    mkdirSync(bin)
+    writeFileSync(file, JSON.stringify(evidence()))
+    writeFileSync(join(bin, 'git'), '#!/bin/sh\ncase "$*" in *' + match + '*) ' + extra + ';; esac\nexec "' + real + '" "$@"\n')
+    chmodSync(join(bin, 'git'), 0o700)
+    const { status, stdout, stderr } = spawnSync(process.execPath, [command, file, checkout], { env: { PATH: bin + ':' + process.env.PATH }, encoding: 'utf8', timeout: 15_000 })
+    return [status, stdout, stderr]
+  }
+  return { home, checkout, git, write, commit, base, head, desk, assignment, evidence, run, held, wrapped }
 }
 
 test('a finished checkout gives a stable report that a reopened desk records', t => {
@@ -235,27 +246,15 @@ test('an ambiguous checkout gives a hold and no report', t => {
 })
 
 test('a checkout that changes while it is read gives a hold', t => {
-  const { home, checkout, evidence } = fixture(t), real = execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim()
-  const bin = join(home, 'bin'), file = join(home, 'evidence.json')
-  mkdirSync(bin)
-  writeFileSync(file, JSON.stringify(evidence()))
+  const { checkout, wrapped } = fixture(t)
   // Another process saves a file between the two readings.
-  writeFileSync(join(bin, 'git'), '#!/bin/sh\ncase "$*" in *diff-tree*) echo late > "' + join(checkout, 'late.txt') + '";; esac\nexec "' + real + '" "$@"\n')
-  chmodSync(join(bin, 'git'), 0o700)
-  const run = spawnSync(process.execPath, [command, file, checkout], { env: { PATH: bin + ':' + process.env.PATH }, encoding: 'utf8', timeout: 15_000 })
-  assert.deepEqual([run.status, run.stdout, run.stderr], [2, '', 'Hold. the checkout changed during the report. No report was made.\n'])
+  assert.deepEqual(wrapped('diff-tree', 'echo late > "' + join(checkout, 'late.txt') + '"'), [2, '', 'Hold. the checkout changed during the report. No report was made.\n'])
 })
 
 test('a folder that Git cannot read gives a hold and never a clean report', t => {
-  const { home, checkout, evidence, held } = fixture(t), real = execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim()
-  const bin = join(home, 'bin'), file = join(home, 'evidence.json')
-  mkdirSync(bin)
-  writeFileSync(file, JSON.stringify(evidence()))
+  const { checkout, held, wrapped } = fixture(t)
   // Git exits 0 for both readings and only warns.
-  writeFileSync(join(bin, 'git'), '#!/bin/sh\ncase "$*" in *status*) echo "warning: could not open directory \'private-folder/\': Permission denied" >&2;; esac\nexec "' + real + '" "$@"\n')
-  chmodSync(join(bin, 'git'), 0o700)
-  const run = spawnSync(process.execPath, [command, file, checkout], { env: { PATH: bin + ':' + process.env.PATH }, encoding: 'utf8', timeout: 15_000 })
-  assert.deepEqual([run.status, run.stdout, run.stderr], [2, '', 'Hold. Git cannot confirm the branch, the head and the assigned base. No report was made.\n'])
+  assert.deepEqual(wrapped('status', 'echo "warning: could not open directory private-folder/: Permission denied" >&2'), [2, '', 'Hold. Git cannot confirm the branch, the head and the assigned base. No report was made.\n'])
 
   if (process.getuid?.() === 0) return // Root can read every folder.
   const folder = join(checkout, 'private-folder')
@@ -265,9 +264,11 @@ test('a folder that Git cannot read gives a hold and never a clean report', t =>
   try { assert.match(held(), /Git cannot confirm/) } finally { chmodSync(folder, 0o700) }
 })
 
-test('a file name that is not valid text gives a hold', { skip: process.platform !== 'linux' }, t => {
-  const { checkout, commit, evidence, held } = fixture(t)
-  writeFileSync(Buffer.concat([Buffer.from(join(checkout, 'src/')), Buffer.from([0xff])]), 'x')
+test('a file name that is not valid text gives a hold', t => {
+  const { checkout, commit, evidence, held, wrapped } = fixture(t)
+  assert.deepEqual(wrapped('status', "printf '?? src/\\377\\0'"), [2, '', 'Hold. Git cannot confirm the branch, the head and the assigned base. No report was made.\n'])
+  // Some file systems, for example on macOS, refuse such a name.
+  try { writeFileSync(Buffer.concat([Buffer.from(join(checkout, 'src/')), Buffer.from([0xff])]), 'x') } catch { return }
   assert.match(held(), /Git cannot confirm/)
   assert.match(held(evidence(commit())), /Git cannot confirm/)
 })
