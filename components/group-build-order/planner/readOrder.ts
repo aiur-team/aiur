@@ -2,6 +2,11 @@ const kinds = ['depends_on', 'gates', 'contains', 'serializes_with', 'suggested_
 type Edge = { kind: typeof kinds[number], from: string, to: string }
 type Links = Map<string, { to: string, path: string }[]>
 
+/** @internal Shared by the graph parser and the typed read binding. */
+export function isEdgeKind(value: unknown): value is Edge['kind'] {
+  return kinds.some(kind => kind === value)
+}
+
 class InvalidOrder extends Error {
   path: string
   cycle?: string[]
@@ -105,8 +110,8 @@ export function readOrder(input: unknown) {
     const edges = list(raw.edges, 'edges').map((item, i): Edge => {
       const path = 'edges[' + i + ']'
       const row = record(item, path)
-      const kind = kinds.find(k => k === row.kind)
-      if (!kind) throw new InvalidOrder(path + '.kind', 'Unknown edge kind')
+      const { kind } = row
+      if (!isEdgeKind(kind)) throw new InvalidOrder(path + '.kind', 'Unknown edge kind')
       const from = ticket(row.from, path + '.from')
       if (kind === 'gates') {
         const to = key(row.to, path + '.to')

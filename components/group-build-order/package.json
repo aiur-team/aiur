@@ -5,6 +5,8 @@
   "license": "Apache-2.0",
   "type": "module",
   "files": [
+    "dist/orderShow.js", "dist/orderShow.d.ts",
+    "dist/orderReader.js", "dist/orderReader.d.ts",
     "dist/readOrder.js", "dist/readOrder.d.ts",
     "dist/analyzeOrder.js", "dist/analyzeOrder.d.ts",
     "dist/scope.js", "dist/scope.d.ts",
@@ -19,6 +21,7 @@
   "exports": {
     "./review": { "types": "./dist/review.d.ts", "import": "./dist/review.js" },
     "./review.css": "./dist/review.css",
+    "./orderShow": { "types": "./dist/orderShow.d.ts", "import": "./dist/orderShow.js" },
     "./readOrder": { "types": "./dist/readOrder.d.ts", "import": "./dist/readOrder.js" },
     "./analyzeOrder": { "types": "./dist/analyzeOrder.d.ts", "import": "./dist/analyzeOrder.js" },
     "./scope": { "types": "./dist/scope.d.ts", "import": "./dist/scope.js" }
