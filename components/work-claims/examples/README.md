@@ -69,4 +69,20 @@ The worker keeps `evidence.json` private. `assignment` is the complete delivered
 
 Everything with `Reported` in its name repeats the worker. An empty `open` list, a clean checkout or a recorded return does not show that the worker stopped or that the work is correct. Before `desk.release`, the lead checks the source, the scope, the tests and the stopped worker independently.
 
-Run `node --test components/work-claims/examples/{desk,peer,handoff}.test.mts` from the trusted repository. The exercises use disposable files, real Node processes and injected clock readings. It makes no network requests.
+## Read the hosted result instead of typing it
+
+`observed.mts` prints the same report, but reads the branch and the hosted `V1 verification` check from GitHub. Use it for an open pull request of a maintainer into `v1`, from a trusted checkout of `v1`. The worker saves the delivered assignment record in a private file and states only whether its helpers stopped.
+
+```sh
+node components/work-claims/examples/observed.mts assignment.json work/42 <PR number> <checkout> stopped
+```
+
+It needs a signed-in `gh` and sends GET requests only. It reads everything twice and never runs code from the pull request. The lead repeats the command from its own trusted copy and checkout, and compares the digest.
+
+- **`passed` or `failed`** comes from the newest attempt for this exact commit. The pinned V1 workflow, its run, its job and the published check must agree on their IDs, and each finished with a normal conclusion. GitHub must link the run and the check to exactly this pull request, with the same head and the same base on `v1`. The author of the pull request must have started the run. A maintainer can rerun it.
+- **`check hosted unknown`** covers a pending, cancelled, missing or partial result, also of an earlier attempt that still runs, and an older run that was started again next to a newer one. It covers a missing link or a second linked pull request. It also covers a check with the same name from another app or workflow, and a run whose attempts do not each show one job. Look again later, or ask the lead.
+- **`Hold`** means that the pull request, its author or its branch does not match, GitHub did not answer, your last commit is not pushed, the reading took ten minutes or more, the `.github` folder is not the same at the assigned base, the base of the pull request and the head, or something changed during the reading. A push, a rerun and a move of the base are changes. GitHub removes the link after a merge, so run it while the pull request is open.
+
+The report names only the hosted check. Send the results of local checks separately, as your own statement. The assigned base and the base of the pull request can differ when `v1` moved. The hosted job tests the commit merged with `v1` at that time, so a later change of `v1` is not covered. A pass does not accept the work, approve it or release the assignment.
+
+Run `node --test components/work-claims/examples/{desk,peer,handoff,observed}.test.mts` from the trusted repository. The exercises use disposable files, real Node processes and injected clock readings. It makes no network requests.
