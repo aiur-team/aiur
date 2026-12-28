@@ -139,7 +139,8 @@ test('an entry that left the queue did not land, stays in the record and frees i
   await resumeQueue(store(), host, [one])
   assert.equal((await resumeQueue(store(), host, [ask('again', 'M', [1])])).at(-1)?.state, 'blocked', 'the first entry is still active')
   sim.left.add('one')
-  const left = { key: 'one', members: [{ pr: 1, head: 'h1' }], state: 'left', entry: 'E1', reason: 'checks failed' }
+  const followUp = { key: JSON.stringify(['o/r', 'main', 'native', 1, 'one', 'E1']), reason: 'checks failed' }
+  const left = { key: 'one', members: [{ pr: 1, head: 'h1' }], state: 'left', entry: 'E1', followUp }
   assert.deepEqual(await resumeQueue(store(), host, [one]), [left], 'the same key is never sent again')
   // Later reads cannot turn it into a landing, and a new key is a new operation.
   sim.left.clear()
@@ -150,12 +151,58 @@ test('an entry that left the queue did not land, stays in the record and frees i
   assert.deepEqual([saved.observation.kind, saved.request, saved.settlement?.kind], ['queued', one, 'left'])
 })
 
+test('only an exit for the exact journal entry releases its reservation', async t => {
+  const store = shared(t), { sim, host } = provider(), again = ask('again', 'M', [1])
+  await resumeQueue(store(), host, [ask('one', 'M', [1])])
+  sim.left.add('one')
+  type Exit = NonNullable<LandingRead['exit']>
+  const cases: ((exit: Exit) => void)[] = [
+    exit => { exit.complete = false },
+    exit => { exit.active = ['E1'] },
+    exit => { exit.tip = 'different' },
+    exit => { exit.request = { ...exit.request, repo: 'other/repo' } },
+    exit => { exit.request = { ...exit.request, generation: 2 } },
+    exit => { exit.request = { ...exit.request, entry: 'E2' } },
+    exit => { exit.request.proofRefs = ['changed while reading'] },
+  ]
+  for (const change of cases) {
+    const observer = { ...host, async landing(request: Submission) {
+      const result = await host.landing(request)
+      assert.ok(result?.exit)
+      change(result.exit)
+      return result
+    } }
+    assert.deepEqual(states(await resumeQueue(store(), observer, [again])), ['one queued', 'again blocked'])
+  }
+  assert.deepEqual(sim.sent, ['one'])
+  assert.deepEqual(states(await resumeQueue(store(), host, [])), ['one left'])
+})
+
+test('a failed membership read keeps its reservation while a neighboring PR lands', async t => {
+  const store = shared(t), { host, land, sim } = provider()
+  await resumeQueue(store(), host, [ask('one', 'M', [1]), ask('two', 'M', [2])])
+  land('two', 'S')
+  for (const failure of ['throw', 'reject']) {
+    const observer = { ...host, landing(request: Submission) {
+      if (request.key !== 'one') return host.landing(request)
+      if (failure === 'throw') throw new Error('reader offline')
+      return Promise.reject(new Error('reader offline'))
+    } }
+    const rows = await resumeQueue(store(), observer, [ask('retry', 'S', [1])])
+    assert.deepEqual(states(rows), ['one queued', 'two landed', 'retry blocked'])
+  }
+  assert.deepEqual(sim.sent, ['one', 'two'])
+})
+
 test('a group with proof for one member is not finished, and a later lost read does not erase that proof', async t => {
   const store = shared(t), { sim, host, land } = provider(), later = ask('later', 'S', [3], { generation: 2 })
   await resumeQueue(store(), host, [ask('pair', 'M', [1, 2])])
   land('pair', 'S')
   sim.proven = 1
   assert.deepEqual(states(await resumeQueue(store(), host, [later])), ['pair partial', 'later blocked'])
+  sim.left.add('pair')
+  assert.deepEqual(states(await resumeQueue(store(), host, [later])), ['pair partial', 'later blocked'])
+  sim.left.clear()
   sim.proven = 0
   assert.deepEqual(states(await resumeQueue(store(), host, [later])), ['pair partial', 'later blocked'])
   sim.proven = 2

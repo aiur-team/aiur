@@ -109,6 +109,14 @@ Keep the tested inputs fixed. Require [new evidence](../launch/REVIEW-CYCLE.md#d
 
 ### Recover a removed entry
 
+Call `resumeQueue(store, host, [])` from `@aiur/merge-queue/resume` to check prior entries without offering new work. Start each target with `{ operations: new Map() }` once. All writers and observers use the same serialized, durable store. Preserve each approved request, submission and final outcome together. If an older journal lacks the original approval, reconcile it with its owner before switching writers.
+
+| Observed result | What the caller does |
+| --- | --- |
+| Unknown or partial | Keep the reservation. A failed read for PR 8 can leave PR 9 free to finish. |
+| `left` | Use the stable follow-up key once. Leave the ticket open. Only offer a new key after fresh approval and admission checks. |
+| `landed` | Pass the confirmed target evidence to Tickets. Check release separately. |
+
 On ejection or a missing group, [Merge Queue](../components/BO-11.md#v1-11-c) reconciles the original admission, current membership, PR state, exact head and target history. Keep ambiguity pending. Confirm each landing as below. For a proven exit with no landing, [Tickets](#keep-an-owner) retains one responsible owner, next action and due check.
 
 | Current evidence | Next action |
