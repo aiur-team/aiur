@@ -76,14 +76,16 @@ reads Git locally. Only the host can commit or push.
    and grant **after** saving. Without a PR this example requires a reserved
    publication place. For an open PR, submit a complete batch only on its
    current failing head once all jobs are idle, including optional ones.
-   Advance just the assigned upstream by fast-forward
-   from the expected commit. Never open, approve or merge a PR here.
+   Fast-forward just the assigned upstream from the expected commit.
+   Never open, approve or merge a PR here.
 4. Keep a private durable journal outside the checkout. Persist intent before
-   each write. Stop on a missing or partial journal. On `held`, keep any
-   reported commit and resolve the reason.
-   Replay the identical request. After a lost reply the host must prove the
-   original operation and the observed destination. Uncertainty blocks another
-   submission. `published` records the confirmed advance.
+   each write. The host's `record`, `commit` and `push` must finish synchronously
+   under the lock and return `undefined`. The helper reads back each exact
+   journal entry before continuing. The host guarantees durability. Stop on
+   a missing or partial journal. On `held`, keep any reported commit and resolve
+   the reason. Replay the identical request. After a lost reply the host must
+   prove the original operation and the observed destination. Uncertainty
+   blocks another submission. `published` records the confirmed advance.
 
 The supervisor must fence all writers and enforce each precondition through
 the effect. If it cannot, withhold approval. A local lock cannot fence GitHub.

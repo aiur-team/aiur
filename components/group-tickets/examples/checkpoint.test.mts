@@ -130,6 +130,65 @@ test('one checked milestone advances only its assigned branch and preserves unfi
   assert.deepEqual(calls, { tests: 1, commits: 1, pushes: 1 })
 })
 
+for (const missing of ['saving', 'saved', 'sending', 'published'] as const) {
+  test('a lost ' + missing + ' journal write stops at that boundary and replays once', t => {
+    const { request, host, local, bare, ref, calls } = fixture(t)
+    const asked: string[] = []
+    const lossy: CheckpointHost = { ...host,
+      record(entry) { if (entry.state !== missing) host.record(entry) },
+      commit(...args) {
+        asked.push('commit')
+        host.commit(...args)
+      },
+      push(...args) {
+        asked.push('push')
+        host.push(...args)
+      }
+    }
+    const result = checkpoint(request, lossy)
+    const commit = local('rev-parse', 'HEAD')
+    assert.deepEqual(asked, missing === 'saving' ? [] : missing === 'published' ? ['commit', 'push'] : ['commit'])
+    assert.deepEqual(result, { status: 'held', reason: 'unconfirmed journal',
+      ...(missing !== 'saving' && { commit }) })
+    assert.equal(bare('rev-parse', ref), missing === 'published' ? commit : request.parent)
+    const resumed = checkpoint(request, host)
+    assert.deepEqual(resumed, { status: 'published', commit: bare('rev-parse', ref) })
+    assert.deepEqual(checkpoint(request, host), resumed)
+    assert.deepEqual(calls, { tests: 1, commits: 1, pushes: 1 })
+  })
+}
+
+test('a changed journal request under the right operation is never an acknowledgement', t => {
+  const { request, host, calls } = fixture(t)
+  let asked = false
+  const changed: CheckpointHost = { ...host,
+    record(entry) {
+      entry.request = { ...entry.request, paths: ['notes'] }
+      host.record(entry)
+    },
+    commit() { asked = true }
+  }
+  assert.deepEqual(checkpoint(request, changed), { status: 'held', reason: 'unconfirmed journal' })
+  assert.equal(asked, false)
+  assert.deepEqual(calls, { tests: 1, commits: 0, pushes: 0 })
+})
+
+test('a promise cannot confirm a synchronous journal, commit or push', t => {
+  const { request, host, calls, local } = fixture(t)
+  // @ts-expect-error An asynchronous journal cannot confirm persistence under the lock.
+  const record: CheckpointHost['record'] = async () => { throw new Error('journal offline') }
+  // @ts-expect-error An asynchronous commit can escape the lock.
+  const commit: CheckpointHost['commit'] = async (...args) => host.commit(...args)
+  // @ts-expect-error An asynchronous push can escape the lock.
+  const push: CheckpointHost['push'] = async (...args) => host.push(...args)
+  assert.deepEqual(checkpoint(request, { ...host, record }), { status: 'held', reason: 'unconfirmed journal' })
+  assert.deepEqual(checkpoint(request, { ...host, commit }), { status: 'held', reason: 'unconfirmed commit' })
+  const head = local('rev-parse', 'HEAD')
+  assert.deepEqual(checkpoint(request, { ...host, push }), { status: 'held', reason: 'unconfirmed push', commit: head })
+  assert.deepEqual(checkpoint(request, host), { status: 'published', commit: head })
+  assert.deepEqual(calls, { tests: 1, commits: 1, pushes: 1 })
+})
+
 test('a missing reply after a real push reconciles without repeating any work', t => {
   const { request, host, local, bare, ref, calls } = fixture(t)
   const lost: CheckpointHost = { ...host, push(...args) {
@@ -169,7 +228,7 @@ test('a lost commit reply needs independent proof, then resumes with the same ke
 test('no evidence of delivery means no second submission or fresh operation', t => {
   const { request, host, local, bare, ref, calls } = fixture(t)
   let attempts = 0
-  const disconnected = { ...host, push() { attempts++ } }
+  const disconnected: CheckpointHost = { ...host, push() { attempts++ } }
   const result = checkpoint(request, disconnected)
   const commit = local('rev-parse', 'HEAD')
   assert.deepEqual(result, { status: 'held', reason: 'unconfirmed push', commit })

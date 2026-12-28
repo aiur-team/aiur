@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
-import { isDeepStrictEqual } from 'node:util'
+import { isDeepStrictEqual, types } from 'node:util'
 import { assess } from '../../group-testing/src/assess.ts'
 import { latestChecks } from '../../pr-evidence-check/src/checks.ts'
 import { planBranch, type BranchTask } from '../src/branch.ts'
@@ -34,12 +34,12 @@ export interface CheckpointHost {
   checks(): Pick<Parameters<typeof assess>[0], 'required' | 'observations'>
   /** One current record per operation on this destination. Throw on missing or partial state. */
   records(): readonly Entry[]
-  record(entry: Entry): void
-  commit(request: Milestone, ref: string): void
+  record(entry: Entry): undefined
+  commit(request: Milestone, ref: string): undefined
   committed(op: string): string | null
   publication(commit: string): Publication
   remote(ref: string): { head: string, op: string | null } | null
-  push(request: Milestone, ref: string, commit: string): void
+  push(request: Milestone, ref: string, commit: string): undefined
 }
 
 /** Identity for existing authenticated test results, never a grant to act. */
@@ -129,6 +129,22 @@ function batch(request: Milestone, records: readonly Entry[]) {
 const held = (reason: string, commit?: string) =>
   ({ status: 'held', reason, ...(commit && { commit }) } as const)
 
+function synchronous(reply: unknown) {
+  // Observe a refused promise's rejection without starting a lazy thenable.
+  if (types.isPromise(reply)) void Promise.prototype.then.call(reply, undefined, () => {})
+  return reply === undefined
+}
+
+function recorded(host: CheckpointHost, expected: Entry) {
+  try {
+    if (!synchronous(host.record(structuredClone(expected)))) return false
+    const current = host.records().filter(row => row.request.op === expected.request.op)
+    return isDeepStrictEqual(current, [expected])
+  } catch {
+    return false
+  }
+}
+
 /** Call again with the identical milestone to reconcile a missing reply. Never resubmit it. */
 export function checkpoint(input: Milestone, host: CheckpointHost) {
   const request = structuredClone(input)
@@ -153,8 +169,8 @@ export function checkpoint(input: Milestone, host: CheckpointHost) {
       if (reason) return held(reason)
       if (!passed(request, host)) return held('local checks')
       entry = { request, state: 'saving' }
-      host.record(entry)
-      host.commit(request, ref)
+      if (!recorded(host, entry)) return held('unconfirmed journal')
+      if (!synchronous(host.commit(request, ref))) return held('unconfirmed commit')
     }
     if (entry.state === 'saving') {
       const commit = host.committed(op)
@@ -162,7 +178,7 @@ export function checkpoint(input: Milestone, host: CheckpointHost) {
           git(checkout, 'show', '-s', '--format=%P %T', commit) !== parent + ' ' + tree)
         return held('unconfirmed commit')
       entry = { request, state: 'saved', commit }
-      host.record(entry)
+      if (!recorded(host, entry)) return held('unconfirmed journal', commit)
     }
     const { commit } = entry
     if (entry.state === 'saved') {
@@ -174,12 +190,12 @@ export function checkpoint(input: Milestone, host: CheckpointHost) {
       if (reason) return held(reason, commit)
       if (!isDeepStrictEqual(host.approved('push'), request)) return held('push approval', commit)
       entry = { request, state: 'sending', commit }
-      host.record(entry)
-      host.push(request, ref, commit)
+      if (!recorded(host, entry)) return held('unconfirmed journal', commit)
+      if (!synchronous(host.push(request, ref, commit))) return held('unconfirmed push', commit)
     }
     const dest = host.remote(ref)
     if (dest?.head !== commit || dest.op !== op) return held('unconfirmed push', commit)
-    host.record({ request, state: 'published', commit })
+    if (!recorded(host, { request, state: 'published', commit })) return held('unconfirmed journal', commit)
     return { status: 'published', commit } as const
   } catch {
     if (entry?.state === 'saving') return held('unconfirmed commit')
