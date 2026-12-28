@@ -52,6 +52,11 @@ export type BuildHost = {
   views?: Partial<Record<Exclude<View, 'Kanban'>, Slot>>
   panels?: Partial<Record<'usage' | 'workers' | 'status', Slot>>
   runs?: RunReads
+  /** Optional Settings control for one independently authorized Project Runtime instance. */
+  newStarts?: (view: Pick<BuildView,'stamp'|'signal'|'lifetime'|'current'|'accepts'> &
+    { menu: HTMLElement, heading: HTMLElement }) => void
+  /** Owner-projected Requests addressed to this user. Requires a separately authorized Commands route. */
+  commands?: { stamp: BuildStamp, recipient: string, complete: boolean, count: number } | null
   ticket?: (context: TicketContext) => void
   links?: Partial<Record<Page, () => void>>
 }
@@ -63,6 +68,14 @@ const same = (a: BuildBinding, b: BuildBinding) =>
   (a.instance === undefined || named(a.instance))
 const matches = (a: BuildStamp, b: BuildStamp | null) => b && same(a,b) && a.generation === b.generation &&
   a.activityRevision === b.activityRevision && a.expiresAtMs === b.expiresAtMs && a.orderRevision === b.orderRevision && a.queueRevision === b.queueRevision
+
+function requestCount(host: BuildHost, stamp: BuildStamp) {
+  try {
+    const notice = host.commands
+    if (notice?.complete === true && notice.recipient === stamp.actor && count(notice.count) &&
+        matches(stamp,notice.stamp)) return notice.count
+  } catch { /* An unavailable Commands contribution must not retire Build. */ }
+}
 
 function read(host: BuildHost, stamp: BuildStamp, filter: Filters) {
   const value = host.read({ ...filter })
@@ -112,7 +125,7 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
   let selected: Selection | undefined, panel: AbortController | undefined
   const links: Partial<Record<Page, () => void>> = {}
   for (const [name, run] of Object.entries(host.links ?? {})) {
-    if (typeof run === 'function') links[name as Page] = () => { if (active && current(active)) run() }
+    if (name !== 'Commands' && typeof run === 'function') links[name as Page] = () => { if (active && current(active)) run() }
   }
   const frame = shell(host.theme ?? 'dark', links, life.signal)
   root.replaceChildren(frame.root)
@@ -135,6 +148,7 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
     delete state.reopen
     retire()
     if (turn !== revision || life.signal.aborted) return false
+    frame.linkCommands()
     frame.status.textContent = 'Unavailable'
     frame.build.append(node('p','kb-unavailable','Build unavailable'))
     return false
@@ -181,12 +195,24 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
     const { all, stamp } = data, { signal } = owner
     const gate = { stamp, signal, current:()=>current(owner), accepts:(sample: BuildStamp)=>!!matches(stamp,sample) && current(owner) }
     const runs = host.runs
+    const openCommands = host.links?.Commands
+    const requests = typeof openCommands === 'function' ? requestCount(host,stamp) : undefined
     const selectedRows = filterBoard(all,state.filters,filter=>gate.current() ? read(host,stamp,filter) : undefined,
       row=>agentTags(gate,row,runs))
     if (!current(owner)) return
     if (!selectedRows) return unavailable()
     const { board, menus, running } = selectedRows
-    if (runs && running !== undefined) frame.showRunning(running,signal)
+    if (runs && running !== undefined) frame.showCount('Build',running,signal)
+    frame.linkCommands(typeof openCommands === 'function' ? () => {
+      if (current(owner) && host.links?.Commands === openCommands) openCommands()
+    } : undefined)
+    if (requests !== undefined) frame.showCount('Commands',requests,signal)
+    try {
+      const slot = host.newStarts
+      slot?.({ ...gate, stamp:{...stamp}, lifetime:life.signal, menu:frame.menu, heading:frame.heading,
+        current:()=>current(owner) && host.newStarts === slot })
+    } catch { /* A missing Runtime control does not disable the board. */ }
+    if (!current(owner)) return
     const display = { ...state, density: state.density ?? (small ? 'line' : 'full') }
     const change = (mutate: () => void, key?: string) => {
       if (!current(owner)) return

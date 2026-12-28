@@ -11,6 +11,7 @@
     "dist/build-panel.js", "dist/build-panel.d.ts",
     "dist/build-fleet.js", "dist/build-fleet.d.ts",
     "dist/build-usage.js", "dist/build-usage.d.ts",
+    "dist/build-pause.js", "dist/build-pause.d.ts",
     "dist/build-fleet.css", "dist/build-usage.css",
     "dist/build.js", "dist/build.d.ts",
     "dist/build-ticket.js", "dist/build-ticket.d.ts",
@@ -40,6 +41,7 @@
   "aiurTypes": {
     "./build-fleet": "web",
     "./build-usage": "web",
+    "./build-pause": "web",
     "./shell": "web",
     "./navigation": "web",
     "./pulls": "web",
@@ -55,6 +57,7 @@
   "aiurPeers": {
     "./build-fleet": ["@aiur/build-activity-board"],
     "./build-usage": ["@aiur/build-activity-board"],
+    "./build-pause": ["@aiur/build-activity-board"],
     "./build": ["@aiur/build-activity-board"],
     "./build-list": ["@aiur/build-activity-board"],
     "./build-priority": ["@aiur/build-activity-board"],
@@ -85,6 +88,7 @@
     "./build-fleet": { "types": "./dist/build-fleet.d.ts", "import": "./dist/build-fleet.js" },
     "./build-fleet.css": "./dist/build-fleet.css",
     "./build-usage": { "types": "./dist/build-usage.d.ts", "import": "./dist/build-usage.js" },
+    "./build-pause": { "types": "./dist/build-pause.d.ts", "import": "./dist/build-pause.js" },
     "./build-usage.css": "./dist/build-usage.css",
     "./shell": { "types": "./dist/shell.d.ts", "import": "./dist/shell.js" },
     "./navigation": { "types": "./dist/navigation.d.ts", "import": "./dist/navigation.js" },

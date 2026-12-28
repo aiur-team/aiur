@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 
 // Type-check against the checkout. The browser must exercise the actual installed entry points.
 const entries = new Map([
+  ['../../src/build-pause.ts', '@aiur/dashboard/build-pause'],
   ['../../src/build-ticket-chat.ts', '@aiur/dashboard/build-ticket-chat'],
   ['../../src/build-fleet.ts', '@aiur/dashboard/build-fleet'],
   ['../../src/build-usage.ts', '@aiur/dashboard/build-usage'],

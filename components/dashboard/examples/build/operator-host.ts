@@ -1,5 +1,6 @@
 // One entirely local sample. Every renderer below comes from the installed packages.
 import { mountBuild, type BuildHost, type BuildStamp } from '../../src/build.ts'
+import { buildPause } from '../../src/build-pause.ts'
 import { buildList } from '../../src/build-list.ts'
 import { buildTimeline } from '../../src/build-timeline.ts'
 import { buildGantt } from '../../src/build-gantt.ts'
@@ -18,6 +19,27 @@ type Frame = TicketInput & {
   plan: BuildOrderRead
 }
 
+// Only the demo host simulates a Runtime. The installed switch never controls a real project here.
+function localPause(current: () => BuildStamp) {
+  const target = { host:'demo', project:current().project, instance:'studio', grantRevision:'local' }
+  let paused = false, generation = 1
+  const receipts = new Map<string, { key:string, generation:string, paused:boolean }>()
+  return buildPause({
+    target,
+    read:() => ({ ...target, stamp:current(), paused, generation:String(generation), pause:true, resume:true }),
+    async change(request, signal) {
+      if (signal.aborted || request.project !== target.project) return 'denied'
+      const prior = receipts.get(request.key)
+      if (prior) return prior
+      if (request.expectedGeneration !== String(generation)) return 'stale'
+      paused = request.action === 'pause'
+      const reply = { key:request.key, generation:String(++generation), paused }
+      receipts.set(request.key,reply)
+      return reply
+    },
+  })
+}
+
 function operator(root: HTMLElement, frames: Frame[]) {
   const life = new AbortController()
   const { signal } = life
@@ -34,6 +56,7 @@ function operator(root: HTMLElement, frames: Frame[]) {
   const ticket = operatorTicket(() => frame,signal)
   const build = mountBuild(root,{
     path:'/build', binding:frame.binding, signal, ticket, runs,
+    newStarts:localPause(()=>frame.stamp),
     theme:matchMedia('(prefers-color-scheme: light)').matches?'light':'dark',
     now:() => frame.now,
     current:() => signal.aborted ? null : frame.stamp,

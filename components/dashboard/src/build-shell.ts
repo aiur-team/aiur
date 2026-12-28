@@ -64,13 +64,21 @@ function dragRail(root: HTMLElement, desktop: MediaQueryList, signal: AbortSigna
   return grip
 }
 
+function route(item: HTMLButtonElement, name: Page, run?: () => void) {
+  item.disabled = !run
+  item.onclick = run ?? null
+  item.title = run ? name : name + ' unavailable'
+  if (run) item.removeAttribute('aria-disabled')
+  else item.setAttribute('aria-disabled','true')
+}
+
 function navigation(links: Partial<Record<Page, () => void>>, home: () => void) {
   const sidebar = node('aside', 'sidenav aiur-shell__sidebar')
   const rail = node('div', 'aiur-shell__rail has-meters')
   const nav = labelled(node('nav', 'sidenav-nav aiur-shell__nav'), 'Views')
-  const build = node('button')
+  const counted = { Build:node('button'), Commands:node('button') }
   for (const name of pages) {
-    const item = name === 'Build' ? build : node('button')
+    const item = name === 'Build' || name === 'Commands' ? counted[name] : node('button')
     item.className = 'snav aiur-shell__item'
     item.type = 'button'
     item.title = name
@@ -80,31 +88,26 @@ function navigation(links: Partial<Record<Page, () => void>>, home: () => void) 
     if (name === 'Build') {
       item.setAttribute('aria-current','page')
       item.onclick = home
-    } else {
-      const run = links[name]
-      if (run) item.onclick = run
-      else {
-        item.title = name + ' unavailable'
-        item.disabled = true
-        item.setAttribute('aria-disabled','true')
-      }
-    }
+    } else route(item,name,links[name])
     nav.append(item)
   }
   rail.append(nav)
   sidebar.append(rail)
-  function showRunning(count: number, signal: AbortSignal) {
-    const badge = node('span','snav-c aiur-shell__count',String(count))
-    badge.title = count + (count === 1 ? ' ticket' : ' tickets') + ' running in this snapshot'
+  function showCount(page: keyof typeof counted, count: number, signal: AbortSignal) {
+    const item = counted[page], commands = page === 'Commands'
+    const badge = node('span','snav-c aiur-shell__count' + (commands ? ' attn' : ''),String(count))
+    badge.title = commands ? count + (count === 1 ? ' open request' : ' open requests') + ' for you'
+      : count + (count === 1 ? ' ticket' : ' tickets') + ' running in this snapshot'
     badge.setAttribute('aria-hidden','true')
-    build.setAttribute('aria-description',badge.title)
-    build.append(badge)
+    item.setAttribute('aria-description',badge.title)
+    if (!commands || count > 0) item.append(badge)
     signal.addEventListener('abort', () => {
       badge.remove()
-      build.removeAttribute('aria-description')
+      item.removeAttribute('aria-description')
     }, { once:true })
   }
-  return { sidebar, rail, showRunning }
+  function linkCommands(run?: () => void) { route(counted.Commands,'Commands',run) }
+  return { sidebar, rail, showCount, linkCommands }
 }
 
 function settings(root: HTMLElement, signal: AbortSignal) {
@@ -140,13 +143,14 @@ function settings(root: HTMLElement, signal: AbortSignal) {
   }
   document.addEventListener('pointerdown', closeOutside, { signal })
   document.addEventListener('focusin', closeOutside, { signal })
-  return host
+  return { host, menu }
 }
 
 function top(root: HTMLElement, signal: AbortSignal) {
   const heading = node('header','ax-top aiur-shell__topbar')
   const brand = node('div', 'ax-brand aiur-shell__brand')
-  brand.append(node('span','brand-logo aiur-shell__logo'), node('span','wm aiur-shell__wordmark', 'aiur'), settings(root, signal))
+  const { host, menu } = settings(root,signal)
+  brand.append(node('span','brand-logo aiur-shell__logo'), node('span','wm aiur-shell__wordmark', 'aiur'), host)
   const title = node('div','ax-title aiur-page__header')
   const label = node('b','','Build')
   label.setAttribute('role','heading')
@@ -156,7 +160,7 @@ function top(root: HTMLElement, signal: AbortSignal) {
   status.setAttribute('role','status')
   title.append(label, status)
   heading.append(brand, title)
-  return { heading, label, status }
+  return { heading, label, status, menu }
 }
 
 /** @internal */
@@ -167,14 +171,14 @@ export function shell(theme: Theme, links: Partial<Record<Page, () => void>>, si
   const body = node('div', 'build-body')
   const main = node('main','app-shell')
   const frame = node('div', 'ax-frame aiur-shell aiur-shell--dashboard')
-  const { heading, label, status } = top(root, signal)
+  const { heading, label, status, menu } = top(root, signal)
   const layout = node('div','app-layout aiur-shell__body')
   const page = labelled(node('section','dashboard-shell aiur-page'),'Build')
   const build = node('div','bd-root kanban-view')
   build.dataset.node = 'build-root'
   page.append(build)
   const desktop = matchMedia('(min-width: 961px)')
-  const { sidebar, rail, showRunning } = navigation(links, () => {
+  const { sidebar, rail, showCount, linkCommands } = navigation(links, () => {
     root.scrollTo(0, 0)
     body.scrollTo(0, 0)
   })
@@ -204,7 +208,7 @@ export function shell(theme: Theme, links: Partial<Record<Page, () => void>>, si
     signal.addEventListener('abort', () => usage.remove(), { once: true })
     place()
   }
-  return { root, main, build, label, status, placeUsage, showRunning }
+  return { root, main, build, heading, menu, label, status, placeUsage, showCount, linkCommands }
 }
 
 /** @internal */
