@@ -24,6 +24,19 @@ test('Active totals exclude deferred devices and their final report without hidi
   assert.equal(data.find(t=>t.id===plan.capstone)?.n,9343)
 })
 
+test('Finishing the active queue still leaves Tests waiting for the final device report',()=>{
+  const {data}=project(plan,saved)
+  const finished=activeTickets(data,plan.capstone).map(t=>({...t,state:'done' as const}))
+  const pending={...data.find(t=>t.id===plan.capstone)!,state:'waiting' as const}
+  const products=plan.products.filter((p:{name:string})=>p.name==='Tests')
+  assert.equal(finished.length,278)
+  assert.equal(pending.n,9343)
+  const waiting=productProgress(products,[...finished,pending])
+  assert.deepEqual([waiting.complete,waiting.partial,waiting.tools],[0,1,1])
+  const reported=productProgress(products,[...finished,{...pending,state:'done'}])
+  assert.deepEqual([reported.complete,reported.partial,reported.tools],[1,0,2])
+})
+
 test('Product progress reads every original ticket and keeps separate components outside the count',()=>{
   const {data}=project(plan,saved)
   const mapped=plan.products?.flatMap((p:{owners:string[]})=>p.owners)

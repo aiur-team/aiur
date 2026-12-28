@@ -67,7 +67,7 @@ h1,h2,h3,p,dl,dd{margin:0}svg{flex-shrink:0;vertical-align:middle;display:inline
 .summary em{color:var(--ok);font-family:var(--mono)}
 .outside{width:100%;text-wrap:pretty;margin:.1rem 0}
 .outside b{color:var(--ink-2);font-weight:600}
-.outside b::after{content:"·";margin:0 .3rem 0 .45rem}
+.outside + .outside{margin-top:0}
 .stat.recheck{--tone:var(--pending);background:color-mix(in srgb,var(--tone) 7%,transparent);padding:.24rem .45rem}
 .stats{gap:.65rem;flex-wrap:wrap}
 .stat,.state{gap:.32rem;font-size:.89rem;font-weight:550;white-space:nowrap;color:var(--tone)}

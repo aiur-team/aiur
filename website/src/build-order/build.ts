@@ -53,12 +53,13 @@ function summarize(){
   $('#kinds').innerHTML=kindChoices(data)
   $('#totals').innerHTML=`<div class="completion">
     ${rollup ? `<div class="metric"><span>Components</span><b>${rollup.complete}<small> / ${rollup.total}</small></b><em>${rollup.partial} partial</em></div>
-      <div class="metric"><span>Active tools</span><b>${rollup.tools}<small> / ${rollup.active}</small></b>
+      <div class="metric"><span>Tools</span><b>${rollup.tools}<small> / ${rollup.active}</small></b>
         <em title="Phone and Watch">${rollup.deferred} deferred<span class="sr"> (Phone and Watch)</span></em></div>` : ''}
     <button class="metric summary" title="All original tickets, including ${deferred} deferred and the final report" data-status="done" aria-pressed="${state==='done'}">
       <span>All tickets</span><strong>${countDone(data)}<small> / ${data.length}</small></strong><em>${rate(data)}%</em></button>
     </div>
-    ${rollup ? `<p class="outside"><b>${rollup.outside} outside this plan</b> Verify and Donate have tools. Aiur and Updates are designs.</p>` : ''}
+    ${rollup ? `<p class="outside">Components and tools count all original tickets, including the final report.</p>
+      <p class="outside"><b>${rollup.outside} outside this plan.</b> Verify and Donate have tools. Aiur and Updates are designs.</p>` : ''}
     <div class="stats">${buttons}</div>
     ${recheck ? `<button class="stat recheck" data-status="recheck" aria-pressed="${state==='recheck'}"
       title="${filters.recheck}" aria-label="${filters.recheck} (${recheck})">${icon('refresh',14)}<b>${recheck}</b> to recheck</button>` : ''}`
