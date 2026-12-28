@@ -148,7 +148,11 @@ test('selection follows cross-package runtime and type imports in the consumer d
 
 test('the public docs example follows the installed verifier, guide and both rendered styles', () => {
   const spec = owner('documentation-site', 'test/public-site.spec.ts')
-  for (const path of ['documentation-site/src/publication.ts', 'documentation-site/examples/embed.md',
+  for (const file of ['LICENSE', 'NOTICE', 'scripts/packages/compile.mts']) {
+    assert.ok(tests(select(file), spec), file)
+  }
+  for (const path of ['conversation-widget/src/media.ts', 'conversation-widget/package.json',
+    'documentation-site/src/publication.ts', 'documentation-site/examples/embed.md',
     'group-build-order/styles/review.css', 'ui-kit/styles/scoped-controls.css']) {
     assert.ok(tests(select('components/' + path), spec), path)
   }

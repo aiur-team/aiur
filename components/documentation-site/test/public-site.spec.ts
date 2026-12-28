@@ -48,13 +48,41 @@ test('a current preview and matching production SHA cannot mask stale production
   assert.equal(publication(current, { ...production, pages: { ...current.pages, 'guide.md': '' } }), 'unverified')
 })
 
+test('BO-56 publication verdicts across 145 combinations of origin, response and page coverage', () => {
+  const build = { revision, pages: { home: 'new', guide: 'new' } }
+  assert.equal(publication(build), 'unverified')
+  let cases = 1
+  const options = [null, 'old', 'new']
+  for (const home of options) for (const guide of options) for (const extra of [false, true]) {
+    const pages: Record<string, string> = {}
+    if (home) pages.home = home
+    if (guide) pages.guide = guide
+    if (extra) pages.retired = 'old'
+    for (const observed of [revision, 'b'.repeat(40)]) {
+      const same = observed === revision && home === 'new' && guide === 'new' && !extra
+      for (const origin of ['production', 'preview'] as const) for (const status of [200, 500]) {
+        const answer = publication(build, { revision: observed, pages, origin, status })
+        const expected = origin === 'preview' || status === 500 ? 'unverified' : same ? 'verified' : 'stale'
+        assert.equal(answer, expected)
+        cases++
+      }
+    }
+  }
+  assert.equal(cases, 145)
+})
+
 test('read the generated VitePress data only once, without evaluating scripts or guessing a revision', () => {
   const raw = JSON.stringify(current.pages)
   const html = markup(raw)
   assert.deepEqual(readPublication(html), current)
   const unusual = { 'nested_/guide_漢字.md': 'DG-7vS_R' }
   assert.deepEqual(readPublication(markup(JSON.stringify(unusual))), { revision, pages: unusual })
+  assert.deepEqual(readPublication('<!-- build -->' + html), current)
   for (const body of ['', html + html, html.slice(html.indexOf('<body>')), html.replace('<script>', '<code>'),
+    '<!--' + html + '-->', html.replace('<script>', '<!--<script>').replace('</script>', '</script>-->'),
+    html.replace('<meta', '<!--<meta').replace('</head>', '--></head>'),
+    html.replace('</script>', ';window.__VP_HASH_MAP__={}</script>'),
+    html.replace('</script>', ';noop()</script>'), html + '<script>window.__VP_HASH_MAP__ = {}</script>',
     html.replace('window.', '/* unrelated example */window.'), html.replace('JSON.parse(', 'JSON.parse(call('),
     markup(raw, 'abcdef'), markup(raw, ''), markup(raw, '0'.repeat(40))]) {
     assert.equal(readPublication(body), undefined)
@@ -71,8 +99,10 @@ test('an independent consumer verifies the served pages with the published subpa
     const out = join(home, 'out')
     mkdirSync(out)
     const [docs] = pack(out, ['documentation-site'])
-    const resolve = install(home, 'check', docs)
-    const api: typeof import('../src/publication.ts') = await import(resolve(docs, './publication'))
+    install(home, 'check', docs)(docs, './publication')
+    const entry = join(home, 'check', 'viewer.mjs')
+    writeFileSync(entry, "export * from '@aiur/documentation-site/publication'\n")
+    const api: typeof import('../src/publication.ts') = await import(entry)
     const observed = api.readPublication(markup(JSON.stringify(current.pages)))
     assert.ok(observed)
     assert.equal(api.publication(current, { ...observed, origin: 'production', status: 200 }), 'verified')
@@ -113,7 +143,12 @@ function example(widget: Tar, entry: string) {
   assert.ok(markup, 'Missing offline example')
   const html = markup.replace('${credits}', () => credits).replace("${code.toString('base64')}", code.toString('base64'))
   const digest = sha(readFileSync(widget.file))
-  assert.ok(guide.includes(digest + ' "$file"'), 'Archive differs from the pinned example')
+  // npm preserves the checkout's file modes in tar headers. Compare every installed byte
+  // by relative path, independent of the host umask. The recipe still pins its original archive.
+  const contents = widget.contents.map(path => [path, sha(readFileSync(join(entry, '../..', path)))])
+  assert.equal(sha(JSON.stringify(contents)), '264bdccede59c016c9b60b80c7069ddb06ca59df8385fe2110817b1704354fa1')
+  const original = '0e21a8c30b9beefbca8a026e9dd79c53bf2580a589ce1c0bb75664dc4a6867f5'
+  assert.ok(guide.includes(original + ' "$file"'), 'Missing original example pin')
   assert.ok(guide.includes("sha !== '" + sha(code) + "'"), 'Different binder')
   assert.ok(guide.includes(sha(html) + ' index.html'), 'Different HTML')
   return { html, digest, version: widget.owner.manifest.version, package: widget.owner.manifest.name }
