@@ -41,7 +41,7 @@ function fixture(t: TestContext) {
   assert.ok(typeof assignment === 'object')
   assert.ok(desk().acknowledge(assignment))
   const evidence = (at = head): Evidence => ({
-    assignment, branch: 'work/42', helpers: 'stopped', upstream: { head: at, observedAtMs: now },
+    assignment, branch: 'work/42', helpers: 'stopped', upstream: { repoId: 'R', ref: 'refs/heads/work/42', head: at, observedAtMs: now },
     checks: { unit: { head: at, clean: true, passed: true } },
   })
   const run = (value: unknown = evidence(), at = now): Report => {
@@ -68,7 +68,7 @@ test('a finished checkout gives a stable report that a reopened desk records', t
   // Git would normally refresh its index after a new file time.
   utimesSync(join(checkout, 'src/a.ts'), 1, 1)
   const file = join(home, 'evidence.json'), index = readFileSync(join(checkout, '.git/index'))
-  writeFileSync(file, JSON.stringify({ ...evidence(), upstream: { head, observedAtMs: Date.now() } }))
+  writeFileSync(file, JSON.stringify({ ...evidence(), upstream: { ...evidence().upstream, observedAtMs: Date.now() } }))
   const start = () => spawnSync(process.execPath, [command, file, checkout], { env: { PATH: process.env.PATH }, encoding: 'utf8', timeout: 15_000 })
   const first = start()
   assert.equal(first.status, 0, first.stderr)
@@ -103,10 +103,13 @@ test('a push is confirmed only by a recent server reading of this head', t => {
   const { git, head, evidence, run } = fixture(t)
   // A local tracking branch at this head changes nothing.
   git('update-ref', 'refs/remotes/origin/work/42', head)
+  const good = evidence().upstream
   for (const [upstream, state] of [
-    [null, 'unknown'], [undefined, 'unknown'], [{ head }, 'unknown'], [{ head: 'HEAD', observedAtMs: now }, 'unknown'],
-    [{ head, observedAtMs: now - 599_999 }, 'same'], [{ head, observedAtMs: now - 600_000 }, 'unknown'], [{ head, observedAtMs: now + 1 }, 'unknown'],
-    [{ head: 'd'.repeat(40), observedAtMs: now }, 'different'],
+    [null, 'unknown'], [undefined, 'unknown'], [{ head }, 'unknown'], [{ ...good, head: 'HEAD' }, 'unknown'],
+    [{ ...good, repoId: 'other' }, 'unknown'], [{ ...good, repoId: undefined }, 'unknown'], [{ ...good, ref: 'refs/heads/v1' }, 'unknown'],
+    [{ ...good, ref: 'refs/remotes/origin/work/42' }, 'unknown'], [{ ...good, ref: 'work/42' }, 'unknown'],
+    [{ ...good, observedAtMs: now - 599_999 }, 'same'], [{ ...good, observedAtMs: now - 600_000 }, 'unknown'], [{ ...good, observedAtMs: now + 1 }, 'unknown'],
+    [{ ...good, head: 'd'.repeat(40) }, 'different'],
   ] as const) {
     const report = run({ ...evidence(), upstream })
     assert.equal(report.upstreamReported, state)
@@ -184,6 +187,32 @@ test('ignore rules, index flags and settings cannot hide assigned or tracked edi
   }
 })
 
+test('a checkout with its own filter or a submodule gives a hold before Git can start a command', t => {
+  const { home, checkout, git, write, head, held } = fixture(t), marker = join(home, 'started')
+  const include = join(home, 'extra.config')
+  write('.gitattributes', '*.ts filter=local\n')
+  for (const kind of ['clean', 'process']) for (const place of ['local', 'included']) {
+    const key = 'filter.local.' + kind, run = 'touch "' + marker + '"; cat'
+    if (place === 'local') git('config', key, run)
+    else {
+      git('config', '--file', include, key, run)
+      git('config', 'include.path', include)
+    }
+    utimesSync(join(checkout, 'src/a.ts'), 1, 1)
+    assert.match(held(), /filter or a submodule/, kind + ' ' + place)
+    assert.equal(existsSync(marker), false, 'The report started a filter')
+    git('config', '--unset', place === 'local' ? key : 'include.path')
+    rmSync(include, { force: true })
+  }
+  // The filter would have run, so its absence above comes from the hold.
+  git('config', 'filter.local.clean', 'touch "' + marker + '"; cat')
+  git('status')
+  assert.equal(existsSync(marker), true)
+  git('config', '--unset', 'filter.local.clean')
+  git('update-index', '--add', '--cacheinfo', '160000,' + head + ',nested')
+  assert.match(held(), /filter or a submodule/)
+})
+
 test('a checkout without a change is no finished work', t => {
   const { git, base, evidence, run } = fixture(t)
   git('reset', '-q', '--hard', base)
@@ -215,6 +244,46 @@ test('a checkout that changes while it is read gives a hold', t => {
   chmodSync(join(bin, 'git'), 0o700)
   const run = spawnSync(process.execPath, [command, file, checkout], { env: { PATH: bin + ':' + process.env.PATH }, encoding: 'utf8', timeout: 15_000 })
   assert.deepEqual([run.status, run.stdout, run.stderr], [2, '', 'Hold. the checkout changed during the report. No report was made.\n'])
+})
+
+test('a folder that Git cannot read gives a hold and never a clean report', t => {
+  const { home, checkout, evidence, held } = fixture(t), real = execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim()
+  const bin = join(home, 'bin'), file = join(home, 'evidence.json')
+  mkdirSync(bin)
+  writeFileSync(file, JSON.stringify(evidence()))
+  // Git exits 0 for both readings and only warns.
+  writeFileSync(join(bin, 'git'), '#!/bin/sh\ncase "$*" in *status*) echo "warning: could not open directory \'private-folder/\': Permission denied" >&2;; esac\nexec "' + real + '" "$@"\n')
+  chmodSync(join(bin, 'git'), 0o700)
+  const run = spawnSync(process.execPath, [command, file, checkout], { env: { PATH: bin + ':' + process.env.PATH }, encoding: 'utf8', timeout: 15_000 })
+  assert.deepEqual([run.status, run.stdout, run.stderr], [2, '', 'Hold. Git cannot confirm the branch, the head and the assigned base. No report was made.\n'])
+
+  if (process.getuid?.() === 0) return // Root can read every folder.
+  const folder = join(checkout, 'private-folder')
+  mkdirSync(folder)
+  writeFileSync(join(folder, 'work'), 'unsaved')
+  chmodSync(folder, 0)
+  try { assert.match(held(), /Git cannot confirm/) } finally { chmodSync(folder, 0o700) }
+})
+
+test('a file name that is not valid text gives a hold', { skip: process.platform !== 'linux' }, t => {
+  const { checkout, commit, evidence, held } = fixture(t)
+  writeFileSync(Buffer.concat([Buffer.from(join(checkout, 'src/')), Buffer.from([0xff])]), 'x')
+  assert.match(held(), /Git cannot confirm/)
+  assert.match(held(evidence(commit())), /Git cannot confirm/)
+})
+
+test('a staged edit stays visible after the file itself is put back', t => {
+  const { git, write, run } = fixture(t)
+  for (const [name, count] of [['src/a.ts', { inScope: 1, outOfScope: 0, hidden: 0 }], ['other.ts', { inScope: 0, outOfScope: 1, hidden: 0 }]] as const) {
+    const before = git('show', 'HEAD:' + name) + '\n'
+    write(name, 'staged\n')
+    git('add', name)
+    write(name, before)
+    assert.equal(git('diff', 'HEAD', '--name-only'), '', 'The files equal the commit')
+    const report = run()
+    assert.deepEqual([report.uncommitted, report.open], [count, ['uncommitted changes']])
+    git('reset', '-q')
+  }
 })
 
 test('a changed assignment or unusable input gives a hold without private text', t => {
