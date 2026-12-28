@@ -84,7 +84,7 @@ test('a resting pointer cannot replace the trace of the focused ticket', t => {
     Object.defineProperty(globalThis,name,{value,configurable:true})
     t.after(()=>Reflect.deleteProperty(globalThis,name))
   }
-  const cards=['1','2','3'].map(id=>Object.assign(make(),{className:'bd-card',dataset:{id} as Record<string,string>}))
+  const cards=['1','2','3'].map(id=>Object.assign(make(),{className:'bd-card',dataset:{id,focus:id+' first'} as Record<string,string>}))
   const band=Object.assign(make(),{className:'bd-now'}), heads=Object.assign(make(),{className:'bd-lanes'})
   band.append(...cards)
   content.append(heads,band)
@@ -116,7 +116,7 @@ test('a resting pointer cannot replace the trace of the focused ticket', t => {
   assert.deepEqual(marked(),['1','2'],'the focused ticket returns')
 
   // Build removes the old rows, which reports focusout, before it aborts their view.
-  const redraw=()=>{
+  const redraw=(refocus=true)=>{
     retired=true
     send('focusout',second,{relatedTarget:null})
     owner.abort()
@@ -125,7 +125,7 @@ test('a resting pointer cannot replace the trace of the focused ticket', t => {
     view.signal=owner.signal
     for(const card of cards)delete card.dataset.chain
     paint()
-    send('focusin',second)
+    if(refocus)send('focusin',second)
   }
   for(const key of ['Escape','pinned Escape',' ']) {
     if(key!=='Escape')send('keydown',second,{key:' '})
@@ -147,6 +147,21 @@ test('a resting pointer cannot replace the trace of the focused ticket', t => {
     send('focusout',second,{relatedTarget:null})
     send('focusin',second)
     assert.deepEqual(marked(),['1','2'],'fresh focus traces again')
+  }
+  for(const returns of [false,true]) {
+    send('keydown',second,{key:'Escape'})
+    second.dataset.focus='2 replacement'
+    redraw(false)
+    send('pointerover',other)
+    assert.deepEqual(marked(),[],'a replacement does not start hover for a pointer at rest')
+    if(returns) {
+      second.dataset.focus='2 first'
+      redraw(false)
+    }
+    send('focusin',second)
+    assert.deepEqual(marked(),['1','2'],returns?'a ticket that left and came back traces':'the replacement traces')
+    second.dataset.focus='2 first'
+    redraw()
   }
   const hoverReturns=(why:string)=>{
     send('focusout',second,{relatedTarget:null})

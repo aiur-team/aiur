@@ -197,10 +197,15 @@ export function traceAxis(view:BuildView, content:HTMLElement, state:{trace?:boo
     toggle.title = 'Pinned · Escape clears the trace'
     highlight(id)
   }
-  function ticket(event:Event) {
-    return event.target instanceof Element ? event.target.closest<HTMLElement>('.bd-card')?.dataset.id : undefined
+  function card(event:Event) {
+    return event.target instanceof Element ? event.target.closest<HTMLElement>('.bd-card')?.dataset : undefined
   }
+  const ticket = (event:Event) => card(event)?.id
   reset()
+  // A dismissal covers one opening of a ticket. It ends once that opening leaves the view.
+  const prior = dismissals.get(state)
+  if (prior && !Array.from(content.querySelectorAll<HTMLElement>('.bd-card')).some(el=>el.dataset.focus===prior.ticket))
+    prior.ticket = undefined
   function hover(event:PointerEvent) {
     if (state.trace && !pinned && event.pointerType!=='touch') highlight(ticket(event) ?? focused)
   }
@@ -215,7 +220,7 @@ export function traceAxis(view:BuildView, content:HTMLElement, state:{trace?:boo
   content.addEventListener('focusin',event=>{
     if (!state.trace || pinned) return
     const id = ticket(event)
-    if (id && dismissals.get(state)?.ticket===id) return
+    if (id && dismissals.get(state)?.ticket===card(event)!.focus) return
     if (id) dismissals.delete(state)
     highlight(focused = id)
   },{signal})
@@ -236,11 +241,11 @@ export function traceAxis(view:BuildView, content:HTMLElement, state:{trace?:boo
   content.addEventListener('keydown',event=>{
     if (!state.trace || event.metaKey || event.altKey || event.ctrlKey || event.shiftKey) return
     const id = ticket(event)
-    if (event.key==='Escape') return dismiss(id)
+    if (event.key==='Escape') return dismiss(card(event)?.focus)
     if (id && event.key===' ') {
       event.preventDefault()
       event.stopPropagation()
-      if (!event.repeat) pinned ? dismiss(id) : pin(id)
+      if (!event.repeat) pinned ? dismiss(card(event)?.focus) : pin(id)
     }
   },{capture:true,signal})
 }

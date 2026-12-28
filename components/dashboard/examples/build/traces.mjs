@@ -47,6 +47,19 @@ export async function tracing({page,$,hit,width,mobile}) {
       assert.deepEqual(await marked(),visible,'Fresh focus traces again')
     }
   }
+  const replaced=async()=>{
+    for(const returns of [false,true]) {
+      await $(row(2)).focus()
+      assert.equal(await $(row(2)).getAttribute('data-chain'),'root')
+      await page.keyboard.press('Escape')
+      assert(await page.evaluate(()=>window.view.generationChange()))
+      await resting(3,[])
+      if(returns) assert(await page.evaluate(()=>window.view.update()))
+      await $(row(2)).focus()
+      assert.equal(await $(row(2)).getAttribute('data-chain'),'root','Another opening of a ticket was never dismissed')
+      assert(await page.evaluate(()=>window.view.update()))
+    }
+  }
   const locked=()=>$('.bd-trace[data-lock]').count()
   for(const mode of ['graph','gantt']) {
     await hit('[data-v='+mode+']')
@@ -160,6 +173,10 @@ export async function tracing({page,$,hit,width,mobile}) {
   assert.equal(await locked(),1)
   assert(await page.evaluate(()=>window.view.update()))
   assert.equal(await locked(),0)
+  await replaced()
+  await hit('[data-v=gantt]')
+  await hit('.bd-trace')
+  await replaced()
   assert.doesNotMatch(await $('.bd-content').innerText(),/secret-/)
   await $('.bd-trace').evaluate(button=>{window.view.lose();button.click()})
   assert.equal(await $('.bd-vp,.bd-edges,.bd-trace').count(),0)
