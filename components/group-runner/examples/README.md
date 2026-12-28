@@ -4,13 +4,17 @@ Use a trusted V1 checkout on Node 24 with Git and npm. Follow [the review policy
 
 ## One controlled delegation
 
+Use Node 24.2 or later in the 24 series. Set `AIUR_TYPESCRIPT` to the [pinned compiler](../../../TESTING.md#check-the-changed-components) before running the exercise in the checkout.
+
 ```bash
 node --test components/group-runner/examples/delegate.test.mts
 ```
 
-A local consumer packs the Runner exports, installs them offline and starts a task in a child process. The command deliberately finds a failing test. A second process recovers the report after the caller disappears. It checks the output and tree against the expected failure. The scenario passes only when recovery avoids a second start and refuses altered output or unrelated files. Temporary data is removed on completion.
+The test builds the local `@aiur/group-runner` tarball and prints its size and integrity digest. An isolated npm project installs only that tarball offline. Its clients import the public `attempt`, `session` and `recovery` entries without optional peers or access to the checkout.
 
-Git, SQLite, npm and the processes are real. A fixture supplies the provider receipts. This does not qualify a provider, a sandbox or a paid session.
+The first client runs a deliberately failing test under a 30-second deadline and disappears before receiving the reply. A second client recovers by the original key. It checks the report against an independent observation and compares the entire tree with the baseline. It must reject altered output or unrelated files without launching another worker. Temporary data is removed on completion.
+
+Git, SQLite, npm and the processes are real. The provider, session store, permissions and observation channel are fixtures. This does not qualify a live provider, a sandbox or a paid session.
 
 ## One answer from a peer
 
