@@ -2,7 +2,7 @@
 // Use node docs/v1.mts assign FILE. Nothing here reads GitHub, starts a worker or grants access.
 import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { readFileSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { portable, type Entry as Skill } from '../../group-skills/manifest.ts'
 import { previewProfile } from '../src/profile.ts'
@@ -20,18 +20,23 @@ const steps: Record<string, readonly string[]> = {
   design: [], image: [], audio: [],
 }
 const languages = ['typescript', 'bash', 'rust']
+const tools = ['read', 'edit', 'test']
 const fields = ['original', 'followUp', 'role', 'base', 'languages', 'paths', 'tools', 'scope', 'stop', 'check']
 
 type Original = { title: string, paths: readonly string[], gates: readonly string[], order: string, reuse: string, verify: string }
 
 /** Trusted facts from one V1 checkout. The files are read again for each call. */
 export type Checkout = {
+  /** Clean means that every tracked file has the bytes of HEAD, whatever the index says. */
   state(): { head: string, clean: boolean }
-  committed(path: string): Uint8Array
+  committed(base: string, path: string): Uint8Array
   current(path: string): Uint8Array
+  folder(path: string): boolean
   card(role: string): string
+  /** Whether this ticket has any packet of its own, including optional account work. */
   known(ticket: number): boolean
-  original(ticket: number): Original
+  /** Only a ticket in the implementation graph can be an original. */
+  original(ticket: number): Original | undefined
 }
 
 class Refusal extends Error {}
@@ -70,13 +75,15 @@ function parse(value: unknown) {
     original: ticket('original'), followUp: ticket('followUp'), role: line('role'), base: line('base'),
     languages: list('languages', item => languages.includes(item)),
     paths: list('paths', item => portable(item) && !/^\.git(?:\/|$)/i.test(item)),
-    tools: list('tools', item => /^[a-z][a-z0-9-]*$/.test(item)),
+    tools: list('tools', item => tools.includes(item)),
     scope: line('scope'), stop: line('stop'), check: line('check'),
   }
   need(Object.hasOwn(steps, input.role), 'Unknown role. Choose ' + Object.keys(steps).join(', ') + '.')
   need(/^[0-9a-f]{40}$/.test(input.base), 'base must be a full commit SHA.')
   need(!input.languages.length || ['code', 'review'].includes(input.role), 'This role takes no language skill.')
-  need(input.tools.length, 'Name at least the read tool.')
+  need(input.tools.includes('read'), 'tools must include read.')
+  need(input.tools.length === 1 || (input.paths.length && input.role !== 'review'),
+    'A review or an assignment without paths is read only. Use only the read tool.')
   return input
 }
 
@@ -85,7 +92,7 @@ function instructions({ role, base, languages, tools }: ReturnType<typeof parse>
   // Pin the committed bytes. Skills then compares the files that are read now.
   const pin = (path: string) => {
     try {
-      const sha256 = sha(checkout.committed(path))
+      const sha256 = sha(checkout.committed(base, path))
       files.set(path, checkout.current(path))
       return { path, sha256, clients: ['local'] }
     } catch { throw new Refusal('Missing guide ' + path + '.') }
@@ -141,10 +148,12 @@ export function prepareAssignment(value: unknown, checkout: Checkout) {
       need(clean, 'Tracked files have changes. Use a clean checkout.')
     }
     exact()
-    need(checkout.known(original), 'Unknown original #' + original + '. Find it with node docs/v1.mts order.')
+    const folder = input.paths.find(path => checkout.folder(path))
+    need(!folder, 'Name single files. This path is a folder: ' + folder + '.')
+    const source = checkout.original(original)
+    need(source, 'Unknown original #' + original + '. Find it with node docs/v1.mts order.')
     need(!checkout.known(followUp), '#' + followUp + ' has its own packet. Use node docs/v1.mts ' + followUp + '.')
     const guides = instructions(input, checkout)
-    const source = checkout.original(original)
     exact()
     const outside = source.paths.filter(path => !input.paths.includes(path))
     const body = [
@@ -152,7 +161,7 @@ export function prepareAssignment(value: unknown, checkout: Checkout) {
       'Text only. It is no claim, permission or proof of delivery. Act only after the lead assigns it to you.\n' +
         'Checkout · ' + base + '\nRole · ' + input.role,
       '## Follow-up #' + followUp + ' · the only scope',
-      ['Scope · ' + input.scope, 'Paths · ' + (input.paths.join(', ') || 'none, read only'),
+      ['Scope · ' + input.scope, 'Paths · ' + (input.paths.join(', ') || 'none') + (input.tools.length === 1 ? ' · read only' : ''),
         'Tools · ' + input.tools.join(', '), 'Stop · ' + input.stop, 'Acceptance check · ' + input.check].join('\n'),
       '## Instructions', ...guides,
       '## Original #' + original + ' · reference only, grants nothing',
@@ -177,29 +186,43 @@ export function prepareAssignment(value: unknown, checkout: Checkout) {
 function localCheckout(root: string) {
   // An inherited GIT_DIR must not select another repository.
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')))
-  const git = (...args: string[]) => execFileSync('git', args, { cwd: root, env, stdio: ['ignore', 'pipe', 'ignore'] })
+  const git = (args: string[], input = '') => execFileSync('git', args, { cwd: root, env, input, maxBuffer: 1e7, stdio: ['pipe', 'pipe', 'ignore'] })
+  // Index flags can hide an edit from git status. Compare the bytes on disk before any of them runs.
+  const unchanged = (head: string) => {
+    const rows = git(['ls-tree', '-r', '-z', head]).toString().split('\0').filter(Boolean).map(row => {
+      const [meta, path] = row.split('\t')
+      return { path, id: meta.split(' ')[2] }
+    })
+    try {
+      const ids = git(['hash-object', '--no-filters', '--stdin-paths'], rows.map(row => row.path + '\n').join('')).toString().trim().split('\n')
+      return ids.length === rows.length && rows.every((row, i) => row.id === ids[i])
+    } catch { return false }
+  }
   return {
-    state: () => ({
-      head: git('rev-parse', 'HEAD').toString().trim(),
-      clean: !git('status', '--porcelain', '--untracked-files=no').length,
-    }),
-    committed: (path: string) => git('show', 'HEAD:' + path),
+    state() {
+      const head = git(['rev-parse', 'HEAD']).toString().trim()
+      return { head, clean: unchanged(head) }
+    },
+    committed: (base: string, path: string) => git(['show', base + ':' + path]),
     current: (path: string) => readFileSync(join(root, path)),
+    folder: (path: string) => !!statSync(join(root, path), { throwIfNoEntry: false })?.isDirectory(),
   }
 }
 
 /** Run the reviewed model of the original. Keep its limits and never turn a failure into a pass. */
 function modelLimits(root: string, ticket: number) {
   const run = spawnSync(process.execPath, ['components/verify/tools/check.mts', String(ticket)], { cwd: root, encoding: 'utf8' })
+  // A crash trace holds local paths. Keep only the checker's own reason, so the packet stays reproducible.
+  const reason = (run.stderr ?? '').split('\n').find(line => line.startsWith('Unverified. '))
   return run.status === 0 ? run.stdout.trim()
-    : 'Unverified. The model check of the original did not pass.\n' + (run.stderr ?? '').trim().split('\n')[0]
+    : ['Unverified. The model check of the original did not pass.', reason].filter(Boolean).join('\n')
 }
 
 /** The planning entry looks up its own reviewed tickets and role cards. */
 type Planner = {
   card(role: string): string
   known(ticket: string): boolean
-  original(ticket: string): Omit<Original, 'verify'>
+  original(ticket: string): Omit<Original, 'verify'> | undefined
 }
 
 /** Print the packet for the lead's file, or one reason and exit code 2. Never print both. */
@@ -217,7 +240,10 @@ export function assign(file: string | undefined, planner: Planner) {
     // Same bytes as node docs/v1.mts role prints, so both digests agree.
     card: name => planner.card(name) + '\n',
     known: id => planner.known(String(id)),
-    original: id => ({ ...planner.original(String(id)), verify: modelLimits(root, id) }),
+    original(id) {
+      const source = planner.original(String(id))
+      return source && { ...source, verify: modelLimits(root, id) }
+    },
   })
   if (result.kind === 'refused') return refuse(result.reason)
   console.log(result.text)

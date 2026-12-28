@@ -46,7 +46,7 @@ A follow-up ticket has no packet of its own. The lead names its original in a sm
 }
 ```
 
-Run `node docs/v1.mts assign FILE` on the trusted base. The packet has the role card, only the skills for that role with their digests, and the order, reuse and Verify limits of the original. Only the follow-up section sets the scope. Paths are single files.
+Run `node docs/v1.mts assign FILE` on the trusted base. The packet has the role card, only the skills for that role with their digests, and the order, reuse and Verify limits of the original. Only the follow-up section sets the scope. Paths are single files. The tools are `read`, `edit` and `test`. A review or an assignment without paths takes only `read`.
 
 An active worker can run the same file on the same commit and compare the last line. An equal digest shows equal text only. Write the file yourself. Never copy issue or PR text into it unread. Check the owner's scope, holds, claims and overlapping PRs live before you assign. The command reads none of them and gives no permission.
 
