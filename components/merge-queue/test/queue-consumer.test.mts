@@ -242,6 +242,59 @@ test('a target without a queue writer gets a preview, and one with two writers o
   }
 })
 
+function joinedRead(admissions: Submission[]): LandingRead {
+  const members = admissions.flatMap(a => a.members)
+  const route = { kind: 'group', sha: 'group', entries: ['E1', 'E2'] } as const
+  const { repo, branch } = target, commit = 'S', tree = 'tree-S'
+  return {
+    history: { repo, branch, path: [{ parent: 'M', commit, tree }], tip: commit }, admissions,
+    mappings: admissions.map(request => ({
+      test: { request, members, tree, route, result: 'success', authorized: true },
+      association: { repo, branch, base: 'M', commit, members, route },
+    })),
+  }
+}
+
+test('a target association holds a second submission even before its lost reply is recovered', async t => {
+  for (const journal of [true, false]) for (const exit of ['absent', 'incomplete', 'complete']) {
+    for (const lost of [true, false]) {
+      const store = shared(t), { sim, host } = provider()
+      await resumeQueue(store(), host, [ask('one', 'M', [1])])
+      sim.lose = lost
+      await resumeQueue(store(), host, [ask('two', 'M', [2])])
+      sim.lose = false
+      const receipt = (one: Submission) => joinedRead([one,
+        { ...one, key: 'two', entry: 'E2', members: [{ pr: 2, head: 'h2' }] }])
+      const first = await resumeQueue(store(), {
+        ...host, async lookup() { return undefined },
+        async landing(one) {
+          if (one.key !== 'one') return
+          const read = receipt(one)
+          if (!journal) delete read.admissions
+          if (exit !== 'absent') read.exit = { request: one, tip: 'S', open: true, active: [],
+            complete: exit === 'complete', removedWithoutLanding: true, reason: 'removed' }
+          return { ...read, mappings: read.mappings.slice(0, 1) }
+        },
+      }, [])
+      assert.deepEqual(states(first), ['one queued', lost ? 'two uncertain' : 'two queued'])
+      if (lost) {
+        const contradicted = await resumeQueue(store(), {
+          ...host, async lookup(intent) { return { kind: 'refused', complete: true, intent } },
+        }, [])
+        assert.deepEqual(states(contradicted), ['one queued', 'two uncertain'])
+      }
+      sim.left.add('two')
+      const next = await resumeQueue(store(), host, [ask('retry', 'M', [2])])
+      assert.deepEqual(states(next), ['one queued', 'two queued', 'retry blocked'])
+      const confirmed = await resumeQueue(store(), {
+        ...host, async landing(one) { return one.key === 'one' ? receipt(one) : undefined },
+      }, [])
+      assert.deepEqual(states(confirmed), ['one landed', 'two landed'])
+      assert.deepEqual(sim.sent, ['one', 'two'])
+    }
+  }
+})
+
 test('a joined landing pins every admission and settles the group together, even with concurrent observers', async t => {
   for (const other of ['active', 'changed proof', 'left', 'landed elsewhere', 'same commit', 'partial', 'missing journal']) {
     const store = shared(t), { sim, host, land } = provider()
@@ -251,16 +304,7 @@ test('a joined landing pins every admission and settles the group together, even
     assert.equal(admissions.length, 2)
     // Both the supplied admissions and the host mappings repeat this substitution.
     if (other === 'changed proof') admissions[1].proofRefs = ['replacement']
-    const members = admissions.flatMap(a => a.members)
-    const route = { kind: 'group', sha: 'group', entries: ['E1', 'E2'] } as const
-    const { repo, branch } = target, commit = 'S', tree = 'tree-S'
-    const read: LandingRead = {
-      history: { repo, branch, path: [{ parent: 'M', commit, tree }], tip: commit }, admissions,
-      mappings: admissions.map(request => ({
-        test: { request, members, tree, route, result: 'success', authorized: true },
-        association: { repo, branch, base: 'M', commit, members, route },
-      })),
-    }
+    const read = joinedRead(admissions)
     if (other === 'partial' || other === 'missing journal') {
       const incomplete = { ...read, mappings: read.mappings.slice(0, 1),
         admissions: other === 'partial' ? admissions : undefined }

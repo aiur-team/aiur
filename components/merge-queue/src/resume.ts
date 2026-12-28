@@ -1,11 +1,11 @@
 import { isDeepStrictEqual as same } from 'node:util'
 import { enqueueReviewed, type ProtectedQueue, type QueueJournal, type ReviewRequest } from './enqueue.ts'
-import { confirmLanding, type LandingRead, type Submission } from './observe-landing.ts'
+import { confirmLanding, observedHeads, type LandingRead, type Submission } from './observe-landing.ts'
 
 type Observation = QueueJournal extends Map<string, infer Row> ? Row : never
 type Queued = Extract<Observation, { kind: 'queued' }>
 type Resolution = ReturnType<typeof confirmLanding>
-type Operation = { request: ReviewRequest, observation: Observation, settlement?: Resolution }
+type Operation = { request: ReviewRequest, observation: Observation, settlement?: Resolution, associatedAt?: string }
 
 /** Keep every original admission and its resolution together, including departed entries. */
 export type QueueRecord = { operations: Map<string, Operation> }
@@ -53,7 +53,7 @@ function writer(store: QueueStore, host: QueueHost, request: ReviewRequest, reco
       else for (const [id, row] of operations) if (!settled(row)) journal.set(id, row.observation)
       const result = decide(journal)
       const observation = journal.get(key)
-      if (observation && observation !== existing?.observation)
+      if (observation && observation !== existing?.observation && !(existing?.associatedAt && observation.kind === 'refused'))
         operations.set(key, { ...(existing ?? { request }), observation })
       return result
     }),
@@ -81,16 +81,16 @@ function settleGroup(operations: QueueRecord['operations'], original: Submission
   return true
 }
 
-// A partial association can mention another queued PR. That evidence must survive its next read too.
+// A PR may already appear on the target before its enqueue receipt arrives. Preserve that fact across lookup.
 function rememberMembership(operations: QueueRecord['operations'], original: Submission, read: LandingRead) {
-  const evidence = { ...read, admissions: undefined, exit: undefined }
+  const seen = observedHeads(original, read)
+  if (!seen) return
   for (const row of operations.values()) {
-    if (row.observation.kind !== 'queued' || settled(row)) continue
-    const plan = submission(row.observation)
-    if (plan.provider !== original.provider || plan.generation !== original.generation ||
-        plan.repo !== original.repo || plan.branch !== original.branch || plan.base !== original.base) continue
-    const held = confirmLanding(plan, evidence, resolution(row))
-    if (held.kind === 'uncertain' && held.observed) row.settlement = held
+    const { intent, kind } = row.observation
+    if (kind === 'refused' || row.associatedAt || settled(row)) continue
+    if (intent.provider !== original.provider || intent.generation !== original.generation ||
+        intent.repo !== original.repo || intent.branch !== original.branch || intent.base !== original.base) continue
+    if (intent.members.some(a => seen.members.some(b => same(a, b)))) row.associatedAt = seen.commit
   }
 }
 
@@ -105,14 +105,15 @@ async function settle(store: QueueStore, host: QueueHost, observation: Queued) {
   if (!read) return
   store.transact(({ operations }) => {
     const current = operations.get(original.key)
-    if (!current || settled(current) || !same(current.observation, observation)) return
+    if (!current || !same(current.observation, observation)) return
+    rememberMembership(operations, original, read)
+    if (settled(current)) return
     if (read.admissions && read.admissions.length > 1) {
-      if (!settleGroup(operations, original, read)) rememberMembership(operations, original, read)
+      settleGroup(operations, original, read)
       return
     }
     const result = confirmLanding(original, read, resolution(current))
-    current.settlement = result
-    if (result.kind === 'uncertain' && result.observed && !read.exit) rememberMembership(operations, original, read)
+    if (result.kind !== 'left' || !current.associatedAt) current.settlement = result
   })
 }
 

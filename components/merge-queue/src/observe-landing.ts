@@ -55,7 +55,7 @@ function valid(plan: Submission) {
     new Set(members.map(m => m.pr)).size === members.length
 }
 
-function reaches(plan: Submission, history: LandingRead['history']) {
+function reaches(plan: Target & { base: string }, history: LandingRead['history']) {
   if (history?.repo !== plan.repo || history.branch !== plan.branch || !Array.isArray(history.path)) return false
   let parent = plan.base
   const seen = new Set([parent])
@@ -67,9 +67,22 @@ function reaches(plan: Submission, history: LandingRead['history']) {
   return parent === history.tip
 }
 
-function linked(plan: Submission, result: Commit, association: Mapping['association']) {
+function linked(plan: Target & { base: string }, result: Commit, association: Mapping['association']) {
   return association?.repo === plan.repo && association.branch === plan.branch &&
     association.base === plan.base && association.commit === result.commit && Array.isArray(association.members)
+}
+
+/**
+ * Find PR heads named by the target even if a submitter is missing its queue receipt.
+ * @returns A reason to hold a retry. Only confirmLanding can establish delivery.
+ */
+export function observedHeads(target: Target & { base: string }, read: LandingRead) {
+  if (!reaches(target, read?.history) || !Array.isArray(read.mappings)) return
+  const result = read.history.path[0]
+  if (!result) return
+  const members = read.mappings.filter(m => linked(target, result, m?.association))
+    .flatMap((m: Mapping) => m.association.members.filter(member).map(({ pr, head }) => ({ pr, head })))
+  if (members.length) return { commit: result.commit, members }
 }
 
 function passed(plan: Submission, result: Commit, { test, association }: Mapping) {
