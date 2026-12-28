@@ -7,10 +7,12 @@
   "files": [
     "dist/catalog.js", "dist/catalog.d.ts",
     "dist/routes.js", "dist/routes.d.ts",
+    "dist/publication.js", "dist/publication.d.ts",
     "NOTICE"
   ],
   "exports": {
     "./catalog": { "types": "./dist/catalog.d.ts", "import": "./dist/catalog.js" },
+    "./publication": { "types": "./dist/publication.d.ts", "import": "./dist/publication.js" },
     "./routes": { "types": "./dist/routes.d.ts", "import": "./dist/routes.js" }
   }
 }

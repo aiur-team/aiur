@@ -146,6 +146,19 @@ test('selection follows cross-package runtime and type imports in the consumer d
   assert.ok(!tests(q, verify('test/page.test.ts')))
 })
 
+test('the public docs example follows the installed verifier, guide and both rendered styles', () => {
+  const spec = owner('documentation-site', 'test/public-site.spec.ts')
+  for (const file of ['LICENSE', 'NOTICE', 'scripts/packages/compile.mts']) {
+    assert.ok(tests(select(file), spec), file)
+  }
+  for (const path of ['conversation-widget/src/media.ts', 'conversation-widget/package.json',
+    'documentation-site/src/publication.ts', 'documentation-site/examples/embed.md',
+    'group-build-order/styles/review.css', 'ui-kit/styles/scoped-controls.css']) {
+    assert.ok(tests(select('components/' + path), spec), path)
+  }
+  assert.ok(!tests(select('docs/api.md'), spec))
+})
+
 test('declared inputs cover skills, subprocesses, rendered assets and the Git fixture', () => {
   for (const guide of [verify('SKILL.md'), '.agents/skills/aiur-verify/SKILL.md', 'docs/v1.mts']) {
     const p = select(guide)

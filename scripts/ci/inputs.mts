@@ -25,6 +25,12 @@ export const wireInputs = new Set([
 
 const packet = ['docs/v1.mts', 'components/verify/SKILL.md', '.agents/skills/aiur-verify/SKILL.md']
 const fixtures: Record<string, string[]> = {
+  'documentation-site/test/public-site.spec.ts': [
+    'LICENSE', 'NOTICE', 'scripts/packages/compile.mts', 'components/conversation-widget/src/media.ts',
+    'components/conversation-widget/package.json', 'components/documentation-site/src/publication.ts',
+    'components/documentation-site/examples/embed.md',
+    'components/group-build-order/styles/review.css', 'components/ui-kit/styles/scoped-controls.css',
+  ],
   'group-runner/test/profile.test.mts': packet,
   'group-runner/test/handoff.test.mts': packet,
   'group-runner/features.test.mts': ['components/group-runner/examples/peer.mts'],
