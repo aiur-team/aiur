@@ -122,6 +122,7 @@ export function traceAxis(view:BuildView, content:HTMLElement, state:{trace?:boo
   const toggle = labelled(button('bd-fg bd-trace','Trace',()=>{
     if (!view.current()) return
     state.trace = !state.trace
+    view.presentation?.save(state)
     reset()
   }),'Trace dependencies')
   toggle.dataset.focus = 'trace'

@@ -186,7 +186,13 @@ export function buildList(runs?: RunReads, priority?: (view: BuildView) => void)
   const selected = new WeakMap<AbortSignal,Group>()
   return (view: BuildView) => {
     if (!view.current()) return
+    const restore = view.presentation?.restore
+    if (restore) {
+      const mode = modes.find(([id])=>id===restore.list && (id!=='priority' || priority))
+      selected.set(view.lifetime,mode?.[0] ?? 'tickets')
+    }
     const mode = selected.get(view.lifetime) ?? 'tickets'
+    view.presentation?.save({list:mode})
     const select = (next: Group) => selected.set(view.lifetime,next)
     const all = Object.values(view.board.sections).flat()
     choices(view,mode,select,!!priority)

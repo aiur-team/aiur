@@ -1,4 +1,5 @@
 // Port of build-home/{columns,layout,band-layout,span}.js at be8676b3. See build-timeline.css.
+import { spans } from './build-controls.ts'
 import type { BuildView } from './build.ts'
 import { traceAxis } from './build-trace.ts'
 import { card, type Ticket } from './build-board.ts'
@@ -12,7 +13,6 @@ export type Layout = ReturnType<typeof layout>
 type Section = 'hist' | 'plan' | 'now' | 'nq'
 /** @internal */
 export type Settings = { span: number, minimized: boolean, trace?: boolean }
-const spans = [1,2,3,5,7,10,14,21,30]
 const ranges = [[1,'Day'],[7,'Week'],[30,'Month']] as const
 const px = (n: number) => n + 'px'
 
@@ -237,7 +237,14 @@ export function axisView(draw: (view: BuildView, state: Settings) => Layout, run
     if (!view.current()) return
     const vp = view.root
     const state = values.get(view.lifetime) ?? { span:1,minimized:false }
+    const incoming = view.presentation?.restore
+    if (incoming) {
+      state.span = spans.find(days=>days===incoming.span) ?? 1
+      state.minimized = incoming.minimized === true
+      state.trace = view.interactive && incoming.trace === true
+    }
     values.set(view.lifetime,state)
+    view.presentation?.save({ ...state, trace:view.interactive && state.trace })
     const live = tools(view,state)
     const { span } = state
     vp.style.scrollbarGutter = 'stable'

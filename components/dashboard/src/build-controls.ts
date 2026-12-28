@@ -10,6 +10,8 @@ export const views = [
 /** @internal */
 export type View = typeof views[number][1]
 /** @internal */
+export const spans = [1,2,3,5,7,10,14,21,30]
+/** @internal */
 export type Filters = Board['state']['scope']
 /** @internal */
 export type Controls = {
@@ -33,7 +35,7 @@ type Render = {
   signal: AbortSignal
 }
 
-function tabs({ state, available, change }: Render) {
+function tabs({ state, available, change, current }: Render) {
   const list = labelled(node('div', 'bd-seg vw'), 'View', 'tablist')
   const enabled: HTMLButtonElement[] = []
   for (const [name, label] of views) {
@@ -51,6 +53,7 @@ function tabs({ state, available, change }: Render) {
     list.append(el)
   }
   list.addEventListener('keydown', event => {
+    if (event.defaultPrevented || event.metaKey || event.altKey || event.ctrlKey || event.shiftKey || !current()) return
     const index = enabled.findIndex(item => item === event.target)
     if (index < 0) return
     const target = new Map([['Home', 0], ['End', enabled.length - 1],

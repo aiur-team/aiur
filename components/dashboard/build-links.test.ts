@@ -1,0 +1,230 @@
+import assert from 'node:assert/strict'
+import test, {type TestContext} from 'node:test'
+import { planningInput, projectPlanning } from '../build-activity-board/src/planning.ts'
+import { simulatedDOM } from './test/simulated-dom.ts'
+import { snapshot } from './examples/build/owner.mts'
+import { mountBuild, type BuildHost, type BuildStamp } from './src/build.ts'
+import { buildTimeline } from './src/build-timeline.ts'
+import { buildGantt } from './src/build-gantt.ts'
+import { buildList } from './src/build-list.ts'
+import { buildLinks } from './src/build-links.ts'
+
+function address(path:string) {
+  let at=0
+  const entries:{state:unknown,url:string}[]=[{state:null,url:path}]
+  let denied=false
+  const browser=Object.assign(new EventTarget(),{
+    history:{
+      get state(){return entries[at].state},
+      pushState(state:unknown,_title:string,url:string){
+        if(denied)throw Error('Unavailable')
+        entries.splice(++at,entries.length,{state,url})
+      },
+      replaceState(state:unknown,_title:string,url:string){entries[at]={state,url}},
+    },
+  })
+  Object.defineProperty(browser,'location',{get:()=>new URL(entries[at].url,'https://host.example')})
+  const pop=()=>browser.dispatchEvent(Object.assign(new Event('popstate'),{state:entries[at].state}))
+  return {entries,browser:browser as unknown as Window,here:()=>entries[at].url,
+    back(){if(at>0){at--;pop()}},forward(){if(at+1<entries.length){at++;pop()}},block(){denied=true}}
+}
+
+async function setup(t:TestContext,url:string,options:{path?:'/'|'/build',off?:boolean,tickets?:boolean,initial?:'Kanban'}={}) {
+  const root=simulatedDOM(t)
+  const page=address(url)
+  const frame=await snapshot({planningInput,projectPlanning})
+  const life=new AbortController()
+  let grant:BuildStamp|null=frame.stamp
+  let opened=0, writes=0
+  const host:BuildHost={
+    path:options.path??'/build', binding:frame.binding,signal:life.signal,now:()=>frame.now,current:()=>grant,
+    read:()=>frame.answers[0],history:options.off?undefined:buildLinks(page.browser),
+    view:options.initial,views:{Timeline:buildTimeline(),Gantt:buildGantt(),List:buildList(),'Build order':()=>{opened++}},
+    ticket:options.tickets?()=>{writes++}:undefined,
+  }
+  const mounted=mountBuild(root as unknown as HTMLElement,host)
+  if(mounted==='invalidRoute')assert.fail('Unexpected mount failure')
+  t.after(mounted.dispose)
+  const tabs=()=>root.all().filter(item=>item.attrs.get('role')==='tab')
+  const tab=(key:string)=>tabs().find(item=>item.attrs.get('aria-label')===key)!
+  const button=(key:string)=>root.all().find(item=>item.dataset.focus===key)!
+  const press=(key:string)=>button(key).dispatchEvent(new Event('click'))
+  const selected=()=>tabs().find(item=>item.attrs.get('aria-selected')==='true')?.attrs.get('aria-label')
+  return {...page,root,host,tab,button,press,selected,mounted,opened:()=>opened,writes:()=>writes,
+    revoke(){grant=null},abort(){life.abort()}}
+}
+
+test('V0 List alias canonicalizes without copying secrets, ticket IDs or private filters into browser state',async t=>{
+  const h=await setup(t,'/?view=gantt&view=list&list=epics&model=private&lane=secret&ticket=42&project=personal#chat',{path:'/'})
+  assert.equal(h.selected(),'List')
+  assert.equal(h.button('list:lanes').attrs.get('aria-pressed'),'true')
+  assert.equal(h.here(),'/?view=list&list=lanes')
+  h.press('list:features')
+  assert.equal(h.here(),'/?view=list&list=features')
+  assert.equal(h.entries.length,1)
+  h.press('view:Kanban')
+  assert.equal(h.here(),'/?view=kanban')
+  h.back()
+  assert.equal(h.button('list:features').attrs.get('aria-pressed'),'true')
+  assert.equal(h.opened(),0)
+  assert.doesNotMatch(JSON.stringify(h.entries),/operator|private|secret|42&|personal|chat|github|lane=|ticket=|workspace/)
+})
+
+test('axis controls replace one link, explicit tab choices push once and Back and Forward restore only public settings',async t=>{
+  const h=await setup(t,'/build?view=gantt&live=min&span=7&trees=1&ticket=654321',{tickets:true})
+  assert.equal(h.selected(),'Gantt')
+  assert.equal(h.here(),'/build?view=gantt&trees=1&live=min&span=7')
+  assert.equal(h.button('minimize').attrs.get('aria-expanded'),'false')
+  assert.equal(h.button('trace').attrs.get('aria-pressed'),'true')
+  h.press('trace')
+  h.press('span:30')
+  h.press('minimize')
+  assert.equal(h.here(),'/build?view=gantt&span=30')
+  h.press('view:Timeline')
+  h.press('view:Timeline')
+  h.mounted.refresh()
+  assert.equal(h.here(),'/build')
+  assert.equal(h.entries.length,2)
+  h.back()
+  assert.equal(h.selected(),'Gantt')
+  assert.equal(h.button('span:30').attrs.get('aria-pressed'),'true')
+  assert.equal(document.activeElement,h.tab('Gantt'))
+  h.forward()
+  assert.equal(h.selected(),'Timeline')
+  assert.equal(h.entries.length,2)
+  assert.equal(h.writes(),0)
+})
+
+test('browser shortcuts pass through and keyboard tab activation shares the same history as pointer input',async t=>{
+  const h=await setup(t,'/build')
+  const item=h.tab('Timeline')
+  item.focus()
+  const key=(altKey:boolean)=>{
+    const event=Object.assign(new Event('keydown',{cancelable:true}),{key:'ArrowRight',altKey})
+    Object.defineProperty(event,'target',{value:item})
+    item.parent!.dispatchEvent(event)
+    return event.defaultPrevented
+  }
+  assert.equal(key(true),false)
+  assert.equal(document.activeElement,item)
+  assert(key(false))
+  assert.equal(document.activeElement,h.tab('Kanban'))
+  assert.equal(h.entries.length,1)
+  // Native buttons dispatch click on Enter or Space.
+  document.activeElement!.dispatchEvent(new Event('click'))
+  assert.equal(h.here(),'/build?view=kanban')
+  h.press('view:Build order')
+  assert.equal(h.opened(),1)
+  assert.equal(h.here(),'/build?view=build-order')
+  h.back()
+  assert.equal(h.selected(),'Kanban')
+  assert.equal(h.entries.length,3)
+})
+
+test('unavailable settings and non-decimal spans never become routes or activate unavailable controls',async t=>{
+  const h=await setup(t,'/build?view=list&list=priority&ticket=120')
+  assert.equal(h.here(),'/build?view=list')
+  assert.equal(h.button('list:priority').disabled,true)
+  h.press('view:Gantt')
+  delete h.host.views!.List
+  h.back()
+  assert.equal(h.selected(),'Timeline')
+  assert.equal(h.here(),'/build')
+  assert(h.root.all().some(item=>item.textContent==='Previous view unavailable. Showing Timeline.'))
+  assert.equal(document.activeElement?.getAttribute('role'),'heading')
+})
+
+test('a revoked grant or disposed mount cannot restore or lazy load a page on Back',async t=>{
+  const h=await setup(t,'/build?view=build-order')
+  assert.equal(h.opened(),1)
+  h.press('view:List')
+  h.revoke()
+  h.back()
+  assert.equal(h.selected(),undefined)
+  assert.equal(h.opened(),1)
+  h.abort()
+  h.forward()
+  assert.equal(h.selected(),undefined)
+})
+
+test('browser history failure leaves local navigation available',async t=>{
+  const h=await setup(t,'/build?view=gantt&span=7.0&live=no&trees=1')
+  assert.equal(h.here(),'/build?view=gantt')
+  h.block()
+  h.press('view:List')
+  assert.equal(h.selected(),'List')
+  h.press('view:Kanban')
+  assert.equal(h.selected(),'Kanban')
+})
+
+test('without opt-in, the host owns its entire location',async t=>{
+  const h=await setup(t,'/build?view=build-order',{off:true})
+  assert.equal(h.selected(),'Timeline')
+  h.press('view:Gantt')
+  assert.deepEqual(h.entries,[{state:null,url:'/build?view=build-order'}])
+})
+
+test('each selection remembers its own scroll in memory, including visits to the same tab',async t=>{
+  const h=await setup(t,'/build?view=list')
+  const viewport=()=>h.root.querySelector('.bd-vp')!
+  viewport().scrollTop=120
+  h.press('view:Kanban')
+  viewport().scrollTop=15
+  h.press('view:List')
+  viewport().scrollTop=310
+  h.back()
+  assert.equal(viewport().scrollTop,15)
+  h.back()
+  assert.equal(viewport().scrollTop,120)
+  h.forward()
+  h.forward()
+  assert.equal(viewport().scrollTop,310)
+  h.back()
+  h.press('view:Timeline')
+  assert.notEqual(viewport().scrollTop,310)
+  for(const entry of h.entries) {
+    assert.deepEqual(Object.keys(entry.state as object).sort(),['aiurBuild','cursor'])
+  }
+})
+
+test('only a matching mount receives browser navigation',async t=>{
+  const h=await setup(t,'/build?view=list')
+  h.press('view:Kanban')
+  h.entries[0].state={aiurBuild:'other',cursor:0}
+  h.back()
+  assert.equal(h.selected(),'Kanban')
+  h.abort()
+})
+
+test('unsupported paths stay with the host',async t=>{
+  const next=await setup(t,'/other?view=build-order')
+  assert.equal(next.opened(),0)
+  next.press('view:Gantt')
+  assert.deepEqual(next.entries,[{state:null,url:'/other?view=build-order'}])
+})
+
+test('delayed or malformed contributions cannot write private values or update history after grant loss',async t=>{
+  const h=await setup(t,'/build')
+  let save: ((value:{list:string})=>void)|undefined
+  h.host.views!.List=view=>{
+    save=view.presentation!.save
+    save({list:'sensitive name&project=other'})
+  }
+  h.press('view:List')
+  assert.equal(h.here(),'/build?view=list')
+  assert(save)
+  h.revoke()
+  save({list:'features'})
+  assert.equal(h.here(),'/build?view=list')
+  assert.equal(h.selected(),undefined)
+})
+
+test('a default Kanban host can still share and reopen Timeline explicitly',async t=>{
+  const h=await setup(t,'/build?view=graph&span=07',{initial:'Kanban'})
+  assert.equal(h.selected(),'Timeline')
+  assert.equal(h.here(),'/build?view=graph&span=7')
+  h.press('view:List')
+  h.back()
+  assert.equal(h.selected(),'Timeline')
+  assert.equal(h.button('span:7').attrs.get('aria-pressed'),'true')
+})

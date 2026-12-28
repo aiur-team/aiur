@@ -1,5 +1,6 @@
 // One entirely local sample. Every renderer below comes from the installed packages.
 import { mountBuild, type BuildHost, type BuildStamp } from '../../src/build.ts'
+import { buildLinks } from '../../src/build-links.ts'
 import { buildPause } from '../../src/build-pause.ts'
 import { buildList } from '../../src/build-list.ts'
 import { buildTimeline } from '../../src/build-timeline.ts'
@@ -57,6 +58,7 @@ function operator(root: HTMLElement, frames: Frame[]) {
   const build = mountBuild(root,{
     path:'/build', binding:frame.binding, signal, ticket, runs,
     newStarts:localPause(()=>frame.stamp),
+    history:buildLinks(window),
     theme:matchMedia('(prefers-color-scheme: light)').matches?'light':'dark',
     now:() => frame.now,
     current:() => signal.aborted ? null : frame.stamp,
