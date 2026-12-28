@@ -24,6 +24,9 @@ const progress = ['group-providers','group-runner','group-telemetry','run-snapsh
 const operator = ['cli', 'group-build-order', 'request-service', 'shared-contracts']
 const subscription = ['aiur-sdk','cli','event-journal','shared-contracts']
 const cliHosts = [...new Set([...operator, ...subscription])].sort()
+// Packing Workflow already brings its optional Request and HTTP peers.
+const workflowInputs = ['event-journal','group-workflow','shared-contracts']
+const workflowReviews = [...workflowInputs, 'request-service', 'web-api-host'].sort()
 const admission = ['group-build-order','group-scheduler','group-tickets','group-tracker','repository-mirror']
 const landing = ['merge-queue','review-policy']
 const family = ['group-providers','group-runner', ...landing]
@@ -393,9 +396,9 @@ test('pack the changed owner and installed callers without reaching into unrelat
   assert.deepEqual(select(owner('dashboard','src/build-ticket-request.ts')).packages, ['dashboard'])
   const service = select(owner('request','request-service/package.json'))
   const decision = ['cli', 'request-service']
-  assert.deepEqual(service.packages, [...operator, 'group-workflow'].sort())
+  assert.deepEqual(service.packages, [...new Set([...operator, ...workflowInputs])].sort())
   assert.ok(tests(service, owner('group-workflow', 'review.test.ts')))
-  assert.deepEqual(select(owner('group-workflow', 'review.ts')).packages, ['group-workflow'])
+  assert.deepEqual(select(owner('group-workflow', 'review.ts')).packages, workflowInputs)
   assert.deepEqual(select('scripts/packages/cases/decision.test.mjs').packages, decision)
   assert.deepEqual(select(owner('cli', 'output.ts')).packages, cliHosts)
   assert.ok(tests(service, owner('request','request-widget/card.test.ts')))
@@ -428,6 +431,21 @@ test('a selected command exercises its installed owners without taking the whole
   assert.deepEqual(select(owner('cli', 'process.test.ts')).packages, [])
 })
 
+test('workflow reviews select only the installed readers even alongside selector assertions', () => {
+  const file = 'scripts/packages/cases/workflow-reviews.handoff.test.mjs'
+  const selector = 'scripts/ci/plan.test.mts'
+  assert.deepEqual(select(file).packages, workflowReviews)
+  const prior = new Map(current)
+  prior.delete(file)
+  const added = plan(prior, current, [file, selector])
+  assert.equal(added.full, undefined)
+  assert.deepEqual(added.packages, workflowReviews)
+  assert.deepEqual(added.checks, ['checks/runtime-plan.test.mjs', 'checks/source.test.mjs', selector])
+  assert.deepEqual(added.types, [selector])
+  assert.deepEqual(added.tests, [])
+  assert.deepEqual(added.models, [])
+})
+
 test('usage attribution selects the installed ledger and tracker only where needed', () => {
   const accounting = ['group-runner','group-tracker','group-usage']
   assert.deepEqual(select('scripts/packages/cases/accounting.test.mjs').packages, accounting)
@@ -452,10 +470,10 @@ test('installed handoffs follow their public inputs without installing the other
   assert.deepEqual(select('scripts/packages/cases/local-endpoint.handoff.test.mjs').packages, endpoint)
   assert.deepEqual(select(owner('project-runtime','src/endpoint.ts')).packages, endpoint)
   assert.deepEqual(select(owner('shared-contracts','src/declaration.ts')).packages,
-    [...new Set([...cliHosts, ...endpoint])].sort())
-  assert.deepEqual(dispatch.packages, [...new Set(['group-workflow', ...access, ...endpoint])].sort())
+    [...new Set([...cliHosts, ...endpoint, ...workflowReviews])].sort())
+  assert.deepEqual(dispatch.packages, [...new Set([...workflowInputs, ...access, ...endpoint])].sort())
   assert.ok(tests(dispatch, owner('group-workflow', 'review-http.test.ts')))
-  assert.deepEqual(select(owner('group-workflow', 'review-http.ts')).packages, ['group-workflow'])
+  assert.deepEqual(select(owner('group-workflow', 'review-http.ts')).packages, workflowInputs)
   assert.deepEqual(select(owner('project-setup', 'src/access.test.ts')).packages, [])
   assert.deepEqual(select('scripts/packages/cases/placement.test.mjs').packages, placement)
   assert.deepEqual(select('scripts/packages/cases/dependency.handoff.test.mjs').packages, admission)
@@ -497,7 +515,7 @@ test('recovery cases install only callers of the affected public entry', () => {
   assert.deepEqual(select('scripts/packages/cases/resume.test.mjs').packages, resume)
   assert.deepEqual(select(owner('repository-mirror', 'sweep.ts')).packages,
     [...new Set([...recovery, ...admission, 'project-setup', 'web-api-host'])].sort())
-  assert.deepEqual(select(owner('event-journal', 'retained.ts')).packages, recovery)
+  assert.deepEqual(select(owner('event-journal', 'retained.ts')).packages, [...new Set([...recovery, ...workflowReviews])].sort())
   assert.deepEqual(select(owner('group-workflow', 'instance.ts')).packages, resume)
   assert.deepEqual(select(owner('group-tickets', 'src/reconcile.ts')).packages,
     [...new Set([...resume, ...admission, 'group-delivery', ...landing, 'pr-evidence-check'])].sort())
