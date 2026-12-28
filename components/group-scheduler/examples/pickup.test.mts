@@ -237,3 +237,40 @@ test('a lost line, stale reply or moved ref cannot complete a handoff', async t 
     if (change === 'late edit') writeFileSync(join(f.trusted, guide), readFileSync(join(source, guide)))
   }
 })
+
+// Change one private input while the real compiler is verifying the new worktree.
+function editDuringVerification(f: ReturnType<typeof fixture>, file: string) {
+  const tools = join(dirname(f.state), 'tools')
+  for (const item of ['package.json', 'package-lock.json', 'node_modules/typescript/package.json',
+    'node_modules/@types/node/package.json', 'node_modules/@types/node/index.d.ts']) {
+    cpSync(join(f.host.tools, item), join(tools, item))
+  }
+  const compiler = 'node_modules/typescript/bin/tsc'
+  mkdirSync(dirname(join(tools, compiler)), { recursive: true })
+  const changed = file === f.envelope
+    ? { input: { ...f.input, stop: 'Revised scope.' }, expected: f.expected }
+    : { ...f.host, tools, holder: 'new-owner' }
+  writeFileSync(join(tools, compiler),
+    'require("node:fs").writeFileSync(' + JSON.stringify(file) + ', ' + JSON.stringify(JSON.stringify(changed)) + ')\n' +
+    'require(' + JSON.stringify(join(f.host.tools, compiler)) + ')\n')
+  save(join(f.state, 'host.json'), { ...f.host, tools })
+  return changed
+}
+
+test('a change during compiler verification holds the receipt and preserves the writer', async t => {
+  for (const change of ['host', 'delivery']) {
+    const f = fixture(t)
+    const file = change === 'host' ? join(f.state, 'host.json') : f.envelope
+    const changed = editDuringVerification(f, file)
+    const worker = f.start(), request = await worker.next()
+    assert.ok(request)
+    const reply = answer(request, holder, f.desk())
+    assert.equal(reply?.kind, 'peer-reply-v1')
+    worker.child.stdin.end(JSON.stringify(reply) + '\n')
+    await held(worker, change)
+    assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), changed)
+    assert.equal(git(f.writer, 'rev-parse', 'HEAD'), f.base)
+    assert.equal(existsSync(join(f.state, f.receipt)), false)
+    assert.equal(f.desk().lookup('try-1')?.status, 'reserved')
+  }
+})

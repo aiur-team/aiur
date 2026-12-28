@@ -60,7 +60,9 @@ function save(folder: string, packet: string, assignment: object) {
 // A receipt reports agreement with the lead's last observation. Only the lead can acknowledge it.
 async function pickup([state, file, branch, writer, ...extra]: string[]) {
   if (!writer || extra.length) return
+  const unused = () => !lstatSync(writer, { throwIfNoEntry: false })
   const host = readHost(state, writer)
+  if (!unused()) return
   const envelope = readInput(file)
   const offer = readOffer(envelope, host, branch)
   if (!offer) return
@@ -72,11 +74,13 @@ async function pickup([state, file, branch, writer, ...extra]: string[]) {
   const { base: revision, op: attempt } = assignment
   const start = Date.now(), steady = performance.now()
   const deadlineMs = start + Math.min(windowMs, match.remainingMs)
-  const current = () => Date.now() >= start && Date.now() < deadlineMs &&
-    performance.now() - steady < deadlineMs - start && pinned(host.repo, branch, revision)
-  if (!current() || !same(readInput(file), envelope) || !same(readHost(state, writer), host)) return
+  const inTime = () => Date.now() >= start && Date.now() < deadlineMs &&
+    performance.now() - steady < deadlineMs - start
+  const current = () => inTime() && pinned(host.repo, branch, revision) &&
+    same(readInput(file), envelope) && same(readHost(state, writer), host) && inTime()
+  if (!current() || !unused()) return
   const packet = instructions(input)
-  if (packetDigest(packet) !== assignment.packetDigest || !current()) return
+  if (packetDigest(packet) !== assignment.packetDigest || !current() || !unused()) return
   const managed = openLocalManager(state)
   try {
     const prepare = createReadyHost({ ...tools, managed, current })
