@@ -35,9 +35,20 @@ export type FleetTable = {
   capacity: { budget: string, reading: Omit<FleetCapacity, 'budget'> & { ageMs: number } | null }[]
 }
 type Aged<T> = Dated<T> & { ageMs: number | null }
+
+/** Last saved contact for one permitted source. Missing means no usable observation, never an idle gateway. */
+export type FleetContact = FleetSource & (
+  | { state: 'missing', observedMs: null, ageMs: null, fresh: false, complete: null }
+  | { state: 'connected' | 'disconnected', observedMs: number, ageMs: number | null, fresh: boolean, complete: boolean }
+)
+
+/** Contact at one instant. A refused project may be unknown or outside this reader's grant. */
+export type FleetContacts = { asOfMs: number, refused: string[], contacts: FleetContact[] }
+
 /** A dated view for one reader. refused names requested projects that this reader cannot see, or that do not exist. */
 export type FleetView = FleetTable & {
   asOfMs: number, refused: string[]
+  contacts?: FleetContact[]
   sources: (FleetSource & { requested: Aged<string> | null, applied: Aged<string> | null, usage: Aged<readonly { unit: string, amount: number }[]> | null })[]
 }
 
@@ -53,6 +64,14 @@ export interface FleetHost {
   /** The prebuilt `fleet` of the aiur-fleet-view crate, or null when it is not installed. It answers at once with a `FleetTable`. */
   binding: { fleet(scope: readonly FleetSource[], peers: readonly FleetPage[], asOfMs: number, staleMs: number): unknown } | null
 }
+
+type Query = { projects: readonly string[], staleMs: number }
+type Header = Pick<FleetReport, 'connected' | 'complete' | 'observedMs'>
+type Reader<T> = Pick<FleetHost, 'permitted' | 'now'> & {
+  saved(source: FleetSource, signal: AbortSignal): Promise<T | null>
+}
+type Seen<T> = { source: FleetSource, report: T | null }
+type Refusal = 'denied' | 'invalid-scope' | 'unavailable'
 
 const text = (value: unknown): value is string => typeof value === 'string' && value.trim() !== '' && value.isWellFormed()
 const count = (value: unknown): value is number => Number.isSafeInteger(value) && Number(value) >= 0
@@ -82,9 +101,13 @@ const dated = <A, B>({ value, observedMs }: Dated<A>, read: (value: A) => B) => 
 // An invalid generation or a blank holder stays visible as text. The policy decides what it means.
 const raw = (value: string) => must(value, (value): value is string => typeof value === 'string')
 
+function header(saved: Header): Header {
+  return { connected: flag(saved.connected), complete: flag(saved.complete), observedMs: time(saved.observedMs) }
+}
+
 function report(saved: FleetReport): FleetReport {
   return {
-    connected: flag(saved.connected), complete: flag(saved.complete), observedMs: time(saved.observedMs),
+    ...header(saved),
     items: list(saved.items, item => ({
       work: name(item.work), activity: activity(item.activity), deadlineMs: maybe(item.deadlineMs, time), child: maybe(item.child, child),
       claim: maybe(item.claim, claim => ({ generation: raw(claim.generation), owner: maybe(claim.owner, raw), observedMs: time(claim.observedMs) })),
@@ -96,6 +119,14 @@ function report(saved: FleetReport): FleetReport {
 }
 
 const age = (observedMs: number, asOfMs: number) => observedMs <= asOfMs ? asOfMs - observedMs : null
+const current = (connected: boolean, ageMs: number | null, staleMs: number) =>
+  connected && ageMs !== null && ageMs <= staleMs
+
+function contact({ source, report }: Seen<Header>, asOfMs: number, staleMs: number): FleetContact {
+  if (!report) return { ...source, state: 'missing', observedMs: null, ageMs: null, fresh: false, complete: null }
+  const { connected, complete, observedMs } = report, ageMs = age(observedMs, asOfMs)
+  return { ...source, state: connected ? 'connected' : 'disconnected', observedMs, ageMs, complete, fresh: current(connected, ageMs, staleMs) }
+}
 
 /**
  * Copy the answer of the binding. A source outside the scope, a wrong age or a wrong type makes all of it unusable.
@@ -107,7 +138,7 @@ function table(answer: FleetTable, { scope, lost, asOfMs, staleMs }: { scope: re
   const project = (value: string) => must(value, (value): value is string => projects.has(value as string))
   const evidence = (of: string) => ({ gateway, connected, observedMs, ageMs, fresh }: FleetEvidence): FleetEvidence => {
     inside({ project: of, gateway })
-    if (ageMs !== age(observedMs, asOfMs) || fresh !== (connected && ageMs !== null && ageMs <= staleMs)) throw TypeError('unexpected age')
+    if (ageMs !== age(observedMs, asOfMs) || fresh !== current(connected, ageMs, staleMs)) throw TypeError('unexpected age')
     return { gateway, connected: flag(connected), observedMs: time(observedMs), ageMs, fresh }
   }
   const missing = list(answer.missing, source => inside(place(source)))
@@ -124,24 +155,21 @@ function table(answer: FleetTable, { scope, lost, asOfMs, staleMs }: { scope: re
   }
 }
 
-/** The saved report, or null when there is none, it is broken, or the signal comes first. */
-async function saved(source: FleetSource, host: FleetHost, signal: AbortSignal): Promise<FleetReport | null> {
+/** Stop waiting when the caller aborts. An unreadable report leaves only this source unknown. */
+async function saved<T>(source: FleetSource, host: Reader<T>, signal: AbortSignal, copy: (value: T) => T): Promise<T | null> {
   if (signal.aborted) return null
   const { promise: ended, resolve } = Promise.withResolvers<null>(), end = () => resolve(null)
   signal.addEventListener('abort', end, { once: true })
-  try { return maybe(await Promise.race([host.saved(source, signal), ended]), report) } catch { return null } finally { signal.removeEventListener('abort', end) }
+  try {
+    return maybe(await Promise.race([host.saved({ ...source }, signal), ended]), copy)
+  } catch { return null } finally { signal.removeEventListener('abort', end) }
 }
 
-/**
- * Show the saved reports of all permitted gateways as one dated table. It reads only, asks no gateway, and changes no claim.
- * The Rust policy groups the reports. Every claim report stays with its own source and time, and no owner is chosen here.
- * @param request - The projects to show, and the highest age in milliseconds that still counts as fresh.
- * @param caller - Who the host proved, never a name from the request.
- * @param signal - Ends the waiting for saved reports. A source without an answer by then is missing, and the others are still shown.
- * @returns `denied` when the caller can see none of the projects. `unavailable` without a binding or with an answer that does not fit.
- */
-export async function readFleet(request: { projects: readonly string[], staleMs: number }, caller: string, host: FleetHost, signal: AbortSignal):
-  Promise<FleetView | 'denied' | 'invalid-scope' | 'unavailable'> {
+async function readGranted<T extends Header, R>(request: Query, caller: string, host: Reader<T>, signal: AbortSignal, view: {
+  ready?: () => boolean
+  copy: (value: T) => T
+  render: (summary: FleetContacts, seen: Seen<T>[], staleMs: number) => R
+}): Promise<R | Refusal> {
   const { projects: asked, staleMs } = request, projects = Array.isArray(asked) ? [...new Set<string>(asked)] : []
   if (!projects.length || !projects.every(text) || !count(staleMs) || !text(caller)) return 'invalid-scope'
   const permitted = () => {
@@ -150,23 +178,64 @@ export async function readFleet(request: { projects: readonly string[], staleMs:
 
   const before = permitted()
   if (!before.size) return 'denied'
-  if (!host.binding) return 'unavailable'
-  const reports = await Promise.all([...before.values()].map(async source => ({ source, report: await saved(source, host, signal) })))
-  // Access can end while the reports are read. Nothing waits after this check.
-  const after = permitted(), seen = reports.filter(({ source }) => after.has(id(source))), scope = seen.map(({ source }) => source)
-  if (!scope.length) return 'denied'
+  if (view.ready && !view.ready()) return 'unavailable'
+  const reports = await Promise.all([...before.values()].map(async source => ({
+    source, report: await saved(source, host, signal, view.copy),
+  })))
   try {
-    const asOfMs = time(host.now()), aged = <T>(fact: Dated<T> | undefined | null) => fact ? { ...fact, ageMs: age(fact.observedMs, asOfMs) } : null
-    const pages = seen.flatMap(({ source, report }) => {
-      if (!report) return []
-      const { connected, complete, observedMs, items, capacity } = report
-      return [{ source, connected, complete, observedMs, items, capacity }]
-    })
-    const answer = table(host.binding.fleet(scope, pages, asOfMs, staleMs) as FleetTable, { scope, asOfMs, staleMs, lost: seen.filter(({ report }) => !report?.connected).map(({ source }) => source) })
-    const refused = projects.filter(project => !scope.some(source => source.project === project))
-    return {
-      ...answer, partial: answer.partial || refused.length > 0, asOfMs, refused,
-      sources: seen.map(({ source, report }) => ({ ...source, requested: aged(report?.requested), applied: aged(report?.applied), usage: aged(report?.usage) })),
-    }
+    const asOfMs = time(host.now())
+    // Keep the grant check and the projection in the same turn.
+    const after = permitted(), seen = reports.filter(({ source }) => after.has(id(source)))
+    if (!seen.length) return 'denied'
+    const refused = projects.filter(project => !seen.some(row => row.source.project === project))
+    const contacts = seen.map(row => contact(row, asOfMs, staleMs))
+    return view.render({ asOfMs, refused, contacts }, seen, staleMs)
   } catch { return 'unavailable' }
+}
+
+/**
+ * Show each permitted gateway's last saved contact, including those with no tickets.
+ * @param request - Project IDs and the maximum fresh age in milliseconds, inclusive.
+ * @param caller - Identity established by the host.
+ * @param host - Read saved headers only. No fleet binding or peer calls are needed.
+ * @param signal - Stop waiting and mark unfinished reads missing.
+ * @returns A dated list or a refusal. Future dates have unknown age. Freshness says nothing about capacity.
+ */
+export function readFleetContacts(request: Query, caller: string, host: Reader<Header>, signal: AbortSignal): Promise<FleetContacts | Refusal> {
+  return readGranted(request, caller, host, signal, { copy: header, render: summary => summary })
+}
+
+/**
+ * Show the saved reports of all permitted gateways as one dated table. It reads only, asks no gateway, and changes no claim.
+ * The Rust policy groups the reports. Every claim report stays with its own source and time, and no owner is chosen here.
+ * @param request - The projects to show, and the highest age in milliseconds that still counts as fresh.
+ * @param caller - Who the host proved, never a name from the request.
+ * @param host - Saved reports, current source grants and the trusted fleet binding.
+ * @param signal - Ends the waiting for saved reports. A source without an answer by then is missing, and the others are still shown.
+ * @returns `denied` when the caller can see none of the projects. `unavailable` without a binding or with an answer that does not fit.
+ */
+export function readFleet(request: Query, caller: string, host: FleetHost, signal: AbortSignal): Promise<FleetView | Refusal> {
+  return readGranted(request, caller, host, signal, {
+    ready: () => !!host.binding,
+    copy: report,
+    render(summary, seen, staleMs) {
+      const { asOfMs, refused } = summary
+      const scope = seen.map(row => row.source)
+      const aged = <T>(fact: Dated<T> | undefined | null) => fact ? { ...fact, ageMs: age(fact.observedMs, asOfMs) } : null
+      const pages = seen.flatMap(({ source, report }) => {
+        if (!report) return []
+        const { connected, complete, observedMs, items, capacity } = report
+        return [{ source, connected, complete, observedMs, items, capacity }]
+      })
+      const lost = seen.filter(({ report }) => !report?.connected).map(({ source }) => source)
+      const reply = host.binding?.fleet(scope, pages, asOfMs, staleMs)
+      const answer = table(reply as FleetTable, { scope, asOfMs, staleMs, lost })
+      return {
+        ...answer, ...summary, partial: answer.partial || refused.length > 0,
+        sources: seen.map(({ source, report }) => ({
+          ...source, requested: aged(report?.requested), applied: aged(report?.applied), usage: aged(report?.usage),
+        })),
+      }
+    },
+  })
 }
