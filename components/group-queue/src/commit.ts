@@ -2,15 +2,18 @@ import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { editQueue, type QueueEdit, type QueueStore } from './queue.ts'
 
-/** One reviewed change to a complete candidate. The original actor is checked against the authenticated writer. */
+/**
+ * One reviewed change to a complete candidate. The original actor must match the authenticated writer.
+ * Use change 'groups' for membership alone and 'move' only with a proposal from previewGroupMove.
+ */
 export type QueueCommit = Omit<QueueEdit, 'preview'> & {
-  preview: false, actor: string, change: 'order' | 'weights' | 'weeklyBps' | 'hold' | 'release'
+  preview: false, actor: string, change: 'order' | 'weights' | 'weeklyBps' | 'hold' | 'release' | 'groups' | 'move'
 }
 
 /** Evidence of this exact edit. A replay returns its first revision even if the head has advanced. */
 export type QueueReceipt = { queue: string, actor: string, key: string, digest: string, revision: string }
 
-type Document = Pick<QueueEdit, 'queue' | 'order' | 'holds' | 'weights' | 'weeklyBps'> & { revision: string }
+type Document = Pick<QueueEdit, 'queue' | 'order' | 'holds' | 'weights' | 'weeklyBps' | 'groups'> & { revision: string }
 type Result = QueueReceipt | 'invalid' | 'conflict' | 'denied' | 'unavailable'
 
 type Transaction = QueueStore & {
@@ -38,11 +41,12 @@ function fingerprint(edit: QueueCommit) {
 }
 
 function reviewed(edit: QueueCommit, changed: string[], held: readonly string[]) {
-  if (changed.length !== 1) return false
+  if (changed.length !== 1 || (edit.change === 'move') !== (edit.move !== undefined)) return false
   switch (edit.change) {
     case 'hold': return changed[0] === 'holds' && held.every(key => edit.holds.includes(key))
     case 'release': return changed[0] === 'holds' && edit.holds.every(key => held.includes(key))
-    case 'order': case 'weights': case 'weeklyBps': return changed[0] === edit.change
+    case 'move': return changed[0] === 'order'
+    case 'groups': case 'order': case 'weights': case 'weeklyBps': return changed[0] === edit.change
     default: return false
   }
 }
@@ -64,10 +68,13 @@ function commit(edit: QueueCommit, digest: string, tx: Transaction): Result {
   if (typeof preview === 'string') return preview
   if (!head || !reviewed(edit, preview.changed, head.holds)) return 'invalid'
   const revision = tx.nextRevision
-  if (!named(revision) || revision === expected) return 'unavailable'
+  if (!named(revision) || revision === expected || revision === head.groups?.revision) return 'unavailable'
   if (!allowed()) return 'denied'
   const receipt = { queue, actor, key, digest, revision }
-  tx.save(id, { queue, revision, order, holds, weights, weeklyBps }, receipt)
+  const groups = edit.change === 'groups' && edit.groups ? { ...edit.groups, revision } : head.groups
+  const values = edit.change === 'move' ? { holds: head.holds, weights: head.weights, weeklyBps: head.weeklyBps }
+    : { holds, weights, weeklyBps }
+  tx.save(id, { queue, revision, order, ...values, ...(groups && { groups }) }, receipt)
   return { ...receipt }
 }
 
@@ -80,7 +87,11 @@ export function commitQueue(edit: QueueCommit, writer: QueueWriter): Result {
   try {
     const { queue, actor, key, expected, preview, change, order, holds, weights, weeklyBps } = edit
     if (preview !== false || !named(actor) || !named(queue) || !named(key) || !named(expected)) return 'invalid'
-    input = structuredClone({ queue, actor, key, expected, preview, change, order, holds, weights, weeklyBps })
+    const { groups, move } = edit
+    input = structuredClone({
+      queue, actor, key, expected, preview, change, order, holds, weights, weeklyBps,
+      ...(groups !== undefined && { groups }), ...(move !== undefined && { move }),
+    })
     digest = fingerprint(input)
   } catch {
     return 'invalid'

@@ -66,8 +66,8 @@ function peerState(peer: string, reports: Report[], input: Input, current?: stri
 }
 
 function projection(snapshot: Snapshot) {
-  const { queue, revision, order, holds, weights, weeklyBps } = snapshot
-  return { queue, revision, order, holds, weights, weeklyBps }
+  const { queue, revision, order, holds, weights, weeklyBps, groups } = snapshot
+  return { queue, revision, order, holds, weights, weeklyBps, ...(groups && { groups }) }
 }
 
 function current(state: ReplicaState, authority: QueueAuthority) {
