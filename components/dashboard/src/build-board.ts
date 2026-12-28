@@ -26,7 +26,19 @@ export const step = 40
 
 type Reading = ReturnType<typeof reading>
 const date = (at: number) => new Date(at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
-const ticketKey = (row: Ticket) => JSON.stringify([row.id, row.identity.generation])
+/** @internal */
+export const ticketKey = (row: Ticket) => JSON.stringify([row.id, row.identity.generation])
+
+/** @internal Keep owner order and queue rank. Count dependencies only among the displayed tickets. */
+export function subset(board: Board, groups: Set<string>[]) {
+  const keep = (row: Ticket) => groups.every(group=>group.has(ticketKey(row)))
+  const ids = new Set(Object.values(board.sections).flat().filter(keep).map(row=>row.id))
+  const visible = (rows: Ticket[]) => rows.filter(keep).map(row=>({
+    ...row, deps:row.deps.filter(id=>ids.has(id)),
+  }))
+  const { plan, nq, now, hist } = board.sections
+  return { ...board, sections:{ plan:visible(plan), nq:visible(nq), now:visible(now), hist:visible(hist) } }
+}
 
 /** @internal Copy only visible causes for this ticket. The age belongs to the planning read. */
 export function ticketPlan(ticket: Ticket, ageMs: number) {

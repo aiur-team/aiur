@@ -1906,8 +1906,10 @@ dialog.tk-backdrop::backdrop {
 .build-body .tk-body { display: block; padding: 1rem; overflow-wrap: anywhere; }
 .build-body .tk-modal { width: min(92vw, 780px); height: auto; max-height: 80dvh; overflow: auto; }
 .build-body .kb-unavailable { text-align: center; margin: 2rem; color: var(--muted); }
+.build-body .bd-opt { max-width:100%; min-height:28px; height:auto; overflow-wrap:anywhere; }
 .build-body .bd-toolbar .bd-pop { max-height: min(18rem, 48dvh); overflow: auto; }
 @container bd (max-width: 640px) {
+  .build-body .bd-opt { min-height:36px; }
   .build-body .bd-pop { bottom: calc(80px + env(safe-area-inset-bottom, 0px)); }
 }
 @media (prefers-reduced-motion: reduce) {
