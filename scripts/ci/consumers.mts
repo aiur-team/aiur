@@ -12,6 +12,7 @@ type Edge = (input: string, consumer: string) => void
 // These imports select a compiled fixture, an installed example, or a reviewed
 // model. Their checkout inputs are declared separately in inputs.mts.
 const computed = new Set([
+  'components/documentation-site/test/public-site.spec.ts',
   'components/group-runner/examples/delegate.test.mts',
   'components/group-testing/test/consumer.test.ts',
   'components/verify/tools/models.mts',
