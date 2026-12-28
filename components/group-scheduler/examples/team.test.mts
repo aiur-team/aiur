@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import test, { type TestContext } from 'node:test'
 import { createDesk, openDesk } from '../../work-claims/examples/desk.mts'
 import { packetDigest, prepareTeam, type Host, type Step } from './team.mts'
@@ -304,7 +305,7 @@ test('the default packet prepares an original and holds a donor ticket or a chan
   git(lead, 'add', '-A')
   git(lead, '-c', 'user.name=test', '-c', 'user.email=test@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', 'commit', '-q', '-m', 'fixture')
   const revision = git(lead, 'rev-parse', 'HEAD').trim()
-  const copy: typeof import('./team.mts') = await import(join(lead, 'components/group-scheduler/examples/team.mts'))
+  const copy: typeof import('./team.mts') = await import(pathToFileURL(join(lead, 'components/group-scheduler/examples/team.mts')).href)
 
   // Closed or held tickets are data here. No tracker is read.
   async function pickup(number: number, path: string) {

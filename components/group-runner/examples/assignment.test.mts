@@ -128,6 +128,20 @@ test('an original without a positive answer from the catalog gives no packet', (
   }
 })
 
+test('a held pilot ticket stays refused after it leaves the donor list', () => {
+  const list = 'docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/donate-scopes.json'
+  const rows: { issue: number }[] = JSON.parse(readFileSync(join(root, list), 'utf8'))
+  assert.ok(rows.some(row => row.issue === 9064))
+  try {
+    writeFileSync(join(root, list), JSON.stringify(rows.filter(row => row.issue !== 9064)))
+    git(root, 'add', list)
+    commit()
+    const pilot = { ...lead, base: git(root, 'rev-parse', 'HEAD').trim(), original: 9064, paths: ['components/group-runner/examples/delegate.mts'] }
+    refused(assign({ ...pilot, followUp: 9064 }), /Original #9064 needs separate owner direction/)
+    assert.equal(assign(pilot).status, 0, 'A follow-up can still refer to it')
+  } finally { git(root, 'reset', '-q', '--hard', base) }
+})
+
 test('each role gets only its own skills', () => {
   for (const [role, languages, expected] of [
     ['review', ['rust', 'bash'], ['bash', 'code-review', 'rust', 'verify']], ['research', [], ['ponytail']], ['design', [], []],
