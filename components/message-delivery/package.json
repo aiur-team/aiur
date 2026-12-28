@@ -6,6 +6,7 @@
   "type": "module",
   "files": [
     "dist/listenerShow.js", "dist/listenerShow.d.ts",
+    "dist/listenerSet.js", "dist/listenerSet.d.ts",
     "dist/policy.js", "dist/policy.d.ts",
     "dist/settings.js", "dist/settings.d.ts",
     "dist/receipts.js", "dist/receipts.d.ts",
@@ -14,6 +15,7 @@
   "exports": {
     "./receipts": { "types": "./dist/receipts.d.ts", "import": "./dist/receipts.js" },
     "./listenerShow": { "types": "./dist/listenerShow.d.ts", "import": "./dist/listenerShow.js" },
+    "./listenerSet": { "types": "./dist/listenerSet.d.ts", "import": "./dist/listenerSet.js" },
     "./policy": { "types": "./dist/policy.d.ts", "import": "./dist/policy.js" },
     "./settings": { "types": "./dist/settings.d.ts", "import": "./dist/settings.js" }
   }
