@@ -1,0 +1,116 @@
+import assert from 'node:assert/strict'
+import test, { type TestContext } from 'node:test'
+import * as planning from '../build-activity-board/src/planning.ts'
+import { snapshot } from './examples/build/owner.mts'
+import { simulatedDOM } from './test/simulated-dom.ts'
+import { mountBuild } from './src/build.ts'
+import { buildList } from './src/build-list.ts'
+import type { RunReads } from './src/build-readings.ts'
+import type { Ticket } from './src/build-board.ts'
+
+type Proof = ReturnType<RunReads['read']>
+type Case = { flags?: Partial<Ticket>, model?: string, phase?: 'running' | 'waiting', missing?: boolean }
+
+// Keep the example's paused ticket and Run Snapshot for the first case. Additional live rows are synthetic.
+async function display(t: TestContext, cases: Case[], withRuns = true) {
+  const root = simulatedDOM(t)
+  const frame = await snapshot(planning)
+  const answer = frame.answers[0]
+  const live = answer.result.sections.now[0]
+  const samples = new Map<string,Proof>()
+  answer.result.sections.now = cases.map(({ flags, model, phase, missing }, index) => {
+    const id = index ? String(10+index) : live.id
+    const source = { ...frame.evidence.source,phase:phase ?? frame.evidence.source.phase }
+    const key = { ...frame.assigned,ticket:id,run:'run-' + id }
+    samples.set(id,missing ? null : { ...frame.evidence,key,model,source })
+    return { ...live,provider:'internal-provider',...flags,id,identity:{ ...live.identity,id } }
+  })
+  const pins: string[] = []
+  const reads: string[] = []
+  const runs: RunReads | undefined = withRuns ? {
+    pin({id}) { pins.push(id); return { ...frame.assigned,ticket:id,run:'run-' + id } },
+    read({ticket}) { reads.push(ticket); return samples.get(ticket) ?? null },
+  } : undefined
+  const life = new AbortController()
+  const board = mountBuild(root as unknown as HTMLElement,{
+    path:'/build',binding:frame.binding,signal:life.signal,now:()=>frame.now,current:()=>frame.stamp,
+    read:()=>answer,view:'List',views:{List:buildList(runs)},runs,
+  })
+  if (board === 'invalidRoute') assert.fail('List not mounted')
+  t.after(board.dispose)
+  const row = (id: string) => root.querySelectorAll('.lr').find(el=>el.dataset.id===id)!
+  const state = (id: string) => row(id).querySelector('.lst')!.textContent
+  const agent = (id: string) => row(id).querySelector('.c-ag')!.children[0].textContent
+  const summary = () => root.querySelector('.lr-live')!.querySelector('.lh')!.children[1].textContent
+  return { root,row,state,agent,summary,samples,pins,reads,refresh:board.refresh }
+}
+
+test('List counts each visible ticket by its displayed state and uses the authorized model', async t=>{
+  const open = {paused:false}
+  const {row,state,agent,summary,pins,reads} = await display(t,[
+    {model:'Atlas'},
+    {flags:open,model:'Nova'},
+    {flags:open,phase:'running'},
+    {flags:{...open,blocked:true,stalled:true},phase:'running'},
+    {flags:{...open,stalled:true},phase:'running'},
+    {flags:{...open,queueHeld:true,blocked:true}},
+    {flags:open,missing:true},
+  ])
+  assert.equal(agent('5'),'Atlas')
+  assert.equal(agent('11'),'Nova')
+  assert.match(row('11').getAttribute('aria-label')!,/Waiting · Nova/)
+  assert.equal(agent('12'),'Model unknown')
+  assert.equal(agent('16'),'—')
+  assert.deepEqual(pins,['5','11','12','13','14','15','16'])
+  assert.deepEqual(reads,pins)
+  assert.deepEqual(pins.map(state),['Paused','Waiting','Running','Blocked','Stalled','Held','Unknown'])
+  assert.equal(summary(),'1 running · 1 waiting · 1 paused · 1 held · 1 blocked · 1 stalled · 1 state unknown')
+  assert.deepEqual(['1','4','6'].map(agent),['—','—','—'])
+  assert.deepEqual(['1','4','6'].map(state),['Not queued','Unranked','Closed'])
+})
+
+test('without a run reader, keep known holds and leave unconfirmed work unknown', async t=>{
+  const {state,agent,summary} = await display(t,[{}, {flags:{paused:false}}],false)
+  assert.equal(state('5'),'Paused')
+  assert.equal(state('11'),'Unknown')
+  assert.equal(summary(),'0 running · 1 paused · 1 state unknown')
+  assert.equal(agent('5'),'—')
+  assert.equal(agent('11'),'—')
+})
+
+test('a model filter also narrows the Live tally and keeps zero running visible', async t=>{
+  const {root,row,summary} = await display(t,[
+    {model:'Atlas'},{model:'Nova',flags:{paused:false},phase:'running'},
+  ])
+  root.all().find(el=>el.dataset.g==='model')!.dispatchEvent(new Event('click'))
+  root.querySelectorAll('.bd-opt').find(el=>el.textContent==='Atlas')!.dispatchEvent(new Event('click'))
+  assert.equal(row('11'),undefined)
+  assert.equal(summary(),'0 running · 1 paused')
+})
+
+test('fresh paints clear old models, progress and run state when evidence is lost', async t=>{
+  const {row,state,agent,summary,samples,refresh} = await display(t,[{flags:{paused:false},model:'Atlas'}])
+  const proof = samples.get('5')!
+  assert.equal(state('5'),'Waiting')
+  assert.equal(row('5').querySelector('.bd-bar')!.getAttribute('aria-valuenow'),'42')
+  for (const invalid of [
+    {...proof,stamp:{...proof.stamp,grantRevision:'other'}},
+    {...proof,key:{...proof.key,attempt:'later'}},
+    {...proof,source:{...proof.source,freshness:'stale' as const}},
+    {...proof,expiresAtMs:proof.expiresAtMs-1},
+    {...proof,source:{...proof.source,exit:0}},
+    null,
+  ]) {
+    samples.set('5',invalid)
+    assert(refresh())
+    assert.equal(state('5'),'Unknown')
+    assert.equal(summary(),'0 running · 1 state unknown')
+    assert.equal(agent('5'),'—')
+    assert.doesNotMatch(row('5').getAttribute('aria-label')!,/Atlas|internal-provider/)
+    assert.equal(row('5').querySelector('.bd-bar'),null)
+  }
+  samples.set('5',{...proof,model:'bad\nname',source:{...proof.source,progress:null}})
+  assert(refresh())
+  assert.equal(state('5'),'Waiting')
+  assert.equal(agent('5'),'Model unknown')
+})

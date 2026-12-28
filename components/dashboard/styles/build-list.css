@@ -64,6 +64,10 @@ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
   box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 35%, transparent);
 } .lst.st-active u {
   background: var(--accent);
+} .lst.st-waiting {
+  color: var(--attn-ink);
+} .lst.st-waiting u {
+  background: var(--attn);
 } .lst.st-stuck, .lst.st-failed {
   border-color: var(--block);
   color: var(--block-ink);

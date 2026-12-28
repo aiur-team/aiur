@@ -65,6 +65,7 @@ host.views = {
 host.view = 'Timeline'
 ```
 
+- In Kanban and List tickets, select **Live** to return to the top without changing filters or columns. It appears when the view includes in-progress work.
 - List groups visible tickets by state. Lanes and Features count closures among visible tickets only. Selecting a group requests the corresponding owner filter. [Priority](PRIORITY.md) shows the complete queue and accepts moves with a separate operator grant.
 - Timeline orders history by closure time, pins Live, groups planned tickets by wave and shows the backlog. Range and zoom adapt card density to the loaded history. Unknown waves display as W?.
 - Gantt places closures on the time axis. Gaps compress and overlaps split into columns. Optional `times(identity)` reads supply a start for the same recorded closure or an estimate for a planned or active ticket. Missing evidence gets a dashed marker. Both time views support range controls and pinch zoom. Select **Live** to return to active tickets without changing zoom. Tab into the board, move between tickets with the arrow keys or jump to either end with Home and End. Enter or Space opens a ticket.

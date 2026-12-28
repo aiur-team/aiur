@@ -3,7 +3,7 @@ import type { BuildView } from './build.ts'
 import type { Ticket } from './build-board.ts'
 import { button, labelled, node } from './build-dom.ts'
 import { icon } from './build-icons.ts'
-import { day, meter, reading, type RunReads } from './build-readings.ts'
+import { agentTags, day, meter, reading, type RunReads } from './build-readings.ts'
 
 type Group = 'tickets' | 'lanes' | 'features' | 'priority'
 const modes = [['tickets','Tickets','ticket'],['features','Features','feature'],
@@ -41,13 +41,16 @@ function choose(row: HTMLElement, run: () => void) {
   })
 }
 
-function status(ticket: Ticket) {
+function status(ticket: Ticket, agent?: string) {
   if (ticket.sec === 'hist') return ticket.status === 'not_planned' ? ['np','Not planned'] : ['closed','Closed']
   if (ticket.paused) return ['unknown','Paused']
   if (ticket.queueHeld) return ['held','Held']
   if (ticket.blocked) return ['blocked','Blocked']
   if (ticket.stalled) return ['blocked','Stalled']
-  if (ticket.sec === 'now') return ['active','Active']
+  if (ticket.sec === 'now') {
+    if (!agent) return ['unknown','Unknown']
+    return [agent === 'Running' ? 'active' : 'waiting', agent]
+  }
   if (ticket.sec === 'nq') return ['open','Not queued']
   return ['queued',ticket.qpos === null ? 'Unranked' : 'Queued']
 }
@@ -75,21 +78,34 @@ function dependencies(ticket: Ticket, below: number) {
 
 function entry(view: BuildView, ticket: Ticket, below: number, runs?: RunReads) {
   const mark = /^\d+$/.test(ticket.id) ? '#' + ticket.id : ticket.id
-  const [kind,text] = status(ticket)
+  const { Agent, Model } = ticket.sec === 'now' ? agentTags(view,ticket,runs) : {}
+  const [kind,text] = status(ticket,Agent)
+  const model = Agent ? Model || 'Model unknown' : ''
+  const agent = cell('c-ag',muted(model || '—'))
+  if (model) agent.title = model
   const state = node('span','lst st-' + kind,text)
   state.prepend(node('u'))
   const glyph = node('span','lr-ep' + (ticket.lane ? '' : ' un'))
   glyph.append(icon(ticket.lane ? 'ticket' : 'unsorted'))
   const value = progress(view,ticket,runs)
-  const row = labelled(node('div','lr ' + ticket.sec),[mark,ticket.title,text,value.textContent].join(' · '),'row')
+  const label = [mark,ticket.title,text,model,value.textContent].filter(Boolean).join(' · ')
+  const row = labelled(node('div','lr ' + ticket.sec),label,'row')
   row.style.setProperty('--h',String(view.hue(ticket.lane)))
   row.dataset.id = ticket.id
   row.dataset.focus = JSON.stringify([ticket.id,ticket.identity.generation])
   row.append(cell('c-id',glyph,node('span','',mark)),cell('c-tt',ticket.title),
-    cell('c-ep',ticket.lane ?? 'Unsorted'),cell('c-st',state),cell('c-ag',muted('—')),
+    cell('c-ep',ticket.lane ?? 'Unsorted'),cell('c-st',state),agent,
     cell('c-pg',value),dependencies(ticket,below))
   if (view.interactive) choose(row,() => view.open(ticket.id,ticket.identity.generation,row))
-  return row
+  return { row,text }
+}
+
+function liveSummary(counts: Map<string,number>) {
+  const states = ['Running','Waiting','Paused','Held','Blocked','Stalled','Unknown']
+  return states.filter(state=>state === 'Running' || counts.has(state)).map(state=>{
+    const label = state === 'Unknown' ? 'state unknown' : state.toLowerCase()
+    return (counts.get(state) ?? 0) + ' ' + label
+  }).join(' · ')
 }
 
 function tickets(view: BuildView, all: Ticket[], runs?: RunReads) {
@@ -107,12 +123,17 @@ function tickets(view: BuildView, all: Ticket[], runs?: RunReads) {
     h.role = 'row'
     const label = node('b','',title)
     if (key === 'now') label.prepend(node('i','lh-live'))
-    const notes = {
-      now:rows.length === 1 ? 'active ticket' : 'active tickets', plan:'to do · unranked last', nq:'open', hist:'loaded · newest first',
-    }
-    h.append(label,node('em','',rows.length + ' ' + notes[key]))
     section.append(h)
-    for (const ticket of rows) section.append(entry(view,ticket,children.get(ticket.id) ?? 0,runs))
+    const counts = new Map<string,number>()
+    for (const ticket of rows) {
+      const {row,text} = entry(view,ticket,children.get(ticket.id) ?? 0,runs)
+      section.append(row)
+      if (key === 'now') counts.set(text,(counts.get(text) ?? 0)+1)
+    }
+    const notes = { plan:'to do · unranked last', nq:'open', hist:'loaded · newest first' }
+    const summary = key === 'now' ? liveSummary(counts) : rows.length + ' ' + notes[key]
+    h.append(label,node('em','',summary))
+    if (key === 'now') h.title = summary
     table.append(section)
   }
   return table

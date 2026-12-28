@@ -25,7 +25,13 @@ class Item extends EventTarget {
   onclick?: () => void
   get ownerDocument() { return document }
   get content() { return {firstElementChild:new Item()} }
-  append(...items:Item[]) { for (const item of items) item.parent=this; this.children.push(...items) }
+  append(...items:(Item|string)[]) {
+    for (const item of items) {
+      const child = typeof item === 'string' ? Object.assign(new Item(),{textContent:item}) : item
+      child.parent = this
+      this.children.push(child)
+    }
+  }
   prepend(...items:Item[]) { for (const item of items) item.parent=this; this.children.unshift(...items) }
   remove() { if (this.parent) this.parent.children=this.parent.children.filter(item=>item!==this) }
   replaceChildren(...items:Item[]) { this.children=[];this.append(...items) }

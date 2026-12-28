@@ -1496,8 +1496,42 @@ dialog.tk-backdrop::backdrop {
   height: 15px;
 } .bd-seg.bd-zoom button {
   min-width: 30px;
+} .bd-live {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  height: 32px;
+  padding: 0 .75rem;
+  border-radius: 999px;
+  cursor: pointer;
+  color: var(--good-ink);
+  font: 600 .74rem "Aiur Build Space Grotesk", system-ui, sans-serif;
+  border: 1px solid transparent;
+  --bgc: color-mix(in srgb, var(--good) 12%, var(--surface));
+  background: linear-gradient(var(--bgc), var(--bgc)) padding-box, linear-gradient(180deg, color-mix(in srgb, var(--good) 50%, var(--bgc)), var(--bgc) 80%) border-box;
+} .bd-live i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--good);
+  box-shadow: 0 0 0 3px var(--good-soft), 0 0 10px 1px color-mix(in srgb, var(--good) 70%, transparent);
+  animation: aiur-build-live-pulse 2s ease-in-out infinite;
+} .bd-live.at {
+  opacity: .6;
 } .bd-root.rm .bd-live i {
   animation: none;
+}
+@keyframes aiur-build-live-pulse { 50% { opacity: .35; } }
+@container bd (max-width: 320px) {
+  .bd-bar-r:has(.bd-live) { gap: .25rem; }
+  .bd-live { padding-inline: .5rem; }
+}
+@container bd (max-width: 1120px) {
+  .bd-toolbar:has(.bd-live) { flex-wrap: wrap; }
+  .bd-toolbar:has(.bd-live) .bd-filters { order: 3; flex-basis: 100%; padding-left: 0; }
+  .bd-toolbar:has(.bd-live) .bd-bar-l { margin-left: 0; }
+  .bd-toolbar:has(.bd-live) .bd-bar-r { margin-left: auto; }
 }
 @media (max-width: 720px) { .bd-toolbar {
     flex-wrap: wrap;

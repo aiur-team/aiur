@@ -35,6 +35,19 @@ type Render = {
   signal: AbortSignal
 }
 
+/** @internal V0 band-scroll.js returns to the Live band on time axes and the top on ticket boards. */
+export function liveButton(viewport: HTMLElement, current: () => boolean) {
+  const live = labelled(button('bd-live','Live',() => {
+    if (!current()) return
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches || viewport.closest('.bd-root.rm')
+    viewport.scrollTo({ top:Number(viewport.dataset.origin ?? 0),behavior:reduced ? 'instant' : 'smooth' })
+  }),'Jump to live')
+  live.title = 'Jump to live'
+  live.dataset.focus = 'live'
+  live.prepend(node('i'))
+  return live
+}
+
 function tabs({ state, available, change, current }: Render) {
   const list = labelled(node('div', 'bd-seg vw'), 'View', 'tablist')
   const enabled: HTMLButtonElement[] = []

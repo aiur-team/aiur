@@ -486,31 +486,6 @@ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
   border-color: var(--accent-line);
 } .bd-seg.bd-zoom button {
   min-width: 30px;
-} .bd-live {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: .45rem;
-  height: 32px;
-  padding: 0 .75rem;
-  border-radius: 999px;
-  cursor: pointer;
-  color: var(--good-ink);
-  font: 600 .74rem "Aiur Build Space Grotesk", system-ui, sans-serif;
-  border: 1px solid transparent;
-  --bgc: color-mix(in srgb, var(--good) 12%, var(--surface));
-  background: linear-gradient(var(--bgc), var(--bgc)) padding-box, linear-gradient(180deg, color-mix(in srgb, var(--good) 50%, var(--bgc)), var(--bgc) 80%) border-box;
-} .bd-live i {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--good);
-  box-shadow: 0 0 0 3px var(--good-soft), 0 0 10px 1px color-mix(in srgb, var(--good) 70%, transparent);
-  animation: aiur-build-live-pulse 2s ease-in-out infinite;
-} .bd-live.at {
-  opacity: .6;
-} .bd-root.rm .bd-live i {
-  animation: none;
 } .bd-lbl span svg {
   width: 10px;
   height: 10px;
@@ -727,11 +702,6 @@ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
   color: var(--fg) !important;
 }
 
-@keyframes aiur-build-live-pulse { 50% { opacity: .35; } }
-@container bd (max-width: 320px) {
-  .bd-bar-r:has(.bd-live) { gap: .25rem; }
-  .bd-live { padding-inline: .5rem; }
-}
 .bd-content { --fs: 13px; }
 .bd-content .bd-card:focus-visible,.bd-now-min:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .bd-content .bd-lbl { overflow: hidden; }
@@ -759,12 +729,6 @@ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
 .bd-content .bd-card.line .bd-in { flex-wrap: nowrap; gap: .4em; }
 .bd-content .bd-card.line .bd-title { flex: 1; order: 0; }
 .bd-content .bd-card.full .bd-title { -webkit-line-clamp: 2; }
-@container bd (max-width: 1120px) {
-  .bd-toolbar:has(.bd-trace) { flex-wrap: wrap; }
-  .bd-toolbar:has(.bd-trace) .bd-filters { order: 3; flex-basis: 100%; padding-left: 0; }
-  .bd-toolbar:has(.bd-trace) .bd-bar-l { margin-left: 0; }
-  .bd-toolbar:has(.bd-trace) .bd-bar-r { margin-left: auto; }
-}
 .bd-toolbar .bd-trace { flex: none; min-width: 4.25rem; justify-content: center; }
 .bd-trace[data-lock]::before { content: ""; width: .38rem; height: .38rem; background: currentColor; border-radius: 50%; }
 .bd-content .bd-edges,.bd-content .bd-now-e {

@@ -179,6 +179,12 @@ export async function assignments({page,$,hit,mobile}) {
   await hit('[data-v=list]')
   const rows=await $('.lr[data-id]').evaluateAll(items=>items.map(row=>row.dataset.id))
   assert.deepEqual(rows.sort(),['5','7'])
+  assert.equal(await text($,'.lr-live .lh em'),'1 running · 1 paused')
+  for (const [id,model] of [['5','Aurora'],['7','Sol']]) {
+    const row=$('.lr.now[data-id="'+id+'"]')
+    assert.equal(await row.locator('.c-ag').textContent(),model)
+    assert((await row.getAttribute('aria-label')).includes(model))
+  }
   await hit('[data-v=kanban]')
   await hit('.bd-fclear')
   await pick('lane','docs')
