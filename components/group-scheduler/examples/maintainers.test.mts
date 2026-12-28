@@ -135,8 +135,9 @@ test('the reviewer has to be independent, even when the writer has spare capacit
   const result = planTeam(batch, catalog, 3)
   assert.ok(result.held.some(h => h.number === 9920 && h.reason === 'independent reviewer required'))
   batch.newWork = 0
-  batch.jobs[0].workers = ['A', 'B']
-  batch.offers[0].slots = 0
+  // The author sorts before the independent reviewer even when the offers arrive reversed.
+  batch.jobs[0].workers = ['B', 'C']
+  batch.offers[2].slots = 0
   batch.offers.reverse()
   const waiting = planTeam(batch, catalog, 3)
   assert.ok(waiting.held.some(h => h.number === 9920 && h.reason === 'full'))
