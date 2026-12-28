@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 // Sources: docs/research/2026-12-15-aiur-v1-component-review/implementation/components/BO-29.md, integration/reviews/27-39.md, integration/COORDINATION.md,
-// docs/research/2026-12-17-reuse-options/probes/27-39.md (restored bytes restore the same hash). No merged code exists for this owner yet.
+// docs/research/2026-12-17-reuse-options/probes/27-39.md (restored bytes restore the same hash). Group moves follow #9970.
 // Domain of the queue: one shared document (order, one hold, one weekly share), editor A with two edits and one confirmed rebase of the first, two edits of others,
 // access that ends and returns, a lost disk, one late reading, requests that arrive late and again or with another actor, queue, content or expected revision, and every order of these.
 // Domain of the preview: two rows with seven share values and four names of a pool, four weights and two orders. Reports: lists of up to three of two machines or no name, with three revisions.
@@ -22,6 +22,7 @@ export const contract = {
     'An edit is applied at most once, also after a lost reply, a repeat or a rebase.',
     'An edit names one kind of change. A document that also changes something else is refused, so a move never lifts a hold.',
     'An applied edit changes only what its author changed. The author reviewed exactly the document that it replaces.',
+    'A named move uses the reviewed membership revision and preserves all member orders. Moving work never edits membership.',
     'Someone without permission starts no read, gets no receipt and changes nothing. This is checked again for every request.',
     'A repeat of an applied edit returns its first revision, also when the queue is further. Other content or another expected revision under that key conflicts.',
     'A task is called free only from the authority. Without it the answer is unknown, and a hold survives the loss of any editor.',
@@ -40,7 +41,7 @@ export const contract = {
   ],
   tickets: {
     'V1-29-A': 'preview: a complete candidate is checked per real pool. It returns what would change and writes nothing.',
-    'V1-29-B': 'commit: permission, receipt, revision, the named change alone, then the save with its receipt.',
+    'V1-29-B': 'commit: permission, receipt, revision, the named change alone, then the save with its receipt. Groups move as one block at the reviewed membership.',
     'V1-29-C': 'step ask, readingArrives and choose, peerState: a local copy is not permission, and applied, pending, stale and never reported stay different.',
     'V1-29-D': 'step rebase: only after a proven conflict and a fresh read. It keeps the other person\'s share and the 20 reserved units.',
   },
@@ -385,4 +386,46 @@ test('BO-29 bounded: every list of up to three reports in any order, with repeat
   // B had r5, lost its disk and says r4 again. The old confirmation does not count any more.
   const back: Report[] = [{ peer: 'B', revision: 5, at: 1 }, { peer: 'B', revision: 4, at: 2 }]
   assert.deepEqual([peerState(back, 'B', 5, 2, 1).state, peerState(back, 'B', 5, 2, 1, 'applied for ever').state], ['pending', 'applied'])
+})
+
+// Check one operation separately from the receipt protocol. Two pairs and one singleton share a project.
+// Work keys a and b move together, as do c and d. The singleton is x.
+const chunks = ['ab', 'cd', 'x']
+function arrangements(parts: string[]): string[] {
+  if (!parts.length) return ['']
+  return parts.flatMap(key => arrangements(parts.filter(item => item !== key)).map(rest => key + rest))
+}
+
+type BlockFault = 'ignore membership' | 'ignore destination' | 'split members'
+
+function validMove(old: string, next: string, block: string, before: string, current: boolean, fault?: BlockFault) {
+  if ((!current && fault !== 'ignore membership') || old === next) return false
+  const to = next.indexOf(block[0])
+  if (to < 0 || (next[to + 1] !== block[1] && fault !== 'split members')) return false
+  if (fault !== 'ignore destination' && (next[to + 2] ?? '') !== before) return false
+  const peers = (s: string) => [...s].filter(key => !block.includes(key)).join('')
+  return peers(old) === peers(next)
+}
+
+test('BO-29 bounded: all five-key permutations under a current or a stale membership revision', () => {
+  const candidates = arrangements([...chunks.join('')])
+  const failed = new Set<BlockFault>()
+  let checked = 0, accepted = 0
+  for (const old of arrangements(chunks)) for (const block of ['ab','cd']) {
+    for (const before of [...chunks.filter(value => value !== block), '']) {
+      const others = chunks.filter(value => value !== block).sort((a, b) => old.indexOf(a) - old.indexOf(b))
+      const destination = before ? others.indexOf(before) : others.length
+      const expected = others.toSpliced(destination, 0, block).join('')
+      for (const current of [true, false]) for (const next of candidates) {
+        const allowed = current && next === expected && old !== expected
+        assert.equal(validMove(old, next, block, before[0] ?? '', current), allowed)
+        for (const fault of ['ignore membership', 'ignore destination', 'split members'] as const) {
+          if (!allowed && validMove(old, next, block, before[0] ?? '', current, fault)) failed.add(fault)
+        }
+        checked++
+        if (allowed) accepted++
+      }
+    }
+  }
+  assert.deepEqual([checked, accepted, failed.size], [8640, 24, 3])
 })

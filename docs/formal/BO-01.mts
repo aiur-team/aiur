@@ -7,11 +7,12 @@ import test from 'node:test'
 // twelve ways to end, three kinds of reader, and every order of these actions. Events: lists of up to three from two IDs, three cursors, two values.
 export const contract = {
   owner: 'BO-01',
-  scope: 'One reserved attempt, from its launch request to a verified result. Several callers may launch, recover and read it. Separate checks cover refresh (#9615), provider settings, claim expiry and progress origin (#9912).',
+  scope: 'One reserved attempt, from its launch request to a verified result. Several callers may launch, recover and read it. Separate checks cover refresh (#9615), provider settings, claim expiry, progress origin (#9912) and recovery before the first session (#9948).',
   assumptions: [
     'Reservation, payload binding and turn records are durable, and each is saved in one step.',
     'The provider checks the current grant and the deadline in the same step that starts the worker, and again for each guide and turn.',
     'A positive lookup, a refusal or an exit comes from the provider for this exact attempt. An empty lookup proves nothing.',
+    'A final refusal fences every later send for this admission. The lookup itself cannot cancel or fence work.',
     'The session reports its actual tools, model release and effort after restriction. The caller has already resolved any minimum to a specific accepted effort.',
     'The attempt store checks ownership while locked. The expiry traces lose at most one right permanently. A retired handle can still settle a matching reply.',
     'Refresh starts with a ready handle. Binding validity and preflight are inputs. Provider receipts truthfully identify current possession in this scope.',
@@ -28,10 +29,12 @@ export const contract = {
     'Only the current handle or the callback from the turn that carried the question can answer it. Retrying a milestone cannot replace a correction.',
     'One turn at a time, within the turn limit and the deadline. A progress interval never starts a turn.',
     'A reader reports a non-start only after a refusal, and learns private results only with result access.',
+    'Before the first session, a private refusal receipt requires result access before and after lookup and the unchanged admission. It says nothing about charges.',
     'Exit zero alone verifies nothing. A verified result has the requested output and an unchanged subject.',
   ],
   progress: 'If the request arrives with a live grant, the tools are exact, both guides are delivered and the turn ends before the deadline, one verified result is reachable. A lost request stays uncertain and needs a person or the provider to settle it.',
   exclusions: [
+    'The #9948 table treats the encoded payload and claim scope as opaque values. BO-25 separately checks no-charge evidence.',
     'How a real provider stores, finds or refuses a request (live check of the selected adapter).',
     'Cleanup of the worker process (BO-13), spend (BO-25), role content (BO-41) and delivery evidence (BO-10).',
     'Whether the output is good. The caller names the expected output.',
@@ -41,7 +44,7 @@ export const contract = {
   tickets: {
     'V1-01-A': 'reserve and launch: repeating either with the same input sends nothing. A changed intent or payload conflicts.',
     'V1-01-B': 'confirm, guide and turn: no guide before exact tools, no turn before both guides, at most one question per ordinary turn. Check fresh settings, authority through settlement, requested replies and voluntary milestones. Refresh checks handle retirement and scoped receipts at readiness and at prompt time.',
-    'V1-01-C': 'recover and eventsAfter: recovery only reads. It reports uncertain unless the provider has positive evidence, and never repeats an event.',
+    'V1-01-C': 'recover and eventsAfter: recovery only reads. It reports uncertain unless the provider has positive evidence, and never repeats an event. Before a saved session, check a final refusal against the same admission.',
     'V1-01-D': 'accept: a result is verified only with a confirmed exit zero, the requested output and an unchanged subject.',
   },
 } as const
@@ -96,7 +99,7 @@ export function step(s: State, a: Action, weaker?: Weaker): { state: State, answ
       if (a.access === 'none' || !a.reachable || s.payload === null) return to({}, 'uncertain')
       if (s.end) return to({}, 'Terminal', a.access === 'result' ? { exit: s.end.exit, output: s.end.output } : {})
       if (s.started) return to({}, 'Started')
-      if (s.refused) return to({}, 'ProvenNonStart')
+      if (s.refused && !s.travelling) return to({}, 'ProvenNonStart')
       if (s.queued) return to({}, 'Queued')
       if (weaker === 'send again when not found') return to({ travelling: s.travelling + 1 }, 'uncertain')
       return to({}, weaker === 'not found means not started' ? 'ProvenNonStart' : 'uncertain')
@@ -548,4 +551,82 @@ test('BO-01 progress: no question required for a milestone, only the latest ques
   assert.deepEqual(checkReports(), { cases: 48, accepted: 4, wrong: 0 })
   for (const fault of ['trust old callback', 'trust any request', 'accept retired', 'share keys', 'append retry', 'edit estimate'] as const)
     assert.ok(checkReports(fault).wrong > 0, fault)
+})
+
+// #9948. Between admitting a launch and saving the first session, only the original owner can exclude a late start.
+const admitted = { key: 'job', attempt: 'one', intent: 'A', scope: 'work/1/child', payload: 'P' }
+type Admission = typeof admitted
+type Reader = Extract<Action, { do: 'recover' }>['access']
+type Evidence = { admission: Admission, owner: State, fenced: boolean }
+type Interruption = { access: Reader, current?: Admission, session?: boolean }
+type AdmissionFault = 'trust receipt' | 'skip reread' | 'skip fence' | 'accept any owner reply' | 'keep access' | 'accept session' | 'status as result'
+
+function missingSession(lookup: Reader, evidence: Evidence | undefined, after: Interruption, fault?: AdmissionFault) {
+  if (!evidence || lookup === 'none' || (after.access === 'none' && fault !== 'keep access')) return 'uncertain'
+  if (after.session && fault !== 'accept session') return 'uncertain'
+  const fields = Object.keys(admitted) as (keyof Admission)[]
+  const same = (row?: Admission) => row && fields.every(key => row[key] === admitted[key])
+  if (!same(evidence.admission) && fault !== 'trust receipt') return 'uncertain'
+  if (!same(after.current) && fault !== 'skip reread') return 'uncertain'
+  const reply = step(evidence.owner, { do: 'recover', reachable: true, access: lookup })!.answer
+  if (reply.is !== 'ProvenNonStart' && fault !== 'accept any owner reply') return 'uncertain'
+  if (!evidence.fenced && fault !== 'skip fence') return 'uncertain'
+  const privateReader = lookup === 'result' && after.access === 'result'
+  return privateReader || fault === 'status as result' ? 'private receipt' : 'status only'
+}
+
+function checkMissing(fault?: AdmissionFault) {
+  const refused = run(...launched, { do: 'refuse' }).state
+  const final = { admission: { ...admitted }, owner: refused, fenced: true }
+  const same = { ...admitted }
+  const other = Object.keys(admitted).map(field => ({ ...admitted, [field]: 'other' }))
+  const paths: Action[][] = [[], [{ do: 'queue' }], [{ do: 'lose' }], [{ do: 'arrive' }]]
+  const rows: (Evidence | undefined)[] = [final, undefined, { ...final, fenced: false },
+    ...other.map(admission => ({ ...final, admission })),
+    ...paths.map(path => ({ ...final, owner: run(...launched, ...path).state })),
+  ]
+  const access = ['none', 'status', 'result'] as const
+  let cases = 0, privateReads = 0, reports = 0, wrong = 0
+  for (const before of access) for (const now of access) for (const row of rows) {
+    for (const current of [same, undefined, ...other]) for (const session of [false, true]) {
+      const answer = missingSession(before, row, { current, session, access: now }, fault)
+      const valid = row === final && current === same && !session && before !== 'none' && now !== 'none'
+      const expected = !valid ? 'uncertain' : before === 'result' && now === 'result' ? 'private receipt' : 'status only'
+      cases++
+      if (answer === 'private receipt') privateReads++
+      if (answer === 'status only') reports++
+      if (answer !== expected) wrong++
+    }
+  }
+  return { cases, privateReads, reports, wrong }
+}
+
+test('BO-01 before the first session: recheck access and admission after an owner lookup', () => {
+  assert.deepEqual(checkMissing(), { cases: 1_512, privateReads: 1, reports: 3, wrong: 0 })
+  for (const fault of ['trust receipt', 'skip reread', 'skip fence', 'accept any owner reply', 'keep access', 'accept session', 'status as result'] as const)
+    assert.ok(checkMissing(fault).wrong > 0, fault)
+})
+
+test('BO-01 before the first session: an empty lookup leaves the send live, a final refusal excludes it on replay', () => {
+  const later: Action = { do: 'arrive' }
+  const pending = run(...launched, read).state
+  const reader = { access: 'result', current: admitted } as const
+  assert.equal(missingSession('result', undefined, reader), 'uncertain')
+  assert.equal(step(pending, later)?.state.started, 1)
+  const owner = run(...launched, { do: 'expire' }, { do: 'refuse' }).state
+  const sealed = { owner, admission: admitted, fenced: true }
+  for (let caller = 0; caller < 2; caller++) {
+    assert.equal(missingSession('result', sealed, reader), 'private receipt')
+    assert.equal(step(owner, launched[1])?.answer.is, 'already launched')
+    assert.equal(step(owner, later), undefined)
+  }
+})
+
+test('BO-01 before the first session: one refused copy cannot settle a delayed duplicate', () => {
+  const duplicate = step(run(...launched).state, launched[1], 'send again on repeat')!.state
+  const stale = step(duplicate, { do: 'refuse' })!.state
+  assert.equal(step(stale, { do: 'arrive' })?.state.started, 1)
+  assert.equal(step(stale, read)?.answer.is, 'uncertain')
+  const reply = { owner: stale, admission: admitted, fenced: true }
+  assert.equal(missingSession('result', reply, { access: 'result', current: admitted }), 'uncertain')
 })

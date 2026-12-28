@@ -38,10 +38,10 @@ export type Desk = {
   covers(needs: readonly string[], ticket: Ticket): string[]
   approve(proposal: Proposal, review: Review): Promise<boolean>
   /**
-   * Keep one message for each key. In the same step, refuse a sender without this grant, and answer 'stale' if `owned` has another owner now.
-   * `tell` of `group-tracker/submission` does this.
+   * Keep one message per key. Check the sender's grant and recipient's access at enqueue.
+   * Return 'stale' for a new owner and 'unavailable' for a recipient without confirmed access.
    */
-  tell(message: { project: string, key: string, to: string, generation: string, owned: string, ref: string }): Promise<'sent' | 'stale'>
+  tell(message: { project: string, key: string, to: string, generation: string, owned: string, ref: string }): Promise<'sent' | 'stale' | 'unavailable'>
 }
 /** Where the request ended. `held` names what a person or a later run must settle, and nothing is sent again before that. */
 export type Result = { kind: 'created' | 'extended' | 'already there', ref: string, notice?: 'sent' | 'not confirmed' } |
@@ -144,20 +144,22 @@ export type Row = { kind: 'context', key: string, text: string } | { kind: 'need
 export type Page = { revision: string, state: 'open' | 'closed', claim: Claim, rows: readonly Row[], survivor?: string }
 /** What a person or a reviewer approved: exactly these revisions, and this owner of the survivor. The source must have no owner. */
 export type Transfer = { source: { ref: string, revision: string }, survivor: { ref: string, revision: string, claim: Claim } }
+type TransferStop = 'source changed' | 'source is owned' | 'survivor changed' | 'conflict'
 /** Access to two tickets of one project for a confirmed duplicate. */
 export type Shelf = {
   read(ref: string): Promise<Page>
   /**
    * Keep one row of the source in the survivor, once for each kind and key. In the same step, both tickets must be as approved.
+   * Check for conflicting rows across both tickets before each copy. Require an idle, unclaimed source.
    * The only other change that a survivor may have is a row that this same transfer copied before.
    */
-  copy(transfer: Transfer, row: Row): Promise<'saved' | 'source changed' | 'survivor changed'>
+  copy(transfer: Transfer, row: Row): Promise<'saved' | TransferStop>
   /** Close the source under the same condition, in one step. */
-  close(transfer: Transfer): Promise<'closed' | 'source changed' | 'survivor changed' | 'source is owned'>
+  close(transfer: Transfer): Promise<'closed' | TransferStop>
 }
 
 /** Carry out one approved transfer, or go on with it. A ticket that changed in another way needs a new approval. The source stays open until the survivor was read back with every row. */
-export async function transferContext(approved: Transfer, shelf: Shelf): Promise<'closed' | 'source changed' | 'survivor changed' | 'source is owned' | 'interrupted' | 'survivor is closed' | 'conflict' | 'closed for another reason'> {
+export async function transferContext(approved: Transfer, shelf: Shelf): Promise<'closed' | TransferStop | 'interrupted' | 'survivor is closed' | 'closed for another reason'> {
   const transfer = structuredClone(approved), source = transfer.source.ref, survivor = transfer.survivor.ref
   if (source === survivor) return 'conflict'
   try {

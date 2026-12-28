@@ -7,7 +7,7 @@ import test, { type TestContext } from 'node:test'
 import { applyMeasurement, usage, type Measurement } from '../group-usage/events.ts'
 import type { ReserveRequest } from './quote.ts'
 import { reserve, spendSchema } from './reserve.ts'
-import { settle, type SettlementSource } from './settle.ts'
+import { releaseNonStart, settle, type SettlementSource } from './settle.ts'
 
 const identity = { project: 'P', provider: 'service', run: 'R', attempt: '2', account: 'Q', unit: 'turns' }
 const request: ReserveRequest = { ...identity, key: 'k', account: 'login', initiative: 'lab', windows: ['short-1', 'week-1'],
@@ -353,4 +353,96 @@ test('an increase after one pool retires cannot silently spend its old headroom'
   assert.deepEqual(record(db, limitRef, 4, 2), correction)
   assert.deepEqual(balances(db), ['1'])
   assert.equal(db.prepare('SELECT blocked FROM spend_settlements WHERE position=2').get()!.blocked, 1)
+})
+
+const noStart = (limitRef: string) => ({ ...identity, limitRef, requestRef: 'verified', enforcementRef: request.enforcementRef,
+  policyRev: request.policyRev, disposition: 'ProvenNonStart', fenced: 'attempt', noCharge: true } as const)
+
+test('a lost non-start response recovers across windows without posting usage or increasing the balance', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'never-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const path = join(dir, 'owner.db'), { db, limitRef } = owner(t, path)
+  const proof = noStart(limitRef), ref = { limitRef, requestRef: proof.requestRef }
+  const host = { refusal: () => proof, permits: () => true }
+  const next = nextRequest(db, '5')
+  db.exec("UPDATE spend_windows SET name='short-2' WHERE pool='short'")
+  const fresh = { ...next, windows: ['short-2', 'week-1'] }
+  assert.equal(reserve(fresh, db), 'exhausted')
+  const other = open(t, path)
+  const results: unknown[] = []
+  const refusal = () => {
+    results.push(releaseNonStart(ref, other, host))
+    results.push(reserve(fresh, other))
+    return proof
+  }
+  const expected = { requestRef: 'verified', released: '5' }
+  assert.deepEqual(releaseNonStart(ref, db, { ...host, refusal }), expected)
+  assert.deepEqual(results, ['uncertain', 'unavailable'])
+  db.close()
+  assert.deepEqual(releaseNonStart(ref, other, host), expected)
+  assert.equal(releaseNonStart(ref, other, { ...host, permits: () => false }), 'uncertain')
+  assert.equal(releaseNonStart({ ...ref, requestRef: 'other' }, other, host), 'conflict')
+  const different = { ...proof, requestRef: 'replacement' }
+  assert.equal(releaseNonStart(different, other, { ...host, refusal: () => different }), 'conflict')
+  assert.equal(reserve(request, other), 'stale')
+  assert.equal(typeof reserve(fresh, other), 'object')
+  assert.deepEqual(balances(other), ['5', '7'])
+  assert.equal(other.prepare('SELECT count(*) AS n FROM spend_non_starts').get()?.n, 1)
+  assert.equal(other.prepare("SELECT 1 FROM sqlite_master WHERE name IN ('spend_settlements', 'usage_ledger', 'measurements', 'assignments')").get(), undefined)
+  assert.equal(record(other, limitRef, 3), 'conflict')
+})
+
+test('a failed receipt append rolls back the retirement even after a policy replacement', t => {
+  const { db, limitRef } = owner(t)
+  const proof = noStart(limitRef)
+  const source = { permits: () => true, refusal: () => proof }
+  const fresh = { ...nextRequest(db, '5'), policyRev: 'v2', windows: ['short-2', 'week-2'] }
+  db.exec(`UPDATE spend_policy SET revision='v2';
+    UPDATE spend_windows SET name=replace(name,'-1','-2'), policyRev='v2';
+    DELETE FROM spend_grants WHERE run='R';
+    UPDATE spend_grants SET policyRev='v2';
+    CREATE TABLE spend_non_starts (limitRef TEXT PRIMARY KEY, requestRef TEXT NOT NULL) STRICT;
+    CREATE TRIGGER fail_append BEFORE INSERT ON spend_non_starts BEGIN SELECT RAISE(FAIL, 'unavailable'); END;`)
+  assert.equal(reserve(fresh, db), 'exhausted')
+  assert.equal(releaseNonStart(proof, db, source), 'uncertain')
+  assert.equal(db.isTransaction, false)
+  assert.equal(db.prepare('SELECT open FROM spend_holds').get()?.open, 1)
+  assert.equal(db.prepare('SELECT 1 FROM spend_non_starts').get(), undefined)
+  assert.equal(reserve(fresh, db), 'exhausted')
+  db.exec('DROP TRIGGER fail_append')
+  const changed = { ...proof, policyRev: 'v2' }
+  assert.equal(releaseNonStart(changed, db, { ...source, refusal: () => changed }), 'conflict')
+  assert.deepEqual(releaseNonStart(proof, db, source), { requestRef: 'verified', released: '5' })
+  assert.equal(typeof reserve(fresh, db), 'object')
+  assert.deepEqual(balances(db), ['5', '7'])
+})
+
+test('missing, unscoped or stale proof and revoked writers never retire an open exposure', t => {
+  const { db, limitRef } = owner(t)
+  const proof = noStart(limitRef), ref = { limitRef, requestRef: proof.requestRef }
+  const host = { refusal: () => proof, permits: () => true }
+  for (const field of ['project', 'run', 'attempt', 'account', 'unit', 'provider', 'enforcementRef', 'policyRev', 'requestRef', 'limitRef']) {
+    assert.equal(releaseNonStart(ref, db, { ...host, refusal: () => ({ ...proof, [field]: 'other' }) }), 'conflict', field)
+  }
+  for (const value of [undefined, { ...proof, noCharge: undefined }, { ...proof, fenced: 'single' },
+    { ...proof, disposition: 'Started' }, { ...proof, noCharge: false }]) {
+    assert.equal(releaseNonStart(ref, db, { ...host, refusal: () => value as typeof proof }), 'uncertain')
+  }
+  let allowed = true
+  assert.equal(releaseNonStart(ref, db, {
+    refusal: () => { allowed = false; return proof }, permits: () => allowed,
+  }), 'uncertain')
+  assert.deepEqual(reserve(request, db), { limitRef, held: '5' })
+  assert.deepEqual(record(db, limitRef, 3), { charged: '3', released: '2' })
+  assert.equal(releaseNonStart(ref, db, host), 'conflict')
+})
+
+test('receipts also require current evidence when a measured settlement is replayed', t => {
+  const { db, limitRef } = owner(t)
+  const usageRef = measure(db, 3), r = { limitRef, usageRef, stopReceipt: 'stop-2' }
+  const trusted = source(db, limitRef, usageRef)
+  assert.deepEqual(settle(r, db, trusted), { charged: '3', released: '2' })
+  assert.equal(settle(r, db, { ...trusted, stop: () => undefined }), 'uncertain')
+  assert.equal(settle(r, db, { ...trusted, currentUsage: () => 'forbidden' }), 'uncertain')
+  assert.deepEqual(balances(db), ['2', '4'])
 })

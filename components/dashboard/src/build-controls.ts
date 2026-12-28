@@ -1,5 +1,5 @@
 // Adapted from build-home/{tools,filters}.js at be8676b3. See build.css for the original licenses.
-import { columns, step, type Board, type Column, type Display, type Density } from './build-board.ts'
+import { clippedLinks, columns, step, subset, ticketKey, type Ticket, type Board, type Column, type Display, type Density } from './build-board.ts'
 import { button, labelled, node } from './build-dom.ts'
 import { icon } from './build-icons.ts'
 
@@ -17,16 +17,17 @@ export type Controls = {
   columns: Set<Column>
   density?: Density
   count: number
-  filters: Filters
+  filters: Picks
+  reopen?: { label: Menu, value: string }
 }
 
 /** @internal */
 export function controls(view: View): Controls {
-  return { view, columns: new Set(['plan','now']), count: step, filters: {} }
+  return { view, columns: new Set(['plan','now']), count: step, filters: new Map() }
 }
 
 type Render = {
-  display: Display, state: Controls, all: Board
+  display: Display, state: Controls, menus: Map<Menu,Option[]>, current(): boolean
   available(view: View): boolean
   change(fn: () => void, focus?: string): void
   signal: AbortSignal
@@ -96,23 +97,65 @@ function choices(model: Render) {
   return right
 }
 
-type Option = { title: string, name: keyof Filters, value: string | true }
+type Menu = 'Lane' | 'Feature' | 'Model' | 'Ticket' | 'Agent'
+type Picks = Map<Menu,Set<string>>
+type Option = { value: string, title: string, scope?: Filters }
+type Tags = Partial<Record<'Model' | 'Agent',string>>
 
-function options(all: Board) {
+function options(all: Board, tags: Tags[]) {
   const rows = Object.values(all.sections).flat()
   const names = (name: 'feature' | 'lane'): Option[] => [...new Set(rows.map(row => row[name]))]
-    .flatMap(value => value ? [{ name, value, title: name === 'feature' ? '#' + value : value }] : [])
-  const ticket: Option[] = [
-    { name: 'queueHeld', title: 'Held', value: true }, { name: 'paused', title: 'Paused', value: true },
-    { name: 'blocked', title: 'Blocked', value: true }, { name: 'stalled', title: 'Stalled', value: true },
+    .flatMap(value => value ? [{ value, title: name === 'feature' ? '#' + value : value, scope:{ [name]:value } }] : [])
+  const values = (name:'Model' | 'Agent') => [...new Set(tags.flatMap(tag=>tag[name] ? [tag[name]] : []))]
+    .sort().map(value=>({value,title:value}))
+  const ticket = [
+    { value:'queueHeld', title:'Held', scope:{queueHeld:true} }, { value:'paused', title:'Paused', scope:{paused:true} },
+    { value:'blocked', title:'Blocked', scope:{blocked:true} }, { value:'stalled', title:'Stalled', scope:{stalled:true} },
   ]
-  return new Map<string, Option[]>([['Lane', names('lane')], ['Feature', names('feature')],
-    ['Model', []], ['Ticket', ticket], ['Agent', []]])
+  return new Map<Menu, Option[]>([['Lane', names('lane')], ['Feature', names('feature')],
+    ['Model', values('Model')], ['Ticket', ticket], ['Agent', values('Agent')]])
 }
 
-function filters({ all, state, change, signal }: Render) {
+/** @internal Union choices within a menu, then intersect menus on the same authorized ticket generations. */
+export function filterBoard(all: Board, picks: Picks, read: (scope: Filters) => Board | undefined, tagsFor: (row: Ticket) => Tags) {
+  const tags = new Map(all.sections.now.map(row => [ticketKey(row),tagsFor(row)]))
+  const menus = options(all,[...tags.values()])
+  const required: Filters = {}
+  const groups: Filters[][] = []
+  for (const [menu, selected] of picks) {
+    const available = menus.get(menu)!
+    for (const value of selected) if (!available.some(item=>item.value===value)) selected.delete(value)
+    if (!selected.size) { picks.delete(menu); continue }
+    const scopes = available.flatMap(({value,scope})=>scope && selected.has(value) ? [scope] : [])
+    if (scopes.length === 1) Object.assign(required,scopes[0])
+    else if (scopes.length) groups.push(scopes)
+  }
+  const board = Object.keys(required).length ? read(required) : all
+  if (!board) return
+  const matches: Set<string>[] = []
+  for (const scopes of groups) {
+    const either = new Set<string>()
+    for (const scope of scopes) {
+      const source = read(scope)
+      if (!source) return
+      for (const row of Object.values(source.sections).flat()) either.add(ticketKey(row))
+    }
+    matches.push(either)
+  }
+  for (const name of ['Model','Agent'] as const) {
+    const selected = picks.get(name)
+    if (selected) matches.push(new Set([...tags].flatMap(([key,tag])=>selected.has(tag[name] ?? '') ? [key] : [])))
+  }
+  const selected = matches.length ? subset(board,matches) : board
+  if (selected===all) return { menus, board:all }
+  const clipped = clippedLinks(Object.values(all.sections).flat(),Object.values(selected.sections).flat())
+  return { menus, board:{ ...selected,clipped } }
+}
+
+function filters({ menus, current, state, change, signal }: Render) {
   const bar = node('div', 'bd-filters')
-  const { filters } = state
+  const { filters, reopen } = state
+  delete state.reopen
   let popup: HTMLElement | undefined, trigger: HTMLButtonElement | undefined
   function close() {
     trigger?.setAttribute('aria-expanded', 'false')
@@ -120,7 +163,8 @@ function filters({ all, state, change, signal }: Render) {
     popup?.remove()
     popup = trigger = undefined
   }
-  function open(el: HTMLButtonElement, label: string, options: Option[]) {
+  function open(el: HTMLButtonElement, label: Menu, options: Option[], index = 0) {
+    if (!current()) return
     const collapse = el === trigger
     close()
     if (collapse) return
@@ -128,11 +172,16 @@ function filters({ all, state, change, signal }: Render) {
     trigger.setAttribute('aria-expanded', 'true')
     trigger.classList.add('open')
     popup = labelled(node('div', 'bd-pop'), label, 'group')
-    for (const { title, name, value } of options) {
-      const active = filters[name] === value
+    for (const { title, value } of options) {
+      const selected = filters.get(label) ?? new Set<string>()
+      const active = selected.has(value)
       const choice = button(active ? 'bd-opt on' : 'bd-opt', title, () => change(() => {
-        if (active) delete filters[name]
-        else Object.assign(filters, { [name]: value })
+        if (label === 'Feature') selected.clear()
+        else state.reopen = {label,value}
+        if (active) selected.delete(value)
+        else selected.add(value)
+        if (selected.size) filters.set(label,selected)
+        else filters.delete(label)
         state.count = step
       }, el.dataset.focus))
       choice.setAttribute('aria-pressed', String(active))
@@ -141,23 +190,29 @@ function filters({ all, state, change, signal }: Render) {
     bar.append(popup)
     const left = Math.min(el.offsetLeft, Math.max(0, bar.clientWidth - popup.offsetWidth))
     popup.style.left = left + 'px'
-    popup.querySelector('button')?.focus({ preventScroll: true })
+    const item = popup.querySelectorAll('button')[index]
+    item?.focus({ preventScroll: true })
+    if (item && item.offsetTop + item.offsetHeight > popup.clientHeight) popup.scrollTop = item.offsetTop
   }
   bar.append(icon('filter'))
-  for (const [label, entries] of options(all)) {
-    const count = entries.filter(o => filters[o.name] === o.value).length
+  for (const [label, entries] of menus) {
+    const count = filters.get(label)?.size
     const el: HTMLButtonElement = button(count ? 'bd-fg has' : 'bd-fg', label,
       entries.length ? () => open(el, label, entries) : undefined)
     el.dataset.focus = 'filter:' + label
     el.dataset.g = label.toLowerCase()
     if (entries.length) el.setAttribute('aria-expanded', 'false')
     else el.title = label + ' filter unavailable'
+    if (reopen?.label === label) {
+      const index = entries.findIndex(entry=>entry.value===reopen.value)
+      if (index >= 0) el.addEventListener('focus',()=>open(el,label,entries,index),{once:true,signal})
+    }
     if (count) el.append(node('b','',String(count)))
     el.append(icon('chev'))
     bar.append(el)
   }
-  if (Object.keys(filters).length) bar.append(button('bd-fclear', 'Clear', () =>
-    change(() => { state.filters = {} }, 'filter:Lane')))
+  if (filters.size) bar.append(button('bd-fclear', 'Clear', () =>
+    change(() => { filters.clear(); state.count = step }, 'filter:Lane')))
   bar.addEventListener('keydown', event => {
     if (event.key === 'Escape' && trigger) { trigger.focus(); close() }
   })

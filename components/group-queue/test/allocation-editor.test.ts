@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import test, { type TestContext } from 'node:test'
 import { reserve, spendSchema } from '../../spend-limits/reserve.ts'
+import { previewGroupMove } from '../src/queue.ts'
 import type { QueueCommit, QueueReceipt } from '../src/commit.ts'
 import { syncQueue, type QueueAuthority, type QueueReplica, type ReplicaState } from '../src/replica.ts'
 
@@ -35,7 +36,7 @@ export async function reconnectEditor({ choice, local, authority, move, nextKey,
   if (sent.submission === 'denied') return 'denied'
   if (sent.submission !== 'conflict') return 'waiting'
   const { head } = sent
-  if (!head || !sent.pending) return 'needs review'
+  if (!head || sent.pending?.change !== 'order') return 'needs review'
   const order = place(head.order, move)
   if (!order) return 'task is gone'
   const { revision, weeklyBps, holds, weights } = head
@@ -57,19 +58,19 @@ const edit = (actor: string, key: string, change: Partial<QueueCommit>): QueueCo
   order: first.order, holds: first.holds, weights: first.weights, weeklyBps: first.weeklyBps, ...change })
 const moved = edit('Ada', 'move-1', { order: ['P/2', 'P/1', 'Q/1'] })
 
-function world(t: TestContext) {
+function world(t: TestContext, seed = first) {
   const root = mkdtempSync(join(tmpdir(), 'allocation-')), db = new DatabaseSync(join(root, 'owner.sqlite'), { timeout: 5000 })
   t.after(() => { db.close(); rmSync(root, { recursive: true, force: true }) })
   db.exec(spendSchema + `CREATE TABLE head (body TEXT NOT NULL); CREATE TABLE receipts (id TEXT PRIMARY KEY, body TEXT NOT NULL);
     INSERT INTO spend_policy VALUES (1, 'v1', 1, 1);
     INSERT INTO spend_grants VALUES ('P', 'service', 'R', '1', 'login', 'pool', 'lab', 'v1', 'bound-20', 'units', '20', 'verified', 1, 'blocked');
     INSERT INTO spend_windows VALUES ('week', 'week-1', 'v1', 'units', '100', 'pool', NULL, NULL, NULL)`)
-  db.prepare('INSERT INTO head VALUES (?)').run(JSON.stringify(first))
+  db.prepare('INSERT INTO head VALUES (?)').run(JSON.stringify(seed))
   const request = { key: 'k', project: 'P', provider: 'service', run: 'R', attempt: '1', account: 'login', initiative: 'lab', windows: ['week-1'], unit: 'units', policyRev: 'v1', ceiling: '20', enforcementRef: 'bound-20' }, hold = reserve(request, db)
   assert.ok(typeof hold === 'object')
   const w = {
     // How often the answer of the owner gets lost, and how often the owner is asked.
-    lose: 0, sends: 0, granted: new Set(['Ada', 'Bo']), readers: new Set<string>(), hidden: false,
+    interrupt: false, lose: 0, sends: 0, granted: new Set(['Ada', 'Bo']), readers: new Set<string>(), hidden: false,
     head: () => JSON.parse(String(db.prepare('SELECT body FROM head').get()!.body)) as Head,
     receipts: () => Number(db.prepare('SELECT count(*) AS n FROM receipts').get()!.n),
     /** A made-up reader for BO-25 on its real rows. */
@@ -90,6 +91,7 @@ function world(t: TestContext) {
             receipt: id => { const row = db.prepare('SELECT body FROM receipts WHERE id=?').get(id); return row && JSON.parse(String(row.body)) as QueueReceipt },
             save(id, next, receipt) {
               db.prepare('UPDATE head SET body=?').run(JSON.stringify({ ...w.head(), ...next }))
+              if (w.interrupt) throw Error('before storing receipt')
               db.prepare('INSERT INTO receipts VALUES (?, ?)').run(id, JSON.stringify(receipt))
             },
           })
@@ -128,7 +130,7 @@ function world(t: TestContext) {
     assert.deepEqual(reserve(request, db), hold)
     assert.deepEqual([w.reserved(), w.left()], [[{ limitRef: w.limitRef, held: '20' }], '100'])
   }
-  return { ...w, w, editor, money }
+  return { ...w, w, editor, money, connect }
 }
 
 test('a move made offline keeps the new shares after an explicit review, and both editors agree', async t => {
@@ -256,5 +258,58 @@ test('a second window of the same person does not lose its newer draft', async t
   assert.deepEqual([w.head().revision, ada.open().pending], ['r2', newer])
   assert.equal(await ada.reconnect(), 'applied')
   assert.deepEqual([w.head().order, w.receipts()], [newer.order, 2])
+  money()
+})
+
+const grouped: Head = {
+  ...first, order: ['P/1', 'P/2', 'P/3', 'Q/1'], projects: { ...first.projects, 'P/3': 'P' },
+  holds: ['Q/1', 'P/2'], groups: { revision: 'r1', names: { game: 'Game' }, byWork: { 'P/2': 'game', 'P/3': 'game' } },
+}
+
+function groupProposal(store: QueueAuthority): QueueCommit {
+  const preview = previewGroupMove({
+    queue: 'main', project: 'P', id: 'game', key: 'promote', expected: 'r1', membership: 'r1', before: 'P/1',
+  }, store)
+  assert.ok(typeof preview === 'object')
+  return { ...preview, actor: 'Ada', preview: false }
+}
+
+test('a group move survives rollback and a lost receipt. Both editors see the same rank and membership', async t => {
+  const { w, editor, money, connect } = world(t, grouped)
+  const ada = editor('Ada', 'laptop'), bo = editor('Bo', 'desktop')
+  ada.open()
+  ada.draft(groupProposal(connect('Ada')))
+  w.interrupt = true
+  assert.equal(await ada.reconnect(), 'waiting')
+  assert.deepEqual([w.head(), w.receipts()], [grouped, 0])
+  w.interrupt = false
+  w.lose = 1
+  assert.equal(await ada.reconnect(), 'waiting')
+  assert.deepEqual(w.head(), { ...grouped, revision: 'r2', order: ['P/2', 'P/3', 'P/1', 'Q/1'] })
+  const other = bo.open()
+  assert.equal(other.eligibility, 'held')
+  assert.deepEqual(other.head?.groups, grouped.groups)
+  assert.equal(await ada.reconnect(), 'applied')
+  assert.deepEqual(ada.open().head, other.head)
+  assert.equal(w.receipts(), 1)
+  money()
+})
+
+test('a pending group move cannot be rebased as an individual ticket when another editor changes membership', async t => {
+  const { w, editor, money, connect } = world(t, grouped)
+  const ada = editor('Ada', 'laptop'), bo = editor('Bo', 'desktop')
+  ada.open()
+  bo.open()
+  ada.draft(groupProposal(connect('Ada')))
+  bo.draft(edit('Bo', 'add', {
+    change: 'groups', holds: grouped.holds, order: grouped.order,
+    groups: { ...grouped.groups!, byWork: { ...grouped.groups!.byWork, 'P/1': 'game' } },
+  }))
+  assert.equal(await bo.reconnect(), 'applied')
+  assert.equal(await ada.reconnect({ confirm: async () => assert.fail('no automatic conversion') }), 'needs review')
+  const latest = ada.open()
+  assert.deepEqual(latest.pending?.move, { project: 'P', id: 'game', membership: 'r1', before: 'P/1' })
+  assert.equal(latest.head?.groups?.revision, 'r2')
+  assert.deepEqual([latest.head?.order, w.receipts()], [grouped.order, 1])
   money()
 })

@@ -1,10 +1,10 @@
 import { posix } from 'node:path'
-import { caseImports, localPeers, scenarios, type Manifest } from '../packages/index.mts'
+import { caseImports, handoffName, localPeers, type Manifest } from '../packages/index.mts'
 import { apiGenerator } from './inputs.mts'
 import type { Tree } from './revisions.mts'
 
 const manifest = /^components\/.+\/package\.json$/
-const cases = /^scripts\/packages\/cases\/[\w-]+\.test\.mjs$/
+const cases = 'scripts/packages/cases/'
 
 /** Request has independent widget and service packages inside one component. */
 export function ownerRoot(tree: Tree, path: string) {
@@ -20,14 +20,24 @@ export function addManifestReads(tree: Tree, file: string, edge: (input: string,
   if (dir) edge(dir + 'package.json', file)
 }
 
-const registered = new Set(Object.values(scenarios).flat().map(name => name + '.test.mjs'))
-
-function* consumers(tree: Tree, impact: Set<string>, targets: Set<string>) {
+function* consumers(tree: Tree, impact: Set<string>, targets: Set<string>, before?: Tree) {
+  const owners = new Map<string, Manifest>()
   for (const [file, entry] of tree) {
-    if (!cases.test(file)) continue
-    if (!registered.has(posix.basename(file))) throw Error('Register the installed case ' + file)
+    if (manifest.test(file)) owners.set(posix.basename(posix.dirname(file)), JSON.parse(entry.code))
+  }
+  for (const [file, entry] of tree) {
+    if (!file.startsWith(cases)) continue
+    handoffName(file.slice(cases.length))
     const imports = caseImports(file, entry.code)
+    for (const spec of imports) {
+      const [, slug, key] = spec.split('/')
+      const owner = owners.get(slug)
+      if (!owner || owner.name !== '@aiur/' + slug || !Object.hasOwn(owner.exports, './' + key))
+        throw Error('Unknown installed entry ' + spec + ' in ' + file)
+    }
     if (!impact.has(file) && !imports.some(spec => targets.has(spec))) continue
+    const prior = before?.get(file)
+    if (prior && prior.code !== entry.code) imports.push(...caseImports(file, prior.code))
     yield* imports.map(name => name.split('/')[1])
   }
 }
@@ -85,9 +95,9 @@ export function packagesFor(tree: Tree, impact: Set<string>, api: string[], all:
     }
   }
   const common = (path: string) => /^(?:LICENSE|NOTICE)$|^scripts\/packages\//.test(path) || apiGenerator(path)
-  if (all || [...impact].some(path => common(path) && (!cases.test(path) || !tree.has(path)))) {
+  if (all || [...impact].some(path => common(path) && (!path.startsWith(cases) || !tree.has(path)))) {
     for (const path of tree.keys()) if (manifest.test(path)) names.add(posix.basename(posix.dirname(path)))
   }
-  for (const slug of consumers(tree, impact, targets)) if (!peers.has(slug)) names.add(slug)
+  for (const slug of consumers(tree, impact, targets, before)) if (!peers.has(slug)) names.add(slug)
   return { packages: [...names].sort(), unpacked: unpacked.sort() }
 }

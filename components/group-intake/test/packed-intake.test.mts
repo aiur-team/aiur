@@ -44,7 +44,7 @@ test('the packed packages of all five owners pass the same cases outside the wor
   assert.deepEqual(readdirSync(join(project, 'node_modules', '@aiur')).sort(), slugs)
   for (const name of slugs) assert.equal(realpathSync(join(project, 'node_modules', '@aiur', name)), join(project, 'node_modules', '@aiur', name))
   // Without the inherited context, the child is a run of its own with its own exit status.
-  const { NODE_TEST_CONTEXT: _, ...env } = process.env
+  const env = {}
   const run = spawnSync(process.execPath, ['--test', '--test-isolation=none', '--test-reporter=tap', 'intake.test.mts'], { cwd: project, env, encoding: 'utf8', timeout: 60_000, killSignal: 'SIGKILL' })
   assert.equal(run.status, 0, run.stdout + run.stderr)
   assert.match(run.stdout, new RegExp(`^# pass ${count}$`, 'm'))

@@ -1,6 +1,8 @@
 // One approved proposal through the installed owners: intake (BO-08), work claims (BO-03), the tracker write (BO-07), closure (BO-09) and Request (BO-15).
 // The storage of the tracker, the clock, the accounts, the approval and the sink of notices are simulated. The storage only keeps bytes and knows no rule.
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { readFileSync, writeFileSync } from 'node:fs'
 import test from 'node:test'
 import { deserialize, serialize } from 'node:v8'
 import { closeIfCurrent } from '../../group-tickets/src/close.ts'
@@ -25,10 +27,12 @@ function world() {
   const history: Project = { history: new Map(), receipts: new Map(), notifications: new Map(), gaps: [] }
   const w = {
     bytes: serialize(start), ms: 1000, blind: false, access: new Map<string, 'publish' | 'history' | 'denied'>([['ann', 'publish'], ['ben', 'publish'], ['cid', 'publish'], ['dee', 'publish']]), grants: new Map([['ann', 1], ['ben', 1], ['cid', 1], ['dee', 1]]),
+    canReceive: (holder: string, _ref: string): boolean | null => w.grants.has(holder) && ['publish', 'history'].includes(w.access.get(holder) ?? 'denied'),
     asked: [] as string[], before: new Map<string, () => void>(),
     saved: () => deserialize(w.bytes) as Bytes,
     /** What the tracker knows at the moment of a step. `busy` lists tickets with an attempt or a pull request. */
     now: (saved: Bytes, actor: string) => ({ ms: w.ms, access: w.access.get(actor) ?? 'denied', grant: String(w.grants.get(actor)), idle: (ref: string): boolean | null => !saved.busy.has(ref), next: () => String(++saved.count),
+      canReceive: w.canReceive,
       recorded: (command: string, revision: string): boolean | null => w.blind ? null : w.recorded(actor, command, revision) }),
     /** The answer of a Command as its real owner has it now. */
     recorded(actor: string, command: string, revision: string): boolean | null {
@@ -157,6 +161,47 @@ test('the merge or a new owner comes before the replacement: the same correction
   }
 })
 
+test('a fresh process recovers a merged correction after a lost extension reply', async t => {
+  const phase = process.env.AIUR_INTAKE_PHASE
+  if (phase !== 'extend' && phase !== 'resume') {
+    function run(stage: string, input?: Buffer) {
+      const child = spawnSync(process.execPath, ['--test', '--test-isolation=none', '--test-reporter=tap',
+        '--test-name-pattern=^' + t.name + '$', import.meta.filename], {
+        env: { AIUR_INTAKE_PHASE: stage }, input, stdio: ['pipe', 'pipe', 'pipe', 'pipe'], timeout: 15_000,
+      })
+      assert.equal(child.status, 0, String(child.stdout) + child.stderr)
+      assert.match(String(child.stdout), /^# pass 1$/m)
+      return child.output[3]
+    }
+    const saved = run('extend')
+    assert.ok(saved?.length)
+    run('resume', saved)
+    return
+  }
+
+  const w = world(), [, prepare, input] = cases[3]
+  if (phase === 'extend') {
+    await prepare(w)
+    // The claim and the keyed extension commit. The first host loses the second reply.
+    assert.equal((await w.submit(input, 2, true)).kind, 'held')
+    assert.equal(w.told().length, 1)
+    writeFileSync(3, w.bytes)
+    return
+  }
+
+  w.bytes = readFileSync(0)
+  const ref = [...w.saved().state.tickets.keys()].at(-1)!
+  w.merge(ref)
+  w.hand('T1', 'cid', 'dee')
+  const before = w.saved().state
+  assert.deepEqual(before.tickets.get(ref)?.needs, ['soft marker', 'no marker'])
+  for (let i = 0; i < 2; i++) {
+    assert.deepEqual(await w.submit(input), { kind: 'already there', ref, notice: 'sent' })
+    assert.deepEqual([w.saved().state.tickets, w.saved().state.keys, w.asked], [before.tickets, before.keys, []])
+    assert.deepEqual(w.told(), ['cid ' + ref, 'dee ' + ref])
+  }
+})
+
 test('the tracker write answers alone, too: a repeat is found, and a failed save is never a success', async () => {
   const w = world(), { installed } = w.host({ actor: 'ann' }), content = { needs: ['marker'], consumer: 'fighting' }, target = (claim = null) => ({ project, ref: 'T1', expectedRevision: revision(), claim }), revision = () => w.saved().state.tickets.get('T1')!.revision
   // The save of the change fails once, and this host goes on.
@@ -276,6 +321,25 @@ test('the sink of notices refuses a sender without its grant and an owner whose 
   w.before.set('tell', () => { w.ms += 61 * minute })
   assert.deepEqual([await w.submit(contact), w.told()], [{ kind: 'extended', ref: 'T1' }, []])
   assert.equal(await installed.tell(message), 'stale')
+})
+
+test('a live claim alone cannot authorize a notice to a revoked or unknown recipient', async () => {
+  for (const access of [false, null]) {
+    const w = world()
+    await w.submit(contact)
+    w.take('T1', 'cid')
+    const allowed = w.canReceive
+    w.before.set('tell', () => {
+      if (access === false) w.grants.delete('cid')
+      else w.canReceive = () => null
+    })
+    assert.deepEqual(await w.submit(sound), { kind: 'extended', ref: 'T1', notice: 'not confirmed' })
+    assert.deepEqual(w.told(), [])
+    w.canReceive = allowed
+    w.grants.set('cid', 2)
+    for (let i = 0; i < 2; i++) assert.deepEqual(await w.submit(sound), { kind: 'already there', ref: 'T1', notice: 'sent' })
+    assert.deepEqual(w.told(), ['cid T1'])
+  }
 })
 
 test('a request that another caller left behind waits for the end of its claim', async () => {
@@ -469,6 +533,24 @@ test('free text that looks like a need, a consumer or a link does not stand for 
   assert.deepEqual([other.survivor().needs, other.survivor().corrects, other.survivor().rows.length], [['hit', 'marker'], undefined, 2])
 })
 
+test('every copy rechecks the source even after an earlier row was saved', async () => {
+  type Pair = Awaited<ReturnType<typeof duplicates>>
+  const changes: [string, (one: Pair) => void][] = [
+    ['source is owned', one => one.w.take('T1', 'cid')],
+    ['source is owned', one => one.w.edit(({ busy }) => { busy.add('T1') })],
+    ['source changed', one => one.ticket('T1', ticket => { ticket.held = true })],
+  ]
+  for (const [expected, changeSource] of changes) for (const partial of [false, true]) {
+    const one = await duplicates(), approved = one.approval(), { shelf } = one.w.host({ actor: 'ann' })
+    const { rows } = await shelf.read('T1')
+    if (partial) assert.equal(await shelf.copy(approved, rows[0]), 'saved')
+    const before = one.survivor()
+    changeSource(one)
+    assert.equal(await shelf.copy(approved, rows[1]), expected)
+    assert.deepEqual([(await one.move()).result, one.source().open, one.survivor()], [expected, true, before])
+  }
+})
+
 test('a duplicate stays open when somebody works on it, when it is held, or when a ticket changed', async () => {
   const owned = await duplicates()
   owned.w.take('T1', 'cid')
@@ -491,7 +573,8 @@ test('a duplicate stays open when somebody works on it, when it is held, or when
   const crossed = await duplicates()
   crossed.ticket('T1', one => { one.corrects = 'T0' })
   crossed.ticket(crossed.second, one => { one.corrects = 'T9' })
-  assert.deepEqual([(await crossed.move()).result, crossed.source().open], ['conflict', true])
+  const beforeLink = crossed.survivor()
+  assert.deepEqual([(await crossed.move()).result, crossed.source().open, crossed.survivor()], ['conflict', true, beforeLink])
   const held = await duplicates()
   held.ticket('T1', one => { one.held = true })
   assert.deepEqual([(await held.move()).result, held.source().open], ['source changed', true])
@@ -524,12 +607,15 @@ test('a duplicate stays open when somebody works on it, when it is held, or when
   }
   // An owner of attempts that cannot answer is no answer.
   const blind = await duplicates(), { shelf: real } = blind.w.host({ actor: 'ann' })
-  for (const row of (await real.read('T1')).rows) await real.copy(blind.approval(), row)
+  const rows = (await real.read('T1')).rows, beforeCopy = blind.survivor()
   const unsure: IntakeStore<RepositoryState> = { transact: (_, decide) => { const saved = blind.w.saved(), result = decide(saved.state, { ...blind.w.now(saved, 'ann'), idle: () => null }); blind.w.bytes = serialize(saved); return result } }
   const cautious = intakeTracker(unsure, { claim: input => claim(input, blind.w.host({ actor: 'ann' }).leases), commit: commitEffect, close: closeIfCurrent }, { id: 'ann', grant: '1' }, minute)
+  assert.deepEqual([await cautious.shelf(project).copy(blind.approval(), rows[0]), blind.survivor()], ['source is owned', beforeCopy])
+  for (const row of rows) assert.equal(await real.copy(blind.approval(), row), 'saved')
   assert.deepEqual([await cautious.shelf(project).close(blind.approval()), blind.source().open], ['source is owned', true])
   // Another text under the same key is for a person.
   const other = await duplicates()
   other.ticket(other.second, one => { one.rows = [{ key: 'decision', text: 'Use the sound' }] })
-  assert.deepEqual([(await other.move()).result, other.source().open], ['conflict', true])
+  const beforeDecision = other.survivor()
+  assert.deepEqual([(await other.move()).result, other.source().open, other.survivor()], ['conflict', true, beforeDecision])
 })

@@ -1,253 +1,297 @@
-// Two watchdogs, one listener that restarts, and a fresh reader. The incident rules and the notices are the real ones. The journal (BO-16), the store, the page read and the paging service are simulated.
+// Two watchdogs, a listener that is replaced, and a fresh reader. The incident owner, the event journal (BO-16) and the Inbox (BO-36) are the real ones.
+// The store that holds the owner's bytes, the evidence behind a reference, the transport of a page and the paging service are simulated.
 import assert from 'node:assert/strict'
+import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
 import { deserialize, serialize } from 'node:v8'
-import { commitNotice, type Delivery, type Notice, type NoticeState, type Receipt } from '../src/notices.ts'
-import type { Monitor, Recovery } from '../src/recovery.ts'
+import { inbox, type CasePage } from '../../attention-inbox/src/inbox.ts'
+import { read as readJournal } from '../../event-journal/cursor.ts'
+import { appendFact } from '../../event-journal/retained.ts'
+import { commitObservation, followStream, type CoverageState, type CoverageStore, type Journal } from '../src/coverage.ts'
+import { commitNotice, type Delivery, type Notice, type Receipt } from '../src/notices.ts'
+import { readOpen, restoreOpen, type EpisodeReader, type OpenPage } from '../src/open.ts'
+import type { Recovery } from '../src/recovery.ts'
 import type { Signal } from '../src/signal.ts'
 
 type Event = Signal | Recovery
-type Range = { from: number, through: number }
-/** What the incident owner keeps. The place in the journal and the heard ranges are saved with the incidents. */
-type Saved = NoticeState & { cursor: number, heard: Map<string, Range> }
-/** The shared store of the incident owner. It holds bytes, so nothing survives in the memory of a host. */
-export type Owner = { read(): Saved, write(state: Saved): void }
-export type Journal = { after(cursor: number): readonly { position: number, event: Event }[] }
-
-const streamOf = ({ project, resource, origin, topic, streamGeneration }: Event) => JSON.stringify([project, resource, origin, topic, streamGeneration])
-
-/**
- * Deliver every event after the saved place, and resume notices that were saved but not confirmed.
- * A host can stop anywhere. The next one starts at the saved place and repeats at most what was not saved.
- */
-export async function replayWatchdog(journal: Journal, owner: Owner, delivery: Delivery, may: (project: string) => boolean) {
-  const answers: string[] = []
-  /** Apply one step with the grant and the range of now, and save all of it or nothing. */
-  const store = (event?: Event) => ({ transact<T>(decide: (state: NoticeState, monitor: Monitor) => T) {
-    const state = owner.read()
-    if (!event) { const result = decide(state, undefined!); owner.write(state); return result }
-    const { project, resource, origin, topic, streamGeneration, sequence } = event, stream = streamOf(event), old = state.heard.get(stream)
-    // A hole starts a new range. What was lost in it stays unknown.
-    const range = !old || sequence > old.through + 1 ? { from: sequence, through: sequence } : { from: old.from, through: Math.max(old.through, sequence) }
-    const result = decide(state, { project, resource, origin, topic, streamGeneration, authorized: may(project), ...range })
-    if (result !== 'denied') state.heard.set(stream, range)
-    owner.write(state)
-    return result
-  } })
-  for (const { notice, status } of [...owner.read().notices.values()]) if (status !== 'confirmed') await commitNotice({ noticeKey: notice.noticeKey }, store(), delivery)
-  for (const { position, event } of journal.after(owner.read().cursor)) {
-    const result = await commitNotice(event, store(event), delivery)
-    // Without access this event is not done. A host with access must still get it.
-    if (result === 'denied' && !may(event.project)) return [...answers, 'denied']
-    answers.push(typeof result === 'string' ? result : result.status)
-    const state = owner.read()
-    state.cursor = position
-    owner.write(state)
-  }
-  return answers
-}
-
-export type Open = { project: string, resource: string, episode: string }
-export type Page = { scope: readonly string[], rows: readonly Open[], next: string | null }
-/** Read one page of open episodes with the access of now. It must not change anything. */
-export type ReadPage = (after: string | null, limit: number) => Promise<Page>
-
-/**
- * List what is still open for a reader that knows nothing. A page that is missing is a gap and never "nothing is open".
- * `access` gives the projects of this reader now. It is asked last, also after a failure, and a gap names no project or episode.
- */
-export async function openEpisodes(read: ReadPage, access: () => Promise<readonly string[]>, limit = 2, most = 50): Promise<{ open: Open[], gaps: string[] } | 'denied'> {
-  const pages: Page[] = [], gaps: string[] = []
-  let after: string | null = null
-  do {
-    const page: Page | null = pages.length < most ? await read(after, limit).catch(() => null) : null
-    if (!page || (page.next !== null && after !== null && page.next <= after)) { gaps.push('a page is missing'); break }
-    pages.push(page)
-    after = page.next
-  } while (after !== null)
-  const last = await access().catch((): readonly string[] => [])
-  if (!last.length) return 'denied'
-  // Access that came later was missing on the earlier pages.
-  if (last.some(project => pages.some(page => !page.scope.includes(project)))) gaps.push('access came later')
-  return { open: pages.flatMap(page => page.rows).filter(row => last.includes(row.project)), gaps }
-}
-
-const base = { origin: 'watchdog', topic: 'health', streamGeneration: 'g1', code: 'no-heartbeat', owner: 'operator', nextAction: 'restart it' }
-const A = { ...base, project: 'orchard', resource: 'runner' }, B = { ...base, project: 'harbor', resource: 'runner' }
-type Scope = typeof A
-const fail = ({ ...scope }: Scope, sequence: number): Event => ({ ...scope, kind: 'failure', sequence, eventId: 'e' + sequence, run: 'run-' + sequence, evidenceRef: 'proof-' + sequence })
-const recover = ({ owner, nextAction, ...scope }: Scope, sequence: number, first: number, eventId = 'e' + sequence): Event =>
-  ({ ...scope, kind: 'recovered', sequence, eventId, evidenceRef: 'proof-' + eventId, episode: episode(scope, first) })
+type Fact = Parameters<typeof followStream>[2] extends (ref: string) => infer F ? F : never
+type Site = { project: string, origin: string, topic: string, resource: string }
+const A: Site = { project: 'orchard', origin: 'watchdog', topic: 'health', resource: 'runner' }, B: Site = { ...A, project: 'harbor' }, disk: Site = { ...A, resource: 'disk' }
 /** The first failure names the episode. */
-const episode = ({ project, origin, topic }: Pick<Scope, 'project' | 'origin' | 'topic'>, first: number) => JSON.stringify([project, origin, topic, 'e' + first])
+const episode = ({ project, origin, topic }: Site, event: string) => JSON.stringify([project, origin, topic, event])
+const failure = (site: Site, event: string): Fact => ({ kind: 'failure', resource: site.resource, code: 'no-heartbeat', run: 'run-' + event, owner: 'operator', nextAction: 'restart it', evidenceRef: 'proof-' + event })
+const recovery = (site: Site, event: string, first: string): Fact => ({ kind: 'recovered', resource: site.resource, code: 'no-heartbeat', evidenceRef: 'proof-' + event, episode: episode(site, first) })
 
-function world() {
-  let bytes = serialize({ episodes: new Map(), seen: new Map(), deployments: new Map(), notices: new Map(), cursor: 0, heard: new Map() } satisfies Saved)
-  const granted = new Set(['orchard', 'harbor']), log: { position: number, event: Event }[] = []
+function world(keep = 100) {
+  let bytes = serialize({ episodes: new Map(), seen: new Map(), deployments: new Map(), notices: new Map(), heard: new Map(), refused: new Map(), checkpoints: new Map() } satisfies CoverageState)
+  const facts = new Map<string, Fact>(), arrived = new Map<string, string>()
   const w = {
-    granted, log, writes: 0, stop: Infinity, sent: [] as Notice[], arrived: new Map<string, string>(), loseReply: false, vanish: false, down: new Set<string | null>(),
-    bytes: () => bytes.toString('hex'),
-    publish(...events: Event[]) { for (const event of events) log.push({ position: (log.at(-1)?.position ?? 0) + 1, event }) },
-    owner: {
-      read: (): Saved => deserialize(bytes) as Saved,
-      // The host stops before this save.
-      write(state: Saved) { if (++w.writes >= w.stop) throw new Error('host stopped'); bytes = serialize(state) },
-    } as Owner,
+    db: new DatabaseSync(':memory:'), granted: new Set(['orchard', 'harbor']), closed: new Set<string>(), facts, writes: 0, stop: Infinity,
+    sent: [] as Notice[], loseReply: false, mayPage: true, streams: [A, B], bytes: () => bytes.toString('hex'), saved: () => deserialize(bytes) as CoverageState,
+    store: { transact(decide) {
+      const state = deserialize(bytes) as CoverageState, result = decide(state, (project, resource) => w.granted.has(project) && !w.closed.has(resource)), next = serialize(state)
+      if (!next.equals(bytes)) {
+        // The host stops before this save.
+        if (++w.writes >= w.stop) throw new Error('host stopped')
+        bytes = next
+      }
+      return result
+    } } as CoverageStore,
     delivery: {
-      allowed: (notice: Notice): boolean => granted.has(notice.project),
-      async send(notice: Notice): Promise<Receipt | null> {
-        if (w.vanish) { w.vanish = false; throw new Error('never left') }
+      allowed: (notice: Notice): boolean => w.mayPage && w.granted.has(notice.project),
+      async send(notice: Notice): Promise<Receipt> {
         w.sent.push(notice)
-        w.arrived.set(notice.noticeKey, 'receipt-' + w.arrived.size)
+        arrived.set(notice.noticeKey, 'receipt-' + arrived.size)
         if (w.loseReply) { w.loseReply = false; throw new Error('no reply') }
-        return { noticeKey: notice.noticeKey, receipt: w.arrived.get(notice.noticeKey)! }
+        return { noticeKey: notice.noticeKey, receipt: arrived.get(notice.noticeKey)! }
       },
-      async lookup({ noticeKey }: Notice): Promise<Receipt | null> { const receipt = w.arrived.get(noticeKey); return receipt ? { noticeKey, receipt } : null },
+      async lookup({ noticeKey }: Notice): Promise<Receipt | null> { return arrived.has(noticeKey) ? { noticeKey, receipt: arrived.get(noticeKey)! } : null },
     } as Delivery,
-    /** A new host reads the journal from the saved place. */
-    host: (): Promise<string[]> => replayWatchdog({ after: cursor => log.filter(({ position }) => position > cursor) }, w.owner, w.delivery, project => granted.has(project)),
-    /** The simulated page read of the incident owner. V1 has no such read yet. */
-    page: (async (after: string | null, limit: number): Promise<Page> => {
-      if (w.down.delete(after)) throw new Error('page unavailable')
-      const rows = [...w.owner.read().episodes].flatMap(([incident, list]) => list.filter(item => item.active).map(item => { const [project, resource] = JSON.parse(incident); return { project, resource, episode: item.id } }))
-        .filter(row => granted.has(row.project) && (after === null || row.episode > after)).sort((a, b) => a.episode < b.episode ? -1 : 1)
-      return { scope: [...granted], rows: rows.slice(0, limit), next: rows.length > limit ? rows[limit - 1].episode : null }
-    }) as ReadPage,
-    access: async (): Promise<readonly string[]> => [...granted],
-    history: ({ project, resource, code }: Scope): [string, boolean, number][] => (w.owner.read().episodes.get(JSON.stringify([project, resource, code])) ?? []).map(item => [item.id, item.active, item.runs.size]),
-    pages: (): string[][] => w.sent.map(({ kind, project, episode }) => [kind, project, episode]),
+    publish(site: Site, event: string, fact: Fact) {
+      const ref = [site.project, site.topic, event].join('/')
+      facts.set(ref, fact)
+      appendFact({ project: site.project, origin: site.origin, topic: site.topic, eventId: event, digest: 'd-' + event, ref }, w.db, keep)
+    },
+    fail: (site: Site, ...events: string[]) => { for (const event of events) w.publish(site, event, failure(site, event)) },
+    recover: (site: Site, event: string, first: string) => w.publish(site, event, recovery(site, event, first)),
+    journal: { read: request => readJournal(request, w.db, ({ project }) => w.granted.has(project)) } as Journal,
+    /** A new host. It first resumes the notices that were saved and not confirmed. */
+    async host(limit = 2) {
+      for (const [noticeKey, { status }] of w.saved().notices) if (status !== 'confirmed') await commitNotice({ noticeKey }, { transact: decide => w.store.transact(state => decide(state, undefined!)) }, w.delivery)
+      const stops: string[] = []
+      for (const stream of w.streams) {
+        const { stopped, gap } = await followStream(stream, w.journal, ref => { const fact = facts.get(ref); if (fact === undefined) throw new Error('no evidence'); return fact }, w.store, w.delivery, limit)
+        stops.push(gap ? stopped + ' after a gap' : stopped)
+      }
+      return stops
+    },
+    reader: { read: select => select(w.saved()), allowed: project => w.granted.has(project) } as EpisodeReader,
+    /** What the owner knows of the deliveries, without the random names of the journals. */
+    evidence: () => { const { heard, refused, checkpoints } = w.saved(); return [[...heard.values()], refused.size, [...checkpoints.values()].map(({ sequence }) => sequence)] },
+    history: ({ project, resource }: Site) => (w.saved().episodes.get(JSON.stringify([project, resource, 'no-heartbeat'])) ?? []).map(item => [JSON.parse(item.id)[3], item.active, item.runs.size]),
+    pages: () => w.sent.map(({ kind, project, resource, episode }) => [kind, project, resource, JSON.parse(episode)[3]].join(' ')),
   }
   return w
 }
-const burst = [fail(A, 1), fail(B, 1), fail(A, 2), fail(B, 2), fail(A, 3), fail(B, 3)]
-const story = [...burst, recover(A, 4, 1), recover(A, 5, 1, 'e4'), fail(A, 6)]
-const wanted = [['opening', 'orchard', episode(A, 1)], ['opening', 'harbor', episode(B, 1)], ['recovery', 'orchard', episode(A, 1)], ['opening', 'orchard', episode(A, 6)]]
+/** The disk reports on the topic of the runner, so both share one row of positions. */
+function story(w: ReturnType<typeof world>) {
+  w.fail(A, 'a1'); w.fail(B, 'b1'); w.fail(disk, 'd1'); w.fail(A, 'a2'); w.fail(B, 'b2'); w.publish(A, 'note', null)
+  w.recover(A, 'a3', 'a1'); w.recover(A, 'a4', 'a1'); w.fail(A, 'a5')
+}
+const wanted = ['opening orchard runner a1', 'opening orchard disk d1', 'recovery orchard runner a1', 'opening orchard runner a5', 'opening harbor runner b1']
 
-test('two watchdogs each open once, only A clears once, and a later failure of A is a new episode', async () => {
-  const w = world()
-  // The journal delivers the first failure of A once more. It is no new run and no hole.
-  w.publish(...burst, fail(A, 1))
-  await w.host()
-  assert.deepEqual([w.history(A), w.history(B)], [[[episode(A, 1), true, 3]], [[episode(B, 1), true, 3]]])
-  // The recovery comes twice: the same event at a new position, and later as another event.
-  w.publish(recover(A, 4, 1), recover(A, 5, 1, 'e4'), recover(A, 6, 1))
-  assert.deepEqual(await w.host(), ['confirmed', 'noNotice', 'stale'])
-  assert.deepEqual([w.history(A), w.history(B)], [[[episode(A, 1), false, 3]], [[episode(B, 1), true, 3]]])
-  w.publish(fail(A, 7), recover(A, 4, 1))
-  await w.host()
-  assert.deepEqual([w.history(A), w.history(B)], [[[episode(A, 1), false, 3], [episode(A, 7), true, 1]], [[episode(B, 1), true, 3]]])
-  assert.deepEqual(w.pages(), [...wanted.slice(0, 3), ['opening', 'orchard', episode(A, 7)]])
-  assert.equal(new Set(w.sent.map(notice => notice.noticeKey)).size, 4)
-})
-
-test('a listener that stops at any save repeats no page and loses none', async () => {
+test('two watchdogs page once each, only the recovered one clears, and a host that stops anywhere loses nothing', async () => {
   const whole = world()
-  whole.publish(...story)
-  await whole.host()
-  assert.deepEqual(whole.pages(), wanted)
+  story(whole)
+  assert.deepEqual([await whole.host(), whole.pages()], [['end', 'end'], wanted])
+  assert.deepEqual([whole.history(A), whole.history(disk), whole.history(B)], [[['a1', false, 2], ['a5', true, 1]], [['d1', true, 1]], [['b1', true, 2]]])
+  assert.deepEqual(whole.evidence(), [[[{ from: 1, through: 7 }], [{ from: 1, through: 2 }]], 0, [7, 2]])
+  const bytes = whole.bytes()
+  assert.deepEqual([await whole.host(), whole.bytes() === bytes, whole.sent.length], [['end', 'end'], true, 5])
   for (let stop = 1; stop <= whole.writes; stop++) {
     const w = world()
-    w.publish(...story)
+    story(w)
     w.stop = stop
     await assert.rejects(w.host(), /host stopped/)
+    // Half of the hosts lose their place, too. The saved incidents alone prevent a second page.
     w.stop = Infinity
+    if (stop % 2) w.store.transact(state => { state.checkpoints.clear() })
     await w.host()
-    assert.deepEqual(w.pages().map(String).sort(), wanted.map(String).sort(), 'stop ' + stop)
-    assert.deepEqual([w.history(A), w.history(B), [...w.owner.read().notices.values()].map(item => item.status)], [whole.history(A), whole.history(B), Array(4).fill('confirmed')], 'stop ' + stop)
+    assert.deepEqual([w.pages().sort(), [A, disk, B].map(w.history), w.evidence()], [[...wanted].sort(), [A, disk, B].map(whole.history), whole.evidence()], 'stop ' + stop)
+    assert.ok([...w.saved().notices.values()].every(({ status }) => status === 'confirmed'))
   }
-  // The page arrived and the reply did not. The next host asks and does not page again.
+  const lost = world()
+  lost.fail(A, 'a1')
+  lost.loseReply = true
+  await lost.host()
+  assert.equal([...lost.saved().notices.values()][0].status, 'pending')
+  await lost.host()
+  assert.deepEqual([lost.sent.length, [...lost.saved().notices.values()][0].status], [1, 'confirmed'])
+})
+
+test('events out of order open once, and a recovery counts only when no position is missing before it', async () => {
+  const w = world(), place = { project: A.project, origin: A.origin, topic: A.topic, streamGeneration: 'g1' }
+  const at = (sequence: number, event: string, fact: Fact) => commitObservation({ ...fact!, ...place, sequence, eventId: event } as Event, w.store, w.delivery)
+  const status = async (answer: ReturnType<typeof at>) => { const result = await answer; return typeof result === 'string' ? result : result.status }
+  assert.equal(await status(at(1, 'a1', failure(A, 'a1'))), 'confirmed')
+  assert.equal(await status(at(4, 'a4', failure(A, 'a4'))), 'noNotice')
+  assert.equal(await status(at(5, 'a5', recovery(A, 'a5', 'a1'))), 'gap')
+  assert.equal(await status(at(3, 'd3', failure(disk, 'd3'))), 'confirmed')
+  assert.deepEqual([...w.saved().heard.values()], [[{ from: 1, through: 1 }, { from: 3, through: 5 }]])
+  assert.equal(await status(at(5, 'a5', recovery(A, 'a5', 'a1'))), 'gap')
+  assert.equal(await status(at(2, 'a2', failure(A, 'a2'))), 'noNotice')
+  assert.deepEqual([w.history(A), [...w.saved().heard.values()]], [[['a1', true, 3]], [[{ from: 1, through: 5 }]]])
+  assert.equal(await status(at(5, 'a5', recovery(A, 'a5', 'a1'))), 'confirmed')
+  for (const [sequence, event] of [[2, 'a2'], [1, 'a1'], [4, 'a4']] as const) assert.equal(await status(at(sequence, event, failure(A, event))), 'noNotice')
+  assert.deepEqual([w.history(A), w.pages()], [[['a1', false, 3]], ['opening orchard runner a1', 'opening orchard disk d3', 'recovery orchard runner a1']])
+  // Nothing of this moved the place of the listener.
+  assert.equal(w.saved().checkpoints.size, 0)
+})
+
+test('a disputed event holds its own resource, an unreadable one holds the stream, and no other stream waits', async () => {
   const w = world()
-  w.publish(fail(A, 1))
-  w.loseReply = true
-  assert.deepEqual(await w.host(), ['pending'])
+  w.fail(A, 'a1'); w.fail(disk, 'd1'); w.fail(B, 'b1')
   await w.host()
-  assert.deepEqual([w.sent.length, w.owner.read().notices.get(w.sent[0].noticeKey)!.status], [1, 'confirmed'])
-  // A page that never arrived looks the same at first. It stays uncertain and visible, and nobody is paged twice.
-  const gone = world()
-  gone.publish(fail(A, 1))
-  gone.vanish = true
-  await gone.host()
-  await gone.host()
-  assert.deepEqual([gone.sent.length, [...gone.owner.read().notices.values()].map(item => item.status)], [0, ['pending']])
+  // The same event comes again with other content.
+  const place = { project: A.project, origin: A.origin, topic: A.topic, streamGeneration: [...w.saved().checkpoints.values()][0].streamGeneration }
+  assert.equal(await commitObservation({ ...failure(disk, 'other')!, ...place, sequence: 3, eventId: 'd1' } as Event, w.store), 'conflict')
+  assert.equal(await commitObservation({ ...recovery(disk, 'd4', 'd1')!, ...place, sequence: 4, eventId: 'd4' } as Event, w.store), 'gap')
+  await commitObservation({ ...recovery(A, 'a4', 'a1')!, ...place, sequence: 5, eventId: 'a4' } as Event, w.store)
+  assert.deepEqual([w.history(A), w.history(disk)], [[['a1', false, 1]], [['d1', true, 1]]])
+  // The right event arrives at that position after all.
+  await commitObservation({ ...failure(disk, 'd3')!, ...place, sequence: 3, eventId: 'd3' } as Event, w.store)
+  await commitObservation({ ...recovery(disk, 'd6', 'd1')!, ...place, sequence: 6, eventId: 'd6' } as Event, w.store)
+  assert.deepEqual([w.saved().refused.size, w.history(disk)], [0, [['d1', false, 2]]])
+
+  const bad = world()
+  bad.fail(A, 'a1'); bad.publish(A, 'broken', { ...failure(A, 'x')!, owner: '' } as Fact); bad.recover(A, 'a3', 'a1'); bad.fail(B, 'b1'); bad.recover(B, 'b2', 'b1')
+  assert.deepEqual([await bad.host(), bad.history(A), bad.history(B)], [['end', 'end'], [['a1', true, 1]], [['b1', false, 1]]])
+  // Evidence that cannot be read stops this stream at its place. The other one goes on.
+  const missing = world()
+  missing.fail(A, 'a1', 'a2'); missing.fail(B, 'b1'); missing.facts.delete('orchard/health/a2')
+  assert.deepEqual([await missing.host(), missing.history(A), missing.history(B)], [['unavailable', 'end'], [['a1', true, 1]], [['b1', true, 1]]])
+  missing.fail(A, 'a2')
+  missing.facts.set('orchard/health/a2', failure(A, 'a2'))
+  assert.deepEqual([await missing.host(), missing.history(A)], [['end', 'end'], [['a1', true, 2]]])
 })
 
-test('a lost event or missing access keeps the episode open', async () => {
+test('the journal says where an event belongs, whatever its evidence claims', async () => {
   const w = world()
-  // Failure 2 is not lost for the owner, only for this listener. It could be newer than the recovery.
-  // The other watchdog has a number 2, and that says nothing about this one.
-  w.publish(fail(A, 1), fail(B, 1), fail(B, 2), recover(A, 3, 1))
-  assert.deepEqual([await w.host(), w.history(A)], [['confirmed', 'confirmed', 'noNotice', 'gap'], [[episode(A, 1), true, 1]]])
-  const closed = world()
-  closed.publish(fail(A, 1), fail(B, 1), fail(A, 2))
-  closed.granted.delete('harbor')
-  // The place in the journal waits at the event that this host may not handle.
-  assert.deepEqual([await closed.host(), closed.owner.read().cursor, closed.history(B)], [['confirmed', 'denied'], 1, []])
-  closed.granted.add('harbor')
-  await closed.host()
-  assert.deepEqual([closed.owner.read().cursor, closed.history(A), closed.history(B)], [3, [[episode(A, 1), true, 2]], [[episode(B, 1), true, 1]]])
-  // The journal forgets a refused event before anybody may read it. The next recovery does not cover it.
-  closed.granted.delete('harbor')
-  closed.publish(fail(B, 2))
-  assert.deepEqual(await closed.host(), ['denied'])
-  closed.log.pop()
-  closed.granted.add('harbor')
-  closed.log.push({ position: 5, event: recover(B, 3, 1) })
-  assert.deepEqual([await closed.host(), closed.history(B)], [['gap'], [[episode(B, 1), true, 1]]])
+  w.publish(A, 'a1', { ...failure(A, 'a1')!, project: 'harbor', topic: 'other', sequence: 9, eventId: 'z' } as unknown as Fact)
+  await w.host()
+  assert.deepEqual([w.history(A), w.history(B), w.evidence()], [[['a1', true, 1]], [], [[[{ from: 1, through: 1 }]], 0, [1]]])
 })
 
-/** Five open episodes and one closed. The journal keeps only the last event. */
+test('without access nothing is saved or cleared, and the event waits for a host that has access', async () => {
+  const w = world()
+  w.fail(A, 'a1'); w.fail(B, 'b1')
+  await w.host()
+  w.recover(A, 'a2', 'a1'); w.recover(B, 'b2', 'b1')
+  w.closed.add('runner')
+  const before = w.bytes()
+  assert.deepEqual([await w.host(), w.bytes() === before], [['denied', 'denied'], true])
+  w.closed.clear()
+  // The project is gone for the journal, too. The other one still recovers.
+  w.granted.delete('orchard')
+  assert.deepEqual([await w.host(), w.history(A), w.history(B)], [['unavailable', 'end'], [['a1', true, 1]], [['b1', false, 1]]])
+  w.granted.add('orchard')
+  // A page that may not be sent does not hold the stream. It is saved and waits.
+  w.mayPage = false
+  w.fail(A, 'a3')
+  assert.deepEqual([await w.host(), w.history(A), w.sent.length], [['end', 'end'], [['a1', false, 1], ['a3', true, 1]], 3])
+  w.mayPage = true
+  await w.host()
+  assert.deepEqual(w.pages().slice(3), ['recovery orchard runner a1', 'opening orchard runner a3'])
+})
+
+test('events that retention dropped, or a new journal, never clear an older episode', async () => {
+  const w = world(2)
+  w.fail(A, 'a1')
+  await w.host()
+  w.fail(A, 'a2', 'a3'); w.fail(disk, 'd1'); w.recover(A, 'a4', 'a1')
+  assert.deepEqual([await w.host(), w.history(A), w.history(disk)], [['end after a gap', 'liveOnly'], [['a1', true, 1]], [['d1', true, 1]]])
+  // Later proof of the disk is complete, so the disk clears.
+  w.recover(disk, 'd2', 'd1')
+  assert.deepEqual([await w.host(), w.history(A), w.history(disk)], [['end', 'liveOnly'], [['a1', true, 1]], [['d1', false, 1]]])
+  // The same numbers in a new journal say nothing about the old one.
+  w.db = new DatabaseSync(':memory:')
+  w.publish(A, 'n1', null); w.recover(A, 'n2', 'a1')
+  assert.deepEqual([await w.host(), w.history(A)], [['end after a gap', 'liveOnly'], [['a1', true, 1]]])
+  // A source that reports the same gap again, or that is damaged, stops. It does not run for ever.
+  const { sequence, streamGeneration } = [...w.saved().checkpoints.values()][0]
+  w.journal.read = () => ({ gap: { streamGeneration, oldest: sequence + 1 } })
+  assert.deepEqual(await w.host(), ['unavailable', 'unavailable after a gap'])
+  w.journal.read = () => 'corrupt'
+  assert.deepEqual(await w.host(), ['corrupt', 'corrupt'])
+})
+
+test('two hosts on one stream do not move each other back', async () => {
+  const w = world()
+  w.fail(A, 'a1', 'a2', 'a3')
+  w.streams = [A]
+  // This host has read a page of two events. While it pages somebody, another host finishes the stream.
+  const places: number[] = [], slow: Delivery = { ...w.delivery, async send(notice) { await w.host(); return w.delivery.send(notice) } }
+  const watched: CoverageStore = { transact: decide => { const result = w.store.transact(decide); places.push([...w.saved().checkpoints.values()][0]?.sequence ?? 0); return result } }
+  await followStream(A, w.journal, ref => w.facts.get(ref)!, watched, slow, 2)
+  assert.deepEqual(places, [...places].sort((a, b) => a - b))
+  assert.deepEqual([w.history(A), w.sent.length, [...w.saved().checkpoints.values()].map(({ sequence }) => sequence)], [[['a1', true, 3]], 1, [3]])
+})
+
+/** Five open episodes and one closed. The journal has forgotten all but the last event of each stream. */
 async function lost() {
-  const w = world(), more = ['disk', 'network', 'queue', 'agent'].map((resource, i) => fail({ ...A, resource, topic: 't' + i }, 1))
-  w.publish(...burst, ...more, recover({ ...A, resource: 'disk', topic: 't0' }, 2, 1))
+  const w = world(1), sites = ['queue', 'network', 'agent', 'cache'].map((resource, i): Site => ({ ...A, resource, topic: 't' + i }))
+  w.streams = [A, B, ...sites]
+  for (const site of w.streams) w.fail(site, 'e1')
   await w.host()
-  w.log.splice(0, w.log.length - 1)
+  w.recover(sites[3], 'e2', 'e1')
+  await w.host()
   return w
 }
-const names = (list: Awaited<ReturnType<typeof openEpisodes>>) => list === 'denied' ? list : list.open.map(row => row.project + '/' + row.resource)
+const everything = ['harbor', 'orchard']
+const names = (found: Awaited<ReturnType<typeof restoreOpen>>) => found === 'denied' ? found : found.open.map(({ project, resource }) => project + '/' + resource)
+const all = ['harbor/runner', 'orchard/runner', 'orchard/queue', 'orchard/network', 'orchard/agent']
 
-test('an empty reader finds every open episode in small pages, and reading pages nobody', async () => {
-  const w = await lost(), before = [w.bytes(), w.sent.length, w.writes]
-  // The journal alone would show the recovery of the disk and nothing that is open.
-  assert.deepEqual(w.log.map(({ event }) => event.kind), ['recovered'])
-  const asked: (string | null)[] = [], sizes: number[] = []
-  const counted: ReadPage = async (after, limit) => { asked.push(after); const page = await w.page(after, limit); sizes.push(page.rows.length); return page }
-  const found = await openEpisodes(counted, w.access)
-  assert.deepEqual([names(found), Object(found).gaps, sizes], [['harbor/runner', 'orchard/runner', 'orchard/network', 'orchard/queue', 'orchard/agent'], [], [2, 2, 1]])
-  assert.equal(new Set(asked).size, 3)
+test('a host without history finds every open episode, reads change nothing, and the Inbox shows the same cases', async () => {
+  const w = await lost(), before = [w.bytes(), w.sent.length, w.writes], sizes: number[] = []
+  const found = await restoreOpen(async after => { const page = readOpen({ projects: everything, after, limit: 2 }, w.reader); sizes.push(Object(page).rows.length); return page }, async () => [...w.granted])
+  assert.deepEqual([names(found), Object(found).gaps, sizes], [all, [], [2, 2, 1]])
+  assert.deepEqual(Object(found).open[0], { project: 'harbor', resource: 'runner', code: 'no-heartbeat', episode: episode(B, 'e1'), affectedRuns: 1, owner: 'operator', nextAction: 'restart it' })
   assert.deepEqual([w.bytes(), w.sent.length, w.writes], before)
+  /** An episode opens once and never opens again, so an open one is revision 1. The owner saves no time of it. */
+  const cases = (result: typeof found) => (project: string): CasePage | 'forbidden' => result === 'denied' || !w.granted.has(project) ? 'forbidden' :
+    { complete: result.gaps.length === 0, items: result.open.filter(row => row.project === project).map(row => ({ project, source: 'incidents', object: row.episode, revision: 1, open: true, createdMs: null })) }
+  const list = (result: typeof found) => inbox({ projects: everything, sources: ['incidents'], nowMs: 1000, limit: 10 }, { incidents: cases(result) })
+  const shown = list(found)
+  assert.deepEqual([Object(shown).rows.map((row: { link: { object: string } }) => row.link.object), Object(shown).gaps], [Object(found).open.map((row: { episode: string }) => row.episode), []])
+  // One lost page is a gap in the Inbox and never an empty list.
+  const cut = await restoreOpen(async after => after ? 'unavailable' : readOpen({ projects: everything, after, limit: 2 }, w.reader), async () => [...w.granted])
+  const partial = list(cut)
+  assert.deepEqual([names(cut), Object(partial).rows.length, Object(partial).gaps], [all.slice(0, 2), 2, everything.map(project => ({ kind: 'source', project, source: 'incidents' }))])
   w.granted.delete('harbor')
-  assert.deepEqual([names(await openEpisodes(w.page, w.access)), names(await openEpisodes(w.page, w.access, 10))], Array(2).fill(['orchard/runner', 'orchard/network', 'orchard/queue', 'orchard/agent']))
-  w.granted.clear()
-  assert.equal(await openEpisodes(w.page, w.access), 'denied')
+  assert.doesNotMatch(JSON.stringify(list(await restoreOpen(async after => readOpen({ projects: everything, after, limit: 2 }, w.reader), async () => [...w.granted]))), /harbor/)
 })
 
-test('a page that is missing or was read with other access is a gap', async () => {
-  const w = await lost(), first = episode(A, 1)
-  w.down.add(null)
-  assert.deepEqual(await openEpisodes(w.page, w.access), { open: [], gaps: ['a page is missing'] })
-  w.down.add(first)
-  const half = await openEpisodes(w.page, w.access)
-  assert.deepEqual([names(half), Object(half).gaps], [['harbor/runner', 'orchard/runner'], ['a page is missing']])
+test('a project that is retired between pages disappears, also when the last page is lost', async () => {
+  const access = (w: { granted: Set<string> }) => async () => [...w.granted]
+  for (const ending of ['page', 'lost', 'error'] as const) {
+    const w = await lost()
+    const found = await restoreOpen(async after => {
+      if (after) w.granted.delete('harbor')
+      if (after && ending === 'error') throw new Error('harbor timed out')
+      return after && ending === 'lost' ? 'unavailable' : readOpen({ projects: everything, after, limit: 2 }, w.reader)
+    }, access(w))
+    assert.deepEqual([names(found), Object(found).gaps], ending === 'page' ? [all.slice(1), []] : [['orchard/runner'], ['page']], ending)
+    assert.doesNotMatch(JSON.stringify(found), /harbor/)
+  }
+  const w = await lost(), page = (after: string | null, limit = 2) => readOpen({ projects: everything, after, limit }, w.reader)
+  // Access that comes back, or comes late, was missing on an earlier page.
+  w.granted.delete('harbor')
+  const late = await restoreOpen(async after => { if (after) w.granted.add('harbor'); return page(after) }, access(w))
+  assert.deepEqual([names(late), Object(late).gaps], [all.slice(1), ['access']])
+  assert.equal(await restoreOpen(async after => page(after), async () => []), 'denied')
+  assert.equal(await restoreOpen(async after => page(after), async () => { throw new Error('unknown') }), 'denied')
   // A page that repeats itself, or a list without an end, stops.
-  const again: ReadPage = async (_, limit) => w.page(null, limit)
-  const same = await openEpisodes(again, w.access)
-  assert.deepEqual([names(same).length, Object(same).gaps], [2, ['a page is missing']])
-  assert.deepEqual([names(await openEpisodes(w.page, w.access, 1, 3)), Object(await openEpisodes(w.page, w.access, 1, 3)).gaps.length], [['harbor/runner', 'orchard/runner', 'orchard/network'], 1])
-  // Access changes between two pages.
-  const change = (step: () => void): ReadPage => async (after, limit) => { if (after) step(); return w.page(after, limit) }
-  const less = await openEpisodes(change(() => w.granted.delete('harbor')), w.access)
-  assert.deepEqual([names(less), Object(less).gaps], [['orchard/runner', 'orchard/network', 'orchard/queue', 'orchard/agent'], []])
-  const more = await openEpisodes(change(() => w.granted.add('harbor')), w.access)
-  assert.deepEqual([names(more), Object(more).gaps], [['orchard/runner', 'orchard/network', 'orchard/queue', 'orchard/agent'], ['access came later']])
-  // Page one shows both projects. Then one of them, or all, are taken away and page two fails.
-  const failing = (step: () => void): ReadPage => async (after, limit) => { if (after) { step(); throw new Error('timeout') } return w.page(after, limit) }
-  const cut = await openEpisodes(failing(() => w.granted.delete('harbor')), w.access)
-  assert.deepEqual([names(cut), Object(cut).gaps], [['orchard/runner'], ['a page is missing']])
-  assert.doesNotMatch(JSON.stringify(cut), /harbor/)
-  w.granted.add('harbor')
-  // Access also ends after the last page.
-  const end = await openEpisodes(w.page, async () => ['orchard'], 10)
-  assert.doesNotMatch(JSON.stringify(end), /harbor/)
-  assert.equal(await openEpisodes(failing(() => w.granted.clear()), w.access), 'denied')
-  assert.equal(await openEpisodes(w.page, async () => { throw new Error('unknown access') }), 'denied')
+  const same = await restoreOpen(async () => page(null), access(w)), short = await restoreOpen(async after => page(after, 1), access(w), 3)
+  assert.deepEqual([names(same).length, Object(same).gaps, names(short), Object(short).gaps], [2, ['page'], all.slice(0, 3), ['page']])
+})
+
+test('one page checks access before and after the read and says nothing about other projects', async () => {
+  const w = await lost(), ask = (reader: Partial<EpisodeReader>, query = {}) => readOpen({ projects: everything, after: null, limit: 2, ...query }, { ...w.reader, ...reader })
+  assert.deepEqual(Object(ask({}, { projects: ['harbor', 'harbor', 'elsewhere'] })).scope, ['harbor'])
+  let reads = 0
+  assert.deepEqual([ask({ allowed: () => false, read: select => { reads++; return w.reader.read(select) } }), reads], ['denied', 0])
+  assert.deepEqual(Object(ask({}, { projects: ['orchard'], limit: 1 })).rows.map((row: { project: string }) => row.project), ['orchard'])
+  assert.deepEqual(Object(ask({ allowed: () => true }, { projects: ['orchard'], limit: 9 })).rows.length, 4)
+  assert.equal(ask({ allowed: () => { throw new Error('unknown') } }), 'denied')
+  assert.equal(ask({ read: () => { throw new Error('locked') } }), 'unavailable')
+  /** The grant ends while the owner is read. */
+  const during = (left: string[], fails = false): Partial<EpisodeReader> => { let reading = false
+    return { allowed: project => !reading || left.includes(project), read: select => { reading = true; if (fails) throw new Error('locked'); return w.reader.read(select) } } }
+  assert.deepEqual([ask(during([])), ask(during([], true)), ask(during(['orchard'], true))], ['denied', 'denied', 'unavailable'])
+  const rest = ask(during(['orchard']), { limit: 1 }) as OpenPage
+  assert.deepEqual([rest.scope, rest.rows.map(row => row.resource), rest.next], [['orchard'], ['runner'], episode(A, 'e1')])
+  assert.doesNotMatch(JSON.stringify(rest), /harbor/)
+  // The last row that is shown is the position. An exact fit has no further page.
+  assert.deepEqual([Object(ask({}, { limit: 5 })).next, Object(ask({}, { limit: 4 })).next], [null, episode({ ...A, topic: 't1' }, 'e1')])
+  for (const query of [{ projects: [] }, { projects: [' '] }, { after: '' }, { limit: 0 }, { limit: 201 }, { limit: 1.5 }]) assert.equal(ask({}, query), 'invalid')
 })

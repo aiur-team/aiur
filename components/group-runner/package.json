@@ -11,26 +11,38 @@
     "dist/checks.js", "dist/checks.d.ts",
     "dist/progress.js", "dist/progress.d.ts",
     "dist/session.js", "dist/session.d.ts",
+    "dist/funded.js", "dist/funded.d.ts",
     "dist/recovery.js", "dist/recovery.d.ts",
     "dist/identity.js", "dist/identity.d.ts",
     "dist/profile.js", "dist/profile.d.ts",
+    "dist/usage.js", "dist/usage.d.ts",
     "NOTICE"
   ],
-  "aiurTypes": { "./attempt": "node", "./recovery": "node" },
+  "aiurTypes": { "./attempt": "node", "./recovery": "node", "./usage": "node" },
   "exports": {
+    "./funded": { "types": "./dist/funded.d.ts", "import": "./dist/funded.js" },
+    "./usage": { "types": "./dist/usage.d.ts", "import": "./dist/usage.js" },
     "./profile": { "types": "./dist/profile.d.ts", "import": "./dist/profile.js" },
     "./attempt": { "types": "./dist/attempt.d.ts", "import": "./dist/attempt.js" },
     "./session": { "types": "./dist/public-session.d.ts", "import": "./dist/public-session.js" },
     "./recovery": { "types": "./dist/recovery.d.ts", "import": "./dist/recovery.js" }
   },
-  "aiurPeers": { "./profile": ["@aiur/group-discovery", "@aiur/group-skills"] },
+  "aiurPeers": {
+    "./funded": ["@aiur/group-providers"],
+    "./usage": ["@aiur/group-tracker"],
+    "./profile": ["@aiur/group-discovery", "@aiur/group-skills"]
+  },
   "peerDependencies": {
     "@types/node": "^24.0.0",
+    "@aiur/group-providers": "0.0.0-local",
+    "@aiur/group-tracker": "0.0.0-local",
     "@aiur/group-discovery": "0.0.0-local",
     "@aiur/group-skills": "0.0.0-local"
   },
   "peerDependenciesMeta": {
     "@types/node": { "optional": true },
+    "@aiur/group-providers": { "optional": true },
+    "@aiur/group-tracker": { "optional": true },
     "@aiur/group-discovery": { "optional": true },
     "@aiur/group-skills": { "optional": true }
   }

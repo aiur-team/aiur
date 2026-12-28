@@ -1,17 +1,26 @@
 import { snapshot as runSnapshot } from '../../../run-snapshots/src/snapshot.ts'
+import type { PlanningRead } from '../../../build-activity-board/src/planning.ts'
 import { fixture } from '../../../build-activity-board/fixtures/planning.ts'
 import assert from 'node:assert/strict'
 
 const variants = [{}, { lane: 'docs' }, { lane: 'general' }, { feature: '1' }, { queueHeld: true },
   { paused: true }, { stalled: true }, { blocked: true }, { lane: 'docs', queueHeld: true }]
-export async function snapshot({projectPlanning,planningInput}: typeof import('../../../build-activity-board/src/planning.ts'), second = false, additionalHistory = 0) {
-  const read = await fixture(second,1,additionalHistory)
+type Filter = NonNullable<NonNullable<PlanningRead['control']>['state']>['scope']
+type FrameOptions = {
+  configure?(read: Awaited<ReturnType<typeof fixture>>): void
+  scopes?: Filter[]
+  run?: typeof runSnapshot
+}
+
+export async function snapshot({projectPlanning,planningInput}: typeof import('../../../build-activity-board/src/planning.ts'), second = false, additionalHistory = 0, privateCount = 1, options: FrameOptions = {}) {
+  const read = await fixture(second,privateCount,additionalHistory)
+  options.configure?.(read)
   const { repository,grant,executor,epoch,generation,queueRevision,orderRevision } = read.current
   const binding = { actor:'operator',account:'workspace',grantRevision:'a',project:repository,
     instance:'github.test',repository,grant,executor,epoch }
-  const stamp = { ...binding,generation,orderRevision,queueRevision,
+  const stamp = { ...binding,generation,activityRevision:read.current.revision,orderRevision,queueRevision,
     expiresAtMs:read.activity.observedMs+read.maxAgeMs+1 }
-  const answers = variants.map(scope=>{
+  const answers = (options.scopes ?? variants).map(scope=>{
     const control = {repository,grant,executor,epoch,state:{view:'kanban' as const,scope}}
     const result=projectPlanning({...read,control})
     assert.equal(result.kind,'ready')
@@ -35,7 +44,7 @@ export async function snapshot({projectPlanning,planningInput}: typeof import('.
     { ...stream, seq:3, position:3, revision:1, occurredMs:observedMs, kind:'progress',percent:42,step:'Build' },
   ]
   if (second) events.push({ ...stream, seq:4, position:4, revision:1, occurredMs:observedMs, kind:'progress',percent:68,step:'Build' })
-  const result = runSnapshot({ ...scope, through, events, asOfMs:read.asOfMs, maxAgeMs:read.maxAgeMs,
+  const result = (options.run ?? runSnapshot)({ ...scope, through, events, asOfMs:read.asOfMs, maxAgeMs:read.maxAgeMs,
     ends:[{ ...stream, position:through, throughSeq:through }], terminal:null })
   assert(typeof result !== 'string')
   const { position,coverage,freshness,phase,exit,progress } = result
@@ -46,7 +55,10 @@ export async function snapshot({projectPlanning,planningInput}: typeof import('.
   const member = read.current.members.find(row=>row.id==='5')!
   const assigned = { ticket:member.id,generation:member.generation,run:scope.run,attempt:scope.attempt,through }
   const evidence = { stamp,key:{...assigned},expiresAtMs:stamp.expiresAtMs,startedAtMs,source }
-  const frame = {assigned,evidence,activity:planningInput(read),binding, stamp, answers, details, now: read.asOfMs}
+  const view = read.order.data.view
+  const order = { ...view,tickets:view.tickets.map(row=>({ ...row,url:'' })),breadcrumbs:[] }
+  const plan = { stamp,feature:read.current.feature,order,bindings:read.order.data.bindings }
+  const frame = {plan,assigned,evidence,activity:planningInput(read),binding, stamp, answers, details, now: read.asOfMs}
   assert(!/secret-|Not for export|admitted-|repository_url/.test(JSON.stringify(frame)))
   return frame
 }

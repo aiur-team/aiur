@@ -2,16 +2,17 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 // Sources: docs/research/2026-12-15-aiur-v1-component-review/implementation/components/BO-25.md, integration/reviews/14-26.md, integration/methods.json (V1-25-B),
-// integration/HOST-CAPACITY.md. No code of this owner is merged yet.
+// integration/HOST-CAPACITY.md, #9948.
 // Domain: one account with two names and a limit of 3 units, and one initiative with a limit of 2 (1 after a policy change). Run r1 counts in both, run r2 only in
 // the account. Each asks for 1 or 2 units. One reset, one policy change, a pause at any time, one late correction and an overrun of one unit for r1, and every order of these actions.
 // Quotes: two limits with 0 to 4 units or no reading, amounts 1 to 4, two units, known or unknown overage protection.
 export const contract = {
   owner: 'BO-25',
-  scope: 'Reserve units in every limit that applies before a run starts, and turn the reservation into the measured cost once. A run needs no ticket.',
+  scope: 'Reserve before launch. Settle measured work or release a proven non-start once, even without a ticket.',
   assumptions: [
     'One store decides each change in one step. It knows every limit of a run and which names mean the same account.',
-    'BO-01 gives a stop receipt that names the run, or proves that nothing started. A run that only looks idle proves neither. Another attempt is another run here.',
+    'BO-01 names the original attempt and proves a stop or excludes any start, including a late send. Another attempt is another run here.',
+    'At the writer, original grant means the same payer, unit, policy and enforcement reference. Current access includes permission to reconcile.',
     'BO-22 names the run of each measurement, and a correction replaces the earlier number.',
     'The execution route can enforce the reserved ceiling. An overrun is still possible and becomes visible.',
   ],
@@ -19,11 +20,11 @@ export const contract = {
     'A new reservation fits in every limit that applies, together with everything that is still open from before a reset.',
     'The books of each window are exactly the open reservations plus the settled costs. A repeat changes nothing, and only the same run with the same amount, unit, limits, ceiling and policy revision sees its receipt.',
     'Nothing starts during a pause or a dispute, or after the policy or the window of its reservation changed, also when the request arrives late.',
-    'Units come back only after a stop receipt and a complete measurement of this same run, or after proof that nothing started.',
+    'Units come back after a stop and complete measurement, or after proof of both no start and no charge. Replaying a release needs current permission.',
     'A correction changes the original window once. A cost above the reservation, a limit of today that a correction breaks, or a lower correction blocks every reservation and start until an owner decides.',
     'Money and subscription units never fill in for each other. An unknown amount is not zero and not free.',
   ],
-  progress: 'From every reachable state: once each run is stopped and measured, or proven not to have started, only the measured cost stays in the books. A dispute still needs an '
+  progress: 'From every reachable state, once authorized callers supply measured stops or final no-start and no-charge evidence, only measured cost stays. A dispute still needs an '
     + 'owner before new spend.',
   exclusions: [
     'A run that crosses a reset. Its whole cost stays in the first window, as the text says. Units it used after the reset are missing in the new window (tested below).',
@@ -34,7 +35,7 @@ export const contract = {
     'V1-25-A': 'quote: the smallest limit binds, each unit counts alone, and a quote changes nothing.',
     'V1-25-B': 'step reserve: all limits come from the policy, one key debits once, and a wrong unit, old policy or missing ceiling gets nothing.',
     'V1-25-C': 'step settle and correct: only the measured cost stays, once, in its first window.',
-    'V1-25-D': 'step launch, arrive, release and recover: a lost launch stays reserved through a reset. Only proof frees it, and no second launch happens.',
+    'V1-25-D': 'Keep an uncertain launch reserved through reset. Release once on scoped no-start and no-charge evidence. Recheck access on replay.',
   },
 } as const
 
@@ -64,7 +65,7 @@ type Hold = { amount: number, window: 0 | 1, policy: 0 | 1 }
 type Run = {
   hold: Hold | null
   // What the store knows. An open hold counts in full.
-  book: 'none' | 'held' | 'launched' | 'released' | 'settled', charged: number
+  book: 'none' | 'held' | 'launched' | 'released' | 'settled', charged: number, releaseRef?: Id
   // What really happens. The store learns it only from proof.
   world: 'nothing' | 'travelling' | 'running' | 'stopped' | 'vanished', used: number, corrected: number, starts: number
 }
@@ -75,8 +76,13 @@ type Id = 0 | 1
 // Each odd field stands for a wrong value and for a missing one.
 type Ask = { amount: number, name?: 'other name', oldPolicy?: true, unit?: 'other unit', listed?: 'one limit', key?: 'of the other run', noCeiling?: true, offline?: true }
 type Proof = 'stop of this run' | 'stop of the other run' | 'looks idle'
+type NonStart = {
+  attempt: Id, receipt: Id, grant: 'original' | 'reissued', access: 'current' | 'revoked'
+  dispatch: 'fenced' | 'not seen', charge: 'excluded' | 'unreported'
+}
 export type Action = { do: 'reserve', run: Id, ask: Ask } | { do: 'settle', run: Id, usageOf: Id, complete: boolean, proof: Proof }
-  | { do: 'launch' | 'arrive' | 'vanish' | 'measure again' | 'measure less' | 'correct' | 'release' | 'recover', run: Id } | { do: 'stop', run: Id, used: number } | { do: 'reset' |
+  | { do: 'release', run: Id, evidence?: NonStart }
+  | { do: 'launch' | 'arrive' | 'vanish' | 'measure again' | 'measure less' | 'correct' | 'recover', run: Id } | { do: 'stop', run: Id, used: number } | { do: 'reset' |
     'change policy' | 'pause' | 'resume' }
 export type Weaker = 'skip the account' | 'skip the initiative' | 'trust the listed limits' | 'names are accounts' | 'a repeat debits again'
   | `a repeat may change the ${'amount' | 'unit' | 'policy' | 'limits' | 'ceiling'}` | 'old policy is fine'
@@ -84,7 +90,8 @@ export type Weaker = 'skip the account' | 'skip the initiative' | 'trust the lis
   'grant without the store' | 'a reset forgets open runs' | `${'launch' | 'arrive'} after ${'a policy change' | 'a reset'}` | `${'reserve' | 'launch' | 'arrive'} during a pause` |
     `${'launch' | 'arrive'} on a dispute` | 'an ended receipt is current' | 'the key alone is enough' | 'launch again' | 'settle without a stop'
     | 'stop of any run' | 'idle is stopped' | 'a correction ignores the initiative' | 'settle a partial measurement' | 'usage of any run' |
-  'settle again' | 'release without proof' | 'correct again' | 'correct in the new window' | 'hide an overrun' | 'a lower correction pays back'
+  'settle again' | 'release without proof' | 'replay after revocation' | 'missing charge is free' |
+  'correct again' | 'correct in the new window' | 'hide an overrun' | 'a lower correction pays back'
 const fresh: Run = { hold: null, book: 'none', charged: 0, world: 'nothing', used: 0, corrected: 0, starts: 0 }
 /** The state before the first action. */
 export const start: State = { window: 0, policy: 0, taken: [0, 0, 0], blocked: false, paused: false, runs: [fresh, fresh] }
@@ -137,8 +144,7 @@ export function step(s: State, a: Action, weaker?: Weaker): { state: State, answ
     }
     case 'launch': {
       if (!hold || (run.book !== 'held' && !(weaker === 'launch again' && run.book === 'launched'))) return to('nothing to launch')
-      // Nothing was sent, so the reservation can end here.
-      if (old('launch')) return to('reserve again', { book: 'released' }, { taken: add(-hold.amount) })
+      if (old('launch')) return to('stale')
       const why = stopped('launch')
       return why ? to(why) : to('sent', { book: 'launched', world: 'travelling' })
     }
@@ -151,9 +157,16 @@ export function step(s: State, a: Action, weaker?: Weaker): { state: State, answ
     case 'measure again': return run.book === 'settled' && !run.corrected ? to('done', { corrected: 1 }) : undefined
     case 'measure less': return run.book === 'settled' && !run.corrected && run.used ? to('done', { corrected: -1 }) : undefined
     case 'release': {
-      if (!hold || !['held', 'launched'].includes(run.book)) return to('nothing to release')
+      const proof = a.evidence
+      const skipAccess = run.book === 'released' && weaker === 'replay after revocation'
+      if (!proof || (proof.access !== 'current' && !skipAccess)) return to('uncertain')
+      if (!hold || run.book === 'settled') return to('nothing to release')
+      if (proof.attempt !== a.run || proof.grant !== 'original') return to('conflict')
+      if (proof.dispatch !== 'fenced' || (proof.charge !== 'excluded' && weaker !== 'missing charge is free')) return to('uncertain')
       if (!['nothing', 'vanished'].includes(run.world) && weaker !== 'release without proof') return to('uncertain')
-      return to('released ' + hold.amount, { book: 'released' }, { taken: add(-hold.amount) })
+      const answer = 'released ' + hold.amount + ' (receipt ' + proof.receipt + ')'
+      if (run.book === 'released') return to(run.releaseRef === proof.receipt ? answer : 'conflict')
+      return to(answer, { book: 'released', releaseRef: proof.receipt }, { taken: add(-hold.amount) })
     }
     case 'settle': {
       if (run.book === 'settled' && weaker !== 'settle again') return to('settled before')
@@ -214,7 +227,15 @@ function broken(before: State, a: Action, after: State, answer: string) {
     if (effect && now.hold?.window !== before.window) return effect + ' in another window'
     if (effect && before.paused) return effect + ' during a pause'
     if (effect && before.blocked) return effect + ' on a dispute'
+    if (a.do === 'release' && a.run === i && answer.startsWith('released')) {
+      if (a.evidence?.access !== 'current') return 'receipt after revocation'
+      if (a.evidence.charge !== 'excluded') return 'released on missing usage'
+      if (now.releaseRef !== a.evidence.receipt || now.book !== 'released' || now.charged) return 'wrong disposition'
+      if (was.book === 'released' && before !== after) return 'release changed history'
+    }
     if (was.book === now.book && was.charged === now.charged) continue
+    if (was.book === 'released' || (was.book === 'settled' && now.book !== 'settled')) return 'changed terminal disposition'
+    if (now.book === 'released' && a.do !== 'release') return 'released without proof'
     if (now.book === 'released' && (was.world === 'travelling' || was.world === 'running' || was.world === 'stopped')) return 'released without proof'
     if (a.do === 'settle' && a.usageOf !== i) return 'settled on usage of another run'
     if (a.do === 'settle' && a.proof === 'stop of the other run') return 'settled on a stop of another run'
@@ -225,11 +246,17 @@ function broken(before: State, a: Action, after: State, answer: string) {
   }
 }
 const ids = [0, 1] as const
+const release = (run: Id, changes: Partial<NonStart> = {}): Action => ({
+  do: 'release', run, evidence: {
+    attempt: run, receipt: run, grant: 'original', access: 'current', dispatch: 'fenced', charge: 'excluded', ...changes,
+  },
+})
 const oddities: Omit<Ask, 'amount'>[] = [{}, { name: 'other name' }, { oldPolicy: true }, { unit: 'other unit' }, { listed: 'one limit' }, { noCeiling: true }, { offline: true },
   { key: 'of the other run' }]
 const actions: Action[] = [{ do: 'reset' }, { do: 'change policy' }, { do: 'pause' }, { do: 'resume' }, ...ids.flatMap((run): Action[] => [
   ...[1, 2].flatMap(amount => oddities.map(odd => ({ do: 'reserve' as const, run, ask: { amount, ...odd } }))),
   ...(['launch', 'arrive', 'vanish', 'release', 'recover'] as const).map(name => ({ do: name, run })),
+  release(run), release(run, { access: 'revoked' }), release(run, { charge: 'unreported' }),
   // Corrections and overruns only happen to r1.
   ...(run ? [] : ['measure again', 'measure less', 'correct'] as const).map(name => ({ do: name, run })), ...(run ? [1] : [0, 1, 2, 3]).map(used => ({ do: 'stop' as const, run, used })),
   ...ids.flatMap(usageOf => [true, false].map(complete => ({ do: 'settle' as const, run, usageOf, complete, proof: 'stop of this run' as const }))),
@@ -300,12 +327,12 @@ test('BO-25 refused: the last unit twice, a hidden weekly limit, an old policy, 
 test('BO-25 recovery: a lost launch stays reserved after a reset until proof arrives', () => {
   const lost = [ask(0, 2), go('launch'), { do: 'reset' } as Action, go('recover'), go('release'), go('launch'), ask(0, 2), ask(1, 2)]
   assert.deepEqual(trace(lost).answers.slice(3), ['uncertain', 'uncertain', 'nothing to launch', 'receipt 2', 'exhausted'])
-  const { answers, state } = trace([...lost, go('arrive'), go('recover', 1), go('release'), go('release'), ask(1, 2)])
-  assert.deepEqual(answers.slice(-5), ['refused', 'none', 'released 2', 'nothing to release', 'reserved 2'])
+  const { answers, state } = trace([...lost, go('arrive'), go('recover', 1), release(0), release(0), ask(1, 2)])
+  assert.deepEqual(answers.slice(-5), ['refused', 'none', 'released 2 (receipt 0)', 'released 2 (receipt 0)', 'reserved 2'])
   assert.deepEqual([state.taken, state.runs[0].starts], [[0, 2, 0], 0])
   // An ended reservation is history. Its key opens nothing again, and it answers nobody else.
-  assert.deepEqual(trace([ask(0, 2), go('launch'), go('vanish'), go('release'), ask(0, 2), ask(1, 2, { key: 'of the other run' }), ask(1, 2)]).answers.slice(-4), ['released 2', 'ended 2',
-    'conflict', 'reserved 2'])
+  const ended = trace([ask(0, 2), go('launch'), go('vanish'), release(0), ask(0, 2), ask(1, 2, { key: 'of the other run' }), ask(1, 2)])
+  assert.deepEqual(ended.answers.slice(-4), ['released 2 (receipt 0)', 'ended 2', 'conflict', 'reserved 2'])
   // A pause between the request and its arrival prevents the start. A resumed run needs its own reservation.
   assert.deepEqual(trace([ask(0, 2), { do: 'pause' }, go('launch'), { do: 'resume' }, go('launch'), { do: 'pause' }, go('arrive')]).answers, ['reserved 2', 'done', 'paused', 'done', 'sent',
     'done', 'refused'])
@@ -326,13 +353,48 @@ test('BO-25 recovery: a lost launch stays reserved after a reset until proof arr
   assert.deepEqual(trace([ask(0, 1), go('launch'), go('arrive'), stop(2), settle(), ask(1, 1)]).answers.slice(-2), ['charged 2 of 1', 'blocked'])
 })
 
+test('BO-25 non-start: no readings, a stale admission and an empty lookup all keep the hold', () => {
+  const neverSent: Action[] = [ask(0, 2), { do: 'reset' }, { do: 'change policy' }]
+  const lost: Action[] = [ask(0, 2), go('launch'), go('vanish'), { do: 'reset' }]
+  for (const path of [neverSent, lost]) {
+    const before = trace(path).state
+    assert.deepEqual(before.taken, [2, 0, 2])
+    assert.equal(step(before, go('launch'))?.state, before)
+    assert.deepEqual(step(before, go('release')), { state: before, answer: 'uncertain' })
+    for (const missing of [release(0, { dispatch: 'not seen' }), release(0, { charge: 'unreported' }), release(0, { access: 'revoked' })])
+      assert.deepEqual(step(before, missing), { state: before, answer: 'uncertain' })
+    for (const wrong of [release(0, { attempt: 1 }), release(0, { grant: 'reissued' })])
+      assert.deepEqual(step(before, wrong), { state: before, answer: 'conflict' })
+    assert.equal(step(before, ask(1, 2))?.answer, 'exhausted')
+    const released = step(before, release(0))!.state
+    assert.deepEqual([released.taken, released.runs[0].hold], [[0, 0, 0], { amount: 2, window: 0, policy: 0 }])
+    assert.deepEqual(step(released, release(0, { grant: 'reissued' })), { state: released, answer: 'conflict' })
+  }
+})
+
+test('BO-25 non-start: only the original receipt survives reset, lost reply and reuse of the units', () => {
+  const lost: Action[] = [ask(0, 2), go('launch'), release(0), go('vanish'), { do: 'reset' }, release(0), ask(1, 2)]
+  const { answers, state } = trace(lost)
+  assert.deepEqual([state.taken, state.runs[0].charged, state.runs[0].starts], [[0, 2, 0], 0, 0])
+  assert.deepEqual(step(state, release(0, { access: 'revoked' })), { state, answer: 'uncertain' })
+  assert.deepEqual(answers.slice(2), ['uncertain', 'done', 'done', 'released 2 (receipt 0)', 'reserved 2'])
+  assert.deepEqual(step(state, release(0, { charge: 'unreported' })), { state, answer: 'uncertain' })
+  assert.deepEqual(step(state, release(0, { receipt: 1 })), { state, answer: 'conflict' })
+  assert.deepEqual(step(state, release(0)), { state, answer: 'released 2 (receipt 0)' })
+  assert.equal(step(state, go('arrive')), undefined)
+  assert.deepEqual(step(state, go('launch')), { state, answer: 'nothing to launch' })
+  assert.deepEqual(step(state, settle()), { state, answer: 'nothing to settle' })
+  const measured = trace([ask(0, 2), go('launch'), go('arrive'), stop(0), release(0), settle(), release(0)])
+  assert.deepEqual(measured.answers.slice(-3), ['uncertain', 'charged 0 of 2', 'nothing to release'])
+})
+
 test('BO-25 bounded: every reachable state of two runs, one reset and one policy change', () => {
   const { states, steps, answers, found } = all()
   assert.deepEqual(found, [])
-  assert.deepEqual([states, steps], [25_822, 1_477_686])
-  for (const outcome of ['reserve reserved 2', 'reserve receipt 1', 'reserve conflict', 'reserve exhausted', 'reserve blocked', 'reserve incomplete', 'launch sent', 'launch reserve again',
+  assert.deepEqual([states, steps], [25_822, 1_632_618])
+  for (const outcome of ['reserve reserved 2', 'reserve receipt 1', 'reserve conflict', 'reserve exhausted', 'reserve blocked', 'reserve incomplete', 'launch sent', 'launch stale',
     'arrive started', 'arrive refused', 'release uncertain',
-    'release released 2', 'settle charged 0 of 2', 'settle charged 3 of 2', 'settle uncertain', 'settle conflict', 'settle settled before', 'correct corrected', 'correct no change',
+    'release released 2 (receipt 0)', 'settle charged 0 of 2', 'settle charged 3 of 2', 'settle uncertain', 'settle conflict', 'settle settled before', 'correct corrected', 'correct no change',
       'correct needs an owner', 'recover uncertain'])
     assert.ok(answers.has(outcome), outcome)
 })
@@ -361,7 +423,7 @@ test('BO-25 bounded: after every run ended and was measured, only the measured c
   for (const from of all().reached) {
     let state = from
     const act = (action: Action) => { state = step(state, action)?.state ?? state }
-    for (const run of ids) for (const action of [go('vanish', run), stop(1, run), settle(run), go('release', run)]) act(action)
+    for (const run of ids) for (const action of [go('vanish', run), stop(1, run), settle(run), release(run)]) act(action)
     count++
     assert.ok(state.runs.every(run => ['none', 'released', 'settled'].includes(run.book)))
     assert.equal(state.taken[0] + state.taken[1], state.runs[0].charged + state.runs[1].charged)
@@ -384,6 +446,7 @@ test('BO-25 negative control: each weaker store breaks its promise', () => {
       'settle without a stop': 'settled without a stop',
     'settle a partial measurement': 'wrong cost', 'usage of any run': 'settled on usage of another run', 'stop of any run': 'settled on a stop of another run', 'idle is stopped': 'settled on a guess',
       'a correction ignores the initiative': 'dispute not visible', 'settle again': 'books are wrong', 'release without proof': 'released without proof',
+      'replay after revocation': 'receipt after revocation', 'missing charge is free': 'released on missing usage',
       'correct again': 'books are wrong',
     'correct in the new window': 'books are wrong', 'hide an overrun': 'dispute not visible', 'reserve during a pause': 'reserved during a pause',
       'launch during a pause': 'sent during a pause', 'arrive during a pause': 'started during a pause', 'launch on a dispute': 'sent on a dispute',

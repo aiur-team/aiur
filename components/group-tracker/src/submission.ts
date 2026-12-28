@@ -3,6 +3,7 @@ type Lease = { holder: string, generation: string, expiresAtMs: number }
 type Leases = { leases: Map<string, Lease> }
 /** One thing that a survivor must keep. Its kind says which field of the ticket it belongs to, and no free text can claim another kind. */
 type Row = { kind: 'context', key: string, text: string } | { kind: 'need' | 'consumer' | 'corrects', text: string }
+type TransferStop = 'source changed' | 'source is owned' | 'survivor changed' | 'conflict'
 /** The approved transfer: exactly these revisions, and this owner of the survivor. */
 type Transfer = { source: { ref: string, revision: string }, survivor: { ref: string, revision: string, claim: Owner | 'unknown' } }
 /** `done` is the revision at which the merged original was seen. */
@@ -40,6 +41,8 @@ export interface IntakeStore<C extends Leases = Leases> {
     /** The current right of this caller in the project, and the grant that gives it. A renewed grant has another name. */
     access: 'publish' | 'history' | 'denied' | 'unknown'
     grant: string
+    /** Current project permission to send this ticket reference to the recipient. Unknown withholds the notice. */
+    canReceive(holder: string, ref: string): boolean | null
     /**
      * True only if the owners of attempts and pull requests confirm that this ticket has no attempt, launch, child,
      * pull request or unpublished edit. Read it in the same step. null if one of them cannot say.
@@ -212,13 +215,14 @@ export function intakeTracker<C extends Leases>(store: IntakeStore<C>, owners: I
 
     /**
      * Save one message for the owner of `owned`, once for each key. The right of the sender and the claim of the receiver are read
-     * in the same step, so a sender without a grant or an old owner gets nothing. 'stale' means that another owner must be read.
+     * in the same step as the recipient's access. Only an ownership change calls for another lookup.
      */
     async tell({ project, key, to, generation, owned, ref }: { project: string, key: string, to: string, generation: string, owned: string, ref: string }) {
       return store.transact(project, (state, now) => {
         if (right(now) !== 'publish') throw new Error('not available')
         if (state.notices.has(key)) return 'sent' as const
         if (!equal(owner(state, owned, now.ms), { holder: to, generation })) return 'stale' as const
+        if (now.canReceive(to, ref) !== true) return 'unavailable' as const
         state.notices.set(key, { to, generation, ref })
         return 'sent' as const
       })
@@ -232,11 +236,11 @@ export function intakeTracker<C extends Leases>(store: IntakeStore<C>, owners: I
         /** Save one row of the source. Both tickets must be as approved, except for the rows that this transfer copied before. */
         async copy(transfer: Transfer, row: Row) {
           const { source, survivor } = transfer
-          const answer = write<'saved' | 'source changed' | 'survivor changed'>(project, JSON.stringify(['context', survivor.ref, name(row)]), [identity(transfer), row], (state, { ms }) => {
-            const from = find(state, source.ref)
-            if (!from.open || from.revision !== source.revision || !context(from).some(other => equal(other, row))) return 'source changed'
-            if (!approved(state, transfer, ms)) return 'survivor changed'
-            return context(find(state, survivor.ref)).some(other => name(other) === name(row)) ? 'saved' : undefined
+          const answer = write<'saved' | TransferStop>(project, JSON.stringify(['context', survivor.ref, name(row)]), [identity(transfer), row], (state, now) => {
+            const stop = transferStop(state, now, transfer)
+            if (stop) return stop
+            if (!context(find(state, source.ref)).some(other => equal(other, row))) return 'source changed'
+            return context(find(state, survivor.ref)).some(other => equal(other, row)) ? 'saved' : undefined
           }, (state, next) => {
             const ticket = find(state, survivor.ref)
             if (row.kind === 'context') ticket.rows.push({ key: row.key, text: row.text })
@@ -264,23 +268,38 @@ export function intakeTracker<C extends Leases>(store: IntakeStore<C>, owners: I
       (ticket.revision === revision || equal(ticket.copied, { transfer: identity(transfer), revision: ticket.revision }))
   }
 
+  /** Approval covers every row. A conflict on the last one must stop even the first edit. */
+  function transferStop(state: IntakeState<C>, now: Now, transfer: Transfer): TransferStop | undefined {
+    const { source, survivor } = transfer
+    if (source.ref === survivor.ref) return 'conflict'
+    const from = find(state, source.ref)
+    if (!from.open || from.held || from.revision !== source.revision) return 'source changed'
+    if (owner(state, source.ref, now.ms) || now.idle(source.ref) !== true) return 'source is owned'
+    if (!approved(state, transfer, now.ms)) return 'survivor changed'
+    const seen = new Map<string, string>()
+    for (const row of [...context(from), ...context(find(state, survivor.ref))]) {
+      const key = name(row)
+      if (seen.has(key) && seen.get(key) !== row.text) return 'conflict'
+      seen.set(key, row.text)
+    }
+  }
+
   /**
    * The proof exists only while both tickets are as approved, the survivor has all of the source, and nobody works on the source.
    * The claim of this closure is one on the request. A worker's claim is never used or released, also not one of this caller.
    */
-  function closeDuplicate(project: string, transfer: Transfer): 'closed' | 'source changed' | 'survivor changed' | 'source is owned' {
+  function closeDuplicate(project: string, transfer: Transfer): 'closed' | TransferStop {
     const { source, survivor } = transfer
     // A ticket cannot take over from itself. This would close the only open one.
     if (source.ref === survivor.ref) throw new Error('same ticket')
-    type Kept = 'source changed' | 'survivor changed' | 'source is owned'
-    const changed = (state: IntakeState<C>, now: Now): Kept | undefined => {
-      const from = find(state, source.ref), to = find(state, survivor.ref)
-      if (!from.open || from.held || from.revision !== source.revision) return 'source changed'
-      if (owner(state, source.ref, now.ms) || now.idle(source.ref) !== true) return 'source is owned'
-      return !approved(state, transfer, now.ms) || !context(from).every(row => context(to).some(other => equal(row, other))) ? 'survivor changed' : undefined
+    const changed = (state: IntakeState<C>, now: Now): TransferStop | undefined => {
+      const stop = transferStop(state, now, transfer)
+      if (stop) return stop
+      const from = context(find(state, source.ref)), to = context(find(state, survivor.ref))
+      return from.every(row => to.some(other => equal(row, other))) ? undefined : 'survivor changed'
     }
     const id = identity(transfer)
-    const answer = holding<'closed' | Kept>(project, 'close ' + source.ref, (claimGeneration, workKey) => {
+    const answer = holding<'closed' | TransferStop>(project, 'close ' + source.ref, (claimGeneration, workKey) => {
       const record = (state: IntakeState<C>, now: Now): CloseRecord => {
         const { ms } = now, idle = now.idle(source.ref) === true
         const { generation, revision, open, held = false, closed } = find(state, source.ref), ticket = { scope: project, ref: source.ref, generation, revision }
@@ -293,9 +312,10 @@ export function intakeTracker<C extends Leases>(store: IntakeStore<C>, owners: I
       }
       const ticket = { scope: project, ref: source.ref, generation: look(project, state => find(state, source.ref).generation), revision: source.revision }
       const { status } = owners.close({ ...ticket, holder: caller, claimGeneration, key: id, proof: { ...ticket, id, kind: 'cancelled' } }, {
-        read: () => store.transact(project, (state, now) => structuredClone(record(state, now))),
+        read: () => store.transact(project, (state, now) => right(now) === 'publish' ? structuredClone(record(state, now)) : null),
         transact: (_, apply) => {
           store.transact(project, (state, now) => {
+            if (right(now) !== 'publish') return
             const current = structuredClone(record(state, now)), before = find(state, source.ref)
             apply(current, 'r' + now.next())
             if (!before.open || !current.evidence.closed || !current.receipt) return

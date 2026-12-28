@@ -39,7 +39,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
 FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
 */
-@scope (.aiur-build) {
+@scope (.aiur-build) to (.bd-fleet) {
 .bd-now-btn, .bd-sech em {
   white-space: nowrap;
 } .bd-lane span {
@@ -362,7 +362,7 @@ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
   border-radius: 50%;
   background: var(--accent);
   box-shadow: 0 0 0 4px var(--accent-soft);
-  animation: bdPulse 2s ease-in-out infinite;
+  animation: aiur-build-live-pulse 2s ease-in-out infinite;
 } .bd-now-h time {
   font: 700 .74rem "Aiur Build JetBrains Mono", monospace;
   color: var(--fg);
@@ -506,7 +506,7 @@ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
   border-radius: 50%;
   background: var(--good);
   box-shadow: 0 0 0 3px var(--good-soft), 0 0 10px 1px color-mix(in srgb, var(--good) 70%, transparent);
-  animation: bdPulse 2s ease-in-out infinite;
+  animation: aiur-build-live-pulse 2s ease-in-out infinite;
 } .bd-live.at {
   opacity: .6;
 } .bd-root.rm .bd-live i {
@@ -727,14 +727,27 @@ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
   color: var(--fg) !important;
 }
 
+@keyframes aiur-build-live-pulse { 50% { opacity: .35; } }
+@container bd (max-width: 320px) {
+  .bd-bar-r:has(.bd-live) { gap: .25rem; }
+  .bd-live { padding-inline: .5rem; }
+}
 .bd-content { --fs: 13px; }
 .bd-content .bd-card:focus-visible,.bd-now-min:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .bd-content .bd-lbl { overflow: hidden; }
+@container bd (max-width: 640px) {
+  .bd-sec[data-sec=hist] .bd-lbl { padding-left: .25rem; }
+}
 .bd-content .bd-lbl b, .bd-content .bd-lbl span { text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
 .bd-content .lr-pg { margin-top: auto; }
 .bd-content .lr-pg + .bd-status { margin-top: 0; }
 .bd-content .bd-now:focus-within { z-index: 8; }
 .bd-content .bd-card { scroll-margin-top: 48px; }
+.bd-content .bd-card:focus { scroll-margin-bottom: var(--app-bottom, 0px); }
+.bd-content .bd-sec[data-sec=hist] .bd-card:focus {
+  scroll-margin-top: 48px;
+  scroll-margin-bottom: calc(var(--pinned) - 48px + var(--app-bottom, 0px));
+}
 .bd-content .bd-sec .bd-card { scroll-margin-top: var(--pinned); }
 .bd-content .bd-now-min { display: inline-flex; align-items: center; justify-content: center; }
 .bd-content .bd-now-min[aria-expanded="true"] svg { transform: rotate(180deg); }
@@ -746,4 +759,34 @@ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
 .bd-content .bd-card.line .bd-in { flex-wrap: nowrap; gap: .4em; }
 .bd-content .bd-card.line .bd-title { flex: 1; order: 0; }
 .bd-content .bd-card.full .bd-title { -webkit-line-clamp: 2; }
+@container bd (max-width: 1120px) {
+  .bd-toolbar:has(.bd-trace) { flex-wrap: wrap; }
+  .bd-toolbar:has(.bd-trace) .bd-filters { order: 3; flex-basis: 100%; padding-left: 0; }
+  .bd-toolbar:has(.bd-trace) .bd-bar-l { margin-left: 0; }
+  .bd-toolbar:has(.bd-trace) .bd-bar-r { margin-left: auto; }
+}
+.bd-toolbar .bd-trace { flex: none; min-width: 4.25rem; justify-content: center; }
+.bd-trace[data-lock]::before { content: ""; width: .38rem; height: .38rem; background: currentColor; border-radius: 50%; }
+.bd-content .bd-edges,.bd-content .bd-now-e {
+  position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; overflow: hidden;
+  fill: none; stroke: var(--accent); stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round;
+  pointer-events: none;
+}
+.bd-tracing .bd-now > .bd-now-e { filter: none; }
+.bd-tracing .bd-now-h,.bd-tracing .bd-sech { text-shadow: 0 0 2px var(--bg), 0 0 3px var(--bg); }
+.bd-trace-summary { display: none; }
+.bd-tracing .bd-trace-summary {
+  position: absolute; inset: 0 auto 0 .65rem; display: grid; align-content: center;
+  font: 700 .7rem/1.3 "Aiur Build JetBrains Mono", monospace; color: var(--accent-ink);
+}
+.bd-trace-summary sup { position: absolute; left: 100%; top: .2rem; color: var(--muted); }
+.bd-tracing .bd-lane-g { display: none; }
+.bd-tracing .bd-card:not([data-chain]):not(:focus-visible) { opacity: .4; }
+.bd-tracing .bd-card[data-chain] .bd-in { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.bd-tracing .bd-card[data-chain="root"] .bd-in { outline: 2px solid var(--accent); outline-offset: -2px; }
+@media (forced-colors: active) {
+  .bd-content .bd-edges,.bd-content .bd-now-e { stroke: Highlight; }
+  .bd-tracing .bd-card:not([data-chain]):not(:focus-visible) { opacity: 1; }
+  .bd-tracing .bd-card[data-chain] .bd-in { border-color: Highlight; }
+}
 }

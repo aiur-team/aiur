@@ -5,6 +5,7 @@ import { labelled, node } from './build-dom.ts'
 type Pin = { ticket: string, generation: string, run: string, attempt: string, through: number }
 type Progress = { percent: number | null, observedMs: number | null, freshness: 'fresh' | 'stale' | 'unknown' }
 type Evidence = {
+  model?: string
   stamp: BuildStamp
   key: Pin
   expiresAtMs: number
@@ -22,7 +23,8 @@ type Evidence = {
 /**
  * Current ticket-to-attempt assignments and separately authorized Run Snapshots.
  * Bind each source to this mount. Cap the Build stamp to the earliest evidence expiry.
- * Project only public timing fields. Keep provider data and journal text outside the DOM.
+ * Optionally provide the authorized public model display name for this same attempt.
+ * Keep provider data and journal text outside the DOM.
  */
 export type RunReads = {
   pin(identity: Readonly<Ticket['identity']>): Pin | null
@@ -32,9 +34,39 @@ export type RunReads = {
 const count = (n: number) => Number.isSafeInteger(n) && n >= 0
 const pinFields = ['ticket','generation','run','attempt','through'] as const
 
-/** @internal */
-export function reading(view: BuildView, row: Ticket, runs?: RunReads) {
+type Gate = Pick<BuildView,'current' | 'accepts' | 'stamp' | 'signal'>
+type Held = { reader: RunReads, generation: string, evidence?: Evidence }
+const samples = new WeakMap<AbortSignal, Map<string,Held>>()
+
+// A paint can show the same authorized attempt in the menu and on a card.
+function runSample(view: Gate, row: Ticket, runs?: RunReads) {
   if (!runs || row.sec !== 'now' || !view.current()) return
+  const { signal } = view
+  let byTicket = samples.get(signal)
+  if (!byTicket) {
+    byTicket = new Map()
+    samples.set(signal,byTicket)
+    signal.addEventListener('abort',()=>samples.delete(signal),{once:true})
+  }
+  const previous = byTicket.get(row.id)
+  if (previous?.reader === runs && previous.generation === row.identity.generation) return previous.evidence
+  const evidence = readRun(view,row,runs)
+  if (!previous && view.current()) byTicket.set(row.id,{reader:runs,generation:row.identity.generation,evidence})
+  return evidence
+}
+
+/** @internal Model display names are separate from account and provider identifiers. */
+export function agentTags(view: Gate, row: Ticket, runs?: RunReads) {
+  const proof = runSample(view,row,runs)
+  if (!proof) return {}
+  const { model,source } = proof
+  const Agent = row.paused ? 'Paused' : row.stalled ? 'Stalled' : source.phase === 'waiting' ? 'Waiting' : 'Running'
+  const Model = typeof model === 'string' && model.length <= 100 && model.trim() === model && model.isWellFormed() && !/[\p{Cc}\p{Cf}]/u.test(model)
+    ? model : undefined
+  return { Agent, Model }
+}
+
+function readRun(view: Gate, row: Ticket, runs: RunReads) {
   try {
     const key = runs.pin({ ...row.identity })
     if (!key || key.ticket !== row.id || key.generation !== row.identity.generation ||
@@ -42,9 +74,20 @@ export function reading(view: BuildView, row: Ticket, runs?: RunReads) {
     const proof = runs.read({ ...key })
     if (!proof || !view.accepts(proof.stamp) || !pinFields.every(k => key[k] === proof.key[k]) ||
         !count(proof.expiresAtMs) || proof.expiresAtMs < view.stamp.expiresAtMs) return
-    const { source, startedAtMs } = proof, progress = source.progress
+    const { source } = proof
     if (source.coverage !== 'complete' || source.freshness !== 'fresh' || source.position !== key.through ||
-        !source.phase || source.exit !== null || !progress || progress.freshness !== 'fresh') return
+        (source.phase !== 'running' && source.phase !== 'waiting') || source.exit !== null) return
+    return proof
+  } catch { return }
+}
+
+/** @internal */
+export function reading(view: BuildView, row: Ticket, runs?: RunReads) {
+  try {
+    const proof = runSample(view,row,runs)
+    if (!proof) return
+    const { source, startedAtMs } = proof, progress = source.progress
+    if (!progress || progress.freshness !== 'fresh') return
     const { percent, observedMs } = progress
     if (percent === null || !Number.isSafeInteger(percent) || percent < 0 || percent > 100 ||
         observedMs === null || !count(observedMs) || observedMs > view.asOfMs) return

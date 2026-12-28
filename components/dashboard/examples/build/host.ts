@@ -1,3 +1,5 @@
+import { buildGantt } from '../../src/build-gantt.ts'
+import { buildOrder,type BuildOrderRead } from '../../src/build-order.ts'
 import { buildList } from '../../src/build-list.ts'
 import { buildTimeline } from '../../src/build-timeline.ts'
 import { mountBuild, type BuildHost, type BuildStamp } from '../../src/build.ts'
@@ -6,13 +8,16 @@ import { ticketPanel } from '../../src/build-ticket.ts'
 import type { Snapshot } from '../../../ticket-details/src/controller.ts'
 type Answer = NonNullable<ReturnType<BuildHost['read']>>
 type Runs = NonNullable<Parameters<typeof buildList>[0]>
-type Views = boolean | 'layers' | 'only-list' | 'only-graph' | 'no-runs' | 'dense'
-type Frame = { assigned:NonNullable<ReturnType<Runs['pin']>>,evidence:NonNullable<ReturnType<Runs['read']>>,activity:ActivityInput, binding:BuildHost['binding'],stamp:BuildStamp,answers:Answer[],details:Snapshot[],now:number }
+type Views = boolean | 'filters' | 'layers' | 'only-kanban' | 'only-list' | 'only-graph' | 'no-runs' | 'dense' | 'all' | 'only-order' | 'only-gantt' | 'deferred' | 'fail' | 'complete' | 'timing'
+type Frame = { plan:BuildOrderRead,assigned:NonNullable<ReturnType<Runs['pin']>>,evidence:NonNullable<ReturnType<Runs['read']>>,activity:ActivityInput, binding:BuildHost['binding'],stamp:BuildStamp,answers:Answer[],details:Snapshot[],now:number }
 const data:Frame[] = []
 function attach(root: HTMLElement, theme: 'dark'|'light', extra:Views = false) {
-  let frame=structuredClone(data[extra==='dense'?2:0]), grant:BuildStamp|null = {...frame.stamp}
+  let frame=structuredClone(data[extra==='filters'?4:extra==='dense'?2:extra==='complete'?3:0]), grant:BuildStamp|null = {...frame.stamp}
   let queued:PromiseWithResolvers<void>|undefined
   let subscribed=0, stopped=0, count=0, aborted=0, nextKey='', changes=0, gone=0
+  let imports=Promise.withResolvers<void>()
+  let timing='valid'
+  let loads=0,orderReads=0,samples=0
   const now=()=>frame.now
   const life=new AbortController()
   const ticket=ticketPanel({
@@ -43,17 +48,62 @@ function attach(root: HTMLElement, theme: 'dark'|'light', extra:Views = false) {
     },
   }
   if(typeof extra==='string') {
-    const runs:Runs|undefined=extra==='no-runs'?undefined:{
+    const runs:Runs|undefined=extra==='no-runs'?undefined:extra==='filters'?{
+      pin(identity){
+        if(identity.id==='5') return frame.assigned
+        if(!['1','7'].includes(identity.id)) return null
+        return {...frame.assigned,ticket:identity.id,generation:identity.generation,attempt:'test-'+identity.id}
+      },
+      read(key){
+        samples++
+        const proof=frame.evidence
+        if(frame.stamp.generation!==1) return proof
+        if(key.ticket==='5') return {...proof,model:'Aurora'}
+        const running=key.ticket==='7'
+        return {...proof,key:{...key},model:running?'Sol':'Aurora',
+          source:{...proof.source,phase:running?'running':'waiting'}}
+      },
+    }:{
       pin:identity=>identity.id===frame.assigned.ticket?frame.assigned:null,
       read:()=>frame.evidence,
     }
-    if(extra==='only-list') {
+    host.runs=runs
+    const order=buildOrder({
+      read(){orderReads++;return frame.plan},
+      runs,
+      async load(){
+        loads++
+        if(extra==='fail')throw Error('missing renderer')
+        if(extra==='deferred')await imports.promise
+        return import('../../../group-build-order/renderer/review.ts')
+      },
+    })
+    const gantt=buildGantt({runs,times:extra==='timing'?key=>{
+      const {result}=frame.answers[0]
+      if(result.kind!=='ready') return null
+      const end=result.sections.hist.find(t=>t.id===key.id)?.end
+      const stamp=timing==='other'?{...frame.stamp,executor:'other'}:frame.stamp
+      const ticket=timing==='wrong'?'another':key.id
+      const generation=timing==='old'?'retired':key.generation
+      const expiresAtMs=stamp.expiresAtMs-(timing==='short'?1:0)
+      return {stamp,ticket,generation,expiresAtMs,
+        ...(end===undefined?{estimateMs:timing==='invalid'?-1:10_800_000}:
+          {closedAtMs:end-(timing==='invalid'?1:0),startedAtMs:end-1_800_000})}
+    }:undefined})
+    if(extra==='only-kanban')host.view='Kanban'
+    else if(extra==='only-list') {
       host.view='List'
       host.views={ List:buildList(runs) }
     }else if(extra==='only-graph')host.views={ Timeline:buildTimeline(runs) }
-    else {
+    else if(extra==='only-order') {
+      host.view='Build order'
+      host.views={'Build order':order}
+    }else if(extra==='only-gantt') {
+      host.view='Gantt'
+      host.views={Gantt:gantt}
+    }else {
       host.view='Kanban'
-      host.views={ List:buildList(runs),Timeline:buildTimeline(runs) }
+      host.views={ List:buildList(runs),Timeline:buildTimeline(runs),Gantt:gantt,'Build order':order }
     }
   } else if(extra) {
     host.views={ List({root,board,signal,open}){
@@ -68,7 +118,7 @@ function attach(root: HTMLElement, theme: 'dark'|'light', extra:Views = false) {
   const mounted=mountBuild(root,host)
   if(mounted==='invalidRoute')throw Error('invalidRoute')
   return {
-    status:()=>({count,nextKey,subscribed,stopped,aborted,changes,gone}),
+    status:()=>({loads,orderReads,samples,count,nextKey,subscribed,stopped,aborted,changes,gone}),
     dispose:mounted.dispose, refresh:mounted.refresh,
     panels(mode:'fail'|'stop'|'clock'|'change') {
       const calls:string[]=[]
@@ -91,6 +141,21 @@ function attach(root: HTMLElement, theme: 'dark'|'light', extra:Views = false) {
         signal.addEventListener('abort',()=>life.abort(),{once:true})
       }
     },
+    delayOrder(){imports=Promise.withResolvers<void>()},
+    allow(){imports.resolve()},
+    timing(key:string){timing=key;return mounted.refresh()},
+    corruptPlan(key:string) {
+      frame=structuredClone(data[0])
+      const plan=frame.plan
+      if(key==='revision')plan.order={...plan.order,revision:'foreign'}
+      if(key==='authority')plan.stamp={...plan.stamp,activityRevision:'old'}
+      if(key==='executor')plan.stamp={...plan.stamp,executor:'other'}
+      if(key==='generation')plan.bindings={...plan}.bindings.map(b=>({...b,generation:'old'}))
+      if(key==='duplicate')plan.bindings=[...plan.bindings,plan.bindings[0]]
+      if(key==='invisible')plan.order={...plan.order,tickets:[...plan.order.tickets,
+        {id:'private-fake',title:'must stay unknown',url:'https://example.invalid',external:true}]}
+      return mounted.refresh()
+    },
     update(n=1) {frame=structuredClone(data[n]);grant={...frame.stamp};return mounted.refresh()},
     delay(){queued=Promise.withResolvers<void>()},
     release(){ queued?.resolve();queued=undefined },
@@ -108,6 +173,9 @@ function attach(root: HTMLElement, theme: 'dark'|'light', extra:Views = false) {
       if(name==='wrong-executor')proof.stamp={...proof.stamp,executor:'other'}
       if(name==='wrong-attempt')proof.key.attempt='other'
       if(name==='wrong-generation')proof.key.generation='other'
+      if(name==='wrong-ticket')proof.key.ticket='999'
+      if(name==='wrong-grant')proof.stamp={...proof.stamp,grant:'different'}
+      if(name==='wrong-epoch')proof.stamp={...proof.stamp,epoch:'retired'}
       if(name==='wrong-position')proof.source.position++
       if(name==='short')proof.expiresAtMs--
       if(name==='partial')proof.source.coverage='partial'

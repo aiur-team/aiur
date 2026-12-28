@@ -1,5 +1,7 @@
-import { list,timeline,dense,scope,isolated,absent } from './layers.mjs'
-import { controls,ticket,alternative,revoke,unsafe,invalid,permissions,retiredTicket } from './checks.mjs'
+import { order,gantt,timing,late,failed,authorized,insets,zoom } from './order.mjs'
+import { list,timeline,dense,jumpLive,axisKeys,scope,isolated,absent,progress } from './layers.mjs'
+import { controls,assignments,ticket,alternative,revoke,unsafe,invalid,permissions,retiredTicket } from './checks.mjs'
+import { tracedWork,tracing } from './traces.mjs'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -18,26 +20,43 @@ const file=name=>join(import.meta.dirname,name)
 const consumer=createRequire(resolve(pkgRoot,'package.json'))
 const operator=name=>join(packages,'@aiur',name)
 const planning=consumer(operator('build-activity-board/dist/planning.js'))
-const body=['build','build-fonts','build-list','build-timeline'].map(name=>readFileSync(consumer.resolve('@aiur/dashboard/'+name+'.css'),'utf8')).join('\n')
+const base=readFileSync(consumer.resolve('@aiur/dashboard/build.css'),'utf8')
+const body=['build','build-fonts','build-list','build-timeline','build-gantt','build-order'].map(name=>readFileSync(consumer.resolve('@aiur/dashboard/'+name+'.css'),'utf8')).join('\n')+readFileSync(consumer.resolve('@aiur/group-build-order/review.css'),'utf8')
 const compiler={nodePaths:[packages],format:'iife',bundle:true,target:'es2024',write:false,minify:true,metafile:true}
 const compiled=await esbuild.build({...compiler,stdin:{contents:installedHost(file('host.ts')),resolveDir:resolve(pkgRoot),loader:'ts'}})
 const solo=await esbuild.build({...compiler,entryPoints:[operator('dashboard/dist/build.js')]})
-for(const name of ['build-list','build-timeline']) {
+for(const name of ['build-list','build-timeline','build-gantt','build-order']) {
   const tab=await esbuild.build({...compiler,entryPoints:[operator('dashboard/dist/'+name+'.js')]})
-  const other=name==='build-list'?'build-timeline':'build-list'
-  assert(!Object.keys(tab.metafile.inputs).some(file=>file.endsWith(other+'.js')||file.endsWith('/build.js')))
+  const touched=Object.keys(tab.metafile.inputs)
+  for(const entry of ['build-list','build-timeline','build-gantt','build-order']) {
+    if(entry!==name)assert(!touched.some(file=>file.endsWith('/'+entry+'.js')))
+  }
+  assert(!touched.some(file=>file.endsWith('/build.js')||/readOrder|analyzeOrder/.test(file)))
+  assert.equal(touched.some(file=>file.endsWith('/build-trace.js')),name==='build-timeline'||name==='build-gantt')
   console.log(name,'js bytes, gzip',tab.outputFiles[0].contents.length,gzipSync(tab.outputFiles[0].contents).length)
 }
-assert(!Object.keys(solo.metafile.inputs).some(name=>/ticket-details|build-activity-board|group-delivery|build-list|build-timeline|build-readings|build-layout/.test(name)))
+assert(!Object.keys(solo.metafile.inputs).some(name=>/ticket-details|build-activity-board|group-delivery|build-list|build-timeline|build-layout|build-axis|build-trace|build-gantt|build-order|review-graph/.test(name)))
+assert(Object.keys(solo.metafile.inputs).some(name=>name.endsWith('/build-readings.js')))
 assert(Object.keys(compiled.metafile.inputs).some(name=>name.endsWith('ticket-details/dist/controller.js')))
 const code=compiled.outputFiles[0].text
-const frames=await Promise.all([snapshot(planning),snapshot(planning,true),snapshot(planning,false,37)])
+async function assignedWork(){
+  return snapshot(planning,false,0,1,{configure(read){
+    for(const id of ['1','7']){
+      const index=read.current.members.findIndex(member=>member.id===id)
+      read.activity.data.tickets[index].lifecycle='Active'
+      const changed=read.tracker.data[index]
+      changed.lifecycle='Active'
+      changed.values.launch='confirmed'
+    }
+  }})
+}
+const frames=await Promise.all([snapshot(planning),snapshot(planning,true),snapshot(planning,false,37),snapshot(planning,false,0,0),assignedWork()])
 console.log('isolated Build js bytes, gzip',solo.outputFiles[0].contents.length,gzipSync(solo.outputFiles[0].contents).length)
 const browser=await chromium.launch({
   executablePath:process.env.CHROME||'/usr/bin/chromium',
   args:['--disable-dev-shm-usage','--disable-background-networking','--host-resolver-rules=MAP * ~NOTFOUND'],
 })
-const run=async (width,theme,route,exercise,extra=false)=>{
+const run=async (width,theme,route,exercise,extra=false,example=frames)=>{
   const mobile=width<700
   const page=await browser.newPage({
     viewport:{width,height:mobile?844:900},isMobile:mobile,hasTouch:mobile,
@@ -46,7 +65,7 @@ const run=async (width,theme,route,exercise,extra=false)=>{
   page.setDefaultTimeout(3000)
   const errors=[]
   const url='https://build.invalid'+route
-  const doc='<!doctype html><html><head><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1"><meta http-equiv=Content-Security-Policy content="default-src \'none\'; style-src \'unsafe-inline\'; script-src \'nonce-offline-test\'; font-src data:; img-src data:; connect-src \'none\'; base-uri \'none\'"><style>body{margin:0}'+body+'</style></head><body><div id="host"></div><div id="other"></div><script nonce="offline-test">'+code+'</script></body></html>'
+  const doc='<!doctype html><html><head><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1"><meta http-equiv=Content-Security-Policy content="default-src \'none\'; style-src \'unsafe-inline\'; script-src \'nonce-offline-test\'; font-src data:; img-src data:; connect-src \'none\'; base-uri \'none\'"><style>body{margin:0}'+(extra==='only-kanban'?base:body)+'</style></head><body><div id="host"></div><div id="other"></div><script nonce="offline-test">'+code+'</script></body></html>'
   await page.context().route('**/*',r=>{
     if(r.request().url()===url&&r.request().isNavigationRequest())
       return r.fulfill({status:200,body:doc,contentType:'text/html'})
@@ -60,8 +79,8 @@ const run=async (width,theme,route,exercise,extra=false)=>{
   const hit=selector=>mobile ? $(selector).tap() : $(selector).click()
   try {
     await page.goto(url)
-    await page.evaluate(([items,appearance,installed])=>window.start(items,appearance,installed),[frames,theme,extra])
-    const initial=extra==='only-list'?'.bd-list .lr[data-id]':extra==='only-graph'?'.bd-content .bd-card':'.kb .bd-card'
+    await page.evaluate(([items,appearance,installed])=>window.start(items,appearance,installed),[example,theme,extra])
+    const initial=extra==='only-order'?'.aiur-bo-table':extra==='only-gantt'?'.bd-card.ghist':extra==='only-list'?'.bd-list .lr[data-id]':extra==='only-graph'?'.bd-content .bd-card':'.kb .bd-card'
     await expect($(initial).first()).toBeVisible()
     await page.evaluate(()=>document.fonts.ready)
     await exercise({page,width,$,hit,mobile,theme,extra})
@@ -82,13 +101,29 @@ async function compare({page,width,$,mobile}) {
   assert((await page.evaluate(()=>document.body.scrollWidth))<=width)
 }
 try {
+  const links=[await tracedWork(planning),frames[1]]
   for(const [width,path] of [[1440,'/'],[390,'/build']]) {
     for(const theme of ['dark','light'])await run(width,theme,path,compare)
     for(const theme of ['dark','light'])for(const check of [list,timeline])await run(width,theme,path,check,'layers')
     for(const single of ['only-list','only-graph'])await run(width,'light',path,isolated,single)
+    await run(width,'dark',path,progress,'only-kanban')
     await run(width,'dark',path,absent,'no-runs')
     await run(width,'dark',path,scope,'layers')
+    await run(width,'dark',path,assignments,'filters')
     await run(width,'dark',path,dense,'dense')
+    await run(width,'light',path,jumpLive,'dense')
+    await run(width,'dark',path,axisKeys,'dense')
+    await run(width,'light',path,tracing,'layers',links)
+    for(const mode of ['all','only-order','complete'])await run(width,'dark',path,order,mode)
+    for(const mode of ['all','only-gantt','dense'])await run(width,'light',path,gantt,mode)
+    await run(width,'dark',path,timing,'timing')
+    await run(width,'dark',path,late,'deferred')
+    await run(width,'light',path,failed,'fail')
+    await run(width,'light',path,authorized,'all')
+    if(width<700){
+      await run(width,'dark',path,insets,'all')
+      await run(width,'light',path,zoom,'all')
+    }
     for(const check of [controls,ticket,alternative,revoke,unsafe,invalid,permissions,retiredTicket]){
       await run(width,width===1440?'dark':'light',path==='/'?'/build':'/',check,check===alternative)
     }
