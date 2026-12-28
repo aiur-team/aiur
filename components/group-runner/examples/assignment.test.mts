@@ -13,7 +13,9 @@ const source = resolve(import.meta.dirname, '../../..')
 const temporary = mkdtempSync(join(tmpdir(), 'aiur-assign-'))
 after(() => rmSync(temporary, { recursive: true, force: true }))
 const root = join(temporary, 'checkout'), file = join(temporary, 'assignment.json')
-const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')))
+const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_') && name !== 'NODE_COMPILE_CACHE'))
+// Only repeated assignments in this disposable checkout share bytecode. Peer clones start cold.
+const assignmentEnv = { ...env, NODE_COMPILE_CACHE: join(temporary, 'compiled') }
 const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, env, encoding: 'utf8', maxBuffer: 1e7 })
 const sha = (body: string | Buffer) => createHash('sha256').update(body).digest('hex')
 
@@ -41,7 +43,9 @@ const lead = {
 }
 function assign(value: unknown, ...args: string[]) {
   writeFileSync(file, typeof value === 'string' ? value : JSON.stringify(value))
-  return spawnSync(process.execPath, ['docs/v1.mts', 'assign', ...(args.length ? args : [file])], { cwd: root, env, encoding: 'utf8' })
+  return spawnSync(process.execPath, ['docs/v1.mts', 'assign', ...(args.length ? args : [file])], {
+    cwd: root, env: assignmentEnv, encoding: 'utf8',
+  })
 }
 function refused(run: ReturnType<typeof assign>, reason: RegExp) {
   assert.equal(run.status, 2, run.stderr)
