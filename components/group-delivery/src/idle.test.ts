@@ -142,3 +142,36 @@ test('bounded: every pair of host reports and a second instance agree with a dir
   }
   assert.ok(known > 5_000 && count > known, count + ' ' + known)
 })
+
+test('a last task that needs the first host can shift a long chain of portable tasks', () => {
+  const hosts = Array.from({ length: 3000 }, (_, i) => 'h' + i)
+  const tasks = hosts.slice(1)
+  const reports = hosts.map((host, i) => seen(0, 60, {
+    host, free: ['slot'], waiting: funded(...tasks.slice(Math.max(0, i - 1), i + 1)),
+  }))
+  reports.push(seen(0, 60, { host: hosts[0], free: ['slot'], waiting: funded('fixed') }))
+  assert.equal(report(reports, 60, hosts).value, hosts.length)
+})
+
+test('bounded: every three-host eligibility graph matches the best independent assignment', () => {
+  const hosts = ['A', 'B', 'C'], tasks = ['a', 'b', 'c']
+  // Try every choice for each task, including leaving it unmatched.
+  function best(choices: number[], slots: number[], i = 0): number {
+    if (i === tasks.length) return 0
+    let count = best(choices, slots, i + 1)
+    for (let h = 0; h < hosts.length; h++) {
+      if (!slots[h] || !(choices[h] & (1 << i))) continue
+      count = Math.max(count, 1 + best(choices, slots.with(h, slots[h] - 1), i + 1))
+    }
+    return count
+  }
+  for (let graph = 0; graph < 512; graph++) for (let capacity = 0; capacity < 27; capacity++) {
+    const choices = hosts.map((_, h) => (graph >> (3 * h)) & 7)
+    const slots = hosts.map((_, h) => Math.floor(capacity / 3 ** h) % 3)
+    const reports = hosts.map((host, h) => seen(0, 60, {
+      host, free: ['x', 'y'].slice(0, slots[h]),
+      waiting: funded(...tasks.filter((_, i) => choices[h] & (1 << i))),
+    }))
+    assert.equal(report(reports, 60, hosts).value, best(choices, slots), JSON.stringify({ choices, slots }))
+  }
+})
