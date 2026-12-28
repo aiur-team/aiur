@@ -48,7 +48,7 @@ async function display(t:TestContext, options:{ readonly?:boolean, bind?:(host:E
   const text = ()=>root.all().map(item=>item.textContent).join('\n')
   const click = (item:Item|undefined)=>item!.dispatchEvent(new Event('click'))
   return {
-    host,build,sent,replies,signals,stamps,find,all,text,click,life,
+    host,build,sent,replies,signals,stamps,first:frame.stamp as BuildStamp,find,all,text,click,life,
     input:()=>root.all().find(item=>'rows' in item) as Item|undefined,
     type(value:string) {
       const input = this.input()!
@@ -160,9 +160,17 @@ test('a failing or careless contribution is removed with everything it drew', as
 test('a panel removed during its own read shows nothing', async t => {
   let during = () => {}
   const h = await display(t,{bind:host=>({...host,read(stamp) { during(); return host.read(stamp) }})})
-  during = () => { delete h.host.executor }
-  assert(h.build.refresh())
-  assert.equal(h.find('executor-footer'),undefined)
+  const { executor } = h.host
+  for (const outage of [false,true]) {
+    during = () => {}
+    h.host.executor = executor
+    if (outage) h.change('unavailable')
+    assert(h.build.refresh())
+    assert(h.find('executor-footer'))
+    during = () => { delete h.host.executor }
+    assert(h.build.refresh())
+    assert.equal(h.find('executor-footer'),undefined)
+  }
 })
 
 test('one conversation keeps its elements, draft and choice through a redraw', async t => {
@@ -291,6 +299,75 @@ test('a host may refresh Build during a read', async t => {
   assert.equal(h.find('executor-footer__panel')!.hidden,true)
   assert.doesNotMatch(h.text(),/Hello from the Executor/)
   assert.equal(input!.value,'')
+})
+
+test('a host may refresh Build while it cancels a send', async t => {
+  type Panel = Awaited<ReturnType<typeof display>>
+  // The host changes access and refreshes from its own abort listener, in the middle of another update.
+  async function during(outer:(h:Panel)=>void, inner:(h:Panel)=>void) {
+    const h = await display(t)
+    h.toggle()
+    h.type('For A')
+    h.send()
+    await setImmediate()
+    h.signals[0].addEventListener('abort',()=>inner(h),{once:true})
+    outer(h)
+    assert(h.signals[0].aborted)
+    assert.doesNotMatch(h.text(),/Now private/)
+    return h
+  }
+  const second = (h:Panel) => { h.change({attempt:'two',activity:'Now private',entries:[]}); h.advance() }
+  const third = (h:Panel) => { h.change({attempt:'three',activity:'Newest',entries:[]}); h.advance() }
+
+  const revoked = await during(second,h=>{ h.change(null); h.advance() })
+  assert.equal(revoked.find('executor-footer'),undefined)
+  assert.equal(revoked.input(),undefined)
+  const quiet = await during(second,h=>h.grant(null))
+  assert.equal(quiet.find('executor-footer'),undefined)
+
+  for (const outer of [second,(h:Panel)=>{ h.change('unavailable'); h.build.refresh() },(h:Panel)=>{ h.change(null); h.build.refresh() }]) {
+    const h = await during(outer,h=>{
+      h.change({stamp:h.stamp!,expiresAtMs:h.stamp!.expiresAtMs,observedAtMs:0,thread:'main',attempt:'three',
+        state:'working',activity:'Newest',writable:true,gap:false,entries:[]})
+      h.advance()
+    })
+    assert.equal(h.all('executor-footer').length,1,'the newer panel stays')
+    assert.match(h.text(),/Newest/)
+    assert.doesNotMatch(h.text(),/Unavailable/)
+    h.toggle()
+    h.type('For C')
+    h.send()
+    await setImmediate()
+    assert.deepEqual([h.sent.at(-1)!.text,h.sent.at(-1)!.scope.attempt],['For C','three'])
+  }
+
+  const writer = await during(h=>{ h.change({writable:false,activity:'Now private'}); h.advance() },
+    h=>{ h.change({writable:true,activity:'Newest'}); h.advance() })
+  assert.match(writer.text(),/Newest/)
+  assert.doesNotMatch(writer.text(),/Read only/)
+  writer.type('Still allowed')
+  writer.send()
+  await setImmediate()
+  assert.equal(writer.sent.length,2)
+
+  let old:ReturnType<Panel['find']>
+  const moved = await during(h=>{ old = h.find('executor-footer'); h.change({writable:false,activity:'Now private'}); h.advance() },third)
+  assert.doesNotMatch(old!.all().map(item=>item.textContent).join(),/Hello from the Executor/,'a retired panel draws nothing')
+  assert.equal(moved.all('executor-footer').length,1)
+  assert.match(moved.text(),/Newest/)
+
+  const back = await during(second,h=>{ h.change({attempt:'one',activity:'Newest'}); h.advance() })
+  assert.match(back.text(),/Newest/)
+  back.toggle()
+  back.type('Again')
+  back.send()
+  await setImmediate()
+  assert.equal(back.sent.length,2,'a return to the same attempt gets a working panel')
+
+  const granted = await during(h=>{ h.grant(null); h.build.refresh() },h=>{ h.grant(h.first); h.build.refresh() })
+  assert(granted.find(board),'a newer grant keeps its board')
+  assert.equal(granted.all('executor-footer').length,1)
+  assert.doesNotMatch(granted.text(),/Build unavailable/)
 })
 
 test('a host that changes its own reading cannot move a draft to another conversation', async t => {

@@ -188,6 +188,7 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
     state.filters.clear()
     delete state.reopen
     closeFooter()
+    if (turn !== revision) return false
     retire()
     if (turn !== revision || life.signal.aborted) return false
     frame.linkCommands()

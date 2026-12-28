@@ -216,8 +216,11 @@ function conversation(host: ExecutorHost, first: ExecutorReading, recheck: (view
         if (value) facts.append(node('dt','',name),node('dd','',value))
       const write = canWrite(host,next)
       if (!write) {
-        writing?.abort()
+        const old = writing
         writing = undefined
+        old?.abort()
+        // Cancelling a send runs host code. It can refresh Build or end this conversation.
+        if (signal.aborted || sample !== next) return
       } else if (!writing) {
         const owner = writing = new AbortController()
         chat.append(composer(host,()=>({ ...view.stamp }),next,()=>active(owner),owner.signal))
@@ -241,18 +244,21 @@ export function buildExecutor(host: ExecutorHost): NonNullable<BuildHost['execut
       const old = open
       open = undefined
       outage = false
-      old?.life.abort()
       root.replaceChildren()
+      old?.life.abort()
     }
     signal.addEventListener('abort',end,{once:true})
     return function update(view) {
-      const turn = ++latest, sample = view.current() ? read(host,view) : null, current = view.current()
-      // The host refreshed Build during the read. That newer update already decided.
+      const turn = ++latest
+      // Reading and cancelling run host code, which can refresh Build. The newer update then decides.
+      const valid = () => view.current() && turn === latest && !signal.aborted
+      const sample = view.current() ? read(host,view) : null, current = view.current()
       if (turn !== latest) return
       if (signal.aborted || !current || !sample) return end()
       if (sample === 'unavailable') {
         if (outage) return
         end()
+        if (!valid()) return
         outage = true
         const { root:bar, status } = footer()
         status.textContent = 'Unavailable'
@@ -262,10 +268,13 @@ export function buildExecutor(host: ExecutorHost): NonNullable<BuildHost['execut
       if (outage || !open?.panel.fits(sample)) {
         const focused = root.contains(document.activeElement)
         end()
+        if (!valid()) return
         const life = new AbortController()
         open = { life, panel:conversation(host,sample,update,life.signal) }
         root.append(open.panel.root)
+        open.panel.update(sample,view)
         if (focused) open.panel.toggle.focus({ preventScroll:true })
+        return
       }
       open.panel.update(sample,view)
     }
