@@ -237,3 +237,36 @@ test('negative control: the same histories catch three wrong journals', () => {
   ]
   for (const append of wrong) assert.throws(() => checkHistories(append), assert.AssertionError)
 })
+
+test('a guarded lookup can confirm the original reference but cannot resurrect an evicted publication', t => {
+  const db = journal(t).connect()
+  const lookup = { mode: 'lookup', current: () => true } as const
+  const original = saved(appendFact(fact, db, 1))
+  db.exec('PRAGMA query_only=ON')
+  assert.deepEqual(appendFact(fact, db, 1, lookup), { ...original, duplicate: true })
+  db.exec('PRAGMA query_only=OFF')
+  const moved = { ...fact, ref: 'different' }
+  assert.equal(appendFact(moved, db, 1, lookup), 'conflict')
+  assert.equal(saved(appendFact(moved, db, 1)).duplicate, true)
+  assert.equal(appendFact(fact, db, 1, { ...lookup, current: () => false }), 'unavailable')
+  assert.equal(saved(appendFact({ ...fact, eventId: '8' }, db, 1)).sequence, 2)
+  assert.equal(appendFact(fact, db, 1, lookup), 'unavailable')
+  assert.equal(db.prepare('SELECT last FROM streams').get()?.last, 2)
+  assert.equal(db.prepare('SELECT event FROM facts').get()?.event, '8')
+})
+
+test('a revoked commit restores the prior sequence and retention window', t => {
+  const db = journal(t).connect()
+  appendFact(fact, db, 1)
+  const second = { ...fact, eventId: '8' }
+  let checked = false
+  const result = appendFact(second, db, 1, { mode: 'first', current() {
+    checked = db.isTransaction && db.prepare('SELECT last FROM streams').get()?.last === 2
+    return false
+  } })
+  assert.equal(result, 'unavailable')
+  assert.equal(checked, true)
+  assert.equal(db.isTransaction, false)
+  assert.equal(saved(appendFact(fact, db, 1)).duplicate, true)
+  assert.equal(saved(appendFact(second, db, 1)).sequence, 2)
+})
