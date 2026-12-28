@@ -5,6 +5,7 @@
   "license": "Apache-2.0",
   "type": "module",
   "files": [
+    "dist/branch.js", "dist/branch.d.ts",
     "dist/decide.js", "dist/decide.d.ts",
     "dist/intake.js", "dist/intake.d.ts",
     "dist/publication.js", "dist/publication.d.ts",
@@ -13,10 +14,14 @@
     "NOTICE"
   ],
   "exports": {
+    "./branch": { "types": "./dist/branch.d.ts", "import": "./dist/branch.js" },
     "./reconcile": { "types": "./dist/reconcile.d.ts", "import": "./dist/reconcile.js" },
     "./close": { "types": "./dist/close.d.ts", "import": "./dist/close.js" },
     "./publication": { "types": "./dist/publication.d.ts", "import": "./dist/publication.js" },
     "./decide": { "types": "./dist/decide.d.ts", "import": "./dist/decide.js" },
     "./intake": { "types": "./dist/intake.d.ts", "import": "./dist/intake.js" }
-  }
+  },
+  "aiurPeers": { "./branch": ["@aiur/work-claims"] },
+  "peerDependencies": { "@aiur/work-claims": "0.0.0-local" },
+  "peerDependenciesMeta": { "@aiur/work-claims": { "optional": true } }
 }
