@@ -6,16 +6,18 @@ Load `@aiur/dashboard/build.css` and `@aiur/dashboard/build-ticket.css`. Use the
 import { ticketPanel } from '@aiur/dashboard/build-ticket'
 import { ticketChat } from '@aiur/dashboard/build-ticket-chat'
 import { ticketRequest } from '@aiur/dashboard/build-ticket-request'
+import { workflowReviews } from '@aiur/dashboard/build-workflow'
 
 host.ticket = ticketPanel(reader, host.now, {
   context, chat: ticketChat(chatOwner), request: ticketRequest(requestOwner),
+  workflow: workflowReviews(workflowHost, inspectRequest),
 })
 ```
 
 - **Build snapshot** · Open a ticket in any view to see its pauses, blockers and waiting steps together. The age reflects the oldest planning sample at load. Restricted dependencies stay unnamed. Refresh the board to replace these observations.
 - **Reader** · Return authorized held detail, earlier pages and a subscription. Key by project, repository, ticket and incarnation. Raise the snapshot revision whenever any source, action permission or thread binding changes. Signal denied on access loss. A missing or disconnected stream leaves the view read only. Reconnect with a fresh read.
 - **Context** · Optional synchronous description and native issue action for the exact key and revision. Revalidate any action in the host. Ticket text is plain text. The viewer never resolves an embedded URL or attachment.
-- **Chat** · Resolve the authorized thread for this viewer, ticket, revision and active attempt locally. Return null without permission. Keep drafts private. Honor the abort signal and recheck identity and authorization at the effect. An explicit retry first asks for the original receipt by draft ID and version. An uncertain result cannot authorize another send.
+- [**Chat**](CHAT.md) · Resolve the authorized thread for this viewer, ticket, revision and active attempt locally. Return null without permission. Keep drafts private. Honor the abort signal and recheck identity and authorization at the effect. An explicit retry first asks for the original receipt by draft ID and version. An uncertain result cannot authorize another send.
 - **Request** · Mount an independently authorized Request card in the supplied root. Recheck revision, evidence and permissions before submitting. Dispose on the slot signal. Only that owner may submit a Command. Chat words never answer a Request.
 
 ## Answer a review
@@ -37,6 +39,22 @@ Use absolute paths for the consumer and browser tools. Install both Request pack
 ```
 
 The offline browser sends one choice to an in-memory project, loses the reply and reopens the ticket. No external notification leaves the host.
+
+## Track workflow reviews
+
+**Review** shows the steps awaiting a decision, approved or sent back for changes. Unavailable steps have no link. The review transcript stays below the list.
+
+- `link` pins a run and definition to the current ticket and viewer. Advance the version when decisions change. Invalidate the ticket on replacement or lost access.
+- `read` requests `workflow.progress` when Review opens. Return the response with the authorized target that supplied it. Abort outstanding reads when the panel closes.
+- `inspectRequest` may open the exact step, Request ID and revision after checking access again. Omit this callback for a read-only list. No click records a choice.
+
+For a custom view, `ticketWorkflow` in `@aiur/dashboard/build-ticket-workflow` exposes the same reader without rendering controls.
+
+Add `group-workflow`, `request-service`, `shared-contracts` and `web-api-host` to the offline consumer. They run on the host. The [installed check](verify-workflow.mjs) uses the local HTTP handler without a server.
+
+```bash
+(cd "$consumer" && node --input-type=module - "$consumer" "$tools") < components/dashboard/examples/build/verify-workflow.mjs
+```
 
 ## One ticket, one dialog
 

@@ -15,6 +15,8 @@
     "dist/build-links.js", "dist/build-links.d.ts",
     "dist/build-fleet.css", "dist/build-usage.css",
     "dist/build.js", "dist/build.d.ts",
+    "dist/build-workflow.js", "dist/build-workflow.d.ts",
+    "dist/build-ticket-workflow.js", "dist/build-ticket-workflow.d.ts",
     "dist/build-ticket.js", "dist/build-ticket.d.ts",
     "dist/build-ticket-chat.js", "dist/build-ticket-chat.d.ts",
     "dist/build-ticket-request.js", "dist/build-ticket-request.d.ts",
@@ -56,6 +58,8 @@
     "./build-order": "web",
     "./build-ticket-chat": "web",
     "./build-ticket-request": "web",
+    "./build-ticket-workflow": "web",
+    "./build-workflow": "web",
     "./build-ticket": "web"
   },
   "aiurPeers": {
@@ -72,6 +76,8 @@
     "./build-order": ["@aiur/build-activity-board", "@aiur/group-build-order"],
     "./build-ticket-chat": ["@aiur/ticket-details", "@aiur/conversation-widget"],
     "./build-ticket-request": ["@aiur/ticket-details", "@aiur/request-widget"],
+    "./build-ticket-workflow": ["@aiur/ticket-details"],
+    "./build-workflow": ["@aiur/ticket-details"],
     "./build-ticket": ["@aiur/ticket-details"]
   },
   "peerDependencies": {
@@ -106,6 +112,8 @@
     "./build-ticket-chat": { "types": "./dist/build-ticket-chat.d.ts", "import": "./dist/build-ticket-chat.js" },
     "./build-ticket-request": { "types": "./dist/build-ticket-request.d.ts", "import": "./dist/build-ticket-request.js" },
     "./build-ticket.css": "./dist/build-ticket.css",
+    "./build-ticket-workflow": { "types": "./dist/build-ticket-workflow.d.ts", "import": "./dist/build-ticket-workflow.js" },
+    "./build-workflow": { "types": "./dist/build-workflow.d.ts", "import": "./dist/build-workflow.js" },
     "./build-ticket": { "types": "./dist/build-ticket.d.ts", "import": "./dist/build-ticket.js" },
     "./build-list": { "types": "./dist/build-list.d.ts", "import": "./dist/build-list.js" },
     "./build-priority": { "types": "./dist/build-priority.d.ts", "import": "./dist/build-priority.js" },

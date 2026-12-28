@@ -1,6 +1,7 @@
 // Simulated local transport for one authorized worker. Chat messages never submit a Request.
 import { ticketPanel, type TicketSlot } from '../../src/build-ticket.ts'
 import { ticketChat, type TicketChatHost } from '../../src/build-ticket-chat.ts'
+import { workflowReviews } from '../../src/build-workflow.ts'
 import { ticketRequest } from '../../src/build-ticket-request.ts'
 import type { Preview } from '../../../request/request-widget/card.ts'
 import type { Entry, Notice, Snapshot } from '../../../ticket-details/src/controller.ts'
@@ -100,7 +101,7 @@ export function operatorTicket(frame:()=>TicketInput, signal:AbortSignal) {
         request_id,revision,evidenceHash,question:'Where should the radar sit?',
         responder:{user:'Operator'},blocking:true,requiredEffect:{step:'Layout',reason:'Choose a position'},
         options:['Left','Right'],recommendation:'Left',tradeoff:'Clearer view or shorter reach',
-        previews:[{choice:'Left',description:'Leaves the action buttons clear.'},{choice:'Right',description:'Keeps the radar near the controls.'}],
+        previews:[{choice:'Left',description:'Keep the proposed layout.'},{choice:'Right',description:'Request a move to the right.'}],
         command,
       }
     },
@@ -109,9 +110,35 @@ export function operatorTicket(frame:()=>TicketInput, signal:AbortSignal) {
       if (command || answer.revision!==1 || answer.request_id!==target.link.request_id ||
         !['Left','Right'].includes(answer.choice)) return 'stale'
       command={choice:answer.choice,command_id:'local-choice',responder:'Operator'}
+      notify()
       return {...answer,...command,receipt:'local-receipt'}
     },
   },'Radar position')
+
+  const workflow = workflowReviews({
+    link(selection) {
+      return authorized(selection) ? {
+        ...selection,ticket:subject.ticket,run:pin.run,definition:'design',version:command?2:1,
+      } : null
+    },
+    async read(target) {
+      if (!authorized(target)) return {target,response:new Response(null,{status:403})}
+      const verdict = !command?'pending':command.choice==='Left'?'approved':'needs_changes'
+      const review = {request_id:'radar-placement',revision:1,verdict}
+      return {target,response:Response.json({revision:String(target.version),gates:[{step:'Layout',review}]})}
+    },
+  },(slot,ref)=>{
+    if (!authorized(slot) || ref.request_id!=='radar-placement' || ref.revision!==1 || ref.step!=='Layout') return
+    const dialog = slot.root.closest('dialog')
+    const controls = dialog?.querySelectorAll<HTMLButtonElement>('.bm-tab')
+    const card = dialog?.querySelector<HTMLDetailsElement>('.tk-request details')
+    if (!card || !controls) return
+    const conversation = [...controls].find(button=>button.getAttribute('aria-controls')===card.closest('[role=tabpanel]')?.id)
+    if (!conversation) return
+    conversation.click()
+    card.open = true
+    card.querySelector('summary')?.focus()
+  })
 
   function activeDetail(key:TicketKey, base:Snapshot):Snapshot {
     const { progress }=frame(), attempt=pin.attempt
@@ -144,7 +171,7 @@ export function operatorTicket(frame:()=>TicketInput, signal:AbortSignal) {
       return ()=>listeners.delete(listener)
     },
   },now,{
-    chat:ticketChat(chat),request,
+    chat:ticketChat(chat),request,workflow,
     context(key,seen) {
       const detail=find(key)
       return detail && seen===revision ? {key,revision,description:detail.description} : null

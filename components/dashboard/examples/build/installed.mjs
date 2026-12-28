@@ -18,6 +18,7 @@ const entries = new Map([
   ['../../src/build-list.ts', '@aiur/dashboard/build-list'],
   ['../../src/build-timeline.ts', '@aiur/dashboard/build-timeline'],
   ['../../src/build.ts', '@aiur/dashboard/build'],
+  ['../../src/build-workflow.ts', '@aiur/dashboard/build-workflow'],
   ['../../src/build-ticket.ts', '@aiur/dashboard/build-ticket'],
   ['../../../build-activity-board/src/views.ts', '@aiur/build-activity-board/views'],
   ['../../../ticket-details/src/controller.ts', '@aiur/ticket-details/controller'],
