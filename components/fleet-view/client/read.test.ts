@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { getEventListeners } from 'node:events'
 import test from 'node:test'
-import { readFleet, type FleetHost, type FleetItem, type FleetPage, type FleetReport, type FleetSource, type FleetTable } from './read.ts'
+import { readFleet, readFleetContacts, type FleetHost, type FleetItem, type FleetPage, type FleetReport, type FleetSource, type FleetTable } from './read.ts'
 
 const one: FleetSource = { project: 'A', gateway: 'one' }, two: FleetSource = { project: 'A', gateway: 'two' }, other: FleetSource = { project: 'B', gateway: 'two' }
 const key = ({ project, gateway }: FleetSource) => project + ' ' + gateway
@@ -209,4 +209,95 @@ test('fields that nobody declared reach neither the binding nor the view, and th
   const got = await view(read())
   assert.ok(!JSON.stringify([got, at.calls]).includes('hidden'))
   assert.deepEqual([got.asOfMs, got.rows[0].source.ageMs, at.calls[0][2]], [9900, 0, 9900])
+})
+
+test('empty gateways keep separate contact times, independent of the ticket table', async () => {
+  const fresh = report({ observedMs: 9500 }), stale = report({ observedMs: 9499 })
+  const { read, saved, at } = world({ 'A one': fresh, 'A two': stale })
+  const current = { state: 'connected', observedMs: 9500, ageMs: 500, complete: true, fresh: true }
+  const older = { state: 'connected', observedMs: 9499, ageMs: 501, complete: true, fresh: false }
+  const first = await view(read())
+  assert.deepEqual(first.rows, [])
+  assert.deepEqual(first.contacts, [{ ...one, ...current }, { ...two, ...older }])
+  saved['A one'] = stale
+  saved['A two'] = fresh
+  const next = await view(read())
+  assert.deepEqual(next.contacts, [{ ...one, ...older }, { ...two, ...current }])
+  for (let i = 0; i < 20; i++) JSON.stringify(next.contacts)
+  assert.deepEqual(at.asked, ['A one', 'A two', 'A one', 'A two'])
+})
+
+test('the contact reader works from saved headers without loading work, credentials or a Rust binding', async () => {
+  const sources = [one, two, other], reads: string[] = []
+  const reports = new Map([
+    ['A one', { connected: true, complete: false, observedMs: 0 }],
+    ['A two', { connected: false, complete: true, observedMs: 1 }],
+    ['B two', { connected: true, complete: true, observedMs: 2 }],
+  ])
+  const host = {
+    permitted: () => [...sources, one],
+    async saved(source: FleetSource) {
+      reads.push(key(source))
+      return { ...reports.get(key(source))!, get items(): never { throw Error('not a ticket read') }, extra: 'private' }
+    },
+    now: () => 1,
+  }
+  const result = await readFleetContacts({ projects: ['A', 'B', 'C'], staleMs: 1 }, 'ann', host, never)
+  assert.deepEqual(result, { asOfMs: 1, refused: ['C'], contacts: [
+    { ...one, state: 'connected', observedMs: 0, ageMs: 1, fresh: true, complete: false },
+    { ...two, state: 'disconnected', observedMs: 1, ageMs: 0, fresh: false, complete: true },
+    { ...other, state: 'connected', observedMs: 2, ageMs: null, fresh: false, complete: true },
+  ] })
+  assert.deepEqual(reads, ['A one', 'A two', 'B two'])
+})
+
+test('revocation hides the source and a timeout leaves a missing contact', async () => {
+  const end = new AbortController()
+  const { at, host } = world({ 'A one': old, 'A two': live })
+  at.grants = [one, two, other]
+  host.saved = async source => {
+    at.asked.push(key(source))
+    if (source.gateway === 'two') return new Promise(() => {})
+    return old
+  }
+  const pending = readFleetContacts(request, 'ann', host, end.signal)
+  at.grants = [two, other]
+  end.abort()
+  const missing = { ...two, state: 'missing', observedMs: null, ageMs: null, fresh: false, complete: null }
+  assert.deepEqual(await pending, { asOfMs: 10000, refused: [], contacts: [missing] })
+  assert.deepEqual(at.asked, ['A one', 'A two'])
+  assert.equal(getEventListeners(end.signal, 'abort').length, 0)
+  assert.equal(at.calls.length, 0)
+  host.saved = async () => { at.grants = []; return live }
+  assert.equal(await readFleetContacts(request, 'ann', host, never), 'denied')
+  assert.equal(await readFleetContacts({ ...request, staleMs: -1 }, 'ann', host, never), 'invalid-scope')
+})
+
+test('bad contact evidence affects one source and a new saved report restores it', async () => {
+  const { host, saved, at } = world({ 'A two': live })
+  for (const bad of [null, report({ observedMs: -1 }), { ...old, connected: 'true' }, { ...old, complete: 1 }]) {
+    saved['A one'] = bad as FleetReport | null
+    const result = await readFleetContacts(request, 'ann', host, never)
+    assert.ok(typeof result === 'object')
+    assert.deepEqual(result.contacts.map(c => c.state), ['missing', 'connected'])
+  }
+  saved['A one'] = report({ observedMs: 10000 })
+  const recovered = await readFleetContacts({ ...request, staleMs: 0 }, 'ann', host, never)
+  assert.ok(typeof recovered === 'object')
+  assert.deepEqual(recovered.contacts.map(c => c.fresh), [true, false])
+  assert.equal(at.calls.length, 0)
+})
+
+test('the contact reader never asks for hidden peers and never guesses the time', async () => {
+  const { host, at } = world({ 'A one': live })
+  at.grants = [one]
+  assert.equal(await readFleetContacts(request, 'bob', host, never), 'denied')
+  assert.equal(await readFleetContacts({ ...request, projects: ['B'] }, 'ann', host, never), 'denied')
+  const stopped = await readFleetContacts(request, 'ann', host, AbortSignal.abort())
+  assert.ok(typeof stopped === 'object')
+  assert.equal(stopped.contacts[0].state, 'missing')
+  assert.deepEqual(at.asked, [])
+  at.now = NaN
+  assert.equal(await readFleetContacts(request, 'ann', host, never), 'unavailable')
+  assert.deepEqual(at.asked, ['A one'])
 })
