@@ -242,10 +242,10 @@ test('lost reply and failed inspection recover the original installation without
   assert.equal(writes(), 3)
 })
 
-function comparison(operation: string, rule: string, bounds: string, cases: number): Plan {
-  const digest = (path: URL) => createHash('sha256').update(readFileSync(path)).digest('hex')
+function comparison(operation: string, rule: string, bounds: string, cases: number, sources = ['./access.ts']): Plan {
+  const digest = (...paths: URL[]) => paths.reduce((hash, path) => hash.update(readFileSync(path)), createHash('sha256')).digest('hex')
   return { project: 'aiur', subject: 'Project Setup', operation, environment: 'fixture',
-    digest: digest(new URL('./access.ts', import.meta.url)), harness: digest(new URL(import.meta.url)),
+    digest: digest(...sources.map(path => new URL(path, import.meta.url))), harness: digest(new URL(import.meta.url)),
     method: 'typescript', checker: process.version, producer: 'local-comparison', rule, bounds, cases,
     assumptions: 'The native owner supplies independent settings, grant and slot revisions, and serializes edits.',
     outside: 'Actual network, native tools and session identity.' }
@@ -354,7 +354,7 @@ test('Verify moves a saved private link to a new port and leaves every other occ
     return 'moved'
   }
   const plan = comparison('applyAccess', 'A changed port moves only the exact saved installation, one approval for each edit.',
-    'Six slot states, four sets of approvals, same, other or unproven receiver, answering or silent new port, and no change, another port, the deadline or lost authority on the way.', 576)
+    'Six slot states, four sets of approvals, same, other or unproven receiver, answering or silent new port, and no change, another port, the deadline or lost authority on the way.', 576, ['./access.ts', '../examples/restore-link.ts'])
   const observed = inspect(plan, [checkTable({ plan, rows, positive: 'saved both same true none',
     trace: { observationId: 'port-change', attempt: 'offline', evidence: 'route changes' },
     control: { label: 'other installer both same true none', wrong: 'moved', run: input => run(input, true) },

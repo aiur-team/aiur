@@ -16,7 +16,7 @@ import { applyAccess, matchAccess, previewAccess, recoverAccess, type AccessHost
 const project = 'demo'
 const pin = { kind: 'local', host: 'station', instance: 'first' } as const
 
-type Answer = { instance?: string, boot?: string, now?: number, observedMs?: number, permitted?: boolean }
+type Answer = { instance?: string, boot?: string | null, now?: number, observedMs?: number, permitted?: boolean }
 async function receiver({ instance = 'first', boot = 'boot', now = 10, observedMs = now - 2, permitted = true }: Answer = {}) {
   const seen = await inspectGateway({ gateway: 'office', project }, {
     directory: () => pin, permits: () => permitted, now: () => now, deadlineMs: 500,
@@ -28,7 +28,8 @@ async function receiver({ instance = 'first', boot = 'boot', now = 10, observedM
       },
     },
   })
-  return typeof seen === 'object' && seen.fresh ? JSON.stringify([seen.gateway, seen.binding]) : null
+  // Machine Gateway reports a fresh reading without a boot ID as well. Such a machine stays unproven here.
+  return typeof seen === 'object' && seen.fresh && seen.binding.kind === 'local' && seen.binding.boot !== null ? JSON.stringify([seen.gateway, seen.binding]) : null
 }
 
 type Edge = Parameters<typeof previewAccess>[0]
@@ -235,7 +236,7 @@ test('a private dashboard link returns on a new local port after two approvals, 
 })
 
 test('a machine that is denied, stale, replaced or rebooted keeps its old link, and so does a repair that changed', async () => {
-  for (const [reason, answer] of Object.entries({ denied: { permitted: false }, stale: { observedMs: 8 }, replaced: { instance: 'another' }, rebooted: { boot: 'later' } })) {
+  for (const [reason, answer] of Object.entries({ denied: { permitted: false }, stale: { observedMs: 8 }, replaced: { instance: 'another' }, rebooted: { boot: 'later' }, 'boot not told': { boot: null } })) {
     const { state, native, edits, load, ask, review, untouched } = await restarted()
     // Before the review.
     await ask(answer)
@@ -253,6 +254,8 @@ test('a machine that is denied, stale, replaced or rebooted keeps its old link, 
     assert.deepEqual(edits, [], reason)
     untouched()
   }
+  // Two answers without a boot ID are no proof of the same machine.
+  assert.equal(await receiver({ boot: null }), null)
   for (const drift of [{ port: 4002 }, { port: 4000 }, { nowMs: 40 }, { expiresAtMs: 50 }, { listener: null }, { protection: null }, { origin: 'https://other.team.ts.net' }, { settings: 'edited' }]) {
     const { state, edits, ask, review, untouched } = await restarted()
     await ask()

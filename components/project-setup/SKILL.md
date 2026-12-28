@@ -47,7 +47,7 @@ A restart can move the dashboard to another local port. The saved link then show
 3. After `removed`, read the machine again. Preview the new port on the unchanged host, show the target and expiry, get a second approval and apply it. The private address stays the same.
 4. Read the machine once more. Then the owner can issue a route grant for the new receipt. The old grant opens nothing.
 
-Leave the slot alone if the machine is denied, stale, replaced or rebooted, or if the installation, target or revision differs. If the port, expiry or login changes on the way, start again. Never copy a receipt from the live slot. After a lost reply, read back with `recoverAccess` and the preview of that step. The [example](https://github.com/aiur-team/aiur/blob/v1/components/project-setup/features.test.mts) simulates the native slot, the transport and the clock. It touches no real link.
+Leave the slot alone if the machine is denied, stale, replaced or rebooted, or does not tell its boot ID, or if the installation, target or revision differs. If the port, expiry or login changes on the way, start again. Never copy a receipt from the live slot. After a lost reply, read back with `recoverAccess` and the preview of that step. The [example](https://github.com/aiur-team/aiur/blob/v1/components/project-setup/features.test.mts) simulates the native slot, the transport and the clock. It touches no real link.
 
 ### Find a second machine only when requested
 
