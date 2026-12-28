@@ -18,8 +18,9 @@ const types: Record<string, string> = { js: 'text/javascript', css: 'text/css', 
  * `files` holds everything that a page can load, by address. Every other request is refused and kept in `refused`.
  */
 export function launch(program: string, home: string, files: Readonly<Record<string, string>>) {
+  // The built-in New Tab page runs its own scripts outside the test page’s request filter.
   return connect(spawn(program, ['--headless', '--remote-debugging-pipe', '--user-data-dir=' + home, '--no-first-run', '--hide-scrollbars', '--disable-gpu',
-    '--disable-background-networking', '--disable-component-update', '--disable-sync', '--no-default-browser-check'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'], env: { HOME: home, PATH: process.env.PATH } }), files)
+    '--disable-background-networking', '--disable-component-update', '--disable-sync', '--no-default-browser-check', 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'], env: { HOME: home, PATH: process.env.PATH } }), files)
 }
 /** Talk to a started browser. Its end has one reason: the end of the process, or this test that closed it. A closed pipe comes before or after that and is no reason of its own. */
 export function connect(child: ChildProcess, files: Readonly<Record<string, string>>) {

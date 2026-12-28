@@ -111,6 +111,11 @@ export async function compareControlRoots(page: Page) {
   return { first, mounted, dialogs, toggled, last: await read(), same: picture === await page.picture() }
 }
 
+test('the browser starts on a blank tab outside the intercepted test pages', async () => {
+  const { targetInfos } = await browser.send('Target.getTargets')
+  assert.ok(Array.isArray(targetInfos) && targetInfos.some(tab => tab?.type === 'page' && tab.url === 'about:blank'))
+})
+
 const dark = 'rgb(237, 238, 240)', light = 'rgb(42, 37, 32)', plain = 'rgb(17, 17, 17)'
 for (const width of [1440, 390]) test(`two hosts keep their own controls and leave the page alone at ${width} pixels`, async () => {
   const page = await openPage(width)
