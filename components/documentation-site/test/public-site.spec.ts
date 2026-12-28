@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import test, { after, before } from 'node:test'
+import test, { after } from 'node:test'
 import { publication, readPublication } from '../src/publication.ts'
 import { npm, pack } from '../../../scripts/packages/pack.mts'
 import type * as Controls from '../../ui-kit/scope.ts'
@@ -502,29 +502,41 @@ export async function discoverReleasedEmbed(browser: Browser, width: number, exp
   }
 }
 
-let browser: Browser, expected: string
-before(async () => {
+async function openExample() {
   const { read, files } = site()
-  expected = read.package + '@' + read.version
-  browser = await startBrowser(files)
-})
+  return { browser: await startBrowser(files), expected: read.package + '@' + read.version }
+}
+
+let trial: ReturnType<typeof openExample> | undefined
+function fixture() { return trial ??= openExample() }
 after(async () => {
-  await browser?.close()
-  if (browser) assert.deepEqual(browser.refused, [])
+  const opened = await trial?.catch(() => undefined)
+  if (!opened) return
+  await opened.browser.close()
+  assert.deepEqual(opened.browser.refused, [])
 })
 
 for (const width of [1280, 375]) {
-  test('discover the same installed version at ' + width, () => discoverReleasedEmbed(browser, width, expected))
-  test('open the current order and check its dependency at ' + width, () => use(browser, 'index', width, reviewOrder))
+  test('discover the same installed version at ' + width, async () => {
+    const { browser, expected } = await fixture()
+    await discoverReleasedEmbed(browser, width, expected)
+  })
+  test('open the current order and check its dependency at ' + width, async () => {
+    await use((await fixture()).browser, 'index', width, reviewOrder)
+  })
   test('inspect, stop, find a lost reply and return at ' + width, async () => {
+    const { browser } = await fixture()
     for (const route of ['runner', 'tool']) await use(browser, route, width, recovery)
   })
 }
 for (const route of ['reader', 'direct']) {
-  test('resize ' + route + ' with the card open and closed', () => use(browser, route, 1280, layouts))
+  test('resize ' + route + ' with the card open and closed', async () => {
+    await use((await fixture()).browser, route, 1280, layouts)
+  })
 }
 
 test('a phone loses the target on the right page at the right revision', async () => {
+  const { browser } = await fixture()
   const desktop = await use(browser, 'broken', 1280, inspect)
   const phone = await use(browser, 'broken', 375, inspect)
   assert.equal(link(desktop, 1280), 'reached')
