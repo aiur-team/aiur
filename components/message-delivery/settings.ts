@@ -40,10 +40,15 @@ export type Current = {
   limit?: Attention
 }
 
-/** Authenticate the caller, read the scoped preference and commit any change in one transaction. */
+type Actor = { role: 'owner' | 'agent', id: string }
+type Decision<T> = { result: T, save?: Setting }
+
+/**
+ * Authenticate the caller and apply once in a synchronous transaction.
+ * Keep the previous setting on a failed write. Return the decision's result only after commit.
+ */
 export type Authority = {
-  transact<T>(scope: string, apply: (current: Current, actor: { role: 'owner' | 'agent', id: string }) =>
-    { result: T, save?: Setting }): T
+  transact<T>(scope: string, apply: (current: Current, actor: Actor) => Decision<T>): T
 }
 
 type Result = 'denied' | 'unavailable' | {
@@ -101,9 +106,29 @@ function updated(current: Current, previous: Setting['mode'], mode: Setting['mod
   return next
 }
 
+function commit(authority: Authority, scope: string, decide: (current: Current, actor: Actor) => Decision<Result>): Result {
+  let open = true, answer: Result = 'unavailable'
+  try {
+    const confirmed: unknown = authority.transact<boolean>(scope, (current, actor) => {
+      if (!open) return { result: false }
+      open = false
+      const { result, save } = decide(current, actor)
+      answer = result
+      return save ? { result: true, save } : { result: true }
+    })
+    if (confirmed instanceof Promise) void confirmed.catch(() => {})
+    return confirmed === true ? answer : 'unavailable'
+  } catch {
+    return 'unavailable'
+  } finally {
+    open = false
+  }
+}
+
 /**
  * Update one listener preference if the revision and owner policy permit it.
  * A change returns 'unavailable' unless the current revision and its successor are nonnegative safe integers.
+ * A lost reply also returns 'unavailable'. Retry with the original revision to avoid a second notice.
  * @returns The effective mode and any new notice or a refusal. A pending count alone supports only the first notice.
  */
 export function changeMode(change: Change, authority: Authority) {
@@ -113,7 +138,7 @@ export function changeMode(change: Change, authority: Authority) {
   const scope = JSON.stringify(channel !== undefined ? [listener, 'channel', channel] :
     watch !== undefined ? [listener, 'watch', run, watch] : [listener, 'run', run])
 
-  return authority.transact<Result>(scope, (current, actor) => {
+  return commit(authority, scope, (current, actor) => {
     // Another agent learns nothing about this listener, not even its revision.
     const self = actor.role === 'agent'
     if (actor.role !== 'owner' && !(self && actor.id === listener)) return { result: 'denied' }
