@@ -773,6 +773,55 @@ test('changing an existing package cannot quietly withdraw or redirect a public 
   }
 })
 
+test('private example styles keep Dashboard checks without claiming public files', () => {
+  const demo = owner('dashboard', 'examples/build/operator.css')
+  const shipped = owner('dashboard', 'styles/build.css')
+  for (const path of [demo, shipped]) {
+    const p = select(path)
+    assert.ok(tests(p, owner('dashboard', 'build-board.test.ts')))
+    assert.ok(p.packages.includes('dashboard'))
+    assert.deepEqual(p.unpacked, [])
+  }
+
+  const tree = new Map(current)
+  const alias = owner('dashboard', 'examples/build/build.css')
+  const pending = owner('dashboard', 'src/next.css')
+  for (const path of [alias, pending]) tree.set(path, { oid: 'added', code: '' })
+  const examples = packagesFor(tree, new Set([demo, alias, pending]), [], false, current)
+  assert.deepEqual(examples.packages, [])
+  assert.deepEqual(examples.unpacked, [pending])
+  assert.deepEqual(packagesFor(tree, new Set([shipped]), [], false, current).packages, ['dashboard'])
+})
+
+test('a product style cannot borrow the name of a packaged file from another directory', () => {
+  const tree = new Map(current)
+  const nested = owner('dashboard', 'styles/nested/build.css')
+  tree.set(nested, { oid: 'added', code: '' })
+  const p = packagesFor(tree, new Set([nested]), [], false, current)
+  assert.deepEqual(p.unpacked, [nested])
+  assert.deepEqual(p.packages, [])
+})
+
+test('private example styles are relative to the nearest package manifest', () => {
+  const tree = new Map(current)
+  const root = 'dashboard/examples/panel'
+  const style = owner(root, 'styles/panel.css')
+  const pending = owner(root, 'styles/other.css')
+  const manifest = { name: '@aiur/panel', files: ['dist/panel.css'], exports: { './panel.css': './dist/panel.css' } }
+  tree.set(owner(root, 'package.json'), { oid: 'added', code: JSON.stringify(manifest) })
+  for (const path of [style, pending]) tree.set(path, { oid: 'added', code: '' })
+  const selected = packagesFor(tree, new Set([style, pending]), [], false, current)
+  assert.deepEqual(selected.packages, ['panel'])
+  assert.deepEqual(selected.unpacked, [pending])
+})
+
+test('a missing public stylesheet still selects its owner for a package check', () => {
+  const file = owner('dashboard', 'styles/build.css')
+  const tree = new Map(current)
+  assert.ok(tree.delete(file))
+  assert.deepEqual(packagesFor(tree, new Set([file]), [], false, current).packages, ['dashboard'])
+})
+
 test('a new ticket can add a source before a maintainer packs it', () => {
   const after = new Map(current)
   const added = [owner('new-service','src/show.ts'), owner('group-tickets','src/additional.ts')]
