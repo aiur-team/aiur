@@ -81,7 +81,8 @@ export interface Store {
 }
 const sha = (body: string) => createHash('sha256').update(body).digest('hex')
 const present = (value: unknown) => typeof value === 'string' && value.trim().length > 0
-const identified = (binding: Binding) => bindingFields.every(field => present(binding[field])) &&
+/** @internal A preview refuses an unnamed worker for the same reason as openSession. */
+export const identified = (binding: Binding) => bindingFields.every(field => present(binding[field])) &&
   [binding.effort, binding.generation, binding.funding].every(value => value === undefined || present(value))
 
 function boundDeadline(saved: Saved | undefined, requested: number) {
