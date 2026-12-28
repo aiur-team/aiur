@@ -18,7 +18,7 @@ type Status = 'reserved' | 'acknowledged'
  * The lead reserved with priorGeneration. The lease that it delivers has the next one.
  */
 export type Expected = Omit<Assignment, 'digest'> & { priorGeneration: string, status: Status }
-type Request = { kind: typeof kinds.request, challenge: string, op: string }
+type Request = Readonly<{ kind: typeof kinds.request, challenge: string, op: string }>
 /** The worker's answer to one matching reply. It shows agreement when the lead looked and grants nothing. */
 export type Receipt = { kind: typeof kinds.receipt, challenge: string, op: string, digest: string }
 /** Local milliseconds. A correction can move the date back, and the steady timer can stop during sleep. */
@@ -59,7 +59,7 @@ function readExpected(value: unknown): Expected {
   if (!/^(0|[1-9][0-9]*)$/.test(priorGeneration) || generation !== String(BigInt(priorGeneration) + 1n)) throw wrong('generation')
   return {
     journal: read('journal'), repoId: read('repoId'), workKey: read('workKey'), op: read('op'), holder: read('holder'),
-    scopes, base: read('base'), packetDigest: read('packetDigest'), generation, expiresAtMs, priorGeneration, status,
+    scopes: [...scopes], base: read('base'), packetDigest: read('packetDigest'), generation, expiresAtMs, priorGeneration, status,
   }
 }
 
@@ -74,7 +74,9 @@ export function openCheck(value: unknown, windowMs: number, clock: () => Moment 
   if (!Number.isSafeInteger(windowMs) || windowMs <= 0 || windowMs > maxWindowMs) throw new Error('Choose a window of 1 to ' + maxWindowMs + ' ms')
   const { priorGeneration, status, ...assignment } = expected
   const digest = assignmentDigest(assignment)
-  const request: Request = { kind: kinds.request, challenge: randomBytes(16).toString('hex'), op: expected.op }
+  // Compare with this value only. The caller can hold the request object.
+  const challenge = randomBytes(16).toString('hex')
+  const request: Request = Object.freeze({ kind: kinds.request, challenge, op: expected.op })
   const asked = clock()
   let open = true
 
@@ -85,7 +87,7 @@ export function openCheck(value: unknown, windowMs: number, clock: () => Moment 
     if (!(wall >= 0 && elapsed < windowMs)) return { kind: 'hold', reason: 'no fresh reply in the window' }
     const reply = parse(line)
     // A late or foreign reply must neither pass nor close this request.
-    if (!record(reply) || reply.kind !== kinds.reply || reply.challenge !== request.challenge)
+    if (!record(reply) || reply.kind !== kinds.reply || reply.challenge !== challenge)
       return { kind: 'waiting', reason: 'not a reply to this request' }
     const { delivery, observedAtMs } = reply
     if (!record(delivery) || !record(delivery.assignment) || !time(observedAtMs)) return { kind: 'hold', reason: 'malformed reply' }
@@ -94,12 +96,12 @@ export function openCheck(value: unknown, windowMs: number, clock: () => Moment 
     if (changed.length) return { kind: 'hold', reason: 'different ' + changed.join(', ') }
     if (delivery.status !== status) return { kind: 'hold', reason: 'status is not ' + status }
     if (delivery.live !== true) return { kind: 'hold', reason: 'lease is not live' }
-    if (!same(reply, { kind: kinds.reply, challenge: request.challenge, observedAtMs,
+    if (!same(reply, { kind: kinds.reply, challenge, observedAtMs,
       delivery: { assignment: { ...assignment, digest }, status, live: true } })) return { kind: 'hold', reason: 'different digest or extra fields' }
     // The lead looked after we asked. Charge the whole round trip against its lease.
     const remainingMs = expected.expiresAtMs - observedAtMs - elapsed
     if (remainingMs <= 0) return { kind: 'hold', reason: 'lease ended' }
-    const receipt: Receipt = { kind: kinds.receipt, challenge: request.challenge, op: expected.op, digest }
+    const receipt: Receipt = { kind: kinds.receipt, challenge, op: expected.op, digest }
     return { kind: 'match', receipt, generation: expected.generation, priorGeneration, remainingMs }
   }
 
@@ -116,6 +118,8 @@ export function openCheck(value: unknown, windowMs: number, clock: () => Moment 
 
 /**
  * Answer one line from the worker on the lead's machine. The lead first authenticates who sent it.
+ * A receipt records that the holder says it matched and accepts. The lead keeps no issued challenges,
+ * so an acknowledgement never proves that a request and reply were exchanged.
  * @param recipient - The holder ID of that sender, taken from the channel and never from the line.
  * @returns The reply to a request, whether a receipt was acknowledged, or nothing for any other line.
  */

@@ -129,6 +129,22 @@ test('foreign, earlier and unreadable lines never match and leave the request op
   assert.equal(check.receive(JSON.stringify(good)).kind, 'match')
 })
 
+test('a caller cannot turn an open request or its expectation into an earlier one', t => {
+  const { ask, reply, expected, pass } = local(t), earlier = ask(), old = JSON.stringify(reply(earlier.request))
+  pass(500)
+  const check = ask(), asked = { ...check.request }
+  for (const [name, value] of Object.entries(earlier.request)) Reflect.set(check.request, name, value)
+  assert.equal(check.receive(old).kind, 'waiting', 'The delayed reply still belongs to the earlier request')
+  assert.deepEqual(check.request, asked)
+  assert.ok(Object.isFrozen(check.request))
+  assert.equal(check.receive(JSON.stringify(reply(asked))).kind, 'match')
+
+  const input = structuredClone(expected), scoped = ask(input), good = reply(scoped.request)
+  const assignment = { ...good.delivery.assignment, scopes: ['src/a.ts'] }
+  Object.assign(input, { scopes: Object.assign(input.scopes, { length: 1 }), holder: 'peer-2' })
+  assert.deepEqual(scoped.receive(JSON.stringify({ ...good, delivery: { ...good.delivery, assignment } })), { kind: 'hold', reason: 'different scopes' })
+})
+
 test('each altered field stops the handoff, also with a recomputed digest', t => {
   const { ask, reply, expected } = local(t)
   const changes: Partial<Assignment>[] = [
@@ -211,6 +227,16 @@ test('the lead answers only the authenticated recipient and acknowledges only th
     assert.equal(say(bad), undefined)
   assert.equal(desk().lookup('first')?.status, 'reserved')
   assert.deepEqual(say(receipt), { kind: 'acknowledged', done: true })
+})
+
+test('an acknowledgement records what the holder says and does not prove an exchange', t => {
+  const { desk, assignment } = local(t)
+  // The lead never issued a reply with this challenge and keeps no record of the ones it issued.
+  const receipt = { kind: 'peer-receipt-v1', challenge: '0'.repeat(32), op: 'first', digest: assignment.digest }
+  assert.deepEqual(answer(JSON.stringify(receipt), 'peer-1', desk(), () => 5_000_000), { kind: 'acknowledged', done: true })
+  const status = desk().lookup('first')
+  assert.equal(status?.status, 'acknowledged')
+  assert.doesNotMatch(JSON.stringify(status), /0{32}|challenge/)
 })
 
 test('a later generation is checked against the one before it', t => {

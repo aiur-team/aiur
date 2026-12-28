@@ -40,7 +40,7 @@ The worker writes `expected.json` from the assignment message, never from a repl
 1. The worker runs `node components/work-claims/examples/peer.mts worker expected.json 600000` and leaves it open. It prints one request with a random challenge.
 2. The lead checks who sent that line. Then the lead runs `node components/work-claims/examples/peer.mts lead location.json peer-1` with the line on standard input, and returns the printed reply. The last argument is the authenticated recipient, never a name from the message.
 3. The worker enters the reply on the standard input of the same process. A match prints one receipt and exits 0. Anything else exits 2 with `Hold`.
-4. The lead passes the receipt to the same `lead` command, which acknowledges the delivery. Tell the worker. The `lead` command reads until the end of its input and has no time limit.
+4. The lead passes the receipt to the same `lead` command, which acknowledges the delivery. This records only that the authenticated holder says it matched and accepts. The lead keeps no list of issued challenges, so it never proves that the exchange took place. Tell the worker. The `lead` command reads until the end of its input and has no time limit.
 
 The request lives only in the worker process. It accepts one reply, for at most ten minutes. After a restart, ask again. A line for another request is ignored. A different field, status, digest or generation closes the request. The worker charges the whole round trip against the lease, using the larger of its date and its steady timer. The two machines can disagree about the date. A clock that was set back and a sleep in the same window can still hide time.
 
