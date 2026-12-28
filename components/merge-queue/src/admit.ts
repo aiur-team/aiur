@@ -8,6 +8,7 @@ type Review = Revision & {
   decision?: {
     source: string, author: string, provenance: string, queued: boolean, mode: 'required' | 'off'
     reviewer?: string, attestedHead?: string, handoffHead?: string
+    modelReview?: { key: string, writers: readonly string[] } // BO-14 evidence and authenticated writers
   }
 }
 type Candidate = Member & {
@@ -32,6 +33,11 @@ function reviewed(review: Review, author: string, queued: boolean) {
   if (!decision || decision.provenance !== 'internal' || decision.author !== author ||
       typeof decision.queued !== 'boolean' || (queued && !decision.queued) ||
       typeof decision.source !== 'string' || !decision.source.trim()) return false
+  if ('modelReview' in decision) {
+    const model = decision.modelReview
+    if (typeof model?.key !== 'string' || !model.key.trim() || !Array.isArray(model.writers) ||
+        !Array.from(model.writers).every(id => typeof id === 'string' && id.trim())) return false
+  }
   if (decision.mode === 'off') return review.independentHuman === false && decision.reviewer === undefined &&
     decision.attestedHead === review.head && decision.handoffHead === review.head
   return decision.mode === 'required' && review.independentHuman === true &&
@@ -78,8 +84,9 @@ export function admitLanding(input: Admission) {
     if (!matches(review))
       return { kind: 'stale', pr, reason: 'Reviewed revision or target changed' } as const
     if (draft !== false || internal !== true || !reviewed(review, author, writers[0] === 'native'))
-      return blocked('Independent human decision required for PR ' + pr)
-    if (input.allowAuthorMerge !== true && submitters.has(author.trim().toLowerCase()))
+      return blocked('Ineligible PR or incomplete review evidence for PR ' + pr)
+    const authors = [author, ...(review.decision?.modelReview?.writers ?? [])]
+    if (input.allowAuthorMerge !== true && authors.some(id => submitters.has(id.trim().toLowerCase())))
       return blocked('Author or delegate cannot submit PR ' + pr)
     if (!carried || carried.some(parent => !earlier.has(parent)))
       return blocked('Unknown or unselected parent work in PR ' + pr)
