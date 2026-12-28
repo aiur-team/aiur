@@ -8,13 +8,16 @@
   "files": [
     "dist/topics.js", "dist/topics.d.ts",
     "dist/retained.js", "dist/retained.d.ts",
+    "dist/eventRead.js", "dist/eventRead.d.ts",
+    "dist/eventPage.js", "dist/eventPage.d.ts",
     "dist/cursor.js", "dist/cursor.d.ts",
     "NOTICE"
   ],
-  "aiurTypes": { "./cursor": "node", "./retained": "node" },
+  "aiurTypes": { "./eventRead": "node", "./cursor": "node", "./retained": "node" },
   "exports": {
     "./topics": { "types": "./dist/topics.d.ts", "import": "./dist/topics.js" },
     "./retained": { "types": "./dist/retained.d.ts", "import": "./dist/retained.js" },
+    "./eventRead": { "types": "./dist/eventRead.d.ts", "import": "./dist/eventRead.js" },
     "./cursor": { "types": "./dist/cursor.d.ts", "import": "./dist/cursor.js" }
   },
   "peerDependencies": { "@types/node": "^24.0.0" },
