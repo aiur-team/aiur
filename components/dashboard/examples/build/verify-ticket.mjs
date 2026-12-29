@@ -4,8 +4,10 @@ import { resolve, join } from 'node:path'
 import { createRequire } from 'node:module'
 import { installedHost } from './installed.mjs'
 import { snapshot } from './owner.mts'
+import { activityFixture, verifyActivity } from './verify-activity.mjs'
 
-const [pkgRoot,toolsRoot,captures] = process.argv.slice(2)
+const activityOnly = process.argv.includes('--activity-only')
+const [pkgRoot,toolsRoot,captures] = process.argv.slice(2).filter(arg=>arg!=='--activity-only')
 assert(pkgRoot && toolsRoot,'Pass isolated installed consumer and tools roots')
 const tools=createRequire(resolve(toolsRoot,'package.json'))
 const consumer=createRequire(resolve(pkgRoot,'package.json'))
@@ -21,11 +23,14 @@ async function sample(second) {
   } })
 }
 const data=await sample(false), resumed=await sample(true)
-const css=['build','build-fonts','build-ticket'].map(name=>readFileSync(consumer.resolve('@aiur/dashboard/'+name+'.css'),'utf8')).join('\n')
+const activity=await activityFixture(data)
+const css=['build','build-fonts','build-ticket','build-ticket-activity'].map(name=>readFileSync(consumer.resolve('@aiur/dashboard/'+name+'.css'),'utf8')).join('\n')
 const source=installedHost(join(import.meta.dirname,'ticket-host.ts'))
 const script=await tools('esbuild').build({stdin:{contents:source,loader:'ts',resolveDir:resolve(pkgRoot)},bundle:true,
   minify:true,write:false,metafile:true,target:'es2024',format:'iife'})
 const inputs=Object.keys(script.metafile.inputs)
+assert.ok(inputs.some(file=>file.endsWith('dashboard/dist/build-ticket-activity.js')))
+assert.ok(!inputs.some(file=>/group-delivery|group-telemetry|group-usage/.test(file)))
 for (const owner of ['ticket-details/dist/view.js','ticket-details/dist/controller.js','conversation-widget/dist/bind.js','request-widget/dist/card.js'])
   assert.ok(inputs.some(file=>file.endsWith(owner)),'Missing owner '+owner)
 const browser=await chromium.launch({executablePath:process.env.CHROME||'/usr/bin/chromium',
@@ -171,6 +176,14 @@ async function run(width,theme) {
     await expect($('dialog.aiur-ticket-detail [part=panel] .tk-body')).toHaveCount(1)
     await expect($('dialog [part=heading]')).toBeFocused()
     await expect($('dialog [part=refresh]')).toBeVisible()
+    await expect($('.bm-activity')).toHaveCount(0)
+    if(activityOnly) {
+      await invoke('revoke')
+      await verifyActivity({page,expect,theme,data,activity,capture})
+      assert.deepEqual(errors,[])
+      console.log(width,theme,'activity ok')
+      return
+    }
     await expect(log).not.toContainText('Earlier exchange')
     await capture('chat')
     await hit('.cv-main .cv-more')
@@ -321,6 +334,7 @@ async function run(width,theme) {
     assert.doesNotMatch(await $('dialog').textContent(),/aiur:blocked|request:Q/)
     await invoke('revoke')
     assert.equal((await state()).releases,(await state()).subscriptions)
+    await verifyActivity({page,expect,theme,data,activity,capture})
     assert.deepEqual(errors,[])
     assert.equal(await page.evaluate(()=>performance.getEntriesByType('resource').filter(e=>!e.name.startsWith('data:')).length),0)
     console.log(width,theme,'ok')

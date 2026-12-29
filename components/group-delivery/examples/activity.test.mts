@@ -3,7 +3,7 @@ import test from 'node:test'
 import { freezeMeasurement, type Fact } from '../src/measure.ts'
 import { analyzeOrder } from '../../group-build-order/planner/analyzeOrder.ts'
 import { recordOperations, type Context } from '../../group-telemetry/examples/invocations.mts'
-import { activity, compare, describe, type Ticket } from './activity.mts'
+import { activity, compare, describe, type Evidence, type Ticket } from './activity.mts'
 
 const permits = () => true
 const expected = ['build-order.analyzeOrder']
@@ -163,6 +163,7 @@ test('verification before a later change cannot time the delivery of that change
   assert.notEqual(view.delivery?.status, 'verified')
   assert.equal(view.delivery?.verificationMs, null)
   assert.equal(view.delivery?.acceptance, 'unknown')
+  assert.match(describe(view), /0\/1 verified/, 'A superseded proof cannot count towards coverage')
   assert.equal(compare(before, changed, permits), undefined)
 })
 
@@ -188,4 +189,129 @@ test('attempt, run, ticket subject and measurement target are independent pins',
     assert.equal(activity({ ...second, context: wrong,
       batches: batches.map(b => ({ ...b, context: wrong })) }, permits)?.delivery, undefined)
   }
+})
+
+test('ticket detail shows the frozen denominator and a failed acceptance beside a fast merge', async () => {
+  const ticket = await example('subject', null, 0)
+  const report = describe(activity(ticket, permits)!)
+  assert.match(report, /merge 50 ms · verification unknown · acceptance failed/)
+  assert.match(report, /1 ticket · 0\/1 verified · 1 unmatched/)
+  assert.match(report, /Charges unknown/)
+  assert.doesNotMatch(report, /subject|private|trusted-export/)
+})
+
+test('the same authorized operation identifies its child and reported charge exactly once', async () => {
+  const ticket = await example('visible', 73, 1)
+  const { context } = ticket
+  const child = { ...context, attempt: 'private-child' }
+  const steps = [
+    { ...header, atMs: 10, inspect: true, charge: { currency: 'USD', amount: '0.20' } },
+    { ...header, atMs: 11, trigger: 'retry', charge: 'included', child: {
+      context: child, parent: 4, attempt: 7, state: 'returned', notice: 'truncated', consumption: 'unread',
+    } },
+  ] as const
+  const evidence = { context, usageSnapshot: 'private-ledger', steps }
+  const once = activity({ ...ticket, evidence }, permits)!
+  const report = describe(once)
+  assert.match(report, /Parent attempt 4 → child attempt 7 · returned · notice truncated · unread · delivery unknown/)
+  assert.match(report, /1 priced · 1 included in parent/)
+  assert.match(report, /USD 0.20/)
+  assert.doesNotMatch(report, /private|consumed/)
+  const again = activity({ ...ticket, evidence, batches: [...ticket.batches, ...ticket.batches] }, permits)
+  assert.deepEqual(again, once)
+  const denyChild = activity({ ...ticket, evidence }, c => c.attempt !== child.attempt)!
+  assert.doesNotMatch(describe(denyChild), /child|included|truncated/)
+  const wrong = { ...evidence, context: { ...context, run: 'other' } }
+  assert.doesNotMatch(describe(activity({ ...ticket, evidence: wrong }, permits)!), /USD|child/)
+})
+
+test('unseen, skipped, manual and ambiguous calls disclose no linked information', async () => {
+  const ticket = await example('visible', 73, 1)
+  const { context } = ticket
+  const log = recordOperations(context, permits, () => 10)
+  log.note('claims.skip', 'skipped', 'system')
+  await log.call(header, () => 3)
+  const steps = [
+    { ...header, atMs: 10 },
+    { ...header, atMs: 10, key: 'claims.skip', via: null },
+    { ...header, atMs: 14, key: 'claims.confirm', trigger: 'human', via: null },
+    { ...header, atMs: 10, key: 'missing.step' },
+  ] as const
+  const evidence = { context, usageSnapshot: 'ledger', steps: steps.map(step => ({ ...step,
+    charge: { currency: 'USD', amount: '7' }, inspect: true,
+    child: { context: { ...context, attempt: 'other' }, parent: 1, attempt: 2, state: 'queued' as const },
+  })) }
+  const result = activity({ ...ticket, batches: [...ticket.batches, log.snapshot()!],
+    expected: [...expected, 'missing.step'], evidence }, c => { assert.equal(c.attempt, context.attempt); return true })!
+  const report = describe(result)
+  assert.match(report, /missing.step · unobserved/)
+  assert.match(report, /skipped/)
+  assert.doesNotMatch(report, /child|queued|USD|notice/)
+  assert.equal(result.counts?.called, 3)
+})
+
+test('an explicit free call, an unpriced observation and missing evidence remain distinct', async () => {
+  const ticket = await example('visible', 73, 1)
+  const evidence = { context: ticket.context, usageSnapshot: 'ledger', steps: [
+    { ...header, atMs: 10, charge: { currency: 'USD', amount: '0' } },
+    { ...header, atMs: 11, trigger: 'retry', charge: 'unpriced' },
+  ] } as const
+  assert.match(describe(activity({ ...ticket, evidence }, permits)!), /1 priced · 1 unpriced/)
+  assert.match(describe(activity({ ...ticket, evidence }, permits)!), /USD 0\b/)
+  for (const change of [{ usageSnapshot: '' }, { steps: [] }, { steps: [evidence.steps[0], evidence.steps[0]] }]) {
+    const unknown = activity({ ...ticket, evidence: { ...evidence, ...change } }, permits)!
+    assert.match(describe(unknown), /Charges unknown/)
+    assert.doesNotMatch(describe(unknown), /USD/)
+  }
+})
+
+test('a matched pair from one export reports a faster verification alongside a quality regression', async () => {
+  const before = await example('a', 87, 1), after = await example('b', 72, 0)
+  const scope = ['factory', 'private', 'v1'] as const
+  const metric = { id: 'delivery/acceptance', version: 1, unit: 'flag' } as const
+  function facts(subject: string, verified: number, value: number): Fact[] {
+    const mark = (kind: 'created' | 'requested' | 'merged' | 'verified', at: number) =>
+      ({ subject, source: subject + kind, scope, occurredMs: at, observedMs: at, kind })
+    return [mark('requested', 1), mark('created', 2), mark('merged', 40), mark('verified', verified),
+      { ...mark('created', 95), ...metric, kind: 'sample', source: subject + 'quality', value }]
+  }
+  const unmatched: Fact = { kind: 'created', source: 'new', subject: 'private-unfinished', scope, occurredMs: 2, observedMs: 2 }
+  const measurement = freezeMeasurement({ scope, facts: [...facts('a', 87, 1), ...facts('b', 72, 0), unmatched],
+    definitions: [metric], fromMs: 0, untilMs: 100, knownAtMs: 100, evidenceDigest: 'private-digest' }, permits)
+  assert.ok(typeof measurement === 'object')
+  const current = { ...after, measurement }, baseline = { ...before, measurement }
+  const view = activity(current, permits, baseline)!
+  assert.deepEqual(view.comparison, compare(baseline, current, permits))
+  assert.match(describe(view), /3 tickets · 2\/3 verified · 1 unmatched/)
+  assert.match(describe(view), /1 matched live pair, current minus baseline · verification -15 ms/)
+  assert.match(describe(view), /passed → failed · quality regression/)
+  assert.doesNotMatch(describe(view), /private|same-kind/)
+  assert.equal(activity(current, permits, before)?.comparison, undefined)
+  assert.equal(activity(current, c => c.run === 'b', baseline)?.comparison, undefined)
+  assert.equal(activity(current, permits, { ...baseline, coverage: 'partial' })?.comparison, undefined)
+  const damaged = { ...current, measurement: { ...measurement, data: '{}' } }
+  assert.equal(activity(damaged, permits, baseline)?.cohort, undefined)
+})
+
+test('dispatch, observed start, return, consumption and delivery are separate facts', async () => {
+  const ticket = await example('parent', 90, 1)
+  const { context } = ticket
+  const child = { context: { ...context, run: 'private-child' }, parent: 2, attempt: 3 }
+  const read = (fields: Omit<NonNullable<Evidence['child']>, keyof typeof child>) =>
+    describe(activity({ ...ticket, evidence: { context, steps: [
+      { ...header, atMs: 10, child: { ...child, ...fields } },
+    ] } }, permits)!)
+  for (const state of ['queued', 'started', 'failed', 'unknown'] as const) {
+    const waiting = read({ state, notice: 'intact', consumption: 'consumed', delivery: 'verified' })
+    assert.match(waiting, new RegExp('child attempt 3 · ' + state + ' · delivery unknown'))
+    assert.doesNotMatch(waiting, /consumed|intact|delivery verified/)
+  }
+  assert.match(read({ state: 'returned' }), /notice unknown · consumption unknown · delivery unknown/)
+  assert.match(read({ state: 'returned', notice: 'intact', consumption: 'consumed', delivery: 'verified' }),
+    /notice intact · consumed · delivery verified/)
+  assert.match(read({ state: 'returned', notice: 'truncated', consumption: 'consumed' }),
+    /notice truncated · consumption unknown · delivery unknown/)
+  assert.match(read({ state: 'returned', startedMs: 40, returnedMs: 65 }),
+    /started 1970-01-01T00:00:00.040Z · returned 1970-01-01T00:00:00.065Z/)
+  assert.doesNotMatch(read({ state: 'queued', startedMs: 40, returnedMs: 65 }), /040Z|065Z/)
 })

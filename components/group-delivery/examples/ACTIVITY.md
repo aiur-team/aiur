@@ -61,3 +61,23 @@ Choose a cohort **before** observing results. Match task type, complexity, opera
 ```bash
 node --test components/group-telemetry/examples/invocations.test.mts components/group-delivery/examples/activity.test.mts
 ```
+
+## Share the same reading with Build
+
+Use `activity(ticket, permits, baseline?)` once on the host. `describe(report)` prints the terminal reading. `readout(report)` supplies its text to [Build ticket detail](../../dashboard/examples/build/TICKET.md#see-what-ran). No viewer runs a new measurement. The optional baseline must share the selected ticket's authorized frozen measurement for a comparison in this view. A differently scoped or partially observed baseline leaves the comparison unavailable.
+
+The cohort is the factory export within the displayed UTC window. Its denominator includes unfinished tickets. Verification coverage uses eligible tickets with a measured request-to-verification interval. Unmatched counts the tickets outside the displayed pair. A direct comparison shows only that pair, even when the export has other work. Review the acceptance result alongside the time difference.
+
+### Link an observed operation
+
+The caller may include `ticket.evidence` for one already authorized snapshot. Use the same private `context` as the ticket. Each entry in `steps` must match exactly one call by `key`, `atMs`, `trigger` and `via`. Leave it out when identity is uncertain. Repeated labels, omitted calls and overlapping starts with indistinguishable keys cannot establish a link on their own.
+
+| Owner observation | Optional field |
+| --- | --- |
+| Confirmed recovery after a failure | Set `recovered` on the passing operation. A retry alone says nothing about recovery. |
+| Authorized workflow step | Set `inspect` on that operation. Keep the destination with the host. |
+| Child relationship | Supply `child.context` for a separate permission check and public ordinal numbers in `child.parent` and `child.attempt`. Keep raw worker IDs, answers and receipts private. |
+| Child lifecycle | Record the observed `state` as queued, started, returned, failed or unknown. Supply observed `startedMs` and `returnedMs` as UTC milliseconds since the epoch. A return can have an intact or truncated `notice`. Require the matching completed parent turn with the intact answer before supplying consumed for `consumption`. Unread and missing receipts are different. Supply `delivery` only from the independent verification owner. |
+| Reported charge | Bind `evidence.usageSnapshot` to one authorized [Usage Ledger](../../group-usage/events.ts) or equivalent host snapshot. Attach `charge` as an exact currency and decimal amount, including zero only when reported. Use `unpriced` for known usage without a price or `included` for a child already covered by its parent. Leave missing evidence unset. |
+
+Amounts are historical. No estimate, allocation of a ticket total, conversion or second charge for an included child. The counts cover only observed calls. The host must check the viewer's permission to the operation, relationship, usage and entire cohort before sharing the snapshot. Discard the projection on revocation. Use the original private inputs and recheck the grant on reconnect.

@@ -33,6 +33,8 @@ export type TicketOptions = {
   context?(key: TicketKey, revision: number): { key: TicketKey, revision: number, description: string, openNative?(): void } | null
   chat?(slot: TicketSlot): void
   request?(slot: TicketSlot): void
+  /** Show held operation evidence for the current attempt, including one that has finished. */
+  activity?(slot: TicketSlot): void
   /** Mount locally. Return a refresh handler to read reviews when the user selects Review. */
   workflow?(slot: TicketSlot): (()=>void) | undefined
 }
@@ -197,6 +199,13 @@ export function ticketPanel(reader: DetailReader, now: () => number, options: Ti
         const slot = (root:HTMLElement):TicketSlot => ({
           key, root, viewer:{...viewer}, revision, attempt, current:()=>state.current() && valid(), signal:state.signal,
         })
+        if (target && options.activity) {
+          const area = node('div','bm-activity')
+          try { options.activity({ ...slot(area), attempt: target.id }) }
+          catch { area.replaceChildren() }
+          if (!valid()) return pane
+          if (area.childElementCount) bar.before(area)
+        }
         try { showWorkflow = options.workflow?.(slot(gates)) } catch { /* Transcript remains available. */ }
         if (!valid()) return pane
         for (const name of ['request','chat'] as const) {
