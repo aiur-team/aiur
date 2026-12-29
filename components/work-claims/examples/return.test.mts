@@ -239,6 +239,37 @@ test('a target change stops the comparison and leaves checkout evidence separate
   assert.deepEqual(desk.lookup('first'), { assignment, status: 'acknowledged', live: true })
 })
 
+test('the shared clock reaches expiry after the desk lookup and before the first GET', async t => {
+  const { source, line, requests } = fixture(t).revision('d'.repeat(40))
+  const samples = [100, 1099, 1100] // Start, live desk lookup, then the comparison's own reading.
+  const result = await readReturn(source, line, () => samples.shift() ?? 1100)
+  assert.equal(result.kind, 'hold')
+  assert.equal(result.remainingMs, 0)
+  assert.deepEqual(requests, [])
+})
+
+test('a direct comparison with an independent clock leaves lease time to the desk', async t => {
+  const { location, revision } = fixture(t)
+  const { lead, returned, read } = revision('d'.repeat(40))
+  const desk = openDesk(location, () => 1099)
+  assert.equal((await compareReturn(lead, returned, desk, read, () => 1100)).kind, 'match')
+})
+
+test('the last shared clock reading must be reliable and strictly before expiry', async t => {
+  for (const [inside, after, expected, remaining] of [
+    [1099, 1100, 'hold', 0], [1099, 1098, 'hold', null], [1099, 1099.5, 'hold', null],
+    [1099, NaN, 'hold', null], [1098, 1099, 'match', 1],
+  ] as const) {
+    const { source, line, requests } = fixture(t).revision('d'.repeat(40))
+    const final = [inside, after]
+    const clock = () => requests.length < 17 ? 100 : final.shift() ?? after
+    const result = await readReturn(source, line, clock)
+    assert.equal(requests.length, 17)
+    assert.deepEqual(final, [])
+    assert.deepEqual([result.kind, result.remainingMs], [expected, remaining], String(after))
+  }
+})
+
 test('stop at the first lost grant or review without another metadata request', async t => {
   for (const reason of ['expire', 'replace', 'holder', 'reclassify', 'deny']) {
     const { revision, clock, task, assignment, desk, at } = fixture(t)

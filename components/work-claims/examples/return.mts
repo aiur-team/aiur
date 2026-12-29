@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { isDeepStrictEqual as same } from 'node:util'
 import { activity } from '../../group-delivery/examples/activity.mts'
 import { recordOperations, type Permit } from '../../group-telemetry/examples/invocations.mts'
+import { validTime } from '../src/lease-store.ts'
 import { openDesk, type Location } from './desk.mts'
 import { reportDigest } from './handoff.mts'
 import { compareReturn, type Lead } from './lead.mts'
@@ -26,27 +27,45 @@ function ordinary({ pr, v1, head }: Lead, review: unknown) {
 const key = 'work-claims.compareReturn'
 const maxBytes = 16 * 1024 * 1024
 
-// Observe the clock at the comparison's own single-operation lookups, including the final one.
+// Only this adapter knows that the desk and comparison share one clock.
 function observeDesk(location: Location, lead: Lead, review: unknown, clock: () => number) {
+  const { expiresAtMs } = lead.assignment
   let sampledAt = 0, remainingMs: number | null = null
-  const desk = openDesk(location, () => sampledAt = clock())
+  function sample() {
+    const now = clock()
+    if (!validTime(now) || now < sampledAt) throw Error('unreliable clock')
+    sampledAt = now
+    return now
+  }
+  const desk = openDesk(location, sample)
   function lookup(op: string) {
     remainingMs = null
     if (!ordinary(lead, review)) return
     const row = desk.lookup(op)
     if (row && same(row.assignment, lead.assignment)) {
-      if (row.live && row.status === 'acknowledged') remainingMs = row.assignment.expiresAtMs - sampledAt
-      else if (Number.isSafeInteger(sampledAt) && sampledAt >= row.assignment.expiresAtMs) remainingMs = 0
+      if (row.live && row.status === 'acknowledged') remainingMs = expiresAtMs - sampledAt
+      else if (sampledAt >= expiresAtMs) remainingMs = 0
     }
     return row
   }
-  return { lookup, remaining: () => remainingMs }
+  // compareReturn samples once at the start and again after each live lookup, before a GET or a match.
+  function checkTime() {
+    const live = remainingMs !== null
+    remainingMs = null
+    const now = sample()
+    if (live) {
+      remainingMs = Math.max(0, expiresAtMs - now)
+      if (!remainingMs) throw Error('assignment expired')
+    }
+    return now
+  }
+  return { lookup, checkTime, remaining: () => remainingMs }
 }
 
 /**
  * Compare a single private worker line. The caller authenticates the sender as lead.holder
  * and supplies the original delivery, independent pins and a fresh ordinary review.
- * @returns A private reading at the last desk lookup. Only clock samples and call observations are recorded.
+ * @returns A private reading at the last shared clock sample. Only desk clock samples and call observations are recorded.
  */
 export async function readReturn({ location, lead, review, read, log, via, trigger }: Source, line: string, clock = Date.now) {
   let work: string | null = null
@@ -63,7 +82,7 @@ export async function readReturn({ location, lead, review, read, log, via, trigg
     if (line.replace(/\r?\n$/, '') !== JSON.stringify(returned)) return hold('expected the original worker line')
     const desk = observeDesk(location, lead, review, clock)
     const result = await log.call({ key, via, trigger },
-      () => compareReturn(lead, returned, desk, read, clock), r => r.kind === 'match' ? 'passed' : 'held')
+      () => compareReturn(lead, returned, desk, read, desk.checkTime), r => r.kind === 'match' ? 'passed' : 'held')
     const remainingMs = desk.remaining()
     if (result.kind === 'hold') {
       const digestMatch = returned?.report && typeof returned.digest === 'string' ? reportDigest(returned.report) === returned.digest : null

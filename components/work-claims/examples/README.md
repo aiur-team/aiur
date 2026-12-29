@@ -103,7 +103,7 @@ For a later revision, refresh the pins, review and original line. Run the same c
 
 Read the private JSON result. A `match` exits 0 and identifies the work and head. A `hold` exits 2 with a reason. Keep the original report and every open point.
 
-- `remainingMs` is the time left at the last confirmed desk reading. Zero means expiry was observed. A missing or null reading stays unknown.
+- `remainingMs` is the time left at the last shared clock reading. After each live desk lookup the adapter checks the same clock again before a request or match. Expiry at either reading gives a hold with zero left. An invalid or backward reading gives a hold with unknown time. The lease can change after the reading.
 - `digestMatch` compares the report with its attached digest. Even a delayed report can agree with its own digest. A match also requires the current assignment and independently verified metadata.
 - `helpersReported` repeats the worker's statement. Check the stopped worker and checkout separately.
 - `observed` covers this invocation only. It separates recorded comparisons and manual observations from expected operations with no evidence in `unknown`. Coverage is partial. The command cannot tell which steps outside it were manual. A missing count stays unknown.
@@ -123,7 +123,7 @@ The [offline exercise](return.test.mts) feeds two real worker commits through se
 
 ### Compare an already parsed report directly
 
-After the same authentication, independent pinning and ordinary review, an existing supervised reader can use the underlying operation.
+After the same authentication, independent pinning and ordinary review, an existing supervised reader can use the underlying operation. Here the desk decides liveness at lookup. The comparison clock may be independent and checks only the reading interval.
 
 ```ts
 import { openDesk } from './desk.mts'
