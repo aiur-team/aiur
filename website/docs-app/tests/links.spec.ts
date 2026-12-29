@@ -3,12 +3,43 @@ import { readFileSync, readdirSync, existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { publicSkills } from '../scripts/skills'
 import { catalog } from '../scripts/usage'
+import { comparePort, readPortInputs } from '../scripts/port-checks.mjs'
 
 const root = resolve('../..')
 const dist = resolve('../dist/docs')
 const { directory } = catalog(root)
 const operationIssues = new Set(Object.values(directory.plans).flatMap(plan => plan.issues.map(issue => issue.url)))
 const file = (path: string) => readFileSync(resolve(dist, path), 'utf8')
+
+// The public V0 audit links the exact tickets, PRs and original replay evidence.
+function withoutPortEvidence(html: string) {
+  const { revision, scenarios } = comparePort(readPortInputs())
+  const repo = 'https://github.com/aiur-team/aiur/'
+  const base = repo + 'blob/' + revision + '/docs/research/'
+  const files = ['README.md#what-the-checks-prove', '2026-12-29.md#what-changed-for-an-operator', 'components.md']
+  const sources = new Set(files.map(file => base + '2026-12-27-v0-outcomes/' + file))
+  sources.add(repo + 'blob/1b55e3546f5c88527a39357f55caa20446f679c5/docs/research/2026-12-27-v0-outcomes/2026-12-28.md#same-queue-two-readers')
+  sources.add(repo + 'issues/9906')
+  sources.add(repo + 'issues/9282')
+  const labels = new Map<string, string>()
+  for (const { file, id, n, later } of scenarios) {
+    sources.add(base + '2026-12-15-aiur-v1-component-review/implementation/integration/history/' + file + '.md#' + id.toLowerCase())
+    labels.set(repo + 'issues/' + n, '#' + n)
+    for (const pr of later?.prs ?? []) labels.set(repo + 'pull/' + pr, '#' + pr)
+  }
+  return html.replace(/<a href="([^"]+)"(?: data-v-[a-f0-9]+)?>([^<]+)<\/a>/g, (tag, href, label) => {
+    const marker = labels.get(href)
+    if (marker && (label === marker || label.endsWith(' ' + marker))) return label.slice(0, -marker.length)
+    return sources.has(href) ? label : tag
+  })
+}
+
+test('unrelated or mislabeled links remain visible to the public guide guard', () => {
+  for (const url of ['issues/1', 'pull/1', 'blob/v1/docs/research/private.md', 'issues/9096']) {
+    const link = '<a href="https://github.com/aiur-team/aiur/' + url + '">#1</a>'
+    expect(withoutPortEvidence(link)).toEqual(link)
+  }
+})
 
 test('public guides omit internal tickets, specifications and private context', () => {
   // The skills directory links to its actual plans and cited guides. Keep
@@ -25,7 +56,7 @@ test('public guides omit internal tickets, specifications and private context', 
       (attr, href) => sources.has(href.replaceAll('&amp;', '&')) ? '' : attr)
       : path === 'v1/overview.html' ? html.replace(/<a class="action-method" href="([^"]+)"[^>]*>/g,
         (tag,href) => operationIssues.has(href) && /aria-label="(?:Code|Listener|Automation|Event) GitHub issue for [\w.-]+"/.test(tag) ? '' : tag)
-      : html
+      : path === 'v1/legacy.html' ? withoutPortEvidence(html) : html
     expect(html, path).not.toMatch(/chatgpt\.com\/c\/|chatgpt\.site|khala\.aiur\.team\/join\/|<iframe|My review|aiur-library-1|node docs\/v1\.mts/)
     const bad = content.match(/data-section="tickets-and-specs"|Tickets (?:&amp;|&) specs|href="[^"]*\/docs\/(?:research|spec)\/|github\.com\/aiur-team\/aiur\/(?:issues|pull)\/\d+|\b(?:BO|V1)-\d+\b/)
     expect(bad?.[0], path).toBeUndefined()
@@ -63,7 +94,7 @@ test('handbook links and bookmarks resolve across every published page', () => {
       seen.add(url.href)
       let target = url.pathname.slice(6)
       if (!target || target.endsWith('/')) target += 'index'
-      if (!/\.(?:html|json|svg|md|txt)$/i.test(target)) target += '.html'
+      if (!/\.(?:html|json|svg|png|md|txt)$/i.test(target)) target += '.html'
       const anchor = decodeURIComponent(url.hash.slice(1))
       // Compositions are mounted on demand in the directory. Their call anchors
       // come from the owning guide instead of the initial directory shell.

@@ -1,19 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import { comparePort } from './port-checks.mjs'
+import { comparePort, readPortInputs } from './port-checks.mjs'
 
-const read = path => readFileSync(new URL('../../../'+path, import.meta.url), 'utf8')
-const root = 'docs/research/2026-12-27-v0-outcomes/'
-const history = 'docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/history/'
-const inputs = {
-  revision: JSON.parse(read('website/v1-source.json')).revision,
-  tickets: JSON.parse(read('website/public/build/snapshot.json')).plan.tickets,
-  reports: ['lifecycle', 'operations', 'landing', 'integration'].map(file => read(root+'cases/'+file+'.md')),
-  owners: ['lifecycle', 'stability', 'budget', 'operator', 'landing', 'ogm', 'integration', 'structure']
-    .flatMap(file => JSON.parse(read(history+file+'.json'))),
-  followup: read(root+'follow-up.md'),
-}
+const inputs = readPortInputs()
 
 test('keep V0 outcomes, ticket progress and later evidence distinct', () => {
   const { scenarios, totals } = comparePort(inputs)

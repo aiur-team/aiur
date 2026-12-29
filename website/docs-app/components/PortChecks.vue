@@ -46,7 +46,7 @@ function clear() {
 <template>
   <section class="audit vp-raw" aria-labelledby="baseline">
     <h3 id="baseline">200 V0 scenarios</h3>
-    <p>December 27, 2026 · Original results with follow-up checks.</p>
+    <p>Original results from December 27, 2026, with follow-up checks.</p>
     <div class="strip" aria-hidden="true">
       <span v-for="g in groups" :key="g.name" :style="{flex:g.total, background:g.color}"></span>
     </div>
@@ -73,7 +73,7 @@ function clear() {
       </header>
       <div class="pair">
         <div>
-          <b>{{ item.result }} · <a :href="examples+item.file+'.md#'+item.id.toLowerCase()">Case {{ item.id }}</a></b>
+          <b>{{ item.result }} <span aria-hidden="true">/</span> <a :href="examples+item.file+'.md#'+item.id.toLowerCase()">Case {{ item.id }}</a></b>
           <p>{{ item.original }}</p>
         </div>
         <div v-if="item.later">

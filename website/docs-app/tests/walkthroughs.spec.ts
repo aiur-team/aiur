@@ -18,7 +18,7 @@ test('Runner distinguishes inspection, a coordinated start and recovery by the o
   await flow.getByRole('link', {name: 'Recheck the original attempt'}).press('Enter')
   await expect(flow.locator('#step-2')).toBeFocused()
   await expect(flow.locator('[data-step="2"] .step-choice')).toContainText('unknown')
-  await expect(flow.locator('#step-5')).toContainText('ticket can advance')
+  await expect(flow.locator('#step-5')).toContainText('Reproduce the failure on the requested revision with the original test.')
 
   await flow.locator('#step-1 a').press('Enter')
   await expect(page).toHaveURL(/\?component=capability-routing#component-detail$/)
