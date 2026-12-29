@@ -4,13 +4,25 @@
 
 | Operator sees | Evidence |
 | --- | --- |
-| Delivery unconfirmed | The reply to the send went missing. Reopen the ticket and choose **Check & retry** to look up the original draft version. |
+| Delivery unconfirmed | The composer saved a pending version. Publication may have succeeded or the ticket may have closed before the host received it. |
 | Sent · transcript still unknown | The host found the message ID. The endpoint has not reported a queue receipt. |
 | Operator · queued | The endpoint queued the message. |
 | Operator · delivered | The endpoint confirmed delivery to the selected worker and attempt. The worker may still be waiting to read it. |
 | Operator · consumed | A turn on that attempt read this message. This leaves any [Request](TICKET.md#answer-a-review) open. |
 
 Message Delivery checks the session, direction and event time. On a `delivered` result the host includes `endpoint` with the message ID, worker, attempt and `observedMs`. Use the time the host checked that result for this reply reading. The original delivery may have happened earlier. A stale observation or a different recipient cannot advance the label.
+
+## Recover a pending reply
+
+Reopen the ticket with the same access and worker. Reopening sends nothing. Review your words, then choose **Check & retry** when you are ready to send. It checks the original draft ID and version first.
+
+- **Published.** The composer clears only the accepted version and never resends it.
+- **Definitely refused.** That click can send the saved words once as a new version.
+- **Unknown.** A missing remote receipt, lost answer or denied lookup keeps the original version pending. Editing the text cannot authorize a second send.
+
+If you edited the draft before clicking, the click can send your newer version once the earlier outcome is known. Edits made during the check stay in the composer.
+
+The [offline operator](README.md#offline-operator-demo) publishes by adding the reply to its private transcript synchronously. That record supplies every receipt. Nothing can still be in transit, so this session can confirm a refusal when an authorized lookup finds the exact pending version only in its drafts. Ending access clears both the transcript and the drafts.
 
 ## Run the installed check
 
@@ -26,6 +38,6 @@ printf '%s\n' '{"private":true,"type":"module"}' > "$consumer/package.json"
 (cd "$consumer" && node --input-type=module - "$consumer" "$tools") < components/dashboard/examples/build/verify-chat.mjs
 ```
 
-[The check](verify-chat.mjs) drives the installed ticket panel and composer at 390 and 1440 pixels. The Node host calls Message Delivery for dispatch and reconciliation, then projects authorized Conversations entries into Ticket Details. It checks for one dispatch across a lost reply, a visible gap for restricted history and a rejected send when access ends mid-flight. An earlier event and a receipt from another session leave the reply queued until the matching delivery arrives.
+[The check](verify-chat.mjs) drives the installed ticket panel and composer at 320, 390 and 1440 pixels. The Node host calls Message Delivery for dispatch and reconciliation, then projects authorized Conversations entries into Ticket Details. It checks for one dispatch across a lost reply, a visible gap for restricted history and a rejected send when access ends mid-flight. An earlier event and a receipt from another session leave the reply queued until the matching delivery arrives.
 
-The [operator demo](operator-ticket.ts) assumes queueing. Here the host simulates publication, storage, grants and endpoint reports separately. No live worker, Khala, registry or provider is required.
+The [operator check](verify-operator.mjs) closes the ticket immediately before and after publication and reopens it in the same session. The [demo](operator-ticket.ts) assumes queueing. The separate chat check simulates storage, grants, publication and endpoint reports, including missing, denied and lost lookups after an interruption. No live worker, Khala, registry or provider is required.
