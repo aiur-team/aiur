@@ -73,10 +73,15 @@ function observe(git: ReturnType<typeof reader>, scopes: readonly string[]) {
   }
 }
 
+/** A hosted observation must finish within ten minutes on the same clock, without a backwards jump. */
+export function freshReading(start: number, now: number) {
+  const age = now - start
+  return age >= 0 && age < maxAgeMs
+}
+
 function upstreamState(value: unknown, { repoId, ref, head }: { repoId: string, ref: string, head: string }, now: number) {
   if (!record(value) || value.repoId !== repoId || value.ref !== ref || typeof value.head !== 'string' || !commit.test(value.head) || typeof value.observedAtMs !== 'number') return 'unknown'
-  const age = now - value.observedAtMs
-  if (!(age >= 0 && age < maxAgeMs)) return 'unknown'
+  if (!freshReading(value.observedAtMs, now)) return 'unknown'
   return value.head === head ? 'same' : 'different'
 }
 

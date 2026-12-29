@@ -7,13 +7,15 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test, { type TestContext } from 'node:test'
 import { assignmentDigest, createDesk, openDesk } from './desk.mts'
+import { reportDigest } from './handoff.mts'
+import { compareReturn } from './lead.mts'
 import { observed, type Input } from './observed.mts'
 
 const command = join(import.meta.dirname, 'observed.mts')
 const now = 1_000_000, writer = 257914776, owner = 1020682, repo = 1241902373
 type Row = Record<string, unknown>
 
-function fixture(t: TestContext) {
+function fixture(t: TestContext, extra: string[] = []) {
   const home = mkdtempSync(join(realpathSync(tmpdir()), 'claims-observed-')), checkout = join(home, 'private-checkout')
   t.after(() => rmSync(home, { recursive: true, force: true }))
   mkdirSync(join(checkout, 'src'), { recursive: true })
@@ -28,10 +30,11 @@ function fixture(t: TestContext) {
   git('init', '--quiet', '--template=', '--initial-branch=v1')
   const base = save('one\n')
   git('checkout', '-qb', 'work/42')
+  for (const path of extra) writeFileSync(join(checkout, path), 'added\n')
   const head = save('two\n')
-  const location = createDesk(join(home, 'desk.sqlite'), String(repo)), desk = () => openDesk(location, () => 100)
+  const location = createDesk(join(home, 'desk.sqlite'), String(repo)), desk = (time = 100) => openDesk(location, () => time)
   const assignment = desk().reserve({
-    action: 'acquire', repoId: String(repo), workKey: '42', holder: 'peer-1', op: 'first', scopes: ['src/a.ts'],
+    action: 'acquire', repoId: String(repo), workKey: '42', holder: 'peer-1', op: 'first', scopes: ['src/a.ts', ...extra],
     expectedGeneration: '0', ttlMs: 1000, base, packetDigest: 'b'.repeat(64),
   })
   assert.ok(typeof assignment === 'object')
@@ -81,6 +84,238 @@ function fixture(t: TestContext) {
   }
   return { home, checkout, git, save, base, head, desk, assignment, linked, run, job, check, pull, list, folder, at, host, input, look, open, held }
 }
+
+async function peer(t: TestContext, extra: string[] = []) {
+  const f = fixture(t, extra), result = await f.look()
+  assert.ok(result.kind === 'report')
+  const { report, digest } = result
+  // The lead never has a copy of the worker's checkout.
+  rmSync(f.checkout, { recursive: true })
+  const lead = { assignment: f.assignment, holder: 'peer-1', pr: 7, author: writer, branch: 'work/42', v1: f.pull.base.sha, head: f.head }
+  const at = { ...f.at, files: f.at.pull + '/files?per_page=100&page=1', v1: 'repos/aiur-team/aiur/git/ref/heads/v1' }
+  const repository = { id: repo, full_name: 'aiur-team/aiur', fork: false }
+  const files = [{ filename: 'src/a.ts', status: 'modified' }, ...extra.map(filename => ({ filename, status: 'added' }))]
+  const pull = { ...f.pull, base: { ...f.pull.base, repo: repository }, head: { ...f.pull.head, repo: repository },
+    title: 'Update a file', body: null, labels: [], auto_merge: null, changed_files: files.length }
+  const host: Record<string, unknown> = { ...f.host, [at.pull]: pull, [at.files]: files,
+    [at.v1]: { ref: 'refs/heads/v1', object: { type: 'commit', sha: lead.v1 } } }
+  const calls: string[] = []
+  const read = async (path: string) => {
+    calls.push(path)
+    if (!(path in host)) throw Error('private provider response')
+    return structuredClone(host[path])
+  }
+  const returned = { report, digest }
+  const compare = () => compareReturn(lead, returned, f.desk(), read, () => now)
+  return { ...f, host, at, pull, lead, returned, read, calls, compare, files }
+}
+
+test('lead compares a real worker return with the current PR, without changing the desk', async t => {
+  const { compare, assignment, desk, calls, returned, at, head, pull, check, job, run, files } = await peer(t)
+  // Direct review of the worker report and independently supplied GitHub metadata.
+  assert.deepEqual([pull.head.sha, run.head_sha, job.head_sha, check.head_sha], [head, head, head, head])
+  assert.deepEqual([run.conclusion, job.conclusion, check.conclusion], ['success', 'success', 'success'])
+  assert.equal(files.length, pull.changed_files)
+  assert.deepEqual(files.map(file => file.filename), returned.report.committed.paths)
+  assert.deepEqual(returned.report.committed.paths, assignment.scopes)
+  assert.deepEqual(await compare(), {
+    kind: 'match', assignment: assignment.digest, reportDigest: returned.digest, pr: 7, author: writer,
+    branch: 'work/42', v1: pull.base.sha, head, paths: 1, hosted: 'passed', checkoutReported: 'clean', helpersReported: 'stopped',
+  })
+  assert.deepEqual(calls.filter(path => [at.pull, at.files, at.checks].includes(path)), [at.pull, at.checks, at.files, at.pull, at.checks])
+  assert.deepEqual(desk().lookup('first'), { assignment, status: 'acknowledged', live: true })
+})
+
+test('lead refuses an earlier return for the same work and rejects inconsistent reports before reading GitHub', async t => {
+  const { lead, returned, compare, calls, read, desk, assignment } = await peer(t)
+  const check = (value: unknown) => compareReturn(lead, value, desk(), read)
+  for (const change of [
+    { head: 'd'.repeat(40) }, { base: lead.v1 }, { branch: 'work/other' }, { assignment: '1'.repeat(64) },
+    { helpersReported: 'running' }, { helpersReported: 'unknown' }, { upstreamReported: 'unknown' }, { open: ['check hosted failed'] },
+    { checksReported: [{ name: 'unit', result: 'passed' }] }, { checksReported: [{ name: 'hosted', result: 'unknown' }] },
+    { committed: { paths: ['src/a.ts'], outOfScope: 1 } }, { committed: { paths: ['src/a.ts', 'src/a.ts'], outOfScope: 0 } },
+    { committed: { paths: ['private-file'], outOfScope: 0 } }, { uncommitted: { inScope: 0, outOfScope: 1, hidden: 0 } },
+    { uncommitted: { inScope: 1, outOfScope: 0, hidden: 0 } }, { uncommitted: { inScope: 0, outOfScope: 0, hidden: 1 } },
+    { clean: true },
+  ] as const) {
+    const report = { ...returned.report, ...change }
+    const digest = reportDigest(report as typeof returned.report)
+    assert.equal((await check({ report, digest })).kind, 'hold')
+  }
+  for (const value of [null, {}, { ...returned, digest: 'a'.repeat(64) }, { ...returned, extra: true }])
+    assert.equal((await check(value)).kind, 'hold')
+  const swapped = { ...assignment, generation: '2' }
+  swapped.digest = assignmentDigest(swapped)
+  const report = { ...returned.report, assignment: swapped.digest }
+  assert.equal((await compareReturn({ ...lead, assignment: swapped }, { report, digest: reportDigest(report) }, desk(), read)).kind, 'hold')
+  assert.equal((await compareReturn({ ...lead, holder: 'another' }, returned, desk(), read)).kind, 'hold')
+  assert.deepEqual(calls, [])
+  assert.equal((await compare()).kind, 'match')
+})
+
+test('lead compares all file pages, including their count, path identity and change kind', async t => {
+  const { compare, files, host, at, pull } = await peer(t, Array.from({ length: 100 }, (_, i) => 'src/extra-' + i))
+  const second = at.files.replace('&page=1', '&page=2')
+  host[at.files] = files.slice(0, 100).reverse()
+  host[second] = [{ ...files[100], previous_filename: null }]
+  assert.equal((await compare()).kind, 'match')
+  for (const rows of [null, [], [files[0]], files.slice(0, 100), [files[100], files[0]], [{ filename: 'private-path', status: 'modified' }],
+    [{ ...files[100], previous_filename: 'old' }], [{ ...files[100], status: 'renamed' }], [{ ...files[100], status: 'removed' }],
+    [{ ...files[100], status: 'unknown' }], [{ filename: files[100].filename }]]) {
+    host[second] = rows
+    const answer = await compare()
+    assert.equal(answer.kind, 'hold')
+    assert.doesNotMatch(JSON.stringify(answer), /private|extra-|src\//)
+  }
+  host[second] = files.slice(100)
+  for (const count of [100, 102, '101', undefined]) {
+    host[at.pull] = { ...pull, changed_files: count }
+    assert.equal((await compare()).kind, 'hold')
+  }
+})
+
+test('lead never takes a worker green in place of the current job or a complete reading', async t => {
+  const { lead, returned, desk, at, read, run, job, check, list, files } = await peer(t)
+  const answers = (conclusion: string) => ({
+    [at.runs]: list('workflow_runs', { ...run, conclusion }), [at.jobs]: list('jobs', { ...job, conclusion }),
+    [at.checks]: list('check_runs', { ...check, conclusion }),
+  })
+  for (const overrides of [answers('failure'), answers('cancelled'), { [at.jobs]: null }, { [at.runs]: list('workflow_runs') },
+    { [at.checks]: list('check_runs', { ...check, app: { id: 1 } }) }, { [at.checks]: { total_count: 2, check_runs: [check] } }]) {
+    const result = await compareReturn(lead, returned, desk(), path => Object.hasOwn(overrides, path) ? Promise.resolve(overrides[path]) : read(path))
+    assert.equal(result.kind, 'hold')
+  }
+  const metadata = await compareReturn(lead, returned, desk(), async path =>
+    path === at.files ? [{ ...files[0], get patch() { throw Error('never inspect this') } }] : read(path))
+  assert.equal(metadata.kind, 'match')
+})
+
+test('lead checks the exact maintainer, target, work branch and ordinary triage before proceeding', async t => {
+  const { lead, returned, desk, at, read, calls, pull, host } = await peer(t)
+  const check = () => compareReturn(lead, returned, desk(), read)
+  for (const change of [{ author: owner }, { v1: '6'.repeat(40) }, { pr: 8 }])
+    assert.equal((await compareReturn({ ...lead, ...change }, returned, desk(), read)).kind, 'hold')
+  for (const row of [{ ...pull, head: { ...pull.head, repo: { ...pull.head.repo, fork: true } } },
+    { ...pull, labels: [{ name: 'donate:open' }] }, { ...pull, auto_merge: {} }, { ...pull, user: { id: 7, type: 'User' } }]) {
+    calls.length = 0
+    host[at.pull] = row
+    assert.equal((await check()).kind, 'hold')
+    assert.deepEqual(calls, [at.pull])
+  }
+})
+
+test('lead keeps sensitive changes on hold even when the assignment names them', async t => {
+  const { compare } = await peer(t, ['src/credentials.ts'])
+  assert.equal((await compare()).kind, 'hold')
+})
+
+test('lead detects movement across the file read, even a different green job or check suite', async t => {
+  const { lead, returned, desk, at, read, pull, run, job, check, list } = await peer(t)
+  const later: Record<string, unknown>[] = [
+    { [at.pull]: { ...pull, changed_files: 2 } }, { [at.pull]: { ...pull, title: 'Donate' } },
+    { [at.pull]: { ...pull, head: { ...pull.head, sha: '7'.repeat(40) } } },
+    { [at.v1]: { ref: 'refs/heads/v1', object: { type: 'commit', sha: '7'.repeat(40) } } },
+    { [at.jobs]: list('jobs', { ...job, id: 701 }), [at.checks]: list('check_runs', { ...check, id: 701 }) },
+    { [at.runs]: list('workflow_runs', { ...run, check_suite_id: 801 }), [at.checks]: list('check_runs', { ...check, check_suite: { id: 801 } }) },
+  ]
+  for (const change of later) {
+    let after = false
+    const result = await compareReturn(lead, returned, desk(), async path => {
+      if (path === at.files) after = true
+      return after && path in change ? change[path] : read(path)
+    })
+    assert.ok(after)
+    assert.equal(result.kind, 'hold')
+  }
+})
+
+test('lead pins the PR before asking a reader that refreshes its own cached object', async t => {
+  const { lead, returned, desk, read, at, pull, linked, run, check, list } = await peer(t)
+  const older = { ...linked.base, sha: '6'.repeat(40) }
+  const cached = { ...pull }
+  const links = { pull_requests: [{ ...linked, base: older }] }
+  const result = await compareReturn(lead, returned, desk(), async path => {
+    if (path === at.pull) {
+      cached.base = pull.base
+      return cached
+    }
+    if (path === at.v1) cached.base = { ...pull.base, sha: older.sha }
+    if (path === at.runs) return list('workflow_runs', { ...run, ...links })
+    if (path === at.checks) return list('check_runs', { ...check, ...links })
+    return read(path)
+  })
+  assert.equal(result.kind, 'hold')
+})
+
+test('lead stops reading on lease loss before the second observation', async t => {
+  const { lead, returned, desk, at, read, calls, assignment, compare } = await peer(t)
+  const expired = desk(assignment.expiresAtMs)
+  const late = await compareReturn(lead, returned, desk(), async path => {
+    if (path === at.files) assert.equal(expired.lookup('first')?.live, false)
+    return read(path)
+  })
+  assert.equal(late.kind, 'hold')
+  assert.equal(calls.at(-1), at.files)
+  calls.length = 0
+  assert.equal((await compare()).kind, 'hold')
+  assert.deepEqual(calls, [])
+})
+
+test('lead stops before the next request after losing desk access, even if it could recover', async t => {
+  const { read, at, calls, lead, returned, desk } = await peer(t)
+  const active = desk()
+  let missed = false
+  const sometimes = { lookup(op: string) {
+    if (!missed && calls.at(-1) === at.runs) {
+      missed = true
+      throw Error('private journal path')
+    }
+    return active.lookup(op)
+  } }
+  const result = await compareReturn(lead, returned, sometimes, read)
+  assert.equal(result.kind, 'hold')
+  assert.doesNotMatch(JSON.stringify(result), /private/)
+  assert.equal(calls.at(-1), at.runs)
+})
+
+test('lead refuses an old reading, a changed caller or a return the desk has already recorded', async t => {
+  const { lead, returned, desk, at, calls, read } = await peer(t)
+  const active = desk()
+  for (const elapsed of [599_999, 600_000, -1]) {
+    let time = now
+    const answer = await compareReturn(lead, returned, active, path => {
+      if (path === at.files) time = now + elapsed
+      return read(path)
+    }, () => time)
+    assert.equal(answer.kind, elapsed === 599_999 ? 'match' : 'hold')
+  }
+  const refreshed = structuredClone(lead)
+  const result = await compareReturn(refreshed, returned, active, path => {
+    if (path === at.files) refreshed.v1 = 'b'.repeat(40)
+    return read(path)
+  })
+  assert.equal(result.kind, 'hold')
+  assert.ok(active.returnEvidence(lead.assignment, returned.digest))
+  calls.length = 0
+  assert.equal((await compareReturn(lead, returned, active, read)).kind, 'hold')
+  assert.deepEqual(calls, [])
+})
+
+test('lead refuses a replacement even at the last observation', async t => {
+  const { lead, returned, desk, at, read, assignment } = await peer(t)
+  let answers = 0
+  const result = await compareReturn(lead, returned, desk(), async path => {
+    if (path === at.checks && ++answers === 2) {
+      const active = desk()
+      assert.ok(active.reconcile(assignment, { workerStopped: true, checkoutChecked: true, digest: '7'.repeat(64) }))
+      const next = active.reserve({ ...assignment, action: 'acquire', op: 'next', expectedGeneration: '1', ttlMs: 1000 })
+      assert.ok(typeof next === 'object' && active.acknowledge(next))
+    }
+    return read(path)
+  })
+  assert.equal(desk().lookup('next')?.live, true)
+  assert.equal(result.kind, 'hold')
+})
 
 test('the hosted check of this head completes a report that the desk records', async t => {
   const { look, head, assignment, desk } = fixture(t), result = await look()
