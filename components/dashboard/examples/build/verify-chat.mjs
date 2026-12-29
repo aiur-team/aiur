@@ -1,6 +1,7 @@
 // Installed Build and Chat in Chromium. Only the local Node host can see delivery and transcript sources.
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
 import { isDeepStrictEqual as same } from 'node:util'
@@ -10,6 +11,8 @@ import { deliver } from '@aiur/message-delivery/receipts'
 const [root,toolsRoot] = process.argv.slice(2)
 assert(root && toolsRoot,'Pass separate installed consumer and browser tools directories')
 const tools = createRequire(resolve(toolsRoot,'package.json'))
+const consumer = createRequire(resolve(root,'package.json'))
+const css = ['build','build-ticket'].map(name=>readFileSync(consumer.resolve('@aiur/dashboard/'+name+'.css'),'utf8')).join('\n')
 const { chromium,expect } = tools('@playwright/test')
 const bundle = await tools('esbuild').build({
   stdin:{resolveDir:resolve(root),contents:`
@@ -114,16 +117,19 @@ function host() {
   }
 }
 
-async function check(browser,width) {
-  const phone = width===390, errors = [], local = host()
-  const page = await browser.newPage({offline:true,serviceWorkers:'block',viewport:{width,height:820},hasTouch:phone})
+async function check(browser,width,theme) {
+  const phone = width<=390, errors = [], local = host()
+  const page = await browser.newPage({offline:true,serviceWorkers:'block',colorScheme:theme,
+    viewport:{width,height:width===320 ? 568 : 820},hasTouch:phone,isMobile:phone})
   page.setDefaultTimeout(5000)
   try {
     const url = 'https://dashboard.invalid/build'
+    const html = '<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,">'+
+      '<style>body{margin:0}'+css+'</style><body class="aiur-build" data-theme="'+theme+'"><main class="build-body"></main>'
     page.on('pageerror',error=>errors.push(error.message))
     await page.route('**/*',route=>{
       if (route.request().isNavigationRequest() && route.request().url()===url)
-        return route.fulfill({body:'<link rel="icon" href="data:,"><main></main>',contentType:'text/html'})
+        return route.fulfill({body:html,contentType:'text/html'})
       errors.push('network request')
       return route.abort()
     })
@@ -143,19 +149,29 @@ async function check(browser,width) {
     await page.addScriptTag({content:bundle.outputFiles[0].text})
     await page.evaluate(({key,viewer,thread,attempt,now})=>{
       const drafts = new Map()
+      let selected, retire
       const open = build.ticketPanel({
         read:key=>window.readTicket(key),earlier:async()=>({status:'unavailable'}),
         subscribe(_key,notify) { window.notify=notify; return ()=>{ delete window.notify } },
       },()=>now,{chat:build.ticketChat({
-        drafts,thread:target=>target.attempt===attempt ? thread : null,
+        drafts:{
+          get(id) { if (window.interruptEdit) retire = true; return drafts.get(id) },
+          set(id,draft) { drafts.set(id,draft) },
+        },
+        thread(target) {
+          if (retire) selected = false
+          return target.attempt===attempt ? thread : null
+        },
         send:(target,message)=>window.sendChat(target,message),
         lookup:(target,query)=>window.lookupChat(target,query),
       })})
       window.reopen = ()=>{
         window.life?.abort()
         const life = window.life = new AbortController()
+        selected = true
+        retire = window.interruptEdit = false
         open({key,viewer,root:document.querySelector('main'),title:'Layout',signal:life.signal,
-          current:()=>!life.signal.aborted,close:()=>life.abort()})
+          current:()=>selected && !life.signal.aborted,close:()=>life.abort()})
       }
       window.reopen()
     },{key,viewer,thread:scope.thread,attempt,now})
@@ -172,7 +188,19 @@ async function check(browser,width) {
     await expect(log).toContainText('Preview ready')
     await expect(log).toContainText('Some entries are unavailable')
     await expect(log).not.toContainText('PRIVATE')
+    await expect(page.locator('body')).toHaveCSS('color-scheme',theme)
+    await expect(input).toBeInViewport()
     await input.fill(note)
+    // Retire the selection between reading the saved draft and writing the next version.
+    await input.evaluate(field=>{
+      window.interruptEdit = true
+      field.value = 'Retired edit'
+      field.dispatchEvent(new Event('input'))
+    })
+    await expect(input).toHaveCount(0)
+    await page.evaluate(()=>window.reopen())
+    await expect(input).toHaveValue(note)
+    assert.equal(sends,0)
     await press('Send')
     await expect(page.getByRole('status')).toHaveText('Delivery unconfirmed')
     await page.evaluate(()=>window.reopen())
@@ -210,11 +238,11 @@ async function check(browser,width) {
     assert.equal(local.issued.length,1)
     assert.deepEqual(await page.evaluate(()=>performance.getEntriesByType('resource').map(entry=>entry.name)),[])
     assert.deepEqual(errors,[])
-    console.log(width,'one publication, one lookup, one dispatch · unknown → queued → delivered → consumed · late send denied')
+    console.log(width,theme,'retired edit discarded · one publication, one lookup, one dispatch · unknown → queued → delivered → consumed · late send denied')
   } finally { await page.close() }
 }
 
 const browser = await chromium.launch({executablePath:process.env.CHROME||'/usr/bin/chromium',
   args:['--disable-background-networking','--host-resolver-rules=MAP * ~NOTFOUND']})
-try { for (const width of [390,1440]) await check(browser,width) }
+try { for (const width of [320,390,1440]) for (const theme of ['dark','light']) await check(browser,width,theme) }
 finally { await browser.close() }

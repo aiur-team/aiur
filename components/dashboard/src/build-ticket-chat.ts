@@ -19,20 +19,32 @@ export type TicketChatHost = {
  */
 export function ticketChat(host: TicketChatHost) {
   return ({ root, key, revision, viewer, attempt, signal, current }: TicketSlot) => {
-    if (!attempt || signal.aborted || !current()) return
+    let retired = false
+    const live = () => !retired && !signal.aborted
+    const selected = () => live() && current() && live()
+    if (!attempt || !selected()) return
     const target = Object.freeze({ key, viewer:Object.freeze(viewer), revision, attempt })
     const thread = host.thread(target)
-    if (!thread?.trim() || signal.aborted || !current()) return
+    if (!thread?.trim() || !selected()) return
     const active = () => {
-      try { return !signal.aborted && current() && host.thread(target) === thread && !signal.aborted }
-      catch { return false }
+      if (retired) return false
+      try {
+        if (selected() && host.thread(target) === thread && selected()) return true
+      } catch { /* The host can withdraw the selection during a lookup. */ }
+      retire()
+      return false
     }
     const { actor, account, grantRevision, grant, instance } = viewer
     const scope = { account, project:key.project, thread, attempt }
     // BO-60 already scopes by account, project, thread and attempt. Prevent an opening or grant from borrowing another draft.
     const id = (inner: string) => JSON.stringify([actor,grantRevision,grant,instance,key.repository,key.ticket,key.generation,inner])
     const drafts: Drafts = {
-      get(name) { return active() ? host.drafts.get(id(name)) : undefined },
+      get(name) {
+        if (!active()) return
+        const saved = host.drafts.get(id(name))
+        // A read can retire this input before the composer restores the saved words.
+        return active() ? saved : undefined
+      },
       set(name,draft) { if (active()) host.drafts.set(id(name),draft) },
     }
     const form = node('div','cv-in')
@@ -42,6 +54,16 @@ export function ticketChat(host: TicketChatHost) {
     const send = button('cv-send','Send',()=>void submit())
     const status = node('div','cv-feedback')
     status.setAttribute('role','status')
+    let unbind: (()=>void) | undefined
+    function retire() {
+      retired = true
+      signal.removeEventListener('abort',retire)
+      unbind?.()
+      input.value = ''
+      input.onkeydown = input.oninput = null
+      form.remove()
+      status.remove()
+    }
     const composer = bindComposer({
       input, drafts, scope,
       onSend: async message => active() ? host.send(target,message,signal) : {status:'denied'},
@@ -52,6 +74,10 @@ export function ticketChat(host: TicketChatHost) {
         if (!state.sending && state.unsettled) status.textContent = 'Delivery unconfirmed'
       },
     })
+    // A saved draft can close this opening before bindComposer returns its disposer.
+    if (retired || !active()) return composer.dispose()
+    unbind = composer.dispose
+    signal.addEventListener('abort',retire,{once:true})
     async function submit() {
       if (!active() || send.disabled) return
       status.textContent = ''
@@ -67,12 +93,6 @@ export function ticketChat(host: TicketChatHost) {
       void submit()
     }
     input.oninput = () => { if (!composer.state.unsettled) status.textContent = '' }
-    signal.addEventListener('abort', () => {
-      composer.dispose()
-      input.value = ''
-      input.onkeydown = input.oninput = null
-      root.replaceChildren()
-    }, {once:true})
     form.append(input,send)
     root.append(form,status)
   }
