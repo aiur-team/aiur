@@ -8,6 +8,7 @@ import { buildGantt } from '../../src/build-gantt.ts'
 import { buildOrder, type BuildOrderRead } from '../../src/build-order.ts'
 import { buildUsage, type UsageSample } from '../../src/build-usage.ts'
 import { buildFleet, type FleetSample } from '../../src/build-fleet.ts'
+import { operatorExecutor } from './operator-executor.ts'
 import { operatorTicket, type TicketInput } from './operator-ticket.ts'
 
 type Runs = NonNullable<BuildHost['runs']>
@@ -55,8 +56,9 @@ function operator(root: HTMLElement, frames: Frame[]) {
   }
   const panels = buildFleet(() => frame.fleet, runs)
   const ticket = operatorTicket(() => frame,signal)
+  const executor = operatorExecutor(() => frame,signal,() => { if (build!=='invalidRoute') build.refresh() })
   const build = mountBuild(root,{
-    path:'/build', binding:frame.binding, signal, ticket, runs,
+    path:'/build', binding:frame.binding, signal, ticket, runs, executor,
     newStarts:localPause(()=>frame.stamp),
     history:buildLinks(window),
     theme:matchMedia('(prefers-color-scheme: light)').matches?'light':'dark',

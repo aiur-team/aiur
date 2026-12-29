@@ -38,6 +38,10 @@ export type BuildView = Context & {
   open(id: string, generation: string, origin: HTMLElement): void
 }
 type Slot = (context: BuildView) => void
+/** One authorized redraw for a contribution that stays mounted next to the board. */
+export type ExecutorView = Pick<BuildView,'stamp'|'current'|'accepts'|'asOfMs'>
+/** Call check after any host code that ran during an update. Build then asks the panel that is shown now to update again. */
+type ExecutorSlot = (context: Pick<Context,'root'|'signal'> & { check: () => void }) => (view: ExecutorView) => void
 type Selection = { id: string, generation: string, opener?: string }
 type Render = { stamp: BuildStamp, all: Board }
 
@@ -67,6 +71,8 @@ export type BuildHost = {
   /** Owner-projected Requests addressed to this user. Requires a separately authorized Commands route. */
   commands?: { stamp: BuildStamp, recipient: string, complete: boolean, count: number } | null
   ticket?: (context: TicketContext) => void
+  /** Optional panel below every view. Its signal ends with this access or when the host removes the panel. */
+  executor?: ExecutorSlot
   links?: Partial<Record<Page, () => void>>
 }
 const fields = ['actor','account','project','repository','grantRevision','executor','epoch','grant'] as const
@@ -156,6 +162,7 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
   let navigation: ReturnType<BuildHistory>
   let last: BuildStamp | undefined, active: AbortController | undefined, timer: number | undefined
   let selected: (Selection & {continuity:object}) | undefined, panel: AbortController | undefined
+  let footer: { slot: ExecutorSlot, life: AbortController, update?: ReturnType<ExecutorSlot>, show?: () => void } | undefined
   const links: Partial<Record<Page, () => void>> = {}
   for (const [name, run] of Object.entries(host.links ?? {})) {
     if (name !== 'Commands' && typeof run === 'function') links[name as Page] = () => { if (active && current(active)) run() }
@@ -181,6 +188,8 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
     selected = undefined
     state.filters.clear()
     delete state.reopen
+    closeFooter()
+    if (turn !== revision) return false
     retire()
     if (turn !== revision || life.signal.aborted) return false
     frame.linkCommands()
@@ -198,6 +207,61 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
       if (last && count(now) && now < last.expiresAtMs && matches(last, host.current())) return owns(owner)
     } catch { /* The host can revoke a grant between input and paint. */ }
     return owns(owner) ? unavailable() : false
+  }
+
+  // Host code can end or replace its session before dispose runs. The old panel must not act for either.
+  const hosted = () => host.signal === source && !source.aborted
+  function closeFooter() {
+    const old = footer
+    footer = undefined
+    if (!old) return
+    old.life.abort()
+    checkFooter()
+  }
+
+  // Host code can refresh Build, replace the panel and then end access in one call. So only Build decides,
+  // for the panel shown now. Every update runs here and none runs inside another. A host that never settles gets no panel until the next refresh.
+  let checking = false, again = false
+  function checkFooter() {
+    again = true
+    if (checking) return
+    checking = true
+    for (let left = 4; again && left; left--) {
+      again = false
+      if (!active || !current(active)) continue
+      if (!hosted() || footer?.slot !== host.executor) closeFooter()
+      else footer?.show?.()
+    }
+    if (again) closeFooter()
+    checking = false
+  }
+
+  // The panel keeps its own elements, so typing and reading continue while the board is replaced.
+  function showFooter(gate: Pick<ExecutorView,'stamp'|'current'|'accepts'>) {
+    const slot = hosted() ? host.executor : undefined
+    if (footer?.slot !== slot) closeFooter()
+    if (!slot || !gate.current()) return
+    const mounted = footer ??= { slot, life: new AbortController() }
+    const bound = () => footer === mounted && host.executor === slot && hosted()
+    const live = () => bound() && gate.current() && bound()
+    try {
+      if (!mounted.update) {
+        const area = node('div'), { signal } = mounted.life
+        area.style.display = 'contents'
+        signal.addEventListener('abort',()=>area.remove(),{once:true})
+        frame.body.append(area)
+        mounted.update = slot({ root:area, signal, check:checkFooter })
+      }
+      const { update } = mounted
+      mounted.show = () => {
+        try {
+          const asOfMs = host.now()
+          if (!live()) return checkFooter()
+          update({ stamp:{...gate.stamp}, asOfMs, current:live, accepts:sample=>gate.accepts(sample) && live() })
+        } catch { if (footer === mounted) closeFooter() }
+      }
+      checkFooter()
+    } catch { if (footer === mounted) closeFooter() }
   }
 
   function show(row: Ticket, origin: HTMLElement | undefined, owner: AbortController,
@@ -253,6 +317,7 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
       slot?.({ ...gate, stamp:{...stamp}, lifetime:life.signal, menu:frame.menu, heading:frame.heading,
         current:()=>current(owner) && host.newStarts === slot })
     } catch { /* A missing Runtime control does not disable the board. */ }
+    showFooter(gate)
     if (!current(owner)) return
     const visit = navigation?.begin(state.view,gate.current)
     const display = { ...state, density: state.density ?? (small ? 'line' : 'full') }
@@ -356,6 +421,7 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
         if (!current(owner)) return
         const delay = data.stamp.expiresAtMs - host.now()
         if (owns(owner)) timer = window.setTimeout(expire, Math.min(2_147_483_647, delay))
+        if (!hosted()) closeFooter()
       }
       expire()
       return owns(owner)
@@ -372,6 +438,7 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
     if (life.signal.aborted) return
     life.abort()
     observer.disconnect()
+    closeFooter()
     retire()
     frame.root.remove()
     source.removeEventListener('abort',dispose)
