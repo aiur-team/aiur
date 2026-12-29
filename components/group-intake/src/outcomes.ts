@@ -133,6 +133,8 @@ function unusable({ project, source, revision, by, atMs, text: whole, pieces }: 
 /**
  * Save all outcomes of one message in one step, before anybody answers it. The same message again changes nothing.
  * An edit or a later message replaces only the outcomes that it names, and the replaced words stay.
+ *
+ * Another split of a saved revision is refused. A revision without work is the exception: only its number was kept, so it can still be saved with work.
  */
 export function recordOutcomes(message: Message, store: OutcomeStore): Recorded {
   // From here on only this copy counts.
@@ -176,7 +178,8 @@ export function recordOutcomes(message: Message, store: OutcomeStore): Recorded 
     for (const { part, of } of changed) wrote.set(part, wrote.get(part) ?? of ?? { ref: 'O' + now.next(), version: 0 })
     for (const piece of changed) {
       const { part, quote } = piece, { ref } = wrote.get(part)!, versions = outcomes.get(ref)?.versions ?? []
-      const content = piece.kind === 'withdrawal' ? { ...structuredClone(versions.at(-1)!), withdrawn: true } : {
+      // A withdrawal has no steps and no release. Tickets and open requests stay with the version that sent them.
+      const content = piece.kind === 'withdrawal' ? { summary: versions.at(-1)!.summary, check: versions.at(-1)!.check, steps: [], withdrawn: true } : {
         summary: piece.summary, check: piece.check, steps: piece.steps.map(({ workKey, needs, conflicts = [] }) => ({ workKey, needs, turn: 0, conflicts: conflicts.map(({ of, workKey }) => ({ ref: asks.some(ask => ask.part === of) ? wrote.get(of)!.ref : of, workKey })) })), withdrawn: false,
       }
       versions.push({ ...content, source, revision, part, by, quote, atMs, link })
@@ -251,8 +254,8 @@ export async function coverOutcome({ project, ref, version, actor }: Seen & { pr
    */
   async function lookBack() {
     const { resolve } = desk.tracker
-    const open = enter(store, project, true, ledger => (ledger.outcomes.get(ref)?.versions ?? []).flatMap(({ steps, withdrawn }, at, { length }) => steps.flatMap((step, i) =>
-      step.filed && step.why && (at + 1 < length || withdrawn || disputes(ledger, ref, step).length) ? { at, i, workKey: step.workKey, needs: step.needs } : [])))
+    const open = enter(store, project, true, ledger => (ledger.outcomes.get(ref)?.versions ?? []).flatMap(({ steps }, at, { length }) => steps.flatMap((step, i) =>
+      step.filed && step.why && (at + 1 < length || disputes(ledger, ref, step).length) ? { at, i, workKey: step.workKey, needs: step.needs, turn: step.turn } : [])))
     if (!resolve || !Array.isArray(open)) return
     const reader = over(desk, {
       approve: async () => false, tell: async () => 'unavailable',
@@ -260,11 +263,13 @@ export async function coverOutcome({ project, ref, version, actor }: Seen & { pr
       // A finished ticket does not say for whom it was made.
       tracker: over(desk.tracker, { async resolve(where, key) { const found = await resolve.call(desk.tracker, where, key); return found && found !== 'unknown' && found.done ? 'unknown' : found } }),
     })
-    for (const { at, i, workKey, needs } of open) {
+    for (const { at, i, workKey, needs, turn } of open) {
       const found = await submitIntake({ project, actor, workKey, needs, consumer: ref }, reader)
       if ('ref' in found) enter(store, project, true, ledger => {
         const step = ledger.outcomes.get(ref)!.versions[at].steps[i]
-        Object.assign(step, { ticket: found.ref, how: 'existing' })
+        // Another host settled it in the meantime, and its answer is newer.
+        if (step.turn !== turn) return
+        Object.assign(step, { ticket: found.ref, how: 'existing', turn: turn + 1 })
         delete step.why
       })
     }
@@ -273,22 +278,25 @@ export async function coverOutcome({ project, ref, version, actor }: Seen & { pr
   await lookBack()
   for (let i = 0; ; i++) {
     const grant = desk.grant(actor, project)
-    const next = enter<Coverage | { kind: 'step', step: SavedStep }>(store, project, true, (ledger, now) => {
+    const next = enter<Coverage | { kind: 'step', step: SavedStep } | { kind: 'view', outcome: Outcome, sides: Outcome[] }>(store, project, true, (ledger, now) => {
       const halt = stop(ledger, now)
       if (halt) return halt
       const step = ledger.outcomes.get(ref)!.versions.at(-1)!.steps[i]
       if (step) return { kind: 'step', step }
-      // One view decides the answer. A step counts only if this call confirmed the saved ticket, and the grant is still the same.
-      const outcome = show(ledger, ref, now)
+      const outcome = show(ledger, ref, now), against = new Set(outcome.steps.flatMap(({ disputed }) => disputed ?? []))
+      return { kind: 'view', outcome, sides: [...against].map(name => show(ledger, name, now)) }
+    })
+    if (next.kind === 'view') {
+      // One view decides the answer. A step counts only if this call confirmed the saved ticket, under the grant as it is after that read.
+      const { outcome, sides } = next, last = desk.grant(actor, project)
       for (const [at, step] of outcome.steps.entries()) {
         const seen = checked.get(at)
-        if (!seen || seen.ticket !== step.ticket || seen.grant !== grant) Object.assign(step, { state: 'pending', why: seen?.why ?? step.why ?? 'not confirmed' })
+        if (!seen || seen.ticket !== step.ticket || seen.grant !== last) Object.assign(step, { state: 'pending', why: seen?.why ?? step.why ?? 'not confirmed' })
       }
       const ready = outcome.steps.filter(({ state, disputed }) => state !== 'pending' && !disputed).map(({ workKey }) => workKey!)
-      const against = [...new Set(outcome.steps.flatMap(({ disputed }) => disputed ?? []))]
-      if (against.length) return { kind: 'conflict', outcome, sides: against.map(name => show(ledger, name, now)), ready }
+      if (sides.length) return { kind: 'conflict', outcome, sides, ready }
       return ready.length < outcome.steps.length ? { kind: 'pending', outcome, ready } : { kind: 'covered', outcome }
-    })
+    }
     if (next.kind !== 'step') return next
     const { workKey, needs, turn } = next.step, { create, extend } = desk.tracker
     /** Save that a request goes out, so a lost host leaves a visible gap. Then send it at once. */
@@ -297,7 +305,8 @@ export async function coverOutcome({ project, ref, version, actor }: Seen & { pr
         const step = live(ledger, now, i)
         return !!step && !!Object.assign(step, { filed: { by: actor, grant }, why: 'not confirmed' })
       })
-      if (marked !== true) throw new Error('This step may not be sent now')
+      // The grant can end while this host waits for the records.
+      if (marked !== true || desk.grant(actor, project) !== grant) throw new Error('This step may not be sent now')
       return call.apply(desk.tracker, args)
     }
     const bound = over(desk, { grant: (name, where) => enter(store, project, true, (ledger, now) => !!live(ledger, now, i)) === true ? desk.grant(name, where) : undefined, tracker: over(desk.tracker, { extend: send(extend), ...(create && { create: send(create) }) }) })

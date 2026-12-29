@@ -384,7 +384,7 @@ test('a change during the create keeps its ticket in sight without sending it ag
     desk.tracker.create = async (...args) => { const answer = await create!(...args); turn(w); if (lost) throw new Error('reply lost'); return answer }
     assert.equal((await coverOutcome({ project, ref: 'O2', version: 1, actor: 'ann' }, store, desk)).kind, kind, name)
     const all = readOutcomes(project, store, 'chat-1'), [ticket] = w.tickets()[0].split(' '), door = all.kind === 'outcomes' ? all.outcomes[1] : undefined
-    assert.deepEqual([door?.steps[0].ticket ?? door?.earlier[0], door?.steps[0].why, door?.unsettled, w.sent.length], [ticket, undefined, [], 1], name + lost)
+    assert.deepEqual([door?.steps[0]?.ticket ?? door?.earlier[0], door?.steps[0]?.why, door?.unsettled, w.sent.length], [ticket, undefined, [], 1], name + lost)
   }
 })
 
@@ -629,6 +629,58 @@ test('a tracker that names an unusable read of the ticket text files nothing', a
   desk.tracker.readCreation = undefined
   assert.equal((await coverOutcome({ project, ref: 'O1', version: 1, actor: 'ann' }, store, desk)).kind, 'pending')
   assert.deepEqual([w.sent, w.read()[0].steps[0].why], [[], 'no safe create'])
+})
+
+test('a grant that ends before any access to the records gives no ready step and no request', async () => {
+  let ended = 0
+  for (let at = 1; at <= 40; at++) {
+    const { w, input } = twoSteps(), { store, desk } = w.host('ann'), { transact } = store, { create } = desk.tracker, late: string[] = []
+    let entered = 0
+    // The login may still publish. Only its filing grant ends.
+    store.transact = (where, decide) => { if (++entered === at) delete w.logins.ann.grant; return transact(where, decide) }
+    desk.tracker.create = async (where, key, content) => { if (!w.logins.ann.grant) late.push(key); return create!(where, key, content) }
+    const answer = await coverOutcome(input, store, desk)
+    if (w.logins.ann.grant) { assert.equal(answer.kind, 'covered'); continue }
+    ended++
+    assert.deepEqual([answer.kind, 'ready' in answer && answer.ready, late], ['pending', [], []], String(at))
+  }
+  assert.ok(ended > 10 && ended < 40)
+})
+
+test('a slow look back never replaces what another host found meanwhile', async () => {
+  const w = saved(four), first = w.host('ann'), { create } = first.desk.tracker, input = { project, ref: 'O2', version: 2, actor: 'ann' }
+  first.desk.tracker.create = async (...args) => { await create!(...args); throw new Error('reply lost') }
+  first.desk.tracker.resolve = async () => w.sent.length ? 'unknown' : null
+  assert.equal((await coverOutcome({ ...input, version: 1 }, first.store, first.desk)).kind, 'pending')
+  w.record(edited)
+  const slow = w.host('ann'), quick = w.host('ann'), old = slow.desk.tracker.search, [ticket] = w.tickets()[0].split(' ')
+  // The ticket is merged into T99 while the first host still holds the old list.
+  quick.desk.tracker.resolve = async () => ({ ref: 'T99' }) as never
+  quick.desk.tracker.search = async where => { const all = await old(where); return { ...all, tickets: all.tickets.map(one => one.ref === ticket ? { ...one, ref: 'T99' } : one) } }
+  slow.desk.tracker.search = async where => { const all = await old(where); await coverOutcome(input, quick.store, quick.desk); assert.deepEqual(w.read()[1].earlier, ['T99']); return all }
+  await coverOutcome(input, slow.store, slow.desk)
+  assert.deepEqual([w.read()[1].earlier, w.read()[1].unsettled], [['T99'], []])
+})
+
+test('a withdrawal takes over neither the open request nor the release', async () => {
+  for (const [state, unsettled, earlier] of [['unknown', 1, 0], ['known', 0, 1]] as const) {
+    const w = saved(four), { store, desk } = w.host('ann'), { create, resolve } = desk.tracker, input = { project, ref: 'O2', actor: 'ann' }
+    desk.tracker.create = async (...args) => { await create!(...args); throw new Error('reply lost') }
+    desk.tracker.resolve = async () => w.sent.length ? 'unknown' : null
+    assert.equal((await coverOutcome({ ...input, version: 1 }, store, desk)).kind, 'pending')
+    w.record({ ...four, source: 'chat-2', text: 'No door', pieces: [{ part: 'x', quote: 'No door', kind: 'withdrawal', of: { ref: 'O2', version: 1 } }] })
+    let probes = 0
+    desk.tracker.resolve = async (where, key) => { probes++; return state === 'known' ? resolve!(where, key) : 'unknown' }
+    const answer = await coverOutcome({ ...input, version: 2 }, store, desk)
+    assert.ok(answer.kind === 'withdrawn')
+    assert.deepEqual([answer.outcome.unsettled.length, answer.outcome.earlier.length, answer.outcome.released, answer.outcome.steps], [unsettled, earlier, false, []], state)
+    if (state === 'unknown') assert.equal(probes, 1)
+    // A new wish for the same outcome still has one open request, and it needs its own release.
+    w.record({ ...four, source: 'chat-3', text: 'Blue door', pieces: [ask('x', 'Blue door', 'Blue door', 'door-blue', ['door is blue'], { of: { ref: 'O2', version: 2 } })] })
+    const now = await coverOutcome({ ...input, version: 3 }, store, desk)
+    assert.ok(now.kind === 'not released')
+    assert.deepEqual([now.outcome.unsettled.length, now.outcome.earlier.length, w.sent.length], [unsettled, earlier, 1], state)
+  }
 })
 
 test('a host may freeze its desk, and its tracker may have private fields', async () => {
