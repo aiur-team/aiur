@@ -2,7 +2,7 @@ import type { Scope } from '../shell.ts'
 import type { BuildHistory, BuildPresentation } from './build-links.ts'
 import { kanban, step, ticketPlan, ticketNeighbors, type Board, type Projection, type Ticket } from './build-board.ts'
 import { controls, filterBoard, liveButton, toolbar, type Filters, type View } from './build-controls.ts'
-import { agentTags, reading, timing, type RunReads, type TimingRead } from './build-readings.ts'
+import { agentTags, hasGeneration, reading, timing, type RunReads, type TimingRead } from './build-readings.ts'
 import { node, rememberScroll, restoreFocus } from './build-dom.ts'
 import { shell, usageUnavailable, type Page, type Theme } from './build-shell.ts'
 
@@ -43,7 +43,7 @@ export type ExecutorView = Pick<BuildView,'stamp'|'current'|'accepts'|'asOfMs'>
 /** Call check after any host code that ran during an update. Build then asks the panel that is shown now to update again. */
 type ExecutorSlot = (context: Pick<Context,'root'|'signal'> & { check: () => void }) => (view: ExecutorView) => void
 type Selection = { id: string, generation: string, opener?: string }
-type Render = { stamp: BuildStamp, all: Board }
+type Render = { stamp: BuildStamp, all: Board, generations: Map<string,string> }
 
 /**
  * Bind local reads already authorized for this viewer. Do not pass credentials or raw tracker records.
@@ -78,22 +78,42 @@ export type BuildHost = {
   links?: Partial<Record<Page, () => void>>
 }
 const fields = ['actor','account','project','repository','grantRevision','executor','epoch','grant'] as const
+const revisions = ['generation','activityRevision','expiresAtMs','orderRevision','queueRevision'] as const
 const named = (s: unknown) => typeof s === 'string' && !!s.trim()
 const count = (n: number) => Number.isSafeInteger(n) && n >= 0
-const same = (a: BuildBinding, b: BuildBinding) =>
-  fields.every(k => named(a[k]) && a[k] === b[k]) && a.instance === b.instance &&
-  (a.instance === undefined || named(a.instance))
-const matches = (a: BuildStamp, b: BuildStamp | null) => b && same(a,b) && a.generation === b.generation &&
-  a.activityRevision === b.activityRevision && a.expiresAtMs === b.expiresAtMs && a.orderRevision === b.orderRevision && a.queueRevision === b.queueRevision
+const validBinding = (value: Partial<BuildBinding>): value is BuildBinding =>
+  fields.every(k => named(value[k])) && (value.instance === undefined || named(value.instance))
+const same = (a: BuildBinding, b: BuildBinding, live?: () => boolean) =>
+  fields.every(k => (!live || live()) && a[k] === b[k]) && (!live || live()) && a.instance === b.instance
+const matches = (a: BuildStamp, b: BuildStamp | null, live?: () => boolean) =>
+  b && same(a,b,live) && revisions.every(k => (!live || live()) && a[k] === b[k])
 
-function railPreference(host: BuildHost, binding: BuildBinding, signal: AbortSignal, current: () => boolean) {
+function initialBinding(host: BuildHost, active: () => boolean) {
   try {
+    const value = host.binding
+    const binding: Partial<BuildBinding> = {}
+    for (const field of fields) {
+      if (!active()) return
+      binding[field] = value[field]
+    }
+    if (!active()) return
+    binding.instance = value.instance
+    if (active() && validBinding(binding)) return binding
+  } catch { /* An unreadable binding cannot authorize a mount. */ }
+}
+
+function railPreference(host: BuildHost, binding: BuildBinding, active: () => boolean, current: () => boolean) {
+  try {
+    if (!active()) return
     const resolve = host.rail
-    const live = () => host.rail === resolve && host.signal === signal && !signal.aborted
+    const live = () => active() && host.rail === resolve && active()
     if (!resolve || !live()) return
-    const pin = host.current(), now = host.now()
-    if (!pin || !same(binding,pin) || !count(now) || !count(pin.expiresAtMs) || now >= pin.expiresAtMs) return
-    if (!live()) return
+    const pin = host.current()
+    if (!live() || !pin || !same(binding,pin,active) || !active()) return
+    const { expiresAtMs } = pin
+    if (!live() || !count(expiresAtMs)) return
+    const now = host.now()
+    if (!live() || !count(now) || now >= expiresAtMs) return
     const choice = resolve(Object.freeze({ ...binding }))
     if (!choice || !live()) return
     return {
@@ -116,7 +136,7 @@ function requestCount(host: BuildHost, stamp: BuildStamp) {
   } catch { /* An unavailable Commands contribution must not retire Build. */ }
 }
 
-function read(host: BuildHost, stamp: BuildStamp, filter: Filters) {
+function read(host: BuildHost, stamp: BuildStamp, filter: Filters, generations?: Map<string,string>) {
   const value = host.read({ ...filter })
   if (!value || !matches(stamp, value.stamp)) return
   const board = value.result
@@ -125,24 +145,41 @@ function read(host: BuildHost, stamp: BuildStamp, filter: Filters) {
   if (Object.keys(board.state.scope).length !== Object.keys(filter).length ||
       !Object.entries(filter).every(([key, item]) => board.state.scope[key as keyof Filters] === item)) return
   for (const row of Object.values(board.sections).flat()) {
-    const id = row.identity
+    const id = row.identity, ticket = row.id
     if (id.kind !== 'ticket' || id.repository !== stamp.repository || id.grant !== stamp.grant ||
-        id.id !== row.id || !named(id.generation)) return
+        id.id !== ticket) return
+    const generation = id.generation
+    if (!named(generation)) return
+    generations?.set(ticket,generation)
   }
   return board
 }
 
-// Every read runs host code, which can end this refresh or its session. Then ask the old host nothing more.
+// Any getter can end the refresh. Reuse the owned binding once it matches and read each remaining field once.
+function currentStamp(binding: BuildBinding, pin: BuildStamp | null, live: () => boolean) {
+  if (!pin || !same(binding,pin,live) || !live()) return
+  const generation = pin.generation
+  if (!count(generation) || !live()) return
+  const activityRevision = pin.activityRevision
+  if (!live()) return
+  const queueRevision = pin.queueRevision
+  if (!named(queueRevision) || !live()) return
+  const orderRevision = pin.orderRevision
+  if (!named(orderRevision) || !live()) return
+  const expiresAtMs = pin.expiresAtMs
+  if (!count(expiresAtMs) || !live()) return
+  return { ...binding, generation, activityRevision, queueRevision, orderRevision, expiresAtMs }
+}
+
 function snapshot(host: BuildHost, binding: BuildBinding, last: BuildStamp | undefined, live: () => boolean) {
-  const pin = host.current()
-  if (!live() || !pin || !same(binding, pin) || !count(pin.generation) || !count(pin.expiresAtMs) ||
-      !named(pin.orderRevision) || !named(pin.queueRevision)) return
-  const stamp = { ...pin }
+  const stamp = currentStamp(binding,host.current(),live)
+  if (!stamp) return
   if (last && (stamp.generation < last.generation || stamp.generation === last.generation && !matches(last, stamp))) return
   const now = host.now()
   if (!live() || !count(now) || now >= stamp.expiresAtMs) return
-  const all = read(host, stamp, {})
-  if (all && live() && matches(stamp, host.current())) return { stamp, all }
+  const generations = new Map<string,string>()
+  const all = read(host, stamp, {}, generations)
+  if (all && live() && matches(stamp, host.current(), live)) return { stamp, all, generations }
 }
 
 function find(board: Board, target: Selection) {
@@ -156,11 +193,15 @@ function find(board: Board, target: Selection) {
  */
 export function mountBuild(root: HTMLElement, host: BuildHost) {
   const source = host.signal
-  if (!['/', '/build'].includes(host.path) || source.aborted) return 'invalidRoute' as const
-  const binding = { ...host.binding }, life = new AbortController()
+  // Even the signal getter can abort the source.
+  const attached = () => !source.aborted && host.signal === source && !source.aborted
+  if (source.aborted || !['/', '/build'].includes(host.path) || !attached()) return 'invalidRoute' as const
+  const initialAccess = initialBinding(host,attached)
+  if (!initialAccess) return 'invalidRoute' as const
+  const binding = initialAccess, life = new AbortController()
   const available = (name: View) => name === 'Kanban' || typeof host.views?.[name] === 'function'
   const initial = host.view ?? (available('Timeline') ? 'Timeline' : 'Kanban')
-  if (!same(binding, binding) || !available(initial)) return 'invalidRoute' as const
+  if (!available(initial)) return 'invalidRoute' as const
   const state = controls(initial)
   let navigation: ReturnType<BuildHistory>
   let last: BuildStamp | undefined, active: AbortController | undefined, timer: number | undefined
@@ -170,8 +211,8 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
   for (const [name, run] of Object.entries(host.links ?? {})) {
     if (name !== 'Commands' && typeof run === 'function') links[name as Page] = () => { if (active && current(active)) run() }
   }
-  const rail = railPreference(host, binding, source, () => !!active && current(active))
-  if (source.aborted || source !== host.signal) return 'invalidRoute' as const
+  const rail = railPreference(host, binding, attached, () => !!active && current(active))
+  if (!attached()) return 'invalidRoute' as const
   const frame = shell(host.theme ?? 'dark', links, life.signal, rail)
   root.replaceChildren(frame.root)
   let small = frame.build.clientWidth < 700
@@ -204,7 +245,7 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
   // Host code can end or replace its session before dispose runs. Close the old view at once, for every action.
   function alive() {
     if (life.signal.aborted) return false
-    if (host.signal === source && !source.aborted) return true
+    if (attached()) return true
     dispose()
     return false
   }
@@ -214,7 +255,7 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
     try {
       const now = host.now()
       if (!owns(owner)) return false
-      if (last && count(now) && now < last.expiresAtMs && matches(last, host.current())) return owns(owner)
+      if (last && count(now) && now < last.expiresAtMs && matches(last, host.current(), () => owns(owner))) return owns(owner)
     } catch { /* The host can revoke a grant between input and paint. */ }
     return owns(owner) ? unavailable() : false
   }
@@ -305,9 +346,16 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
   }
 
   function paint(data: Render, owner: AbortController, focus?: string) {
-    const { all, stamp } = data, { signal } = owner
-    const gate = { stamp, signal, current:()=>current(owner), accepts:(sample: BuildStamp)=>!!matches(stamp,sample) && current(owner) }
-    const runs = host.runs
+    const { all, stamp, generations } = data, { signal } = owner
+    const gate = {
+      stamp, signal, current:()=>current(owner),
+      accepts:(sample: BuildStamp) => !!matches(stamp,sample) && current(owner),
+      [hasGeneration]:(id: string, generation: string) => generations.get(id) === generation,
+    }
+    let runs: RunReads | undefined
+    try { runs = host.runs }
+    catch { /* The board remains useful without run details. */ }
+    if (!current(owner)) return
     const openCommands = host.links?.Commands
     const requests = typeof openCommands === 'function' ? requestCount(host,stamp) : undefined
     const selectedRows = filterBoard(all,state.filters,filter=>gate.current() ? read(host,stamp,filter) : undefined,

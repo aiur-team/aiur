@@ -1,4 +1,4 @@
-import type { BuildStamp, BuildView } from './build.ts'
+import type { BuildBinding, BuildStamp, BuildView } from './build.ts'
 import type { Ticket } from './build-board.ts'
 import { labelled, node } from './build-dom.ts'
 
@@ -45,13 +45,49 @@ export type TimingRead = (key: Readonly<Ticket['identity']>) => Timing | null
 const count = (n: number) => Number.isSafeInteger(n) && n >= 0
 const pinFields = ['ticket','generation','run','attempt','through'] as const
 
-type Gate = Pick<BuildView,'current' | 'accepts' | 'stamp' | 'signal'>
+function copyBinding(value: BuildBinding): BuildBinding {
+  const { actor, account, project, repository, instance, grantRevision, executor, epoch, grant } = value
+  return { actor, account, project, repository, instance, grantRevision, executor, epoch, grant }
+}
+
+function copyStamp(value: BuildStamp): BuildStamp {
+  const binding = copyBinding(value)
+  const { generation, activityRevision, queueRevision, orderRevision, expiresAtMs } = value
+  return { ...binding, generation, activityRevision, queueRevision, orderRevision, expiresAtMs }
+}
+
+function copyPin({ ticket, generation, run, attempt, through }: Pin): Pin {
+  return { ticket, generation, run, attempt, through }
+}
+
+/** @internal Tie filtered tickets to the unfiltered board without changing the public stamp check. */
+export const hasGeneration = Symbol('Build ticket generation')
+type Gate = Pick<BuildView,'current' | 'accepts' | 'stamp' | 'signal'> & {
+  [hasGeneration]?(id: string, generation: string): boolean
+}
+
+// Host callbacks may reuse a row. Keep the original key private and check the row again after each callback.
+function currentIdentity(view: Gate, row: Ticket, expected?: Ticket['identity']) {
+  try {
+    if (view.signal.aborted) return
+    const { repository, grant, kind, id, generation } = row.identity
+    if (expected && (expected.id !== id || expected.generation !== generation ||
+        expected.repository !== repository || expected.grant !== grant)) return
+    if (kind === 'ticket' && id === row.id && repository === view.stamp.repository && grant === view.stamp.grant &&
+        generation && view[hasGeneration]?.(id,generation) !== false && view.current()) {
+      return expected ?? { repository, grant, kind, id, generation }
+    }
+  } catch { /* An unavailable identity leaves this ticket without reader details. */ }
+}
+
 type Held = { reader: RunReads, generation: string, evidence?: Evidence }
 const samples = new WeakMap<AbortSignal, Map<string,Held>>()
 
 // A paint can show the same authorized attempt in the menu and on a card.
 function runSample(view: Gate, row: Ticket, runs?: RunReads) {
   if (!runs || row.sec !== 'now' || !view.current()) return
+  const identity = currentIdentity(view,row)
+  if (!identity) return
   const { signal } = view
   let byTicket = samples.get(signal)
   if (!byTicket) {
@@ -59,10 +95,11 @@ function runSample(view: Gate, row: Ticket, runs?: RunReads) {
     samples.set(signal,byTicket)
     signal.addEventListener('abort',()=>samples.delete(signal),{once:true})
   }
-  const previous = byTicket.get(row.id)
-  if (previous?.reader === runs && previous.generation === row.identity.generation) return previous.evidence
-  const evidence = readRun(view,row,runs)
-  if (!previous && view.current()) byTicket.set(row.id,{reader:runs,generation:row.identity.generation,evidence})
+  const previous = byTicket.get(identity.id)
+  if (previous?.reader === runs && previous.generation === identity.generation) return previous.evidence
+  const evidence = readRun(view,row,runs,identity)
+  if (!currentIdentity(view,row,identity)) return
+  if (!previous) byTicket.set(identity.id,{reader:runs,generation:identity.generation,evidence})
   return evidence
 }
 
@@ -80,20 +117,24 @@ export function agentTags(view: Gate, row: Ticket, runs?: RunReads) {
 // A reader may reuse its objects for the next row. Keep only our own copy of the fields we check and show.
 function detach({ model, stamp, key, expiresAtMs, startedAtMs, source }: Evidence): Evidence {
   const { position, coverage, freshness, progress, phase, exit } = source
-  return { model, stamp: { ...stamp }, key: { ...key }, expiresAtMs, startedAtMs, source: {
+  return { model, stamp: copyStamp(stamp), key: copyPin(key), expiresAtMs, startedAtMs, source: {
     position, coverage, freshness, phase, exit, progress: progress && {
       percent: progress.percent, observedMs: progress.observedMs, freshness: progress.freshness,
     },
   } }
 }
 
-function readRun(view: Gate, row: Ticket, runs: RunReads) {
+function readRun(view: Gate, row: Ticket, runs: RunReads, identity: Ticket['identity']) {
   try {
-    const pin = runs.pin({ ...row.identity })
-    const key = pin && { ...pin }
-    if (!key || key.ticket !== row.id || key.generation !== row.identity.generation ||
-        !key.run.trim() || !key.attempt.trim() || !count(key.through) || !view.current()) return
-    const sample = runs.read({ ...key })
+    const assign = runs.pin
+    if (!view.current() || !currentIdentity(view,row,identity)) return
+    const pin = assign.call(runs,{ ...identity })
+    const key = pin && copyPin(pin)
+    if (!key || key.ticket !== identity.id || key.generation !== identity.generation ||
+        !key.run.trim() || !key.attempt.trim() || !count(key.through) || !currentIdentity(view,row,identity)) return
+    const read = runs.read
+    if (!view.current() || !currentIdentity(view,row,identity)) return
+    const sample = read.call(runs,{ ...key })
     const proof = sample && detach(sample)
     if (!proof || !view.accepts(proof.stamp) || !pinFields.every(k => key[k] === proof.key[k]) ||
         !count(proof.expiresAtMs) || proof.expiresAtMs < view.stamp.expiresAtMs) return
@@ -128,11 +169,14 @@ export function timing(view: Gate, row: Ticket, reads: { times?: TimingRead }) {
     const read = reads.times
     if (!read) return null
     if (!view.current()) return
-    const value = read.call(reads,{ ...row.identity })
+    const identity = currentIdentity(view,row)
+    if (!identity) return
+    const value = read.call(reads,{ ...identity })
     if (!value) return
     const { stamp, ticket, generation, expiresAtMs, startedAtMs, closedAtMs, estimateMs, complexity, points, overridden } = value
-    if (ticket !== row.id || generation !== row.identity.generation ||
-        !count(expiresAtMs) || expiresAtMs < view.stamp.expiresAtMs || !view.accepts(stamp)) return
+    if (ticket !== identity.id || generation !== identity.generation ||
+        !count(expiresAtMs) || expiresAtMs < view.stamp.expiresAtMs || !view.accepts(stamp) ||
+        !currentIdentity(view,row,identity)) return
     const estimate = estimateMs !== undefined && count(estimateMs) && estimateMs > 0 ? estimateMs : undefined
     return { startedAtMs, closedAtMs, estimate, overridden:estimate !== undefined && overridden === true,
       complexity:complexity !== undefined && [1,2,3,4,5].includes(complexity) ? complexity : undefined,

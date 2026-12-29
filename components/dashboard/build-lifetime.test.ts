@@ -144,6 +144,295 @@ test('a refresh after the parent changed reads nothing and leaves no view', asyn
   }
 })
 
+test('Build reads the grant and expiry once per current answer and keeps its own revision', async t => {
+  const h = await display(t)
+  let calls = 0, initialGrants = 0, grants = 0, expiries = 0, unrelated = 0
+  const { stamp,binding } = h.frame
+  Object.defineProperty(binding,'grant',{get() { initialGrants++; return stamp.grant }})
+  Object.defineProperty(binding,'unused',{enumerable:true,get() { unrelated++ }})
+  h.host.rail = () => undefined
+  const reused = {
+    ...stamp,
+    get grant() { grants++; return stamp.grant },
+    get expiresAtMs() { expiries++; return stamp.expiresAtMs },
+    get unused() { unrelated++; return false },
+  }
+  h.host.current = () => { calls++; return reused }
+  const mount = h.mount()
+  assert(h.view().current())
+  assert.equal(initialGrants,1)
+  assert.equal(grants,calls)
+  assert.equal(expiries,calls)
+  assert.equal(unrelated,0)
+  reused.activityRevision = 'changed'
+  assert.equal(h.view().current(),false)
+  assert.equal(mount.refresh(),false,'a different revision needs a new generation')
+})
+
+test('an unreadable or malformed binding refuses the mount without installing a view', async t => {
+  const h = await display(t)
+  const { binding } = h.frame
+  for (const value of [
+    { ...binding,account:' ' },
+    { ...binding,instance:'' },
+    Object.defineProperty({ ...binding },'actor',{ get() { throw Error('Offline') } }),
+  ]) {
+    h.host.binding = value
+    assert.equal(mountBuild(h.root as unknown as HTMLElement,h.host),'invalidRoute')
+    assert.equal(h.root.children.length,0)
+  }
+})
+
+test('a failed run reader lookup hides the run detail and leaves Kanban ready for recovery', async t => {
+  const h = await display(t)
+  const { assigned,evidence } = h.frame
+  const runs = { pin:()=>assigned, read:()=>({ ...evidence,model:'Atlas' }) }
+  let offline = false, looks = 0
+  Object.defineProperty(h.host,'runs',{ get() {
+    looks++
+    if (offline) throw Error('Offline')
+    return runs
+  } })
+  const mount = h.mount()
+  const details = () => h.root.querySelector('.bd-card.now')!.querySelector('.bd-in')!.title
+  assert.match(details(),/Model Atlas.*42%/)
+  offline = true
+  assert(mount.refresh())
+  assert.match(details(),/Paused/)
+  assert.doesNotMatch(details(),/Atlas|42%/)
+  assert(h.root.querySelector('.bd-card.plan'))
+  offline = false
+  assert(mount.refresh())
+  assert.match(details(),/Model Atlas.*42%/)
+  assert.equal(looks,3)
+})
+
+for (const end of ['abort','replace']) {
+  test(`a run reader lookup can ${end} the mount before Build checks its links`, async t => {
+    const h = await display(t), mount = h.mount()
+    h.open()
+    const { links } = h.host
+    Object.defineProperty(h.host,'links',{ get() { h.calls.push('links'); return links } })
+    Object.defineProperty(h.host,'runs',{ get() {
+      h.calls.push('runs')
+      if (end === 'abort') h.life.abort()
+      else h.host.signal = new AbortController().signal
+      return undefined
+    } })
+    h.calls.length = 0
+    assert.equal(mount.refresh(),false)
+    assert.deepEqual(h.calls,['runs'])
+    retired(h,'run reader lookup')
+  })
+}
+
+test('Kanban sends only the declared ticket identity fields to its timing reader', async t => {
+  const h = await display(t)
+  const { stamp,answers } = h.frame
+  const row = answers[0].result.sections.now[0], expected = { ...row.identity }
+  const { grant,...rest } = expected
+  row.identity = Object.assign(new class { get grant() { return grant } },rest)
+  let unrelated = 0
+  Object.defineProperties(row.identity,{
+    generation:{enumerable:false}, unused:{enumerable:true,get() { unrelated++ }},
+  })
+  const seen: (typeof expected)[] = []
+  h.host.times = key => {
+    if (key.id !== row.id) return null
+    seen.push(key)
+    return { stamp,ticket:key.id,generation:key.generation,expiresAtMs:stamp.expiresAtMs,complexity:4 }
+  }
+  h.mount()
+  assert.match(h.root.querySelector('.bd-card.now')!.querySelector('.bd-in')!.title,/Complexity 4 of 5/)
+  assert.equal(unrelated,0)
+  assert.notEqual(seen[0],row.identity)
+  assert.deepEqual(seen,[expected])
+})
+
+for (const reader of ['pin','times']) {
+  for (const stop of ['none','abort','replace','different grant','different generation','reader getter']) {
+    test(`${reader} checks access after reading the ticket and callback · ${stop}`, async t => {
+      const h = await display(t)
+      const ticket = h.frame.answers[0].result.sections.now[0]
+      const { grant,generation } = ticket.identity
+      let grants = 0, generations = 0, lookups = 0
+      Object.defineProperties(ticket.identity,{
+        grant:{ get() {
+          if (++grants === 2) {
+            if (stop === 'abort') h.life.abort()
+            if (stop === 'replace') h.host.signal = new AbortController().signal
+          }
+          return grants > 1 && stop === 'different grant' ? 'other' : grant
+        } },
+        generation:{ get() { return ++generations > 1 && stop === 'different generation' ? 'later' : generation } },
+      })
+      const visits: string[] = []
+      const runs = { pin:()=>null,read:()=>null }
+      if (reader === 'pin') h.host.runs = runs
+      const owner = reader === 'pin' ? runs : h.host
+      Object.defineProperty(owner,reader,{ get() {
+        lookups++
+        if (stop === 'reader getter') h.life.abort()
+        return function(this: unknown, key: { id: string }) {
+          if (stop === 'reader getter' || key.id === ticket.id) visits.push(this === owner ? 'current' : 'unbound')
+          return null
+        }
+      } })
+      h.mount()
+      if (reader === 'pin' && stop !== 'none' && stop !== 'reader getter') assert.equal(lookups,0)
+      else assert(lookups > 0)
+      if (stop !== 'reader getter') assert(grants >= 2)
+      assert.deepEqual(visits,stop === 'none' ? ['current'] : [])
+      if (stop === 'abort' || stop === 'replace' || stop === 'reader getter') assert.equal(h.root.children.length,0)
+      else assert(h.root.querySelector('.bd-card.now'))
+    })
+  }
+}
+
+test('a filtered timing read stays tied to the original ticket generation', async t => {
+  const h = await display(t), seen: string[] = []
+  const filtered = h.frame.answers.find(answer => answer.result.state.scope.lane === 'general')!
+  const ticket = filtered.result.sections.now[0], { generation } = ticket.identity
+  h.host.times = key => {
+    if (key.id === ticket.id) seen.push(key.generation)
+    return null
+  }
+  const mount = h.mount()
+  h.view().filter('lane','general')
+  assert.deepEqual(seen,[generation,generation])
+  ticket.identity = { ...ticket.identity,generation:'later' }
+  assert(mount.refresh())
+  assert.deepEqual(seen,[generation,generation])
+})
+
+for (const field of ['generation','grant'] as const) {
+  test(`timing cannot follow a changed ${field} during its callback`, async t => {
+    const h = await display(t)
+    const { stamp,answers } = h.frame, ticket = answers[0].result.sections.now[0]
+    let reads = 0
+    h.host.times = key => {
+      if (key.id !== ticket.id) return null
+      reads++
+      ticket.identity[field] = 'later'
+      Object.assign(key,{[field]:'later'})
+      return { stamp,ticket:key.id,generation:key.generation,expiresAtMs:stamp.expiresAtMs,complexity:4 }
+    }
+    h.mount()
+    assert.equal(reads,1)
+    assert.match(h.root.querySelector('.bd-card.now')!.querySelector('.bd-in')!.title,/Complexity unknown/)
+  })
+}
+
+for (const stop of ['none','abort','replace']) {
+  test(`run evidence checks access after looking up read · ${stop}`, async t => {
+    const h = await display(t), calls: string[] = []
+    const runs = { pin:()=>h.frame.assigned, read:()=>h.frame.evidence }
+    Object.defineProperty(runs,'read',{ get() {
+      calls.push('lookup')
+      if (stop === 'abort') h.life.abort()
+      if (stop === 'replace') h.host.signal = new AbortController().signal
+      return function(this: unknown) {
+        calls.push(this === runs ? 'read' : 'unbound')
+        return h.frame.evidence
+      }
+    } })
+    h.host.runs = runs
+    h.mount()
+    assert.deepEqual(calls,stop === 'none' ? ['lookup','read'] : ['lookup'])
+    if (stop !== 'none') assert.equal(h.root.children.length,0)
+  })
+}
+
+for (const end of ['abort','replace']) {
+  const order = ['binding','actor','account','grant']
+  for (const stop of order) {
+    test(`the ${stop} getter can ${end} the host before the next mount read`, async t => {
+      const h = await display(t)
+      const { actor,account,grant,...rest } = h.frame.binding
+      const visit = (name: string) => {
+        h.calls.push(name)
+        if (name !== stop) return
+        if (end === 'abort') h.life.abort()
+        else h.host.signal = new AbortController().signal
+      }
+      const binding = Object.assign(new class {
+        get actor() { visit('actor'); return actor }
+        get account() { visit('account'); return account }
+        get grant() { visit('grant'); return grant }
+      },rest)
+      Object.defineProperty(h.host,'binding',{ get() { visit('binding'); return binding } })
+      Object.defineProperty(h.host,'view',{ get() { visit('view'); return 'Kanban' } })
+      assert.equal(mountBuild(h.root as unknown as HTMLElement,h.host),'invalidRoute')
+      assert.deepEqual(h.calls,order.slice(0,order.indexOf(stop)+1),stop)
+      assert.equal(h.root.children.length,0)
+    })
+  }
+
+  test(`a rail expiry getter can ${end} the host without another preference lookup`, async t => {
+    const h = await display(t)
+    let ended = false
+    const rail = () => { h.calls.push('resolve'); return undefined }
+    if (end === 'abort') Object.defineProperty(h.host,'signal',{
+      get() { if (ended) h.calls.push('signal'); return h.life.signal },
+    })
+    Object.defineProperty(h.host,'rail',{ get() { if (ended) h.calls.push('rail'); return rail } })
+    h.host.current = () => ({
+      ...h.frame.stamp, get expiresAtMs() {
+        ended = true
+        if (end === 'abort') h.life.abort()
+        else h.host.signal = new AbortController().signal
+        return h.frame.stamp.expiresAtMs
+      },
+    })
+    h.host.now = () => { h.calls.push('now'); return h.frame.now }
+    assert.equal(mountBuild(h.root as unknown as HTMLElement,h.host),'invalidRoute')
+    assert(ended)
+    assert.deepEqual(h.calls,[])
+    assert.equal(h.root.children.length,0)
+  })
+}
+
+for (const stop of ['wrong grant','abort on refresh','abort after read','abort during action']) {
+  test(`current stamp · ${stop} stops further getters and host calls`, async t => {
+    const h = await display(t), mount = h.mount()
+    h.open()
+    const { grant,generation,activityRevision,queueRevision,orderRevision,expiresAtMs,...rest } = h.frame.stamp
+    const { current,now,read } = h.host
+    const pin = Object.assign(new class {
+      get grant() { h.calls.push('grant'); return stop === 'wrong grant' ? 'other' : grant }
+      get generation() { h.calls.push('generation'); return generation }
+      get activityRevision() {
+        h.calls.push('activityRevision')
+        h.life.abort()
+        return activityRevision
+      }
+      get queueRevision() { h.calls.push('queueRevision'); return queueRevision }
+      get orderRevision() { h.calls.push('orderRevision'); return orderRevision }
+      get expiresAtMs() { h.calls.push('expiresAtMs'); return expiresAtMs }
+    },rest)
+    let first = stop === 'abort after read'
+    h.host.current = () => {
+      if (!first) return pin
+      first = false
+      return current()
+    }
+    h.host.now = () => { h.calls.push('now'); return now() }
+    h.host.read = filter => { h.calls.push('read'); return read(filter) }
+    h.calls.length = 0
+    assert.equal(stop === 'abort during action' ? h.view().current() : mount.refresh(),false)
+    if (stop === 'wrong grant') {
+      assert.deepEqual(h.calls,['grant'])
+      assert(h.root.querySelector('.kb-unavailable'))
+      Object.assign(h.host,{current,now,read})
+      assert(mount.refresh())
+    } else {
+      const before = stop === 'abort after read' ? ['now','read'] : stop === 'abort during action' ? ['now'] : []
+      assert.deepEqual(h.calls,[...before,'grant','generation','activityRevision'])
+      retired(h,'stamp getter')
+    }
+  })
+}
+
 test('an interrupted refresh makes no further call to its host', async t => {
   for (const kind of ['replaced','aborted','refreshed','remounted'] as const) {
     // Interrupt the first, second, third... call of one refresh, starting with the end of the old board.
