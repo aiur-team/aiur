@@ -74,6 +74,32 @@ test('mixed Ticket choices intersect with lane and model and retain only visible
   assert.deepEqual(Object.values(select().sections).flat().map(row=>row.id),['5'])
 })
 
+test('A full Kanban card with only a run reader names its progress until that reading expires',async t=>{
+  const root=simulatedDOM(t)
+  const frame=await snapshot({planningInput,projectPlanning})
+  let reads=0
+  const board=mountBuild(root as unknown as HTMLElement,{
+    binding:frame.binding, path:'/build', signal:new AbortController().signal, now:()=>frame.now,
+    current:()=>frame.stamp, read:()=>frame.answers[0],
+    runs:{pin:()=>frame.assigned, read(){reads++;return frame.evidence}},
+  })
+  if (board==='invalidRoute') assert.fail('Expected the authorized Build page')
+  t.after(board.dispose)
+  const active=()=>root.querySelector('.bd-card.now')!
+  const label=active().querySelector('.bd-in')!.title
+  assert.match(label,/Paused.*4s.*42%/)
+  assert.equal(active().getAttribute('role'),'group')
+  assert.equal(active().getAttribute('aria-label'),label)
+  assert.equal(Reflect.get(active(),'tabIndex'),undefined)
+  assert.equal(reads,1)
+  frame.evidence.source.freshness='stale'
+  assert(board.refresh())
+  assert.equal(active().getAttribute('role'),null)
+  assert.equal(active().getAttribute('aria-label'),null)
+  assert.doesNotMatch(active().querySelector('.bd-in')!.title,/4s|42%/)
+  assert.equal(reads,2)
+})
+
 test('Kanban shares an authorized model without a percentage and forgets it on refresh',async t => {
   const root = simulatedDOM(t)
   const frame = await snapshot({ planningInput,projectPlanning })

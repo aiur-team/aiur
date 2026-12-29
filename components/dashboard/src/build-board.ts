@@ -259,7 +259,7 @@ export function card(row: Ticket, density: Density, open?: Open, value?: Reading
       event.preventDefault()
       open(row, el)
     })
-  } else if (plan) labelled(el, inner.title, 'group')
+  } else if (plan || (board && value && density === 'full')) labelled(el, inner.title, 'group')
   return el
 }
 

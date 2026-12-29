@@ -139,6 +139,12 @@ export async function workerMarks({page,$,hit,extra,usage}) {
     return elapsed.bottom<=bounds.bottom+1 && elapsed.right<=bounds.right+1 ? 'shown' : 'cut'
   })
   assert.equal(clock,(await size())[0]<150?'hidden':'shown')
+  const name=await card.getAttribute('aria-label')
+  assert(await page.evaluate(()=>window.view.readOnly()))
+  const group=$('.kb').getByRole('group',{name,exact:true})
+  assert.equal(await group.getAttribute('data-id'),'5')
+  assert.equal(await group.getAttribute('tabindex'),null)
+  assert.equal(await group.getByRole('progressbar').count(),1)
   await page.evaluate(()=>window.view.revoke())
   assert.equal(await $('.kb .bd-ag,.kb .kb-meta').count(),0)
 }
