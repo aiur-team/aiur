@@ -327,6 +327,24 @@ test('an interrupted save leaves neither half, and a right that ends during the 
   assert.equal(typeof a.restore(restore), 'object')
 })
 
+test('a decision or a queue revision that cannot be read is never recorded', async t => {
+  for (const bad of ['', ' ', '\ud800', null, undefined, 7]) for (const place of [3, 5]) for (const newer of [false, true]) {
+    const { w, a, restore } = await missed(t), label = JSON.stringify([bad ?? String(bad), place, newer])
+    a.move(place)
+    if (newer) a.change(state => { state.ticket.priority = { decision: 'p2' } })
+    const before = a.state()
+    w.wrap = tx => ({ ...tx, read: name => ({ ...tx.read(name)!, revision: bad as string }) })
+    assert.equal(a.restore(restore), 'unavailable', label)
+    w.wrap = tx => ({ ...tx, ticket: (work, version) => ({ ...tx.ticket(work, version)!, decision: bad as string }) })
+    assert.equal(a.restore(restore), 'unavailable', label)
+    assert.deepEqual(a.state(), before, label)
+    // With a clean read, the same request still gets its one result.
+    w.wrap = tx => tx
+    const result = a.restore(restore)
+    assert.equal(typeof result === 'object' && result.restored?.outcome, newer ? 'superseded' : 'applied', label)
+  }
+})
+
 test('a shorter queue takes the ticket at its end, and a group is never torn apart', async t => {
   const { a, restore } = await missed(t)
   // Six keys are done. T is alone, so its place cannot change, but the version is answered.

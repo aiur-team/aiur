@@ -59,6 +59,8 @@ function apply(request: RestoreRequest, tx: Transaction): RestoreResult {
   if (!ticket || ticket.scope !== scope || ticket.ref !== ref || ticket.generation !== generation || !ticket.ended) return 'stale'
   if (ticket.ended.rank !== rank || ticket.ended.decision !== decision) return 'conflict'
   if (!head || head.queue !== queue || !head.order.includes(work)) return 'conflict'
+  // An unreadable value would look like a newer decision or stamp a useless receipt, and a receipt is final.
+  if (!named(ticket.decision) || !named(head.revision)) return 'unavailable'
   const receipt = (outcome: RestoredRank['outcome'], revision: string): QueueReceipt =>
     ({ queue, actor, key, digest, revision, restored: { outcome, work, scope, ref, generation, version, decision } })
   const note = (outcome: RestoredRank['outcome']) => {
