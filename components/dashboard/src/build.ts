@@ -209,6 +209,8 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
     return owns(owner) ? unavailable() : false
   }
 
+  // Host code can end or replace its session before dispose runs. The old panel must not act for either.
+  const hosted = () => host.signal === source && !source.aborted
   function closeFooter() {
     const old = footer
     footer = undefined
@@ -227,7 +229,7 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
     for (let left = 4; again && left; left--) {
       again = false
       if (!active || !current(active)) continue
-      if (footer?.slot !== host.executor) closeFooter()
+      if (!hosted() || footer?.slot !== host.executor) closeFooter()
       else footer?.show?.()
     }
     if (again) closeFooter()
@@ -236,11 +238,12 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
 
   // The panel keeps its own elements, so typing and reading continue while the board is replaced.
   function showFooter(gate: Pick<ExecutorView,'stamp'|'current'|'accepts'>) {
-    const slot = host.executor
+    const slot = hosted() ? host.executor : undefined
     if (footer?.slot !== slot) closeFooter()
     if (!slot || !gate.current()) return
     const mounted = footer ??= { slot, life: new AbortController() }
-    const live = () => footer === mounted && host.executor === slot && gate.current()
+    const bound = () => footer === mounted && host.executor === slot && hosted()
+    const live = () => bound() && gate.current() && bound()
     try {
       if (!mounted.update) {
         const area = node('div'), { signal } = mounted.life
@@ -253,7 +256,8 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
       mounted.show = () => {
         try {
           const asOfMs = host.now()
-          if (live()) update({ stamp:{...gate.stamp}, asOfMs, current:live, accepts:sample=>gate.accepts(sample) && live() })
+          if (!live()) return checkFooter()
+          update({ stamp:{...gate.stamp}, asOfMs, current:live, accepts:sample=>gate.accepts(sample) && live() })
         } catch { if (footer === mounted) closeFooter() }
       }
       checkFooter()
@@ -417,6 +421,7 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
         if (!current(owner)) return
         const delay = data.stamp.expiresAtMs - host.now()
         if (owns(owner)) timer = window.setTimeout(expire, Math.min(2_147_483_647, delay))
+        if (!hosted()) closeFooter()
       }
       expire()
       return owns(owner)

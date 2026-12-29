@@ -10,12 +10,14 @@ import { buildExecutor, type ExecutorHost, type ExecutorReading } from './src/bu
 import { mountBuild, type BuildHost, type BuildStamp } from './src/build.ts'
 
 // The browser is simulated. The installed check in examples/build/executor.mjs uses real layout, focus and input.
-async function display(t:TestContext, options:{ readonly?:boolean, bind?:(host:ExecutorHost)=>ExecutorHost }={}) {
+async function display(t:TestContext, options:{ readonly?:boolean, early?:()=>void, bind?:(host:ExecutorHost)=>ExecutorHost }={}) {
   const root = simulatedDOM(t)
   const frame = await snapshot({planningInput,projectPlanning})
   let stamp:BuildStamp|null = frame.stamp
   const answer = structuredClone(frame.answers[0]) as { stamp:BuildStamp, result:Projection }
   const life = new AbortController()
+  // Registered before Build, so it runs before Build can dispose.
+  if (options.early) life.signal.addEventListener('abort',options.early,{once:true})
   const sent:OutgoingMessage[] = [], replies:PromiseWithResolvers<SendReply>[] = []
   const signals:AbortSignal[] = [], stamps:BuildStamp[] = []
   let sample:ExecutorReading|'unavailable'|null = {
@@ -48,7 +50,7 @@ async function display(t:TestContext, options:{ readonly?:boolean, bind?:(host:E
   const text = ()=>root.all().map(item=>item.textContent).join('\n')
   const click = (item:Item|undefined)=>item!.dispatchEvent(new Event('click'))
   return {
-    host,build,sent,replies,signals,stamps,first:frame.stamp as BuildStamp,find,all,text,click,life,
+    host,build,root,sent,replies,signals,stamps,first:frame.stamp as BuildStamp,find,all,text,click,life,
     input:()=>root.all().find(item=>'rows' in item) as Item|undefined,
     type(value:string) {
       const input = this.input()!
@@ -567,6 +569,121 @@ test('a host that refreshes Build in every read cannot loop or break the board',
     await setImmediate()
     assert.equal(h.sent.at(-1)!.text,'Works again')
     h.build.dispose()
+  }
+})
+
+test('an earlier abort listener cannot use a panel that Build has not disposed yet', async t => {
+  type Panel = Awaited<ReturnType<typeof display>>
+  const late:[string,(h:Panel)=>void][] = [
+    ['send',h=>h.send()],['enter',h=>h.input()?.onkeydown?.({key:'Enter',preventDefault() {}})],
+    ['open',h=>{ h.toggle(); if (h.find('executor-footer')) h.toggle() }],['refresh',h=>{ h.build.refresh() }],
+    ['refresh and send',h=>{ h.build.refresh(); if (h.input()) h.send() }],
+  ]
+  for (const [name,act] of late) {
+    let reads = 0, seen = ''
+    let early = () => {}
+    const h = await display(t,{early:()=>early(),bind:host=>({...host,read(stamp) { reads++; return host.read(stamp) }})})
+    h.toggle()
+    h.type('A')
+    const input = h.input()!
+    early = () => { reads = 0; act(h); seen = h.text() }
+    h.life.abort()
+    await setImmediate()
+    assert.equal(h.sent.length,0,name)
+    assert.equal(reads,0,name+' reads')
+    assert.doesNotMatch(seen,/Hello from the Executor|Reviewing/,name+' retires the text at once')
+    assert.equal(input.value,'',name)
+    assert.equal(h.find('executor-footer'),undefined,name)
+  }
+})
+
+test('a host session that ends or changes in any callback retires the old panel', async t => {
+  type Panel = Awaited<ReturnType<typeof display>>
+  const actions:[string,(h:Panel)=>void][] = [
+    ['send',h=>h.send()],['refresh',h=>{ h.build.refresh() }],['open',h=>{ h.toggle(); h.toggle() }],
+    ['downgrade',h=>{ h.change({writable:false}); h.build.refresh() }],
+  ]
+  const ends:[string,(h:Panel)=>void][] = [
+    ['replaced',h=>{ h.host.signal = new AbortController().signal }],['aborted',h=>h.life.abort()],
+  ]
+  for (const [action,act] of actions) for (const callback of ['current','now','read'] as const) for (const [end,lose] of ends) {
+    // End the session in the first, second, third... call of this callback until the action has no further call.
+    for (let nth=1, more=true; more; nth++) {
+      assert(nth<40,'the calls are bounded')
+      let calls = 0, armed = false, sentBefore = 0
+      const count = (name:string,h:()=>Panel) => { if (armed && name===callback && ++calls===nth) { sentBefore = h().sent.length; lose(h()) } }
+      const h:Panel = await display(t,{bind:host=>({...host,read(stamp) { count('read',()=>h); return host.read(stamp) }})})
+      const { current, now } = h.host
+      h.host.current = () => { const held = current(); count('current',()=>h); return held }
+      h.host.now = () => { const held = now(); count('now',()=>h); return held }
+      h.toggle()
+      h.type('A')
+      const input = h.input()!, at = [action,callback,end,nth].join(' · ')
+      armed = true
+      act(h)
+      more = calls>=nth
+      armed = false
+      if (!more) { h.build.dispose(); break }
+      await setImmediate()
+      assert.equal(h.sent.length,sentBefore,at)
+      assert.doesNotMatch(h.text(),/Hello from the Executor|Reviewing/,at)
+      assert.equal(h.find('executor-footer'),undefined,at)
+      assert.equal(input.value,'',at)
+      for (const signal of h.signals) assert(signal.aborted,at)
+      let mounts = 0
+      h.host.executor = () => { mounts++; return () => {} }
+      h.build.refresh()
+      assert.equal(mounts,0,at+' stays retired')
+      h.build.dispose()
+    }
+  }
+})
+
+test('a new host session gets its own panel and the old one cannot return', async t => {
+  for (const during of ['send','cancel'] as const) {
+    const h = await display(t), old = h.input
+    h.toggle()
+    h.type('Old words')
+    const input = old()!
+    const next = document.createElement('div')
+    let second:ReturnType<typeof mountBuild>|undefined
+    const replace = () => {
+      h.host.signal = new AbortController().signal
+      h.root.append(next as never)
+      second = mountBuild(next,h.host)
+      if (second!=='invalidRoute') t.after(second.dispose)
+    }
+    if (during==='send') {
+      const { current } = h.host
+      h.host.current = () => {
+        h.host.current = current
+        replace()
+        return current()
+      }
+      h.send()
+      await setImmediate()
+      assert.equal(h.sent.length,0)
+    } else {
+      h.send()
+      await setImmediate()
+      h.signals[0].addEventListener('abort',replace,{once:true})
+      h.change({writable:false})
+      h.build.refresh()
+      assert.equal(h.sent.length,1)
+      h.change({writable:true})
+    }
+    assert.equal(input.value,'',during)
+    assert(second && second!=='invalidRoute')
+    second.refresh()
+    h.build.refresh()
+    h.build.dispose()
+    assert.equal(h.all('executor-footer').length,1,during+' keeps only the new panel')
+    h.toggle()
+    h.type('New words')
+    h.send()
+    await setImmediate()
+    assert.equal(h.sent.at(-1)!.text,'New words')
+    second.dispose()
   }
 })
 
