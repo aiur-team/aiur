@@ -792,6 +792,25 @@ test('a tracker that checks the written text confirms one content for each work 
   w.release()
   const linked = await cover(ref, 2)
   assert.deepEqual([linked.kind, w.tickets().length, w.tickets()[0].endsWith('O2+' + ref)], ['covered', 1, true])
+  // This provider has a readback for a create only. The extension saved the key, so the next cover finds the ticket but cannot confirm it.
+  const [shared] = w.tickets()[0].split(' '), key = JSON.stringify([project, 'door-again']), after = w.saved().intake
+  assert.equal(w.sent.length, 2)
+  for (const login of ['ann', 'ben']) {
+    const repeat = await cover(ref, 2, login)
+    assert.ok(repeat.kind === 'pending')
+    const [{ state, ticket, why }] = repeat.outcome.steps
+    assert.deepEqual([state, ticket, why, repeat.ready], ['pending', shared, 'outcome unknown', []])
+  }
+  // The list keeps the last confirmation, and no ticket, consumer or request was added.
+  assert.deepEqual([w.read().find(one => one.ref === ref)?.steps[0].state, w.sent.length, same(w.saved().intake, after)], ['existing', 2, true])
+  // Only a complete readback for this key, consumer and text confirms it again.
+  const full: CreationReadback = { project, key, ref: shared, revision: 'b2', complete: true, approved: { content: { needs: ['door is red'], consumer: ref }, body: 'both' }, body: 'both' }
+  for (const wrong of [{ complete: false }, { body: 'edited' }, { approved: { ...full.approved, content: { needs: ['door is red'], consumer: 'O2' } } }, { key: rows[0].key }]) {
+    rows[1] = { ...full, ...wrong }
+    assert.equal(await why(cover(ref, 2)), 'outcome unknown', JSON.stringify(wrong))
+  }
+  rows[1] = full
+  assert.deepEqual([await why(cover(ref, 2)), await why(cover('O2')), w.sent.length, same(w.saved().intake, after)], ['covered', 'covered', 2, true])
 })
 
 test('stored names stay private, no part takes the outcome of another one, and an older revision stays out', () => {
