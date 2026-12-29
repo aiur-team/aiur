@@ -24,10 +24,12 @@ class Item extends EventTarget {
   parent?: Item
   onclick?: () => void
   get ownerDocument() { return document }
-  get content() { return {firstElementChild:new Item()} }
+  get content() { return {firstElementChild:this.sibling()} }
+  // Another element of the same page, also after its globals are gone.
+  sibling() { return new (this.constructor as typeof Item)() }
   append(...items:(Item|string)[]) {
     for (const item of items) {
-      const child = typeof item === 'string' ? Object.assign(new Item(),{textContent:item}) : item
+      const child = typeof item === 'string' ? Object.assign(this.sibling(),{textContent:item}) : item
       child.parent = this
       this.children.push(child)
     }
@@ -52,9 +54,11 @@ const prepared=new WeakSet<TestContext>()
 
 /** Set up a fresh Build DOM. The environment from before the first setup returns after this case. */
 export function simulatedDOM(t:TestContext) {
+  // Each page has its own element class. A change to it or its prototype ends with the page.
+  class PageItem extends Item {}
   const globals = {
-    document:Object.assign(new EventTarget(),{createElement:()=>new Item()}),
-    window:{setTimeout},HTMLElement:Item,matchMedia:()=>new EventTarget(),
+    document:Object.assign(new EventTarget(),{createElement:()=>new PageItem()}),
+    window:{setTimeout},HTMLElement:PageItem,matchMedia:()=>new EventTarget(),
     ResizeObserver:class { observe(){} disconnect(){} },
   }
   // Node runs cleanup in the order it was added. One hook per test restores what the first setup replaced.
@@ -68,5 +72,5 @@ export function simulatedDOM(t:TestContext) {
     })
   }
   for (const [name,value] of Object.entries(globals)) Object.defineProperty(globalThis,name,{value,configurable:true})
-  return new Item()
+  return new PageItem()
 }

@@ -1,7 +1,5 @@
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
-import { setFlagsFromString } from 'node:v8'
-import { runInNewContext } from 'node:vm'
 import { simulatedDOM } from './simulated-dom.ts'
 
 const names = ['document','window','HTMLElement','matchMedia','ResizeObserver']
@@ -36,11 +34,15 @@ test('Every call gives a fresh page. The end of the test restores the exact orig
     await t.test(calls + ' calls',t => {
       const seen = new Set<unknown>()
       for (let i = 0; i < calls; i++) {
-        for (const item of [simulatedDOM(t),document,window,matchMedia,ResizeObserver]) seen.add(item)
-        assert.equal(Object.hasOwn(document,'used'),false)
-        Object.assign(document,{ used:true })
+        const root = simulatedDOM(t)
+        for (const item of [root,document,window,HTMLElement,matchMedia,ResizeObserver]) seen.add(item)
+        for (const item of [root,document.createElement('div'),root.content.firstElementChild]) assert(item instanceof HTMLElement)
+        // Nothing that an earlier page or its element class received is still there.
+        assert.deepEqual([document,HTMLElement,root].map(item => 'used' in item),[false,false,false])
+        for (const item of [document,HTMLElement,HTMLElement.prototype]) Object.assign(item,{ used:true })
+        assert('used' in root)
       }
-      assert.equal(seen.size,calls * 5)
+      assert.equal(seen.size,calls * 6)
     })
     same(before,calls + ' calls')
   }
@@ -67,16 +69,14 @@ test('A nested test gives its parent the same page back', async t => {
   same(before,'after the parent')
 })
 
-test('A long test keeps only its current page', async t => {
-  const pages: WeakRef<Document>[] = []
-  for (let i = 0; i < 20; i++) {
-    simulatedDOM(t)
-    pages.push(new WeakRef(document))
-  }
-  setFlagsFromString('--expose-gc')
-  const collect: () => void = runInNewContext('gc')
-  // A WeakRef keeps its target until the current turn ends.
-  await new Promise(done => setImmediate(done))
-  collect()
-  assert.deepEqual(pages.flatMap((page,i) => page.deref() ? [i] : []),[19])
+test('Many calls in one test register one cleanup', async t => {
+  const before = originals(t)
+  await t.test('20 calls',t => {
+    const { mock } = t.mock.method(t,'after')
+    for (let i = 0; i < 20; i++) {
+      simulatedDOM(t)
+      assert.equal(mock.callCount(),1)
+    }
+  })
+  same(before,'20 calls')
 })
