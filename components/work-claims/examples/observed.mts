@@ -2,6 +2,7 @@
 // Read only. Nobody types a result, and the report never accepts the work.
 import { execFile } from 'node:child_process'
 import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { promisify } from 'node:util'
 import { inspectEvidence, type Proof } from '../../pr-evidence-check/examples/inspect-pr.mts'
 import type { CheckRun } from '../../pr-evidence-check/src/checks.ts'
@@ -12,6 +13,7 @@ import { handoff, type Evidence } from './handoff.mts'
 const repo = 'aiur-team/aiur', repoId = 1241902373, workflowId = 460898544, appId = 15368
 const workflow = '.github/workflows/v1.yml', context = 'V1 verification', producer = 'github-actions'
 const maintainers: readonly unknown[] = [1020682, 257914776]
+const hold = (reason: string) => ({ kind: 'hold', reason } as const)
 
 /** What the worker states. There is no field for a result. */
 export type Input = { assignment: Assignment, branch: string, pr: number, helpers: Evidence['helpers'] }
@@ -102,23 +104,47 @@ async function attempts(read: Read, pull: unknown, head: string): Promise<CheckR
   return found
 }
 
-/**
- * Read one internal pull request twice and combine it with the worker's checkout.
- * An unclear check stays unknown in the report. An unclear pull request or any movement gives a hold.
- * @param checkout - The writer's trusted checkout, never one of an outside author.
- */
-export async function observed({ assignment, branch, pr, helpers }: Input, checkout: string, read: Read, clock: () => number = Date.now): Promise<ReturnType<typeof handoff>> {
-  const hold = (reason: string) => ({ kind: 'hold', reason } as const)
-  const evidence: Evidence = { assignment, branch, helpers, upstream: null, checks: { hosted: null } }
-  const local = handoff(evidence, checkout, clock)
-  if (local.kind === 'hold') return local
-  if (assignment.repoId !== String(repoId)) return hold('the assignment is for another repository')
+type Review = { author: number, v1: string, head: string, paths: readonly string[] }
+
+// Use the trusted V1 policy for both observations. The worker command needs no triage module.
+function triage(pull: unknown, files: unknown[] = []) {
+  const require = createRequire(import.meta.url)
+  const { classify } = require('../../../scripts/review-pr.mjs')
+  return classify(pull, files)
+}
+
+// The reader supplies only the same three fields as the trusted triage command.
+async function changedFiles(read: Read, pr: number, paths: readonly string[]) {
+  const files: { filename: string, status: string }[] = []
+  for (let page = 1; files.length < paths.length; page++) {
+    const rows = await read('pulls/' + pr + '/files?per_page=100&page=' + page)
+    need(Array.isArray(rows) && rows.length === Math.min(100, paths.length - files.length))
+    for (const row of rows) {
+      const filename = at(row, 'filename'), status = at(row, 'status')
+      need(typeof filename === 'string' && (status === 'added' || status === 'modified') && at(row, 'previous_filename') == null)
+      files.push({ filename, status })
+    }
+  }
+  need(files.map(file => file.filename).sort().every((name, i) => name === paths[i]))
+  return files
+}
+
+/** Read the same hosted evidence for worker and lead. Only the lead also compares the PR file metadata. */
+export async function hosted({ assignment: { base: assigned, repoId: id }, branch, pr }: Omit<Input, 'helpers'>, read: Read, lead?: Review) {
+  if (id !== String(repoId)) return hold('the assignment is for another repository')
+  if (typeof assigned !== 'string' || !sha.test(assigned)) return hold('the assigned base is not valid')
   if (!positive(pr)) return hold('the pull request number is not valid')
   // Only plain names go into a request path. Outside work uses the donate branches.
-  if (!/^(?!donate\/)\w[\w-]*(?:[./][\w-]+)*$/.test(branch)) return hold('the branch name is not supported')
+  if (typeof branch !== 'string' || !/^(?!donate\/)\w[\w-]*(?:[./][\w-]+)*$/.test(branch)) return hold('the branch name is not supported')
+  if (lead && (!maintainers.includes(lead.author) || !lead.paths.length || lead.paths.length > 3000 ||
+    !sha.test(lead.head) || !sha.test(lead.v1) || lead.head === assigned || lead.head === lead.v1)) return hold('unsupported review')
 
-  const bound: Read = path => read('repos/' + repo + '/' + path), ref = 'refs/heads/' + branch, observedAtMs = clock()
+  const metadata: Read = path => read('repos/' + repo + '/' + path), ref = 'refs/heads/' + branch
+  // A lead's adapter can refresh a cached PR or run during a later request. Keep each observation separate.
+  const bound: Read = lead ? async path => structuredClone(await metadata(path)) : metadata
   const proof: Proof = { kind: 'check', context, producer, scope: 'commit' }
+  const pulls: unknown[] = []
+  let files: unknown[] = []
   let runs: CheckRun[] | null = null
   const found = await inspectEvidence({ repo, pr }, {
     async revision() {
@@ -126,21 +152,50 @@ export async function observed({ assignment, branch, pr, helpers }: Input, check
       need(at(pull, 'number') === pr && at(pull, 'state') === 'open' && at(pull, 'base', 'ref') === 'v1' && at(pull, 'base', 'repo', 'id') === repoId)
       need(at(pull, 'head', 'repo', 'id') === repoId && at(pull, 'head', 'ref') === branch && typeof head === 'string' && sha.test(head) && typeof base === 'string' && sha.test(base))
       need(at(pull, 'user', 'type') === 'User' && maintainers.includes(author))
+      if (lead) {
+        need(author === lead.author && head === lead.head && base === lead.v1 && at(pull, 'changed_files') === lead.paths.length)
+        const route = triage(pull)
+        need(route.target === 'v1' && route.origin === 'internal' && route.donate === false && route.autoMerge === 'off')
+        pulls.push(pull)
+        const current = await bound('git/ref/heads/v1')
+        need(at(current, 'ref') === 'refs/heads/v1' && at(current, 'object', 'type') === 'commit' && at(current, 'object', 'sha') === base)
+      }
       const remote = await bound('git/ref/heads/' + branch)
       need(at(remote, 'ref') === ref && at(remote, 'object', 'sha') === head)
-      const rules = await sameRules(bound, [local.report.base, base, head])
+      if (lead) need(at(remote, 'object', 'type') === 'commit')
+      const rules = await sameRules(bound, [assigned, base, head])
       runs = await attempts(bound, pull, head).catch(() => null)
       // The checks belong to the revision, so that a rerun or a move of V1 between the readings is a change.
       return { head, scopeHash: JSON.stringify([author, base, rules, runs]), policyRev: 'v1', required: [proof] }
     },
-    checks: async () => runs && [{ runs }],
+    async checks() {
+      if (lead) files = await changedFiles(metadata, pr, lead.paths)
+      return runs && [{ runs }]
+    },
     uploads: async () => null,
     storage: { maxBytes: 0, open: async () => null },
   })
   if (found.kind === 'headChanged' || found.kind === 'requirementsChanged') return hold('the pull request or its check changed during the reading')
   if (found.kind !== 'report') return hold('GitHub does not confirm this open maintainer pull request, its branch and the assigned workflow')
 
-  const { head, proofs: [{ verdict }] } = found, passed = verdict === 'satisfied'
+  if (lead && (pulls.length !== 2 || !pulls.every(pull => triage(pull, files).scrutiny === 'ordinary'))) return hold('not an ordinary contribution')
+  return { kind: 'hosted', head: found.head, verdict: found.proofs[0].verdict } as const
+}
+
+/**
+ * Read one internal pull request twice and combine it with the worker's checkout.
+ * An unclear check stays unknown in the report. An unclear pull request or any movement gives a hold.
+ * @param checkout - The writer's trusted checkout, never one of an outside author.
+ */
+export async function observed({ assignment, branch, pr, helpers }: Input, checkout: string, read: Read, clock: () => number = Date.now): Promise<ReturnType<typeof handoff>> {
+  const evidence: Evidence = { assignment, branch, helpers, upstream: null, checks: { hosted: null } }
+  const local = handoff(evidence, checkout, clock)
+  if (local.kind === 'hold') return local
+  const target = { assignment: { ...assignment, base: local.report.base }, branch, pr }
+  const ref = 'refs/heads/' + branch, observedAtMs = clock()
+  const found = await hosted(target, read)
+  if (found.kind === 'hold') return found
+  const { head, verdict } = found, passed = verdict === 'satisfied'
   const result = handoff({ ...evidence, upstream: { repoId: assignment.repoId, ref, head, observedAtMs },
     checks: { hosted: passed || verdict === 'failed' ? { head, clean: true, passed } : null } } satisfies Evidence, checkout, clock)
   if (result.kind === 'hold') return result

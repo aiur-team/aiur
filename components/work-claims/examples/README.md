@@ -85,6 +85,24 @@ It needs a signed-in `gh` and sends GET requests only. It reads everything twice
 
 The report names only the hosted check. Send the results of local checks separately, as your own statement. The assigned base and the base of the pull request can differ when `v1` moved. The hosted job tests the commit merged with `v1` at that time, so a later change of `v1` is not covered. A pass does not accept the work, approve it or release the assignment.
 
+## Check a peer's return without their checkout
+
+The lead runs `node scripts/review-pr.mjs NUMBER` from trusted V1 first. Continue only for an ordinary, open, internal PR into `v1`. Authenticate the sender on the established channel. Use your original assignment and independently pin the PR number, numeric author ID, exact work branch, current `v1` commit and submitted head. Keep the peer's printed `observed.mts` output (`{ report, digest }`) private.
+
+```ts
+import { openDesk } from './desk.mts'
+import { compareReturn } from './lead.mts'
+
+const pins = { assignment, holder, pr, author, branch, v1, head }
+const comparison = await compareReturn(pins, returned, openDesk(location), read)
+```
+
+There is no network command here. Supply the lead's own supervised `read(path)` for fresh GitHub metadata, as in `observed.mts`. Also supply the `v1` ref and PR file pages of 100 rows. For file pages project only `filename`, `previous_filename` and `status` at the provider boundary. Never pass patches, worker paths or credentials. The [offline exercise](observed.test.mts) uses an injected reader and a disposable desk.
+
+A `match` ties the report digest to a live, acknowledged delivery, exact revisions, the number of matching in-scope paths and a successful hosted check. The two observations around the file listing must agree. Only additions and modifications count. Missing pages, repeated paths, renames, inherited changes, open points or any uncertainty give `hold`. Keep the ordinary handoff and handle an approved base merge separately below.
+
+The peer still reports checkout cleanliness and stopped helpers. Check both independently, confirm the worker stopped, and review the actual contents and regular file modes before accepting anything. The comparison cannot establish those facts or prevent a later change. Desk lookups record clock samples as usual. The comparison never records a return, changes the lease, releases work, approves a PR or publishes anything.
+
 ## Check an approved base update
 
 If the return lists `committed outside the assignment` after the lead requested a base merge, the lead can check that count offline. Without an update, use the ordinary handoff above.
