@@ -332,6 +332,11 @@ test('a returning holder needs another review, and partial data cannot clear the
     assert.deepEqual(report.evidence?.intake, { basis: 'caller', action: 'extend', verdict: 'incomplete' })
     assert.equal(report.evidence?.related.matches, 1)
   }
+  for (const invalid of [{ parent: 'o/r#7' }, { blockers: ['other/r#15'] }]) {
+    const data = reviewed('extend')
+    const { report } = await fixture().run({ ...data, snapshot: { ...data.snapshot, ...invalid } })
+    assert.deepEqual(report.evidence?.intake, { basis: 'caller', action: 'extend', verdict: 'incomplete' })
+  }
 })
 
 test('a hidden matching PR path in the inspected issue cannot yield a current comparison', async () => {
@@ -417,4 +422,129 @@ test('an expiring snapshot cannot establish ownership after the second read', as
   assert.equal(result.report.kind, 'unavailable')
   assert.equal(result.report.evidence, undefined)
   assert.equal(result.local, undefined)
+})
+
+function withBody(body: string) {
+  const f = fixture(), reply = f.reply
+  f.reply = n => n === 1 ? Response.json({ ...issue, body }, { headers: { etag } }) : reply(n)
+  return f
+}
+
+test('one native blocker or prerequisite answers only its own ordering hint. A parent never gates work', async () => {
+  const snapshot = { ...saved(), parent: 'o/r#12', blockers: ['o/r#10'] }
+  const f = withBody('After #8 and #10. Blocked by #12. After #12.')
+  const { local, report } = await f.run({ snapshot })
+  assert.equal(report.evidence?.tracker.orderingHint, true)
+  assert.deepEqual(local?.ordering, ['o/r#12'])
+  assert.deepEqual(local?.native, { parent: 'o/r#12', blockers: ['o/r#10'] })
+  assert.deepEqual(report.evidence?.tracker.native, { parent: 'caller', blockers: 1 })
+  assert.deepEqual(report.evidence?.order, { outstanding: 1 })
+  assert.match(report.next, /ordering/)
+  assert.doesNotMatch(JSON.stringify(report), /private|o\/r|#(?:8|10|12)/)
+  assert.equal(f.calls.length, 2)
+  const matched = await withBody('Depends on #8 and https://github.com/o/r/issues/10.').run({ snapshot })
+  assert.equal(matched.report.evidence?.tracker.orderingHint, false)
+  const only = await withBody('After #10').run({ snapshot: { ...snapshot, prerequisites: undefined } })
+  assert.equal(only.report.evidence?.tracker.orderingHint, false)
+  assert.equal(only.report.evidence?.order, 'unknown')
+  assert.ok(only.report.trace?.unseen.includes('build-order.analyzeOrder'))
+})
+
+test('ambiguous ordering prose stays a private manual question. No cross-repository or inferred edge', async () => {
+  for (const body of ['After other/r#8', 'After OGM-19', 'After https://github.com/other/r/issues/8']) {
+    const { report, local } = await withBody(body).run({ snapshot: saved() })
+    assert.equal(report.evidence?.tracker.orderingHint, true, body)
+    assert.deepEqual(report.evidence?.order, { outstanding: 1 })
+    assert.deepEqual(local?.ordering, [])
+    assert.doesNotMatch(JSON.stringify({ report, local }), /other\/r|OGM-19/)
+  }
+  const plain = await withBody('After lunch. Compare #15.').run()
+  assert.equal(plain.report.evidence?.tracker.orderingHint, false)
+  assert.equal(plain.report.evidence?.order, 'unknown')
+})
+
+test('only the exact issue snapshot supplies native links and likely files. A stale PR cache is a lead only', async () => {
+  const file = 'src/private-bridge.ts'
+  const fresh = { ...saved(), paths: [file], parent: 'o/r#5', blockers: ['o/r#15'] }
+  const cache = { observedAtMs: now - 300_001, rows: [
+    { ticket: 'o/r#19', title: 'Gizmo', kind: 'pr', paths: [file] },
+    { ticket: 'other/r#19', title: 'Gizmo', kind: 'pr', paths: [file] },
+  ] }
+  const { report, local } = await fixture().run({ snapshot: fresh, cache })
+  assert.equal(report.evidence?.related.coverage, 'stale')
+  assert.deepEqual(local?.hits.find(hit => hit.ticket === 'o/r#19')?.path,
+    { file, from: 'snapshot', against: 'cache paths' })
+  assert.doesNotMatch(JSON.stringify(report), /private|o\/r|#19|Gizmo/)
+  assert.doesNotMatch(JSON.stringify(local), /other\/r/)
+  for (const change of [{ ticket: 'o/r#6' }, { ticket: 'other/r#7' }, { revision: '"wrong"' },
+    { observedAtMs: now - 300_001 }, { observedAtMs: now + 1 }]) {
+    const f = fixture(), result = await f.run({ snapshot: { ...fresh, ...change }, cache })
+    assert.equal(f.calls.length, 2)
+    assert.equal(result.report.evidence?.related.signals.path, 0)
+    assert.deepEqual(result.report.evidence?.tracker.native, { parent: 'unknown', blockers: 'unknown' })
+    assert.doesNotMatch(JSON.stringify(result.local), /#5|#15|private-bridge/)
+  }
+  const f = fixture(), reply = f.reply
+  f.reply = n => n === 1 ? reply(n) : new Response(null, { status: 304, headers: { etag: '"other"' } })
+  const stale = await f.run({ snapshot: fresh, cache })
+  assert.equal(stale.report.kind, 'stale')
+  assert.equal(stale.report.evidence?.related.signals.path, 0)
+  assert.equal(stale.report.evidence?.order, 'unknown')
+  assert.doesNotMatch(JSON.stringify(stale.local), /#5|#15|private-bridge/)
+})
+
+test('a wrong, missing or oversized native list stays unknown. Native links never assign or schedule', async () => {
+  for (const blockers of [undefined, 'o/r#8', ['o/r#7'], ['o/r#15', 'other/r#4'], Array(101).fill('o/r#15')]) {
+    const snapshot = { ticket, revision: etag, observedAtMs: now, parent: 'other/r#5', blockers }
+    const { report, local } = await withBody('After #15').run({ snapshot })
+    assert.deepEqual(report.evidence?.tracker.native, { parent: 'unknown', blockers: 'unknown' })
+    assert.equal(report.evidence?.tracker.orderingHint, true)
+    assert.equal(report.evidence?.order, 'unknown')
+    assert.equal(report.dispatch, 'never')
+    assert.doesNotMatch(JSON.stringify(local), /other\/r/)
+  }
+})
+
+test('the CLI keeps file origin and native links private and lists weak detail only in private JSON', () => {
+  const input = JSON.stringify({
+    snapshot: { ticket: 'example/editor#7', revision: 'W/"r7"', observedAtMs: now,
+      paths: ['src/private.ts'], parent: 'example/editor#2', blockers: ['example/editor#14'] },
+    cache: { observedAtMs: now, rows: [
+      { ticket: 'example/editor#12', title: 'Alternative keyboard', kind: 'pr', paths: ['src/private.ts'] },
+      { ticket: 'example/editor#13', title: 'Restore panel', kind: 'open' },
+    ] },
+  })
+  for (const args of [[], ['--json', '--agent']]) {
+    const shared = cli(['--evidence', ...args], input)
+    assert.equal(shared.status, 0, shared.stderr)
+    assert.doesNotMatch(shared.stdout, /example\/editor|private\.ts|#1[234]|keyboard/i)
+  }
+  const plain = cli(['--evidence', '--local'], input)
+  assert.match(plain.stdout, /example\/editor#12 · path.*src\/private\.ts.*snapshot/)
+  assert.match(plain.stdout, /parent.*example\/editor#2/i)
+  assert.match(plain.stdout, /blocker.*example\/editor#14/i)
+  assert.match(plain.stdout, /1 weak/)
+  assert.doesNotMatch(plain.stdout, /#13/)
+  const detail = JSON.parse(cli(['--evidence', '--local', '--json'], input).stdout)
+  assert.deepEqual(detail.local.weak, ['example/editor#13'])
+  assert.equal(detail.report.evidence.related.weakOnly, 1)
+})
+
+test('the ordering window never truncates an issue number or hides a later phrase', async () => {
+  const snapshot = { ...saved(), blockers: ['o/r#12'] }
+  for (const body of ['After ' + 'x'.repeat(91) + ' #1234', 'After #12 ' + 'x'.repeat(80) + ' and after #1234']) {
+    const { report, local } = await withBody(body).run({ snapshot })
+    assert.equal(report.evidence?.tracker.orderingHint, true)
+    assert.deepEqual(local?.ordering, ['o/r#1234'])
+  }
+})
+
+test('an earlier incarnation cannot answer a current ordering question. Matching identifiers stay private', async () => {
+  const snapshot = { ...saved(), history: { complete: true, items: [{ event: 'reopened', id: 5 }] } }
+  const cache = { observedAtMs: now, rows: [{ ticket: 'o/r#16', title: 'PrivateHandle', kind: 'open' }] }
+  const { report, local } = await withBody('After #8. Ask PrivateHandle.').run({ snapshot, cache })
+  assert.equal(report.evidence?.related.signals.identifier, 1)
+  assert.equal(report.evidence?.order, 'unknown')
+  assert.deepEqual(local?.ordering, ['o/r#8'])
+  assert.doesNotMatch(JSON.stringify(report), /PrivateHandle|o\/r|#(?:8|16)/)
 })

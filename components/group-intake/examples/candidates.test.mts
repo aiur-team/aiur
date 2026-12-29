@@ -15,7 +15,7 @@ test('one shared file flags competing work under a different title, without trea
   ), now)
   assert.deepEqual(hits, [
     { ticket: 'o/r#9', signals: ['direct'] },
-    { ticket: 'o/r#10', signals: ['path'] },
+    { ticket: 'o/r#10', signals: ['path'], path: { file: 'src/draft.ts', from: 'issue', against: 'cache paths' } },
     { ticket: 'o/r#8', signals: ['rare'] },
     { ticket: 'o/r#11', signals: ['weak'] },
   ])
@@ -87,4 +87,66 @@ test('a repository name inside a qualified reference is never a shared file path
   const subject = { ...target, body: 'See other/repo#21' }
   const { hits } = related(subject, cache(open(11, 'See other/repo#22')), now)
   assert.deepEqual(hits, [])
+})
+
+test('an exact path still leads when twelve uncommon identifiers would fill the list', () => {
+  const file = 'packages/editor/src/grid.ts', ids = Array.from({ length: 12 }, (_, i) => 'GRID-' + (20 + i))
+  const rows = ids.map((id, i) => open(40 + i, id))
+  const pr = { ...open(60, 'Keyboard focus'), kind: 'pr', paths: [file] }
+  const subject = { ticket: target.ticket, title: 'Align controls', body: ids.join(' '), paths: ['./' + file] }
+  const { hits, summary } = related(subject, cache(...rows, pr), now)
+  assert.equal(hits[0].ticket, pr.ticket)
+  assert.deepEqual(hits[0].path, { file, from: 'snapshot', against: 'cache paths' })
+  assert.equal(hits.length, 12)
+  assert.equal(summary.omitted, 1)
+  assert.doesNotMatch(JSON.stringify(summary), /grid|o\/r/i)
+})
+
+test('a browser name on six rows is common even in a larger corpus. Count weak hits separately', () => {
+  const words = ['capsule', 'lantern', 'orbit', 'quartz']
+  const rows = Array.from({ length: 90 }, (_, i) => open(i + 20,
+    i < 17 ? words[i % words.length] + (i < 6 ? ' WebKit' : '') : 'Other'))
+  const subject = { ...target, title: words.join(' '), body: 'WebKit. See src/game.ts' }
+  const { summary, hits } = related(subject, cache(...rows, { ...open(9, 'Sounds'), kind: 'pr', paths: ['src/game.ts'] }), now)
+  assert.equal(summary.signals.identifier, 0)
+  assert.equal(summary.weakOnly, 17)
+  assert.equal(summary.matches, 18)
+  assert.equal(hits[0].ticket, 'o/r#9')
+  assert.deepEqual(hits[0].path, { file: 'src/game.ts', from: 'issue', against: 'cache paths' })
+  assert.doesNotMatch(JSON.stringify(summary), /WebKit|game\.ts|quartz/i)
+})
+
+test('literal file evidence never expands a basename, changes case or extracts a path from a URL', () => {
+  const file = 'src/game.ts'
+  const pr = { ...open(11, 'Unrelated'), kind: 'pr', paths: [file] }
+  for (const body of ['game.ts', 'src/Game.ts', '../src/game.ts', '/src/game.ts', 'src/*.ts',
+    'https://other.test/src/game.ts', 'https://github.com/other/r/blob/main/src/game.ts', 'src/game.ts.bak']) {
+    assert.equal(related({ ...target, body }, cache(pr), now).summary.signals.path, 0, body)
+  }
+  for (const path of ['../src/game.ts', '/src/game.ts', 'src/*.ts', 'src/../game.ts', 'https://other.test/a.ts',
+    'src//game.ts', 'src/\u001bgame.ts', 'x'.repeat(257)]) {
+    const { summary } = related({ ...target, body: '', paths: [path] }, cache({ ...pr, paths: [path] }), now)
+    assert.equal(summary.signals.path, 0, path)
+    assert.equal(summary.partialPaths, 2, path)
+  }
+  const text = { ...target, body: 'See `./src/game.ts:27`.' }
+  assert.deepEqual(related(text, cache(open(8, 'Touch src/game.ts')), now).hits[0]?.path,
+    { file, from: 'issue', against: 'cache title' })
+})
+
+test('common identifier evidence counts scoped titles once, including capitalization variants', () => {
+  const subject = { ...target, title: 'WebKit', body: '' }
+  const rows = [open(10, 'WebKit WebKit'), open(11, 'WebKit'), open(12, 'webkit')]
+  assert.equal(related(subject, cache(...rows), now).summary.signals.identifier, 0)
+  const elsewhere = { ...rows[2], ticket: 'other/r#12' }
+  const { summary } = related(subject, cache(rows[0], rows[1], elsewhere), now)
+  assert.equal(summary.signals.identifier, 2)
+  assert.equal(summary.weakOnly, 0)
+})
+
+test('a shared contact address in prose cannot become a local file', () => {
+  const address = 'editor@example.org'
+  const result = related({ ...target, body: 'Ask ' + address }, cache(open(10, 'Contact ' + address)), now)
+  assert.equal(result.summary.signals.path, 0)
+  assert.doesNotMatch(JSON.stringify(result.hits), /editor@example/)
 })
