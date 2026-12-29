@@ -22,9 +22,11 @@ function localFile(root: string, name: string) {
 /**
  * Share one machine's checkout reservations across cooperating local processes.
  * @param root - The same private, persistent directory for every writer, outside their repositories.
- * @returns A synchronous host. Close it after preparation. A busy journal throws before visiting.
+ * @param wait - Opt into up to one second per lock acquisition, bounded by an absolute deadline in
+ * epoch milliseconds. Recheck authority under the lock before visiting. By default a busy lock throws immediately.
+ * @returns A synchronous host. Each visit runs at most once. Close it after preparation.
  */
-export function openLocalManager(root: string): ManagedHost & { close(): void } {
+export function openLocalManager(root: string, wait?: { deadlineMs: number, current(): boolean }): ManagedHost & { close(): void } {
   privateRoot(root)
   // The lock spans the visit, but each save must survive even if the visitor stops before returning.
   const lock = new DatabaseSync(localFile(root, 'workspace-lock.sqlite'))
@@ -41,12 +43,18 @@ export function openLocalManager(root: string): ManagedHost & { close(): void } 
     const save = db.prepare('INSERT INTO records VALUES (?,?) ON CONFLICT(id) DO UPDATE SET value=excluded.value')
     return {
       exclusive(visit) {
+        if (wait) {
+          const remaining = wait.deadlineMs - Date.now()
+          if (!Number.isSafeInteger(wait.deadlineMs) || remaining <= 0) throw Error('Journal deadline expired')
+          lock.exec('PRAGMA busy_timeout=' + Math.min(1000, remaining))
+        }
         lock.exec('BEGIN IMMEDIATE')
         let active = true
         const check = () => {
           if (!active) throw Error('Journal visit closed')
         }
         try {
+          if (wait && (wait.current() !== true || Date.now() >= wait.deadlineMs)) throw Error('Checkout changed or expired')
           return visit({
             all() {
               check()
