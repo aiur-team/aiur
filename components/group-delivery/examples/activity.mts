@@ -118,9 +118,24 @@ function pair(baseline: Ticket, current: Ticket, first: View | undefined, next: 
   }
 }
 
+/** One non-reused host revision covering all permissions for this reading. Null means unavailable. */
+export type GrantRevision = () => string | null
+
+// A later permission check can invalidate an earlier one. Without a revision the host holds a fixed grant.
+function underGrant<T>(revision: GrantRevision | undefined, read: () => T) {
+  if (revision === undefined) return read()
+  try {
+    const before = revision()
+    if (typeof before !== 'string' || !before.trim()) return
+    const result = read()
+    if (revision() === before) return result
+  } catch { return }
+}
+
 /** One descriptive pair, current minus baseline. A missing or restricted comparison is never a zero. */
-export function compare(baseline: Ticket, current: Ticket, permits: Permit) {
-  return pair(baseline, current, activity(baseline, permits), activity(current, permits), permits)
+export function compare(baseline: Ticket, current: Ticket, permits: Permit, revision?: GrantRevision) {
+  const prior = pin(baseline), ticket = pin(current)
+  return underGrant(revision, () => pair(prior, ticket, reading(prior, permits), reading(ticket, permits), permits))
 }
 
 const dated = (ms?: number): ms is number => ms !== undefined && Number.isSafeInteger(ms) && ms >= 0 && ms <= 8_640_000_000_000_000
@@ -216,9 +231,13 @@ function pin(ticket: Ticket): Ticket {
  * Show observed work, independently checked delivery and optional baseline from the same authorized export.
  * A partial report lists the visible work but never claims zero unobserved retries.
  */
-export function activity(selected: Ticket, permits: Permit, baseline?: Ticket) {
+export function activity(selected: Ticket, permits: Permit, baseline?: Ticket, revision?: GrantRevision) {
   const ticket = pin(selected)
   const prior = baseline && pin(baseline)
+  return underGrant(revision, () => reading(ticket, permits, prior))
+}
+
+function reading(ticket: Ticket, permits: Permit, prior?: Ticket) {
   const read = frozen(ticket, permits)
   const view = project(ticket, permits, read)
   if (!view) return

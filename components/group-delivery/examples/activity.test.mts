@@ -324,6 +324,68 @@ test('a matched pair from one export reports a faster verification alongside a q
   assert.equal(activity(damaged, permits, baseline)?.cohort, undefined)
 })
 
+test('compare checks both original runs even if a permission callback replaces a context', async () => {
+  for (const replaced of ['a', 'b']) {
+    const { baseline, current } = await matchedPair()
+    let readingCurrent = false, revoked = false
+    const result = compare(baseline, current, scope => {
+      if (scope.run === 'b' && !readingCurrent) {
+        readingCurrent = true
+        const ticket = replaced === 'a' ? baseline : current
+        ticket.context = { ...ticket.context, run: 'other' }
+      }
+      if (readingCurrent && (replaced === 'a' || scope.run === 'a')) revoked = true
+      return !revoked || scope.run !== replaced
+    })
+    assert.equal(revoked, true)
+    assert.equal(result, undefined, replaced)
+  }
+})
+
+test('one grant revision covers both tickets, child attempts, charges and the matched count', async () => {
+  const { baseline, current } = await matchedPair()
+  const { context } = current
+  const child = (run: string, attempt: number) => ({ context: { ...context, run }, parent: 1, attempt, state: 'returned' } as const)
+  const charge = { currency: 'USD', amount: '1.50' }
+  const selected = { ...current, evidence: { context, usageSnapshot: 'private', steps: [
+    { ...header, atMs: 10, child: child('left', 2), charge },
+    { ...header, atMs: 11, trigger: 'retry' as const, child: child('right', 3), charge },
+  ] } }
+  const checks: string[] = []
+  const held = activity(selected, scope => { checks.push(scope.run); return true }, baseline, () => 'one')!
+  assert.match(describe(held), /2 priced/)
+  assert.deepEqual(held.comparison, compare(baseline, selected, permits))
+  assert.deepEqual(new Set(checks), new Set(['a', 'b', 'left', 'right']))
+  // Retire a different scope at the last check of each subject, in both directions.
+  for (const [checking, lost] of [
+    ['a', 'left'], ['left', 'a'], ['a', 'b'], ['b', 'a'], ['b', 'right'], ['right', 'b'],
+    ['right', 'left'], ['left', 'right'],
+  ] as const) {
+    let revision = 'one', index = 0
+    const result = activity(selected, scope => {
+      if (index++ === checks.lastIndexOf(checking)) revision = 'two'
+      return revision === 'one' || scope.run !== lost
+    }, baseline, () => revision)
+    assert.equal(revision, 'two')
+    assert.equal(result, undefined, checking + ' revoked ' + lost)
+  }
+})
+
+test('compare discards its result when the final permission check retires the grant', async () => {
+  const { baseline, current } = await matchedPair()
+  const checks: string[] = []
+  const stable = compare(baseline, current, scope => { checks.push(scope.run); return true }, () => 'one')
+  assert.equal(stable?.verificationDeltaMs, -15)
+  let remaining = checks.length
+  assert.equal(compare(baseline, current, () => { remaining--; return true },
+    () => remaining === 0 ? 'two' : 'one'), undefined)
+  assert.equal(remaining, 0)
+  for (const revision of [() => null, () => ' ', () => { throw Error('Grant unavailable') }]) {
+    assert.equal(activity(current, permits, baseline, revision), undefined)
+    assert.equal(compare(baseline, current, permits, revision), undefined)
+  }
+})
+
 test('a child read cannot release a revoked baseline comparison or its matched count', async () => {
   const { current, baseline } = await matchedPair()
   const { context } = current

@@ -157,6 +157,17 @@ test('permission checks cannot relabel the original ticket, viewer or attempt', 
   assert.equal(original.selection.key.ticket, '023')
 })
 
+test('the trusted adapter discards a report when the host grant revision changes', async () => {
+  const { selection, ticket, snapshot, permits } = await fixture()
+  let revision = 'one'
+  const readRevision = () => revision
+  assert.deepEqual(activitySnapshot(selection, ticket, permits, undefined, readRevision), snapshot)
+  assert.equal(activitySnapshot(selection, ticket, () => {
+    revision = 'two'
+    return true
+  }, undefined, readRevision), null)
+})
+
 test('a saved view requires current authorization and never opens workflow steps', async () => {
   const { slot, host, controller } = await fixture()
   const saved = { ...slot, current: () => false, saved: () => true }
