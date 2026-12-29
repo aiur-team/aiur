@@ -15,7 +15,6 @@ export type PublicRow = {
 
 type Mount = NonNullable<BuildHost['ticket']>
 type Visit = Parameters<Mount>[0]
-type Sample = ReturnType<typeof conversation>
 const repository = 'aiur-team/aiur'
 const github = 'https://github.com/'+repository
 const valid = (n:number)=>Number.isSafeInteger(n) && n>0
@@ -58,8 +57,13 @@ function references(slot:TicketSlot,row:PublicRow) {
 const viewerID = ({actor,account,instance,grant,grantRevision}:Visit['viewer'])=>
   JSON.stringify([actor,account,instance,grant,grantRevision])
 
-function show(visit:Visit,row:PublicRow,sample:Sample,now:()=>number,fleet?:number) {
-  const {key,signal,current,viewer} = visit
+function sessionFor(key:TicketKey,viewer:Visit['viewer'],row:PublicRow,now:()=>number) {
+  const sample = conversation(row,now())
+  let active:{current:Visit['current'],fleet?:number}|undefined
+  function current() {
+    const target = active
+    return !!target && target.current() && active===target
+  }
   const issue = github+'/issues/'+key.ticket
   const matches = (asked:TicketKey)=>asked.project===key.project && asked.repository===key.repository &&
     asked.ticket===key.ticket && asked.generation===key.generation && current()
@@ -73,13 +77,14 @@ function show(visit:Visit,row:PublicRow,sample:Sample,now:()=>number,fleet?:numb
         viewerID(viewer)===viewerID(target.viewer) ? sample.attempt : null
     },
     async send(target,message,request) {
+      const opening = active
       const at = now()
-      if (!allowed(target,message.scope,request)) return {status:'denied'}
+      if (opening!==active || !allowed(target,message.scope,request)) return {status:'denied'}
       const answer = sample.publish(message,at)
       // Let the real composer reconcile this draft version before its panel is redrawn.
       clearTimeout(timer)
       timer = window.setTimeout(()=>{
-        if (current()) notify?.({status:'changed',key,revision:sample.revision})
+        if (opening===active && current()) notify?.({status:'changed',key,revision:sample.revision})
       },0)
       return answer
     },
@@ -89,27 +94,32 @@ function show(visit:Visit,row:PublicRow,sample:Sample,now:()=>number,fleet?:numb
   }
   function allowed(target:Parameters<TicketChatHost['thread']>[0],scope:ChatScope,request:AbortSignal) {
     return chat.thread(target)===scope.thread && scope.account===viewer.account && scope.project===key.project &&
-      scope.attempt===sample.attempt && !request.aborted && !signal.aborted
+      scope.attempt===sample.attempt && !request.aborted
   }
   const compose = ticketChat(chat)
-  ticketPanel({
+  const panel = ticketPanel({
     async read(asked,request) {
       if (!matches(asked) || request.aborted) return {status:'denied'}
       shown = sample.revision
-      return sample.read(asked,fleet)
+      return sample.read(asked,active?.fleet)
     },
     async earlier() { return {status:'unavailable'} },
     subscribe(asked,listener) {
       if (matches(asked)) notify = listener
-      return ()=>{ clearTimeout(timer); notify = undefined }
+      return ()=>{
+        if (notify!==listener) return
+        clearTimeout(timer)
+        notify = undefined
+      }
     },
   },now,{
     context(asked,revision) {
       if (!matches(asked) || revision!==shown) return null
+      const opening = active
       const time = row.time && Number.isFinite(Date.parse(row.time)) ? '\n\nIssue updated '+row.time.slice(0,10) : ''
       return {key,revision,description:row.name+' · '+status(row)+'\n'+row.title+time,
         openNative() {
-          if (current() && shown===revision) window.open(issue,'_blank','noopener,noreferrer')
+          if (opening===active && current() && shown===revision) window.open(issue,'_blank','noopener,noreferrer')
         },
       }
     },
@@ -125,7 +135,7 @@ function show(visit:Visit,row:PublicRow,sample:Sample,now:()=>number,fleet?:numb
       const progress = document.createElement('progress')
       progress.setAttribute('aria-label','Sample progress')
       progress.max = 100
-      progress.value = sample.percent(fleet)
+      progress.value = sample.percent(active?.fleet)
       const meter = document.createElement('span')
       meter.append(progress,progress.value+'%')
       note.append(meter)
@@ -134,7 +144,23 @@ function show(visit:Visit,row:PublicRow,sample:Sample,now:()=>number,fleet?:numb
       input.maxLength = replyLimit
       input.setAttribute('aria-describedby',note.id)
     },
-  })(visit)
+  })
+  // ticketPanel owns reading position and tab choice for each Build continuity token.
+  function show(visit:Visit,fleet?:number) {
+    const opening = {current:visit.current,fleet}
+    active = opening
+    visit.signal.addEventListener('abort',()=>{
+      if (active===opening) active = undefined
+    },{once:true})
+    panel({...visit,current:()=>active===opening && current()})
+  }
+  function clear() {
+    active = undefined
+    clearTimeout(timer)
+    notify = undefined
+    sample.clear()
+  }
+  return {generation:key.generation,show,clear}
 }
 
 /**
@@ -144,10 +170,10 @@ function show(visit:Visit,row:PublicRow,sample:Sample,now:()=>number,fleet?:numb
  */
 export function publicTicket(rows:readonly PublicRow[],now:()=>number,signal:AbortSignal,
   samplePercent?:(ticket:number)=>number|undefined):Mount {
-  const sessions = new Map<number,{generation:string,sample:Sample}>()
+  const sessions = new Map<number,ReturnType<typeof sessionFor>>()
   let owner:string|undefined
   function clear() {
-    for (const {sample} of sessions.values()) sample.clear()
+    for (const session of sessions.values()) session.clear()
     sessions.clear()
   }
   signal.addEventListener('abort',clear,{once:true})
@@ -162,13 +188,13 @@ export function publicTicket(rows:readonly PublicRow[],now:()=>number,signal:Abo
     if (id!==owner) { clear(); owner = id }
     let session = sessions.get(row.n)
     if (!session || session.generation!==key.generation) {
-      session?.sample.clear()
-      session = {generation:key.generation,sample:conversation(row,now())}
+      session?.clear()
+      session = sessionFor(key,viewer,row,now)
       if (!current()) return
       sessions.set(row.n,session)
     }
     const value = samplePercent?.(row.n)
     const fleet = value!==undefined && Number.isInteger(value) && value>=0 && value<=100 ? value : undefined
-    if (current()) show({...selection,signal:access,current},row,session.sample,now,fleet)
+    if (current()) session.show({...selection,signal:access,current},fleet)
   }
 }

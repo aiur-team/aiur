@@ -92,7 +92,8 @@ function files() {
 
 declare const kit: {
   publicTicket:typeof publicTicket
-  open(ticket:string, generation?:string, repository?:string, grant?:string):void
+  open(ticket:string, generation?:string, repository?:string, grant?:string, redraw?:boolean):void
+  setProgress(value:number):void
   type(text:string):void
   opened:string[][]
   previous?:HTMLAnchorElement
@@ -102,7 +103,9 @@ declare const kit: {
 function install(rows:PublicRow[], fleet?:number) {
   const life = new AbortController()
   const mount = kit.publicTicket(rows,Date.now,life.signal,fleet===undefined ? undefined : n=>n===9064?fleet:undefined)
+  kit.setProgress = value=>{ fleet = value }
   let active:AbortController
+  let continuity = {}
   kit.opened = []
   window.open = (url,target,features)=>{
     kit.opened.push([String(url),target!,features!])
@@ -115,12 +118,13 @@ function install(rows:PublicRow[], fleet?:number) {
     input.dispatchEvent(new Event('input'))
   }
   kit.end = () => life.abort()
-  kit.open = (ticket,generation='one',repository='aiur-team/aiur',grant='static') => {
+  kit.open = (ticket,generation='one',repository='aiur-team/aiur',grant='static',redraw=false) => {
     active?.abort()
+    if (!redraw) continuity = {}
     const visit = active = new AbortController()
     const row = rows.find(v=>String(v.n)===ticket)
     mount({
-      root:document.querySelector('#panel')!, opener:document.querySelector('#open')!, continuity:{},
+      root:document.querySelector('#panel')!, opener:document.querySelector('#open')!, continuity,
       title:row?.title ?? 'Unknown', signal:visit.signal, current:()=>!visit.signal.aborted, close:()=>visit.abort(),
       key:{project:'Aiur V1',repository,ticket,generation},
       viewer:{actor:'viewer',account:'public',grantRevision:'1',grant},
@@ -133,6 +137,37 @@ function install(rows:PublicRow[], fleet?:number) {
 test('Build ticket with public facts and a local conversation', async t => {
   const browser = await startBrowser(files())
   t.after(()=>browser.close())
+  await t.test('a responsive redraw keeps Timeline only for the same opening and retires its old controls',async t=>{
+    const page = await openPage(browser,1440,true)
+    t.after(()=>page.close())
+    await page.run(install,[runner,sandbox],46)
+    const tab = ()=>page.run(()=>document.querySelector('.bm-tab[aria-selected=true]')?.textContent)
+    await page.run(()=>document.querySelector<HTMLButtonElement>('.bm-tab')!.focus())
+    await page.press('End')
+    assert.equal(await tab(),'Timeline')
+    await page.resize(390)
+    await page.run(()=>{
+      const stale = document.querySelector<HTMLButtonElement>('.bm-native button')!
+      kit.setProgress(52)
+      kit.open('9064','one','aiur-team/aiur','static',true)
+      stale.click()
+    })
+    assert.equal(await tab(),'Timeline')
+    assert.equal(await page.run(()=>document.querySelector('progress')!.value),52)
+    assert.deepEqual(await page.run(()=>{
+      document.querySelector<HTMLButtonElement>('.bm-native button')!.click()
+      return kit.opened
+    }),[['https://github.com/aiur-team/aiur/issues/9064','_blank','noopener,noreferrer']])
+    await page.run(()=>kit.open('9064'))
+    assert.equal(await tab(),'Conversation')
+    for (const [generation,grant] of [['two','static'],['two','new']]) {
+      await page.run(()=>document.querySelector<HTMLButtonElement>('.bm-tab')!.focus())
+      await page.press('End')
+      assert.equal(await tab(),'Timeline')
+      await page.run((generation,grant)=>kit.open('9064',generation,'aiur-team/aiur',grant,true),generation,grant)
+      assert.equal(await tab(),'Conversation')
+    }
+  })
   await t.test('the saved blocker and allowlisted links survive a sample handoff',async t=>{
     const page = await openPage(browser,390,true)
     t.after(()=>page.close())
