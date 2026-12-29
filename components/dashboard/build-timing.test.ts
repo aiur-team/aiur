@@ -10,7 +10,8 @@ type Read = NonNullable<BuildHost['times']>
 type Value = NonNullable<ReturnType<Read>>
 const hour = 3_600_000
 
-async function display(t: TestContext, values: Record<string,Partial<Value>>, view: 'Kanban' | 'Gantt' = 'Kanban') {
+async function display(t: TestContext, values: Record<string,Partial<Value>>, view: 'Kanban' | 'Gantt' = 'Kanban',
+  provide?: (reads: { times?: Read }, read: Read, life: AbortController) => void) {
   const root = simulatedDOM(t), frame = await snapshot({ planningInput, projectPlanning })
   const life = new AbortController(), asked: string[] = []
   let bend = (value: Value): Value | null => value
@@ -22,8 +23,12 @@ async function display(t: TestContext, values: Record<string,Partial<Value>>, vi
   const host: BuildHost = {
     path:'/build', binding:frame.binding, signal:life.signal, view,
     now:()=>frame.now, current:()=>frame.stamp, read:()=>frame.answers[0],
-    times, views:{ Gantt:buildGantt({ times }) },
   }
+  // Each view gets its own reader object, so a reader on the wrong one shows up.
+  const reads: { times?: Read } = view === 'Kanban' ? host : {}
+  if (provide) provide(reads,times,life)
+  else reads.times = times
+  if (view === 'Gantt') host.views = { Gantt:buildGantt(reads) }
   const mounted = mountBuild(root as unknown as HTMLElement,host)
   if (mounted === 'invalidRoute') assert.fail('Invalid mount')
   t.after(mounted.dispose)
@@ -162,4 +167,69 @@ test('access that ends during a reading leaves no value', async t => {
     assert.equal(h.asked.length,1,'the host is not asked again without access')
     assert.doesNotMatch(h.root.all().map(item=>item.textContent+item.title).join(),/pts|≈|Estimate|points/,view+lose)
   }
+})
+
+test('a provider can be a method that uses its own object', async t => {
+  for (const view of ['Kanban','Gantt'] as const) {
+    const h = await display(t,known,view,(reads,read)=>Object.assign(reads,{
+      factor:2, times(this: { factor: number }, key: Parameters<Read>[0]) {
+        const value = read(key)
+        return value && { ...value,estimateMs:this.factor*hour }
+      },
+    }))
+    assert.match(h.label('2'),/Estimate 2 hours|≈ 2h 0m/,view)
+  }
+})
+
+test('a provider lookup that fails keeps every card, and one that ends access shows nothing', async t => {
+  for (const view of ['Kanban','Gantt'] as const) {
+    let looks = 0
+    const h = await display(t,known,view,reads=>Object.defineProperty(reads,'times',{ get() { looks++; throw Error('Offline') } }))
+    assert(looks>0,view)
+    for (const id of ['2','3','4','5']) assert(h.card(id),view+' '+id)
+    assert.match(h.label('2'),/Q2 · Blocked · Outside this view.*Estimate unknown/,view)
+
+    looks = 0
+    let end = false
+    const lost = await display(t,known,view,(reads,read,life)=>Object.defineProperty(reads,'times',{ get() {
+      looks++
+      if (end) life.abort()
+      return read
+    } }))
+    assert.match(lost.label('2'),/Estimate 3 hours|≈ 3h 0m/,view)
+    end = true
+    looks = lost.asked.length = 0
+    assert.equal(lost.mounted.refresh(),false)
+    assert.deepEqual([looks,lost.asked.length],[1,0],view+' stops at the lookup')
+    assert.equal(lost.root.querySelector('.bd-card'),null,view)
+    lost.mounted.refresh()
+    assert.equal(looks,1,view+' looks again without access')
+  }
+})
+
+test('only Kanban looks at the provider of the board', async t => {
+  let looks = 0
+  const h = await display(t,known,'Gantt')
+  Object.defineProperty(h.host,'times',{ get() { looks++; return undefined } })
+  assert(h.mounted.refresh())
+  assert(h.card('2'))
+  assert.equal(looks,0)
+})
+
+test('a read-only card with values is a named group without an action', async t => {
+  const h = await display(t,known), press = (size: string) =>
+    h.root.all().find(item=>item.dataset.ksize === size)!.dispatchEvent(new Event('click'))
+  const facts = () => [...['role','aria-label'].map(name=>h.card('2').getAttribute(name)),Reflect.get(h.card('2'),'tabIndex')]
+  for (const size of ['full','line']) {
+    press(size)
+    assert.deepEqual(facts(),['group',h.label('2'),undefined],size)
+    assert.match(h.label('2'),/Complexity 5 of 5 · 8 points · Estimate 3 hours/)
+  }
+  h.host.ticket = () => {}
+  assert(h.mounted.refresh())
+  assert.deepEqual(facts(),['button',h.label('2'),0])
+  delete h.host.ticket
+  delete h.host.times
+  assert(h.mounted.refresh())
+  assert.deepEqual(facts(),[null,null,undefined],'no provider, no change')
 })

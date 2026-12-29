@@ -156,6 +156,7 @@ function attach(root: HTMLElement, theme: 'dark'|'light', extra:Views = false) {
       }
       return {ready:mounted.refresh(),calls}
     },
+    readOnly(){delete host.ticket;return mounted.refresh()},
     revokeOnClose() {
       host.ticket=({signal})=>{
         count++

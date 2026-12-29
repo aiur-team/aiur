@@ -54,6 +54,17 @@ export async function estimates({page,width,$,hit}) {
   await hit('[data-v=gantt]')
   assert.match(await $('.gplan[data-id="2"]').getAttribute('aria-label'),/≈ 3h 0m/)
   await hit('[data-v=kanban]')
+  assert.equal(await card(2).getAttribute('role'),'button')
+  // Without a ticket panel the cards have no action. The browser still computes their name.
+  assert(await page.evaluate(()=>window.view.readOnly()))
+  for (const size of ['full','line']) {
+    await hit('[data-ksize='+size+']')
+    const named=$('.kb').getByRole('group',{name:/^#2 · Work 2 · .*Complexity 5 of 5 · 8 points · Estimate 3 hours$/})
+    assert.equal(await named.count(),1,size)
+    assert.equal(await named.getAttribute('data-id'),'2')
+    assert.equal(await $('.kb .bd-card[role=group]').count(),7)
+    assert.equal(await $('.kb .bd-card[tabindex],.kb .bd-card[role=button]').count(),0)
+  }
   assert.equal(await page.evaluate(()=>{ window.view.lose(); return window.view.refresh() }),false)
   assert.doesNotMatch(await page.locator('#host').innerText(),/pts|≈/)
 }

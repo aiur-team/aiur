@@ -23,8 +23,9 @@ const section = (): Section => ({ height:0,labels:[],items:[] })
 const time = (n?:number): n is number => n !== undefined && Number.isSafeInteger(n) && n>=0
 
 function clock(view: BuildView, ticket: Ticket, reads: GanttReads) {
-  const value = timing(view,ticket,reads.times)
-  if (!value || ticket.sec !== 'hist') return value && { estimate:value.estimate }
+  const value = timing(view,ticket,reads)
+  if (!value) return
+  if (ticket.sec !== 'hist') return { estimate:value.estimate }
   const { startedAtMs, closedAtMs } = value
   if (time(startedAtMs) && time(closedAtMs) && closedAtMs === ticket.end && startedAtMs <= closedAtMs) return { start:startedAtMs }
 }

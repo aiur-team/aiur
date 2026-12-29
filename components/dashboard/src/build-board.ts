@@ -31,7 +31,7 @@ type Kanban = {
   hue(lane: string): number
   read(row: Ticket): Reading
   tags(row: Ticket): ReturnType<typeof agentTags>
-  values?(row: Ticket): Partial<NonNullable<ReturnType<typeof timing>>>
+  values(row: Ticket): ReturnType<typeof timing>
 }
 const date = (at: number) => new Date(at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
 /** @internal */
@@ -146,8 +146,10 @@ function status(row: Ticket, value?: Reading, agent?: string) {
 const plural = (n: number, unit: string) => n + ' ' + unit + (n === 1 ? '' : 's')
 
 // V0 shows points and the estimate as text only while a ticket waits. Every card names what it knows.
-function planned(row: Ticket, values: ReturnType<NonNullable<Kanban['values']>>) {
-  const { complexity, points, estimate, overridden } = values
+function planned(row: Ticket, board?: Kanban) {
+  const values = board ? board.values(row) : null
+  if (values === null) return
+  const { complexity, points, estimate, overridden = false } = values ?? {}
   const hours = estimate === undefined ? undefined : Math.max(.01,Math.round(estimate / 36_000) / 100)
   const names = [complexity === undefined ? 'Complexity unknown' : 'Complexity ' + complexity + ' of 5',
     points === undefined ? 'Points unknown' : plural(points,'point')]
@@ -192,7 +194,7 @@ export function card(row: Ticket, density: Density, open?: Open, value?: Reading
     }
   }
   if (value) description.push(value.percent+'%')
-  const plan = board?.values && planned(row,board.values(row))
+  const plan = planned(row,board)
   if (plan) description.push(...plan.names)
   inner.title = description.filter(Boolean).join(' · ')
   if (density === 'line') {
@@ -239,7 +241,7 @@ export function card(row: Ticket, density: Density, open?: Open, value?: Reading
       event.preventDefault()
       open(row, el)
     })
-  }
+  } else if (plan) labelled(el, inner.title, 'group')
   return el
 }
 

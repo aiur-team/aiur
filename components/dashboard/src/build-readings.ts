@@ -120,11 +120,14 @@ export function reading(view: BuildView, row: Ticket, runs?: RunReads) {
   } catch { return }
 }
 
-/** @internal Copy first. A host can reuse its object, and the last check runs host code. */
-export function timing(view: Gate, row: Ticket, read?: TimingRead) {
+/** @internal Null means no provider. A failed or refused answer is undefined. Copy first. A host can reuse its object, and the last check runs host code. */
+export function timing(view: Gate, row: Ticket, reads: { times?: TimingRead }) {
   try {
-    if (!read || !view.current()) return
-    const value = read({ ...row.identity })
+    if (!view.current()) return
+    const read = reads.times
+    if (!read) return null
+    if (!view.current()) return
+    const value = read.call(reads,{ ...row.identity })
     if (!value) return
     const { stamp, ticket, generation, expiresAtMs, startedAtMs, closedAtMs, estimateMs, complexity, points, overridden } = value
     const pin = { ...stamp }

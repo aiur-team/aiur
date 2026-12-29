@@ -307,7 +307,7 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
   function paint(data: Render, owner: AbortController, focus?: string) {
     const { all, stamp } = data, { signal } = owner
     const gate = { stamp, signal, current:()=>current(owner), accepts:(sample: BuildStamp)=>!!matches(stamp,sample) && current(owner) }
-    const { runs, times } = host
+    const runs = host.runs
     const openCommands = host.links?.Commands
     const requests = typeof openCommands === 'function' ? requestCount(host,stamp) : undefined
     const selectedRows = filterBoard(all,state.filters,filter=>gate.current() ? read(host,stamp,filter) : undefined,
@@ -387,7 +387,7 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
       draw(vp,view => {
         const more = () => change(() => { state.count += step },'more')
         const grid = kanban(board,display,more,openCard,{ hue, read:row => reading(view,row,runs), tags:row => agentTags(view,row,runs),
-          values:times && (row => timing(view,row,times) ?? {}) })
+          values:row => timing(view,row,host) })
         if (view.current()) vp.append(grid)
       })
     } else {
