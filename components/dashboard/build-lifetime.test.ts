@@ -249,6 +249,81 @@ test('Kanban sends only the declared ticket identity fields to its timing reader
   assert.deepEqual(seen,[expected])
 })
 
+for (const reader of ['pin','times']) {
+  for (const stop of ['none','abort','replace','different grant','different generation','reader getter']) {
+    test(`${reader} checks access after reading the ticket and callback · ${stop}`, async t => {
+      const h = await display(t)
+      const ticket = h.frame.answers[0].result.sections.now[0]
+      const { grant,generation } = ticket.identity
+      let grants = 0, generations = 0, lookups = 0
+      Object.defineProperties(ticket.identity,{
+        grant:{ get() {
+          if (++grants === 2) {
+            if (stop === 'abort') h.life.abort()
+            if (stop === 'replace') h.host.signal = new AbortController().signal
+          }
+          return grants > 1 && stop === 'different grant' ? 'other' : grant
+        } },
+        generation:{ get() { return ++generations > 1 && stop === 'different generation' ? 'later' : generation } },
+      })
+      const visits: string[] = []
+      const runs = { pin:()=>null,read:()=>null }
+      if (reader === 'pin') h.host.runs = runs
+      const owner = reader === 'pin' ? runs : h.host
+      Object.defineProperty(owner,reader,{ get() {
+        lookups++
+        if (stop === 'reader getter') h.life.abort()
+        return function(this: unknown, key: { id: string }) {
+          if (stop === 'reader getter' || key.id === ticket.id) visits.push(this === owner ? 'current' : 'unbound')
+          return null
+        }
+      } })
+      h.mount()
+      assert(lookups > 0)
+      if (stop !== 'reader getter') assert(grants >= 2)
+      assert.deepEqual(visits,stop === 'none' ? ['current'] : [])
+      if (stop === 'abort' || stop === 'replace' || stop === 'reader getter') assert.equal(h.root.children.length,0)
+      else assert(h.root.querySelector('.bd-card.now'))
+    })
+  }
+}
+
+test('a filtered timing read stays tied to the original ticket generation', async t => {
+  const h = await display(t), seen: string[] = []
+  const filtered = h.frame.answers.find(answer => answer.result.state.scope.lane === 'general')!
+  const ticket = filtered.result.sections.now[0], { generation } = ticket.identity
+  h.host.times = key => {
+    if (key.id === ticket.id) seen.push(key.generation)
+    return null
+  }
+  const mount = h.mount()
+  h.view().filter('lane','general')
+  assert.deepEqual(seen,[generation,generation])
+  ticket.identity = { ...ticket.identity,generation:'later' }
+  assert(mount.refresh())
+  assert.deepEqual(seen,[generation,generation])
+})
+
+for (const stop of ['none','abort','replace']) {
+  test(`run evidence checks access after looking up read · ${stop}`, async t => {
+    const h = await display(t), calls: string[] = []
+    const runs = { pin:()=>h.frame.assigned, read:()=>h.frame.evidence }
+    Object.defineProperty(runs,'read',{ get() {
+      calls.push('lookup')
+      if (stop === 'abort') h.life.abort()
+      if (stop === 'replace') h.host.signal = new AbortController().signal
+      return function(this: unknown) {
+        calls.push(this === runs ? 'read' : 'unbound')
+        return h.frame.evidence
+      }
+    } })
+    h.host.runs = runs
+    h.mount()
+    assert.deepEqual(calls,stop === 'none' ? ['lookup','read'] : ['lookup'])
+    if (stop !== 'none') assert.equal(h.root.children.length,0)
+  })
+}
+
 for (const end of ['abort','replace']) {
   const order = ['binding','actor','account','grant']
   for (const stop of order) {

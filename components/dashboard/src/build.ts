@@ -2,7 +2,7 @@ import type { Scope } from '../shell.ts'
 import type { BuildHistory, BuildPresentation } from './build-links.ts'
 import { kanban, step, ticketPlan, ticketNeighbors, type Board, type Projection, type Ticket } from './build-board.ts'
 import { controls, filterBoard, liveButton, toolbar, type Filters, type View } from './build-controls.ts'
-import { agentTags, reading, timing, type RunReads, type TimingRead } from './build-readings.ts'
+import { agentTags, hasGeneration, reading, timing, type RunReads, type TimingRead } from './build-readings.ts'
 import { node, rememberScroll, restoreFocus } from './build-dom.ts'
 import { shell, usageUnavailable, type Page, type Theme } from './build-shell.ts'
 
@@ -43,7 +43,7 @@ export type ExecutorView = Pick<BuildView,'stamp'|'current'|'accepts'|'asOfMs'>
 /** Call check after any host code that ran during an update. Build then asks the panel that is shown now to update again. */
 type ExecutorSlot = (context: Pick<Context,'root'|'signal'> & { check: () => void }) => (view: ExecutorView) => void
 type Selection = { id: string, generation: string, opener?: string }
-type Render = { stamp: BuildStamp, all: Board }
+type Render = { stamp: BuildStamp, all: Board, generations: Map<string,string> }
 
 /**
  * Bind local reads already authorized for this viewer. Do not pass credentials or raw tracker records.
@@ -136,7 +136,7 @@ function requestCount(host: BuildHost, stamp: BuildStamp) {
   } catch { /* An unavailable Commands contribution must not retire Build. */ }
 }
 
-function read(host: BuildHost, stamp: BuildStamp, filter: Filters) {
+function read(host: BuildHost, stamp: BuildStamp, filter: Filters, generations?: Map<string,string>) {
   const value = host.read({ ...filter })
   if (!value || !matches(stamp, value.stamp)) return
   const board = value.result
@@ -145,9 +145,12 @@ function read(host: BuildHost, stamp: BuildStamp, filter: Filters) {
   if (Object.keys(board.state.scope).length !== Object.keys(filter).length ||
       !Object.entries(filter).every(([key, item]) => board.state.scope[key as keyof Filters] === item)) return
   for (const row of Object.values(board.sections).flat()) {
-    const id = row.identity
+    const id = row.identity, ticket = row.id
     if (id.kind !== 'ticket' || id.repository !== stamp.repository || id.grant !== stamp.grant ||
-        id.id !== row.id || !named(id.generation)) return
+        id.id !== ticket) return
+    const generation = id.generation
+    if (!named(generation)) return
+    generations?.set(ticket,generation)
   }
   return board
 }
@@ -174,8 +177,9 @@ function snapshot(host: BuildHost, binding: BuildBinding, last: BuildStamp | und
   if (last && (stamp.generation < last.generation || stamp.generation === last.generation && !matches(last, stamp))) return
   const now = host.now()
   if (!live() || !count(now) || now >= stamp.expiresAtMs) return
-  const all = read(host, stamp, {})
-  if (all && live() && matches(stamp, host.current(), live)) return { stamp, all }
+  const generations = new Map<string,string>()
+  const all = read(host, stamp, {}, generations)
+  if (all && live() && matches(stamp, host.current(), live)) return { stamp, all, generations }
 }
 
 function find(board: Board, target: Selection) {
@@ -342,8 +346,12 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
   }
 
   function paint(data: Render, owner: AbortController, focus?: string) {
-    const { all, stamp } = data, { signal } = owner
-    const gate = { stamp, signal, current:()=>current(owner), accepts:(sample: BuildStamp)=>!!matches(stamp,sample) && current(owner) }
+    const { all, stamp, generations } = data, { signal } = owner
+    const gate = {
+      stamp, signal, current:()=>current(owner),
+      accepts:(sample: BuildStamp) => !!matches(stamp,sample) && current(owner),
+      [hasGeneration]:(id: string, generation: string) => generations.get(id) === generation,
+    }
     let runs: RunReads | undefined
     try { runs = host.runs }
     catch { /* The board remains useful without run details. */ }

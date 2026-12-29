@@ -60,11 +60,20 @@ function copyPin({ ticket, generation, run, attempt, through }: Pin): Pin {
   return { ticket, generation, run, attempt, through }
 }
 
-function copyIdentity({ repository, grant, kind, id, generation }: Ticket['identity']): Ticket['identity'] {
-  return { repository, grant, kind, id, generation }
+/** @internal Tie filtered tickets to the unfiltered board without changing the public stamp check. */
+export const hasGeneration = Symbol('Build ticket generation')
+type Gate = Pick<BuildView,'current' | 'accepts' | 'stamp' | 'signal'> & {
+  [hasGeneration]?(id: string, generation: string): boolean
 }
 
-type Gate = Pick<BuildView,'current' | 'accepts' | 'stamp' | 'signal'>
+// Both the callback and the identity may be getters. Check the owned key just before calling the reader.
+function currentIdentity(view: Gate, row: Ticket) {
+  const { repository, grant, kind, id, generation } = row.identity
+  const key = { repository, grant, kind, id, generation }
+  if (kind === 'ticket' && id === row.id && repository === view.stamp.repository && grant === view.stamp.grant &&
+      generation && view[hasGeneration]?.(id,generation) !== false && view.current()) return key
+}
+
 type Held = { reader: RunReads, generation: string, evidence?: Evidence }
 const samples = new WeakMap<AbortSignal, Map<string,Held>>()
 
@@ -108,11 +117,17 @@ function detach({ model, stamp, key, expiresAtMs, startedAtMs, source }: Evidenc
 
 function readRun(view: Gate, row: Ticket, runs: RunReads) {
   try {
-    const pin = runs.pin(copyIdentity(row.identity))
+    const assign = runs.pin
+    if (!view.current()) return
+    const identity = currentIdentity(view,row)
+    if (!identity) return
+    const pin = assign.call(runs,identity)
     const key = pin && copyPin(pin)
     if (!key || key.ticket !== row.id || key.generation !== row.identity.generation ||
         !key.run.trim() || !key.attempt.trim() || !count(key.through) || !view.current()) return
-    const sample = runs.read({ ...key })
+    const read = runs.read
+    if (!view.current()) return
+    const sample = read.call(runs,{ ...key })
     const proof = sample && detach(sample)
     if (!proof || !view.accepts(proof.stamp) || !pinFields.every(k => key[k] === proof.key[k]) ||
         !count(proof.expiresAtMs) || proof.expiresAtMs < view.stamp.expiresAtMs) return
@@ -147,7 +162,9 @@ export function timing(view: Gate, row: Ticket, reads: { times?: TimingRead }) {
     const read = reads.times
     if (!read) return null
     if (!view.current()) return
-    const value = read.call(reads,copyIdentity(row.identity))
+    const identity = currentIdentity(view,row)
+    if (!identity) return
+    const value = read.call(reads,identity)
     if (!value) return
     const { stamp, ticket, generation, expiresAtMs, startedAtMs, closedAtMs, estimateMs, complexity, points, overridden } = value
     if (ticket !== row.id || generation !== row.identity.generation ||
