@@ -15,17 +15,20 @@
     "dist/session.js", "dist/session.d.ts",
     "dist/funded.js", "dist/funded.d.ts",
     "dist/recovery.js", "dist/recovery.d.ts",
+    "dist/codex.js", "dist/codex.d.ts",
+    "dist/codexHistory.js", "dist/codexHistory.d.ts",
     "dist/identity.js", "dist/identity.d.ts",
     "dist/profile.js", "dist/profile.d.ts",
     "dist/usage.js", "dist/usage.d.ts",
     "NOTICE"
   ],
-  "aiurTypes": { "./attempt": "node", "./recovery": "node", "./usage": "node" },
+  "aiurTypes": { "./attempt": "node", "./codex": "node", "./recovery": "node", "./usage": "node" },
   "exports": {
     "./funded": { "types": "./dist/funded.d.ts", "import": "./dist/funded.js" },
     "./usage": { "types": "./dist/usage.d.ts", "import": "./dist/usage.js" },
     "./profile": { "types": "./dist/profile.d.ts", "import": "./dist/profile.js" },
     "./attempt": { "types": "./dist/attempt.d.ts", "import": "./dist/attempt.js" },
+    "./codex": { "types": "./dist/codex.d.ts", "import": "./dist/codex.js" },
     "./agentProgress": { "types": "./dist/agentProgress.d.ts", "import": "./dist/agentProgress.js" },
     "./session": { "types": "./dist/public-session.d.ts", "import": "./dist/public-session.js" },
     "./recovery": { "types": "./dist/recovery.d.ts", "import": "./dist/recovery.js" }
