@@ -10,8 +10,13 @@ export type QueueCommit = Omit<QueueEdit, 'preview'> & {
   preview: false, actor: string, change: 'order' | 'weights' | 'weeklyBps' | 'hold' | 'release' | 'groups' | 'move'
 }
 
+/** What `restoreRank` did with one version of an ended hold. After `superseded` the queue kept its order. */
+export type RestoredRank = {
+  outcome: 'applied' | 'superseded', work: string, scope: string, ref: string, generation: string, version: string, decision: string
+}
+
 /** Evidence of this exact edit. A replay returns its first revision even if the head has advanced. */
-export type QueueReceipt = { queue: string, actor: string, key: string, digest: string, revision: string }
+export type QueueReceipt = { queue: string, actor: string, key: string, digest: string, revision: string, restored?: RestoredRank }
 
 type Document = Pick<QueueEdit, 'queue' | 'order' | 'holds' | 'weights' | 'weeklyBps' | 'groups'> & { revision: string }
 type Result = QueueReceipt | 'invalid' | 'conflict' | 'denied' | 'unavailable'

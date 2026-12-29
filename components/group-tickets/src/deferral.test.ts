@@ -324,10 +324,12 @@ test('two overlapping checks with a lost reply leave one rank to restore, and a 
     const [receipt] = w.state.deferralReceipts.values()
     assert.deepEqual(receipt.ended, { atMs: 1_000, receipt: 'seen', restore: { rank: 3, decision: 'p1' } })
     assert.deepEqual(w.state.priority, newer ? { rank: 1, decision: 'p2' } : { rank: 90, decision: 'p1' })
-    // The saved record alone gives the same answer, and nothing more once the queue shows the rank.
+    // The saved record alone gives the same answer, also at the old rank, and nothing more once the queue has recorded it.
     w.state = structuredClone(w.state)
     assert.deepEqual(await w.check(), results[1])
     w.state.priority.rank = 3
+    assert.deepEqual(await w.check(), results[1])
+    assert.equal(w.queue(results[1]), newer ? 'nothing to apply' : 'applied v2')
     assert.deepEqual(await w.check(), { status: 'checked', ended: [], waiting: [] })
   }
 })
@@ -393,7 +395,7 @@ test('a hold that ends first keeps the rank of the newest decision', async () =>
   assert.deepEqual(propose(await early.check()), restore)
 })
 
-test('a rank that returned once is used up, and a new hold saves the current one', async () => {
+test('a rank that the queue recorded is used up, and a new hold saves the current one. The same place alone proves nothing', async () => {
   const propose = (result: object) => 'restore' in result && result.restore
   const proposed = async () => {
     const w = world()
@@ -408,13 +410,20 @@ test('a rank that returned once is used up, and a new hold saves the current one
     w.defer({ key: 'new', end: { kind: 'date', atMs: 5_000 } })
     return w.state.deferrals[0].priority
   }
-  // A check saw the rank. Then the queue moved the ticket by itself.
-  const seen = await proposed()
-  seen.state.priority.rank = 3
-  assert.equal(propose(await seen.check()), false)
-  seen.state.priority.rank = 7
-  assert.equal(propose(await seen.check()), false)
-  assert.deepEqual(await saves(seen), { rank: 7, decision: 'p1' })
+  // The queue moves the ticket to its old rank by itself, and away again. Without a record, the proposal and a new hold keep that rank.
+  const seen = await proposed(), restore = { version: 'v2', rank: 3, decision: 'p1' }
+  for (const rank of [3, 7]) {
+    seen.state.priority.rank = rank
+    assert.deepEqual([propose(await seen.check()), currentProposal(seen.state)], [restore, restore])
+  }
+  assert.deepEqual(await saves(seen), { rank: 3, decision: 'p1' })
+  // The queue records it at the same place. Then the ticket can move freely.
+  const recorded = await proposed()
+  recorded.state.priority.rank = 3
+  assert.equal(recorded.queue(await recorded.check()), 'applied v2')
+  recorded.state.priority.rank = 7
+  assert.equal(propose(await recorded.check()), false)
+  assert.deepEqual(await saves(recorded), { rank: 7, decision: 'p1' })
   // The queue applied the version and moved on before anyone looked. Its acknowledgment is enough, for a check and for a new hold.
   const acked = await proposed(), direct = await proposed()
   for (const w of [acked, direct]) w.state.priority = { rank: 7, decision: 'p1', applied }

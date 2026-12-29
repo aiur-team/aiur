@@ -23,9 +23,11 @@ Release 5 goes live on another target, then on the right one while nobody listen
 
 1. Keep `deferrals`, `deferralReceipts` and `priority` in the ticket record that [`reconcileTicket`](../src/reconcile.ts) uses. Keep one record per scope, ticket and generation. A ticket that opens again starts a new one without the old holds. One lock covers the record and the caller's grant. `priority` is a copy of what the queue shows, with its record of the last proposal that it applied in `applied`.
 2. Call `deferTicket` with a reason, a review time and the end. Give `step` to hold only that step. To renew a hold, name its version in `replaces`.
-3. Call `checkDeferrals` after an event, after a restart and at `nextCheckAtMs`. `catchUpMs` changes the five minutes. After `withheld` or `uncertain`, call it again within the same interval.
-4. If the result has `restore`, ask the queue for this rank. See [what the queue must check](#apply-a-proposal-in-the-queue). If the queue misses it, the check at `nextCheckAtMs` proposes it again without an event. That stops when `priority` shows the rank, `applied` or a newer decision, and then `nextCheckAtMs` is gone too.
-5. Ask [`decide`](../src/decide.ts) what may happen next. Admission and launch stay with their owners.
+3. In the step that saves a new or renewed hold, also save the time of its first check. That is the date of a `date` end or five minutes from now, whichever is earlier, or the check that is already planned if that comes first. Do this before you wait for any event, because the first event can be the one that gets lost. If the host cannot start a check at a saved time, it must say so when someone asks for a hold.
+4. Call `checkDeferrals` at that time, after an event, after a restart and at `nextCheckAtMs`. `catchUpMs` changes the five minutes. After `withheld` or `uncertain`, call it again within the same interval.
+5. Save `nextCheckAtMs` in the step that saves the result of the check. The `transact` of your store sees it in the answer. A `checked` answer without it clears the planned check, and any other answer leaves it as it is. Never save it afterwards in a step of its own. Someone can start or renew a hold in between, and the late answer would then replace or clear the first check of that hold.
+6. If the result has `restore`, ask the queue for this rank. See [what the queue must check](#apply-a-proposal-in-the-queue). If the queue misses it, the check at `nextCheckAtMs` proposes it again without an event. That stops when `priority` shows this version as `applied` or a newer decision, and then `nextCheckAtMs` is gone too. A ticket that already is at its old rank gets a proposal as well, because an automatic move can reach that rank by chance.
+7. Ask [`decide`](../src/decide.ts) what may happen next. Admission and launch stay with their owners.
 
 ## Apply a proposal in the queue
 
@@ -37,19 +39,32 @@ A proposal can reach the queue late, also after a newer one. Comparing it with t
 - the decision is still the same;
 - the version and rank are exactly what `currentProposal` returns, so nothing newer has replaced or answered them.
 
-Only then it saves the rank and `applied` together. Otherwise it changes nothing. A pause, a block or a missing prerequisite does not stop the rank from returning. Those stops belong to admission, so a returned rank starts nothing.
+Only then it saves the rank and `applied` together, also if the ticket is at that rank already. Otherwise it changes nothing. A pause, a block or a missing prerequisite does not stop the rank from returning. Those stops belong to admission, so a returned rank starts nothing.
 
-`applyRestore` in the [example](deferral.mts) shows this with a simulated queue. It works because the example keeps the rank in the ticket record. A queue with its own store needs another way to make this one step, and that is not part of this package.
+[`restoreRank`](../../group-queue/src/restore.ts) of `@aiur/group-queue` makes these checks for a queue that uses `commitQueue`. Send it the proposal with the work key and the ticket. One lock must cover the queue, its grant and the ticket record. If they are in different stores, do not use it. The host also protects the saved receipts. `restoreRank` trusts them, so nothing else may write, change or remove one.
+
+| Answer | What the host does |
+| --- | --- |
+| A receipt with `applied` | Nothing more. With this queue revision, the ticket was at its saved rank, or in the last place if the queue is too short for that rank. If it was there already, the order and the revision stayed |
+| A receipt with `superseded` | Nothing more. A newer decision counts, and the queue kept its order |
+| `unavailable` | Send the same request again. The receipt answers if the first one was saved |
+| `stale` | Do not send it again. Wait for the next check |
+| `denied`, `invalid` or `conflict` | Show it to a person. Nothing moved |
+
+A rank is a place in the queue. If other work was added or finished in the meantime, the ticket returns to the same place, not between the same neighbours. If the queue is too short for the saved rank, the ticket gets the last place, and that counts as `applied` too. A ticket whose return would split or reorder a group gets `invalid`.
+
+The [restore tests](../../group-queue/src/restore.test.ts) run this without any event. The release is missed, the first delivery fails, and the saved check times still bring the ticket back once. `applyRestore` in the [example](deferral.mts) shows the same checks with a simulated queue.
 
 ## What you can rely on
 
 - An event only starts a check. The owner's record for the exact end must prove it. An unreadable owner keeps the hold and shows it as `unknown`.
 - A fact from an owner belongs to one version of a hold. If the hold was renewed during the lookup, that fact never ends the new version. If the new version waits for a date that the clock of the ticket store has already reached, the same check ends it on that date.
 - Pauses, blocks, labels, prerequisites and other holds stay. The right to end a hold is checked again when the result is saved.
-- Every ended hold keeps the rank and the decision that it had saved. Once no hold is left, the newest one under the current decision is proposed. A rank that returned is used up, and a new hold saves the current one. The queue alone changes the order and writes `applied`. An automatic move must keep the old `decision`, and a decision must bring a new one.
+- Every ended hold keeps the rank and the decision that it had saved. Once no hold is left, the newest one under the current decision is proposed. A rank that the queue recorded as `applied` is used up, and a new hold saves the current one. The queue alone changes the order and writes `applied`. An automatic move must keep the old `decision`, and a decision must bring a new one.
 - `decide` lists a hold without a testable end, and one past its review time, under `review`. Both still hold.
 
 ## Limits
 
 - **Timing** · This package has no timer and no listener. The host must call the check and enforce a timeout on each lookup. `nextCheckAtMs` counts from the first look at the ticket, so a slow lookup does not add to it. If the lookup took longer than the interval, the next check is due at once.
-- **Delivery** · A proposal is no delivery. Without `applied`, a rank that returned and moved on between two checks is proposed again. If the ticket is already at the saved rank when the last hold ends, nothing is proposed, so the queue must not move it down afterwards because of the old hold.
+- **Older data** · An earlier version of this example also set `settled` when the ticket only stood at its saved rank. Such an entry does not prove that the queue has a receipt. Its owner should compare it with the receipts of the queue and the newest decision. Do not clear `settled` or send the old proposal again without that check.
+- **Delivery** · A proposal is no delivery. Until the queue saves `applied`, the proposal repeats at every check, also for a ticket that never moved. Nothing here raises an alarm.

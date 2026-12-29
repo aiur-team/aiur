@@ -14,7 +14,7 @@ export type DeferRequest = Target & {
 
 /**
  * The stored request, the version that it created and, later, what ended this version and the rank that it had saved.
- * `settled` means that this rank returned, so it is never proposed or saved again.
+ * `settled` means that the queue recorded this version or a newer one as applied, so its rank is never proposed or saved again.
  */
 export type DeferralReceipt = {
   intent: DeferRequest, version: string, ended?: { atMs: number, receipt: string, restore: Priority, settled?: true }
@@ -27,8 +27,8 @@ export type AppliedRestore = Pick<Snapshot, 'scope' | 'ref' | 'generation'> & { 
  * The locked record of one ticket incarnation, like `TicketJournal`. Keep one per scope, ref and generation, with its holds and
  * receipts, across restarts. A ticket that opens again gets a new generation and a new record. `priority` is read from the queue, which alone owns the order:
  * the current rank and the last decision about it. A person or a policy that sets a rank also gives it a new decision.
- * An automatic move keeps the old one. `applied` is a copy of the queue's record. Without it, a rank that returned and moved on
- * between two checks looks like a lost proposal and is proposed again.
+ * An automatic move keeps the old one. `applied` is a copy of the queue's record. Without it, the rank is proposed again at every
+ * check, also if the ticket has it already.
  */
 export type DeferralJournal = Omit<Snapshot, 'deferrals'> & {
   deferrals: readonly Deferral[], deferralReceipts: Map<string, DeferralReceipt>, priority: Priority & { applied?: AppliedRestore }
@@ -39,7 +39,10 @@ type Grant = Target & { actions: readonly ('defer' | 'end')[], expiresAtMs: numb
 
 /** Serialize the ticket record and the authenticated grant, with the rank as the queue shows it now. Sample atMs under the lock. */
 export interface DeferralAuthority {
-  /** Apply once synchronously. Save the record, then return that decision. Give a never-used revision, or null if unsupported. */
+  /**
+   * Apply once synchronously. Save the record, then return that decision. Give a never-used revision, or null if unsupported.
+   * If the decision is `checked`, save its `nextCheckAtMs` in the same step. Later it could replace the first check of a new hold.
+   */
   transact<T>(target: Target, apply: (current: DeferralJournal, grant: Grant | null, nextRevision: string | null) => T): T
 }
 
@@ -97,12 +100,12 @@ function locked<T extends { status: string }>(input: Target, action: Grant['acti
 }
 
 /**
- * The rank that should still return, from the newest ended hold under the current decision. First settle what has returned:
- * everything up to the version that the queue applied, or up to this one if the queue shows its rank. Receipts of another
- * generation never count, also if a host kept them.
+ * The rank that should still return, from the newest ended hold under the current decision. First settle everything up to the
+ * version that the queue recorded as applied. The rank that the queue shows now settles nothing, because an automatic move can
+ * reach it by chance. Receipts of another generation never count, also if a host kept them.
  */
 function restoring({ scope, ref, generation, deferralReceipts, priority }: DeferralJournal): Restore | undefined {
-  const { applied, rank, decision } = priority
+  const { applied, decision } = priority
   const past = [...deferralReceipts.values()].flatMap(({ version, intent, ended }) =>
     ended && intent.scope === scope && intent.ref === ref && intent.generation === generation ? [{ version, ended }] : [])
   const settle = (last: number) => { for (const { ended } of past.slice(0, last + 1)) ended.settled = true }
@@ -112,13 +115,12 @@ function restoring({ scope, ref, generation, deferralReceipts, priority }: Defer
   const last = past.findLastIndex(({ ended }) => !ended.settled && ended.restore.decision === decision)
   if (last < 0) return
   const { version, ended: { restore } } = past[last]
-  if (restore.rank !== rank) return { version, ...restore }
-  settle(last)
+  return { version, ...restore }
 }
 
 /**
- * Read the one proposal that is valid now, and change nothing. There is none while a managed hold is open, once the rank
- * returned, or unless the ticket is known to be open. Pauses and other stops do not matter here. Admission checks them.
+ * Read the one proposal that is valid now, and change nothing. There is none while a managed hold is open, once the queue
+ * recorded it, or unless the ticket is known to be open. Pauses and other stops do not matter here. Admission checks them.
  * The queue compares a request with this in the same step in which it applies it. An older request can arrive at any time.
  */
 export function currentProposal(current: DeferralJournal): Restore | undefined {
@@ -158,8 +160,9 @@ export function deferTicket(request: DeferRequest, authority: DeferralAuthority)
 /**
  * Look up the end of every hold on a ticket and clear only the versions whose exact end was proven.
  * Call it after an event, after a restart and at `nextCheckAtMs`. A repeated call changes nothing. It never starts a worker.
- * @returns The ended versions. `restore` proposes the rank for the queue once no hold is left, until `priority` shows this rank,
- * its version as `applied`, or a newer decision. A proposal is no delivery. The queue applies it only while `currentProposal` equals it.
+ * @returns The ended versions. `restore` proposes the rank for the queue once no hold is left, until `priority` shows its version
+ * as `applied` or a newer decision, also if the ticket already has this rank. A proposal is no delivery. The queue applies it only
+ * while `currentProposal` equals it.
  * `nextCheckAtMs` is there while a hold or a proposal is open. It counts from the first look at the ticket and is never in the past.
  * After `uncertain` or `withheld`, check again within the same interval.
  */

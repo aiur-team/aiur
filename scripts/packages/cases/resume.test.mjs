@@ -4,8 +4,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
+import { commitQueue } from '@aiur/group-queue/commit'
+import { restoreRank } from '@aiur/group-queue/restore'
 import { reserveAttempt } from '@aiur/group-runner/attempt'
-import { checkDeferrals, deferTicket } from '@aiur/group-tickets/deferral'
+import { checkDeferrals, currentProposal, deferTicket } from '@aiur/group-tickets/deferral'
 import { mayStartStep, reconcileTicket } from '@aiur/group-tickets/reconcile'
 import { advance } from '@aiur/group-workflow/graph'
 import { resumeStep } from '@aiur/group-workflow/instance'
@@ -142,7 +144,7 @@ async function returnAfterRelease(db) {
   const evidence = { complete: true, closed: false, confirmedLaunch: false, attempt: 'none', owner: 'self', ready: true, automatic: true,
     granted: true, competingOffer: false, labels: [], children: [], proof: null, prs: [],
     steps: [{ id: 'build', prerequisiteCoverage: 'complete', prerequisites: [] }] }
-  // Simulated: the ticket store, its rank and grants, and the owner of the releases. The Runner journal is a real local file.
+  // Simulated: one store for the ticket and the queue, the grants and the owner of the releases. The Runner journal is a real local file.
   let ticket = { ...id, revision: 'r1', atMs: 0, attempt: null, publishedHead: null, evidence, holds: {}, receipts: new Map(),
     notifications: new Map(), deferrals: [], deferralReceipts: new Map(), priority: { rank: 2, decision: 'p1' } }
   let grant = { ...planner, actions: ['defer', 'end'], expiresAtMs: 1e12 }, lost = false, revisions = 1
@@ -152,6 +154,33 @@ async function returnAfterRelease(db) {
     if (lost) throw Error('lost reply')
     return answer
   } }
+  let queue = { queue: 'main', revision: 'q1', order: ['a', 'b', 'ticket', 'c', 'd'], holds: ['c'], weights: { p: 1 }, weeklyBps: {}, accounts: [],
+    projects: { a: 'p', b: 'p', ticket: 'p', c: 'p', d: 'p' } }
+  let allowed = true, dropped = false
+  const receipts = new Map()
+  const writer = actor => ({ transact(_, apply) {
+    const mark = ({ restored }) => {
+      const { decision, applied } = ticket.priority
+      ticket.priority = { rank: queue.order.indexOf('ticket'), decision,
+        applied: restored?.outcome === 'applied' ? { ...id, version: restored.version, decision: restored.decision } : applied }
+    }
+    const answer = apply({ actor, nextRevision: 'q' + ++revisions, allowed: name => allowed && name === 'main', read: () => queue,
+      receipt: key => receipts.get(key),
+      save(key, next, receipt) { queue = { ...queue, ...next }; receipts.set(key, receipt); mark(receipt) },
+      note(key, receipt) { receipts.set(key, receipt); mark(receipt) },
+      ticket(work, version) {
+        if (work !== 'ticket') return
+        const ended = [...ticket.deferralReceipts.values()].find(saved => saved.version === version)?.ended?.restore
+        return { ...id, decision: ticket.priority.decision, ended, proposal: currentProposal(ticket) }
+      } })
+    if (dropped) { dropped = false; throw Error('lost reply') }
+    return answer
+  } })
+  const reorder = order => {
+    const { revision, holds, weights, weeklyBps } = queue
+    const edit = { queue: 'main', actor: 'auto', key: 'auto-' + revision, expected: revision, preview: false, change: 'order', order, holds, weights, weeklyBps }
+    assert.equal(typeof commitQueue(edit, writer('auto')), 'object')
+  }
   const live = new Set(), end = { kind: 'release', target: 'prod', release: '5' }
   const observe = async asked => live.has(asked.target + '/' + asked.release) ? { end: asked, receipt: 'deploy' } : null
   const check = () => checkDeferrals(planner, { observe }, authority)
@@ -162,7 +191,7 @@ async function returnAfterRelease(db) {
       holdsClear: mayStartStep(ticket, { ...start, actions: ['start'], expiresAtMs: 1e12 }, start) } })
 
   assert.equal(deferTicket({ ...planner, key: 'hold', revision: 'r1', reason: 'needs release 5', reviewAtMs: 1e9, end }, authority).status, 'held')
-  ticket.priority.rank = 50
+  reorder(['a', 'b', 'c', 'd', 'ticket'])
   live.add('staging/5')
   const { nextCheckAtMs } = await check()
   assert.equal(nextCheckAtMs, 300_000)
@@ -185,16 +214,30 @@ async function returnAfterRelease(db) {
   } }, { transact(where, apply) { try { return authority.transact(where, apply) } finally { if (looking === 2) lost = false } } })
   const restore = { version: 'r2', rank: 2, decision: 'p1' }, proposed = { status: 'checked', ended: [], waiting: [], restore, nextCheckAtMs: 600_000 }
   assert.deepEqual(await Promise.all([together(), together()]), [{ status: 'uncertain' }, proposed])
-  assert.deepEqual([ticket.deferrals, ticket.priority.rank, ticket.attempt], [[], 50, null])
-  // Simulated queue: it applies the version under the same decision and records that. A newer decision ends the proposal instead.
-  assert.deepEqual(await check(), proposed)
-  const { priority } = ticket
-  ticket.priority = { rank: 1, decision: 'p2' }
-  assert.equal('restore' in await check(), false)
-  // It moves the ticket on before the next check. Its record alone shows that the rank returned.
-  ticket.priority = { ...priority, rank: 9, applied: { ...id, version: 'r9', decision: 'p1' } }
-  assert.deepEqual(await check(), proposed)
-  ticket.priority.applied.version = restore.version
+  assert.deepEqual([ticket.deferrals, ticket.priority.rank, ticket.attempt], [[], 4, null])
+  // The Queue was not reached. The next due check proposes the same version again, with no event.
+  ticket.atMs = proposed.nextCheckAtMs
+  const later = await check()
+  assert.deepEqual(later, { ...proposed, nextCheckAtMs: 900_000 })
+  // The queue happens to put the ticket at its old place and moves it away again. Without a record, the proposal stays.
+  for (const order of [['a', 'b', 'ticket', 'c', 'd'], ['a', 'b', 'c', 'd', 'ticket']]) {
+    reorder(order)
+    assert.deepEqual(await check(), later)
+  }
+  const ask = actor => restoreRank({ queue: 'main', actor, work: 'ticket', ticket: id, restore: later.restore }, writer(actor))
+  // Without the right to edit the queue, nothing moves. Then the first reader applies it and loses the reply.
+  allowed = false
+  assert.equal(ask('one'), 'denied')
+  assert.equal(ticket.priority.rank, 4)
+  allowed = true
+  dropped = true
+  assert.equal(ask('one'), 'unavailable')
+  const done = ask('two')
+  assert.deepEqual([done.actor, done.restored.outcome, done.restored.version, queue.order], ['one', 'applied', 'r2', ['a', 'b', 'ticket', 'c', 'd']])
+  // The queue moves on by itself. Both readers get the first receipt, and the ticket asks for no more checks.
+  reorder(['ticket', 'a', 'b', 'c', 'd'])
+  assert.deepEqual([ask('one'), ask('two'), ticket.priority.rank], [done, done, 0])
   assert.deepEqual(await check(), { status: 'checked', ended: [], waiting: [] })
+  assert.deepEqual([queue.holds, ticket.attempt], [['c'], null])
   assert.deepEqual([admit(), admit()], [{ attempt, admitted: true }, { attempt, admitted: false }])
 }

@@ -535,7 +535,7 @@ test('recovery cases install only callers of the affected public entry', () => {
   const recovery = ['event-journal','github-access','repository-mirror']
   assert.deepEqual(select('scripts/packages/cases/hook-recovery.handoff.test.mjs').packages, recovery)
   assert.deepEqual(select(owner('repository-mirror', 'recovery.ts')).packages, recovery)
-  const resume = ['group-runner','group-tickets','group-workflow']
+  const resume = ['group-queue','group-runner','group-tickets','group-workflow']
   assert.deepEqual(select('scripts/packages/cases/replay.test.mjs').packages, replay)
   assert.deepEqual(select('scripts/packages/cases/resume.test.mjs').packages, resume)
   assert.deepEqual(select(owner('repository-mirror', 'sweep.ts')).packages,

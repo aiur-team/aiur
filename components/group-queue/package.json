@@ -8,11 +8,13 @@
     "dist/queue.js", "dist/queue.d.ts",
     "dist/commit.js", "dist/commit.d.ts",
     "dist/replica.js", "dist/replica.d.ts",
+    "dist/restore.js", "dist/restore.d.ts",
     "NOTICE"
   ],
   "exports": {
     "./queue": { "types": "./dist/queue.d.ts", "import": "./dist/queue.js" },
     "./commit": { "types": "./dist/commit.d.ts", "import": "./dist/commit.js" },
-    "./replica": { "types": "./dist/replica.d.ts", "import": "./dist/replica.js" }
+    "./replica": { "types": "./dist/replica.d.ts", "import": "./dist/replica.js" },
+    "./restore": { "types": "./dist/restore.d.ts", "import": "./dist/restore.js" }
   }
 }
