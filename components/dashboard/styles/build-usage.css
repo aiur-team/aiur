@@ -80,8 +80,9 @@ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
     display:grid;
     align-items:center;
     gap:2px .5rem;
-    grid-template-rows:11px auto;
-    grid-template-columns:10ch minmax(28px,1fr) 12.5ch;
+    grid-template-rows:minmax(.6875rem,auto) auto;
+    /* A longer value or reset takes its width from the bar of that row only. */
+    grid-template-columns:minmax(10ch,max-content) minmax(28px,1fr) minmax(12.5ch,max-content);
     font:600 .68rem/1 "Aiur Build JetBrains Mono",monospace;
     cursor:default;
     border-radius:4px;
@@ -100,11 +101,11 @@ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
   .ax-usage .ax-acc {
     grid-column:1/-1;
     color:var(--muted);
-    font:500 .62rem/12px var(--mono);
+    font:500 .62rem/.75rem var(--mono);
     overflow-wrap:anywhere;
   }
-  .ax-usage .ax-worst { font:600 .62rem/14px var(--mono); color:var(--muted); }
-  .ax-usage .ax-hold { font:600 .62rem/14px var(--mono); color:var(--attn-ink); overflow-wrap:anywhere; }
+  .ax-usage .ax-worst { font:600 .62rem/.875rem var(--mono); color:var(--muted); }
+  .ax-usage .ax-hold { font:600 .62rem/.875rem var(--mono); color:var(--attn-ink); overflow-wrap:anywhere; }
   .ax-usage .ax-ln.stale .ax-bar { opacity:.45; }
   .ax-usage .ax-ln.stale .ax-pc { color:var(--muted); }
   .ax-usage .ax-rows2 > .ax-no { margin:.46rem 0; }
@@ -114,12 +115,26 @@ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
     .ax-usage .ax-r2 { grid-template-columns:22px minmax(0,1fr); gap:.55rem; }
     .ax-usage .ax-who:has(.ax-x) { flex-direction:column; gap:2px; }
     .ax-usage .ax-who b { display:none; }
-    .ax-usage .ax-ln { grid-template-columns:9ch minmax(28px,1fr) 11ch; }
+    .ax-usage .ax-ln { grid-template-columns:minmax(9ch,max-content) minmax(28px,1fr) minmax(11ch,max-content); }
     .ax-usage :is(.ax-acc,.ax-hold) { font-size:.66rem; }
   }
-  @container bd (max-width:290px) {
-    .ax-usage .ax-ln { grid-template-columns:9ch minmax(12px,1fr); }
-    .ax-usage .ax-rs { grid-column:1/-1; }
+  /* 290 px at the usual text size. Larger text stacks the reset sooner. */
+  @container bd (max-width:18.125rem) {
+    .ax-usage .ax-ln { grid-template-columns:minmax(9ch,max-content) minmax(12px,1fr); }
+    .ax-usage .ax-rs { grid-column:1/-1; white-space:normal; }
+  }
+  /* A 320 px page with doubled text. */
+  @container bd (max-width:10rem) {
+    .ax-usage .ax-ln { column-gap:.3rem; }
+    .ax-usage .ax-pc { white-space:normal; }
+    .ax-usage button.ax-uh { gap:.3rem; }
+  }
+  @media (forced-colors:active) {
+    /* Keep the letter behind each drawn mark transparent. */
+    .ax-usage :is([data-provider="GitHub" i],[data-provider="Claude" i],[data-provider="Codex" i]) .ax-mono { forced-color-adjust:none; }
+    .ax-usage [data-provider="GitHub" i] .ax-mono { background-color:CanvasText; }
+    .ax-usage .ax-bar:not(.none) { outline:1px solid CanvasText; }
+    .ax-usage .ax-ln .ax-pc + .ax-bar i { background:CanvasText; }
   }
 }
 @scope (.aiur-build) {
@@ -130,6 +145,7 @@ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
     width:100%; min-height:44px; padding:.6rem .85rem; border:0;
     border-radius:inherit; background:none; cursor:pointer;
   }
+  .ax-usage button.ax-uh span { white-space:normal; text-align:right; }
   .ax-usage button.ax-uh::before {
     content:""; order:3; width:6px; height:6px; border:solid var(--muted);
     border-width:0 1.5px 1.5px 0; transform:translateY(-1px) rotate(45deg);
@@ -166,8 +182,8 @@ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
     content:attr(data-provider); color:var(--fg); overflow:hidden; white-space:nowrap; text-overflow:ellipsis;
   }
   .aiur-shell__meters .ax-usage .ax-ln {
-    grid-template-columns:auto minmax(0,1fr); grid-template-rows:8px 14px;
-    padding:1px 0; gap:1px .35rem; font:500 .625rem/14px var(--mono);
+    grid-template-columns:auto minmax(0,1fr); grid-template-rows:.5rem .875rem;
+    padding:1px 0; gap:1px .35rem; font:500 .625rem/.875rem var(--mono);
   }
   .aiur-shell__meters .ax-usage .ax-ln .ax-bar { grid-area:1/1/2/-1; height:4px; }
   .aiur-shell__meters .ax-usage .ax-pc { grid-area:2/1; }
@@ -179,4 +195,13 @@ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
   .aiur-shell__meters .ax-usage .ax-short,
   .aiur-shell__meters .ax-usage .ax-ln:is(:hover,:focus) .ax-rs { display:block; }
   .aiur-shell__meters .ax-usage .ax-ln:is(:hover,:focus) .ax-short { visibility:hidden; }
+  /* The navigation keeps its width, so larger text puts the balance and its label on their own lines. */
+  .aiur-shell__meters .ax-usage .ax-uc { container:meters / inline-size; }
+  @container meters (max-width:8rem) {
+    .aiur-shell__meters .ax-usage .ax-uc .ax-r2 { gap:.2rem; }
+    .aiur-shell__meters .ax-usage .ax-worst { flex-wrap:wrap; }
+    .aiur-shell__meters .ax-usage .ax-ln { grid-template:.5rem auto auto / minmax(0,1fr); }
+    .aiur-shell__meters .ax-usage .ax-pc { text-align:left; white-space:normal; }
+    .aiur-shell__meters .ax-usage :is(.ax-short,.ax-rs) { grid-area:3/1; white-space:normal; overflow-wrap:anywhere; }
+  }
 }
