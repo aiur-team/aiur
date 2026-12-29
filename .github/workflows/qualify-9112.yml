@@ -1,0 +1,50 @@
+name: Qualify one disposable Sandbox host
+on:
+  push:
+    branches: [ops/9112-observe-25f3024ad146]
+
+permissions:
+  contents: read
+
+jobs:
+  observe:
+    if: >-
+      github.repository_id == '1241902373' &&
+      github.actor_id == '1020682' &&
+      github.event.created && !github.event.deleted &&
+      github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          ref: 25f3024ad146fea6c40d5a765c59f690761f7297
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - name: Check the reviewed worker and its offline controls
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(git rev-parse HEAD)" = 25f3024ad146fea6c40d5a765c59f690761f7297
+          test "$(git rev-parse HEAD:components/agent-sandbox)" = fc65a9c898cfd4414580c81deeb6e09138311569
+          git diff --exit-code HEAD -- components/agent-sandbox
+          node -v
+          env -i PATH="$PATH" node --test --test-reporter=dot components/agent-sandbox/test/*.test.mts
+      - name: Observe the bounded build and independent cleanup once
+        shell: bash
+        run: |
+          set -euo pipefail
+          scratch="$(mktemp -d)"
+          code=0
+          env -i PATH="$PATH" HOME="$scratch" TMPDIR="$scratch" \
+            GITHUB_ACTIONS="$GITHUB_ACTIONS" RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" \
+            node components/agent-sandbox/test/linux-consumer.mts --disposable-host \
+            > "$scratch/receipt" 2> "$scratch/diagnostics" || code=$?
+          jq -c '{kind,host,reason,limits,control,observed,parentLoss,cancelled,cleanup,releases,removal,elapsedMs}' "$scratch/receipt"
+          test "$code" = 0
+          jq -e '.kind == "qualified" and .host == "native" and .releases == 1 and .removal == "confirmed" and .parentLoss == {parentGone:true,helperAlive:true,retained:true} and .observed.throttled > 0 and .observed.memory.killed > 0' "$scratch/receipt"
