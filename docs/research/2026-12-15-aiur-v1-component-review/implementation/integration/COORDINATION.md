@@ -1,6 +1,6 @@
 # What survives the loss of the originating machine?
 
-**Decision for the V1 ticket plan · 16 December 2026.** This contract applies to coordinated work from the first runner and tracker fixtures. It supersedes the optional publication of attempt evidence in [the earlier storage study](../STORAGE.md). It requires no new database for a direct agent run. No V1 implementation has been exercised.
+**Decision for the V1 ticket plan · 16 December 2026.** This contract applies to coordinated work from the first runner and tracker fixtures. It supersedes the optional publication of attempt evidence in [the earlier storage study](../STORAGE.md). It requires no new database for a direct agent run. See [current evidence and outstanding checks](CREATOR-REQUESTS.md#what-failed-and-what-exists).
 
 ## Give Paused and Blocked first-class treatment
 
@@ -15,6 +15,8 @@ Keep three lifecycle values. Display **Open, Active, Done, Paused and Blocked** 
 | Unknown | Missing, inaccessible, partial, stale or conflicting required evidence | Retain dated facts for display when still authorized. Mark affected eligibility unknown and withhold the effect. A known blocker remains visible during an incomplete read. |
 
 The two label spellings are proposed V1 conventions. No live labels or V0 workflows are migrated here. A raw manual label is a persistent independent stop until explicitly removed by a permitted actor. A timed operator hold remains a separate, versioned record, with the [existing 24-hour default](https://github.com/aiur-team/aiur/blob/main/docs/research/product-decisions.md#operator-hold-expiry), renewal and reminder. Do not mirror a timed hold into an indistinguishable persistent label. UI pause must say which scope and duration is being set. Expiring the timed hold never removes a raw label. Only an authorized explicit resume can remove a manual stop. A user who can edit labels outside Aiur can also change the raw signal. Repositories needing stronger authorization must require a protected hold in addition.
+
+For a [managed deferral](CREATOR-REQUESTS.md#resume-exactly-one-hold), record a verifiable end and a review time. Catch up after a missed event. Release only the matching version and preserve intervening priority decisions. A manual stop stays in force.
 
 ### Why this split
 
