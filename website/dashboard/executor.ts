@@ -1,6 +1,6 @@
-import { buildExecutor, type ExecutorEntry } from '../vendor/v1/components/dashboard/src/build-executor.ts'
-import type { BuildStamp } from '../vendor/v1/components/dashboard/src/build.ts'
-import type { DraftKey, SendReply } from '../vendor/v1/components/conversation-widget/src/bind.ts'
+import { buildExecutor, type ExecutorEntry } from '../../components/vendor/v1/dashboard/src/build-executor.ts'
+import type { BuildStamp } from '../../components/vendor/v1/dashboard/src/build.ts'
+import type { DraftKey, SendReply } from '../../components/vendor/v1/conversation-widget/src/bind.ts'
 
 const thread = 'example-executor', attempt = 'example-run'
 const identity = ({ draftId, version }: DraftKey) => JSON.stringify([draftId, version])

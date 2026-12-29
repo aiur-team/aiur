@@ -34,13 +34,13 @@ const directories = [review, 'docs/research/2026-12-17-reuse-options', 'docs/res
 inputs.push('components/dashboard/pulls.ts', 'components/documentation-site/src/publication.ts')
 inputs.push('components/verify/src/page.ts', 'components/verify/src/view.ts',
   'components/verify/src/page.css', 'components/verify/examples/public.json')
-const vendor = 'website/vendor/v1/'
+const vendor = 'components/vendor/v1/'
 const vendored = new Set(dashboardSources)
 function checkVendor(directory = '') {
   for (const file of readdirSync(root + vendor + directory, { withFileTypes: true })) {
     const path = directory + file.name
     if (file.isDirectory()) checkVendor(path + '/')
-    else assert(file.isFile() && vendored.has(path), 'Unexpected Dashboard input ' + path)
+    else assert(file.isFile() && vendored.has('components/' + path), 'Unexpected Dashboard input ' + path)
   }
 }
 checkVendor()
@@ -54,7 +54,7 @@ function snapshot(revision, compare) {
   assert.match(revision, /^[0-9a-f]{40}$/)
   const hash = createHash('sha256').update(revision + '\0')
   for (const path of inputs) {
-    const local = root + (vendored.has(path) ? vendor : '') + path
+    const local = root + (vendored.has(path) ? path.replace(/^components\//, vendor) : path)
     assert.ok(lstatSync(local).isFile(), 'Expected a regular file at ' + path)
     const data = readFileSync(local)
     if (/\.(?:md|html|svg)$/.test(path)) checkLinks(path, data.toString('utf8'))

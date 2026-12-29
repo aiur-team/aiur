@@ -1,10 +1,10 @@
-import { mountBuild, type BuildHost } from '../vendor/v1/components/dashboard/src/build.ts'
-import { buildList } from '../vendor/v1/components/dashboard/src/build-list.ts'
-import { buildGantt } from '../vendor/v1/components/dashboard/src/build-gantt.ts'
-import { buildOrder } from '../vendor/v1/components/dashboard/src/build-order.ts'
-import { buildTimeline } from '../vendor/v1/components/dashboard/src/build-timeline.ts'
+import { mountBuild, type BuildHost } from '../../components/vendor/v1/dashboard/src/build.ts'
+import { buildList } from '../../components/vendor/v1/dashboard/src/build-list.ts'
+import { buildGantt } from '../../components/vendor/v1/dashboard/src/build-gantt.ts'
+import { buildOrder } from '../../components/vendor/v1/dashboard/src/build-order.ts'
+import { buildTimeline } from '../../components/vendor/v1/dashboard/src/build-timeline.ts'
 import { dashboardSnapshot } from './snapshot'
-import { publicTicket } from '../vendor/v1/components/dashboard/examples/build/public-ticket.ts'
+import { publicTicket } from '../../components/vendor/v1/dashboard/examples/build/public-ticket.ts'
 import type { Plan, Saved } from '../src/build-order/model'
 import { exampleExecutor } from './executor'
 import { exampleFleet } from './fleet'
@@ -57,7 +57,7 @@ function preview({ plan, saved }: Snapshot) {
   const graph = buildOrder({
     read: () => order,
     async load() {
-      const { reviewOrder } = await import('../vendor/v1/components/group-build-order/renderer/review.ts')
+      const { reviewOrder } = await import('../../components/vendor/v1/group-build-order/renderer/review.ts')
       return { reviewOrder: (root, visible, open) => reviewOrder(root, { ...visible, issues }, open) }
     },
   })

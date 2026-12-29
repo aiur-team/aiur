@@ -1,6 +1,6 @@
-import { buildFleet, type FleetSample } from '../vendor/v1/components/dashboard/src/build-fleet.ts'
-import type { BuildStamp, BuildView } from '../vendor/v1/components/dashboard/src/build.ts'
-import type { RunReads } from '../vendor/v1/components/dashboard/src/build-readings.ts'
+import { buildFleet, type FleetSample } from '../../components/vendor/v1/dashboard/src/build-fleet.ts'
+import type { BuildStamp, BuildView } from '../../components/vendor/v1/dashboard/src/build.ts'
+import type { RunReads } from '../../components/vendor/v1/dashboard/src/build-readings.ts'
 import type { Ticket } from '../src/build-order/model'
 
 const examples = [

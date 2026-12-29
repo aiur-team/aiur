@@ -1,4 +1,4 @@
-import { isPublicTimestamp, publicPlan } from '../vendor/v1/components/dashboard/examples/build/public-plan.ts'
+import { isPublicTimestamp, publicPlan } from '../../components/vendor/v1/dashboard/examples/build/public-plan.ts'
 import { project, type Plan, type Saved } from '../src/build-order/model.ts'
 
 /** Require the same public plan, closure dates and planning coverage at publication and render time. */
