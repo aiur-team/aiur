@@ -178,6 +178,57 @@ async function loaded({page,width,$,mobile,hit}) {
   await expect($('.brand-live')).toHaveText('Snapshot')
   assert(await page.evaluate(()=>document.body.scrollWidth)<=width)
 }
+async function filterAtScale(page,$) {
+  const ticket=$('[data-g=ticket]'), first=$('.bd-pop .bd-opt').first()
+  await ticket.press('Enter')
+  await expect(first).toBeFocused()
+  assert(await first.evaluate(el=>{
+    const r=el.getBoundingClientRect()
+    return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))
+  }),'A visible filter choice receives the click')
+  const nav=$('.aiur-shell__sidebar')
+  if(await nav.evaluate(el=>getComputedStyle(el).position==='fixed')) {
+    const popup=await $('.bd-pop').boundingBox()
+    assert(popup.y+popup.height<=(await nav.boundingBox()).y+1,'Menu clears the bottom navigation')
+  }
+  await page.keyboard.press('Escape')
+  await expect(ticket).toBeFocused()
+}
+async function reflow({page,width,$,hit}) {
+  const bar=$('.bd-toolbar'), gear=$('.ax-cog')
+  const overlaps=()=>bar.evaluate(el=>{
+    const blocked=[]
+    for(const button of el.querySelectorAll('button:enabled')) {
+      if(!button.offsetWidth) continue
+      button.scrollIntoView({block:'center',inline:'center',behavior:'instant'})
+      const {left,top,width,height}=button.getBoundingClientRect()
+      const target=document.elementFromPoint(left+width/2,top+height/2)
+      if(!button.contains(target)) blocked.push(button.ariaLabel||button.title||button.textContent)
+    }
+    return blocked
+  })
+  for(const scale of [100,150,200]) {
+    await page.evaluate(n=>{document.documentElement.style.fontSize=n+'%'},scale)
+    await expect(bar.locator('[data-v=kanban]')).toBeVisible()
+    assert.deepEqual(await overlaps(),[],width+'px at '+scale+'%')
+    const top=$('.ax-top')
+    assert(await top.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Header fits')
+    assert(await $('.ax-title b').evaluate(el=>el.clientWidth>0&&el.scrollWidth<=el.clientWidth+1),'Build stays readable')
+    assert(await bar.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Toolbar fits')
+    assert(await page.evaluate(()=>document.body.scrollWidth<=innerWidth),'Page fits')
+    await filterAtScale(page,$)
+  }
+  if(width>960) {
+    assert(await page.evaluate(()=>window.view.revision('behind')))
+    await $('.ax-drag').press('Home')
+  }
+  const settings=await gear.boundingBox(), title=await $('.ax-title b').boundingBox()
+  assert(settings.x+settings.width<=title.x||settings.y+settings.height<=title.y,'Settings clear of Build')
+  await hit('[data-v=list]')
+  await expect($('[data-v=list]')).toHaveAttribute('aria-selected','true')
+  await $('[data-v=kanban]').press('Enter')
+  await expect($('[data-v=kanban]')).toHaveAttribute('aria-selected','true')
+}
 async function filteredViews({page,$,hit}) {
   const tabs=async live=>{
     for(const view of ['list','kanban']){
@@ -274,6 +325,7 @@ const pausedWorkers=phase=>async function pausedWorkers({page,width,$,hit}) {
 }
 try {
   const links=[await tracedWork(planning),frames[1]]
+  for(const width of [1440,320,390,820]) await run(width,width===320||width===820?'light':'dark','/build',reflow,'filters')
   for(const width of [320,390,1440]) await run(width,width===390?'light':'dark','/build',loaded)
   for(const width of [320,390,1440]) for(const theme of ['dark','light']) await run(width,theme,'/build',estimates,'estimates')
   for(const width of [320,390,1440]) for(const theme of ['dark','light']){
