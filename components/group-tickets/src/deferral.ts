@@ -113,11 +113,13 @@ function restoring({ scope, ref, generation, deferralReceipts, priority }: Defer
 }
 
 /**
- * Read the one proposal that is valid now, or nothing while a hold is open or once its rank returned. It changes nothing.
+ * Read the one proposal that is valid now, and change nothing. There is none while a managed hold is open, once the rank
+ * returned, or unless the ticket is known to be open. Pauses and other stops do not matter here. Admission checks them.
  * The queue compares a request with this in the same step in which it applies it. An older request can arrive at any time.
  */
 export function currentProposal(current: DeferralJournal): Restore | undefined {
-  if (!current.deferrals.length) return restoring({ ...current, deferralReceipts: structuredClone(current.deferralReceipts) })
+  // The input can come from a store, so a missing record counts as unknown.
+  if (current.evidence?.closed === false && !current.deferrals.length) return restoring({ ...current, deferralReceipts: structuredClone(current.deferralReceipts) })
 }
 
 const fields = ['actor', 'end', 'generation', 'key', 'reason', 'ref', 'replaces', 'reviewAtMs', 'revision', 'scope', 'step']

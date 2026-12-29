@@ -32,11 +32,14 @@ Release 5 goes live on another target, then on the right one while nobody listen
 A proposal can reach the queue late, also after a newer one. Comparing it with the last applied version is not enough, because an older version was perhaps never applied. In one step with the ticket record and the rank, the queue must check that:
 
 - the request names this ticket and generation;
-- no hold is open;
+- the ticket is known to be open;
+- no managed hold is left in `deferrals`;
 - the decision is still the same;
 - the version and rank are exactly what `currentProposal` returns, so nothing newer has replaced or answered them.
 
-Only then it saves the rank and `applied` together. Otherwise it changes nothing. `applyRestore` in the [example](deferral.mts) shows this with a simulated queue. It works because the example keeps the rank in the ticket record. A queue with its own store needs another way to make this one step, and that is not part of this package.
+Only then it saves the rank and `applied` together. Otherwise it changes nothing. A pause, a block or a missing prerequisite does not stop the rank from returning. Those stops belong to admission, so a returned rank starts nothing.
+
+`applyRestore` in the [example](deferral.mts) shows this with a simulated queue. It works because the example keeps the rank in the ticket record. A queue with its own store needs another way to make this one step, and that is not part of this package.
 
 ## What you can rely on
 

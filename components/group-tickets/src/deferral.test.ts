@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { applyRestore, story } from '../examples/deferral.mts'
 import { decide, type DeferralEnd } from './decide.ts'
-import { checkDeferrals, deferTicket, type DeferralAuthority, type DeferralJournal } from './deferral.ts'
+import { checkDeferrals, currentProposal, deferTicket, type DeferralAuthority, type DeferralJournal } from './deferral.ts'
 import { mayStartStep, reconcileTicket, type TicketJournal } from './reconcile.ts'
 
 // Simulated: one serial ticket store with its queue rank and grant, and the owners that look up releases, landings and answers.
@@ -433,7 +433,8 @@ test('a rank that returned once is used up, and a new hold saves the current one
     assert.deepEqual(propose(await w.check()), { version: 'v2', rank: 3, decision: 'p1' }, JSON.stringify(other))
     assert.deepEqual(await saves(w), { rank: 3, decision: 'p1' })
   }
-  // The queue applies the first proposal while a second hold is open, then moves the held ticket down. The second one still returns.
+  // Injected: a late acknowledgment of the first version appears while a second hold is open. `applyRestore` would refuse that
+  // delivery, but a real queue could still report it. It must not answer the second hold, so that rank still returns.
   const second = await proposed()
   assert.deepEqual(await saves(second), { rank: 3, decision: 'p1' })
   const [version] = second.held()
@@ -486,6 +487,25 @@ test('a proposal that reaches the queue late never replaces a newer rank or a ne
     w.queue(newer)
     assert.deepEqual(w.state, moved)
   }
+})
+
+test('a ticket that closed after the check, or that cannot be read, takes no late proposal', async () => {
+  const w = world()
+  w.defer()
+  w.state.priority.rank = 90
+  w.happens(release5)
+  const found = await w.check()
+  assert.ok('restore' in found && found.restore)
+  for (const evidence of [{ closed: true }, { closed: undefined }, { closed: null }, { closed: 'no' }, undefined]) {
+    const { state } = w, unsafe = { ...state, evidence: evidence && { ...state.evidence, ...evidence } }
+    w.state = unsafe as typeof state
+    const before = structuredClone(w.state)
+    assert.deepEqual([currentProposal(w.state), w.queue(found)], [undefined, 'nothing to apply'])
+    assert.deepEqual(w.state, before)
+    w.state = state
+  }
+  // The same request still works on the open ticket.
+  assert.deepEqual([currentProposal(w.state), w.queue(found)], [found.restore, 'applied v2'])
 })
 
 // This one also passed before the guide was corrected. It keeps the documented limit of a renewal.
