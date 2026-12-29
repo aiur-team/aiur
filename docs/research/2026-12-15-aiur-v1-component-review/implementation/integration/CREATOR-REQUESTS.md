@@ -49,6 +49,12 @@ Numbers refer to the [eleven recommendations][suggestions]. Replay the [audit ex
 
 Under standing authority, [compare first](INTAKE.md#shared-handoff), then automatically link or file each bug or feature before work, even for a tiny direct PR. Missing grant, incomplete search or uncertain write leaves work pending. Reconcile a lost reply by the original key. Never claim durable coverage without a store. Direct questions can end with an answer. Standalone previews, pasted text and alarms create no work.
 
+**Operator check for [#10232][capture].** Before filing, an authorized lead selects a live ticket via the [read-only inspection command #10244](https://github.com/aiur-team/aiur/issues/10244). Try a possible duplicate and an extension with a stale owner label. Mark manual search, candidate mapping, claim checks and judgment separately. One ticket cannot prove search coverage. A label alone proves neither ownership nor release. Expect zero writes or takeovers.
+
+Use [observed evidence #10243](https://github.com/aiur-team/aiur/issues/10243) in [ticket detail #10245](https://github.com/aiur-team/aiur/issues/10245). Count Intake only on an observed call with its trigger and route. Distinguish denied access, a confirmed skipped step and missing evidence. A lost result stays unknown. Separate fixtures from live calls.
+
+Compare similar live cases against manual checks at the same scope. Include missing and unfinished cases in the denominator. Compare interventions, retries, quality and time to [verified delivery](#prove-the-promised-result) independently of inspection success.
+
 ### Resume exactly one hold
 
 **2. Testable deferrals** [#10233][holds]. Save reason, owner, review time, priority and a versioned end on the exact scope. Accept a date, verified release, PR landing or authorized answer. Reject new indefinite deferrals. Flag old ones for review. Manual pauses require explicit authorized removal.
