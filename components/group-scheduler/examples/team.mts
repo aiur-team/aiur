@@ -1,4 +1,5 @@
 import { type Assignment, type openDesk } from '../../work-claims/examples/desk.mts'
+import { type Preflight, selectTeam } from './selection.mts'
 import { type Batch, type Job, planTeam } from './maintainers.mts'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -57,6 +58,7 @@ export type Step = Pick<Brief, 'scope' | 'stop' | 'check' | 'languages'> & {
 /** Use the desk clock throughout. Bound every callback by its deadline and reconcile uncertain effects. */
 export type Host = {
   desk: Desk
+  preflight?: Preflight
   repoId: string
   now(): number
   /** Recheck ticket, holds, PR head, worker identity, permissions and funding. A newly reserved review stops a repair. */
@@ -154,15 +156,21 @@ async function prepareOne(job: Choice, step: Step, host: Host, window: Window) {
  * A ready result is a handoff for the selected worker only. It does not prove delivery or launch.
  */
 export async function prepareTeam(snapshot: Batch, catalog: Catalog, steps: ReadonlyMap<number, Step>, host: Host): Promise<Result> {
-  const batch = structuredClone(snapshot)
-  const plan = planTeam(batch, catalog, host.now())
+  const batch = structuredClone(snapshot), drafts = structuredClone(new Map(steps))
+  // Count every role before a decline can remove the other holder of an ambiguous key.
+  const counts = new Map<string, number>()
+  for (const step of drafts.values()) if (step?.op) counts.set(step.op, (counts.get(step.op) ?? 0) + 1)
+  const plan = host.preflight ? selectTeam(batch, catalog, host.now.bind(host), host.preflight, number => {
+    const op = drafts.get(number)?.op
+    if (!op || counts.get(op) !== 1) return 'check operation'
+    if (host.desk.lookup(op)) return 'recover existing operation'
+  }) : planTeam(batch, catalog, host.now())
   const result: Result = { ready: [], held: [...plan.held] }
   if (plan.problem) return { ...result, problem: plan.problem }
-  const drafts = plan.choices.map(job => structuredClone(steps.get(job.number)))
-  const outcomes = await Promise.all(plan.choices.map(async (job, i) => {
+  const outcomes = await Promise.all(plan.choices.map(async job => {
     const { number } = job
-    const step = drafts[i]
-    if (!step?.op || drafts.some((other, j) => j !== i && other?.op === step.op)) {
+    const step = drafts.get(number)
+    if (!step?.op || counts.get(step.op) !== 1) {
       return { number, reason: 'check operation' }
     }
     const window = availability(job, batch, host)
