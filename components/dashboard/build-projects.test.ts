@@ -739,7 +739,8 @@ function traced(target: object, seen: (name: string, call: boolean) => void, pat
   const kept = new Map<string,unknown>()
   const proxy: object = new Proxy(target,{ get(own,key) {
     const value: unknown = Reflect.get(own,key), name = path + String(key)
-    if (typeof key !== 'string') return value
+    // A promise looks up then by itself.
+    if (typeof key !== 'string' || key === 'then') return value
     // The host's own run reader reaches Build and its views as one object. They check each lookup on it.
     if (path !== 'runs.') seen(name,false)
     const nested = ['binding','links','views','panels','runs'].includes(name)
@@ -758,20 +759,28 @@ test('an ended project gets no further lookup or call from Build', async t => {
   async function run(view: 'Kanban' | 'Timeline', nth: number, end?: (h: Held) => void) {
     const h = await setup(t), called = new Set<string>(), late: string[] = []
     let steps = 0, ended = false, shown: BuildView | undefined
+    const step = (name: string, call: boolean) => {
+      if (ended) return void late.push((call ? 'call ' : 'read ') + name)
+      if (call) called.add(name)
+      if (++steps === nth) { ended = true; end?.(h) }
+    }
+    const { open,list,now,signal } = h.host, slot = () => {}
+    h.host.open = (...args) => { step('open',true); return open(...args) }
+    // A lost project leaves the picker running, so only an ended picker must stop reading its session. One view is enough for that.
+    for (const [name,value] of Object.entries({ list,now,signal })) Object.defineProperty(h.host,name,{ get() {
+      if (view === 'Kanban' && (!ended || !h.root.children.length)) step('session ' + name,false)
+      return value
+    } })
     h.state.held = true
     await h.pick('Project A')
-    const { reply,host } = h.openings[0], slot = () => {}
-    reply.resolve(traced({ ...host,view,
+    const [opening] = h.openings
+    opening?.reply.resolve(traced({ ...opening.host,view,
       rail:() => ({ save() {} }), times:() => null, newStarts:slot, ticket:slot, executor:() => slot,
       links:{ Analytics:slot,Commands:slot }, views:{ Timeline:slot },
       panels:{ usage:slot,workers:slot,revision:slot,status(value: BuildView) { shown = value } },
       runs:{ read:() => null, pin:(row: { id: string, generation: string }) =>
         ({ ticket:row.id,generation:row.generation,run:'run',attempt:'attempt',through:0 }) },
-    },(name,call) => {
-      if (ended) return void late.push((call ? 'call ' : 'read ') + name)
-      if (call) called.add(name)
-      if (++steps === nth) { ended = true; end?.(h) }
-    }) as ProjectBuild)
+    },step) as ProjectBuild)
     await h.settled()
     if (shown) {
       const row = Object.values(shown.board.sections).flat()[0]
@@ -795,7 +804,7 @@ test('an ended project gets no further lookup or call from Build', async t => {
       if (!ended) continue
       assert.deepEqual(late,[],at)
       assert.equal(h.boards(),0,at)
-      assert.equal(h.openings.length,1,at)
+      assert(h.openings.length < 2,at)
       assert.equal(h.part('bp-view')?.children.length ?? 0,0,at)
     }
   }

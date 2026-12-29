@@ -118,7 +118,10 @@ export function mountBuildProjects(root: HTMLElement, host: BuildProjects) {
   // Host code can end or replace the session before dispose runs.
   function alive() {
     if (signal.aborted) return false
-    if (host.signal === source && !source.aborted) return true
+    const parent = host.signal
+    // That read runs host code too, and it can dispose this picker.
+    if (signal.aborted) return false
+    if (parent === source && !source.aborted) return true
     dispose()
     return false
   }
@@ -173,7 +176,7 @@ export function mountBuildProjects(root: HTMLElement, host: BuildProjects) {
   function read() {
     if (!alive()) return false
     // Host code can refresh while it is read. Then the newer list already holds, so use that one.
-    const mine = ++reading, live = () => mine === reading && alive()
+    const mine = ++reading, live = () => mine === reading && alive() && mine === reading
     let next: Offer[] | undefined
     clearTimeout(timer)
     try {
@@ -221,7 +224,7 @@ export function mountBuildProjects(root: HTMLElement, host: BuildProjects) {
     // One signal for both ends, so an older abort listener cannot reach Build after the session ended.
     const life = new AbortController()
     const opening: Opening = active = { choice, life, signal:AbortSignal.any([source,life.signal]) }
-    const current = () => active === opening && alive()
+    const current = () => active === opening && alive() && active === opening
     // Access can change whenever host code runs. Only the grant that was asked for may show an answer.
     const still = () => {
       if (!current() || !read() || !current()) return false
@@ -278,7 +281,7 @@ export function mountBuildProjects(root: HTMLElement, host: BuildProjects) {
     if (latest && !same) return void start(latest)
     // The new list also applies to the project that is open.
     settle()
-    if (active !== before || !alive()) return
+    if (!alive() || active !== before) return
     if (!latest) {
       notice = reason(choice,missing)
       draw()
