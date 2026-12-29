@@ -329,3 +329,40 @@ test('a malformed clock never expires a ticket stop or a step deferral', () => {
     assert.deepEqual(project({ steps: [{ ...step, deferredUntilMs: invalid }, { ...enumerated, id: 'separate' }] }).runnable, ['separate'])
   }
 })
+
+const deferral = { version: 'd1', actor: 'planner', reason: 'needs release 5', reviewAtMs: 100,
+  end: { kind: 'release', target: 'prod', release: '5' }, priority: { rank: 3, decision: 'p1' } } as const
+
+test('a managed deferral holds its exact scope until it is cleared, beside every other stop', () => {
+  for (const atMs of [10, 1e12]) {
+    const view = decide({ ...ticket, atMs, deferrals: [deferral], holds: { pause: { version: 'h', actor: 'owner', reason: 'look first' } } })
+    assert.deepEqual([view.action, view.reason], ['none', 'ticket held'])
+    assert.deepEqual([view.pauses.map(c => c.reason), view.blockers.map(c => c.reason)], [['look first'], ['needs release 5']])
+  }
+  // Even a date that has passed holds until it is cleared, because clearing also restores the priority.
+  assert.equal(decide({ ...ticket, atMs: 50, deferrals: [{ ...deferral, end: { kind: 'date', atMs: 20 } }] }).action, 'none')
+  const steps = [{ ...enumerated, id: 'build' }, { ...enumerated, id: 'docs' }]
+  const step = decide({ ...ticket, evidence: { ...ticket.evidence, steps }, deferrals: [{ ...deferral, step: 'build' }] })
+  assert.deepEqual([step.action, step.runnable, step.blockers.map(c => c.step)], ['start', ['docs'], ['build']])
+  for (const name of ['', ' ', null]) {
+    assert.equal(decide({ ...ticket, evidence: { ...ticket.evidence, steps }, deferrals: [{ ...deferral, step: name as never }] }).reason, 'ticket held')
+  }
+})
+
+test('a hold without a testable end and an overdue one are listed for review, and both still hold', () => {
+  const review = (changes: Partial<Snapshot>) => {
+    const view = decide({ ...ticket, ...changes })
+    assert.equal(view.action, 'none')
+    return view.review
+  }
+  assert.equal(review({ deferrals: [deferral] }), undefined)
+  assert.deepEqual(review({ atMs: 100, deferrals: [deferral] }), [{ version: 'd1', reason: 'review due' }])
+  for (const end of [undefined, null, {}, { kind: 'someday' }, { kind: 'release', target: 'prod' }, { kind: 'release', target: ' ', release: '5' },
+    { kind: 'release', target: 'prod', release: 5 }, { kind: 'release', target: 'prod', release: '5', orLater: true }, { kind: 'date', atMs: NaN }, { kind: ['date'], atMs: 5 },
+    { kind: 'landing', target: 'R:main', pull: '8' }, { kind: 'answer', request: 'q', revision: 0, choice: 'go' }]) {
+    assert.deepEqual(review({ deferrals: [{ ...deferral, end: end as never }] }), [{ version: 'd1', reason: 'no testable end' }], JSON.stringify(end))
+  }
+  const old = (deferredUntilMs?: number) => ({ evidence: { ...ticket.evidence, steps: [{ ...enumerated, id: 'build', deferred: 'old freeze', deferredUntilMs }] } })
+  assert.deepEqual(review(old()), [{ step: 'build', reason: 'no testable end' }])
+  assert.equal(review(old(50)), undefined)
+})

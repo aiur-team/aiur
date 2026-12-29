@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
 import { reserveAttempt } from '@aiur/group-runner/attempt'
+import { checkDeferrals, deferTicket } from '@aiur/group-tickets/deferral'
 import { mayStartStep, reconcileTicket } from '@aiur/group-tickets/reconcile'
 import { advance } from '@aiur/group-workflow/graph'
 import { resumeStep } from '@aiur/group-workflow/instance'
@@ -131,4 +132,69 @@ test('Overlapping Workflow resumes share one Runner admission after a lost save 
   })
   assert.deepEqual(lookedUp, [key])
   assert.deepEqual(recovered, { status: 'unknown', key, deadlineMs: 500, overdue: true })
+  await returnAfterRelease(db)
 })
+
+/** Work held until release 5 returns after a missed event, and only the Runner admits it. */
+async function returnAfterRelease(db) {
+  const id = { scope: 'repo', ref: 'ticket', generation: 'g' }, planner = { ...id, actor: 'planner' }
+  const start = { ...id, kind: 'start', actor: 'worker', claimGeneration: '1', step: 'build' }
+  const evidence = { complete: true, closed: false, confirmedLaunch: false, attempt: 'none', owner: 'self', ready: true, automatic: true,
+    granted: true, competingOffer: false, labels: [], children: [], proof: null, prs: [],
+    steps: [{ id: 'build', prerequisiteCoverage: 'complete', prerequisites: [] }] }
+  // Simulated: the ticket store, its rank and grants, and the owner of the releases. The Runner journal is a real local file.
+  let ticket = { ...id, revision: 'r1', atMs: 0, attempt: null, publishedHead: null, evidence, holds: {}, receipts: new Map(),
+    notifications: new Map(), deferrals: [], deferralReceipts: new Map(), priority: { rank: 2, decision: 'p1' } }
+  let grant = { ...planner, actions: ['defer', 'end'], expiresAtMs: 1e12 }, lost = false, revisions = 1
+  const authority = { transact(_, apply) {
+    const next = structuredClone(ticket), answer = apply(next, grant, 'r' + ++revisions)
+    ticket = next
+    if (lost) throw Error('lost reply')
+    return answer
+  } }
+  const live = new Set(), end = { kind: 'release', target: 'prod', release: '5' }
+  const observe = async asked => live.has(asked.target + '/' + asked.release) ? { end: asked, receipt: 'deploy' } : null
+  const check = () => checkDeferrals(planner, { observe }, authority)
+  const intent = { key: 'job', intentDigest: 'd', coordinated: { work: 'ticket', generation: '1', child: 'held' } }
+  const { attempt } = reserveAttempt(intent, db)
+  const admit = () => reserveAttempt(intent, db, { attempt, payload: { inputHash: 'd', revision: 'r1', deadlineMs: 1e12, limitRef: 'local' },
+    grant: { ...intent.coordinated, attempt, owned: true, host: true, spend: true,
+      holdsClear: mayStartStep(ticket, { ...start, actions: ['start'], expiresAtMs: 1e12 }, start) } })
+
+  assert.equal(deferTicket({ ...planner, key: 'hold', revision: 'r1', reason: 'needs release 5', reviewAtMs: 1e9, end }, authority).status, 'held')
+  ticket.priority.rank = 50
+  live.add('staging/5')
+  const { nextCheckAtMs } = await check()
+  assert.equal(nextCheckAtMs, 300_000)
+  assert.equal(admit(), 'denied')
+  // Release 5 goes live and nobody listens. Without the right to end holds, the catch-up changes nothing.
+  live.add('prod/5')
+  ticket.atMs = nextCheckAtMs
+  const { actions } = grant
+  grant = { ...grant, actions: ['defer'] }
+  assert.deepEqual(await check(), { status: 'withheld' })
+  assert.equal(admit(), 'denied')
+  grant = { ...grant, actions }
+  // Two checks overlap, and the save that ends the hold loses its reply. The other one still proposes the rank from the receipt.
+  const both = Promise.withResolvers()
+  let looking = 0
+  const together = () => checkDeferrals(planner, { async observe(asked) {
+    if (++looking === 2) { lost = true; both.resolve() }
+    await both.promise
+    return observe(asked)
+  } }, { transact(where, apply) { try { return authority.transact(where, apply) } finally { if (looking === 2) lost = false } } })
+  const restore = { version: 'r2', rank: 2, decision: 'p1' }, proposed = { status: 'checked', ended: [], waiting: [], restore, nextCheckAtMs: 600_000 }
+  assert.deepEqual(await Promise.all([together(), together()]), [{ status: 'uncertain' }, proposed])
+  assert.deepEqual([ticket.deferrals, ticket.priority.rank, ticket.attempt], [[], 50, null])
+  // Simulated queue: it applies the version under the same decision and records that. A newer decision ends the proposal instead.
+  assert.deepEqual(await check(), proposed)
+  const { priority } = ticket
+  ticket.priority = { rank: 1, decision: 'p2' }
+  assert.equal('restore' in await check(), false)
+  // It moves the ticket on before the next check. Its record alone shows that the rank returned.
+  ticket.priority = { ...priority, rank: 9, applied: { ...id, version: 'r9', decision: 'p1' } }
+  assert.deepEqual(await check(), proposed)
+  ticket.priority.applied.version = restore.version
+  assert.deepEqual(await check(), { status: 'checked', ended: [], waiting: [] })
+  assert.deepEqual([admit(), admit()], [{ attempt, admitted: true }, { attempt, admitted: false }])
+}

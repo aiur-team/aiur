@@ -27,11 +27,49 @@ function expired(deadline: number | undefined, now: number) {
     Number.isSafeInteger(now) && now >= deadline
 }
 
+/**
+ * What a managed deferral waits for. Each one names one exact revision, so an owner can look it up later:
+ * a release that was live on a target, a pull request that landed there with this head, or one choice for a request revision.
+ */
+export type DeferralEnd =
+  | { kind: 'date', atMs: number }
+  | { kind: 'release', target: string, release: string }
+  | { kind: 'landing', target: string, pull: string, head: string }
+  | { kind: 'answer', request: string, revision: number, choice: string }
+
+/** A hold on the ticket, or on one step, with its own version. Only `checkDeferrals` clears it. */
+export type Deferral = Hold & {
+  step?: string, reviewAtMs: number, end: DeferralEnd
+  /** The rank at the start of the hold, and the last decision of a person or policy about it. */
+  priority: { rank: number, decision: string }
+}
+
+const text = (value: unknown) => typeof value === 'string' && value.trim() !== ''
+
+const endFields: Record<string, readonly string[]> = {
+  date: ['atMs'], release: ['target', 'release'], landing: ['target', 'pull', 'head'], answer: ['request', 'revision', 'choice'],
+}
+
+/** Two ends are the same if their keys are equal. An end that nobody can test has no key. */
+export function endKey(end: DeferralEnd | null | undefined): string | undefined {
+  if (typeof end?.kind !== 'string' || !Object.hasOwn(endFields, end.kind)) return
+  const fields = endFields[end.kind], values = new Map<string, unknown>(Object.entries(end))
+  // An unknown extra field could change the meaning, so it is refused.
+  if (values.size !== fields.length + 1) return
+  for (const field of fields) {
+    const value = values.get(field), whole = field === 'atMs' || field === 'revision'
+    if (whole ? !Number.isSafeInteger(value) || Number(value) < 1 : !text(value)) return
+  }
+  return JSON.stringify([end.kind, ...fields.map(field => values.get(field))])
+}
+
 /** Evidence for one ticket generation and revision, including holds and any target-wide pressure. */
 export type Snapshot = {
   ref: string, revision: string, generation: string, scope: string, atMs: number
   /** Persisted controls are independent of tracker labels and per-step stops. */
   holds?: { pause?: Hold, block?: Hold, timed?: Hold & { untilMs: number, ownerExited: boolean } }
+  /** Managed deferrals. Time alone never clears one, because its end also restores the priority. */
+  deferrals?: readonly Deferral[]
   evidence: {
     complete: boolean, closed: boolean, confirmedLaunch: boolean
     attempt: 'none' | 'queued' | 'unknown' | 'running' | 'waiting' | 'stopped'
@@ -44,6 +82,7 @@ export type Snapshot = {
 }
 
 type Cause = { step?: string, reason: string }
+type Review = { step?: string, version?: string, reason: 'no testable end' | 'review due' }
 type Action = 'start' | 'attach' | 'requestReview' | 'repair' | 'close' | 'none'
 
 /**
@@ -52,7 +91,7 @@ type Action = 'start' | 'attach' | 'requestReview' | 'repair' | 'close' | 'none'
  * accepts the latest sampleIntake result or a verified summary. Check freshness before calling.
  * A zero window keeps the previous mode with reason "no fresh capacity". Even "normal" grants no start.
  * Time can clear only a timed deferral.
- * @returns An action, its reason and any gaps. A gap in one step's prerequisites stops only that step, so an
+ * @returns An action, its reason and any gaps. `review` lists deferrals that a person must look at. They still hold. A gap in one step's prerequisites stops only that step, so an
  * action can come with incomplete coverage. A step without a name or listed twice stops the whole ticket, and
  * no step is runnable until the list is repaired. Recheck authority before acting.
  */
@@ -78,13 +117,25 @@ export function decide(snapshot: Snapshot) {
   if (block) blockers.push({ ...block })
   const waiting = timed && !expired(timed.untilMs, atMs)
   if (waiting) pauses.push({ ...timed })
-  const held = pauses.length > 0 || blockers.length > 0
+  const review: Review[] = []
+  for (const { step, version, actor, reason, end, reviewAtMs } of snapshot.deferrals ?? []) {
+    // A step name that cannot be read holds the whole ticket.
+    const scope = text(step) ? { step } : {}, cause = { ...scope, version, actor, reason }
+    blockers.push(cause)
+    const why = endKey(end) === undefined ? 'no testable end' : expired(reviewAtMs, atMs) ? 'review due' : undefined
+    if (why) review.push({ ...scope, version, reason: why })
+  }
+  const deferred = new Set(blockers.map(cause => cause.step))
+  const held = pauses.length > 0 || blockers.some(cause => cause.step === undefined)
   // Only the gaps up to here concern the whole ticket.
   const uncertain = gaps.length > 0
   for (const step of e.steps) {
     const before = pauses.length + blockers.length
     if (step.paused) pauses.push({ step: step.id, reason: step.paused })
-    if (step.deferred && !expired(step.deferredUntilMs, atMs)) blockers.push({ step: step.id, reason: step.deferred })
+    if (step.deferred && !expired(step.deferredUntilMs, atMs)) {
+      blockers.push({ step: step.id, reason: step.deferred })
+      if (!expired(step.deferredUntilMs, Number.MAX_SAFE_INTEGER)) review.push({ step: step.id, reason: 'no testable end' })
+    }
     const needs = step.prerequisites
     const listed = Array.isArray(needs) && Array.from(needs).every(dep => typeof dep?.id === 'string' && dep.id.trim())
     if (distinct && (step.prerequisiteCoverage !== 'complete' || !listed)) {
@@ -98,7 +149,7 @@ export function decide(snapshot: Snapshot) {
     for (const q of step.requests ?? []) {
       if (q.required && !q.answered) blockers.push({ step: step.id, reason: 'request:' + q.id })
     }
-    if (!held && distinct && before === pauses.length + blockers.length) runnable.push(step.id)
+    if (!held && distinct && !deferred.has(step.id) && before === pauses.length + blockers.length) runnable.push(step.id)
   }
 
   const pending = e.prs.filter(pr => pr.state !== 'merged').sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
@@ -109,6 +160,7 @@ export function decide(snapshot: Snapshot) {
 
   function result(action: Action, reason: string, ...identity: string[]) {
     return { phase, delivered, pauses, blockers, runnable, action, reason,
+      ...(review.length ? { review } : {}),
       ...(waiting && timed.ownerExited ? { orphaned: timed.version } : {}),
       coverage: { complete: !gaps.length, gaps },
       eligible: e.closed || held || !e.granted || e.owner === 'other' ? false
