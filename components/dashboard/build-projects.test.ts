@@ -118,18 +118,19 @@ test('an automatic opening needs the same single match until the last list', asy
   const one = { ...a,instance:'one',name:'One' }, two = { ...a,instance:'two',name:'Two' }
   const cases: [BuildProjects['requested'],ProjectChoice[],ProjectChoice[] | null,string[],RegExp?][] = [
     [asked,[one,two],[one,two],[],/not available/],
-    [{ ...asked,instance:'two' },[one,two],[one,two],['Two']],
+    [{ ...asked,instance:'two' },[one,two],[one,two],['two']],
     [asked,[one],[one,two],[],/not available/],
     [asked,[one],[two],[],/not available/],
-    [asked,[one],[one,b],['One']],
+    [asked,[one],[one,b],['one']],
     [undefined,[one],[one,b],[],/Choose a project to open/],
     [undefined,[one],[b],[],/not available/],
-    [undefined,[one],[{ ...one,grantRevision:'b' }],['One']],
+    [undefined,[one],[{ ...one,grantRevision:'b' }],['one']],
     [undefined,[one],[],[],/No projects/],
     [undefined,[one],null,[],/unavailable/],
   ]
   for (const [index,[requested,first,last,opened,message]] of cases.entries()) for (const nested of [false,true]) {
-    const next = await setup(t,[],{ requested,list:() => null }), at = index + String(nested)
+    const next = await setup(t,[],requested && { requested,list:() => null }), at = index + String(nested)
+    if (!requested) { reports(next,/No projects/); await next.show(null) } // For a request, an empty list is already the answer.
     reports(next,/Projects unavailable/)
     let reads = 0
     next.host.list = () => {
@@ -138,9 +139,9 @@ test('an automatic opening needs the same single match until the last list', asy
       return projects && { ...viewer,expiresAtMs:from.state.expiresAtMs,projects }
     }
     await next.show(null)
-    assert.deepEqual(next.openings.map(item => item.choice.name),opened,at)
+    assert.deepEqual(next.openings.map(item => item.choice.instance),opened,at)
     if (message) reports(next,message)
-    else assert.equal(next.openings[0].choice.grantRevision,last![0].grantRevision,at)
+    else assert.deepEqual([next.boards(),next.views.at(-1)!.view.stamp.instance,next.openings[0].choice.grantRevision],[1,opened[0],last![0].grantRevision],at)
     // The operator can still open what the last list offers.
     if (!opened.length && last?.length) { await next.pick(last[0].name); assert.equal(next.name(),last[0].name,at) }
   }
@@ -993,8 +994,7 @@ test('host code that acts while the old project ends keeps one project', async t
 
 test('an invalid viewer or an ended session mounts nothing', async t => {
   const h = await setup(t), ended = AbortSignal.abort()
-  for (const change of [{ signal:ended },{ viewer:{ actor:' ',account:'workspace' } }]) {
+  for (const change of [{ signal:ended },{ viewer:{ actor:' ',account:'workspace' } }])
     assert.equal(mountBuildProjects(h.root as unknown as HTMLElement,{ ...h.host,...change }),'invalidRoute')
-  }
   assert.equal(h.root.children.length,1)
 })

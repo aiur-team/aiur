@@ -36,6 +36,16 @@ The host keeps project identities, grants and tickets out of storage, the addres
 
 This host has no Runtime controls. It never reads `newStarts`, so Settings has no switch for new work here. A page that calls `mountBuild` directly can still [add it](README.md#pause-new-starts).
 
+## Replies belong to the contribution
+
+The chooser is read only and grants nothing. The Build host that `open` returns can still bring a [Ticket](TICKET.md) or Executor contribution, and that part can send. Its owner grants each conversation and checks access again on every call. For a read-only page, supply read-only contributions, such as `ticketPanel` without `chat`.
+
+- Bind each conversation to its project, repository, grant and ticket opening. Two projects can use the same ticket number.
+- Keep the draft owner for the session and the grant, not for one opening. The viewer then finds unsent words after a switch. Opening a ticket again sends nothing.
+- End that owner when the grant or the session ends, before you call `refresh()`. A new grant starts without the old words. A new name is not a new grant.
+- After a wait in `open`, check the signal and the grant again before you create an owner.
+- After a switch during a send, the draft stays [pending](CHAT.md#recover-a-pending-reply). **Check & retry** asks for the original key first.
+
 ## Check it
 
 Use the [consumer and tools](README.md#offline-browser-check) from the Build example. Both commands run offline.
@@ -46,6 +56,12 @@ node components/dashboard/examples/build/projects.mts "$consumer" "$tools" "$out
 ```
 
 The first exercises the installed packages at 320, 390 and 1440 px in both themes. The second writes a page to try yourself. Two projects share the name Radar and the same ticket numbers.
+
+```bash
+node components/dashboard/examples/build/verify-project-chat.mjs "$consumer" "$tools"
+```
+
+[This check](verify-project-chat.mjs) also needs `@aiur/conversation-widget` and `@aiur/request-widget` in the consumer. It switches projects while a ticket loads, before a reply is published and after its receipt is lost. It also ends or changes a grant, renames a project, ends the session and answers an opening too late. Both projects have ticket 5 with the same attempt. A person closes the ticket and then switches. A second run changes the project by script while the ticket is still open, because the open dialog blocks the switch button. The [page](project-chat.ts) uses the [operator example](operator-ticket.ts) as the only owner of drafts and publication, one per project and grant. A simulated wire delays the calls and counts them without names, words or draft keys. As a control, a host that finds conversations by ticket number alone must fail.
 
 The project list, Build, Ticket Details and the planning projection are the installed packages. The [example host](project-host.ts) simulates grants, delays and lost access. It does not reach a tracker or a running Aiur.
 
