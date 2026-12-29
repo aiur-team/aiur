@@ -58,7 +58,13 @@ async function client(action: string) {
     },
   }
   let permitted = true, inspected = false
-  let history: History | undefined = existsSync(path('history')) ? read(path('history')) : undefined
+  let example: History | undefined
+  let cancellations = 0
+  function respond(value: unknown) {
+    // Recovery catches provider errors. Check side effects after it returns.
+    assert.equal(cancellations, 0, 'lookup cannot cancel')
+    console.log(JSON.stringify(value))
+  }
   const recovery: Recovery = {
     reservations, sessions,
     access() {
@@ -66,12 +72,15 @@ async function client(action: string) {
       if (inspected && action === 'late-revoke') permitted = false
       return grant
     },
-    cancel: async () => assert.fail('lookup cannot cancel'),
+    async cancel() { cancellations++; assert.fail('lookup cannot cancel') },
     async lookup(binding, _, access) {
       if (action === 'offline') return
       const { turnId, ...record }: Receipt & { turnId?: string } = read(path('receipt'))
       assert.deepEqual(record.binding, binding)
-      if ((record.turn || existsSync(path('intent'))) && !originalTurn(read(path('intent')), record, turnId, history)) return
+      if (record.turn || existsSync(path('intent'))) {
+        const history = example ?? read(path('history'))
+        if (!originalTurn(read(path('intent')), record, turnId, history)) return
+      }
       if (access === 'status') {
         delete record.outputDigest
         delete record.answerRef
@@ -82,17 +91,17 @@ async function client(action: string) {
   }
   if (action === 'launch-status') {
     const reader: Recovery = { ...recovery, access: () => 'status' }
-    console.log(JSON.stringify(await runner.recoverAttempt(process.argv[5], 0, reader)))
+    respond(await runner.recoverAttempt(process.argv[5], 0, reader))
     return
   }
   const job = read(path('job'))
   if (action === 'histories') {
     const cases: Record<string, History> = read(path('cases'))
     for (const [name, candidate] of Object.entries(cases)) {
-      history = candidate
+      example = candidate
       assert.equal(await runner.recoverAttempt(job.key, 0, recovery), 'uncertain', name)
     }
-    console.log(JSON.stringify(Object.keys(cases)))
+    respond(Object.keys(cases))
     return
   }
   if (action !== 'start') {
@@ -104,7 +113,7 @@ async function client(action: string) {
         return read(path('observation'))
       },
     })
-    console.log(JSON.stringify(result))
+    respond(result)
     return
   }
   const payload = () => {
@@ -162,7 +171,7 @@ async function client(action: string) {
     },
   }
   const result = await reproduceFailure(runner, job, { kind: 'start', recovery, provider })
-  console.log(JSON.stringify(result))
+  respond(result)
 }
 
 if (process.argv[2] === 'fixture-client') {
@@ -258,6 +267,8 @@ if (process.argv[2] === 'fixture-client') {
   assert.deepEqual(recover(), { kind: 'unverified' }, 'missing history cannot tie the accepted turn to the original input')
   const turnStatus = () => JSON.parse(call('launch-status', 0, job.key))
   assert.equal(turnStatus(), 'uncertain')
+  writeFileSync(path('history'), '{"turns":[')
+  assert.equal(turnStatus(), 'uncertain', 'truncated history must not terminate the reader')
   const intent: Intent = read(path('intent')), accepted: History = read(path('accepted'))
   assert.deepEqual(intent.binding, receipt.binding)
   const [turn] = accepted.turns, [first] = turn.items
