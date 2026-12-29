@@ -114,7 +114,7 @@ export function codexTurn(host: CodexHost): { provider: Provider, recovery: Reco
     })
     // NULL stays unresolved, including a failed save. Only the transport's explicit loss signal records
     // an empty string. A synchronous throw or a validation error cannot take that rejection branch.
-    const turn = await reply.then(result => startedId(result, client, grant.promptDigest), () => '')
+    const turn = await reply.then(startedId, () => '')
     if (turn === undefined || db.isTransaction) return
     db.prepare('UPDATE codex_turns SET turn=? WHERE attempt=? AND client=? AND turn IS NULL')
       .run(turn, binding.attempt, client)

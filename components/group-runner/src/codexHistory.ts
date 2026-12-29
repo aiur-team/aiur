@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { isDeepStrictEqual } from 'node:util'
 import { copyBinding, encodeAdmission, storedText, validAttemptKey, type Admission } from './identity.ts'
 import type { CodexGrant, CodexObservation } from './codex.ts'
 import type { Receipt } from './recovery.ts'
@@ -17,14 +18,14 @@ const object = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 const id = (value: unknown): value is string => validAttemptKey(value)
 
-/** @internal Only an accepted first turn can confirm an ID. Any supplied items must agree with the sent input. */
-export function startedId(result: unknown, client: string, promptDigest: string) {
-  if (!object(result) || result.error != null || !object(result.turn)) return
-  const { id: turn, rootTurnId, status, items, itemsView, error } = result.turn
-  if (!id(turn) || (rootTurnId != null && rootTurnId !== turn) || !Array.isArray(items) ||
-      (status !== 'inProgress' && status !== 'completed') || error != null) return
-  if (items.length && ((itemsView !== undefined && itemsView !== 'full') || firstInput(items, client) !== promptDigest)) return
-  return turn
+/** @internal Pin the 0.172.0-alpha.2 first-turn acknowledgment. Only thread/read supplies history. */
+export function startedId(result: unknown) {
+  if (!object(result) || !object(result.turn)) return
+  const turn = result.turn.id
+  if (id(turn) && isDeepStrictEqual(result, { turn: {
+    id: turn, rootTurnId: turn, items: [], itemsView: 'notLoaded', status: 'inProgress',
+    error: null, startedAt: null, completedAt: null, durationMs: null,
+  } })) return turn
 }
 
 type Original = { scope: string, client: string, issued: number }

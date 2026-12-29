@@ -16,6 +16,12 @@ const hash = (s: string) => createHash('sha256').update(s).digest('hex')
 const payload = { inputHash: hash('approved job'), revision: 'tested', deadlineMs: 50_000, limitRef: 'included' }
 const tools = ['run:trim', 'write:report.txt']
 
+// Shape captured separately from 0.172.0-alpha.2 with a local synthetic responder.
+function accepted(id = 'turn') {
+  return { turn: { id, rootTurnId: id, items: [], itemsView: 'notLoaded', status: 'inProgress',
+    error: null, startedAt: null, completedAt: null, durationMs: null } }
+}
+
 function journal(attempt?: string) {
   let saved: Saved | undefined
   const sessions: Store = { transact(id, decide) {
@@ -490,7 +496,7 @@ test('two writers racing on separate database handles get one send, even with in
   assert.deepEqual(await b.turn(prompt), { kind: 'uncertain' })
   assert.deepEqual(await a.turn(prompt), { kind: 'stopped', reason: 'busy' })
   assert.equal((await open()).kind, 'uncertain')
-  reply.resolve({ turn: { id: 'turn', status: 'inProgress', items: [] } })
+  reply.resolve(accepted())
   assert.deepEqual(await sending, { kind: 'uncertain' })
   assert.notEqual(await lookup(), 'uncertain')
   assert.equal(calls.starts.length, 1)
@@ -530,7 +536,7 @@ test('independent recovery stays uncertain during a pending start and after a co
   t.after(() => reservations.close())
   const { recovery } = codexTurn({ ...host, reservations, grant: undefined, start: undefined })
   const during = await recoverAttempt(key, 0, recovery)
-  reply.resolve({ turn: { id: 'other', status: 'inProgress', items: [] } })
+  reply.resolve(accepted('other'))
   assert.deepEqual(await pending, { kind: 'uncertain' })
   assert.equal(during, 'uncertain')
   assert.equal(await recoverAttempt(key, 0, recovery), 'uncertain')
@@ -549,7 +555,7 @@ for (const fault of ['second connection write lock', 'local transaction', 'unsav
       if (fault === 'synchronous throw') throw Error('Dispatch aborted')
       writer.exec('BEGIN IMMEDIATE')
       if (fault === 'unsaved loss') return Promise.reject(Error('Reply lost'))
-      return Promise.resolve({ turn: { id: 'other', status: 'inProgress', items: [] } })
+      return Promise.resolve(accepted('other'))
     }
     await submit()
     if (fault !== 'synchronous throw') {
@@ -568,34 +574,62 @@ for (const fault of ['second connection write lock', 'local transaction', 'unsav
   })
 }
 
-test('a nonempty acknowledgment must match the exact single user input', async t => {
-  for (const scenario of ['wrong client', 'wrong text', 'extra input', 'unknown item', 'partial', 'matching']) {
-    const { host, calls, input, submit, lookup } = fixture(t)
+test('the supported empty start acknowledgment pins the turn for independent recovery after restart', async t => {
+  const { host, calls, input, submit, db, path } = fixture(t, true)
+  host.start = async (method, params) => {
+    calls.starts.push(method)
+    input.clientId = params.clientUserMessageId
+    return accepted()
+  }
+  await submit()
+  db.close()
+  const reservations = new DatabaseSync(path, { readOnly: true })
+  t.after(() => reservations.close())
+  assert.equal(reservations.prepare('SELECT turn FROM codex_turns').get()?.turn, 'turn')
+  const { recovery } = codexTurn({ ...host, reservations, grant: undefined, start: undefined })
+  const answer = await recoverAttempt(key, 0, recovery)
+  assert.ok(answer !== 'uncertain' && answer.outcome === 'answer')
+  assert.deepEqual(calls.starts, ['turn/start'])
+  assert.equal(calls.reads.length, 1)
+})
+
+for (const scenario of ['different item ID', 'contradictory times', 'wrong client', 'wrong text',
+  'extra input', 'unknown item', 'partial', 'matching echo']) {
+  test('an unsupported start reply stays unresolved — ' + scenario, async t => {
+    const { host, calls, input, submit, lookup, db } = fixture(t)
     host.start = async (method, params) => {
       calls.starts.push(method)
       input.clientId = params.clientUserMessageId
+      const { turn } = accepted()
+      if (scenario === 'contradictory times') return { turn: { ...turn, startedAt: 40, completedAt: 12, durationMs: -1 } }
       const user = structuredClone(input)
+      if (scenario === 'different item ID') user.id = 'different'
       if (scenario === 'wrong client') user.clientId = 'other'
       if (scenario === 'wrong text') user.content[0].text += ' extra'
       const items: unknown[] = [user]
       if (scenario === 'extra input') items.push({ ...user, id: 'other' })
       if (scenario === 'unknown item') items.push({ id: 'extra', type: 'futureInput' })
       const itemsView = scenario === 'partial' ? 'summary' : 'full'
-      return { turn: { id: 'turn', status: 'inProgress', itemsView, items } }
+      return { turn: { ...turn, itemsView, items } }
     }
     await submit()
-    const answer = await lookup()
-    if (scenario === 'matching') assert.ok(answer !== 'uncertain' && answer.outcome === 'answer')
-    else assert.equal(answer, 'uncertain', scenario)
+    assert.equal(await lookup(), 'uncertain')
+    assert.equal(db.prepare('SELECT turn FROM codex_turns').get()?.turn, null)
+    assert.equal(calls.reads.length, 0)
     assert.equal(calls.starts.length, 1)
-  }
-})
+  })
+}
 
 test('a malformed acknowledgment cannot be upgraded to a successful turn', async t => {
-  const turn = { id: 'turn', items: [], status: 'inProgress' }
+  const { turn } = accepted()
   for (const reply of [
     {}, { error: 'denied', turn }, { turn: { ...turn, status: 'unknown' } }, { turn: { id: 'turn' } },
     { turn: { ...turn, rootTurnId: 'different' } }, { turn: { ...turn, error: { message: 'failed' } } },
+    { turn: { ...turn, rootTurnId: null } }, { turn: { ...turn, status: 'completed' } },
+    { turn: { ...turn, itemsView: 'full' } }, { turn: { ...turn, startedAt: 10 } },
+    { turn: { ...turn, completedAt: 20 } }, { turn: { ...turn, durationMs: 0 } },
+    { turn: { ...turn, extra: 'unknown' } }, { turn, extra: 'unknown' },
+    ...Object.keys(turn).map(field => ({ turn: Object.fromEntries(Object.entries(turn).filter(([k]) => k !== field)) })),
   ]) {
     const { host, calls, input, lookup, submit } = fixture(t)
     host.start = async (method, params) => {
@@ -605,6 +639,7 @@ test('a malformed acknowledgment cannot be upgraded to a successful turn', async
     }
     await submit()
     assert.equal(await lookup(), 'uncertain')
+    assert.equal(calls.reads.length, 0)
     assert.equal(calls.starts.length, 1)
   }
 })

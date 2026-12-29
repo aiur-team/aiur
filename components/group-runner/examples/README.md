@@ -56,9 +56,11 @@ const checked = await reproduceFailure(runner, job, { kind: 'recover', recovery,
 
 The transport must distinguish a missing reply from a failed dispatch. Runner cannot infer that distinction from an error. A throw inside an `async` function rejects its promise, so keep pre-dispatch failures outside that function.
 
+The supported `turn/start` result from Codex `0.172.0-alpha.2` contains only `turn`. This first turn has a nonempty `id`, the same `rootTurnId`, empty `items`, `itemsView: 'notLoaded'` and `status: 'inProgress'`. Its `error`, `startedAt`, `completedAt` and `durationMs` fields are all present and null. A response that adds or omits fields, echoes an input or reports timing stays unresolved. Preserve the original response for validation without filling in defaults or stripping fields. Recheck this contract before changing the supported version.
+
 | Host observation | What to return from `start` | What an independent reader can establish |
 | --- | --- | --- |
-| Native response received | Resolve with the native result without its JSON-RPC envelope, even if malformed. Resolve a denial with the error object. | Only a persisted valid turn ID can match. Any supplied items must agree with the sent input. |
+| Native response received | Resolve with the native result without its JSON-RPC envelope, even if malformed. Resolve a denial with the error object. | Only the supported acknowledgment can save a turn ID. The independent history must match that ID. |
 | Dispatched once, transport lost the response | Reject the returned promise only for this case. | Once that loss is committed, the original input, full history and independent observation can identify the turn. |
 | Dispatch aborted or uncertain before sending | Throw synchronously or resolve with an invalid result. | The claim stays unresolved. |
 
