@@ -11,8 +11,10 @@ type Value = NonNullable<ReturnType<Read>>
 const hour = 3_600_000
 
 async function display(t: TestContext, values: Record<string,Partial<Value>>, view: 'Kanban' | 'Gantt' = 'Kanban',
-  provide?: (reads: { times?: Read }, read: Read, life: AbortController) => void) {
+  provide?: (reads: { times?: Read }, read: Read, life: AbortController) => void,
+  adjust?: (stamps: Partial<Value['stamp']>[]) => void) {
   const root = simulatedDOM(t), frame = await snapshot({ planningInput, projectPlanning })
+  adjust?.([frame.binding,frame.stamp,frame.answers[0]!.stamp])
   const life = new AbortController(), asked: string[] = []
   let bend = (value: Value): Value | null => value
   const times: Read = key => {
@@ -90,6 +92,14 @@ test('missing and invalid values stay unknown and keep the known ones', async t 
     assert.equal(h.part('3','.bd-cx')!.textContent,'—',at)
     assert.doesNotMatch(h.words('3'),/pts|≈/,at)
   }
+})
+
+test('a very short estimate is not rounded up', async t => {
+  const h = await display(t,{ 2:{ estimateMs:1000 }, 3:{ estimateMs:36_000 }, 4:{ estimateMs:12.25*hour, points:13 } })
+  assert.equal(h.part('2','.kb-values')!.textContent,'<0.01h')
+  assert.match(h.label('2'),/Estimate less than 0.01 hours$/)
+  assert.equal(h.part('3','.bd-status')!.children[1].textContent,'≈0.01h')
+  assert.equal(h.part('4','.bd-status')!.children[1].textContent,'≈12.25h · 13 pts')
 })
 
 test('a board without a provider stays as it was', async t => {
@@ -232,4 +242,25 @@ test('a read-only card with values is a named group without an action', async t 
   delete h.host.times
   assert(h.mounted.refresh())
   assert.deepEqual(facts(),[null,null,undefined],'no provider, no change')
+})
+
+test('a stamp keeps its scope when the fields are inherited or hidden', async t => {
+  for (const view of ['Kanban','Gantt'] as const) {
+    // The current stamp leaves out the optional fields. An answer for another instance or plan must not match it.
+    const h = await display(t,known,view,undefined,stamps=>stamps.forEach(stamp=>{ delete stamp.instance; delete stamp.activityRevision }))
+    const bare = h.frame.stamp, shown = () => /Estimate 3 hours|≈ 3h 0m/.test(h.label('2'))
+    const forms: [string,(extra: object) => object][] = [
+      ['own',extra=>({ ...bare,...extra })],
+      ['inherited',extra=>Object.assign(Object.create(extra),bare)],
+      ['hidden',extra=>Object.defineProperties({ ...bare },Object.fromEntries(Object.entries(extra).map(([key,value])=>[key,{ value }])))],
+    ]
+    for (const [name,form] of forms) {
+      h.bend(value=>({ ...value,stamp:form({}) as Value['stamp'] }))
+      assert(shown(),view+' '+name+' matches')
+      for (const extra of [{ instance:'other' },{ activityRevision:'other' }]) {
+        h.bend(value=>({ ...value,stamp:form(extra) as Value['stamp'] }))
+        assert(h.card('2') && !shown(),view+' '+name+' '+Object.keys(extra))
+      }
+    }
+  }
 })

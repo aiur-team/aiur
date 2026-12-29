@@ -54,6 +54,22 @@ export async function estimates({page,width,$,hit}) {
   await hit('[data-v=gantt]')
   assert.match(await $('.gplan[data-id="2"]').getAttribute('aria-label'),/≈ 3h 0m/)
   await hit('[data-v=kanban]')
+  // Long values next to a long status, through the tablet widths.
+  assert(await page.evaluate(()=>window.view.timing('long')))
+  const size=page.viewportSize()
+  for (let step=width===1440?320:width;step<=(width===1440?1440:width);step+=20) {
+    await page.setViewportSize({...size,width:step})
+    const cut=await $('.kb .bd-card:is(.plan,.nq)').evaluateAll(cards=>cards.flatMap(card=>{
+      const parts=[...card.querySelectorAll('.bd-status > span:not(:empty),.kb-values')], box=card.getBoundingClientRect()
+      return parts.filter(el=>{
+        const own=el.getBoundingClientRect()
+        return !own.width || el.scrollWidth>el.clientWidth+1 || own.left<box.left || own.right>box.right || own.bottom>box.bottom
+      }).map(el=>Math.round(box.width)+'px '+card.dataset.id+' '+el.textContent)
+    }))
+    assert.deepEqual(cut,[],'viewport '+step)
+  }
+  await page.setViewportSize(size)
+  assert(await page.evaluate(()=>window.view.timing('valid')))
   assert.equal(await card(2).getAttribute('role'),'button')
   // Without a ticket panel the cards have no action. The browser still computes their name.
   assert(await page.evaluate(()=>window.view.readOnly()))

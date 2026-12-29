@@ -120,7 +120,8 @@ export function reading(view: BuildView, row: Ticket, runs?: RunReads) {
   } catch { return }
 }
 
-/** @internal Null means no provider. A failed or refused answer is undefined. Copy first. A host can reuse its object, and the last check runs host code. */
+/** @internal Null means no provider. A failed or refused answer is undefined.
+ * Copy the values first, because a host can reuse its object and the access check runs host code. Pass the stamp itself: a copy loses inherited fields. */
 export function timing(view: Gate, row: Ticket, reads: { times?: TimingRead }) {
   try {
     if (!view.current()) return
@@ -130,9 +131,8 @@ export function timing(view: Gate, row: Ticket, reads: { times?: TimingRead }) {
     const value = read.call(reads,{ ...row.identity })
     if (!value) return
     const { stamp, ticket, generation, expiresAtMs, startedAtMs, closedAtMs, estimateMs, complexity, points, overridden } = value
-    const pin = { ...stamp }
     if (ticket !== row.id || generation !== row.identity.generation ||
-        !count(expiresAtMs) || expiresAtMs < view.stamp.expiresAtMs || !view.accepts(pin)) return
+        !count(expiresAtMs) || expiresAtMs < view.stamp.expiresAtMs || !view.accepts(stamp)) return
     const estimate = estimateMs !== undefined && count(estimateMs) && estimateMs > 0 ? estimateMs : undefined
     return { startedAtMs, closedAtMs, estimate, overridden:estimate !== undefined && overridden === true,
       complexity:complexity !== undefined && [1,2,3,4,5].includes(complexity) ? complexity : undefined,

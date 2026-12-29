@@ -150,12 +150,12 @@ function planned(row: Ticket, board?: Kanban) {
   const values = board ? board.values(row) : null
   if (values === null) return
   const { complexity, points, estimate, overridden = false } = values ?? {}
-  const hours = estimate === undefined ? undefined : Math.max(.01,Math.round(estimate / 36_000) / 100)
+  const hours = estimate === undefined ? undefined : Math.round(estimate / 36_000) / 100
   const names = [complexity === undefined ? 'Complexity unknown' : 'Complexity ' + complexity + ' of 5',
     points === undefined ? 'Points unknown' : plural(points,'point')]
   if (row.sec === 'plan') names.push(hours === undefined ? 'Estimate unknown'
-    : 'Estimate ' + plural(hours,'hour') + (overridden ? ', overridden' : ''))
-  const text = [row.sec === 'plan' && hours !== undefined ? '≈' + hours + 'h' : '',
+    : 'Estimate ' + (hours ? plural(hours,'hour') : 'less than 0.01 hours') + (overridden ? ', overridden' : ''))
+  const text = [row.sec === 'plan' && hours !== undefined ? (hours ? '≈' + hours : '<0.01') + 'h' : '',
     (row.sec === 'plan' || row.sec === 'nq') && points !== undefined ? points + ' pts' : ''].filter(Boolean).join(' · ')
   const mark = node('span','bd-cx' + (complexity === undefined ? ' unk' : ''),complexity === undefined ? '—' : '❶❷❸❹❺'[complexity-1])
   if (complexity !== undefined) mark.style.setProperty('--cxh',String([145,110,80,50,25][complexity-1]))

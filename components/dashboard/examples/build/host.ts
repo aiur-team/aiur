@@ -93,7 +93,7 @@ function attach(root: HTMLElement, theme: 'dark'|'light', extra:Views = false) {
       const generation=timing==='old'?'retired':key.generation
       const expiresAtMs=stamp.expiresAtMs-(timing==='short'?1:0)
       return {stamp,ticket,generation,expiresAtMs,
-        ...(extra==='estimates'?planned[key.id]:{}),
+        ...(extra==='estimates'?timing==='long'?{complexity:5,...(key.id==='4'?{points:13,estimateMs:44_100_000}:{points:13.5,estimateMs:443_700_000})}:planned[key.id]:{}),
         ...(end===undefined?extra==='estimates'&&timing!=='invalid'?{}:{estimateMs:timing==='invalid'?-1:10_800_000}:
           {closedAtMs:end-(timing==='invalid'?1:0),startedAtMs:end-1_800_000})}
     }:undefined
