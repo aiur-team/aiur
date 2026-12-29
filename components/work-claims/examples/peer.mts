@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { createInterface } from 'node:readline'
 import { text } from 'node:stream/consumers'
 import { isDeepStrictEqual as same } from 'node:util'
-import { assignmentDigest, openDesk, type Assignment } from './desk.mts'
+import { assignmentDigest, openDesk, type Assignment, type Task } from './desk.mts'
 
 const kinds = { request: 'peer-request-v1', reply: 'peer-reply-v1', receipt: 'peer-receipt-v1' } as const
 const maxWindowMs = 600_000
@@ -61,6 +61,21 @@ function readExpected(value: unknown): Expected {
     journal: read('journal'), repoId: read('repoId'), workKey: read('workKey'), op: read('op'), holder: read('holder'),
     scopes: [...scopes], base: read('base'), packetDigest: read('packetDigest'), generation, expiresAtMs, priorGeneration, status,
   }
+}
+
+/**
+ * Prepare the worker's expectation from the lead's saved acquisition and its live reservation.
+ * Return nothing on uncertainty. This lookup neither reserves nor acknowledges the work.
+ */
+export function prepareExpected(task: Task, assignment: Assignment, desk: Pick<ReturnType<typeof openDesk>, 'reservation'>): Expected | undefined {
+  try {
+    const original = structuredClone(task), pinned = structuredClone(assignment)
+    const { digest, ...fields } = pinned
+    if (assignmentDigest(fields) !== digest) return
+    const expected = readExpected({ ...fields, priorGeneration: original.expectedGeneration, status: 'reserved' })
+    if (!same(desk.reservation(original), pinned)) return
+    if (same(task, original) && same(assignment, pinned)) return expected
+  } catch { return }
 }
 
 /**

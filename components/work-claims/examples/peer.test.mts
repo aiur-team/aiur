@@ -2,14 +2,15 @@
 // Real desk journal, reopened by separate lead and worker processes. The test carries the lines between them.
 import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { text } from 'node:stream/consumers'
 import test, { type TestContext } from 'node:test'
 import { assignmentDigest, createDesk, openDesk, type Assignment, type Task } from './desk.mts'
-import { answer, openCheck, type Expected } from './peer.mts'
+import { answer, openCheck, prepareExpected, type Expected } from './peer.mts'
 
 const command = join(import.meta.dirname, 'peer.mts')
 const evidence = 'c'.repeat(64)
@@ -31,7 +32,8 @@ function fixture(t: TestContext, clock?: () => number) {
   const desk = () => openDesk(location, clock)
   const assignment = desk().reserve(task)
   assert.ok(typeof assignment === 'object')
-  const expected = expect(location.journal, assignment.expiresAtMs)
+  const expected = prepareExpected(task, assignment, desk())
+  assert.deepEqual(expected, expect(location.journal, assignment.expiresAtMs))
   const files = { expected: join(dir, 'expected.json'), location: join(dir, 'location.json') }
   writeFileSync(files.expected, JSON.stringify(expected))
   writeFileSync(files.location, JSON.stringify(location))
@@ -54,7 +56,7 @@ function local(t: TestContext) {
 }
 
 function startWorker(file: string, windowMs = 20_000) {
-  const child = spawn(process.execPath, [command, 'worker', file, String(windowMs)], { env: {} })
+  const child = spawn(process.execPath, [command, 'worker', file, String(windowMs)], { cwd: dirname(file), env: {} })
   const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]()
   const notes = text(child.stderr), exit = new Promise<number | null>(resolve => child.on('close', resolve))
   child.stdin.on('error', () => {}) // A finished worker no longer reads.
@@ -239,17 +241,99 @@ test('an acknowledgement records what the holder says and does not prove an exch
   assert.doesNotMatch(JSON.stringify(status), /0{32}|challenge/)
 })
 
-test('a later generation is checked against the one before it', t => {
-  const { desk, ask, reply, assignment, expected, pass } = local(t)
-  assert.ok(desk().acknowledge(assignment) && desk().returnEvidence(assignment, evidence) && desk().release(assignment, evidence))
+test('the same worker checks a new packet after stopping for an approved change of scope', async t => {
+  const { desk, files, ask, reply, assignment, pass } = local(t)
+  async function resume() {
+    const worker = startWorker(files.expected)
+    worker.send(JSON.stringify(reply(JSON.parse(await worker.line()))))
+    const receipt = await worker.line()
+    assert.equal(await worker.exit, 0)
+    return receipt
+  }
+  const prior = await resume()
+  const acknowledge = () => answer(prior, task.holder, desk())
+  assert.deepEqual(acknowledge(), { kind: 'acknowledged', done: true })
+  assert.equal(prepareExpected(task, assignment, desk()), undefined)
+  assert.ok(desk().returnEvidence(assignment, evidence) && desk().release(assignment, evidence))
+  assert.equal(prepareExpected(task, assignment, desk()), undefined)
   pass(1)
-  const next = desk().reserve({ ...task, op: 'second', expectedGeneration: '1' })
+  // The disposable folder stands in for the preserved checkout. Simulate approval of one extra caller.
+  const scopes = [...task.scopes, 'test/a.ts']
+  const packetDigest = createHash('sha256').update('Check these files\n' + scopes.join('\n')).digest('hex')
+  const revised = { ...task, op: 'second', expectedGeneration: '1', scopes, packetDigest }
+  const next = desk().reserve(revised)
   assert.ok(typeof next === 'object')
-  const second = { ...expected, op: 'second', priorGeneration: '1', generation: '2', expiresAtMs: next.expiresAtMs }
-  const check = ask(second), result = check.receive(JSON.stringify(reply(check.request)))
-  assert.ok(result.kind === 'match')
-  assert.deepEqual([result.priorGeneration, result.generation], ['1', '2'])
+  assert.equal(prepareExpected({ ...revised, expectedGeneration: '0' }, next, desk()), undefined)
+  assert.equal(prepareExpected(task, next, desk()), undefined)
+  const second = prepareExpected(revised, next, desk())
+  assert.ok(second)
+  assert.deepEqual(second.scopes, ['src/a.ts', 'src/b.ts', 'test/a.ts'])
+  assert.equal(second.packetDigest, revised.packetDigest)
+  assert.deepEqual(prepareExpected(revised, next, desk()), second, 'A reopened desk gives the same expectation')
+  assert.deepEqual([second.priorGeneration, second.generation], ['1', '2'])
+  writeFileSync(files.expected, JSON.stringify(second))
+  const receipt = await resume()
+  assert.deepEqual(acknowledge(), { kind: 'acknowledged', done: false })
+  assert.deepEqual(desk().lookup(next.op), { assignment: next, status: 'reserved', live: true })
+  const { op, digest } = JSON.parse(receipt)
+  assert.deepEqual([op, digest], [next.op, next.digest])
+  assert.deepEqual(answer(receipt, task.holder, desk()), { kind: 'acknowledged', done: true })
+  assert.deepEqual(desk().lookup(op), { assignment: next, status: 'acknowledged', live: true })
   assert.throws(() => ask({ ...second, generation: '1' }), /generation/, 'The prior generation is not the delivered one')
+})
+
+test('a missing or overlapping operation cannot create a claim by preparing a message', t => {
+  const { desk, assignment, pass } = local(t)
+  const other = { ...task, workKey: '43', op: 'unassigned', scopes: ['src/c.ts'] }
+  const guessed = { ...assignment, workKey: '43', op: other.op, scopes: other.scopes }
+  guessed.digest = assignmentDigest(guessed)
+  assert.equal(prepareExpected(other, guessed, desk()), undefined)
+  assert.equal(desk().lookup(other.op), undefined)
+  const rival = { ...other, op: 'overlap', scopes: ['src/a.ts', 'src/c.ts'] }
+  assert.equal(desk().reserve(rival), 'lost')
+  assert.equal(prepareExpected(rival, assignment, desk()), undefined)
+  assert.ok(typeof desk().reserve({ ...other, ttlMs: 10 }) === 'object', 'The unused operation has no receipt')
+  pass(task.ttlMs)
+  assert.equal(prepareExpected(task, assignment, desk()), undefined)
+  assert.equal(desk().reserve({ ...rival, op: 'retry' }), 'blocked', 'Expiry does not clear the checkout')
+})
+
+test('a different assignment, lost reading or edit during lookup gives no expectation', t => {
+  const { assignment, desk } = local(t)
+  for (const change of [{ journal: 'other' }, { repoId: 'other' }, { expiresAtMs: assignment.expiresAtMs + 1 },
+    { packetDigest: evidence }, { scopes: ['src/a.ts'] }]) {
+    const altered = { ...assignment, ...change }
+    altered.digest = assignmentDigest(altered)
+    assert.equal(prepareExpected(task, altered, desk()), undefined)
+  }
+  assert.equal(prepareExpected(task, { ...assignment, digest: evidence }, desk()), undefined)
+  assert.equal(prepareExpected(task, assignment, { reservation() { throw Error('offline') } }), undefined)
+  const original = structuredClone(task)
+  assert.equal(prepareExpected(original, assignment, {
+    reservation(saved) {
+      original.scopes = ['src/a.ts']
+      return desk().reservation(saved)
+    },
+  }), undefined)
+})
+
+test('the lead needs the exact acquisition, including the requested duration, before delivery', t => {
+  const { assignment, desk, expected, pass } = local(t)
+  pass(500)
+  const before = desk().lookup(task.op)
+  for (const change of [
+    { ttlMs: task.ttlMs + 1 }, { expectedGeneration: '1' }, { repoId: 'other' }, { workKey: '43' }, { op: 'unused' },
+    { holder: 'other' }, { action: 'release' }, { scopes: ['src/a.ts'] }, { scopes: [...task.scopes, 'private.ts'] },
+    { packetDigest: evidence }, { base: 'd'.repeat(40) }, { child: 'child' }, { extra: true },
+  ]) {
+    assert.equal(prepareExpected({ ...task, ...change } as Task, assignment, desk()), undefined, Object.keys(change)[0])
+  }
+  assert.equal(prepareExpected(undefined as never, assignment, desk()), undefined)
+  const oldReader = { lookup: (op: string) => desk().lookup(op) }
+  assert.equal(prepareExpected(task, assignment, oldReader as never), undefined)
+  assert.equal(desk().lookup('unused'), undefined)
+  assert.deepEqual(desk().lookup(task.op), before)
+  assert.deepEqual(prepareExpected(task, assignment, desk()), expected)
 })
 
 test('incomplete expectations and windows cannot open a request', t => {

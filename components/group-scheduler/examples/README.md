@@ -74,14 +74,14 @@ For a fresh TypeScript writer on Aiur, use a trusted Node 24 checkout at the ass
 | `repo` | Absolute path to a trusted writing clone with origin `https://github.com/aiur-team/aiur.git` |
 | `tools` | Absolute path to the isolated CI installation with the two [.github/ci](../../../.github/ci) manifests and installed modules |
 
-**One private delivery.** The lead takes a prepared writer from `prepareTeam`. Send the following object over the authenticated channel. Keep private data off the issue. Never accept paths to local tools or commands from a message.
+**One private delivery.** In the lead's host, save the exact request by operation before forwarding it to `desk.reserve`. For a prepared writer from `prepareTeam`, load that request as `savedTask` using `ready.assignment.op`. Stop if it is missing. Send only `delivery` over the authenticated channel. Keep private data off the issue. Never accept paths to local tools or commands from a message.
 
 ```ts
-const { digest, ...fields } = ready.assignment
-const delivery = {
-  input: ready.input,
-  expected: { ...fields, priorGeneration: step.expectedGeneration, status: 'reserved' },
-}
+import { prepareExpected } from '../../work-claims/examples/peer.mts'
+
+const expected = prepareExpected(savedTask, ready.assignment, desk)
+if (!expected) throw new Error('Hold and reconcile the original operation')
+const delivery = { input: ready.input, expected }
 ```
 
 **Worker.** Verify the ticket, scope, branch and sender. Save the delivery privately. Fetch `v1` and the approved branch into the writing clone. Both remote-tracking refs must point at the assigned base. Choose a new absolute writer path outside the reader, state, tools and repository. Run from the clean reader.
