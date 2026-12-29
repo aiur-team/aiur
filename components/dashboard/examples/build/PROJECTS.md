@@ -34,6 +34,8 @@ Lost access clears the name and board. A changed grant opens the same project ag
 
 The host keeps project identities, grants and tickets out of storage, the address and browser history. Leave `history` out of the Build host. A shared address could otherwise lead back to another project's view.
 
+This host has no Runtime controls. It never reads `newStarts`, so Settings has no switch for new work here. A page that calls `mountBuild` directly can still [add it](README.md#pause-new-starts).
+
 ## Check it
 
 Use the [consumer and tools](README.md#offline-browser-check) from the Build example. Both commands run offline.

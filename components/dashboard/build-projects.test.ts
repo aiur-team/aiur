@@ -777,7 +777,7 @@ test('an ended project gets no further lookup or call from Build', async t => {
     await h.pick('Project A')
     const [opening] = h.openings
     opening?.reply.resolve(traced({ ...opening.host,view,
-      rail:() => ({ save() {} }), times:() => null, newStarts:slot, ticket:slot, executor:() => slot,
+      rail:() => ({ save() {} }), times:() => null, get newStarts() { called.add('Runtime'); return slot }, ticket:slot, executor:() => slot,
       links:{ Analytics:slot,Commands:slot }, views:{ Timeline:slot },
       panels:{ usage:slot,workers:slot,revision:slot,status(value: BuildView) { shown = value } },
       runs:{ read:() => null, pin:(row: { id: string, generation: string }) =>
@@ -795,8 +795,8 @@ test('an ended project gets no further lookup or call from Build', async t => {
   }
   for (const view of ['Kanban','Timeline'] as const) {
     const healthy = await run(view,0)
-    assert.equal(healthy.h.boards(),1)
-    for (const name of ['current','now','read','rail','newStarts','executor','ticket','links.Analytics','links.Commands','runs.pin','runs.read',
+    assert.deepEqual([healthy.h.boards(),healthy.called.has('Runtime')],[1,false],'no Runtime control is read')
+    for (const name of ['current','now','read','rail','executor','ticket','links.Analytics','links.Commands','runs.pin','runs.read',
       'panels.usage','panels.workers','panels.status','panels.revision',view === 'Kanban' ? 'times' : 'views.Timeline'])
       assert(healthy.called.has(name),view + ' never called ' + name)
     for (const [how,end] of ends) for (let nth=1, more=true; more; nth++) {

@@ -12,8 +12,8 @@ export type ProjectChoice = Identity & Pick<BuildBinding, 'grant' | 'grantRevisi
 }
 /** Every project the viewer may open now, held locally and valid until its earliest expiry. */
 export type ProjectList = Viewer & { expiresAtMs: number, projects: readonly ProjectChoice[] }
-/** Build host for one opening. Use the signal passed to `open` and a new epoch. Browser history stays out. */
-export type ProjectBuild = Omit<BuildHost, 'history' | 'theme'> & { history?: undefined }
+/** Build host for one opening. Use the signal passed to `open` and a new epoch. Browser history and Runtime controls stay out. */
+export type ProjectBuild = Omit<BuildHost, 'history' | 'newStarts' | 'theme'> & { history?: undefined, newStarts?: undefined }
 /**
  * Authorized local choices for one viewer. Abort the signal when the viewer or session ends.
  * Call refresh when the list, a grant or the open project's reading changes.
@@ -273,7 +273,7 @@ export function mountBuildProjects(root: HTMLElement, host: BuildProjects) {
     }
     if (!live() || build.signal !== signal || !live() || build.history || epochs.has(binding.epoch) || binding.actor !== viewer.actor ||
         binding.account !== viewer.account || !sameProject(binding,choice) || !sameGrant(choice,binding)) return
-    return guarded<BuildHost>(build,live,{ binding,theme,signal,history:undefined })
+    return guarded<BuildHost>(build,live,{ binding,theme,signal,history:undefined,newStarts:undefined })
   }
 
   function choose(choice: Identity) {
