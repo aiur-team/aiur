@@ -241,7 +241,7 @@ function conversation(host: ExecutorHost, first: ExecutorReading, check: () => v
 export function buildExecutor(host: ExecutorHost): NonNullable<BuildHost['executor']> {
   return ({ root, signal, check }) => {
     let open: { life: AbortController, panel: ReturnType<typeof conversation> } | undefined
-    let outage = false, focused = false, latest = 0
+    let outage = false, focused = false
     function end() {
       const old = open
       open = undefined
@@ -251,11 +251,10 @@ export function buildExecutor(host: ExecutorHost): NonNullable<BuildHost['execut
     }
     signal.addEventListener('abort',end,{once:true})
     return function update(view) {
-      const turn = ++latest, sample = read(host,view), current = view.current()
-      // Reading runs host code, which can refresh Build and then end access. Build decides again from its newest access.
-      if (signal.aborted || turn !== latest) return check()
-      const allowed = current && sample
-      if (open && (!allowed || allowed === 'unavailable' || !open.panel.fits(allowed))) {
+      const sample = read(host,view)
+      // Reading runs host code, which can refresh Build or end access. Then Build decides again from its newest access.
+      if (signal.aborted || !view.current()) return check()
+      if (open && (!sample || sample === 'unavailable' || !open.panel.fits(sample))) {
         focused = root.contains(document.activeElement)
         end()
         // So does cancelling a send. The next update has none to cancel.
@@ -263,8 +262,8 @@ export function buildExecutor(host: ExecutorHost): NonNullable<BuildHost['execut
       }
       const refocus = focused
       focused = false
-      if (!allowed) return end()
-      if (allowed === 'unavailable') {
+      if (!sample) return end()
+      if (sample === 'unavailable') {
         if (outage) return
         outage = true
         const { root:bar, status } = footer()
@@ -276,11 +275,11 @@ export function buildExecutor(host: ExecutorHost): NonNullable<BuildHost['execut
       if (!open) {
         end()
         const life = new AbortController()
-        open = { life, panel:conversation(host,allowed,check,life.signal) }
+        open = { life, panel:conversation(host,sample,check,life.signal) }
         root.append(open.panel.root)
       }
       const { panel } = open
-      if (!panel.update(allowed,view)) return check()
+      if (!panel.update(sample,view)) return check()
       if (refocus) panel.toggle.focus({ preventScroll:true })
     }
   }

@@ -129,6 +129,11 @@ test('an outage or a reading of another snapshot hides the conversation and keep
   assert(h.build.refresh())
   assert.equal(h.all('executor-footer').length,1,'the panel replaces the outage bar')
   assert(h.input())
+  h.change('unavailable')
+  assert(h.build.refresh())
+  h.change(null)
+  assert(h.build.refresh())
+  assert.equal(h.find('executor-footer'),undefined,'lost access also removes the outage bar')
   assert.equal(input.value,'')
 })
 
@@ -517,22 +522,52 @@ test('opening waits for a reading that no other refresh replaced', async t => {
   replace = () => { other.change({attempt:'two',activity:'Now private'}); other.advance(); other.change(null) }
   other.toggle()
   assert.equal(other.find('executor-footer'),undefined,'the replacement needs access too')
+})
 
-  // This host refreshes Build in every other read. The panel must neither loop nor trust a replaced reading.
-  let reads = 0, busy = false
-  const h = await display(t,{bind:host=>({...host,read(stamp) {
-    if (busy && ++reads%2) h.advance()
-    return host.read(stamp)
-  }})})
-  busy = true
-  h.toggle()
-  assert.equal(h.find('executor-footer'),undefined,'a host that never settles gets no panel')
-  assert(reads<=10,'reads '+reads)
-  assert(h.find(board))
-  busy = false
-  assert(h.build.refresh())
-  h.toggle()
-  assert.equal(h.find('executor-footer__panel')!.hidden,false)
+test('a host that refreshes Build in every read cannot loop or break the board', async t => {
+  for (const every of [1,2]) for (const start of ['open','refresh'] as const) {
+    let reads = 0, deepest = 0, depth = 0, busy = false
+    const h = await display(t,{bind:host=>({...host,read(stamp) {
+      depth++
+      deepest = Math.max(deepest,depth)
+      // The limit only stops a broken panel. A correct one stays far below it.
+      if (busy && ++reads<20 && reads%every===0) h.advance()
+      depth--
+      return host.read(stamp)
+    }})})
+    h.toggle()
+    h.type('Kept through one refresh')
+    const input = h.input()!
+    busy = true
+    reads = every===1 ? 18 : 17
+    h.build.refresh()
+    assert.equal(reads,every===1 ? 20 : 19,'one read refreshed Build and the next one settled')
+    assert.equal(h.input(),input,'a refresh during a read keeps the draft')
+    assert.equal(input.value,'Kept through one refresh')
+
+    if (start==='open') h.toggle()
+    reads = 0
+    if (start==='open') h.toggle()
+    else h.build.refresh()
+    const at = every+' '+start
+    assert(reads<=10,at+' reads '+reads)
+    if (every===1) {
+      assert.equal(h.find('executor-footer'),undefined,at+' closes when it never settles')
+      assert.equal(input.value,'')
+    }
+    assert(h.find(board),at)
+    assert.doesNotMatch(h.text(),/Build unavailable/)
+    busy = false
+    assert(h.build.refresh())
+    assert.equal(deepest,1,'reads never nest')
+    if (h.find('executor-footer__panel')!.hidden) h.toggle()
+    assert.match(h.text(),/Hello from the Executor/)
+    h.type('Works again')
+    h.send()
+    await setImmediate()
+    assert.equal(h.sent.at(-1)!.text,'Works again')
+    h.build.dispose()
+  }
 })
 
 test('a host that changes its own reading cannot move a draft to another conversation', async t => {

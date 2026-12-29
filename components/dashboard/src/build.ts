@@ -218,7 +218,7 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
   }
 
   // Host code can refresh Build, replace the panel and then end access in one call. So only Build decides,
-  // for the panel shown now. Checks do not nest. A host that never settles gets no panel until the next refresh.
+  // for the panel shown now. Every update runs here and none runs inside another. A host that never settles gets no panel until the next refresh.
   let checking = false, again = false
   function checkFooter() {
     again = true
@@ -256,7 +256,7 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
           if (live()) update({ stamp:{...gate.stamp}, asOfMs, current:live, accepts:sample=>gate.accepts(sample) && live() })
         } catch { if (footer === mounted) closeFooter() }
       }
-      mounted.show()
+      checkFooter()
     } catch { if (footer === mounted) closeFooter() }
   }
 
