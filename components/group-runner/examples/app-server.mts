@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { model } from './local-responses.mts'
+import { privateProfile, type Subscription } from './supervised.mts'
 
 type Turn = { id: string, status: string }
 type Event = { threadId: string, turn: Turn }
@@ -13,12 +14,22 @@ type Handler = {
 }
 type Pending = { resolve(value: unknown): void, reject(error: Error): void }
 
-function flags(url: string) {
+function fixtureFlags(url: string) {
   assert(/^http:\/\/127\.0\.0\.1:\d+\/[a-f0-9-]+\/v1$/.test(url))
   return [
     'model_providers.fixture={name="Aiur Offline",base_url="' + url +
       '",wire_api="responses",requires_openai_auth=false,request_max_retries=0,stream_max_retries=0}',
-    'model_provider="fixture"', 'model="' + model + '"', 'web_search="disabled"',
+    'model_provider="fixture"', 'model="' + model + '"',
+  ]
+}
+
+function flags(target: string | Subscription) {
+  return [
+    ...(typeof target === 'string' ? fixtureFlags(target) : [
+      'model_provider="openai"', 'forced_login_method="chatgpt"', 'mcp_servers={}',
+      'features.memories=false', 'features.skill_mcp_dependency_install=false', 'project_doc_max_bytes=0',
+    ]),
+    'web_search="disabled"',
     'analytics.enabled=false', 'check_for_update_on_startup=false',
     ...['shell_tool', 'view_image', 'goals', 'apps', 'plugins', 'unified_exec', 'multi_agent', 'multi_agent_v2', 'hooks']
       .map(key => 'features.' + key + '=false'),
@@ -44,9 +55,10 @@ export function guardTurn(deadlineMs: number, interrupt: () => Promise<void>, st
 }
 
 /** The host uses a new process for every read. Only the writer gets tool handlers. */
-export async function connection(root: string, url: string, handler?: Handler) {
-  const env = { HOME: root, PATH: process.env.PATH, CODEX_HOME: join(root, 'profile'), TMPDIR: root }
-  const child = spawn('codex', ['app-server', '--listen', 'stdio://', ...flags(url)],
+export async function connection(root: string, target: string | Subscription, handler?: Handler) {
+  const profile = typeof target === 'string' ? join(root, 'profile') : privateProfile(target.profile)
+  const env = { HOME: root, PATH: process.env.PATH, CODEX_HOME: profile, TMPDIR: root }
+  const child = spawn('codex', ['app-server', '--listen', 'stdio://', ...flags(target)],
     { cwd: join(root, 'work'), env, timeout: 40_000, killSignal: 'SIGKILL', stdio: ['pipe', 'pipe', 'ignore'] })
   let serial = 0, failed = false, stopped = false
   const pending = new Map<number, Pending>()
@@ -71,7 +83,7 @@ export async function connection(root: string, url: string, handler?: Handler) {
     assert(!failed && !stopped && child.stdin.writable)
     child.stdin.write(JSON.stringify(message) + '\n')
   }
-  function call(method: string, params: object): Promise<unknown> {
+  function call(method: string, params: object | null): Promise<unknown> {
     const result = Promise.withResolvers<unknown>()
     send({ method, params, id: ++serial })
     pending.set(serial, result)
@@ -107,27 +119,31 @@ export async function connection(root: string, url: string, handler?: Handler) {
     return { exit: code, finishedMs: Date.now() }
   }
   try {
-    await call('initialize', { clientInfo: { name: 'aiur_offline_example', version: '0.0.1' },
+    await call('initialize', { clientInfo: { name: 'aiur_runner_example', version: '0.0.1' },
       capabilities: { experimentalApi: true } })
     send({ method: 'initialized' })
     return { call, close, closed, stop: fail }
   } catch {
     fail()
     await closed
-    throw Error('Could not initialize the offline host')
+    throw Error('Could not initialize App Server')
   }
 }
 
-/** Require a new, durable thread on the synthetic provider with no attached execution environment. */
-export async function newThread(server: Awaited<ReturnType<typeof connection>>, cwd: string) {
+/** Require a new, durable thread on the requested provider with no attached execution environment. */
+export async function newThread(server: Awaited<ReturnType<typeof connection>>, cwd: string, selected?: string) {
+  const provider = selected ? 'openai' : 'fixture'
+  const requested = selected ?? model
   const dynamicTools = ['run_trim', 'write_report'].map((name, i) => ({
-    name, description: 'Local fixture only.', type: 'function',
+    name, description: i ? 'Write report.txt with the exact test result and a final LF.' : 'Run the fixed trim.test.mjs once.', type: 'function',
     inputSchema: { type: 'object', properties: i ? { text: { type: 'string' } } : {},
       required: i ? ['text'] : [], additionalProperties: false },
   }))
-  const opened = await server.call('thread/start', { model, modelProvider: 'fixture', historyMode: 'legacy',
+  const opened = await server.call('thread/start', {
+    model: requested, modelProvider: provider, historyMode: 'legacy',
     ephemeral: false, allowProviderModelFallback: false, environments: [], cwd, approvalPolicy: 'never',
-    sandbox: 'read-only', dynamicTools }) as {
+    sandbox: 'read-only', dynamicTools,
+    ...(selected && { developerInstructions: 'Only call run_trim once, then write_report once with its output and one LF. Finish immediately.' }) }) as {
       model: string, modelProvider: string, approvalPolicy: string, sandbox: unknown,
       thread: { model: string, modelProvider: string, cwd: string, id: string, sessionId: string, historyMode: string,
         ephemeral: boolean, environments: unknown[], turns: unknown[] }
@@ -135,10 +151,10 @@ export async function newThread(server: Awaited<ReturnType<typeof connection>>, 
   const { thread } = opened
   assert.deepEqual(opened.sandbox, { type: 'readOnly', networkAccess: false })
   assert.equal(opened.approvalPolicy, 'never')
-  assert(opened.model === model && opened.modelProvider === 'fixture')
-  assert(thread.model === model && thread.modelProvider === 'fixture' && thread.cwd === cwd)
+  assert(opened.model === requested && opened.modelProvider === provider)
+  assert(thread.model === requested && thread.modelProvider === provider && thread.cwd === cwd)
   assert(thread.historyMode === 'legacy' && thread.ephemeral === false && thread.id && thread.sessionId)
   assert.deepEqual(thread.environments, [])
   assert.deepEqual(thread.turns, [])
-  return { threadId: thread.id, sessionId: thread.sessionId, cwd, modelProvider: 'fixture' }
+  return { threadId: thread.id, sessionId: thread.sessionId, cwd, modelProvider: provider }
 }

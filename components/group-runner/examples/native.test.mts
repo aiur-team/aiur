@@ -4,9 +4,31 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, w
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { test, type TestContext } from 'node:test'
-import { guardTurn } from './app-server.mts'
+import { connection, guardTurn } from './app-server.mts'
 import { fixture, observer } from './fixture-io.mts'
 import { reply, model } from './local-responses.mts'
+import { availableProfile, claimRun, privateProfile, readPlan, TrialHold } from './supervised.mts'
+
+function trialData() {
+  const account = { type: 'chatgpt', planType: 'pro' }
+  const rateLimits = { limitId: 'codex', normalModelSlug: 'normal', planType: 'pro', spendControlReached: false,
+    rateLimitReachedType: null, primary: { usedPercent: 45, windowDurationMins: 300, resetsAt: Math.floor(Date.now()/1000) + 3600 },
+    secondary: null as unknown, credits: { hasCredits: false, unlimited: false, balance: '0.00' } }
+  const methods: string[] = []
+  const answers: Record<string, unknown> = {
+    'account/read': { account },
+    'model/list': { data: [{ model: 'normal', isDefault: true, hidden: false }], nextCursor: null },
+    'mcpServerStatus/list': { data: [], nextCursor: null },
+    'account/rateLimits/read': { ordinaryUsageAllowed: true, rateLimits, rateLimitsByLimitId: { codex: rateLimits } },
+  }
+  return { account, rateLimits, methods, answers, rpc: {
+    async call(method: string) {
+      methods.push(method)
+      assert(Object.hasOwn(answers, method))
+      return answers[method]
+    },
+  } }
+}
 
 function fresh(t: TestContext) {
   const dir = mkdtempSync(join(tmpdir(), 'native-test-'))
@@ -25,52 +47,175 @@ const entry = `
   import * as recovery from '@aiur/group-runner/recovery'
   import * as codex from '@aiur/group-runner/codex'
   import { client } from './native.mts'
-  await client({ ...attempt, ...session, ...recovery, ...codex }, ...process.argv.slice(1))
+  const profile = process.env.AIUR_RUNNER_PROFILE
+  await client({ ...attempt, ...session, ...recovery, ...codex }, ...process.argv.slice(1), profile ? { profile } : undefined)
 `
 
-async function main() {
+function runtime(root: string) {
+  const env = { PATH: process.env.PATH, HOME: root, CODEX_HOME: join(root, 'version'), TMPDIR: root }
+  const version = spawnSync('codex', ['--version'], { cwd: root, env, encoding: 'utf8', timeout: 3000 })
+  if (version.status !== 0 || !['codex-cli 0.172.0-alpha.2', 'codex-cli 0.180.0'].includes(version.stdout.trim()))
+    throw new TrialHold('untested App Server version')
+  return { env, version: version.stdout.trim() }
+}
+
+async function probe(profile: string) {
+  const dir = mkdtempSync(join(tmpdir(), 'aiur-plan-'))
+  try {
+    runtime(dir)
+    mkdirSync(join(dir, 'work'), { mode: 0o700 })
+    const server = await connection(dir, { profile })
+    try { await readPlan(server, 30_000) } finally { await server.close() }
+  } finally { rmSync(dir, { recursive: true, force: true }) }
+}
+
+async function main(live?: { profile: string, directory: string }) {
   const { pack } = await import('../../../scripts/packages/pack.mts')
   const { consumerRoot, install } = await import('../../../scripts/packages/isolated.mts')
   const root = consumerRoot()
   try {
-    const env = { PATH: process.env.PATH, HOME: root, CODEX_HOME: join(root, 'version'), TMPDIR: root }
-    const version = spawnSync('codex', ['--version'], { cwd: root, env, encoding: 'utf8', timeout: 3000 })
-    assert(version.status === 0 && version.stdout.trim() === 'codex-cli 0.172.0-alpha.2', 'Requires codex-cli 0.172.0-alpha.2')
+    const { env, version } = runtime(root)
     const packages = pack(mkdtempSync(join(root, 'pack-')), ['group-runner'])
     assert.deepEqual(packages.map(b => b.owner.manifest.name), ['@aiur/group-runner'])
     const app = install(root, packages)
     const files = [
       new URL('./native.mts', import.meta.url), new URL('./delegate.mts', import.meta.url),
       new URL('./app-server.mts', import.meta.url), new URL('./local-responses.mts', import.meta.url),
-      new URL('./fixture-io.mts', import.meta.url),
+      new URL('./fixture-io.mts', import.meta.url), new URL('./supervised.mts', import.meta.url),
     ]
     for (const source of files) copyFileSync(source, join(app, basename(source.pathname)))
-    for (const scenario of ['finished', 'cancelled', 'deadline']) {
-      const dir = join(root, scenario)
-      mkdirSync(dir, { mode: 0o700 })
-      mkdirSync(join(dir, 'profile'), { mode: 0o700 })
+    for (const scenario of live ? ['finished'] : ['finished', 'cancelled', 'deadline']) {
+      const dir = live?.directory ?? join(root, scenario)
+      if (!live) {
+        mkdirSync(dir, { mode: 0o700 })
+        mkdirSync(join(dir, 'profile'), { mode: 0o700 })
+      }
+      const childEnv = live ? { ...env, AIUR_RUNNER_PROFILE: live.profile } : env
       function run(action: 'start' | 'read') {
         const result = spawnSync(process.execPath, ['--input-type=module', '-e', entry, dir, scenario, action],
-        { cwd: app, encoding: 'utf8', env, timeout: 55_000, maxBuffer: 16_384 })
+        { cwd: app, encoding: 'utf8', env: childEnv, timeout: 55_000, maxBuffer: 16_384 })
         assert.ifError(result.error)
         const where = result.stderr.match(/(?:native|app-server|local-responses|fixture-io)\.mts:\d+(:\d+)?/g)
         assert.equal(result.status, 0, [scenario, action, 'failed', ...(where ?? [])].join(' '))
         return JSON.parse(result.stdout)
       }
+      const start = performance.now()
       const first = run('start'), recovered = run('read')
       assert.equal(recovered.receipt, scenario === 'deadline' ? 'late-refused' : 'terminal')
       assert.deepEqual(run('read'), recovered)
-      console.log(JSON.stringify({ scenario, ...first, freshReads: 2, ...recovered }))
+      console.log(JSON.stringify({ mode: live ? 'supervised' : 'offline', version, scenario,
+        ...first, freshReads: 2, ...recovered, wallMs: Math.round(performance.now() - start) }))
     }
   } finally {
     rmSync(root, { recursive: true, force: true, maxRetries: 2 })
   }
 }
 
-if (import.meta.main && process.argv[2] === '--offline') {
+async function supervised(args: string[]) {
+  let attempted = false
+  try {
+    const check = args.length === 1 && args[0] === '--check-subscription'
+    const once = args.length === 2 && args[0] === '--supervised-once' && args[1] === '--no-paid-fallback'
+    if (!check && !once) throw new TrialHold('explicit mode required')
+    const profile = availableProfile(process.env.AIUR_RUNNER_PROFILE)
+    await probe(profile)
+    if (check) return console.log(JSON.stringify({ kind: 'eligible', submissions: 0 }))
+    const directory = claimRun(profile)
+    attempted = true
+    await main({ profile, directory })
+  } catch (error) {
+    if (attempted) {
+      console.log(JSON.stringify({ kind: 'unverified', submissions: 'unknown', retry: false }))
+      process.exitCode = 1
+    } else {
+      const reason = error instanceof TrialHold ? error.message : 'preflight unavailable'
+      console.log(JSON.stringify({ kind: 'held', reason, submissions: 0 }))
+      process.exitCode = 2
+    }
+  }
+}
+
+if (import.meta.main && process.argv.length > 2 && process.argv[2] !== '--offline') {
+  await supervised(process.argv.slice(2))
+} else if (import.meta.main && process.argv[2] === '--offline') {
   assert.deepEqual(process.argv.slice(2), ['--offline'])
   await main()
 } else {
+  test('an explicit subscription probe without a profile refuses instead of running tests', () => {
+    const call = spawnSync(process.execPath, [import.meta.filename, '--check-subscription'], {
+      encoding: 'utf8', timeout: 5000, env: { PATH: process.env.PATH },
+    })
+    assert.equal(call.status, 2)
+    assert.deepEqual(JSON.parse(call.stdout), { kind: 'held', reason: 'private profile required', submissions: 0 })
+  })
+  test('one isolated profile cannot start twice or inherit a repository', t => {
+    const dir = mkdtempSync(join(tmpdir(), 'operator-check-'))
+    t.after(() => rmSync(dir, { recursive: true, force: true }))
+    const profile = join(dir, 'codex')
+    mkdirSync(profile, { mode: 0o700 })
+    assert.equal(availableProfile(profile), profile)
+    const state = claimRun(profile)
+    assert.equal(state, join(dir, 'qualification'))
+    assert.throws(() => claimRun(profile), TrialHold)
+    assert.throws(() => availableProfile(profile), /attempt already reserved/)
+    assert.equal(privateProfile(profile), profile)
+    writeFileSync(join(dir, '.git'), 'gitdir: somewhere')
+    assert.throws(() => privateProfile(profile), TrialHold)
+  })
+
+  test('a flag is required for an explicit start and never inferred from an environment variable', () => {
+    for (const args of [['--supervised-once'], ['--check-subscription', '--supervised-once'], ['--other']]) {
+      const call = spawnSync(process.execPath, [import.meta.filename, ...args], {
+        encoding: 'utf8', timeout: 5000, env: { PATH: process.env.PATH, AIUR_RUNNER_PROFILE: 'ignored' },
+      })
+      assert.equal(call.status, 2)
+      assert.deepEqual(JSON.parse(call.stdout), { kind: 'held', reason: 'explicit mode required', submissions: 0 })
+    }
+  })
+
+  test('a preflight that takes ten seconds cannot authorize work', async t => {
+    t.mock.timers.enable({ apis: ['Date'], now: Date.now() })
+    const { rpc } = trialData()
+    const slow = { async call(method: string) {
+      if (method === 'account/rateLimits/read') t.mock.timers.tick(10_000)
+      return rpc.call(method)
+    } }
+    await assert.rejects(() => readPlan(slow, 5_000), /stale allowance/)
+  })
+
+  test('an ordinary subscription with one current allowance window can be checked without a turn', async () => {
+    const { rpc, methods } = trialData()
+    const grant = await readPlan(rpc, 5000)
+    assert.equal(grant.model, 'normal')
+    assert.deepEqual(methods, ['account/read', 'mcpServerStatus/list', 'model/list', 'account/rateLimits/read'])
+  })
+
+  test('refuse ambiguous or spendable routes before submission', async () => {
+    type Data = ReturnType<typeof trialData>
+    const invalid: ((x: Data) => void)[] = [
+      x => x.account.type = 'apiKey',
+      x => x.account.planType = 'unknown',
+      x => x.answers['mcpServerStatus/list'] = { data: [{}], nextCursor: null },
+      x => x.answers['model/list'] = { data: [], nextCursor: 'more' },
+      x => x.rateLimits.credits.hasCredits = true,
+      x => x.rateLimits.credits.balance = '1',
+      x => x.rateLimits.credits.unlimited = true,
+      x => x.rateLimits.primary.usedPercent = 100,
+      x => x.rateLimits.primary.resetsAt = Math.floor(Date.now()/1000),
+      x => x.rateLimits.secondary = {},
+      x => x.rateLimits.normalModelSlug = 'other',
+      x => x.rateLimits.spendControlReached = true,
+      x => Object.assign(x.answers['account/rateLimits/read'] as object, { ordinaryUsageAllowed: null }),
+      x => Object.assign(x.answers['account/rateLimits/read'] as object, { rateLimitsByLimitId: { other: x.rateLimits } }),
+    ]
+    for (const change of invalid) {
+      const d = trialData()
+      change(d)
+      await assert.rejects(() => readPlan(d.rpc, 5000), TrialHold)
+      assert.equal(d.methods.some(method => method.startsWith('turn/') || method.startsWith('thread/')), false)
+    }
+  })
+
   test('the turn deadline fires before a stalled reply and bounds interruption', t => {
     t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 200 })
     const events: string[] = []
@@ -109,7 +254,7 @@ if (import.meta.main && process.argv[2] === '--offline') {
     const seen = run.publication()
     assert.equal(seen?.subjectExit, 1)
     assert.equal(seen?.test, 'trim')
-    assert.match(seen!.digest, /^[0-9a-f]{64}$/)
+    assert.equal(seen!.digest, '98553e1e56b822a87bc10b4536a75dd67879560097143e1edfba38ead9266b51')
     assert.equal(run.count(), 2)
     assert.throws(() => run.use(call('run_trim')))
   })
