@@ -39,8 +39,8 @@ for (const [route, width] of [['components/group-runner', 1366], ['?component=gr
     for (const section of await extra.all()) await expect(section).toBeVisible()
     await expect(card.locator('.feature-list li > p:visible')).toHaveCount(3)
     await expect(card.locator('.feature-list li > p')).toContainText([
-      'Check the role, skills, model and effort before sending the first prompt.', 'Check tools and permissions',
-      'Find the run by task key. Check which outputs arrived and whether the worker and its tools stopped.'
+      'Check the role, skills, model and effort before sending the first prompt.', 'Check tools and permissions. On entry or resume, show time left, the spend cap and any verified balance.',
+      'Find the run by task key. Check its start, outputs and whether the worker and tools stopped.'
     ])
     await expect(connections.getByRole('link',{name:'Models',exact:true})).toHaveAttribute('href','/docs/?group=models&view=agent#component-detail')
     await expect(cli).toHaveAttribute('data-retained','yes')

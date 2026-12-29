@@ -1,6 +1,7 @@
 // Research examples for the existing owner and its allowed test. These are
 // checks with supplied evidence, never an instruction to dispatch.
 const guides = {
+  child: ['Child result', 'integration/NANOCODE.md'],
   destination: ['Gateway', 'integration/DESTINATIONS.md'],
   studyGateway: ['Gateway replay', 'integration/GATEWAY-STUDY.md'],
   provider: ['Queue provider', 'integration/QUEUE-PROVIDERS.md'],
@@ -356,6 +357,10 @@ export function routeFixture(id: string, cases = Object.hasOwn(routeChecks, id) 
 
 // Keep new caller checks separate from the historical issue receipts.
 const callerChecks: typeof routeChecks = {
+  'V1-01-D': ['what-the-parent-can-observe', 'Hold a queued child. Lose the start reply. Recover its original turn or report uncertainty. Verify the work independently.', 'child'],
+  'V1-33-D': ['what-to-show-in-ticket-detail', 'Replay a parent and child batch twice. Preserve retries, count shared charges once and report unpriced calls separately.', 'child'],
+  'V1-50-D': ['replay-one-lost-receipt', 'Cut a child result. Require the intact version in the intended completed parent turn. Repeat one level deeper without waking the root.', 'child'],
+  'V1-58-D': ['what-to-show-in-ticket-detail', 'Open the ticket after reconnect. Match the authorized CLI digest. A new viewer sees no old child activity or totals.', 'child'],
   'V1-01-B': ['profiled-worker', 'Keep the authorized profile separate from the ticket. Withhold Verify behind a delivered pointer, restore only the missing body and recheck before every task turn.', 'roles'],
   'V1-50-B': ['listener-recovery', 'Require a distinct safe revision. Persist holds across reads. Claim the stored notice by scope and notice revision before sending. At exhaustion, stop dispatch and recover under a fresh scope.', 'progress'],
 }

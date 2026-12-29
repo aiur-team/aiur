@@ -163,7 +163,11 @@ An empty lookup can arrive before a delayed first launch, even with a perfectly 
 
 ## Published work
 
-When authorized, publish coherent milestones to the assigned branch and before a planned pause. Prefer the existing Git remote. Include only reviewed work in scope. Record the repository, branch, full commit and ticket generation in the existing handoff. Allow a local-only workflow and state what another machine cannot recover. No push on a timer, new database or forced update.
+Use the [assigned ticket branch](DISPATCH.md#before-the-first-turn). By default, check for a checkpoint after each coherent tested change and before a planned pause or handoff. This needs no reminder from the operator.
+
+- Commit reviewed, in-scope changes locally. Skip empty checkpoints. Preserve unrelated edits.
+- For permitted publication, push the verified commit to the assigned branch. Recheck destination, current writer, generation, expected remote head and [CI pressure](../integration/LANDING.md#dispatch-and-publish). Batch one fix per push. Never force an update or disturb queued or green work.
+- Verify the remote SHA and record the ticket generation, repository, branch and commit in the existing handoff. If held, record the local commit and why it is still local. Reconsider it on the next eligible event. A timer alone never justifies a push.
 
 1. **Reconcile the old worker.** Check the original key, ticket, holds and current claim. A disconnected host, expired lease or missing PR proves no stop. An unknown launch blocks conflicting work only. Continue unrelated tasks.
 2. **Find the work.** Verify any existing PR, its source repository and current head. If it already covers the task, inspect what is left before considering another worker. Before a PR exists verify the ticket branch independently. Compare the expected revision with the advertised ref and the fetched object before preparing a checkout. On a missing, moved or rewritten head, reconcile first. Never silently substitute the default branch, an old checkout or a different fork.

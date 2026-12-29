@@ -6,7 +6,7 @@
       {
         "by": "Caller",
         "title": "Separate the two topics",
-        "action": "Keep the menu review on track. Send Intake only the symptom and steps to reproduce it."
+        "action": "Keep the menu decision in Request. Save the creator’s separate goal for the indicator and how to check it."
       },
       {
         "by": "BO-08",
@@ -29,14 +29,14 @@
       {
         "by": "BO-08",
         "title": "Recheck before handoff",
-        "action": "Check that the owner and ticket still match the proposal before an authorized edit.",
+        "action": "Recheck the ticket and owner. After an approved edit, confirm the ticket covers the indicator check before starting work.",
         "aside": [
           "Ticket changed",
           "Compare the latest revision and drop any suggestion the owner has already addressed."
         ]
       }
     ],
-    "record": "Intake proposes changes. The tracker keeps the ticket and Request keeps the separate menu decision."
+    "record": "Intake tracks the requested result across tickets. The tracker owns the work. Verify the indicator in the delivered build."
   },
   {
     "name": "Research",

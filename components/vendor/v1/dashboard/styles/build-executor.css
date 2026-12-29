@@ -1,0 +1,136 @@
+/*! Adapted from Aiur be8676b3be01919d599e82492bc8e64ec71921fc build-home and dashboard shell. Original selectors scoped, non-Build surfaces removed.
+MIT License
+
+Copyright (c) 2026 Aiur Contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+MIT License
+
+Copyright (c) 2026 Aiur contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+*/
+/* The bar, dot and phone placement stay in build.css. These are the V0 panel, thread and composer. */
+@scope (.aiur-build) {
+.executor-footer { font:500 .875rem/1.4 "Aiur Build Space Grotesk",system-ui,sans-serif; }
+.executor-footer__summary { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+.executor-footer__toggle {
+  flex:none; width:32px; height:32px; display:inline-flex; align-items:center; justify-content:center; padding:0;
+  border:1px solid var(--line-strong); border-radius:50%; background:var(--surface-2); color:var(--fg); cursor:pointer;
+}
+.executor-footer__toggle::before {
+  content:""; width:7px; height:7px; margin-top:4px; border:solid currentColor; border-width:2px 0 0 2px; transform:rotate(45deg);
+}
+.executor-footer[data-open=true] .executor-footer__toggle::before { margin-top:-4px; transform:rotate(225deg); }
+.executor-footer :is(button,.cv-log):focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.executor-footer .cv-log:focus-visible { outline-offset:-2px; }
+.executor-footer__panel {
+  height:min(56vh,520px); box-sizing:border-box; border-top:1px solid var(--line);
+  display:grid; grid-template:minmax(0,1fr) / minmax(0,280px) minmax(0,1fr); animation:executor-footer-open .2s ease-out;
+}
+.executor-footer__panel[hidden],.executor-footer [hidden] { display:none; }
+.executor-footer__rail { min-width:0; overflow:auto; padding:.8rem 1rem; border-right:1px solid var(--line); }
+.executor-footer__facts { display:grid; grid-template-columns:max-content minmax(0,1fr); gap:.25rem .8rem; margin:0; }
+.executor-footer__facts dt { color:var(--muted); }
+.executor-footer__facts dd { margin:0; overflow-wrap:anywhere; }
+.executor-footer__conversation { min-width:0; min-height:0; display:flex; flex-direction:column; }
+.executor-footer__conversation h2 { flex:none; font-size:.875rem; margin:.6rem 1rem .2rem; }
+.executor-footer__thread { flex:1; min-height:0; display:flex; flex-direction:column; }
+.executor-footer__compose { flex:none; }
+.executor-footer__note { flex:none; margin:0; padding:.6rem 1rem; color:var(--muted); border-top:1px solid var(--line); }
+.executor-footer .cv-log {
+  flex:1; min-height:0; overflow-y:auto; overflow-anchor:none; scrollbar-width:thin;
+  display:flex; flex-direction:column; gap:.75rem; padding:.3rem 1rem .6rem;
+}
+.executor-footer .cv-log > * { flex:none; }
+.executor-footer :is(.cv-say,.cv-op) { display:flex; flex-direction:column; gap:.2rem; align-items:flex-start; max-width:74ch; }
+.executor-footer .cv-op { align-self:flex-end; align-items:flex-end; max-width:80%; }
+.executor-footer .cv-log p { margin:0; line-height:1.5; white-space:pre-wrap; overflow-wrap:anywhere; }
+.executor-footer .cv-op p { padding:.45rem .7rem; border-radius:12px 12px 4px 12px; background:var(--accent-soft); }
+.executor-footer :is(.cv-log small,.cv-sys,.cv-feedback) { font:.68rem "Aiur Build JetBrains Mono",monospace; color:var(--muted); }
+.executor-footer .cv-sys { align-self:center; }
+.executor-footer .cv-more { align-self:center; border:0; border-radius:8px; padding:.5rem .75rem; background:var(--surface-2); color:var(--fg); font:inherit; }
+.executor-footer .cv-jump {
+  align-self:center; flex:none; margin:.2rem 0 .4rem; min-height:36px; padding:.35rem .8rem; border-radius:1.3rem;
+  border:1px solid var(--accent); background:var(--bg-2); color:var(--accent-ink); font:inherit; font-size:.76rem;
+}
+.executor-footer .cv-in {
+  display:flex; align-items:flex-end; gap:.35rem; margin:.3rem 1rem; padding:.3rem .3rem .3rem .8rem;
+  border:1px solid var(--line-strong); border-radius:14px;
+}
+.executor-footer .cv-in:focus-within { border-color:var(--accent); }
+.executor-footer textarea {
+  flex:1; min-width:0; min-height:36px; max-height:110px; box-sizing:border-box; padding:.4rem 0; resize:none; field-sizing:content;
+  border:0; outline:0; background:none; color:var(--fg); font:inherit; font-size:16px;
+}
+.executor-footer .cv-send {
+  flex:none; min-height:36px; border:0; border-radius:10px; padding:.45rem .8rem;
+  background:var(--accent); color:var(--bg); font:inherit; font-weight:650; cursor:pointer;
+}
+.executor-footer button:disabled { opacity:.65; cursor:default; }
+.executor-footer .cv-feedback { min-height:1.2rem; padding:0 1rem .3rem; }
+@media (min-width:961px) {
+  /* The Build root scrolls on a desktop. A sticky bar stays at its edge and never covers the last row. */
+  .executor-footer { position:sticky; }
+  .build-body:has([data-node="executor-footer"]) {
+    display:grid; grid-template:1fr auto / minmax(0,1fr);
+    > .app-shell { width:100%; padding-bottom:0; }
+  }
+}
+@media (max-width:960px) {
+  .executor-footer__panel {
+    height:50dvh; max-height:calc(100dvh - var(--executor-footer-phone-nav) - var(--executor-footer-bar) - 56px);
+    grid-template:fit-content(30%) minmax(0,1fr) / minmax(0,1fr);
+  }
+  .executor-footer__rail { border-right:0; border-bottom:1px solid var(--line); padding-block:.5rem; }
+}
+/* A narrow board pins its filter menu to the bottom of the screen. Lift it above the bar and the open panel. */
+@container bd (max-width:640px) {
+  .build-body:has([data-node="executor-footer"]) .bd-toolbar .bd-pop {
+    --executor-top:calc(var(--executor-footer-phone-nav) + var(--executor-footer-bar) + .5rem);
+    bottom:var(--executor-top);
+  }
+  .build-body:has(.executor-footer[data-open=true]) .bd-toolbar .bd-pop {
+    bottom:calc(var(--executor-top) + 50dvh);
+    max-height:max(6rem,calc(50dvh - var(--executor-top) - 56px - 3.5rem));
+  }
+}
+@media (pointer:coarse) {
+  .build-body:has([data-node="executor-footer"]) [data-node="build-root"] .bd-board {
+    height:calc(100dvh - var(--app-top,56px) - var(--app-bottom,0px) - var(--executor-footer-bar));
+  }
+  .executor-footer__toggle { width:40px; height:40px; }
+  .executor-footer :is(.cv-send,.cv-jump,.cv-more) { min-height:44px; }
+}
+@media (prefers-reduced-motion:reduce) { .executor-footer__panel { animation:none; } }
+}
+@keyframes executor-footer-open { from { transform:translateY(12px); opacity:0; } }

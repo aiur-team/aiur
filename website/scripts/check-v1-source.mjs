@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { lstatSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { dashboardSources } from './dashboard-source.mjs'
 import { mirrorCheck } from './mirror-links.mjs'
 import { checkApiSource } from './api-source.mjs'
 
@@ -33,6 +34,17 @@ const directories = [review, 'docs/research/2026-12-17-reuse-options', 'docs/res
 inputs.push('components/dashboard/pulls.ts', 'components/documentation-site/src/publication.ts')
 inputs.push('components/verify/src/page.ts', 'components/verify/src/view.ts',
   'components/verify/src/page.css', 'components/verify/examples/public.json')
+const vendor = 'components/vendor/v1/'
+const vendored = new Set(dashboardSources)
+function checkVendor(directory = '') {
+  for (const file of readdirSync(root + vendor + directory, { withFileTypes: true })) {
+    const path = directory + file.name
+    if (file.isDirectory()) checkVendor(path + '/')
+    else assert(file.isFile() && vendored.has('components/' + path), 'Unexpected Dashboard input ' + path)
+  }
+}
+checkVendor()
+inputs.push(...dashboardSources)
 const sharedPaths = [...inputs, ...directories]
 for (const dir of directories) collect(dir)
 inputs.sort()
@@ -42,8 +54,9 @@ function snapshot(revision, compare) {
   assert.match(revision, /^[0-9a-f]{40}$/)
   const hash = createHash('sha256').update(revision + '\0')
   for (const path of inputs) {
-    assert.ok(lstatSync(root + path).isFile(), 'Expected a regular file at ' + path)
-    const data = readFileSync(root + path)
+    const local = root + (vendored.has(path) ? path.replace(/^components\//, vendor) : path)
+    assert.ok(lstatSync(local).isFile(), 'Expected a regular file at ' + path)
+    const data = readFileSync(local)
     if (/\.(?:md|html|svg)$/.test(path)) checkLinks(path, data.toString('utf8'))
     hash.update(path + '\0' + data.length + '\0').update(data)
     if (compare) {

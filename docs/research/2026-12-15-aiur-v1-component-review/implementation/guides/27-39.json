@@ -134,7 +134,7 @@
   {
     "id": "BO-33",
     "features": [
-      ["Record delivery costs","Track PRs, unfinished work and CI time. Count shared setup once and show gaps in usage."],
+      ["Record delivery costs","Track PRs, retries and CI time. Count shared setup once. List unpriced calls beside known costs."],
       ["Trace a stalled task","Read the sequence of pauses, inputs and starts. Follow a source link or see where records are missing."],
       ["Record app metrics at the source","With opt-in, count editor loads and failures by product, project and version in the app’s own store."]
     ],

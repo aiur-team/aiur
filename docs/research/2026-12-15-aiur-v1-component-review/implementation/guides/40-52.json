@@ -177,7 +177,7 @@
   {
     "id": "BO-48",
     "features": [
-      ["Track tickets and builds","Track live workers, usage and gateway status. Follow a blocked ticket from the queue to its latest update."],
+      ["Track tickets and builds","See workers, usage and gateway status. Open a ticket to trace child runs, retries and verified results."],
       ["Chat with agents","Ask a question in an optional conversation panel beside the ticket."],
       ["Review and answer Requests","Compare design revisions and confirm your Command for the current version."]
     ],
@@ -225,7 +225,7 @@
     "features": [
       ["Set attention by channel","Choose Steer, Sync, Async or Mute for each agent within the owner’s limits."],
       ["Choose when events arrive","Within the owner’s limits, an agent can silence notices, queue them or ask for the next turn."],
-      ["Check delivery receipts","Distinguish queued, delivered and read. Spot failures, replacements and missing evidence."]
+      ["Check delivery receipts","Distinguish queued, delivered and read messages. Check task acceptance separately."]
     ],
     "diagram": {
       "input": ["envelope","Message"],
@@ -242,7 +242,7 @@
       ["retry_limit",0,"Leave automatic retries off."],
       ["event_attention","queued","Use off, queued or immediate for event notices. Immediate can request a turn once the current turn ends."]
     ]},
-    "example": ["Set a busy design channel to Async and leave a release channel on Mute.","A design mention can alert a supported agent, while release mentions stay quiet."],
+    "example": ["A worker finishes while its parent is offline. The parent sees a shortened answer on reconnect.","Confirm a read only when the right parent turn receives the full answer. Reconnecting never repeats the work."],
     "recovery": ["The provider loses a delivery receipt","Check the original route and attempt. Leave conflicting or missing receipts unresolved without resending."]
   },
   {

@@ -4,6 +4,8 @@
 
 [Review during intake](HARNESS.md#decide-while-it-can-change-the-plan) when a decision could change the plan. State exactly what an answer would release before the user chooses.
 
+For a [change to standing permission](CREATOR-REQUESTS.md#clear-only-the-right-waits), project the affected waits for each responder. Recheck each decision at its current revision. Show any remaining constraint or failed route. A preference cannot supply a protected Command.
+
 ## What the two projects establish
 
 The same word can hide two decisions. Does the user have something useful to say? Would shipping before they answer cause material harm? A useful question can stay open after delivery.

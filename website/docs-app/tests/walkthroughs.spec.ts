@@ -18,7 +18,7 @@ test('Runner distinguishes inspection, a coordinated start and recovery by the o
   await flow.getByRole('link', {name: 'Recheck the original attempt'}).press('Enter')
   await expect(flow.locator('#step-2')).toBeFocused()
   await expect(flow.locator('[data-step="2"] .step-choice')).toContainText('unknown')
-  await expect(flow.locator('#step-5')).toContainText('ticket can advance')
+  await expect(flow.locator('#step-5')).toContainText('Reproduce the failure on the requested revision with the original test.')
 
   await flow.locator('#step-1 a').press('Enter')
   await expect(page).toHaveURL(/\?component=capability-routing#component-detail$/)
@@ -54,7 +54,7 @@ test('Recovery in a worked example reveals that answer without switching reading
   await expect(recovery).toBeHidden()
   await page.getByRole('navigation', {name:'Example reference'}).getByRole('link',{name:'Recovery'}).press('Enter')
   await expect(recovery).toBeInViewport()
-  await expect(page.locator('[data-section=recovery] .topic-body')).toContainText('Look up the original run by key')
+  await expect(page.locator('[data-section=recovery] .topic-body')).toContainText('Check the original task key. A queue entry alone cannot confirm a start. Hold a replacement until you know.')
   await expect(page.locator('.extra-detail:visible')).toHaveCount(1)
   await expect(page.getByRole('button',{name:'Human',exact:true})).toHaveAttribute('aria-pressed','true')
   await expect(page.locator('.receipt')).toBeHidden()

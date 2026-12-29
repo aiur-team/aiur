@@ -260,7 +260,7 @@ test('research fans out before the graph and priority preview, then checks overl
   await expect(tickets.locator('.issue-tag.role')).toContainText(['role:visual','role:audio','role:controls','role:gameplay','role:vfx','role:qa'])
   await expect(tickets.locator('.issue-tag.complexity')).toHaveCount(6)
   await expect(tickets).not.toContainText(/model/i)
-  await expect(plan.locator('.step-content .recovery summary').first()).toContainText('lacks evidence')
+  await expect(plan.locator('.recovery summary')).toHaveText([/original report is missing/, /lacks evidence/])
   await fold(page,'launch').click()
   await expect(chapter(page,'launch').locator('.activity-map .action-title')).toContainText(['Check active work before pickup','Claim each ticket once'])
   await fold(page,'design').click()

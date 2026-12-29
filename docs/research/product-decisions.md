@@ -6,6 +6,10 @@
 
 This repository records operator decisions for every machine, Executor and worker. **Rule for Executors and agents.** Read this file before planning or reviewing affected work. When Kevin gives direction or answers a product question, record the decision and reason here in the same session. List decisions newest first with date, reason and tickets. Keep engineering details in tickets and code.
 
+## 2026-12-29
+- **Track the result the creator asked for.** Tie each [goal](2026-12-15-aiur-v1-component-review/implementation/integration/CREATOR-REQUESTS.md) to the work and check it on the delivered build. A ticket alone left requested changes unfinished (#10231, #10246).
+- **Show what the factory actually did.** Use the [existing receipt](2026-12-15-aiur-v1-component-review/implementation/integration/NANOCODE.md) to distinguish a finished helper, a complete read and a verified result. Count retries and unpriced calls honestly so operators can judge whether delegation helped (#10243, #10245, #10251).
+
 ## 2026-12-23
 - **Keep placement independent of coordination.** Enroll each [machine or cloud connection](2026-12-15-aiur-v1-component-review/implementation/integration/DESTINATIONS.md) that an operator can authorize and drain separately. Verify access on a single worker, count shared limits once and keep an uncertain launch on hold. [Replay 100 tickets](2026-12-15-aiur-v1-component-review/implementation/integration/GATEWAY-STUDY.md) with automatic allocation or direct claims. An executor can join and leave without changing the gateways.
 - **Carry research through to delivery.** Check earlier work, incorporate new findings into the owning specs, tickets and docs, then verify and merge authorized changes. This keeps the next agent from repeating a study or missing a decision. Existing review, implementation and deployment boundaries still apply (#9430, #9429).

@@ -432,7 +432,7 @@ test('a role preview explains its limits without starting work', async ({ page }
   await expect(page).toHaveURL(/components\/group-runner$/)
   await page.locator('.reading-mode').getByText('Agent', { exact: true }).click()
   await expect(main.locator('[data-section="interfaces"]').getByText(/It grants no permissions/)).toBeVisible()
-  await expect(main.locator('[data-section="recovery"]')).toContainText('Look up the original run by key')
+  await expect(main.locator('[data-section="recovery"]')).toContainText('Check the original task key. A queue entry alone cannot confirm a start. Hold a replacement until you know.')
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
 })
 

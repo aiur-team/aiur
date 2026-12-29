@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { activeTickets, api, chain, filterTasks, observation, prepare, productMap, productProgress, project, workLinks } from '../src/build-order/model.ts'
 import { layout, table } from '../src/build-order/graph.ts'
 import { ticketRelations } from '../src/build-order/ui.ts'
+import { dashboardSnapshot } from '../dashboard/snapshot.ts'
 import { refresh, resume } from '../src/build-order/sync.ts'
 
 const {plan,saved}=JSON.parse(readFileSync(new URL('../public/build/snapshot.json',import.meta.url),'utf8'))
@@ -12,6 +13,41 @@ const date=new Date(now).toISOString()
 const issue={number:9064,updated_at:date,state:'open',state_reason:null,labels:[{name:'progress: 60%'}]}
 const pr={number:10000,updated_at:date,head:{ref:'donate/9064'},base:{ref:'v1'},draft:true,state:'open',merged_at:null}
 const payload=(data:unknown)=>new Response(JSON.stringify(data),{status:200})
+
+test('Dashboard uses the actual close time, independent of a later comment or a reopened ticket', () => {
+  const closed_at = '2026-12-20T12:30:00Z', created_at = '2026-12-13T01:23:00Z'
+  const value = observation({...issue, state:'closed', state_reason:'completed', closed_at, created_at})
+  const input = {...saved, issues:saved.issues.map((t:{n:number})=>t.n===issue.number?value:t)}
+  const item = project(plan,input).by.get(issue.number)!
+  assert.equal(item.closedAt,closed_at)
+  assert.equal(item.createdAt,created_at)
+  assert.equal(item.time,date)
+  assert.deepEqual(resume(plan,{...saved,checked:created_at},JSON.stringify({sha:plan.sha,saved:input}),now),input)
+  assert.equal(observation({...issue,closed_at}).closedAt,undefined)
+  assert.equal(observation({...issue,state:'closed'}).closedAt,undefined)
+  for (const bad of ['public prose','2026-02-29T15:13:42Z','2026-04-31T00:00:00Z','2026-03-29T24:00:00Z']) {
+    assert.throws(()=>observation({...issue,state:'closed',closed_at:bad}),bad)
+    assert.throws(()=>observation({...issue,created_at:bad}),bad)
+  }
+  const leap='2024-02-29T15:13:42.001Z'
+  assert.equal(observation({...issue,state:'closed',closed_at:leap}).closedAt,leap)
+  assert.throws(()=>observation({...issue,state:'closed',closed_at,created_at:date}))
+})
+
+test('Publish the last complete read, including a closure observed during a refresh',async()=>{
+  const closed_at=new Date(now+1000).toISOString()
+  const row={...issue,state:'closed',state_reason:'completed',updated_at:closed_at,closed_at}
+  const samples=[now,now+2000]
+  const next=await refresh(plan,saved,async url=>payload(String(url).includes('/issues?')?[row]:[]),
+    ()=>samples.shift()!)
+  assert.equal(next.checked,new Date(now+2000).toISOString())
+  assert.ok(dashboardSnapshot(plan,next).by.get(issue.number)?.closedAt===closed_at)
+  for(const value of [undefined,new Date(now+3000).toISOString()]){
+    const issues=next.issues.map(entry=>entry.n===issue.number?{...entry,closedAt:value}:entry)
+    assert.throws(()=>dashboardSnapshot(plan,{...next,issues}))
+  }
+  assert.throws(()=>dashboardSnapshot(plan,{...next,checked:'2026-02-31T12:00:00Z'}))
+})
 
 test('Active totals exclude deferred devices and their final report without hiding the full graph',()=>{
   const {data}=project(plan,saved)

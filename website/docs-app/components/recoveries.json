@@ -30,6 +30,16 @@
         {"component": "research", "owner": "BO-55", "actor": "Helper", "kind": "Skill", "title": "Check the missing API against the current release", "detail": "Reopen only the affected question. Return a source or a small reproducible test within the agreed research budget.", "via": "/aiur-research-spike"}
       ],
       "outcome": "Rejoin the findings before planning dependent work. Leave unresolved assumptions out of the tickets."
+    },
+    {
+      "after": "reports",
+      "title": "The original report is missing",
+      "trigger": "A helper finished, but the executor received only a summary.",
+      "actions": [
+        {"component": "listeners", "owner": "BO-50", "actor": "System", "kind": "Code", "title": "Check the original receipt", "detail": "Reconcile the same recipient, attempt and report version without sending it again.", "via": "deliver"},
+        {"component": "research", "owner": "BO-55", "actor": "Executor", "kind": "Agent", "title": "Retrieve the original report", "detail": "Recover it from the original source if access still permits. Continue independent research while the result remains uncertain."}
+      ],
+      "outcome": "Reuse the original work. Other decisions can proceed."
     }
   ],
   "model": [

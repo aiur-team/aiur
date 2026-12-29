@@ -16,7 +16,8 @@ export function resume(plan:Plan, fallback:Saved, raw:string|null, now=Date.now(
 
 export function normalized(plan:Plan, saved:Saved):Saved {
   const value = capture(plan, saved.issues.map(f => ({
-    number:f.n, updated_at:f.time, labels:[...f.tags, ...(f.percent===null ? [] : ['progress:'+f.percent+'%'])],
+    number:f.n, updated_at:f.time, created_at:f.createdAt, closed_at:f.closedAt,
+    labels:[...f.tags, ...(f.percent===null ? [] : ['progress:'+f.percent+'%'])],
     state:f.closed ? 'closed':'open', state_reason:f.complete ? 'completed':null
   })), [], saved.checked)
   const ids = new Set(plan.tickets.map(t => t.n)), seen = new Set<string>()
@@ -31,8 +32,9 @@ export function normalized(plan:Plan, saved:Saved):Saved {
 }
 
 // Public GET only. No credentials, writes or per-ticket requests.
-export async function refresh(plan:Plan, original:Saved, read=fetch, now=Date.now()):Promise<Saved> {
-  const cutoff = new Date(now).toISOString()
+export async function refresh(plan:Plan, original:Saved, read=fetch, clock:number|(()=>number)=Date.now):Promise<Saved> {
+  const time = typeof clock === 'function' ? clock : () => clock
+  const now = time()
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), 30000)
   const since = Math.min(now, Date.parse(original.checked)) - 120000
@@ -105,6 +107,7 @@ export async function refresh(plan:Plan, original:Saved, read=fetch, now=Date.no
       if (Date.parse(change.time) >= Date.parse(prev.time)) facts.set(change.n,change)
     }
     if (facts.size !== plan.tickets.length || plan.tickets.some(t => !facts.has(t.n))) throw Error('incomplete')
-    return { issues:[...facts.values()], prs, checked:cutoff }
+    // A ticket can close while the two feeds are in flight. The next read overlaps by two minutes.
+    return { issues:[...facts.values()], prs, checked:new Date(time()).toISOString() }
   } finally { clearTimeout(timer); controller.abort() }
 }
