@@ -104,6 +104,7 @@ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
     overflow-wrap:anywhere;
   }
   .ax-usage .ax-worst { font:600 .62rem/14px var(--mono); color:var(--muted); }
+  .ax-usage .ax-hold { font:600 .62rem/14px var(--mono); color:var(--attn-ink); overflow-wrap:anywhere; }
   .ax-usage .ax-ln.stale .ax-bar { opacity:.45; }
   .ax-usage .ax-ln.stale .ax-pc { color:var(--muted); }
   .ax-usage .ax-rows2 > .ax-no { margin:.46rem 0; }
@@ -113,7 +114,7 @@ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
     .ax-usage .ax-r2 { grid-template-columns:22px minmax(0,1fr); gap:.55rem; }
     .ax-usage .ax-who b { display:none; }
     .ax-usage .ax-ln { grid-template-columns:9ch minmax(28px,1fr) 11ch; }
-    .ax-usage .ax-acc { font-size:.66rem; }
+    .ax-usage :is(.ax-acc,.ax-hold) { font-size:.66rem; }
   }
   @container bd (max-width:290px) {
     .ax-usage .ax-ln { grid-template-columns:9ch minmax(12px,1fr); }
