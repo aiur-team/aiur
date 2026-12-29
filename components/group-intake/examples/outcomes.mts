@@ -17,10 +17,10 @@ type Saved = { ledger: Ledger, intake: IntakeState<RepositoryState>, count: numb
 /** Open the records of one project for one login. */
 export function openHost(settingsFile: string, login: string) {
   const settings = (): Settings => JSON.parse(readFileSync(settingsFile, 'utf8')), { file, project } = settings()
-  /** Other settings for another project or file give no right to the records that are open here. */
+  /** Other settings for another project or file give no right to the records that are open here. The file is only JSON, so a grant counts only as a whole number. */
   function right(asked = project): Settings['logins'][string] {
-    const now = settings()
-    return asked === project && now.project === project && now.file === file && now.logins[login] || { access: 'denied' }
+    const now = settings(), found = asked === project && now.project === project && now.file === file && now.logins[login] || { access: 'denied' }
+    return { ...found, grant: Number.isSafeInteger(found.grant) ? found.grant : undefined }
   }
   const database = new DatabaseSync(file, { timeout: 5000 })
   database.exec('CREATE TABLE IF NOT EXISTS project (id TEXT PRIMARY KEY, saved BLOB NOT NULL)')
@@ -41,10 +41,10 @@ export function openHost(settingsFile: string, login: string) {
     }
   }
   const store: OutcomeStore = { transact: (asked, decide) => keep(({ ledger }, next) => { const { access, wording = false, release = false } = right(asked); return decide(ledger, { ms: Date.now(), access, wording, release, next }) }) }
-  // This file cannot see attempts, pull requests or Commands, so it says that it does not know.
-  const tickets: IntakeStore<RepositoryState> = { transact: (asked, decide) => keep(({ intake }, next) => { const { access, grant } = right(asked); return decide(intake, { ms: Date.now(), access, grant: String(grant), next, canReceive: () => null, idle: () => null, recorded: () => null }) }) }
+  // Without a grant this login can read the tickets and change none. This file cannot see attempts, pull requests or Commands, so it says that it does not know.
+  const tickets: IntakeStore<RepositoryState> = { transact: (asked, decide) => keep(({ intake }, next) => { const { access, grant } = right(asked); return decide(intake, { ms: Date.now(), access: grant === undefined && access === 'publish' ? 'history' : access, grant: String(grant ?? ''), next, canReceive: () => null, idle: () => null, recorded: () => null }) }) }
   const leases = { transact: (asked: string, decide: Parameters<Parameters<typeof claim>[1]['transact']>[1]) => tickets.transact(asked, ({ claims }, { ms }) => decide(claims, ms)) }
-  const tracker = intakeTracker(tickets, { claim: input => claim(input, leases), commit: commitEffect, close: closeIfCurrent }, { id: login, grant: String(right().grant) })
+  const tracker = intakeTracker(tickets, { claim: input => claim(input, leases), commit: commitEffect, close: closeIfCurrent }, { id: login, grant: String(right().grant ?? '') })
   const desk: Desk = {
     tracker, tell: tracker.tell,
     grant: (name, asked) => name === login ? right(asked).grant : undefined,

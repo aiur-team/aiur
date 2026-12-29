@@ -58,7 +58,7 @@ export type Outcome = Seen & {
   steps: (Partial<Step> & { state: 'new' | 'existing' | 'pending', ticket?: string, why?: string, disputed?: string[], notice?: string, filed?: SavedStep['filed'] })[]
   /** Tickets of replaced versions. They can still ask for the old result. */
   earlier: string[]
-  /** What is still open for sent requests of replaced versions. A ticket can exist for each of them. */
+  /** What is still open for requests of replaced versions that may have been sent. A ticket can exist for each of them. */
   unsettled: string[]
   original?: Pick<Version, 'source' | 'revision' | 'part' | 'by' | 'atMs' | 'link' | 'quote'>[]
 }

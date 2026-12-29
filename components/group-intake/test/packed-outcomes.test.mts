@@ -45,6 +45,15 @@ look(project)
 console.log(JSON.stringify(seen))
 `
 
+/** A caller goes straight to the tracker of a host whose login may publish but has no valid grant. */
+const ungrantedCaller = `import { openHost } from './outcomes.mts'
+import { readOutcomes } from '@aiur/group-intake/outcomes'
+const { project, store, desk } = openHost('settings.json', 'ben'), { tracker } = desk, content = { needs: ['straight'], consumer: 'O9' }
+const answer = await tracker.create(project, 'straight', content).then(({ kind }) => kind, () => 'refused')
+const { tickets } = await tracker.search(project)
+console.log(JSON.stringify([answer, tickets.length, desk.grant('ben', project) ?? 'none', await desk.approve({}, {}), readOutcomes(project, store).kind]))
+`
+
 test('an installed caller keeps four asks through a killed host, an ended right and another login', async t => {
   const { pack, npm } = await import('../../../scripts/packages/pack.mts')
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'packed-outcomes-'))), tar = join(root, 'tar'), project = join(root, 'project')
@@ -62,6 +71,7 @@ test('an installed caller keeps four asks through a killed host, an ended right 
   put('outcomes.mts', example)
   put('lost.mts', lostCaller)
   put('bound.mts', boundCaller)
+  put('ungranted.mts', ungrantedCaller)
   npm(root, project, ['install', '--offline', '--ignore-scripts', '--no-audit', '--no-fund', ...pack(tar, slugs).map(({ file }) => file)])
   assert.deepEqual(readdirSync(join(project, 'node_modules', '@aiur')).sort(), slugs)
 
@@ -105,8 +115,16 @@ test('an installed caller keeps four asks through a killed host, an ended right 
   const found = run(0, 'ben', 'cover', 'O1', '1').outcome.steps[0]
   assert.equal(found.state, 'existing')
   // Without a grant the second one waits in sight. The words of the message stay out of every answer.
-  allow({ access: 'denied' }, { access: 'publish' })
-  assert.deepEqual(run(3, 'ben', 'cover', 'O2', '1').outcome.steps.map(({ why }) => why), ['no grant'])
+  // The settings are only JSON, so any other value than a number is no grant either. Reading still works.
+  for (const grant of [undefined, null, '7', 'undefined', true, {}, 1.5]) {
+    allow({ access: 'denied' }, { access: 'publish', grant })
+    assert.deepEqual(run(3, 'ben', 'cover', 'O2', '1').outcome.steps.map(({ why }) => why), ['no grant'], JSON.stringify(grant))
+    const child = node('ungranted.mts')
+    assert.deepEqual(JSON.parse(child.stdout || JSON.stringify(child.stderr)), ['refused', 1, 'none', false, 'outcomes'], JSON.stringify(grant))
+  }
+  // A login without any rights in the file, or with none that can be read, sees nothing.
+  allow({ access: 'denied' }, null as never)
+  assert.equal(run(3, 'ben', 'list').kind, 'denied')
   allow({ access: 'denied' })
   for (const ref of ['O2', 'O3', 'O4']) assert.equal(run(0, 'ben', 'cover', ref, '1').outcome.steps[0].state, 'new')
   const final = run(0, 'ben', 'list')

@@ -764,17 +764,24 @@ test('one answer covers all steps or says which ones may start', async () => {
 })
 
 test('a tracker that checks the written text confirms one content for each work key', async () => {
-  const w = saved(four), rows: CreationReadback[] = []
-  let shown = false
+  // One approval for each key, which never changes, and the one text that the ticket has now.
+  const w = saved(four), approved: Pick<CreationReadback, 'key' | 'ref' | 'approved'>[] = []
+  let shown = false, complete = true, current = { revision: '', body: '' }
   /** The installed tracker behind a provider that publishes the text later. */
   const cover = (ref: string, version = 1, login = 'ann') => {
     const { store, desk } = w.host(login), { create } = desk.tracker
     desk.tracker.create = async (where, key, content) => {
       const answer = await create!(where, key, content), body = content.needs.join()
-      if (answer.kind === 'created') rows.push({ project: where, key, ref: answer.ref, revision: 'b1', complete: true, approved: { content: structuredClone(content), body }, body })
+      if (answer.kind === 'created') {
+        approved.push({ key, ref: answer.ref, approved: { content: structuredClone(content), body } })
+        current = { revision: 'b1', body }
+      }
       return answer
     }
-    desk.tracker.readCreation = async (where, key, ticket) => shown ? structuredClone(rows.find(row => row.project === where && row.key === key && row.ref === ticket) ?? null) : null
+    desk.tracker.readCreation = async (where, key, ticket) => {
+      const found = approved.find(row => row.key === key && row.ref === ticket)
+      return shown && found ? { project: where, ...structuredClone(found), ...current, complete } : null
+    }
     return coverOutcome({ project, ref, version, actor: login }, store, desk)
   }
   const why = async (answer: ReturnType<typeof cover>) => { const got = await answer; return got.kind === 'pending' ? got.outcome.steps[0].why : got.kind }
@@ -803,14 +810,22 @@ test('a tracker that checks the written text confirms one content for each work 
   }
   // The list keeps the last confirmation, and no ticket, consumer or request was added.
   assert.deepEqual([w.read().find(one => one.ref === ref)?.steps[0].state, w.sent.length, same(w.saved().intake, after)], ['existing', 2, true])
-  // Only a complete readback for this key, consumer and text confirms it again.
-  const full: CreationReadback = { project, key, ref: shared, revision: 'b2', complete: true, approved: { content: { needs: ['door is red'], consumer: ref }, body: 'both' }, body: 'both' }
-  for (const wrong of [{ complete: false }, { body: 'edited' }, { approved: { ...full.approved, content: { needs: ['door is red'], consumer: 'O2' } } }, { key: rows[0].key }]) {
-    rows[1] = { ...full, ...wrong }
-    assert.equal(await why(cover(ref, 2)), 'outcome unknown', JSON.stringify(wrong))
+  // Only a complete readback for this key, consumer and the current text confirms it again.
+  const joined = (body: string, consumer = ref) => ({ key, ref: shared, approved: { content: { needs: ['door is red'], consumer }, body } })
+  const both = async (body: string, extra: typeof approved[number], whole = true) => {
+    current = { revision: 'b2', body }
+    complete = whole
+    approved[1] = extra
+    return [await why(cover('O2')), await why(cover(ref, 2))]
   }
-  rows[1] = full
-  assert.deepEqual([await why(cover(ref, 2)), await why(cover('O2')), w.sent.length, same(w.saved().intake, after)], ['covered', 'covered', 2, true])
+  // The extension left the text as it was, so the one current text fits both approvals.
+  assert.deepEqual(await both('door is red', joined('door is red')), ['covered', 'covered'])
+  // It changed the text. The new outcome is confirmed, and the first one waits, because its approved text is no longer there.
+  assert.deepEqual(await both('for both', joined('for both')), ['outcome unknown', 'covered'])
+  assert.deepEqual(await both('edited', joined('for both')), ['outcome unknown', 'outcome unknown'])
+  assert.deepEqual(await both('door is red', joined('door is red'), false), ['outcome unknown', 'outcome unknown'])
+  for (const wrong of [joined('door is red', 'O2'), { ...joined('door is red'), key: 'other' }]) assert.deepEqual(await both('door is red', wrong), ['covered', 'outcome unknown'])
+  assert.deepEqual([w.sent.length, same(w.saved().intake, after)], [2, true])
 })
 
 test('stored names stay private, no part takes the outcome of another one, and an older revision stays out', () => {
