@@ -62,6 +62,71 @@ async function checkOrderWidth(page,phone) {
   assert.deepEqual(await measure(false),normal)
 }
 
+// The grip is as tall as the page. Its focus must not scroll Build, or the sticky header covers Live agents.
+async function checkRailFocus(page,$) {
+  const grip = $('.ax-drag'), toggle = $('.bd-fleet .bd-now-min')
+  const scroll = () => $('.aiur-build').evaluate(el=>el.scrollTop)
+  // Visible is not enough. The header covered a toggle that had a box in the viewport.
+  const covered = () => page.evaluate(()=>['.bd-now-h','.bd-now-st','.bd-now-min'].filter(css=>{
+    const el = document.querySelector('.bd-fleet '+css), box = el.getBoundingClientRect()
+    return !el.contains(document.elementFromPoint(box.left+box.width/2,box.top+box.height/2))
+  }))
+  const stays = async (top,when) => {
+    await expect(page.locator(':focus')).toBeVisible()
+    assert.equal(await scroll(),top,when+' keeps the scroll position')
+    if (!top) assert.deepEqual(await covered(),[],when+' leaves Live agents reachable')
+  }
+  for (const [width,height] of [[1440,900],[961,900],[1440,420]]) {
+    const at = width+' × '+height+' · '
+    await page.setViewportSize({width,height})
+    // The first round starts at the top of a new page. Later rounds start at the first control.
+    if (width!==1440 || height!==900) await $('.aiur-build button:visible').first().focus()
+    await $('.aiur-build').evaluate(el=>{ el.scrollTop = 0 })
+    for (let i=0; i<12 && !await grip.evaluate(el=>el===document.activeElement); i++) await page.keyboard.press('Tab')
+    await expect(grip).toBeFocused()
+    await stays(0,at+'Tab')
+    for (const [key,size] of [['Enter','60'],['End','188']]) {
+      await page.keyboard.press(key)
+      await expect(grip).toHaveAttribute('aria-valuenow',size)
+      await stays(0,at+key)
+    }
+    await page.keyboard.press('Tab')
+    await expect($('.snav').first()).toBeFocused()
+    await stays(0,at+'Tab to the navigation')
+    const box = await grip.boundingBox(), x = box.x+box.width/2, y = height/2
+    for (const size of ['60','188']) {
+      await page.mouse.click(size==='60' ? x : x-128,y)
+      await expect(grip).toHaveAttribute('aria-valuenow',size)
+      await expect.poll(async()=>(await $('.aiur-shell__sidebar').boundingBox()).width).toBe(Number(size))
+      await stays(0,at+'a click halfway down')
+    }
+    for (const open of ['false','true']) {
+      await toggle.click()
+      await expect(toggle).toHaveAttribute('aria-expanded',open)
+    }
+    // A person who scrolled down stays there, also at the end of the page.
+    const max = await $('.aiur-build').evaluate(el=>el.scrollHeight-el.clientHeight)
+    assert(max>60,'The page is long enough to scroll')
+    for (const top of [30,Math.round(max/2),max]) {
+      await $('.aiur-build').evaluate((el,top)=>{ el.querySelector('.snav').focus({preventScroll:true}); el.scrollTop = top },top)
+      await page.keyboard.press('Shift+Tab')
+      await expect(grip).toBeFocused()
+      await stays(top,at+'Shift+Tab at '+top)
+      await page.mouse.move(x,y)
+      await page.mouse.down()
+      await page.mouse.move(x-90,y)
+      await expect($('.aiur-build')).toHaveClass(/nav-drag/)
+      await page.keyboard.press('Escape')
+      await page.mouse.up()
+      await expect(grip).toHaveAttribute('aria-valuenow','188')
+      await stays(top,at+'a cancelled drag at '+top)
+    }
+    await $('.aiur-build').evaluate(el=>{ el.scrollTop = 0 })
+    await stays(0,at+'the way back')
+  }
+  await page.setViewportSize({width:1440,height:900})
+}
+
 async function checkInterruptedReply({$,input,transcript,hit,origin}) {
   for (const published of [false,true]) {
     const note = published ? 'Check the map' : 'Check the compass'
@@ -145,6 +210,7 @@ async function check(width,theme) {
     await page.evaluate(()=>document.fonts.ready)
     await expect(page).toHaveURL(url+'?view=list&list=lanes')
     await expect($('[data-list="lanes"]')).toHaveAttribute('aria-pressed','true')
+    if (!phone) await checkRailFocus(page,$)
     await hit('[data-list="features"]')
     await expect(page).toHaveURL(url+'?view=list&list=features')
     const depth=await page.evaluate(()=>history.length)

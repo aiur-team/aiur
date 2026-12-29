@@ -114,6 +114,31 @@ async function keyboard({ page,$,shows,fits,shot }) {
   await shows('South','North')
 }
 
+// The project bar makes Build shorter than the window. Focus on the tall grip must still not scroll it.
+async function rail({ page,$,shows,mobile }) {
+  const grip = $('.ax-drag'), build = $('.aiur-build')
+  if (!mobile) await page.setViewportSize({ width:961,height:900 })
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Enter')
+  await shows('North','South')
+  if (mobile) return expect(grip).toBeHidden()
+  for (const [width,height] of [[961,900],[1440,420],[1440,900]]) {
+    await page.setViewportSize({ width,height })
+    await $('.bp-switch').focus()
+    await build.evaluate(el => { el.scrollTop = 0 })
+    for (let i = 0; i < 12 && !await grip.evaluate(el => el === document.activeElement); i++) await page.keyboard.press('Tab')
+    for (const key of [undefined,'Enter','End','Tab']) {
+      if (key) await page.keyboard.press(key)
+      await expect(key === 'Tab' ? $('.snav').first() : grip).toBeFocused()
+      const [top,covered] = await build.evaluate(el => {
+        const first = el.querySelector('.bd-toolbar button:enabled'), box = first.getBoundingClientRect()
+        return [el.scrollTop,!first.contains(document.elementFromPoint(box.left + box.width / 2,box.top + box.height / 2))]
+      })
+      assert.deepEqual([top,covered],[0,false],[width,height,key ?? 'focus'].join(' '))
+    }
+  }
+}
+
 async function turnover({ page,$,hit,pick,sample,shows,empty }) {
   await pick('North')
   await shows('North','South')
@@ -215,6 +240,6 @@ async function theme({ page,$,hit,pick,shows,theme }) {
 
 try {
   for (const width of [320,390,1440]) for (const color of ['dark','light']) {
-    for (const exercise of [choose,keyboard,turnover,details,access,names,theme]) await run(width,color,exercise)
+    for (const exercise of [choose,keyboard,rail,turnover,details,access,names,theme]) await run(width,color,exercise)
   }
 } finally { await browser.close() }
