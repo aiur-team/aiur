@@ -51,9 +51,13 @@ function clues(text: string, repo: string, paths: unknown) {
   }
   for (const token of text.replace(refs, ' ').split(/[\s`'"(),;<>\[\]]+/)) {
     if (!token || token.length > 280) continue
-    const value = fileName(token.replace(/[.!?]+$/, '').replace(/(?::\d+(?::\d+)?|#L\d+(?:-L\d+)?)$/, ''))
+    const word = token.replace(/[.!?]+$/, '')
+    const location = word.replace(/(?::\d+(?::\d+)?|#L\d+(?:-L\d+)?)$/, '')
+    const value = fileName(location)
     if (!value) continue
-    if (/^(?:@?[\w.+-]+\/)*[\w.+-]+\.[a-z]\w{0,15}$/i.test(value)) files.set(value, 'text')
+    // A bare dotted word in prose can also be a product or host name.
+    if ((location.includes('/') || location !== word) &&
+        /^(?:@?[\w.+-]+\/)*[\w.+-]+\.[a-z]\w{0,15}$/i.test(value)) files.set(value, 'text')
     else if (/^[a-z]{2,12}-\d+$/i.test(value) || (/^[\w-]+$/.test(value) && /[a-z][A-Z]|[a-zA-Z]_[a-zA-Z]/.test(value)))
       identifiers.add(value.toLowerCase())
   }

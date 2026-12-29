@@ -548,3 +548,19 @@ test('an earlier incarnation cannot answer a current ordering question. Matching
   assert.deepEqual(local?.ordering, ['o/r#8'])
   assert.doesNotMatch(JSON.stringify(report), /PrivateHandle|o\/r|#(?:8|16)/)
 })
+
+for (const name of ['Node.js', 'github.com']) {
+  test('a dozen mentions of ' + name + ' cannot hide a shared PR file', async () => {
+    const file = 'src/grid.ts'
+    const f = withBody('Use ' + name + '. Edit ' + file + '.')
+    const rows = Array.from({ length: 12 }, (_, i) => ({ ticket: 'o/r#' + (20 + i), kind: 'open', title: 'Support ' + name }))
+    const pr = { ticket: 'o/r#40', kind: 'pr', title: 'Keyboard navigation', paths: [file] }
+    const { report, local } = await f.run({ cache: { observedAtMs: now, rows: [...rows, pr] } })
+    assert.equal(local?.hits[0].ticket, pr.ticket)
+    assert.deepEqual(local?.hits[0].path, { file, from: 'issue', against: 'cache paths' })
+    assert.equal(report.evidence?.related.signals.path, 1)
+    assert.equal(report.evidence?.related.omitted, 0)
+    assert.doesNotMatch(JSON.stringify(report), /Node\.js|github\.com|grid\.ts|o\/r/i)
+    assert.equal(f.calls.length, 2)
+  })
+}

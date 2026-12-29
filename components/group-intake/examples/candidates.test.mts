@@ -150,3 +150,14 @@ test('a shared contact address in prose cannot become a local file', () => {
   assert.equal(result.summary.signals.path, 0)
   assert.doesNotMatch(JSON.stringify(result.hits), /editor@example/)
 })
+
+test('root filenames retain exact matches in supplied paths and explicit file locations', () => {
+  const file = 'package.json'
+  const pr = { ...open(10, 'Update dependencies'), kind: 'pr', paths: [file] }
+  const supplied = related({ ...target, body: '', paths: [file] }, cache(pr), now)
+  assert.deepEqual(supplied.hits[0].path, { file, from: 'snapshot', against: 'cache paths' })
+  for (const body of ['./package.json', 'package.json:12:3', 'package.json#L2-L8']) {
+    const { hits } = related({ ...target, body }, cache(open(11, 'Edit ./package.json')), now)
+    assert.deepEqual(hits[0].path, { file, from: 'issue', against: 'cache title' }, body)
+  }
+})
