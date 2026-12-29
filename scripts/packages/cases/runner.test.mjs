@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
 import * as session from '@aiur/group-runner/session'
 import { reserveAttempt } from '@aiur/group-runner/attempt'
+import { codexTurn } from '@aiur/group-runner/codex'
+import { recoverAttempt } from '@aiur/group-runner/recovery'
 
-test('Runner recovers one admission after reconnect and refuses a new deadline', t => {
+test('Runner recovers one admission and one lost Codex reply without extending the deadline', async t => {
   assert.deepEqual(Object.keys(session), ['openSession'])
   const dir = mkdtempSync(new URL('./runner-', import.meta.url))
   const file = join(dir, 'attempts.db')
@@ -29,4 +32,59 @@ test('Runner recovers one admission after reconnect and refuses a new deadline',
   const changed = { attempt, payload: { ...payload, deadlineMs: 900 } }
   assert.equal(reserveAttempt(intent, db, changed), 'conflict')
   assert.deepEqual(reserveAttempt(intent, db, binding), { attempt, admitted: false })
+
+  // Only the installed exports, a private database and controlled transport responses.
+  const hash = value => createHash('sha256').update(value).digest('hex')
+  const task = { ...payload, binding: { attempt, route: 'local', account: 'owner', model: 'test', role: 'operator' },
+    threadId: 'T', exclusive: true }
+  const tools = ['run:trim', 'write:report.txt']
+  const grant = { ...task, sessionId: 'S', cwd: '/job', modelProvider: 'openai', tools, callsPerTurn: 2,
+    authorized: true, fresh: true, durable: true, historyMode: 'legacy', promptDigest: hash('check'),
+    billing: 'subscription', included: true, paidFallback: false }
+  const run = { binding: task.binding, step: 'reproduce', revision: payload.revision, tools: { required: tools, permitted: tools },
+    required: [], optional: [], maxGuideBytes: 0, hosted: false, progressIntervalMs: 0,
+    limits: { turns: 1, callsPerTurn: 2, deadlineMs: payload.deadlineMs, spendCap: payload.limitRef } }
+  let saved, user, access = 'result'
+  const calls = []
+  const sessions = { transact(id, decide) {
+    assert.equal(id, attempt)
+    const { result, save } = decide(structuredClone(saved))
+    if (save) saved = structuredClone(save)
+    return result
+  } }
+  const host = {
+    key: intent.key, sessions, reservations: db, now: () => 100, access: () => access,
+    async start(method, params) {
+      calls.push(method)
+      user = { type: 'userMessage', id: 'item', clientId: params.clientUserMessageId, content: params.input }
+      throw Error('Reply lost')
+    },
+    async read(method, params) {
+      calls.push(method)
+      return { thread: { id: params.threadId, sessionId: 'S', cwd: '/job', modelProvider: 'openai', model: 'test',
+        ephemeral: false, historyMode: 'legacy', status: { type: 'idle' },
+        turns: [{ id: 'turn', status: 'completed', itemsView: 'full', items: [user] }] } }
+    },
+    observe: () => ({ ...task, turnId: 'turn', fromStart: true, nextCursor: null, exit: 0, finishedMs: 200,
+      answerRef: 'file', outputDigest: hash('report') }),
+    async cancel() { calls.push('cancel') },
+  }
+  const open = () => session.openSession(run, codexTurn(host).provider, sessions, host.now)
+  assert.equal((await open()).kind, 'unsupported')
+  assert.deepEqual(calls, [])
+  host.grant = () => grant
+  const handle = await open()
+  assert.equal(handle.kind, 'ready')
+  assert.deepEqual(await handle.turn('check'), { kind: 'uncertain' })
+  assert.equal((await open()).kind, 'uncertain')
+  db.close()
+  db = new DatabaseSync(file, { readOnly: true })
+  const { recovery } = codexTurn({ ...host, grant: undefined, start: undefined, reservations: db })
+  access = 'status'
+  const ended = { attempt, disposition: 'Terminal', events: [] }
+  assert.deepEqual(await recoverAttempt(intent.key, 0, recovery), ended)
+  access = 'result'
+  assert.deepEqual(await recoverAttempt(intent.key, 0, recovery), { ...ended, exit: 0,
+    outcome: 'answer', answerRef: 'file', outputDigest: hash('report') })
+  assert.deepEqual(calls, ['turn/start', 'thread/read', 'thread/read'])
 })

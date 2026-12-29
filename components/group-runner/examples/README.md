@@ -25,6 +25,35 @@ The first client runs a deliberately failing test under a 30-second deadline and
 
 Git, SQLite, npm and the processes are real. The provider, session store, permissions and observation channel are fixtures. The fixture assumes an independent reader can attest to exclusivity and complete history from the start. That remains a [live provider question](../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/PROVIDER.md#can-a-codex-message-identify-one-start). This does not qualify a live provider, a sandbox or a paid session.
 
+## Recover a Codex first turn
+
+Choose `@aiur/group-runner/codex` when an operator already owns a trusted [Codex App Server](https://developers.openai.com/codex/app-server/) connection and an empty, durable thread reserved for one standalone job. The adapter has no SDK dependency. It starts no process, signs in to no account and issues no setup or resume requests. It cannot authorize a pilot.
+
+**Check the history mode first.** A separate check of Codex `0.172.0-alpha.2` with a local synthetic responder observed paginated history by default. Request `historyMode: 'legacy'` explicitly when preparing the thread and confirm it on the grant and read. The adapter declines absent or paginated history. Even with `itemsView: 'full'`, legacy reads returned only the user and agent messages after a tool ran, both before and after restart. Use this history to identify the first input. Keep independent observations of tools, publication and exit.
+
+Pass the provider and recovery adapter to [the same caller](delegate.mts). Here `writer` and `reader` implement [`CodexHost`](../src/codex.ts) over the original database and session journal. The reader can omit `grant` and `start`. Give it a read-only database handle. Keep all worker controls private. The host must authorize cancellation separately.
+
+```ts
+import { reserveAttempt } from '@aiur/group-runner/attempt'
+import { openSession } from '@aiur/group-runner/session'
+import { recoverAttempt } from '@aiur/group-runner/recovery'
+import { codexTurn } from '@aiur/group-runner/codex'
+import { reproduceFailure } from './delegate.mts'
+
+const runner = { reserveAttempt, openSession, recoverAttempt }
+const submitted = await reproduceFailure(runner, job, { kind: 'start', ...codexTurn(writer) })
+// After disconnect, keep the original job, key, baseline and deadline.
+const { recovery } = codexTurn(reader)
+const checked = await reproduceFailure(runner, job, { kind: 'recover', recovery, observe: inspectPublication })
+```
+
+1. **Before sending**, bind the exact admission and the SHA-256 of the UTF-8 prompt to the thread, native session, workspace, route, account, effective model, effort if requested, role and permitted tools. `grant` returns a current `CodexGrant` or nothing. Require included subscription allowance, no paid fallback and current result access. A login or configured model alone cannot establish these facts. For this example the host allows exactly one fixed test invocation and publication of only `report.txt`. It must enforce the deadline, cap and operations at dispatch and throughout the turn. Never translate these two tools into general shell authority.
+2. **Send once.** Use a private, durable SQLite file in autocommit mode shared by all writers and a durable, serialized session store. Runner commits a single claim for the attempt and thread before calling `start('turn/start', params)`. Forward those exact arguments once and return the native result without its JSON-RPC envelope. Reject on a lost response. Disable transport retries. Even an acknowledgment leaves the session uncertain. A crash between the claim and dispatch can leave a job with no provable start. Preserve the claim.
+3. **Recover by key.** The trusted reader's `observe` supplies a `CodexObservation` from the original worker owner, including scope, turn ID, exclusivity and coverage from the start. Its `read` forwards `thread/read` with `includeTurns: true`. Only complete, single-turn legacy history with full items, the original input label and exact text can match. Unknown, steered or partial history stays uncertain. Only pass the output of `recoverAttempt` to a status viewer. The trusted host can see private history even when the viewer receives only the attempt, disposition and an empty event list.
+4. **Verify separately.** The observer must independently establish worker exit and finish time. A final reply or a cancellation request cannot do this. An answer also requires a successful turn and exit, the witnessed publication reference and its SHA-256 digest. The caller's `inspectPublication` checks the subject test, snapshot and publication against the same job. The expected subject test fails while the worker succeeds. Re-read on missing evidence without starting another turn.
+
+Run `node --test components/group-runner/src/codex.test.ts` and [the offline package check](../../../TESTING.md#check-a-package) with `node scripts/packages/check.mts group-runner`. The [installed consumer](../../../scripts/packages/cases/runner.test.mjs) tests denial, a lost start reply and read-only recovery with controlled responses. It does not exercise a native service or model.
+
 ## One answer from a peer
 
 Use an existing peer and channel you have permission to use. The peer may consume its own allowance. The script makes no network or provider calls.
