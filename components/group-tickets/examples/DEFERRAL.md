@@ -45,13 +45,13 @@ Only then it saves the rank and `applied` together, also if the ticket is at tha
 
 | Answer | What the host does |
 | --- | --- |
-| A receipt with `applied` | Nothing more. The ticket was at its old rank with this queue revision. If it was there already, the order and the revision stayed |
+| A receipt with `applied` | Nothing more. With this queue revision, the ticket was at its saved rank, or in the last place if the queue is too short for that rank. If it was there already, the order and the revision stayed |
 | A receipt with `superseded` | Nothing more. A newer decision counts, and the queue kept its order |
 | `unavailable` | Send the same request again. The receipt answers if the first one was saved |
 | `stale` | Do not send it again. Wait for the next check |
 | `denied`, `invalid` or `conflict` | Show it to a person. Nothing moved |
 
-A rank is a place in the queue. If other work was added or finished in the meantime, the ticket returns to the same place, not between the same neighbours. A ticket whose return would split or reorder a group gets `invalid`.
+A rank is a place in the queue. If other work was added or finished in the meantime, the ticket returns to the same place, not between the same neighbours. If the queue is too short for the saved rank, the ticket gets the last place, and that counts as `applied` too. A ticket whose return would split or reorder a group gets `invalid`.
 
 The [restore tests](../../group-queue/src/restore.test.ts) run this without any event. The release is missed, the first delivery fails, and the saved check times still bring the ticket back once. `applyRestore` in the [example](deferral.mts) shows the same checks with a simulated queue.
 
@@ -66,4 +66,5 @@ The [restore tests](../../group-queue/src/restore.test.ts) run this without any 
 ## Limits
 
 - **Timing** · This package has no timer and no listener. The host must call the check and enforce a timeout on each lookup. `nextCheckAtMs` counts from the first look at the ticket, so a slow lookup does not add to it. If the lookup took longer than the interval, the next check is due at once.
+- **Older data** · An earlier version of this example also set `settled` when the ticket only stood at its saved rank. Such an entry does not prove that the queue has a receipt. Its owner should compare it with the receipts of the queue and the newest decision. Do not clear `settled` or send the old proposal again without that check.
 - **Delivery** · A proposal is no delivery. Until the queue saves `applied`, the proposal repeats at every check, also for a ticket that never moved. Nothing here raises an alarm.
