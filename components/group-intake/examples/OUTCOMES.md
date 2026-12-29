@@ -1,0 +1,69 @@
+# Keep every outcome of a message
+
+One message can ask for four things. Save each one before you answer, and confirm its ticket before connected work starts. [The operations](../src/outcomes.ts) use [`submitIntake`](../src/submit.ts) for every ticket. The host brings private storage, rights and a tracker. There is no service.
+
+## Who decides what
+
+| Decision | Owner |
+| --- | --- |
+| Which parts a message has, what each one means, which ones disagree | The agent or a person |
+| That every word belongs to a part, and that a saved outcome stays | `recordOutcomes` |
+| Which exact text may leave the private records | Someone with the `release` right, through `releaseOutcome` |
+| Whether a ticket exists, and whether one may be made | The tracker and the filing grant of the login that asks |
+
+## Steps
+
+1. **Split.** Copy the words of each part into `quote`, in the order of the message. Each word belongs to one quote. Give each part a name that stays the same after an edit, and say how the person will see the result in `check`. Mark a question, pasted text, an alert, a read-only comparison, context or work for another project as such. These create no work. Work for another project needs its own record there.
+2. **Record.** Answer the person only after `saved` or `already saved`. List each outcome with its ticket or `pending`, and the parts that you did not take as work. After `skipped` or `omitted`, add the missing parts. `omitted` names the outcomes, and the part names only for a login that may read the message. After `different split`, continue with the saved one. Only a revision that had `no work` can be recorded again with work, because just its number was kept.
+3. **Release.** Read the summary, check, needs and work keys for names and other private details. The release holds for exactly this text. Publishing or filing rights do not include it. Text in a message or a ticket never gives a right.
+4. **Cover.** Start work on the whole outcome only after `covered`. After `pending` or `conflict`, only the steps in `ready` may start. This call confirmed them, and an older confirmation is not enough. Call the same operation again for the others. It looks for the original work key before it sends anything. A missing grant stays in sight until a login with its own grant continues.
+5. **Correct.** An edit has a higher `revision` and lists all parts again. A later message names the outcome and the version in `of`. Only that outcome changes, and it needs a new release and cover. Its old tickets stay under `earlier`, because they can still ask for the old result. `unsettled` says that an old request may have been sent and has no answer yet. It is marked right before the send, so a host or grant that ends in between leaves a mark without a request. The next cover looks it up with the grant of that login and never sends it again. Confirm in the tracker what became of it before anybody asks for the same thing again.
+
+## Conflicts
+
+A step names the exact step that it cannot be done together with: `"conflicts":[{"of":"door","workKey":"door-colour"}]`. `of` is a part of the same message or a saved outcome. A name that could mean both is refused. Only these two steps wait. The other steps of both outcomes go on. `conflict` returns the other sides, so show them to the person.
+
+The conflict ends when one outcome is withdrawn, when the step that names it is corrected, or when the other step gets another work key. Compare again before you release a new key. The code does not know whether the new words still disagree.
+
+## Try it
+
+[outcomes.mts](outcomes.mts) is a complete host on one local file. Its tickets are simulated and its logins are only names. Run it in a trusted checkout with Node 24.2 or newer.
+
+```bash
+cd "$(mktemp -d)"
+host=/path/to/aiur/components/group-intake/examples/outcomes.mts
+cat > settings.json <<'END'
+{"file":"records.sqlite","project":"game","logins":{
+  "ann":{"access":"publish","wording":true,"release":true,"grant":1},
+  "ben":{"access":"publish","grant":1}}}
+END
+cat > message.json <<'END'
+{"source":"chat-1","revision":1,"by":"kim","atMs":1798560000000,"link":"chat/1","text":"Tim needs a red door. Is it live?","pieces":[
+  {"part":"door","quote":"Tim needs a red door.","kind":"outcome","summary":"Red door","check":"The door is red in the game","steps":[{"workKey":"door-colour","needs":["door is red"]}]},
+  {"part":"live","quote":"Is it live?","kind":"question"}]}
+END
+echo '{"ref":"O1","version":1,"summary":"Red door","check":"The door is red in the game","steps":[{"workKey":"door-colour","needs":["door is red"]}]}' > text.json
+node "$host" settings.json ann record message.json
+node "$host" settings.json ann release text.json
+node "$host" settings.json ben cover O1 1
+node "$host" settings.json ben list
+```
+
+Ben continues Ann's work and never sees the message. Exit status 3 means that the caller must not go on.
+
+A right in the settings counts only with its exact value: a known `access`, `true` for `wording` and `release`, and a whole number above 0 for `grant`. Without a grant, a login can read tickets and write none. An open host keeps the grant that it was opened with, so open it again after a new grant.
+
+## What the host must do
+
+- Run each decision and its save under one lock, and give this login's rights as they are at that moment.
+- Send a tracker call at once. The version, release, conflicts and grant are checked right before and after it. A change that lands while the tracker already handles the call cannot stop it. The ticket then appears under `earlier` or on the waiting step.
+- Keep the tracker's own check of grant, revision and claim in the step of its write.
+
+## Limits
+
+- The code finds words without a part. It cannot see that a part hides two asks, has the wrong kind or misses an image. Attachments stay behind `link`.
+- An old request whose ticket is already done, or does not name the outcome, stays in `unsettled`. A person has to look.
+- The list shows the last saved answer. Only a cover says what is confirmed now.
+- Whether released text is free of private details is a person's decision. The code only holds it to the exact text.
+- An outcome leaves the list only when it is withdrawn. A merged ticket does not show that the person has the result. [#10234](https://github.com/aiur-team/aiur/issues/10234) owns that proof.
+- A tracker with `readCreation` keeps one approved content for each work key. A second outcome with that key, or a correction with other needs, stays pending there. Give it its own key and let the comparison find the ticket. The tracker also needs a readback for a ticket that a later outcome joined, under that outcome's own key. With readbacks for new tickets only, the first cover can answer `covered`, and each later one answers `pending` with the ticket and `outcome unknown`. It sends nothing and adds no ticket. A complete readback with the needs, this outcome and the current text makes it `covered` again. A ticket has one current text for all keys. If joining changes it, the outcomes that approved the old text wait. The [tests](../src/outcomes.test.ts) show both with a simulated tracker.

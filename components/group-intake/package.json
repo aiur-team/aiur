@@ -7,10 +7,12 @@
   "files": [
     "dist/intake-policy.js", "dist/intake-policy.d.ts",
     "dist/submit.js", "dist/submit.d.ts",
+    "dist/outcomes.js", "dist/outcomes.d.ts",
     "NOTICE"
   ],
   "exports": {
     "./intake-policy": { "types": "./dist/intake-policy.d.ts", "import": "./dist/intake-policy.js" },
-    "./submit": { "types": "./dist/submit.d.ts", "import": "./dist/submit.js" }
+    "./submit": { "types": "./dist/submit.d.ts", "import": "./dist/submit.js" },
+    "./outcomes": { "types": "./dist/outcomes.d.ts", "import": "./dist/outcomes.js" }
   }
 }
