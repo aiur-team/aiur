@@ -33,7 +33,7 @@ This follows the initial desktop check in [V0 layouts.ex](https://github.com/aiu
 
 ## Filter the board
 
-Filters move below the view controls when space runs short. Scroll the row on a phone. The installed example checks the buttons and open menu at 100%, 150% and 200% text size, then switches views by pointer and keyboard.
+Filters move below the view controls when space runs short. Scroll the filter row or the time view tabs to reach the remaining buttons. The installed example checks all five toolbars, keyboard navigation and the open menu at 100%, 150% and 200% text size.
 
 Choose several lanes, ticket conditions, models or agent states. A ticket can match any choice in one menu and must match each active menu. Escape closes a menu and returns to its button. Feature stays single-select. The host supplies a current planning read for each chosen scope. A missing read clears the board.
 

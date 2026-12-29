@@ -209,13 +209,17 @@ async function reflow({page,width,$,hit}) {
   })
   for(const scale of [100,150,200]) {
     await page.evaluate(n=>{document.documentElement.style.fontSize=n+'%'},scale)
-    await expect(bar.locator('[data-v=kanban]')).toBeVisible()
-    assert.deepEqual(await overlaps(),[],width+'px at '+scale+'%')
     const top=$('.ax-top')
     assert(await top.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Header fits')
     assert(await $('.ax-title b').evaluate(el=>el.clientWidth>0&&el.scrollWidth<=el.clientWidth+1),'Build stays readable')
-    assert(await bar.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Toolbar fits')
-    assert(await page.evaluate(()=>document.body.scrollWidth<=innerWidth),'Page fits')
+    for(const view of ['list','graph','gantt','build-order','kanban']) {
+      const label=width+'px · '+scale+'% · '+view
+      await hit('[data-v='+view+']')
+      await expect($('[data-v='+view+']')).toHaveAttribute('aria-selected','true')
+      assert(await bar.evaluate(el=>el.scrollWidth<=el.clientWidth+1),label+' toolbar')
+      assert(await $(':is(.aiur-build,.build-body)').evaluateAll(els=>els.length===2&&els.every(el=>el.scrollWidth<=el.clientWidth+1)),label+' page')
+      assert.deepEqual(await overlaps(),[],label)
+    }
     await filterAtScale(page,$)
   }
   if(width>960) {
@@ -224,9 +228,13 @@ async function reflow({page,width,$,hit}) {
   }
   const settings=await gear.boundingBox(), title=await $('.ax-title b').boundingBox()
   assert(settings.x+settings.width<=title.x||settings.y+settings.height<=title.y,'Settings clear of Build')
-  await hit('[data-v=list]')
-  await expect($('[data-v=list]')).toHaveAttribute('aria-selected','true')
-  await $('[data-v=kanban]').press('Enter')
+  await $('[data-v=kanban]').press('End')
+  await expect($('[data-v=build-order]')).toBeFocused()
+  await page.keyboard.press('ArrowRight')
+  await expect($('[data-v=graph]')).toBeFocused()
+  await page.keyboard.press('ArrowRight')
+  await expect($('[data-v=kanban]')).toBeFocused()
+  await page.keyboard.press('Enter')
   await expect($('[data-v=kanban]')).toHaveAttribute('aria-selected','true')
 }
 async function filteredViews({page,$,hit}) {
@@ -325,7 +333,7 @@ const pausedWorkers=phase=>async function pausedWorkers({page,width,$,hit}) {
 }
 try {
   const links=[await tracedWork(planning),frames[1]]
-  for(const width of [1440,320,390,820]) await run(width,width===320||width===820?'light':'dark','/build',reflow,'filters')
+  for(const width of [1440,320,390,520,820]) await run(width,width===320||width===820?'light':'dark','/build',reflow,'filters')
   for(const width of [320,390,1440]) await run(width,width===390?'light':'dark','/build',loaded)
   for(const width of [320,390,1440]) for(const theme of ['dark','light']) await run(width,theme,'/build',estimates,'estimates')
   for(const width of [320,390,1440]) for(const theme of ['dark','light']){

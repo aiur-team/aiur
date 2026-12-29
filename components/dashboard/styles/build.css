@@ -1704,8 +1704,14 @@ dialog.tk-backdrop::backdrop {
 @container bd (max-width: 70rem) {
   .bd-toolbar { flex-wrap: wrap; }
   .bd-toolbar .bd-filters { order: 3; flex-basis: 100%; }
-  .bd-toolbar .bd-bar-l { margin-left: 0; }
+  .bd-toolbar .bd-bar-l { margin-left: 0; max-width: 100%; }
   .bd-toolbar .bd-bar-r { margin-left: auto; max-width: 100%; flex-wrap: wrap; }
+  .bd-toolbar:has(.bd-list-shows) .bd-bar-l, .bd-toolbar .bd-list-group { max-width: 100%; flex-wrap: wrap; }
+  /* Trace arrives after the axis measures its viewport. Keep the row height stable. */
+  .bd-toolbar:has(.bd-zoom) .bd-bar-l {
+    flex: 1 1 min(100%, 18rem); min-width: 0;
+    overflow-x: auto; scrollbar-width: none; scroll-padding-inline: 1rem;
+  }
 } :scope[data-palette="gruvbox"] .bd-card {
   --ec: oklch(.74 .1 var(--h));
 } :scope[data-palette="gruvbox"][data-theme="light"] .bd-card {
@@ -1808,12 +1814,12 @@ dialog.tk-backdrop::backdrop {
   [data-node="build-root"].feature-list [data-node="bd-usage"] { display: none; }
   [data-node="build-root"].feature-list [data-node="bd-vp"] { height: auto; max-height: none; overflow: visible; }
 }
-@media (max-width: 480px) {
+@container bd (max-width: 30rem) {
   .bd-toolbar:has(.bd-list-shows) { flex-wrap: wrap; }
   .bd-toolbar:has(.bd-list-shows) .bd-bar-l { flex: 1 1 100%; flex-wrap: wrap; }
-  .bd-seg.bd-list-shows button { padding: 0 .5rem; }
-  .bd-seg.bd-list-shows button span { display: none; }
-  .bd-seg.bd-list-shows button svg { width: 15px; height: 15px; }
+  .bd-toolbar .bd-seg.bd-list-shows button { padding: 0 min(.5rem, 14px); }
+  .bd-toolbar .bd-seg.bd-list-shows button span { display: none; }
+  .bd-toolbar .bd-seg.bd-list-shows button svg { width: 15px; height: 15px; }
 }
 [data-node="build-root"] .bd-board { display: flex; flex-direction: column; gap: .9rem; min-width: 0; }
 @media (pointer: coarse) {
