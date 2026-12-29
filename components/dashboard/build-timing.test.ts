@@ -1,0 +1,165 @@
+import assert from 'node:assert/strict'
+import test, { type TestContext } from 'node:test'
+import { planningInput, projectPlanning } from '../build-activity-board/src/planning.ts'
+import { snapshot } from './examples/build/owner.mts'
+import { simulatedDOM } from './test/simulated-dom.ts'
+import { buildGantt } from './src/build-gantt.ts'
+import { mountBuild, type BuildHost } from './src/build.ts'
+
+type Read = NonNullable<BuildHost['times']>
+type Value = NonNullable<ReturnType<Read>>
+const hour = 3_600_000
+
+async function display(t: TestContext, values: Record<string,Partial<Value>>, view: 'Kanban' | 'Gantt' = 'Kanban') {
+  const root = simulatedDOM(t), frame = await snapshot({ planningInput, projectPlanning })
+  const life = new AbortController(), asked: string[] = []
+  let bend = (value: Value): Value | null => value
+  const times: Read = key => {
+    asked.push(key.id)
+    return values[key.id] ? bend({ stamp:{ ...frame.stamp }, ticket:key.id, generation:key.generation,
+      expiresAtMs:frame.stamp.expiresAtMs, ...values[key.id] }) : null
+  }
+  const host: BuildHost = {
+    path:'/build', binding:frame.binding, signal:life.signal, view,
+    now:()=>frame.now, current:()=>frame.stamp, read:()=>frame.answers[0],
+    times, views:{ Gantt:buildGantt({ times }) },
+  }
+  const mounted = mountBuild(root as unknown as HTMLElement,host)
+  if (mounted === 'invalidRoute') assert.fail('Invalid mount')
+  t.after(mounted.dispose)
+  const card = (id: string) => root.querySelectorAll('.bd-card').find(item=>item.dataset.id === id)!
+  const part = (id: string, name: string) => card(id).querySelector(name)
+  return { root, frame, host, life, asked, mounted, card, part,
+    words:(id: string) => card(id).all().map(item=>item.textContent).join(' '),
+    label:(id: string) => part(id,'.bd-in')!.title,
+    bend(next: typeof bend) { bend = next; return mounted.refresh() } }
+}
+
+// Work 3 is held at Q1. Work 2 is at Q2 and has a dependency outside the view. Work 4 is unranked. 1 is backlog, 5 runs, 6 is done.
+const known = {
+  2:{ complexity:5, points:8, estimateMs:3*hour }, 3:{ complexity:3, points:0, estimateMs:1.5*hour, overridden:true },
+  1:{ complexity:1, points:2.5 }, 5:{ complexity:4, points:3 }, 6:{ complexity:2, points:1 },
+}
+
+test('Kanban shows known complexity, points and estimates next to the queue status', async t => {
+  const h = await display(t,known)
+  for (const column of ['nq','hist']) h.root.all().find(item=>item.dataset.kcol === column)!.dispatchEvent(new Event('click'))
+  assert.deepEqual(['1','2','3','5','6'].map(id=>h.part(id,'.bd-cx')?.textContent),['❶','❺','❸','❹','❷'])
+  // The status keeps its own detail, so the values need another line here.
+  assert.equal(h.part('2','.bd-status')!.children[1].textContent,'Outside this view')
+  assert.equal(h.part('2','.kb-values')!.textContent,'≈3h · 8 pts')
+  assert.equal(h.part('3','.kb-values'),null)
+  assert.equal(h.part('3','.bd-status')!.children[1].textContent,'≈1.5h · 0 pts')
+  assert.equal(h.part('1','.bd-status')!.children[1].textContent,'2.5 pts')
+  assert.match(h.label('2'),/Q2 · Blocked · Outside this view.*Complexity 5 of 5 · 8 points · Estimate 3 hours/)
+  assert.match(h.label('5'),/Complexity 4 of 5 · 3 points/)
+  assert.doesNotMatch(h.words('5'),/pts/)
+  assert.match(h.label('6'),/Complexity 2 of 5 · 1 point$/)
+})
+
+test('an override shows its cue and no reason', async t => {
+  const h = await display(t,{ ...known, 2:{ points:1, overridden:true } })
+  h.bend(value=>Object.assign(value,{ reason:'Private reason' }))
+  assert.match(h.words('3'),/Estimate overridden/)
+  assert.match(h.label('3'),/Estimate 1.5 hours, overridden/)
+  assert.doesNotMatch(h.words('2')+h.label('2'),/overridden/,'an override without its estimate')
+  assert.doesNotMatch(h.root.all().map(item=>item.textContent+item.title).join(),/Private reason/)
+})
+
+test('missing and invalid values stay unknown and keep the known ones', async t => {
+  const h = await display(t,{ 2:{ points:5 }, 3:{ estimateMs:2*hour } })
+  assert.equal(h.part('2','.bd-cx')!.textContent,'—')
+  assert.equal(h.part('2','.kb-values')!.textContent,'5 pts')
+  assert.equal(h.part('3','.bd-status')!.children[1].textContent,'≈2h')
+  assert.match(h.label('2'),/Complexity unknown · 5 points · Estimate unknown/)
+  assert.match(h.label('4'),/Complexity unknown · Points unknown · Estimate unknown/)
+  assert.doesNotMatch(h.words('4'),/pts|≈/)
+  const bad: Record<string,unknown>[] = [
+    ...[0,6,2.5,-1,NaN,'3'].map(complexity=>({ complexity })),
+    ...[-1,NaN,Infinity,'5',null].map(points=>({ points })),
+    ...[0,-1,NaN,1.5,'9'].map(estimateMs=>({ estimateMs })),
+  ]
+  for (const value of bad) {
+    const h = await display(t,{ 3:value as Partial<Value> }), at = JSON.stringify(value)+String(Object.values(value)[0])
+    assert.match(h.label('3'),/Complexity unknown · Points unknown · Estimate unknown/,at)
+    assert.equal(h.part('3','.bd-cx')!.textContent,'—',at)
+    assert.doesNotMatch(h.words('3'),/pts|≈/,at)
+  }
+})
+
+test('a board without a provider stays as it was', async t => {
+  const h = await display(t,known)
+  delete h.host.times
+  h.asked.length = 0
+  assert(h.mounted.refresh())
+  assert.equal(h.root.querySelector('.bd-cx'),null)
+  assert.doesNotMatch(h.label('2'),/Complexity|oints|Estimate/)
+  assert.deepEqual(h.asked,[])
+})
+
+test('compact cards keep the values in their name only', async t => {
+  const h = await display(t,known)
+  h.root.all().find(item=>item.dataset.ksize === 'line')!.dispatchEvent(new Event('click'))
+  assert.equal(h.root.querySelector('.bd-cx'),null)
+  assert.doesNotMatch(h.words('2'),/pts|≈/)
+  assert.match(h.label('2'),/Complexity 5 of 5 · 8 points · Estimate 3 hours/)
+})
+
+test('a value for other access, another ticket or an older plan stays unknown in Kanban and Gantt', async t => {
+  const stale: [string,(value: Value) => Value | null][] = [
+    ...(['actor','account','project','repository','grantRevision','executor','epoch','grant','queueRevision',
+      'orderRevision','activityRevision'] as const).map(key=>
+      [key,(value: Value)=>({ ...value,stamp:{ ...value.stamp,[key]:'other' } })] as [string,(value: Value) => Value]),
+    ['stamp generation',value=>({ ...value,stamp:{ ...value.stamp,generation:value.stamp.generation-1 } })],
+    ['ticket generation',value=>({ ...value,generation:'older' })],
+    ['ticket',value=>({ ...value,ticket:'99' })],
+    ['expiry',value=>({ ...value,expiresAtMs:value.expiresAtMs-1 })],
+    ['no expiry',value=>({ ...value,expiresAtMs:NaN })],
+    ['missing',()=>null],
+    ['failed',()=>{ throw Error('Offline') }],
+  ]
+  for (const view of ['Kanban','Gantt'] as const) {
+    const h = await display(t,known,view)
+    const shown = () => /Estimate 3 hours|≈ 3h 0m/.test(h.label('2'))
+    assert(shown(),view)
+    for (const [name,change] of stale) {
+      // Only ticket 2 gets a bad value. The next card keeps its good one.
+      assert(h.bend(value=>value.ticket === '2' ? change(value) : value),name)
+      assert(!shown(),view+' · '+name)
+      assert.match(h.label('2'),/Estimate unknown/,view+' · '+name)
+      assert.match(h.label('3'),/Estimate 1.5 hours|≈ 1h 30m/,view+' · '+name)
+    }
+    assert(h.bend(value=>value))
+    assert(shown(),view+' recovers')
+  }
+})
+
+test('a host that reuses its reading cannot change a value after the check', async t => {
+  for (const view of ['Kanban','Gantt'] as const) {
+    const h = await display(t,known,view), { current } = h.host
+    let held: Value | undefined, swaps = 0
+    h.host.current = () => {
+      // The check of the stamp runs host code. The host now fills the same object for another ticket.
+      if (held) { Object.assign(held,{ estimateMs:99*hour, complexity:1, points:99 }); held = undefined; swaps++ }
+      return current()
+    }
+    assert(h.bend(value=>{ held = value; return value }))
+    assert(swaps>0,view)
+    assert.match(h.label('2'),/Estimate 3 hours|≈ 3h 0m/,view)
+    assert.doesNotMatch(h.root.all().map(item=>item.title).join(),/99/,view)
+  }
+})
+
+test('access that ends during a reading leaves no value', async t => {
+  for (const view of ['Kanban','Gantt'] as const) for (const lose of ['abort','revoke'] as const) {
+    const h = await display(t,known,view)
+    h.asked.length = 0
+    assert.equal(h.bend(value=>{
+      if (lose === 'abort') h.life.abort()
+      else h.host.current = () => null
+      return value
+    }),false)
+    assert.equal(h.asked.length,1,'the host is not asked again without access')
+    assert.doesNotMatch(h.root.all().map(item=>item.textContent+item.title).join(),/pts|≈|Estimate|points/,view+lose)
+  }
+})

@@ -133,6 +133,23 @@ host.view = 'Timeline'
 
 All tabs use the same authorized planning projection and ticket controller. For run progress, provide one scoped reader as `host.runs` for Kanban. Pass that same reader to List and Timeline, or as `runs` to Gantt and Build order. Kanban needs only the shared stylesheet. See `host.ts` for the binding and `owner.mts` for the Run Snapshots source. Pin the assignment independently of the observed run. Provide only the authorized fields shown. Cap the host stamp to the earliest owner and progress expiry, and advance generation whenever that evidence changes. Missing or mismatched readings leave progress unknown.
 
+## Show complexity, points and estimates
+
+Set `host.times` to show values your estimate owner has already resolved on Kanban cards. You can pass the same reader to Gantt.
+
+```ts
+host.times = key => ({
+  stamp, ticket: key.id, generation: key.generation, expiresAtMs,
+  complexity: 3, points: 0, estimateMs: 5_400_000, overridden: true,
+})
+```
+
+Return the stamp the values were read under, not the current one. Put the override in `estimateMs` and set `overridden`. The card shows a cue without a reason, so keep the reason in your own view.
+
+Complexity is a whole number from 1 to 5. Zero points is a known value. An estimate must be more than zero. Leave out what you do not know: the card shows unknown and never works a value out from labels, rank or points. A stale, expired or mismatched answer hides every value for that ticket. Without `times`, the cards stay as they are.
+
+Medium cards show the values. Small cards include them in the accessible name and tooltip.
+
 ## Trace dependencies
 
 In Timeline or Gantt, turn on **Trace**. Hover or focus a ticket to highlight its prerequisites and dependents. The arrows count visible tickets in each direction. A star marks a chain with a known dependency outside the view. Tap or press Space to pin the trace. Enter or a second tap opens the ticket. Escape clears the trace.

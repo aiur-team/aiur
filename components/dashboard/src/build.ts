@@ -2,7 +2,7 @@ import type { Scope } from '../shell.ts'
 import type { BuildHistory, BuildPresentation } from './build-links.ts'
 import { kanban, step, ticketPlan, ticketNeighbors, type Board, type Projection, type Ticket } from './build-board.ts'
 import { controls, filterBoard, liveButton, toolbar, type Filters, type View } from './build-controls.ts'
-import { agentTags, reading, type RunReads } from './build-readings.ts'
+import { agentTags, reading, timing, type RunReads, type TimingRead } from './build-readings.ts'
 import { node, rememberScroll, restoreFocus } from './build-dom.ts'
 import { shell, usageUnavailable, type Page, type Theme } from './build-shell.ts'
 
@@ -65,6 +65,8 @@ export type BuildHost = {
   views?: Partial<Record<Exclude<View, 'Kanban'>, Slot>>
   panels?: Partial<Record<'usage' | 'workers' | 'status' | 'revision', Slot>>
   runs?: RunReads
+  /** Complexity, points and estimates for Kanban. Without it the cards leave them out. */
+  times?: TimingRead
   /** Optional Settings control for one independently authorized Project Runtime instance. */
   newStarts?: (view: Pick<BuildView,'stamp'|'signal'|'lifetime'|'current'|'accepts'> &
     { menu: HTMLElement, heading: HTMLElement }) => void
@@ -305,7 +307,7 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
   function paint(data: Render, owner: AbortController, focus?: string) {
     const { all, stamp } = data, { signal } = owner
     const gate = { stamp, signal, current:()=>current(owner), accepts:(sample: BuildStamp)=>!!matches(stamp,sample) && current(owner) }
-    const runs = host.runs
+    const { runs, times } = host
     const openCommands = host.links?.Commands
     const requests = typeof openCommands === 'function' ? requestCount(host,stamp) : undefined
     const selectedRows = filterBoard(all,state.filters,filter=>gate.current() ? read(host,stamp,filter) : undefined,
@@ -384,7 +386,8 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
       const openCard = host.ticket ? (row: Ticket, origin: HTMLElement) => show(row, origin, owner, {board,hue}) : undefined
       draw(vp,view => {
         const more = () => change(() => { state.count += step },'more')
-        const grid = kanban(board,display,more,openCard,{ hue, read:row => reading(view,row,runs), tags:row => agentTags(view,row,runs) })
+        const grid = kanban(board,display,more,openCard,{ hue, read:row => reading(view,row,runs), tags:row => agentTags(view,row,runs),
+          values:times && (row => timing(view,row,times) ?? {}) })
         if (view.current()) vp.append(grid)
       })
     } else {
