@@ -63,7 +63,8 @@ function issueProgress(order: OrderReview) {
     lanes.set(lane,counts)
   }
   if (seen.size !== members.size) return
-  const title = order.complete && facts.title.trim() ? facts.title.trim() : 'Visible tickets'
+  const sameCollection = order.complete && facts.rows.length === seen.size
+  const title = sameCollection && facts.title.trim() ? facts.title.trim() : 'Visible tickets'
   return { title, total, lanes }
 }
 

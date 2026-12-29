@@ -39,7 +39,12 @@ function fixture(interactive: boolean) {
         const rows = [{ id:a.id, generation:a.generation, done:true }, { id:b.id, generation:b.generation, done:false }]
         data.issues = { title:'Public project', revision:data.revision, repository:data.repository, rows }
         if (name === 'default') delete data.issues
-        if (name === 'filtered') { data.tickets = [b]; data.links = []; data.complete = false }
+        if (name === 'filtered' || name === 'local') {
+          data.tickets = [b]
+          data.links = []
+          data.complete = name === 'local'
+        }
+        if (name === 'closed') rows[0].done = false
         if (name === 'reopened') { a.state = 'open'; rows[0].done = false; b.state = 'not_planned' }
         if (name === 'different') rows[0].generation = 'other'
         if (name === 'missing') rows.pop()
@@ -48,7 +53,7 @@ function fixture(interactive: boolean) {
         if (name === 'repository') data.issues.repository = 'other'
         if (name === 'revision') data.issues.revision = 'stale'
         if (name === 'malformed') rows[0].done = 'true'
-        reviewOrder(document.querySelector('main'),data)
+        reviewOrder(document.querySelector('main'),data, ${interactive ? 'select' : 'undefined'})
       }
       globalThis.kit = true
     </script>`
@@ -56,7 +61,13 @@ function fixture(interactive: boolean) {
 
 function measureIssues() {
   const root = document.querySelector('main')!
+  function fraction() {
+    const bar = root.querySelector<HTMLElement>('.aiur-bo-bar')!
+    return bar.querySelector('span')!.getBoundingClientRect().width / bar.clientWidth
+  }
   const read = () => ({
+    fraction: fraction(),
+    qualifier: root.textContent?.includes('Issue completion only'),
     title: root.querySelector('h2')!.textContent,
     label: root.querySelector('[data-section="progress"] [role="img"]')?.getAttribute('aria-label'),
     percent: root.querySelector<HTMLElement>('.aiur-bo-bar')!.style.getPropertyValue('--bo-pct'),
@@ -65,24 +76,29 @@ function measureIssues() {
     width: root.scrollWidth <= root.clientWidth,
   })
   const update = (window as unknown as { update: (variant: string) => void }).update
-  return ['default','public','filtered','reopened','different','missing','refused','duplicate','repository','revision','malformed'].map(name => {
+  return ['default','public','filtered','local','closed','reopened','different','missing','refused','duplicate','repository','revision','malformed'].map(name => {
     update(name)
     return read()
   })
 }
 
 function assertIssues(result: ReturnType<typeof measureIssues>) {
-  const [legacy, all, subset, reopened, ...uncertain] = result
+  const [legacy, all, subset, local, closed, reopened, ...uncertain] = result
   assert.equal(legacy.title, 'Guide')
   assert.equal(legacy.label, 'Progress unknown')
   assert.equal(all.title, 'Public project')
   assert.equal(all.label, '1 of 2 tickets complete')
   assert.equal(all.percent, '50%')
+  assert.equal(all.qualifier, true)
+  assert.ok(Math.abs(all.fraction - .5) < .01)
   assert.deepEqual(all.lanes, ['1 of 1 ticket complete','0 of 1 ticket complete'])
   assert.equal(all.compact, true)
   assert.equal(subset.title, 'Visible tickets')
   assert.equal(subset.label, '0 of 1 ticket complete')
   assert.equal(subset.percent, '0%')
+  assert.deepEqual(local, subset)
+  assert.equal(closed.label, '0 of 2 tickets complete')
+  assert.equal(closed.fraction, 0)
   assert.equal(reopened.label, '0 of 2 tickets complete')
   assert.ok(uncertain.every(row => row.label === 'Progress unknown' && !row.percent))
   assert.ok(result.every(row => row.width))
@@ -126,12 +142,15 @@ test('the host stays narrow while all ticket columns and keyboard actions remain
           assert.equal(view.scrolls, width < 672)
           assert.ok(view.visible)
           assert.equal(view.relation, 'Depends on #1')
-          if (!mode && width === 1280) {
-            await page.resize(320)
-            assertIssues(await page.run(measureIssues))
-          }
-          if (mode) {
-            await page.run(() => document.querySelector('button')!.focus())
+          assertIssues(await page.run(measureIssues))
+          for (const variant of ['public','default']) {
+            await page.run((name: string) => {
+              const host = window as unknown as { update: (name: string) => void }
+              host.update(name)
+              document.querySelector('output')!.value = ''
+              document.querySelector('button')!.focus()
+            },variant)
+            if (!mode) continue
             for (const id of ['1', '2']) {
               await page.press('Tab')
               if (await page.run(() => document.activeElement?.role === 'region')) await page.press('Tab')
