@@ -123,7 +123,7 @@ export function transcript(source: string, history: History | undefined, detail:
       const author = source === 'review' ? 'Review' : !attempt ? 'Activity' : active?.id === attempt ? active.worker : 'Earlier attempt'
       const label = mine ? 'Operator · '+reply.delivery+(active?.id === attempt ? '' : ' · earlier attempt') : author
       const time = entry.atMs === null ? '' : new Date(entry.atMs).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})
-      const row = node('article', mine ? 'cv-op' : 'cv-say')
+      const row = node('article', mine ? 'cv-op' : source==='chat' && !attempt ? 'cv-say cv-activity' : 'cv-say')
       row.append(node('small','',time ? label+' · '+time : label), node('p','',entry.text))
       log.append(row)
     }
@@ -132,5 +132,5 @@ export function transcript(source: string, history: History | undefined, detail:
     position?.draw(entries,from,end)
   }
   draw(initial.end,initial.missing)
-  return { log,position }
+  return { log:position?.view ?? log,position }
 }
