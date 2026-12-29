@@ -23,7 +23,9 @@ const languages = ['typescript', 'bash', 'rust']
 const tools = ['read', 'edit', 'test']
 const fields = ['original', 'followUp', 'role', 'base', 'languages', 'paths', 'tools', 'scope', 'stop', 'check']
 
-type Original = { title: string, paths: readonly string[], gates: readonly string[], order: string, reuse: string, verify: string
+type Original = { title: string, paths: readonly string[], gates: readonly string[], order: string, reuse: string
+  /** Read a supplied verdict or run the local model once the catalog admits this scope. */
+  verify: string | (() => string)
   /** True only if the catalog lets a maintainer take this original itself. Anything else refuses. */
   direct?: boolean }
 
@@ -161,6 +163,8 @@ export function prepareAssignment(value: unknown, checkout: Checkout) {
       const extra = input.paths.find(path => !source.paths.includes(path))
       need(!extra, 'Outside original #' + original + ': ' + extra + '.')
     } else need(!checkout.known(followUp), '#' + followUp + ' has its own packet. Use node docs/v1.mts ' + followUp + '.')
+    const { verify } = source
+    const verdict = typeof verify === 'function' ? verify() : verify
     const guides = instructions(input, checkout)
     exact()
     const outside = source.paths.filter(path => !input.paths.includes(path))
@@ -177,7 +181,7 @@ export function prepareAssignment(value: unknown, checkout: Checkout) {
       '## Original #' + original + ' · reference only, grants nothing',
       source.title + (gates && !own ? '\n' + gates : ''),
       outside.length ? 'Paths of the original that are not in this scope · ' + outside.join(', ') : '',
-      '### Order', source.order, '### Reuse', source.reuse, '### Verify', source.verify,
+      '### Order', source.order, '### Reuse', source.reuse, '### Verify', verdict,
       'Full brief on demand · node docs/v1.mts ' + original,
       '## Not checked here',
       'The lead checks live · owner scope, holds, claims, overlapping PRs, the worker and its permissions.\n' +
@@ -253,7 +257,7 @@ export function assign(file: string | undefined, planner: Planner) {
     known: id => planner.known(String(id)),
     original(id) {
       const source = planner.original(String(id))
-      return source && { ...source, verify: modelLimits(root, id) }
+      return source && { ...source, verify: () => modelLimits(root, id) }
     },
   })
   if (result.kind === 'refused') return refuse(result.reason)
