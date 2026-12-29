@@ -175,11 +175,23 @@ async function returnAfterRelease(db) {
   assert.deepEqual(await check(), { status: 'withheld' })
   assert.equal(admit(), 'denied')
   grant = { ...grant, actions }
-  // The reply is lost after the save. The next check finds the hold gone, and the rank came back once.
-  const first = observe
-  assert.deepEqual(await checkDeferrals(planner, { async observe(asked) { lost = true; return first(asked) } }, authority), { status: 'uncertain' })
-  lost = false
-  assert.deepEqual(await check(), { status: 'checked', ended: [], waiting: [] })
-  assert.deepEqual([ticket.deferrals, ticket.priority, ticket.attempt], [[], { rank: 2, decision: 'p1' }, null])
+  // Two checks overlap, and the save that ends the hold loses its reply. The other one still proposes the rank from the receipt.
+  const both = Promise.withResolvers()
+  let looking = 0
+  const together = () => checkDeferrals(planner, { async observe(asked) {
+    if (++looking === 2) { lost = true; both.resolve() }
+    await both.promise
+    return observe(asked)
+  } }, { transact(where, apply) { try { return authority.transact(where, apply) } finally { if (looking === 2) lost = false } } })
+  const restore = { version: 'r2', rank: 2, decision: 'p1' }, proposed = { status: 'checked', ended: [], waiting: [], restore }
+  assert.deepEqual(await Promise.all([together(), together()]), [{ status: 'uncertain' }, proposed])
+  assert.deepEqual([ticket.deferrals, ticket.priority.rank, ticket.attempt], [[], 50, null])
+  // Simulated queue: it takes the rank under the same decision. A newer decision ends the proposal instead.
+  assert.deepEqual(await check(), proposed)
+  const { priority } = ticket
+  ticket.priority = { rank: 1, decision: 'p2' }
+  assert.equal('restore' in await check(), false)
+  ticket.priority = { ...priority, rank: restore.rank }
+  assert.equal('restore' in await check(), false)
   assert.deepEqual([admit(), admit()], [{ attempt, admitted: true }, { attempt, admitted: false }])
 }

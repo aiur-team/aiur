@@ -12,12 +12,15 @@ export type DeferRequest = Target & {
   key: string, revision: string, reason: string, reviewAtMs: number, end: DeferralEnd, step?: string, replaces?: string
 }
 
-/** The stored request, the version that it created and, later, what ended this version. */
-export type DeferralReceipt = { intent: DeferRequest, version: string, ended?: { atMs: number, receipt: string } }
+/** The stored request, the version that it created and, later, what ended this version and which rank should return with it. */
+export type DeferralReceipt = {
+  intent: DeferRequest, version: string, ended?: { atMs: number, receipt: string, restore?: Priority }
+}
 
 /**
- * The locked ticket record. Keep the receipts across restarts. `priority` is the current rank in the queue, with the last
- * decision about it. A person or a policy that sets a rank also gives it a new decision. An automatic move keeps the old one.
+ * The locked ticket record. Keep the receipts across restarts. `priority` is read from the queue, which alone owns the order:
+ * the current rank and the last decision about it. A person or a policy that sets a rank also gives it a new decision.
+ * An automatic move keeps the old one.
  */
 export type DeferralJournal = Omit<Snapshot, 'deferrals'> & {
   deferrals: readonly Deferral[], deferralReceipts: Map<string, DeferralReceipt>, priority: Priority
@@ -26,7 +29,7 @@ export type DeferralJournal = Omit<Snapshot, 'deferrals'> & {
 /** `defer` creates and renews holds. `end` clears a hold whose end was proven, and renews the hold of another person. */
 type Grant = Target & { actions: readonly ('defer' | 'end')[], expiresAtMs: number }
 
-/** Serialize the ticket record, its rank and the authenticated grant. Sample atMs under the lock. */
+/** Serialize the ticket record and the authenticated grant, with the rank as the queue shows it now. Sample atMs under the lock. */
 export interface DeferralAuthority {
   /** Apply once synchronously. Save the record, then return that decision. Give a never-used revision, or null if unsupported. */
   transact<T>(target: Target, apply: (current: DeferralJournal, grant: Grant | null, nextRevision: string | null) => T): T
@@ -46,7 +49,8 @@ export type DeferralSources = {
 
 type Refused = { status: 'withheld' | 'uncertain' }
 type Waiting = { version: string, state: 'not yet' | 'unknown' }
-type Checked = { status: 'checked', ended: string[], waiting: Waiting[], restored?: number, nextCheckAtMs?: number }
+type Restore = Priority & { version: string }
+type Checked = { status: 'checked', ended: string[], waiting: Waiting[], restore?: Restore, nextCheckAtMs?: number }
 
 const withheld = { status: 'withheld' } as const
 const text = (value: unknown): value is string => typeof value === 'string' && value.trim() !== ''
@@ -82,6 +86,12 @@ function locked<T extends { status: string }>(input: Target, action: Grant['acti
   }
 }
 
+/** The rank that should return after the last hold, if nobody decided on the rank since then. The newest receipt has it. */
+function restoring({ deferralReceipts, priority }: DeferralJournal): Restore | undefined {
+  const last = [...deferralReceipts.values()].findLast(({ ended }) => ended?.restore?.decision === priority.decision)
+  return last && { version: last.version, ...last.ended!.restore! }
+}
+
 const fields = ['actor', 'end', 'generation', 'key', 'reason', 'ref', 'replaces', 'reviewAtMs', 'revision', 'scope', 'step']
 
 /**
@@ -100,9 +110,10 @@ export function deferTicket(request: DeferRequest, authority: DeferralAuthority)
     if (revision !== current.revision || reviewAtMs <= current.atMs) return withheld
     if (step !== undefined && !evidence.steps.some(({ id }) => id === step)) return withheld
     if (replaces !== undefined && (!prior || prior.step !== step || (prior.actor !== actor && !grant.actions.includes('end')))) return withheld
-    // An earlier hold on this ticket still knows the rank from before the queue moved it.
-    const saved = deferrals.find(held => held.priority.decision === priority.decision)?.priority ?? priority
-    const hold: Deferral = { version: next, actor, reason, reviewAtMs, end, priority: { ...saved }, ...(step !== undefined && { step }) }
+    // An earlier hold on this ticket still knows the rank from before the queue moved it, also if that rank never returned.
+    const saved = deferrals.find(held => held.priority.decision === priority.decision)?.priority ?? restoring(current) ?? priority
+    const { rank, decision } = saved
+    const hold: Deferral = { version: next, actor, reason, reviewAtMs, end, priority: { rank, decision }, ...(step !== undefined && { step }) }
     current.deferrals = [...deferrals.filter(held => held !== prior), hold]
     current.deferralReceipts.set(key, { intent, version: next })
     current.revision = next
@@ -113,7 +124,9 @@ export function deferTicket(request: DeferRequest, authority: DeferralAuthority)
 /**
  * Look up the end of every hold on a ticket and clear only the versions whose exact end was proven.
  * Call it after an event, after a restart and at `nextCheckAtMs`. A repeated call changes nothing. It never starts a worker.
- * @returns The ended versions, and the rank if the last hold ended and gave it back. Without `nextCheckAtMs` no hold is left.
+ * @returns The ended versions. `restore` proposes the rank for the queue once no hold is left, until `priority` shows this rank
+ * or a newer decision. Use its version as the key of the queue change, so that a repeated proposal moves the ticket only once.
+ * Without `nextCheckAtMs` no hold is left.
  * After `uncertain` or `withheld`, check again within the same interval.
  */
 export async function checkDeferrals(ticket: Target, { observe, catchUpMs = 300_000 }: DeferralSources, authority: DeferralAuthority): Promise<Checked | Refused> {
@@ -144,15 +157,14 @@ export async function checkDeferrals(ticket: Target, { observe, catchUpMs = 300_
       if (date !== undefined && date > atMs) nextCheckAtMs = Math.min(nextCheckAtMs, date)
     }
     const result: Checked = { status: 'checked', ended: ended.map(({ version }) => version), waiting }
-    if (waiting.length) result.nextCheckAtMs = nextCheckAtMs
-    if (!ended.length) return result
-    current.deferrals = deferrals.filter(hold => !ended.includes(hold))
-    current.revision = next
-    const saved = ended.find(hold => hold.priority.decision === priority.decision)?.priority
-    if (!waiting.length && saved) {
-      current.priority = { ...saved }
-      result.restored = saved.rank
+    if (ended.length) {
+      current.deferrals = deferrals.filter(hold => !ended.includes(hold))
+      current.revision = next
     }
-    return result
+    if (waiting.length) return { ...result, nextCheckAtMs }
+    const last = ended.find(hold => hold.priority.decision === priority.decision)
+    for (const { version, ended: end } of current.deferralReceipts.values()) if (end && last?.version === version) end.restore = { ...last.priority }
+    const restore = restoring(current)
+    return restore && restore.rank !== priority.rank ? { ...result, restore } : result
   })
 }

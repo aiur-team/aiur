@@ -76,7 +76,7 @@ export async function story(dir: string, print: (step: string, result: unknown) 
 
   const request = { ...planner, key: 'hold-1', revision: 'r1', reason: 'needs release 5', reviewAtMs: 7 * 24 * 60 * minute, end: release5 }
   print('hold until release 5', deferTicket(request, tickets.authority))
-  tickets.change(current => { current.priority = { ...current.priority, rank: 40 } })
+  tickets.change(({ priority }) => { priority.rank = 40 })
   print('the queue moved it down', next())
 
   // While someone listens, an event starts a check at once. This one is about another target.
@@ -91,7 +91,10 @@ export async function story(dir: string, print: (step: string, result: unknown) 
   print('release 5 on prod, nobody listens', 'event missed')
   clock.ms = 5 * minute
   tickets = openTickets(file, clock)
-  print('a new process checks after five minutes', await check())
+  const found = await check()
+  print('a new process checks after five minutes', found)
+  // Simulated: the queue moves the ticket once per version, and only if the decision is still the same.
+  tickets.change(({ priority }) => { if ('restore' in found && found.restore?.decision === priority.decision) priority.rank = found.restore.rank })
   print('the ticket can go on, and nothing was started', next())
   print('the same check again', await check())
   tickets.close()
