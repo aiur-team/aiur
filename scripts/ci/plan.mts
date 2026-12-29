@@ -36,6 +36,7 @@ function checksFor(diff: string[], head: Tree, all: string[]) {
   for (const path of diff) {
     if (repository.test(path)) keep.add(path)
     if (path === 'scripts/packages/consumer-types.mts') add('package-types')
+    if (/^scripts\/packages\/(?:installs|isolated|pack|check)\.mts$/.test(path)) add('packages-parallel')
     if (/^(?:components|checks|scripts|docs\/formal)\//.test(path)) add('source')
     if (path.endsWith('.md') || !head.has(path)) add('links')
     if (/^\.agents\/skills\/|\/SKILL\.md$/.test(path)) add('evidence', 'skills','runtime-plan','source','verification')
