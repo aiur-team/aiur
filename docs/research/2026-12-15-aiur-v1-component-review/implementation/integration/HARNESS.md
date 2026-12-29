@@ -27,6 +27,8 @@ Keep the following variants in the existing direct and failure cases. A local ex
 
 A permitted operation can narrow the scope it uses. Asking for an additional capability is a new decision for that effect. Never widen the old grant on resume. A worktree protects day-to-day edits, but Git [shares refs and usually repository configuration](https://github.com/git/git/blob/2b8f67cf026274450a444a363100d33b45040298/Documentation/git-worktree.adoc#L301-L338). Prefer existing provider or OS restrictions. Anthropic’s [sandbox runtime](https://github.com/anthropic-experimental/sandbox-runtime/blob/49abe53d05cc28c6de5cf9d556aa397598608ffd/README.md#L113-L128) separates read, write and network permissions. Its default read scope demonstrates why checking write limits alone is insufficient. Remote connectors require their own grant checks. No package selection follows from this review.
 
+**When the worker finishes during a disconnect**, [trace the result back to the parent](NANOCODE.md#replay-one-lost-receipt). A finished worker can appear in a list even if its answer was cut from the parent’s input. Check the consuming turn, explicit task acceptance and independent verification separately.
+
 ## Suggest the right help for one step
 
 In a space battle, an impact sounds twice. The lead suggests an audio role, the project's mixing guide and high effort because diagnosis may require both playback and event inspection. [Build Order #9211](https://github.com/aiur-team/aiur/issues/9211) preserves the suggested role separately from the explicit assignment and inherited guidance. If combat already emits two hits, send that finding to its owner. The audio worker can still test a single cue.

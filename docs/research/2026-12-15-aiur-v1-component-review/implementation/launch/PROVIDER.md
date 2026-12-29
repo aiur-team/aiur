@@ -82,6 +82,8 @@ For [#9064](https://github.com/aiur-team/aiur/issues/9064), bind the reservation
 | Identity or terminal evidence cannot survive client loss | Check for an existing independent owner first. An opaque SDK wrapper cannot create evidence the provider never exposes. |
 | Only simulations pass | Record the passing fixture and missing live case separately. Continue unrelated local work. No self-build on this route. |
 
+**Child result check for [#9064](https://github.com/aiur-team/aiur/issues/9064).** In a [queued child](../integration/NANOCODE.md#what-the-parent-can-observe) fixture, withhold capacity. A start report alone leaves the actual start unconfirmed. Release capacity, then lose the accepted turn’s reply. A fresh reader must identify the original turn or report uncertainty without another submission. Check the output independently even if the answer fits its schema. Live qualification remains on hold.
+
 ## Conditional scope correction
 
 If a named caller still needs launch after a failed control, **propose one correction to BO-01**. Check open work first. If no existing adapter owns it, the smallest additional outcome is to bind one local native provider to the three reviewed exports. Proposed owner file `components/group-runner/src/run.ts` with `run` and its adjacent test. Inputs are the existing scoped reservation, prepared payload, deadline and selected provider. Outputs are the original attempt, monotonic events and independently attributable terminal evidence or a typed refusal. Keep a second adapter, package publishing, coordination service and new public flags out.

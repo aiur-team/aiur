@@ -4,7 +4,7 @@
     "features": [
       ["Prepare the first turn","Check the role, skills, model and effort before sending the first prompt."],
       ["Enforce run limits","Check tools and permissions. On entry or resume, show time left, the spend cap and any verified balance."],
-      ["Recover the same run","Find the run by task key. Check which outputs arrived and whether the worker and its tools stopped."]
+      ["Recover the same run","Find the run by task key. Check its start, outputs and whether the worker and tools stopped."]
     ],
     "diagram": {
       "input": ["chat-bubble-bottom-center-text","Prompt"],
@@ -26,7 +26,7 @@
       ["progress_interval_seconds",300,"Ask a local worker every five minutes. Its next ordinary turn can answer. Zero disables requests."]
     ]},
     "example": ["Ask a coding agent to delegate a failing test to a worker using your approved Claude or Codex subscription.","Reconnect to the same worker to check the report and exit status. No separate API key is needed."],
-    "recovery": ["The launch reply never arrived","Look up the original run by key and keep any replacement on hold while its status is uncertain."]
+    "recovery": ["The launch reply never arrived","Check the original task key. A queue entry alone cannot confirm a start. Hold a replacement until you know."]
   },
   {
     "id": "BO-02",
