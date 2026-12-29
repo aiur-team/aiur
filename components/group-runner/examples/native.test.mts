@@ -239,6 +239,20 @@ if (import.meta.main && process.argv.length > 2 && process.argv[2] !== '--offlin
     assert.equal(plan.current(), false)
   })
 
+  test('allowance must outlast the original writer even when the wall clock moved during setup', async t => {
+    t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 })
+    const deadline = Date.now() + 30_000
+    t.mock.timers.setTime(980_000)
+    const { rateLimits, rpc } = trialData()
+    rateLimits.primary.resetsAt = 1015
+    await assert.rejects(() => readPlan(rpc, 30_000, deadline), /allowance/)
+    rateLimits.primary.resetsAt = 1031
+    rateLimits.secondary = { ...rateLimits.primary, resetsAt: 1030 }
+    await assert.rejects(() => readPlan(rpc, 30_000, deadline), /allowance/)
+    rateLimits.secondary = { ...rateLimits.primary }
+    assert.equal((await readPlan(rpc, 30_000, deadline)).current(), true)
+  })
+
   test('a slow wall clock cannot rearm an elapsed turn deadline', t => {
     t.mock.timers.enable({ apis: ['setTimeout'] })
     t.mock.method(Date, 'now', () => 100)

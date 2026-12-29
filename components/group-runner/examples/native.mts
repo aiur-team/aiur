@@ -48,7 +48,7 @@ async function submit(root: string, scenario: Scenario, runner: Runner, live?: S
   let guard: ReturnType<typeof guardTurn> | undefined
   let calls = 0, status = '', exit: Awaited<ReturnType<typeof server.close>>
   try {
-    const plan = live ? await readPlan(server, 30_000) : undefined
+    const plan = live ? await readPlan(server, 30_000, job.deadlineMs) : undefined
     if (plan) {
       job.account = 'dedicated-plan'
       job.route = 'codex-subscription'

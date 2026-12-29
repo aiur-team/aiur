@@ -68,10 +68,11 @@ export function boundedClock() {
 }
 
 /** Only a current personal plan with one unambiguous bucket. No raw reply leaves this function. */
-export async function readPlan(server: Reader, remainingMs: number) {
+export async function readPlan(server: Reader, remainingMs: number, writerDeadline = 0) {
   const clock = boundedClock(), observed = clock()
   const current = () => Date.now() >= observed && clock() - observed < 10_000
-  if (!Number.isSafeInteger(remainingMs) || remainingMs <= 0 || remainingMs > 30_000) throw new TrialHold('invalid time limit')
+  if (!Number.isSafeInteger(writerDeadline) || writerDeadline < 0 ||
+      !Number.isSafeInteger(remainingMs) || remainingMs <= 0 || remainingMs > 30_000) throw new TrialHold('invalid time limit')
   const info = record(await server.call('account/read', { refreshToken: false }))
   if (info.account === null) throw new TrialHold('sign in to the private profile')
   const account = record(info.account)
@@ -94,7 +95,7 @@ export async function readPlan(server: Reader, remainingMs: number) {
   if (hasCredits !== false || unlimited !== false ||
       typeof balance !== 'string' || !/^0+(\.0+)?$/.test(balance))
     throw new TrialHold('paid fallback not excluded')
-  const deadline = clock() + remainingMs
+  const deadline = Math.max(writerDeadline, clock() + remainingMs)
   if (!current() || !headroom(bucket.primary, deadline) ||
       (bucket.secondary !== null && !headroom(bucket.secondary, deadline)))
     throw new TrialHold('insufficient or stale allowance')
