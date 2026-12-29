@@ -309,7 +309,12 @@ export async function coverOutcome({ project, ref, version, actor }: Seen & { pr
       if (marked !== true || desk.grant(actor, project) !== grant) throw new Error('This step may not be sent now')
       return call.apply(desk.tracker, args)
     }
-    const bound = over(desk, { grant: (name, where) => enter(store, project, true, (ledger, now) => !!live(ledger, now, i)) === true ? desk.grant(name, where) : undefined, tracker: over(desk.tracker, { extend: send(extend), ...(create && { create: send(create) }) }) })
+    /** Only the grant from the start of this step counts. Without one, `submitIntake` stops before its first call. */
+    const pinned: Desk['grant'] = (name, where) => {
+      const may = enter(store, project, true, (ledger, now) => !!live(ledger, now, i)) === true
+      return may && desk.grant(name, where) === grant ? grant : undefined
+    }
+    const bound = over(desk, { grant: pinned, tracker: over(desk.tracker, { extend: send(extend), ...(create && { create: send(create) }) }) })
     // Without a lookup by key, a lost reply could never be settled.
     const result = desk.tracker.resolve ? await submitIntake({ project, actor, workKey, needs, consumer: ref }, bound) : { kind: 'held', why: 'no safe create' } as const
     const kept = enter(store, project, true, (ledger, now) => {

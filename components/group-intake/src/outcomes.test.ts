@@ -647,6 +647,55 @@ test('a grant that ends before any access to the records gives no ready step and
   assert.ok(ended > 10 && ended < 40)
 })
 
+test('one step uses one grant from its start to the answer', async () => {
+  // The desk's grant is `first`, then 7, then `last`. Each change lands right before an access to the records. The tracker's own grant stays good.
+  for (const [first, last] of [[undefined, undefined], [1, undefined], [1, 1], [undefined, 7]] as const) for (const exists of [true, false]) {
+    let changed = 0, ready = 0
+    for (let from = 1; from <= 14; from++) for (let to = from + 1; to <= 15; to++) {
+      const { w, input } = twoSteps(), { store, desk } = w.host('ann'), { transact } = store, { create } = desk.tracker, wrong: string[] = [], name = [first, last, exists, from, to].join()
+      if (exists) assert.equal((await w.cover('O1')).kind, 'covered')
+      const before = w.sent.length
+      let entered = 0, grant: number | undefined = first
+      store.transact = (where, decide) => { entered++; if (entered === from) grant = 7; if (entered === to) grant = last; return transact(where, decide) }
+      desk.grant = () => grant
+      desk.tracker.create = async (where, key, content) => {
+        const step = w.saved().ledger.outcomes.get('O1')!.versions[0].steps.find(({ workKey }) => key.includes(workKey))
+        if (grant === undefined || step?.filed?.grant !== grant) wrong.push(key)
+        return create!(where, key, content)
+      }
+      const answer = await coverOutcome(input, store, desk)
+      assert.deepEqual(wrong, [], name)
+      if (entered >= to) changed++
+      const started = answer.kind === 'covered' || ('ready' in answer && answer.ready.length > 0)
+      if (started) { ready++; assert.notEqual(grant, undefined, name) }
+      // Without a grant at the start and at the end, no ticket counts, also not one that exists already.
+      if (first === undefined && last === undefined && entered >= to) assert.ok(!started, name)
+      // A later call with a stable grant finishes the work, and nothing is sent twice.
+      grant = 7
+      store.transact = transact
+      assert.equal((await coverOutcome(input, store, desk)).kind, 'covered', name)
+      assert.deepEqual([w.tickets().length, w.sent.length - before], [2, exists ? 0 : 2], name)
+    }
+    assert.ok(changed > 20, String(changed))
+    if (last !== undefined) assert.ok(ready > 0)
+  }
+})
+
+test('a grant that is missing, then there, then missing again confirms no existing ticket', async () => {
+  const w = saved(four), { store, desk } = w.host('ann'), { search } = desk.tracker, seen: (number | undefined)[] = []
+  assert.equal((await w.cover('O1')).kind, 'covered')
+  let reads = 0, found = false
+  // The first read is the start of the step. The grant ends after the intake has found the ticket.
+  desk.grant = () => { const now = reads++ === 0 || found ? undefined : 7; seen.push(now); return now }
+  const { transact } = store
+  let looked = false
+  desk.tracker.search = async where => { looked = true; return search(where) }
+  store.transact = (where, decide) => transact(where, (ledger, now) => { const turn = ledger.outcomes.get('O1')!.versions[0].steps[0].turn, result = decide(ledger, now); if (ledger.outcomes.get('O1')!.versions[0].steps[0].turn > turn) found = true; return result })
+  const answer = await coverOutcome({ project, ref: 'O1', version: 1, actor: 'ann' }, store, desk)
+  assert.deepEqual([answer.kind, 'ready' in answer && answer.ready, looked, seen[0]], ['pending', [], false, undefined])
+  assert.deepEqual([w.read()[0].steps[0].state, w.sent.length], ['new', 1])
+})
+
 test('a slow look back never replaces what another host found meanwhile', async () => {
   const w = saved(four), first = w.host('ann'), { create } = first.desk.tracker, input = { project, ref: 'O2', version: 2, actor: 'ann' }
   first.desk.tracker.create = async (...args) => { await create!(...args); throw new Error('reply lost') }
