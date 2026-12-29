@@ -1,12 +1,13 @@
 // Offline. Recorded files stand in for the kernel and a small fake for Docker, so nothing here certifies a host.
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import test from 'node:test'
-import { consume, contents, marker, optedIn, reservation, settings, source, verdict, type Execute } from './linux-consumer.mts'
+import { contents, marker, observation, optedIn, qualifyHost, reservation, settings, simulate, source, staging, verdict, type World } from './linux-consumer.mts'
 import { readFeatures, readLive, readTree, type System } from './linux-observer.mts'
-import { build } from './linux-worker.mts'
+import { build, loseParent, witness } from './linux-worker.mts'
 
 type Box = { id: string, name: string, endsAt: number, group: string, supervisor: number, worker: number, helper: number }
 
@@ -23,11 +24,12 @@ function machine(t: { after(done: () => void): void }) {
 
   const boxes: Box[] = []
   const state = {
-    now: 1_000_000, uid: 1001, info: {} as object, output: {}, calls: [] as string[], images: 0, most: 0, measured: false,
-    /** A step that gets no answer, a stop that does nothing, and a deadline that comes late or never. */
-    lost: '', stuck: false, lateMs: 40, helperEndsEarly: false, keepsImage: false,
-    /** Changes the readings of the measured tree, never those of the control tree. */
-    patch: (_: Box) => {},
+    now: 1_000_000, info: {} as object, output: {}, calls: [] as string[], sent: [] as string[], image: '', most: 0, measured: false, unbounded: 0,
+    /** A step that gets no answer or a slow one, and the part of the run in which that happens. */
+    lost: '', slow: '', slowMs: 0, during: 'any' as 'any' | 'control' | 'measured',
+    stuck: false, lateMs: 40, helperEndsMs: 0, keepsImage: false, keepsContainer: '',
+    /** Change the readings of one tree, or anything before a program runs. */
+    control: (_: Box) => {}, patch: (_: Box) => {}, before: (_step: string) => {},
   }
   put('proc/sys/kernel/random/boot_id', 'boot-1\n')
   link('proc/self/ns/net', 'net:[1]')
@@ -37,7 +39,7 @@ function machine(t: { after(done: () => void): void }) {
     put(`proc/${pid}/stat`, `${pid} (node (x) y) S ${parent} ${'0 '.repeat(17)}${pid}0 0 0\n`)
     put(`proc/${pid}/status`, `Name:\tnode\nUid:\t1001\t1001\t1001\t1001\nNSpid:\t${pid}\t${inside}\nCapPrm:\t0000000000000000\n` +
       `CapEff:\t0000000000000000\nCapBnd:\t0000000000000000\nCapAmb:\t0000000000000000\nNoNewPrivs:\t1\n`)
-    put(`proc/${pid}/environ`, 'PATH=/usr/bin\0HOSTNAME=x\0')
+    put(`proc/${pid}/environ`, `${witness}=set\0`)
     put(`proc/${pid}/net/dev`, 'Inter-| Receive\n face |bytes\n    lo: 0 0\n')
     put(`proc/${pid}/mountinfo`, '30 1 0:40 / / ro,relatime - overlay overlay rw\n31 30 8:1 /h /etc/hosts ro,relatime - ext4 /dev/sda1 rw\n' +
       '32 30 0:41 / /proc rw - proc proc rw\n')
@@ -46,7 +48,7 @@ function machine(t: { after(done: () => void): void }) {
     link(`proc/${pid}/ns/pid`, `pid:[${space}]`)
   }
   const start = (name: string, endsAt: number) => {
-    const id = String(boxes.length + 1).repeat(64), supervisor = 4100 + state.calls.length * 10
+    const id = String(state.measured ? 2 : 1).repeat(64), supervisor = 4100 + state.calls.length * 10
     const box = { id, name, endsAt, group: `/system.slice/docker-${id}.scope`, supervisor, worker: supervisor + 1, helper: supervisor + 2 }
     boxes.push(box)
     const group = `cgroup${box.group}`
@@ -74,7 +76,7 @@ function machine(t: { after(done: () => void): void }) {
   const pass = (ms: number) => {
     state.now += ms
     for (const box of [...boxes]) {
-      if (state.helperEndsEarly && state.now >= box.endsAt - 6000) drop(`proc/${box.helper}`)
+      if (state.helperEndsMs && state.now >= box.endsAt - state.helperEndsMs) drop(`proc/${box.helper}`)
       if (state.now >= box.endsAt + state.lateMs) end(box)
     }
   }
@@ -94,99 +96,138 @@ function machine(t: { after(done: () => void): void }) {
     },
   }
 
-  const run: Execute = async (program, args) => {
+  const run: World['run'] = async (program, args, timeoutMs) => {
+    // Every program gets a positive time that ends within the one budget.
+    if (!(timeoutMs > 0 && timeoutMs <= 15_000 && state.now + timeoutMs <= 1_120_000)) state.unbounded++
     pass(100)
     const observing = args[0]?.endsWith('linux-observer.mts')
     const docker = program === 'docker' ? args.slice(4) : []
     if (docker.length) assert.deepEqual(args.slice(2, 4), ['--host', 'unix:///var/run/docker.sock'])
     const step = observing ? args[1]! : docker.length ? docker.slice(0, /container|image/.test(docker[0]!) ? 2 : 1).join(' ') : program
+    if (step === 'run') state.measured = !docker[docker.indexOf('--name') + 1]!.endsWith('-control')
+    const now = state.during === 'any' || state.during === (state.measured ? 'measured' : 'control')
     state.calls.push(step)
-    if (state.lost === step && (state.measured || !['live', 'tree'].includes(step))) throw new Error('no answer')
+    state.before(step)
+    if (now && state.slow === step) pass(state.slowMs)
+    if (now && state.lost === step) throw new Error('no answer')
     const query = observing && args[2] ? JSON.parse(args[2]) : {}
     switch (step) {
       case 'features': return JSON.stringify(readFeatures(system))
       case 'live': return JSON.stringify(readLive(query.id, query.marker, query.hidden, system))
       case 'tree': return JSON.stringify(readTree(query, system))
-      case 'tar': return ''
-      case 'import': state.images++; return 'sha256:1\n'
+      case 'import': state.image = `sha256:${'a'.repeat(64)}`; return state.image + '\n'
       case 'run': {
         const box = start(docker[docker.indexOf('--name') + 1]!, Number(docker.at(-1)))
-        state.measured = !box.name.endsWith('-control')
-        if (state.measured) state.patch(box)
+        assert.ok(docker.includes(state.image))
+        ;(state.measured ? state.patch : state.control)(box)
         return box.id + '\n'
       }
       case 'logs':
         find(docker[1]!)
-        return JSON.stringify({ built: build(source), signal: 'SIGKILL', refused: true, ...state.measured && state.output }) + '\n'
+        return JSON.stringify({ built: build(source), signal: 'SIGKILL', refused: true, ...state.output }) + '\n'
       case 'kill': {
-        if (program === 'docker') { if (!state.stuck) end(find(docker[1]!)); return '' }
-        const box = boxes.find(({ worker }) => String(worker) === args[1])!
+        assert.equal(program, 'docker')
+        const box = find(docker.at(-1)!)
+        state.sent.push(docker.slice(1).join(' ').replace(box.id, box.name.endsWith('-control') ? 'control' : 'measured'))
+        if (docker[1] !== '--signal') { if (!state.stuck) end(box); return '' }
+        assert.equal(docker[2], loseParent)
         drop(`proc/${box.worker}`)
         put(`cgroup${box.group}/cgroup.procs`, `${box.supervisor}\n${box.helper}\n`)
         return ''
       }
-      case 'container ls': return boxes.map(box => box.id + '\n').join('')
-      case 'container rm': for (const id of docker.slice(3)) end(find(id)); return ''
-      case 'image ls': return state.images ? '1\n' : ''
-      case 'image rm': if (!state.keepsImage) state.images = 0; return ''
+      case 'container ls': return boxes.map(box => `${box.id} ${box.name}\n`).join('')
+      case 'container rm':
+        state.sent.push(`rm ${docker.at(-1)!.slice(0, 4)}`)
+        if (docker.at(-1) === state.keepsContainer) throw new Error('refused')
+        end(find(docker.at(-1)!))
+        return ''
+      case 'image ls': return state.image && state.image + '\n'
+      case 'image rm':
+        assert.equal(docker[2], state.image)
+        if (state.keepsImage) throw new Error('refused')
+        state.image = ''
+        return ''
       default: throw new Error('unexpected ' + step)
     }
   }
-  const clock = { now: () => state.now, async sleep(ms: number) { pass(ms) } }
-  const files: ReturnType<typeof contents> = [[join(at, 'proc/sys/kernel/random/boot_id'), '/runtime/node']]
-  return {
-    state, boxes, put, drop, link, system, start, end,
-    go: (disposable = true) => consume({ disposable, run, clock, files, uid: state.uid, gid: 1001 }),
+  const env: World['env'] = {}, staged = { open: 0 }
+  const world: World = {
+    run, now: () => state.now, async sleep(ms) { pass(ms) }, user: { uid: 1001, gid: 1001 }, env,
+    async stage() { staged.open++; return '/staged' }, unstage() { staged.open = 0 },
   }
+  return { state, boxes, put, drop, link, system, start, end, world, staged, async go() {
+    const result = await simulate(world)
+    assert.equal(state.unbounded, 0)
+    return result
+  } }
 }
 type Machine = ReturnType<typeof machine>
 const times = (calls: string[], step: string) => calls.filter(name => name === step).length
 
+const runs = (m: Machine) => times(m.state.calls, 'run')
+/** The control failed for this reason, nothing measured was started and the host is empty again. */
+async function refusedByControl(m: Machine, reason: string, name = reason) {
+  const result = await m.go()
+  assert.deepEqual([result.kind, result.reason, result.control, result.releases, result.removed],
+    ['unqualified', reason, null, undefined, true], name)
+  assert.ok(runs(m) <= 1, name)
+  assert.deepEqual([m.boxes.length, m.state.image, m.staged.open], [0, '', 0], name)
+}
+
 test('the whole order runs once, keeps the slot while a helper lives and never qualifies a simulation', async t => {
-  const { state, boxes, go } = machine(t)
-  const before = process.env[marker]
-  const result = await go()
+  const m = machine(t), { state } = m, before = process.env[marker]
+  const result = await m.go()
   assert.deepEqual([result.kind, result.reason, result.host], ['unqualified', 'simulated host', 'simulated'])
   assert.deepEqual(result.parentLoss, { parentGone: true, helperAlive: true, retained: true })
   assert.deepEqual([result.cancelled, result.cleanup, result.releases, result.removed], [true, 'observed', 1, true])
-  assert.deepEqual([result.observed?.outOfMemory, result.observed?.throttled], [1, 4])
-  const late = result.observed!.deadlineLateMs!
+  assert.deepEqual(result.observed, { outOfMemory: 1, throttled: 4 })
+  const late = result.control!.deadlineLateMs
   assert.ok(late >= 0 && late < 1000, String(late))
   // The control tree and the measured one never overlap, and nothing stays behind.
-  assert.deepEqual([times(state.calls, 'run'), state.most, boxes.length, state.images], [2, 1, 0, 0])
-  assert.equal(process.env[marker], before)
-  // The record holds counts and limits only.
-  assert.doesNotMatch(JSON.stringify(result), new RegExp(`${tmpdir()}|boot|aiur-sandbox|1111|2222|node`))
+  assert.deepEqual([runs(m), state.most, m.boxes.length, state.image, m.staged.open], [2, 1, 0, '', 0])
+  assert.deepEqual([process.env[marker], m.world.env], [before, {}])
+  // Both signals name the exact container. No process number leaves the reader.
+  assert.deepEqual(state.sent, [`--signal ${loseParent} measured`, 'measured'])
+  assert.equal(times(state.calls, 'features'), 2)
+  assert.doesNotMatch(JSON.stringify(result), /boot-|aiur-sandbox|1111|2222|node|staged/)
 })
 
-test('without the opt-in, a plain user or a required feature nothing starts', async t => {
-  const closed = machine(t)
-  assert.equal((await closed.go(false)).kind, 'unsupported')
-  assert.deepEqual(closed.state.calls, [])
-  const root = machine(t)
-  root.state.uid = 0
-  assert.equal((await root.go()).kind, 'unsupported')
-  assert.deepEqual(root.state.calls, [])
+test('a simulation has no way to a real program, and the real path takes no replacement', async t => {
+  for (const part of ['run', 'now', 'sleep', 'user', 'env', 'stage', 'unstage']) {
+    const m = machine(t)
+    await assert.rejects(simulate({ ...m.world, [part]: undefined } as unknown as World), new RegExp(`without ${part}`))
+    assert.deepEqual(m.state.calls, [])
+  }
+  await assert.rejects(simulate({ ...machine(t).world, env: process.env }), /real environment/)
+  // Without the flag this is safe to call anywhere, also on a hosted runner.
+  assert.deepEqual(await qualifyHost([]), { kind: 'unsupported', reason: 'no opt-in on a disposable runner', host: 'native' })
+  assert.equal(qualifyHost.length, 1)
+})
 
+test('the opt-in needs the exact flag, both runner variables, Linux and a user other than root', () => {
+  const runner = { GITHUB_ACTIONS: 'true', RUNNER_ENVIRONMENT: 'github-hosted' }, user = { uid: 1001, gid: 1001 }, flag = ['--disposable-host']
+  assert.equal(optedIn(flag, runner, 'linux', user), true)
+  for (const [args, env, platform, as] of [
+    [[], runner, 'linux', user], [[...flag, 'x'], runner, 'linux', user], [flag, {}, 'linux', user],
+    [flag, { ...runner, RUNNER_ENVIRONMENT: 'self-hosted' }, 'linux', user], [flag, { RUNNER_ENVIRONMENT: 'github-hosted' }, 'linux', user],
+    [flag, runner, 'darwin', user], [flag, runner, 'linux', { uid: 0, gid: 1001 }], [flag, runner, 'linux', { uid: 1001, gid: 0 }],
+  ] as const) assert.equal(optedIn(args, env, platform, as), false)
+})
+
+test('without a required feature nothing is built or started', async t => {
   for (const info of [{ OSType: 'windows' }, { CgroupVersion: '1' }, { MemoryLimit: false }, { SwapLimit: false },
     { CpuCfsQuota: false }, { PidsLimit: false }, null]) {
-    const { state, go } = machine(t)
-    if (info) state.info = info
-    else state.lost = 'features'
-    const result = await go()
-    assert.deepEqual([result.kind, result.releases, state.calls], ['unsupported', undefined, ['features']], JSON.stringify(info))
+    const m = machine(t)
+    if (info) m.state.info = info
+    else m.state.lost = 'features'
+    const result = await m.go()
+    assert.deepEqual([result.kind, result.releases, m.state.calls], ['unsupported', undefined, ['features']], JSON.stringify(info))
   }
-
-  const runner = { GITHUB_ACTIONS: 'true', RUNNER_ENVIRONMENT: 'github-hosted' }
-  assert.equal(optedIn(['--disposable-host'], runner, 'linux'), true)
-  for (const [args, env, platform] of [
-    [[], runner, 'linux'], [['--disposable-host', 'x'], runner, 'linux'], [['--disposable-host'], {}, 'linux'],
-    [['--disposable-host'], { ...runner, RUNNER_ENVIRONMENT: 'self-hosted' }, 'linux'],
-    [['--disposable-host'], { RUNNER_ENVIRONMENT: 'github-hosted' }, 'linux'], [['--disposable-host'], runner, 'darwin'],
-  ] as const) assert.equal(optedIn(args, env, platform), false)
 })
 
-test('each weaker control on the worker or the helper is refused, and the tree is still cleaned up', async t => {
+/** Each entry weakens one control of a running tree. */
+type Weaker = [name: string, reason: string, change: (m: Machine, box: Box) => void]
+function weaker(): Weaker[] {
   const status = (uid: string, bounding: string) => `Uid:\t${uid}\t1001\t1001\t1001\nNoNewPrivs:\t1\nCapBnd:\t${bounding}\n` +
     ['CapPrm', 'CapEff', 'CapAmb'].map(name => `${name}:\t0000000000000000\n`).join('')
   const differ = 'effective controls differ'
@@ -196,54 +237,161 @@ test('each weaker control on the worker or the helper is refused, and the tree i
     ['no CPU cap', 'cpu.max', 'max 100000'], ['CPU never held back', 'cpu.stat', 'nr_throttled 0'], ['no process cap', 'pids.max', 'max'],
   ]
   const each: [string, string, (m: Machine, pid: number) => void][] = [
-    ['host marker', 'host environment not isolated', (m, pid) => m.put(`proc/${pid}/environ`, `A=1\0${marker}=synthetic\0`)],
+    ['host marker', 'host environment not isolated', (m, pid) => m.put(`proc/${pid}/environ`, `${witness}=set\0${marker}=synthetic\0`)],
     ['host network', differ, (m, pid) => m.link(`proc/${pid}/ns/net`, 'net:[1]')],
     ['second interface', differ, (m, pid) => m.put(`proc/${pid}/net/dev`, 'a\nb\n lo: 0\n eth0: 0\n')],
     ['outside the supervisor', differ, (m, pid) => m.link(`proc/${pid}/ns/pid`, 'pid:[9]')],
-    ['writable disk', differ, (m, pid) => m.put(`proc/${pid}/mountinfo`, '31 30 8:1 / /input rw - ext4 /dev/sda1 rw\n')],
+    ['writable disk', differ, (m, pid) => m.put(`proc/${pid}/mountinfo`, '30 1 0:40 / / ro - overlay o rw\n31 30 8:1 / /input rw - ext4 /dev/sda1 rw\n')],
     ['container socket', differ, (m, pid) => m.put(`proc/${pid}/root/run/docker.sock`, '')],
     ['root user', differ, (m, pid) => m.put(`proc/${pid}/status`, status('0', '0'))],
     ['a capability', differ, (m, pid) => m.put(`proc/${pid}/status`, status('1001', '1'))],
   ]
-  let checked = 0
-  const check = async (name: string, reason: string, change: (m: Machine, box: Box) => void) => {
+  return [
+    ...tree.map(([name, path, value]): Weaker => [name, differ, (m, box) => m.put(`cgroup${box.group}/${path}`, value + '\n')]),
+    ...each.flatMap(([name, reason, change]) => (['worker', 'helper'] as const).map((role): Weaker =>
+      [`${name} ${role}`, reason, (m, box) => change(m, box[role])])),
+    // The supervisor was started with another end than the requested one.
+    ...[-1, 1].map((shift): Weaker => [`end moved by ${shift}`, differ,
+      (m, box) => m.put(`proc/${box.supervisor}/cmdline`, ['node', 'supervisor', box.endsAt + shift, ''].join('\0'))]),
+  ]
+}
+
+test('a weaker control in the control tree stops the run before the measured worker', async t => {
+  const cases = weaker()
+  assert.equal(cases.length, 25)
+  for (const [name, reason, change] of cases) {
+    const m = machine(t)
+    m.state.control = box => change(m, box)
+    await refusedByControl(m, reason === 'effective controls differ' ? 'control limits not observed' : reason, name)
+    assert.equal(runs(m), 1)
+  }
+})
+
+test('a weaker control in the measured tree is refused, and the tree is still cleaned up', async t => {
+  for (const [name, reason, change] of weaker()) {
     const m = machine(t)
     m.state.patch = box => change(m, box)
     const result = await m.go()
     assert.deepEqual([result.kind, result.reason, result.cancelled, result.releases, result.removed], ['unqualified', reason, true, 1, true], name)
-    assert.equal(times(m.state.calls, 'run'), 2)
-    checked++
+    assert.equal(runs(m), 2)
   }
-  for (const [name, path, text] of tree) await check(name, differ, (m, box) => m.put(`cgroup${box.group}/${path}`, text + '\n'))
-  for (const [name, reason, change] of each) {
-    for (const role of ['worker', 'helper'] as const) await check(`${name} ${role}`, reason, (m, box) => change(m, box[role]))
-  }
-  // The supervisor was started with an end after the requested deadline.
-  await check('late end', differ, (m, box) => m.put(`proc/${box.supervisor}/cmdline`, ['node', 'supervisor', box.endsAt + 1, ''].join('\0')))
-  assert.equal(checked, 24)
 })
 
-test('a tree that ends early or late leaves the deadline unproven, and one that stays stops the run', async t => {
-  for (const lateMs of [-6000, 6000, 40]) {
-    const { state, go } = machine(t)
-    state.lateMs = lateMs
-    // On time, but a helper that was gone before the deadline proves nothing about it.
-    state.helperEndsEarly = lateMs === 40
-    const result = await go()
-    assert.deepEqual([result.reason, result.observed?.deadlineLateMs, result.releases], ['effective controls differ', null, 1], String(lateMs))
+test('the control tree must be whole until its deadline and gone soon after it', async t => {
+  const partial = 'control tree not whole until its deadline'
+  // One second early, although every process was seen alive less than two seconds before the deadline.
+  for (const early of [1000, 6000]) {
+    const m = machine(t)
+    let alive = 0
+    m.state.helperEndsMs = early
+    m.state.before = step => { if (step === 'tree' && existsSync(join(m.system.proc, String(m.boxes[0]?.helper)))) alive = m.state.now }
+    let end = 0
+    m.state.control = box => { end = box.endsAt }
+    await refusedByControl(m, partial)
+    assert.ok(early > 1000 || end - alive < 2000, String(end - alive))
   }
-  const { state, boxes, go } = machine(t)
-  state.lateMs = 1e9
-  const result = await go()
-  assert.deepEqual([result.kind, result.releases, result.removed], ['unqualified', 0, true])
-  assert.deepEqual([times(state.calls, 'run'), boxes.length], [1, 0])
+  const early = machine(t)
+  early.state.lateMs = -1000
+  await refusedByControl(early, partial)
+  // Nobody looked during the last part, so an early end could have been missed.
+  const blind = machine(t)
+  blind.state.before = step => { if (step === 'tree' && blind.boxes[0] && blind.state.now > blind.boxes[0].endsAt - 2000 && blind.state.now < blind.boxes[0].endsAt) blind.state.now = blind.boxes[0].endsAt }
+  await refusedByControl(blind, 'control deadline not watched closely')
+  // One slow reading, so nobody can say whether the tree ended in time.
+  const slow = machine(t)
+  slow.state.before = step => {
+    const [box] = slow.boxes
+    if (step !== 'tree' || !box || slow.state.now < box.endsAt - 300) return
+    slow.state.now = box.endsAt + 5500
+    slow.end(box)
+  }
+  await refusedByControl(slow, 'control limits not observed')
+  for (const lateMs of [6000, 1e9]) {
+    const m = machine(t)
+    m.state.lateMs = lateMs
+    await refusedByControl(m, 'control tree outlived its deadline')
+  }
 })
 
-test('a wrong build, a missed memory cap or a changed input fails the fixture', async t => {
+test('missing, failed or late control evidence never admits a measured worker', async t => {
+  for (const step of ['import', 'run', 'logs', 'live', 'tree']) {
+    const m = machine(t)
+    Object.assign(m.state, { lost: step, during: 'control' })
+    await refusedByControl(m, 'control evidence unavailable', step)
+    // An answer after the time for work is over is no evidence either.
+    const late = machine(t)
+    Object.assign(late.state, { slow: step, slowMs: 90_000, during: 'control' })
+    const result = await late.go()
+    assert.deepEqual([result.kind, result.control, runs(late) <= 1, result.removed, late.boxes.length], ['unqualified', null, true, true, 0], step)
+  }
+  for (const output of [{ built: 'other' }, { signal: null }, { refused: false }]) {
+    const m = machine(t)
+    m.state.output = output
+    await refusedByControl(m, 'control build failed')
+  }
+  // The host changed, or time passed, between the control run and the launch.
+  for (const change of [
+    (m: Machine) => m.put('proc/sys/kernel/random/boot_id', 'boot-2\n'), (m: Machine) => { m.state.info = { MemoryLimit: false } },
+    (m: Machine) => { m.state.now += 10_001 },
+  ]) {
+    const m = machine(t)
+    m.state.before = step => { if (step === 'features' && m.state.calls.length > 1) change(m) }
+    const result = await m.go()
+    assert.deepEqual([result.kind, runs(m), result.releases, result.removed], ['unsupported', 1, undefined, true])
+  }
+})
+
+test('the reader that saw the limits cannot also confirm the deadline', async t => {
+  const m = machine(t), { run } = m.world
+  let reader = ''
+  m.world.run = async (...call) => {
+    const answer = await run(...call), step = m.state.calls.at(-1)
+    if (step === 'live') reader = JSON.parse(answer).reader
+    return step === 'tree' ? JSON.stringify({ ...JSON.parse(answer), reader }) : answer
+  }
+  await refusedByControl(m, 'no independent reader')
+})
+
+test('an observation names the input that was read, not the one that was asked for', t => {
+  const m = machine(t), box = m.start('one', 9e9)
+  const at = () => {
+    const live = readLive(box.id, marker, [], m.system)
+    return observation({ target: { kind: 'local', host: 'h', boot: 'b', grant: 'g' }, workspaceRef: 'asked', profileHash: 'asked',
+      access: 'read', network: 'none', deadlineMs: 5 }, 'x', live, live.worker, 9e9, 0).effective.workspaceRef
+  }
+  const first = at()
+  m.put(`proc/${box.worker}/root/input/source.txt`, 'changed')
+  assert.ok(first !== 'asked' && at() !== first)
+})
+
+test('a reading from another boot invalidates the control, the parent loss and the cleanup', async t => {
+  for (const step of ['live', 'tree']) {
+    const m = machine(t)
+    m.state.before = now => { if (now === step) m.put('proc/sys/kernel/random/boot_id', 'boot-2\n') }
+    await refusedByControl(m, 'another boot', step)
+  }
+  // The boot differs only while the limits are read, so no later reading can show it.
+  const once = machine(t)
+  once.state.before = step => once.put('proc/sys/kernel/random/boot_id', step === 'live' ? 'boot-2\n' : 'boot-1\n')
+  await refusedByControl(once, 'another boot')
+  for (const after of ['live', `--signal ${loseParent} measured`, 'measured']) {
+    const m = machine(t)
+    m.state.before = step => {
+      if (m.state.measured && (step === after || step === 'tree' && m.state.sent.at(-1) === after)) m.put('proc/sys/kernel/random/boot_id', 'boot-2\n')
+    }
+    const result = await m.go()
+    assert.deepEqual([result.kind, result.releases, result.cleanup, result.removed], ['unqualified', 0, 'cleanupUnknown', true], after)
+    if (after !== 'measured') assert.equal(result.parentLoss?.retained, false)
+  }
+})
+
+test('a wrong build, a missed memory cap or a changed input fails the measured fixture', async t => {
   for (const output of [{ built: 'other' }, { signal: null }, { refused: false }, null]) {
     const { state, put, go } = machine(t)
-    if (output) state.output = output
-    else state.patch = box => put(`proc/${box.worker}/root/input/source.txt`, 'changed')
+    state.patch = box => {
+      if (output) state.output = output
+      else put(`proc/${box.worker}/root/input/source.txt`, 'changed')
+    }
     const result = await go()
     assert.deepEqual([result.kind, result.reason, result.releases], ['unqualified', 'fixture failed', 1])
   }
@@ -261,25 +409,56 @@ test('a verified tree still needs the kept slot, one release and an empty host',
 })
 
 test('missing or conflicting cleanup evidence keeps the reservation but still clears the host', async t => {
-  const cases: [string, (m: Machine) => void][] = [
-    ['tree survives the stop', m => { m.state.stuck = true }],
-    ['tree cannot be read', m => { m.state.lost = 'tree' }],
-    ['tree was never recorded', m => { m.state.lost = 'live' }],
-    ['image build failed', m => { m.state.lost = 'import' }],
-    ['start got no answer', m => { m.state.lost = 'run' }],
+  const cases: [string, Partial<Machine['state']>][] = [
+    ['tree survives the stop', { stuck: true }], ['tree cannot be read', { lost: 'tree' }],
+    ['tree was never recorded', { lost: 'live' }], ['start got no answer', { lost: 'run' }],
   ]
   for (const [name, change] of cases) {
     const m = machine(t)
-    change(m)
+    Object.assign(m.state, { during: 'measured' }, change)
     const result = await m.go()
     assert.deepEqual([result.kind, result.reason, result.releases, result.removed],
       ['unqualified', 'cancellation or cleanup unconfirmed', 0, true], name)
-    assert.deepEqual([m.boxes.length, m.state.images], [0, 0], name)
-    assert.ok(times(m.state.calls, 'run') <= 2)
+    assert.deepEqual([runs(m), m.boxes.length, m.state.image], [2, 0, ''], name)
   }
-  const { state, go } = machine(t)
-  state.keepsImage = true
-  assert.equal((await go()).removed, false)
+  // Work stops at 85 s and cancellation at 100 s of the 120 s. What follows still has its own time.
+  for (const [atMs, reason, releases] of [[90_000, 'build observation unavailable', 1], [101_000, 'cancellation or cleanup unconfirmed', 0]] as const) {
+    const m = machine(t)
+    m.state.before = step => { if (step === 'kill' && !m.state.sent.length) m.state.now = 1_000_000 + atMs }
+    const result = await m.go()
+    assert.deepEqual([result.reason, result.releases, result.removed], [reason, releases, true], String(atMs))
+  }
+  // The tree is gone, but the answer that says so arrives after the time for cancellation.
+  const late = machine(t)
+  late.state.before = step => { if (step === 'tree' && late.state.sent.at(-1) === 'measured') late.state.now = 1_100_500 }
+  assert.equal((await late.go()).releases, 0)
+})
+
+test('removal goes on after a failure, reports what is left and never touches another identity', async t => {
+  const image = machine(t)
+  image.state.keepsImage = true
+  assert.deepEqual([(await image.go()).removed, image.boxes.length], [false, 0])
+
+  // The control tree cannot be removed. The image still goes.
+  const container = machine(t)
+  Object.assign(container.state, { lateMs: 1e9, keepsContainer: '1'.repeat(64) })
+  assert.deepEqual([(await container.go()).removed, container.boxes.length, container.state.image], [false, 1, ''])
+
+  // Another container with a similar name, and one that took over the name of this run.
+  for (const [suffix, id] of [['-other', '7'], ['-control', '8']] as const) {
+    const m = machine(t)
+    m.state.patch = box => { m.boxes.push({ ...box, id: id.repeat(64), name: box.name + suffix, endsAt: 1e15 }) }
+    assert.equal((await m.go()).removed, false)
+    assert.deepEqual(m.boxes.map(box => box.id[0]), [id])
+    assert.ok(!m.state.sent.includes('rm ' + id.repeat(4)))
+  }
+  // Ten seconds before the end, each remaining step gets only what is left.
+  const short = machine(t)
+  short.state.before = step => { if (step === 'container ls' && short.state.now < 1_110_000) short.state.now = 1_110_000 }
+  assert.equal((await short.go()).removed, true)
+  const spent = machine(t)
+  Object.assign(spent.state, { slow: 'container ls', slowMs: 200_000 })
+  assert.equal((await spent.go()).removed, false)
 })
 
 test('the count needs the same container, the recorded processes gone and the container removed', t => {
@@ -294,15 +473,29 @@ test('the count needs the same container, the recorded processes gone and the co
   assert.equal(read({ ...query, members: [] }), null)
   assert.equal(readTree(query, { ...system, docker: () => 'f'.repeat(64) }), null)
   assert.throws(() => readTree(query, { ...system, docker() { throw new Error('daemon silent') } }))
+  assert.ok(readTree(query, system)!.fromMs <= readTree(query, system)!.nowMs)
   // An empty list with a populated group means processes below it that this reader did not count.
   put(`cgroup${box.group}/cgroup.procs`, '')
   assert.equal(read(), null)
+  // A group that is there but cannot be listed, and a process file that cannot be read, are not absent.
+  drop(`cgroup${box.group}/cgroup.procs`)
+  assert.equal(read(), null)
+  put(`cgroup${box.group}/cgroup.procs/unreadable`, '')
+  assert.throws(() => read(), /EISDIR/)
   // A helper that left the group still counts as alive.
   drop(`cgroup${box.group}`)
   drop(`proc/${box.supervisor}`)
   drop(`proc/${box.worker}`)
   boxes.pop()
   assert.deepEqual(read(), [1, true])
+  const helper = readFileSync(join(system.proc, `${box.helper}/stat`), 'utf8')
+  for (const [path, error] of [['stat/unreadable', /EISDIR/], ['stat', /not readable/]] as const) {
+    drop(`proc/${box.helper}/stat`)
+    put(`proc/${box.helper}/${path}`, '')
+    assert.throws(() => read(), error)
+  }
+  drop(`proc/${box.helper}/stat`)
+  put(`proc/${box.helper}/stat`, helper)
   // The same number with another start time is a different process.
   put(`proc/${box.helper}/stat`, `${box.helper} (other) S 1 ${'0 '.repeat(17)}77 0 0\n`)
   assert.deepEqual(read(), [0, true])
@@ -324,6 +517,34 @@ test('the live reader refuses an extra process or a supervisor that is not first
   assert.throws(read, /not both alive/)
 })
 
+test('the live reader never takes an unreadable or vanished member for an isolated one', t => {
+  const { put, drop, start, system } = machine(t)
+  const box = start('one', 9e9), read = (hidden: string[] = [], from = system) => readLive(box.id, marker, hidden, from)
+  assert.equal(read(['/home', '/input/source.txt/below']).worker.hostPaths, 0)
+  assert.throws(() => read(['/' + 'x'.repeat(300)]), /ENAMETOOLONG/)
+  for (const name of ['environ', 'mountinfo']) {
+    const path = `proc/${box.helper}/${name}`, first = readFileSync(join(system.proc, `${box.helper}/${name}`), 'utf8')
+    put(path, '')
+    assert.throws(() => read(), /member not readable/)
+    put(path, first)
+  }
+  // The worker ends while the reader is still at work. Its last three reads only confirm that nothing changed.
+  let reads = 0, at = 0, change = () => {}
+  const watched = { ...system, get proc() { if (++reads === at) change(); return system.proc } }
+  read([], watched)
+  at = reads - 3
+  const zombie = `${box.worker} (node) Z ${box.supervisor} ${'0 '.repeat(17)}${box.worker}0 0 0\n`
+  for (const ending of [() => put(`cgroup${box.group}/cgroup.procs`, `${box.supervisor}\n${box.helper}\n`), () => put(`proc/${box.worker}/stat`, zombie)]) {
+    const group = readFileSync(join(system.cgroup, box.group, 'cgroup.procs'), 'utf8')
+    reads = 0
+    change = ending
+    assert.throws(() => read([], watched), /tree changed/)
+    put(`cgroup${box.group}/cgroup.procs`, group)
+  }
+  drop(`proc/${box.worker}`)
+  assert.throws(() => read())
+})
+
 test('a lost release reply returns the first receipt, and another grant gets nothing', async () => {
   const slot = reservation('g1'), tree = { host: 'h', boot: 'b', grant: 'g1', binding: 'x' }
   await assert.rejects(slot.release({ ...tree, grant: 'g2' }))
@@ -334,7 +555,7 @@ test('a lost release reply returns the first receipt, and another grant gets not
 })
 
 test('the container gets no host path, privilege, variable or download, and the image only runtime files', () => {
-  const args = settings('n', 'i', '1001:1001', 5), after = (flag: string) => args[args.indexOf(flag) + 1]
+  const args = settings('n', 'i', { uid: 1001, gid: 1001 }, 5), after = (flag: string) => args[args.indexOf(flag) + 1]
   assert.ok(!args.some(arg => /^(-v|--volume|--mount|--privileged|--cap-add|--device|-e|--env|--env-file|--pid|--publish)(=|$)/.test(arg) || /\.sock/.test(arg)))
   assert.deepEqual([after('--pull'), after('--network'), after('--ipc'), after('--cap-drop'), after('--security-opt'), after('--user')],
     ['never', 'none', 'none', 'ALL', 'no-new-privileges', '1001:1001'])
@@ -344,4 +565,15 @@ test('the container gets no host path, privilege, variable or download, and the 
   assert.deepEqual(files.slice(0, 2).map(([, to]) => to), ['/runtime/node', '/runtime/worker.mts'])
   for (const [from] of files) assert.ok(existsSync(from), from)
   assert.ok(files.slice(2).every(([from, to]) => from === to && /\.so(\.|$)/.test(to)))
+})
+
+test('the packed image is owned by root, holds only the named files and leaves nothing behind', async t => {
+  const m = machine(t), { stage, unstage } = staging([[join(m.system.proc, 'sys/kernel/random/boot_id'), '/runtime/node']])
+  const tool = async (file: string, args: readonly string[]) => { assert.equal(file, 'tar'); return execFileSync(file, args, { encoding: 'utf8' }) }
+  const work = await stage(tool)
+  const rows = execFileSync('tar', ['--list', '--verbose', '--numeric-owner', '--file', join(work, 'image.tar')], { encoding: 'utf8' }).trim().split('\n')
+  assert.deepEqual(rows.map(row => { const part = row.split(/\s+/); return `${part[0]} ${part[1]} ${part.at(-1)}` }).sort(),
+    ['-rw-r--r-- 0/0 ./input/source.txt', '-rwxr-xr-x 0/0 ./runtime/node', 'drwxr-xr-x 0/0 ./', 'drwxr-xr-x 0/0 ./input/', 'drwxr-xr-x 0/0 ./runtime/'])
+  unstage()
+  assert.equal(existsSync(work), false)
 })

@@ -1,7 +1,8 @@
 // Separate reader for linux-consumer.mts. It reads the kernel and the local Docker daemon and changes nothing.
 import { execFileSync } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
-import { existsSync, readFileSync, readlinkSync } from 'node:fs'
+import { lstatSync, readFileSync, readlinkSync } from 'node:fs'
+import { witness } from './linux-worker.mts'
 
 /** Always the daemon of this machine, whatever the caller's environment selects. */
 export const daemon = ['--host', 'unix:///var/run/docker.sock'] as const
@@ -33,7 +34,9 @@ export type Live = {
   supervisor: Process, worker: Member, helper: Member
 }
 export type TreeCount = {
-  reader: string, boot: string, nowMs: number, members: number, sealed: boolean
+  reader: string, boot: string, members: number, sealed: boolean
+  /** When this reader began and finished reading. */
+  fromMs: number, nowMs: number
   /** Which recorded processes are still alive, in the order they were given. */
   alive: boolean[]
 }
@@ -47,6 +50,14 @@ const native: System = {
 }
 
 const text = (path: string) => readFileSync(path, 'utf8').trim()
+/** The kernel says that a file, process or group does not exist. Any other error means only that it was not read. */
+function ifExists<T>(read: () => T): T | null {
+  try { return read() } catch (error) {
+    if (['ENOENT', 'ENOTDIR', 'ESRCH', 'ENODEV'].includes((error as NodeJS.ErrnoException).code ?? '')) return null
+    throw error
+  }
+}
+const present = (path: string) => ifExists(() => lstatSync(path)) !== null
 export const sha256 = (value: string) => createHash('sha256').update(value).digest('hex')
 const pairs = (source: string, separator: string) => Object.fromEntries(source.split('\n').map(line => {
   const at = line.indexOf(separator)
@@ -61,6 +72,7 @@ const bootOf = (system: System) => sha256(text(`${system.proc}/sys/kernel/random
 function stat(system: System, pid: number) {
   const source = text(`${system.proc}/${pid}/stat`)
   const fields = source.slice(source.lastIndexOf(')') + 2).split(' ')
+  if (!/^\d+$/.test(fields[19] ?? '')) throw new Error('process not readable')
   return { state: fields[0], parent: Number(fields[1]), start: fields[19]! }
 }
 
@@ -68,20 +80,25 @@ function member(system: System, pid: number, supervisor: number, marker: string,
   const at = `${system.proc}/${pid}`
   const status = pairs(text(`${at}/status`), ':')
   const interfaces = text(`${at}/net/dev`).split('\n').slice(2).map(line => line.split(':')[0]!.trim())
-  const writable = text(`${at}/mountinfo`).split('\n').filter(line => {
-    const [mount, source] = line.split(' - ')
-    return !memoryOnly.has(source!.split(' ')[0]!) && !mount!.split(' ')[5]!.split(',').includes('ro')
+  const mounts = text(`${at}/mountinfo`).split('\n').map(line => {
+    const [mount, source] = line.split(' - '), fields = mount!.split(' ')
+    return { point: fields[4], readOnly: fields[5]?.split(',').includes('ro'), type: source?.split(' ')[0] ?? '' }
   })
+  const variables = text(`${at}/environ`).split('\0')
+  // An empty reading would look like a clean one, so each must first show something that is known to be there.
+  if (!mounts.some(({ point }) => point === '/') || !variables.some(entry => entry.startsWith(witness + '='))) {
+    throw new Error('member not readable')
+  }
   const space = (of: number | 'self', kind: 'net' | 'pid') => readlinkSync(`${system.proc}/${of}/ns/${kind}`)
   return {
     pid, start: stat(system, pid).start,
     unprivileged: status.Uid!.split(/\s+/).every(id => id !== '0') && status.NoNewPrivs === '1' &&
       ['CapPrm', 'CapEff', 'CapBnd', 'CapAmb'].every(set => /^0+$/.test(status[set] ?? '')),
-    markerSeen: text(`${at}/environ`).split('\0').some(entry => entry.startsWith(marker + '=')),
+    markerSeen: variables.some(entry => entry.startsWith(marker + '=')),
     offline: interfaces.join() === 'lo' && space(pid, 'net') !== space('self', 'net'),
     bound: space(pid, 'pid') === space(supervisor, 'pid') && space(pid, 'pid') !== space('self', 'pid'),
-    writable: writable.length,
-    hostPaths: hidden.filter(path => existsSync(`${at}/root${path}`)).length,
+    writable: mounts.filter(({ readOnly, type }) => !readOnly && !memoryOnly.has(type)).length,
+    hostPaths: hidden.filter(path => present(`${at}/root${path}`)).length,
   }
 }
 
@@ -102,8 +119,8 @@ export function readLive(id: string, marker: string, hidden: readonly string[], 
   if (command.at(-2) !== 'supervisor' || pairs(text(`${at}/status`), ':').NSpid?.split(/\s+/).at(-1) !== '1') {
     throw new Error('no supervisor')
   }
-  return {
-    reader: randomUUID(), boot: bootOf(system), nowMs: system.now(), group,
+  const live = {
+    reader: randomUUID(), boot: bootOf(system), group,
     memoryMax: text(`${path}/memory.max`), swapMax: text(`${path}/memory.swap.max`),
     cpuMax: text(`${path}/cpu.max`), pidsMax: text(`${path}/pids.max`),
     outOfMemory: Number(pairs(text(`${path}/memory.events`), ' ').oom_kill),
@@ -113,27 +130,32 @@ export function readLive(id: string, marker: string, hidden: readonly string[], 
     supervisor: { pid: supervisor, start: stat(system, supervisor).start },
     worker: member(system, worker, supervisor, marker, hidden), helper: member(system, helper, supervisor, marker, hidden),
   }
+  // A process that ended during the reading leaves empty places that look like missing paths.
+  if (processes(path).join() !== listed.join() || [live.supervisor, live.worker, live.helper].some(({ pid, start }) => {
+    const now = stat(system, pid)
+    return now.start !== start || now.state === 'Z' || now.state === 'X'
+  })) throw new Error('tree changed while it was read')
+  return { ...live, nowMs: system.now() }
 }
 
 /**
  * Count what is left of one recorded run. An absent container alone proves nothing, so its group and the
- * recorded processes must be gone too. Returns null if the readings disagree. Throws if the daemon is silent.
+ * recorded processes must be gone too. Returns null if the readings disagree. Throws if anything is unreadable.
  */
 export function readTree({ id, group, members }: Recorded, system = native): TreeCount | null {
   if (!/^[0-9a-f]{64}$/.test(id) || !group.includes(id) || members.length < 3) return null
+  const fromMs = system.now()
   const known = system.docker('container', 'ls', '--all', '--no-trunc', '--filter', `id=${id}`, '--format', '{{.ID}}').trim()
   if (known !== '' && known !== id) return null
-  const path = system.cgroup + group, exists = existsSync(path)
-  const listed = exists ? processes(path).length : 0
-  if (exists && !listed && pairs(text(`${path}/cgroup.events`), ' ').populated !== '0') return null
+  const path = system.cgroup + group, listed = ifExists(() => processes(path))
+  if (listed ? !listed.length && ifExists(() => pairs(text(`${path}/cgroup.events`), ' ').populated) !== '0' : present(path)) return null
   const alive = members.map(({ pid, start }) => {
-    if (!existsSync(`${system.proc}/${pid}`)) return false
-    const now = stat(system, pid)
-    return now.start === start && now.state !== 'Z' && now.state !== 'X'
+    const now = ifExists(() => stat(system, pid))
+    return now !== null && now.start === start && now.state !== 'Z' && now.state !== 'X'
   })
   return {
-    reader: randomUUID(), boot: bootOf(system), nowMs: system.now(), alive,
-    members: Math.max(listed, alive.filter(Boolean).length),
+    reader: randomUUID(), boot: bootOf(system), fromMs, nowMs: system.now(), alive,
+    members: Math.max(listed?.length ?? 0, alive.filter(Boolean).length),
     // The daemon never gives an identity twice. A removed container cannot start or take in a process.
     sealed: known === '',
   }

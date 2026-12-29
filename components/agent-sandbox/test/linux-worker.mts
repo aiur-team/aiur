@@ -5,9 +5,13 @@ import { readFileSync, writeFileSync } from 'node:fs'
 
 const input = '/input/source.txt'
 export const build = (source: string) => source.toUpperCase()
+/** The only variable that a member gets. Seeing it proves that a member's environment was really read. */
+export const witness = 'AIUR_FIXTURE_MEMBER'
+/** Tells the supervisor to end its worker, so that nobody needs to signal a process number from the host. */
+export const loseParent = 'SIGUSR2'
 
-const child = (role: string, stdout: 'pipe' | 'inherit') =>
-  spawn(process.execPath, [import.meta.filename, role], { env: {}, stdio: ['ignore', stdout, 'ignore'] })
+const child = (role: string, stdout: 'pipe' | 'inherit') => spawn(process.execPath, [import.meta.filename, role],
+  { env: { [witness]: 'set' }, stdio: ['ignore', stdout, 'ignore'] })
 
 function refused() {
   try {
@@ -24,7 +28,8 @@ if (import.meta.main) {
     const left = Number(end) - Date.now()
     if (!(left > 0)) process.exit(1)
     setTimeout(() => process.exit(), left)
-    child('worker', 'inherit')
+    const worker = child('worker', 'inherit')
+    process.on(loseParent, () => worker.kill('SIGKILL'))
   } else if (role === 'worker') {
     const helper = child('helper', 'pipe')
     const [built] = await once(helper.stdout!, 'data')
