@@ -2,13 +2,13 @@
 
 Can a new client recover a result when the first client loses the start reply? This exercise uses an installed App Server, the [same caller](./delegate.mts) and a scripted service on loopback. No login, live model or provider spend is needed.
 
-From a trusted V1 checkout with Node 24, npm, the repository TypeScript toolchain and `codex-cli 0.172.0-alpha.2` on PATH, run the example.
+From a trusted V1 checkout with Node 24, npm, [the pinned TypeScript toolchain](../../../TESTING.md#check-the-changed-components) and `codex-cli 0.172.0-alpha.2` on PATH, run the example.
 
 ```sh
-node components/group-runner/examples/native.mts --offline
+node components/group-runner/examples/native.test.mts --offline
 ```
 
-The version check pins the experimental dynamic tools and legacy history format. A mismatch stops the exercise. Use a disposable environment with loopback and no provider access. The example packs and installs just Runner in a private temporary project. It never reads your Codex profile. It removes the project on normal exit or a handled failure.
+Ordinary CI runs the fixture tests without launching Codex. The explicit flag runs the installed client. The version check pins the experimental dynamic tools and legacy history format. A mismatch stops the exercise. Use a disposable environment with loopback and no provider access. The example packs and installs just Runner in a private temporary project. It never reads your Codex profile. It removes the project on normal exit or a handled failure.
 
 ## Read the three results
 

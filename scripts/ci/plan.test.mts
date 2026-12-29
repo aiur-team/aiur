@@ -432,7 +432,7 @@ test('pack the changed owner and installed callers without reaching into unrelat
   const entry = select(runner('src/public-session.ts'))
   assert.deepEqual(entry.packages, session)
   assert.deepEqual(entry.tests, [
-    owner('group-providers','test/admission.test.ts'), runner('examples/delegate.test.mts'),
+    owner('group-providers','test/admission.test.ts'), runner('examples/delegate.test.mts'), runner('examples/native.test.mts'),
     runner('src/agentProgress.test.ts'), runner('src/codex.test.ts'),
     runner('src/funded.test.ts'), runner('src/session-deadline.test.ts'),
   ])
@@ -665,7 +665,7 @@ test('cold install scheduling checks follow their sources without widening other
 
 test('the disconnect exercise follows the Runner tarball and its installed entries', () => {
   const delegate = runner('examples/delegate.test.mts')
-  assert.deepEqual(select('scripts/packages/isolated.mts').tests, [sdk, delegate])
+  assert.deepEqual(select('scripts/packages/isolated.mts').tests, [sdk, delegate, runner('examples/native.test.mts')])
   for (const input of ['LICENSE', 'NOTICE', 'scripts/packages/compile.mts', 'scripts/packages/pack.mts',
     runner('package.json'), runner('examples/delegate.mts'), runner('src/attempt.ts'),
     runner('src/public-session.ts'), runner('src/recovery.ts')]) {

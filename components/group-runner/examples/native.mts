@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import type { CodexGrant, CodexHost, CodexObservation } from '../src/codex.ts'
@@ -162,59 +161,8 @@ async function recover(root: string, runner: Runner) {
   }
 }
 
-// This entry point resolves the public exports in the isolated npm installation.
-const entry = `
-  import * as attempt from '@aiur/group-runner/attempt'
-  import * as session from '@aiur/group-runner/session'
-  import * as recovery from '@aiur/group-runner/recovery'
-  import * as codex from '@aiur/group-runner/codex'
-  import { client } from './native.mts'
-  await client({ ...attempt, ...session, ...recovery, ...codex }, ...process.argv.slice(1))
-`
-
 /** Called only in the temporary installed project. A reader has no start callback or writable database. */
 export async function client(runner: Runner, root: string, scenario: Scenario, action: 'start' | 'read') {
   const answer = action === 'start' ? await submit(root, scenario, runner) : await recover(root, runner)
   console.log(JSON.stringify(answer))
-}
-
-async function main() {
-  const { pack } = await import('../../../scripts/packages/pack.mts')
-  const { consumerRoot, install } = await import('../../../scripts/packages/isolated.mts')
-  const root = consumerRoot()
-  try {
-    const env = { PATH: process.env.PATH, HOME: root, CODEX_HOME: join(root, 'version'), TMPDIR: root }
-    const version = spawnSync('codex', ['--version'], { cwd: root, env, encoding: 'utf8', timeout: 3000 })
-    assert(version.status === 0 && version.stdout.trim() === 'codex-cli 0.172.0-alpha.2', 'Requires codex-cli 0.172.0-alpha.2')
-    const packages = pack(mkdtempSync(join(root, 'pack-')), ['group-runner'])
-    assert.deepEqual(packages.map(b => b.owner.manifest.name), ['@aiur/group-runner'])
-    const app = install(root, packages)
-    for (const name of ['delegate', 'native', 'app-server', 'local-responses', 'fixture-io']) {
-      const file = name + '.mts'
-      copyFileSync(new URL('./' + file, import.meta.url), join(app, file))
-    }
-    for (const scenario of ['finished', 'cancelled', 'deadline']) {
-      const dir = join(root, scenario)
-      mkdirSync(dir, { mode: 0o700 })
-      mkdirSync(join(dir, 'profile'), { mode: 0o700 })
-      function run(action: 'start' | 'read') {
-        const result = spawnSync(process.execPath, ['--input-type=module', '-e', entry, dir, scenario, action],
-        { cwd: app, encoding: 'utf8', env, timeout: 55_000, maxBuffer: 16_384 })
-        assert.ifError(result.error)
-        const where = result.stderr.match(/(?:native|app-server|local-responses|fixture-io)\.mts:\d+(:\d+)?/g)
-        assert.equal(result.status, 0, [scenario, action, 'failed', ...(where ?? [])].join(' '))
-        return JSON.parse(result.stdout)
-      }
-      const first = run('start'), recovered = run('read')
-      assert.deepEqual(run('read'), recovered)
-      console.log(JSON.stringify({ scenario, ...first, freshReads: 2, ...recovered }))
-    }
-  } finally {
-    rmSync(root, { recursive: true, force: true, maxRetries: 2 })
-  }
-}
-
-if (import.meta.main) {
-  assert.deepEqual(process.argv.slice(2), ['--offline'])
-  await main()
 }
