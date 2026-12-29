@@ -95,6 +95,26 @@ test('an installed caller keeps four asks through a killed host, an ended right 
   assert.equal(outcomes.length, 4)
   assert.equal(run(0, 'ben', 'record', 'message.json').kind, 'already saved')
   assert.equal(run(3, 'ann', 'cover', 'O1', '1').kind, 'not released')
+  // The settings are only JSON. Text, numbers and unknown words give no right, and no login gets one from its name.
+  const [{ ref, version, summary, check, steps }] = outcomes, odd = ['false', 'true', 1, null, {}], got: unknown[] = []
+  put('text.json', { ref, version, summary, check, steps })
+  for (const value of odd) {
+    allow(all, { access: 'publish', release: value })
+    got.push(run(3, 'ben', 'release', 'text.json').kind)
+    allow(all, { access: 'publish', wording: value })
+    got.push(JSON.stringify(run(0, 'ben', 'list')).includes('Tim'))
+  }
+  assert.deepEqual(got, odd.flatMap(() => ['denied', false]))
+  for (const access of ['Publish', 'admin', 'unknown', ['publish'], true, null, undefined]) {
+    allow(all, { access, wording: true, release: true, grant: 7 })
+    for (const command of [['list'], ['cover', ref, '1'], ['release', 'text.json']]) assert.equal(run(3, 'ben', ...command).kind, 'denied', JSON.stringify(access))
+  }
+  for (const entry of [null, 'publish', ['publish'], 7]) {
+    allow(all, entry as never)
+    assert.equal(run(3, 'ben', 'list').kind, 'denied', JSON.stringify(entry))
+  }
+  for (const name of ['constructor', '__proto__', 'nobody']) assert.equal(run(3, name, 'list').kind, 'denied', name)
+  allow(all)
   for (const { ref, version, summary, check, steps } of outcomes) {
     put('text.json', { ref, version, summary, check, steps })
     assert.equal(run(3, 'ben', 'release', 'text.json').kind, 'denied')
@@ -116,7 +136,7 @@ test('an installed caller keeps four asks through a killed host, an ended right 
   assert.equal(found.state, 'existing')
   // Without a grant the second one waits in sight. The words of the message stay out of every answer.
   // The settings are only JSON, so any other value than a number is no grant either. Reading still works.
-  for (const grant of [undefined, null, '7', 'undefined', true, {}, 1.5]) {
+  for (const grant of [undefined, null, '7', 'undefined', true, {}, 1.5, 0, -7]) {
     allow({ access: 'denied' }, { access: 'publish', grant })
     assert.deepEqual(run(3, 'ben', 'cover', 'O2', '1').outcome.steps.map(({ why }) => why), ['no grant'], JSON.stringify(grant))
     const child = node('ungranted.mts')

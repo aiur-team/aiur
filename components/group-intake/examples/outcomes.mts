@@ -12,15 +12,23 @@ import type { Desk } from '../src/submit.ts'
 
 /** The owner of the project writes this file. It is read again at each step, so an ended right counts at once. */
 type Settings = { file: string, project: string, logins: Record<string, { access: 'publish' | 'history' | 'denied', wording?: boolean, release?: boolean, grant?: number }> }
+const accesses = ['publish', 'history', 'denied'] as const
 type Saved = { ledger: Ledger, intake: IntakeState<RepositoryState>, count: number }
 
 /** Open the records of one project for one login. */
 export function openHost(settingsFile: string, login: string) {
   const settings = (): Settings => JSON.parse(readFileSync(settingsFile, 'utf8')), { file, project } = settings()
-  /** Other settings for another project or file give no right to the records that are open here. The file is only JSON, so a grant counts only as a whole number. */
-  function right(asked = project): Settings['logins'][string] {
-    const now = settings(), found = asked === project && now.project === project && now.file === file && now.logins[login] || { access: 'denied' }
-    return { ...found, grant: Number.isSafeInteger(found.grant) ? found.grant : undefined }
+  /**
+   * The one place that reads rights. The file is only JSON, so each right needs its exact value, and everything else gives none.
+   * Settings for another project or file give no right to the records that are open here.
+   */
+  function right(asked = project) {
+    const now = settings(), here = asked === project && now.project === project && now.file === file && Object.hasOwn(now.logins, login)
+    const found = here ? now.logins[login] : undefined, grant = found?.grant
+    return {
+      access: accesses.find(access => access === found?.access) ?? 'denied', wording: found?.wording === true, release: found?.release === true,
+      grant: Number.isSafeInteger(grant) && Number(grant) > 0 ? grant : undefined,
+    }
   }
   const database = new DatabaseSync(file, { timeout: 5000 })
   database.exec('CREATE TABLE IF NOT EXISTS project (id TEXT PRIMARY KEY, saved BLOB NOT NULL)')
@@ -40,7 +48,7 @@ export function openHost(settingsFile: string, login: string) {
       throw error
     }
   }
-  const store: OutcomeStore = { transact: (asked, decide) => keep(({ ledger }, next) => { const { access, wording = false, release = false } = right(asked); return decide(ledger, { ms: Date.now(), access, wording, release, next }) }) }
+  const store: OutcomeStore = { transact: (asked, decide) => keep(({ ledger }, next) => { const { access, wording, release } = right(asked); return decide(ledger, { ms: Date.now(), access, wording, release, next }) }) }
   // Without a grant this login can read the tickets and change none. This file cannot see attempts, pull requests or Commands, so it says that it does not know.
   const tickets: IntakeStore<RepositoryState> = { transact: (asked, decide) => keep(({ intake }, next) => { const { access, grant } = right(asked); return decide(intake, { ms: Date.now(), access: grant === undefined && access === 'publish' ? 'history' : access, grant: String(grant ?? ''), next, canReceive: () => null, idle: () => null, recorded: () => null }) }) }
   const leases = { transact: (asked: string, decide: Parameters<Parameters<typeof claim>[1]['transact']>[1]) => tickets.transact(asked, ({ claims }, { ms }) => decide(claims, ms)) }

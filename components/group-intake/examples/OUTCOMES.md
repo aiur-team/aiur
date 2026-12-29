@@ -51,6 +51,8 @@ node "$host" settings.json ben list
 
 Ben continues Ann's work and never sees the message. Exit status 3 means that the caller must not go on.
 
+A right in the settings counts only with its exact value: a known `access`, `true` for `wording` and `release`, and a whole number above 0 for `grant`. Without a grant, a login can read tickets and write none. An open host keeps the grant that it was opened with, so open it again after a new grant.
+
 ## What the host must do
 
 - Run each decision and its save under one lock, and give this login's rights as they are at that moment.
@@ -64,4 +66,4 @@ Ben continues Ann's work and never sees the message. Exit status 3 means that th
 - The list shows the last saved answer. Only a cover says what is confirmed now.
 - Whether released text is free of private details is a person's decision. The code only holds it to the exact text.
 - An outcome leaves the list only when it is withdrawn. A merged ticket does not show that the person has the result. [#10234](https://github.com/aiur-team/aiur/issues/10234) owns that proof.
-- A tracker with `readCreation` keeps one approved content for each work key. A second outcome with that key, or a correction with other needs, stays pending there. Give it its own key and let the comparison find the ticket. The tracker also needs a readback for a ticket that a later outcome joined, under that outcome's own key. With readbacks for new tickets only, the first cover can answer `covered`, and each later one answers `pending` with the ticket and `outcome unknown`. It sends nothing and adds no ticket. A complete readback with the needs, this outcome and the current text makes it `covered` again. The [tests](../src/outcomes.test.ts) show both with a simulated tracker.
+- A tracker with `readCreation` keeps one approved content for each work key. A second outcome with that key, or a correction with other needs, stays pending there. Give it its own key and let the comparison find the ticket. The tracker also needs a readback for a ticket that a later outcome joined, under that outcome's own key. With readbacks for new tickets only, the first cover can answer `covered`, and each later one answers `pending` with the ticket and `outcome unknown`. It sends nothing and adds no ticket. A complete readback with the needs, this outcome and the current text makes it `covered` again. A ticket has one current text for all keys. If joining changes it, the outcomes that approved the old text wait. The [tests](../src/outcomes.test.ts) show both with a simulated tracker.
