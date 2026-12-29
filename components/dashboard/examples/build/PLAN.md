@@ -1,0 +1,72 @@
+# Preview the public V1 build
+
+[Public plan](public-plan.ts) feeds the [Build viewer](README.md) one saved website snapshot.
+The website owns the public plan, progress reader and issue links. The example only supplies
+local reads. Visiting a tab never asks a tracker for data or starts a worker.
+
+## Mount one snapshot
+
+Pass the full ordered result of the website’s `project(plan, saved).data`, the time of
+`saved.checked` in milliseconds and the plan revision. The caller must verify membership
+against the intended build before passing its rows. The example cannot detect a missing
+unreferenced ticket. The original V1 order has 285 tickets and 383 dependencies. Each
+`need` list must contain only earlier ticket numbers, without gaps or duplicates. Filter
+through the resulting reader. Its dependency data stays separate from the exposed order.
+
+Check timestamps with `isPublicTimestamp` before converting them to milliseconds.
+The accepted form is UTC with a real calendar date, seconds and an optional decimal
+fraction, such as `2024-02-29T15:13:42Z` or `2024-02-29T15:13:42.000Z`. Numeric offsets,
+24-hour rollover and impossible dates are invalid. Each closed ticket needs a
+`closedAt` no later than the observation, even when fractional digits extend beyond
+milliseconds. Open tickets must omit it.
+
+```ts
+if (!isPublicTimestamp(saved.checked)) throw new TypeError('Invalid observation time')
+const preview = publicPlan(rows, Date.parse(saved.checked), plan.sha)
+const life = new AbortController()
+const host = {
+  ...preview,
+  current: () => life.signal.aborted ? null : preview.stamp,
+  path: '/' as const,
+  signal: life.signal,
+  views: { 'Build order': buildOrder({ read: () => preview.order }) },
+}
+const mounted = mountBuild(root, host)
+```
+
+Use the installed [Build and Build order entries](README.md#optional-views) and styles.
+When bundling the example, resolve its two runtime imports to
+`@aiur/build-activity-board/planning` and `@aiur/group-build-order/analyzeOrder`.
+The example stays outside the Dashboard package.
+
+The preview uses a synthetic, read-only scope for **Aiur V1** in **aiur-team/aiur**.
+Its feature is the final ticket in the supplied order, #9343 for the whole plan.
+Each issue keeps its public generation across filters. Each call creates a new mount epoch.
+Abort the old signal before replacing the snapshot. Its clock stays at the saved observation,
+so label the actual check time beside the viewer. The synthetic grant and one-minute
+expiry belong only to that fixed clock.
+
+## Read the results
+
+- **Rank and wave** come from the published plan. Q4 means the fourth planned issue,
+  even if the first three have closed. It conveys no pickup or dispatch authority.
+- **Dependencies** point from an issue to its prerequisites. Build Order checks full waves
+  and computes holds before Activity filters visible edges. A hidden dependency can still
+  hold a visible ticket. The website reads **Paused** and **Blocked** from GitHub issue
+  labels. Both can apply together, and ticket details identify each source as **GitHub label**.
+  Deferred work appears on hold.
+- **Closed** uses the reported `closedAt`. Only `done` satisfies an input. A closed issue
+  can still have unfinished prerequisites. A PR, percentage or update time cannot establish
+  completion. No worker, attempt, start time, progress reading or session history is supplied.
+- **Unavailable** means the host should omit this preview. Invalid rows, inconsistent waves,
+  unknown ticket state or missing closure evidence throw before mounting. An invalid filter
+  returns `null`. Older engines without `String.prototype.isWellFormed` cannot run Activity’s
+  planning reader. The website can still show its own static plan.
+
+## Check the example
+
+Run `node --test components/dashboard/examples/build/public-plan.test.ts` from the V1 root.
+The [test](public-plan.test.ts) reads the original V1 graph and order, with four saved Runner
+observations and simulated states for the remaining rows. It compares each visible dependency
+in every lane. A simulated DOM exercises the real Dashboard selection and a scope change.
+The website companion checks the current public snapshot and phone and desktop layouts.
