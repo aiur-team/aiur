@@ -1,6 +1,25 @@
 import assert from 'node:assert/strict'
+import { execFile } from 'node:child_process'
 import { test } from 'node:test'
-import { checkConsumers } from '../scripts/packages/installs.mts'
+import { promisify } from 'node:util'
+import { checkConsumers, waitForInstall } from '../scripts/packages/installs.mts'
+
+test('a child that handles termination and exits zero still fails after close', async () => {
+  for (const interrupt of ['signal', 'abort']) {
+    const stop = new AbortController()
+    const run = promisify(execFile)(process.execPath, ['-e', `
+      process.once('SIGTERM', () => setTimeout(() => process.exit(0), 50))
+      setTimeout(() => process.exit(2), 5000)
+      process.stdout.write('ready')
+    `], { signal: stop.signal })
+    let closed = false
+    run.child.once('close', () => { closed = true })
+    run.child.stdout.once('data', () => interrupt === 'signal' ? run.child.kill() : stop.abort())
+    await assert.rejects(waitForInstall(run), interrupt === 'signal' ? /terminated/ : { name: 'AbortError' })
+    assert.equal(closed, true, 'wait before removing the private directory')
+    assert.equal(run.child.exitCode, 0)
+  }
+})
 
 test('a later install may finish first, but its checks and compiler inputs stay in order', async () => {
   const first = Promise.withResolvers()

@@ -1,4 +1,16 @@
 import { availableParallelism } from 'node:os'
+import type { ChildProcess } from 'node:child_process'
+
+/** An early process error can precede close. A child handling termination can still exit zero. */
+export async function waitForInstall(run: Promise<unknown> & { child: ChildProcess }) {
+  const closed = new Promise<void>(resolve => run.child.once('close', () => resolve()))
+  try {
+    await run
+  } finally {
+    await closed
+  }
+  if (run.child.killed) throw Error('Installer terminated')
+}
 
 /** Prepare private consumer projects and check their contents in the caller's order. */
 export async function checkConsumers<T>(projects: readonly T[], prepare: (project: T) => Promise<string>,

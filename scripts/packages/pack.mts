@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto'
 import { promisify } from 'node:util'
 import { compile } from './compile.mts'
 import { inventory, root, select, type Owner } from './index.mts'
+import { waitForInstall } from './installs.mts'
 
 type Pack = { name: string, filename: string, size: number, files: {path: string}[], integrity: string }
 
@@ -27,7 +28,10 @@ const execute = promisify(execFile)
 
 /** Run the same isolated command without blocking another independent consumer. */
 export async function npmAsync(home: string, cwd: string, args: string[]) {
-  await execute(...command(home, cwd, args))
+  const [file, argv, { timeout, ...options }] = command(home, cwd, args)
+  const signal = AbortSignal.timeout(timeout)
+  await waitForInstall(execute(file, argv, { ...options, signal }))
+  signal.throwIfAborted()
 }
 
 function stage(owner: Owner, work: string, compiled: Map<string,string>) {
