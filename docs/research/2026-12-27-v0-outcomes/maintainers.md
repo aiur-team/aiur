@@ -64,3 +64,39 @@ At [dba848f1](https://github.com/aiur-team/aiur/tree/dba848f13f6e0550b81aa20952f
 | Protect existing CI | [PR Evidence #10131](https://github.com/aiur-team/aiur/pull/10131) keeps an active check visible alongside a stale rerun. A separate reviewer checked the change. After landing, 80 installed-package cases and a local branch test with two advances checked when to push or wait. |
 
 **Still manual.** The lead relayed the assignment and verified each GitHub action. The worker reported preparing a second checkout, copying two messages, checking repeat deliveries and typing the upstream and test results. A matching return digest establishes what the worker reported. The lead checked GitHub separately. Track [worker pickup](https://github.com/aiur-team/aiur/issues/10137) and [hosted results](https://github.com/aiur-team/aiur/issues/10136) separately from [live launch](https://github.com/aiur-team/aiur/issues/9064).
+
+## December 29
+
+**From a second machine.** For [project selection](https://github.com/aiur-team/aiur/issues/10178), the peer used the [worker pickup example](../../../components/group-scheduler/examples/README.md#pick-up-work-on-another-machine). The lead had already reserved the paths, pinned the assignment and checked the public branch. The worker checked the live reservation and reproduced the same instructions before accepting. A prepared worktree does not start a model.
+
+| Before | What changed | What the lead still checked |
+| --- | --- | --- |
+| Prepare a second checkout by hand | [Pickup](https://github.com/aiur-team/aiur/pull/10142) creates a local writer and checks the installed tools. A repeated delivery stops at the existing operation. | Correct reader, repository, tools, scope and recipient |
+| Type the hosted verdict | [Work Claims](https://github.com/aiur-team/aiur/pull/10139) reads the branch and check from GitHub. The peer sent the original report. | Recompute the digest, confirm the exact files and head, independently read the hosted result and confirm the worker stopped |
+| Assume a clean handoff means a correct change | The first [project picker](https://github.com/aiur-team/aiur/pull/10189) return at `226a7d98` had no open points. Review still found ways to use an ended session. | Return the first claim, issue a fresh assignment for the correction and review each revision |
+
+**Avoid a wrong checkout.** The clean reader supplies the program. The writing clone supplies the worktree. On hosts with GNU `env`, keep their locations distinct with absolute paths and the [documented private inputs](../../../components/group-scheduler/examples/README.md#pick-up-work-on-another-machine).
+
+```sh
+env -C "$reader" node components/group-scheduler/examples/pickup.mts "$state" "$delivery" "$branch" "$writer"
+```
+
+Use [the original reservation](../../../components/work-claims/examples/README.md#check-the-assignment-from-another-machine) to answer the live challenge. If a reply is lost, preserve the first writer. A refreshed claim needs its own acknowledgement. A GitHub comment does not change who holds it.
+
+### Which revision did CI test?
+
+[Two earlier PRs](../../../components/work-claims/examples/README.md#check-a-peers-return-without-their-checkout) reported a base older than the actual checkout. The same split appeared during project selection.
+
+| Observation | Revision |
+| --- | --- |
+| Worker’s original assignment | `6eb050ed` |
+| GitHub PR and event base | `2cce3176` |
+| Current V1 and first tested parent | `7d786c39` |
+| Submitted head and second tested parent | `b4b0e9f4` |
+| [Hosted checkout](https://github.com/aiur-team/aiur/actions/runs/52464459566/job/162300959999) | `abc05253` |
+
+The hosted check passed. Independent review found an earlier click could replace a newer project choice during a list read. A [second passing checkout](https://github.com/aiur-team/aiur/actions/runs/52466080900/job/162306302155) at `1d12c7eb` preserved the newer choice when both remained available. Review asked what happens when the second project disappears before either opens. Each new revision needs its own evidence.
+
+Keep the original report unchanged. The ordinary handoff stays on hold when the bases disagree. [PR Evidence](https://github.com/aiur-team/aiur/pull/10175) checks the current proposal and actual ordered parents. [Work Claims](https://github.com/aiur-team/aiur/pull/10186) returns that observation separately without changing the claim. The lead compared the live Git objects and checkout directly for this sensitive change. Neither a passing job nor the receipt authorizes a merge.
+
+**Still supervised.** The lead and worker relayed the challenge over Khala, checked GitHub actions and coordinated each new revision. The existing agent sessions predated the assignments. No provider launch, failover across machines or token saving was measured.
