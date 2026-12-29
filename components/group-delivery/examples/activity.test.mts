@@ -50,6 +50,22 @@ test('show real operation calls separately from time to merge, proof, and qualit
   assert.match(describe(view), /80 ms/)
 })
 
+test('a measurement beyond the ISO date range keeps the authorized operation history', async () => {
+  const ticket = await example('wide', 82, 1)
+  const scope = ['factory', 'private', 'v1'] as const
+  const untilMs = Number.MAX_SAFE_INTEGER
+  const measurement = freezeMeasurement({
+    scope, fromMs: 0, untilMs, knownAtMs: untilMs, evidenceDigest: 'wide-window', definitions: [],
+    facts: [{ scope, kind: 'created', subject: 'wide', source: 'creation', occurredMs: 5, observedMs: 5 }],
+  }, permits)
+  assert.ok(typeof measurement === 'object')
+  const view = activity({ ...ticket, measurement }, permits)
+  assert.ok(view)
+  assert.match(describe(view), /1970-01-01T00:00:00.000Z to time unavailable · 1 ticket/)
+  assert.equal(view.counts?.called, 2)
+  assert.match(describe(view), /build-order\.analyzeOrder/)
+})
+
 test('a successful call cannot close a merged ticket, or imply a successful product check', async () => {
   const item = await example('pending', null, null)
   const pending = activity(item, permits)!

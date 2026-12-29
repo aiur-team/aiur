@@ -123,7 +123,8 @@ export function compare(baseline: Ticket, current: Ticket, permits: Permit) {
   return pair(baseline, current, activity(baseline, permits), activity(current, permits), permits)
 }
 
-const instant = (ms: number) => new Date(ms).toISOString()
+const dated = (ms?: number): ms is number => ms !== undefined && Number.isSafeInteger(ms) && ms >= 0 && ms <= 8_640_000_000_000_000
+const instant = (ms: number) => dated(ms) ? new Date(ms).toISOString() : 'time unavailable'
 
 function cohort(read: ReturnType<typeof frozen>, matched: boolean) {
   if (!read) return
@@ -152,7 +153,6 @@ function relationship(parent: Context, child: Child, permits: Permit) {
       ![child.parent, child.attempt].every(n => Number.isSafeInteger(n) && n > 0) ||
       !['queued', 'started', 'returned', 'failed', 'unknown'].includes(state) || permits({ ...context }) !== true) return
   const label = 'Parent attempt ' + child.parent + ' → child attempt ' + child.attempt
-  const dated = (ms?: number): ms is number => ms !== undefined && Number.isSafeInteger(ms) && ms >= 0 && ms <= 8_640_000_000_000_000
   const start = dated(child.startedMs) ? 'started ' + instant(child.startedMs) : undefined
   if (state !== 'returned') return [label, state === 'started' && start ? start : state, 'delivery unknown'].join(' · ')
   const returned = dated(child.returnedMs) && child.returnedMs >= (child.startedMs ?? 0)
