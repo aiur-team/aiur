@@ -26,6 +26,7 @@
 <link rel="stylesheet" href="/src/home/spectrum.css">
 <link rel="stylesheet" href="/src/home/yard.css">
 <link rel="stylesheet" href="/src/home/follow.css">
+<link rel="stylesheet" href="/src/home/dashboard.css">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -34,7 +35,7 @@
  <div class="branding"><a class="brand" href="#top" aria-label="Aiur home"><img width="42" height="37" src="/aiur-style/assets/aiur-logo.png" alt="">Aiur</a>
  <span class="preview">V1 preview</span></div>
  <nav id="nav" aria-label="On this page">
-  <a href="#components">Components</a><a href="#discover">Use Aiur</a><a href="/docs/">Docs</a>
+  <a href="#components">Components</a><a href="#dashboard">Dashboard</a><a href="#discover">Use Aiur</a><a href="/docs/">Docs</a>
  </nav>
  <div class="controls">
  <button class="square" id="themeToggle" aria-label="Dark mode"></button>
@@ -126,6 +127,22 @@
     </div>
    </div>
   </div>
+  </div>
+ </section>
+ <section id="dashboard" aria-labelledby="dashTitle">
+  <div class="wrap">
+   <div class="boardHeading">
+    <hgroup>
+     <h2 id="dashTitle">Dashboard</h2>
+     <p>The V1 rewrite with real tickets and PRs. Agents, chat and usage are samples.</p>
+    </hgroup>
+    <div class="boardLinks">
+     <a href="/docs/v1/build-order">Build Order</a>
+     <a class="secondary" href="/dashboard/" target="_blank" rel="noopener">Open dashboard <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path d="M3 13 13 3m0 0H4m9 0v9" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/></svg></a>
+    </div>
+   </div>
+   <iframe src="/dashboard/" title="Aiur V1 build dashboard" loading="lazy" referrerpolicy="no-referrer"></iframe>
   </div>
  </section>
 </main>

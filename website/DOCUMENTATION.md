@@ -94,6 +94,7 @@ git restore --source=origin/v1 -- "$R/library/src/catalog.json" \
 git restore --source=origin/v1 -- components/dashboard/pulls.ts components/documentation-site/src/publication.ts
 git restore --source=origin/v1 -- components/verify/src/page.ts components/verify/src/view.ts \
   components/verify/src/page.css components/verify/examples/public.json
+node website/scripts/dashboard-source.mjs | git restore --source=origin/v1 --pathspec-from-file=-
 node website/scripts/check-v1-source.mjs --pin
 (cd website && npx --no-install tsx scripts/build-order.mts --plan)
 node website/scripts/check-homepage.mjs --write
@@ -189,6 +190,16 @@ Open a waiting ticket to see its unfinished prerequisites first. **Waiting only 
 To refresh the chart, follow [the Dashboard example](https://github.com/aiur-team/aiur/tree/v1/components/dashboard/examples) in the trusted V1 checkout at the website pin. Check each hour against the public timelines. Copy only the reviewed `activity.json` to `website/docs-app/components/v1-activity.json`. The website validates its scope, shape and totals offline. The mirrored panel has type-only imports checked in V1. Its data reader is local to this view.
 
 `/docs/v1/build-order#verify` opens [Verify](docs-app/components/VerifyDashboard.vue) on a saved PR review. Share a selected rule and path with a fragment like `#verify?rule=runner&path=challenge`. Mirror only the read-only view, its stylesheet and the public examples from the same pinned tree. [Validate saved history](docs-app/components/verify-history.data.ts) before bundling. Publish reviewed summaries and traces only. Keep checker code on V1 and current PR status in Tests.
+
+The homepage and [Dashboard view](https://aiur.team/docs/v1/build-order#dashboard) embed the same [browser host](dashboard/main.ts) at `/dashboard/`. Publish it with the root site. The [allowlist](scripts/dashboard-source.mjs) pins the V1 Dashboard and its browser dependencies. The host projects the saved public plan, using true issue closure times. A merged PR alone cannot complete a ticket. Agents, conversations, commands, progress and quota readings are examples in memory. Never include private messages or service connections. To check the integrated paths, build both apps and run `npm run preview` in `website`.
+
+Use the case identifiers in the four V0 reports to connect the original result, replay and owning V1 issue. [PortChecks](docs-app/components/PortChecks.vue) reads the reviewed inputs locally. Its ten follow-ups link to the later PRs and describe the remaining limits. Search for a workflow, case, component, issue or PR. Two cases can point to the same change.
+
+Use [V0 and V1 compared](docs-app/v1/legacy.md#comparison) to audit a port. Keep the [original 200 scenarios](../docs/research/2026-12-27-v0-outcomes/README.md#what-the-checks-prove) fixed. Add dated follow-ups with the ticket, tested revision, control and remaining gap. Recheck the [same tickets on both readers](../docs/research/2026-12-27-v0-outcomes/2026-12-28.md#same-queue-two-readers) before claiming a match. The screenshot uses a different project.
+
+1. Check the [saved plan](public/build/snapshot.json) with `npm run check:build-order`. The browser expects the ordered issue IDs and V1 revision from the build. Publish both together.
+2. Build the site and docs. Run `npm run test:brand -- -g "public Dashboard"` in `website` and `bun run test:responsive tests/build-order.spec.ts` in `website/docs-app`.
+3. Compare the five views, ticket links, chat position and mobile usage panels. Verify the actual host separately before marking delivery, access changes or speed improvements as proven.
 
 [Build order](docs-app/v1/build-order.md) doubles as a Dashboard example and the progress view for Aiur itself. The [TypeScript modules](src/build-order/) compile into [public/build](public/build/) before the website build. Run `npm run compile:build-order` after editing them during development. Publish the built `dist/build` folder alongside the shared `aiur-style` assets. The docs and the standalone page use the same browser modules.
 

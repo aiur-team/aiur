@@ -4,7 +4,13 @@ description: Compare the original Aiur factory with the V1 components under deve
 layout: page
 ---
 <script setup>
+import { onMounted, ref } from 'vue'
 import GuideHeading from '../components/GuideHeading.vue'
+import DashboardComparison from '../components/DashboardComparison.vue'
+import PortChecks from '../components/PortChecks.vue'
+
+const ready = ref(false)
+onMounted(() => { ready.value = true })
 
 const workflows = [
   ['Start work', 'An agent picked up an issue and opened an isolated workspace.', 'Local tests recover a run after a disconnect and check its output. The live Runner pilot is still on hold.'],
@@ -29,12 +35,14 @@ const workflows = [
   <section class="comparison" aria-labelledby="comparison">
     <h2 id="comparison">V0 and V1 compared</h2>
     <p>Build Order counts the original implementation tickets. Follow-up work to recover V0 features sits outside that count.</p>
+    <DashboardComparison :ready="ready" />
     <div class="head" aria-hidden="true"><span>Workflow</span><span>V0</span><span>V1 in progress</span></div>
     <article v-for="[label, original, current] of workflows" :key="label">
       <h3>{{ label }}</h3>
       <p><strong>V0</strong>{{ original }}</p>
       <p><strong>V1 in progress</strong>{{ current }}</p>
     </article>
+    <PortChecks :ready="ready" />
   </section>
 </main>
 

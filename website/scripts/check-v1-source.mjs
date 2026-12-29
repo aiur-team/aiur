@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { lstatSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { dashboardSources } from './dashboard-source.mjs'
 import { mirrorCheck } from './mirror-links.mjs'
 import { checkApiSource } from './api-source.mjs'
 
@@ -33,6 +34,7 @@ const directories = [review, 'docs/research/2026-12-17-reuse-options', 'docs/res
 inputs.push('components/dashboard/pulls.ts', 'components/documentation-site/src/publication.ts')
 inputs.push('components/verify/src/page.ts', 'components/verify/src/view.ts',
   'components/verify/src/page.css', 'components/verify/examples/public.json')
+inputs.push(...dashboardSources)
 const sharedPaths = [...inputs, ...directories]
 for (const dir of directories) collect(dir)
 inputs.sort()

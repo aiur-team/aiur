@@ -404,6 +404,28 @@ test('A passive refresh keeps keyboard focus, and a partial read preserves the l
   await expect(button).toHaveAttribute('aria-pressed', 'true')
 })
 
+test('the comparison controls wait for the page to be interactive', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 760 })
+  let resume!: () => void
+  const ready = new Promise<void>(resolve => { resume = resolve })
+  await page.route(/\/assets\/v1_legacy\.md\.[^/]+\.js$/, async route => {
+    await ready
+    await route.continue()
+  })
+  const swap = page.getByRole('button', { name: 'V1 dashboard' })
+  const cases = page.getByRole('searchbox', { name: /Search V0/ })
+  await page.goto('./v1/legacy#comparison', { waitUntil: 'commit' })
+  try {
+    await expect(swap).toBeDisabled()
+    await expect(cases).toBeDisabled()
+  } finally {
+    resume()
+  }
+  await swap.click()
+  await expect(page.getByTitle('V1 timeline and ticket preview')).toBeVisible()
+  await expect(cases).toBeEnabled()
+})
+
 for (const width of [1440, 320]) test('Separate ticket progress from V0 coverage at ' + width, async ({ page }) => {
   await page.setViewportSize({ width, height: 844 })
   await page.goto('./v1/build-order')
@@ -417,7 +439,43 @@ for (const width of [1440, 320]) test('Separate ticket progress from V0 coverage
   const build = comparison.getByRole('article').filter({ hasText: 'Follow a build' })
   await expect(build).toContainText('Gantt')
   await expect(build).toContainText('access loss')
+  const shot = comparison.getByRole('img', { name: /V0 Build/ })
+  await expect(shot).toBeVisible()
+  await expect.poll(() => shot.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0)
+  const real = comparison.getByTitle('V1 timeline and ticket preview')
+  await expect(real).toHaveCount(0)
+  await comparison.getByRole('button', { name: 'V1 dashboard' }).click()
+  await expect(real).toHaveAttribute('src', '/dashboard/?view=timeline')
+  await expect(shot).toBeHidden()
+  await comparison.getByRole('button', { name: 'V0 reference' }).click()
+  await expect(real).toBeHidden()
+  await expect(shot).toBeVisible()
+  await expect(comparison).toContainText('14 of 14 ticket checks')
   await expect(comparison.locator('article')).toHaveCount(4)
+  const baseline = comparison.getByRole('region', { name: '200 V0 scenarios' })
+  await expect(baseline.locator('li')).toHaveText(['28 Replayed locally', '160 Partial', '3 Different', '7 Open', '2 Deferred'])
+  await expect(baseline.getByRole('link', { name: /67 component/ })).toHaveAttribute('href', /v0-outcomes\/components\.md$/)
+
+  const input = baseline.getByRole('searchbox')
+  const rows = baseline.locator('.entry')
+  await expect(rows).toHaveCount(4)
+  await expect(baseline.getByRole('status')).toHaveText('1–4 of 200')
+  await baseline.getByRole('button', { name: 'Next cases' }).click()
+  await expect(baseline.getByRole('status')).toHaveText('5–8 of 200')
+  await baseline.getByRole('button', { name: '3 Different' }).click()
+  await expect(rows).toHaveCount(3)
+  await input.fill('#9933')
+  await expect(rows).toHaveCount(2)
+  await input.fill('INT-06')
+  await expect(rows).toHaveCount(1)
+  await expect(rows.getByRole('link', { name: /#9092/ })).toHaveAttribute('href', 'https://github.com/aiur-team/aiur/issues/9092')
+  await expect(rows.getByRole('link', { name: /INT-06/ })).toHaveAttribute('href', /history\/integration\.md#int-06$/)
+  await expect(rows.getByRole('link', { name: '#9933' })).toHaveAttribute('href', 'https://github.com/aiur-team/aiur/pull/9933')
+  await expect(rows).toContainText('Unrelated tickets can proceed')
+  await input.fill('Unknown topic')
+  await expect(baseline.getByRole('status')).toHaveText('No results')
+  await baseline.getByRole('button', { name: 'Clear filters' }).click()
+  await expect(baseline.getByRole('status')).toHaveText('1–4 of 200')
   const summary = await comparison.evaluate(node => {
     const columns = [...node.querySelectorAll('article:nth-of-type(1) p')].map(p => p.getBoundingClientRect())
     return { sideBySide: columns[1].left >= columns[0].right, overflow: node.scrollWidth > node.clientWidth + 1 }

@@ -69,7 +69,7 @@
       {
         "by": "BO-01",
         "title": "Follow the run",
-        "action": "Start the worker once. Stream progress in order. After a disconnect, resume from the last saved event.",
+        "action": "Submit once. Wait for the first confirmed turn before showing the worker as active. Resume progress from the last saved event.",
         "aside": [
           "Start reply lost",
           "Use the original task key to find the submitted turn. A new session cannot confirm what ran. Do not resubmit."
@@ -79,7 +79,7 @@
       {
         "by": "Caller",
         "title": "Check the result",
-        "action": "Verify the failure on the requested revision. Read the report and exit status before deciding if the ticket can advance."
+        "action": "Open the report and check the exit status. Reproduce the failure on the requested revision with the original test."
       }
     ],
     "record": "Runner records the attempt and progress. The caller owns the ticket decision."
@@ -312,10 +312,10 @@
       {
         "by": "BO-78",
         "title": "Pick up after a break",
-        "action": "Rebuild the plan from the original goal and recorded outcomes before assigning the next step.",
+        "action": "Find the original test report. Confirm the coordinating agent received it in full, then check the result before continuing.",
         "aside": [
-          "A launch is unconfirmed",
-          "Look up the original assignment. Leave it unresolved until the worker’s status is known."
+          "Only a summary arrived",
+          "Recover the full report from the same attempt. If it is missing, leave the dependent test waiting."
         ]
       }
     ],

@@ -134,10 +134,10 @@
       {
         "by": "BO-50",
         "title": "Find the receiving turn",
-        "action": "A queue receipt confirms submission. Look for the agent turn that actually received the message.",
+        "action": "Check the original message against the intended agent’s completed turn. Only the full message counts as read.",
         "aside": [
-          "Delivery uncertain",
-          "Check the original session and route before any retry. Keep a muted session quiet on reconnect."
+          "A reply was cut short",
+          "Recheck the original receipt. Leave the read unconfirmed and respect Mute. Never wake another agent to fill the gap."
         ]
       }
     ],

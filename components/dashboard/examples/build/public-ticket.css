@@ -1,0 +1,88 @@
+/* Only the public example adds a sample note and a softly lit start to the transcript. */
+@scope (body.public-build .aiur-build) {
+  /* Status follows Queue and Wave in Description. The generic lifecycle lacks Closed and Unknown. */
+  .bdm:has(.public-facts:is([data-state="closed"],[data-state="unknown"])) :is(.bm-st,.bm-facts > :nth-child(3)) {
+    display:none;
+  }
+  .bdm:has(.public-facts) .bm-facts b { overflow-wrap:anywhere; }
+  .cv-main:has(.public-notice) .tk-request {
+    order:-1;
+    flex:none;
+    margin:0;
+    border-bottom:1px solid var(--line);
+  }
+  .public-facts,.public-notice {
+    display:flex;
+    align-items:center;
+    flex-wrap:wrap;
+    gap:.25rem .9rem;
+    color:var(--muted);
+    font-size:.78rem;
+    line-height:1.4;
+  }
+  .public-facts {
+    padding:.5rem 1.2rem;
+    background:var(--bg-2);
+  }
+  .public-facts span { color:var(--fg); font-weight:600; }
+  .public-facts a { color:var(--accent-ink); text-underline-offset:.22em; }
+  .public-facts a:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .public-notice {
+    margin:0 1.2rem;
+    padding:.55rem 0 .15rem;
+    border-top:1px solid var(--line);
+  }
+  .public-notice span {
+    margin-left:auto;
+    display:flex;
+    align-items:center;
+    gap:.45rem;
+    color:var(--accent-ink);
+    font:.72rem "Aiur Build JetBrains Mono",monospace;
+  }
+  .public-notice progress { height:.48rem; width:5rem; accent-color:var(--accent); }
+  .cv-main:has(.public-notice) .cv-log > article:first-of-type {
+    position:relative;
+    isolation:isolate;
+    align-items:center;
+    justify-content:center;
+    max-width:none;
+    min-height:3.75rem;
+  }
+  .cv-main:has(.public-notice) .cv-log > article:first-of-type::before {
+    content:"";
+    position:absolute;
+    pointer-events:none;
+    z-index:-1;
+    inset:-1rem -1.2rem 0;
+    background:
+      linear-gradient(to bottom,color-mix(in srgb,var(--fg) 6%,transparent),transparent 28%),
+      radial-gradient(ellipse 70% 100% at top,var(--accent-soft),transparent);
+  }
+  .cv-main:has(.public-notice) .cv-log > article:first-of-type small { display:none; }
+  .cv-main:has(.public-notice) .cv-log > article:first-of-type p {
+    padding:.35rem .85rem;
+    border:1px solid var(--line);
+    border-radius:1.5rem;
+    color:var(--muted);
+    background:linear-gradient(180deg,var(--surface-2),var(--bg-2));
+    box-shadow:inset 0 1px color-mix(in srgb,var(--fg) 7%,transparent);
+    font-size:.75rem;
+    text-align:center;
+  }
+  @container ticket (max-width:32rem) {
+    .cv-main:has(.public-notice) .cv-op { max-width:80%; }
+    .public-facts { padding:.4rem .8rem; gap:.2rem .65rem; font-size:.73rem; }
+    .public-notice { margin-inline:.8rem; gap:.15rem .5rem; font-size:.72rem; }
+    .public-notice progress { width:2.5rem; }
+    .cv-main:has(.public-notice) .cv-log > article:first-of-type::before { inset:-.8rem -.8rem 0; }
+  }
+  @container ticket (max-width:20rem) {
+    .public-notice progress { width:1.6rem; }
+    .public-notice span { gap:.2rem; }
+  }
+  @container ticket (max-height:26rem) {
+    .public-facts { padding-block:.1rem; }
+    .public-notice { padding-block:.1rem; }
+  }
+}

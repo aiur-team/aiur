@@ -13,6 +13,26 @@ const issue={number:9064,updated_at:date,state:'open',state_reason:null,labels:[
 const pr={number:10000,updated_at:date,head:{ref:'donate/9064'},base:{ref:'v1'},draft:true,state:'open',merged_at:null}
 const payload=(data:unknown)=>new Response(JSON.stringify(data),{status:200})
 
+test('Dashboard uses the actual close time, independent of a later comment or a reopened ticket', () => {
+  const closed_at = '2026-12-20T12:30:00Z', created_at = '2026-12-13T01:23:00Z'
+  const value = observation({...issue, state:'closed', state_reason:'completed', closed_at, created_at})
+  const input = {...saved, issues:saved.issues.map((t:{n:number})=>t.n===issue.number?value:t)}
+  const item = project(plan,input).by.get(issue.number)!
+  assert.equal(item.closedAt,closed_at)
+  assert.equal(item.createdAt,created_at)
+  assert.equal(item.time,date)
+  assert.deepEqual(resume(plan,{...saved,checked:created_at},JSON.stringify({sha:plan.sha,saved:input}),now),input)
+  assert.equal(observation({...issue,closed_at}).closedAt,undefined)
+  assert.equal(observation({...issue,state:'closed'}).closedAt,undefined)
+  for (const bad of ['public prose','2026-02-29T15:13:42Z','2026-04-31T00:00:00Z','2026-03-29T24:00:00Z']) {
+    assert.throws(()=>observation({...issue,state:'closed',closed_at:bad}),bad)
+    assert.throws(()=>observation({...issue,created_at:bad}),bad)
+  }
+  const leap='2024-02-29T15:13:42.001Z'
+  assert.equal(observation({...issue,state:'closed',closed_at:leap}).closedAt,leap)
+  assert.throws(()=>observation({...issue,state:'closed',closed_at,created_at:date}))
+})
+
 test('Active totals exclude deferred devices and their final report without hiding the full graph',()=>{
   const {data}=project(plan,saved)
   const active=activeTickets(data,plan.capstone)

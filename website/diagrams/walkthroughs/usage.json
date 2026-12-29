@@ -141,7 +141,11 @@
       {
         "by": "BO-33",
         "title": "Read the start time",
-        "action": "The task started at 10:20. Open the source of each event to check the sequence."
+        "action": "The task entered the queue at 10:13. Its next confirmed turn began at 10:20.",
+        "aside": [
+          "Reconnected after the start",
+          "Count each observed call once. Keep genuine retries separate."
+        ]
       },
       {
         "by": "BO-33",

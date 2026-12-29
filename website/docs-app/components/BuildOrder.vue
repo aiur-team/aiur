@@ -15,6 +15,8 @@ const VerifyDashboard = defineAsyncComponent({
 const { agent } = useReadingMode()
 let pagePath = ''
 const example = ref('')
+const dashboard = computed(() => example.value === '#dashboard')
+const isPreview = (hash: string) => hash === '#dashboard' || hash === '#activity'
 const activity = computed(() => example.value === '#activity')
 const verification = computed(() => isVerify(example.value) ? example.value : '')
 const lastBoard = ref('#build-order')
@@ -30,7 +32,7 @@ const isBoard = (hash: string) => !hash || hash === '#build-order' || valid(hash
 function navigate() {
   if (location.pathname !== pagePath) return
   const hash = location.hash
-  if (hash === '#activity' || isVerify(hash)) {
+  if (isPreview(hash) || isVerify(hash)) {
     example.value = hash
     if (isVerify(hash)) lastVerify.value = hash
     return
@@ -44,14 +46,14 @@ function navigate() {
 }
 
 function saveProof(hash: string) {
-  if (location.pathname !== pagePath || !verification.value || isBoard(location.hash) || location.hash === '#activity' || !isVerify(hash)) return
+  if (location.pathname !== pagePath || !verification.value || isBoard(location.hash) || isPreview(location.hash) || !isVerify(hash)) return
   // A saved choice updates the link without remounting or losing keyboard focus.
   lastVerify.value = hash
   if (location.hash !== hash) history.replaceState(history.state, '', hash)
 }
 
 function remember(event: MessageEvent) {
-  if (location.pathname !== pagePath || example.value || location.hash === '#activity' || isVerify(location.hash)) return
+  if (location.pathname !== pagePath || example.value || isPreview(location.hash) || isVerify(location.hash)) return
   if (!board.value || event.source !== board.value.contentWindow || event.origin !== location.origin) return
   const value = event.data
   if (value?.type !== 'aiur-build-view' || typeof value.hash !== 'string' || !valid(value.hash)) return
@@ -76,19 +78,24 @@ onBeforeUnmount(() => {
 <template>
   <main class="guide-page build-example vp-raw">
     <div class="dashboard-header">
-      <GuideHeading id="build-order" :title="verification ? 'Verify' : activity ? 'PR activity' : 'Build Order'" status="Dashboard example">
-        <p v-if="verification">Explore a saved check. Compare the rule with a weaker version and see where it breaks.</p>
+      <GuideHeading id="build-order" :title="dashboard ? 'Dashboard' : verification ? 'Verify' : activity ? 'PR activity' : 'Build Order'" status="Dashboard example">
+        <p v-if="dashboard">Explore the V1 rewrite with sample agents, chat and usage. <a class="compare" :href="withBase('/v1/legacy#comparison')">Compare V0 and V1</a>.</p>
+        <p v-else-if="verification">Explore a saved check. Compare the rule with a weaker version and see where it breaks.</p>
         <p v-else-if="activity">Hourly merges and open pull requests on <code>v1</code>, including drafts and follow-up fixes.</p>
         <p v-else>Track the original tickets and their dependencies. <a class="compare" :href="withBase('/v1/legacy#comparison')">Compare V0 and V1</a>.</p>
       </GuideHeading>
       <nav aria-label="Dashboard views">
         <a :href="lastBoard" :aria-current="!example ? 'page' : undefined">Build Order</a>
+        <a id="dashboard" href="#dashboard" :aria-current="dashboard ? 'page' : undefined">Dashboard</a>
         <a id="activity" href="#activity" :aria-current="activity ? 'page' : undefined">PR activity</a>
         <a id="verify" :href="lastVerify" :aria-current="verification ? 'page' : undefined">Verify</a>
       </nav>
     </div>
     <p v-if="agent && verification" class="agent-notes">
       Check the current PR attempt separately. These examples describe earlier revisions.
+    </p>
+    <p v-else-if="agent && dashboard" class="agent-notes">
+      Inspect the linked issues and PRs for evidence. Chat, gateway status, worker progress and allowances are local examples.
     </p>
     <p v-else-if="agent && activity" class="agent-notes">
       A PR can improve completed work. Check the issue before counting a merge as a finished ticket.
@@ -99,6 +106,26 @@ onBeforeUnmount(() => {
     </p>
     <VerifyDashboard v-if="verification" :key="verification" :fragment="verification" @save="saveProof" />
     <PullActivity v-else-if="activity" />
+    <template v-else-if="dashboard">
+      <iframe title="Aiur Dashboard with the V1 rewrite" src="/dashboard/" referrerpolicy="no-referrer" />
+      <div class="audit-links">
+        <a href="/dashboard/" target="_blank" rel="noopener">Open dashboard ↗</a>
+        <a :href="withBase('/v1/legacy#comparison')">V0 comparison</a>
+      </div>
+      <aside class="case" aria-labelledby="real-pickup">
+        <h2 id="real-pickup">How Aiur built this</h2>
+        <p>Aiur prepared two branches and workspaces from the same build. Replaying setup created no extra assignments, branches or comments. A lead handled publishing and worker handoff.</p>
+        <div>
+          <a href="https://github.com/aiur-team/aiur/issues/10122#issuecomment-8153852127">Tickets #10122</a> →
+          <a href="https://github.com/aiur-team/aiur/pull/10127">PR #10127</a>
+        </div>
+        <div>
+          <a href="https://github.com/aiur-team/aiur/issues/10123#issuecomment-8153859578">Dashboard #10123</a> →
+          <a href="https://github.com/aiur-team/aiur/pull/10128">PR #10128</a>
+        </div>
+        <a href="https://github.com/aiur-team/aiur/blob/1b55e3546f5c88527a39357f55caa20446f679c5/docs/research/2026-12-27-v0-outcomes/maintainers.md#second-pickup">Read the test notes ↗</a>
+      </aside>
+    </template>
     <iframe v-else-if="src" ref="board" title="Aiur V1 build dashboard" :src="src" />
     <noscript>JavaScript is required for the dashboard. <a href="https://github.com/aiur-team/aiur/tree/v1">Read the V1 plan.</a></noscript>
   </main>
@@ -110,16 +137,28 @@ onBeforeUnmount(() => {
 .dashboard-header{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}
 .dashboard-header nav{display:flex;flex:none;gap:3px;background:var(--vp-c-bg-soft);padding:4px;
   border:1px solid var(--vp-c-divider);border-radius:12px}
-.dashboard-header a{display:grid;align-items:center;padding:0 14px;min-height:38px;font-size:.9rem;
+.dashboard-header nav a{display:grid;align-items:center;padding:0 14px;min-height:38px;font-size:.9rem;
   font-weight:600;border-radius:8px;color:var(--vp-c-text-2);scroll-margin-top:120px}
 .dashboard-header a:hover{color:var(--vp-c-text-1)}
-.dashboard-header a[aria-current]{background:var(--vp-c-brand-soft);color:var(--vp-c-brand-1)}
+.dashboard-header nav a[aria-current]{background:var(--vp-c-brand-soft);color:var(--vp-c-brand-1)}
 .dashboard-header a:focus-visible{outline:2px solid var(--vp-c-brand-1);outline-offset:2px}
-@media(max-width:900px){
+@media(max-width:1160px){
   .dashboard-header{flex-direction:column-reverse}
   .dashboard-header nav{width:100%}
-  .dashboard-header a{flex:1 0 auto;justify-content:center;min-height:44px;padding:0 6px;font-size:clamp(.79rem,3.8vw,.9rem)}
+  .dashboard-header nav a{flex:1 0 auto;justify-content:center;min-height:44px;padding:0 6px;font-size:clamp(.79rem,3.8vw,.9rem)}
 }
+@media(max-width:540px){
+  .dashboard-header nav{display:grid;grid-template-columns:1fr 1fr}
+  .dashboard-header nav a{font-size:.9rem}
+}
+.audit-links{display:flex;align-items:center;gap:10px 24px;flex-wrap:wrap;margin:12px 0;font-size:.94rem;color:var(--vp-c-brand-1)}
+.audit-links a:hover,.case a:hover{text-decoration:underline}
+.case{margin:24px 0 12px;padding:clamp(14px,2vw,24px);background:var(--vp-c-bg-soft);border-radius:14px;
+  display:flex;flex-wrap:wrap;gap:12px 26px;color:var(--vp-c-text-2);font-size:.95rem;line-height:1.6}
+.case h2,.case p{margin:0;flex:1 0 100%;min-width:0}
+.case h2{font-size:1.15rem;color:var(--vp-c-text-1);font-weight:650}
+.case p{max-width:76ch;margin-right:calc(100% - min(76ch,100%))}
+.case a{color:var(--vp-c-brand-1);font-weight:550}
 .build-example iframe{display:block;width:100%;height:max(650px,calc(100dvh - 245px));border-radius:14px;
   border:1px solid var(--vp-c-divider);background:var(--vp-c-bg-soft)}
 .build-example :deep(.guide-heading>p){max-width:85ch}

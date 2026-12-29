@@ -5,9 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "npm run typecheck && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.dashboard.json",
     "assert": "tsx scripts/assert-sim.ts",
     "check:build-order": "tsx scripts/build-order.mts && tsx --test scripts/build-order.test.mts",
     "postassert": "node scripts/check-v1-source.mjs && npm run check:build-order && node scripts/check-homepage.mjs && node skills/aiur-diagram/examples.mjs --check",

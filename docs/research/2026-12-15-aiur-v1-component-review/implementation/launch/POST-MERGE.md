@@ -11,7 +11,9 @@
 | Deployment receipt | The chosen target serves the expected build and passes a fresh probe. | Release checks the controller, serving identity and exposure. |
 | Product check | The live behavior meets the agreed acceptance criteria. | A scoped verification agent reports what it observed. |
 
-Record these results separately. Preserve the existing [LIFE-22](../integration/history/lifecycle.json) rule. A ticket that earned Done stays Done when delivery is unverified. Link a correction or one follow-up Request to the original evidence. Do not reopen the writer, count the change twice or pretend the release passed.
+Record these results separately. In the [creator outcome plan](../integration/CREATOR-REQUESTS.md#prove-the-promised-result), check each agreed promise before Aiur closes shared work. A request for a live feature needs evidence for the intended audience. A request limited to landing can finish at merge.
+
+Preserve [LIFE-22](../integration/history/lifecycle.json). A ticket that earned Done stays Done when later delivery is unverified. Keep any unmet creator outcome visible. Link a correction or one follow-up Request to the original evidence. Do not reopen the writer, count the change twice or pretend the release passed.
 
 ## Project choices
 

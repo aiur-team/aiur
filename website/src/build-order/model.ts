@@ -28,12 +28,12 @@ type ProductGroup = {name:string, members:string[], capability?:{id:string}}
 export type Plan = ReturnType<typeof prepare> & {products?:Product[], capstone?:string}
 export type Saved = ReturnType<typeof capture>
 export type Ticket = Plan['tickets'][number] & {
-  state:keyof typeof states, alsoPaused:boolean, done:number, next:number[], unfinished:number[], time?:string, tags:string[],
+  state:keyof typeof states, alsoPaused:boolean, done:number, next:number[], unfinished:number[], time?:string, createdAt?:string, closedAt?:string, tags:string[],
   prs:Saved['prs'], landed:Saved['prs'], percent:number|null
 }
 export type Board = ReturnType<typeof project>
 export type Issue = {
-  number:number, updated_at:string, labels:(string|{name:string})[], pull_request?:object,
+  number:number, updated_at:string, created_at?:string, closed_at?:string|null, labels:(string|{name:string})[], pull_request?:object,
   state:string, state_reason?:string|null
 }
 export type Pull = {
@@ -122,12 +122,21 @@ export function observation(raw:Issue) {
   const names = raw.labels.map(l => typeof l === 'string' ? l : l.name)
   expect(!raw.pull_request && Number.isSafeInteger(raw.number) && ['open','closed'].includes(raw.state))
   expect(Number.isFinite(Date.parse(raw.updated_at)))
+  const createdAt=raw.created_at, closedAt=raw.state==='closed' ? raw.closed_at ?? undefined : undefined
+  for (const date of [createdAt,closedAt]) if (date!==undefined) {
+    expect(typeof date==='string' && /^\d{4}-\d{2}-\d{2}T\d\d:\d\d:\d\d(?:\.\d+)?Z$/.test(date))
+    const at = new Date(date)
+    // Date.parse silently rolls dates such as February 30 into March.
+    expect(at.getTime() <= Date.parse(raw.updated_at) && at.toISOString().slice(0,19) === date.slice(0,19))
+  }
+  if (createdAt && closedAt) expect(Date.parse(createdAt) <= Date.parse(closedAt))
   const readings = names.map(s => /^progress:\s*(100|[0-9]{1,2})%$/i.exec(s)?.[1]).filter(Boolean)
   const tags = names.flatMap(tag => {
     if (/^(?:aiur|agent):(?:blocked|paused)$/i.test(tag)) return [tag.toLowerCase()]
     return /^(?:agent:(?:in-progress|human-review|rework|merging|todo|review|working)|human:todo|needs-triage|donate:open)$/.test(tag) ? [tag] : []
   })
   return { n: raw.number, time: raw.updated_at, closed: raw.state === 'closed',
+    ...(createdAt ? {createdAt} : {}), ...(closedAt ? {closedAt} : {}),
     complete: raw.state === 'closed' && raw.state_reason === 'completed',
     tags: tags.sort(),
     percent: readings.length === 1 ? Number(readings[0]) : null }
@@ -209,7 +218,7 @@ export function project(plan:Plan, saved:Saved) {
       const input=by.get(n)!
       return input.state==='done' ? input.unfinished : [n]
     }))] : []
-    const task: Ticket = { ...t, time: f?.time, state, alsoPaused: state==='blocked' && paused,
+    const task: Ticket = { ...t, time: f?.time, createdAt:f?.createdAt, closedAt:f?.closedAt, state, alsoPaused: state==='blocked' && paused,
       done, next: [], unfinished, prs, landed, tags, percent: state === 'done' ? 100 : f?.percent ?? null }
     for (const n of t.need) by.get(n)!.next.push(task.n)
     by.set(t.n, task)

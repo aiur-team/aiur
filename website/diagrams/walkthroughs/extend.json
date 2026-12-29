@@ -185,6 +185,15 @@
         ]
       },
       {
+        "by": "BO-58",
+        "title": "Trace the work",
+        "action": "The layout helper finished, but its report was cut short. Check what reached the parent agent and what still needs verification.",
+        "aside": [
+          "Usage is incomplete",
+          "Show recorded costs and the number of unpriced calls. Leave the total unknown."
+        ]
+      },
+      {
         "by": "BO-59",
         "title": "Read the holds",
         "action": "Inspect the current owner and earlier reviews. An active ticket can be both paused and blocked."

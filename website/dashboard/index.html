@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Explore Aiur’s own V1 rewrite in the Aiur Dashboard. Real tickets, a saved dependency graph and sample conversations.">
+<meta name="referrer" content="no-referrer">
+<title>Aiur V1 · Dashboard</title>
+<link rel="icon" href="/aiur-style/assets/favicon.ico" sizes="any">
+</head>
+<body class="public-build">
+<div id="host"></div>
+<div id="unavailable">
+ <h1>Aiur V1</h1>
+ <p id="status">Loading the Dashboard…</p>
+ <a href="/docs/v1/build-order" target="_top">Explore the Build Order</a>
+</div>
+<div id="public-header" hidden>
+ <span id="history" role="status"><span class="full"></span><span class="compact"></span></span>
+ <details>
+  <summary>Sample <span>agents</span></summary>
+  <div class="tools">
+   <b>Aiur V1 rewrite</b>
+   <p id="date"></p>
+   <p>Agents, chat and usage are samples. Progress shows local checks, even on blocked tickets. Replies stay on this page.</p>
+   <button type="button" id="emit">Next progress event</button>
+   <a href="/docs/v1/legacy#comparison" target="_blank" rel="noopener">Compare V0 and V1 ↗</a>
+  </div>
+ </details>
+</div>
+<script type="module" src="./main.ts"></script>
+</body>
+</html>

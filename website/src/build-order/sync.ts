@@ -16,7 +16,8 @@ export function resume(plan:Plan, fallback:Saved, raw:string|null, now=Date.now(
 
 export function normalized(plan:Plan, saved:Saved):Saved {
   const value = capture(plan, saved.issues.map(f => ({
-    number:f.n, updated_at:f.time, labels:[...f.tags, ...(f.percent===null ? [] : ['progress:'+f.percent+'%'])],
+    number:f.n, updated_at:f.time, created_at:f.createdAt, closed_at:f.closedAt,
+    labels:[...f.tags, ...(f.percent===null ? [] : ['progress:'+f.percent+'%'])],
     state:f.closed ? 'closed':'open', state_reason:f.complete ? 'completed':null
   })), [], saved.checked)
   const ids = new Set(plan.tickets.map(t => t.n)), seen = new Set<string>()
