@@ -6,7 +6,7 @@ import { ticketRequest } from '../../src/build-ticket-request.ts'
 import type { Preview } from '../../../request/request-widget/card.ts'
 import type { Entry, Notice, Snapshot } from '../../../ticket-details/src/controller.ts'
 import type { TicketKey } from '../../../ticket-details/src/detail.ts'
-import type { DraftKey, SavedDraft, SendReply } from '../../../conversation-widget/src/bind.ts'
+import type { ChatScope, DraftKey, SavedDraft, SendReply } from '../../../conversation-widget/src/bind.ts'
 import type { BuildHost } from '../../src/build.ts'
 
 type Runs = NonNullable<BuildHost['runs']>
@@ -23,6 +23,7 @@ export type TicketInput = {
 const same = (a:TicketKey, b:TicketKey) => a.project===b.project && a.repository===b.repository &&
   a.generation===b.generation && a.ticket===b.ticket
 const identity = ({draftId,version}:DraftKey) => JSON.stringify([draftId,version])
+const accepted = ({draftId,version}:DraftKey,messageId:string):SendReply => ({status:'accepted',messageId,draftId,version})
 const history = (entries:Entry[]) => ({entries,cursor:null,gap:false})
 
 /** @internal Simulate delivery and decision recording within one browser session. */
@@ -30,9 +31,8 @@ export function operatorTicket(frame:()=>TicketInput, signal:AbortSignal) {
   const { assigned:pin, binding, worker }=frame()
   const subject=frame().details.find(d=>d.key.ticket===pin.ticket && d.key.generation===pin.generation)!.key
   const thread=JSON.stringify([subject.repository,pin.ticket,pin.generation,pin.run,pin.attempt])
-  const receipts=new Map<string,SendReply>()
+  const published=new Map<string,Entry>()
   const drafts=new Map<string,SavedDraft>()
-  const messages:Entry[]=[]
   const listeners=new Set<(event:Notice)=>void>()
   let command:Preview['command']
   let revision=1
@@ -60,31 +60,36 @@ export function operatorTicket(frame:()=>TicketInput, signal:AbortSignal) {
   signal.addEventListener('abort',()=>{
     clearTimeout(pending)
     listeners.clear()
-    receipts.clear()
+    published.clear()
     drafts.clear()
-    messages.length=0
     command=undefined
   },{once:true})
 
+  function matches(scope:ChatScope) {
+    return scope.thread===thread && scope.attempt===pin.attempt &&
+      scope.account===binding.account && scope.project===binding.project
+  }
   const chat:TicketChatHost = {
     drafts,
     thread:target=>authorized(target)?thread:null,
     async send(target,message,request) {
-      const {scope,draftId,version}=message
-      if (request.aborted || !authorized(target) || scope.thread!==thread || scope.attempt!==pin.attempt ||
-        scope.account!==binding.account || scope.project!==binding.project) return {status:'denied'}
-      const prior=receipts.get(identity(message))
-      if (prior) return prior
-      const id='local-'+messages.length
-      messages.push({id,attempt:pin.attempt,atMs:now(),text:message.text})
-      const reply={status:'accepted' as const,messageId:id,draftId,version}
-      receipts.set(identity(message),reply)
+      if (request.aborted || !authorized(target) || !matches(message.scope)) return {status:'denied'}
+      const key=identity(message), prior=published.get(key)
+      if (prior) return accepted(message,prior.id)
+      const id='local-'+published.size
+      published.set(key,{id,attempt:pin.attempt,atMs:now(),text:message.text})
       notify()
-      return reply
+      return accepted(message,id)
     },
     async lookup(target,key,request) {
-      if (request.aborted || !authorized(target) || key.scope.thread!==thread) return {status:'denied'}
-      return receipts.get(identity(key)) ?? {status:'uncertain'}
+      if (request.aborted || !authorized(target) || !matches(key.scope)) return {status:'denied'}
+      const entry=published.get(identity(key))
+      if (entry) return accepted(key,entry.id)
+      // Publication is the synchronous map write above. Only this session's pending key can be ruled out.
+      for (const {sent} of drafts.values()) {
+        if (sent?.draftId===key.draftId && sent.version===key.version) return {status:'refused'}
+      }
+      return {status:'uncertain'}
     },
   }
 
@@ -142,6 +147,7 @@ export function operatorTicket(frame:()=>TicketInput, signal:AbortSignal) {
 
   function activeDetail(key:TicketKey, base:Snapshot):Snapshot {
     const { progress }=frame(), attempt=pin.attempt
+    const messages=[...published.values()]
     const field=<T>(value:T)=>({status:'read' as const,key,observedMs:now(),value})
     const entry=(id:string,text:string,offset:number,agent:string|null=attempt)=>({id,text,attempt:agent,atMs:now()-offset})
     const update=progress+'% · Radar layout paused for review'

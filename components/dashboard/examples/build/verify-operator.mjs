@@ -62,6 +62,47 @@ async function checkOrderWidth(page,phone) {
   assert.deepEqual(await measure(false),normal)
 }
 
+async function checkInterruptedReply({$,input,transcript,hit,origin}) {
+  for (const published of [false,true]) {
+    const note = published ? 'Check the map' : 'Check the compass'
+    await input.fill(note)
+    const retired = await input.evaluate((field,published)=>{
+      const send = document.querySelector('dialog .cv-send')
+      const close = document.querySelector('.tk-close')
+      // End the opening at the pending write, or after synchronous publication but before the reply.
+      const set = Map.prototype.set
+      try {
+        if (!published) Map.prototype.set = function (key,value) {
+          const result = set.call(this,key,value)
+          if (value?.sent && value.text===field.value) {
+            Map.prototype.set = set
+            close.click()
+          }
+          return result
+        }
+        send.click()
+        if (published) close.click()
+      } finally { Map.prototype.set = set }
+      return !field.isConnected && field.value===''
+    },published)
+    assert(retired)
+    await hit(origin)
+    await expect(input).toHaveValue(note)
+    const row = transcript.getByRole('article').filter({hasText:note})
+    await expect(row).toHaveCount(published ? 1 : 0)
+    await expect($('dialog .cv-send')).toHaveText('Check & retry')
+    await expect($('dialog .cv-feedback')).toHaveText('Delivery unconfirmed')
+    await hit('dialog .cv-send')
+    await expect(input).toHaveValue('')
+    await expect(row).toHaveCount(1)
+    await expect(row).toContainText('Operator · queued')
+    await hit('dialog .tk-close')
+    await hit(origin)
+    await expect(input).toHaveValue('')
+    await expect(row).toHaveCount(1)
+  }
+}
+
 async function check(width,theme) {
   const phone = width<=390, errors=[]
   const page=await browser.newPage({offline:true,serviceWorkers:'block',reducedMotion:'reduce',timezoneId:'UTC',
@@ -298,6 +339,7 @@ async function check(width,theme) {
     await expect(input).toHaveValue('')
     await expect(transcript).toContainText('Leave room for a thumb')
     await expect(transcript.getByText('Leave room for a thumb')).toHaveCount(1)
+    await checkInterruptedReply({$,input,transcript,hit,origin:node})
     const tab=name=>$('dialog').getByRole('tab',{name,exact:true}).click()
     await tab('Review')
     const layout=$('dialog').getByRole('button',{name:'Open review for Layout'})

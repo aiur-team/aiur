@@ -117,7 +117,7 @@ function host() {
   }
 }
 
-async function check(browser,width,theme) {
+async function check(browser,width,theme,interrupt=false) {
   const phone = width<=390, errors = [], local = host()
   const page = await browser.newPage({offline:true,serviceWorkers:'block',colorScheme:theme,
     viewport:{width,height:width===320 ? 568 : 820},hasTouch:phone,isMobile:phone})
@@ -133,10 +133,14 @@ async function check(browser,width,theme) {
       errors.push('network request')
       return route.abort()
     })
-    let sends = 0, late
+    let sends = 0, late, lookupFailure
     const pause = Promise.withResolvers()
     await page.exposeFunction('readTicket',local.read)
-    await page.exposeFunction('lookupChat',local.lookup)
+    await page.exposeFunction('lookupChat',(target,query)=>{
+      const reply = local.lookup(target,query)
+      if (lookupFailure==='lost') throw Error('Lookup reply lost')
+      return lookupFailure==='denied' ? {status:'denied'} : reply
+    })
     await page.exposeFunction('sendChat',async (target,message)=>{
       try {
         if (++sends===1) return local.submit(target,message)
@@ -156,7 +160,13 @@ async function check(browser,width,theme) {
       },()=>now,{chat:build.ticketChat({
         drafts:{
           get(id) { if (window.interruptEdit) retire = true; return drafts.get(id) },
-          set(id,draft) { drafts.set(id,draft) },
+          set(id,draft) {
+            drafts.set(id,draft)
+            if (window.interruptSend && draft.sent) {
+              window.pending = draft.sent
+              retire = true
+            }
+          },
         },
         thread(target) {
           if (retire) selected = false
@@ -169,7 +179,7 @@ async function check(browser,width,theme) {
         window.life?.abort()
         const life = window.life = new AbortController()
         selected = true
-        retire = window.interruptEdit = false
+        retire = window.interruptEdit = window.interruptSend = false
         open({key,viewer,root:document.querySelector('main'),title:'Layout',signal:life.signal,
           current:()=>selected && !life.signal.aborted,close:()=>life.abort()})
       }
@@ -190,7 +200,7 @@ async function check(browser,width,theme) {
     await expect(log).not.toContainText('PRIVATE')
     await expect(page.locator('body')).toHaveCSS('color-scheme',theme)
     await expect(input).toBeInViewport()
-    await input.fill(note)
+    await input.fill('First draft')
     // Retire the selection between reading the saved draft and writing the next version.
     await input.evaluate(field=>{
       window.interruptEdit = true
@@ -199,8 +209,44 @@ async function check(browser,width,theme) {
     })
     await expect(input).toHaveCount(0)
     await page.evaluate(()=>window.reopen())
+    await expect(input).toHaveValue('First draft')
+    // The composer's edit listener saves first. Retire during the browser's final input callback.
+    await input.evaluate(field=>{
+      const last = field.oninput
+      field.oninput = event=>{
+        window.interruptEdit = true
+        last.call(field,event)
+      }
+    })
+    await input.fill(note)
+    await expect(input).toHaveCount(0)
+    await page.evaluate(()=>window.reopen())
     await expect(input).toHaveValue(note)
     assert.equal(sends,0)
+    if (interrupt) {
+      await page.evaluate(()=>{ window.interruptSend = true })
+      await press('Send')
+      await expect(input).toHaveCount(0)
+      await page.evaluate(()=>window.reopen())
+      await expect(input).toHaveValue(note)
+      assert.deepEqual([sends,local.lookups.length],[0,0])
+      const pending = await page.evaluate(()=>window.pending)
+      for (const [index,failure] of ['missing','denied','lost','missing'].entries()) {
+        lookupFailure = failure
+        const words = note+'!'.repeat(index)
+        if (index) await input.fill(words)
+        await press('Check & retry')
+        await expect(page.getByRole('status')).toHaveText('Delivery unconfirmed')
+        await expect(input).toHaveValue(words)
+        await expect(reply).toHaveCount(0)
+        assert.equal(local.lookups.length,index+1)
+        assert.deepEqual(local.lookups[index],{scope,...pending})
+        assert.deepEqual([sends,local.issued.length],[0,0])
+      }
+      assert.deepEqual(errors,[])
+      console.log(width,theme,'missing, denied and lost lookup · same pending key after edits · no sends')
+      return
+    }
     await press('Send')
     await expect(page.getByRole('status')).toHaveText('Delivery unconfirmed')
     await page.evaluate(()=>window.reopen())
@@ -244,5 +290,7 @@ async function check(browser,width,theme) {
 
 const browser = await chromium.launch({executablePath:process.env.CHROME||'/usr/bin/chromium',
   args:['--disable-background-networking','--host-resolver-rules=MAP * ~NOTFOUND']})
-try { for (const width of [320,390,1440]) for (const theme of ['dark','light']) await check(browser,width,theme) }
-finally { await browser.close() }
+try {
+  await check(browser,390,'dark',true)
+  for (const width of [320,390,1440]) for (const theme of ['dark','light']) await check(browser,width,theme)
+} finally { await browser.close() }
