@@ -28,34 +28,42 @@ It needs Linux with cgroup v2, a local Docker daemon that enforces memory, swap,
 | --- | --- | --- |
 | 0 | `qualified` | Every reading below was seen on this host in this run |
 | 1 | `unqualified` | A reading was missing, late, conflicting or wrong |
-| 2 | `unsupported` | No opt-in, or a required feature is absent or changed. No measured worker started |
+| 2 | `unsupported` | No opt-in, or a required feature is absent. Nothing was built or started |
 
 ## What must be seen
 
-**First a control tree, then the measured one.** The control tree has the same settings and a 12 s deadline. All its readings must pass, and it must be gone, before the measured worker may start. `reason` names the control failure. A requested limit never counts as a reading.
+Three questions have separate evidence.
 
-A separate process reads the kernel for the worker and again for its helper.
+1. **Does this host enforce the limits?** A control tree with the same settings and a 12 s deadline runs the build. All its readings must pass, and it must be gone.
+2. **Does the measured tree have them?** It starts and waits, without a build. A separate process reads its identity and limits, and reads them again right before the release. Only this exact container is released, and only if everything matches. Otherwise it is removed and never builds.
+3. **Did they hold?** The same tree is read again after its build.
+
+Each reading covers the worker and its helper. A requested limit never counts as a reading. `reason` names what failed.
 
 | Control | Setting | Reading |
 | --- | --- | --- |
-| Memory | 256 MiB, no swap | Kernel cap, and a third process that the kernel ended at that cap |
+| Memory | 256 MiB, no swap | Kernel cap. After the release this group itself hit the cap, ran out of memory and lost a third process. A process lost to pressure on the whole host does not count |
 | CPU | Half of one core | Kernel quota, and periods in which the kernel held the tree back |
 | Processes | 64 | Kernel cap |
 | Time | Ends 5 s before the requested deadline | The control tree was whole in every reading before its deadline, with the last one at most 750 ms earlier, and gone within 5 s after it |
 | Files | Read only | No writable disk mount. The checkout, home and container socket are absent |
 | Network | None | Own network namespace with only a loopback interface |
-| Rights | The runner's own user, not root | No capabilities and no way to gain any |
+| Rights | The runner's own user and group, not root | Exactly this user and group, no capabilities and no way to gain any |
 | Environment | Clean | The synthetic host marker is absent |
 
 Then three steps show who holds the slot.
 
 1. **Parent loss** · A signal to the exact container tells the supervisor to end its own worker. No process number is ever signalled from the host. The helper still counts, so the slot stays reserved.
-2. **Cancel** · Docker stops the container. A new reader checks the same boot and container identity. The container, its group and every recorded process must be gone.
+2. **Cancel** · Docker stops the container. A new reader checks the same boot and container identity. The container and every recorded process must be gone. Its group must be gone too, or reported as unpopulated by the kernel.
 3. **Release** · The slot is released once. A caller that asks again gets the first receipt.
 
 If a reading is missing, the slot stays reserved. A file that cannot be read never counts as absent, and a reading from another boot counts for nothing.
 
-**Removal** · The command removes only its own containers and image, by the full identity that Docker gave them. It also does so after a failure, and `removed` tells whether nothing is left.
+**Removal** · The command removes only containers and an image whose full identity Docker gave in its answer. `removal` tells the result.
+
+- `confirmed` · Everything it created is gone, and every tree was read as empty.
+- `incomplete` · Something of its own is still there.
+- `unknown` · A request got no clear answer, or a tree could not be read. A name alone identifies nothing, so such an object is left alone. A late container still ends at its own deadline, without a build.
 
 **Time** · Everything shares one budget of 120 s. Work stops at 85 s and cancellation at 100 s, so removal always has time left. A program gets at most 15 s.
 

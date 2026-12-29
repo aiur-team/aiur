@@ -10,7 +10,10 @@ export const daemon = ['--host', 'unix:///var/run/docker.sock'] as const
 /** A process, told apart from a later one with the same number by its start time. */
 export type Process = { pid: number, start: string }
 export type Member = Process & {
+  /** No capabilities and no way to gain any. */
   unprivileged: boolean
+  /** Real, effective, saved and file identity, or `mixed` if they differ. */
+  user: string
   markerSeen: boolean
   /** Only a loopback interface in a network namespace that differs from the host's. */
   offline: boolean
@@ -26,8 +29,13 @@ export type Recorded = { id: string, group: string, members: Process[] }
 export type Live = {
   reader: string, boot: string, nowMs: number, group: string
   memoryMax: string, swapMax: string, cpuMax: string, pidsMax: string
-  /** Processes that the kernel ended at the memory cap, and periods in which it held back the CPU. */
-  outOfMemory: number, throttled: number
+  /**
+   * Events of this group alone: how often it hit its own cap, ran out of memory there, and lost a process.
+   * Pressure on the whole host raises only the last one.
+   */
+  memory: { max: number, oom: number, killed: number }
+  /** Periods in which the kernel held back the CPU. */
+  throttled: number
   /** The deadline that the running supervisor was given. */
   endsAtMs: number
   inputHash: string
@@ -89,11 +97,13 @@ function member(system: System, pid: number, supervisor: number, marker: string,
   if (!mounts.some(({ point }) => point === '/') || !variables.some(entry => entry.startsWith(witness + '='))) {
     throw new Error('member not readable')
   }
+  const one = (ids: string | undefined) => { const all = new Set(ids?.split(/\s+/)); return all.size === 1 ? [...all][0]! : 'mixed' }
   const space = (of: number | 'self', kind: 'net' | 'pid') => readlinkSync(`${system.proc}/${of}/ns/${kind}`)
   return {
     pid, start: stat(system, pid).start,
-    unprivileged: status.Uid!.split(/\s+/).every(id => id !== '0') && status.NoNewPrivs === '1' &&
+    unprivileged: status.NoNewPrivs === '1' &&
       ['CapPrm', 'CapEff', 'CapBnd', 'CapAmb'].every(set => /^0+$/.test(status[set] ?? '')),
+    user: `${one(status.Uid)}:${one(status.Gid)}`,
     markerSeen: variables.some(entry => entry.startsWith(marker + '=')),
     offline: interfaces.join() === 'lo' && space(pid, 'net') !== space('self', 'net'),
     bound: space(pid, 'pid') === space(supervisor, 'pid') && space(pid, 'pid') !== space('self', 'pid'),
@@ -119,11 +129,12 @@ export function readLive(id: string, marker: string, hidden: readonly string[], 
   if (command.at(-2) !== 'supervisor' || pairs(text(`${at}/status`), ':').NSpid?.split(/\s+/).at(-1) !== '1') {
     throw new Error('no supervisor')
   }
+  const events = pairs(text(`${path}/memory.events.local`), ' ')
   const live = {
     reader: randomUUID(), boot: bootOf(system), group,
     memoryMax: text(`${path}/memory.max`), swapMax: text(`${path}/memory.swap.max`),
     cpuMax: text(`${path}/cpu.max`), pidsMax: text(`${path}/pids.max`),
-    outOfMemory: Number(pairs(text(`${path}/memory.events`), ' ').oom_kill),
+    memory: { max: Number(events.max), oom: Number(events.oom), killed: Number(events.oom_kill) },
     throttled: Number(pairs(text(`${path}/cpu.stat`), ' ').nr_throttled),
     endsAtMs: Number(command.at(-1)),
     inputHash: sha256(readFileSync(`${system.proc}/${worker}/root/input/source.txt`, 'utf8')),
@@ -139,8 +150,8 @@ export function readLive(id: string, marker: string, hidden: readonly string[], 
 }
 
 /**
- * Count what is left of one recorded run. An absent container alone proves nothing, so its group and the
- * recorded processes must be gone too. Returns null if the readings disagree. Throws if anything is unreadable.
+ * Count what is left of one recorded run. An absent container alone proves nothing. Its group must be gone or
+ * reported as unpopulated by the kernel, and the recorded processes must be gone too. Returns null if the readings disagree. Throws if anything is unreadable.
  */
 export function readTree({ id, group, members }: Recorded, system = native): TreeCount | null {
   if (!/^[0-9a-f]{64}$/.test(id) || !group.includes(id) || members.length < 3) return null
