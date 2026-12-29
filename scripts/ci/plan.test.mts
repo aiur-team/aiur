@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
 import { test } from 'node:test'
 import { files } from '../../docs/formal/catalog.mts'
-import { componentCase } from './consumers.mts'
-import { validateInputs } from './inputs.mts'
+import { affectedBy, componentCase } from './consumers.mts'
+import { reuseImports, validateInputs } from './inputs.mts'
 import { requireCase, type Owner } from '../packages/index.mts'
 import { ts } from '../api-docs/inspect.mts'
 import { checkSourceReferences } from '../packages/compile.mts'
@@ -711,6 +711,89 @@ const guide = "import '@aiur/documentation-site/catalog'\nimport '@aiur/group-di
 function withCase(code: string, path = handoff) {
   return new Map(current).set(path, { code, oid: code })
 }
+
+test('import reuse retains only the last successful parse per file and parser', () => {
+  const reads: string[] = []
+  const parse = (path: string, code: string) => {
+    reads.push(path + code)
+    if (code === '?') throw Error('invalid')
+    return [code]
+  }
+  const read = reuseImports(parse)
+  const first = read('a', '1')
+  assert.ok(Object.isFrozen(first))
+  read('b', '1')
+  assert.equal(read('a', '1'), first)
+  assert.throws(() => read('a', '?'), /invalid/)
+  assert.throws(() => read('a', '?'), /invalid/)
+  assert.equal(read('a', '1'), first)
+  assert.deepEqual(read('a', '2'), ['2'])
+  read('a', '1')
+  reuseImports(parse)('a', '1')
+  assert.deepEqual(reads, ['a1', 'b1', 'a?', 'a?', 'a2', 'a1', 'a1'])
+})
+
+test('import reuse observes changed imports and invalid edits in a reused tree', () => {
+  const task = owner('unit', 'task.ts'), check = owner('unit', 'check.test.ts')
+  const inputs = ['earlier', 'later'].map(name => owner('unit', name + '.ts'))
+  const tree = new Map([[check, { oid: 'test', code: "import './task.ts'" }]])
+  const callers = (source: typeof tree) => inputs.map(input => affectedBy(source)([input]).has(check))
+  tree.set(task, { oid: 'work', code: "import './earlier.ts'" })
+  assert.deepEqual(callers(tree), [true, false])
+  tree.set(task, { oid: 'work', code: "export * from './later.ts'" })
+  assert.deepEqual(callers(new Map(tree)), [false, true])
+  assert.deepEqual(callers(tree), [false, true])
+  tree.set(task, { oid: 'work', code: 'require(name)' })
+  assert.throws(() => callers(tree), /computed import/)
+  tree.set(task, { oid: 'work', code: "import('./later.ts')" })
+  assert.deepEqual(callers(tree), [false, true])
+})
+
+test('import reuse resolves an unchanged importer against the current files and package owner', () => {
+  const check = owner('unit', 'check.test.ts'), impl = owner('unit', 'value.ts')
+  const manifest = owner('unit', 'package.json')
+  const tree = new Map([[check, { oid: 'test', code: "import './value.js'" }]])
+  const selected = (path: string) => affectedBy(tree)([path]).has(check)
+  assert.equal(selected(impl), false)
+  tree.set(impl, { oid: 'source', code: '' })
+  assert.equal(selected(impl), true)
+  assert.equal(selected(manifest), false)
+  tree.set(manifest, { oid: 'package', code: '{}' })
+  assert.equal(selected(manifest), true)
+  tree.delete(impl)
+  assert.equal(selected(impl), false)
+  assert.equal(selected(manifest), false)
+})
+
+test('import reuse resolves once per snapshot inside a plan and again in the next plan', () => {
+  let reads = 0
+  const check = owner('fixture', 'read.test.ts')
+  const head = new Map(current).set(check, { oid: 'test', get code() {
+    reads++
+    return "import './one.ts'"
+  } })
+  head.set(owner('fixture', 'other.test.ts'), { oid: 'other', code: "import './one.ts'" })
+  const edits = ['one.ts', 'two.ts', 'three.ts'].map(p => owner('fixture', p))
+  for (const p of edits) head.set(p, { oid: p, code: '' })
+  assert.ok(tests(plan(head, head, edits), check))
+  assert.equal(reads, 1)
+  head.set(check, { oid: 'changed', code: "import './two.ts'" })
+  assert.ok(tests(plan(head, head, [edits[1]]), check))
+  assert.ok(!tests(plan(head, head, [edits[0]]), check))
+})
+
+test('import reuse isolates prior handoffs and revalidates the current exports', () => {
+  const before = withCase(guide)
+  const head = withCase("import '@aiur/cli/output'\nimport '@aiur/request-service/open'")
+  const select = (base: typeof head) => packagesFor(head, new Set([handoff]), [], false, base).packages
+  assert.deepEqual(select(before), ['cli', 'documentation-site', 'group-discovery', 'request-service'])
+  assert.deepEqual(select(head), ['cli', 'request-service'])
+  const path = owner('cli', 'package.json')
+  const manifest = JSON.parse(head.get(path)!.code)
+  delete manifest.exports['./output']
+  head.set(path, { oid: 'changed', code: JSON.stringify(manifest) })
+  assert.throws(() => select(head), /Unknown installed entry @aiur\/cli\/output/)
+})
 
 test('a new handoff selects its imported owners and follows either entry without editing the package tools', () => {
   const head = withCase(guide + "\nimport '@aiur/documentation-site/routes'")

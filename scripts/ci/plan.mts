@@ -1,7 +1,7 @@
 import { cratesFor, rustInput } from './crates.mts'
 import { files } from '../../docs/formal/catalog.mts'
 import { sources } from '../api-docs.mts'
-import { affected, componentCase, packageRoot } from './consumers.mts'
+import { affectedBy, componentCase, packageRoot } from './consumers.mts'
 import { packagesFor, ownerRoot } from './packages.mts'
 import { modelsFor } from './proofs.mts'
 import { apiGenerator, design, wireInputs, wireModel } from './inputs.mts'
@@ -56,7 +56,9 @@ function checksFor(diff: string[], head: Tree, all: string[]) {
 }
 
 function selectConsumers(before: Tree, head: Tree, changed: string[], reasons: string[]) {
-  const impact = new Set([...affected(before, changed), ...affected(head, changed)])
+  const prior = affectedBy(before)
+  const current = before === head ? prior : affectedBy(head)
+  const impact = new Set([...prior(changed), ...current(changed)])
   const addedCases = new Set(changed.filter(file => componentCase.test(file) && !before.has(file) && head.has(file)))
   for (const path of changed) {
     if (!component.test(path)) continue
@@ -73,7 +75,7 @@ function selectConsumers(before: Tree, head: Tree, changed: string[], reasons: s
       continue
     }
     if (testLike.test(path) || path.endsWith('.md')) continue
-    if ([...affected(before, [path]), ...affected(head, [path])]
+    if ([...prior([path]), ...current([path])]
       .some(p => componentCase.test(p) && head.has(p))) continue
     reasons.push('inspect owner of ' + path)
     for (const file of head.keys()) if (file.startsWith(root)) impact.add(file)
