@@ -32,7 +32,9 @@ export type CodexHost = Pick<Recovery, 'reservations' | 'sessions' | 'access' | 
   now?(): number
   /** Check approved scope, effective settings, tool controls and remaining subscription allowance synchronously. */
   grant?(attempt: string): CodexGrant | undefined
-  /** Recheck the grant at dispatch, send once without retries and return the native result, without the RPC envelope. */
+  /** Recheck the grant and send once. Resolve with the raw native result, even if invalid.
+   * Reject the promise only for a dispatched RPC whose response was lost. Throw synchronously before dispatch.
+   */
   start?(method: 'turn/start', params: Start): Promise<unknown>
   /** Read the complete original thread inside the trusted host. Return the native result without the RPC envelope. */
   read(method: 'thread/read', params: { threadId: string, includeTurns: true }): Promise<unknown>
@@ -53,6 +55,7 @@ function authorized(grant: CodexGrant | undefined, binding: Binding): grant is C
 const standalone = 'FROM attempts WHERE key=? AND attempt=? AND scope IS NULL'
 const admission = standalone + ' AND binding=?'
 const admitted = 'SELECT attempt ' + admission
+const settled = 'FROM codex_turns WHERE turn IS NOT NULL AND attempt IN'
 
 /**
  * Adapt the first turn on an exclusive, already prepared thread to openSession and recoverAttempt.
@@ -64,14 +67,15 @@ export function codexTurn(host: CodexHost): { provider: Provider, recovery: Reco
   const { key, reservations: db, sessions } = host
   const args = (grant: CodexGrant) => [key, grant.binding.attempt, encodeAdmission(grant)]
   const clock = () => host.now ? host.now() : Date.now()
+  const access: Recovery['access'] = (...args) => typeof host.cancel === 'function' ? host.access(...args) : undefined
   let pinned: CodexGrant | undefined
 
   function current(binding: Binding) {
-    if (!validAttemptKey(key) || !host.start || host.access(binding.attempt) !== 'result') return
+    if (!validAttemptKey(key) || typeof host.start !== 'function' || access(binding.attempt) !== 'result') return
     const grant = structuredClone(host.grant?.(binding.attempt))
     if (!authorized(grant, binding) || (pinned && !isDeepStrictEqual(pinned, grant))) return
     const now = clock()
-    if (Number.isSafeInteger(now) && now >= 0 && now < grant.deadlineMs && host.access(binding.attempt) === 'result')
+    if (Number.isSafeInteger(now) && now >= 0 && now < grant.deadlineMs && access(binding.attempt) === 'result')
       return grant
   }
 
@@ -104,12 +108,16 @@ export function codexTurn(host: CodexHost): { provider: Provider, recovery: Reco
     const client = claim(grant)
     // Both SQLite and the session store can wait. Failure after the claim still consumes the only send.
     if (!client || !pending(grant, 'send') || !current(binding) || !host.start || db.isTransaction) return
-    const result = await host.start('turn/start', {
+    const reply = host.start('turn/start', {
       threadId, clientUserMessageId: client, input: [{ type: 'text', text: prompt, text_elements: [] }],
       model: binding.model, ...(binding.effort !== undefined && { effort: binding.effort }),
     })
-    if (!db.isTransaction) db.prepare('UPDATE codex_turns SET turn=? WHERE attempt=? AND client=? AND turn IS NULL')
-      .run(startedId(result), binding.attempt, client)
+    // NULL stays unresolved, including a failed save. Only the transport's explicit loss signal records
+    // an empty string. A synchronous throw or a validation error cannot take that rejection branch.
+    const turn = await reply.then(result => startedId(result, client, grant.promptDigest), () => '')
+    if (turn === undefined || db.isTransaction) return
+    db.prepare('UPDATE codex_turns SET turn=? WHERE attempt=? AND client=? AND turn IS NULL')
+      .run(turn, binding.attempt, client)
   }
 
   const provider: Provider = {
@@ -145,7 +153,7 @@ export function codexTurn(host: CodexHost): { provider: Provider, recovery: Reco
     const path = db.location()
     const reader = path ? new DatabaseSync(path, { readOnly: true }) : db
     try {
-      const read = reader.prepare(`SELECT thread, client, scope, issued, turn FROM codex_turns WHERE attempt IN (${admitted})`)
+      const read = reader.prepare(`SELECT thread, client, scope, issued, turn ${settled} (${admitted})`)
       read.setReadBigInts(false)
       read.setReturnArrays(false)
       return read.get(key, witness.binding.attempt, encodeAdmission(witness))
@@ -159,19 +167,20 @@ export function codexTurn(host: CodexHost): { provider: Provider, recovery: Reco
         !validAdmission(witness) || !validAttemptKey(witness.turnId) || !validAttemptKey(witness.threadId) ||
         witness.exclusive !== true || witness.fromStart !== true || witness.nextCursor !== null || !pending(witness, 'read')) return
     const row = latest(witness)
-    if (!row || row.thread !== witness.threadId || (row.turn !== null && row.turn !== witness.turnId)) return
+    if (!row || row.thread !== witness.threadId || (row.turn !== '' && row.turn !== witness.turnId)) return
     const { client, scope, issued } = row
     if (typeof client === 'string' && validAttemptKey(client) && storedText(scope) && typeof issued === 'number' &&
         Number.isSafeInteger(issued) && issued >= 0 && issued < witness.deadlineMs) return { client, scope, issued }
   }
 
   const recovery: Recovery = {
-    reservations: db, sessions, access: (...args) => host.access(...args), cancel: attempt => host.cancel(attempt),
-    async lookup(binding, _, access) {
+    reservations: db, sessions, access,
+    get cancel() { return typeof host.cancel === 'function' ? host.cancel.bind(host) : host.cancel },
+    async lookup(binding, _, level) {
       const { attempt } = binding
-      const allowed = () => host.access(attempt) === access
-      if ((access !== 'status' && access !== 'result') || !validAttemptKey(key) || db.isTransaction || !allowed()) return
-      const claim = db.prepare(`SELECT 1 FROM codex_turns WHERE attempt IN (SELECT attempt ${standalone})`)
+      const allowed = () => access(attempt) === level
+      if ((level !== 'status' && level !== 'result') || !validAttemptKey(key) || db.isTransaction || !allowed()) return
+      const claim = db.prepare(`SELECT 1 ${settled} (SELECT attempt ${standalone})`)
       if (!claim.get(key, attempt) || !allowed()) return
       const witness = structuredClone(await host.observe(attempt))
       if (!witness || !allowed()) return
@@ -179,7 +188,7 @@ export function codexTurn(host: CodexHost): { provider: Provider, recovery: Reco
       if (!saved || !allowed()) return
       const history = await host.read('thread/read', { threadId: witness.threadId, includeTurns: true })
       if (!allowed() || !isDeepStrictEqual(original(binding, witness), saved)) return
-      return confirmedTurn(history, saved, witness, access === 'result')
+      return confirmedTurn(history, saved, witness, level === 'result')
     },
   }
   return { provider, recovery }

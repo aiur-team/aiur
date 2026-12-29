@@ -62,8 +62,9 @@ test('Runner recovers one admission and one lost Codex reply without extending t
     async read(method, params) {
       calls.push(method)
       return { thread: { id: params.threadId, sessionId: 'S', cwd: '/job', modelProvider: 'openai', model: 'test',
-        ephemeral: false, historyMode: 'legacy', status: { type: 'idle' },
-        turns: [{ id: 'turn', status: 'completed', itemsView: 'full', items: [user] }] } }
+        ephemeral: false, historyMode: 'legacy', status: { type: 'notLoaded' },
+        turns: [{ id: 'turn', rootTurnId: 'turn', status: 'completed', itemsView: 'full',
+          items: [user, { type: 'agentMessage', id: 'reply', text: 'Private output' }] }] } }
     },
     observe: () => ({ ...task, turnId: 'turn', fromStart: true, nextCursor: null, exit: 0, finishedMs: 200,
       answerRef: 'file', outputDigest: hash('report') }),
@@ -73,13 +74,23 @@ test('Runner recovers one admission and one lost Codex reply without extending t
   assert.equal((await open()).kind, 'unsupported')
   assert.deepEqual(calls, [])
   host.grant = () => grant
+  const cancel = host.cancel
+  delete host.cancel
+  assert.equal((await open()).kind, 'unsupported')
+  assert.deepEqual(calls, [])
+  host.cancel = cancel
   const handle = await open()
   assert.equal(handle.kind, 'ready')
   assert.deepEqual(await handle.turn('check'), { kind: 'uncertain' })
   assert.equal((await open()).kind, 'uncertain')
   db.close()
   db = new DatabaseSync(file, { readOnly: true })
-  const { recovery } = codexTurn({ ...host, grant: undefined, start: undefined, reservations: db })
+  const reader = { ...host, grant: undefined, start: undefined, reservations: db }
+  const { recovery } = codexTurn(reader)
+  delete reader.cancel
+  assert.equal(await recoverAttempt(intent.key, 0, recovery), 'uncertain')
+  assert.deepEqual(calls, ['turn/start'])
+  reader.cancel = cancel
   access = 'status'
   const ended = { attempt, disposition: 'Terminal', events: [] }
   assert.deepEqual(await recoverAttempt(intent.key, 0, recovery), ended)

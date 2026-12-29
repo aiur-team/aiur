@@ -8,21 +8,23 @@ export const promptHash = (value: string) => createHash('sha256').update(value, 
 
 /** @internal Bind the locally admitted scope to the native coordinates observed on a later read. */
 export function fingerprint(scope: Admission & Pick<CodexGrant,
-  'binding' | 'threadId' | 'sessionId' | 'cwd' | 'modelProvider' | 'promptDigest'>) {
+  'binding' | 'threadId' | 'sessionId' | 'cwd' | 'modelProvider' | 'historyMode' | 'promptDigest'>) {
   return promptHash(JSON.stringify([copyBinding(scope.binding), encodeAdmission(scope),
-    scope.threadId, scope.sessionId, scope.cwd, scope.modelProvider, scope.promptDigest]))
+    scope.threadId, scope.sessionId, scope.cwd, scope.modelProvider, scope.historyMode, scope.promptDigest]))
 }
 
 const object = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 const id = (value: unknown): value is string => validAttemptKey(value)
 
-/** @internal Only an accepted first turn can confirm an ID. Keep SQL null for a missing reply. */
-export function startedId(result: unknown) {
-  if (!object(result) || result.error != null || !object(result.turn)) return ''
-  const { id: turn, rootTurnId, status, items, error } = result.turn
-  return id(turn) && (rootTurnId == null || rootTurnId === turn) && Array.isArray(items) &&
-    (status === 'inProgress' || status === 'completed') && error == null ? turn : ''
+/** @internal Only an accepted first turn can confirm an ID. Any supplied items must agree with the sent input. */
+export function startedId(result: unknown, client: string, promptDigest: string) {
+  if (!object(result) || result.error != null || !object(result.turn)) return
+  const { id: turn, rootTurnId, status, items, itemsView, error } = result.turn
+  if (!id(turn) || (rootTurnId != null && rootTurnId !== turn) || !Array.isArray(items) ||
+      (status !== 'inProgress' && status !== 'completed') || error != null) return
+  if (items.length && ((itemsView !== undefined && itemsView !== 'full') || firstInput(items, client) !== promptDigest)) return
+  return turn
 }
 
 type Original = { scope: string, client: string, issued: number }
@@ -32,8 +34,9 @@ function firstInput(items: unknown, client: string) {
   if (!Array.isArray(items)) return
   const ids = new Set<string>()
   for (const item of items) {
-    if (!object(item) || !id(item.id) || ids.has(item.id) || !storedText(item.type) ||
-        (ids.size && item.type === 'userMessage') || item.type === 'hookPrompt' || item.type === 'contextCompaction') return
+    if (!object(item) || !id(item.id) || ids.has(item.id)) return
+    // Only agent messages may follow the one user input on this legacy route.
+    if (ids.size && (item.type !== 'agentMessage' || typeof item.text !== 'string')) return
     ids.add(item.id)
   }
   const first = items[0]
@@ -69,7 +72,8 @@ function originalStatus(history: unknown, original: Original, witness: CodexObse
   }
   if (typeof startedAt === 'number' && typeof completedAt === 'number' && startedAt > completedAt) return
   const promptDigest = firstInput(turn.items, original.client)
-  if (!promptDigest || fingerprint({ ...witness, sessionId, cwd, modelProvider, promptDigest }) !== original.scope) return
+  if (!promptDigest || fingerprint({ ...witness, sessionId, cwd, modelProvider,
+    historyMode: thread.historyMode, promptDigest }) !== original.scope) return
   const { status } = turn
   if (status === 'failed' || status === 'interrupted') return status
   if ((status === 'completed' || status === 'inProgress') && turn.error == null) return status
