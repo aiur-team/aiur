@@ -1,0 +1,52 @@
+# Choose a project
+
+An optional host for viewers with more than one project. It names the active project, offers the others and gives each choice its own Build mount. A page with one project can keep calling `mountBuild` directly.
+
+## Use it
+
+Load `@aiur/dashboard/build-projects.css` with the [Build styles](README.md#bind-the-host).
+
+```ts
+import { mountBuildProjects } from '@aiur/dashboard/build-projects'
+
+const projects = mountBuildProjects(root, {
+  viewer: { actor, account },
+  signal: session.signal,
+  now: Date.now,
+  list: () => heldProjects,
+  open: (choice, signal) => bindBuild(choice, signal),
+})
+```
+
+- `list()` returns `{ actor, account, expiresAtMs, projects }` from a read this viewer already has. Each project has its `project`, `repository`, optional `instance`, `grant`, `grantRevision` and an approved display `name`. Return `null` without access.
+- `label` is always shown after the name. Projects with the same name each need one. If two still look the same, neither can be opened. The page never shows an identity in place of a name.
+- `open(choice, signal)` checks access again and returns a [Build host](README.md#bind-the-host) with that `signal`, the same viewer, project and grant, and a new `epoch`. Return `null` if the project cannot open. Stop pending work when the signal aborts.
+- `requested` opens one project chosen elsewhere. It needs exactly one match.
+- Call `refresh()` when the list, a grant or a Build reading changes. Abort `signal` when the session ends. Nothing polls.
+
+## What the viewer sees
+
+A sole project opens by itself unless `requested` names another. With several, the viewer picks. An unknown, removed or ambiguous request shows the list. No other project opens in its place, even if one remains.
+
+The old view ends before the next project is asked for. Each choice starts in the normal view without the last filters or ticket. Only the light or dark choice carries over. A late answer is ignored.
+
+Lost access clears the name and board. A changed grant opens the same project again under a new mount. If one project fails to open, the others stay available. If the list expires or cannot be read, all names go away.
+
+The host keeps project identities, grants and tickets out of storage, the address and browser history. Leave `history` out of the Build host. A shared address could otherwise lead back to another project's view.
+
+## Check it
+
+Use the [consumer and tools](README.md#offline-browser-check) from the Build example. Both commands run offline.
+
+```bash
+node components/dashboard/examples/build/verify-projects.mjs "$consumer" "$tools"
+node components/dashboard/examples/build/projects.mts "$consumer" "$tools" "$output"
+```
+
+The first exercises the installed packages at 320, 390 and 1440 px in both themes. The second writes a page to try yourself. Two projects share the name Radar and the same ticket numbers.
+
+The project list, Build, Ticket Details and the planning projection are the installed packages. The [example host](project-host.ts) simulates grants, delays and lost access. It does not reach a tracker or a running Aiur.
+
+## V0 provenance
+
+The rules follow `project_scope.ex` and `projects_home_live.ex` at `be8676b3be01919d599e82492bc8e64ec71921fc`: a sole project opens, several need a choice and an unknown one returns to the list. V0 kept the choice in the address and session, and fell back to the sole project when a remembered one was gone. This host does neither.

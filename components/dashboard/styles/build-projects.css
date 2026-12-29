@@ -1,0 +1,57 @@
+/* Project bar and list around the installed Build view. Colors follow the V0 gruvbox palette in build.css. */
+@scope (.aiur-projects) {
+:scope {
+  --bp-bg:#18191a; --bp-surface:#282828; --bp-raised:#3c3836; --bp-fg:#ebdbb2; --bp-muted:#bdae93;
+  --bp-line:rgba(235,219,178,.2); --bp-accent:#83a598;
+  color-scheme:dark; position:relative; isolation:isolate; display:flex; flex-direction:column; height:100dvh;
+  background:var(--bp-bg); color:var(--bp-fg);
+  font:500 14px/1.4 "Aiur Build Space Grotesk","Avenir Next","Segoe UI",system-ui,sans-serif;
+}
+/* Settings inside Build changes its own theme. The bar follows. */
+:scope[data-theme=light]:not(:has(.aiur-build[data-theme=dark])), :scope:has(.aiur-build[data-theme=light]) {
+  --bp-bg:#f1eee6; --bp-surface:#fdfcf9; --bp-raised:#e8e3d7; --bp-fg:#3c3836; --bp-muted:#665c54;
+  --bp-line:rgba(60,56,54,.18); --bp-accent:#076678;
+  color-scheme:light;
+}
+.bp-bar { display:flex; flex-wrap:wrap; align-items:center; gap:.25rem .75rem; min-height:44px; padding:0 .5rem 0 1rem; border-bottom:1px solid var(--bp-line); }
+.bp-name, .bp-note { margin:0; min-width:0; overflow-wrap:anywhere; }
+.bp-name { font-size:1rem; font-weight:700; }
+.bp-name:not(:last-child) { padding-block:.35rem; }
+.bp-note { color:var(--bp-muted); padding-block:.35rem; }
+.bp-note:empty { display:none; }
+.bp-switch { margin-left:auto; }
+.bp-switch, .bp-choice {
+  min-height:44px; padding:.4rem .75rem; border:0; border-radius:9px; background:none; color:inherit; font:inherit; font-weight:600;
+  text-align:left; overflow-wrap:anywhere; cursor:pointer;
+}
+.bp-switch { color:var(--bp-accent); }
+.bp-switch::after { content:""; display:inline-block; width:5px; height:5px; margin:0 2px 3px 9px; border:solid currentColor; border-width:0 1.5px 1.5px 0; transform:rotate(45deg); }
+.bp-switch[aria-expanded=true]::after { transform:rotate(225deg); margin-bottom:0; }
+:is(.bp-switch,.bp-choice):hover:enabled { background:var(--bp-raised); }
+:is(.bp-switch,.bp-choice,.bp-name):focus-visible { outline:2px solid var(--bp-accent); outline-offset:-2px; }
+.bp-menu { overflow:auto; }
+.bp-menu ul { display:grid; gap:.25rem; margin:0; padding:.5rem; list-style:none; }
+.bp-menu small { display:block; padding:0 .75rem .5rem; color:var(--bp-muted); }
+.bp-choice { width:100%; }
+.bp-choice:disabled { color:var(--bp-muted); cursor:default; }
+.bp-choice[aria-current]::after { content:"Open"; float:right; margin-left:.75rem; color:var(--bp-accent); }
+:scope[data-open=false] .bp-menu { width:min(34rem,100%); margin:0 auto; padding-top:1rem; box-sizing:border-box; }
+:scope[data-open=false] .bp-choice { background:var(--bp-surface); }
+:scope[data-open=true] .bp-menu { position:relative; z-index:80; height:0; overflow:visible; }
+:scope[data-open=true] .bp-menu ul {
+  position:absolute; top:.25rem; right:.5rem; width:min(22rem,calc(100% - 1rem)); max-height:calc(100dvh - 8rem); overflow:auto; box-sizing:border-box;
+  border:1px solid var(--bp-line); border-radius:14px; background:var(--bp-surface); box-shadow:0 10px 40px rgb(0 0 0 / .24);
+}
+[hidden] { display:none !important; }
+:scope[data-open=false] .bp-view { display:none; }
+.bp-view { flex:1; min-height:0; }
+.bp-build { height:100%; container-type:size; }
+.bp-build > .aiur-build { height:100%; }
+/* Build sizes its board and sidebar from the window. Use the space below the bar. */
+@media not (pointer:coarse) { .bp-build .bd-vp { height:min(76cqh,860px); } }
+@media (min-width:961px) {
+  .bp-build .aiur-shell--dashboard .aiur-shell__sidebar { min-height:calc(100cqh - 56px); }
+  .bp-build .build-body .aiur-shell__rail.has-meters { height:calc(100cqh - 56px - 1.4rem); }
+  .bp-build .build-body:has([data-node="executor-footer"]) .aiur-shell__rail.has-meters { height:calc(100cqh - 56px - 1.4rem - var(--executor-footer-bar,44px)); }
+}
+}
