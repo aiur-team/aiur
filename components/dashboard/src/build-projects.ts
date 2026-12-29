@@ -33,6 +33,7 @@ type Offer = { choice: Readonly<ProjectChoice>, text: string, available: boolean
 type Opening = { choice: Readonly<ProjectChoice>, life: AbortController, build?: Exclude<ReturnType<typeof mountBuild>, string> }
 
 const unavailable = 'Projects unavailable.', none = 'No projects are available.'
+const missing = 'That project is not available. Choose another.'
 const named = (value: unknown): value is string => typeof value === 'string' && !!value.trim()
 const count = (value: number) => Number.isSafeInteger(value) && value >= 0
 // Names that look the same must count as the same.
@@ -63,7 +64,9 @@ function offers(projects: readonly ProjectChoice[]): Offer[] {
  * The old view ends before the next project is asked for. Lost access returns to the list, never to another project.
  */
 export function mountBuildProjects(root: HTMLElement, host: BuildProjects) {
-  const source = host.signal, viewer = { ...host.viewer }, requested = host.requested && { ...host.requested }
+  // Name each field. A spread drops getters on a class and hidden fields, and a lost instance would match another one.
+  const source = host.signal, { actor,account } = host.viewer, viewer = { actor,account }, request = host.requested
+  const requested = request && { project:request.project,repository:request.repository,instance:request.instance }
   if (source.aborted || !named(viewer.actor) || !named(viewer.account)) return 'invalidRoute' as const
   const life = new AbortController(), { signal } = life, epochs = new Set<string>()
   let held: Offer[] | undefined, active: Opening | undefined, timer: number | undefined
@@ -137,74 +140,113 @@ export function mountBuildProjects(root: HTMLElement, host: BuildProjects) {
   }
 
   function read() {
-    const mine = ++reading
+    if (!alive()) return false
+    const mine = ++reading, live = () => mine === reading && alive()
     let next: Offer[] | undefined
     clearTimeout(timer)
     try {
       const value = host.list(), now = host.now()
-      if (mine !== reading || !alive()) return false
-      if (value && value.actor === viewer.actor && value.account === viewer.account &&
-          count(now) && count(value.expiresAtMs) && now < value.expiresAtMs) {
-        next = offers(value.projects)
-        timer = window.setTimeout(refresh,Math.min(2_147_483_647,value.expiresAtMs-now))
+      if (!live()) return false
+      if (value && value.actor === viewer.actor && value.account === viewer.account) {
+        const { expiresAtMs } = value, rows = offers(value.projects)
+        if (!live()) return false
+        if (count(now) && count(expiresAtMs) && now < expiresAtMs) {
+          timer = window.setTimeout(refresh,Math.min(2_147_483_647,expiresAtMs-now))
+          next = rows
+        }
       }
-    } catch { /* An unreadable list grants nothing. */ }
-    if (mine !== reading || !alive()) return false
+    } catch { /* An unreadable list, or one without a deadline, grants nothing. */ }
+    if (!live()) return false
     held = next
     return true
   }
   const find = (choice: Identity) => held?.find(row => row.available && sameProject(row.choice,choice))?.choice
 
-  async function start(choice: Readonly<ProjectChoice>) {
+  // Why the list no longer offers this choice.
+  function reason(choice: Identity, gone: string) {
+    if (!held) return unavailable
+    if (!held.length) return none
+    return held.some(row => sameProject(row.choice,choice)) ? 'Choose a project with a unique label.' : gone
+  }
+
+  async function start(target: Identity) {
     const mine = ++turn, inside = frame.contains(document.activeElement)
     untouched = false
     retire()
-    if (mine !== turn || !alive()) return
+    // Ending the old project ran host code. Ask only for what the list still offers.
+    if (mine !== turn || !read() || mine !== turn) return
+    const choice = find(target)
+    if (!choice) {
+      notice = reason(target,missing)
+      return draw(inside)
+    }
     const opening: Opening = active = { choice, life:new AbortController() }
     const current = () => active === opening && alive()
+    // Access can change whenever host code runs. Only the grant that was asked for may show an answer.
+    const still = () => {
+      if (!current() || !read() || !current()) return false
+      const latest = find(choice)
+      if (latest && sameGrant(latest,choice)) return true
+      settle()
+      return false
+    }
     notice = 'Opening…'
     draw(inside)
+    // Moving the focus can run host code too.
+    if (!current()) return
+    // Report a failure without its private reason.
+    let build: ProjectBuild | null = null
+    try { build = await host.open(choice,opening.life.signal) } catch { /* Shown below. */ }
+    if (!still()) return
     try {
-      const build = await host.open(choice,opening.life.signal)
-      if (!current() || !read() || !current()) return
-      // The answer can be late. Only the grant it was opened with may show it.
-      const latest = find(choice)
-      if (!latest || !sameGrant(latest,choice)) return settle()
-      if (build && valid(build,opening)) {
-        epochs.add(build.binding.epoch)
+      const bound = build && bind(build,opening)
+      if (bound) {
+        epochs.add(bound.binding.epoch)
         const area = node('div','bp-build')
         view.append(area)
-        const mounted = mountBuild(area,Object.assign(build,{ theme }))
+        const mounted = mountBuild(area,bound)
         if (mounted !== 'invalidRoute') {
-          if (!current()) return mounted.dispose()
+          if (!still()) return mounted.dispose()
           opening.build = mounted
           notice = ''
           return draw()
         }
       }
-    } catch { /* Report the failure without its private reason. */ }
-    if (current()) close('That project could not open. Try again or choose another.')
+    } catch { /* Shown below. */ }
+    if (still()) close('That project could not open. Try again or choose another.')
   }
 
-  function valid(build: ProjectBuild, { choice,life }: Opening) {
-    const { binding } = build
-    return build.signal === life.signal && !build.history && !epochs.has(binding.epoch) &&
-      binding.actor === viewer.actor && binding.account === viewer.account &&
-      sameProject(binding,choice) && sameGrant(choice,binding)
+  // Read each checked field once and mount that value. The host keeps its own object, methods and optional parts.
+  function bind(build: ProjectBuild, { choice,life }: Opening): BuildHost | undefined {
+    const { actor,account,project,repository,instance,grantRevision,executor,epoch,grant } = build.binding
+    const binding = { actor,account,project,repository,instance,grantRevision,executor,epoch,grant }
+    if (build.signal !== life.signal || build.history || epochs.has(epoch) || actor !== viewer.actor ||
+        account !== viewer.account || !sameProject(binding,choice) || !sameGrant(choice,binding)) return
+    const pinned = {
+      binding,theme,signal:life.signal,history:undefined,
+      now:() => build.now(), current:() => build.current(), read:filter => build.read(filter),
+      get times() { const run = build.times; return run && ((key: Parameters<typeof run>[0]) => run.call(build,key)) },
+      get ticket() { const show = build.ticket; return show && ((item: Parameters<typeof show>[0]) => show.call(build,item)) },
+    } satisfies Partial<BuildHost>
+    return new Proxy(pinned as unknown as BuildHost,{
+      get:(own,key) => Reflect.get(key in own ? own : build,key),
+    })
   }
 
   function choose(choice: Identity) {
     if (!read()) return
-    const latest = find(choice)
+    const latest = find(choice), before = active, same = before && sameProject(before.choice,choice)
+    if (latest && !same) return void start(latest)
+    // The new list also applies to the project that is open.
+    settle()
+    if (active !== before || !alive()) return
     if (!latest) {
-      if (!held || active && !find(active.choice)) return settle()
-      notice = 'That project is not available. Choose another.'
-      return draw()
-    }
-    if (active && sameProject(active.choice,latest) && sameGrant(active.choice,latest)) {
+      notice = reason(choice,missing)
+      draw()
+    } else {
       expand(false)
-      toggle.focus({ preventScroll:true })
-    } else void start(latest)
+      if (!toggle.hidden) toggle.focus({ preventScroll:true })
+    }
   }
 
   // Compare the open project with the list that was just read.
@@ -212,10 +254,8 @@ export function mountBuildProjects(root: HTMLElement, host: BuildProjects) {
     if (!held) return close(unavailable)
     if (active) {
       const latest = find(active.choice)
-      if (!latest) return close(!held.length ? none : held.some(row => sameProject(row.choice,active!.choice))
-        ? 'Choose a project with a unique label.' : 'Access to that project ended. Choose another.')
+      if (!latest) return close(reason(active.choice,'Access to that project ended. Choose another.'))
       if (!sameGrant(latest,active.choice)) return void start(latest)
-      active.build?.refresh()
       return draw()
     }
     const sole = held.length === 1 ? held[0].choice : undefined
@@ -224,15 +264,17 @@ export function mountBuildProjects(root: HTMLElement, host: BuildProjects) {
     const first = requested ? matches.length === 1 && matches[0].available ? matches[0].choice : undefined : sole
     if (untouched && first) return void start(first)
     if (!held.length) notice = none
-    else if (untouched && requested) notice = 'That project is not available. Choose another.'
+    else if (untouched && requested) notice = missing
     else if (untouched || notice === unavailable || notice === none) notice = 'Choose a project to open Build.'
     if (requested || held.length) untouched = false
     draw()
   }
 
   function refresh() {
-    if (!alive() || !read()) return false
+    if (!read()) return false
+    const before = active
     settle()
+    if (active === before) active?.build?.refresh()
     return !!held && alive()
   }
 

@@ -242,6 +242,7 @@ test('a project that cannot open leaves the others usable', async t => {
     ['no host',()=>null],
     ['other project',h=>({ ...h,binding:{ ...h.binding,repository:'studio/b' } })],
     ['other viewer',h=>({ ...h,binding:{ ...h.binding,account:'other' } })],
+    ['other actor',h=>({ ...h,binding:{ ...h.binding,actor:'other' } })],
     ['old grant',h=>({ ...h,binding:{ ...h.binding,grantRevision:'old' } })],
     ['other grant',h=>({ ...h,binding:{ ...h.binding,grant:'old' } })],
     ['other instance',h=>({ ...h,binding:{ ...h.binding,instance:'old' } })],
@@ -425,6 +426,218 @@ test('Switch project opens and closes the menu without touching Build', async t 
   assert.equal(h.picker(),false)
   assert.equal(h.openings.length,1,'the open project is not opened again')
   assert(view.current())
+})
+
+test('choosing the open project drops a revoked name', async t => {
+  const h = await setup(t)
+  await h.pick('Project A')
+  h.toggle()
+  h.state.choices = [h.choices[0]]
+  await h.pick('Project A')
+  assert(!h.text().includes('Project B'))
+  assert.equal(h.name(),'Project A')
+  assert.equal(h.picker(),false)
+  assert.equal(h.openings.length,1)
+  assert(h.views.at(-1)!.view.current())
+})
+
+test('a stale choice still applies a new grant to the open project', async t => {
+  const h = await setup(t)
+  await h.pick('Project A')
+  h.toggle()
+  h.state.choices = [{ ...h.choices[0],grantRevision:'b' }]
+  await h.pick('Project B')
+  assert(h.openings[0].signal.aborted)
+  assert.equal(h.views.at(-1)!.view.stamp.grantRevision,'b')
+  assert.equal(h.name(),'Project A')
+  assert(!h.text().includes('Project B'))
+})
+
+test('a failed opening shows only names from the current list', async t => {
+  for (const failure of ['rejects','returns nothing','cannot mount'] as const) for (const lost of ['A','B']) {
+    const h = await setup(t), at = failure + ' ' + lost
+    h.state.held = true
+    await h.pick('Project A')
+    const remove = () => { h.state.choices = h.choices.filter(row => row.name !== 'Project ' + lost) }
+    const { reply,host } = h.openings[0]
+    if (failure === 'cannot mount') reply.resolve(Object.defineProperty(host,'path',{ get() { remove(); throw Error('private reason') } }))
+    else {
+      remove()
+      if (failure === 'rejects') reply.reject(Error('private reason'))
+      else reply.resolve(null)
+    }
+    await h.settled()
+    assert(!h.text().includes('Project ' + lost),at)
+    assert.match(h.note()!,lost === 'A' ? /ended/ : /could not open/,at)
+    assert.equal(h.boards(),0,at)
+  }
+})
+
+test('access that ends while Build mounts removes the new view', async t => {
+  for (const change of ['removed','rotated'] as const) {
+    const h = await setup(t)
+    h.state.held = true
+    await h.pick('Project A')
+    const { reply,host } = h.openings[0], { read } = host, [a,b] = h.choices
+    host.read = filter => { h.state.choices = change === 'removed' ? [b] : [{ ...a,grantRevision:'b' },b]; return read(filter) }
+    reply.resolve(host)
+    await h.settled()
+    assert.equal(h.boards(),0,change)
+    assert(h.openings[0].signal.aborted,change)
+    assert.equal(h.openings.length,change === 'rotated' ? 2 : 1,change)
+    if (change === 'removed') assert.match(h.note()!,/ended/)
+  }
+})
+
+// Open Project A with a host that the test changes first.
+async function opened(t: TestContext, change: (host: ProjectBuild) => ProjectBuild) {
+  const h = await setup(t)
+  h.state.held = true
+  await h.pick('Project A')
+  h.openings[0].reply.resolve(change(h.openings[0].host))
+  await h.settled()
+  return h
+}
+
+test('Build mounts exactly the fields that were checked', async t => {
+  const south = frames.get('studio/b')!.binding
+  let shared = 0
+  // The first read of a field is right. Every later read names another project or session.
+  const once = <T extends object>(value: T, key: keyof T, later: unknown) => {
+    let reads = 0
+    const first = value[key]
+    return Object.defineProperty(value,key,{ get:() => reads++ ? later : first })
+  }
+  for (const [name,change] of [
+    ['binding',host => once({ ...host },'binding',{ ...host.binding,project:south.project,repository:south.repository })],
+    ['repository',host => ({ ...host,binding:once({ ...host.binding },'repository',south.repository) })],
+    ['epoch',host => ({ ...host,binding:once({ ...host.binding },'epoch','other') })],
+    ['signal',host => once({ ...host },'signal',new AbortController().signal)],
+    ['history',host => once({ ...host,history:undefined },'history',() => { shared++ })],
+  ] as [string,(host: ProjectBuild) => ProjectBuild][]) {
+    const h = await opened(t,change)
+    assert.equal(h.boards(),1,name)
+    const { stamp } = h.views[0].view
+    assert.deepEqual([stamp.repository,stamp.epoch],['studio/a','mount-1'],name)
+    assert.equal(shared,0,name)
+    // The epoch that was checked is the one that is used up.
+    await h.pick('Project B')
+    const { reply,host } = h.openings[1]
+    reply.resolve({ ...host,binding:{ ...host.binding,epoch:'mount-1' } })
+    await h.settled()
+    assert.equal(h.boards(),0,name)
+    // The session still ends with the opening.
+    h.view.dispose()
+    assert.equal(h.views[0].view.current(),false,name)
+  }
+})
+
+test('a frozen host and a class host both work', async t => {
+  const frozen = await opened(t,host => Object.freeze(host))
+  assert.equal(frozen.boards(),1)
+  const tickets: unknown[] = [], timed: boolean[] = []
+  const made = await opened(t,host => {
+    // A copy or a derived object loses the private field.
+    class Local {
+      #host = host
+      get path() { return this.#host.path }
+      get binding() { return this.#host.binding }
+      get signal() { return this.#host.signal }
+      get view() { return this.#host.view }
+      get panels() { return this.#host.panels }
+      now() { return this.#host.now() }
+      current() { return this.#host.current() }
+      read(filter: Parameters<ProjectBuild['read']>[0]) { return this.#host.read(filter) }
+      times() { timed.push(#host in this); return null }
+      ticket(item: { title: string }) { assert(this.#host); tickets.push(item.title) }
+    }
+    return new Local()
+  })
+  assert.equal(made.boards(),1)
+  const { view } = made.views[0], row = Object.values(view.board.sections).flat()[0]
+  view.open(row.id,row.identity.generation,view.root)
+  assert.deepEqual(tickets,[row.title])
+  assert(timed.length && timed.every(Boolean))
+  assert(view.interactive)
+  assert.equal(frozen.views[0].view.interactive,false,'a host without a ticket panel has none')
+})
+
+test('a focus callback can end or change the opening', async t => {
+  for (const act of ['dispose','refresh'] as const) {
+    const h = await setup(t), name = h.part('bp-name')!, focus = name.focus.bind(name)
+    h.root.querySelectorAll('.bp-choice')[0].focus()
+    name.focus = () => {
+      focus()
+      if (act === 'dispose') h.view.dispose()
+      else { h.state.choices = [h.choices[1]]; h.view.refresh() }
+    }
+    await h.pick('Project A')
+    assert.equal(h.openings.length,0,act)
+    assert(!h.text().includes('Project A'),act)
+  }
+})
+
+test('a list without a working deadline is not kept', async t => {
+  let limit = Infinity, reads = 0
+  const h = await setup(t)
+  h.host.list = () => {
+    reads = 0
+    return { ...viewer,projects:h.choices,get expiresAtMs() { if (++reads > limit) throw Error('private'); return h.state.expiresAtMs } }
+  }
+  assert(h.view.refresh())
+  assert.equal(reads,1)
+  const { setTimeout:timer } = window
+  Object.assign(window,{ setTimeout() { throw Error('private') } })
+  assert.equal(h.view.refresh(),false)
+  Object.assign(window,{ setTimeout:timer })
+  assert(!h.text().includes('Project A'))
+  limit = 0
+  assert.equal(h.view.refresh(),false)
+})
+
+test('an old button asks an ended session nothing', async t => {
+  for (const end of ['dispose','replace'] as const) {
+    const h = await setup(t), [button] = h.root.querySelectorAll('.bp-choice'), calls: string[] = []
+    if (end === 'dispose') h.view.dispose()
+    else h.host.signal = new AbortController().signal
+    h.host.list = () => { calls.push('list'); return null }
+    h.host.now = () => { calls.push('now'); return 0 }
+    button.dispatchEvent(new Event('click'))
+    assert.deepEqual(calls,[],end)
+    assert.equal(h.root.children.length,0,end)
+  }
+})
+
+test('the viewer and request keep fields that a copy would miss', async t => {
+  class Account { get actor() { return viewer.actor } get account() { return viewer.account } }
+  const named = await setup(t,['A'],{ viewer:new Account() })
+  assert.equal(named.boards(),1)
+  const base = named.choices[0], request = Object.defineProperty({ project:base.project,repository:base.repository },'instance',{ value:'two' })
+  const only = (instance: string) => ({ list:()=>({ ...viewer,expiresAtMs:named.state.expiresAtMs,projects:[{ ...base,instance }] }) })
+  const other = await setup(t,[],{ requested:request,...only('one') })
+  assert.equal(other.openings.length,0,'another instance is not the request')
+  const right = await setup(t,[],{ requested:request,...only('two') })
+  assert.equal(right.openings.length,1)
+})
+
+test('a target that is removed while the old project ends is never opened', async t => {
+  for (const tell of [true,false]) for (const change of ['removed','rotated','unreadable'] as const) {
+    const h = await setup(t), at = change + tell
+    await h.pick('Project A')
+    h.openings[0].signal.addEventListener('abort',()=>{
+      const [a,b] = h.choices
+      h.state.choices = change === 'removed' ? [a] : change === 'rotated' ? [a,{ ...b,grantRevision:'b' }] : null
+      if (tell) h.view.refresh()
+    },{ once:true })
+    await h.pick('Project B')
+    assert.equal(h.openings.length,change === 'rotated' ? 2 : 1,at)
+    if (change === 'rotated') assert.equal(h.openings[1].choice.grantRevision,'b',at)
+    else {
+      assert(!h.text().includes('Project B'),at)
+      assert.match(h.note()!,change === 'removed' ? /not available/ : /unavailable/,at)
+      assert.equal(h.boards(),0,at)
+    }
+  }
 })
 
 test('a refresh keeps an open menu and its focus', async t => {
