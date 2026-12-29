@@ -48,17 +48,25 @@ class Item extends EventTarget {
   all(): Item[] { return [this,...this.children.flatMap(child=>child instanceof Item?child.all():[])] }
 }
 
-/** Set up a scoped Build DOM and restore the test environment after this case. */
+const prepared=new WeakSet<TestContext>()
+
+/** Set up a fresh Build DOM. The environment from before the first setup returns after this case. */
 export function simulatedDOM(t:TestContext) {
   const globals = {
     document:Object.assign(new EventTarget(),{createElement:()=>new Item()}),
     window:{setTimeout},HTMLElement:Item,matchMedia:()=>new EventTarget(),
     ResizeObserver:class { observe(){} disconnect(){} },
   }
-  for (const [name,value] of Object.entries(globals)) {
-    const old=Object.getOwnPropertyDescriptor(globalThis,name)
-    Object.defineProperty(globalThis,name,{value,configurable:true})
-    t.after(()=>{if(old) Object.defineProperty(globalThis,name,old); else Reflect.deleteProperty(globalThis,name)})
+  // Node runs cleanup in the order it was added. One hook per test restores what the first setup replaced.
+  if (!prepared.has(t)) {
+    prepared.add(t)
+    const originals=Object.keys(globals).map(name=>[name,Object.getOwnPropertyDescriptor(globalThis,name)] as const)
+    t.after(()=>{
+      for (const [name,old] of originals) {
+        if(old) Object.defineProperty(globalThis,name,old); else Reflect.deleteProperty(globalThis,name)
+      }
+    })
   }
+  for (const [name,value] of Object.entries(globals)) Object.defineProperty(globalThis,name,{value,configurable:true})
   return new Item()
 }
