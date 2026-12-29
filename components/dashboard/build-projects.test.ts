@@ -309,13 +309,51 @@ test('equal names need a supplied label', async t => {
   assert.equal(h.openings.length,0)
 })
 
-test('an open project that becomes ambiguous is cleared', async t => {
-  const h = await setup(t)
-  await h.pick('Project A')
-  h.state.choices = [h.choices[0],{ ...h.choices[1],name:'Project A' }]
-  h.view.refresh()
-  assert.equal(h.boards(),0)
-  assert.deepEqual(h.offered(),[])
+test('a project that becomes ambiguous is cleared, open or still opening', async t => {
+  for (const held of [false,true]) {
+    const h = await setup(t)
+    h.state.held = held
+    await h.pick('Project A')
+    h.state.choices = [h.choices[0],{ ...h.choices[1],name:'project a' }]
+    h.view.refresh()
+    h.openings[0].reply.resolve(h.openings[0].host)
+    await h.settled()
+    assert.equal(h.boards(),0)
+    assert.equal(h.views.length,held ? 0 : 1)
+    assert.deepEqual(h.offered(),[])
+    // Access did not end, so the message must not say so.
+    assert.equal(h.note(),'Choose a project with a unique label.')
+    h.state.choices = [{ ...h.choices[0],label:'North' },{ ...h.choices[1],name:'project a',label:'South' }]
+    h.view.refresh()
+    assert.deepEqual(h.offered(),['Project A · North','project a · South'])
+    assert.equal(h.openings.length,1,'a label is not a new choice')
+  }
+})
+
+test('a refresh that removes a project settles an unanswered earlier choice', async t => {
+  for (const second of [false,true]) for (const lost of ['A','B']) for (const late of [false,true]) {
+    const at = JSON.stringify({ second,lost,late }), open = second ? 'B' : 'A', gone = lost === open
+    const h = await setup(t)
+    h.state.held = true
+    await h.pick('Project A')
+    if (second) {
+      await h.pick('Project B')
+      h.openings[1].reply.resolve(h.openings[1].host)
+      await h.settled()
+    }
+    const answer = async () => { h.openings[0].reply.resolve(h.openings[0].host); await h.settled() }
+    if (!late) await answer()
+    h.state.choices = h.choices.filter(row => row.name !== 'Project ' + lost)
+    h.view.refresh()
+    await h.settled()
+    if (late) await answer()
+    assert.equal(h.boards(),gone ? 0 : 1,at)
+    assert.equal(h.name(),gone ? 'Projects' : 'Project ' + open,at)
+    assert(!h.text().includes('Project ' + lost),at)
+    assert.equal(h.openings.length,second ? 2 : 1,at)
+    if (second) assert(h.views.every(item => item.project === 'studio/b'),at)
+    if (gone) assert.match(h.note()!,/ended/,at)
+  }
 })
 
 test('refresh updates the open Build view', async t => {

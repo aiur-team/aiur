@@ -212,7 +212,8 @@ export function mountBuildProjects(root: HTMLElement, host: BuildProjects) {
     if (!held) return close(unavailable)
     if (active) {
       const latest = find(active.choice)
-      if (!latest) return close(held.length ? 'Access to that project ended. Choose another.' : none)
+      if (!latest) return close(!held.length ? none : held.some(row => sameProject(row.choice,active!.choice))
+        ? 'Choose a project with a unique label.' : 'Access to that project ended. Choose another.')
       if (!sameGrant(latest,active.choice)) return void start(latest)
       active.build?.refresh()
       return draw()
