@@ -4,6 +4,8 @@
 
 The comparison uses four pinned revisions. Every feature cell links to the source used for that specific claim. The Aiur column describes the reviewed engineering preview. A feature in one column says nothing about whether another factory lacks it. The [wider survey](studies/alternatives.md) covers other designs, including Gas City. Gas Town is a separate project. Repository popularity only helped select examples. The comparison has no performance winner.
 
+[Later source review · 29 December](implementation/integration/NANOCODE.md) follows one interrupted handoff through Nanocode, Aiur V1 and the three external snapshots below. The original comparison and proposed trial are unchanged.
+
 ### Planning & execution
 
 | Feature | [Aiur](https://github.com/aiur-team/aiur/tree/357f7724c1eb47319ac595c15ae6373b71350ed7) | [gstack](https://github.com/garrytan/gstack/tree/6bcda130f10340fa84911fddfbcbe4474f95b8df) | [Symphony](https://github.com/openai/symphony/tree/be10a1b79df723d6d7612b5651c8522704dafb2e) | [Gas Town](https://github.com/gastownhall/gastown/tree/94cc82289d2ead275a62e1db4ef1d4ada4a1f98e) |
