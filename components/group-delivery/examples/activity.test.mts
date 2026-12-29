@@ -265,7 +265,7 @@ test('an explicit free call, an unpriced observation and missing evidence remain
   }
 })
 
-test('a matched pair from one export reports a faster verification alongside a quality regression', async () => {
+async function matchedPair() {
   const before = await example('a', 87, 1), after = await example('b', 72, 0)
   const scope = ['factory', 'private', 'v1'] as const
   const metric = { id: 'delivery/acceptance', version: 1, unit: 'flag' } as const
@@ -279,7 +279,11 @@ test('a matched pair from one export reports a faster verification alongside a q
   const measurement = freezeMeasurement({ scope, facts: [...facts('a', 87, 1), ...facts('b', 72, 0), unmatched],
     definitions: [metric], fromMs: 0, untilMs: 100, knownAtMs: 100, evidenceDigest: 'private-digest' }, permits)
   assert.ok(typeof measurement === 'object')
-  const current = { ...after, measurement }, baseline = { ...before, measurement }
+  return { current: { ...after, measurement }, baseline: { ...before, measurement }, before, measurement }
+}
+
+test('a matched pair from one export reports a faster verification alongside a quality regression', async () => {
+  const { current, baseline, before, measurement } = await matchedPair()
   const view = activity(current, permits, baseline)!
   assert.deepEqual(view.comparison, compare(baseline, current, permits))
   assert.match(describe(view), /3 tickets · 2\/3 verified · 1 unmatched/)
@@ -302,6 +306,30 @@ test('a matched pair from one export reports a faster verification alongside a q
   }
   const damaged = { ...current, measurement: { ...measurement, data: '{}' } }
   assert.equal(activity(damaged, permits, baseline)?.cohort, undefined)
+})
+
+test('a child read cannot release a revoked baseline comparison or its matched count', async () => {
+  const { current, baseline } = await matchedPair()
+  const { context } = current
+  const child = { context: { ...context, run: 'private-child' }, parent: 1, attempt: 2, state: 'returned' } as const
+  const selected = { ...current, evidence: { context, steps: [{ ...header, atMs: 10, child }] } }
+  const visible = describe(activity(selected, permits, baseline)!)
+  assert.match(visible, /child attempt 2/)
+  assert.match(visible, /1 unmatched/)
+  assert.match(visible, /verification -15 ms/)
+  for (const relabel of [false, true]) {
+    const prior = structuredClone(baseline)
+    let revoked = false
+    const result = activity(selected, scope => {
+      if (scope.run === child.context.run && !revoked) {
+        revoked = true
+        if (relabel) prior.context.run = 'other'
+      }
+      return !revoked || scope.run !== baseline.context.run
+    }, prior)
+    assert.equal(revoked, true)
+    assert.equal(result, undefined, 'Loss of comparison access retires the entire reading')
+  }
 })
 
 test('dispatch, observed start, return, consumption and delivery are separate facts', async () => {

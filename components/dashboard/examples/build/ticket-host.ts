@@ -62,7 +62,10 @@ function start(frame: Frame, theme: 'dark' | 'light', activity?: ActivitySnapsho
   if (source === 'failed') reader.subscribe = () => { throw Error('Subscription unavailable') }
   const ticket = ticketPanel(reader, clock, {
     activity: activity && ticketActivity({
-      current: target => target.revision === revision && target.viewer.account === binding.account && mode !== 'readonly',
+      current(target) {
+        if (mode === 'expire-on-check') mode = 'readonly'
+        return target.revision === revision && target.viewer.account === binding.account && mode !== 'readonly'
+      },
       read: () => { activityReads++; return activity },
       inspect(target, index) {
         if (target.revision === revision && activity.report.operations[index]?.inspect) inspected.push(index)
@@ -119,8 +122,16 @@ function start(frame: Frame, theme: 'dark' | 'light', activity?: ActivitySnapsho
   })
   if (mounted === 'invalidRoute') throw Error('Mount failed')
   return {
-    change(next:string) { mode=next; emit?.({status:'changed',key:selected,revision:++revision}) },
-    lose(){ emit?.({status:'lost'}) }, deny(){ emit?.({status:'denied'}) }, revoke(){life.abort()},
+    change(next:string) {
+      mode = next
+      revision++
+      if (source === 'saved') mounted.refresh() // Retire the opening synchronously without a subscription.
+      else emit?.({status:'changed',key:selected,revision})
+    },
+    expireOnCheck() { mode = 'expire-on-check' },
+    lose(){ emit?.({status:'lost'}) },
+    deny(){ if (source === 'saved') life.abort(); else emit?.({status:'denied'}) },
+    revoke(){life.abort()},
     pause(){pending=Promise.withResolvers<void>()}, resume(){pending?.resolve();pending=undefined},
     reply(as:string){reply=as},
     delay(){delayed=Promise.withResolvers<void>()}, finish(){delayed?.resolve();delayed=undefined},

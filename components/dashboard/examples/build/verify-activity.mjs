@@ -110,6 +110,23 @@ export async function verifyActivity({ page, expect, theme, data, activity, capt
   await page.evaluate(() => window.fixture.revoke())
   assert.equal((await state()).subscriptions, (await state()).releases)
 
+  await page.evaluate(args => { window.fixture = window.start(...args) }, [data, theme, activity, 'saved'])
+  await card.press('Enter')
+  await summary.press('Enter')
+  await expect(details).toContainText('USD 0.15')
+  await expect(details).toContainText('child attempt 2')
+  const revoked = await details.evaluate(region => {
+    window.fixture.change('readonly')
+    return { attached: region.isConnected, text: document.querySelector('#host').textContent }
+  })
+  assert.equal(revoked.attached, false, 'Saved access loss must immediately retire the expanded report')
+  assert.doesNotMatch(revoked.text, /USD|unmatched|truncated|child attempt/)
+  await expect(page.locator('dialog [part=announcement]')).toContainText('Changes are not shown by themselves')
+  await expect(summary).toHaveCount(0)
+  assert.equal((await state()).activityReads, 1)
+  await page.evaluate(() => window.fixture.deny())
+  await expect(page.locator('dialog')).toHaveCount(0)
+
   for (const source of ['saved', 'failed']) {
     await page.evaluate(args => { window.fixture = window.start(...args) }, [data, theme, activity, source])
     await card.press('Enter')
@@ -127,7 +144,8 @@ export async function verifyActivity({ page, expect, theme, data, activity, capt
         el.parentElement.addEventListener('toggle', () => resolve(), { once: true })
         el.click()
       }))
-      await page.evaluate(() => window.fixture.change('readonly'))
+      // A permission check can also discover lost access before any host notification.
+      await page.evaluate(() => window.fixture.expireOnCheck())
       await summary.press('Enter')
       await expect(summary).toHaveCount(0)
       await page.locator('dialog [part=refresh]').click()

@@ -212,16 +212,18 @@ function annotations(ticket: Ticket, steps: Step[], permits: Permit) {
  * A partial report lists the visible work but never claims zero unobserved retries.
  */
 export function activity(ticket: Ticket, permits: Permit, baseline?: Ticket) {
+  const prior = baseline && { ...baseline, context: { ...baseline.context } }
   const read = frozen(ticket, permits)
   const view = project(ticket, permits, read)
   if (!view) return
-  const comparison = baseline && read && isDeepStrictEqual(baseline.measurement, read.measurement)
-    ? pair(baseline, ticket, project(baseline, permits, read), view, permits) : undefined
+  const comparison = prior && read && isDeepStrictEqual(prior.measurement, read.measurement)
+    ? pair(prior, ticket, project(prior, permits, read), view, permits) : undefined
   try {
     const { notes, children } = annotations(ticket, view.steps, permits)
     if (permits({ ...ticket.context }) !== true) return
     if (children.some(({ scope }) => permits({ ...scope }) !== true)) return
     if (children.length && permits({ ...ticket.context }) !== true) return
+    if (comparison && prior && permits({ ...prior.context }) !== true) return
     return { ...view, notes, comparison, cohort: view.delivery && cohort(read, !!comparison) }
   } catch { return }
 }
