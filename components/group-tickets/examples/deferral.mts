@@ -4,11 +4,12 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { isDeepStrictEqual } from 'node:util'
 import { deserialize, serialize } from 'node:v8'
 import { appendFact } from '../../event-journal/retained.ts'
 import { publish, subscribe, type Fact, type Stream } from '../../event-journal/topics.ts'
 import { decide, type DeferralEnd } from '../src/decide.ts'
-import { checkDeferrals, deferTicket, type DeferralAuthority, type DeferralJournal } from '../src/deferral.ts'
+import { checkDeferrals, currentProposal, deferTicket, type DeferralAuthority, type DeferralJournal, type Restore } from '../src/deferral.ts'
 
 const planner = { scope: 'team/game', ref: 'T1', generation: '1', actor: 'planner' }
 const release5 = { kind: 'release', target: 'prod', release: '5' } as const
@@ -67,6 +68,19 @@ function openReleases(file: string) {
   }
 }
 
+/**
+ * Simulated: how a queue applies a proposal. Call it under the lock that covers the rank and the ticket record. The request can
+ * be old, so the current proposal decides: no open hold, the same decision, the newest version, and not applied before.
+ */
+export function applyRestore(current: DeferralJournal, target: Pick<DeferralJournal, 'scope' | 'ref' | 'generation'>, restore?: Restore) {
+  const { scope, ref, generation } = current
+  const same = target.scope === scope && target.ref === ref && target.generation === generation
+  if (!restore || !same || !isDeepStrictEqual(currentProposal(current), restore)) return 'nothing to apply'
+  const { version, rank, decision } = restore
+  current.priority = { rank, decision, applied: { scope, ref, generation, version, decision } }
+  return 'applied ' + version
+}
+
 /** Run the whole story in this process, with two files in `dir`. */
 export async function story(dir: string, print: (step: string, result: unknown) => void) {
   const clock = { ms: 0 }, file = join(dir, 'tickets.db'), releases = openReleases(join(dir, 'releases.db'))
@@ -93,13 +107,7 @@ export async function story(dir: string, print: (step: string, result: unknown) 
   tickets = openTickets(file, clock)
   const found = await check()
   print('the ticket store opens again and checks after five minutes', found)
-  // Simulated: the queue applies one version once, only under the same decision, and records it with the rank in one step.
-  const queue = () => tickets.change(current => {
-    const { scope, ref, generation, priority: { applied, decision } } = current, restore = 'restore' in found ? found.restore : undefined
-    if (!restore || restore.decision !== decision || applied?.version === restore.version) return 'nothing to apply'
-    current.priority = { rank: restore.rank, decision, applied: { scope, ref, generation, version: restore.version, decision } }
-    return 'applied ' + restore.version
-  })
+  const queue = () => tickets.change(current => applyRestore(current, planner, 'restore' in found ? found.restore : undefined))
   print('the queue gets the proposal', queue())
   print('the ticket can go on, and nothing was started', next())
   tickets.change(({ priority }) => { priority.rank = 7 })

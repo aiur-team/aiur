@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { story } from '../examples/deferral.mts'
+import { applyRestore, story } from '../examples/deferral.mts'
 import { decide, type DeferralEnd } from './decide.ts'
 import { checkDeferrals, deferTicket, type DeferralAuthority, type DeferralJournal } from './deferral.ts'
 import { mayStartStep, reconcileTicket, type TicketJournal } from './reconcile.ts'
@@ -40,12 +40,9 @@ function world() {
     happens: (end: DeferralEnd) => { facts.add(JSON.stringify(end)) },
     defer: (changes: object = {}) => deferTicket({ ...wanted, revision: w.state.revision, ...changes }, w.authority),
     check: (settings = {}) => checkDeferrals(target, { observe: end => w.observe(end), ...settings }, w.authority),
-    /** The simulated queue owns the rank and its record. It applies a version once, and only under the same decision. */
-    queue(result: Awaited<ReturnType<typeof checkDeferrals>>) {
-      const restore = 'restore' in result ? result.restore : undefined
-      const { applied, decision } = w.state.priority, { scope, ref, generation } = target
-      if (!restore || applied?.version === restore.version || restore.decision !== decision) return
-      w.state.priority = { rank: restore.rank, decision, applied: { scope, ref, generation, version: restore.version, decision } }
+    /** The simulated queue of the example owns the rank and its record. */
+    queue(result: Awaited<ReturnType<typeof checkDeferrals>>, where = target) {
+      return applyRestore(w.state, where, 'restore' in result ? result.restore : undefined)
     },
     held: () => w.state.deferrals.map(({ version }) => version),
   }
@@ -453,6 +450,58 @@ test('a rank that returned once is used up, and a new hold saves the current one
   await newest.check()
   newest.state.priority = { rank: 7, decision: 'p1', applied: { ...applied, version: last } }
   assert.equal(propose(await newest.check()), false)
+})
+
+test('a proposal that reaches the queue late never replaces a newer rank or a new hold', async () => {
+  const date = (key: string, atMs: number) => ({ key, end: { kind: 'date', atMs } })
+  for (const olderFirst of [false, true]) {
+    const w = world()
+    w.defer()
+    w.state.priority.rank = 90
+    w.happens(release5)
+    const older = await w.check()
+    assert.equal('restore' in older && older.restore?.version, 'v2')
+    if (olderFirst) w.queue(older)
+    // A new hold is open when the older proposal arrives, for the first time or again.
+    w.defer(date('second', 5_000))
+    w.state.priority.rank = 90
+    const held = structuredClone(w.state)
+    w.queue(older)
+    assert.deepEqual(w.state, held)
+    // It ends. The older proposal arrives before the newer one, and again after the queue applied that and moved on.
+    w.state.atMs = 5_000
+    const newer = await w.check(), ended = structuredClone(w.state)
+    w.queue(older)
+    assert.deepEqual(w.state, ended)
+    // The right version for another ticket or generation, or with another rank, is refused too.
+    for (const other of [{ ref: 'U' }, { scope: 'x' }, { generation: '2' }]) w.queue(newer, { ...target, ...other })
+    assert.ok('restore' in newer && newer.restore)
+    w.queue({ ...newer, restore: { ...newer.restore, rank: 1 } })
+    assert.deepEqual(w.state, ended)
+    w.queue(newer)
+    assert.deepEqual([w.state.priority.rank, w.state.priority.applied?.version], [3, newer.restore.version])
+    w.state.priority.rank = 7
+    const moved = structuredClone(w.state)
+    w.queue(older)
+    w.queue(newer)
+    assert.deepEqual(w.state, moved)
+  }
+})
+
+// This one also passed before the guide was corrected. It keeps the documented limit of a renewal.
+test('an old fact never ends a renewed hold, but its own date can end it in the same check', async () => {
+  for (const [atMs, over] of [[1_500, true], [9_000, false]] as const) {
+    const w = world()
+    w.defer()
+    w.observe = async end => {
+      w.defer({ key: 'renewed', replaces: 'v2', end: { kind: 'date', atMs } })
+      w.state.atMs = 2_000
+      return { end, receipt: 'seen' }
+    }
+    const result = await w.check(), renewed = w.state.deferralReceipts.get('renewed')!
+    assert.deepEqual('ended' in result && result.ended, over ? [renewed.version] : [])
+    assert.deepEqual([renewed.ended?.receipt, w.state.deferralReceipts.get('K')!.ended], [over ? 'date' : undefined, undefined])
+  }
 })
 
 test('the next check counts from the first look, and is never in the past or out of range', async () => {

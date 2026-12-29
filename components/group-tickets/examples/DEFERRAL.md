@@ -24,13 +24,24 @@ Release 5 goes live on another target, then on the right one while nobody listen
 1. Keep `deferrals`, `deferralReceipts` and `priority` in the ticket record that [`reconcileTicket`](../src/reconcile.ts) uses. One lock covers the record and the caller's grant. `priority` is a copy of what the queue shows, with its record of the last proposal that it applied in `applied`.
 2. Call `deferTicket` with a reason, a review time and the end. Give `step` to hold only that step. To renew a hold, name its version in `replaces`.
 3. Call `checkDeferrals` after an event, after a restart and at `nextCheckAtMs`. `catchUpMs` changes the five minutes. After `withheld` or `uncertain`, call it again within the same interval.
-4. If the result has `restore`, ask the queue for this rank. In one step, the queue must check that the decision is still the same and that it never applied this `version`, then save the rank and `applied`. The proposal is repeated until `priority` shows the rank or `applied`, so a lost reply loses nothing.
+4. If the result has `restore`, ask the queue for this rank. See [what the queue must check](#apply-a-proposal-in-the-queue). The proposal is repeated until `priority` shows the rank or `applied`, so a lost reply loses nothing.
 5. Ask [`decide`](../src/decide.ts) what may happen next. Admission and launch stay with their owners.
+
+## Apply a proposal in the queue
+
+A proposal can reach the queue late, also after a newer one. Comparing it with the last applied version is not enough, because an older version was perhaps never applied. In one step with the ticket record and the rank, the queue must check that:
+
+- the request names this ticket and generation;
+- no hold is open;
+- the decision is still the same;
+- the version and rank are exactly what `currentProposal` returns, so nothing newer has replaced or answered them.
+
+Only then it saves the rank and `applied` together. Otherwise it changes nothing. `applyRestore` in the [example](deferral.mts) shows this with a simulated queue. It works because the example keeps the rank in the ticket record. A queue with its own store needs another way to make this one step, and that is not part of this package.
 
 ## What you can rely on
 
 - An event only starts a check. The owner's record for the exact end must prove it. An unreadable owner keeps the hold and shows it as `unknown`.
-- A fact belongs to one version of a hold. If the hold was renewed during the lookup, the new version stays.
+- A fact from an owner belongs to one version of a hold. If the hold was renewed during the lookup, that fact never ends the new version. If the new version waits for a date that the clock of the ticket store has already reached, the same check ends it on that date.
 - Pauses, blocks, labels, prerequisites and other holds stay. The right to end a hold is checked again when the result is saved.
 - Every ended hold keeps the rank and the decision that it had saved. Once no hold is left, the newest one under the current decision is proposed. A rank that returned is used up, and a new hold saves the current one. The queue alone changes the order and writes `applied`. An automatic move must keep the old `decision`, and a decision must bring a new one.
 - `decide` lists a hold without a testable end, and one past its review time, under `review`. Both still hold.

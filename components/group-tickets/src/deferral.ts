@@ -56,7 +56,8 @@ export type DeferralSources = {
 
 type Refused = { status: 'withheld' | 'uncertain' }
 type Waiting = { version: string, state: 'not yet' | 'unknown' }
-type Restore = Priority & { version: string }
+/** A proposal for the queue. The version belongs to one ticket and generation. */
+export type Restore = Priority & { version: string }
 type Checked = { status: 'checked', ended: string[], waiting: Waiting[], restore?: Restore, nextCheckAtMs?: number }
 
 const withheld = { status: 'withheld' } as const
@@ -111,6 +112,14 @@ function restoring({ scope, ref, generation, deferralReceipts, priority }: Defer
   settle(last)
 }
 
+/**
+ * Read the one proposal that is valid now, or nothing while a hold is open or once its rank returned. It changes nothing.
+ * The queue compares a request with this in the same step in which it applies it. An older request can arrive at any time.
+ */
+export function currentProposal(current: DeferralJournal): Restore | undefined {
+  if (!current.deferrals.length) return restoring({ ...current, deferralReceipts: structuredClone(current.deferralReceipts) })
+}
+
 const fields = ['actor', 'end', 'generation', 'key', 'reason', 'ref', 'replaces', 'reviewAtMs', 'revision', 'scope', 'step']
 
 /**
@@ -144,7 +153,7 @@ export function deferTicket(request: DeferRequest, authority: DeferralAuthority)
  * Look up the end of every hold on a ticket and clear only the versions whose exact end was proven.
  * Call it after an event, after a restart and at `nextCheckAtMs`. A repeated call changes nothing. It never starts a worker.
  * @returns The ended versions. `restore` proposes the rank for the queue once no hold is left, until `priority` shows this rank,
- * its version as `applied`, or a newer decision. The queue must apply one version at most once. A proposal is no delivery.
+ * its version as `applied`, or a newer decision. A proposal is no delivery. The queue applies it only while `currentProposal` equals it.
  * `nextCheckAtMs` counts from the first look at the ticket and is never in the past. Without it no hold is left.
  * After `uncertain` or `withheld`, check again within the same interval.
  */
@@ -171,7 +180,8 @@ export async function checkDeferrals(ticket: Target, { observe, catchUpMs = 300_
     for (const hold of deferrals) {
       const { version, end, priority: { rank, decision } } = hold, wanted = endKey(end)
       const date = wanted && end.kind === 'date' ? end.atMs : undefined, seen = facts.get(version)
-      // A fact counts only for the version and the end that it was looked up for.
+      // A fact counts only for the version and the end that it was looked up for. A date needs no lookup, so a version that
+      // replaced the hold in the meantime ends here too if its own date is over.
       const fact = date === undefined ? (seen?.wanted === wanted ? seen : undefined) : date <= atMs ? { proof: 'date' } : {}
       if (fact?.proof) {
         ended.push(hold)
