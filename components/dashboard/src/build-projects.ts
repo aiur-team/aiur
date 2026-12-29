@@ -102,7 +102,7 @@ export function mountBuildProjects(root: HTMLElement, host: BuildProjects) {
   const life = new AbortController(), { signal } = life, epochs = new Set<string>()
   let held: Offer[] | undefined, active: Opening | undefined, timer: number | undefined
   // The host may name a project or offer a single one at the start. After that only the operator chooses.
-  let untouched = true, turn = 0, reading = 0, notice = '', drawn = ''
+  let untouched = true, turn = 0, clicks = 0, reading = 0, notice = '', drawn = ''
   let theme: Theme = host.theme ?? 'dark'
 
   const frame = node('div','aiur-projects')
@@ -276,7 +276,9 @@ export function mountBuildProjects(root: HTMLElement, host: BuildProjects) {
   }
 
   function choose(choice: Identity) {
-    if (!read()) return
+    const mine = ++clicks
+    // The operator can choose again while the list is read. The newest choice wins.
+    if (!read() || mine !== clicks) return
     const latest = find(choice), before = active, same = before && sameProject(before.choice,choice)
     if (latest && !same) return void start(latest)
     // The new list also applies to the project that is open.

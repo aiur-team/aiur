@@ -68,6 +68,7 @@ async function setup(t: TestContext, names = ['A','B'], options: Partial<BuildPr
       item.dispatchEvent(new Event('click'))
       await settled()
     },
+    async show(projects: ProjectChoice[] | null) { state.choices = projects; mounted.refresh(); await settled() },
     toggle() { part('bp-switch')!.dispatchEvent(new Event('click')) },
   }
 }
@@ -128,18 +129,14 @@ test('losing the open project clears it and never opens the last one', async t =
   const h = await setup(t)
   await h.pick('Project A')
   const old = h.views.at(-1)!.view
-  h.state.choices = [h.choices[1]]
-  h.view.refresh()
-  await h.settled()
+  await h.show([h.choices[1]])
   reports(h,/ended/)
   assert.equal(old.current(),false)
   assert(h.openings[0].signal.aborted)
   assert.equal(h.openings.length,1)
   assert(!/Project A|North/.test(h.text()))
   // Its return is not a new choice.
-  h.state.choices = h.choices
-  h.view.refresh()
-  await h.settled()
+  await h.show(h.choices)
   assert.equal(h.openings.length,1)
   await h.pick('Project B')
   assert.equal(h.name(),'Project B')
@@ -147,9 +144,7 @@ test('losing the open project clears it and never opens the last one', async t =
 
 test('a removed project stays closed when only one was ever offered', async t => {
   const h = await setup(t)
-  h.state.choices = [h.choices[0]]
-  h.view.refresh()
-  await h.settled()
+  await h.show([h.choices[0]])
   assert.equal(h.openings.length,0)
   assert.deepEqual(h.offered(),['Project A'])
 })
@@ -231,9 +226,7 @@ test('access that ends while a project opens shows nothing from it', async t => 
 test('a rotated grant replaces the open view', async t => {
   const h = await setup(t)
   await h.pick('Project A')
-  h.state.choices = [{ ...h.choices[0],grantRevision:'b' },h.choices[1]]
-  h.view.refresh()
-  await h.settled()
+  await h.show([{ ...h.choices[0],grantRevision:'b' },h.choices[1]])
   assert.equal(h.views[0].view.current(),false)
   assert.equal(h.views.at(-1)!.view.stamp.grantRevision,'b')
   assert.equal(h.name(),'Project A')
@@ -346,9 +339,7 @@ test('a refresh that removes a project settles an unanswered earlier choice', as
     }
     const answer = async () => { h.openings[0].reply.resolve(h.openings[0].host); await h.settled() }
     if (!late) await answer()
-    h.state.choices = h.choices.filter(row => row.name !== 'Project ' + lost)
-    h.view.refresh()
-    await h.settled()
+    await h.show(h.choices.filter(row => row.name !== 'Project ' + lost))
     if (late) await answer()
     assert.equal(h.boards(),gone ? 0 : 1,at)
     assert.equal(h.name(),gone ? 'Projects' : 'Project ' + open,at)
@@ -385,9 +376,7 @@ test('a list that arrives later still opens the sole project', async t => {
   h.state.choices = null
   h.view.refresh()
   assert.match(h.note()!,/Projects unavailable/)
-  h.state.choices = (await setup(t,['A'])).choices
-  h.view.refresh()
-  await h.settled()
+  await h.show((await setup(t,['A'])).choices)
   assert.equal(h.boards(),1)
 })
 
@@ -619,10 +608,6 @@ test('a list that refreshes while it is read does not lose the opening', async t
   for (const at of [1,2,3]) for (const via of ['list','now'] as const) for (const change of ['same','removed','rotated'] as const) {
     const h = await setup(t), { list,now } = h.host, [a,b] = h.choices, id = JSON.stringify({ at,via,change })
     let reads = 0, nested = false, done = false
-    h.host.list = () => {
-      if (!nested) reads++
-      return list()
-    }
     const during = () => {
       if (done || reads !== at) return
       done = nested = true
@@ -630,10 +615,12 @@ test('a list that refreshes while it is read does not lose the opening', async t
       h.view.refresh()
       nested = false
     }
-    if (via === 'now') h.host.now = () => { during(); return now() }
-    else {
-      const counted = h.host.list
-      h.host.list = () => { const value = counted(); during(); return value }
+    h.host.now = () => { if (via === 'now') during(); return now() }
+    h.host.list = () => {
+      if (!nested) reads++
+      const value = list()
+      if (via === 'list') during()
+      return value
     }
     // The first read belongs to the click, so start counting at the opening.
     reads = -1
@@ -650,8 +637,8 @@ test('a list that refreshes while it is read does not lose the opening', async t
 })
 
 test('a choice made while the list is read keeps the newer opening', async t => {
-  // After the answer, or after the mount.
-  for (const at of [3,4]) {
+  // While the click is read, before the opening, after the answer or after the mount.
+  for (const at of [1,2,3,4]) {
     const h = await setup(t), { list } = h.host
     const b = h.root.querySelectorAll('.bp-choice')[1]
     let reads = 0
@@ -664,10 +651,24 @@ test('a choice made while the list is read keeps the newer opening', async t => 
     }
     await h.pick('Project A')
     await h.settled()
-    assert.equal(h.openings.length,2,String(at))
+    assert.deepEqual(h.openings.map(item => item.choice.name),at < 3 ? ['Project B'] : ['Project A','Project B'],String(at))
     assert.equal(h.name(),'Project B',String(at))
     assert.equal(h.note(),'Opening…',String(at))
     assert.equal(h.boards(),0,String(at))
+  }
+  // A refresh is not a newer click, even when it ends or reopens the project that was open.
+  for (const grantRevision of [undefined,'b']) {
+    const h = await setup(t), { list } = h.host, [a,b] = h.choices
+    await h.pick('Project B')
+    h.host.list = () => {
+      h.host.list = list
+      h.state.choices = grantRevision ? [a,{ ...b,grantRevision }] : [a]
+      h.view.refresh()
+      return list()
+    }
+    await h.pick('Project A')
+    assert.equal(h.name(),'Project A')
+    assert.equal(h.boards(),1)
   }
 })
 
@@ -930,9 +931,7 @@ test('a refresh keeps an open menu and its focus', async t => {
 test('only a choice inside the host moves the focus', async t => {
   const h = await setup(t,['A'])
   assert.equal(document.activeElement,undefined)
-  h.state.choices = [{ ...h.choices[0],grantRevision:'b' }]
-  h.view.refresh()
-  await h.settled()
+  await h.show([{ ...h.choices[0],grantRevision:'b' }])
   assert.equal(document.activeElement,undefined)
   h.part('bp-switch')!.focus()
   h.state.choices = []
