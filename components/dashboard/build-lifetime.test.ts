@@ -279,7 +279,8 @@ for (const reader of ['pin','times']) {
         }
       } })
       h.mount()
-      assert(lookups > 0)
+      if (reader === 'pin' && stop !== 'none' && stop !== 'reader getter') assert.equal(lookups,0)
+      else assert(lookups > 0)
       if (stop !== 'reader getter') assert(grants >= 2)
       assert.deepEqual(visits,stop === 'none' ? ['current'] : [])
       if (stop === 'abort' || stop === 'replace' || stop === 'reader getter') assert.equal(h.root.children.length,0)
@@ -303,6 +304,24 @@ test('a filtered timing read stays tied to the original ticket generation', asyn
   assert(mount.refresh())
   assert.deepEqual(seen,[generation,generation])
 })
+
+for (const field of ['generation','grant'] as const) {
+  test(`timing cannot follow a changed ${field} during its callback`, async t => {
+    const h = await display(t)
+    const { stamp,answers } = h.frame, ticket = answers[0].result.sections.now[0]
+    let reads = 0
+    h.host.times = key => {
+      if (key.id !== ticket.id) return null
+      reads++
+      ticket.identity[field] = 'later'
+      Object.assign(key,{[field]:'later'})
+      return { stamp,ticket:key.id,generation:key.generation,expiresAtMs:stamp.expiresAtMs,complexity:4 }
+    }
+    h.mount()
+    assert.equal(reads,1)
+    assert.match(h.root.querySelector('.bd-card.now')!.querySelector('.bd-in')!.title,/Complexity unknown/)
+  })
+}
 
 for (const stop of ['none','abort','replace']) {
   test(`run evidence checks access after looking up read · ${stop}`, async t => {

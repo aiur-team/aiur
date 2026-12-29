@@ -345,3 +345,27 @@ test('a reader cannot change the assignment it is checked against', async t=>{
     pin.attempt = proof.key.attempt
   }
 })
+
+for (const change of ['pin','pin argument','read','read grant']) {
+  test(`a ticket reused during ${change} cannot redirect the read or inherit its evidence`, async t=>{
+    const h = await display(t,[{model:'Atlas'}])
+    const identity = h.live[0].identity, proof = h.samples.get('5')!
+    const asked: string[] = []
+    h.runs!.pin = key => {
+      if (change === 'pin') identity.generation = 'later'
+      if (change.startsWith('pin')) Object.assign(key,{generation:'later'})
+      return { ...proof.key,generation:key.generation }
+    }
+    h.runs!.read = key => {
+      asked.push(key.generation)
+      if (change === 'read') identity.generation = 'later'
+      if (change === 'read grant') identity.grant = 'other'
+      return proof
+    }
+    assert(h.refresh())
+    assert.deepEqual(asked,change.startsWith('pin') ? [] : [proof.key.generation])
+    assert.equal(h.agent('5'),'—')
+    assert.equal(h.row('5').querySelector('.bd-bar'),null)
+    assert.equal(h.state('5'),'Paused')
+  })
+}
