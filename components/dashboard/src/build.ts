@@ -130,16 +130,17 @@ function read(host: BuildHost, stamp: BuildStamp, filter: Filters) {
   return board
 }
 
-function snapshot(host: BuildHost, binding: BuildBinding, last: BuildStamp | undefined) {
+// Every read runs host code, which can end this refresh or its session. Then ask the old host nothing more.
+function snapshot(host: BuildHost, binding: BuildBinding, last: BuildStamp | undefined, live: () => boolean) {
   const pin = host.current()
-  if (!pin || !same(binding, pin) || !count(pin.generation) || !count(pin.expiresAtMs) ||
+  if (!live() || !pin || !same(binding, pin) || !count(pin.generation) || !count(pin.expiresAtMs) ||
       !named(pin.orderRevision) || !named(pin.queueRevision)) return
   const stamp = { ...pin }
   if (last && (stamp.generation < last.generation || stamp.generation === last.generation && !matches(last, stamp))) return
   const now = host.now()
-  if (!count(now) || now >= stamp.expiresAtMs) return
+  if (!live() || !count(now) || now >= stamp.expiresAtMs) return
   const all = read(host, stamp, {})
-  if (all && matches(stamp, host.current())) return { stamp, all }
+  if (all && live() && matches(stamp, host.current())) return { stamp, all }
 }
 
 function find(board: Board, target: Selection) {
@@ -191,14 +192,21 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
     closeFooter()
     if (turn !== revision) return false
     retire()
-    if (turn !== revision || life.signal.aborted) return false
+    if (turn !== revision || !alive()) return false
     frame.linkCommands()
     frame.status.textContent = 'Unavailable'
     frame.build.append(node('p','kb-unavailable','Build unavailable'))
     return false
   }
 
-  const owns = (owner: AbortController) => active === owner && !owner.signal.aborted && !life.signal.aborted
+  // Host code can end or replace its session before dispose runs. Close the old view at once, for every action.
+  function alive() {
+    if (life.signal.aborted) return false
+    if (host.signal === source && !source.aborted) return true
+    dispose()
+    return false
+  }
+  const owns = (owner: AbortController) => active === owner && !owner.signal.aborted && alive()
   function current(owner: AbortController) {
     if (!owns(owner)) return false
     try {
@@ -209,8 +217,6 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
     return owns(owner) ? unavailable() : false
   }
 
-  // Host code can end or replace its session before dispose runs. The old panel must not act for either.
-  const hosted = () => host.signal === source && !source.aborted
   function closeFooter() {
     const old = footer
     footer = undefined
@@ -229,7 +235,7 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
     for (let left = 4; again && left; left--) {
       again = false
       if (!active || !current(active)) continue
-      if (!hosted() || footer?.slot !== host.executor) closeFooter()
+      if (footer?.slot !== host.executor) closeFooter()
       else footer?.show?.()
     }
     if (again) closeFooter()
@@ -238,11 +244,11 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
 
   // The panel keeps its own elements, so typing and reading continue while the board is replaced.
   function showFooter(gate: Pick<ExecutorView,'stamp'|'current'|'accepts'>) {
-    const slot = hosted() ? host.executor : undefined
+    const slot = host.executor
     if (footer?.slot !== slot) closeFooter()
     if (!slot || !gate.current()) return
     const mounted = footer ??= { slot, life: new AbortController() }
-    const bound = () => footer === mounted && host.executor === slot && hosted()
+    const bound = () => footer === mounted && host.executor === slot
     const live = () => bound() && gate.current() && bound()
     try {
       if (!mounted.update) {
@@ -399,16 +405,17 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
   }
 
   function refresh(focus?: string) {
-    if (life.signal.aborted) return false
+    if (!alive()) return false
     const activeNode = document.activeElement
     if (!focus && activeNode instanceof HTMLElement && frame.build.contains(activeNode)) focus = activeNode.dataset.focus
     const restoreScroll = rememberScroll(frame.build, selected?.opener ?? focus)
     const turn = ++revision
+    const live = () => turn === revision && alive()
     retire()
-    if (turn !== revision || life.signal.aborted) return false
+    if (!live()) return false
     try {
-      const data = snapshot(host,binding,last)
-      if (turn !== revision || life.signal.aborted) return false
+      const data = snapshot(host,binding,last,live)
+      if (!live()) return false
       if (!data) return unavailable()
       const owner = active = new AbortController()
       last = data.stamp
@@ -421,11 +428,10 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
         if (!current(owner)) return
         const delay = data.stamp.expiresAtMs - host.now()
         if (owns(owner)) timer = window.setTimeout(expire, Math.min(2_147_483_647, delay))
-        if (!hosted()) closeFooter()
       }
       expire()
       return owns(owner)
-    } catch { return turn === revision && !life.signal.aborted ? unavailable() : false }
+    } catch { return live() ? unavailable() : false }
   }
 
   const observer = new ResizeObserver(() => {
