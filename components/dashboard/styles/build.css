@@ -1900,6 +1900,8 @@ dialog.tk-backdrop::backdrop {
   .aiur-shell__rail.has-meters > .aiur-shell__nav { position: static; flex: none; }
   .aiur-shell__rail.has-meters > .aiur-shell__meters { display: block; margin-top: auto; flex: 0 1 auto; min-height: 0; overflow: hidden auto; padding: .5rem .8rem 0; }
   :scope.nav-collapsed .aiur-shell__meters { display: none; }
+  /* The grip is taller than the page. These margins keep its focus from scrolling Build under the sticky header. */
+  .aiur-shell__drag { scroll-margin: var(--app-top, 56px) 0 100vh; }
   .build-body:has([data-node="executor-footer"]) .aiur-shell__rail.has-meters { height: calc(100vh - 56px - 1.4rem - var(--executor-footer-bar, 44px)); }
 }
 .ax-nu:empty { display: none; }
