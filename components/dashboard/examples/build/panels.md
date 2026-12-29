@@ -21,6 +21,21 @@ Omit either panel package or any slot. The two fleet slots share one read per re
 - **Status** · Show reporting scope, partial coverage and unavailable gateways. A saved report provides no launch authority or assurance of present connectivity. The live worker strip is separate from Timeline’s ticket band.
 - **Usage** · Use `mergeReadings` from `@aiur/group-quota/accounts` on the trusted host. Map each reconciled pool to an authorized display alias, provider, type and windows. Supply percentage points **used**, reset and observation times in milliseconds, and owner freshness. Stale balances retain their date and state. The lowest observed balance includes dated readings and never authorizes spending. A missing window differs from a known zero balance. Keep account references, credentials, grant contents, private gateway names and raw events out of the browser.
 
+## Show a GitHub allowance
+
+The host that sends GitHub calls keeps two records of each reply. `settleCall` from `@aiur/github-access/admission` updates the ledger. A dated reading feeds this panel.
+
+- **Save** · Keep the percentage used from the reply’s limit and remaining count, the time it arrived and its reset. Add one reading for each settled reply, with a higher revision. The admission receipt has no limit, so take it from the reply.
+- **Missing reset** · Save `null`. Never guess a time. The panel shows a dated unknown, even with a high remaining count. A later reply with a reset restores the balance.
+- **Next call** · Ask `admitCall`, never the panel. An unknown window lets one recovery read out at a time. A spent pool holds only itself. A shared cooldown holds both pools, and the panel can still show a balance.
+- **View** · Read saved readings only. A repaint or a new mount reads them once. Opening the panel, returning to the tab and age alone read nothing.
+
+This check runs the real admission, reconciler and panel with a simulated store, clock, browser and GitHub:
+
+```bash
+node --test components/dashboard/test/github-usage.test.ts
+```
+
 ## Check the installed views
 
 In addition to the viewer packages, install the same reviewed local versions of Fleet View, Quota Monitor (`group-quota`) and Run Snapshots, including its telemetry dependency. Supply the isolated consumer and local Playwright Test and esbuild tools directories described in the viewer guide.
