@@ -35,7 +35,7 @@ function world(t: TestContext) {
     receipts: new Map(),
   }
   const w = {
-    clock: 0, live: new Set<string>(), queueGrants: new Set(['queue-a', 'queue-b']), fault: '', starts: 0,
+    clock: 0, live: new Set<string>(), queueGrants: new Set(['queue-a', 'queue-b']), fault: '', starts: 0, committed: () => {},
     wrap: (tx: Tx): Tx => tx,
     /** One reader with its own connection. The ticket, the queue and all receipts change in one transaction. */
     reader(actor: string) {
@@ -43,13 +43,14 @@ function world(t: TestContext) {
       open.push(db)
       db.exec('CREATE TABLE IF NOT EXISTS host (id INTEGER PRIMARY KEY, saved BLOB NOT NULL, n INTEGER NOT NULL) STRICT')
       db.prepare('INSERT OR IGNORE INTO host VALUES (1, ?, 0)').run(serialize(first))
-      function change<T>(edit: (state: State, n: number) => T): T {
+      function change<T>(edit: (state: State, n: number) => T, committed = () => {}): T {
         db.exec('BEGIN IMMEDIATE')
         try {
           const row = db.prepare('UPDATE host SET n = n + 1 RETURNING saved, n').get()!, state: State = deserialize(row.saved as Uint8Array)
           const answer = edit(state, Number(row.n))
           db.prepare('UPDATE host SET saved = ?').run(serialize(state))
           db.exec('COMMIT')
+          committed()
           if (w.fault === 'lost') { w.fault = ''; throw Error('lost reply after commit') }
           return answer
         } finally { if (db.isTransaction) db.exec('ROLLBACK') }
@@ -60,6 +61,9 @@ function world(t: TestContext) {
       const tickets: DeferralAuthority = { transact: (_, apply) => change((state, n) => {
         const journal = view(state), known = journal.deferrals
         const answer = apply(journal, { ...planner, generation: state.ticket.generation, actions: ['defer', 'end'], expiresAtMs: 1e12 }, 'r' + n)
+        // A check saves its next time in the same step.
+        const checked = answer as { status?: string, nextCheckAtMs?: number }
+        if (checked.status === 'checked') state.checkAtMs = checked.nextCheckAtMs
         const { priority: { rank: _rank, ...priority }, ...ticket } = journal
         state.ticket = { ...ticket, priority }
         // The first check is saved together with a new hold, before anyone waits for an event.
@@ -67,7 +71,7 @@ function world(t: TestContext) {
           state.checkAtMs = Math.min(state.checkAtMs ?? Infinity, w.clock + 5 * minute, end.kind === 'date' ? Math.max(w.clock, end.atMs) : Infinity)
         }
         return answer
-      }) }
+      }, () => w.committed()) }
       const queue: RestoreWriter = { transact: (_, apply) => change((state, n) => {
         const mark = (receipt: QueueReceipt) => {
           const { restored } = receipt
@@ -101,12 +105,11 @@ function world(t: TestContext) {
           const { revision, generation } = this.state().ticket
           return deferTicket({ ...planner, generation, key, revision, reason: 'waits', reviewAtMs: 1e9, end, ...more }, tickets)
         },
-        /** Run the check that is due, and keep the time of the next one. After an uncertain result the old time stays due. */
+        /** Run the check that is due. Its authority saves the time of the next one. */
         async check() {
           const result = await checkDeferrals({ ...planner, generation: this.state().ticket.generation }, {
             async observe(end) { return w.live.has(JSON.stringify(end)) ? { end, receipt: 'deploy' } : null },
           }, tickets)
-          if (result.status === 'checked') change(state => { state.checkAtMs = result.nextCheckAtMs })
           return 'restore' in result ? result.restore : undefined
         },
         /** An automatic move. It uses the same queue and makes no decision. */
@@ -165,6 +168,45 @@ test('a hold until a date has its first check on that date', t => {
   const w = world(t), a = w.reader('queue-a')
   a.defer('date', { kind: 'date', atMs: 2 * minute })
   assert.equal(a.state().checkAtMs, 2 * minute)
+})
+
+test('a hold that is saved while a check runs, or right after its answer, keeps its own first check', async t => {
+  for (const renewed of [false, true]) for (const commit of [1, 2]) {
+    const w = world(t), a = w.reader('queue-a'), b = w.reader('queue-b')
+    // Without a hold the answer of the check has no next time. With one it is five minutes, which is later than the new date.
+    if (renewed) a.defer('old', release5)
+    let commits = 0
+    w.committed = () => {
+      if (++commits !== commit) return
+      w.committed = () => {}
+      const saved = a.defer('new', { kind: 'date', atMs: 2 * minute }, renewed ? { replaces: a.state().ticket.deferrals[0].version } : {})
+      assert.equal(saved.status, 'held')
+    }
+    await b.check()
+    assert.deepEqual([commits, a.state().checkAtMs], [commit, 2 * minute], JSON.stringify({ renewed, commit }))
+    w.clock = 2 * minute
+    assert.equal((await b.check())?.rank, 3)
+  }
+})
+
+test('the old place alone proves nothing. The queue records it without a move, once', async t => {
+  // The queue moves the ticket back by chance and away again. Its version still returns it.
+  const chance = await missed(t)
+  chance.a.move(3)
+  assert.deepEqual(await chance.b.check(), chance.restore)
+  chance.a.move(5)
+  assert.deepEqual(await chance.b.check(), chance.restore)
+  assert.equal(typeof chance.a.restore(chance.restore), 'object')
+  assert.equal(chance.a.rank(), 3)
+
+  const { a, b, restore } = await missed(t)
+  a.move(3)
+  const { queue } = a.state(), saved = a.restore(restore)
+  assert.ok(typeof saved === 'object')
+  assert.deepEqual([saved.revision, saved.restored?.outcome, a.state().queue], [queue.revision, 'applied', queue])
+  assert.deepEqual(a.state().ticket.priority.applied, { ...id, version: 'r1', decision: 'p1' })
+  a.move(0)
+  assert.deepEqual([b.restore(restore), await b.check(), b.rank()], [saved, undefined, 0])
 })
 
 test('two readers and a lost reply give one move and one receipt, also after the queue moved on', async t => {
@@ -267,8 +309,13 @@ test('an interrupted save leaves neither half, and a right that ends during the 
   for (const decision of ['p1', 'p2']) {
     a.change(state => { state.ticket.priority.decision = decision })
     const now = a.state()
-    w.wrap = tx => ({ ...tx, ticket: (work, version) => { w.queueGrants.clear(); return tx.ticket(work, version) } })
-    assert.equal(a.restore(restore), 'denied')
+    // The right ends while the ticket is read. The queue is not even read after that.
+    let reads = 0
+    w.wrap = tx => ({ ...tx, ticket: (work, version) => { w.queueGrants.clear(); return tx.ticket(work, version) }, read: name => { reads++; return tx.read(name) } })
+    assert.deepEqual([a.restore(restore), reads], ['denied', 0])
+    w.wrap = tx => ({ ...tx, read: name => { reads++; w.queueGrants.clear(); return tx.read(name) } })
+    w.queueGrants.add('queue-a')
+    assert.deepEqual([a.restore(restore), reads], ['denied', 1])
     w.wrap = tx => ({ ...tx, receipt: key => { w.queueGrants.clear(); return tx.receipt(key) } })
     w.queueGrants.add('queue-a')
     assert.equal(a.restore(restore), 'denied')

@@ -219,6 +219,11 @@ async function returnAfterRelease(db) {
   ticket.atMs = proposed.nextCheckAtMs
   const later = await check()
   assert.deepEqual(later, { ...proposed, nextCheckAtMs: 900_000 })
+  // The queue happens to put the ticket at its old place and moves it away again. Without a record, the proposal stays.
+  for (const order of [['a', 'b', 'ticket', 'c', 'd'], ['a', 'b', 'c', 'd', 'ticket']]) {
+    reorder(order)
+    assert.deepEqual(await check(), later)
+  }
   const ask = actor => restoreRank({ queue: 'main', actor, work: 'ticket', ticket: id, restore: later.restore }, writer(actor))
   // Without the right to edit the queue, nothing moves. Then the first reader applies it and loses the reply.
   allowed = false

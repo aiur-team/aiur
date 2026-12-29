@@ -30,7 +30,7 @@ type Transaction = Parameters<Parameters<QueueWriter['transact']>[1]>[0] & {
 /**
  * The writer of `commitQueue`, whose lock also covers the ticket record. When it saves a receipt with an `applied` rank, it also
  * saves that identity, version and decision as `priority.applied` of the ticket, in the same step. If the callback throws, save nothing.
- * One such writer also serves `commitQueue`.
+ * One such writer also serves `commitQueue`. A saved receipt is trusted, so only this writer may change or remove one.
  */
 export type RestoreWriter = {
   transact<T extends RestoreResult>(queue: string, decide: (tx: Transaction) => T): T
@@ -52,7 +52,9 @@ function apply(request: RestoreRequest, tx: Transaction): RestoreResult {
   if (!allowed()) return 'denied'
   if (saved) return saved.digest === digest ? structuredClone(saved) : 'conflict'
 
-  const ticket = tx.ticket(work, version), head = tx.read(queue)
+  const ticket = tx.ticket(work, version)
+  if (!allowed()) return 'denied'
+  const head = tx.read(queue)
   if (!allowed()) return 'denied'
   if (!ticket || ticket.scope !== scope || ticket.ref !== ref || ticket.generation !== generation || !ticket.ended) return 'stale'
   if (ticket.ended.rank !== rank || ticket.ended.decision !== decision) return 'conflict'
