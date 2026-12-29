@@ -881,3 +881,118 @@ test('removing the panel or ending the mount retires its text', async t => {
   assert.equal(kept.value,'')
   assert.equal(other.find('executor-footer'),undefined)
 })
+
+// #10164. Observe the real panel independently of the BO-48 reference model.
+test('an outer read cannot undo a newer redraw, even if the host reuses its reading', async t => {
+  for (const action of ['open','refresh'] as const) for (const change of ['same','attempt','thread','denied'] as const) {
+    let during = () => {}
+    let shared: ExecutorReading | undefined
+    const h = await display(t,{bind:host=>({...host,read(stamp) {
+      const reading = host.read(stamp)
+      if (!reading || reading==='unavailable') return reading
+      const reuse = change==='thread' || change==='attempt'
+      const held = reuse ? (shared = Object.assign(shared ?? {},reading)) : reading
+      const interrupt = during
+      during = () => {}
+      interrupt()
+      return held
+    }})})
+    h.toggle()
+    h.type('For the first conversation')
+    const input = h.input()!, submit = h.find('cv-send')!
+    if (action==='open') h.toggle()
+    during = () => {
+      if (change==='denied') h.change(null)
+      else h.change({activity:'New reading',entries:[],...(change==='same' ? {} : {[change]:'two'})})
+      h.build.refresh()
+    }
+    if (action==='open') h.toggle()
+    else h.build.refresh()
+    assert.doesNotMatch(h.text(),/Reviewing a change|Hello from the Executor/)
+    if (change==='denied') {
+      assert.equal(h.find('executor-footer'),undefined)
+      assert.equal(input.value,'')
+      assert(h.find(board))
+      h.build.dispose()
+      continue
+    }
+    assert.match(h.text(),/New reading/)
+    assert.equal(h.find('executor-footer__panel')!.hidden,change!=='same')
+    if (change==='same') {
+      assert.equal(h.input(),input)
+      assert.equal(input.value,'For the first conversation')
+    } else {
+      assert.equal(input.value,'')
+      input.value = 'Retired draft'
+      input.dispatchEvent(new Event('input'))
+      submit.disabled = false
+      h.click(submit)
+      await setImmediate()
+      assert.equal(h.sent.length,0)
+      h.toggle()
+      assert.equal(h.input()!.value,'')
+    }
+    h.type('For the current conversation')
+    h.send()
+    await setImmediate()
+    assert.deepEqual(h.sent.map(({text,scope})=>[text,scope.thread,scope.attempt]),
+      [['For the current conversation',change==='thread'?'two':'main',change==='attempt'?'two':'one']])
+    h.build.dispose()
+  }
+})
+
+test('a loss during cancellation leaves a working board and recovery owns its own draft', async t => {
+  for (const nested of [false,true]) {
+    const h = await display(t)
+    h.toggle()
+    h.type('Pending')
+    h.send()
+    await setImmediate()
+    const input = h.input()!
+    h.type('Unsent')
+    h.signals[0].addEventListener('abort',()=>{
+      if (nested) {
+        h.change({writable:true,activity:'Intermediate'})
+        h.advance()
+      }
+      h.change('unavailable')
+    },{once:true})
+    h.change({writable:false,activity:'Outer'})
+    h.build.refresh()
+    assert(h.signals[0].aborted)
+    assert.equal(input.value,'')
+    assert.equal(h.input(),undefined)
+    assert.equal(h.find('executor-footer__summary')!.textContent,'Unavailable')
+    assert.doesNotMatch(h.text(),/Outer|Intermediate|Hello from the Executor/)
+
+    const small = () => h.root.all().find(item=>item.dataset.ksize==='line')!
+    assert.equal(small().getAttribute('aria-pressed'),'false')
+    small().dispatchEvent(new Event('click'))
+    assert.equal(small().getAttribute('aria-pressed'),'true')
+    assert(h.find(board))
+
+    h.change({stamp:h.stamp!,expiresAtMs:h.first.expiresAtMs,observedAtMs:0,thread:'main',attempt:'one',
+      state:'idle',activity:'Recovered',writable:true,gap:false,entries:[]})
+    assert(h.advance())
+    assert.match(h.text(),/Recovered/)
+    assert.equal(h.find('executor-footer__panel')!.hidden,true)
+    h.toggle()
+    assert.equal(h.input()!.value,'')
+    h.type('After recovery')
+    const accept = async (index:number) => {
+      const {draftId,version} = h.sent[index]
+      h.replies[index].resolve({status:'accepted',messageId:'m'+index,draftId,version})
+      await setImmediate()
+    }
+    await accept(0)
+    assert.equal(h.input()!.value,'After recovery')
+    assert.equal(h.find('cv-feedback')!.textContent,'')
+    h.send()
+    await setImmediate()
+    assert.deepEqual(h.sent.map(message=>message.text),['Pending','After recovery'])
+    await accept(1)
+    assert.equal(h.input()!.value,'')
+    assert.equal(h.find('cv-feedback')!.textContent,'Sent')
+    h.build.dispose()
+  }
+})
