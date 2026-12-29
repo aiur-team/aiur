@@ -45,7 +45,9 @@ host.ticket = ticketPanel(reader, host.now, {
 })
 ```
 
-- Return a held snapshot or null synchronously. Check the current grant for the whole report. Replace the ticket revision when any evidence or permission changes. Abort on access loss. Reconnect with a fresh authorized read.
+- Return a held snapshot or null synchronously. Check the current grant for the whole report. The host adapter takes a copy of the ticket and viewer identifiers before asking for permission and refuses the report if they change during a check.
+- A saved reader can deliberately omit `subscribe`. Activity then checks the current viewer grant before each read and on disclosure. It shows a read-only report without workflow links, Chat submission or Request controls. A failed subscription or lost stream clears Activity until a fresh authorized read reconnects.
+- The host must invalidate the opening immediately on any change to access, including a child grant. Abort the mount before switching viewers. Replace the ticket revision when evidence changes. A saved reader receives no stream notifications, so its host must signal revocation itself.
 - Omit `inspect` for read-only history. Otherwise resolve the zero-based operation index against the exact displayed revision, then recheck access to the workflow step before opening it. The viewer sends no background requests.
 - The [installed check](verify-activity.mjs) runs inside [verify-ticket](verify-ticket.mjs) below. It uses the planner on a saved input and simulates a manual correction, overlapping retries, child notices, prices, a fast merge and failed acceptance.
 

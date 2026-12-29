@@ -289,6 +289,17 @@ test('a matched pair from one export reports a faster verification alongside a q
   assert.equal(activity(current, permits, before)?.comparison, undefined)
   assert.equal(activity(current, c => c.run === 'b', baseline)?.comparison, undefined)
   assert.equal(activity(current, permits, { ...baseline, coverage: 'partial' })?.comparison, undefined)
+  assert.deepEqual(activity(current, permits, structuredClone(baseline))?.comparison, view.comparison)
+  for (const changed of [
+    { knownAtMs: 101 }, { scope: ['factory', 'another', 'v1'] as const },
+    { fromMs: 1 }, { untilMs: 99 }, { evidenceDigest: 'different' },
+  ]) {
+    const receipt = { ...measurement.receipt, ...changed }
+    const revised: Ticket = { ...baseline, measurement: { ...measurement, receipt } }
+    assert.equal(compare(revised, current, permits), undefined)
+    assert.equal(activity(current, permits, revised)?.comparison, undefined)
+    assert.match(describe(activity(current, permits, revised)!), /3 unmatched/)
+  }
   const damaged = { ...current, measurement: { ...measurement, data: '{}' } }
   assert.equal(activity(damaged, permits, baseline)?.cohort, undefined)
 })
@@ -314,4 +325,54 @@ test('dispatch, observed start, return, consumption and delivery are separate fa
   assert.match(read({ state: 'returned', startedMs: 40, returnedMs: 65 }),
     /started 1970-01-01T00:00:00.040Z · returned 1970-01-01T00:00:00.065Z/)
   assert.doesNotMatch(read({ state: 'queued', startedMs: 40, returnedMs: 65 }), /040Z|065Z/)
+})
+
+test('loss of a child grant during projection retires the relationship, charges and cohort together', async () => {
+  const ticket = await example('parent', 90, 1)
+  const { context } = ticket
+  const child = { context: { ...context, attempt: 'private-child' }, parent: 1, attempt: 2, state: 'returned' } as const
+  const evidence = { context, usageSnapshot: 'private-usage', steps: [
+    { ...header, atMs: 10, child, inspect: true, charge: { currency: 'USD', amount: '1.31' } },
+  ] }
+  const selected = { ...ticket, evidence }
+  assert.match(describe(activity(selected, permits)!), /child attempt 2.*USD 1.31/)
+  let grants = 0
+  assert.equal(activity(selected, c => c.attempt !== child.context.attempt || ++grants === 1), undefined)
+  let linked = false, revoked = false
+  const lostAfterParent = activity(selected, c => {
+    if (c.attempt === child.context.attempt) {
+      linked = true
+      return !revoked
+    }
+    if (linked) revoked = true
+    return true
+  })
+  assert.equal(lostAfterParent, undefined)
+  assert.doesNotMatch(describe(activity(selected, c => c.attempt !== child.context.attempt)!), /child|USD/)
+})
+
+test('retries retain separate operations while one child has one observed charge per usage snapshot', async () => {
+  const ticket = await example('parent', 90, 1)
+  const { context } = ticket
+  const child = { context: { ...context, run: 'private-run', attempt: 'child' }, parent: 1, attempt: 2, state: 'returned' } as const
+  const charge = { currency: 'USD', amount: '0.75' }
+  const first = { ...header, atMs: 10, child, charge }
+  const retry = { ...header, trigger: 'retry', atMs: 11, child: structuredClone(child), charge } as const
+  const report = (steps: Evidence[]) => activity({ ...ticket, batches: [...ticket.batches, ...ticket.batches],
+    evidence: { context, usageSnapshot: 'private-usage', steps } }, permits)!
+  const once = report([first, retry])
+  assert.equal(once.counts?.called, 2)
+  assert.equal(once.counts?.retries, 1)
+  assert.equal(describe(once).match(/USD 0\.75/g)?.length, 1)
+  assert.match(describe(once), /1 priced · 1 repeated child link/)
+  for (const charge of ['included', 'unpriced'] as const) {
+    const linked = report([{ ...first, charge }, { ...retry, charge }])
+    assert.match(describe(linked), /1 (?:included in parent|unpriced) · 1 repeated child link/)
+  }
+  assert.deepEqual(report([retry, first]), once)
+  assert.doesNotMatch(describe(report([first, { ...retry, charge: { ...charge, amount: '0.80' } }])), /USD|priced/)
+  const distinct = { ...child, context: { ...child.context, attempt: 'different' }, attempt: 3 }
+  assert.match(describe(report([first, { ...retry, child: distinct }])), /2 priced/)
+  const free = { ...charge, amount: '0' }
+  assert.equal(describe(report([{ ...first, charge: free }, { ...retry, charge: free }])).match(/USD 0\b/g)?.length, 1)
 })

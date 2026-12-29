@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import { replay, validOperation, type Batch, type Context, type Permit, type Step } from '../../group-telemetry/examples/invocations.mts'
 import { readMeasurement, type MeasurementReceipt } from '../src/measure.ts'
 import type { Money } from '../../group-usage/price.ts'
@@ -45,7 +46,8 @@ function frozen(ticket: Ticket, permits: Permit) {
     const proof = facts.find(f => f.kind === 'verified')
     return proof && facts.some(f => f.kind === 'intermediate' && f.occurredMs > proof.occurredMs)
   }
-  return { ...read, byTicket, outdated }
+  const { report, ...window } = read
+  return { ...window, report, byTicket, outdated, measurement: { receipt: { ...window, digest: receipt.digest }, data } }
 }
 
 function delivery(context: Context, read: ReturnType<typeof frozen>) {
@@ -161,29 +163,48 @@ function relationship(parent: Context, child: Child, permits: Permit) {
     receipt, 'delivery ' + (delivery === 'verified' || delivery === 'failed' ? delivery : 'unknown')].filter(Boolean).join(' · ')
 }
 
+type Note = { relation?: string, inspect: boolean, recovered: boolean, usage?: string }
+type ChildReading = { scope: Context, note: Note }
+
+// A retried lookup can return the same child's one charge. Disagreement leaves attribution unknown.
+function reconcileCharges(children: ChildReading[]) {
+  const attempts = Map.groupBy(children, ({ scope }) => JSON.stringify([scope.project, scope.run, scope.attempt]))
+  for (const group of attempts.values()) {
+    const rows = group.filter(({ note }) => note.usage !== undefined)
+    if (rows.length < 2) continue
+    const conflict = rows.some(({ note }) => note.usage !== rows[0]!.note.usage)
+    for (const { note } of rows.slice(conflict ? 0 : 1)) note.usage = conflict ? undefined : 'same child'
+  }
+}
+
 // Public steps omit private stream IDs. Two matching starts in a millisecond cannot support a link.
 function annotations(ticket: Ticket, steps: Step[], permits: Permit) {
   const { context, evidence } = ticket
-  if (!evidence || !same(context, evidence.context) || !Array.isArray(evidence.steps)) return []
+  const children: ChildReading[] = []
+  if (!evidence || !same(context, evidence.context) || !Array.isArray(evidence.steps)) return { notes: [], children }
   const identity = (s: Evidence) => JSON.stringify([s.key, s.atMs, s.trigger, s.via])
   const observed = Map.groupBy(steps, identity)
   const linked = Map.groupBy<string, Evidence>(evidence.steps, identity)
   const ledger = typeof evidence.usageSnapshot === 'string' && !!evidence.usageSnapshot.trim()
-  return steps.map(step => {
+  const notes = steps.map(step => {
     const id = identity(step), candidates = linked.get(id)
     if (!step.via || observed.get(id)?.length !== 1 || candidates?.length !== 1) return
-    const { child, charge, recovered, inspect } = candidates[0]!
+    const { child: link, charge, recovered, inspect } = candidates[0]!
+    const child = link && { ...link, context: { ...link.context } }
     const relation = child && relationship(context, child, permits)
     if (child && !relation) return
-    const notes = { relation, inspect: inspect === true, recovered: recovered === true && step.outcome === 'passed' }
-    if (!ledger || child?.state === 'queued' || child?.state === 'unknown') return notes
-    if (charge === 'unpriced') return { ...notes, usage: 'unpriced' }
-    if (charge === 'included') return relation ? { ...notes, usage: 'included in parent' } : notes
-    if (charge && typeof charge.currency === 'string' && /^[A-Z]{3}$/.test(charge.currency) && typeof charge.amount === 'string' &&
+    const note: Note = { relation, inspect: inspect === true, recovered: recovered === true && step.outcome === 'passed' }
+    if (child) children.push({ scope: child.context, note })
+    if (!ledger || child?.state === 'queued' || child?.state === 'unknown') return note
+    if (charge === 'unpriced') note.usage = 'unpriced'
+    else if (charge === 'included') note.usage = relation ? 'included in parent' : undefined
+    else if (charge && typeof charge.currency === 'string' && /^[A-Z]{3}$/.test(charge.currency) && typeof charge.amount === 'string' &&
         /^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(charge.amount))
-      return { ...notes, usage: charge.currency + ' ' + charge.amount }
-    return notes
+      note.usage = charge.currency + ' ' + charge.amount
+    return note
   })
+  reconcileCharges(children)
+  return { notes, children }
 }
 
 /**
@@ -194,12 +215,13 @@ export function activity(ticket: Ticket, permits: Permit, baseline?: Ticket) {
   const read = frozen(ticket, permits)
   const view = project(ticket, permits, read)
   if (!view) return
-  const comparison = baseline && read && baseline.measurement?.receipt?.digest === ticket.measurement?.receipt.digest &&
-    baseline.measurement?.data === ticket.measurement?.data
+  const comparison = baseline && read && isDeepStrictEqual(baseline.measurement, read.measurement)
     ? pair(baseline, ticket, project(baseline, permits, read), view, permits) : undefined
   try {
-    const notes = annotations(ticket, view.steps, permits)
+    const { notes, children } = annotations(ticket, view.steps, permits)
     if (permits({ ...ticket.context }) !== true) return
+    if (children.some(({ scope }) => permits({ ...scope }) !== true)) return
+    if (children.length && permits({ ...ticket.context }) !== true) return
     return { ...view, notes, comparison, cohort: view.delivery && cohort(read, !!comparison) }
   } catch { return }
 }
@@ -207,13 +229,15 @@ export function activity(ticket: Ticket, permits: Permit, baseline?: Ticket) {
 type Report = NonNullable<ReturnType<typeof activity>>
 
 function charges({ notes, counts }: Report) {
-  const observed = notes.flatMap(note => note && 'usage' in note ? [note.usage] : [])
+  const observed = notes.flatMap(note => note?.usage ? [note.usage] : [])
   if (!observed.length || !counts) return 'Charges unknown'
   const unpriced = observed.filter(value => value === 'unpriced').length
   const included = observed.filter(value => value === 'included in parent').length
-  const priced = observed.length - included - unpriced, missing = counts.called - observed.length
+  const repeated = observed.filter(value => value === 'same child').length
+  const priced = observed.length - included - unpriced - repeated, missing = counts.called - observed.length
   return ['Reported charges', priced && priced + ' priced', unpriced && unpriced + ' unpriced',
-    included && included + ' included in parent', missing && missing + ' unknown'].filter(Boolean).join(' · ')
+    included && included + ' included in parent', repeated && repeated + (repeated === 1 ? ' repeated child link' : ' repeated child links'),
+    missing && missing + ' unknown'].filter(Boolean).join(' · ')
 }
 
 /** The public text shared by CLI and ticket details. Missing and partial activity are never totals. */
@@ -236,7 +260,7 @@ export function readout(view: Report) {
       key, when: instant(atMs), route: [trigger, via].filter(Boolean).join(' · '),
       result: [outcome, elapsedMs === null ? '' : duration(elapsedMs),
         outcome === 'running' && 'result unknown', note?.recovered && 'recovered'].filter(Boolean).join(' · '),
-      detail: [note?.relation, note && 'usage' in note && note.usage].filter(Boolean).join(' · '),
+      detail: [note?.relation, note?.usage].filter(Boolean).join(' · '),
       inspect: note?.inspect === true,
     }
   })

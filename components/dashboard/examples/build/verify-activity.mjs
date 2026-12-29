@@ -92,6 +92,7 @@ export async function verifyActivity({ page, expect, theme, data, activity, capt
   assert.equal((await state()).reads, 1)
   await page.evaluate(() => window.fixture.lose())
   await expect(summary).toHaveCount(0)
+  assert.equal((await state()).activityReads, 1, 'A lost stream is not a saved read')
   await page.locator('dialog [part=refresh]').click()
   await summary.press('Space')
   await expect(details.locator('time')).toHaveCount(5)
@@ -108,4 +109,34 @@ export async function verifyActivity({ page, expect, theme, data, activity, capt
   assert.deepEqual((await state()).inspected, [2])
   await page.evaluate(() => window.fixture.revoke())
   assert.equal((await state()).subscriptions, (await state()).releases)
+
+  for (const source of ['saved', 'failed']) {
+    await page.evaluate(args => { window.fixture = window.start(...args) }, [data, theme, activity, source])
+    await card.press('Enter')
+    await expect(page.locator('dialog [part=announcement]')).toContainText('Changes are not shown by themselves')
+    assert.equal((await state()).subscriptions, 0)
+    await expect(page.locator('dialog textarea, dialog .tk-request')).toHaveCount(0)
+    if (source === 'saved') {
+      await expect(summary).toBeVisible()
+      await summary.press('Enter')
+      await expect(details).toContainText('3 observed calls')
+      await expect(details.getByRole('button')).toHaveCount(0)
+      await expect(details).toContainText('child attempt 2')
+      await capture('activity-saved')
+      await summary.evaluate(el => new Promise(resolve => {
+        el.parentElement.addEventListener('toggle', () => resolve(), { once: true })
+        el.click()
+      }))
+      await page.evaluate(() => window.fixture.change('readonly'))
+      await summary.press('Enter')
+      await expect(summary).toHaveCount(0)
+      await page.locator('dialog [part=refresh]').click()
+      await expect(page.locator('dialog [part=announcement]')).toContainText('Changes are not shown by themselves')
+    }
+    await expect(summary).toHaveCount(0)
+    assert.equal((await state()).activityReads, source === 'saved' ? 1 : 0)
+    assert.doesNotMatch(await page.locator('dialog').textContent(), /USD|unmatched|truncated|child attempt/)
+    await page.evaluate(() => window.fixture.revoke())
+    await expect(page.locator('dialog')).toHaveCount(0)
+  }
 }

@@ -1,8 +1,8 @@
-import type { TicketSlot } from './build-ticket.ts'
+import type { TicketActivitySlot } from './build-ticket.ts'
 import { button, labelled, node } from './build-dom.ts'
 
 /** Public ticket and grant identifiers for one opening at one revision, including a finished attempt. */
-export type ActivitySelection = Readonly<Pick<TicketSlot, 'key' | 'viewer' | 'revision'> & { attempt: string }>
+export type ActivitySelection = Readonly<Pick<TicketActivitySlot, 'key' | 'viewer' | 'revision'> & { attempt: string }>
 
 /** Only the Analytics readout crosses the browser boundary. Keep raw snapshots and workflow IDs on the host. */
 export type ActivitySnapshot = Readonly<{
@@ -27,7 +27,7 @@ export interface ActivityHost {
   inspect?(selection: ActivitySelection, index: number): void
 }
 
-type Slot = Omit<TicketSlot, 'root'>
+type Slot = Omit<TicketActivitySlot, 'root'>
 
 function same(a: ActivitySelection, b: ActivitySelection | Slot) {
   const { key, viewer } = a
@@ -39,14 +39,14 @@ function same(a: ActivitySelection, b: ActivitySelection | Slot) {
 
 /** Pin a synchronous local read to the selected viewer. Superseded references stay retired. */
 export function selectActivity(slot: Slot, host: ActivityHost) {
-  const { key, viewer, revision, attempt, signal } = slot
+  const { key, viewer, revision, attempt, signal, saved } = slot
   const fields = [key.project, key.repository, key.ticket, key.generation, viewer.actor, viewer.account, viewer.grant,
     viewer.grantRevision, ...(viewer.instance === undefined ? [] : [viewer.instance])]
   if (!attempt || !attempt.trim() || !Number.isSafeInteger(revision) || revision < 0 ||
       !fields.every(value => typeof value === 'string' && value.trim())) return
   const selection = Object.freeze({ key: Object.freeze({ ...key }), viewer: Object.freeze({ ...viewer }), revision, attempt })
   let retired = false
-  const live = () => !retired && !signal.aborted && slot.current() === true &&
+  const live = () => !retired && !signal.aborted && slot.saved === saved && (saved ? saved() : slot.current()) === true &&
     slot.signal === signal && !signal.aborted && same(selection, slot)
   function current() {
     try {
@@ -66,7 +66,7 @@ export function selectActivity(slot: Slot, host: ActivityHost) {
     Object.freeze(report.unseen)
     Object.freeze(report)
     function inspect(index: number) {
-      if (!host.inspect || !Number.isSafeInteger(index) || report.operations[index]?.inspect !== true || !current()) return false
+      if (saved || !host.inspect || !Number.isSafeInteger(index) || report.operations[index]?.inspect !== true || !current()) return false
       host.inspect(selection, index)
       return true
     }
@@ -76,7 +76,7 @@ export function selectActivity(slot: Slot, host: ActivityHost) {
 
 /** Install as the optional Build activity slot. Expand and inspect locally without polling or recording reads. */
 export function ticketActivity(host: ActivityHost) {
-  return (slot: TicketSlot) => {
+  return (slot: TicketActivitySlot) => {
     const selected = selectActivity(slot, host)
     if (!selected) return
     const { root, signal } = slot
@@ -98,7 +98,7 @@ export function ticketActivity(host: ActivityHost) {
     for (const [index, row] of report.operations.entries()) {
       const item = node('li')
       const step = node('div', 'ba-step')
-      if (row.inspect && host.inspect) {
+      if (!slot.saved && row.inspect && host.inspect) {
         const open = button('ba-inspect', row.key, () => {
           if (!current()) return clear()
           try { if (!selected.inspect(index)) clear() }
@@ -117,6 +117,9 @@ export function ticketActivity(host: ActivityHost) {
     for (const key of report.unseen) list.append(node('li', 'ba-gap', key + ' · unobserved'))
     body.append(list, node('p', 'ba-charges', report.charges), node('p', '', report.cohort), node('p', '', report.comparison))
     details.append(summary, body)
+    summary.addEventListener('click', event => {
+      if (!current()) { event.preventDefault(); clear() }
+    }, { signal })
     details.addEventListener('toggle', () => { if (!current()) clear() }, { signal })
     signal.addEventListener('abort', clear, { once: true })
     if (selected.current()) root.append(details)

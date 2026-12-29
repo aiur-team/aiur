@@ -9,11 +9,11 @@ import type { DetailReader, Notice, Snapshot } from '../../../ticket-details/src
 type Frame = { binding: BuildHost['binding'], stamp: NonNullable<ReturnType<BuildHost['current']>>,
   answers: NonNullable<ReturnType<BuildHost['read']>>[], now: number, details: Snapshot[] }
 
-function start(frame: Frame, theme: 'dark' | 'light', activity?: ActivitySnapshot) {
+function start(frame: Frame, theme: 'dark' | 'light', activity?: ActivitySnapshot, source: 'live' | 'saved' | 'failed' = 'live') {
   const { binding } = frame
   const life = new AbortController(), clock = () => frame.now
   let emit: ((n: Notice) => void) | undefined, selected: Snapshot['key'], revision = 1, reads = 0
-  let subscriptions = 0, releases = 0
+  let subscriptions = 0, releases = 0, activityReads = 0
   const inspected: number[] = []
   let mode = '', pending: PromiseWithResolvers<void> | undefined
   let sent = 0, lookups = 0, aborted = 0, commands = 0, version = 1, native = 0
@@ -58,10 +58,12 @@ function start(frame: Frame, theme: 'dark' | 'light', activity?: ActivitySnapsho
       return ()=>{ releases++; if (emit===fn) emit=undefined }
     },
   }
+  if (source === 'saved') delete reader.subscribe
+  if (source === 'failed') reader.subscribe = () => { throw Error('Subscription unavailable') }
   const ticket = ticketPanel(reader, clock, {
     activity: activity && ticketActivity({
       current: target => target.revision === revision && target.viewer.account === binding.account && mode !== 'readonly',
-      read: () => activity,
+      read: () => { activityReads++; return activity },
       inspect(target, index) {
         if (target.revision === revision && activity.report.operations[index]?.inspect) inspected.push(index)
       },
@@ -137,7 +139,7 @@ function start(frame: Frame, theme: 'dark' | 'light', activity?: ActivitySnapsho
       for(const answer of answers) if (answer.result.kind==='ready') answer.result={...answer.result,generation:stamp.generation}
       mounted.refresh()
     },
-    status:()=>({ reads,subscriptions,releases,sent,lookups,aborted,commands,native,inspected }),
+    status:()=>({ reads,subscriptions,releases,sent,lookups,aborted,commands,native,inspected,activityReads }),
   }
 }
 Object.assign(window,{ start })

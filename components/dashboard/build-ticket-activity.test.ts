@@ -125,3 +125,54 @@ test('one operation with an exclusive Usage Ledger assignment displays only the 
   assert.equal(held.report.charges, 'Reported charges · 1 priced')
   assert.doesNotMatch(JSON.stringify(held.report), /private|estimate|snapshot|usageRef/)
 })
+
+test('permission checks cannot relabel the original ticket, viewer or attempt', async () => {
+  const { selection, ticket } = await fixture()
+  for (const change of [
+    { key: { ticket: 'other' } }, { key: { project: 'other' } }, { key: { repository: 'other' } },
+    { key: { generation: 'other' } }, { viewer: { actor: 'other' } }, { viewer: { account: 'other' } },
+    { viewer: { instance: 'other' } }, { viewer: { grant: 'other' } }, { viewer: { grantRevision: 'other' } },
+    { revision: 6 }, { attempt: 'other' },
+  ]) {
+    const selected = structuredClone(selection)
+    const result = activitySnapshot(selected, ticket, () => {
+      if ('key' in change) Object.assign(selected.key, change.key)
+      else if ('viewer' in change) Object.assign(selected.viewer, change.viewer)
+      else Object.assign(selected, change)
+      return true
+    })
+    assert.equal(result, null, JSON.stringify(change))
+  }
+  const selected = structuredClone(selection)
+  let checks = 0
+  const restored = activitySnapshot(selected, ticket, () => {
+    selected.viewer.grant = ++checks === 1 ? 'revoked' : selection.viewer.grant
+    return true
+  })
+  assert.equal(restored, null, 'A retired grant must not be revived by a later callback')
+  const original = activitySnapshot(selection, ticket, () => true)!
+  selection.viewer.grant = 'expired'
+  selection.key.ticket = 'other'
+  assert.equal(original.selection.viewer.grant, 'one')
+  assert.equal(original.selection.key.ticket, '023')
+})
+
+test('a saved view requires current authorization and never opens workflow steps', async () => {
+  const { slot, host, controller } = await fixture()
+  const saved = { ...slot, current: () => false, saved: () => true }
+  let allowed = true
+  host.current = () => allowed
+  host.inspect = () => assert.fail('Saved evidence cannot open a workflow step')
+  const view = selectActivity(saved, host)
+  assert.ok(view)
+  assert.equal(view.inspect(0), false)
+  assert.equal(view.report.operations.length, 1)
+  allowed = false
+  assert.equal(view.current(), false)
+  assert.equal(selectActivity(saved, host), undefined)
+  allowed = true
+  assert.equal(view.current(), false)
+  const reopened = selectActivity(saved, host)!
+  controller.abort()
+  assert.equal(reopened.current(), false)
+})
