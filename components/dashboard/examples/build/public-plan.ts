@@ -17,17 +17,34 @@ const states = new Set(['done', 'working', 'review', 'draft', 'blocked', 'paused
 const named = (value: string) => typeof value === 'string' && value.trim().length > 0 && value.isWellFormed()
 let mounts = 0
 
-function ranksOf(rows: readonly PublicRow[]) {
+/** @internal Check UTC seconds with optional fractional digits, before Date.parse can roll a date forward. */
+export function isPublicTimestamp(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z$/.test(value)) return false
+  const ms = Date.parse(value)
+  return Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 19) === value.slice(0, 19)
+}
+
+function validClosure({ state, closedAt }: PublicRow, checkedMs: number) {
+  if (state !== 'closed' && state !== 'done') return closedAt === undefined
+  if (!isPublicTimestamp(closedAt)) return false
+  const ms = Date.parse(closedAt)
+  // Date.parse drops digits after milliseconds. At the cutoff those digits must all be zero.
+  return ms < checkedMs || (ms === checkedMs && !/[1-9]/.test(closedAt.slice(23, -1)))
+}
+
+function ranksOf(rows: readonly PublicRow[], checkedMs: number) {
   if (!Array.isArray(rows) || !rows.length) throw new TypeError('Missing public plan')
   const ranks = new Map<string, number>()
   for (const row of rows) {
-    const { n, rank, need, state, alsoPaused, closedAt } = row
+    const { n, rank, need, state, alsoPaused } = row
     if (!Number.isSafeInteger(n) || n < 1 || ranks.has(String(n)) || rank !== ranks.size + 1 ||
         ![row.name, row.title, row.area].every(named) || !states.has(state) ||
         typeof alsoPaused !== 'boolean' || (alsoPaused && state !== 'blocked') ||
-        (closedAt !== undefined && state !== 'closed' && state !== 'done') ||
-        !Array.isArray(need) || new Set(need).size !== need.length ||
-        !need.every(key => Number.isSafeInteger(key) && ranks.has(String(key)))) throw new TypeError('Invalid public row')
+        !validClosure(row, checkedMs) ||
+        !Array.isArray(need) || new Set(need).size !== need.length) throw new TypeError('Invalid public row')
+    for (const key of need) {
+      if (!Number.isSafeInteger(key) || !ranks.has(String(key))) throw new TypeError('Invalid public dependency')
+    }
     ranks.set(String(n), rank)
   }
   return ranks
@@ -42,7 +59,7 @@ function ranksOf(rows: readonly PublicRow[]) {
 export function publicPlan(rows: readonly PublicRow[], checkedMs: number, revision: string): Preview {
   if (!named(revision) || !Number.isSafeInteger(checkedMs) ||
       checkedMs < 0 || !Number.isFinite(new Date(checkedMs).valueOf())) throw new TypeError('Invalid public snapshot')
-  const ranks = ranksOf(rows)
+  const ranks = ranksOf(rows, checkedMs)
   const repository = 'aiur-team/aiur'
   const binding = Object.freeze({
     actor: 'reader', account: 'public', project: 'Aiur V1', repository, instance: 'github.com',
@@ -85,7 +102,7 @@ export function publicPlan(rows: readonly PublicRow[], checkedMs: number, revisi
     current: { ...frame, queue, queueRevision: revision, feature, orderRevision: revision, members },
     asOfMs: checkedMs, maxAgeMs: 0,
     activity: page({ tickets: work, jobs: [], attempts: [] }), tracker: page(tracker),
-    queue: page({ head, bindings: members }), order: page({ view, bindings }),
+    queue: page({ head, bindings: members }), order: page(structuredClone({ view, bindings })),
   }
   if (projectPlanning(plan).kind !== 'ready') throw new TypeError('Incomplete public snapshot')
   return {

@@ -7,11 +7,21 @@ local reads. Visiting a tab never asks a tracker for data or starts a worker.
 ## Mount one snapshot
 
 Pass the full ordered result of the website’s `project(plan, saved).data`, the time of
-`saved.checked` in milliseconds and the plan revision. The caller must verify the snapshot
-covers the intended build before passing its rows. In the original V1 order that means
-285 tickets and 383 dependencies. Filter through the resulting reader.
+`saved.checked` in milliseconds and the plan revision. The caller must verify membership
+against the intended build before passing its rows. The example cannot detect a missing
+unreferenced ticket. The original V1 order has 285 tickets and 383 dependencies. Each
+`need` list must contain only earlier ticket numbers, without gaps or duplicates. Filter
+through the resulting reader. Its dependency data stays separate from the exposed order.
+
+Check timestamps with `isPublicTimestamp` before converting them to milliseconds.
+The accepted form is UTC with a real calendar date, seconds and an optional decimal
+fraction, such as `2024-02-29T15:13:42Z` or `2024-02-29T15:13:42.000Z`. Numeric offsets,
+24-hour rollover and impossible dates are invalid. Each closed ticket needs a
+`closedAt` no later than the observation, even when fractional digits extend beyond
+milliseconds. Open tickets must omit it.
 
 ```ts
+if (!isPublicTimestamp(saved.checked)) throw new TypeError('Invalid observation time')
 const preview = publicPlan(rows, Date.parse(saved.checked), plan.sha)
 const life = new AbortController()
 const host = {

@@ -5,7 +5,7 @@ import { mountBuild } from '../../src/build.ts'
 import type { BuildHost } from '../../src/build.ts'
 import { ticketPlan } from '../../src/build-board.ts'
 import { simulatedDOM } from '../../test/simulated-dom.ts'
-import { publicPlan } from './public-plan.ts'
+import { isPublicTimestamp, publicPlan } from './public-plan.ts'
 import type { PublicRow } from './public-plan.ts'
 
 const checked = Date.parse('2026-12-29T18:39:26.542Z')
@@ -85,6 +85,59 @@ test('an open PR and a working label supply no worker evidence or pickup right',
     [['9061', null, null, false], ['9062', null, null, false]])
 })
 
+test('the public timestamp guard accepts only real UTC dates with seconds and an optional fraction', () => {
+  for (const timestamp of ['2000-02-29T00:00:00Z', '2024-02-29T23:59:59.000Z', '2026-12-29T18:39:26.542123Z']) {
+    assert.equal(isPublicTimestamp(timestamp), true, timestamp)
+  }
+  for (const value of [
+    null, 0, new Date(checked), ['2026-01-01T00:00:00Z'], '', 'invalid', '2026-01-01',
+    '1900-02-29T00:00:00Z', '2026-13-01T00:00:00Z', '2026-01-00T00:00:00Z',
+    '2026-01-01T00:60:00Z', '2026-01-01T00:00:60Z', '2026-01-01T24:00:00.000Z',
+    '2026-01-01T00:00:00', '2026-01-01 00:00:00Z', '2026-01-01T00:00:00z', '2026-01-01T00:00:00-01:00',
+  ]) assert.equal(isPublicTimestamp(value), false, String(value))
+})
+
+test('only real UTC closure times at or before the observation can complete a ticket', () => {
+  const preview = (closedAt: string) => publicPlan([{ ...rows[0], closedAt }], checked, revision)
+  for (const [closedAt, expected] of [
+    ['2024-02-29T15:13:42Z', Date.UTC(2024, 1, 29, 15, 13, 42)],
+    ['2024-02-29T15:13:42.000Z', Date.UTC(2024, 1, 29, 15, 13, 42)],
+    ['2024-02-29T15:13:42.5Z', Date.UTC(2024, 1, 29, 15, 13, 42, 500)],
+    ['2026-12-29T18:39:26.542Z', checked],
+    ['2026-12-29T18:39:26.542000Z', checked],
+  ] as const) {
+    const board = preview(closedAt).read({})?.result
+    assert.equal(board?.kind, 'ready')
+    assert.equal(board.sections.hist[0].end, expected, closedAt)
+  }
+  for (const closedAt of [
+    '2026-02-29T15:13:42Z', '2026-04-31T00:00:00.000Z', '2026-01-01T24:00:00Z',
+    '2024-02-29T15:13:42+00:00', '2024-02-29T15:13Z', '2024-02-29T15:13:42.Z',
+    '2026-12-29T18:39:26.543Z', '2026-12-29T18:39:26.542001Z',
+  ]) assert.throws(() => preview(closedAt), TypeError, closedAt)
+})
+
+test('a gap in a dependency list cannot silently turn an issue into a root', () => {
+  const sparse = { ...rows[0], need: new Array<number>(1) }
+  assert.throws(() => publicPlan([sparse], checked, revision), TypeError)
+})
+
+test('editing a returned graph cannot change the dependencies or holds read by Activity', () => {
+  const input: PublicRow[] = [...rows]
+  input[2] = { ...rows[2], state: 'planned', closedAt: undefined }
+  const page = publicPlan(input, checked, revision)
+  const link = page.order.order.links.find(edge => edge.from === '9064' && edge.to === '9063')
+  assert(link)
+  link.to = '9061'
+  const result = page.read({})?.result
+  assert.equal(result?.kind, 'ready')
+  const held = result.sections.plan.find(row => row.id === '9064')!
+  assert.deepEqual(held.deps, ['9062', '9063'])
+  assert.equal(held.dependency, 'unmet')
+  page.order.bindings[0].generation = 'different'
+  assert.equal(page.read({})?.result.kind, 'ready')
+})
+
 test('malformed reads cannot produce a partial board or infer a closure from updated time', () => {
   const first = rows[0]
   for (const invalid of [
@@ -105,6 +158,22 @@ test('malformed reads cannot produce a partial board or infer a closure from upd
   const foreign = { lane: 'Execution', grant: 'other' }
   assert.equal(page.read(foreign), null)
   assert.equal(page.read({})?.result.kind, 'ready')
+})
+
+test('a mounted ticket shows both GitHub labels when an explicit blocker and pause coexist', t => {
+  const page = publicPlan([...rows.slice(0, 3), { ...rows[3], alsoPaused: true }], checked, revision)
+  const root = simulatedDOM(t)
+  let causes: [string, string][] | undefined
+  const mounted = mountBuild(root as unknown as HTMLElement, {
+    ...page, path: '/', current: () => page.stamp, signal: new AbortController().signal,
+    ticket: context => { causes = context.plan.snapshot?.rows },
+  })
+  if (mounted === 'invalidRoute') assert.fail('Public Dashboard did not mount')
+  t.after(mounted.dispose)
+  const card = root.all().find(item => item.dataset.id === '9064')
+  assert(card)
+  card.dispatchEvent(new Event('click'))
+  assert.deepEqual(causes, [['Paused', 'GitHub label'], ['Blocked', 'GitHub label']])
 })
 
 test('the mounted Dashboard opens the exact dependency and retires its controls when scope changes', t => {
