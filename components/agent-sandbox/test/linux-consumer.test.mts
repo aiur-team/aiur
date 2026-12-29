@@ -29,6 +29,8 @@ function machine(t: { after(done: () => void): void }) {
     /** A step that gets no answer or a slow one, and the part of the run in which that happens. */
     lost: '', slow: '', slowMs: 0, during: 'any' as 'any' | 'control' | 'measured',
     stuck: false, lateMs: 40, helperEndsMs: 0, keepsImage: false, keepsContainer: '',
+    /** How far the reader's clock is ahead, and which answers leave out the digest prefix of the image. */
+    aheadMs: 0, bare: '', extra: '',
     /** A request without an answer that Docker carries out this much later. */
     delayedMs: 0, later: [] as { atMs: number, act: () => void }[],
     /** Change one tree when it starts to wait, or once its build is over. Or anything before a program runs. */
@@ -54,7 +56,13 @@ function machine(t: { after(done: () => void): void }) {
     const id = String(state.measured ? 2 : 1).repeat(64), supervisor = 4100 + state.calls.length * 10
     const box = { id, name, endsAt, group: `/system.slice/docker-${id}.scope`, supervisor, worker: supervisor + 1, helper: supervisor + 2, released: false }
     boxes.push(box)
-    const group = `cgroup${box.group}`
+    state.most = Math.max(state.most, boxes.length)
+    fill(box)
+    return box
+  }
+  /** Everything as it should be while the tree waits. */
+  const fill = (box: Box) => {
+    const group = `cgroup${box.group}`, space = box.id.slice(0, 2)
     put(`${group}/cgroup.procs`, `${box.supervisor}\n${box.worker}\n${box.helper}\n`)
     put(`${group}/cgroup.events`, 'populated 1\nfrozen 0\n')
     put(`${group}/memory.max`, '268435456\n')
@@ -63,13 +71,11 @@ function machine(t: { after(done: () => void): void }) {
     put(`${group}/pids.max`, '64\n')
     put(`${group}/memory.events.local`, 'low 0\nmax 0\noom 0\noom_kill 0\n')
     put(`${group}/cpu.stat`, 'usage_usec 9\nnr_periods 9\nnr_throttled 0\n')
-    process(box.supervisor, 1, 1, id[0]!.repeat(2))
-    process(box.worker, box.supervisor, 7, id[0]!.repeat(2))
-    process(box.helper, box.worker, 14, id[0]!.repeat(2))
+    process(box.supervisor, 1, 1, space)
+    process(box.worker, box.supervisor, 7, space)
+    process(box.helper, box.worker, 14, space)
     put(`proc/${box.supervisor}/cgroup`, `0::${box.group}\n`)
-    put(`proc/${box.supervisor}/cmdline`, ['/runtime/node', '/runtime/worker.mts', 'supervisor', endsAt, ''].join('\0'))
-    state.most = Math.max(state.most, boxes.length)
-    return box
+    put(`proc/${box.supervisor}/cmdline`, ['/runtime/node', '/runtime/worker.mts', 'supervisor', box.endsAt, ''].join('\0'))
   }
   const end = (box: Box) => {
     for (const pid of [box.supervisor, box.worker, box.helper]) drop(`proc/${pid}`)
@@ -90,7 +96,7 @@ function machine(t: { after(done: () => void): void }) {
     return box
   }
   const system: System = {
-    proc: join(at, 'proc'), cgroup: join(at, 'cgroup'), now: () => state.now,
+    proc: join(at, 'proc'), cgroup: join(at, 'cgroup'), now: () => state.now + state.aheadMs,
     docker(...args) {
       if (args[0] === 'info') return JSON.stringify({ OSType: 'linux', CgroupVersion: '2', MemoryLimit: true, SwapLimit: true,
         CpuCfsQuota: true, PidsLimit: true, ...state.info })
@@ -124,10 +130,10 @@ function machine(t: { after(done: () => void): void }) {
       case 'features': return JSON.stringify(readFeatures(system))
       case 'live': return JSON.stringify(readLive(query.id, query.marker, query.hidden, system))
       case 'tree': return JSON.stringify(readTree(query, system))
-      case 'import': state.image = `sha256:${'a'.repeat(64)}`; return state.image + '\n'
+      case 'import': state.image = `sha256:${'a'.repeat(64)}`; return (state.bare === 'import' ? state.image.slice(7) : state.image) + '\n'
       case 'run': {
         const box = start(docker[docker.indexOf('--name') + 1]!, Number(docker.at(-1)))
-        assert.ok(docker.includes(state.image))
+        assert.ok(docker.some(arg => arg.replace(/^sha256:/, '') === state.image.slice(7)))
         ;(state.measured ? state.patch : state.control)(box)
         return box.id + '\n'
       }
@@ -158,9 +164,12 @@ function machine(t: { after(done: () => void): void }) {
         if (docker.at(-1) === state.keepsContainer) throw new Error('refused')
         end(find(docker.at(-1)!))
         return ''
-      case 'image ls': return `sha256:${'b'.repeat(64)}\n${state.image && state.image + '\n'}`
+      case 'image ls': {
+        const rows = [`sha256:${'b'.repeat(64)}`, state.image].filter(Boolean).map(id => state.bare === 'list' ? id.slice(7) : id)
+        return [...rows, state.extra].filter(Boolean).join('\n') + '\n'
+      }
       case 'image rm':
-        assert.equal(docker[2], state.image)
+        assert.equal(docker[2]!.replace(/^sha256:/, ''), state.image.slice(7))
         if (state.keepsImage) throw new Error('refused')
         state.image = ''
         return ''
@@ -172,7 +181,7 @@ function machine(t: { after(done: () => void): void }) {
     run, now: () => state.now, async sleep(ms) { pass(ms) }, user: state.user, env,
     async stage() { staged.open++; return '/staged' }, unstage() { staged.open = 0 },
   }
-  return { state, boxes, put, drop, link, system, start, end, world, staged, async go() {
+  return { state, boxes, put, drop, link, system, start, fill, end, world, staged, async go() {
     const result = await simulate(world)
     assert.equal(state.unbounded, 0)
     return result
@@ -296,7 +305,8 @@ test('a weaker control in the control tree stops the run before the measured wor
   assert.equal(cases.length, 33)
   for (const { name, change } of cases) {
     const m = machine(t)
-    m.state.control = box => change(m, box)
+    // Also when it shows only after the release.
+    m.state.control = box => { if (box.released) change(m, box) }
     await refusedByControl(m, 'control limits not observed', name)
     assert.equal(runs(m), 1)
   }
@@ -306,6 +316,50 @@ test('a weaker control in the control tree stops the run before the measured wor
     m.state.control = box => { if (!box.released) m.put(`cgroup${box.group}/memory.events.local`, events) }
     await refusedByControl(m, 'control limits not observed', events)
   }
+})
+
+test('a wrong first reading of the control tree is not forgotten when the last one is clean', async t => {
+  for (const { name, change } of weaker().filter(({ late }) => !late)) {
+    const m = machine(t)
+    m.state.control = box => { if (!box.released) change(m, box) }
+    // Everything is right again from the moment of the release.
+    m.state.before = step => { if (step === 'kill' && !m.state.builds.length) m.fill(m.boxes[0]!) }
+    await refusedByControl(m, 'control settings not observed', name)
+    assert.deepEqual([m.state.builds, runs(m)], [[], 1], name)
+  }
+})
+
+test('the time of a reading is measured here, and a reader with another clock proves nothing', async t => {
+  // The reader says that it is 5 s ahead, which would hide a reading that took 2 s.
+  for (const [aheadMs, tookMs] of [[5000, 2000], [5000, 0], [-5000, 0], [0, 2000]] as const) {
+    const m = machine(t)
+    let admitting = false
+    m.state.before = step => {
+      if (step === 'features') admitting = m.state.measured
+      if (step === 'container ls') m.state.aheadMs = 0
+      if (step !== 'live' || !admitting || m.state.builds.length > 1) return
+      m.state.aheadMs = aheadMs
+      m.state.now += tookMs
+    }
+    await notAdmitted(m, `${aheadMs} ${tookMs}`)
+  }
+  const control = machine(t)
+  control.state.aheadMs = 5000
+  await refusedByControl(control, 'reader clock differs', 'control', 'unknown')
+})
+
+test('an image counts as removed in either form of its digest, and an unreadable list proves nothing', async t => {
+  for (const bare of ['import', 'list']) {
+    const m = machine(t)
+    m.state.bare = bare
+    assert.deepEqual([(await m.go()).removal, m.state.image], ['confirmed', ''], bare)
+  }
+  const m = machine(t)
+  m.state.extra = 'sha256:short'
+  assert.equal((await m.go()).removal, 'unknown')
+  const short = machine(t), real = short.world.run
+  short.world.run = async (...call) => (await real(...call)) + (short.state.calls.at(-1) === 'container ls' ? 'abc\n' : '')
+  assert.equal((await short.go()).removal, 'unknown')
 })
 
 test('a waiting tree with other limits is removed without one build, although the control passed', async t => {
@@ -345,7 +399,7 @@ test('the release needs a fresh reading of the same tree on the same host', asyn
   let admitted = false
   slow.state.before = step => {
     if (step === 'features') admitted = slow.state.measured
-    if (step === 'logs' && admitted && !slow.state.builds.includes('measured')) slow.state.now += 1500
+    if (step === 'logs' && admitted && !slow.state.builds.includes('measured')) slow.state.now += 2000
   }
   await notAdmitted(slow, 'old reading')
 })

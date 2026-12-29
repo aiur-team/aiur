@@ -34,8 +34,8 @@ It needs Linux with cgroup v2, a local Docker daemon that enforces memory, swap,
 
 Three questions have separate evidence.
 
-1. **Does this host enforce the limits?** A control tree with the same settings and a 12 s deadline runs the build. All its readings must pass, and it must be gone.
-2. **Does the measured tree have them?** It starts and waits, without a build. A separate process reads its identity and limits, and reads them again right before the release. Only this exact container is released, and only if everything matches. Otherwise it is removed and never builds.
+1. **Does this host enforce the limits?** A control tree with the same settings and a 12 s deadline runs the build. Its settings must be right before and after the build, all its readings must pass, and it must be gone.
+2. **Does the measured tree have them?** It starts and waits, without a build. A separate process reads its identity and limits, and reads them again right before the release. That last reading may take at most 1.5 s. Only this exact container is released, and only if everything matches. Otherwise it is removed and never builds.
 3. **Did they hold?** The same tree is read again after its build.
 
 Each reading covers the worker and its helper. A requested limit never counts as a reading. `reason` names what failed.
@@ -57,7 +57,7 @@ Then three steps show who holds the slot.
 2. **Cancel** · Docker stops the container. A new reader checks the same boot and container identity. The container and every recorded process must be gone. Its group must be gone too, or reported as unpopulated by the kernel.
 3. **Release** · The slot is released once. A caller that asks again gets the first receipt.
 
-If a reading is missing, the slot stays reserved. A file that cannot be read never counts as absent, and a reading from another boot counts for nothing.
+Without a valid reading that the tree is gone, the slot stays reserved. Without any other needed reading, the result is not `qualified`, but the slot can still be released once the tree is gone. A file that cannot be read never counts as absent, and a reading from another boot counts for nothing.
 
 **Removal** · The command removes only containers and an image whose full identity Docker gave in its answer. `removal` tells the result.
 

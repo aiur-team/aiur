@@ -35,11 +35,19 @@ const times = {
   totalMs: 120_000, cancelReserveMs: 35_000, clearReserveMs: 20_000, commandMs: 15_000,
   /** The control run, how late a tree may end, and the largest unseen gap before its deadline. */
   controlMs: 12_000, graceMs: 5_000, gapMs: 750,
-  /** How old the control evidence and the last reading of the blocked tree may be at admission. */
-  controlFreshMs: 30_000, freshMs: 1_000,
+  /** How old the control evidence may be at admission, and how long the last reading of the waiting tree may take. */
+  controlFreshMs: 30_000, rereadMs: 1_500,
+  /** How far the clock of a reader may differ from the one here. */
+  skewMs: 250,
 }
 const file = (name: string) => resolve(import.meta.dirname, name)
 const identity = /^[0-9a-f]{64}$/
+/** Docker prints an image with or without `sha256:`. One form keeps two answers comparable. */
+function digest(text: string) {
+  const id = text.trim().replace(/^sha256:/, '')
+  if (!identity.test(id)) throw new Error('no image identity')
+  return `sha256:${id}`
+}
 
 /** The complete image except its input: Node, the libraries it has loaded and the worker. */
 export function contents(): [from: string, to: string][] {
@@ -163,6 +171,14 @@ async function exercise(kind: DisposableHost['kind'], world: World) {
   }
   const observe = async <T,>(mode: string, query = {}): Promise<T> =>
     JSON.parse(await run(process.execPath, [file('linux-observer.mts'), mode, JSON.stringify(query)]))
+  /** Take a reading only if its own times fall into the time that passed here. */
+  async function timed<T extends { fromMs?: number, nowMs: number } | null>(mode: string, query: object) {
+    const before = world.now(), seen = await observe<T>(mode, query)
+    if (seen && !((seen.fromMs ?? seen.nowMs) >= before - times.skewMs && seen.nowMs <= world.now() + times.skewMs)) {
+      throw new ControlFault('reader clock differs')
+    }
+    return seen
+  }
   /** Repeat a read until it is conclusive, at most `tries` times. */
   async function until<T>(tries: number, read: () => Promise<T>, done: (value: T) => boolean) {
     let value = await read()
@@ -207,14 +223,14 @@ async function exercise(kind: DisposableHost['kind'], world: World) {
   }
   /** Each call is a new process that shares no state with the last one. Another boot invalidates the reading. */
   async function count(of: Recorded) {
-    const seen = await observe<TreeCount | null>('tree', of)
+    const seen = await timed<TreeCount | null>('tree', of)
     if (seen && seen.boot !== boot) throw new ControlFault('another boot')
     return seen
   }
   const empty = (seen: TreeCount | null) => seen !== null && seen.sealed && seen.members === 0
   /** Read the kernel's view of one tree now. */
   async function read(id: string) {
-    const seen = await observe<Live>('live', {
+    const seen = await timed<Live>('live', {
       id, marker, hidden: [import.meta.dirname, work, '/home', '/root', '/etc/passwd', '/run/docker.sock', '/var/run/docker.sock'],
     })
     if (seen.boot !== boot) throw new ControlFault('another boot')
@@ -282,11 +298,11 @@ async function exercise(kind: DisposableHost['kind'], world: World) {
   async function runControl() {
     work = await world.stage(run)
     unresolved.add(tag)
-    const id = (await docker('import', join(work, 'image.tar'), tag)).trim()
-    if (!identity.test(id.replace(/^sha256:/, ''))) throw new Error('no image identity')
-    imageId = id
+    imageId = digest(await docker('import', join(work, 'image.tar'), tag))
     unresolved.delete(tag)
     const held = await hold(controlName, world.now() + times.controlMs)
+    // The settings must be right before the build too. Whether the host acts on them shows only afterwards.
+    if (!bound(held.seen, held.asked, { memory: true, cpu: true, lateMs: 0 })) throw new ControlFault('control settings not observed')
     await letGo(held)
     const { seen, memory, cpu, built, inputsUnchanged } = await look(held)
     if (!built || !inputsUnchanged) throw new ControlFault('control build failed')
@@ -304,7 +320,11 @@ async function exercise(kind: DisposableHost['kind'], world: World) {
     // One failed removal must not prevent the next one. Only the last look decides.
     const attempt = async (removal: () => Promise<unknown>) => { await removal().catch(() => {}) }
     const listed = async (kind: 'container' | 'image') =>
-      (await docker(kind, 'ls', '--all', '--no-trunc', '--quiet')).split('\n').filter(Boolean)
+      (await docker(kind, 'ls', '--all', '--no-trunc', '--quiet')).split('\n').filter(Boolean).map(id => {
+        if (kind === 'image') return digest(id)
+        if (!identity.test(id)) throw new Error('no container identity')
+        return id
+      })
     try {
       const gone = await until(10, async () => {
         const containers = (await listed('container')).filter(id => trees.has(id))
@@ -337,9 +357,10 @@ async function exercise(kind: DisposableHost['kind'], world: World) {
     },
     async admit(_, decide) {
       // The last look before the release: this host, and the very tree that waits.
-      const now = await observe<Features>('features'), { seen, recorded } = await readBlocked(measured!.id), nowMs = world.now()
+      const now = await observe<Features>('features'), before = world.now()
+      const { seen, recorded } = await readBlocked(measured!.id), nowMs = world.now()
       const valid = now.supported && now.boot === boot && sameTree(recorded, measured!.recorded) &&
-        nowMs - control!.atMs <= times.controlFreshMs && nowMs - seen.nowMs <= times.freshMs
+        nowMs - control!.atMs <= times.controlFreshMs && nowMs - before <= times.rereadMs
       const observed = valid ? bound(seen, treeEnd, control!.proof) : null
       const { result, use } = decide({ observed, attempt: binding, nowMs, ...(usedBy && { usedBy }) })
       if (use) usedBy = use.attempt
