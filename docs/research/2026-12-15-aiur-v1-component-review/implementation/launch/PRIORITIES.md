@@ -90,6 +90,8 @@ The research also covers the responsive Dashboard and native notification mirror
 
 ## Outside the baseline
 
+**Creator outcomes.** Keep Runner first. Use `node docs/v1.mts order requests` for [nine follow-ups](ORDER.md#creator-outcomes) with their own integration inputs. Start with outcome identity, then the two costliest failures, expired holds and missing delivery proof. The [audit and acceptance checks](../integration/CREATOR-REQUESTS.md) distinguish current evidence from planned behavior.
+
 Use the [V0 comparison and operator checks](../integration/OPERATOR-OUTCOMES.md) for follow-up work. Keep the original ticket order. Take an eligible correction at its owning component before counting that handoff as usable. The audit does not reopen a completed slice or move a held one.
 
 | Request | Where to reconsider | Why it stays separate |

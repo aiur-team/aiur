@@ -90,6 +90,8 @@ Use [the existing shared authority](COORDINATION.md#minimal-shared-evidence). In
 
 ### A wait that outlives its caller
 
+When the worker stops, [recover the promise](CREATOR-REQUESTS.md#recover-the-promise) from owner records. Check the branch, PR and attempt before reporting what remains. [Independent daily checks](CREATOR-REQUESTS.md#check-the-checker) can detect omissions later. Keep the ordinary wake path for time-sensitive work.
+
 One illustrative request is “Watch PR P at head H for required checks, return the result to step S by 16:00 UTC.” This describes inputs to the existing workflow host. No shell callback or new CLI command. For an unattended wait require an authorized owner, one typed condition, scoped source and revision, consumer and generation, completion operation, deadline, notification target and the recovery path above. Distinguish a deadline to check from permission to act. A supervised one-shot read needs none of this machinery.
 
 | When | Owner and outcome |

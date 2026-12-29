@@ -30,6 +30,8 @@ Each ticket ID opens the current specification. The issue tracks scope and state
 - [266–275 · Assess broader claims](#assess-broader-claims)
 - [276–278 · Inspect saved work in the TUI](#inspect-saved-work-in-the-tui)
 
+[Creator outcomes outside the baseline](#creator-outcomes)
+
 For reference · [Phone App and Watch App are deferred indefinitely](#defer-phone-and-watch). The [full coverage report](#verify-full-coverage) requires both apps.
 
 ## Recover one delegation
@@ -463,3 +465,21 @@ Collect all consumer results only when claiming coverage of every component. Ski
 | Rank | Spec | Issue | Outcome | Needs |
 | ---: | --- | --- | --- | --- |
 | 285 | [V1-77-D](../components/BO-77.md#v1-77-d) | [#9343](https://github.com/aiur-team/aiur/issues/9343) | Component Tests — Verify fleet scope and consumer rollback | [Full report](../components/BO-77.md#v1-77-d) |
+
+## Creator outcomes
+
+Planning only. Runner first. Check integration after the listed inputs. Reuse adds no prerequisites. Keep the original 285 positions, holds and permissions.
+
+[Agreement and checks](../integration/CREATOR-REQUESTS.md) for [#10231](https://github.com/aiur-team/aiur/issues/10231). See `node docs/v1.mts order requests`.
+
+| Order | Owner and result | Integrate after | Reuse or exercise |
+| --- | --- | --- | --- |
+| 1. [#10232](https://github.com/aiur-team/aiur/issues/10232) | BO-08 Link every requested outcome | none | #9088, #9089, #9090, #9091, #9932 |
+| 2. [#10233](https://github.com/aiur-team/aiur/issues/10233) | BO-09 Resume on the exact end of a hold | none | #9092, #9093, #9128, #9169 |
+| 3. [#10234](https://github.com/aiur-team/aiur/issues/10234) | BO-09 Check delivery and detect regressions | #10232 | #9094, #9276, #9278 |
+| 4. [#10235](https://github.com/aiur-team/aiur/issues/10235) | BO-29 Explain priority and surface idle work | #10232, #10233 | #9168, #9169, #9211, #9212 |
+| 5. [#10236](https://github.com/aiur-team/aiur/issues/10236) | BO-08 Separate reminders from repeat defects | #10232, #10234, #10235 | #9088, #9090, #9094 |
+| 6. [#10237](https://github.com/aiur-team/aiur/issues/10237) | BO-15 Recheck decisions after a grant changes | #10232 | #9116, #9117, #9195, #9196, #9254, #9133 |
+| 7. [#10238](https://github.com/aiur-team/aiur/issues/10238) | BO-09 Recover promises after a worker stops | #10232 | #9063, #9071, #9093, #9095, #9346 |
+| 8. [#10239](https://github.com/aiur-team/aiur/issues/10239) | BO-18 Detect missing work and missed checks | #10232, #10235, #10234, #10237, #10238 | #9127, #9128, #9129, #9191, #9193, #9346 |
+| 9. [#10240](https://github.com/aiur-team/aiur/issues/10240) | BO-35 Group alarms by incident | none | #9191, #9192, #9193, #9195, #9931 |

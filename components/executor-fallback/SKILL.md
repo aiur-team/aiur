@@ -5,7 +5,9 @@ description: Coordinate a finite goal across projects in the current session. Us
 
 ## Choose the next permitted action
 
-For one authorized fix, work directly and verify the result. Clarify any open goals here with `/aiur-work-intake` if available.
+Answer direct questions here. For a standalone authorized fix, work directly and verify the result. Clarify open goals with `/aiur-work-intake` if available.
+
+In a connected factory, confirm ticket coverage for each bug or feature before implementation. Hold the affected work if filing is pending. On [handoff](https://github.com/aiur-team/aiur/blob/v1/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/CREATOR-REQUESTS.md#recover-the-promise), rebuild the permitted list from owner records. Keep unmet promises visible after a worker stops. Report missing evidence. An uncertain attempt cannot justify a replacement.
 
 After a provider switch or a lost start reply, [recover the handoff](references/reconnect.md) before acting.
 

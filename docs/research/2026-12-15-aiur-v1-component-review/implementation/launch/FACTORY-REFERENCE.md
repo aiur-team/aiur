@@ -10,6 +10,8 @@ The [walkthrough](OVERVIEW.md) explains how the parts fit together. Its sequence
 
 ## What must hold
 
+For a multi-part prompt, [follow each creator outcome](../integration/CREATOR-REQUESTS.md) through the handoffs. Test the factory building software first. Later [embedded views](../integration/EMBEDDED.md) require separate host permissions and reuse the same records.
+
 The selected [component specifications](../README.md) define the required inputs, permissions, results and recovery behavior. The issue and current policy limit what can run. The game, stage order, estimates, tool choices and [proposed calls](../integration/INTERFACES.md#capability-decisions) illustrate one project. Steps can overlap. A smaller change can reuse decisions and a status question can end with a read.
 
 | Step | Example call and evidence for the next owner | Exception | Proposed guide |

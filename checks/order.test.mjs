@@ -155,3 +155,33 @@ test('a parent issue cannot silently select a planning packet', () => {
     assert.doesNotMatch(result.stderr, /file:|\n\s+at /)
   }
 })
+
+test('creator follow-ups use the same order and dependencies in print and at the terminal', () => {
+  const lookup = execFileSync(process.execPath, ['docs/v1.mts','order','requests'], {encoding:'utf8'})
+  assert.match(readOrder(), /order requests/)
+  assert.match(lookup, /Planning only[\s\S]*Runner first/)
+  const page = readFileSync(root+'/launch/ORDER.md','utf8')
+  assert(page.includes('](../integration/CREATOR-REQUESTS.md)'))
+  const guide = readFileSync(root+'/integration/CREATOR-REQUESTS.md','utf8')
+  const expected = [
+    [10232, []], [10233, []], [10234, [10232]], [10235, [10232,10233]],
+    [10236, [10232,10234,10235]], [10237, [10232]], [10238, [10232]],
+    [10239, [10232,10235,10234,10237,10238]], [10240, []]
+  ]
+  const rows = lookup.split('\n').filter(line=>/^\d+\. #/.test(line))
+  const printed = page.split('\n').filter(line=>/^\| \d+\. \[#/.test(line))
+  assert.equal(rows.length, expected.length)
+  assert.equal(printed.length, expected.length)
+  for (const [index,[id,needs]] of expected.entries()) {
+    const url = 'https://github.com/aiur-team/aiur/issues/'+id
+    const [, rank, goal, inputs, reuse] = printed[index].split('|').map(cell=>cell.trim())
+    assert.equal(rank, (index+1)+'. [#'+id+']('+url+')')
+    assert.equal(inputs, needs.map(n=>'#'+n).join(', ') || 'none')
+    assert.match(reuse, /^#\d+(, #\d+)*$/)
+    assert.equal(rows[index], (index+1)+'. #'+id+' '+goal+' | Inputs '+inputs+' | Reuse '+reuse)
+    assert(guide.includes(url))
+    assert(!tickets.some(t=>t.tracker===id))
+  }
+  assert.deepEqual(ranked.slice(0,4).map(({t})=>t.tracker), [9061,9062,9063,9064])
+  assert.throws(()=>readOrder('10232'))
+})

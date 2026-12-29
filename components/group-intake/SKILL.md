@@ -7,6 +7,8 @@ description: Compare a requested outcome with planned, active and completed work
 
 Start with the caller, the observable result and a check that would prove it. If a diagnosis answers the question in this session, give the answer and stop. For work that needs a handoff, return an evidence sheet and a proposal. Never file, edit, close, claim or dispatch work, contact owners or transfer dependencies during this preview.
 
+Return a short, correctable list. Give each ask its own row, even when two share a ticket. Name the existing ticket or proposed coverage and flag any gap. A reminder needs status. For a suspected recurrence, compare both reports with the earlier passing check. Leave any [filing and priority changes](https://github.com/aiur-team/aiur/blob/v1/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/CREATOR-REQUESTS.md#capture-each-part) to the authorized owners.
+
 ## Build the evidence sheet
 
 1. List the authorized project and repository IDs, the requested outcomes, and what must remain unchanged. Exclude other projects before ranking matches. A local feature needs no launch ID.
