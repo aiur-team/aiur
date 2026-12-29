@@ -81,7 +81,7 @@ async function pickup([state, file, branch, writer, ...extra]: string[]) {
   if (!current() || !unused()) return
   const packet = instructions(input)
   if (packetDigest(packet) !== assignment.packetDigest || !current() || !unused()) return
-  const managed = openLocalManager(state)
+  const managed = openLocalManager(state, { deadlineMs, current })
   try {
     const prepare = createReadyHost({ ...tools, managed, current })
     const result = await prepare({

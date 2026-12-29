@@ -8,10 +8,14 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
+import { DatabaseSync } from 'node:sqlite'
+import { Duplex } from 'node:stream'
 import { text } from 'node:stream/consumers'
 import test, { after, type TestContext } from 'node:test'
+import { setTimeout as delay } from 'node:timers/promises'
 import { createDesk, openDesk } from '../../work-claims/examples/desk.mts'
 import { answer } from '../../work-claims/examples/peer.mts'
+import { openLocalManager } from '../../workspace-manager/examples/local.mts'
 import { packetDigest } from './team.mts'
 
 const source = resolve(import.meta.dirname, '../../..')
@@ -55,6 +59,23 @@ const packet = execFileSync(process.execPath, ['docs/v1.mts', 'assign', request]
 const digest = packetDigest(packet)!
 assert.ok(digest)
 
+// In the child only, pause just before the first real lock acquisition after Git created the writer.
+function pauseConfirmation() {
+  const { existsSync, readSync, writeSync } = process.getBuiltinModule('node:fs')
+  const { DatabaseSync } = process.getBuiltinModule('node:sqlite')
+  const execute = DatabaseSync.prototype.exec
+  DatabaseSync.prototype.exec = function (sql) {
+    if (sql === 'BEGIN IMMEDIATE' && existsSync(process.argv.at(-1)!)) {
+      DatabaseSync.prototype.exec = execute
+      writeSync(3, 'ready')
+      if (readSync(3, Buffer.alloc(1)) !== 1) throw Error('Lost test connection')
+      writeSync(3, 'enter')
+    }
+    return execute.call(this, sql)
+  }
+}
+const confirmationGate = 'data:text/javascript,' + encodeURIComponent('(' + pauseConfirmation + ')()')
+
 function fixture(t: TestContext) {
   const home = realpathSync(mkdtempSync(join(tmpdir(), 'aiur-pickup-')))
   t.after(() => rmSync(home, { recursive: true, force: true }))
@@ -81,9 +102,12 @@ function fixture(t: TestContext) {
   assert.ok(compiler, 'Supply AIUR_TYPESCRIPT from the isolated CI installation')
   const host = { repo, tools: resolve(compiler, '../../../..'), holder, journal: location.journal }
   save(join(state, 'host.json'), host)
-  function start(destination = writer) {
+  function start(destination = writer, pause = false) {
     const processArgs = ['--no-warnings', entry, state, envelope, branch, destination]
-    const child = spawn(process.execPath, processArgs, { cwd: trusted, env })
+    const child = pause
+      ? spawn(process.execPath, ['--import', confirmationGate, ...processArgs],
+          { cwd: trusted, env, stdio: ['pipe', 'pipe', 'pipe', 'pipe'] })
+      : spawn(process.execPath, processArgs, { cwd: trusted, env })
     const done = once(child, 'close').then(([code]) => code)
     const error = text(child.stderr)
     const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]()
@@ -173,6 +197,58 @@ test('three concurrent deliveries leave one writer and one receipt for the lead'
   assert.equal(results.filter(Boolean).length, 1)
   assert.equal(f.desk().lookup('try-1')?.status, 'reserved')
 })
+
+for (const condition of ['brief lock', 'sustained lock', 'changed delivery']) {
+  test('checkout confirmation with a ' + condition, { timeout: 120_000 }, async t => {
+    const f = fixture(t)
+    const worker = f.start(f.writer, true)
+    const request = await worker.next()
+    assert.ok(request)
+    const reply = answer(request, holder, f.desk())
+    assert.equal(reply?.kind, 'peer-reply-v1')
+    worker.child.stdin.end(JSON.stringify(reply) + '\n')
+
+    const gate = worker.child.stdio[3]
+    assert.ok(gate instanceof Duplex)
+    const signal = async () => String((await Promise.race([once(gate, 'data'), worker.done.then(() => [])]))[0])
+    assert.equal(await signal(), 'ready')
+    const lock = new DatabaseSync(join(f.state, 'workspace-lock.sqlite'))
+    try {
+      lock.exec('BEGIN IMMEDIATE')
+      const entering = signal()
+      gate.end('1')
+      assert.equal(await entering, 'enter')
+      if (condition === 'changed delivery') save(f.envelope, { changed: true })
+      if (condition === 'sustained lock') await held(worker)
+      else await delay(100)
+    } finally { lock.close() }
+
+    const confirmed = condition === 'brief lock'
+    if (confirmed) {
+      assert.equal(await worker.done, 0, await worker.error)
+      assert.equal(await worker.error, '')
+      const line = await worker.next()
+      assert.ok(line)
+      assert.deepEqual(JSON.parse(line), {
+        kind: 'peer-receipt-v1', challenge: reply.challenge, op: 'try-1', digest: f.receipt,
+      })
+      assert.equal(await worker.next(), undefined)
+    } else if (condition === 'changed delivery') await held(worker)
+    assert.equal(git(f.writer, 'rev-parse', 'HEAD'), f.base)
+    assert.equal(git(f.writer, 'branch', '--show-current'), branch)
+    assert.equal(git(f.repo, 'worktree', 'list', '--porcelain').match(/^worktree /gm)?.length, 2)
+    assert.equal(existsSync(join(f.state, f.receipt)), confirmed)
+    assert.equal(f.desk().lookup('try-1')?.status, 'reserved')
+    const manager = openLocalManager(f.state)
+    try {
+      const records = manager.exclusive(records => records.all())
+      assert.equal(records.length, 1)
+      assert.equal(records[0].path, f.writer)
+      assert.equal(records[0].attempt, 'try-1')
+      assert.equal(!!records[0].made, confirmed)
+    } finally { manager.close() }
+  })
+}
 
 test('the prepared ticket, writer, tools and inputs must agree before any worktree is made', async t => {
   const f = fixture(t)

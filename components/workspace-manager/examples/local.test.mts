@@ -46,6 +46,45 @@ test('independent callers see the original checkout reservation after interrupti
   } finally { reopened.close() }
 })
 
+test('a waiting writer rechecks authority while locked and never repeats an interrupted visit', t => {
+  const root = mkdtempSync(join(tmpdir(), 'aiur-wait-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const observer = openLocalManager(root)
+  let current = false, checks = 0, visits = 0
+  const writer = openLocalManager(root, {
+    deadlineMs: Date.now() + 10_000,
+    current() {
+      checks++
+      assert.throws(() => observer.exclusive(() => {}), /locked/)
+      return current
+    },
+  })
+  try {
+    const visit = () => writer.exclusive(records => {
+      visits++
+      records.save(item)
+      throw Error('after save')
+    })
+    assert.throws(visit, /changed/)
+    assert.equal(visits, 0)
+    assert.deepEqual(observer.exclusive(records => records.all()), [])
+    current = true
+    assert.throws(visit, /after save/)
+    assert.equal(visits, 1)
+    assert.equal(checks, 2)
+    assert.deepEqual(observer.exclusive(records => records.all()), [item])
+  } finally { writer.close(); observer.close() }
+})
+
+test('an expired wait cannot enter a free journal', t => {
+  const root = mkdtempSync(join(tmpdir(), 'aiur-expired-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const writer = openLocalManager(root, { deadlineMs: Date.now(), current: () => true })
+  try {
+    assert.throws(() => writer.exclusive(() => assert.fail('visited after deadline')), /expired/)
+  } finally { writer.close() }
+})
+
 test('the host must supply a private persistent directory', t => {
   const root = mkdtempSync(join(tmpdir(), 'aiur-state-'))
   t.after(() => rmSync(root, { recursive: true, force: true }))
