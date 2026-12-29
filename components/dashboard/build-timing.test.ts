@@ -54,10 +54,10 @@ test('Kanban shows known complexity, points and estimates next to the queue stat
   assert.deepEqual(['1','2','3','5','6'].map(id=>h.part(id,'.bd-cx')?.textContent),['❶','❺','❸','❹','❷'])
   // The status keeps its own detail, so the values need another line here.
   assert.equal(h.part('2','.bd-status')!.children[1].textContent,'Outside this view')
-  assert.equal(h.part('2','.kb-values')!.textContent,'≈3h · 8 pts')
+  assert.equal(h.part('2','.kb-values')!.textContent,'≈3h · 8\u00a0pts')
   assert.equal(h.part('3','.kb-values'),null)
-  assert.equal(h.part('3','.bd-status')!.children[1].textContent,'≈1.5h · 0 pts')
-  assert.equal(h.part('1','.bd-status')!.children[1].textContent,'2.5 pts')
+  assert.equal(h.part('3','.bd-status')!.children[1].textContent,'≈1.5h · 0\u00a0pts')
+  assert.equal(h.part('1','.bd-status')!.children[1].textContent,'2.5\u00a0pts')
   assert.match(h.label('2'),/Q2 · Blocked · Outside this view.*Complexity 5 of 5 · 8 points · Estimate 3 hours/)
   assert.match(h.label('5'),/Complexity 4 of 5 · 3 points/)
   assert.doesNotMatch(h.words('5'),/pts/)
@@ -76,7 +76,7 @@ test('an override shows its cue and no reason', async t => {
 test('missing and invalid values stay unknown and keep the known ones', async t => {
   const h = await display(t,{ 2:{ points:5 }, 3:{ estimateMs:2*hour } })
   assert.equal(h.part('2','.bd-cx')!.textContent,'—')
-  assert.equal(h.part('2','.kb-values')!.textContent,'5 pts')
+  assert.equal(h.part('2','.kb-values')!.textContent,'5\u00a0pts')
   assert.equal(h.part('3','.bd-status')!.children[1].textContent,'≈2h')
   assert.match(h.label('2'),/Complexity unknown · 5 points · Estimate unknown/)
   assert.match(h.label('4'),/Complexity unknown · Points unknown · Estimate unknown/)
@@ -95,11 +95,14 @@ test('missing and invalid values stay unknown and keep the known ones', async t 
 })
 
 test('a very short estimate is not rounded up', async t => {
-  const h = await display(t,{ 2:{ estimateMs:1000 }, 3:{ estimateMs:36_000 }, 4:{ estimateMs:12.25*hour, points:13 } })
-  assert.equal(h.part('2','.kb-values')!.textContent,'<0.01h')
-  assert.match(h.label('2'),/Estimate less than 0.01 hours$/)
-  assert.equal(h.part('3','.bd-status')!.children[1].textContent,'≈0.01h')
-  assert.equal(h.part('4','.bd-status')!.children[1].textContent,'≈12.25h · 13 pts')
+  for (const [estimateMs,text,name] of [
+    [1,'<0.01h','less than 0.01 hours'], [17_999,'<0.01h','less than 0.01 hours'], [18_000,'<0.01h','less than 0.01 hours'],
+    [35_999,'<0.01h','less than 0.01 hours'], [36_000,'≈0.01h','0.01 hours'], [hour,'≈1h','1 hour'],
+  ] as const) {
+    const h = await display(t,{ 2:{ estimateMs } })
+    assert.equal(h.part('2','.kb-values')!.textContent,text,String(estimateMs))
+    assert(h.label('2').endsWith('Estimate '+name),h.label('2'))
+  }
 })
 
 test('a board without a provider stays as it was', async t => {

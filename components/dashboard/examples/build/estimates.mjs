@@ -12,8 +12,8 @@ export async function estimates({page,width,$,hit}) {
   await hit('[data-ksize=full]')
   assert.equal(await $('.kb .bd-cx').count(),7,'Every card has a complexity mark')
   assert.deepEqual(await Promise.all([1,2,3,4,5,6,7].map(mark)),['❶','❺','❸','—','❹','❷','—'])
-  assert.deepEqual(await Promise.all([1,3,7].map(detail)),['2.5 pts','≈1.5h · 0 pts','5 pts'])
-  assert.deepEqual([await detail(2),await card(2).locator('.kb-values').textContent()],['Outside this view','≈3h · 8 pts'])
+  assert.deepEqual(await Promise.all([1,3,7].map(detail)),['2.5\u00a0pts','≈1.5h · 0\u00a0pts','5\u00a0pts'])
+  assert.deepEqual([await detail(2),await card(2).locator('.kb-values').textContent()],['Outside this view','≈3h · 8\u00a0pts'])
   assert.equal(await $('.kb-values').count(),1)
   assert.equal(await card(3).locator('.bd-q.ovr').textContent(),'Estimate overridden')
   assert.match(await label(3),/Q1 · Held.*Complexity 3 of 5 · 0 points · Estimate 1\.5 hours, overridden$/)
@@ -47,7 +47,7 @@ export async function estimates({page,width,$,hit}) {
     assert.match(await label(2),/Q2 · Blocked · Outside this view/,name)
   }
   assert(await page.evaluate(()=>window.view.timing('invalid')))
-  assert.equal(await detail(3),'0 pts')
+  assert.equal(await detail(3),'0\u00a0pts')
   assert.equal(await $('.bd-q.ovr').count(),0)
   assert(await page.evaluate(()=>window.view.timing('valid')))
   assert.equal(await mark(2),'❺')
@@ -60,10 +60,11 @@ export async function estimates({page,width,$,hit}) {
   for (let step=width===1440?320:width;step<=(width===1440?1440:width);step+=20) {
     await page.setViewportSize({...size,width:step})
     const cut=await $('.kb .bd-card:is(.plan,.nq)').evaluateAll(cards=>cards.flatMap(card=>{
-      const parts=[...card.querySelectorAll('.bd-status > span:not(:empty),.kb-values')], box=card.getBoundingClientRect()
+      const parts=[...card.querySelectorAll('.bd-status > span:not(:empty),.kb-values')], inner=card.querySelector('.bd-in')
+      const box=inner.getBoundingClientRect(), pad=parseFloat(getComputedStyle(inner).paddingRight)
       return parts.filter(el=>{
         const own=el.getBoundingClientRect()
-        return !own.width || el.scrollWidth>el.clientWidth+1 || own.left<box.left || own.right>box.right || own.bottom>box.bottom
+        return !own.width || el.scrollWidth>el.clientWidth+1 || own.left<box.left || own.right>box.right-pad+1 || own.bottom>box.bottom
       }).map(el=>Math.round(box.width)+'px '+card.dataset.id+' '+el.textContent)
     }))
     assert.deepEqual(cut,[],'viewport '+step)

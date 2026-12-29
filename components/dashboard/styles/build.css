@@ -1952,11 +1952,12 @@ button.aiur-shell__item { font: revert-layer; min-width: 0; }
 :scope[data-palette] .kb .bd-card.unsorted { --ec: var(--muted); }
 .kb-meta { margin-left: auto; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 600 .74em "Aiur Build JetBrains Mono", monospace; color: var(--muted); }
 .kb-meta + .bd-cx { margin-left: .35em; }
-.kb-values { padding-inline: .25rem; font: .74em "Aiur Build JetBrains Mono", monospace; color: var(--muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.kb-values { padding-inline: .25rem; font: .74em "Aiur Build JetBrains Mono", monospace; color: var(--muted); overflow-wrap: anywhere; }
 .kb .bd-lg.ax-mono { display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); font-weight: 700; }
 .kb .ag-active .bd-in { border-color: var(--accent); box-shadow: 0 0 8px var(--accent-soft); }
 .kb .bd-card .bd-status { gap: .35em; }
 .kb .bd-card:is(.plan, .nq) .bd-status { flex-wrap: wrap !important; }
+.kb .bd-card:is(.plan, .nq) .bd-status > span:last-child { flex: 0 1 auto; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 @container bd (min-width: 700px) {
   .build-body .kb .bd-card.line:has(.bd-q) { height: 2.3em; }
   .build-body .kb .bd-card.line:has(.bd-q) .bd-in { flex-wrap: nowrap; }
