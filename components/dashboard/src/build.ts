@@ -2,7 +2,7 @@ import type { Scope } from '../shell.ts'
 import type { BuildHistory, BuildPresentation } from './build-links.ts'
 import { kanban, step, ticketPlan, ticketNeighbors, type Board, type Projection, type Ticket } from './build-board.ts'
 import { controls, filterBoard, liveButton, toolbar, type Filters, type View } from './build-controls.ts'
-import { agentTags, copyBinding, reading, timing, type RunReads, type TimingRead } from './build-readings.ts'
+import { agentTags, reading, timing, type RunReads, type TimingRead } from './build-readings.ts'
 import { node, rememberScroll, restoreFocus } from './build-dom.ts'
 import { shell, usageUnavailable, type Page, type Theme } from './build-shell.ts'
 
@@ -81,17 +81,32 @@ const fields = ['actor','account','project','repository','grantRevision','execut
 const revisions = ['generation','activityRevision','expiresAtMs','orderRevision','queueRevision'] as const
 const named = (s: unknown) => typeof s === 'string' && !!s.trim()
 const count = (n: number) => Number.isSafeInteger(n) && n >= 0
+const validBinding = (value: Partial<BuildBinding>): value is BuildBinding =>
+  fields.every(k => named(value[k])) && (value.instance === undefined || named(value.instance))
 const same = (a: BuildBinding, b: BuildBinding, live?: () => boolean) =>
-  fields.every(k => named(a[k]) && (!live || live()) && a[k] === b[k]) &&
-  (!live || live()) && a.instance === b.instance && (a.instance === undefined || named(a.instance))
+  fields.every(k => (!live || live()) && a[k] === b[k]) && (!live || live()) && a.instance === b.instance
 const matches = (a: BuildStamp, b: BuildStamp | null, live?: () => boolean) =>
   b && same(a,b,live) && revisions.every(k => (!live || live()) && a[k] === b[k])
 
-function railPreference(host: BuildHost, binding: BuildBinding, signal: AbortSignal, current: () => boolean) {
+function initialBinding(host: BuildHost, active: () => boolean) {
   try {
+    const value = host.binding
+    const binding: Partial<BuildBinding> = {}
+    for (const field of fields) {
+      if (!active()) return
+      binding[field] = value[field]
+    }
+    if (!active()) return
+    binding.instance = value.instance
+    if (active() && validBinding(binding)) return binding
+  } catch { /* An unreadable binding cannot authorize a mount. */ }
+}
+
+function railPreference(host: BuildHost, binding: BuildBinding, active: () => boolean, current: () => boolean) {
+  try {
+    if (!active()) return
     const resolve = host.rail
-    const active = () => host.signal === signal && !signal.aborted
-    const live = () => host.rail === resolve && active()
+    const live = () => active() && host.rail === resolve && active()
     if (!resolve || !live()) return
     const pin = host.current()
     if (!live() || !pin || !same(binding,pin,active) || !active()) return
@@ -174,15 +189,15 @@ function find(board: Board, target: Selection) {
  */
 export function mountBuild(root: HTMLElement, host: BuildHost) {
   const source = host.signal
-  if (!['/', '/build'].includes(host.path) || source.aborted) return 'invalidRoute' as const
-  let binding: BuildBinding
-  try { binding = copyBinding(host.binding) }
-  catch { return 'invalidRoute' as const }
-  if (source.aborted || source !== host.signal) return 'invalidRoute' as const
-  const life = new AbortController()
+  // Even the signal getter can abort the source.
+  const attached = () => !source.aborted && host.signal === source && !source.aborted
+  if (source.aborted || !['/', '/build'].includes(host.path) || !attached()) return 'invalidRoute' as const
+  const initialAccess = initialBinding(host,attached)
+  if (!initialAccess) return 'invalidRoute' as const
+  const binding = initialAccess, life = new AbortController()
   const available = (name: View) => name === 'Kanban' || typeof host.views?.[name] === 'function'
   const initial = host.view ?? (available('Timeline') ? 'Timeline' : 'Kanban')
-  if (!same(binding, binding) || !available(initial)) return 'invalidRoute' as const
+  if (!available(initial)) return 'invalidRoute' as const
   const state = controls(initial)
   let navigation: ReturnType<BuildHistory>
   let last: BuildStamp | undefined, active: AbortController | undefined, timer: number | undefined
@@ -192,8 +207,8 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
   for (const [name, run] of Object.entries(host.links ?? {})) {
     if (name !== 'Commands' && typeof run === 'function') links[name as Page] = () => { if (active && current(active)) run() }
   }
-  const rail = railPreference(host, binding, source, () => !!active && current(active))
-  if (source.aborted || source !== host.signal) return 'invalidRoute' as const
+  const rail = railPreference(host, binding, attached, () => !!active && current(active))
+  if (!attached()) return 'invalidRoute' as const
   const frame = shell(host.theme ?? 'dark', links, life.signal, rail)
   root.replaceChildren(frame.root)
   let small = frame.build.clientWidth < 700
@@ -226,7 +241,7 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
   // Host code can end or replace its session before dispose runs. Close the old view at once, for every action.
   function alive() {
     if (life.signal.aborted) return false
-    if (host.signal === source && !source.aborted) return true
+    if (attached()) return true
     dispose()
     return false
   }

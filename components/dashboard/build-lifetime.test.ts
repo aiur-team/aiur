@@ -146,8 +146,9 @@ test('a refresh after the parent changed reads nothing and leaves no view', asyn
 
 test('Build reads the grant and expiry once per current answer and keeps its own revision', async t => {
   const h = await display(t)
-  let calls = 0, grants = 0, expiries = 0, unrelated = 0
+  let calls = 0, initialGrants = 0, grants = 0, expiries = 0, unrelated = 0
   const { stamp,binding } = h.frame
+  Object.defineProperty(binding,'grant',{get() { initialGrants++; return stamp.grant }})
   Object.defineProperty(binding,'unused',{enumerable:true,get() { unrelated++ }})
   h.host.rail = () => undefined
   const reused = {
@@ -159,6 +160,7 @@ test('Build reads the grant and expiry once per current answer and keeps its own
   h.host.current = () => { calls++; return reused }
   const mount = h.mount()
   assert(h.view().current())
+  assert.equal(initialGrants,1)
   assert.equal(grants,calls)
   assert.equal(expiries,calls)
   assert.equal(unrelated,0)
@@ -167,12 +169,68 @@ test('Build reads the grant and expiry once per current answer and keeps its own
   assert.equal(mount.refresh(),false,'a different revision needs a new generation')
 })
 
-test('an unreadable binding refuses the mount without installing a view', async t => {
+test('an unreadable or malformed binding refuses the mount without installing a view', async t => {
   const h = await display(t)
-  Object.defineProperty(h.host.binding,'actor',{ get() { throw Error('Offline') } })
-  assert.equal(mountBuild(h.root as unknown as HTMLElement,h.host),'invalidRoute')
-  assert.equal(h.root.children.length,0)
+  const { binding } = h.frame
+  for (const value of [
+    { ...binding,account:' ' },
+    { ...binding,instance:'' },
+    Object.defineProperty({ ...binding },'actor',{ get() { throw Error('Offline') } }),
+  ]) {
+    h.host.binding = value
+    assert.equal(mountBuild(h.root as unknown as HTMLElement,h.host),'invalidRoute')
+    assert.equal(h.root.children.length,0)
+  }
 })
+
+for (const end of ['abort','replace']) {
+  const order = ['binding','actor','account','grant']
+  for (const stop of order) {
+    test(`the ${stop} getter can ${end} the host before the next mount read`, async t => {
+      const h = await display(t)
+      const { actor,account,grant,...rest } = h.frame.binding
+      const visit = (name: string) => {
+        h.calls.push(name)
+        if (name !== stop) return
+        if (end === 'abort') h.life.abort()
+        else h.host.signal = new AbortController().signal
+      }
+      const binding = Object.assign(new class {
+        get actor() { visit('actor'); return actor }
+        get account() { visit('account'); return account }
+        get grant() { visit('grant'); return grant }
+      },rest)
+      Object.defineProperty(h.host,'binding',{ get() { visit('binding'); return binding } })
+      Object.defineProperty(h.host,'view',{ get() { visit('view'); return 'Kanban' } })
+      assert.equal(mountBuild(h.root as unknown as HTMLElement,h.host),'invalidRoute')
+      assert.deepEqual(h.calls,order.slice(0,order.indexOf(stop)+1),stop)
+      assert.equal(h.root.children.length,0)
+    })
+  }
+
+  test(`a rail expiry getter can ${end} the host without another preference lookup`, async t => {
+    const h = await display(t)
+    let ended = false
+    const rail = () => { h.calls.push('resolve'); return undefined }
+    if (end === 'abort') Object.defineProperty(h.host,'signal',{
+      get() { if (ended) h.calls.push('signal'); return h.life.signal },
+    })
+    Object.defineProperty(h.host,'rail',{ get() { if (ended) h.calls.push('rail'); return rail } })
+    h.host.current = () => ({
+      ...h.frame.stamp, get expiresAtMs() {
+        ended = true
+        if (end === 'abort') h.life.abort()
+        else h.host.signal = new AbortController().signal
+        return h.frame.stamp.expiresAtMs
+      },
+    })
+    h.host.now = () => { h.calls.push('now'); return h.frame.now }
+    assert.equal(mountBuild(h.root as unknown as HTMLElement,h.host),'invalidRoute')
+    assert(ended)
+    assert.deepEqual(h.calls,[])
+    assert.equal(h.root.children.length,0)
+  })
+}
 
 for (const stop of ['wrong grant','abort on refresh','abort after read','abort during action']) {
   test(`current stamp · ${stop} stops further getters and host calls`, async t => {

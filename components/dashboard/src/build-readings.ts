@@ -45,8 +45,7 @@ export type TimingRead = (key: Readonly<Ticket['identity']>) => Timing | null
 const count = (n: number) => Number.isSafeInteger(n) && n >= 0
 const pinFields = ['ticket','generation','run','attempt','through'] as const
 
-/** @internal Read the declared fields even when the host supplies getters or non-enumerable properties. */
-export function copyBinding(value: BuildBinding): BuildBinding {
+function copyBinding(value: BuildBinding): BuildBinding {
   const { actor, account, project, repository, instance, grantRevision, executor, epoch, grant } = value
   return { actor, account, project, repository, instance, grantRevision, executor, epoch, grant }
 }
