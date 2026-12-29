@@ -14,7 +14,16 @@ The test builds the local `@aiur/group-runner` tarball and prints its size and i
 
 The first client runs a deliberately failing test under a 30-second deadline and disappears before receiving the reply. A second client recovers by the original key. It checks the report against an independent observation and compares the entire tree with the baseline. It must reject altered output or unrelated files without launching another worker. Temporary data is removed on completion.
 
-Git, SQLite, npm and the processes are real. The provider, session store, permissions and observation channel are fixtures. This does not qualify a live provider, a sandbox or a paid session.
+**Lost turn reply.** Before submission the fixture saves the admitted identity, its exclusive thread and an opaque input label. The provider accepts the turn and the first process exits before learning its ID. The second process keeps the original key and deadline.
+
+| What the reader can establish | Result |
+| --- | --- |
+| No history, a summary, a partial page or a replacement thread | Uncertain. Do not submit again. |
+| Label found in a later input, reused or outside the admitted scope | Uncertain even with a successful exit. |
+| One matching first input in the complete original thread and the same turn in the provider receipt | Identify the turn. A status reader sees disposition only. |
+| Authorized result, successful worker exit, expected failing subject test, publication and matching files | Verify the task. |
+
+Git, SQLite, npm and the processes are real. The provider, session store, permissions and observation channel are fixtures. The fixture assumes an independent reader can attest to exclusivity and complete history from the start. That remains a [live provider question](../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/PROVIDER.md#can-a-codex-message-identify-one-start). This does not qualify a live provider, a sandbox or a paid session.
 
 ## One answer from a peer
 
