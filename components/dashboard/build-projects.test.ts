@@ -638,22 +638,23 @@ test('a list that refreshes while it is read does not lose the opening', async t
 
 test('a choice made while the list is read keeps the newer opening', async t => {
   // While the click is read, before the opening, after the answer or after the mount.
-  for (const at of [1,2,3,4]) {
+  for (const at of [1,2,3,4]) for (const missing of at < 3 ? [false,true] : [false]) {
     const h = await setup(t), { list } = h.host
     const b = h.root.querySelectorAll('.bp-choice')[1]
     let reads = 0
     h.host.list = () => {
       if (++reads === at) {
         h.state.held = true
+        if (missing) h.state.choices = [h.choices[0]]
         b.dispatchEvent(new Event('click'))
       }
       return list()
     }
     await h.pick('Project A')
     await h.settled()
-    assert.deepEqual(h.openings.map(item => item.choice.name),at < 3 ? ['Project B'] : ['Project A','Project B'],String(at))
-    assert.equal(h.name(),'Project B',String(at))
-    assert.equal(h.note(),'Opening…',String(at))
+    assert.deepEqual(h.openings.map(item => item.choice.name),missing ? [] : at < 3 ? ['Project B'] : ['Project A','Project B'],String(at))
+    assert.equal(h.name(),missing ? 'Projects' : 'Project B',String(at))
+    assert.equal(h.note(),missing ? 'That project is not available. Choose another.' : 'Opening…',String(at))
     assert.equal(h.boards(),0,String(at))
   }
   // A refresh is not a newer click, even when it ends or reopens the project that was open.

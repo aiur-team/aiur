@@ -211,11 +211,12 @@ export function mountBuildProjects(root: HTMLElement, host: BuildProjects) {
   }
 
   async function start(target: Identity) {
-    const mine = ++turn, inside = frame.contains(document.activeElement)
+    const mine = ++turn, click = clicks, inside = frame.contains(document.activeElement)
     untouched = false
     retire()
     // Ending the old project ran host code. Ask only for what the list still offers.
-    if (mine !== turn || !read() || mine !== turn) return
+    // A newer click counts even if its project is gone, because it already told the operator so.
+    if (mine !== turn || !read() || mine !== turn || click !== clicks) return
     const choice = find(target)
     if (!choice) {
       notice = reason(target,missing)
