@@ -9,13 +9,15 @@ const permits = () => true
 const expected = ['build-order.analyzeOrder']
 const header = { key: expected[0]!, trigger: 'system', via: 'library' } as const
 
-async function example(run: string, end: number | null, quality: 0 | 1 | null, partial = false, checked = 95): Promise<Ticket> {
+async function example(run: string, end: number | null, quality: 0 | 1 | null, partial = false, checked = 95,
+  unmerged = false): Promise<Ticket> {
   const context: Context = { project: 'private', run, attempt: 'original', mode: 'live' }
   const scope = ['factory', context.project, context.attempt] as const
-  const milestone = (kind: 'requested' | 'created' | 'merged' | 'verified', at: number): Fact =>
+  const milestone = (kind: 'requested' | 'created' | 'merged' | 'verified' | 'intermediate', at: number): Fact =>
     ({ kind, scope, subject: run, source: kind, occurredMs: at, observedMs: at })
   const check = { id: 'delivery/acceptance', version: 1, unit: 'flag' } as const
-  const facts: Fact[] = [milestone('requested', 2), milestone('created', 5), milestone('merged', 55)]
+  const facts: Fact[] = [milestone('requested', unmerged ? 20 : 2), milestone('created', 5),
+    unmerged ? milestone('intermediate', 55) : milestone('merged', 55)]
   if (end !== null) facts.push(milestone('verified', end))
   facts.push({ ...milestone('created', checked), kind: 'sample', source: 'review', ...check, value: quality })
   const measurement = freezeMeasurement({
@@ -136,4 +138,19 @@ test('a frozen comparison must name the same planned surface on both sides', asy
   const before = await example('a', 90, 1), after = await example('b', 73, 1)
   const different = { ...before, expected: ['claims.confirm'] }
   assert.equal(compare(different, after, permits), undefined)
+})
+
+test('an earlier acceptance cannot attest to a later request, change or verification', async () => {
+  const first = await example('one', 90, 1)
+  for (const checked of [10, 25, 70]) {
+    const later = await example('two', 82, 1, false, checked, true)
+    const view = activity(later, permits)!
+    assert.equal(view.delivery?.verificationMs, 62)
+    assert.equal(view.delivery?.acceptance, 'unknown')
+    assert.equal(compare(first, later, permits), undefined)
+  }
+  const current = await example('two', 82, 1, false, 82, true)
+  assert.equal(activity(current, permits)?.delivery?.acceptance, 'passed')
+  const pending = await example('waiting', null, 1, false, 95, true)
+  assert.equal(activity(pending, permits)?.delivery?.acceptance, 'unknown')
 })

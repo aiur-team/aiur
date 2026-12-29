@@ -44,7 +44,7 @@ Look for **one** planner call despite the duplicate snapshot. Dispatch was expli
 | What happened? | `returned` means the function returned. Classify a known result as passed, held or failed. A call with no observed end stays running in this snapshot. |
 | Who stepped in? | Mark actual manual work with `log.note`. Mark a known omission as skipped. Missing evidence stays unobserved. |
 | Was it faster? | Read creation to merge and request to verification from [the frozen measurement](../src/measure.ts). A merge is insufficient for verification. |
-| Did it work? | Supply one independent `delivery/acceptance` flag, version 1, for the delivered change. A missing, earlier or disputed check stays unknown. |
+| Did it work? | Supply one independent `delivery/acceptance` flag, version 1, at or after the last delivery milestone. Work awaiting delivery and missing, earlier or disputed checks stay unknown. |
 
 Use a project-authorized caller. Set `run` to the ticket subject, `attempt` to the factory target and `mode` to `live`, `replay` or `fixture`. Check current grants on capture and read. This fixture's local predicate is for its own data only.
 

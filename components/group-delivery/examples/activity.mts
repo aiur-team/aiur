@@ -24,10 +24,11 @@ function delivery(ticket: Ticket, permits: Permit) {
   const { status, mergeMs, verificationMs } = rows[0]!
   const checks = trail.filter(f => f.subject === context.run && f.kind === 'sample' &&
     f.id === 'delivery/acceptance' && f.version === 1 && f.unit === 'flag')
-  const changes = trail.filter(f => f.subject === context.run && (f.kind === 'created' || f.kind === 'merged'))
-  const last = checks.length === 1 && !read.report.gaps.length && changes.length > 0 &&
-    changes.every(f => f.occurredMs <= checks[0]!.occurredMs) ? checks[0] : undefined
-  const score = last?.kind === 'sample' ? last.value : null
+  const check = checks.length === 1 ? checks[0] : undefined
+  const ready = status === 'merged' || status === 'verified'
+  const score = ready && check?.kind === 'sample' && !read.report.gaps.length &&
+    trail.every(f => f.subject !== context.run || f.kind === 'sample' || f.occurredMs <= check.occurredMs)
+    ? check.value : null
   const acceptance = score === 1 ? 'passed' : score === 0 ? 'failed' : 'unknown'
   return { status, mergeMs, verificationMs, acceptance }
 }
