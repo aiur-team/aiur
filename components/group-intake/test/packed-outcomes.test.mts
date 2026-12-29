@@ -1,0 +1,91 @@
+// The example host runs on the packed packages in a clean project. Each command is a new process, so only the file connects two logins.
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import test from 'node:test'
+// The example is copied as text. This type makes a change of it, or of an entry behind it, select this test.
+import type { openHost } from '../examples/outcomes.mts'
+import type { Outcome } from '../src/outcomes.ts'
+
+const entries = {
+  '../../group-tickets/src/close.ts': '@aiur/group-tickets/close', '../../group-tracker/src/submission.ts': '@aiur/group-tracker/submission',
+  '../../work-claims/src/claim.ts': '@aiur/work-claims/claim', '../../work-claims/src/commit.ts': '@aiur/work-claims/commit',
+  '../src/outcomes.ts': '@aiur/group-intake/outcomes', '../src/submit.ts': '@aiur/group-intake/submit',
+}
+const slugs = ['group-intake', 'group-tickets', 'group-tracker', 'work-claims']
+type Answer = { kind: string, outcomes: Outcome[], outcome: Outcome, why?: { why: string }[] }
+type Host = ReturnType<typeof openHost>
+
+/** A second caller uses the installed host and is killed right after the ticket is made, before any reply. */
+const lostCaller = `import { openHost } from './outcomes.mts'
+import { coverOutcome } from '@aiur/group-intake/outcomes'
+const { project, login, store, desk } = openHost('settings.json', 'ann'), { create } = desk.tracker
+desk.tracker.create = async (...args) => { await create(...args); process.kill(process.pid, 'SIGKILL') }
+await coverOutcome({ project, ref: process.argv[2], version: 1, actor: login }, store, desk)
+`
+
+test('an installed caller keeps four asks through a killed host, an ended right and another login', async t => {
+  const { pack, npm } = await import('../../../scripts/packages/pack.mts')
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'packed-outcomes-'))), tar = join(root, 'tar'), project = join(root, 'project')
+  t.after(() => { rmSync(root, { recursive: true, force: true }) })
+  mkdirSync(tar)
+  mkdirSync(project)
+  let example = readFileSync(new URL('../examples/outcomes.mts', import.meta.url), 'utf8')
+  for (const [source, entry] of Object.entries(entries)) {
+    assert.ok(example.includes(`'${source}'`), source)
+    example = example.replace(`'${source}'`, `'${entry}'`)
+  }
+  assert.doesNotMatch(example, /from '\./)
+  const put = (name: string, value: unknown) => { writeFileSync(join(project, name), typeof value === 'string' ? value : JSON.stringify(value)) }
+  put('package.json', { private: true, type: 'module' })
+  put('outcomes.mts', example)
+  put('lost.mts', lostCaller)
+  npm(root, project, ['install', '--offline', '--ignore-scripts', '--no-audit', '--no-fund', ...pack(tar, slugs).map(({ file }) => file)])
+  assert.deepEqual(readdirSync(join(project, 'node_modules', '@aiur')).sort(), slugs)
+
+  const node = (...args: string[]) => spawnSync(process.execPath, args, { cwd: project, env: {}, encoding: 'utf8', timeout: 30_000, killSignal: 'SIGKILL' })
+  function run(status: number, ...args: string[]): Answer {
+    const child = node('outcomes.mts', 'settings.json', ...args)
+    assert.equal(child.status, status, args.join(' ') + child.stdout + child.stderr)
+    return JSON.parse(child.stdout)
+  }
+  const allow = (ann: object, ben: object = { access: 'publish', grant: 7 }) => put('settings.json', { file: 'records.sqlite', project: 'game', logins: { ann, ben } } satisfies { file: string, project: Host['project'], logins: object })
+  const all = { access: 'publish', wording: true, release: true, grant: 1 }
+  allow(all)
+
+  const quotes = ['Tim says the jump feels late.', 'Make the door red,', 'let me download my level', 'and tell people when a level breaks.'], needs = ['jump on press', 'door is red', 'download file', 'notice on failure']
+  const pieces = quotes.map((quote, i) => ({ part: 'p' + i, quote, kind: 'outcome', summary: 'Outcome ' + i, check: 'Check ' + i, steps: [{ workKey: 'work-' + i, needs: [needs[i]] }] }))
+  const message = { source: 'chat-1', revision: 1, by: 'kim', atMs: 500, link: 'chat/1', text: quotes.join(' '), pieces }
+  put('short.json', { ...message, pieces: pieces.slice(0, 2) })
+  assert.equal(run(3, 'ann', 'record', 'short.json').kind, 'skipped')
+  put('message.json', message)
+  const { outcomes } = run(0, 'ann', 'record', 'message.json')
+  assert.equal(outcomes.length, 4)
+  assert.equal(run(0, 'ben', 'record', 'message.json').kind, 'already saved')
+  assert.equal(run(3, 'ann', 'cover', 'O1', '1').kind, 'not released')
+  for (const { ref, version, summary, check, steps } of outcomes) {
+    put('text.json', { ref, version, summary, check, steps })
+    assert.equal(run(3, 'ben', 'release', 'text.json').kind, 'denied')
+    assert.equal(run(0, 'ann', 'release', 'text.json').kind, 'released')
+  }
+
+  // The first host is killed after its create and before the reply. Then its login loses all rights.
+  const lost = node('lost.mts', 'O1')
+  assert.equal(lost.signal, 'SIGKILL', lost.stderr)
+  allow({ access: 'denied' })
+  assert.equal(run(3, 'ann', 'list').kind, 'denied')
+  const [waiting] = run(0, 'ben', 'list').outcomes
+  assert.deepEqual([waiting.steps[0].state, waiting.steps[0].why], ['pending', 'not confirmed'])
+  const found = run(0, 'ben', 'cover', 'O1', '1').outcome.steps[0]
+  assert.equal(found.state, 'existing')
+  // Without a grant the second one waits in sight. The words of the message stay out of every answer.
+  allow({ access: 'denied' }, { access: 'publish' })
+  assert.deepEqual(run(3, 'ben', 'cover', 'O2', '1').why?.map(({ why }) => why), ['no grant'])
+  allow({ access: 'denied' })
+  for (const ref of ['O2', 'O3', 'O4']) assert.equal(run(0, 'ben', 'cover', ref, '1').outcome.steps[0].state, 'new')
+  const final = run(0, 'ben', 'list')
+  assert.equal(new Set(final.outcomes.flatMap(({ steps }) => steps.map(({ ticket }) => ticket))).size, 4)
+  for (const secret of ['Tim', 'kim', 'chat']) assert.ok(!JSON.stringify(final).includes(secret), secret)
+})
