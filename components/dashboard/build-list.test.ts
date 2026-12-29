@@ -3,18 +3,20 @@ import test, { type TestContext } from 'node:test'
 import * as planning from '../build-activity-board/src/planning.ts'
 import { snapshot } from './examples/build/owner.mts'
 import { simulatedDOM } from './test/simulated-dom.ts'
-import { mountBuild } from './src/build.ts'
+import { mountBuild, type BuildBinding, type BuildStamp } from './src/build.ts'
 import { buildList } from './src/build-list.ts'
 import type { RunReads } from './src/build-readings.ts'
 import type { Ticket } from './src/build-board.ts'
 
 type Proof = ReturnType<RunReads['read']>
 type Case = { flags?: Partial<Ticket>, model?: string, phase?: 'running' | 'waiting', missing?: boolean }
+type Setup = { withRuns?: boolean, prepare?(frame: { binding: BuildBinding, stamp: BuildStamp }): void }
 
 // Keep the example's paused ticket and Run Snapshot for the first case. Additional live rows are synthetic.
-async function display(t: TestContext, cases: Case[], withRuns = true) {
+async function display(t: TestContext, cases: Case[], { withRuns = true, prepare }: Setup = {}) {
   const root = simulatedDOM(t)
   const frame = await snapshot(planning)
+  prepare?.(frame)
   const answer = frame.answers[0]
   const live = answer.result.sections.now[0]
   const samples = new Map<string,Proof>()
@@ -71,13 +73,103 @@ test('List counts each visible ticket by its displayed state and uses the author
 })
 
 test('without a run reader, keep known holds and leave unconfirmed work unknown', async t=>{
-  const {state,agent,worker,summary} = await display(t,[{}, {flags:{paused:false}}],false)
+  const {state,agent,worker,summary} = await display(t,[{}, {flags:{paused:false}}],{withRuns:false})
   assert.equal(worker('5'),undefined)
   assert.equal(state('5'),'Paused')
   assert.equal(state('11'),'Unknown')
   assert.equal(summary(),'0 running · 1 paused · 1 state unknown')
   assert.equal(agent('5'),'—')
   assert.equal(agent('11'),'—')
+})
+
+for (const field of ['instance','activityRevision'] as const) {
+  for (const form of ['plain','class getter','hidden']) {
+    function present(stamp: BuildStamp) {
+      if (form === 'plain') return stamp
+      const rest = { ...stamp }, value = rest[field]
+      delete rest[field]
+      if (form === 'hidden') return Object.defineProperty(rest,field,{value})
+      return Object.assign(new class { get [field]() { return value } },rest)
+    }
+
+    test(`List keeps a matching host and run with ${form} ${field}`, async t=>{
+      const h = await display(t,[{model:'Atlas'}],{
+        prepare(frame) { frame.stamp = present(frame.stamp) },
+      })
+      assert(h.row('5'),'current host agrees with the plain board answer')
+      assert.equal(h.agent('5'),'Atlas')
+      const proof = h.samples.get('5')!
+      proof.stamp = present(proof.stamp)
+      assert(h.refresh())
+      assert.equal(h.agent('5'),'Atlas')
+      assert.equal(h.row('5').querySelector('.bd-bar')!.getAttribute('aria-valuenow'),'42')
+    })
+
+    test(`List hides only the other run with ${form} ${field}`, async t=>{
+      const h = await display(t,[{model:'Atlas'},{model:'Nova'}],{
+        prepare(frame) {
+          // The fixture shares one stamp between the current host, board answer and run readings.
+          delete frame.stamp[field]
+          if (field === 'instance') delete frame.binding.instance
+        },
+      })
+      const proof = h.samples.get('5')!
+      proof.stamp = present({ ...proof.stamp,[field]:'other' })
+      assert(h.refresh())
+      assert.equal(h.agent('5'),'—')
+      assert.equal(h.row('5').querySelector('.bd-bar'),null)
+      assert.equal(h.agent('11'),'Nova')
+      assert.equal(h.row('11').querySelector('.bd-bar')!.getAttribute('aria-valuenow'),'42')
+    })
+  }
+}
+
+test('List accepts a class-backed binding', async t=>{
+  const h = await display(t,[{model:'Atlas'}],{
+    prepare(frame) {
+      const { actor,instance,...rest } = frame.binding
+      frame.binding = Object.assign(new class {
+        get actor() { return actor }
+        get instance() { return instance }
+      },rest)
+    },
+  })
+  assert.equal(h.agent('5'),'Atlas')
+})
+
+test('List reads the assigned attempt and run stamp once without inspecting other properties', async t=>{
+  const {runs,samples,refresh,agent} = await display(t,[{model:'Atlas'}])
+  const proof = samples.get('5')!, { stamp,key } = proof
+  let attempts = 0, instances = 0, unrelated = 0
+  const pin = Object.defineProperty({ ...key },'attempt',{enumerable:false,get() { attempts++; return key.attempt }})
+  runs!.pin = () => pin
+  proof.key = Object.defineProperty({ ...key },'attempt',{enumerable:false})
+  proof.stamp = { ...stamp, get instance() { instances++; return stamp.instance } }
+  for (const item of [pin,proof.key,proof.stamp]) {
+    Object.defineProperty(item,'unused',{enumerable:true,get() { unrelated++ }})
+  }
+  assert(refresh())
+  assert.equal(agent('5'),'Atlas')
+  assert.deepEqual([attempts,instances,unrelated],[1,1,0])
+  proof.key.attempt = 'prior'
+  assert(refresh())
+  assert.equal(agent('5'),'—')
+})
+
+test('a failed run read hides only its own detail until the next good paint', async t=>{
+  const {runs,refresh,agent,row} = await display(t,[{model:'Atlas'},{model:'Nova'}])
+  const { read } = runs!
+  runs!.read = key => {
+    if (key.ticket === '5') throw Error('Offline')
+    return read(key)
+  }
+  assert(refresh())
+  assert.equal(agent('5'),'—')
+  assert.equal(row('5').querySelector('.bd-bar'),null)
+  assert.equal(agent('11'),'Nova')
+  runs!.read = read
+  assert(refresh())
+  assert.equal(agent('5'),'Atlas')
 })
 
 test('a model filter also narrows the Live tally and keeps zero running visible', async t=>{
@@ -99,6 +191,7 @@ test('fresh paints clear old models, progress and run state when evidence is los
   assert.equal(row('5').querySelector('.bd-bar')!.getAttribute('aria-valuenow'),'42')
   for (const invalid of [
     {...proof,stamp:{...proof.stamp,grantRevision:'other'}},
+    {...proof,stamp:Object.defineProperty({...proof.stamp},'instance',{get() { throw Error('Offline') }})},
     {...proof,key:{...proof.key,attempt:'later'}},
     {...proof,source:{...proof.source,freshness:'stale' as const}},
     {...proof,expiresAtMs:proof.expiresAtMs-1},

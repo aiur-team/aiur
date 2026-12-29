@@ -1,4 +1,4 @@
-import type { BuildStamp, BuildView } from './build.ts'
+import type { BuildBinding, BuildStamp, BuildView } from './build.ts'
 import type { Ticket } from './build-board.ts'
 import { labelled, node } from './build-dom.ts'
 
@@ -45,6 +45,23 @@ export type TimingRead = (key: Readonly<Ticket['identity']>) => Timing | null
 const count = (n: number) => Number.isSafeInteger(n) && n >= 0
 const pinFields = ['ticket','generation','run','attempt','through'] as const
 
+/** @internal Read the declared fields even when the host supplies getters or non-enumerable properties. */
+export function copyBinding(value: BuildBinding): BuildBinding {
+  const { actor, account, project, repository, instance, grantRevision, executor, epoch, grant } = value
+  return { actor, account, project, repository, instance, grantRevision, executor, epoch, grant }
+}
+
+/** @internal Keep the same owned snapshot for validation and later comparisons. */
+export function copyStamp(value: BuildStamp): BuildStamp {
+  const binding = copyBinding(value)
+  const { generation, activityRevision, queueRevision, orderRevision, expiresAtMs } = value
+  return { ...binding, generation, activityRevision, queueRevision, orderRevision, expiresAtMs }
+}
+
+function copyPin({ ticket, generation, run, attempt, through }: Pin): Pin {
+  return { ticket, generation, run, attempt, through }
+}
+
 type Gate = Pick<BuildView,'current' | 'accepts' | 'stamp' | 'signal'>
 type Held = { reader: RunReads, generation: string, evidence?: Evidence }
 const samples = new WeakMap<AbortSignal, Map<string,Held>>()
@@ -80,7 +97,7 @@ export function agentTags(view: Gate, row: Ticket, runs?: RunReads) {
 // A reader may reuse its objects for the next row. Keep only our own copy of the fields we check and show.
 function detach({ model, stamp, key, expiresAtMs, startedAtMs, source }: Evidence): Evidence {
   const { position, coverage, freshness, progress, phase, exit } = source
-  return { model, stamp: { ...stamp }, key: { ...key }, expiresAtMs, startedAtMs, source: {
+  return { model, stamp: copyStamp(stamp), key: copyPin(key), expiresAtMs, startedAtMs, source: {
     position, coverage, freshness, phase, exit, progress: progress && {
       percent: progress.percent, observedMs: progress.observedMs, freshness: progress.freshness,
     },
@@ -90,7 +107,7 @@ function detach({ model, stamp, key, expiresAtMs, startedAtMs, source }: Evidenc
 function readRun(view: Gate, row: Ticket, runs: RunReads) {
   try {
     const pin = runs.pin({ ...row.identity })
-    const key = pin && { ...pin }
+    const key = pin && copyPin(pin)
     if (!key || key.ticket !== row.id || key.generation !== row.identity.generation ||
         !key.run.trim() || !key.attempt.trim() || !count(key.through) || !view.current()) return
     const sample = runs.read({ ...key })

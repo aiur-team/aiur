@@ -144,6 +144,49 @@ test('a refresh after the parent changed reads nothing and leaves no view', asyn
   }
 })
 
+test('Build reads current expiry once per answer and keeps its own revision', async t => {
+  const h = await display(t)
+  let calls = 0, expiries = 0, unrelated = 0
+  const { stamp,binding } = h.frame
+  Object.defineProperty(binding,'unused',{enumerable:true,get() { unrelated++ }})
+  h.host.rail = () => undefined
+  const reused = {
+    ...stamp,
+    get expiresAtMs() { expiries++; return stamp.expiresAtMs },
+    get unused() { unrelated++; return false },
+  }
+  h.host.current = () => { calls++; return reused }
+  const mount = h.mount()
+  assert(h.view().current())
+  assert.equal(expiries,calls)
+  assert.equal(unrelated,0)
+  reused.activityRevision = 'changed'
+  assert.equal(h.view().current(),false)
+  assert.equal(mount.refresh(),false,'a different revision needs a new generation')
+})
+
+test('an unreadable binding refuses the mount without installing a view', async t => {
+  const h = await display(t)
+  Object.defineProperty(h.host.binding,'actor',{ get() { throw Error('Offline') } })
+  assert.equal(mountBuild(h.root as unknown as HTMLElement,h.host),'invalidRoute')
+  assert.equal(h.root.children.length,0)
+})
+
+test('retiring during a current stamp getter stops the refresh before the clock or board read', async t => {
+  const h = await display(t), mount = h.mount()
+  h.open()
+  const { stamp } = h.frame
+  h.host.current = () => ({
+    ...stamp, get activityRevision() { h.life.abort(); return stamp.activityRevision },
+  })
+  h.host.now = () => { h.calls.push('now'); return h.frame.now }
+  h.host.read = () => { h.calls.push('read'); return h.frame.answers[0] }
+  h.calls.length = 0
+  assert.equal(mount.refresh(),false)
+  assert.deepEqual(h.calls,[])
+  retired(h,'stamp getter')
+})
+
 test('an interrupted refresh makes no further call to its host', async t => {
   for (const kind of ['replaced','aborted','refreshed','remounted'] as const) {
     // Interrupt the first, second, third... call of one refresh, starting with the end of the old board.

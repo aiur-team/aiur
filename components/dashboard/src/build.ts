@@ -2,7 +2,7 @@ import type { Scope } from '../shell.ts'
 import type { BuildHistory, BuildPresentation } from './build-links.ts'
 import { kanban, step, ticketPlan, ticketNeighbors, type Board, type Projection, type Ticket } from './build-board.ts'
 import { controls, filterBoard, liveButton, toolbar, type Filters, type View } from './build-controls.ts'
-import { agentTags, reading, timing, type RunReads, type TimingRead } from './build-readings.ts'
+import { agentTags, copyBinding, copyStamp, reading, timing, type RunReads, type TimingRead } from './build-readings.ts'
 import { node, rememberScroll, restoreFocus } from './build-dom.ts'
 import { shell, usageUnavailable, type Page, type Theme } from './build-shell.ts'
 
@@ -91,9 +91,12 @@ function railPreference(host: BuildHost, binding: BuildBinding, signal: AbortSig
     const resolve = host.rail
     const live = () => host.rail === resolve && host.signal === signal && !signal.aborted
     if (!resolve || !live()) return
-    const pin = host.current(), now = host.now()
-    if (!pin || !same(binding,pin) || !count(now) || !count(pin.expiresAtMs) || now >= pin.expiresAtMs) return
-    if (!live()) return
+    const pin = host.current()
+    if (!live() || !pin || !same(binding,pin)) return
+    const { expiresAtMs } = pin
+    if (!live() || !count(expiresAtMs)) return
+    const now = host.now()
+    if (!live() || !count(now) || now >= expiresAtMs) return
     const choice = resolve(Object.freeze({ ...binding }))
     if (!choice || !live()) return
     return {
@@ -135,9 +138,10 @@ function read(host: BuildHost, stamp: BuildStamp, filter: Filters) {
 // Every read runs host code, which can end this refresh or its session. Then ask the old host nothing more.
 function snapshot(host: BuildHost, binding: BuildBinding, last: BuildStamp | undefined, live: () => boolean) {
   const pin = host.current()
-  if (!live() || !pin || !same(binding, pin) || !count(pin.generation) || !count(pin.expiresAtMs) ||
-      !named(pin.orderRevision) || !named(pin.queueRevision)) return
-  const stamp = { ...pin }
+  if (!live() || !pin) return
+  const stamp = copyStamp(pin)
+  if (!live() || !same(binding, stamp) || !count(stamp.generation) || !count(stamp.expiresAtMs) ||
+      !named(stamp.orderRevision) || !named(stamp.queueRevision)) return
   if (last && (stamp.generation < last.generation || stamp.generation === last.generation && !matches(last, stamp))) return
   const now = host.now()
   if (!live() || !count(now) || now >= stamp.expiresAtMs) return
@@ -157,7 +161,11 @@ function find(board: Board, target: Selection) {
 export function mountBuild(root: HTMLElement, host: BuildHost) {
   const source = host.signal
   if (!['/', '/build'].includes(host.path) || source.aborted) return 'invalidRoute' as const
-  const binding = { ...host.binding }, life = new AbortController()
+  let binding: BuildBinding
+  try { binding = copyBinding(host.binding) }
+  catch { return 'invalidRoute' as const }
+  if (source.aborted || source !== host.signal) return 'invalidRoute' as const
+  const life = new AbortController()
   const available = (name: View) => name === 'Kanban' || typeof host.views?.[name] === 'function'
   const initial = host.view ?? (available('Timeline') ? 'Timeline' : 'Kanban')
   if (!same(binding, binding) || !available(initial)) return 'invalidRoute' as const
