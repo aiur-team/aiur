@@ -183,6 +183,72 @@ test('an unreadable or malformed binding refuses the mount without installing a 
   }
 })
 
+test('a failed run reader lookup hides the run detail and leaves Kanban ready for recovery', async t => {
+  const h = await display(t)
+  const { assigned,evidence } = h.frame
+  const runs = { pin:()=>assigned, read:()=>({ ...evidence,model:'Atlas' }) }
+  let offline = false, looks = 0
+  Object.defineProperty(h.host,'runs',{ get() {
+    looks++
+    if (offline) throw Error('Offline')
+    return runs
+  } })
+  const mount = h.mount()
+  const details = () => h.root.querySelector('.bd-card.now')!.querySelector('.bd-in')!.title
+  assert.match(details(),/Model Atlas.*42%/)
+  offline = true
+  assert(mount.refresh())
+  assert.match(details(),/Paused/)
+  assert.doesNotMatch(details(),/Atlas|42%/)
+  assert(h.root.querySelector('.bd-card.plan'))
+  offline = false
+  assert(mount.refresh())
+  assert.match(details(),/Model Atlas.*42%/)
+  assert.equal(looks,3)
+})
+
+for (const end of ['abort','replace']) {
+  test(`a run reader lookup can ${end} the mount before Build checks its links`, async t => {
+    const h = await display(t), mount = h.mount()
+    h.open()
+    const { links } = h.host
+    Object.defineProperty(h.host,'links',{ get() { h.calls.push('links'); return links } })
+    Object.defineProperty(h.host,'runs',{ get() {
+      h.calls.push('runs')
+      if (end === 'abort') h.life.abort()
+      else h.host.signal = new AbortController().signal
+      return undefined
+    } })
+    h.calls.length = 0
+    assert.equal(mount.refresh(),false)
+    assert.deepEqual(h.calls,['runs'])
+    retired(h,'run reader lookup')
+  })
+}
+
+test('Kanban sends only the declared ticket identity fields to its timing reader', async t => {
+  const h = await display(t)
+  const { stamp,answers } = h.frame
+  const row = answers[0].result.sections.now[0], expected = { ...row.identity }
+  const { grant,...rest } = expected
+  row.identity = Object.assign(new class { get grant() { return grant } },rest)
+  let unrelated = 0
+  Object.defineProperties(row.identity,{
+    generation:{enumerable:false}, unused:{enumerable:true,get() { unrelated++ }},
+  })
+  const seen: (typeof expected)[] = []
+  h.host.times = key => {
+    if (key.id !== row.id) return null
+    seen.push(key)
+    return { stamp,ticket:key.id,generation:key.generation,expiresAtMs:stamp.expiresAtMs,complexity:4 }
+  }
+  h.mount()
+  assert.match(h.root.querySelector('.bd-card.now')!.querySelector('.bd-in')!.title,/Complexity 4 of 5/)
+  assert.equal(unrelated,0)
+  assert.notEqual(seen[0],row.identity)
+  assert.deepEqual(seen,[expected])
+})
+
 for (const end of ['abort','replace']) {
   const order = ['binding','actor','account','grant']
   for (const stop of order) {

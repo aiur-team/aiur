@@ -45,7 +45,7 @@ async function display(t: TestContext, cases: Case[], { withRuns = true, prepare
   const agent = (id: string) => row(id).querySelector('.c-ag')!.children[0].textContent
   const worker = (id: string) => row(id).querySelector('.lst-worker')?.textContent
   const summary = () => root.querySelector('.lr-live')!.querySelector('.lh')!.children[1].textContent
-  return { root,row,state,agent,worker,summary,samples,pins,reads,runs,refresh:board.refresh }
+  return { root,row,state,agent,worker,summary,samples,pins,reads,runs,refresh:board.refresh,live:answer.result.sections.now }
 }
 
 test('List counts each visible ticket by its displayed state and uses the authorized model', async t=>{
@@ -136,6 +136,36 @@ test('List accepts a class-backed binding', async t=>{
   })
   assert.equal(h.agent('5'),'Atlas')
 })
+
+for (const form of ['plain','class getter','hidden','unrelated getter']) {
+  test(`List passes only the full ticket identity to the run reader · ${form}`, async t=>{
+    const h = await display(t,[{model:'Atlas'}])
+    const ticket = h.live[0], expected = { ...ticket.identity }
+    const { generation,grant,...rest } = expected
+    let unrelated = 0
+    if (form === 'class getter') ticket.identity = Object.assign(new class {
+      get generation() { return generation }
+      get grant() { return grant }
+    },rest)
+    if (form === 'hidden') Object.defineProperties(ticket.identity,{
+      generation:{enumerable:false}, grant:{enumerable:false},
+    })
+    if (form === 'unrelated getter') Object.defineProperty(ticket.identity,'unused',{
+      enumerable:true, get() { unrelated++ },
+    })
+    const seen: Ticket['identity'][] = [], { pin } = h.runs!
+    h.runs!.pin = key => {
+      seen.push(key)
+      return key.generation === generation && key.grant === grant ? pin(key) : null
+    }
+    assert(h.refresh())
+    assert.equal(h.agent('5'),'Atlas')
+    assert.equal(h.row('5').querySelector('.bd-bar')!.getAttribute('aria-valuenow'),'42')
+    assert.equal(unrelated,0)
+    assert.notEqual(seen[0],ticket.identity)
+    assert.deepEqual(seen,[expected])
+  })
+}
 
 test('List reads the assigned attempt and run stamp once without inspecting other properties', async t=>{
   const {runs,samples,refresh,agent} = await display(t,[{model:'Atlas'}])

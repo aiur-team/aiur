@@ -344,7 +344,10 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
   function paint(data: Render, owner: AbortController, focus?: string) {
     const { all, stamp } = data, { signal } = owner
     const gate = { stamp, signal, current:()=>current(owner), accepts:(sample: BuildStamp)=>!!matches(stamp,sample) && current(owner) }
-    const runs = host.runs
+    let runs: RunReads | undefined
+    try { runs = host.runs }
+    catch { /* The board remains useful without run details. */ }
+    if (!current(owner)) return
     const openCommands = host.links?.Commands
     const requests = typeof openCommands === 'function' ? requestCount(host,stamp) : undefined
     const selectedRows = filterBoard(all,state.filters,filter=>gate.current() ? read(host,stamp,filter) : undefined,

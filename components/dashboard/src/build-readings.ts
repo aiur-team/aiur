@@ -60,6 +60,10 @@ function copyPin({ ticket, generation, run, attempt, through }: Pin): Pin {
   return { ticket, generation, run, attempt, through }
 }
 
+function copyIdentity({ repository, grant, kind, id, generation }: Ticket['identity']): Ticket['identity'] {
+  return { repository, grant, kind, id, generation }
+}
+
 type Gate = Pick<BuildView,'current' | 'accepts' | 'stamp' | 'signal'>
 type Held = { reader: RunReads, generation: string, evidence?: Evidence }
 const samples = new WeakMap<AbortSignal, Map<string,Held>>()
@@ -104,7 +108,7 @@ function detach({ model, stamp, key, expiresAtMs, startedAtMs, source }: Evidenc
 
 function readRun(view: Gate, row: Ticket, runs: RunReads) {
   try {
-    const pin = runs.pin({ ...row.identity })
+    const pin = runs.pin(copyIdentity(row.identity))
     const key = pin && copyPin(pin)
     if (!key || key.ticket !== row.id || key.generation !== row.identity.generation ||
         !key.run.trim() || !key.attempt.trim() || !count(key.through) || !view.current()) return
@@ -143,7 +147,7 @@ export function timing(view: Gate, row: Ticket, reads: { times?: TimingRead }) {
     const read = reads.times
     if (!read) return null
     if (!view.current()) return
-    const value = read.call(reads,{ ...row.identity })
+    const value = read.call(reads,copyIdentity(row.identity))
     if (!value) return
     const { stamp, ticket, generation, expiresAtMs, startedAtMs, closedAtMs, estimateMs, complexity, points, overridden } = value
     if (ticket !== row.id || generation !== row.identity.generation ||
