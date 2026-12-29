@@ -7,6 +7,7 @@ import test, { type TestContext } from 'node:test'
 import { recordSignal, type Incidents, type Signal } from '../../incident-alerts/src/signal.ts'
 import { createDesk, openDesk } from '../../work-claims/examples/desk.mts'
 import { type Batch } from './maintainers.mts'
+import { selectTeam } from './selection.mts'
 import { type Host, type Step, prepareTeam } from './team.mts'
 
 function setup(t: TestContext) {
@@ -275,6 +276,151 @@ function threeJobs(t: TestContext) {
     binding: { host: 'peer', instance: 'two', boot: 'current' } })
   return f
 }
+
+function fourJobs(t: TestContext) {
+  const f = threeJobs(t), { batch, steps, preflight, probed } = f
+  const key = { number: 14, id: 'ticket-14', updated: 'r1' }
+  batch.jobs[1].scopes = ['src/11']
+  batch.jobs[2].workers = ['two']
+  batch.jobs.push({ ...batch.jobs[0], ...key, scopes: ['src/14'] })
+  batch.issues.push({ ...key, open: true, clear: true, pull: null })
+  steps.set(14, { ...steps.get(11)!, branch: 'aiur/14', op: 'op-14' })
+  preflight.inspect = ({ number }) => {
+    probed.push(number)
+    if (number === 11) return 'declined'
+    return number === 13 ? 'unknown' : 'eligible'
+  }
+  return f
+}
+
+test('releasing a file does not displace a pending worker or waste an independent place', async t => {
+  const { batch, run, probed, prepared, reopen } = fourJobs(t)
+  const original = structuredClone(batch)
+  const { ready, held } = await run()
+  assert.deepEqual(ready.map(item => [item.input.followUp, item.assignment.holder]), [[14, 'one']])
+  assert.deepEqual(probed, [11, 13, 14])
+  assert.deepEqual(prepared, [14])
+  assert.equal(held.find(row => row.number === 13)?.reason, 'check selection')
+  const desk = reopen()
+  assert.deepEqual([11, 12, 13, 14].filter(n => desk.lookup('op-' + n)), [14])
+  assert.equal(desk.lookup('op-14')?.assignment.digest, ready[0].assignment.digest)
+  assert.deepEqual(batch, original)
+})
+
+test('with Y pending, only the first independent ticket for X can take its place', t => {
+  const { batch: source } = fourJobs(t)
+  const catalog = [{ original: 9175, order: 1, needs: [] }, { original: 9176, order: 2, needs: [] }]
+  const workers = ['one', 'two']
+  const constraints = ['free', 'claimed', 'overlap', 'blocked']
+  let cases = 0
+  for (const first of [12, 14]) for (const x of workers) for (const y of workers) {
+    for (const a of constraints) for (const b of constraints) {
+      const batch = structuredClone(source)
+      batch.checked.push(9176)
+      batch.jobs[2].scopes.push('src/shared')
+      const offers = [{ number: 12, worker: x, limit: a }, { number: 14, worker: y, limit: b }]
+      if (first === 14) offers.reverse()
+      for (const { number, worker, limit } of offers) {
+        const job = batch.jobs.find(j => j.number === number)!
+        job.workers = [worker]
+        if (number !== first) job.original = 9176
+        if (limit === 'overlap') job.scopes.push('src/shared')
+        if (limit === 'blocked') job.needs = [11]
+        if (limit === 'claimed') {
+          job.scopes.push('src/claimed')
+          batch.claimed.push('src/claimed')
+        }
+      }
+      batch.jobs.reverse()
+      const calls: number[] = []
+      const result = selectTeam(batch, catalog, () => 10, {
+        pass: 1, history: new Map(),
+        inspect({ number }) {
+          calls.push(number)
+          if (number === 11) return 'declined'
+          return number === 13 ? 'unknown' : 'eligible'
+        },
+      }, () => undefined)
+      // One open seat on X, one taken on Y. Read the two offers in their assigned priority order.
+      const expected = offers.find(candidate => candidate.worker === 'one' && candidate.limit === 'free')
+      assert.deepEqual(result.choices.map(job => [job.number, job.worker]),
+        expected ? [[expected.number, 'one']] : [], JSON.stringify(offers))
+      assert.deepEqual(calls, expected ? [11, 13, expected.number] : [11, 13], JSON.stringify(offers))
+      cases++
+    }
+  }
+  assert.equal(cases, 128)
+})
+
+test('a pending choice still consumes its shared capacity and one fresh start across gateways', async t => {
+  for (const limit of ['budget', 'account', 'intake']) {
+    const { batch, steps, probed, run, reopen } = fourJobs(t)
+    batch.offers.push({ ...batch.offers[1], optionId: 'third', gateway: 'remote',
+      binding: { host: 'remote', instance: 'third', boot: 'current' },
+      budget: limit === 'budget' ? 'y' : 'remote' })
+    if (limit === 'account') {
+      for (const offer of batch.offers.slice(1)) offer.limits = [{ id: 'quota', sampleId: 'q1', remaining: 1 }]
+    }
+    batch.jobs[3].workers = ['third']
+    if (limit === 'intake') {
+      // Even though X is idle after 11 declines, 13 and 14 consume both available starts.
+      const key = { number: 15, id: 'ticket-15', updated: 'r1' }
+      batch.jobs.push({ ...batch.jobs[0], ...key, scopes: ['src/15'] })
+      batch.issues.push({ ...key, open: true, clear: true, pull: null })
+      steps.set(15, { ...steps.get(11)!, branch: 'aiur/15', op: 'op-15' })
+    }
+    const { ready, held } = await run()
+    assert.deepEqual(ready.map(job => job.assignment.holder), limit === 'intake' ? ['third'] : [], limit)
+    assert.deepEqual(probed, limit === 'intake' ? [11, 13, 14] : [11, 13], limit)
+    const waiting = limit === 'intake' ? 15 : 14
+    assert.equal(held.find(row => row.number === waiting)?.reason, limit === 'intake' ? 'intake limit' : 'full')
+    assert.equal(reopen().lookup('op-' + waiting), undefined)
+  }
+})
+
+test('an expired pending route keeps the previous hold instead of inspecting a substitute', async t => {
+  const { batch, host, preflight, run, probed, prepared } = fourJobs(t)
+  let time = 10
+  host.now = () => time
+  batch.offers[1].validUntilMs = 11
+  const inspect = preflight.inspect
+  preflight.inspect = ticket => {
+    if (ticket.number === 13) time = 11
+    return inspect(ticket)
+  }
+  assert.deepEqual((await run()).ready, [])
+  assert.deepEqual(probed, [11, 13])
+  assert.deepEqual(prepared, [])
+})
+
+test('reviews and repairs keep priority over pending work without spending a fresh start', async t => {
+  for (const action of ['review', 'repair'] as const) {
+    const { batch, run, probed } = fourJobs(t)
+    batch.offers.push({ ...batch.offers[0], optionId: 'third', budget: 'z', gateway: 'remote',
+      binding: { host: 'remote', instance: 'third', boot: 'current' }, capabilities: ['code', 'review'] })
+    const writer = action === 'review' ? 'other' : 'third'
+    batch.issues[1].pull = { number: 88, action, writer, head: batch.revision }
+    Object.assign(batch.jobs[1], { operation: action, workers: ['third'], scopes: ['src/12'], pull: 88, head: batch.revision })
+    const { ready } = await run()
+    assert.deepEqual(ready.map(job => [job.input.followUp, job.assignment.holder]), [[12, 'third'], [14, 'one']], action)
+    assert.deepEqual(probed, [11, 13, 14])
+  }
+})
+
+test('a cycle blocks the substitute until resolved, even while the original ticket cools down', async t => {
+  const { batch, preflight, run, probed } = fourJobs(t)
+  preflight.threshold = 1
+  batch.jobs[3].needs = [14]
+  const first = await run()
+  assert.deepEqual(first.ready, [])
+  assert.equal(first.held.find(row => row.number === 14)?.reason, 'dependency cycle')
+  preflight.pass++
+  batch.jobs[3].needs = []
+  const next = await run()
+  assert.equal(next.held.find(row => row.number === 11)?.reason, 'selection cooldown')
+  assert.deepEqual(next.ready.map(job => job.input.followUp), [14])
+  assert.deepEqual(probed, [11, 13, 13, 14])
+})
 
 test('a review or repair cannot inherit a duplicate key when the other job is removed', async t => {
   for (const action of ['review', 'repair'] as const) {
