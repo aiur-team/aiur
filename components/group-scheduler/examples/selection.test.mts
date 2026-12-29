@@ -336,3 +336,24 @@ test('the operation checked before inspection is the one offered to the desk', a
   assert.equal(ready[0]?.assignment.op, 'op-11')
   assert.equal(reopen().lookup('other-key'), undefined)
 })
+
+test('an uncertain worker with two routes stays on Y so a substitute can use X', async t => {
+  for (const state of ['unknown', 'threw'] as const) {
+    const { batch, preflight, run, prepared, reopen } = threeJobs(t)
+    batch.jobs[1].workers = ['one', 'two']
+    batch.offers[0].priority = 1
+    batch.offers[1].priority = 2
+    const original = structuredClone(batch)
+    preflight.inspect = ({ number }) => {
+      if (number === 11) return 'declined'
+      if (number === 13) return 'eligible'
+      if (state === 'threw') throw Error('no answer')
+      return 'unknown'
+    }
+    const result = await run()
+    assert.deepEqual(result.ready.map(r => [r.input.followUp, r.assignment.holder]), [[13, 'one']], state)
+    assert.deepEqual(prepared, [13])
+    assert.equal(reopen().lookup('op-12'), undefined)
+    assert.deepEqual(batch, original)
+  }
+})

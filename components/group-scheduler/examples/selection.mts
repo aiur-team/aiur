@@ -81,6 +81,10 @@ export function selectTeam(
       }
     }
     if (!retry) break
+    for (const job of batch.jobs) {
+      const worker = pinned.get(job.number)
+      if (worker) job.workers = [worker]
+    }
     const next = planTeam(batch, order, now())
     if (next.problem) return next
     // An uncertain choice must keep its exact worker, shared debits and intake place.
