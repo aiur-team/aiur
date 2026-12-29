@@ -54,25 +54,30 @@ async function assignedWork(){
   }})
 }
 const frames=await Promise.all([snapshot(planning),snapshot(planning,true),snapshot(planning,false,37),snapshot(planning,false,0,0),assignedWork()])
-const workerPage=stalled=>snapshot(planning,false,0,1,{configure(read) {
+const workerPage=state=>snapshot(planning,false,0,1,{configure(read) {
   const i=read.current.members.findIndex(member=>member.id==='5')
   const title='Keep the assigned worker visible on a ticket with a title long enough to wrap across several lines'
   const ticket=read.activity.data.tickets[i]
   ticket.title=title
   read.tracker.data[i].values.title=title
-  if(stalled){
-    ticket.pauses=[]
+  if(state!=='paused')ticket.pauses=[]
+  if(state==='stalled'){
     const {repository,grant,revision,executor}=read.current
     read.activity.data.attempts.push({repository,grant,revision,executor,kind:'ticket',
-      id:ticket.id,generation:ticket.generation,stalled,provider:null})
+      id:ticket.id,generation:ticket.generation,stalled:true,provider:null})
   }
 }})
-const longTitle=await workerPage(false)
+const longTitle=await workerPage('paused')
 const models=['Claude','Codex','Codex Preview',undefined].map(model=>({
   ...longTitle,evidence:{...longTitle.evidence,model},
 }))
-const stalled=await workerPage(true)
-models.push({...stalled,evidence:{...stalled.evidence,model:'Aurora'}})
+const stalled=await workerPage('stalled')
+stalled.evidence.model='Aurora'
+const running=await workerPage('running')
+running.evidence.model='Claude'
+running.evidence.source.phase='running'
+running.evidence.source.progress.percent=100
+models.push(stalled,running)
 const closures=await snapshot(planning,true,55,1,{configure(read) {
   // Seventeen new closures above the viewport. One more immediately above the selected ticket.
   for(const [index,row] of read.tracker.data.slice(-18).entries()) {

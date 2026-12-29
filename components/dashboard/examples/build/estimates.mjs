@@ -1,6 +1,46 @@
 // Known values on Kanban cards, through the installed packages. The same reader serves Gantt.
 import assert from 'node:assert/strict'
 
+async function fullProgress(card,percent) {
+  const bar=card.locator('[role=progressbar]')
+  assert.equal(await bar.count(),1)
+  assert.equal(await bar.getAttribute('aria-valuenow'),String(percent))
+  assert.equal(await card.locator('.lr-pg b').textContent(),percent+'%')
+  const name=await card.getAttribute('aria-label')
+  assert.equal(await card.locator('.bd-in').getAttribute('title'),name)
+  assert(name.includes('4s') && name.includes(percent+'%'))
+  const layout=await card.evaluate((el,percent)=>{
+    const box=s=>el.querySelector(s).getBoundingClientRect()
+    const top=box('.bd-top'),state=box('.bd-status span'),time=box('.bd-status span:last-child')
+    const pct=box('.lr-pg b'),bar=box('.bd-bar'),fill=box('.bd-bar i')
+    const near=(a,b)=>Math.abs(a-b)<1
+    const middle=r=>(r.top+r.bottom)/2
+    return {
+      row:near(middle(state),middle(pct)) && near(middle(time),middle(pct)) &&
+        state.width>0 && time.width>0 && state.right<=time.left && time.right<=pct.left,
+      aligned:near(state.left,top.left) && near(pct.right,top.right),
+      below:bar.top>Math.max(state.bottom,pct.bottom) && bar.height>0 && bar.bottom<=box('.bd-in').bottom,
+      across:near(bar.left,top.left) && near(bar.right,top.right),
+      filled:near(fill.width,el.querySelector('.bd-bar').clientWidth*percent/100),
+      contrast:!matchMedia('(forced-colors: active)').matches ||
+        getComputedStyle(el.querySelector('.bd-bar')).backgroundColor!==getComputedStyle(el.querySelector('.bd-bar i')).backgroundColor,
+    }
+  },percent)
+  assert.deepEqual(layout,{row:true,aligned:true,below:true,across:true,filled:true,contrast:true})
+}
+
+async function checkWorkerSpace(card) {
+  const cut=await card.evaluate(el=>{
+    const id=el.querySelector('.bd-id'),original=id.textContent
+    try {
+      id.textContent='#10213'
+      return [...el.querySelectorAll('.bd-id,.kb-meta,.bd-cx,.bd-status span,.lr-pg b')].filter(item=>
+        !item.clientWidth || item.scrollWidth>item.clientWidth+1).map(item=>item.textContent)
+    } finally { id.textContent=original }
+  })
+  assert.deepEqual(cut,[])
+}
+
 export async function workerMarks({page,$,hit,extra,usage}) {
   await hit('[data-ksize=full]')
   const card=$('.kb .bd-card[data-id="5"]')
@@ -14,6 +54,7 @@ export async function workerMarks({page,$,hit,extra,usage}) {
   assert.equal(await image(),'none')
   assert.equal(await card.locator('[tabindex],button,a').count(),0)
   assert.match(await card.getAttribute('aria-label'),/Paused.*Model Claude/)
+  await fullProgress(card,42)
   if(extra==='estimates')assert.equal(await card.locator('.bd-cx').textContent(),'4')
   const geometry=await card.evaluate(el=>{
     const mark=el.querySelector('.bd-ag'), box=mark.getBoundingClientRect()
@@ -61,17 +102,33 @@ export async function workerMarks({page,$,hit,extra,usage}) {
   assert(await update(3))
   assert.equal(await mark.count(),0)
   assert.deepEqual(await size(),original)
-  for(const key of ['wrong-attempt','stale','wrong-grant']){
+  for(const key of ['wrong-attempt','stale','wrong-grant','short']){
     assert(await update(0))
     assert.equal(await mark.count(),1)
     assert(await page.evaluate(name=>window.view.alter(name),key))
     assert.equal(await mark.count(),0)
+    assert.equal(await card.locator('[role=progressbar],.lr-pg b').count(),0)
     assert.doesNotMatch(await card.getAttribute('aria-label'),/Claude|Model/)
   }
+  for(const key of ['missing','old','too-high']){
+    assert(await page.evaluate(name=>window.view.alter(name),key))
+    assert.equal(await card.locator('.lr-pg').count(),0)
+    assert.match(await card.locator('.bd-status').innerText(),/Paused/)
+  }
+  await card.focus()
+  assert(await page.evaluate(()=>window.view.alter('zero')))
+  await fullProgress(card,0)
+  await page.emulateMedia({forcedColors:'active'})
   assert(await update(4))
   assert.equal(await mark.getAttribute('title'),'Aurora · Stalled')
   assert.match(await card.locator('.bd-status').innerText(),/Stalled/)
   assert.match(await card.getAttribute('aria-label'),/Stalled.*Model Aurora/)
+  await fullProgress(card,42)
+  await checkWorkerSpace(card)
+  assert(await update(5))
+  assert(await card.evaluate(el=>document.activeElement===el))
+  await fullProgress(card,100)
+  await checkWorkerSpace(card)
   await page.evaluate(()=>window.view.revoke())
   assert.equal(await $('.kb .bd-ag,.kb .kb-meta').count(),0)
 }

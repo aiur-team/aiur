@@ -1831,8 +1831,27 @@ dialog.tk-backdrop::backdrop {
 .kb-h em { margin-left: auto; font: 600 .68rem "Aiur Build JetBrains Mono", monospace; font-style: normal; letter-spacing: 0; color: var(--muted); }
 .kb .bd-card { position: relative; left: auto; top: auto; width: 100%; transition: opacity .25s, filter .25s; }
 .kb .bd-card.line { height: 2.3em; }
-.kb .bd-card.full .lr-pg { margin-top: auto; }
-.kb .bd-card.full .lr-pg + .bd-status { margin-top: 0; }
+.kb .bd-card.full.now .bd-in:has(.lr-pg) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: .45em;
+}
+.kb .bd-card.full.now :is(.bd-top, .bd-title, .bd-cues, .bd-bar) { grid-column: 1 / -1; }
+.kb .bd-card.full.now .lr-pg { display: contents; }
+.kb .bd-card.full.now .lr-pg + .bd-status {
+  order: 1;
+  margin-top: .55rem;
+  padding: 0;
+  /* Keep the entire elapsed time or leave it in the card name and tooltip. */
+  flex-wrap: wrap !important;
+  line-height: 1.3;
+  max-height: 1lh;
+  overflow: hidden;
+}
+.kb .bd-card.full.now .lr-pg + .bd-status > span:first-child { flex: 1 0 auto; }
+.kb .bd-card.full.now .lr-pg b { order: 2; margin-top: .55rem; font-size: .74em; color: var(--fg); }
+.kb .bd-card.full.now .lr-pg .bd-bar { order: 3; }
 .kb .bd-card.line .lr-pg { flex: none; }
 .kb .bd-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .kb-empty { padding: 14px 6px; text-align: center; font: .68rem "Aiur Build JetBrains Mono", monospace; color: var(--faint); border: 1px dashed var(--line); border-radius: 9px; }
@@ -1862,6 +1881,12 @@ dialog.tk-backdrop::backdrop {
   .bd-card.ag-active .bd-in { border: 2px solid CanvasText; }
   .bd-card.ag-stuck .bd-in { border: 3px double CanvasText; }
   .bd-card.ag-idle .bd-in { border: 1px dotted CanvasText; }
+  .kb .bd-card.full .bd-bar { forced-color-adjust: none; background: Canvas; border: 1px solid CanvasText; }
+  .kb .bd-card.full .bd-bar i { background: CanvasText !important; }
+  @container (max-width: 150px) {
+    .kb .bd-card.full.ag-active .bd-in { padding-inline: calc(.5em - 1px); }
+    .kb .bd-card.full.ag-stuck .bd-in { padding-inline: calc(.5em - 2px); }
+  }
   .bd-card.hl .bd-in, .bd-card.sel .bd-in, .bd-card.feat-on .bd-in { border-color: Highlight; }
 }
 .bd-opt > .ax-mono { width: 14px; height: 14px; border-radius: 50%; font-size: .5rem; }
