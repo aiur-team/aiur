@@ -23,6 +23,9 @@ type Log = ReturnType<typeof recordOperations>
 const failed = (reason: string) => ({ kind: 'unavailable', reason }) as const
 const denied = { kind: 'denied', reason: 'read permit missing or changed' } as const
 
+const validETag = (tag: string | null): tag is string => tag !== null && /^(?:W\/)?"[\x21\x23-\x7e]{1,256}"$/.test(tag)
+const opaque = (tag: string) => tag.replace(/^W\//, '')
+
 async function decode(response: Response) {
   if (!response.body) return
   const chunks: Uint8Array[] = []
@@ -105,11 +108,14 @@ export async function readIssue(input: Reader, log: Log) {
         await response.body?.cancel()
         if (!current()) return denied
         if (expired()) return failed('deadline')
-        if (response.status === 304 && previous) return { kind: 'unchanged', etag: etag ?? previous } as const
+        if (response.status === 304 && previous) {
+          if (!validETag(etag)) return failed('missing or invalid ETag')
+          return { kind: 'conditional', etag } as const
+        }
         return failed('HTTP ' + response.status)
       }
       const body = await decode(response)
-      if (!etag || !/^(?:W\/)?"[\x21\x23-\x7e]{1,256}"$/.test(etag)) return failed('missing or invalid ETag')
+      if (!validETag(etag)) return failed('missing or invalid ETag')
       if (!body || !Number.isSafeInteger(body.number) || typeof body.repository_url !== 'string' ||
           body.repository_url.toLowerCase() !== ('https://api.github.com/repos/' + repo).toLowerCase() ||
           typeof body.title !== 'string' || !body.title.trim() ||
@@ -123,7 +129,7 @@ export async function readIssue(input: Reader, log: Log) {
   }
 
   const first = await request()
-  if (first.kind !== 'page') return first.kind === 'unchanged' ? failed('missing issue') : first
+  if (first.kind !== 'page') return first.kind === 'conditional' ? failed('missing issue') : first
   const supplied = object(object(input.evidence)?.snapshot)
   const snapshot = supplied?.ticket === input.ticket && supplied.revision === first.etag &&
     recent(supplied.observedAtMs, input.now()) ? supplied : undefined
@@ -136,6 +142,8 @@ export async function readIssue(input: Reader, log: Log) {
   const check = await request(ticket.revision)
   if (check.kind === 'denied' || check.kind === 'unavailable') return check
   if (snapshot && !recent(snapshot.observedAtMs, input.now())) return failed('caller snapshot expired during the read')
-  const changed = check.etag !== ticket.revision || (check.kind === 'page' && !isDeepStrictEqual(first.body, check.body))
+  // If-None-Match uses weak comparison (RFC 9110 §13.1.2). Keep the original ETag as the revision.
+  const changed = check.kind === 'conditional' ? opaque(check.etag) !== opaque(ticket.revision)
+    : check.etag !== ticket.revision || !isDeepStrictEqual(first.body, check.body)
   return { kind: changed ? 'stale' as const : 'preview' as const, ticket, snapshot, current, repo }
 }

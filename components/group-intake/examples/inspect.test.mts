@@ -116,9 +116,36 @@ test('stop on the streamed byte limit or deadline and do not retry a failed rech
   assert.equal(lost.calls.length, 2)
 })
 
+test('a 304 can switch ETag strength without changing the original revision or the conditional header', async () => {
+  const strong = '"' + 'a'.repeat(64) + '"', weak = 'W/' + strong
+  for (const [first, second] of [[weak, strong], [strong, weak]]) {
+    const f = fixture()
+    f.reply = n => n === 1 ? Response.json(issue, { headers: { etag: first } })
+      : new Response(null, { status: 304, headers: { etag: second } })
+    const { report, local } = await f.run()
+    assert.equal(report.kind, 'preview')
+    assert.equal(local?.revision, first)
+    assert.equal(new Headers(f.calls[1].init.headers).get('if-none-match'), first)
+    assert.equal(report.evidence?.tracker.coverage.prerequisites, 'unknown')
+    assert.equal(report.evidence?.order, 'unknown')
+  }
+})
+
+test('a 304 with a missing or malformed validator cannot confirm the revision', async () => {
+  for (const tag of [undefined, 'private-etag', 'w/"private-etag"', 'W/W/"private-etag"', '"other", "private-etag"']) {
+    const f = fixture(), reply = f.reply
+    f.reply = n => n === 1 ? reply(n) : new Response(null, { status: 304, headers: tag ? { etag: tag } : undefined })
+    const result = await f.run()
+    assert.equal(result.report.kind, 'unavailable')
+    assert.equal(result.local, undefined)
+  }
+})
+
 test('a changed ETag or conflicting representation is stale alongside the earlier leads', async () => {
   for (const change of [
     () => Response.json(issue, { headers: { etag: '"r2"' } }),
+    () => Response.json(issue, { headers: { etag: '"private-etag"' } }),
+    () => new Response(null, { status: 304, headers: { etag: '"PRIVATE-ETAG"' } }),
     () => new Response(null, { status: 304, headers: { etag: '"r2"' } }),
     () => Response.json({ ...issue, state: 'closed' }, { headers: { etag } }),
   ]) {
@@ -295,6 +322,9 @@ test('the CLI accepts bounded JSON as data and never echoes malformed input', ()
   assert.equal(valid.status, 0, valid.stderr)
   assert.equal(JSON.parse(valid.stdout).evidence.related.examined, 1)
   assert.doesNotMatch(valid.stdout, /private/)
+  const sparse = cli(['--evidence'], '{}')
+  assert.equal(sparse.status, 0, sparse.stderr)
+  assert.match(sparse.stdout, /prerequisites unknown/)
   const invalid = cli(['--evidence'], 'private text')
   assert.equal(invalid.status, 1)
   assert.doesNotMatch(invalid.stderr, /private/)

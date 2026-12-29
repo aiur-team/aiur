@@ -18,9 +18,11 @@ Use this mode only with an existing project read permit and allowance for two fo
 node components/group-intake/examples/inspect.mts --live 'owner/repo#42' --permit owner/repo --local
 ```
 
+If your network requires an approved HTTPS proxy, use `node --use-env-proxy` in place of `node` with the existing proxy environment.
+
 The repository must match exactly. `--permit` states the caller's existing scope. It cannot verify organizational policy or grant access. The command never reads a credential, searches other repositories, follows a redirect, or loads files from the target. For a host with a shared budget or changing visibility, use `inspect` with the host's existing authorized `Reader.send` and `permit`. The permit must return a new generation on any change and `null` on loss.
 
-[GitHub Access](../../github-access/src/access.ts) admits only the literal issue GET here. The public transport uses `https://api.github.com` and at most two responses of 256 KiB each with a shared 10-second deadline. The [Tracker](../../group-tracker/src/github.ts) reads the first response and its ETag. A second GET uses `If-None-Match`. A changed revision or conflicting representation makes the earlier hints stale. A failed recheck, wrong repository, PR, missing ETag or revoked grant gives no ticket detail. No retry, event request, comment read, dependency query or search runs behind the command.
+[GitHub Access](../../github-access/src/access.ts) admits only the literal issue GET here. The public transport uses `https://api.github.com` and at most two responses of 256 KiB each with a shared 10-second deadline. The [Tracker](../../group-tracker/src/github.ts) reads the first response and its ETag. A second GET uses `If-None-Match`. For a 304 response, the quoted ETag value must match exactly and the optional `W/` prefix may differ. The original ETag remains the revision. For a 200 response, the full ETag and issue data must match. A changed revision or conflicting representation makes the earlier hints stale. A failed recheck, wrong repository, PR, missing ETag or revoked grant gives no ticket detail. No retry, event request, comment read, dependency query or search runs behind the command.
 
 ## Use the result
 
