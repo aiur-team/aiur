@@ -37,6 +37,7 @@ const now = 100
 // One authorized viewer, one published message. Simulate storage, the wire and incoming evidence.
 function host() {
   const observations = [], issued = [], lookups = []
+  let reads = 0
   const rows = [
     {source,position:1,role:'assistant',excerpt:'Preview ready',visibility:'visible',toolArguments:'PRIVATE'},
     {source,position:2,role:'tool',excerpt:'PRIVATE',visibility:'hidden'},
@@ -63,8 +64,9 @@ function host() {
   }
 
   function read(selected) {
+    reads++
     if (!same(selected,key)) return {status:'denied'}
-    const exchange = readExchange({source,limit:10},{
+    const exchange = readExchange({source,limit:100},{
       grant:requested=>allowed && same(requested,source) ? {source,revision:String(revision),grant:viewer.grant} : undefined,
       load:scope=>({scope,rows,complete:true}),
     })
@@ -82,13 +84,22 @@ function host() {
         receipt:status.receipt==='consumed' ? {message:id,attempt,turn:status.turn} : null})
     }
     const field = value=>({key,status:'read',observedMs:now,value})
-    return {key,status:'read',revision,history:{chat:{entries,cursor:null,gap:exchange.gaps.length>0}},
+    return {key,status:'read',revision,history:{chat:{entries,cursor:entries.length>60?'past':null,gap:exchange.gaps.length>0}},
       sources:{lifecycle:field({state:'Active',revision:String(revision)}),
         attempt:field({id:attempt,worker,outcome:'running'}),replies:field(replies)}}
   }
 
   return {
     read, issued, lookups,
+    get reads() { return reads },
+    append(count) {
+      for (let i=0;i<count;i++) {
+        const position = rows.length+1
+        const excerpt = 'Reply '+position+' · '+'Check the layout. '.repeat(position%3===0 ? 14 : 1)
+        rows.push({source,position,role:'assistant',excerpt,visibility:'visible'})
+      }
+      return this.change()
+    },
     submit(target,message) {
       if (!authorized(target,message)) return {status:'denied'}
       assert(!publication,'unexpected second publication')
@@ -117,6 +128,123 @@ function host() {
   }
 }
 
+async function checkMap(page,log,input,local,notify) {
+  const map = page.locator('.cv-map'), ticks = map.locator('.mm-b'), tip = map.locator('.mm-tip')
+  const bar = page.getByRole('scrollbar',{name:'Conversation map'})
+  const top = ()=>log.evaluate(el=>el.scrollTop)
+  const tail = ()=>log.evaluate(el=>el.scrollHeight-el.scrollTop-el.clientHeight)
+
+  // A fixture the size of the public sample. The map does not copy the message text.
+  await notify(local.append(4))
+  await expect(ticks).toHaveCount(6)
+  await expect(bar).toHaveCount(0)
+  await map.locator('.k-op').hover()
+  await expect(tip).toHaveText('Operator · 2 of 6')
+  await expect(map).toHaveText('Operator · 2 of 6')
+  await expect(tip).toBeInViewport()
+  await expect(log).not.toContainText('PRIVATE')
+  const prior = await map.elementHandle()
+  await notify(local.append(70))
+  await expect(bar).toBeInViewport()
+  await expect(ticks).toHaveCount(60)
+  await expect(map.locator('.k-op')).toHaveCount(0)
+  assert.equal(await prior.evaluate(el=>el.isConnected || el.textContent!==''),false)
+  await expect.poll(tail).toBe(0)
+  await expect(bar).toHaveAttribute('aria-controls',await log.getAttribute('id'))
+  const reads = local.reads
+  await bar.focus()
+  await expect(tip).toBeVisible()
+  await bar.press('Home')
+  await expect.poll(top).toBe(0)
+  await expect(bar).toHaveAttribute('aria-valuenow','0')
+  await expect(bar).toHaveAttribute('aria-valuetext','Agent · 1 of 60')
+  await expect(tip).toHaveText('Agent · 1 of 60')
+  await bar.press('ArrowDown')
+  assert.equal(await top(),40)
+  await bar.press('ArrowUp')
+  assert.equal(await top(),0)
+  await bar.press('PageDown')
+  assert.equal(await top(),await log.evaluate(el=>el.clientHeight))
+  await bar.press('PageUp')
+  assert.equal(await top(),0)
+  await bar.press('End')
+  assert.equal(await tail(),0)
+  await expect(bar).toBeFocused()
+  const viewport = map.locator('.mm-vw')
+  const bottom = (await viewport.boundingBox()).y
+  await input.fill('Draft stays here')
+  await ticks.nth(12).click()
+  await expect(log.getByRole('article').nth(12)).toBeInViewport()
+  await expect(input).toBeFocused()
+  assert((await viewport.boundingBox()).y<bottom)
+  const box = await map.boundingBox(), x = box.x+box.width/2
+  await page.mouse.move(x,box.y+2)
+  await page.mouse.down()
+  assert.equal(await top(),0)
+  await page.mouse.move(x-120,box.y+box.height+10)
+  assert.equal(await tail(),0,'a drag outside the track still scrolls the transcript')
+  await page.mouse.up()
+  await page.mouse.move(x,box.y+2)
+  assert.equal(await tail(),0,'pointer release ends the drag')
+
+  await log.getByRole('button',{name:'Earlier'}).click()
+  await expect(ticks).toHaveCount(16)
+  await expect(map.locator('.k-op')).toHaveCount(1)
+  await expect(log).toBeFocused()
+  await expect(log.getByRole('button',{name:'Earlier'})).toBeVisible()
+  await bar.press('Home')
+  assert.equal(await top(),0)
+  await log.getByRole('button',{name:'Newer'}).click()
+  await expect(ticks).toHaveCount(60)
+  await expect(map.locator('.k-op')).toHaveCount(0)
+  await expect(input).toHaveValue('Draft stays here')
+  assert.equal(local.reads,reads,'map navigation and local paging never request new evidence')
+
+  await input.focus()
+  await ticks.nth(25).click()
+  const anchor = await log.evaluate(el=>{
+    const top = el.getBoundingClientRect().top
+    const row = Array.from(el.querySelectorAll('article')).find(row=>row.getBoundingClientRect().bottom>top)
+    return {text:row.querySelector('p').textContent,offset:row.getBoundingClientRect().top-top}
+  })
+  const line = log.getByText(anchor.text,{exact:true})
+  const displacement = ()=>line.evaluate((el,offset)=>Math.abs(
+    el.parentElement.getBoundingClientRect().top-el.closest('.cv-log').getBoundingClientRect().top-offset
+  ),anchor.offset)
+  await page.setViewportSize({width:820,height:720})
+  await expect.poll(displacement).toBeLessThanOrEqual(1)
+  await notify(local.append(1))
+  const jump = page.getByRole('button',{name:'New messages'})
+  await expect(jump).toBeVisible()
+  await expect.poll(displacement).toBeLessThanOrEqual(1)
+  await expect(input).toHaveValue('Draft stays here')
+  await expect(input).toBeFocused()
+  await jump.click()
+  await expect(log).toBeFocused()
+  await expect(log).toContainText('Reply 79')
+  await expect.poll(tail).toBe(0)
+  await page.setViewportSize({width:1440,height:820})
+  await expect.poll(tail).toBe(0)
+  await bar.press('Home')
+  await expect(tip).toBeVisible()
+  const old = await map.elementHandle()
+  await page.evaluate(()=>window.reopen({actor:'next viewer',grantRevision:'v2'}))
+  await expect(input).toHaveValue('')
+  await expect.poll(tail).toBe(0)
+  await page.evaluate(()=>window.lateResize())
+  assert.deepEqual(await old.evaluate(el=>[
+    el.isConnected,el.textContent,el.querySelectorAll('.mm-b').length,
+    el.dispatchEvent(new KeyboardEvent('keydown',{key:'Home',cancelable:true})),
+  ]),[false,'',0,true])
+  assert.equal(await page.evaluate(()=>window.observed()),1)
+  await bar.press('Escape')
+  await expect(map).toHaveCount(0)
+  assert.equal(await page.evaluate(()=>window.observed()),0)
+  await page.evaluate(()=>window.reopen())
+  await expect(input).toHaveValue('Draft stays here')
+  await expect.poll(tail).toBe(0)
+}
+
 async function check(browser,width,theme,interrupt=false) {
   const phone = width<=390, errors = [], local = host()
   const page = await browser.newPage({offline:true,serviceWorkers:'block',colorScheme:theme,
@@ -133,9 +261,22 @@ async function check(browser,width,theme,interrupt=false) {
       errors.push('network request')
       return route.abort()
     })
-    let sends = 0, late, lookupFailure
+    let sends = 0, late, lookupFailure, earlier = 0
+    await page.addInitScript(()=>{
+      const active = new Set(), Native = ResizeObserver
+      window.ResizeObserver = class extends Native {
+        constructor(report) { super(report); this.report = report }
+        observe(target,options) { active.add(this);super.observe(target,options) }
+        disconnect() {
+          if (active.delete(this)) window.lateResize = ()=>this.report([],this)
+          super.disconnect()
+        }
+      }
+      window.observed = ()=>active.size
+    })
     const pause = Promise.withResolvers()
     await page.exposeFunction('readTicket',local.read)
+    await page.exposeFunction('readEarlier',()=>{ earlier++;return {status:'unavailable'} })
     await page.exposeFunction('lookupChat',(target,query)=>{
       const reply = local.lookup(target,query)
       if (lookupFailure==='lost') throw Error('Lookup reply lost')
@@ -155,7 +296,7 @@ async function check(browser,width,theme,interrupt=false) {
       const drafts = new Map()
       let selected, retire
       const open = build.ticketPanel({
-        read:key=>window.readTicket(key),earlier:async()=>({status:'unavailable'}),
+        read:key=>window.readTicket(key),earlier:()=>window.readEarlier(),
         subscribe(_key,notify) { window.notify=notify; return ()=>{ delete window.notify } },
       },()=>now,{chat:build.ticketChat({
         drafts:{
@@ -175,12 +316,12 @@ async function check(browser,width,theme,interrupt=false) {
         send:(target,message)=>window.sendChat(target,message),
         lookup:(target,query)=>window.lookupChat(target,query),
       })})
-      window.reopen = ()=>{
+      window.reopen = (change={})=>{
         window.life?.abort()
         const life = window.life = new AbortController()
         selected = true
         retire = window.interruptEdit = window.interruptSend = false
-        open({key,viewer,root:document.querySelector('main'),title:'Layout',signal:life.signal,
+        open({key,viewer:{...viewer,...change},root:document.querySelector('main'),title:'Layout',signal:life.signal,
           current:()=>selected && !life.signal.aborted,close:()=>life.abort()})
       }
       window.reopen()
@@ -198,6 +339,13 @@ async function check(browser,width,theme,interrupt=false) {
     await expect(log).toContainText('Preview ready')
     await expect(log).toContainText('Some entries are unavailable')
     await expect(log).not.toContainText('PRIVATE')
+    const map = page.locator('.cv-map')
+    await expect(map.locator('.mm-b')).toHaveCount(1)
+    if (phone) await expect(map).toBeHidden()
+    else {
+      await expect(map).toBeVisible()
+      await expect(map).not.toHaveRole('scrollbar')
+    }
     await expect(page.locator('body')).toHaveCSS('color-scheme',theme)
     await expect(input).toBeInViewport()
     await input.fill('First draft')
@@ -270,14 +418,29 @@ async function check(browser,width,theme,interrupt=false) {
     await notify(local.change(turn))
     await expect(reply).toContainText('Operator · consumed')
     await expect(reply).toHaveCount(1)
+    await expect(map.locator('.mm-b')).toHaveCount(2)
+    await expect(map.locator('.k-op')).toHaveCount(1)
+    if (!phone) await checkMap(page,log,input,local,notify)
 
     await input.fill('Late draft')
     await press('Send')
     await expect.poll(()=>sends).toBe(2)
+    if (!phone) {
+      await map.press('Home')
+      await map.locator('.mm-b').first().hover()
+      await page.mouse.down()
+      await expect(map.locator('.mm-tip')).toBeVisible()
+    }
     await notify(local.revoke())
+    if (!phone) await page.mouse.up()
     pause.resolve()
     await expect.poll(()=>late).toEqual({status:'denied'})
     await expect(input).toHaveCount(0)
+    await expect(map).toHaveCount(0)
+    await page.evaluate(()=>window.lateResize())
+    await expect(map).toHaveCount(0)
+    assert.equal(await page.evaluate(()=>window.observed()),0)
+    assert.equal(earlier,0)
     await expect(page.locator('dialog').getByRole('status')).toHaveText('You have no access to this ticket')
     assert.doesNotMatch(await page.locator('dialog').textContent(),/Preview ready|Check the layout|Late draft|PRIVATE/)
     assert.equal(local.read(key).status,'denied')

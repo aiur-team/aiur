@@ -94,7 +94,7 @@ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
 .bm-act:empty { display:none; }
 .build-body .bdm .tk-close { display:grid; place-items:center; padding:0; margin-left:0; width:34px; height:34px; border-radius:8px; }
 .bdm button:hover:enabled { cursor:pointer; }
-.bdm button:focus-visible,.cv-log:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+.bdm button:focus-visible,.cv-log:focus-visible,.cv-map:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
 .bm-tabs { display:flex; padding:.45rem 1.4rem 0; gap:.2rem; overflow-x:auto; border-bottom:1px solid var(--line); flex:none; }
 .bm-tabs:empty { display:none; }
 .tk-backdrop .bm-tab,.tk-backdrop .cv-more {
@@ -149,6 +149,37 @@ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
 .bm-verdict[data-verdict=needs_changes] strong { color:var(--block-ink); }
 .bm-open { color:var(--muted); font-size:1.15rem; }
 .cv-main { position:relative; flex:1; min-height:0; min-width:0; display:flex; flex-direction:column; }
+.cv-page { display:flex; flex:1; min-height:0; min-width:0; }
+.cv-page .cv-log { position:relative; min-width:0; }
+.cv-map {
+  display:none; position:relative; flex:0 0 clamp(56px,10%,116px); margin-block:8px;
+  background:color-mix(in srgb,var(--surface) 55%,var(--bg-2)); user-select:none;
+}
+@container ticket (min-width:42rem) and (min-height:26rem) { .cv-map { display:block; } }
+.cv-map[role=scrollbar] { cursor:pointer; touch-action:none; }
+.cv-map .mm { position:absolute; inset:0 8px; }
+.mm-b {
+  position:absolute; left:0; border-radius:1px;
+  background:color-mix(in srgb,var(--fg) 23%,transparent);
+}
+.mm-b.k-op { left:auto; right:0; width:46%; background:color-mix(in srgb,var(--accent) 65%,transparent); }
+.mm-b.k-activity { left:32%; width:36%; }
+.mm-vw {
+  position:absolute; inset-inline:0; pointer-events:none; box-sizing:border-box;
+  background:color-mix(in srgb,var(--fg) 7%,transparent);
+  border-block:1px solid color-mix(in srgb,var(--fg) 25%,transparent);
+}
+.mm-tip {
+  position:absolute; right:calc(100% + 6px); transform:translateY(-50%); z-index:1;
+  padding:.35rem .6rem; border-radius:8px; white-space:nowrap; pointer-events:none;
+  font:600 .7rem "Aiur Build JetBrains Mono",monospace; color:var(--fg);
+  background:var(--surface-3); box-shadow:0 8px 22px #0005;
+}
+@media (forced-colors:active) {
+  .mm-b { border-top:2px solid CanvasText; }
+  .mm-b.k-op { border-color:Highlight; }
+  .mm-vw { background:transparent; border-color:Highlight; }
+}
 .tk-backdrop .cv-jump {
   align-self:center; flex:none; margin:.2rem 0 .5rem; min-height:38px; padding:.45rem .8rem;
   background:var(--bg-2); color:var(--accent-ink); border:1px solid var(--accent);
@@ -223,7 +254,7 @@ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
   .tk-backdrop .cv-in textarea { max-height:max(38px,15cqh); overflow:auto; }
   .cv-main:has(.cv-jump:not([hidden])):has(.tk-request > details:not([open])) {
     display:grid; grid-template:minmax(0,1fr) auto auto / auto minmax(0,1fr);
-    .cv-log,.tk-chat { grid-column:1/-1; }
+    .cv-page,.tk-chat { grid-column:1/-1; }
     .cv-jump { margin:0 .4rem; }
     .tk-request { max-height:none; margin:0 .35rem; }
     .tk-request summary { padding-inline:.3rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
