@@ -141,7 +141,7 @@
     { "parallel": "Follow the same build", "paths": [
       { "label": "Creator", "actions": [
         {"component": "dashboard", "owner": "BO-48", "actor": "Creator", "kind": "Human", "title": "Open the project dashboard", "detail": "Follow the current build. Viewing saved status does not wake the workers."},
-        {"component": "dashboard", "owner": "BO-58", "actor": "Creator", "kind": "Human", "title": "Trace ticket activity and blockers", "detail": "Follow the build order. Open a ticket to check what ran, what needed help and what remains unverified."},
+        {"component": "dashboard", "owner": "BO-58", "actor": "Creator", "kind": "Human", "title": "Trace build order, activity and blockers", "detail": "Follow the build order. Open a ticket to check what ran, what needed help and what remains unverified."},
         {"component": "chat", "owner": "BO-60", "actor": "Creator", "kind": "Human", "title": "Open a ticket and chat with its agent", "detail": "Read the checks and conversation for the selected ticket. Ask the worker a question without approving a change."},
         {"component": "usage", "owner": "BO-22", "actor": "Creator", "kind": "Human", "title": "Check token use by ticket", "detail": "Compare the original attempt with retries and reviews. Missing totals remain unknown."},
         {"component": "fleet", "owner": "BO-39", "actor": "Creator", "kind": "Human", "title": "Check gateway status and capacity", "detail": "See which gateways are online and how recently each reported. A stale count cannot authorize another launch.", "checkpoint": "gateway"},

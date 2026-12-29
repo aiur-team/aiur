@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { activeTickets, api, chain, filterTasks, observation, prepare, productMap, productProgress, project, workLinks } from '../src/build-order/model.ts'
 import { layout, table } from '../src/build-order/graph.ts'
 import { ticketRelations } from '../src/build-order/ui.ts'
+import { dashboardSnapshot } from '../dashboard/snapshot.ts'
 import { refresh, resume } from '../src/build-order/sync.ts'
 
 const {plan,saved}=JSON.parse(readFileSync(new URL('../public/build/snapshot.json',import.meta.url),'utf8'))
@@ -31,6 +32,21 @@ test('Dashboard uses the actual close time, independent of a later comment or a 
   const leap='2024-02-29T15:13:42.001Z'
   assert.equal(observation({...issue,state:'closed',closed_at:leap}).closedAt,leap)
   assert.throws(()=>observation({...issue,state:'closed',closed_at,created_at:date}))
+})
+
+test('Publish the last complete read, including a closure observed during a refresh',async()=>{
+  const closed_at=new Date(now+1000).toISOString()
+  const row={...issue,state:'closed',state_reason:'completed',updated_at:closed_at,closed_at}
+  const samples=[now,now+2000]
+  const next=await refresh(plan,saved,async url=>payload(String(url).includes('/issues?')?[row]:[]),
+    ()=>samples.shift()!)
+  assert.equal(next.checked,new Date(now+2000).toISOString())
+  assert.ok(dashboardSnapshot(plan,next).by.get(issue.number)?.closedAt===closed_at)
+  for(const value of [undefined,new Date(now+3000).toISOString()]){
+    const issues=next.issues.map(entry=>entry.n===issue.number?{...entry,closedAt:value}:entry)
+    assert.throws(()=>dashboardSnapshot(plan,{...next,issues}))
+  }
+  assert.throws(()=>dashboardSnapshot(plan,{...next,checked:'2026-02-31T12:00:00Z'}))
 })
 
 test('Active totals exclude deferred devices and their final report without hiding the full graph',()=>{

@@ -1,11 +1,11 @@
-import { mountBuild, type BuildHost } from '../../components/dashboard/src/build.ts'
-import { buildList } from '../../components/dashboard/src/build-list.ts'
-import { buildGantt } from '../../components/dashboard/src/build-gantt.ts'
-import { buildOrder } from '../../components/dashboard/src/build-order.ts'
-import { buildTimeline } from '../../components/dashboard/src/build-timeline.ts'
-import { isPublicTimestamp, publicPlan } from '../../components/dashboard/examples/build/public-plan.ts'
-import { publicTicket } from '../../components/dashboard/examples/build/public-ticket.ts'
-import { project, type Plan, type Saved } from '../src/build-order/model'
+import { mountBuild, type BuildHost } from '../vendor/v1/components/dashboard/src/build.ts'
+import { buildList } from '../vendor/v1/components/dashboard/src/build-list.ts'
+import { buildGantt } from '../vendor/v1/components/dashboard/src/build-gantt.ts'
+import { buildOrder } from '../vendor/v1/components/dashboard/src/build-order.ts'
+import { buildTimeline } from '../vendor/v1/components/dashboard/src/build-timeline.ts'
+import { dashboardSnapshot } from './snapshot'
+import { publicTicket } from '../vendor/v1/components/dashboard/examples/build/public-ticket.ts'
+import type { Plan, Saved } from '../src/build-order/model'
 import { exampleExecutor } from './executor'
 import { exampleFleet } from './fleet'
 import { exampleUsage } from './usage'
@@ -40,11 +40,7 @@ function followTheme() {
 function preview({ plan, saved }: Snapshot) {
   const scope = [plan.sha, ...plan.tickets.map(ticket => ticket.n)].join('/')
   if (scope !== __PUBLIC_PLAN__) throw Error('Dashboard and snapshot have different builds')
-  if (!isPublicTimestamp(saved.checked) || saved.issues.length !== plan.tickets.length)
-    throw Error('Incomplete public observations')
-  const { data, by } = project(plan, saved)
-  const at = Date.parse(saved.checked)
-  const { binding, stamp, now, read, order } = publicPlan(data, at, plan.sha)
+  const { data, by, at, host: { binding, stamp, now, read, order } } = dashboardSnapshot(plan, saved)
   const fleet = exampleFleet(data, stamp, at)
   const times: BuildHost['times'] = ({ id, generation }) => {
     const row = by.get(Number(id))
@@ -61,7 +57,7 @@ function preview({ plan, saved }: Snapshot) {
   const graph = buildOrder({
     read: () => order,
     async load() {
-      const { reviewOrder } = await import('../../components/group-build-order/renderer/review.ts')
+      const { reviewOrder } = await import('../vendor/v1/components/group-build-order/renderer/review.ts')
       return { reviewOrder: (root, visible, open) => reviewOrder(root, { ...visible, issues }, open) }
     },
   })
@@ -108,9 +104,12 @@ function preview({ plan, saved }: Snapshot) {
   document.addEventListener('keydown', event => {
     if (menu.open && event.key === 'Escape') dismiss()
   }, { signal })
-  document.addEventListener('pointerdown', event => {
-    if (!menu.contains(event.target as Node)) menu.open = false
-  }, { signal })
+  const closeOutside = (event: Event) => {
+    if (menu.open && !menu.contains(event.target as Node)) menu.open = false
+  }
+  document.addEventListener('pointerdown', closeOutside, { signal })
+  document.addEventListener('focusin', closeOutside, { signal })
+  window.addEventListener('blur', () => { menu.open = false }, { signal })
   followTheme()
 }
 

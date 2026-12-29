@@ -1,5 +1,5 @@
-import { buildUsage, type UsageSample } from '../../components/dashboard/src/build-usage.ts'
-import type { BuildStamp } from '../../components/dashboard/src/build.ts'
+import { buildUsage, type UsageSample } from '../vendor/v1/components/dashboard/src/build-usage.ts'
+import type { BuildStamp } from '../vendor/v1/components/dashboard/src/build.ts'
 
 const minute = 60_000
 

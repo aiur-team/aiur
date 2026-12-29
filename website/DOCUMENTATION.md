@@ -94,7 +94,9 @@ git restore --source=origin/v1 -- "$R/library/src/catalog.json" \
 git restore --source=origin/v1 -- components/dashboard/pulls.ts components/documentation-site/src/publication.ts
 git restore --source=origin/v1 -- components/verify/src/page.ts components/verify/src/view.ts \
   components/verify/src/page.css components/verify/examples/public.json
-node website/scripts/dashboard-source.mjs | git restore --source=origin/v1 --pathspec-from-file=-
+mkdir -p website/vendor/v1
+mapfile -t dashboard < <(node website/scripts/dashboard-source.mjs)
+git archive origin/v1 -- "${dashboard[@]}" | tar -x -C website/vendor/v1
 node website/scripts/check-v1-source.mjs --pin
 (cd website && npx --no-install tsx scripts/build-order.mts --plan)
 node website/scripts/check-homepage.mjs --write
@@ -191,7 +193,7 @@ To refresh the chart, follow [the Dashboard example](https://github.com/aiur-tea
 
 `/docs/v1/build-order#verify` opens [Verify](docs-app/components/VerifyDashboard.vue) on a saved PR review. Share a selected rule and path with a fragment like `#verify?rule=runner&path=challenge`. Mirror only the read-only view, its stylesheet and the public examples from the same pinned tree. [Validate saved history](docs-app/components/verify-history.data.ts) before bundling. Publish reviewed summaries and traces only. Keep checker code on V1 and current PR status in Tests.
 
-The homepage and [Dashboard view](https://aiur.team/docs/v1/build-order#dashboard) embed the same [browser host](dashboard/main.ts) at `/dashboard/`. Publish it with the root site. The [allowlist](scripts/dashboard-source.mjs) pins the V1 Dashboard and its browser dependencies. The host projects the saved public plan, using true issue closure times. A merged PR alone cannot complete a ticket. Agents, conversations, commands, progress and quota readings are examples in memory. Never include private messages or service connections. To check the integrated paths, build both apps and run `npm run preview` in `website`.
+The homepage and [Dashboard view](https://aiur.team/docs/v1/build-order#dashboard) embed the same [browser host](dashboard/main.ts) at `/dashboard/`. Publish it with the root site. The [allowlist](scripts/dashboard-source.mjs) pins the V1 Dashboard and its browser dependencies. Keep the imported files in `website/vendor/v1` byte-identical to V1. Edit the originals on V1. Remove retired paths from the import when the allowlist changes. The site rejects extra files, missing sources and changed bytes. The host projects the saved public plan, using true issue closure times. A merged PR alone cannot complete a ticket. Agents, conversations, commands, progress and quota readings are examples in memory. Never include private messages or service connections. To check the integrated paths, build both apps and run `npm run preview` in `website`.
 
 Use the case identifiers in the four V0 reports to connect the original result, replay and owning V1 issue. [PortChecks](docs-app/components/PortChecks.vue) reads the reviewed inputs locally. Its ten follow-ups link to the later PRs and describe the remaining limits. Search for a workflow, case, component, issue or PR. Two cases can point to the same change.
 

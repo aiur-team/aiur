@@ -1,15 +1,15 @@
-@import '../../components/dashboard/styles/build-fonts.css';
-@import '../../components/dashboard/styles/build.css';
-@import '../../components/dashboard/styles/build-usage.css';
-@import '../../components/dashboard/styles/build-fleet.css';
-@import '../../components/dashboard/styles/build-ticket.css';
-@import '../../components/dashboard/styles/build-executor.css';
-@import '../../components/dashboard/styles/build-timeline.css';
-@import '../../components/dashboard/styles/build-gantt.css';
-@import '../../components/dashboard/styles/build-list.css';
-@import '../../components/group-build-order/styles/review.css';
-@import '../../components/dashboard/styles/build-order.css';
-@import '../../components/dashboard/examples/build/public-ticket.css';
+@import '../vendor/v1/components/dashboard/styles/build-fonts.css';
+@import '../vendor/v1/components/dashboard/styles/build.css';
+@import '../vendor/v1/components/dashboard/styles/build-usage.css';
+@import '../vendor/v1/components/dashboard/styles/build-fleet.css';
+@import '../vendor/v1/components/dashboard/styles/build-ticket.css';
+@import '../vendor/v1/components/dashboard/styles/build-executor.css';
+@import '../vendor/v1/components/dashboard/styles/build-timeline.css';
+@import '../vendor/v1/components/dashboard/styles/build-gantt.css';
+@import '../vendor/v1/components/dashboard/styles/build-list.css';
+@import '../vendor/v1/components/group-build-order/styles/review.css';
+@import '../vendor/v1/components/dashboard/styles/build-order.css';
+@import '../vendor/v1/components/dashboard/examples/build/public-ticket.css';
 
 body { margin:0; background:#18191a; font-family:"Aiur Build Space Grotesk",system-ui,sans-serif }
 #unavailable { max-width:26rem; margin:24vh auto; padding:1.45rem; color:#ebdbb2 }

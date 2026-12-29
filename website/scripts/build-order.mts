@@ -1,7 +1,8 @@
 // The site builds offline. Only an explicit maintainer refresh talks to GitHub.
 import { readFileSync, writeFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
-import { capture, prepare, productMap, project, root } from '../src/build-order/model.ts'
+import { capture, prepare, productMap, root } from '../src/build-order/model.ts'
+import { dashboardSnapshot } from '../dashboard/snapshot.ts'
 import { normalized, refresh } from '../src/build-order/sync.ts'
 
 const read = (file: string | URL) => JSON.parse(readFileSync(file, 'utf8'))
@@ -32,7 +33,7 @@ if (mode === '--from') {
 function verify() {
   const { prs } = saved
   assert.deepEqual(saved,normalized(plan,saved))
-  const {data,edges,groups}=project(plan,saved)
+  const {data,edges,groups}=dashboardSnapshot(plan,saved)
   assert.equal(edges,tracker.verified_edges)
   assert.equal(data.length,Object.keys(tracker.issues).length)
   for (const t of data) assert.equal(t.n,tracker.issues[t.id])
