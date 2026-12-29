@@ -3,13 +3,14 @@
 // The session owner, permissions, observation channel and provider are fixtures.
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { appendFileSync, chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync,
   renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { stripTypeScriptTypes } from 'node:module'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { test } from 'node:test'
+import { isDeepStrictEqual } from 'node:util'
 import type { Binding, Provider, Saved, Store } from '../src/public-session.ts'
 import type { Receipt, Recovery } from '../src/recovery.ts'
 
@@ -17,6 +18,25 @@ const hash = (bytes: Buffer | string) => createHash('sha256').update(bytes).dige
 const read = (file: string) => JSON.parse(readFileSync(file, 'utf8'))
 const write = (file: string, data: unknown) => writeFileSync(file, JSON.stringify(data))
 const subject = "import {test} from 'node:test'; import assert from 'node:assert/strict'; test('trim',()=>assert.equal(' x','x'))"
+
+// The fixture owns one exclusive thread and one submission. The reader attests to coverage from its start.
+type Intent = { binding: Binding, threadId: string, clientId: string }
+type History = {
+  account: string, threadId: string, exclusive: boolean, fromStart: boolean, nextCursor: string | null
+  turns: { id: string, itemsView: string, items: { type: string, id: string, clientId?: string }[] }[]
+}
+
+function originalTurn(intent: Intent, record: Receipt, turnId: string | undefined, history?: History) {
+  if (!history || !isDeepStrictEqual(intent.binding, record.binding) || history.account !== intent.binding.account ||
+      !intent.threadId || history.threadId !== intent.threadId || record.session !== intent.threadId ||
+      history.exclusive !== true || history.fromStart !== true || history.nextCursor !== null ||
+      record.turn !== 1 || !turnId || history.turns.length !== 1) return false
+  const [turn] = history.turns
+  if (turn.id !== turnId || turn.itemsView !== 'full') return false
+  const [input, ...rest] = turn.items
+  return !!input?.id && input.type === 'userMessage' && !!intent.clientId && input.clientId === intent.clientId &&
+    !rest.some(item => item.type === 'userMessage')
+}
 
 // Only the parent test loads the packer. The isolated client gets every
 // Runner operation from the installed package.
@@ -38,6 +58,13 @@ async function client(action: string) {
     },
   }
   let permitted = true, inspected = false
+  let example: History | undefined
+  let cancellations = 0
+  function respond(value: unknown) {
+    // Recovery catches provider errors. Check side effects after it returns.
+    assert.equal(cancellations, 0, 'lookup cannot cancel')
+    console.log(JSON.stringify(value))
+  }
   const recovery: Recovery = {
     reservations, sessions,
     access() {
@@ -45,11 +72,15 @@ async function client(action: string) {
       if (inspected && action === 'late-revoke') permitted = false
       return grant
     },
-    cancel: async () => assert.fail('lookup cannot cancel'),
+    async cancel() { cancellations++; assert.fail('lookup cannot cancel') },
     async lookup(binding, _, access) {
       if (action === 'offline') return
-      const record: Receipt = read(path('receipt'))
+      const { turnId, ...record }: Receipt & { turnId?: string } = read(path('receipt'))
       assert.deepEqual(record.binding, binding)
+      if (record.turn || existsSync(path('intent'))) {
+        const history = example ?? read(path('history'))
+        if (!originalTurn(read(path('intent')), record, turnId, history)) return
+      }
       if (access === 'status') {
         delete record.outputDigest
         delete record.answerRef
@@ -60,10 +91,19 @@ async function client(action: string) {
   }
   if (action === 'launch-status') {
     const reader: Recovery = { ...recovery, access: () => 'status' }
-    console.log(JSON.stringify(await runner.recoverAttempt(process.argv[5], 0, reader)))
+    respond(await runner.recoverAttempt(process.argv[5], 0, reader))
     return
   }
   const job = read(path('job'))
+  if (action === 'histories') {
+    const cases: Record<string, History> = read(path('cases'))
+    for (const [name, candidate] of Object.entries(cases)) {
+      example = candidate
+      assert.equal(await runner.recoverAttempt(job.key, 0, recovery), 'uncertain', name)
+    }
+    respond(Object.keys(cases))
+    return
+  }
   if (action !== 'start') {
     const result = await reproduceFailure(runner, job, { kind: 'recover', recovery,
       observe() {
@@ -73,7 +113,7 @@ async function client(action: string) {
         return read(path('observation'))
       },
     })
-    console.log(JSON.stringify(result))
+    respond(result)
     return
   }
   const payload = () => {
@@ -100,7 +140,13 @@ async function client(action: string) {
     async receipts() { return [] },
     async deliver() { assert.fail('no skills in this synthetic example') },
     async turn(session, input) {
+      const clientId = randomUUID()
+      write(path('intent'), { binding: opened, threadId: session, clientId } satisfies Intent)
       appendFileSync(path('turns'), '1')
+      const turnId = randomUUID()
+      write(path('accepted'), { account: opened.account, threadId: session, exclusive: true, fromStart: true, nextCursor: null,
+        turns: [{ id: turnId, itemsView: 'full', items: [{ type: 'userMessage', id: randomUUID(), clientId }] }],
+      } satisfies History)
       assert.ok(input.remainingMs > 0 && input.remainingMs <= 30_000)
       // The fixture agent can see the task, never the expected file bytes.
       assert.doesNotMatch(input.prompt, /trim: failed/)
@@ -118,14 +164,14 @@ async function client(action: string) {
       assert.equal(head.status, 0)
       write(path('observation'), { attempt: opened.attempt, turn: 1, ...payload(), revision: head.stdout.trim(),
         test: name, subjectExit: run.status, finishedMs: Date.now(), snapshot: path('work'), publication })
-      write(path('receipt'), { binding: opened, session, turn: 1, ...payload(),
+      write(path('receipt'), { binding: opened, session, turn: 1, turnId, ...payload(),
         disposition: 'Terminal', exit: 0, outcome: 'answer', answerRef, outputDigest: hash(report),
-        events: [] } satisfies Receipt)
+        events: [] } satisfies Receipt & { turnId: string })
       process.exit(74) // accepted, caller lost before the reply reached Runner
     },
   }
   const result = await reproduceFailure(runner, job, { kind: 'start', recovery, provider })
-  console.log(JSON.stringify(result))
+  respond(result)
 }
 
 if (process.argv[2] === 'fixture-client') {
@@ -218,6 +264,54 @@ if (process.argv[2] === 'fixture-client') {
   call('start', 74)
   const receipt = read(path('receipt'))
   assert.equal(receipt.binding.effort, 'high')
+  assert.deepEqual(recover(), { kind: 'unverified' }, 'missing history cannot tie the accepted turn to the original input')
+  const turnStatus = () => JSON.parse(call('launch-status', 0, job.key))
+  assert.equal(turnStatus(), 'uncertain')
+  writeFileSync(path('history'), '{"turns":[')
+  assert.equal(turnStatus(), 'uncertain', 'truncated history must not terminate the reader')
+  const intent: Intent = read(path('intent')), accepted: History = read(path('accepted'))
+  assert.deepEqual(intent.binding, receipt.binding)
+  const [turn] = accepted.turns, [first] = turn.items
+  assert.equal(turn.id, receipt.turnId)
+  assert.equal(first.clientId, intent.clientId)
+  assert.notEqual(first.id, first.clientId)
+  const other = { ...first, id: 'other', clientId: 'another' }
+  const steering = [other, first]
+  assert(steering.some(item => item.clientId === intent.clientId), 'a label search would wrongly confirm a steering input')
+  const one = (patch: Partial<typeof turn>) => ({ ...accepted, turns: [{ ...turn, ...patch }] })
+  const cases: Record<string, History> = {
+    empty: { ...accepted, turns: [] },
+    fallback: { ...accepted, threadId: 'replacement' },
+    account: { ...accepted, account: 'different' },
+    shared: { ...accepted, exclusive: false },
+    tail: { ...accepted, fromStart: false },
+    page: { ...accepted, nextCursor: 'more' },
+    summary: one({ itemsView: 'summary' }),
+    unloaded: one({ itemsView: 'notLoaded', items: [] }),
+    differentTurn: one({ id: 'other' }),
+    laterTurn: { ...accepted, turns: [turn, { ...turn, id: 'other' }] },
+    missing: one({ items: [] }),
+    differentInput: one({ items: [other] }),
+    noLabel: one({ items: [{ ...first, clientId: undefined }] }),
+    noIdentity: one({ items: [{ ...first, id: '' }] }),
+    output: one({ items: [{ ...first, type: 'agentMessage' }] }),
+    steering: one({ items: steering }),
+    duplicate: one({ items: [first, { ...first, id: 'second' }] }),
+    extraInput: one({ items: [first, other] }),
+  }
+  write(path('cases'), cases)
+  assert.deepEqual(JSON.parse(call('histories')), Object.keys(cases))
+  t.diagnostic(Object.keys(cases).length + ' incomplete or conflicting histories remained uncertain in one offline reader')
+  assert.ok(!existsSync(path('reads')))
+  // History becomes available after the reply was lost. Neither the key nor the original deadline changes.
+  renameSync(path('accepted'), path('history'))
+  assert.deepEqual(turnStatus(), { attempt: receipt.binding.attempt, disposition: 'Terminal', events: [] })
+  write(path('intent'), { ...intent, binding: { ...intent.binding, role: 'other' } })
+  assert.equal(turnStatus(), 'uncertain')
+  write(path('intent'), intent)
+  write(path('receipt'), { ...receipt, turnId: undefined })
+  assert.equal(turnStatus(), 'uncertain')
+  write(path('receipt'), receipt)
   assert.equal(JSON.parse(call('start')).kind, 'recover')
   assert.equal(JSON.parse(call('offline')).kind, 'unverified')
   assert.equal(JSON.parse(call('status')).kind, 'unverified')
