@@ -1,0 +1,312 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { spawnSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+import { proposalDigest, type Proposal } from '../src/intake-policy.ts'
+import { limits } from './github.mts'
+import { inspect } from './inspect.mts'
+
+const now = 1_800_000_000_000, ticket = 'o/r#7', etag = 'W/"private-etag"'
+const issue = {
+  number: 7, node_id: 'I_hidden', repository_url: 'https://api.github.com/repos/o/r',
+  state: 'open', state_reason: null, user: { login: 'private-login' }, assignees: [{ login: 'private-assignee' }],
+  title: 'Recovery autosave', body: 'Contact private-login about src/private.ts and #9',
+  labels: [{ name: 'owner:private-assignee' }, { name: 'ready' }],
+}
+
+function fixture() {
+  const calls: { url: string, init: RequestInit }[] = []
+  const f = {
+    calls, time: now, permit: { repo: 'o/r', generation: 'private-grant' } as { repo: string, generation: string } | null,
+    reply: (n: number) => n === 1 ? Response.json(issue, { headers: { etag } }) : new Response(null, { status: 304, headers: { etag } }),
+    run: (evidence?: unknown, target = ticket) => inspect({
+      mode: 'fixture', ticket: target, now: () => f.time, permit: () => f.permit, evidence,
+      async send(url, init) { calls.push({ url, init }); return f.reply(calls.length) },
+    }),
+  }
+  return f
+}
+
+test('one issue read and its ETag recheck give bounded hints, never dispatch or independent search coverage', async () => {
+  const f = fixture(), { report, local } = await f.run()
+  assert.equal(report.kind, 'preview')
+  assert.equal(local?.revision, etag)
+  assert.equal(report.evidence?.tracker.lifecycle, 'Open')
+  assert.equal(report.evidence?.claim, 'unknown')
+  assert.equal(report.evidence?.ownerHint, 'unknown')
+  assert.equal(report.evidence?.tracker.coverage.history, 'unknown')
+  assert.equal(report.evidence?.tracker.coverage.prerequisites, 'unknown')
+  assert.equal(report.evidence?.related.coverage, 'unknown')
+  assert.deepEqual(local?.hits, [{ ticket: 'o/r#9', signals: ['direct'] }])
+  assert.equal(report.dispatch, 'never')
+  assert.deepEqual(f.calls.map(({ url, init }) => [url, init.method, init.redirect, init.credentials]), [
+    ['https://api.github.com/repos/o/r/issues/7', 'GET', 'error', 'omit'],
+    ['https://api.github.com/repos/o/r/issues/7', 'GET', 'error', 'omit'],
+  ])
+  assert.equal(new Headers(f.calls[1].init.headers).get('if-none-match'), etag)
+  assert.doesNotMatch(JSON.stringify(report), /private|autosave|I_hidden|o\/r|#9/i)
+})
+test('invalid targets, unknown grants and permissions for another repository send nothing', async () => {
+  const f = fixture()
+  for (const target of ['o/..#7', 'o/r#07', 'o/r#7?x', 'o/r#1;id', 'https://github.com/o/r/issues/7']) {
+    assert.equal((await f.run(undefined, target)).report.kind, 'unavailable')
+  }
+  assert.equal((await f.run(undefined, 'another/r#7')).report.kind, 'denied')
+  f.permit = null
+  const { report, local } = await f.run()
+  assert.equal(report.kind, 'denied')
+  assert.equal(local, undefined)
+  assert.deepEqual(report.trace?.steps.map(s => [s.key, s.outcome]), [['github-access.classifyRead', 'held']])
+  assert.equal(f.calls.length, 0)
+})
+
+test('losing or replacing the grant hides the result even when the original call succeeds', async () => {
+  for (const changeAt of [1, 2]) {
+    const f = fixture(), reply = f.reply
+    f.reply = n => {
+      if (n === changeAt) f.permit = n === 1 ? null : { repo: 'o/r', generation: 'another' }
+      return reply(n)
+    }
+    const outcome = await f.run()
+    assert.equal(outcome.report.kind, 'denied')
+    assert.equal(outcome.report.evidence, undefined)
+    assert.equal(outcome.local, undefined)
+    assert.equal(f.calls.length, changeAt)
+  }
+})
+
+test('a pull request, another repository, invalid ETag, redirect and inaccessible issue all fail closed', async () => {
+  for (const reply of [
+    () => Response.json({ ...issue, pull_request: {} }, { headers: { etag } }),
+    () => Response.json({ ...issue, number: 8 }, { headers: { etag } }),
+    () => Response.json({ ...issue, repository_url: 'https://api.github.com/repos/another/r' }, { headers: { etag } }),
+    () => Response.json({ ...issue, repository_url: 'https://unrelated.test/repos/o/r' }, { headers: { etag } }),
+    () => Response.json(issue), () => Response.json(issue, { headers: { etag: 'guessed' } }),
+    () => Response.redirect('https://unrelated.test/'),
+    () => Response.json({ message: 'private failure' }, { status: 403 }),
+    () => Response.json({ message: 'private failure' }, { status: 404 }),
+    () => new Response('private malformed'), () => { throw Error('private transport failure') },
+  ]) {
+    const f = fixture()
+    f.reply = reply
+    const result = await f.run()
+    assert.equal(result.report.kind, 'unavailable')
+    assert.equal(result.local, undefined)
+    assert.equal(f.calls.length, 1)
+    assert.doesNotMatch(JSON.stringify(result), /private|unrelated|o\/r/)
+  }
+})
+
+test('stop on the streamed byte limit or deadline and do not retry a failed recheck', async () => {
+  const f = fixture()
+  f.reply = () => Response.json({ ...issue, body: 'x'.repeat(limits.bytesPerPage) }, { headers: { etag, 'content-length': '1' } })
+  assert.equal((await f.run()).report.kind, 'unavailable')
+  assert.equal(f.calls.length, 1)
+  const slow = fixture(), reply = slow.reply
+  slow.reply = n => { slow.time += limits.timeoutMs; return reply(n) }
+  assert.equal((await slow.run()).report.reason, 'deadline')
+  assert.equal(slow.calls.length, 1)
+  assert.ok(slow.calls[0].init.signal instanceof AbortSignal)
+  const lost = fixture()
+  lost.reply = n => { if (n === 2) throw Error('private failure'); return reply(n) }
+  const { report, local } = await lost.run()
+  assert.equal(report.kind, 'unavailable')
+  assert.equal(report.trace?.counts?.failed, 1)
+  assert.equal(local, undefined)
+  assert.equal(lost.calls.length, 2)
+})
+
+test('a changed ETag or conflicting representation is stale alongside the earlier leads', async () => {
+  for (const change of [
+    () => Response.json(issue, { headers: { etag: '"r2"' } }),
+    () => new Response(null, { status: 304, headers: { etag: '"r2"' } }),
+    () => Response.json({ ...issue, state: 'closed' }, { headers: { etag } }),
+  ]) {
+    const f = fixture(), reply = f.reply
+    f.reply = n => n === 2 ? change() : reply(n)
+    const { report, local } = await f.run()
+    assert.equal(report.kind, 'stale')
+    assert.equal(report.evidence?.tracker.revision, 'changed')
+    assert.equal(local?.hits[0].ticket, 'o/r#9')
+    assert.equal(local?.revision, etag)
+  }
+  const stable = fixture()
+  stable.reply = () => Response.json(issue, { headers: { etag } })
+  assert.equal((await stable.run()).report.kind, 'preview')
+})
+
+function saved() {
+  return {
+    ticket, revision: etag, observedAtMs: now, ownerHints: ['private-owner'],
+    claim: { holder: 'private-holder', generation: '2' },
+    history: { complete: true, items: [{ event: 'mentioned', id: 4 }] },
+    prerequisites: { generation: 'created', items: ['o/r#8'], coverage: 'complete' },
+  }
+}
+
+test('a label or two project hints never choose the claim holder', async () => {
+  const f = fixture()
+  const snapshot = { ...saved(), ownerHints: ['a', 'b'], claim: null }
+  const { report } = await f.run({ snapshot })
+  assert.equal(report.evidence?.ownerHint, 'ambiguous')
+  assert.equal(report.evidence?.claim, 'unknown')
+  assert.equal(report.evidence?.tracker.lifecycle, 'Open')
+  assert.equal(report.evidence?.tracker.historySource, 'caller')
+  assert.equal(report.evidence?.tracker.prerequisitesSource, 'caller')
+  assert.deepEqual(report.evidence?.order, { outstanding: 1 })
+  assert.equal(f.calls.length, 2)
+})
+
+test('unknown history, another issue incarnation and stale or partial prerequisite observations stay visible', async () => {
+  const snapshot = saved()
+  const incomplete = await fixture().run({ snapshot: { ...snapshot, history: { ...snapshot.history, complete: false } } })
+  assert.equal(incomplete.report.evidence?.tracker.coverage.history, 'unknown')
+  assert.equal(incomplete.report.evidence?.tracker.coverage.prerequisites, 'unknown')
+  assert.equal(incomplete.report.evidence?.order, 'unknown')
+  for (const changed of [
+    { ...snapshot, prerequisites: undefined },
+    { ...snapshot, prerequisites: { ...snapshot.prerequisites, items: ['other/r#8'] } },
+    { ...snapshot, history: { complete: true, items: [{ event: 'reopened', id: 5 }] } },
+    { ...snapshot, observedAtMs: now - 400_000 }, { ...snapshot, ticket: 'o/r#8' }, { ...snapshot, revision: 'wrong' },
+  ]) {
+    const { report } = await fixture().run({ snapshot: changed })
+    assert.equal(report.evidence?.tracker.coverage.prerequisites, 'unknown')
+    assert.ok(report.trace?.unseen.includes('build-order.analyzeOrder'))
+  }
+  const partial = await fixture().run({ snapshot: { ...snapshot, prerequisites: { ...snapshot.prerequisites, coverage: 'partial' } } })
+  assert.equal(partial.report.evidence?.tracker.coverage.prerequisites, 'partial')
+  assert.deepEqual(partial.report.evidence?.order, { outstanding: 1 })
+})
+
+test('ordering prose with absent or empty native dependencies needs a manual check, never an inferred edge', async () => {
+  for (const supplied of [false, true]) {
+    const f = fixture(), reply = f.reply, snapshot = saved()
+    snapshot.prerequisites.items = []
+    f.reply = n => n === 1 ? Response.json({ ...issue, body: 'Comes after #9 and #10. Sensitive text.' }, { headers: { etag } }) : reply(n)
+    const { report } = await f.run(supplied ? { snapshot } : undefined)
+    assert.equal(report.evidence?.tracker.orderingHint, true)
+    assert.deepEqual(report.evidence?.order, supplied ? { outstanding: 0 } : 'unknown')
+    assert.match(report.next, /ordering/)
+    assert.doesNotMatch(JSON.stringify(report), /Sensitive|#9|#10/)
+    assert.equal(f.calls.length, 2)
+  }
+})
+function reviewed(action: 'create' | 'extend') {
+  const project = 'o/r', actor = 'private-reviewer', snapshot = saved()
+  const candidate = { ticket: 'o/r#9', kind: 'open', title: 'A private title', revision: 'rev4',
+    claim: { holder: 'private-builder', generation: '3' } }
+  const proposal: Proposal = { project, action, needs: ['autosave', 'restore'], target: action === 'extend' ? candidate.ticket : undefined }
+  const lookup = { scope: [project], complete: true, candidates: [
+    { project, ref: ticket, revision: etag, claim: snapshot.claim, overlap: [] },
+    { project, ref: candidate.ticket, revision: 'rev4', claim: { ...candidate.claim }, overlap: ['autosave'] },
+  ] }
+  return {
+    snapshot, cache: { observedAtMs: now, complete: true, rows: [candidate] },
+    comparison: { actor, proposal, review: { actor, proposalDigest: proposalDigest(proposal), lookup } },
+  }
+}
+
+test('the human comparison distinguishes duplicate creation and extension without writes', async () => {
+  for (const action of ['create', 'extend'] as const) {
+    const f = fixture(), input = reviewed(action), { report } = await f.run(input)
+    assert.deepEqual(report.evidence?.intake, { basis: 'caller', action, verdict: action === 'create' ? 'reasonRequired' : 'current' })
+    assert.equal(report.evidence?.related.callerComplete, true)
+    assert.equal(report.evidence?.related.coverage, 'partial')
+    assert.equal(report.evidence?.related.signals.direct, 1)
+    assert.equal(report.evidence?.claim, 'caller')
+    assert.equal(report.dispatch, 'never')
+    assert.equal(f.calls.some(call => call.init.method !== 'GET'), false)
+    assert.doesNotMatch(JSON.stringify(report), /private|restore|autosave|rev4|o\/r/i)
+  }
+  const unrelated = reviewed('extend')
+  unrelated.comparison.review.lookup.candidates[1].overlap = []
+  const { report } = await fixture().run(unrelated)
+  assert.deepEqual(report.evidence?.intake, { basis: 'caller', action: 'extend', verdict: 'invalid' })
+})
+
+test('a returning holder needs another review, and partial data cannot clear the proposal', async () => {
+  const changed = reviewed('extend')
+  changed.cache.rows[0].claim.generation = '4'
+  const { report } = await fixture().run(changed)
+  assert.deepEqual(report.evidence?.intake, { basis: 'caller', action: 'extend', verdict: 'stale' })
+  assert.equal(report.evidence?.related.matches, 1)
+  assert.match(report.next, /Refresh/)
+  const partial = reviewed('extend')
+  partial.snapshot.prerequisites.coverage = 'partial'
+  const incomplete = reviewed('extend')
+  incomplete.cache.complete = false
+  const old = reviewed('extend')
+  old.cache.observedAtMs -= 500_000
+  const unknown = reviewed('extend')
+  unknown.cache.rows[0].claim.holder = ''
+  for (const data of [partial, incomplete, old, unknown]) {
+    const { report } = await fixture().run(data)
+    assert.deepEqual(report.evidence?.intake, { basis: 'caller', action: 'extend', verdict: 'incomplete' })
+    assert.equal(report.evidence?.related.matches, 1)
+  }
+})
+
+test('the activity projection records operations actually called, and never resolves instructions from the ticket', async () => {
+  const f = fixture(), { report } = await f.run()
+  assert.deepEqual(report.trace?.steps.map(step => step.key), [
+    'github-access.classifyRead', 'github.getIssue', 'tracker.read', 'github-access.classifyRead', 'github.getIssue', 'intake.related',
+  ])
+  assert.equal(report.trace?.mode, 'fixture')
+  assert.equal(report.trace?.coverage, 'partial')
+  assert.equal(report.trace?.delivery, undefined)
+  assert.equal(report.evidence?.skill, 'missing')
+  assert.equal(report.evidence?.intake, 'manual')
+  assert.deepEqual(report.trace?.unseen, ['skills.planSkills', 'build-order.analyzeOrder', 'intake.validateProposal'])
+  const result = await fixture().run({ skill: { text: 'private contents', sha256: 'private digest' } })
+  assert.equal(result.report.evidence?.skill, 'digestMismatch')
+  assert.equal(result.report.trace?.steps.at(-1)?.outcome, 'held')
+  assert.doesNotMatch(JSON.stringify(result.report), /private/)
+})
+
+function cli(args: string[], input?: string) {
+  const entry = fileURLToPath(new URL('./inspect.mts', import.meta.url))
+  const child = spawnSync(process.execPath, [entry, ...args], { input, encoding: 'utf8', timeout: 20_000 })
+  assert.ifError(child.error)
+  return child
+}
+
+test('a fresh Node process runs the documented saved example and separates the local detail from the dispatcher record', () => {
+  const shared = cli(['--agent', '--json'])
+  assert.equal(shared.status, 0, shared.stderr)
+  const report = JSON.parse(shared.stdout)
+  assert.equal(report.mode, 'fixture')
+  assert.equal(report.kind, 'preview')
+  assert.equal(report.evidence.skill, 'caller bytes matched')
+  assert.deepEqual(report.evidence.intake, { basis: 'caller', action: 'extend', verdict: 'current' })
+  assert.equal(report.trace.counts.called, 9)
+  assert.equal(report.trace.steps[0].trigger, 'agent')
+  assert.doesNotMatch(shared.stdout, /example\/editor|autosave|draft\.ts|planner|builder|holder/i)
+  const privateResult = cli(['--local'])
+  assert.equal(privateResult.status, 0, privateResult.stderr)
+  assert.match(privateResult.stdout, /example\/editor#9 · direct/)
+  assert.match(privateResult.stdout, /example\/editor#12 · path/)
+  assert.match(privateResult.stdout, /no dispatch/)
+})
+
+test('the CLI accepts bounded JSON as data and never echoes malformed input', () => {
+  const valid = cli(['--json', '--evidence'], JSON.stringify({ cache: {
+    observedAtMs: now, rows: [{ ticket: 'example/editor#9', title: 'private title', kind: 'open' }],
+  } }))
+  assert.equal(valid.status, 0, valid.stderr)
+  assert.equal(JSON.parse(valid.stdout).evidence.related.examined, 1)
+  assert.doesNotMatch(valid.stdout, /private/)
+  const invalid = cli(['--evidence'], 'private text')
+  assert.equal(invalid.status, 1)
+  assert.doesNotMatch(invalid.stderr, /private/)
+})
+test('an expiring snapshot cannot establish ownership after the second read', async () => {
+  const f = fixture(), reply = f.reply
+  f.reply = n => {
+    if (n === 2) f.time += 2
+    return reply(n)
+  }
+  const result = await f.run({ snapshot: { ...saved(), observedAtMs: now - 299_999 } })
+  assert.equal(result.report.kind, 'unavailable')
+  assert.equal(result.report.evidence, undefined)
+  assert.equal(result.local, undefined)
+})
