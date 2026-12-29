@@ -30,7 +30,7 @@ export type BuildProjects = {
   theme?: Theme
 }
 type Offer = { choice: Readonly<ProjectChoice>, text: string, available: boolean }
-type Opening = { choice: Readonly<ProjectChoice>, life: AbortController, build?: Exclude<ReturnType<typeof mountBuild>, string> }
+type Opening = { choice: Readonly<ProjectChoice>, life: AbortController, signal: AbortSignal, build?: Exclude<ReturnType<typeof mountBuild>, string> }
 
 const unavailable = 'Projects unavailable.', none = 'No projects are available.'
 const missing = 'That project is not available. Choose another.'
@@ -141,22 +141,25 @@ export function mountBuildProjects(root: HTMLElement, host: BuildProjects) {
 
   function read() {
     if (!alive()) return false
+    // Host code can refresh while it is read. Then the newer list already holds, so use that one.
     const mine = ++reading, live = () => mine === reading && alive()
     let next: Offer[] | undefined
     clearTimeout(timer)
     try {
-      const value = host.list(), now = host.now()
-      if (!live()) return false
+      const value = host.list()
+      if (!live()) return alive()
+      const now = host.now()
+      if (!live()) return alive()
       if (value && value.actor === viewer.actor && value.account === viewer.account) {
         const { expiresAtMs } = value, rows = offers(value.projects)
-        if (!live()) return false
+        if (!live()) return alive()
         if (count(now) && count(expiresAtMs) && now < expiresAtMs) {
           timer = window.setTimeout(refresh,Math.min(2_147_483_647,expiresAtMs-now))
           next = rows
         }
       }
     } catch { /* An unreadable list, or one without a deadline, grants nothing. */ }
-    if (!live()) return false
+    if (!live()) return alive()
     held = next
     return true
   }
@@ -180,7 +183,9 @@ export function mountBuildProjects(root: HTMLElement, host: BuildProjects) {
       notice = reason(target,missing)
       return draw(inside)
     }
-    const opening: Opening = active = { choice, life:new AbortController() }
+    // One signal for both ends, so an older abort listener cannot reach Build after the session ended.
+    const life = new AbortController()
+    const opening: Opening = active = { choice, life, signal:AbortSignal.any([source,life.signal]) }
     const current = () => active === opening && alive()
     // Access can change whenever host code runs. Only the grant that was asked for may show an answer.
     const still = () => {
@@ -196,7 +201,7 @@ export function mountBuildProjects(root: HTMLElement, host: BuildProjects) {
     if (!current()) return
     // Report a failure without its private reason.
     let build: ProjectBuild | null = null
-    try { build = await host.open(choice,opening.life.signal) } catch { /* Shown below. */ }
+    try { build = await host.open(choice,opening.signal) } catch { /* Shown below. */ }
     if (!still()) return
     try {
       const bound = build && bind(build,opening)
@@ -217,13 +222,13 @@ export function mountBuildProjects(root: HTMLElement, host: BuildProjects) {
   }
 
   // Read each checked field once and mount that value. The host keeps its own object, methods and optional parts.
-  function bind(build: ProjectBuild, { choice,life }: Opening): BuildHost | undefined {
+  function bind(build: ProjectBuild, { choice,signal }: Opening): BuildHost | undefined {
     const { actor,account,project,repository,instance,grantRevision,executor,epoch,grant } = build.binding
     const binding = { actor,account,project,repository,instance,grantRevision,executor,epoch,grant }
-    if (build.signal !== life.signal || build.history || epochs.has(epoch) || actor !== viewer.actor ||
+    if (build.signal !== signal || build.history || epochs.has(epoch) || actor !== viewer.actor ||
         account !== viewer.account || !sameProject(binding,choice) || !sameGrant(choice,binding)) return
     const pinned = {
-      binding,theme,signal:life.signal,history:undefined,
+      binding,theme,signal,history:undefined,
       now:() => build.now(), current:() => build.current(), read:filter => build.read(filter),
       get times() { const run = build.times; return run && ((key: Parameters<typeof run>[0]) => run.call(build,key)) },
       get ticket() { const show = build.ticket; return show && ((item: Parameters<typeof show>[0]) => show.call(build,item)) },

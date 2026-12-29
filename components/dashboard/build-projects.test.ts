@@ -608,6 +608,97 @@ test('an old button asks an ended session nothing', async t => {
   }
 })
 
+test('a list that refreshes while it is read does not lose the opening', async t => {
+  // The nested refresh happens in one read: before the project is asked for, after the answer or after the mount.
+  for (const at of [1,2,3]) for (const via of ['list','now'] as const) for (const change of ['same','removed','rotated'] as const) {
+    const h = await setup(t), { list,now } = h.host, [a,b] = h.choices, id = JSON.stringify({ at,via,change })
+    let reads = 0, nested = false, done = false
+    h.host.list = () => {
+      if (!nested) reads++
+      return list()
+    }
+    const during = () => {
+      if (done || reads !== at) return
+      done = nested = true
+      h.state.choices = change === 'same' ? [a,b] : change === 'removed' ? [b] : [{ ...a,grantRevision:'b' },b]
+      h.view.refresh()
+      nested = false
+    }
+    if (via === 'now') h.host.now = () => { during(); return now() }
+    else {
+      const counted = h.host.list
+      h.host.list = () => { const value = counted(); during(); return value }
+    }
+    // The first read belongs to the click, so start counting at the opening.
+    reads = -1
+    await h.pick('Project A')
+    await h.settled()
+    assert(done,id)
+    assert.notEqual(h.note(),'Opening…',id)
+    assert.equal(h.boards(),change === 'removed' ? 0 : 1,id)
+    assert.equal(h.text().includes('Project A'),change !== 'removed',id)
+    if (change === 'same') assert.equal(h.openings.length,1,id)
+    if (change === 'removed') assert(h.openings.every(item => item.choice.repository === 'studio/a'),id)
+    if (change === 'rotated') assert.equal(h.views.at(-1)!.view.stamp.grantRevision,'b',id)
+  }
+})
+
+test('a list that ends the session is not asked the time', async t => {
+  const h = await setup(t), { list } = h.host
+  h.host.list = () => { h.view.dispose(); return list() }
+  let asked = 0
+  h.host.now = () => { asked++; return 0 }
+  assert.equal(h.view.refresh(),false)
+  assert.equal(asked,0)
+  assert.equal(h.root.children.length,0)
+})
+
+test('an earlier abort listener reaches no project action', async t => {
+  type Held = Awaited<ReturnType<typeof opened>>
+  const click = (h: Held, css: string) => h.root.querySelector(css)!.dispatchEvent(new Event('click'))
+  const actions: [string,(h: Held) => unknown][] = [
+    ['current',h => h.views[0].view.current()],
+    ['open',h => {
+      const { view } = h.views[0], row = Object.values(view.board.sections).flat()[0]
+      view.open(row.id,row.identity.generation,view.root)
+    }],
+    ['refresh',h => h.view.refresh()],
+    ['switch',h => click(h,'.bp-switch')],
+    ['choose',h => click(h,'.bp-choice')],
+  ]
+  for (const [name,act] of actions) for (const pending of [false,true]) {
+    if (pending && ['current','open','switch'].includes(name)) continue
+    const life = new AbortController(), calls: string[] = [], id = name + pending
+    let early = () => {}, during: string[] | undefined, ended: boolean | undefined
+    // This listener is older than every listener of the project host.
+    life.signal.addEventListener('abort',() => early())
+    const h = await setup(t,['A','B'],{ signal:life.signal })
+    h.state.held = true
+    await h.pick('Project A')
+    const { reply,host:build,signal } = h.openings[0], log = <T>(call: string, value: T) => { calls.push(call); return value }
+    const { list,now } = h.host, { read,current } = build
+    build.read = filter => log('read',read(filter))
+    build.current = () => log('current',current())
+    build.ticket = () => log('ticket',undefined)
+    h.host.list = () => log('list',list())
+    h.host.now = () => log('now',now())
+    if (!pending) { reply.resolve(build); await h.settled(); assert.equal(h.boards(),1,id) }
+    early = () => {
+      calls.length = 0
+      ended = signal.aborted
+      act(h as Held)
+      during = [...calls]
+    }
+    life.abort()
+    if (pending) { reply.resolve(build); await h.settled() }
+    assert.equal(ended,true,id + ' the opening ends with the session')
+    assert.deepEqual(during,[],id)
+    assert.deepEqual(calls,[],id)
+    assert.equal(h.root.children.length,0,id)
+    assert.equal(h.openings.length,1,id)
+  }
+})
+
 test('the viewer and request keep fields that a copy would miss', async t => {
   class Account { get actor() { return viewer.actor } get account() { return viewer.account } }
   const named = await setup(t,['A'],{ viewer:new Account() })
