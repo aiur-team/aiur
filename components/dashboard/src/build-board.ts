@@ -165,6 +165,20 @@ function planned(row: Ticket, board?: Kanban) {
   return { names, text, mark, overridden:row.sec === 'plan' && overridden }
 }
 
+function workerMark(model: string, density: Density, state?: string) {
+  const compact = density === 'line'
+  const mark = node('span', compact ? 'bd-lg ax-mono' : 'bd-ag')
+  mark.setAttribute('aria-hidden','true')
+  mark.title = !compact && state ? model + ' · ' + state : model
+  const initial = Array.from(model)[0].toUpperCase()
+  if (compact) mark.textContent = initial
+  else {
+    mark.dataset.model = model
+    mark.append(node('span','ax-mono',initial))
+  }
+  return mark
+}
+
 /** @internal */
 export function card(row: Ticket, density: Density, open?: Open, value?: Reading,
   compactProgress: 'meter' | 'label' = 'meter', board?: Kanban) {
@@ -201,12 +215,7 @@ export function card(row: Ticket, density: Density, open?: Open, value?: Reading
   if (density === 'line') {
     inner.append(node('span', 'bd-dot'), id, title)
     if (badges.length) inner.append(cue(badges[0] + (badges.length > 1 ? ' +' + (badges.length - 1) : '')))
-    if (Model) {
-      const mono = node('span','bd-lg ax-mono',Array.from(Model)[0].toUpperCase())
-      mono.title = Model
-      mono.setAttribute('aria-hidden','true')
-      inner.append(mono)
-    }
+    if (Model) inner.append(workerMark(Model,density))
     if (value && compactProgress === 'meter') inner.append(meter(value))
   } else {
     const top = node('div', 'bd-top')
@@ -233,6 +242,10 @@ export function card(row: Ticket, density: Density, open?: Open, value?: Reading
     }
   }
   el.append(inner)
+  if (Model && density === 'full') {
+    el.classList.add('has-ag')
+    el.append(workerMark(Model,density,Agent))
+  }
   if (open) {
     labelled(el, inner.title, 'button')
     el.tabIndex = 0

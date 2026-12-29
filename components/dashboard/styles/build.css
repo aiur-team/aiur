@@ -1954,6 +1954,50 @@ button.aiur-shell__item { font: revert-layer; min-width: 0; }
 :scope[data-palette] .kb .bd-card.unsorted { --ec: var(--muted); }
 .kb-meta { margin-left: auto; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 600 .74em "Aiur Build JetBrains Mono", monospace; color: var(--muted); }
 .kb-meta + .bd-cx { margin-left: .35em; }
+.kb .has-ag .kb-meta:last-child { margin-right: 1.25em; }
+.kb .bd-ag {
+  position: absolute;
+  top: -.6em;
+  right: -.6em;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 1.85em;
+  height: 1.85em;
+  border-radius: 50%;
+  border: 1px solid var(--line-strong);
+  background: var(--bg-2);
+  box-shadow: var(--shadow-sm);
+  pointer-events: none;
+}
+.kb .bd-ag .ax-mono {
+  display: grid;
+  place-items: center;
+  width: 1.5em;
+  height: 1.5em;
+  color: var(--fg);
+  font: 700 .77em/1 "Aiur Build JetBrains Mono", monospace;
+}
+.kb .ag-active .bd-ag {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 24%, var(--bg-2));
+  box-shadow: 0 0 0 2px var(--accent-soft), 0 0 12px color-mix(in srgb, var(--accent) 60%, transparent);
+}
+.kb .ag-stuck .bd-ag {
+  border-color: var(--block);
+  background: color-mix(in srgb, var(--block) 26%, var(--bg-2));
+  box-shadow: 0 0 0 2px var(--block-soft), 0 0 12px color-mix(in srgb, var(--block) 60%, transparent);
+}
+.kb .ag-idle .bd-ag { border-color: var(--line); background: var(--surface-3); box-shadow: none; }
+:scope[data-theme="light"] .kb :is(.ag-active, .ag-stuck) .bd-ag {
+  box-shadow: 0 0 0 2px var(--surface), 0 0 8px color-mix(in srgb, currentColor 20%, transparent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .kb .ag-active .bd-ag { animation: bdAg 3.6s ease-in-out infinite; }
+}
+@keyframes bdAg {
+  50% { box-shadow: 0 0 0 2px var(--accent-soft), 0 0 4px color-mix(in srgb, var(--accent) 30%, transparent); }
+}
 .kb-values { padding-inline: .25rem; font: .74em "Aiur Build JetBrains Mono", monospace; color: var(--muted); overflow-wrap: anywhere; }
 .kb .bd-lg.ax-mono { display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); font-weight: 700; }
 .kb .ag-active .bd-in { border-color: var(--accent); box-shadow: 0 0 8px var(--accent-soft); }

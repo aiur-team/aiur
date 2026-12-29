@@ -39,6 +39,8 @@ Use **Ticket** to find **In progress** work, including paused tickets. **Queued*
 
 **Model** uses an optional public `model` display name alongside `key` and `source` in the held run reading. Never pass an account or provider identifier as a model. **Agent** shows confirmed running or waiting attempts with the same pause and stall cues as Live agents. Both use matching, unexpired assignment evidence. No current choices leaves that menu disabled. Refresh when a reading changes.
 
+Full Kanban cards show the worker’s public name and initial. Load `@aiur/dashboard/build-usage.css` for the bundled Claude and Codex icons. The name and badge disappear together when the assignment expires.
+
 The desktop **Build** badge counts tickets with a running agent across the authorized snapshot, before filters. Zero means none running. The badge disappears without a run reader or if any in-progress ticket lacks current evidence.
 
 ## Commands
