@@ -1882,8 +1882,9 @@ dialog.tk-backdrop::backdrop {
   .bd-card.ag-stuck .bd-in { border: 3px double CanvasText; }
   .bd-card.ag-idle .bd-in { border: 1px dotted CanvasText; }
   .kb .bd-card.full .bd-bar { forced-color-adjust: none; background: Canvas; border: 1px solid CanvasText; }
-  .kb .bd-card.full .bd-bar i { background: CanvasText !important; }
-  @container (max-width: 150px) {
+  /* Stalled cards carry an important fill in the optional view themes. */
+  :scope .kb .bd-card.full.now .lr-pg .bd-bar i { background: CanvasText !important; }
+  @container (max-width: 180px) {
     .kb .bd-card.full.ag-active .bd-in { padding-inline: calc(.5em - 1px); }
     .kb .bd-card.full.ag-stuck .bd-in { padding-inline: calc(.5em - 2px); }
   }
@@ -2057,7 +2058,7 @@ button.aiur-shell__item { font: revert-layer; min-width: 0; }
   .kb .bd-card.line .bd-id { max-width: 4.5em; }
   .kb .bd-card.line:has(.bd-q) .bd-lg { display: none; }
   .kb .bd-card:is(.plan, .nq) .bd-status:has(span:last-child:not(:empty)) { display: grid; gap: .12em; justify-content: start; }
-  .kb .bd-cues:has(.ovr) { display: flex; }
+  .kb .bd-cues:has(.ovr), .kb .bd-card.full.now .bd-cues { display: flex; }
 }
 @container (max-width: 150px) {
   .kb .has-ag .bd-ic { width: 1.22em; height: 1.22em; margin-block: .165em; }

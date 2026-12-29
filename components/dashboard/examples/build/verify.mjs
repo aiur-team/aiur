@@ -60,8 +60,8 @@ const workerPage=state=>snapshot(planning,false,0,1,{configure(read) {
   const ticket=read.activity.data.tickets[i]
   ticket.title=title
   read.tracker.data[i].values.title=title
-  if(state!=='paused')ticket.pauses=[]
-  if(state==='stalled'){
+  if(state!=='paused' && state!=='both')ticket.pauses=[]
+  if(state==='stalled' || state==='both'){
     const {repository,grant,revision,executor}=read.current
     read.activity.data.attempts.push({repository,grant,revision,executor,kind:'ticket',
       id:ticket.id,generation:ticket.generation,stalled:true,provider:null})
@@ -77,7 +77,11 @@ const running=await workerPage('running')
 running.evidence.model='Claude'
 running.evidence.source.phase='running'
 running.evidence.source.progress.percent=100
-models.push(stalled,running)
+const both=await workerPage('both')
+both.evidence.model='Claude'
+both.evidence.startedAtMs=both.now-(12345*60+59)*60_000
+both.evidence.source.progress.percent=100
+models.push(stalled,running,both)
 const closures=await snapshot(planning,true,55,1,{configure(read) {
   // Seventeen new closures above the viewport. One more immediately above the selected ticket.
   for(const [index,row] of read.tracker.data.slice(-18).entries()) {
