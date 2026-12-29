@@ -216,7 +216,8 @@ async function cardSignals({page,width,$,hit}) {
         assert.equal(await row.locator('.kb-meta').textContent(),model)
         assert.equal(await row.locator('.bd-ag').getAttribute('title'),model+' · '+state)
         assert.equal(await row.locator('.bd-ag').textContent(),model[0])
-        assert((await row.innerText()).includes(state))
+        const text=await row.innerText()
+        assert(text.includes(model) && text.includes(state),text)
       }else{
         assert.equal(await row.locator('.bd-ag').count(),0)
         assert.equal(await row.locator('.bd-lg').textContent(),model[0])

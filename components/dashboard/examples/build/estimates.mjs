@@ -17,15 +17,26 @@ export async function workerMarks({page,$,hit,extra,usage}) {
   if(extra==='estimates')assert.equal(await card.locator('.bd-cx').textContent(),'❹')
   const geometry=await card.evaluate(el=>{
     const mark=el.querySelector('.bd-ag'), box=mark.getBoundingClientRect()
-    const occupants=[...el.querySelectorAll('.kb-meta,.bd-cx,.bd-status > span:first-child')]
+    const occupants=[...el.querySelectorAll('.bd-id,.kb-meta,.bd-cx,.bd-status > span:first-child')]
+    const clipped=()=>occupants.filter(part=>{
+      const r=part.getBoundingClientRect()
+      return !r.width || !r.height || part.scrollWidth>part.clientWidth+1 ||
+        (r.right>box.left && r.top<box.bottom && r.bottom>box.top)
+    }).map(part=>part.textContent)
+    const cut=clipped()
+    // Stress the same layout with a repository-sized number, then restore the host's labels.
+    const id=el.querySelector('.bd-id'), name=el.querySelector('.kb-meta')
+    const original=[id.textContent,name.textContent]
+    try {
+      id.textContent='#10206'
+      if(!el.querySelector('.bd-cx'))name.textContent='Gemini 3'
+      cut.push(...clipped())
+    } finally {
+      [id.textContent,name.textContent]=original
+    }
     return {
       round:Math.abs(box.width-1.85*parseFloat(getComputedStyle(mark).fontSize))<.1 && box.height===box.width,
-      interactive:getComputedStyle(mark).pointerEvents,
-      cut:occupants.filter(part=>{
-        const r=part.getBoundingClientRect()
-        return !r.width || part.scrollWidth>part.clientWidth+1 ||
-          (r.right>box.left && r.top<box.bottom && r.bottom>box.top)
-      }).map(part=>part.textContent),
+      interactive:getComputedStyle(mark).pointerEvents,cut,
     }
   })
   assert.deepEqual(geometry,{round:true,interactive:'none',cut:[]})

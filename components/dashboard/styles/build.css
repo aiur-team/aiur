@@ -1954,6 +1954,7 @@ button.aiur-shell__item { font: revert-layer; min-width: 0; }
 :scope[data-palette] .kb .bd-card.unsorted { --ec: var(--muted); }
 .kb-meta { margin-left: auto; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 600 .74em "Aiur Build JetBrains Mono", monospace; color: var(--muted); }
 .kb-meta + .bd-cx { margin-left: .35em; }
+.kb .has-ag .bd-id { flex-shrink: 0; max-width: 45%; }
 .kb .has-ag .kb-meta:last-child { margin-right: 1.25em; }
 .kb .bd-ag {
   position: absolute;
@@ -2011,11 +2012,17 @@ button.aiur-shell__item { font: revert-layer; min-width: 0; }
   .kb .bd-card.line .bd-id { max-width: 6em; }
 }
 @container (max-width: 180px) {
+  .kb .has-ag .bd-top { gap: .22em; }
+  .kb .has-ag .bd-cx { margin: 0 .8em 0 0; }
+  .kb .has-ag .kb-meta:last-child { margin-right: 1.08em; }
   .kb .bd-card.line .bd-in { gap: .28em; }
   .kb .bd-card.line .bd-id { max-width: 4.5em; }
   .kb .bd-card.line:has(.bd-q) .bd-lg { display: none; }
   .kb .bd-card:is(.plan, .nq) .bd-status:has(span:last-child:not(:empty)) { display: grid; gap: .12em; justify-content: start; }
   .kb .bd-cues:has(.ovr) { display: flex; }
+}
+@container (max-width: 150px) {
+  .kb .has-ag .bd-ic { width: 1.22em; height: 1.22em; margin-block: .165em; }
 }
 [data-node="build-root"] .bd-board { margin-top: .9rem; }
 .build-body .bd-card:not([role=button]) .bd-in { cursor: default; }
