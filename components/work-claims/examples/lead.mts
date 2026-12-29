@@ -39,15 +39,14 @@ function review(lead: Lead, returned: unknown, desk: Desk, clock: () => number) 
   if (!worker) return hold('different or incomplete return')
   const start = clock()
   let last = start
-  function current() {
+  function unchanged() {
     if (!same(desk.lookup(assignment.op), { assignment, status: 'acknowledged', live: true })) return false
     const now = clock()
     if (now < last || !freshReading(start, now)) return false
     last = now
-    return true
+    return same(pinned, lead) && same(saved, returned)
   }
-  const unchanged = () => current() && same(pinned, lead) && same(saved, returned)
-  return { kind: 'review', pinned, worker, current, unchanged } as const
+  return { kind: 'review', pinned, worker, unchanged } as const
 }
 
 /**
@@ -60,12 +59,12 @@ export async function compareReturn(lead: Lead, returned: unknown, desk: Desk, r
   try {
     const state = review(lead, returned, desk, clock)
     if (state.kind === 'hold') return state
-    const { pinned: { assignment, pr, author, branch, v1, head }, worker, current, unchanged } = state
+    const { pinned: { assignment, pr, author, branch, v1, head }, worker, unchanged } = state
     let stopped = false
     // The hosted reader tolerates a missing check. The lead must stop on the first lost reading.
     const checked: Read = async path => {
       try {
-        if (stopped || !current()) throw Error('stale assignment')
+        if (stopped || !unchanged()) throw Error('stale assignment')
         return await read(path)
       } catch {
         stopped = true

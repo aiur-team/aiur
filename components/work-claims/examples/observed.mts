@@ -224,8 +224,14 @@ export async function observed({ assignment, branch, pr, helpers }: Input, check
   return result.report.upstreamReported === 'same' ? result : hold('the branch on GitHub is not at this head, or the reading took too long')
 }
 
-const gh: Read = async path => JSON.parse((await promisify(execFile)('gh', ['api', '--hostname', 'github.com', '--method', 'GET', path],
-  { encoding: 'utf8', timeout: 30_000, maxBuffer: 8 * 1024 * 1024 })).stdout)
+/** Read a hosted metadata path from this repository. Keep patches inside gh, as in the trusted review command. */
+export const gh: Read = async path => {
+  need(path.startsWith('repos/' + repo + '/'))
+  const args = ['api', '--hostname', 'github.com', '--method', 'GET', path]
+  if (path.includes('/files?')) args.push('--jq', 'map({filename,previous_filename,status})')
+  const result = await promisify(execFile)('gh', args, { encoding: 'utf8', timeout: 30_000, maxBuffer: 8 * 1024 * 1024 })
+  return JSON.parse(result.stdout)
+}
 
 if (import.meta.main) {
   const [file, branch, pr, checkout, helpers, ...extra] = process.argv.slice(2)

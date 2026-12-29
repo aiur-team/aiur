@@ -87,7 +87,43 @@ The report names only the hosted check. Send the results of local checks separat
 
 ## Check a peer's return without their checkout
 
-The lead runs `node scripts/review-pr.mjs NUMBER` from trusted V1 first. Continue only for an ordinary, open, internal PR into `v1`. Authenticate the sender on the established channel. Use your original assignment and independently pin the PR number, numeric author ID, exact work branch, current `v1` commit and submitted head. Keep the peer's printed `observed.mts` output (`{ report, digest }`) private.
+From trusted V1, authenticate the sender on the established private channel. Use that identity for `holder`. Keep the peer's original `observed.mts` line (`{ report, digest }`) private. The line cannot identify its sender. Independently pin the PR number, numeric author ID, exact work branch, current `v1` commit and submitted head. Use full lowercase commit IDs.
+
+The lead agent needs permission to read this PR with the existing signed-in `gh`. Start with the [trusted review command](../../../SECURITY.md). Continue only for a complete, ordinary, open internal PR into `v1`. Use a private directory for the original desk location, delivered assignment and review output. Supply only the worker line on standard input.
+
+```sh
+umask 077
+node scripts/review-pr.mjs "$pr" > "$private/review.json" &&
+node components/work-claims/examples/return.mts \
+  "$private/location.json" "$private/assignment.json" "$private/review.json" \
+  "$holder" "$pr" "$author" "$branch" "$v1" "$head" < "$private/return.json"
+```
+
+For a later revision, refresh the pins, review and original line. Run the same command with the same desk and delivery while the assignment remains current. It reads one UTF-8 line in the worker's printed format, up to 16 MiB, through end of input. It reopens the desk, checks the review against the pins and calls [`compareReturn`](lead.mts) with fresh GitHub metadata. File pages include only `filename`, `previous_filename` and `status`. It never fetches a checkout.
+
+Read the private JSON result. A `match` exits 0 and identifies the work and head. A `hold` exits 2 with a reason. Keep the original report and every open point.
+
+- `remainingMs` is the time left at the last confirmed desk reading. Zero means expiry was observed. A missing or null reading stays unknown.
+- `digestMatch` compares the report with its attached digest. Even a delayed report can agree with its own digest. A match also requires the current assignment and independently verified metadata.
+- `helpersReported` repeats the worker's statement. Check the stopped worker and checkout separately.
+- `observed` covers this invocation only. It separates recorded comparisons and manual observations from expected operations with no evidence in `unknown`. Coverage is partial. The command cannot tell which steps outside it were manual. A missing count stays unknown.
+
+### Use an authorized transport
+
+A trusted adapter can pass the same original line, single-result review array, pins and fresh metadata reader directly. Supply the project's [authorized operation log](../../group-delivery/examples/ACTIVITY.md) and identify who triggered the comparison. The host retains any private snapshots it needs across restarts.
+
+```ts
+import { readReturn } from './return.mts'
+
+const lead = { assignment, holder, pr, author, branch, v1, head }
+const result = await readReturn({ location, lead, review, read, log, via: 'library', trigger: 'agent' }, line)
+```
+
+The [offline exercise](return.test.mts) feeds two real worker commits through separate command processes with simulated GitHub replies. A separate fixture compares the library route with a direct call for a late first return, the current return and a duplicate. Both routes make three comparisons with the same holds and matches. The direct fixture records one simulated manual check. The adapter leaves that step unobserved. Neither establishes how much manual work a live handoff takes.
+
+### Compare an already parsed report directly
+
+After the same authentication, independent pinning and ordinary review, an existing supervised reader can use the underlying operation.
 
 ```ts
 import { openDesk } from './desk.mts'
@@ -97,7 +133,7 @@ const pins = { assignment, holder, pr, author, branch, v1, head }
 const comparison = await compareReturn(pins, returned, openDesk(location), read)
 ```
 
-There is no network command here. Supply the lead's own supervised `read(path)` for fresh GitHub metadata, as in `observed.mts`. Also supply the `v1` ref and PR file pages of 100 rows. For file pages project only `filename`, `previous_filename` and `status` at the provider boundary. Never pass patches, worker paths or credentials. The [offline exercise](observed.test.mts) uses an injected reader and a disposable desk.
+Supply the lead's own supervised `read(path)` for fresh GitHub metadata, as in `observed.mts`. Also supply the `v1` ref and PR file pages of 100 rows. For file pages project only `filename`, `previous_filename` and `status` at the provider boundary. Never pass patches, worker paths or credentials. The [offline exercise](observed.test.mts) uses an injected reader and a disposable desk.
 
 A `match` ties the report digest to a live, acknowledged delivery, exact revisions, the number of matching in-scope paths and a successful hosted check. The two observations around the file listing must agree. Only additions and modifications count. Missing pages, repeated paths, renames, inherited changes, open points or any uncertainty give `hold`. Keep the ordinary handoff and handle an approved base merge separately below.
 
@@ -143,4 +179,4 @@ node components/work-claims/examples/inherited.mts assignment.json work/42 "$app
 
 Compare the printed assignment and report digests, revisions, branch and count with your records. Keep this evidence beside the unchanged return. It omits the excess names and leaves every open point in place. The reader never fetches, switches branches, merges or changes a claim. It grants no permission to publish or release.
 
-Run `node --test components/work-claims/examples/{desk,peer,handoff,observed,inherited}.test.mts` from the trusted repository. The exercises use disposable files, real Node processes and injected clock readings. They make no network requests.
+Run `node --test components/work-claims/examples/{desk,peer,handoff,observed,return,inherited}.test.mts` from the trusted repository. The exercises use disposable files, real Node processes and injected clock readings. They make no network requests.
