@@ -2,7 +2,7 @@ import type { Scope } from '../shell.ts'
 import type { BuildHistory, BuildPresentation } from './build-links.ts'
 import { kanban, step, ticketPlan, ticketNeighbors, type Board, type Projection, type Ticket } from './build-board.ts'
 import { controls, filterBoard, liveButton, toolbar, type Filters, type View } from './build-controls.ts'
-import { agentTags, copyBinding, copyStamp, reading, timing, type RunReads, type TimingRead } from './build-readings.ts'
+import { agentTags, copyBinding, reading, timing, type RunReads, type TimingRead } from './build-readings.ts'
 import { node, rememberScroll, restoreFocus } from './build-dom.ts'
 import { shell, usageUnavailable, type Page, type Theme } from './build-shell.ts'
 
@@ -78,21 +78,23 @@ export type BuildHost = {
   links?: Partial<Record<Page, () => void>>
 }
 const fields = ['actor','account','project','repository','grantRevision','executor','epoch','grant'] as const
+const revisions = ['generation','activityRevision','expiresAtMs','orderRevision','queueRevision'] as const
 const named = (s: unknown) => typeof s === 'string' && !!s.trim()
 const count = (n: number) => Number.isSafeInteger(n) && n >= 0
-const same = (a: BuildBinding, b: BuildBinding) =>
-  fields.every(k => named(a[k]) && a[k] === b[k]) && a.instance === b.instance &&
-  (a.instance === undefined || named(a.instance))
-const matches = (a: BuildStamp, b: BuildStamp | null) => b && same(a,b) && a.generation === b.generation &&
-  a.activityRevision === b.activityRevision && a.expiresAtMs === b.expiresAtMs && a.orderRevision === b.orderRevision && a.queueRevision === b.queueRevision
+const same = (a: BuildBinding, b: BuildBinding, live?: () => boolean) =>
+  fields.every(k => named(a[k]) && (!live || live()) && a[k] === b[k]) &&
+  (!live || live()) && a.instance === b.instance && (a.instance === undefined || named(a.instance))
+const matches = (a: BuildStamp, b: BuildStamp | null, live?: () => boolean) =>
+  b && same(a,b,live) && revisions.every(k => (!live || live()) && a[k] === b[k])
 
 function railPreference(host: BuildHost, binding: BuildBinding, signal: AbortSignal, current: () => boolean) {
   try {
     const resolve = host.rail
-    const live = () => host.rail === resolve && host.signal === signal && !signal.aborted
+    const active = () => host.signal === signal && !signal.aborted
+    const live = () => host.rail === resolve && active()
     if (!resolve || !live()) return
     const pin = host.current()
-    if (!live() || !pin || !same(binding,pin)) return
+    if (!live() || !pin || !same(binding,pin,active) || !active()) return
     const { expiresAtMs } = pin
     if (!live() || !count(expiresAtMs)) return
     const now = host.now()
@@ -135,18 +137,30 @@ function read(host: BuildHost, stamp: BuildStamp, filter: Filters) {
   return board
 }
 
-// Every read runs host code, which can end this refresh or its session. Then ask the old host nothing more.
+// Any getter can end the refresh. Reuse the owned binding once it matches and read each remaining field once.
+function currentStamp(binding: BuildBinding, pin: BuildStamp | null, live: () => boolean) {
+  if (!pin || !same(binding,pin,live) || !live()) return
+  const generation = pin.generation
+  if (!count(generation) || !live()) return
+  const activityRevision = pin.activityRevision
+  if (!live()) return
+  const queueRevision = pin.queueRevision
+  if (!named(queueRevision) || !live()) return
+  const orderRevision = pin.orderRevision
+  if (!named(orderRevision) || !live()) return
+  const expiresAtMs = pin.expiresAtMs
+  if (!count(expiresAtMs) || !live()) return
+  return { ...binding, generation, activityRevision, queueRevision, orderRevision, expiresAtMs }
+}
+
 function snapshot(host: BuildHost, binding: BuildBinding, last: BuildStamp | undefined, live: () => boolean) {
-  const pin = host.current()
-  if (!live() || !pin) return
-  const stamp = copyStamp(pin)
-  if (!live() || !same(binding, stamp) || !count(stamp.generation) || !count(stamp.expiresAtMs) ||
-      !named(stamp.orderRevision) || !named(stamp.queueRevision)) return
+  const stamp = currentStamp(binding,host.current(),live)
+  if (!stamp) return
   if (last && (stamp.generation < last.generation || stamp.generation === last.generation && !matches(last, stamp))) return
   const now = host.now()
   if (!live() || !count(now) || now >= stamp.expiresAtMs) return
   const all = read(host, stamp, {})
-  if (all && live() && matches(stamp, host.current())) return { stamp, all }
+  if (all && live() && matches(stamp, host.current(), live)) return { stamp, all }
 }
 
 function find(board: Board, target: Selection) {
@@ -222,7 +236,7 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
     try {
       const now = host.now()
       if (!owns(owner)) return false
-      if (last && count(now) && now < last.expiresAtMs && matches(last, host.current())) return owns(owner)
+      if (last && count(now) && now < last.expiresAtMs && matches(last, host.current(), () => owns(owner))) return owns(owner)
     } catch { /* The host can revoke a grant between input and paint. */ }
     return owns(owner) ? unavailable() : false
   }

@@ -144,20 +144,22 @@ test('a refresh after the parent changed reads nothing and leaves no view', asyn
   }
 })
 
-test('Build reads current expiry once per answer and keeps its own revision', async t => {
+test('Build reads the grant and expiry once per current answer and keeps its own revision', async t => {
   const h = await display(t)
-  let calls = 0, expiries = 0, unrelated = 0
+  let calls = 0, grants = 0, expiries = 0, unrelated = 0
   const { stamp,binding } = h.frame
   Object.defineProperty(binding,'unused',{enumerable:true,get() { unrelated++ }})
   h.host.rail = () => undefined
   const reused = {
     ...stamp,
+    get grant() { grants++; return stamp.grant },
     get expiresAtMs() { expiries++; return stamp.expiresAtMs },
     get unused() { unrelated++; return false },
   }
   h.host.current = () => { calls++; return reused }
   const mount = h.mount()
   assert(h.view().current())
+  assert.equal(grants,calls)
   assert.equal(expiries,calls)
   assert.equal(unrelated,0)
   reused.activityRevision = 'changed'
@@ -172,20 +174,46 @@ test('an unreadable binding refuses the mount without installing a view', async 
   assert.equal(h.root.children.length,0)
 })
 
-test('retiring during a current stamp getter stops the refresh before the clock or board read', async t => {
-  const h = await display(t), mount = h.mount()
-  h.open()
-  const { stamp } = h.frame
-  h.host.current = () => ({
-    ...stamp, get activityRevision() { h.life.abort(); return stamp.activityRevision },
+for (const stop of ['wrong grant','abort on refresh','abort after read','abort during action']) {
+  test(`current stamp · ${stop} stops further getters and host calls`, async t => {
+    const h = await display(t), mount = h.mount()
+    h.open()
+    const { grant,generation,activityRevision,queueRevision,orderRevision,expiresAtMs,...rest } = h.frame.stamp
+    const { current,now,read } = h.host
+    const pin = Object.assign(new class {
+      get grant() { h.calls.push('grant'); return stop === 'wrong grant' ? 'other' : grant }
+      get generation() { h.calls.push('generation'); return generation }
+      get activityRevision() {
+        h.calls.push('activityRevision')
+        h.life.abort()
+        return activityRevision
+      }
+      get queueRevision() { h.calls.push('queueRevision'); return queueRevision }
+      get orderRevision() { h.calls.push('orderRevision'); return orderRevision }
+      get expiresAtMs() { h.calls.push('expiresAtMs'); return expiresAtMs }
+    },rest)
+    let first = stop === 'abort after read'
+    h.host.current = () => {
+      if (!first) return pin
+      first = false
+      return current()
+    }
+    h.host.now = () => { h.calls.push('now'); return now() }
+    h.host.read = filter => { h.calls.push('read'); return read(filter) }
+    h.calls.length = 0
+    assert.equal(stop === 'abort during action' ? h.view().current() : mount.refresh(),false)
+    if (stop === 'wrong grant') {
+      assert.deepEqual(h.calls,['grant'])
+      assert(h.root.querySelector('.kb-unavailable'))
+      Object.assign(h.host,{current,now,read})
+      assert(mount.refresh())
+    } else {
+      const before = stop === 'abort after read' ? ['now','read'] : stop === 'abort during action' ? ['now'] : []
+      assert.deepEqual(h.calls,[...before,'grant','generation','activityRevision'])
+      retired(h,'stamp getter')
+    }
   })
-  h.host.now = () => { h.calls.push('now'); return h.frame.now }
-  h.host.read = () => { h.calls.push('read'); return h.frame.answers[0] }
-  h.calls.length = 0
-  assert.equal(mount.refresh(),false)
-  assert.deepEqual(h.calls,[])
-  retired(h,'stamp getter')
-})
+}
 
 test('an interrupted refresh makes no further call to its host', async t => {
   for (const kind of ['replaced','aborted','refreshed','remounted'] as const) {

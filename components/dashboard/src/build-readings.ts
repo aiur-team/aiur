@@ -51,8 +51,7 @@ export function copyBinding(value: BuildBinding): BuildBinding {
   return { actor, account, project, repository, instance, grantRevision, executor, epoch, grant }
 }
 
-/** @internal Keep the same owned snapshot for validation and later comparisons. */
-export function copyStamp(value: BuildStamp): BuildStamp {
+function copyStamp(value: BuildStamp): BuildStamp {
   const binding = copyBinding(value)
   const { generation, activityRevision, queueRevision, orderRevision, expiresAtMs } = value
   return { ...binding, generation, activityRevision, queueRevision, orderRevision, expiresAtMs }
