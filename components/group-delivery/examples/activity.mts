@@ -13,21 +13,26 @@ export type Ticket = {
 
 function delivery(ticket: Ticket, permits: Permit) {
   const { context, measurement } = ticket
-  if (!measurement?.receipt) return
+  if (!measurement?.receipt || !context.target || !context.ticket) return
   const { receipt, data } = measurement
   const read = readMeasurement(receipt, data, ([kind, project, target]) =>
-    kind === 'factory' && project === context.project && target === context.attempt && permits({ ...context }) === true)
+    kind === 'factory' && project === context.project && target === context.target && permits({ ...context }) === true)
   if (typeof read === 'string') return
   const { tickets, trail } = read.report
-  const rows = tickets.filter(row => row.subject === context.run)
+  const rows = tickets.filter(row => row.subject === context.ticket)
   if (rows.length !== 1) return
   const { status, mergeMs, verificationMs } = rows[0]!
-  const checks = trail.filter(f => f.subject === context.run && f.kind === 'sample' &&
+  const milestones = trail.filter(f => f.subject === context.ticket)
+  const proof = milestones.find(f => f.kind === 'verified')
+  // A valid historical duration may predate the change the operator wants to assess.
+  if (proof && milestones.some(f => f.kind === 'intermediate' && f.occurredMs > proof.occurredMs))
+    return { status: 'unknown' as const, mergeMs, verificationMs: null, acceptance: 'unknown' as const }
+  const checks = milestones.filter(f => f.kind === 'sample' &&
     f.id === 'delivery/acceptance' && f.version === 1 && f.unit === 'flag')
   const check = checks.length === 1 ? checks[0] : undefined
   const ready = status === 'merged' || status === 'verified'
   const score = ready && check?.kind === 'sample' && !read.report.gaps.length &&
-    trail.every(f => f.subject !== context.run || f.kind === 'sample' || f.occurredMs <= check.occurredMs)
+    milestones.every(f => f.kind === 'sample' || f.occurredMs <= check.occurredMs)
     ? check.value : null
   const acceptance = score === 1 ? 'passed' : score === 0 ? 'failed' : 'unknown'
   return { status, mergeMs, verificationMs, acceptance }
@@ -69,7 +74,8 @@ export function activity(ticket: Ticket, permits: Permit) {
 export function compare(baseline: Ticket, current: Ticket, permits: Permit) {
   const a = baseline.context, b = current.context
   if (typeof baseline.cohort !== 'string' || !baseline.cohort.trim() || baseline.cohort !== current.cohort || a.mode !== 'live' ||
-      b.mode !== 'live' || a.project !== b.project || a.run === b.run) return
+      b.mode !== 'live' || a.project !== b.project || a.target !== b.target || !a.ticket || !b.ticket ||
+      a.ticket === b.ticket || a.run === b.run) return
   const first = activity(baseline, permits), next = activity(current, permits)
   function observed(view: ReturnType<typeof activity>) {
     if (view?.coverage !== 'complete' || !view.counts || !view.delivery ||

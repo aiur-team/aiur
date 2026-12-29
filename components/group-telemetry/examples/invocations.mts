@@ -13,11 +13,14 @@ type Event = Omit<Header, 'via'> & {
   via: Header['via'] | null, outcome: Result | Note | 'running', seq: number, atMs: number
 }
 
-/** Private host identity. One attempt is scoped to a single factory ticket and mode. */
-export type Context = { project: string, run: string, attempt: string, mode: typeof modes[number] }
+/** A run and attempt keep their producer's identity. The optional Analytics binding is independent. */
+export type Context = {
+  project: string, run: string, attempt: string, mode: typeof modes[number]
+  ticket?: string, target?: string
+}
 /** A local, private export. Replaying a mirror must preserve the original epoch and sequence. */
 export type Batch = { context: Context, epoch: string, events: Event[], started: number, lost: boolean }
-/** The host checks the current grant for this exact attempt. */
+/** Check the current grant for this exact attempt and any associated measurement scope. */
 export type Permit = (context: Readonly<Context>) => boolean
 /** Public fields of one observed operation. Durations are absent for manual steps and pending calls. */
 export type Step = Omit<Event, 'seq'> & { elapsedMs: number | null }
@@ -27,7 +30,9 @@ const time = (n: number) => Number.isSafeInteger(n) && n >= 0
 export const validOperation = (name: string) => typeof name === 'string' && /^[a-z][a-z0-9-]{0,47}\.[a-z][A-Za-z0-9]{0,62}$/.test(name)
 function allowed(context: Context, permits: Permit) {
   try {
-    return modes.includes(context.mode) && [context.project, context.run, context.attempt]
+    const { project, run, attempt, ticket, target } = context
+    const identity = ticket === undefined && target === undefined ? [project, run, attempt] : [project, run, attempt, ticket, target]
+    return modes.includes(context.mode) && identity
       .every(v => typeof v === 'string' && !!v.trim()) && permits({ ...context }) === true
   } catch { return false }
 }
@@ -84,7 +89,8 @@ export function recordOperations(scope: Context, permits: Permit, now = Date.now
 
 function same(left: Context, right: Context) {
   return left?.project === right.project && left.run === right.run &&
-    left.attempt === right.attempt && left.mode === right.mode
+    left.attempt === right.attempt &&
+    left.mode === right.mode && left.ticket === right.ticket && left.target === right.target
 }
 
 function project(start: Event, end?: Event): Step | undefined {

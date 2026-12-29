@@ -10,14 +10,15 @@ const expected = ['build-order.analyzeOrder']
 const header = { key: expected[0]!, trigger: 'system', via: 'library' } as const
 
 async function example(run: string, end: number | null, quality: 0 | 1 | null, partial = false, checked = 95,
-  unmerged = false): Promise<Ticket> {
-  const context: Context = { project: 'private', run, attempt: 'original', mode: 'live' }
-  const scope = ['factory', context.project, context.attempt] as const
+  unmerged = false, changed?: number): Promise<Ticket> {
+  const context = { project: 'private', run, attempt: 'original', mode: 'live', ticket: run, target: 'v1' } as const satisfies Context
+  const scope = ['factory', context.project, context.target] as const
   const milestone = (kind: 'requested' | 'created' | 'merged' | 'verified' | 'intermediate', at: number): Fact =>
     ({ kind, scope, subject: run, source: kind, occurredMs: at, observedMs: at })
   const check = { id: 'delivery/acceptance', version: 1, unit: 'flag' } as const
   const facts: Fact[] = [milestone('requested', unmerged ? 20 : 2), milestone('created', 5),
     unmerged ? milestone('intermediate', 55) : milestone('merged', 55)]
+  if (changed !== undefined) facts.push({ ...milestone('intermediate', changed), source: 'second-change' })
   if (end !== null) facts.push(milestone('verified', end))
   facts.push({ ...milestone('created', checked), kind: 'sample', source: 'review', ...check, value: quality })
   const measurement = freezeMeasurement({
@@ -153,4 +154,38 @@ test('an earlier acceptance cannot attest to a later request, change or verifica
   assert.equal(activity(current, permits)?.delivery?.acceptance, 'passed')
   const pending = await example('waiting', null, 1, false, 95, true)
   assert.equal(activity(pending, permits)?.delivery?.acceptance, 'unknown')
+})
+
+test('verification before a later change cannot time the delivery of that change', async () => {
+  const changed = await example('candidate', 82, 1, false, 95, true, 90)
+  const before = await example('baseline', 72, 1)
+  const view = activity(changed, permits)!
+  assert.notEqual(view.delivery?.status, 'verified')
+  assert.equal(view.delivery?.verificationMs, null)
+  assert.equal(view.delivery?.acceptance, 'unknown')
+  assert.equal(compare(before, changed, permits), undefined)
+})
+
+test('attempt, run, ticket subject and measurement target are independent pins', async () => {
+  const first = await example('case', 82, 1)
+  const again = await example('case', 87, 1)
+  const context = { ...again.context, attempt: 'second', run: 'retry' }
+  const batches = again.batches.map(b => ({ ...b, context }))
+  const second = { ...again, context, batches }
+  const onlyFirst = (c: Context) => c.attempt === first.context.attempt && c.run === first.context.run
+  assert.equal(activity(second, onlyFirst), undefined)
+  assert.deepEqual(activity({ ...first, batches: [...first.batches, ...first.batches] }, onlyFirst), activity(first, permits))
+  const separate = { ...context, run: first.context.run }
+  const moved = batches.map(b => ({ ...b, context: separate }))
+  assert.equal(activity({ ...first, batches: [...first.batches, ...moved] }, onlyFirst), undefined)
+  assert.equal(activity({ ...first, context: { ...first.context, target: undefined } }, permits), undefined)
+  assert.equal(activity(second, permits)?.delivery?.verificationMs, 85)
+  assert.equal(activity({ ...first, batches: [...first.batches, ...batches] }, permits), undefined)
+  assert.equal(compare(first, second, permits), undefined)
+  for (const change of [{ ticket: 'other' }, { target: 'other' }]) {
+    const wrong = { ...context, ...change }
+    assert.equal(activity({ ...second, context: wrong }, permits), undefined)
+    assert.equal(activity({ ...second, context: wrong,
+      batches: batches.map(b => ({ ...b, context: wrong })) }, permits)?.delivery, undefined)
+  }
 })

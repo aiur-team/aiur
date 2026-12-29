@@ -46,17 +46,17 @@ Look for **one** planner call despite the duplicate snapshot. Dispatch was expli
 | Was it faster? | Read creation to merge and request to verification from [the frozen measurement](../src/measure.ts). A merge is insufficient for verification. |
 | Did it work? | Supply one independent `delivery/acceptance` flag, version 1, at or after the last delivery milestone. Work awaiting delivery and missing, earlier or disputed checks stay unknown. |
 
-Use a project-authorized caller. Set `run` to the ticket subject, `attempt` to the factory target and `mode` to `live`, `replay` or `fixture`. Check current grants on capture and read. This fixture's local predicate is for its own data only.
+Use a project-authorized caller. Keep the producer’s `run` and `attempt` IDs. Use `live`, `replay` or `fixture` for `mode`. To show delivery, bind `ticket` to the Analytics subject and `target` to the factory target. Check access to both the attempt and the measurement on capture and read. This fixture's local predicate is for its own data only.
 
 Pass the original private snapshots to `activity` with the expected operations. Preserve their epochs and sequences across mirrors. Use `partial` unless all participating callers supplied their complete history. Counts describe observed work. Capture has no persistence by default. The host must preserve any snapshots it needs across a restart.
 
-Supply the receipt from a trusted owner separately from the measurement bytes, scoped to `['factory', project, attempt]`. Keep snapshots and receipts private. Share only the permitted projection. Never put user text, identifiers, paths or secrets into operation names.
+Supply the receipt from a trusted owner separately from the measurement bytes, scoped to `['factory', project, target]`. Keep snapshots and receipts private. Share only the permitted projection. Never put user text, identifiers, paths or secrets into operation names.
 
 ## Compare two tickets
 
 Choose a cohort **before** observing results. Match task type, complexity, operating conditions, follow-up window, expected operations and acceptance criteria. Record manual alternatives on the baseline. Preserve failed, unfinished and unmatched work in the [cohort](../src/measure.ts).
 
-`compare(baseline, current, permit)` returns one descriptive pair, current minus baseline, only for distinct, complete, verified live cases in the same project with known acceptance. A negative time difference paired with a failed check is a regression in quality. One pair cannot establish causation, savings or an individual component's contribution.
+`compare(baseline, current, permit)` returns one descriptive pair, current minus baseline, only for distinct, complete, verified live cases in the same project with known acceptance. A negative time difference means faster verification. A pass followed by a failure is a quality regression. Two failures remain failures. A change after verification needs a new check. One pair cannot establish causation, savings or an individual component's contribution.
 
 ```bash
 node --test components/group-telemetry/examples/invocations.test.mts components/group-delivery/examples/activity.test.mts
