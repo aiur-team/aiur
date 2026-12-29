@@ -2,7 +2,7 @@ import { posix } from 'node:path'
 import { ts } from '../api-docs/inspect.mts'
 import type { Tree } from './revisions.mts'
 import { addManifestReads } from './packages.mts'
-import { addFileReads } from './inputs.mts'
+import { addFileReads, reuseImports } from './inputs.mts'
 
 export const componentCase = /^components\/(?:.+\.test\.m?[jt]s|.+\/test\/.+\.spec\.m?ts)$/
 export const componentSource = /^components\/.+\.[cm]?[jt]sx?$/
@@ -19,16 +19,11 @@ const computed = new Set([
   'components/verify/tools/models.mts',
 ])
 
-function linkSource(tree: Tree, file: string, code: string, add: Edge) {
+const sourceImports = reuseImports((file, code) => {
   const source = ts.createSourceFile(file, code, ts.ScriptTarget.Latest)
+  const names: string[] = []
   const record = (value: string) => {
-    if (!value.startsWith('.')) return
-    const path = posix.join(posix.dirname(file), value)
-    add(path, file)
-    const original = path.replace(/\.([cm]?)js$/, '.$1ts')
-    if (original !== path && tree.has(original)) add(original, file)
-    if (!posix.extname(path)) for (const suffix of ['.ts','.mts','.js','.mjs','/index.ts','/index.js'])
-      if (tree.has(path + suffix)) add(path + suffix, file)
+    if (value.startsWith('.')) names.push(value)
   }
   function visit(node: import('typescript').Node) {
     if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
@@ -48,12 +43,21 @@ function linkSource(tree: Tree, file: string, code: string, add: Edge) {
     ts.forEachChild(node, visit)
   }
   visit(source)
+  return names
+})
+
+function linkSource(tree: Tree, file: string, code: string, add: Edge) {
+  for (const value of sourceImports(file, code)) {
+    const path = posix.join(posix.dirname(file), value)
+    add(path, file)
+    const original = path.replace(/\.([cm]?)js$/, '.$1ts')
+    if (original !== path && tree.has(original)) add(original, file)
+    if (!posix.extname(path)) for (const suffix of ['.ts','.mts','.js','.mjs','/index.ts','/index.js'])
+      if (tree.has(path + suffix)) add(path + suffix, file)
+  }
 }
 
-const cache = new WeakMap<Tree, Map<string, Set<string>>>()
 function graph(tree: Tree) {
-  const saved = cache.get(tree)
-  if (saved) return saved
   const edges = new Map<string, Set<string>>()
   function edge(input: string, consumer: string) {
     if (!edges.has(input)) edges.set(input, new Set())
@@ -66,7 +70,6 @@ function graph(tree: Tree) {
     }
     addFileReads(path, edge)
   }
-  cache.set(tree, edges)
   return edges
 }
 

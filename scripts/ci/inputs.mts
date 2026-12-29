@@ -1,5 +1,17 @@
 import type { Tree } from './revisions.mts'
 
+/** Keep only the last successful parse per path. Resolution belongs to the current tree. */
+export function reuseImports(parse: (file: string, code: string) => string[]) {
+  const last = new Map<string, { code: string, names: readonly string[] }>()
+  return (file: string, code: string) => {
+    const prior = last.get(file)
+    if (prior && prior.code === code) return prior.names
+    const names = Object.freeze(parse(file, code))
+    last.set(file, { code, names })
+    return names
+  }
+}
+
 export const review = 'docs/research/2026-12-15-aiur-v1-component-review/'
 export const design = review + 'implementation/'
 const reuse = 'docs/research/2026-12-17-reuse-options/'

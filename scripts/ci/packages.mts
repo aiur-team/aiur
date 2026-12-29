@@ -1,10 +1,11 @@
 import { posix } from 'node:path'
 import { caseImports, handoffName, localPeers, type Manifest } from '../packages/index.mts'
-import { apiGenerator } from './inputs.mts'
+import { apiGenerator, reuseImports } from './inputs.mts'
 import type { Tree } from './revisions.mts'
 
 const manifest = /^components\/.+\/package\.json$/
 const cases = 'scripts/packages/cases/'
+const installedImports = reuseImports(caseImports)
 
 /** Request has independent widget and service packages inside one component. */
 export function ownerRoot(tree: Tree, path: string) {
@@ -28,7 +29,7 @@ function* consumers(tree: Tree, impact: Set<string>, targets: Set<string>, befor
   for (const [file, entry] of tree) {
     if (!file.startsWith(cases)) continue
     handoffName(file.slice(cases.length))
-    const imports = caseImports(file, entry.code)
+    const imports = installedImports(file, entry.code)
     for (const spec of imports) {
       const [, slug, key] = spec.split('/')
       const owner = owners.get(slug)
@@ -37,8 +38,8 @@ function* consumers(tree: Tree, impact: Set<string>, targets: Set<string>, befor
     }
     if (!impact.has(file) && !imports.some(spec => targets.has(spec))) continue
     const prior = before?.get(file)
-    if (prior && prior.code !== entry.code) imports.push(...caseImports(file, prior.code))
-    yield* imports.map(name => name.split('/')[1])
+    const previous = prior && prior.code !== entry.code ? caseImports(file, prior.code) : []
+    for (const name of [...imports, ...previous]) yield name.split('/')[1]
   }
 }
 
