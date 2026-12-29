@@ -164,7 +164,7 @@ test('a panel stays removed after its own signal ends', async t => {
   const h = await display(t), life = new AbortController(), root = document.createElement('div') as unknown as ReturnType<typeof simulatedDOM>
   const stamp = h.stamp!, reading:ExecutorReading = {stamp,expiresAtMs:stamp.expiresAtMs,observedAtMs:0,thread:'main',attempt:'one',
     state:'working',entries:[],gap:false,writable:false}
-  const update = buildExecutor({read:()=>reading})({root:root as unknown as HTMLElement,signal:life.signal})
+  const update = buildExecutor({read:()=>reading})({root:root as unknown as HTMLElement,signal:life.signal,check() {}})
   const view = {stamp,asOfMs:1,current:()=>true,accepts:()=>true}
   update(view)
   assert.equal(root.children.length,1)
@@ -423,24 +423,68 @@ test('access that ends while a send is cancelled shows nothing, with or without 
   }
 })
 
-test('a new grant during a cancellation counts only while it lasts', async t => {
-  for (const lasts of [true,false]) {
-    const h = await display(t), first = h.host.executor
+test('after a cancellation only the newest access decides, whoever cancelled', async t => {
+  type Panel = Awaited<ReturnType<typeof display>>
+  const cancel:[string,(h:Panel)=>void][] = [
+    ['downgrade',h=>{ h.change({writable:false,activity:'Outer'}); h.build.refresh() }],
+    ['downgrade on opening',h=>{ h.toggle(); h.change({writable:false,activity:'Outer'}); h.toggle() }],
+    ['replacement',h=>{ h.change({attempt:'other',activity:'Outer'}); h.build.refresh() }],
+    ['access removed',h=>{ h.change(null); h.build.refresh() }],
+    ['outage',h=>{ h.change('unavailable'); h.build.refresh() }],
+    ['slot removed',h=>{ delete h.host.executor; h.build.refresh() }],
+    ['Build revoked',h=>{ h.grant(null); h.build.refresh() }],
+    ['disposed',h=>h.build.dispose()],
+  ]
+  const finish:[string,(h:Panel)=>void][] = [
+    ['lasts',()=>{}],['no access',h=>h.change(null)],['outage',h=>h.change('unavailable')],
+    ['slot removed',h=>{ delete h.host.executor }],['revoked',h=>h.grant(null)],
+    ['expired',h=>{ h.host.now = () => h.first.expiresAtMs }],
+    ['slot removed and revoked',h=>{ delete h.host.executor; h.grant(null) }],
+  ]
+  for (const [outer,start] of cancel) for (const nested of ['none','one','two','slot returns','grant returns']) for (const [end,lose] of finish) {
+    const at = [outer,nested,end].join(' · ')
+    let reads = 0
+    const h = await display(t,{bind:host=>({...host,read(stamp) { reads++; return host.read(stamp) }})}), slot = h.host.executor
     h.toggle()
     h.type('A')
     h.send()
     await setImmediate()
     h.signals[0].addEventListener('abort',()=>{
-      h.change({stamp:h.stamp!,expiresAtMs:h.stamp!.expiresAtMs,observedAtMs:0,thread:'main',attempt:'two',state:'working',
-        activity:'Newest',writable:true,gap:false,entries:[]})
-      h.advance()
-      if (!lasts) h.change(null)
+      if (nested!=='none') {
+        const stamp = h.stamp ?? h.first, attempt = nested==='one' ? 'one' : 'two'
+        // In the last two, Build replaces the whole panel before the callback returns.
+        if (nested==='slot returns') delete h.host.executor
+        if (nested==='grant returns') h.grant(null)
+        if (nested.endsWith('returns')) h.build.refresh()
+        h.grant(stamp)
+        h.host.executor = slot
+        h.change({stamp,expiresAtMs:stamp.expiresAtMs,observedAtMs:0,thread:'main',attempt,state:'working',
+          activity:'Newest',writable:true,gap:false,entries:[{id:'n',attempt,atMs:null,text:'Newest line'}]})
+        h.advance()
+      }
+      lose(h)
     },{once:true})
-    h.change(null)
-    h.build.refresh()
-    assert.equal(h.host.executor,first)
-    assert.equal(h.all('executor-footer').length,lasts ? 1 : 0)
-    assert.equal(/Newest/.test(h.text()),lasts)
+    reads = 0
+    start(h)
+    assert(h.signals[0].aborted,at)
+    assert(reads<=5,at+' reads '+reads)
+    const disposed = outer==='disposed', shown = h.all('executor-footer').length
+    if (disposed || end!=='lasts') {
+      assert.doesNotMatch(h.text(),/Outer|Newest|Hello/,at)
+      assert.equal(h.input(),undefined,at)
+      if (disposed || end!=='outage') assert.equal(shown,0,at)
+      assert(shown<=1,at)
+      if (disposed || ['revoked','expired','slot removed and revoked'].includes(end)) assert.equal(h.find(board),undefined,at)
+    } else if (nested!=='none') {
+      assert.equal(shown,1,at)
+      assert(h.find(board),at)
+      assert.match(h.text(),/Newest/,at)
+      assert.doesNotMatch(h.text(),/Outer|Unavailable/,at)
+      h.type('B')
+      h.send()
+      await setImmediate()
+      assert.deepEqual(h.sent.map(({text,scope})=>[text,scope.attempt]),[['A','one'],['B',nested==='one' ? 'one' : 'two']],at)
+    }
     h.build.dispose()
   }
 })
@@ -482,9 +526,11 @@ test('opening waits for a reading that no other refresh replaced', async t => {
   }})})
   busy = true
   h.toggle()
-  assert.equal(h.find('executor-footer__panel')!.hidden,true)
-  assert.equal(reads,4)
+  assert.equal(h.find('executor-footer'),undefined,'a host that never settles gets no panel')
+  assert(reads<=10,'reads '+reads)
+  assert(h.find(board))
   busy = false
+  assert(h.build.refresh())
   h.toggle()
   assert.equal(h.find('executor-footer__panel')!.hidden,false)
 })

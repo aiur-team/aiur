@@ -255,6 +255,7 @@ async function check({browser,expect,code,css,frame,captures},width,theme) {
     await expect($(words)).toHaveCount(0)
     await expect($(panel)).toContainText('Session ended · Read only')
     await expect($(log)).toContainText('Line 1')
+    await $(toggle).focus()
     await run('fail',true)
     await expect($(bar)).toContainText('Unavailable')
     await expect($(toggle)).toHaveCount(0)
@@ -262,7 +263,10 @@ async function check({browser,expect,code,css,frame,captures},width,theme) {
     await placement(page,false)
     await navigate()
     await expect($('.bd-card').first()).toBeVisible()
+    // The return of the panel does not take focus from the page.
+    await $('.aiur-shell__nav button[title=Analytics]').focus()
     await run('fail',false)
+    await expect($('.aiur-shell__nav button[title=Analytics]')).toBeFocused()
     await expect($(panel)).toBeHidden()
     await run('set',{state:'waiting',writable:false})
     await expect($(bar)).toContainText('Waiting for input')

@@ -40,7 +40,8 @@ export type BuildView = Context & {
 type Slot = (context: BuildView) => void
 /** One authorized redraw for a contribution that stays mounted next to the board. */
 export type ExecutorView = Pick<BuildView,'stamp'|'current'|'accepts'|'asOfMs'>
-type ExecutorSlot = (context: Pick<Context,'root'|'signal'>) => (view: ExecutorView) => void
+/** Call check after any host code that ran during an update. Build then asks the panel that is shown now to update again. */
+type ExecutorSlot = (context: Pick<Context,'root'|'signal'> & { check: () => void }) => (view: ExecutorView) => void
 type Selection = { id: string, generation: string, opener?: string }
 type Render = { stamp: BuildStamp, all: Board }
 
@@ -161,7 +162,7 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
   let navigation: ReturnType<BuildHistory>
   let last: BuildStamp | undefined, active: AbortController | undefined, timer: number | undefined
   let selected: (Selection & {continuity:object}) | undefined, panel: AbortController | undefined
-  let footer: { slot: ExecutorSlot, life: AbortController, update?: ReturnType<ExecutorSlot> } | undefined
+  let footer: { slot: ExecutorSlot, life: AbortController, update?: ReturnType<ExecutorSlot>, show?: () => void } | undefined
   const links: Partial<Record<Page, () => void>> = {}
   for (const [name, run] of Object.entries(host.links ?? {})) {
     if (name !== 'Commands' && typeof run === 'function') links[name as Page] = () => { if (active && current(active)) run() }
@@ -211,7 +212,26 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
   function closeFooter() {
     const old = footer
     footer = undefined
-    old?.life.abort()
+    if (!old) return
+    old.life.abort()
+    checkFooter()
+  }
+
+  // Host code can refresh Build, replace the panel and then end access in one call. So only Build decides,
+  // for the panel shown now. Checks do not nest. A host that never settles gets no panel until the next refresh.
+  let checking = false, again = false
+  function checkFooter() {
+    again = true
+    if (checking) return
+    checking = true
+    for (let left = 4; again && left; left--) {
+      again = false
+      if (!active || !current(active)) continue
+      if (footer?.slot !== host.executor) closeFooter()
+      else footer?.show?.()
+    }
+    if (again) closeFooter()
+    checking = false
   }
 
   // The panel keeps its own elements, so typing and reading continue while the board is replaced.
@@ -227,10 +247,16 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
         area.style.display = 'contents'
         signal.addEventListener('abort',()=>area.remove(),{once:true})
         frame.body.append(area)
-        mounted.update = slot({ root:area, signal })
+        mounted.update = slot({ root:area, signal, check:checkFooter })
       }
-      const asOfMs = host.now()
-      if (live()) mounted.update({ stamp:{...gate.stamp}, asOfMs, current:live, accepts:sample=>gate.accepts(sample) && live() })
+      const { update } = mounted
+      mounted.show = () => {
+        try {
+          const asOfMs = host.now()
+          if (live()) update({ stamp:{...gate.stamp}, asOfMs, current:live, accepts:sample=>gate.accepts(sample) && live() })
+        } catch { if (footer === mounted) closeFooter() }
+      }
+      mounted.show()
     } catch { if (footer === mounted) closeFooter() }
   }
 

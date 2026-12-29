@@ -116,13 +116,13 @@ function composer(host: ExecutorHost, stamp: () => Readonly<BuildStamp>, sample:
   return root
 }
 
-function conversation(host: ExecutorHost, first: ExecutorReading, recheck: (view: ExecutorView) => boolean, signal: AbortSignal) {
+function conversation(host: ExecutorHost, first: ExecutorReading, check: () => void, signal: AbortSignal) {
   const { root, bar, status } = footer()
   const panel = node('div','executor-footer__panel')
   panel.id = 'executor-'+crypto.randomUUID()
   const toggle = button('executor-footer__toggle','',()=>{
     // Access can end between two updates. Read it again before any text appears.
-    if (panel.hidden && !signal.aborted && !recheck(view)) return
+    if (panel.hidden) check()
     show(panel.hidden)
   })
   toggle.setAttribute('aria-controls',panel.id)
@@ -185,7 +185,7 @@ function conversation(host: ExecutorHost, first: ExecutorReading, recheck: (view
   function active(owner: AbortController) {
     const now = !owner.signal.aborted && view.current() ? read(host,view) : null
     if (now && now !== 'unavailable' && same(now,sample) && canWrite(host,now) && !owner.signal.aborted && view.current()) return true
-    if (!owner.signal.aborted) recheck(view)
+    check()
     return false
   }
 
@@ -212,8 +212,8 @@ function conversation(host: ExecutorHost, first: ExecutorReading, recheck: (view
         const old = writing
         writing = undefined
         old.abort()
-        // Cancelling a send runs host code, which can refresh Build and then end access. Read once more for the newest view.
-        return !signal.aborted && recheck(view)
+        // Cancelling a send runs host code. Draw nothing from a reading made before it.
+        return false
       }
       const checked = age(next,at.asOfMs), summary = states[next.state] + (next.activity ? ' · '+next.activity : '')
       if (status.textContent !== summary) status.textContent = summary
@@ -239,9 +239,9 @@ function conversation(host: ExecutorHost, first: ExecutorReading, recheck: (view
  * It starts closed. The choice, reading place and draft last while this viewer keeps the same conversation.
  */
 export function buildExecutor(host: ExecutorHost): NonNullable<BuildHost['executor']> {
-  return ({ root, signal }) => {
+  return ({ root, signal, check }) => {
     let open: { life: AbortController, panel: ReturnType<typeof conversation> } | undefined
-    let outage = false, focused = false, retrying = false, latest = 0, newest: ExecutorView
+    let outage = false, focused = false, latest = 0
     function end() {
       const old = open
       open = undefined
@@ -250,52 +250,38 @@ export function buildExecutor(host: ExecutorHost): NonNullable<BuildHost['execut
       old?.life.abort()
     }
     signal.addEventListener('abort',end,{once:true})
-    /** False when nothing is shown, or when another update replaced this one. */
-    return function update(view: ExecutorView): boolean {
-      const turn = ++latest
-      newest = view
-      const sample = view.current() ? read(host,view) : null, current = view.current()
-      // Reading runs host code, which can refresh Build and then end access. Read once more for the newest view.
-      if (turn !== latest) {
-        if (retrying) return false
-        retrying = true
-        const shown = update(newest)
-        retrying = false
-        return shown
-      }
-      const allowed = !signal.aborted && current && sample
+    return function update(view) {
+      const turn = ++latest, sample = read(host,view), current = view.current()
+      // Reading runs host code, which can refresh Build and then end access. Build decides again from its newest access.
+      if (signal.aborted || turn !== latest) return check()
+      const allowed = current && sample
       if (open && (!allowed || allowed === 'unavailable' || !open.panel.fits(allowed))) {
-        const inside = root.contains(document.activeElement)
+        focused = root.contains(document.activeElement)
         end()
-        // Cancelling a send runs host code too. Read once more for the newest view, now without a send to cancel.
-        focused = inside
-        const shown = update(newest)
-        focused = false
-        return shown
+        // So does cancelling a send. The next update has none to cancel.
+        return check()
       }
-      if (!allowed) {
-        end()
-        return false
-      }
+      const refocus = focused
+      focused = false
+      if (!allowed) return end()
       if (allowed === 'unavailable') {
-        if (outage) return false
+        if (outage) return
         outage = true
         const { root:bar, status } = footer()
         status.textContent = 'Unavailable'
         status.dataset.state = 'unavailable'
         root.append(bar)
-        return false
+        return
       }
       if (!open) {
         end()
         const life = new AbortController()
-        open = { life, panel:conversation(host,allowed,update,life.signal) }
+        open = { life, panel:conversation(host,allowed,check,life.signal) }
         root.append(open.panel.root)
-        open.panel.update(allowed,view)
-        if (focused) open.panel.toggle.focus({ preventScroll:true })
-        return true
       }
-      return open.panel.update(allowed,view)
+      const { panel } = open
+      if (!panel.update(allowed,view)) return check()
+      if (refocus) panel.toggle.focus({ preventScroll:true })
     }
   }
 }
