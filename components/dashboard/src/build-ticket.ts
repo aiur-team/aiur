@@ -28,11 +28,15 @@ export type Selection = {
 export type TicketSlot = {
   root: HTMLElement, key: TicketKey, viewer: Viewer, revision: number, attempt?: string, signal: AbortSignal, current(): boolean
 }
+/** A reader deliberately installed without a stream can show held evidence. Its current() never allows actions. */
+export type TicketActivitySlot = TicketSlot & { saved?(): boolean }
 /** Optional local presentation data and independently granted integrations. No remote lookup on mount. */
 export type TicketOptions = {
   context?(key: TicketKey, revision: number): { key: TicketKey, revision: number, description: string, openNative?(): void } | null
   chat?(slot: TicketSlot): void
   request?(slot: TicketSlot): void
+  /** Show held operation evidence for the current attempt, including one that has finished. */
+  activity?(slot: TicketActivitySlot): void
   /** Mount locally. Return a refresh handler to read reviews when the user selects Review. */
   workflow?(slot: TicketSlot): (()=>void) | undefined
 }
@@ -113,6 +117,7 @@ export function ticketPanel(reader: DetailReader, now: () => number, options: Ti
   return ({ root, opener, continuity = {}, key: identity, viewer, plan, neighbors, title, signal, current, close }: Selection) => {
     if (signal.aborted || !current()) return
     const key = Object.freeze({ ...identity })
+    let saved = reader.subscribe === undefined
     const reading = visits.get(continuity) ?? {}
     visits.set(continuity,reading)
     let editing = false
@@ -125,6 +130,7 @@ export function ticketPanel(reader: DetailReader, now: () => number, options: Ti
     const owner = mountTicketDetail(root,{
       reader, now, panel,
       onState(state) {
+        if (state.live) saved = false
         if (state.status !== 'ready' && state.status !== 'loading' && state.status !== 'closed') reset()
       },
       card: target => same(key,target) && current() ? { key, title } : null,
@@ -192,6 +198,18 @@ export function ticketPanel(reader: DetailReader, now: () => number, options: Ti
       if (position) chat.append(position.jump)
       const gates = node('div','bm-gates')
       let showWorkflow: (()=>void) | undefined
+      if (viewer && target && options.activity && (state.live || saved)) {
+        const area = node('div','bm-activity')
+        try {
+          options.activity({
+            key, root:area, viewer:{...viewer}, revision, attempt:target.id, signal:state.signal,
+            current:()=>state.current() && valid(),
+            saved:state.live ? undefined : ()=>saved && reader.subscribe === undefined && valid(),
+          })
+        } catch { area.replaceChildren() }
+        if (!valid()) return pane
+        if (area.childElementCount) bar.before(area)
+      }
       if (viewer && state.live) {
         const attempt = detail.attempt.status === 'current' && detail.attempt.value.outcome === 'running' ? detail.attempt.value.id : undefined
         const slot = (root:HTMLElement):TicketSlot => ({

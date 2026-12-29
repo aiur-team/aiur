@@ -3,16 +3,18 @@ import { mountBuild, type BuildHost } from '../../src/build.ts'
 import { renderRequest } from '../../../request/request-widget/card.ts'
 import { ticketChat } from '../../src/build-ticket-chat.ts'
 import { ticketPanel } from '../../src/build-ticket.ts'
+import { ticketActivity, type ActivitySnapshot } from '../../src/build-ticket-activity.ts'
 import type { DetailReader, Notice, Snapshot } from '../../../ticket-details/src/controller.ts'
 
 type Frame = { binding: BuildHost['binding'], stamp: NonNullable<ReturnType<BuildHost['current']>>,
   answers: NonNullable<ReturnType<BuildHost['read']>>[], now: number, details: Snapshot[] }
 
-function start(frame: Frame, theme: 'dark' | 'light') {
+function start(frame: Frame, theme: 'dark' | 'light', activity?: ActivitySnapshot, source: 'live' | 'saved' | 'failed' = 'live') {
   const { binding } = frame
   const life = new AbortController(), clock = () => frame.now
   let emit: ((n: Notice) => void) | undefined, selected: Snapshot['key'], revision = 1, reads = 0
-  let subscriptions = 0, releases = 0
+  let subscriptions = 0, releases = 0, activityReads = 0
+  const inspected: number[] = []
   let mode = '', pending: PromiseWithResolvers<void> | undefined
   let sent = 0, lookups = 0, aborted = 0, commands = 0, version = 1, native = 0
   let reply = 'accept', delayed: PromiseWithResolvers<void> | undefined
@@ -35,7 +37,7 @@ function start(frame: Frame, theme: 'dark' | 'light') {
         review: { cursor:null, gap:false, entries:[{id:'0', attempt:'old', atMs:now, text:'Check the mobile layout.'}] },
       }, sources: {
         ...held.sources, claim: field({ holder: 'Operator', acquiredMs: now-240000, expiresMs: now+60000 }),
-        attempt: field({ id:'run', worker:'Robin', outcome:'running' }),
+        attempt: field({ id:'run', worker:'Robin', outcome:activity ? 'finished' : 'running' }),
         pull: field({ number:8, head:'this' }), checks: field([{ name:'Build', head:'this', result:'passed' }]),
         review: field({ head:'previous', state:'approved' }),
         holds: field([{ kind:'blocked', restricted:true, reason:'HIDDEN', id:'HIDDEN', release:'HIDDEN' }]),
@@ -56,7 +58,19 @@ function start(frame: Frame, theme: 'dark' | 'light') {
       return ()=>{ releases++; if (emit===fn) emit=undefined }
     },
   }
+  if (source === 'saved') delete reader.subscribe
+  if (source === 'failed') reader.subscribe = () => { throw Error('Subscription unavailable') }
   const ticket = ticketPanel(reader, clock, {
+    activity: activity && ticketActivity({
+      current(target) {
+        if (mode === 'expire-on-check') mode = 'readonly'
+        return target.revision === revision && target.viewer.account === binding.account && mode !== 'readonly'
+      },
+      read: () => { activityReads++; return activity },
+      inspect(target, index) {
+        if (target.revision === revision && activity.report.operations[index]?.inspect) inspected.push(index)
+      },
+    }),
     context(key, rev) {
       return { key:mode === 'wrong' ? {...key,generation:'old'} : key, revision:rev,
         description:'Document the default controls.',openNative:()=>{native++} }
@@ -108,8 +122,16 @@ function start(frame: Frame, theme: 'dark' | 'light') {
   })
   if (mounted === 'invalidRoute') throw Error('Mount failed')
   return {
-    change(next:string) { mode=next; emit?.({status:'changed',key:selected,revision:++revision}) },
-    lose(){ emit?.({status:'lost'}) }, deny(){ emit?.({status:'denied'}) }, revoke(){life.abort()},
+    change(next:string) {
+      mode = next
+      revision++
+      if (source === 'saved') mounted.refresh() // Retire the opening synchronously without a subscription.
+      else emit?.({status:'changed',key:selected,revision})
+    },
+    expireOnCheck() { mode = 'expire-on-check' },
+    lose(){ emit?.({status:'lost'}) },
+    deny(){ if (source === 'saved') life.abort(); else emit?.({status:'denied'}) },
+    revoke(){life.abort()},
     pause(){pending=Promise.withResolvers<void>()}, resume(){pending?.resolve();pending=undefined},
     reply(as:string){reply=as},
     delay(){delayed=Promise.withResolvers<void>()}, finish(){delayed?.resolve();delayed=undefined},
@@ -128,7 +150,7 @@ function start(frame: Frame, theme: 'dark' | 'light') {
       for(const answer of answers) if (answer.result.kind==='ready') answer.result={...answer.result,generation:stamp.generation}
       mounted.refresh()
     },
-    status:()=>({ reads,subscriptions,releases,sent,lookups,aborted,commands,native }),
+    status:()=>({ reads,subscriptions,releases,sent,lookups,aborted,commands,native,inspected,activityReads }),
   }
 }
 Object.assign(window,{ start })

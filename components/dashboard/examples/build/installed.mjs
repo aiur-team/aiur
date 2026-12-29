@@ -6,6 +6,7 @@ const entries = new Map([
   ['../../src/build-pause.ts', '@aiur/dashboard/build-pause'],
   ['../../src/build-revision.ts', '@aiur/dashboard/build-revision'],
   ['../../src/build-ticket-chat.ts', '@aiur/dashboard/build-ticket-chat'],
+  ['../../src/build-ticket-activity.ts', '@aiur/dashboard/build-ticket-activity'],
   ['../../src/build-ticket-request.ts', '@aiur/dashboard/build-ticket-request'],
   ['../../src/build-fleet.ts', '@aiur/dashboard/build-fleet'],
   ['../../src/build-usage.ts', '@aiur/dashboard/build-usage'],

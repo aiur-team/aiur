@@ -20,6 +20,39 @@ host.ticket = ticketPanel(reader, host.now, {
 - [**Chat**](CHAT.md) · Resolve the authorized thread for this viewer, ticket, revision and active attempt locally. Return null without permission. Keep drafts private. Honor the abort signal and recheck identity and authorization at the effect. An explicit retry first asks for the original receipt by draft ID and version. An uncertain result cannot authorize another send.
 - **Request** · Mount an independently authorized Request card in the supplied root. Recheck revision, evidence and permissions before submitting. Dispose on the slot signal. Only that owner may submit a Command. Chat words never answer a Request.
 
+## See what ran
+
+The optional **Activity** line shows the observed calls and acceptance result. Open it with Enter or Space. The list includes the UTC time, trigger, invocation route and result. A failed acceptance can sit beside a fast merge. An unobserved step has no child, charge or workflow link.
+
+On the trusted Node host, use [activitySnapshot](activity.mts) with the [same ticket and reader predicate as the CLI](../../../group-delivery/examples/ACTIVITY.md). The selection pins the full ticket key, viewer, grant, ticket revision and worker attempt. The host must bind the run and Analytics target to that selection independently. Supply only the permitted projection to the browser. Keep the private batches, ledger and measurement receipt on the host.
+
+```ts
+const held = activitySnapshot(selection, ticket, permits, baseline)
+```
+
+Install the activity entry and stylesheet alongside Ticket Details. Omit the callback entirely for a host without activity data.
+
+```ts
+import { ticketActivity } from '@aiur/dashboard/build-ticket-activity'
+import '@aiur/dashboard/build-ticket-activity.css'
+
+host.ticket = ticketPanel(reader, host.now, {
+  activity: ticketActivity({
+    read: () => held,
+    current: selection => stillAuthorized(selection),
+    inspect: (selection, index) => inspectAuthorizedStep(selection, index),
+  }),
+})
+```
+
+- Return a held snapshot or null synchronously. Check the current grant for the whole report. The host adapter takes a copy of the ticket and viewer identifiers before asking for permission and refuses the report if they change during a check.
+- A saved reader can deliberately omit `subscribe`. Activity then checks the current viewer grant before each read and on disclosure. It shows a read-only report without workflow links, Chat submission or Request controls. A failed subscription or lost stream clears Activity until a fresh authorized read reconnects.
+- The host must invalidate the opening immediately on any change to access, including a child grant. Abort the mount before switching viewers. Replace the ticket revision when evidence changes. A saved reader receives no stream notifications, so its host must signal revocation itself.
+- Omit `inspect` for read-only history. Otherwise resolve the zero-based operation index against the exact displayed revision, then recheck access to the workflow step before opening it. The viewer sends no background requests.
+- The [installed check](verify-activity.mjs) runs inside [verify-ticket](verify-ticket.mjs) below. It uses the planner on a saved input and simulates a manual correction, overlapping retries, child notices, prices, a fast merge and failed acceptance.
+
+For a focused replay, run `node components/dashboard/examples/build/verify-ticket.mjs "$consumer" "$tools" --activity-only`.
+
 ## Answer a review
 
 Use `ticketRequest` with the optional Request Widget. Keep the Request Service with the authenticated host.
