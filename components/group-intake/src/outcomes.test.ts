@@ -696,6 +696,21 @@ test('a grant that is missing, then there, then missing again confirms no existi
   assert.deepEqual([w.read()[0].steps[0].state, w.sent.length], ['new', 1])
 })
 
+test('a step that was confirmed under an earlier grant is not ready', async () => {
+  const { w, input } = twoSteps(), { store, desk } = w.host('ann'), { transact } = store, turn = () => w.saved().ledger.outcomes.get('O1')!.versions[0].steps[0].turn
+  assert.equal((await w.cover('O1')).kind, 'covered')
+  // The grant is renewed right after K was confirmed again, before L starts.
+  const before = turn(), tickets = w.saved().intake
+  let grant = 1
+  desk.grant = () => grant
+  store.transact = (where, decide) => { const result = transact(where, decide); if (turn() > before) grant = 7; return result }
+  const mixed = await coverOutcome(input, store, desk)
+  assert.deepEqual([mixed.kind, 'ready' in mixed && mixed.ready, 'outcome' in mixed && mixed.outcome.steps[0].why], ['pending', ['L'], 'not confirmed'])
+  // The next call confirms both under the new grant. Neither call wrote a ticket.
+  assert.equal((await coverOutcome(input, store, desk)).kind, 'covered')
+  assert.deepEqual([w.sent.length, same(w.saved().intake, tickets)], [2, true])
+})
+
 test('a slow look back never replaces what another host found meanwhile', async () => {
   const w = saved(four), first = w.host('ann'), { create } = first.desk.tracker, input = { project, ref: 'O2', version: 2, actor: 'ann' }
   first.desk.tracker.create = async (...args) => { await create!(...args); throw new Error('reply lost') }

@@ -51,8 +51,11 @@ export function openHost(settingsFile: string, login: string) {
   const store: OutcomeStore = { transact: (asked, decide) => keep(({ ledger }, next) => { const { access, wording, release } = right(asked); return decide(ledger, { ms: Date.now(), access, wording, release, next }) }) }
   // Without a grant this login can read the tickets and change none. This file cannot see attempts, pull requests or Commands, so it says that it does not know.
   const tickets: IntakeStore<RepositoryState> = { transact: (asked, decide) => keep(({ intake }, next) => { const { access, grant } = right(asked); return decide(intake, { ms: Date.now(), access: grant === undefined && access === 'publish' ? 'history' : access, grant: String(grant ?? ''), next, canReceive: () => null, idle: () => null, recorded: () => null }) }) }
-  const leases = { transact: (asked: string, decide: Parameters<Parameters<typeof claim>[1]['transact']>[1]) => tickets.transact(asked, ({ claims }, { ms }) => decide(claims, ms)) }
-  const tracker = intakeTracker(tickets, { claim: input => claim(input, leases), commit: commitEffect, close: closeIfCurrent }, { id: login, grant: String(right().grant ?? '') })
+  const opened = String(right().grant ?? '')
+  /** The claim itself checks the rights of now and the grant that this host was opened with. Without them it can only release its own lease. */
+  const leases = (action: 'acquire' | 'release') => ({ transact: (asked: string, decide: Parameters<Parameters<typeof claim>[1]['transact']>[1]) =>
+    tickets.transact(asked, ({ claims }, { ms, access, grant }) => action === 'acquire' && (access !== 'publish' || grant !== opened) ? 'lost' : decide(claims, ms)) })
+  const tracker = intakeTracker(tickets, { claim: input => claim(input, leases(input.action)), commit: commitEffect, close: closeIfCurrent }, { id: login, grant: opened })
   const desk: Desk = {
     tracker, tell: tracker.tell,
     grant: (name, asked) => name === login ? right(asked).grant : undefined,

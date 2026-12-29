@@ -54,6 +54,29 @@ const { tickets } = await tracker.search(project)
 console.log(JSON.stringify([answer, tickets.length, desk.grant('ben', project) ?? 'none', await desk.approve({}, {}), readOutcomes(project, store).kind]))
 `
 
+/** The settings change right after save number `at` of one create: 1 is the look before the claim, 2 the claim, 3 the ticket. */
+const claimCaller = `import { writeFileSync } from 'node:fs'
+import { DatabaseSync } from 'node:sqlite'
+import { deserialize } from 'node:v8'
+import { openHost } from './outcomes.mts'
+const { exec } = DatabaseSync.prototype, seen = []
+let left = 0, change = () => {}
+DatabaseSync.prototype.exec = function (sql) { const result = exec.call(this, sql); if (sql === 'COMMIT' && --left === 0) change(); return result }
+for (const at of [1, 3]) for (const [i, ann] of [{ access: 'history', grant: 1 }, { access: 'publish' }, { access: 'publish', grant: 2 }, { access: 'publish', grant: 1 }].entries()) {
+  const file = 'claim-' + at + i + '.sqlite', save = ann => writeFileSync('claim.json', JSON.stringify({ file, project: 'game', logins: { ann } }))
+  save({ access: 'publish', grant: 1 })
+  const { desk, close } = openHost('claim.json', 'ann')
+  left = at
+  change = () => save(ann)
+  const answer = await desk.tracker.create('game', 'key', { needs: ['n'], consumer: 'O1' }).then(({ kind }) => kind, () => 'refused')
+  left = 0
+  close()
+  const { intake } = deserialize(new DatabaseSync(file).prepare('SELECT saved FROM project').get().saved)
+  seen.push([answer, intake.tickets.size, [...intake.claims.leases.values()].map(lease => lease.expiresAtMs > Date.now() ? 'held' : 'released').join()])
+}
+console.log(JSON.stringify(seen))
+`
+
 test('an installed caller keeps four asks through a killed host, an ended right and another login', async t => {
   const { pack, npm } = await import('../../../scripts/packages/pack.mts')
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'packed-outcomes-'))), tar = join(root, 'tar'), project = join(root, 'project')
@@ -72,6 +95,7 @@ test('an installed caller keeps four asks through a killed host, an ended right 
   put('lost.mts', lostCaller)
   put('bound.mts', boundCaller)
   put('ungranted.mts', ungrantedCaller)
+  put('claim.mts', claimCaller)
   npm(root, project, ['install', '--offline', '--ignore-scripts', '--no-audit', '--no-fund', ...pack(tar, slugs).map(({ file }) => file)])
   assert.deepEqual(readdirSync(join(project, 'node_modules', '@aiur')).sort(), slugs)
 
@@ -124,6 +148,10 @@ test('an installed caller keeps four asks through a killed host, an ended right 
   // Rights for another project or file never open these records.
   const bound = node('bound.mts'), none = ['denied', 'none']
   assert.deepEqual(JSON.parse(bound.stdout || bound.stderr), [['outcomes', 1], none, none, none, 'closed', none, none, 'closed', ['outcomes', 1]])
+
+  // A right that ends right before the claim leaves no lease. One that ends after the ticket still releases its own lease.
+  const claimed = node('claim.mts'), stopped = ['busy', 0, ''], done = ['created', 1, 'released']
+  assert.deepEqual(JSON.parse(claimed.stdout || JSON.stringify(claimed.stderr)), [stopped, stopped, stopped, done, done, done, done, done])
 
   // The first host is killed after its create and before the reply. Then its login loses all rights.
   const lost = node('lost.mts', 'O1')
