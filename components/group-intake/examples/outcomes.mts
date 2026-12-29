@@ -17,7 +17,12 @@ type Saved = { ledger: Ledger, intake: IntakeState<RepositoryState>, count: numb
 /** Open the records of one project for one login. */
 export function openHost(settingsFile: string, login: string) {
   const settings = (): Settings => JSON.parse(readFileSync(settingsFile, 'utf8')), { file, project } = settings()
-  const right = () => settings().logins[login] ?? { access: 'denied' as const }, database = new DatabaseSync(file, { timeout: 5000 })
+  /** Other settings for another project or file give no right to the records that are open here. */
+  function right(asked = project): Settings['logins'][string] {
+    const now = settings()
+    return asked === project && now.project === project && now.file === file && now.logins[login] || { access: 'denied' }
+  }
+  const database = new DatabaseSync(file, { timeout: 5000 })
   database.exec('CREATE TABLE IF NOT EXISTS project (id TEXT PRIMARY KEY, saved BLOB NOT NULL)')
   /** One lock for the decision and its save. */
   function keep<T>(step: (saved: Saved, next: () => string) => T): T {
@@ -35,14 +40,14 @@ export function openHost(settingsFile: string, login: string) {
       throw error
     }
   }
-  const store: OutcomeStore = { transact: (_, decide) => keep(({ ledger }, next) => { const { access, wording = false, release = false } = right(); return decide(ledger, { ms: Date.now(), access, wording, release, next }) }) }
+  const store: OutcomeStore = { transact: (asked, decide) => keep(({ ledger }, next) => { const { access, wording = false, release = false } = right(asked); return decide(ledger, { ms: Date.now(), access, wording, release, next }) }) }
   // This file cannot see attempts, pull requests or Commands, so it says that it does not know.
-  const tickets: IntakeStore<RepositoryState> = { transact: (_, decide) => keep(({ intake }, next) => { const { access, grant } = right(); return decide(intake, { ms: Date.now(), access, grant: String(grant), next, canReceive: () => null, idle: () => null, recorded: () => null }) }) }
-  const leases = { transact: (_: string, decide: Parameters<Parameters<typeof claim>[1]['transact']>[1]) => tickets.transact(project, ({ claims }, { ms }) => decide(claims, ms)) }
+  const tickets: IntakeStore<RepositoryState> = { transact: (asked, decide) => keep(({ intake }, next) => { const { access, grant } = right(asked); return decide(intake, { ms: Date.now(), access, grant: String(grant), next, canReceive: () => null, idle: () => null, recorded: () => null }) }) }
+  const leases = { transact: (asked: string, decide: Parameters<Parameters<typeof claim>[1]['transact']>[1]) => tickets.transact(asked, ({ claims }, { ms }) => decide(claims, ms)) }
   const tracker = intakeTracker(tickets, { claim: input => claim(input, leases), commit: commitEffect, close: closeIfCurrent }, { id: login, grant: String(right().grant) })
   const desk: Desk = {
     tracker, tell: tracker.tell,
-    grant: name => name === login ? right().grant : undefined,
+    grant: (name, asked) => name === login ? right(asked).grant : undefined,
     // Equal needs only. A real host brings a reviewed comparison.
     covers: (needs, ticket) => needs.filter(need => ticket.needs.includes(need)),
     // The grant in the settings is the standing approval to file.

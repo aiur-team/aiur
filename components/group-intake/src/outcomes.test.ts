@@ -7,8 +7,8 @@ import { closeIfCurrent } from '../../group-tickets/src/close.ts'
 import { intakeTracker, type IntakeState, type IntakeStore } from '../../group-tracker/src/submission.ts'
 import { claim, type RepositoryState } from '../../work-claims/src/claim.ts'
 import { commitEffect } from '../../work-claims/src/commit.ts'
-import { coverOutcome, readOutcomes, recordOutcomes, releaseOutcome, type Ledger, type Message, type OutcomeStore, type Piece, type Step } from './outcomes.ts'
-import type { Desk } from './submit.ts'
+import { coverOutcome, readOutcomes, recordOutcomes, releaseOutcome, type Ledger, type Message, type OutcomeStore, type Piece, type Rival, type Step } from './outcomes.ts'
+import type { CreationReadback, Desk } from './submit.ts'
 
 type Bytes = { ledger: Ledger, intake: IntakeState<RepositoryState>, count: number }
 type Login = { access: 'publish' | 'history' | 'denied' | 'unknown', wording: boolean, release: boolean, grant?: number }
@@ -16,7 +16,8 @@ const project = 'game'
 
 // Four asks in one message, as in the audit. A person decided this split.
 const words = ['Tim says the jump feels late.', 'Also make the door red,', 'let me download my level', 'and tell people when a level breaks.']
-const ask = (part: string, quote: string, summary: string, workKey: string, needs: string[], more = {}): Piece => ({ part, quote, kind: 'outcome', summary, check: 'See: ' + summary, steps: [{ workKey, needs }], ...more })
+const ask = (part: string, quote: string, summary: string, workKey: string, needs: string[], { conflicts, ...more }: { conflicts?: Rival[], of?: object, steps?: object[], check?: string } = {}): Piece =>
+  ({ part, quote, kind: 'outcome', summary, check: 'See: ' + summary, steps: [{ workKey, needs, ...(conflicts && { conflicts }) }], ...more }) as Piece
 const pieces = [ask('jump', words[0], 'Jump starts on time', 'jump-delay', ['jump on press']), ask('door', words[1], 'Red door', 'door-colour', ['door is red']),
   ask('export', words[2], 'Level download', 'level-export', ['download file']), ask('alert', words[3], 'Broken level notice', 'level-alert', ['notice on failure'])]
 const four: Message = { project, source: 'chat-1', revision: 1, by: 'kim', atMs: 500, link: 'chat/1', text: words.join(' '), pieces }
@@ -100,8 +101,8 @@ test('words that belong to no part are shown and nothing is saved', () => {
   const w = world(), empty = w.bytes
   assert.deepEqual(w.record({ ...four, pieces: pieces.slice(0, 2) }), { kind: 'skipped', text: [words[2] + ' ' + words[3]] })
   assert.deepEqual(w.record({ ...four, pieces: [pieces[0], pieces[3]] }), { kind: 'skipped', text: [words[1] + ' ' + words[2]] })
-  for (const bad of [[], [pieces[0], pieces[0]], [{ ...pieces[0], quote: 'never said' }], [{ ...pieces[0], quote: '' }], [ask('a', four.text, 'x', 'x', [])], [ask('a', four.text, ' ', 'x', ['x'])], [ask('a', four.text, 'x', ' ', ['x'])], [ask('a', four.text, 'x', 'x', ['x'], { steps: [{ workKey: 'x', needs: ['x'] }, { workKey: 'x', needs: ['y'] }] })],
-    [ask('a', four.text, 'x', 'x', ['x'], { steps: [] })], [ask('a', four.text, 'x', 'x', ['x'], { check: '' })], [ask('a', four.text, 'x', 'x', ['x'], { conflicts: ['nobody'] })], [ask('a', four.text, 'x', 'x', ['x'], { conflicts: ['a'] })],
+  for (const bad of [[], [pieces[0], pieces[0]], pieces.map(piece => ({ ...piece, part: 'same' })), [pieces[1], pieces[0], pieces[2], pieces[3]], [{ ...pieces[0], quote: 'never said' }], [{ ...pieces[0], quote: '' }], [ask('a', four.text, 'x', 'x', [])], [ask('a', four.text, ' ', 'x', ['x'])], [ask('a', four.text, 'x', ' ', ['x'])], [ask('a', four.text, 'x', 'x', ['x'], { steps: [{ workKey: 'x', needs: ['x'] }, { workKey: 'x', needs: ['y'] }] })],
+    [ask('a', four.text, 'x', 'x', ['x'], { steps: [] })], [ask('a', four.text, 'x', 'x', ['x'], { check: '' })], [ask('a', four.text, 'x', 'x', ['x'], { conflicts: [{ of: 'nobody', workKey: 'x' }] })], [ask('a', four.text, 'x', 'x', ['x'], { conflicts: [{ of: 'a', workKey: 'x' }] })],
     [ask('a', four.text, 'x', 'x', ['x'], { of: { ref: 'O9', version: 1 } })], [{ part: 'a', quote: four.text, kind: 'withdrawal' }], [{ part: 'a', quote: four.text, kind: 'work' }]])
     assert.equal(w.record({ ...four, pieces: bad as Piece[] }).kind, 'invalid', JSON.stringify(bad))
   for (const bad of [{ revision: 0 }, { revision: 1.5 }, { source: '' }, { by: '' }, { atMs: NaN }, { atMs: -1 }, { project: ' ' }]) assert.equal(w.record({ ...four, ...bad }).kind, 'invalid')
@@ -109,10 +110,11 @@ test('words that belong to no part are shown and nothing is saved', () => {
 })
 
 test('questions, pasted text, alerts and comparisons create no work and no private copy', () => {
-  const w = world(), empty = w.bytes, text = 'Is it live? ERROR 12 at start. Main is red. Compare both menus.'
+  const w = world(), text = 'Is it live? ERROR 12 at start. Main is red. Compare both menus.'
   const plain: Piece[] = [{ part: 'q', quote: 'Is it live?', kind: 'question' }, { part: 'log', quote: 'ERROR 12 at start.', kind: 'pasted' }, { part: 'a', quote: 'Main is red.', kind: 'alert' }, { part: 'c', quote: 'Compare both menus.', kind: 'comparison' }]
   assert.deepEqual(w.record({ ...four, text, pieces: plain }), { kind: 'no work', other: plain.map(({ part, kind }) => ({ part, kind })) })
-  assert.ok(w.bytes.equals(empty))
+  // Only the revision is remembered.
+  assert.deepEqual([w.saved().ledger.messages, w.list()], [new Map([['chat-1', { latest: 1, revisions: [], wrote: new Map() }]]), []])
   // Beside an ask they are named in the reply, and only the ask becomes work.
   const mixed = w.record({ ...four, text: text + ' ' + words[1], pieces: [...plain, pieces[1]] })
   assert.deepEqual([mixed.kind === 'saved' && mixed.other.length, w.list()], [4, ['O1 · 1 · pending']])
@@ -158,7 +160,11 @@ test('a later message corrects one outcome, only at the version that it saw', ()
   const [piece] = later('chat-5', 2).pieces, twice = { ...later('chat-5', 2), text: text + ' ' + text, pieces: [piece, { ...piece, part: 'again', quote: text + ' ' + text }] }
   assert.deepEqual(w.record(twice), { kind: 'invalid', part: 'again' })
   assert.equal(w.record({ ...later('chat-2', 1), revision: 2, pieces: [{ ...piece, of: { ref: 'O4', version: 1 } } as Piece] }).kind, 'invalid')
-  assert.equal(w.record({ ...later('chat-5', 2), pieces: [{ ...piece, conflicts: ['O2'] } as Piece] }).kind, 'invalid')
+  assert.equal(w.record({ ...later('chat-5', 2), pieces: [ask('door', text, 'x', 'door-closed', ['x'], { of: { ref: 'O2', version: 2 }, conflicts: [{ of: 'O2', workKey: 'door-closed' }] })] }).kind, 'invalid')
+  // Nothing was sent for the old door, so nothing is open. An edit of another part leaves the corrected door alone.
+  assert.deepEqual(w.read()[1].unsettled, [])
+  assert.equal(w.record({ ...four, revision: 2, pieces: [ask('jump', words[0], 'Quick jump', 'jump-delay', ['jump on press']), ...pieces.slice(1)] }).kind, 'saved')
+  assert.deepEqual(w.read().map(({ version }) => version), [2, 2, 1, 1])
   // A later message can also end one outcome.
   assert.equal(w.record({ ...later('chat-4', 1), pieces: [{ part: 'x', quote: text, kind: 'withdrawal', of: { ref: 'O3', version: 1 } }] }).kind, 'saved')
   assert.equal(w.list().length, 3)
@@ -190,7 +196,7 @@ test('nothing leaves the private records before its exact text is released, not 
   assert.equal(w.record({ ...four, text, pieces: [named] }).kind, 'saved')
   // Ben sees that something is open, and not what. He can cover nothing, and his rights to publish and file do not include a release.
   const status = w.read('ben')
-  assert.deepEqual(status, [{ ref: 'O1', version: 1, withdrawn: false, released: false, conflicts: [], steps: [{ state: 'pending' }], earlier: [] }])
+  assert.deepEqual(status, [{ ref: 'O1', version: 1, withdrawn: false, released: false, steps: [{ state: 'pending' }], earlier: [], unsettled: [] }])
   const release = (login: string, version: number, summary: string, steps: Step[], check = 'See: ' + summary) => releaseOutcome({ project, ref: 'O1', version, by: login, summary, check, steps }, w.host(login).store).kind
   const clean = ask('door', text, 'Red door', 'door-colour', ['door is red']), exact = [{ workKey: 'door-colour', needs: ['door is red'] }]
   assert.equal(release('ben', 1, 'Red door for Tim', [{ workKey: 'door-tim', needs: ['door is red for Tim'] }]), 'denied')
@@ -233,8 +239,8 @@ test('without a grant the work waits in sight, and the first grant settles it on
   const w = saved(four)
   delete w.logins.ann.grant
   const waiting = await w.cover('O2')
-  assert.deepEqual(waiting.kind === 'pending' && waiting.why, [{ workKey: 'door-colour', why: 'no grant' }])
-  assert.deepEqual([w.list()[1], w.tickets()], ['O2 · 1 · pending no grant', []])
+  assert.deepEqual(waiting.kind === 'pending' && [waiting.outcome.steps[0].why, waiting.ready], ['no grant', []])
+  assert.deepEqual([w.list()[1], w.read()[1].unsettled, w.tickets()], ['O2 · 1 · pending no grant', [], []])
   // Another login does not inherit a grant. It uses its own.
   assert.equal((await w.cover('O2', 'ben')).kind, 'covered')
   assert.deepEqual(w.read()[1].steps[0].filed, { by: 'ben', grant: 1 })
@@ -268,16 +274,16 @@ test('a lost create reply is looked up before anything is sent again, and an unr
   const { store, desk } = w.host('ann'), { create, resolve } = desk.tracker
   desk.tracker.create = async (...args) => { await create!(...args); throw new Error('reply lost') }
   desk.tracker.resolve = async (...args) => blind && w.sent.length ? 'unknown' : resolve!(...args)
-  const input = { project, ref: 'O1', version: 1, actor: 'ann' }, why = [{ workKey: 'jump-delay', why: 'outcome unknown' }]
+  const input = { project, ref: 'O1', version: 1, actor: 'ann' }, why = 'outcome unknown'
   const first = await coverOutcome(input, store, desk), second = await coverOutcome(input, store, desk)
-  assert.deepEqual([first.kind === 'pending' && first.why, second.kind === 'pending' && second.why, w.list()[0]], [why, why, 'O1 · 1 · pending outcome unknown'])
+  assert.deepEqual([first.kind === 'pending' && first.outcome.steps[0].why, second.kind === 'pending' && second.outcome.steps[0].why, w.list()[0]], [why, why, 'O1 · 1 · pending outcome unknown'])
   blind = false
   assert.equal((await coverOutcome(input, store, desk)).kind, 'covered')
   assert.deepEqual([w.sent.length, w.tickets().length], [1, 1])
   // Without a lookup by key a lost reply could never be settled, so nothing is sent.
   delete desk.tracker.resolve
   const unsafe = await coverOutcome({ ...input, ref: 'O2' }, store, desk)
-  assert.deepEqual([unsafe.kind === 'pending' && unsafe.why[0].why, w.sent.length], ['no safe create', 1])
+  assert.deepEqual([unsafe.kind === 'pending' && unsafe.outcome.steps[0].why, w.sent.length], ['no safe create', 1])
 })
 
 test('a result for old words never covers the corrected outcome', async () => {
@@ -305,15 +311,16 @@ test('two answers for one step are both looked up again, and a failed look never
   // While this host waits, another one confirms. This one then brings another ticket.
   desk.tracker.create = async () => { await w.cover('O1', 'ben'); return { kind: 'created', ref: 'T99' } }
   const split = await coverOutcome(input, store, desk)
-  assert.deepEqual([split.kind === 'pending' && split.why[0].why, w.list()[0].slice(0, 28)], ['tickets disagree', 'O1 · 1 · pending T5 tickets '])
+  assert.deepEqual([split.kind === 'pending' && split.outcome.steps[0].why, w.list()[0].slice(0, 28)], ['tickets disagree', 'O1 · 1 · pending T5 tickets '])
   desk.tracker.resolve = async () => 'unknown'
   assert.equal((await coverOutcome(input, store, desk)).kind, 'pending')
   assert.match(w.list()[0], /tickets disagree/)
   desk.tracker.resolve = resolve
   assert.equal((await coverOutcome(input, store, desk)).kind, 'covered')
   desk.tracker.resolve = async () => 'unknown'
-  assert.equal((await coverOutcome(input, store, desk)).kind, 'pending')
-  assert.equal(w.list()[0], 'O1 · 1 · new T5')
+  const failed = await coverOutcome(input, store, desk)
+  // The answer agrees with itself, and the list still shows the last confirmation.
+  assert.deepEqual([failed.kind === 'pending' && [failed.outcome.steps[0].state, failed.outcome.steps[0].ticket, failed.ready], w.list()[0]], [['pending', 'T5', []], 'O1 · 1 · new T5'])
   // The tracker moved the key to the ticket that survived a merge of duplicates. A later look follows it.
   desk.tracker.resolve = async () => ({ ref: 'T50', done: { needs: ['jump on press'] } })
   assert.equal((await coverOutcome(input, store, desk)).kind, 'covered')
@@ -324,29 +331,183 @@ test('an answer is a copy, so a caller cannot change the records through it', ()
   const ledger: Ledger = { messages: new Map(), outcomes: new Map() }
   const store: OutcomeStore = { transact: (_, decide) => decide(ledger, { ms: 1, access: 'publish', wording: true, release: true, next: () => '1' }) }
   const first = recordOutcomes({ ...four, text: words[0], pieces: [pieces[0]] }, store)
-  if (first.kind === 'saved') first.outcomes[0].conflicts.push('O1')
+  if (first.kind === 'saved') (first.outcomes[0].steps[0].needs as string[]).push('more')
   const again = readOutcomes(project, store)
-  assert.deepEqual(again.kind === 'outcomes' && again.outcomes[0].conflicts, [])
+  assert.deepEqual(again.kind === 'outcomes' && again.outcomes[0].steps[0].needs, ['jump on press'])
 })
 
-test('a stated conflict stops both sides until one of them changes', async () => {
-  const w = saved(four), text = 'Keep every door green.'
-  const against = (more: object): Message => ({ ...four, source: 'chat-2', text, pieces: [ask('green', text, 'Green doors', 'door-green', ['doors are green'], more)] })
-  assert.equal(w.record(against({ conflicts: ['O2'] })).kind, 'saved')
-  w.release()
-  const [green] = w.list().at(-1)!.split(' ')
-  for (const [ref, other] of [['O2', green], [green, 'O2']]) {
+test('a conflict stops the disputed steps of both sides, and the other steps go on', async () => {
+  const text = 'Make the door red and add a bell. Keep every door green.'
+  const both = (conflicts: Rival[]): Message => ({ ...four, text, pieces: [
+    { part: 'door', quote: 'Make the door red and add a bell.', kind: 'outcome', summary: 'Red door with bell', check: 'Look', steps: [{ workKey: 'door-colour', needs: ['door is red'] }, { workKey: 'bell', needs: ['bell rings'] }] },
+    ask('green', 'Keep every door green.', 'Green doors', 'door-green', ['doors are green'], { conflicts })] })
+  const w = saved(both([{ of: 'door', workKey: 'door-colour' }]))
+  for (const [ref, other, ready] of [['O1', 'O2', ['bell']], ['O2', 'O1', []]] as const) {
     const stopped = await w.cover(ref)
-    assert.deepEqual(stopped.kind === 'conflict' && stopped.sides.map(side => side.ref), [ref, other])
+    assert.deepEqual(stopped.kind === 'conflict' && [stopped.sides.map(side => side.ref), stopped.ready, stopped.outcome.steps[0].disputed], [[other], ready, [other]])
   }
-  assert.deepEqual([w.tickets(), (await w.cover('O1')).kind], [[], 'covered'])
-  // The person drops the red door.
-  assert.equal(w.record({ ...four, source: 'chat-3', text: 'Green it is.', pieces: [{ part: 'a', quote: 'Green it is.', kind: 'withdrawal', of: { ref: 'O2', version: 1 } }] }).kind, 'saved')
-  assert.equal((await w.cover(green)).kind, 'covered')
-  // Two parts of one message can disagree, too. A conflict that appears during the create stops the start.
-  const both = saved({ ...four, pieces: pieces.map(piece => piece.part === 'door' ? { ...piece, conflicts: ['jump'] } as Piece : piece) })
-  assert.equal((await both.cover('O1')).kind, 'conflict')
-  const during = saved(four)
-  during.after.set('create', () => { during.record(against({ conflicts: ['O2'] })); during.release() })
-  assert.equal((await during.cover('O2')).kind, 'conflict')
+  assert.deepEqual([w.tickets().map(line => line.split(' · ')[1]), w.list('ben')[0].replace(/T\d+/, 'T')], [['bell rings'], 'O1 · 1 · pending · new T'])
+  // The same work key in another outcome is not part of this conflict.
+  w.record({ ...four, source: 'chat-2', text: 'Red gate', pieces: [ask('gate', 'Red gate', 'Red gate', 'door-colour', ['gate is red'])] })
+  assert.equal(w.read().at(-1)!.steps[0].disputed, undefined)
+  // The person drops the green doors.
+  assert.equal(w.record({ ...four, source: 'chat-3', text: 'Red it is.', pieces: [{ part: 'a', quote: 'Red it is.', kind: 'withdrawal', of: { ref: 'O2', version: 1 } }] }).kind, 'saved')
+  assert.equal((await w.cover('O1')).kind, 'covered')
+  // A conflict must name a step that exists, in this message or in a saved outcome.
+  for (const rival of [{ of: 'door', workKey: 'window' }, { of: 'O1', workKey: 'window' }]) assert.equal(world().record(both([rival])).kind, 'invalid')
+  const late = { ...four, source: 'chat-4', text: 'No bells', pieces: [ask('n', 'No bells', 'Quiet', 'no-bell', ['no bell'], { conflicts: [{ of: 'O1', workKey: 'bell' }] })] }
+  assert.equal(w.record({ ...late, pieces: [ask('n', 'No bells', 'Quiet', 'no-bell', ['no bell'], { conflicts: [{ of: 'O1', workKey: 'window' }] })] }).kind, 'invalid')
+  assert.equal(w.record(late).kind, 'saved')
+  const known = await w.cover('O1')
+  assert.deepEqual(known.kind === 'conflict' && known.ready, ['door-colour'])
+})
+
+/** The person changes the red door in one of three ways. */
+const turns: [string, (w: ReturnType<typeof world>) => void, string][] = [
+  ['correction', w => { w.record(edited); w.release() }, 'stale'],
+  ['withdrawal', w => { w.record({ ...four, revision: 2, pieces: pieces.map(piece => piece.part === 'door' ? { part: 'door', quote: words[1], kind: 'withdrawal' } : piece) }) }, 'stale'],
+  ['conflict', w => { w.record({ ...four, source: 'chat-2', text: 'No red', pieces: [ask('n', 'No red', 'Green door', 'door-green', ['door is green'], { conflicts: [{ of: 'O2', workKey: 'door-colour' }] })] }) }, 'conflict'],
+]
+
+test('a change during a slow lookup stops the request, although the grant is still good', async () => {
+  for (const [name, turn, kind] of turns) for (const step of ['resolve', 'search']) {
+    const w = saved(four)
+    w.after.set(step, () => turn(w))
+    assert.equal((await w.cover('O2')).kind, kind, name)
+    assert.deepEqual([w.sent, w.logins.ann.grant], [[], 1], name + step)
+  }
+})
+
+test('a change during the create keeps its ticket in sight without sending it again', async () => {
+  for (const [name, turn, kind] of turns) for (const lost of [false, true]) {
+    const w = saved(four), { store, desk } = w.host('ann'), { create } = desk.tracker
+    desk.tracker.create = async (...args) => { const answer = await create!(...args); turn(w); if (lost) throw new Error('reply lost'); return answer }
+    assert.equal((await coverOutcome({ project, ref: 'O2', version: 1, actor: 'ann' }, store, desk)).kind, kind, name)
+    const all = readOutcomes(project, store, 'chat-1'), [ticket] = w.tickets()[0].split(' '), door = all.kind === 'outcomes' ? all.outcomes[1] : undefined
+    assert.deepEqual([door?.steps[0].ticket ?? door?.earlier[0], door?.steps[0].why, door?.unsettled, w.sent.length], [ticket, undefined, [], 1], name + lost)
+  }
+})
+
+test('the ticket of a replaced version is found after the correction, and an unknown one stays open', async () => {
+  const w = saved(four), { store, desk } = w.host('ann'), { create } = desk.tracker
+  // The ticket is made, and this login loses its access before it can save anything.
+  desk.tracker.create = async (...args) => { await create!(...args); w.logins.ann.access = 'denied'; throw new Error('reply lost') }
+  assert.equal((await coverOutcome({ project, ref: 'O2', version: 1, actor: 'ann' }, store, desk)).kind, 'denied')
+  w.logins.ann.access = 'publish'
+  w.record(edited)
+  w.release()
+  assert.deepEqual([w.read()[1].earlier, w.read()[1].unsettled], [[], ['not confirmed']])
+  const next = w.host('ben'), { resolve } = next.desk.tracker, input = { project, ref: 'O2', version: 2, actor: 'ben' }, [ticket] = w.tickets()[0].split(' '), asked: string[] = []
+  for (const answer of [async () => 'unknown' as const, async () => { throw new Error('no connection') }]) {
+    next.desk.tracker.resolve = async (where, key) => key.includes('door-colour') ? answer() : resolve!(where, key)
+    assert.equal((await coverOutcome(input, next.store, next.desk)).kind, 'covered')
+    assert.deepEqual([w.read()[1].earlier, w.read()[1].unsettled], [[], ['not confirmed']])
+  }
+  // A tracker without a lookup says nothing. A withdrawn right is not the reason that is kept for a change of the outcome.
+  const { resolve: _, ...without } = next.desk.tracker
+  await coverOutcome(input, next.store, { ...next.desk, tracker: without })
+  assert.deepEqual(w.read()[1].unsettled, ['not confirmed'])
+  const blind = saved(four), slow = blind.host('ann'), look = slow.desk.tracker.resolve!
+  slow.desk.tracker.resolve = async (where, key) => blind.sent.length ? 'unknown' : look(where, key)
+  blind.after.set('create', () => { blind.record(edited) })
+  assert.equal((await coverOutcome({ project, ref: 'O2', version: 1, actor: 'ann' }, slow.store, slow.desk)).kind, 'stale')
+  assert.deepEqual(blind.read()[1].unsettled, ['not confirmed'])
+  // A key that is not there yet can still arrive.
+  next.desk.tracker.resolve = async (where, key) => key.includes('door-colour') ? null : resolve!(where, key)
+  await coverOutcome(input, next.store, next.desk)
+  assert.deepEqual(w.read()[1].unsettled, ['not found'])
+  next.desk.tracker.resolve = async (where, key) => { asked.push(key); return resolve!(where, key) }
+  await coverOutcome(input, next.store, next.desk)
+  assert.deepEqual([w.read()[1].earlier, w.read()[1].unsettled], [[ticket], []])
+  // A slow empty answer cannot undo what another host found in the meantime.
+  slow.desk.tracker.resolve = async () => { slow.desk.tracker.resolve = look; await coverOutcome({ project, ref: 'O2', version: 2, actor: 'ann' }, slow.store, slow.desk); return null }
+  await coverOutcome({ project, ref: 'O2', version: 2, actor: 'ann' }, slow.store, slow.desk)
+  assert.deepEqual([blind.read()[1].unsettled, blind.read()[1].earlier.length], [[], 1])
+  // The old request was sent once. Its answer is not looked up again.
+  assert.deepEqual([w.sent.filter(line => line.includes('door is red')).length, asked.filter(key => key.includes('door-colour')).length], [1, 1])
+  await coverOutcome(input, next.store, next.desk)
+  assert.equal(asked.filter(key => key.includes('door-colour')).length, 1)
+})
+
+test('one answer covers all steps or says which ones may start', async () => {
+  const text = 'Two steps', steps = [{ workKey: 'one', needs: ['1'] }, { workKey: 'two', needs: ['2'] }]
+  const w = saved({ ...four, text, pieces: [ask('a', text, 'Both', '', [], { steps })] }), { store, desk } = w.host('ann'), { create } = desk.tracker, input = { project, ref: 'O1', version: 1, actor: 'ann' }
+  desk.tracker.create = async (where, key, content) => { if (key.includes('two')) throw new Error('no connection'); return create!(where, key, content) }
+  const part = await coverOutcome(input, store, desk)
+  assert.deepEqual(part.kind === 'pending' && [part.ready, part.outcome.steps.map(({ state }) => state)], [['one'], ['new', 'pending']])
+  // During the second step another host reports another ticket for the first one. The answer follows the records.
+  desk.tracker.create = async (where, key, content) => {
+    const other = w.host('ben')
+    other.desk.tracker.resolve = async (_, key) => { if (key.includes('two')) return 'unknown'; await w.cover('O1', 'ann'); return { ref: 'T90', done: { needs: ['1'] } } }
+    other.desk.tracker.create = async () => ({ kind: 'busy' })
+    await coverOutcome({ ...input, actor: 'ben' }, other.store, other.desk)
+    return create!(where, key, content)
+  }
+  const mixed = await coverOutcome(input, store, desk)
+  assert.deepEqual([mixed.kind, 'outcome' in mixed && mixed.outcome.steps[0].why], ['pending', 'tickets disagree'])
+  // After a correction the open question belongs to the old version, and the next look settles it.
+  w.record({ ...four, revision: 2, text, pieces: [ask('a', text, 'Other', 'three', ['3'])] })
+  assert.deepEqual(w.read()[0].unsettled, ['tickets disagree'])
+  w.release()
+  await w.cover('O1', 'ann', 2)
+  assert.deepEqual([w.read()[0].unsettled, w.read()[0].earlier], [[], w.tickets().slice(0, 2).map(line => line.split(' ')[0])])
+})
+
+test('a tracker that checks the written text confirms one content for each work key', async () => {
+  const w = saved(four), rows: CreationReadback[] = []
+  let shown = false
+  /** The installed tracker behind a provider that publishes the text later. */
+  const cover = (ref: string, version = 1, login = 'ann') => {
+    const { store, desk } = w.host(login), { create } = desk.tracker
+    desk.tracker.create = async (where, key, content) => {
+      const answer = await create!(where, key, content), body = content.needs.join()
+      if (answer.kind === 'created') rows.push({ project: where, key, ref: answer.ref, revision: 'b1', complete: true, approved: { content: structuredClone(content), body }, body })
+      return answer
+    }
+    desk.tracker.readCreation = async (where, key, ticket) => shown ? structuredClone(rows.find(row => row.project === where && row.key === key && row.ref === ticket) ?? null) : null
+    return coverOutcome({ project, ref, version, actor: login }, store, desk)
+  }
+  const why = async (answer: ReturnType<typeof cover>) => { const got = await answer; return got.kind === 'pending' ? got.outcome.steps[0].why : got.kind }
+  assert.deepEqual([await why(cover('O2')), w.tickets().length], ['outcome unknown', 1])
+  shown = true
+  assert.deepEqual([await why(cover('O2', 1, 'ben')), w.sent.length], ['covered', 1])
+  // A second outcome with the same key, and other needs under it, stay pending and send nothing.
+  const text = 'A red door again', again = (workKey: string, needs: string[], revision = 1): Message => ({ ...four, source: 'chat-2', revision, text, pieces: [ask('a', text, 'Red door', workKey, needs)] })
+  w.record(again('door-colour', ['door is red']))
+  w.release()
+  const { ref } = w.read().at(-1)!
+  assert.deepEqual([await why(cover(ref)), w.sent.length], ['outcome unknown', 1])
+  // With its own key the comparison finds the ticket and adds this outcome to it.
+  w.record(again('door-again', ['door is red'], 2))
+  w.release()
+  const linked = await cover(ref, 2)
+  assert.deepEqual([linked.kind, w.tickets().length, w.tickets()[0].endsWith('O2+' + ref)], ['covered', 1, true])
+})
+
+test('stored names stay private, no part takes the outcome of another one, and an older revision stays out', () => {
+  const named = pieces.map((piece, i) => i ? piece : { ...piece, part: 'Tim-private' }), w = saved({ ...four, pieces: named }), short = { ...four, revision: 2, text: words[1], pieces: [pieces[1]] }
+  const hidden = w.record(short, 'ben'), full = w.record(short)
+  assert.ok(hidden.kind === 'omitted' && hidden.parts === undefined && !JSON.stringify(hidden).includes('Tim'))
+  assert.deepEqual([hidden.kind === 'omitted' && hidden.outcomes.map(({ ref }) => ref), full.kind === 'omitted' && full.parts], [['O1', 'O3', 'O4'], ['Tim-private', 'export', 'alert']])
+  // The first part is unchanged, and a new part names its outcome. In either order this is refused.
+  const extra = 'And a bell.', bell = ask('bell', extra, 'Bell', 'bell', ['bell rings'], { of: { ref: 'O1', version: 1 } }), before = w.saved()
+  assert.deepEqual(w.record({ ...four, revision: 2, text: four.text + ' ' + extra, pieces: [...named, bell] }), { kind: 'invalid', part: 'bell' })
+  assert.equal(w.record({ ...four, revision: 2, text: extra + ' ' + four.text, pieces: [bell, ...named] }).kind, 'invalid')
+  assert.ok(same(w.saved(), before))
+  // A renamed part names its outcome, and the old name is gone.
+  const renamed = { ...four, revision: 2, pieces: [ask('jump', words[0], 'Jump starts on time', 'jump-delay', ['jump on press'], { of: { ref: 'O1', version: 1 } }), ...pieces.slice(1)] }
+  assert.deepEqual([w.record(renamed).kind, w.record({ ...renamed, revision: 3 }).kind, w.list().length], ['saved', 'saved', 4])
+  // The newest revision only asks a question. Its words are not kept, and the older one with work comes too late.
+  const late = world(), question: Message = { ...four, revision: 2, text: 'Is it live?', pieces: [{ part: 'q', quote: 'Is it live?', kind: 'question' }] }
+  assert.deepEqual([late.record(question).kind, late.record(question).kind, late.record(four).kind, late.list()], ['no work', 'no work', 'stale', []])
+  assert.ok(!JSON.stringify([...late.saved().ledger.messages.values()]).includes('live'))
+  assert.equal(late.record({ ...four, revision: 3 }).kind, 'saved')
+})
+
+test('the same words twice are two occurrences', () => {
+  const save = (part: string, workKey = part) => ask(part, 'Save', 'Save ' + part, workKey, [part]), w = world()
+  assert.deepEqual(w.record({ ...four, text: 'Save Save', pieces: [save('a')] }), { kind: 'skipped', text: ['Save'] })
+  assert.deepEqual(w.record({ ...four, text: 'Save', pieces: [save('a'), save('b')] }), { kind: 'invalid', part: 'b' })
+  const both = w.record({ ...four, text: 'Save Save', pieces: [save('a'), save('b')] })
+  assert.equal(both.kind === 'saved' && both.outcomes.length, 2)
 })

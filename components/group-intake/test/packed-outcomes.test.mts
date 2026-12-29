@@ -15,7 +15,7 @@ const entries = {
   '../src/outcomes.ts': '@aiur/group-intake/outcomes', '../src/submit.ts': '@aiur/group-intake/submit',
 }
 const slugs = ['group-intake', 'group-tickets', 'group-tracker', 'work-claims']
-type Answer = { kind: string, outcomes: Outcome[], outcome: Outcome, why?: { why: string }[] }
+type Answer = { kind: string, outcomes: Outcome[], outcome: Outcome }
 type Host = ReturnType<typeof openHost>
 
 /** A second caller uses the installed host and is killed right after the ticket is made, before any reply. */
@@ -24,6 +24,25 @@ import { coverOutcome } from '@aiur/group-intake/outcomes'
 const { project, login, store, desk } = openHost('settings.json', 'ann'), { create } = desk.tracker
 desk.tracker.create = async (...args) => { await create(...args); process.kill(process.pid, 'SIGKILL') }
 await coverOutcome({ project, ref: process.argv[2], version: 1, actor: login }, store, desk)
+`
+
+/** The settings change to another project and then to another file while one host is open. */
+const boundCaller = `import { readFileSync, writeFileSync } from 'node:fs'
+import { openHost } from './outcomes.mts'
+import { readOutcomes } from '@aiur/group-intake/outcomes'
+const first = readFileSync('settings.json', 'utf8'), { project, store, desk } = openHost('settings.json', 'ann'), seen = []
+const look = asked => seen.push([readOutcomes(asked, store).kind, desk.grant('ann', asked) ?? 'none'])
+look(project)
+look('other')
+for (const change of [{ project: 'other' }, { file: 'other.sqlite' }]) {
+  writeFileSync('settings.json', JSON.stringify({ ...JSON.parse(first), ...change }))
+  look(project)
+  look('other')
+  seen.push(await desk.tracker.search(project).then(() => 'open', () => 'closed'))
+}
+writeFileSync('settings.json', first)
+look(project)
+console.log(JSON.stringify(seen))
 `
 
 test('an installed caller keeps four asks through a killed host, an ended right and another login', async t => {
@@ -42,6 +61,7 @@ test('an installed caller keeps four asks through a killed host, an ended right 
   put('package.json', { private: true, type: 'module' })
   put('outcomes.mts', example)
   put('lost.mts', lostCaller)
+  put('bound.mts', boundCaller)
   npm(root, project, ['install', '--offline', '--ignore-scripts', '--no-audit', '--no-fund', ...pack(tar, slugs).map(({ file }) => file)])
   assert.deepEqual(readdirSync(join(project, 'node_modules', '@aiur')).sort(), slugs)
 
@@ -71,6 +91,10 @@ test('an installed caller keeps four asks through a killed host, an ended right 
     assert.equal(run(0, 'ann', 'release', 'text.json').kind, 'released')
   }
 
+  // Rights for another project or file never open these records.
+  const bound = node('bound.mts'), none = ['denied', 'none']
+  assert.deepEqual(JSON.parse(bound.stdout || bound.stderr), [['outcomes', 1], none, none, none, 'closed', none, none, 'closed', ['outcomes', 1]])
+
   // The first host is killed after its create and before the reply. Then its login loses all rights.
   const lost = node('lost.mts', 'O1')
   assert.equal(lost.signal, 'SIGKILL', lost.stderr)
@@ -82,7 +106,7 @@ test('an installed caller keeps four asks through a killed host, an ended right 
   assert.equal(found.state, 'existing')
   // Without a grant the second one waits in sight. The words of the message stay out of every answer.
   allow({ access: 'denied' }, { access: 'publish' })
-  assert.deepEqual(run(3, 'ben', 'cover', 'O2', '1').why?.map(({ why }) => why), ['no grant'])
+  assert.deepEqual(run(3, 'ben', 'cover', 'O2', '1').outcome.steps.map(({ why }) => why), ['no grant'])
   allow({ access: 'denied' })
   for (const ref of ['O2', 'O3', 'O4']) assert.equal(run(0, 'ben', 'cover', ref, '1').outcome.steps[0].state, 'new')
   const final = run(0, 'ben', 'list')
