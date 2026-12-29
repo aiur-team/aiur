@@ -27,8 +27,10 @@ The optional **Activity** line shows the observed calls and acceptance result. O
 On the trusted Node host, use [activitySnapshot](activity.mts) with the [same ticket and reader predicate as the CLI](../../../group-delivery/examples/ACTIVITY.md). The selection pins the full ticket key, viewer, grant, ticket revision and worker attempt. The host must bind the run and Analytics target to that selection independently. Supply only the permitted projection to the browser. Keep the private batches, ledger and measurement receipt on the host.
 
 ```ts
-const held = activitySnapshot(selection, ticket, permits, baseline)
+const held = activitySnapshot(selection, ticket, permits, baseline, readGrantRevision)
 ```
+
+Use a [grant revision reader](../../../group-delivery/examples/ACTIVITY.md#share-the-same-reading-with-build) when access can change. `readGrantRevision(): string | null` covers both tickets, child grants and usage. Return a new revision on each change or `null` when unknown. Omit the reader only if permissions stay fixed for the entire read.
 
 Install the activity entry and stylesheet alongside Ticket Details. Omit the callback entirely for a host without activity data.
 

@@ -43,7 +43,7 @@ The lead checked each return, requested independent review and released the orig
 
 ## Second pickup
 
-At [f6eaba1c](https://github.com/aiur-team/aiur/tree/f6eaba1c57b33d815c5e5d6d0080e00980315428) the lead tested the [combined preparation example](../../../components/group-scheduler/examples/README.md#prepare-before-handoff) against two real issues.
+At [f6eaba1c](https://github.com/aiur-team/aiur/tree/f6eaba1c57b33d815c5e5d6d0080e00980315428) the lead tested the [combined preparation example](https://github.com/aiur-team/aiur/blob/a5938684acba68fc21c967edf413b4ace9b2b2a2/components/group-scheduler/examples/README.md#prepare-before-handoff) against two real issues.
 
 - **Prepared by code.** Scheduler selected two workers. Work Claims reserved separate paths. Each managed worktree started on its own branch at the same pinned target. Both ran the installed toolchain. No fresh install.
 - **Supervised.** The lead verified the target, scope and current claim before each GitHub action. Each issue received one link after readback — [Tickets](https://github.com/aiur-team/aiur/issues/10122#issuecomment-8153852127) and [Dashboard](https://github.com/aiur-team/aiur/issues/10123#issuecomment-8153859578). The lead connected the upstreams and sent the prepared instructions to existing sessions.
@@ -67,7 +67,7 @@ At [dba848f1](https://github.com/aiur-team/aiur/tree/dba848f13f6e0550b81aa20952f
 
 ## December 29
 
-**From a second machine.** For [project selection](https://github.com/aiur-team/aiur/issues/10178), the peer used the [worker pickup example](../../../components/group-scheduler/examples/README.md#pick-up-work-on-another-machine). The lead had already reserved the paths, pinned the assignment and checked the public branch. The worker checked the live reservation and reproduced the same instructions before accepting. A prepared worktree does not start a model.
+**From a second machine.** For [project selection](https://github.com/aiur-team/aiur/issues/10178), the peer used the [worker pickup example](https://github.com/aiur-team/aiur/blob/a5938684acba68fc21c967edf413b4ace9b2b2a2/components/group-scheduler/examples/README.md#pick-up-work-on-another-machine). The lead had already reserved the paths, pinned the assignment and checked the public branch. The worker checked the live reservation and reproduced the same instructions before accepting. A prepared worktree does not start a model.
 
 | Before | What changed | What the lead still checked |
 | --- | --- | --- |
@@ -75,17 +75,17 @@ At [dba848f1](https://github.com/aiur-team/aiur/tree/dba848f13f6e0550b81aa20952f
 | Type the hosted verdict | [Work Claims](https://github.com/aiur-team/aiur/pull/10139) reads the branch and check from GitHub. The peer sent the original report. | Recompute the digest, confirm the exact files and head, independently read the hosted result and confirm the worker stopped |
 | Assume a clean handoff means a correct change | The first [project picker](https://github.com/aiur-team/aiur/pull/10189) return at `226a7d98` had no open points. Review still found ways to use an ended session. | Return the first claim, issue a fresh assignment for the correction and review each revision |
 
-**Avoid a wrong checkout.** The clean reader supplies the program. The writing clone supplies the worktree. On hosts with GNU `env`, keep their locations distinct with absolute paths and the [documented private inputs](../../../components/group-scheduler/examples/README.md#pick-up-work-on-another-machine).
+**Avoid a wrong checkout.** The clean reader supplies the program. The writing clone supplies the worktree. On hosts with GNU `env`, keep their locations distinct with absolute paths and the [documented private inputs](https://github.com/aiur-team/aiur/blob/a5938684acba68fc21c967edf413b4ace9b2b2a2/components/group-scheduler/examples/README.md#pick-up-work-on-another-machine).
 
 ```sh
 env -C "$reader" node components/group-scheduler/examples/pickup.mts "$state" "$delivery" "$branch" "$writer"
 ```
 
-Use [the original reservation](../../../components/work-claims/examples/README.md#check-the-assignment-from-another-machine) to answer the live challenge. If a reply is lost, preserve the first writer. A refreshed claim needs its own acknowledgement. A GitHub comment does not change who holds it.
+Use [the original reservation](https://github.com/aiur-team/aiur/blob/a5938684acba68fc21c967edf413b4ace9b2b2a2/components/work-claims/examples/README.md#check-the-assignment-from-another-machine) to answer the live challenge. If a reply is lost, preserve the first writer. A refreshed claim needs its own acknowledgement. A GitHub comment does not change who holds it.
 
 ### Which revision did CI test?
 
-[Two earlier PRs](../../../components/work-claims/examples/README.md#check-a-peers-return-without-their-checkout) reported a base older than the actual checkout. The same split appeared during project selection.
+[Two earlier PRs](https://github.com/aiur-team/aiur/blob/a5938684acba68fc21c967edf413b4ace9b2b2a2/components/work-claims/examples/README.md#check-a-peers-return-without-their-checkout) reported a base older than the actual checkout. The same split appeared during project selection.
 
 | Observation | Revision |
 | --- | --- |
