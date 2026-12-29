@@ -262,3 +262,77 @@ test('delay settings and the pass must be finite whole counts', async t => {
   assert.deepEqual(probed, [])
   assert.deepEqual(prepared, [])
 })
+
+function threeJobs(t: TestContext) {
+  const f = setup(t), { batch, steps } = f
+  batch.newWork = 2
+  const key = { id: 'ticket-13', number: 13, updated: 'r1' }
+  batch.jobs.push({ ...batch.jobs[0], ...key, scopes: ['src/13'] })
+  batch.issues.push({ ...key, open: true, clear: true, pull: null })
+  steps.set(13, { ...steps.get(12)!, branch: 'aiur/13', op: 'op-13' })
+  batch.jobs[1].workers = ['two']
+  batch.offers.push({ ...batch.offers[0], optionId: 'two', budget: 'y', gateway: 'peer',
+    binding: { host: 'peer', instance: 'two', boot: 'current' } })
+  return f
+}
+
+test('a review or repair cannot inherit a duplicate key when the other job is removed', async t => {
+  for (const action of ['review', 'repair'] as const) {
+    const { batch, steps, host, preflight, run, reopen } = threeJobs(t)
+    const head = 'b'.repeat(40), writer = action === 'review' ? 'someone-else' : 'two'
+    const pr = { number: 88, action, writer, head }
+    batch.issues[1].pull = pr
+    Object.assign(batch.jobs[1], { operation: action, pull: 88, head })
+    batch.offers[1].capabilities = ['code', 'review']
+    batch.jobs[2].workers = ['three']
+    batch.offers.push({ ...batch.offers[0], optionId: 'three', budget: 'z', gateway: 'third',
+      binding: { host: 'third', instance: 'three', boot: 'current' } })
+    steps.get(12)!.op = 'op-11'
+    host.current = () => true
+    preflight.inspect = () => 'eligible'
+    const result = await run()
+    assert.deepEqual(result.ready.map(r => r.input.followUp), [13], action)
+    assert.deepEqual(result.held.map(h => h.number).sort(), [11, 12])
+    assert.ok(result.held.every(h => h.reason === 'check operation'))
+    assert.equal(reopen().lookup('op-11'), undefined)
+  }
+})
+
+test('uncertainty on Y holds its own footprint while X tries another eligible ticket', async t => {
+  const { preflight, run, probed, prepared, reopen } = threeJobs(t)
+  preflight.inspect = ({ number }) => {
+    probed.push(number)
+    if (number === 11) return 'declined'
+    return number === 12 ? 'unknown' : 'eligible'
+  }
+  const result = await run()
+  assert.deepEqual(result.ready.map(r => r.input.followUp), [13])
+  assert.equal(result.ready[0].assignment.holder, 'one')
+  assert.deepEqual(probed, [11, 12, 13])
+  assert.deepEqual(prepared, [13])
+  assert.equal(reopen().lookup('op-12'), undefined)
+})
+
+test('an unresolved choice keeps its worker even when it could fit the newly released place', async t => {
+  const { batch, preflight, run, prepared, reopen } = threeJobs(t)
+  batch.jobs[1].workers = ['one', 'two']
+  batch.jobs[2].workers = ['two']
+  batch.offers[0].priority = 1
+  batch.offers[1].priority = 2
+  preflight.inspect = ({ number }) => {
+    if (number === 11) return 'declined'
+    return number === 12 ? 'unknown' : 'eligible'
+  }
+  assert.deepEqual((await run()).ready, [])
+  assert.deepEqual(prepared, [])
+  assert.equal(reopen().lookup('op-13'), undefined)
+})
+
+test('the operation checked before inspection is the one offered to the desk', async t => {
+  const { preflight, steps, run, reopen, host } = setup(t)
+  host.current = () => true
+  preflight.inspect = () => { steps.get(11)!.op = 'other-key'; return 'eligible' }
+  const { ready } = await run()
+  assert.equal(ready[0]?.assignment.op, 'op-11')
+  assert.equal(reopen().lookup('other-key'), undefined)
+})

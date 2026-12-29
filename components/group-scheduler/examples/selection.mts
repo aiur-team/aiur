@@ -52,13 +52,14 @@ export function selectTeam(
     return { problem, choices: [], held: snapshot.jobs.map(({ number }) => ({ number, reason: problem })) }
   }
 
-  const batch = structuredClone(snapshot)
+  const batch = structuredClone(snapshot), order = structuredClone(catalog)
   const changes: Changes = new Map()
   const inspected = new Set<number>(), skips = new Map<number, string>()
+  const pinned = new Map<number, string>()
+  let plan = planTeam(batch, order, now())
+  if (plan.problem) return plan
   for (;;) {
-    const plan = planTeam(batch, catalog, now())
-    if (plan.problem) return plan
-    let retry = false, uncertain = false
+    let retry = false
     for (const job of plan.choices) {
       const { number } = job
       if (job.operation !== 'code' || inspected.has(number)) continue
@@ -68,7 +69,7 @@ export function selectTeam(
         if (!reason) continue
         skips.set(number, reason)
         if (reason !== 'selection declined' && reason !== 'selection stalled' && reason !== 'selection cooldown') {
-          uncertain = true
+          pinned.set(number, job.worker)
           continue
         }
         // Preserve the ticket in the dependency graph and the full PR footprint.
@@ -76,24 +77,29 @@ export function selectTeam(
         retry = true
       } catch {
         skips.set(number, 'check selection')
-        uncertain = true
+        pinned.set(number, job.worker)
       }
     }
-    if (retry && !uncertain) continue
-    const end = now()
-    if (!Number.isSafeInteger(end) || end < batch.observedMs || end >= batch.validUntilMs) {
-      return planTeam(snapshot, catalog, end)
-    }
-    for (const [id, change] of changes) {
-      if (change) policy.history.set(id, change)
-      else policy.history.delete(id)
-    }
-    for (const row of plan.held) row.reason = skips.get(row.number) ?? row.reason
-    plan.choices = plan.choices.filter(({ number }) => {
-      const reason = skips.get(number)
-      if (reason) plan.held.push({ number, reason })
-      return !reason
-    })
-    return plan
+    if (!retry) break
+    const next = planTeam(batch, order, now())
+    if (next.problem) return next
+    // An uncertain choice must keep its exact worker, shared debits and intake place.
+    if ([...pinned].some(([number, worker]) => !next.choices.some(c => c.number === number && c.worker === worker))) break
+    plan = next
   }
+  const end = now()
+  if (!Number.isSafeInteger(end) || end < batch.observedMs || end >= batch.validUntilMs) {
+    return planTeam(snapshot, order, end)
+  }
+  for (const [id, change] of changes) {
+    if (change) policy.history.set(id, change)
+    else policy.history.delete(id)
+  }
+  for (const row of plan.held) row.reason = skips.get(row.number) ?? row.reason
+  plan.choices = plan.choices.filter(({ number }) => {
+    const reason = skips.get(number)
+    if (reason) plan.held.push({ number, reason })
+    return !reason
+  })
+  return plan
 }
