@@ -14,12 +14,14 @@ export const contract = {
     'The source of a receipt proves its producer, repository, pull request, commit, rules and checker. Text inside a report proves nothing.',
     'For a description check the host attests the text revision and checker. It rechecks authority and evidence inside a durable transaction.',
     'The source gives the attempt order where it knows it, and says when a receipt list is not whole.',
+    'For a proposed merge the host independently binds the job to its checkout and reads the current target and Git object before and after.',
     'A digest names one content. The scope hash covers the changed files and every approved revision from another repository.',
   ],
   invariants: [
     'Satisfied means, for the moment when its page was read: the newest run of this kind, name and producer on this head succeeded, under the approved checker.',
     'A PR proof also has the same repository, PR, scope and rules. A stored file also has bytes that match its digest.',
     'The newest run is chosen first and judged second. A narrower run hides an old success. A pending or cancelled check is unknown. Only a matching failure is red.',
+    'A tested PR merge has the proposed commit and tree, with the current target first and submitted head second, whatever base the event named.',
     'A run that does not say its PR, repository, commit or source could belong here. If it is the newest one, the answer is unknown. A run of another known PR changes nothing, and a commit check does not need a PR.',
     'A list with a gap, an unknown order or an unreadable file gives unknown. Changed bytes give invalid evidence.',
     'Old proof is called stale and absent proof is called missing. Each requirement is in exactly one list.',
@@ -38,7 +40,7 @@ export const contract = {
   tickets: {
     'V1-10-A': 'verify: tests at B satisfy tests, a screenshot at A is stale for B, and another PR, rule revision or producer satisfies nothing. A description-only edit preserves independent checks.',
     'V1-10-B': 'verify with bytes: matching bytes validate, changed bytes give invalidEvidence, and absent storage gives unknown.',
-    'V1-10-C': 'verify and the action ask: the newest attempt decides, a gap or a tie is unknown, and an old failure is not the current one. A rerun on stale text cannot hide active work on current text.',
+    'V1-10-C': 'verify and the action ask: the newest attempt decides, a gap or a tie is unknown, and an old failure is not the current one. A rerun on stale text cannot hide active work on current text. A tested merge requires the actual checkout of that attempt.',
     'V1-10-D': 'step with inspect: the head is read again after all receipts. A push gives headChanged and no accepted proof.',
   },
 } as const
@@ -422,4 +424,32 @@ test('BO-10 · a commit alone, duplicate request, stale preview or pending retry
   assert.throws(() => checkDescription('only compare head'), /wrong description verdict/)
   for (const weaker of ['resubmit on restart', 'trust preview', 'refresh pending', 'drop active'] as const)
     assert.throws(() => checkDescription(weaker), /wrong refresh count/)
+})
+
+// #10167. Start with a passing PR job on head B, proposed merge M over target N with tree T.
+// Two assignment bases, two event bases, five checkout observations and four possible final readings.
+function testedMerges(weaker?: 'event' | 'assignment' | 'skip final read' | 'same tree') {
+  const accepted: string[] = []
+  const objects = [
+    ['proposal', 'M', 'T', 'N', 'B'], ['old parent', 'M', 'T', 'A', 'B'], ['reversed', 'M', 'T', 'B', 'N'],
+    ['wrong tree', 'M', 'U', 'N', 'B'], ['other commit', 'X', 'T', 'N', 'B'],
+  ]
+  for (const assigned of ['A', 'N']) for (const event of ['A', 'N']) for (const [label, commit, tree, first, second] of objects) {
+    for (const change of ['stable', 'target', 'head', 'attempt']) {
+      const end = weaker === 'skip final read' ? 'stable' : change
+      const base = weaker === 'event' ? event : weaker === 'assignment' ? assigned : first
+      if (base !== (end === 'target' ? 'C' : 'N') || second !== (end === 'head' ? 'D' : 'B')) continue
+      if (tree !== 'T' || commit !== 'M' && weaker !== 'same tree' || end === 'attempt') continue
+      accepted.push([assigned, event, label, change].join('/'))
+    }
+  }
+  return accepted
+}
+
+test('BO-10 · only the tested proposal with stable parents and attempt survives all 80 histories', () => {
+  assert.deepEqual(testedMerges(), ['A/A/proposal/stable', 'A/N/proposal/stable', 'N/A/proposal/stable', 'N/N/proposal/stable'])
+  assert.ok(testedMerges('event').includes('A/N/old parent/stable'))
+  assert.ok(testedMerges('assignment').includes('N/A/old parent/stable'))
+  assert.ok(testedMerges('skip final read').includes('A/A/proposal/attempt'))
+  assert.ok(testedMerges('same tree').includes('A/A/other commit/stable'))
 })

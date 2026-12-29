@@ -1,4 +1,5 @@
-import { isActiveCheck, type Receipt } from './verify.ts'
+import { isDeepStrictEqual as same } from 'node:util'
+import { isActiveCheck, verify, type Inspection, type Receipt } from './verify.ts'
 
 /** The workflow, event and exact ref that started a run. A pull request and a merge group can share a job name. */
 export type Trigger = { workflow: string, event: string, ref: string }
@@ -104,4 +105,89 @@ export function latestChecks({ repo, head, required, pages }: {
       isActiveCheck(run.result))
     return { rule, latest, history, receipts: [receipt(latest), ...active.map(receipt)] }
   })
+}
+
+type Proposal = Pick<Inspection, 'repo' | 'pr' | 'head' | 'scopeHash' | 'policyRev'> & {
+  targetRef: string, target: string, candidate: string, tree: string
+}
+
+/** The lead pins the submitted head, the original assignment and the proposed merge into the current target. */
+export type CandidateCheck = Proposal & {
+  assignedBase: string, context: string, producer: string, workflow: string, checkRef: string, attempt: string
+}
+
+type Checkout = Pick<CandidateCheck, 'repo' | 'pr' | 'head' | 'targetRef' | 'candidate' | 'tree' | 'context' | 'producer' | 'attempt'> & {
+  trigger: Trigger, eventBase: string, parents: readonly string[]
+}
+
+/**
+ * The host authenticates the project, workflow and unique run, attempt and job behind each attempt ID.
+ * Supply plain records. Return null for unavailable evidence. Logs, uploads and worker claims are insufficient.
+ */
+export type CandidateReader = {
+  /** Read the current PR, target tip, proposed Git object and complete checks on the submitted head afresh. */
+  current(): Promise<Proposal & { parents: readonly string[], pages: readonly (CheckPage | null)[] } | null>
+  /** Independently establish the object this attempt actually checked out. Include any conflicting observations. */
+  tested(attempt: string): Promise<readonly Checkout[] | null>
+}
+
+const oid = (value: unknown): value is string => text(value) && /^[0-9a-f]{40}$/.test(value) && !/^0+$/.test(value)
+const hold = (reason: string) => ({ kind: 'hold', reason } as const)
+
+/**
+ * Compare one passing pull request check with its tested merge. The event base is recorded separately.
+ * @param pins - Independently approved identities, full Git IDs and the exact PR check to inspect.
+ * @param reader - A trusted host observing the PR before and after it reads the immutable checkout evidence.
+ * @returns Evidence as of the final read or a reason to hold. Neither result authorizes an action.
+ */
+export async function inspectCandidate(pins: CandidateCheck, reader: CandidateReader) {
+  try {
+    const { repo, pr, head, targetRef, target, candidate, tree, scopeHash, policyRev } = pins
+    const { assignedBase, context, producer, workflow, checkRef, attempt } = pins
+    const proposal = { repo, pr, head, targetRef, target, candidate, tree, scopeHash, policyRev }
+    const saved = { ...proposal, assignedBase, context, producer, workflow, checkRef, attempt }
+    if (![assignedBase, target, head, candidate, tree].every(oid) || new Set([target, head, candidate]).size !== 3 ||
+        ![repo, targetRef, context, producer, workflow, checkRef, attempt, scopeHash, policyRev].every(text) ||
+        !isNumber(pr) || !/^refs\/heads\/.+/.test(targetRef)) return hold('invalid pins')
+    const trigger = { workflow, event: 'pull_request', ref: 'refs/pull/' + pr + '/merge' }
+    const parents = [target, head]
+
+    async function current() {
+      const view = await reader.current()
+      if (!view) return hold('unknown proposal')
+      const { pages, ...revision } = view
+      if (!same(revision, { ...proposal, parents })) return hold('different proposal')
+      // The checkout names one unique job. Check every copy before latestChecks filters out other PRs.
+      let pinned: CheckRun | undefined
+      for (const page of pages) for (const run of page?.runs ?? []) {
+        if ('kind' in run && run.kind !== 'check' || 'digest' in run) return hold('not a check')
+        if (run.attempt !== attempt) continue
+        const row = copy(run)
+        if (pinned && !same(pinned, row)) return hold('contradictory attempt')
+        pinned = row
+      }
+      const checks = latestChecks({ repo, head, pages, required: [{ context, producer, pr, trigger }] })
+      if (checks === 'invalidEvidence') return hold('invalid check')
+      const [{ latest, unknown, receipts }] = checks
+      if (unknown) return hold(unknown)
+      if (!latest || latest.attempt !== attempt) return hold('missing or superseded attempt')
+      const report = verify({ repo, pr, head, scopeHash, policyRev, checksComplete: true, evidence: receipts,
+        required: [{ kind: 'check', scope: 'pr', context, producer, checkRef }] })
+      if (report === 'invalidEvidence' || !report.satisfied.length) return hold('no passing check in scope')
+    }
+
+    const before = await current()
+    if (before) return before
+    const bindings = await reader.tested(attempt)
+    const eventBase = bindings?.[0]?.eventBase
+    if (!Array.isArray(bindings) || bindings.length !== 1 || !oid(eventBase)) return hold('unknown checkout')
+    if (!same(bindings[0], { repo, pr, head, targetRef, context, producer, trigger, attempt, candidate, tree, parents, eventBase }))
+      return hold('different checkout')
+    const after = await current()
+    if (after) return after
+    if (!same(saved, pins)) return hold('changed pins')
+    return { kind: 'tested', ...saved, eventBase } as const
+  } catch {
+    return hold('unavailable evidence')
+  }
 }
