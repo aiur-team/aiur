@@ -103,6 +103,32 @@ A `match` ties the report digest to a live, acknowledged delivery, exact revisio
 
 The peer still reports checkout cleanliness and stopped helpers. Check both independently, confirm the worker stopped, and review the actual contents and regular file modes before accepting anything. The comparison cannot establish those facts or prevent a later change. Desk lookups record clock samples as usual. The comparison never records a return, changes the lease, releases work, approves a PR or publishes anything.
 
+### Which merge did the job test?
+
+If the PR base differs from the lead's pinned `v1`, `compareReturn` stops at the PR. Its `hold` names `assignedBase`, `pullBase` and `v1`. If those last two agree but the target ref moved, the hold also names `observedV1`. Keep the hold. A passing check on the submitted head alone cannot tell which merge the job checked out.
+
+For a separate observation, the lead can call [`compareCheckout`](lead.mts) with the same original return and a trusted independent reader. The ordinary comparison never calls this reader.
+
+```ts
+import { compareCheckout } from './lead.mts'
+
+const observation = await compareCheckout(pins, returned, openDesk(location), proposal, reader)
+```
+
+Pin the [`CandidateCheck`](../../pr-evidence-check/src/checks.ts) independently. Include the proposed merge commit and tree, current target, submitted head, original assigned base, PR, workflow, checker, policy, scope and exact run, attempt and job. The [offline exercise](observed.test.mts) shows the inputs. Keep host access outside the example.
+
+- `reader.current()` supplies a fresh ordinary PR, target, proposed Git object and complete checks before and after the checkout read. Include `author`, `branch` and the sorted `paths` of the complete PR after checking its scope and change kinds. Return `null` for any gap.
+- `reader.tested(attempt)` must independently bind the job to its actual checkout. Include conflicting readings. Worker statements, event links, logs and uploads alone are insufficient. If access or evidence is missing, leave the checkout unknown.
+
+[PR Evidence](../../pr-evidence-check/src/checks.ts) reports `tested` only for the latest passing attempt on the exact proposal with the current target first and submitted head second. The event can name an older base. A current event with an older checkout gives `hold`. A changed proposal, superseded job, scope mismatch or expired assignment also gives `hold`. Neither result changes the handoff or authorizes a retry, release or merge.
+
+Two historical reports had this discrepancy. The tests use synthetic revisions and a simulated reader. The prefixes below identify the original observations only.
+
+| PR and job | Assigned | PR and event | Target and first parent | Head and second parent | Merge |
+| --- | --- | --- | --- | --- | --- |
+| [#10176](https://github.com/aiur-team/aiur/actions/runs/52436090119/job/162207416379) | `353a7581` | `cc85b3c6` | `6c7b7788` | `8fdb2ff3` | `834fa0b9` |
+| [#10163](https://github.com/aiur-team/aiur/actions/runs/52418983820/job/162149785486) | `e4fb10cf` | `6d41ed83` | `7c52e661` | `d0d86aaa` | `bf09dde7` |
+
 ## Check an approved base update
 
 If the return lists `committed outside the assignment` after the lead requested a base merge, the lead can check that count offline. Without an update, use the ordinary handoff above.
