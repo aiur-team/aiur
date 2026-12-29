@@ -58,6 +58,18 @@ export async function executorDemo({page,$,hit,expect,screen}) {
       await expect(line).toHaveCount(1)
       await expect(line).toContainText('Operator · delivered')
       await expect($(words)).toHaveValue('A second thought')
+      // There is no further update in the demo. A new message stays queued, also after the panel reads again.
+      await hit(send)
+      const next=$(log+' article').filter({hasText:'A second thought'})
+      for (const again of [false,true]) {
+        if (again) for (const open of ['false','true']) {
+          await $(toggle).press('Enter')
+          await expect($(toggle)).toHaveAttribute('aria-expanded',open)
+        }
+        await expect(next).toHaveCount(1)
+        await expect(next).toContainText('Operator · queued')
+        await expect(line).toContainText('Operator · delivered')
+      }
       await $(toggle).press('Enter')
       await expect($(panel)).toBeHidden()
     },
@@ -65,7 +77,7 @@ export async function executorDemo({page,$,hit,expect,screen}) {
 }
 
 async function build(tools,root,contents) {
-  const made=await tools('esbuild').build({ stdin:{contents,resolveDir:root}, absWorkingDir:root,
+  const made=await tools('esbuild').build({ stdin:{contents,resolveDir:root,loader:'ts'}, absWorkingDir:root,
     bundle:true, format:'iife', target:'es2024', write:false, metafile:true })
   return { code:made.outputFiles[0].text, inputs:Object.keys(made.metafile.inputs) }
 }
@@ -104,6 +116,62 @@ window.start=({frame,theme,installed})=>{
     accept(n){const {draftId,version}=sent[n].message; sent[n].resolve({status:'accepted',messageId:'m'+n,draftId,version})},
   }
 }`
+
+// The sample coordinator with updates that share a clock tick or differ by 1 ms.
+const delivery=readFileSync(new URL('operator-executor.ts',import.meta.url),'utf8')
+  .replace("'../../src/build-executor.ts'","'@aiur/dashboard/build-executor'")+`
+import { mountBuild } from '@aiur/dashboard/build'
+window.start=(frame:any,ms:number)=>{
+  let current=frame, view:any
+  const { signal }=new AbortController()
+  const executor=operatorExecutor(()=>current,signal,()=>view.refresh())
+  view=mountBuild(document.querySelector<HTMLElement>('#host')!,{ path:'/build',binding:frame.binding,signal,executor,
+    now:()=>current.now,current:()=>current.stamp,read:()=>frame.answers[0] })
+  Object.assign(window,{ redraw:()=>view.refresh(), update(){ current={...current,now:current.now+ms}; return view.refresh() } })
+}`
+
+async function checkDelivery(browser,expect,code,frame) {
+  for (const ms of [0,1]) {
+    const page=await browser.newPage({offline:true,serviceWorkers:'block'}), errors=[]
+    page.on('pageerror',error=>errors.push(error.message))
+    try {
+      page.setDefaultTimeout(5000)
+      await page.route('**/*',route=>{
+        if (route.request().isNavigationRequest())
+          return route.fulfill({contentType:'text/html',body:'<!doctype html><link rel="icon" href="data:,"><div id="host"></div>'})
+        errors.push('Network request')
+        return route.abort()
+      })
+      await page.goto('https://executor.invalid/build')
+      await page.addScriptTag({content:code})
+      await page.evaluate(([frame,ms])=>window.start(frame,ms),[frame,ms])
+      await page.locator(toggle).click()
+      const status=async expected=>{
+        for (const [text,delivery] of Object.entries(expected))
+          await expect(page.locator(log+' article').filter({hasText:text})).toContainText('Operator · '+delivery)
+      }
+      const say=async text=>{
+        await page.locator(words).fill(text)
+        await page.locator(send).click()
+        await expect(page.locator(words)).toHaveValue('')
+      }
+      const redraw=()=>page.evaluate(()=>window.redraw()), update=()=>page.evaluate(()=>window.update())
+      await say('Message one')
+      await status({'Message one':'queued'})
+      await redraw()
+      await status({'Message one':'queued'})
+      await update()
+      await status({'Message one':'delivered'})
+      await say('Message two')
+      await redraw()
+      await status({'Message one':'delivered','Message two':'queued'})
+      await update()
+      await status({'Message one':'delivered','Message two':'delivered'})
+      assert.deepEqual(errors,[])
+      console.log('delivery',ms+' ms','passed')
+    } finally { await page.close() }
+  }
+}
 
 async function check({browser,expect,code,css,frame,captures},width,theme) {
   const phone=width<=390, errors=[], url='https://executor.invalid/build'
@@ -327,10 +395,14 @@ if (import.meta.main) {
   assert(!board.inputs.some(file=>/build-executor|conversation-widget/.test(file)),'Build must not need the panel')
   const { code }=await build(tools,root,controls)
   const css=['build-fonts','build','build-executor'].map(name=>readFileSync(packages.resolve('@aiur/dashboard/'+name+'.css'),'utf8')).join('\n')
+  const { code:sample }=await build(tools,root,delivery)
   const [frame]=await operatorFrames(root)
   const { chromium,expect }=tools('@playwright/test')
   const browser=await chromium.launch({executablePath:process.env.CHROME||'/usr/bin/chromium',
     args:['--disable-background-networking','--host-resolver-rules=MAP * ~NOTFOUND']})
-  try { for(const width of [1440,390,320]) for(const theme of ['dark','light']) await check({browser,expect,code,css,frame,captures},width,theme) }
+  try {
+    await checkDelivery(browser,expect,sample,frame)
+    for(const width of [1440,390,320]) for(const theme of ['dark','light']) await check({browser,expect,code,css,frame,captures},width,theme)
+  }
   finally { await browser.close() }
 }
