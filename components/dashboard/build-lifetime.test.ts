@@ -41,14 +41,14 @@ async function display(t: TestContext, early?: () => void) {
   const view = () => views.at(-1)!, row = () => Object.values(view().board.sections).flat()[0]
   return { root, frame, life, host, calls, tickets, mount, click, view, row,
     open:()=>view().open(row().id,row().identity.generation,view().root),
-    // A ticket panel checks this before it sends a reply.
-    reply() { if (tickets.at(-1)!.current()) calls.push('reply') } }
+    // Only the gate that Build gives to a ticket. The real reply form is not part of this test.
+    gate() { if (tickets.at(-1)!.current()) calls.push('gate') } }
 }
 
 type Shown = Awaited<ReturnType<typeof display>>
 const actions: [string, string, (h: Shown) => void][] = [
   ['open a ticket','ticket',h=>h.open()],
-  ['reply in a ticket','reply',h=>h.reply()],
+  ['pass the ticket gate','gate',h=>h.gate()],
   ['follow a link','link',h=>h.click('Analytics')],
   ['open Commands','commands',h=>h.click('Commands')],
   ['change the view','draw',h=>h.view().change(()=>h.calls.push('change'))],
@@ -142,6 +142,64 @@ test('a refresh after the parent changed reads nothing and leaves no view', asyn
     assert.equal(view.refresh(),false)
     assert.equal(h.root.children.length,0,'no notice for a session that Build does not know')
   }
+})
+
+test('an interrupted refresh makes no further call to its host', async t => {
+  for (const kind of ['replaced','aborted','refreshed','remounted'] as const) {
+    // Interrupt the first, second, third... call of one refresh, starting with the end of the old board.
+    for (let nth=1, more=true; more; nth++) {
+      assert(nth<60,'the calls are bounded')
+      const h = await display(t), at = [kind,nth].join(' · '), log: string[] = []
+      const view = h.mount(), { current,now,read } = h.host
+      const nextHost = { ...h.host }
+      let next: ReturnType<typeof h.mount> | undefined, after = -1
+      const count = (name: string) => {
+        if (log.push(name) !== nth) return
+        if (kind === 'aborted') h.life.abort()
+        else if (kind === 'refreshed') assert(view.refresh(),at)
+        else h.host.signal = nextHost.signal = new AbortController().signal
+        if (kind === 'remounted') {
+          const mounted = mountBuild(h.root as unknown as HTMLElement,nextHost)
+          if (mounted === 'invalidRoute') assert.fail(at)
+          t.after(mounted.dispose)
+          next = mounted
+        }
+        after = log.length
+      }
+      h.view().signal.addEventListener('abort',()=>count('retire'),{ once:true })
+      Object.assign(h.host,{
+        current() { const held = current(); count('current'); return held },
+        now() { const held = now(); count('now'); return held },
+        read(filter: Parameters<typeof read>[0]) { const held = read(filter); count('read'); return held },
+      })
+      view.refresh()
+      more = after !== -1
+      Object.assign(h.host,{ current,now,read })
+      if (nth === 1) assert.equal(log[0],'retire')
+      if (!more) { assert.deepEqual(log.slice(0,5),['retire','current','now','read','current']); break }
+      assert.deepEqual(log.slice(after),[],at)
+      assert.equal(h.root.children.length,kind === 'refreshed' || kind === 'remounted' ? 1 : 0,at)
+      if (kind === 'refreshed') assert(view.refresh(),at)
+      if (next) {
+        view.dispose()
+        assert(next.refresh(),at)
+        assert.equal(h.root.children.length,1,at)
+      }
+    }
+  }
+})
+
+test('a host that refreshes Build and then fails keeps the newer board', async t => {
+  const h = await display(t), view = h.mount(), { current } = h.host
+  h.host.current = () => {
+    h.host.current = current
+    assert(view.refresh())
+    throw Error('Offline')
+  }
+  assert.equal(view.refresh(),false)
+  assert(h.view().current())
+  h.open()
+  assert.equal(h.calls.at(-1),'ticket')
 })
 
 test('a new mount keeps working when its host replaced the parent', async t => {

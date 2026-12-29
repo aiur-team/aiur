@@ -130,16 +130,17 @@ function read(host: BuildHost, stamp: BuildStamp, filter: Filters) {
   return board
 }
 
-function snapshot(host: BuildHost, binding: BuildBinding, last: BuildStamp | undefined) {
+// Every read runs host code, which can end this refresh or its session. Then ask the old host nothing more.
+function snapshot(host: BuildHost, binding: BuildBinding, last: BuildStamp | undefined, live: () => boolean) {
   const pin = host.current()
-  if (!pin || !same(binding, pin) || !count(pin.generation) || !count(pin.expiresAtMs) ||
+  if (!live() || !pin || !same(binding, pin) || !count(pin.generation) || !count(pin.expiresAtMs) ||
       !named(pin.orderRevision) || !named(pin.queueRevision)) return
   const stamp = { ...pin }
   if (last && (stamp.generation < last.generation || stamp.generation === last.generation && !matches(last, stamp))) return
   const now = host.now()
-  if (!count(now) || now >= stamp.expiresAtMs) return
+  if (!live() || !count(now) || now >= stamp.expiresAtMs) return
   const all = read(host, stamp, {})
-  if (all && matches(stamp, host.current())) return { stamp, all }
+  if (all && live() && matches(stamp, host.current())) return { stamp, all }
 }
 
 function find(board: Board, target: Selection) {
@@ -409,11 +410,12 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
     if (!focus && activeNode instanceof HTMLElement && frame.build.contains(activeNode)) focus = activeNode.dataset.focus
     const restoreScroll = rememberScroll(frame.build, selected?.opener ?? focus)
     const turn = ++revision
+    const live = () => turn === revision && alive()
     retire()
-    if (turn !== revision || life.signal.aborted) return false
+    if (!live()) return false
     try {
-      const data = snapshot(host,binding,last)
-      if (turn !== revision || life.signal.aborted) return false
+      const data = snapshot(host,binding,last,live)
+      if (!live()) return false
       if (!data) return unavailable()
       const owner = active = new AbortController()
       last = data.stamp
@@ -429,7 +431,7 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
       }
       expire()
       return owns(owner)
-    } catch { return turn === revision && !life.signal.aborted ? unavailable() : false }
+    } catch { return live() ? unavailable() : false }
   }
 
   const observer = new ResizeObserver(() => {
