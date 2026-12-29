@@ -38,6 +38,21 @@ async function decode(response: Response) {
   return object(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks))))
 }
 
+function link(value: unknown, repo: string, self: string) {
+  return typeof value === 'string' && value !== self && ticketRef(value)?.repo === repo ? value : undefined
+}
+
+function links(value: unknown, repo: string, self: string) {
+  if (!Array.isArray(value) || value.length > 100) return
+  const tickets = new Set<string>()
+  for (const item of value) {
+    const ticket = link(item, repo, self)
+    if (!ticket) return
+    tickets.add(ticket)
+  }
+  return [...tickets]
+}
+
 // GitHub Access permits an issue GET only. The Tracker's events and prerequisite calls
 // can consume a revision-bound caller snapshot, never a second kind of network request.
 function binding(repo: string, path: string, body: Record<string, unknown>, etag: string,
@@ -145,5 +160,18 @@ export async function readIssue(input: Reader, log: Log) {
   // If-None-Match uses weak comparison (RFC 9110 §13.1.2). Keep the original ETag as the revision.
   const changed = check.kind === 'conditional' ? opaque(check.etag) !== opaque(ticket.revision)
     : check.etag !== ticket.revision || !isDeepStrictEqual(first.body, check.body)
-  return { kind: changed ? 'stale' as const : 'preview' as const, ticket, snapshot, current, repo }
+  // Keep the earlier ticket as a stale lead, but withdraw evidence scoped to its old revision.
+  const accepted = changed ? undefined : snapshot
+  const native = {
+    parent: link(accepted?.parent, repo, input.ticket),
+    blockers: links(accepted?.blockers, repo, input.ticket),
+  }
+  const observed = ticket.prerequisites && object(accepted?.prerequisites)?.items
+  return {
+    kind: changed ? 'stale' as const : 'preview' as const, current, repo, snapshot: accepted, native,
+    // Only the tracker's generation-checked list counts as observed prerequisites.
+    dependencies: links(observed, repo, input.ticket),
+    ticket: changed ? { ...ticket, prerequisites: undefined, generation: undefined, history: undefined, next: undefined,
+      coverage: { ...ticket.coverage, history: 'unknown' as const, prerequisites: 'unknown' as const, incarnation: 'unknown' as const } } : ticket,
+  }
 }

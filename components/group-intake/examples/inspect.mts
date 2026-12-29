@@ -36,13 +36,14 @@ function comparison(data: unknown, repo: string) {
 }
 
 async function summarize(input: Reader, result: Observation, log: Log) {
-  const { repo, ticket, snapshot } = result, { revision, coverage } = ticket
+  const { repo, ticket, snapshot, native, dependencies } = result, { revision, coverage } = ticket
   const evidence = object(input.evidence), trigger = input.trigger ?? 'agent'
   const call = <T,>(key: string, fn: () => T, held?: (value: T) => boolean) =>
     log.call({ key, via: 'library', trigger }, fn, value => held?.(value) ? 'held' : 'returned')
   const title = String(ticket.values.title), body = String(ticket.values.body ?? '')
-  const { summary: relatedWork, hits, rows } = await call('intake.related', () =>
-    related({ ticket: input.ticket, title, body, paths: snapshot?.paths }, evidence?.cache, input.now()))
+  const observed = [...(dependencies ?? []), ...(native.blockers ?? [])]
+  const { summary: relatedWork, hits, rows, orderingHint, ordering } = await call('intake.related', () =>
+    related({ ticket: input.ticket, title, body, paths: snapshot?.paths, observed }, evidence?.cache, input.now()))
   const hints = snapshot?.ownerHints, claim = claimOf(snapshot?.claim)
   const ownerHint = !strings(hints) || !hints.length ? 'unknown' : hints.length === 1 ? 'caller' : 'ambiguous'
 
@@ -51,8 +52,6 @@ async function summarize(input: Reader, result: Observation, log: Log) {
     revision, gates: [], tickets: [ticket.ref, ...prerequisites].map(id => ({ id })),
     edges: prerequisites.map(to => ({ from: ticket.ref, to, kind: 'depends_on' })),
   }), plan => !plan.ok || !!plan.holds.length)
-  const orderingHint = !prerequisites?.length &&
-    /\b(?:after|depends? on|blocked by|requires?|prerequisites?)\b[^\n]{0,96}(?:#\d+|\/issues\/\d+|\b[a-z][a-z0-9]{1,15}-\d+)/i.test(title + '\n' + body)
 
   const skill = object(evidence?.skill)
   const plan = skill && typeof skill.text === 'string' && typeof skill.sha256 === 'string'
@@ -65,6 +64,7 @@ async function summarize(input: Reader, result: Observation, log: Log) {
   const reviewed = comparison(evidence?.comparison, repo)
   const callerReportsComplete = result.kind === 'preview' && !!snapshot && coverage.history === 'complete' &&
     coverage.prerequisites === 'complete' && relatedWork.callerComplete && relatedWork.coverage === 'partial' &&
+    (snapshot.parent === undefined || !!native.parent) && (snapshot.blockers === undefined || !!native.blockers) &&
     !relatedWork.unlistedLinks && !relatedWork.missingPrPaths && !relatedWork.partialPaths &&
     !Object.values(relatedWork.skipped).some(Boolean)
   const verdict = reviewed && await call('intake.validateProposal', () => validateProposal({
@@ -77,12 +77,15 @@ async function summarize(input: Reader, result: Observation, log: Log) {
   }), result => result.kind !== 'current')
 
   return {
-    local: { ticket: input.ticket, revision, hits },
+    local: { ticket: input.ticket, revision, native, ordering,
+      hits: hits.filter(hit => hit.signals[0] !== 'weak'),
+      weak: hits.filter(hit => hit.signals[0] === 'weak').map(hit => hit.ticket) },
     evidence: {
       tracker: {
         source: 'adapter', lifecycle: ticket.lifecycle, revision: result.kind === 'preview' ? 'rechecked' : 'changed',
         coverage, historySource: snapshot?.history ? 'caller' : 'unknown',
         prerequisitesSource: prerequisites ? 'caller' : 'unknown', orderingHint,
+        native: { parent: native.parent ? 'caller' : 'unknown', blockers: native.blockers?.length ?? 'unknown' },
       },
       snapshot: snapshot ? 'caller' : evidence?.snapshot ? 'stale or mismatched' : 'unknown',
       ownerHint, claim: claim === 'unknown' ? 'unknown' : 'caller', related: relatedWork,
@@ -176,20 +179,27 @@ function describe({ report, local }: Awaited<ReturnType<typeof inspect>>, showLo
     const { tracker, ownerHint, claim, related, intake, order, skill } = evidence
     const supplied = (value: string) => value === 'caller' ? 'from caller' : value
     const status = (source: string, coverage: string) => source === 'caller' ? coverage + ' (caller)' : coverage
-    const signals = Object.entries(related.signals).filter(([, n]) => n).map(([name, n]) => n + ' ' + name)
+    const signals = Object.entries({ ...related.signals, weak: related.weakOnly }).filter(([, n]) => n).map(([name, n]) => n + ' ' + name)
     lines.push(
       [tracker.lifecycle, 'revision ' + tracker.revision, 'labels ' + tracker.coverage.labels,
         'history ' + status(tracker.historySource, tracker.coverage.history),
         'prerequisites ' + status(tracker.prerequisitesSource, tracker.coverage.prerequisites),
         typeof order === 'object' && order.outstanding + ' outstanding'].filter(Boolean).join(' · '),
+      'Native links · parent ' + supplied(tracker.native.parent) + ' · blockers ' + tracker.native.blockers,
       ['Owner hint ' + supplied(ownerHint), 'claim ' + supplied(claim), 'skill ' + skill,
         typeof intake === 'string' ? 'comparison ' + intake : 'Caller review (' + intake.action + ') ' + intake.verdict].join(' · '),
       [related.matches ? 'Possible overlaps (' + signals.join(', ') + ')' : 'No match in selected evidence',
         related.examined + ' cached rows', 'coverage ' + related.coverage, related.missingPrPaths && related.missingPrPaths + ' PRs missing paths',
         related.partialPaths && 'incomplete paths', related.omitted && related.omitted + ' more hits'].filter(Boolean).join(' · '),
     )
-    if (showLocal && local) lines.push(local.ticket + ' ' + local.revision,
-      ...local.hits.map(hit => hit.ticket + ' · ' + hit.signals.join(', ')))
+    if (showLocal && local) {
+      lines.push(local.ticket + ' ' + local.revision)
+      if (local.native.parent) lines.push('Parent · ' + local.native.parent)
+      if (local.native.blockers?.length) lines.push('Blockers · ' + local.native.blockers.join(', '))
+      if (local.ordering.length) lines.push('Check ordering · ' + local.ordering.join(', '))
+      for (const { ticket, signals, path } of local.hits)
+        lines.push(ticket + ' · ' + signals.join(', ') + (path ? ` · ${path.file} (${path.from} and ${path.against})` : ''))
+    }
   }
   const reads = trace?.steps.filter(s => s.key === 'github.getIssue').length
   lines.push([trace?.counts?.called ?? 'Unknown', 'observed calls ·', reads ?? 'unknown',

@@ -28,36 +28,54 @@ Each invocation captures the ticket, mode, trigger and JSON evidence before the 
 
 ## Use the result
 
-- The default summary and `--json` omit issue text, identities, references, paths and response bodies. `--local` adds the private ticket, exact revision and up to 12 scoped references with reasons. With both flags keep `local` private and pass only `report` onward.
+- The default summary and `--json` omit issue text, identities, references, paths and response bodies. `--local` adds private ticket and revision details, observed links, ordering questions and a shortlist with reasons. One shared path per hit shows where each side came from. Keep `local` private and pass only `report` onward.
+- A single uncommon title word on its own contributes to `evidence.related.weakOnly`. Use `--local --json` for these references in `local.weak`. The 12 places go first to stronger hits in `local.hits`. Weak detail uses only the remaining places. Counts cover all matching rows in the selected window.
 - For an existing dispatcher, use `--agent --json`. Return `kind`, `mode`, `scope`, `evidence`, `next`, `dispatch`, `limits` and `trace` plus `reason` on failure. Exit 0 means a preview was returned. Exit 2 means denied, unavailable or stale. Exit 1 means input or invocation failed. None grants permission.
 - `trace` uses the [activity observer](../../group-delivery/examples/ACTIVITY.md). It records actual calls, timing and failures for this invocation. Coverage stays partial. Missing calls remain unobserved. A manual check in `next` is pending. Delivery, speedup and recurrence remain unassessed.
 
 ## Reuse authorized local evidence
 
-Supply one trusted JSON object on stdin with `--evidence` (512 KiB maximum). This replaces the saved example's evidence in fixture mode. Each section is optional. A cache alone needs no ticket ETag. The following input works with the fixed example clock.
+Supply one trusted JSON object on stdin with `--evidence` (512 KiB maximum). This replaces the saved example's evidence in fixture mode. Each section is optional. A cache alone needs no ticket ETag.
+
+Use your existing tracker's authorized issue and PR cache. Copy each ticket reference, title and status into a row, and include the exact changed files from the corresponding PR observation when available. Keep the original observation time. An authorized lead can add likely files and native links for the inspected issue in a separate `snapshot`. The command does no extra lookup.
 
 ```sh
 node components/group-intake/examples/inspect.mts --evidence --local <<'JSON'
 {
+  "snapshot": {
+    "ticket": "example/editor#7",
+    "revision": "W/\"r7\"",
+    "observedAtMs": 1800000000000,
+    "paths": ["src/selection.ts"],
+    "parent": "example/editor#2",
+    "blockers": ["example/editor#14"]
+  },
   "cache": {
     "observedAtMs": 1800000000000,
     "rows": [
       {"ticket":"example/editor#9","kind":"open","title":"Keep edits safe"},
       {"ticket":"example/editor#11","kind":"closed","title":"Restore a draft","closedAtMs":1799999999000},
-      {"ticket":"example/editor#12","kind":"pr","title":"Portable export","paths":["src/draft.ts"]}
+      {"ticket":"example/editor#12","kind":"pr","title":"Portable export","paths":["src/selection.ts"]},
+      {"ticket":"example/editor#13","kind":"pr","title":"Keyboard navigation","paths":["src/draft.ts"]}
     ]
   }
 }
 JSON
 ```
 
+With the fixed example clock, #12 shares the lead's likely file and #13 shares a file named in #7. Each is a reason to coordinate writes. Neither establishes an owner or a duplicate. Parent #2 and blocker #14 are visible locally. The scheduler prerequisites are unknown.
+
 For a live issue use the original observation times in Unix milliseconds and the same permitted visibility. Never refresh a timestamp simply to reuse old data.
 
-The path limit applies to the inspected issue and each cached row. Only the first 100 paths in each list are considered. A truncated or malformed list increments `evidence.related.partialPaths` and keeps a supplied comparison incomplete.
+### What counts as evidence
 
-- `cache.rows` takes up to 200 cached open issues, closed issues from the last 30 days and open PRs with up to 100 paths each. Hints rank same-repository references first, then specific identifiers, exact paths, two or more uncommon title words (`rare`), then one (`weak`). Up to four uncommon words are selected by frequency within the scoped rows. `evidence.related` lists the window, counts, skipped rows, missing paths, unresolved links and omitted hits. A row can match several signals. No match describes only the selected evidence. A shared file cannot decide whether outcomes are identical.
-- `snapshot` binds `ticket`, `revision` (the exact ETag) and `observedAtMs` to optional `paths`, `ownerHints` (strings), `claim` (`holder` and `generation` strings), `history` and `prerequisites`. A hint, label or assignee supplies no claim. Missing claims remain unknown. After five minutes a snapshot is ignored and a stale cache yields hints only.
-- `history` holds `items` (one saved GitHub event page) and `complete`. A full page of 100 events needs another page, so its coverage stays unknown. `prerequisites` needs the matching `generation` (`created` or the last reopen event ID), `items` (same-repository references) and `coverage` (`complete`, `partial` or `unknown`). [Build Order](../../group-build-order/planner/analyzeOrder.ts) treats supplied edges as outstanding. An ordering phrase with a reference and no observed edges prompts a manual check. It creates no dependency.
+- `cache.rows` takes up to 200 open issues, closed issues from the last 30 days and open PRs. The command ranks same-repository references first, then exact paths, specific identifiers, two or more uncommon title words (`rare`), then one (`weak`). An identifier can occur in at most one fifth of the eligible titles, with a minimum threshold of two and a maximum of four. The comparison uses up to four uncommon title words. A row can match several signals. `evidence.related` lists the window, counts, skipped rows, missing paths, unresolved links and omitted hits. No match describes only this window.
+- `paths` takes up to 100 repository-relative files per snapshot or row, each at most 256 characters. A malformed or truncated list increments `evidence.related.partialPaths` and keeps a supplied comparison incomplete. Use forward slashes. Absolute paths, traversal and globs are ignored. A leading `./` is optional in these lists. The command compares exact case and the entire path. `grid.ts` never expands to `src/grid.ts`.
+- In the inspected title or body and cached titles, a dotted name needs a directory, a leading `./` or a line location to count as a file. Examples include `src/grid.ts`, `./package.json` and `package.json:27`. This keeps mentions of products like Node.js or domains like github.com from filling the shortlist. A root file can always be supplied directly in `paths`.
+- `snapshot` binds `ticket`, `revision` (the exact ETag) and `observedAtMs` to its evidence. A changed revision withdraws the snapshot. After five minutes a snapshot is ignored and a stale cache yields hints only. Optional `ownerHints` are strings. Only `claim` supplies a `holder` and `generation`. Missing claims remain unknown.
+- Supply a native `parent` as one same-repository ticket reference and `blockers` as a list of up to 100 such references. Omit unknown fields. A self-reference, foreign or malformed blocker invalidates the list. `tracker.native` reports the source of the parent and number of distinct blockers, or unknown. These observations supply no scheduler gates.
+- `history` holds `items` (one saved GitHub event page) and `complete`. A full page of 100 events needs another page, so its coverage stays unknown. `prerequisites` needs the matching `generation` (`created` or the last reopen event ID), `items` (same-repository references) and `coverage` (`complete`, `partial` or `unknown`). [Build Order](../../group-build-order/planner/analyzeOrder.ts) treats only these supplied edges as outstanding.
+- For “after #12”, check for #12 among the observed blockers or validated prerequisites. A parent or a different blocker leaves the question open. `tracker.orderingHint` prompts manual review and `local.ordering` names up to 12 unresolved same-repository references. Ambiguous or foreign references can prompt review without exposing their names. Prose never creates a dependency.
 - `skill` takes trusted UTF-8 `text` for the Intake guide and a separately approved `sha256` pin. [Skills](../../group-skills/manifest.ts) checks these bytes up to 64 KiB in memory. A match says nothing about who approved the pin.
 - `comparison` takes the current `actor`, `proposal` and earlier `review` from [Intake](../src/intake-policy.ts). Use `owner/repo#number` for each reference, including the inspected ticket. Include `revision` and `claim` on each issue row. Keep the original proposal digest, actor, revisions, claims and human overlap decisions. See `example()` in [the command](inspect.mts) for a complete record. A caller's `complete: true` and a current Intake verdict apply only to that supplied comparison. Independent search coverage remains partial or unknown. Changing a claim generation invalidates the reviewed comparison.
 
