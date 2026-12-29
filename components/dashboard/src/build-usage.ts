@@ -28,10 +28,11 @@ function age(ms: number) {
 }
 
 function pause(view: BuildView, { cooldownUntilMs: until }: Account) {
-  // Round up, so a pause never looks shorter than it is.
   const seconds = until === undefined ? 0 : Math.ceil((until-view.asOfMs) / 1000)
   if (seconds <= 0) return ''
-  return 'calls paused · ' + (seconds < 60 ? seconds+'s' : left(Math.ceil(seconds/60)*60_000)) + ' left'
+  // Round up to the unit that left() still shows, so a pause never looks shorter than it is. It shows no minutes after a day.
+  const minutes = Math.ceil(seconds / 60), unit = minutes > 24*60 ? 60 : 1
+  return 'calls paused · ' + (seconds < 120 ? seconds+'s' : left(Math.ceil(minutes/unit)*unit*60_000)) + ' left'
 }
 
 function line(view: BuildView, account: Account, window: Limit) {
@@ -89,7 +90,8 @@ function group(view: BuildView, accounts: readonly Account[], type: Account['typ
   heading.setAttribute('aria-expanded',String(open.has(type)))
   const shown = accounts.filter(a=>a.type===type), groups = Map.groupBy(shown, a=>a.provider)
   const paused = shown.filter(a=>pause(view,a)).length
-  heading.append(node('span','',groups.size+' '+(models?'model':'API')+(groups.size===1?'':'s')+(paused ? ' · '+paused+' paused' : '')))
+  heading.append(node('span','',paused ? paused+' of '+shown.length+' '+(shown.length===1?'account':'accounts')+' paused' :
+    groups.size+' '+(models?'model':'API')+(groups.size===1?'':'s')))
   for (const [provider, logins] of groups) {
     const row = node('div','ax-r2'), who = node('div','ax-who')
     who.title = provider

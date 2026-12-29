@@ -104,24 +104,39 @@ async function exercise(width, theme) {
       await expect(get(worker)).toHaveCount(0)
     }
     // The host adds the pause that the broker saved. Balances and resets stay as they are.
-    const held=structuredClone(frames[0].usage), hold='Core · calls paused · 2m left'
+    const held=structuredClone(frames[0].usage), hold='Core · calls paused · 90s left'
     held.accounts[0].cooldownUntilMs=frames[0].now+90_000
     await show({usage:held})
     const apis=get('.ax-usage .api'), line=apis.locator('.ax-hold')
     if (phone) {
       await expect(line).not.toBeVisible()
-      const open=apis.getByRole('button',{name:'APIs 1 API · 1 paused'})
+      const open=apis.getByRole('button',{name:'APIs 1 of 1 account paused'})
       await expect(open).toBeVisible()
       await open.press('Enter')
     }
     await expect(line).toHaveText(hold)
     await expect(line).toBeInViewport({ratio:1})
     await expect(apis.locator('.ax-pc')).toHaveText('60% left')
-    await expect(apis.getByRole('img',{name:/Core .*60% left.*resets in 2h 00m · calls paused · 2m left$/})).toBeVisible()
+    await expect(apis.getByRole('img',{name:/Core .*60% left.*resets in 2h 00m · calls paused · 90s left$/})).toBeVisible()
     await expect(get('.ax-usage .mdl')).not.toContainText('paused')
     assert(await line.evaluate(el=>el.scrollWidth<=el.clientWidth && document.documentElement.scrollWidth<=innerWidth))
+    const second={...structuredClone(held.accounts[0]),alias:'Second app'}
+    held.accounts.push(second)
+    const day=86_400_000, wait=['Core · calls paused · 90s left','Second app · calls paused · 1d 1h left']
+    for (const [first,other,label] of [[90_000,day+59*60_000,'2 of 2 accounts paused'],[90_000,0,'1 of 2 accounts paused'],[0,0,'1 API']]) {
+      held.accounts[0].cooldownUntilMs=frames[0].now+first
+      second.cooldownUntilMs=frames[0].now+other
+      await show({usage:held})
+      await expect(line).toHaveText(wait.filter((_,i)=>[first,other][i]))
+      assert(await line.evaluateAll(all=>all.every(el=>el.scrollWidth<=el.clientWidth)))
+      if (!phone) continue
+      const text=apis.getByRole('button',{name:'APIs '+label,exact:true}).locator('span')
+      await expect(text).toBeInViewport({ratio:1})
+      assert(await text.evaluate(el=>el.getClientRects().length===1 && el.scrollWidth<=el.clientWidth &&
+        document.documentElement.scrollWidth<=innerWidth))
+    }
+    held.accounts.pop()
     if (phone) await apis.getByRole('button').press('Enter')
-    held.accounts[0].cooldownUntilMs=frames[0].now
     await show({usage:held})
     await expect(line).toHaveCount(0)
     await expect(get('.ax-usage')).not.toContainText('paused')

@@ -99,12 +99,13 @@ async function fixture(t: TestContext, guessReset: boolean) {
   // The accessible name of each reading.
   const spoken = () => [...new Set(root.querySelectorAll('.ax-ln'))].map(row => row.getAttribute('aria-label')!)
   const heading = () => root.querySelector('.api')?.querySelector('.ax-uh')
+  const summary = () => heading()?.children[0].textContent
   // The pause is visible once, in the closed heading and in the accessible name of each reading.
   function shows(expected: string[] | 'Usage locked' | 'Usage unavailable', when: string, pause = '') {
     if (typeof expected !== 'string') {
       assert.deepEqual([meter(), text('ax-no')], [expected, ['No models observed']], when)
       assert.deepEqual(text('ax-hold'), pause ? ['Bot · ' + pause] : [], when)
-      assert.equal(heading()?.children[0].textContent, pause ? '1 API · 1 paused' : '1 API', when)
+      assert.equal(summary(), pause ? '1 of 1 account paused' : '1 API', when)
       return assert(spoken().every(name => (/calls paused.*/.exec(name)?.[0] ?? '') === pause), when + ' accessible name')
     }
     const page = root.all().map(item => [item.textContent, item.title, ...item.attrs.values()].join(' ')).join('\n')
@@ -144,8 +145,8 @@ async function fixture(t: TestContext, guessReset: boolean) {
     assert(view.refresh())
     await settled()
   }
-  return { counts, debits, text, spoken, repaint, send, reply, look, shows,
-    at: (seconds: number) => { now = start + seconds * second },
+  return { counts, debits, text, spoken, summary, repaint, send, reply, look, shows,
+    asOfMs: () => now, at: (seconds: number) => { now = start + seconds * second },
     allow: (value: boolean) => { permission = value ? 'quota:read' : 'none' }, probe: () => { probing = true },
     alter: (edit: typeof change) => { change = edit } }
 }
@@ -218,9 +219,8 @@ test('A shared cooldown holds both pools for every client. A spent pool holds on
   assert.deepEqual([f.debits(), f.counts.calls], [charges, calls])
   // The balance stays. The pause next to it says why no call starts.
   await f.look([spent('38m', 'stale · 1m ago'), rest('79.9', '58m', 'fresh · 0s ago')], 'calls paused · 2m left')
-  // Rounded up, so the pause never looks shorter than it is.
   f.at(139)
-  await f.look([spent('37m', 'stale · 2m ago'), rest('79.9', '57m', 'fresh · 59s ago')], 'calls paused · 2m left')
+  await f.look([spent('37m', 'stale · 2m ago'), rest('79.9', '57m', 'fresh · 59s ago')], 'calls paused · 61s left')
   f.at(141)
   await f.look([spent('37m', 'stale · 2m ago'), rest('79.9', '57m', 'stale · 1m ago')], 'calls paused · 59s left')
   f.at(199.5)
@@ -255,7 +255,7 @@ test('A refusal without a reset pauses REST too, before any REST reading exists'
   assert.equal(f.reply('g1', { limited: true, limit: 5000, remaining: 0 }), 'settled')
   assert.deepEqual(f.send('B', 'core', 'c1'), ['cooldown 60'])
   const rows = ['unknown | reset unknown | Bot · GraphQL · unknown · 0s ago', 'unknown | not observed | Bot · REST · unavailable · age unknown']
-  await f.look(rows, 'calls paused · 1m left')
+  await f.look(rows, 'calls paused · 60s left')
 })
 
 test('A pause belongs to one API account. A wrong, foreign or hidden one shows nothing', async t => {
@@ -264,8 +264,20 @@ test('A pause belongs to one API account. A wrong, foreign or hidden one shows n
   f.reply('c3', { limited: true, limit: 8000, remaining: 6390, reset: 3600, retry: 120 })
   const rows = [spent('38m', 'stale · 1m ago'), rest('79.9', '58m', 'fresh · 0s ago')], pause = 'calls paused · 2m left'
   await f.look(rows, pause)
-  f.alter(sample => ({ ...sample, accounts: [...sample.accounts, { ...sample.accounts[0], alias: 'Other', cooldownUntilMs: undefined }] }))
+  const pair = (deadline: (first?: number) => number | undefined, first = (until?: number) => until) => f.alter(sample => {
+    const [bot] = sample.accounts, until = bot.cooldownUntilMs
+    return { ...sample, accounts: [{ ...bot, cooldownUntilMs: first(until) },
+      { ...bot, alias: 'Other', cooldownUntilMs: deadline(until) }] }
+  })
+  pair(until => until)
   await f.repaint()
+  assert.deepEqual([f.summary(), f.text('ax-hold')], ['2 of 2 accounts paused', ['Bot · ' + pause, 'Other · ' + pause]])
+  pair(() => undefined, () => 0)
+  await f.repaint()
+  assert.deepEqual([f.summary(), f.text('ax-hold')], ['1 API', []])
+  pair(() => undefined)
+  await f.repaint()
+  assert.equal(f.summary(), '1 of 2 accounts paused')
   assert.deepEqual([f.text('ax-hold'), f.spoken().map(name => [/Bot|Other/.exec(name)![0], name.includes('paused')])],
     [['Bot · ' + pause], [['Bot', true], ['Other', false], ['Bot', true], ['Other', false]]])
   f.alter(sample => ({ ...sample, accounts: sample.accounts.map(({ cooldownUntilMs, ...account }) => account) }))
@@ -286,6 +298,20 @@ test('A pause belongs to one API account. A wrong, foreign or hidden one shows n
   await f.look('Usage locked')
   f.allow(true)
   await f.look(rows, pause)
+})
+
+test('A pause never looks shorter than it is, also after a day', async t => {
+  const f = await missingReset(t), { asOfMs } = f
+  const hours = 3600, day = 24 * hours
+  for (const [seconds, shown] of [[0, ''], [0.001, '1s'], [59, '59s'], [60, '60s'], [119, '119s'], [119.001, '2m'], [120, '2m'],
+    [120.001, '3m'], [hours - 60, '59m'], [hours - 59, '1h 00m'], [hours + 1, '1h 01m'], [day - 60, '23h 59m'], [day - 59, '1d'],
+    [day, '1d'], [day + 1, '1d 1h'], [day + 59 * 60, '1d 1h'], [day + hours, '1d 1h'], [day + hours + 1, '1d 2h'],
+    [2 * day - 1, '2d'], [2 * day, '2d']] as const) {
+    f.alter(sample => ({ ...sample, accounts: [{ ...sample.accounts[0], cooldownUntilMs: asOfMs() + seconds * second }] }))
+    await f.repaint()
+    assert.deepEqual(f.text('ax-hold'), shown ? ['Bot · calls paused · ' + shown + ' left'] : [], String(seconds))
+    assert.equal(f.text('ax-rs')[0], '39m ↻', 'a reset keeps its own rounding')
+  }
 })
 
 test('Two host mistakes fail the same trace', async t => {
