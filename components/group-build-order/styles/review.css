@@ -377,6 +377,12 @@ SOFTWARE.
   }
 }
 .aiur-bo-graph-wrap { max-width: 100%; overflow: auto; }
+.aiur-bo--review > .aiur-bo-graph-wrap { min-width: 0; max-height: clamp(18rem, 54svh, 42rem); }
+.aiur-bo--review:has(> .aiur-bo-graph-wrap) { grid-template-columns: minmax(0, 1fr); }
+.aiur-bo--review:has(> .aiur-bo-graph-wrap) .aiur-bo-card-list {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  gap: var(--aiur-space-2) var(--aiur-space-5);
+}
 .aiur-bo-chart { position: relative; }
 .aiur-bo-open { color: var(--aiur-color-accent-ink); background: none; border: 0; padding: 0; font: inherit; text-align: left; cursor: pointer; }
 .aiur-bo-open:hover { text-decoration: underline; }

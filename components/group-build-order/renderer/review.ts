@@ -7,6 +7,11 @@ export type OrderReview = {
   revision: string
   feature: string
   complete: boolean
+  /** Optional issue outcomes for this revision. Count only visible members. Never infer delivery from closure. */
+  issues?: {
+    title: string, repository: string, revision: string
+    rows: readonly { id: string, generation: string, done: boolean }[]
+  }
   tickets: readonly {
     id: string, generation: string, title: string, lane?: string, wave?: number,
     state: 'held' | 'blocked' | 'paused' | 'active' | 'queued' | 'unranked' | 'open' | 'closed' | 'not_planned'
@@ -31,8 +36,49 @@ function section(css: string, name: string, title?: string) {
   return el
 }
 
-function header(order: OrderReview) {
-  const title = order.tickets.find(ticket=>ticket.id===order.feature)?.title
+type Totals = { done: number, total: number }
+
+// Count a completion only when it belongs to this exact visible issue incarnation.
+function issueProgress(order: OrderReview) {
+  const facts = order.issues
+  if (!facts || !Array.isArray(facts.rows) || typeof facts.title !== 'string' ||
+      facts.repository !== order.repository || facts.revision !== order.revision || !order.tickets.length) return
+  const members = new Map(order.tickets.map(ticket => [ticket.id,ticket]))
+  if (members.size !== order.tickets.length) return
+  const seen = new Set<string>()
+  const lanes = new Map<string,Totals>()
+  const total = { done:0, total:order.tickets.length }
+  for (const fact of facts.rows) {
+    if (!fact || typeof fact !== 'object') return
+    const { id,generation,done } = fact
+    const ticket = members.get(id)
+    if (!ticket) continue
+    if (seen.has(id) || generation !== ticket.generation || typeof done !== 'boolean' ||
+        (done && ticket.state !== 'closed')) return
+    seen.add(id)
+    const lane = ticket.lane ?? 'Unsorted'
+    const counts = lanes.get(lane) ?? { done:0, total:0 }
+    counts.total++
+    if (done) { total.done++; counts.done++ }
+    lanes.set(lane,counts)
+  }
+  if (seen.size !== members.size) return
+  const sameCollection = order.complete && facts.rows.length === seen.size
+  const title = sameCollection && facts.title.trim() ? facts.title.trim() : 'Visible tickets'
+  return { title, total, lanes }
+}
+
+function issueBar({ done, total }: Totals) {
+  const bar = node('div','bar')
+  bar.role = 'img'
+  bar.setAttribute('aria-label',done+' of '+total+(total === 1 ? ' ticket' : ' tickets')+' complete')
+  bar.style.setProperty('--bo-pct',100 * done / total + '%')
+  bar.append(node('span'))
+  return bar
+}
+
+function header(order: OrderReview, name?: string) {
+  const title = name || order.tickets.find(ticket=>ticket.id===order.feature)?.title
   const head = node('header','header')
   const meta = node('p','meta')
   for (const text of [order.revision,order.repository,order.tickets.length+' tickets']) {
@@ -42,19 +88,24 @@ function header(order: OrderReview) {
   return head
 }
 
-function summary(order: OrderReview) {
+function summary(order: OrderReview, totals?: Totals) {
   const el = section('summary','progress')
-  const bar = unknown()
+  const bar = totals ? issueBar(totals) : unknown()
   const list = node('ul','counts')
   const total = order.tickets.length
   const closed = order.tickets.filter(t=>t.state==='closed' || t.state==='not_planned').length
-  for (const [value,name] of [['—','complete'],[String(closed),'closed'],[String(total-closed),'open'],
-      ['—','failed'],[String(total),'visible'],['—','critical path']]) {
+  const counts = totals
+    ? [[String(totals.done),'complete'],[String(total-closed),'open'],[String(total),'visible']]
+    : [['—','complete'],[String(closed),'closed'],[String(total-closed),'open'],
+       ['—','failed'],[String(total),'visible'],['—','critical path']]
+  if (totals && closed > totals.done) counts.push([String(closed - totals.done),'other closures'])
+  for (const [value,name] of counts) {
     const item = node('li')
     item.append(node('b','',value),node('span','',name))
     list.append(item)
   }
-  el.append(bar,list,node('p','note','Progress unavailable. Closure alone does not confirm a merge.'))
+  el.append(bar,list,node('p','note',totals ? 'Issue completion only. Check each change for delivery evidence.' :
+    'Progress unavailable. Closure alone does not confirm a merge.'))
   return el
 }
 
@@ -67,7 +118,7 @@ function unknown() {
   return bar
 }
 
-function lanes(order: OrderReview) {
+function lanes(order: OrderReview, totals?: Map<string,Totals>) {
   const el = section('cards','lanes','Lanes')
   const list = node('ul','card-list')
   const groups = new Map<string,number>()
@@ -77,8 +128,10 @@ function lanes(order: OrderReview) {
   }
   for (const [name,count] of groups) {
     const item = node('li','card')
-    item.append(node('span','card-label',name),unknown(),
-      node('span','card-count',count+(count===1?' ticket':' tickets')))
+    const outcome = totals?.get(name)
+    const caption = outcome ? outcome.done+' / '+count : count+(count===1?' ticket':' tickets')
+    item.append(node('span','card-label',name),outcome ? issueBar(outcome) : unknown(),
+      node('span','card-count',caption))
     list.append(item)
   }
   el.append(list)
@@ -162,17 +215,27 @@ export function reviewOrder(root: HTMLElement, order: OrderReview, open?: Open) 
   const review = node('article')
   review.className = 'aiur-bo aiur-bo--review'
   review.dataset.status = order.complete ? 'known' : 'unknown'
-  review.append(header(order))
+  const progress = issueProgress(order)
+  review.append(header(order,progress?.title))
   if (!order.complete) {
     const notice = node('div','banner','Showing only visible tickets. Some related work is outside this view.')
     notice.role = 'status'
     review.append(notice)
   }
-  review.append(summary(order),lanes(order),waves(order))
-  const critical = section('critical','critical-path','Critical path')
-  critical.append(node('p','note','Timing unavailable.'))
-  review.append(critical,table(order,open))
   const graph = node('div','graph-wrap')
   if (order.tickets.length) graph.append(diagram(order,open))
-  root.replaceChildren(review,graph)
+  review.append(summary(order,progress?.total))
+  if (progress) {
+    graph.setAttribute('aria-label','Ticket dependencies')
+    graph.role = 'region'
+    review.append(graph,lanes(order,progress.lanes))
+  } else {
+    review.append(lanes(order),waves(order))
+    const critical = section('critical','critical-path','Critical path')
+    critical.append(node('p','note','Timing unavailable.'))
+    review.append(critical)
+  }
+  review.append(table(order,open))
+  if (progress) root.replaceChildren(review)
+  else root.replaceChildren(review,graph)
 }
