@@ -162,11 +162,18 @@ async function recover(root: string, runner: Runner) {
   }
 }
 
+// This entry point resolves the public exports in the isolated npm installation.
+const entry = `
+  import * as attempt from '@aiur/group-runner/attempt'
+  import * as session from '@aiur/group-runner/session'
+  import * as recovery from '@aiur/group-runner/recovery'
+  import * as codex from '@aiur/group-runner/codex'
+  import { client } from './native.mts'
+  await client({ ...attempt, ...session, ...recovery, ...codex }, ...process.argv.slice(1))
+`
+
 /** Called only in the temporary installed project. A reader has no start callback or writable database. */
-export async function client(root: string, scenario: Scenario, action: 'start' | 'read') {
-  const pkg = '@aiur/group-runner/'
-  const runner: Runner = { ...await import(pkg + 'attempt'), ...await import(pkg + 'session'),
-    ...await import(pkg + 'recovery'), ...await import(pkg + 'codex') }
+export async function client(runner: Runner, root: string, scenario: Scenario, action: 'start' | 'read') {
   const answer = action === 'start' ? await submit(root, scenario, runner) : await recover(root, runner)
   console.log(JSON.stringify(answer))
 }
@@ -191,8 +198,7 @@ async function main() {
       mkdirSync(dir, { mode: 0o700 })
       mkdirSync(join(dir, 'profile'), { mode: 0o700 })
       function run(action: 'start' | 'read') {
-        const result = spawnSync(process.execPath, ['--input-type=module', '-e',
-          "import {client} from './native.mts'; await client(...process.argv.slice(1))", dir, scenario, action],
+        const result = spawnSync(process.execPath, ['--input-type=module', '-e', entry, dir, scenario, action],
         { cwd: app, encoding: 'utf8', env, timeout: 55_000, maxBuffer: 16_384 })
         assert.ifError(result.error)
         const where = result.stderr.match(/(?:native|app-server|local-responses|fixture-io)\.mts:\d+(:\d+)?/g)
