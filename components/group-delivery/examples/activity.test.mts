@@ -332,6 +332,26 @@ test('a child read cannot release a revoked baseline comparison or its matched c
   }
 })
 
+test('a child read cannot transfer the selected ticket to another run’s grant', async () => {
+  const { current, baseline } = await matchedPair()
+  const { context } = current
+  const child = { context: { ...context, run: 'private-child' }, parent: 1, attempt: 2, state: 'returned' } as const
+  for (const replace of [true, false]) {
+    const selected = structuredClone({ ...current, evidence: { context, steps: [{ ...header, atMs: 10, child }] } })
+    let revoked = false
+    const result = activity(selected, scope => {
+      if (scope.run === child.context.run && !revoked) {
+        revoked = true
+        if (replace) selected.context = { ...context, run: 'other' }
+        else selected.context.run = 'other'
+      }
+      return !revoked || scope.run !== context.run
+    }, baseline)
+    assert.equal(revoked, true)
+    assert.equal(result, undefined, 'A grant for another run cannot release the selected ticket')
+  }
+})
+
 test('dispatch, observed start, return, consumption and delivery are separate facts', async () => {
   const ticket = await example('parent', 90, 1)
   const { context } = ticket

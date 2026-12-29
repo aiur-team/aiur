@@ -207,12 +207,18 @@ function annotations(ticket: Ticket, steps: Step[], permits: Permit) {
   return { notes, children }
 }
 
+// Keep every permission check on the same run and attempt as the original reading.
+function pin(ticket: Ticket): Ticket {
+  return { ...ticket, context: { ...ticket.context } }
+}
+
 /**
  * Show observed work, independently checked delivery and optional baseline from the same authorized export.
  * A partial report lists the visible work but never claims zero unobserved retries.
  */
-export function activity(ticket: Ticket, permits: Permit, baseline?: Ticket) {
-  const prior = baseline && { ...baseline, context: { ...baseline.context } }
+export function activity(selected: Ticket, permits: Permit, baseline?: Ticket) {
+  const ticket = pin(selected)
+  const prior = baseline && pin(baseline)
   const read = frozen(ticket, permits)
   const view = project(ticket, permits, read)
   if (!view) return
