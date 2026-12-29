@@ -24,7 +24,8 @@ export type DeferralReceipt = {
 export type AppliedRestore = Pick<Snapshot, 'scope' | 'ref' | 'generation'> & { version: string, decision: string }
 
 /**
- * The locked ticket record. Keep the receipts across restarts. `priority` is read from the queue, which alone owns the order:
+ * The locked record of one ticket incarnation, like `TicketJournal`. Keep one per scope, ref and generation, with its holds and
+ * receipts, across restarts. A ticket that opens again gets a new generation and a new record. `priority` is read from the queue, which alone owns the order:
  * the current rank and the last decision about it. A person or a policy that sets a rank also gives it a new decision.
  * An automatic move keeps the old one. `applied` is a copy of the queue's record. Without it, a rank that returned and moved on
  * between two checks looks like a lost proposal and is proposed again.
@@ -74,7 +75,8 @@ function locked<T extends { status: string }>(input: Target, action: Grant['acti
     if (calls++) throw Error('decided twice')
     const same = (found: Omit<Target, 'actor'>) => found.scope === scope && found.ref === ref && found.generation === generation
     const { atMs, revision, priority } = current
-    const allowed = grant && same(current) && same(grant) && grant.actor === actor && grant.actions.includes(action) &&
+    const allowed = grant && same(current) && same(grant) && grant.actor === actor &&
+      Array.isArray(grant.actions) && grant.actions.includes(action) &&
       time(atMs) && time(grant.expiresAtMs) && atMs < grant.expiresAtMs
     const readable = current.evidence.closed === false && text(revision) && time(priority?.rank) && text(priority.decision)
     // A used version could make an old request or fact fit a newer hold.
@@ -96,11 +98,13 @@ function locked<T extends { status: string }>(input: Target, action: Grant['acti
 
 /**
  * The rank that should still return, from the newest ended hold under the current decision. First settle what has returned:
- * everything up to the version that the queue applied, or up to this one if the queue shows its rank.
+ * everything up to the version that the queue applied, or up to this one if the queue shows its rank. Receipts of another
+ * generation never count, also if a host kept them.
  */
 function restoring({ scope, ref, generation, deferralReceipts, priority }: DeferralJournal): Restore | undefined {
   const { applied, rank, decision } = priority
-  const past = [...deferralReceipts.values()].flatMap(({ version, ended }) => ended ? [{ version, ended }] : [])
+  const past = [...deferralReceipts.values()].flatMap(({ version, intent, ended }) =>
+    ended && intent.scope === scope && intent.ref === ref && intent.generation === generation ? [{ version, ended }] : [])
   const settle = (last: number) => { for (const { ended } of past.slice(0, last + 1)) ended.settled = true }
   if (applied?.scope === scope && applied.ref === ref && applied.generation === generation) {
     settle(past.findLastIndex(({ version, ended }) => version === applied.version && ended.restore.decision === applied.decision))
@@ -156,10 +160,11 @@ export function deferTicket(request: DeferRequest, authority: DeferralAuthority)
  * Call it after an event, after a restart and at `nextCheckAtMs`. A repeated call changes nothing. It never starts a worker.
  * @returns The ended versions. `restore` proposes the rank for the queue once no hold is left, until `priority` shows this rank,
  * its version as `applied`, or a newer decision. A proposal is no delivery. The queue applies it only while `currentProposal` equals it.
- * `nextCheckAtMs` counts from the first look at the ticket and is never in the past. Without it no hold is left.
+ * `nextCheckAtMs` is there while a hold or a proposal is open. It counts from the first look at the ticket and is never in the past.
  * After `uncertain` or `withheld`, check again within the same interval.
  */
-export async function checkDeferrals(ticket: Target, { observe, catchUpMs = 300_000 }: DeferralSources, authority: DeferralAuthority): Promise<Checked | Refused> {
+export async function checkDeferrals(ticket: Target, sources: DeferralSources, authority: DeferralAuthority): Promise<Checked | Refused> {
+  const { observe, catchUpMs = 300_000 } = sources
   if (!time(catchUpMs) || catchUpMs === 0) return withheld
   // The caller can change its object during the lookup, so both locks use this copy.
   const { scope, ref, generation, actor } = ticket, target = { scope, ref, generation, actor }
@@ -170,7 +175,7 @@ export async function checkDeferrals(ticket: Target, { observe, catchUpMs = 300_
     const wanted = endKey(end)
     if (!wanted || end.kind === 'date') return
     try {
-      const found = await observe(structuredClone(end))
+      const found = await observe.call(sources, structuredClone(end))
       if (!found) facts.set(version, { wanted })
       else if (endKey(found.end) === wanted && text(found.receipt)) facts.set(version, { wanted, proof: found.receipt })
     } catch { /* No fact. The hold stays and shows as unknown. */ }
@@ -200,6 +205,6 @@ export async function checkDeferrals(ticket: Target, { observe, catchUpMs = 300_
     }
     if (waiting.length) return { ...result, nextCheckAtMs }
     const restore = restoring(current)
-    return restore ? { ...result, restore } : result
+    return restore ? { ...result, restore, nextCheckAtMs } : result
   })
 }

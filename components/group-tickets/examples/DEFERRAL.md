@@ -21,10 +21,10 @@ Release 5 goes live on another target, then on the right one while nobody listen
 
 ## Use it in a host
 
-1. Keep `deferrals`, `deferralReceipts` and `priority` in the ticket record that [`reconcileTicket`](../src/reconcile.ts) uses. One lock covers the record and the caller's grant. `priority` is a copy of what the queue shows, with its record of the last proposal that it applied in `applied`.
+1. Keep `deferrals`, `deferralReceipts` and `priority` in the ticket record that [`reconcileTicket`](../src/reconcile.ts) uses. Keep one record per scope, ticket and generation. A ticket that opens again starts a new one without the old holds. One lock covers the record and the caller's grant. `priority` is a copy of what the queue shows, with its record of the last proposal that it applied in `applied`.
 2. Call `deferTicket` with a reason, a review time and the end. Give `step` to hold only that step. To renew a hold, name its version in `replaces`.
 3. Call `checkDeferrals` after an event, after a restart and at `nextCheckAtMs`. `catchUpMs` changes the five minutes. After `withheld` or `uncertain`, call it again within the same interval.
-4. If the result has `restore`, ask the queue for this rank. See [what the queue must check](#apply-a-proposal-in-the-queue). The proposal is repeated until `priority` shows the rank or `applied`, so a lost reply loses nothing.
+4. If the result has `restore`, ask the queue for this rank. See [what the queue must check](#apply-a-proposal-in-the-queue). If the queue misses it, the check at `nextCheckAtMs` proposes it again without an event. That stops when `priority` shows the rank, `applied` or a newer decision, and then `nextCheckAtMs` is gone too.
 5. Ask [`decide`](../src/decide.ts) what may happen next. Admission and launch stay with their owners.
 
 ## Apply a proposal in the queue

@@ -183,7 +183,7 @@ async function returnAfterRelease(db) {
     await both.promise
     return observe(asked)
   } }, { transact(where, apply) { try { return authority.transact(where, apply) } finally { if (looking === 2) lost = false } } })
-  const restore = { version: 'r2', rank: 2, decision: 'p1' }, proposed = { status: 'checked', ended: [], waiting: [], restore }
+  const restore = { version: 'r2', rank: 2, decision: 'p1' }, proposed = { status: 'checked', ended: [], waiting: [], restore, nextCheckAtMs: 600_000 }
   assert.deepEqual(await Promise.all([together(), together()]), [{ status: 'uncertain' }, proposed])
   assert.deepEqual([ticket.deferrals, ticket.priority.rank, ticket.attempt], [[], 50, null])
   // Simulated queue: it applies the version under the same decision and records that. A newer decision ends the proposal instead.
@@ -195,6 +195,6 @@ async function returnAfterRelease(db) {
   ticket.priority = { ...priority, rank: 9, applied: { ...id, version: 'r9', decision: 'p1' } }
   assert.deepEqual(await check(), proposed)
   ticket.priority.applied.version = restore.version
-  assert.equal('restore' in await check(), false)
+  assert.deepEqual(await check(), { status: 'checked', ended: [], waiting: [] })
   assert.deepEqual([admit(), admit()], [{ attempt, admitted: true }, { attempt, admitted: false }])
 }

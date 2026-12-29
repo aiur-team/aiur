@@ -64,7 +64,7 @@ test('the exact release ends the hold at the next catch-up, once, at the old pri
   w.state = structuredClone(w.state)
   w.state.atMs = 1_000 + 5 * minute
   const restore = { version: 'v2', rank: 3, decision: 'p1' }, found = await w.check()
-  assert.deepEqual(found, { status: 'checked', ended: ['v2'], waiting: [], restore })
+  assert.deepEqual(found, { status: 'checked', ended: ['v2'], waiting: [], restore, nextCheckAtMs: 1_000 + 10 * minute })
   w.queue(found)
   const { rank, applied } = w.state.priority
   assert.deepEqual([w.held(), rank, applied?.version, w.state.evidence.attempt, w.state.attempt], [[], 3, 'v2', 'none', null])
@@ -221,7 +221,8 @@ test('a lost reply is uncertain, and the next check or retry finds the result', 
   w.observe = async end => { w.lose = true; return observe(end) }
   assert.deepEqual(await w.check(), { status: 'uncertain' })
   w.lose = false
-  assert.deepEqual(await w.check(), { status: 'checked', ended: [], waiting: [], restore: { version: 'v2', rank: 3, decision: 'p1' } })
+  assert.deepEqual(await w.check(), { status: 'checked', ended: [], waiting: [], restore: { version: 'v2', rank: 3, decision: 'p1' },
+    nextCheckAtMs: 1_000 + 5 * minute })
   assert.deepEqual([w.held(), w.state.deferralReceipts.get('K')?.ended],
     [[], { atMs: 1_000, receipt: 'seen', restore: { rank: 3, decision: 'p1' } }])
   // A store that decides later, or twice, confirms nothing.
@@ -295,7 +296,8 @@ test('the example host misses the event and finds the release after it opens its
   assert.deepEqual(held, { status: 'held', version: 'r2' })
   assert.deepEqual(down, { action: 'none', reason: 'ticket held', rank: 40 })
   assert.deepEqual(staging, { status: 'checked', ended: [], waiting: [{ version: 'r2', state: 'not yet' }], nextCheckAtMs: 5 * minute })
-  assert.deepEqual(found, { status: 'checked', ended: ['r2'], waiting: [], restore: { version: 'r2', rank: 3, decision: 'plan-1' } })
+  assert.deepEqual(found, { status: 'checked', ended: ['r2'], waiting: [], restore: { version: 'r2', rank: 3, decision: 'plan-1' },
+    nextCheckAtMs: 10 * minute })
   assert.deepEqual(free, { action: 'start', reason: 'ready for admission', rank: 3 })
   assert.deepEqual([applied, repeated], ['applied r2', 'nothing to apply'])
   assert.deepEqual(last, { ...Object(free), rank: 7 })
@@ -317,7 +319,7 @@ test('two overlapping checks with a lost reply leave one rank to restore, and a 
     w.before = () => { w.lose = looking === 2 && saves++ === 0; if (newer && saves === 2) w.state.priority = { rank: 1, decision: 'p2' } }
     const results = await Promise.all([w.check(), w.check()])
     const restore = { version: 'v2', rank: 3, decision: 'p1' }
-    assert.deepEqual(results, [{ status: 'uncertain' }, { status: 'checked', ended: [], waiting: [], ...(!newer && { restore }) }])
+    assert.deepEqual(results, [{ status: 'uncertain' }, { status: 'checked', ended: [], waiting: [], ...(!newer && { restore, nextCheckAtMs: 1_000 + 5 * minute }) }])
     // The receipt keeps what the queue should restore. The ticket record itself moves nothing.
     const [receipt] = w.state.deferralReceipts.values()
     assert.deepEqual(receipt.ended, { atMs: 1_000, receipt: 'seen', restore: { rank: 3, decision: 'p1' } })
@@ -506,6 +508,67 @@ test('a ticket that closed after the check, or that cannot be read, takes no lat
   }
   // The same request still works on the open ticket.
   assert.deepEqual([currentProposal(w.state), w.queue(found)], [found.restore, 'applied v2'])
+})
+
+test('an owner that is an object with its own state is asked as that object', async () => {
+  class Releases {
+    #live = new Set([JSON.stringify(release5)])
+    async observe(end: DeferralEnd) { return this.#live.has(JSON.stringify(end)) ? { end, receipt: 'seen' } : null }
+  }
+  const w = world()
+  w.defer()
+  const result = await checkDeferrals(target, new Releases(), w.authority)
+  assert.deepEqual('ended' in result && result.ended, ['v2'])
+})
+
+test('a proposal that the queue missed comes back at the named time without an event, until it is answered', async () => {
+  for (const answer of ['applied', 'decided']) {
+    const w = world(), restore = { version: 'v2', rank: 3, decision: 'p1' }
+    w.defer()
+    w.state.priority.rank = 90
+    w.happens(release5)
+    let found = await w.check()
+    for (let i = 0; i < 3; i++) {
+      const next = w.state.atMs + 5 * minute
+      assert.deepEqual(found, { status: 'checked', ended: i ? [] : ['v2'], waiting: [], restore, nextCheckAtMs: next })
+      // Nothing happens but time. Only the saved record is left.
+      w.state = structuredClone(w.state)
+      w.state.atMs = next
+      found = await w.check()
+    }
+    if (answer === 'applied') w.queue(found)
+    else w.state.priority = { rank: 1, decision: 'p2' }
+    assert.deepEqual(await w.check(), { status: 'checked', ended: [], waiting: [] })
+  }
+})
+
+test('receipts of another generation or ticket never return a rank', async () => {
+  for (const other of [{ generation: '4' }, { ref: 'U' }, { scope: 'x' }]) {
+    const w = world(), moved = { ...target, ...other }
+    w.defer()
+    w.state.priority.rank = 90
+    w.happens(release5)
+    assert.equal('restore' in await w.check(), true)
+    // The proposal was lost. A host keeps the old receipts, for example when the ticket opens again, against the contract.
+    Object.assign(w.state, other)
+    Object.assign(w.grant!, other)
+    assert.equal(currentProposal(w.state), undefined)
+    assert.deepEqual(await checkDeferrals(moved, w, w.authority), { status: 'checked', ended: [], waiting: [] })
+    assert.equal(w.defer({ ...moved, key: 'new' }).status, 'held')
+    assert.deepEqual(w.state.deferrals[0].priority, { rank: 90, decision: 'p1' })
+  }
+})
+
+test('a grant whose actions are not a list grants nothing', async () => {
+  const w = world()
+  w.defer()
+  w.happens(release5)
+  const before = structuredClone(w.state)
+  for (const actions of ['defer,end', { includes: () => true }, null, undefined]) {
+    w.grant = { ...w.grant!, actions: actions as unknown as ['end'] }
+    assert.deepEqual([w.defer({ key: 'more' }), await w.check()], [{ status: 'withheld' }, { status: 'withheld' }])
+    assert.deepEqual(w.state, before)
+  }
 })
 
 // This one also passed before the guide was corrected. It keeps the documented limit of a renewal.
