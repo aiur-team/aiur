@@ -152,6 +152,8 @@ Full cards show complexity as a circled digit from 1 to 5, or a dash when unknow
 
 Medium cards show the values. Small cards include them in the accessible name and tooltip.
 
+For work in progress, full Kanban cards show the state and percentage above one full-width bar. Time since start appears beside the state when it fits. The card name and tooltip keep the full time. Missing or stale progress leaves the state visible without a bar.
+
 ## Trace dependencies
 
 In Timeline or Gantt, turn on **Trace**. Hover or focus a ticket to highlight its prerequisites and dependents. The arrows count visible tickets in each direction. A star marks a chain with a known dependency outside the view. Tap or press Space to pin the trace. Enter or a second tap opens the ticket. Escape clears the trace.
