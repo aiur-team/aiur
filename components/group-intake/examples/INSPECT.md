@@ -22,6 +22,8 @@ If your network requires an approved HTTPS proxy, use `node --use-env-proxy` in 
 
 The repository must match exactly. `--permit` states the caller's existing scope. It cannot verify organizational policy or grant access. The command never reads a credential, searches other repositories, follows a redirect, or loads files from the target. For a host with a shared budget or changing visibility, use `inspect` with the host's existing authorized `Reader.send` and `permit`. The permit must return a new generation on any change and `null` on loss.
 
+Each invocation captures the ticket, mode, trigger and JSON evidence before the first read. It rechecks the permit before sending and before returning ticket details. A denied send adds no GET to the trace.
+
 [GitHub Access](../../github-access/src/access.ts) admits only the literal issue GET here. The public transport uses `https://api.github.com` and at most two responses of 256 KiB each with a shared 10-second deadline. The [Tracker](../../group-tracker/src/github.ts) reads the first response and its ETag. A second GET uses `If-None-Match`. For a 304 response, the quoted ETag value must match exactly and the optional `W/` prefix may differ. The original ETag remains the revision. For a 200 response, the full ETag and issue data must match. A changed revision or conflicting representation makes the earlier hints stale. A failed recheck, wrong repository, PR, missing ETag or revoked grant gives no ticket detail. No retry, event request, comment read, dependency query or search runs behind the command.
 
 ## Use the result
@@ -50,6 +52,8 @@ JSON
 ```
 
 For a live issue use the original observation times in Unix milliseconds and the same permitted visibility. Never refresh a timestamp simply to reuse old data.
+
+The path limit applies to the inspected issue and each cached row. Only the first 100 paths in each list are considered. A truncated or malformed list increments `evidence.related.partialPaths` and keeps a supplied comparison incomplete.
 
 - `cache.rows` takes up to 200 cached open issues, closed issues from the last 30 days and open PRs with up to 100 paths each. Hints rank same-repository references first, then specific identifiers, exact paths, two or more uncommon title words (`rare`), then one (`weak`). Up to four uncommon words are selected by frequency within the scoped rows. `evidence.related` lists the window, counts, skipped rows, missing paths, unresolved links and omitted hits. A row can match several signals. No match describes only the selected evidence. A shared file cannot decide whether outcomes are identical.
 - `snapshot` binds `ticket`, `revision` (the exact ETag) and `observedAtMs` to optional `paths`, `ownerHints` (strings), `claim` (`holder` and `generation` strings), `history` and `prerequisites`. A hint, label or assignee supplies no claim. Missing claims remain unknown. After five minutes a snapshot is ignored and a stale cache yields hints only.

@@ -34,6 +34,11 @@ function words(text: string) {
   return new Set((text.replace(refs, ' ').toLowerCase().match(/[\p{L}]{4,48}/gu) ?? []).filter(term => !common.has(term)))
 }
 
+function incompletePaths(paths: unknown) {
+  return paths !== undefined && (!Array.isArray(paths) || paths.length > window.maxPaths ||
+    Array.from(paths).some(path => typeof path !== 'string' || !path.trim()))
+}
+
 function clues(text: string, repo: string, paths: unknown) {
   const direct = new Set<string>(), identifiers = new Set<string>(), files = new Set<string>()
   for (const [, url, qualified, number] of text.matchAll(refs)) {
@@ -73,7 +78,7 @@ export function related(subject: Subject, cache: unknown, nowMs: number) {
   const rows: Row[] = [], seen = new Set([subject.ticket])
   const skipped = { outside: 0, old: 0, invalid: 0, duplicate: 0, overLimit: Math.max(0, items.length - window.maxRows) }
   const counts = { open: 0, closed: 0, pr: 0 }
-  let missingPrPaths = 0, partialPaths = 0
+  let missingPrPaths = 0, partialPaths = incompletePaths(subject.paths) ? 1 : 0
   for (const item of items.slice(0, window.maxRows)) {
     const row = object(item), target = ticketRef(row?.ticket)
     if (!row || !target) { skipped.invalid++; continue }
@@ -88,8 +93,7 @@ export function related(subject: Subject, cache: unknown, nowMs: number) {
     if (kind === 'closed' && (typeof closedAtMs !== 'number' || !Number.isSafeInteger(closedAtMs) ||
         closedAtMs > nowMs || nowMs - closedAtMs > window.closedDays * 86_400_000)) { skipped.old++; continue }
     if (kind === 'pr' && (!Array.isArray(paths) || !paths.length)) missingPrPaths++
-    if (paths !== undefined && (!Array.isArray(paths) || paths.length > window.maxPaths ||
-        paths.some(path => typeof path !== 'string' || !path.trim()))) partialPaths++
+    if (incompletePaths(paths)) partialPaths++
     seen.add(ticket)
     counts[kind]++
     rows.push({ ticket, kind, title, paths, terms: words(title), claim: claimOf(row.claim),

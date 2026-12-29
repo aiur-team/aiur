@@ -3,7 +3,7 @@ import test from 'node:test'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { proposalDigest, type Proposal } from '../src/intake-policy.ts'
-import { limits } from './github.mts'
+import { limits, type Reader } from './github.mts'
 import { inspect } from './inspect.mts'
 
 const now = 1_800_000_000_000, ticket = 'o/r#7', etag = 'W/"private-etag"'
@@ -73,6 +73,55 @@ test('losing or replacing the grant hides the result even when the original call
     assert.equal(outcome.local, undefined)
     assert.equal(f.calls.length, changeAt)
   }
+})
+
+test('a delayed send keeps the original ticket, mode, trigger and nested evidence', async () => {
+  const f = fixture(), evidence = reviewed('extend')
+  const started = Promise.withResolvers<void>(), reply = Promise.withResolvers<Response>()
+  const reader: Reader = {
+    ticket, mode: 'fixture', trigger: 'human', evidence,
+    now: () => f.time, permit: () => f.permit,
+    async send(url, init) {
+      f.calls.push({ url, init })
+      if (f.calls.length > 1) return f.reply(2)
+      started.resolve()
+      return reply.promise
+    },
+  }
+  const result = inspect(reader)
+  await started.promise
+  reader.ticket = 'o/r#8'
+  reader.mode = 'live'
+  reader.trigger = 'agent'
+  evidence.cache.rows[0].claim.generation = '99'
+  evidence.snapshot.ownerHints.push('another')
+  reply.resolve(f.reply(1))
+  const { report, local } = await result
+  assert.equal(local?.ticket, ticket)
+  assert.equal(local?.revision, etag)
+  assert.equal(report.mode, 'fixture')
+  assert.equal(report.trace?.mode, 'fixture')
+  assert.ok(report.trace?.steps.every(step => step.trigger === 'human' && step.via === 'library'))
+  assert.equal(report.evidence?.ownerHint, 'caller')
+  assert.deepEqual(report.evidence?.intake, { basis: 'caller', action: 'extend', verdict: 'current' })
+  assert.deepEqual(f.calls.map(call => call.url), Array(2).fill('https://api.github.com/repos/o/r/issues/7'))
+})
+
+test('a grant lost at the final deadline check records no unissued GET', async () => {
+  const f = fixture()
+  let clocks = 0
+  const { report } = await inspect({
+    ticket, mode: 'fixture', permit: () => f.permit,
+    now() {
+      if (++clocks === 2) f.permit = null
+      return now
+    },
+    async send(url, init) { f.calls.push({ url, init }); return f.reply(1) },
+  })
+  assert.equal(report.kind, 'denied')
+  assert.equal(f.calls.length, 0)
+  assert.deepEqual(report.trace?.steps.map(step => step.key), ['github-access.classifyRead'])
+  assert.ok(report.trace?.unseen.includes('github.getIssue'))
 })
 
 test('a pull request, another repository, invalid ETag, redirect and inaccessible issue all fail closed', async () => {
@@ -160,6 +209,18 @@ test('a changed ETag or conflicting representation is stale alongside the earlie
   const stable = fixture()
   stable.reply = () => Response.json(issue, { headers: { etag } })
   assert.equal((await stable.run()).report.kind, 'preview')
+})
+
+test('a second 200 from another issue or a PR withholds the earlier local detail', async () => {
+  for (const changed of [{ number: 8 }, { pull_request: {} }, { repository_url: 'https://api.github.com/repos/o/other' }]) {
+    const f = fixture(), reply = f.reply
+    f.reply = n => n === 1 ? reply(1) : Response.json({ ...issue, ...changed }, { headers: { etag: '"r2"' } })
+    const result = await f.run()
+    assert.equal(f.calls.length, 2)
+    assert.equal(result.report.kind, 'unavailable')
+    assert.equal(result.report.evidence, undefined)
+    assert.equal(result.local, undefined)
+  }
 })
 
 function saved() {
@@ -270,6 +331,23 @@ test('a returning holder needs another review, and partial data cannot clear the
     const { report } = await fixture().run(data)
     assert.deepEqual(report.evidence?.intake, { basis: 'caller', action: 'extend', verdict: 'incomplete' })
     assert.equal(report.evidence?.related.matches, 1)
+  }
+})
+
+test('a hidden matching PR path in the inspected issue cannot yield a current comparison', async () => {
+  const data = reviewed('extend'), shared = 'src/private-reader.ts'
+  const pr = { ticket: 'o/r#10', kind: 'pr', title: 'Export', paths: [shared] }
+  const cache = { ...data.cache, rows: [...data.cache.rows, pr] }
+  const compare = (paths: unknown) => fixture().run({ ...data, cache, snapshot: { ...data.snapshot, paths } })
+  const within = await compare([...Array(99).fill('unrelated.ts'), shared])
+  assert.equal(within.report.evidence?.related.signals.path, 1)
+  assert.deepEqual(within.report.evidence?.intake, { basis: 'caller', action: 'extend', verdict: 'current' })
+  for (const paths of [[...Array(100).fill('unrelated.ts'), shared], [null], 'malformed']) {
+    const { report } = await compare(paths)
+    assert.equal(report.evidence?.related.signals.path, 0)
+    assert.equal(report.evidence?.related.partialPaths, 1)
+    assert.deepEqual(report.evidence?.intake, { basis: 'caller', action: 'extend', verdict: 'incomplete' })
+    assert.doesNotMatch(JSON.stringify(report), /private-reader/)
   }
 })
 

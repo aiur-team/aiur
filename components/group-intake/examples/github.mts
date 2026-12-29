@@ -92,10 +92,9 @@ export async function readIssue(input: Reader, log: Log) {
       plan => plan.kind === 'independent' ? 'passed' : 'held')
     if (plan.kind !== 'independent' || !current()) return denied
     if (expired()) return failed('deadline')
-    const sent = await plan.run(({ argv }) => log.call({
+    const sent = await plan.run(({ argv }) => !current() ? Promise.resolve(denied) : log.call({
       key: 'github.getIssue', via: input.mode === 'live' ? 'api' : 'library', trigger,
     }, async () => {
-      if (!current()) return denied
       const response = await input.send('https://api.github.com/' + argv[1], {
         method: argv[3], redirect: 'error', credentials: 'omit', signal, cache: 'no-store',
         headers: {
@@ -116,8 +115,9 @@ export async function readIssue(input: Reader, log: Log) {
       }
       const body = await decode(response)
       if (!validETag(etag)) return failed('missing or invalid ETag')
-      if (!body || !Number.isSafeInteger(body.number) || typeof body.repository_url !== 'string' ||
-          body.repository_url.toLowerCase() !== ('https://api.github.com/repos/' + repo).toLowerCase() ||
+      if (!body || !Number.isSafeInteger(body.number) || String(body.number) !== number ||
+          'pull_request' in body || !Array.isArray(body.labels) ||
+          typeof body.repository_url !== 'string' || body.repository_url.toLowerCase() !== ('https://api.github.com/repos/' + repo).toLowerCase() ||
           typeof body.title !== 'string' || !body.title.trim() ||
           (body.body !== null && typeof body.body !== 'string') || (body.state !== 'open' && body.state !== 'closed'))
         return failed('invalid or oversized issue')

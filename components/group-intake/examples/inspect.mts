@@ -94,8 +94,13 @@ async function summarize(input: Reader, result: Observation, log: Log) {
   }
 }
 
-/** Read one ticket through an injected transport. Share only report. Keep local with the authorized caller. */
-export async function inspect(input: Reader) {
+/** Capture the ticket and caller's JSON evidence once. Share only report. Keep local with the authorized caller. */
+export async function inspect(reader: Reader) {
+  // A caller may reuse the reader while the request is pending. Access must still be checked live.
+  const input = Object.freeze({
+    ticket: reader.ticket, mode: reader.mode, trigger: reader.trigger, evidence: structuredClone(reader.evidence),
+    permit: () => reader.permit(), now: reader.now.bind(reader), send: reader.send.bind(reader),
+  })
   const context = { project: input.ticket, run: randomUUID(), attempt: randomUUID(), mode: input.mode }
   const permit: Permit = c => c.run === context.run && c.attempt === context.attempt &&
     c.project === context.project && c.mode === context.mode
@@ -181,7 +186,7 @@ function describe({ report, local }: Awaited<ReturnType<typeof inspect>>, showLo
         typeof intake === 'string' ? 'comparison ' + intake : 'Caller review (' + intake.action + ') ' + intake.verdict].join(' · '),
       [related.matches ? 'Possible overlaps (' + signals.join(', ') + ')' : 'No match in selected evidence',
         related.examined + ' cached rows', 'coverage ' + related.coverage, related.missingPrPaths && related.missingPrPaths + ' PRs missing paths',
-        related.omitted && related.omitted + ' more hits'].filter(Boolean).join(' · '),
+        related.partialPaths && 'incomplete paths', related.omitted && related.omitted + ' more hits'].filter(Boolean).join(' · '),
     )
     if (showLocal && local) lines.push(local.ticket + ' ' + local.revision,
       ...local.hits.map(hit => hit.ticket + ' · ' + hit.signals.join(', ')))
