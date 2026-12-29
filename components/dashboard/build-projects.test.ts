@@ -528,6 +528,7 @@ test('Build mounts exactly the fields that were checked', async t => {
     assert.equal(h.boards(),0,name)
     // The session still ends with the opening.
     h.view.dispose()
+    assert(h.views[0].view.lifetime.aborted,name)
     assert.equal(h.views[0].view.current(),false,name)
   }
 })
@@ -571,7 +572,11 @@ test('a focus callback can end or change the opening', async t => {
       if (act === 'dispose') h.view.dispose()
       else { h.state.choices = [h.choices[1]]; h.view.refresh() }
     }
+    let asked = 0
+    const { open } = h.host
+    Object.defineProperty(h.host,'open',{ get() { asked++; return open } })
     await h.pick('Project A')
+    assert.equal(asked,0,act)
     assert.equal(h.openings.length,0,act)
     assert(!h.text().includes('Project A'),act)
   }
@@ -600,8 +605,7 @@ test('an old button asks an ended session nothing', async t => {
     const h = await setup(t), [button] = h.root.querySelectorAll('.bp-choice'), calls: string[] = []
     if (end === 'dispose') h.view.dispose()
     else h.host.signal = new AbortController().signal
-    h.host.list = () => { calls.push('list'); return null }
-    h.host.now = () => { calls.push('now'); return 0 }
+    for (const name of ['list','now'] as const) Object.defineProperty(h.host,name,{ get() { calls.push(name); return () => null } })
     button.dispatchEvent(new Event('click'))
     assert.deepEqual(calls,[],end)
     assert.equal(h.root.children.length,0,end)
@@ -643,11 +647,33 @@ test('a list that refreshes while it is read does not lose the opening', async t
   }
 })
 
+test('a choice made while the list is read keeps the newer opening', async t => {
+  // After the answer, or after the mount.
+  for (const at of [3,4]) {
+    const h = await setup(t), { list } = h.host
+    const b = h.root.querySelectorAll('.bp-choice')[1]
+    let reads = 0
+    h.host.list = () => {
+      if (++reads === at) {
+        h.state.held = true
+        b.dispatchEvent(new Event('click'))
+      }
+      return list()
+    }
+    await h.pick('Project A')
+    await h.settled()
+    assert.equal(h.openings.length,2,String(at))
+    assert.equal(h.name(),'Project B',String(at))
+    assert.equal(h.note(),'Opening…',String(at))
+    assert.equal(h.boards(),0,String(at))
+  }
+})
+
 test('a list that ends the session is not asked the time', async t => {
   const h = await setup(t), { list } = h.host
   h.host.list = () => { h.view.dispose(); return list() }
   let asked = 0
-  h.host.now = () => { asked++; return 0 }
+  Object.defineProperty(h.host,'now',{ get() { asked++; return () => 0 } })
   assert.equal(h.view.refresh(),false)
   assert.equal(asked,0)
   assert.equal(h.root.children.length,0)
@@ -697,6 +723,125 @@ test('an earlier abort listener reaches no project action', async t => {
     assert.equal(h.root.children.length,0,id)
     assert.equal(h.openings.length,1,id)
   }
+})
+
+type Held = Awaited<ReturnType<typeof setup>>
+const ends: [string,(h: Held) => void][] = [
+  ['dispose',h => h.view.dispose()],
+  ['abort',h => h.life.abort()],
+  ['removed',h => { h.state.choices = [h.choices[1]]; h.view.refresh() }],
+]
+
+// Report every property lookup and every call. The callback can end the project in the middle of either one.
+function traced(target: object, seen: (name: string, call: boolean) => void, path = ''): object {
+  const kept = new Map<string,unknown>()
+  const proxy: object = new Proxy(target,{ get(own,key) {
+    const value: unknown = Reflect.get(own,key), name = path + String(key)
+    if (typeof key !== 'string') return value
+    seen(name,false)
+    const nested = ['links','views','panels','runs'].includes(name)
+    if (typeof value !== 'function' && !nested) return value
+    if (!kept.has(name)) kept.set(name,nested ? traced(value as object,seen,name + '.') : function (this: unknown, ...args: unknown[]) {
+      seen(name,true)
+      if (['now','current','read','times','ticket','runs.pin','runs.read'].includes(name)) assert.equal(this,proxy,name + ' keeps its receiver')
+      return Reflect.apply(value as () => unknown,own,args)
+    })
+    return kept.get(name)
+  } })
+  return proxy
+}
+
+test('an ended project gets no further lookup or call from Build', async t => {
+  async function run(view: 'Kanban' | 'Timeline', nth: number, end?: (h: Held) => void) {
+    const h = await setup(t), called = new Set<string>(), late: string[] = []
+    let steps = 0, ended = false, shown: BuildView | undefined
+    h.state.held = true
+    await h.pick('Project A')
+    const { reply,host } = h.openings[0], slot = () => {}
+    reply.resolve(traced({ ...host,view,
+      rail:() => ({ save() {} }), times:() => null, newStarts:slot, ticket:slot, executor:() => slot,
+      links:{ Analytics:slot,Commands:slot }, views:{ Timeline:slot },
+      panels:{ usage:slot,workers:slot,revision:slot,status(value: BuildView) { shown = value } },
+      runs:{ read:() => null, pin:(row: { id: string, generation: string }) =>
+        ({ ticket:row.id,generation:row.generation,run:'run',attempt:'attempt',through:0 }) },
+    },(name,call) => {
+      if (ended) return void late.push((call ? 'call ' : 'read ') + name)
+      if (call) called.add(name)
+      if (++steps === nth) { ended = true; end?.(h) }
+    }) as ProjectBuild)
+    await h.settled()
+    if (shown) {
+      const row = Object.values(shown.board.sections).flat()[0]
+      shown.open(row.id,row.identity.generation,shown.root)
+      for (const page of ['Analytics','Commands']) h.root.all().find(item => item.title === page || item.attrs.get('aria-label') === page)?.onclick?.()
+    }
+    if (!ended) h.view.refresh()
+    await h.settled()
+    return { h,called,late,ended }
+  }
+  for (const view of ['Kanban','Timeline'] as const) {
+    const healthy = await run(view,0)
+    assert.equal(healthy.h.boards(),1)
+    for (const name of ['current','now','read','rail','newStarts','executor','ticket','links.Analytics','links.Commands','runs.pin','runs.read',
+      'panels.usage','panels.workers','panels.status','panels.revision',view === 'Kanban' ? 'times' : 'views.Timeline'])
+      assert(healthy.called.has(name),view + ' never called ' + name)
+    for (const [how,end] of ends) for (let nth=1, more=true; more; nth++) {
+      assert(nth < 5000,'the reads are bounded')
+      const { h,late,ended } = await run(view,nth,end), at = [view,how,nth].join(' ')
+      more = ended
+      if (!ended) continue
+      assert.deepEqual(late,[],at)
+      assert.equal(h.boards(),0,at)
+      assert.equal(h.openings.length,1,at)
+      assert.equal(h.part('bp-view')?.children.length ?? 0,0,at)
+    }
+  }
+})
+
+test('a ticket that closes while its panel is looked up does not open', async t => {
+  for (const change of [false,true]) {
+    let reads = 0, shows = 0, at = Infinity
+    const h = await opened(t,host => Object.defineProperty(host,'ticket',{ get() {
+      if (++reads === at && change) held!.view.refresh()
+      return () => { shows++ }
+    } }))
+    const held: Held | undefined = h, { view } = h.views[0], row = Object.values(view.board.sections).flat()[0]
+    reads = 0
+    // The panel is looked up once to see that it exists and once for the call.
+    at = 2
+    view.open(row.id,row.identity.generation,view.root)
+    assert(reads >= 2)
+    assert.equal(shows,1,change ? 'only the refreshed board opens it' : 'a healthy ticket opens')
+  }
+})
+
+test('an ended session is not asked after the lookup of a project method', async t => {
+  for (const name of ['list','now','open'] as const) for (const [how,end] of ends) {
+    if (name !== 'open' && how === 'removed') continue
+    const h = await setup(t), method = h.host[name], at = name + ' ' + how
+    let calls = 0, armed = true
+    Object.defineProperty(h.host,name,{ configurable:true,get() {
+      if (armed) { armed = false; end(h) }
+      return function (this: unknown, ...args: unknown[]) {
+        assert.equal(this,h.host,at)
+        calls++
+        return Reflect.apply(method,this,args)
+      }
+    } })
+    if (name === 'open') await h.pick('Project A')
+    else h.view.refresh()
+    await h.settled()
+    assert.equal(calls,0,at)
+    assert.equal(h.openings.length,0,at)
+    assert(!h.text().includes('Project A'),at)
+  }
+  const h = await setup(t), { open } = h.host
+  Object.defineProperty(h.host,'open',{ get:() => function (this: unknown, ...args: Parameters<typeof open>) {
+    assert.equal(this,h.host)
+    return open(...args)
+  } })
+  await h.pick('Project A')
+  assert.equal(h.boards(),1,'a healthy getter opens')
 })
 
 test('the viewer and request keep fields that a copy would miss', async t => {

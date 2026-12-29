@@ -59,6 +59,35 @@ function offers(projects: readonly ProjectChoice[]): Offer[] {
     once(choices,other => sameProject(other,choice)) }))
 }
 
+// A getter can end the session while it returns a method. So check around every lookup and right before every call.
+function guarded<T extends object>(host: T, live: () => boolean, own: Partial<T> = {}): T {
+  // Build compares these values between reads, so each one keeps its identity.
+  const kept = new WeakMap<object, unknown>()
+  const keep = (item: object, make: () => unknown) => {
+    if (!kept.has(item)) kept.set(item,make())
+    return kept.get(item)
+  }
+  return new Proxy({} as T,{
+    get(_,key) {
+      if (!live()) return
+      if (Object.hasOwn(own,key)) return own[key as keyof T]
+      const item: unknown = Reflect.get(host,key)
+      if (!live()) return
+      if (typeof item === 'function') return keep(item,() => (...args: unknown[]) => {
+        // A view or ticket has its own check, because only that part may have closed.
+        const [view] = args as [{ current?: unknown }?]
+        if (typeof view?.current === 'function' ? view.current() : live()) return Reflect.apply(item,host,args)
+      })
+      return item && ['links','views','panels','runs'].includes(String(key)) ? keep(item,() => guarded(item,live)) : item
+    },
+    ownKeys:() => Reflect.ownKeys(host),
+    getOwnPropertyDescriptor(_,key) {
+      const found = Reflect.getOwnPropertyDescriptor(host,key)
+      return found && { ...found,configurable:true }
+    },
+  })
+}
+
 /**
  * Let one viewer choose which authorized project Build shows. Each choice gets its own Build mount.
  * The old view ends before the next project is asked for. Lost access returns to the list, never to another project.
@@ -146,9 +175,13 @@ export function mountBuildProjects(root: HTMLElement, host: BuildProjects) {
     let next: Offer[] | undefined
     clearTimeout(timer)
     try {
-      const value = host.list()
+      const { list } = host
       if (!live()) return alive()
-      const now = host.now()
+      const value = list.call(host)
+      if (!live()) return alive()
+      const clock = host.now
+      if (!live()) return alive()
+      const now = clock.call(host)
       if (!live()) return alive()
       if (value && value.actor === viewer.actor && value.account === viewer.account) {
         const { expiresAtMs } = value, rows = offers(value.projects)
@@ -201,10 +234,14 @@ export function mountBuildProjects(root: HTMLElement, host: BuildProjects) {
     if (!current()) return
     // Report a failure without its private reason.
     let build: ProjectBuild | null = null
-    try { build = await host.open(choice,opening.signal) } catch { /* Shown below. */ }
+    try {
+      const { open } = host
+      if (!current()) return
+      build = await open.call(host,choice,opening.signal)
+    } catch { /* Shown below. */ }
     if (!still()) return
     try {
-      const bound = build && bind(build,opening)
+      const bound = build && bind(build,opening,current)
       if (bound) {
         epochs.add(bound.binding.epoch)
         const area = node('div','bp-build')
@@ -221,21 +258,13 @@ export function mountBuildProjects(root: HTMLElement, host: BuildProjects) {
     if (still()) close('That project could not open. Try again or choose another.')
   }
 
-  // Read each checked field once and mount that value. The host keeps its own object, methods and optional parts.
-  function bind(build: ProjectBuild, { choice,signal }: Opening): BuildHost | undefined {
+  // Read each checked field once and mount that value. Build reaches everything else through the guard.
+  function bind(build: ProjectBuild, { choice,signal }: Opening, live: () => boolean): BuildHost | undefined {
     const { actor,account,project,repository,instance,grantRevision,executor,epoch,grant } = build.binding
     const binding = { actor,account,project,repository,instance,grantRevision,executor,epoch,grant }
-    if (build.signal !== signal || build.history || epochs.has(epoch) || actor !== viewer.actor ||
+    if (!live() || build.signal !== signal || !live() || build.history || epochs.has(epoch) || actor !== viewer.actor ||
         account !== viewer.account || !sameProject(binding,choice) || !sameGrant(choice,binding)) return
-    const pinned = {
-      binding,theme,signal,history:undefined,
-      now:() => build.now(), current:() => build.current(), read:filter => build.read(filter),
-      get times() { const run = build.times; return run && ((key: Parameters<typeof run>[0]) => run.call(build,key)) },
-      get ticket() { const show = build.ticket; return show && ((item: Parameters<typeof show>[0]) => show.call(build,item)) },
-    } satisfies Partial<BuildHost>
-    return new Proxy(pinned as unknown as BuildHost,{
-      get:(own,key) => Reflect.get(key in own ? own : build,key),
-    })
+    return guarded<BuildHost>(build,live,{ binding,theme,signal,history:undefined })
   }
 
   function choose(choice: Identity) {
