@@ -352,7 +352,7 @@ async function revoke({ $,choose,open,close,wiped,none,hit,dialog,sample,waits,f
   if (!behind) await free('read',0)
   await free('send',0)
   await none()
-  assert.doesNotMatch(await left(),/North 5|Pending north|Robin|studio\/north|[0-9a-f]{8}-/)
+  assert.doesNotMatch(await left(),/north|Robin|[0-9a-f]{8}-/i,'Nothing of North')
   await shot('revoked')
   // The late answers saved nothing for the ended grant. South keeps its own words.
   assert.deepEqual(await sample('kept'),[1,0])
@@ -418,12 +418,88 @@ async function end({ page,choose,open,leave,wiped,none,hit,sample,waits,free,sho
   }
 }
 
+// The session ends while a ticket loads and its saved words wait. The late answer must not bring anything back.
+async function endRead({ page,choose,open,close,none,dialog,sample,waits,free,input,send,sent,left }) {
+  await choose('North')
+  await open('North')
+  await input.fill('North words')
+  await close()
+  assert.deepEqual(await sample('kept'),[1])
+  await sample('hold','read',0)
+  await open('North')
+  await expect(dialog).toContainText('Loading…')
+  await waits('read',0)
+  await sample('end')
+  for (const answered of [false,true]) {
+    if (answered) await free('read',0)
+    await none()
+    await expect(page.locator('#host')).toBeEmpty()
+    assert.doesNotMatch(await left(),private_)
+    assert.deepEqual(await sample('kept'),[0])
+    await sent()
+  }
+  assert.deepEqual((await page.evaluate(() => window.sample.calls)).map(({ step,owner,done }) => [step,owner,done]),[['read',1,true],['read',1,true]])
+}
+
+// The Build host answers after its opening lost its place. That opening must not create an owner for drafts and sends.
+async function stale({ page,$,sample,choose,open,shows,none,left }) {
+  const pick = name => $('.bp-choice').filter({ hasText:name }).evaluate(button => button.click())
+  const release = async () => {
+    await page.evaluate(() => window.release())
+    await page.evaluate(() => new Promise(done => setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(done)))))
+  }
+  const late = () => page.evaluate(() => window.sample.counts.late)
+  // The page hears that the grant ended, so it aborts the opening.
+  await sample('delay')
+  await pick('North')
+  await sample('keep',['South'])
+  await release()
+  assert.deepEqual([await late(),await sample('kept')],[1,[]],'A revoked opening has no owner')
+  assert.doesNotMatch(await left(),/north|Robin/i)
+  // The grant ended, but nobody told the page. Only the host knows it before the answer.
+  await sample('keep',['North','South'])
+  await sample('delay')
+  await pick('North')
+  await sample('keep',['South'],false)
+  await release()
+  assert.deepEqual([await late(),await sample('kept')],[1,[]],'An opening without a grant has no owner')
+  await expect($('.aiur-build')).toHaveCount(0)
+  // The person chose another project. Only that one gets an owner.
+  await sample('keep',['North','South'])
+  await sample('delay')
+  await pick('North')
+  await pick('South')
+  await release()
+  await expect($('.aiur-build')).toHaveCount(1)
+  assert.deepEqual([await late(),await sample('kept')],[2,[0]],'Only South has an owner')
+  await open('South')
+  await shows('South','')
+  await page.keyboard.press('Escape')
+  await none()
+  // The grant of North changed, but nobody told the page. The page then opens it once more, with the new grant.
+  // South keeps the draft of the ticket that was open.
+  await sample('delay')
+  await pick('North')
+  await sample('rotate','North',false)
+  await release()
+  await expect($('.bp-name')).toHaveText('Radar · North')
+  await expect($('.aiur-build')).toHaveCount(1)
+  assert.deepEqual([await late(),await sample('kept')],[2,[1,0]],'Only the new grant has an owner')
+  // The session ends before the answer.
+  await sample('delay')
+  await pick('South')
+  await sample('end')
+  await release()
+  await expect(page.locator('#host')).toBeEmpty()
+  assert.deepEqual([await late(),await sample('kept')],[3,[0,0]],'An ended session has no new owner')
+}
+
 try {
   for (const width of [320,390,1440]) for (const color of ['dark','light']) {
     for (const exercise of [separate,read,unsent,receipt,revoke,end]) for (const behind of [false,true]) {
       await run(width,color,exercise,{ behind })
     }
-    await run(width,color,rotate)
+    for (const exercise of [endRead,stale,rotate]) await run(width,color,exercise)
     await run(width,color,late,{ offered:[] })
   }
   // This host finds a conversation by its ticket number. South then shows the one of North.

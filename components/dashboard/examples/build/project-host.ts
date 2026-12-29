@@ -35,6 +35,9 @@ export function projectHost(frames: Frame[], { offered = labels, ticket, granted
     const frame = frames.find(item => item.binding.repository === target.repository)
     if (!frame) return null
     const { grant,grantRevision } = target
+    // A late opening still answers, and the chooser discards it. It gets no contribution, so it cannot create an owner.
+    const held = !signal.aborted && projects?.some(row =>
+      row.repository === target.repository && row.grant === grant && row.grantRevision === grantRevision)
     const binding = { ...frame.binding,grant,grantRevision,epoch:'opening-' + ++epoch }, stamp = { ...frame.stamp,...binding }
     return {
       path:'/build', binding, signal, now:() => frame.now, current:() => signal.aborted ? null : stamp,
@@ -45,7 +48,7 @@ export function projectHost(frames: Frame[], { offered = labels, ticket, granted
         return answer?.result.kind === 'ready' ? { stamp,result:{ ...answer.result,epoch:binding.epoch } } : null
       },
       views:{ List:buildList(), Timeline:buildTimeline() },
-      ticket:ticket?.(frame,target,life.signal) ?? ticketPanel({
+      ticket:(held ? ticket?.(frame,target,life.signal) : undefined) ?? ticketPanel({
         async read(key) {
           counts.details++
           await wait
@@ -94,7 +97,7 @@ export function projectHost(frames: Frame[], { offered = labels, ticket, granted
     // Without a refresh, only the check after an answer can notice the change.
     keep:(names: string[] | null, tell = true) =>
       access(names && offer(names)!.map(row => projects?.find(held => held.repository === row.repository) ?? renew(row)),tell),
-    rotate:(label: string) => access(projects!.map(row => row.label === label ? renew(row) : row)),
+    rotate:(label: string, tell = true) => access(projects!.map(row => row.label === label ? renew(row) : row),tell),
     // Another name is not another grant.
     names:(rows: [string,string?][]) => access(projects!.map(row => {
       const [name,label] = rows[frames.findIndex(frame => frame.binding.repository === row.repository)]
