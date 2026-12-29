@@ -4,7 +4,7 @@ import { copyFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, realp
 import { tmpdir } from 'node:os'
 import { createHash } from 'node:crypto'
 import { dirname, join, sep } from 'node:path'
-import { npm, type pack } from './pack.mts'
+import { npm, npmAsync, type pack } from './pack.mts'
 
 type Bundle = ReturnType<typeof pack>[number]
 
@@ -40,11 +40,27 @@ function installedFiles(cwd: string, bundles: Bundle[], reference?: string) {
   }
 }
 
-/** Install local tarballs with npm and require exactly the reviewed files and lock entries. */
-export function install(dir: string, bundles: Bundle[]) {
+function project(dir: string, bundles: Bundle[]) {
   const cwd = mkdtempSync(join(dir, 'consumer-'))
   writeFileSync(join(cwd, 'package.json'), '{"private":true,"type":"module"}')
-  npm(cwd, cwd, ['install', '--save-exact', ...bundles.map(b => b.file)])
+  return { cwd, args: ['install', '--save-exact', ...bundles.map(b => b.file)] }
+}
+
+/** Install local tarballs with npm and require exactly the reviewed files and lock entries. */
+export function install(dir: string, bundles: Bundle[]) {
+  const { cwd, args } = project(dir, bundles)
+  npm(cwd, cwd, args)
+  return verified(cwd, bundles)
+}
+
+/** Prepare one separate installation for a batch of cold consumer checks. */
+export async function installAsync(dir: string, bundles: Bundle[]) {
+  const { cwd, args } = project(dir, bundles)
+  await npmAsync(cwd, cwd, args)
+  return verified(cwd, bundles)
+}
+
+function verified(cwd: string, bundles: Bundle[]) {
   const lock = JSON.parse(readFileSync(join(cwd, 'package-lock.json'), 'utf8')).packages
   const wanted = bundles.map(b => 'node_modules/' + b.owner.manifest.name)
   assert.deepEqual(Object.keys(lock).sort(), ['', ...wanted].sort())

@@ -1,21 +1,33 @@
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
+import { execFile, execFileSync } from 'node:child_process'
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { createHash } from 'node:crypto'
+import { promisify } from 'node:util'
 import { compile } from './compile.mts'
 import { inventory, root, select, type Owner } from './index.mts'
 
 type Pack = { name: string, filename: string, size: number, files: {path: string}[], integrity: string }
 
-/** No inherited npm configuration or credentials. Arguments are paths to local, reviewed inputs. */
-export function npm(home: string, cwd: string, args: string[]) {
-  return execFileSync('npm', [...args, '--prefix', cwd, '--workspaces=false', '--offline', '--ignore-scripts', '--no-audit', '--no-fund', '--no-update-notifier'], {
+function command(home: string, cwd: string, args: string[]) {
+  return ['npm', [...args, '--prefix', cwd, '--workspaces=false', '--offline', '--ignore-scripts', '--no-audit', '--no-fund', '--no-update-notifier'], {
     cwd, env: {
       HOME: home, PATH: dirname(process.execPath), TMPDIR: home, npm_config_cache: join(home, 'cache'),
       npm_config_userconfig: join(home, 'user.npmrc'), npm_config_globalconfig: join(home, 'global.npmrc'),
     }, encoding: 'utf8', timeout: 60_000,
-  })
+  }] as const
+}
+
+/** No inherited npm configuration or credentials. Arguments are paths to local, reviewed inputs. */
+export function npm(home: string, cwd: string, args: string[]) {
+  return execFileSync(...command(home, cwd, args))
+}
+
+const execute = promisify(execFile)
+
+/** Run the same isolated command without blocking another independent consumer. */
+export async function npmAsync(home: string, cwd: string, args: string[]) {
+  await execute(...command(home, cwd, args))
 }
 
 function stage(owner: Owner, work: string, compiled: Map<string,string>) {

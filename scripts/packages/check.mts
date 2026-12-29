@@ -5,7 +5,8 @@ import { join } from 'node:path'
 import { ts } from '../api-docs/inspect.mts'
 import { check, options } from './compile.mts'
 import { caseImports, handoffName, localPeers, requireCase, scenarios } from './index.mts'
-import { alternate, consumerRoot, install } from './isolated.mts'
+import { checkConsumers } from './installs.mts'
+import { alternate, consumerRoot, installAsync } from './isolated.mts'
 import { pack } from './pack.mts'
 import { consumerInstalls, consumerPrograms, consumerTypes, type Consumer } from './consumer-types.mts'
 
@@ -88,6 +89,11 @@ try {
     }
   }
 
+  type ConsumerCase = { bundles: Bundle[], check: (cwd: string) => void }
+  const entries: ConsumerCase[] = [], transfers: ConsumerCase[] = []
+  const run = (cases: ConsumerCase[]) => checkConsumers(cases,
+    ({ bundles }) => installAsync(work, bundles), ({ check }, cwd) => check(cwd))
+
   for (const pkg of packages) {
     const { slug, manifest } = pkg.owner
     if (!names.includes('--all') && !names.includes(slug)) continue
@@ -96,31 +102,38 @@ try {
     const pairedSet = closure(pkg, peers)
     const hasPeers = peers.length > 0
     const { alone: independent, integrations } = consumerInstalls(manifest)
-    const cold = install(work, direct)
+    let cold: string | undefined
     if (hasPeers) {
-      consume(cold, pkg, independent)
-      for (const { peers: needed, entries } of integrations) {
-        if (needed.length < peers.length) consume(install(work, closure(pkg, needed)), pkg, entries)
-      }
-      if (slug === 'verify') use(cold, scenarios.reader)
-      if (slug === 'group-runner') use(cold, scenarios.runner)
-    }
-    const cwd = hasPeers ? install(work, pairedSet) : cold
-    const keys = Object.keys(manifest.exports).filter(key => typeof manifest.exports[key] !== 'string')
-    consume(cwd, pkg, keys)
-    if (slug === 'verify') {
-      paired(cwd)
-      for (const manager of ['pnpm','yarn'] as const) {
-        const alone = alternate(work, manager, cold, direct)
-        use(alone, scenarios.reader)
-        consume(alone, pkg, independent)
-        const pair = alternate(work, manager, cwd, pairedSet)
-        paired(pair)
-        consume(pair, pkg, keys)
+      entries.push({ bundles: direct, check(cwd) {
+        cold = cwd
+        consume(cwd, pkg, independent)
+      } })
+      for (const { peers: needed, entries: imports } of integrations) {
+        if (needed.length < peers.length)
+          entries.push({ bundles: closure(pkg, needed), check: cwd => consume(cwd, pkg, imports) })
       }
     }
-    console.log('installed', slug, keys.length, 'entries', pkg.size, 'bytes', pkg.integrity)
+    entries.push({ bundles: hasPeers ? pairedSet : direct, check(cwd) {
+      assert(cold || !hasPeers, 'Missing independent install for ' + slug)
+      if (cold && slug === 'verify') use(cold, scenarios.reader)
+      if (cold && slug === 'group-runner') use(cold, scenarios.runner)
+      const keys = Object.keys(manifest.exports).filter(key => typeof manifest.exports[key] !== 'string')
+      consume(cwd, pkg, keys)
+      if (slug === 'verify') {
+        paired(cwd)
+        for (const manager of ['pnpm','yarn'] as const) {
+          const alone = alternate(work, manager, cold ?? cwd, direct)
+          use(alone, scenarios.reader)
+          consume(alone, pkg, independent)
+          const pair = alternate(work, manager, cwd, pairedSet)
+          paired(pair)
+          consume(pair, pkg, keys)
+        }
+      }
+      console.log('installed', slug, keys.length, 'entries', pkg.size, 'bytes', pkg.integrity)
+    } })
   }
+  await run(entries)
   const slugs = new Set(packages.map(pkg => pkg.owner.slug))
   const dir = join(import.meta.dirname, 'cases')
   const files = readdirSync(dir).sort()
@@ -135,9 +148,12 @@ try {
       const pkg = get(slug)
       return closure(pkg, pkg.owner.manifest.aiurPeers?.['./' + entry])
     }))
-    use(install(work, [...bundles]), [name])
-    console.log('handoff passed', file, [...bundles].map(pkg => pkg.owner.slug).sort().join(' '))
+    transfers.push({ bundles: [...bundles], check(cwd) {
+      use(cwd, [name])
+      console.log('handoff passed', file, [...bundles].map(pkg => pkg.owner.slug).sort().join(' '))
+    } })
   }
+  await run(transfers)
   for (const file of files) {
     requireCase(file, readFileSync(join(dir, file), 'utf8'), slugs, exercised, names.includes('--all'))
   }
