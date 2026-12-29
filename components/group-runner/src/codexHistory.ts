@@ -49,6 +49,25 @@ function firstInput(items: unknown, client: string) {
   return promptHash(part.text)
 }
 
+function timesFit(turn: Record<string, unknown>, issued: number, witness: CodexObservation) {
+  const { deadlineMs, finishedMs = deadlineMs } = witness
+  if (!Number.isSafeInteger(finishedMs) || finishedMs < issued || finishedMs > deadlineMs) return false
+  // Native timestamps are whole Unix seconds. Keep every possible millisecond inside the observed window.
+  function range(seconds: unknown) {
+    if (seconds == null) return { min: issued, max: finishedMs }
+    if (typeof seconds !== 'number' || !Number.isSafeInteger(seconds) ||
+        seconds < Math.floor(issued / 1000) || seconds > Math.floor(finishedMs / 1000)) return
+    const ms = seconds * 1000
+    return { min: Math.max(issued, ms), max: Math.min(finishedMs, ms + 999) }
+  }
+  const start = range(turn.startedAt), end = range(turn.completedAt)
+  if (!start || !end || start.min > end.max) return false
+  // A supplied duration must connect some ordered pair in those ranges. Missing evidence adds no constraint.
+  const { durationMs } = turn
+  return durationMs == null || (typeof durationMs === 'number' && Number.isSafeInteger(durationMs) &&
+    durationMs >= Math.max(0, end.min - start.max) && durationMs <= end.max - start.min)
+}
+
 function originalStatus(history: unknown, original: Original, witness: CodexObservation) {
   if (!object(history) || history.error != null || history.nextCursor != null || !object(history.thread)) return
   const { thread } = history
@@ -64,14 +83,7 @@ function originalStatus(history: unknown, original: Original, witness: CodexObse
       (turn.rootTurnId != null && turn.rootTurnId !== turnId)) return
   if (!object(thread.status) || (thread.status.type !== 'idle' && thread.status.type !== 'notLoaded' &&
       !(thread.status.type === 'active' && turn.status === 'inProgress'))) return
-  // Native history timestamps have second precision. An absent time cannot tighten the operator's window.
-  const earliest = Math.floor(original.issued / 1000)
-  const latest = Math.floor(Math.min(witness.deadlineMs, witness.finishedMs ?? Infinity) / 1000)
-  const { startedAt, completedAt } = turn
-  for (const time of [startedAt, completedAt]) {
-    if (time != null && (typeof time !== 'number' || !Number.isSafeInteger(time) || time < earliest || time > latest)) return
-  }
-  if (typeof startedAt === 'number' && typeof completedAt === 'number' && startedAt > completedAt) return
+  if (!timesFit(turn, original.issued, witness)) return
   const promptDigest = firstInput(turn.items, original.client)
   if (!promptDigest || fingerprint({ ...witness, sessionId, cwd, modelProvider,
     historyMode: thread.historyMode, promptDigest }) !== original.scope) return
@@ -88,8 +100,7 @@ export function confirmedTurn(history: unknown, original: Original, witness: Cod
   const base = { binding: copyBinding(witness.binding), session: witness.threadId, turn: 1,
     inputHash, revision, limitRef, deadlineMs, events: [] }
   if (exit === undefined) return { ...base, disposition: 'Started' }
-  if (status === 'inProgress' || !Number.isSafeInteger(exit) || finishedMs === undefined ||
-      !Number.isSafeInteger(finishedMs) || finishedMs < original.issued || finishedMs > deadlineMs) return
+  if (status === 'inProgress' || !Number.isSafeInteger(exit) || finishedMs === undefined) return
   const terminal = { ...base, disposition: 'Terminal' as const, exit }
   if (!result || status !== 'completed' || exit !== 0 || !storedText(answerRef) ||
       !storedText(outputDigest) || !/^[a-f0-9]{64}$/.test(outputDigest)) return terminal

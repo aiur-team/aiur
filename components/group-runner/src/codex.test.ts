@@ -35,7 +35,7 @@ function journal(attempt?: string) {
 }
 
 // Real admission, session and recovery. Only the host, native transport and observer are fixtures.
-function fixture(t: TestContext, disk = false) {
+function fixture(t: TestContext, disk = false, issuedMs = 10_000) {
   const root = mkdtempSync(join(tmpdir(), 'runner-codex-'))
   const path = disk ? join(root, 'attempts.db') : ':memory:'
   const db = new DatabaseSync(path)
@@ -43,25 +43,26 @@ function fixture(t: TestContext, disk = false) {
     if (db.isOpen) db.close()
     rmSync(root, { recursive: true, force: true })
   })
-  const intent = { key, intentDigest: hash(JSON.stringify(payload)) }
+  const admission = { ...payload, deadlineMs: issuedMs + 40_000 }
+  const intent = { key, intentDigest: hash(JSON.stringify(admission)) }
   const reserved = reserveAttempt(intent, db)
   assert.ok(typeof reserved === 'object')
   const { attempt } = reserved
-  assert.deepEqual(reserveAttempt(intent, db, { attempt, payload }), { attempt, admitted: true })
+  assert.deepEqual(reserveAttempt(intent, db, { attempt, payload: admission }), { attempt, admitted: true })
   const binding = { attempt, route: 'local', account: 'owner', role: 'developer', model: 'test-model', effort: 'high' }
   const run: Run = {
     binding, step: 'reproduce', revision: payload.revision, tools: { required: tools, permitted: tools },
     required: [], optional: [], maxGuideBytes: 0, hosted: false, progressIntervalMs: 0,
-    limits: { turns: 1, callsPerTurn: 2, deadlineMs: payload.deadlineMs, spendCap: payload.limitRef },
+    limits: { turns: 1, callsPerTurn: 2, deadlineMs: admission.deadlineMs, spendCap: payload.limitRef },
   }
   const grant: CodexGrant = {
-    binding: { ...binding }, ...payload, promptDigest: hash(prompt), threadId: 'thread', sessionId: 'session',
+    binding: { ...binding }, ...admission, promptDigest: hash(prompt), threadId: 'thread', sessionId: 'session',
     cwd: '/work', modelProvider: 'openai', historyMode: 'legacy', tools: [...tools], callsPerTurn: 2, exclusive: true,
     fresh: true, durable: true, authorized: true, billing: 'subscription', included: true, paidFallback: false,
   }
   const witness: CodexObservation = {
-    binding: { ...binding }, ...payload, threadId: 'thread', turnId: 'turn', exclusive: true, fromStart: true,
-    nextCursor: null, finishedMs: 20_000, exit: 0, answerRef: 'publication', outputDigest: hash('independent report'),
+    binding: { ...binding }, ...admission, threadId: 'thread', turnId: 'turn', exclusive: true, fromStart: true,
+    nextCursor: null, finishedMs: issuedMs + 10_000, exit: 0, answerRef: 'publication', outputDigest: hash('independent report'),
   }
   const { sessions, session } = journal(attempt)
   const input = { type: 'userMessage', id: 'item', clientId: '', content: [{ type: 'text', text: prompt, text_elements: [] }] }
@@ -72,7 +73,7 @@ function fixture(t: TestContext, disk = false) {
     ephemeral: false, historyMode: 'legacy', cwd: '/work', status: { type: 'idle' }, turns: [turn] }
   const calls = { starts: [] as unknown[], reads: [] as unknown[], cancellations: 0 }
   const host: CodexHost = {
-    key, reservations: db, sessions, now: () => 10_000, access: () => 'result',
+    key, reservations: db, sessions, now: () => issuedMs, access: () => 'result',
     grant: id => id === attempt ? grant : undefined,
     async start(method, params) {
       calls.starts.push([method, params])
@@ -87,7 +88,7 @@ function fixture(t: TestContext, disk = false) {
     async cancel() { calls.cancellations++ },
   }
   const { provider, recovery } = codexTurn(host)
-  const open = () => openSession(run, provider, sessions, () => 10_000)
+  const open = () => openSession(run, provider, sessions, () => issuedMs)
   const submit = async () => {
     const handle = await open()
     assert.equal(handle.kind, 'ready')
@@ -237,6 +238,59 @@ test('reject a matching label in a partial, steered or substituted thread', asyn
   thread.status.type = 'notLoaded'
   Object.assign(turn, { startedAt: 10, completedAt: 20 })
   assert.notEqual(await lookup(), 'uncertain')
+  assert.equal(calls.starts.length, 1)
+})
+
+for (const reply of ['lost', 'acknowledged']) {
+  test('native times and duration must fit the original window — start reply ' + reply, async t => {
+    const { host, calls, input, thread, turn, witness, attempt, submit, lookup } = fixture(t)
+    if (reply === 'acknowledged') host.start = async (method, params) => {
+      calls.starts.push(method)
+      input.clientId = params.clientUserMessageId
+      return accepted()
+    }
+    await submit()
+    const read = (times: object) => {
+      host.read = async () => ({ thread: { ...thread, turns: [{ ...turn, ...times }] } })
+      return lookup()
+    }
+    const answer = { attempt, disposition: 'Terminal', events: [], exit: 0,
+      outcome: 'answer', answerRef: 'publication', outputDigest: witness.outputDigest }
+    // The observer bounds the turn to [10_000, 20_000] ms. A reported 10 s can be as late as 10_999 ms.
+    const span = { startedAt: 10, completedAt: 20 }
+    const same = { startedAt: 10, completedAt: 10 }
+    const next = { startedAt: 10, completedAt: 11 }
+    for (const times of [
+      {}, { startedAt: null, completedAt: null, durationMs: null }, { durationMs: 10_000 }, span,
+      { ...span, durationMs: 9_001 }, { ...span, durationMs: 10_000 },
+      { ...same, durationMs: 0 }, { ...same, durationMs: 999 },
+      { ...next, durationMs: 1 }, { ...next, durationMs: 1_000 }, { ...next, durationMs: 1_999 },
+      { startedAt: 19, durationMs: 1_000 }, { startedAt: null, completedAt: 10, durationMs: 999 },
+    ]) assert.deepEqual(await read(times), answer, JSON.stringify(times))
+    for (const times of [
+      { ...span, durationMs: -1 }, { ...span, durationMs: 9_000 }, { ...span, durationMs: 10_001 },
+      { ...same, durationMs: 1_000 }, { ...next, durationMs: 0 }, { ...next, durationMs: 2_000 },
+      { startedAt: 19, durationMs: 1_001 }, { completedAt: 10, durationMs: 1_000 },
+      { startedAt: 10.5 }, { completedAt: false }, { startedAt: null, completedAt: null, durationMs: 10_001 },
+      ...['10', false, 0.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1].map(durationMs => ({ durationMs })),
+    ]) assert.equal(await read(times), 'uncertain', JSON.stringify(times))
+    assert.deepEqual(await read(span), answer)
+    host.observe = () => ({ ...witness, exit: undefined, finishedMs: undefined })
+    assert.deepEqual(await read({ durationMs: 40_000 }), { attempt, disposition: 'Started', events: [] })
+    assert.equal(await read({ durationMs: 40_001 }), 'uncertain')
+    assert.equal(calls.starts.length, 1)
+  })
+}
+
+test('an 80 ms turn can cross a Unix second but cannot exceed the observed 80 ms', async t => {
+  const { witness, turn, submit, lookup, calls } = fixture(t, false, 1_800_000_000_950)
+  witness.finishedMs = 1_800_000_001_030
+  await submit()
+  Object.assign(turn, { startedAt: 1_800_000_000, completedAt: 1_800_000_001, durationMs: 81 })
+  assert.equal(await lookup(), 'uncertain')
+  Object.assign(turn, { durationMs: 80 })
+  const result = await lookup()
+  assert.ok(result !== 'uncertain' && result.outcome === 'answer')
   assert.equal(calls.starts.length, 1)
 })
 
@@ -627,7 +681,7 @@ test('a malformed acknowledgment cannot be upgraded to a successful turn', async
     { turn: { ...turn, rootTurnId: 'different' } }, { turn: { ...turn, error: { message: 'failed' } } },
     { turn: { ...turn, rootTurnId: null } }, { turn: { ...turn, status: 'completed' } },
     { turn: { ...turn, itemsView: 'full' } }, { turn: { ...turn, startedAt: 10 } },
-    { turn: { ...turn, completedAt: 20 } }, { turn: { ...turn, durationMs: 0 } },
+    { turn: { ...turn, completedAt: 20 } }, { turn: { ...turn, durationMs: 0 } }, { turn: { ...turn, durationMs: -1 } },
     { turn: { ...turn, extra: 'unknown' } }, { turn, extra: 'unknown' },
     ...Object.keys(turn).map(field => ({ turn: Object.fromEntries(Object.entries(turn).filter(([k]) => k !== field)) })),
   ]) {
