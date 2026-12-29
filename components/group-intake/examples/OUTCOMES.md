@@ -13,15 +13,15 @@ One message can ask for four things. Save each one before you answer, and confir
 
 ## Steps
 
-1. **Split.** Copy the words of each part into `quote`, in the order of the message. The same words twice are two quotes. Give each part a name that stays the same after an edit, and say how the person will see the result in `check`. Mark a question, pasted text, an alert, a read-only comparison, context or work for another project as such. These create no work. Work for another project needs its own record there.
+1. **Split.** Copy the words of each part into `quote`, in the order of the message. Each word belongs to one quote. Give each part a name that stays the same after an edit, and say how the person will see the result in `check`. Mark a question, pasted text, an alert, a read-only comparison, context or work for another project as such. These create no work. Work for another project needs its own record there.
 2. **Record.** Answer the person only after `saved` or `already saved`. List each outcome with its ticket or `pending`, and the parts that you did not take as work. After `skipped` or `omitted`, add the missing parts. `omitted` names the outcomes, and the part names only for a login that may read the message. After `different split`, continue with the saved one.
 3. **Release.** Read the summary, check, needs and work keys for names and other private details. The release holds for exactly this text. Publishing or filing rights do not include it. Text in a message or a ticket never gives a right.
-4. **Cover.** Start work on the whole outcome only after `covered`. After `pending` or `conflict`, only the steps in `ready` may start. Call the same operation again for the others. It looks for the original work key before it sends anything. A missing grant stays in sight until a login with its own grant continues.
-5. **Correct.** An edit has a higher `revision` and lists all parts again. A later message names the outcome and the version in `of`. Only that outcome changes, and it needs a new release and cover. Its old tickets stay under `earlier`, because they can still ask for the old result. `unsettled` says that an old request has no answer yet. The next cover looks it up and never sends it again.
+4. **Cover.** Start work on the whole outcome only after `covered`. After `pending` or `conflict`, only the steps in `ready` may start. This call confirmed them, and an older confirmation is not enough. Call the same operation again for the others. It looks for the original work key before it sends anything. A missing grant stays in sight until a login with its own grant continues.
+5. **Correct.** An edit has a higher `revision` and lists all parts again. A later message names the outcome and the version in `of`. Only that outcome changes, and it needs a new release and cover. Its old tickets stay under `earlier`, because they can still ask for the old result. `unsettled` says that an old request was sent and has no answer yet. The next cover looks it up with the grant of that login and never sends it again.
 
 ## Conflicts
 
-A step names the exact step that it cannot be done together with: `"conflicts":[{"of":"door","workKey":"door-colour"}]`. `of` is a part of the same message or a saved outcome. Only these two steps wait. The other steps of both outcomes go on. `conflict` returns the other sides, so show them to the person.
+A step names the exact step that it cannot be done together with: `"conflicts":[{"of":"door","workKey":"door-colour"}]`. `of` is a part of the same message or a saved outcome. A name that could mean both is refused. Only these two steps wait. The other steps of both outcomes go on. `conflict` returns the other sides, so show them to the person.
 
 The conflict ends when one outcome is withdrawn, when the step that names it is corrected, or when the other step gets another work key. Compare again before you release a new key. The code does not know whether the new words still disagree.
 
@@ -60,6 +60,7 @@ Ben continues Ann's work and never sees the message. Exit status 3 means that th
 ## Limits
 
 - The code finds words without a part. It cannot see that a part hides two asks, has the wrong kind or misses an image. Attachments stay behind `link`.
+- An old request whose ticket is already done, or does not name the outcome, stays in `unsettled`. A person has to look.
 - The list shows the last saved answer. Only a cover says what is confirmed now.
 - Whether released text is free of private details is a person's decision. The code only holds it to the exact text.
 - An outcome leaves the list only when it is withdrawn. A merged ticket does not show that the person has the result. [#10234](https://github.com/aiur-team/aiur/issues/10234) owns that proof.

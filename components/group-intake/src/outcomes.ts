@@ -21,6 +21,7 @@ export type Piece = { part: string, quote: string } & (
 /** One revision of a message with its split. The host has checked `source` and `by`. An edit has a higher revision and lists all parts again. `atMs` is when it was said, and `link` leads back to it. */
 export type Message = { project: string, source: string, revision: number, by: string, atMs: number, link?: string, text: string, pieces: readonly Piece[] }
 
+/** `filed` is saved right before a request is sent. Without it, no ticket can come from this step. */
 type SavedStep = Step & { conflicts: { ref: string, workKey: string }[], turn: number, ticket?: string, how?: 'new' | 'existing', why?: string, notice?: string, filed?: { by: string, grant?: number } }
 type Version = { source: string, revision: number, part: string, by: string, quote: string, atMs: number, link?: string, summary: string, check: string, steps: SavedStep[], withdrawn: boolean, released?: { by: string, atMs: number } }
 /** The private records of one project. A version is never removed or changed by a later one. */
@@ -57,7 +58,7 @@ export type Outcome = Seen & {
   steps: (Partial<Step> & { state: 'new' | 'existing' | 'pending', ticket?: string, why?: string, disputed?: string[], notice?: string, filed?: SavedStep['filed'] })[]
   /** Tickets of replaced versions. They can still ask for the old result. */
   earlier: string[]
-  /** What is still open for steps of replaced versions. A ticket can exist for each of them. */
+  /** What is still open for sent requests of replaced versions. A ticket can exist for each of them. */
   unsettled: string[]
   original?: Pick<Version, 'source' | 'revision' | 'part' | 'by' | 'atMs' | 'link' | 'quote'>[]
 }
@@ -69,7 +70,7 @@ export type Recorded = Refused | { kind: 'saved' | 'already saved' | 'different 
   { kind: 'skipped', text: string[] } | { kind: 'omitted', parts?: string[], outcomes: Outcome[] } | { kind: 'stale', outcomes: Outcome[] } | { kind: 'invalid', part?: string }
 /**
  * `covered` allows work on the whole outcome, for the version that was asked. After `pending` or `conflict`, only the steps whose work keys
- * are in `ready` may start. The others wait, and `sides` shows what disputes them. Nothing was sent if the text is `not released`.
+ * are in `ready` may start. This call has confirmed them under a grant that is still the current one. The others wait, and `sides` shows what disputes them. Nothing was sent if the text is `not released`.
  */
 export type Coverage = Refused | { kind: 'missing' } | { kind: 'covered' | 'stale' | 'withdrawn' | 'not released', outcome: Outcome } |
   { kind: 'pending', outcome: Outcome, ready: string[] } | { kind: 'conflict', outcome: Outcome, sides: Outcome[], ready: string[] }
@@ -104,7 +105,7 @@ function show(ledger: Ledger, ref: string, { wording }: Now): Outcome {
       return { ...(open && { workKey, needs }), state: why || !how ? 'pending' : how, ...(ticket && { ticket }), ...(why && { why }), ...(notice && { notice }), ...(disputed.length && { disputed }), ...(wording && filed && { filed }) }
     }),
     earlier: [...tickets].filter(ticket => !steps.some(step => step.ticket === ticket)),
-    unsettled: replaced.flatMap(({ why }) => why ?? []),
+    unsettled: replaced.flatMap(({ why, filed }) => filed && why ? why : []),
     ...(wording && { original: versions.map(({ source, revision, part, by, atMs, link, quote }) => ({ source, revision, part, by, atMs, ...(link !== undefined && { link }), quote })) }),
   }
 }
@@ -113,16 +114,14 @@ function show(ledger: Ledger, ref: string, { wording }: Now): Outcome {
 function unusable({ project, source, revision, by, atMs, text: whole, pieces }: Message): Recorded | undefined {
   if (![project, source, by, whole].every(text) || !Number.isSafeInteger(revision) || revision < 1 || !Number.isSafeInteger(atMs) || atMs < 0 || !pieces.length || new Set(pieces.map(({ part }) => part)).size !== pieces.length) return { kind: 'invalid' }
   const rest = whole.split('')
-  const ends = new Map<string, number>()
   let from = 0
   for (const piece of pieces) {
     const { part, quote, kind } = piece, wrong = { kind: 'invalid', part } as const
     if (!text(part) || !kinds.includes(kind) || (!text(quote) && kind !== 'withdrawal')) return wrong
-    // Quotes come in the order of the message. Two different ones can share words. The same words again are the next occurrence.
-    from = whole.indexOf(quote, Math.max(from, ends.get(quote) ?? 0))
+    // Quotes come in the order of the message, and each word belongs to one of them.
+    from = whole.indexOf(quote, from)
     if (from < 0) return wrong
-    ends.set(quote, from + quote.length)
-    rest.fill('\n', from, from + quote.length)
+    rest.fill('\n', from, from += quote.length)
     if (piece.kind !== 'outcome') continue
     const { summary, check, steps } = piece
     if (!text(summary) || !text(check) || !steps.length || new Set(steps.map(({ workKey }) => workKey)).size !== steps.length || !steps.every(({ workKey, needs }) => text(workKey) && needs.length && needs.every(text))) return wrong
@@ -164,8 +163,9 @@ export function recordOutcomes(message: Message, store: OutcomeStore): Recorded 
       if (target ? !outcomes.has(target.ref) || targets.indexOf(target.ref) !== i || (of && of.ref !== target.ref) : kind === 'withdrawal') return invalid
       if (!changed.includes(piece)) continue
       if (kind === 'outcome' && piece.steps.some(step => step.conflicts?.some(({ of, workKey }) => {
-        const beside = asks.find(other => other.part === of), steps = beside ? beside.kind === 'outcome' && beside.steps : outcomes.get(of)?.versions.at(-1)!.steps
-        return of === part || of === target?.ref || !steps || !steps.some(other => other.workKey === workKey)
+        const at = asks.findIndex(other => other.part === of), beside = asks[at], steps = beside ? beside.kind === 'outcome' && beside.steps : outcomes.get(of)?.versions.at(-1)!.steps
+        // A name for a part and for another saved outcome could mean either.
+        return of === part || of === target?.ref || (beside && outcomes.has(of) && targets[at] !== of) || !steps || !steps.some(other => other.workKey === workKey)
       }))) return invalid
       if (target && outcomes.get(target.ref)!.versions.length !== target.version) old.push(target.ref)
     }
@@ -177,7 +177,7 @@ export function recordOutcomes(message: Message, store: OutcomeStore): Recorded 
     for (const piece of changed) {
       const { part, quote } = piece, { ref } = wrote.get(part)!, versions = outcomes.get(ref)?.versions ?? []
       const content = piece.kind === 'withdrawal' ? { ...structuredClone(versions.at(-1)!), withdrawn: true } : {
-        summary: piece.summary, check: piece.check, steps: piece.steps.map(({ workKey, needs, conflicts = [] }) => ({ workKey, needs, turn: 0, conflicts: conflicts.map(({ of, workKey }) => ({ ref: wrote.get(of)?.ref ?? of, workKey })) })), withdrawn: false,
+        summary: piece.summary, check: piece.check, steps: piece.steps.map(({ workKey, needs, conflicts = [] }) => ({ workKey, needs, turn: 0, conflicts: conflicts.map(({ of, workKey }) => ({ ref: asks.some(ask => ask.part === of) ? wrote.get(of)!.ref : of, workKey })) })), withdrawn: false,
       }
       versions.push({ ...content, source, revision, part, by, quote, atMs, link })
       outcomes.set(ref, { versions })
@@ -211,6 +211,14 @@ export function releaseOutcome({ project, ref, version, by, summary, check, step
   })
 }
 
+/** The same object with some members replaced. It also works for a frozen object or a class with private fields. */
+function over<T extends object>(target: T, changes: Partial<T>): T {
+  return new Proxy({} as T, { has: (_, name) => name in target, get(_, name) {
+    const value = Reflect.get(name in changes ? changes : target, name)
+    return typeof value === 'function' ? value.bind(target) : value
+  } })
+}
+
 /**
  * Confirm a ticket for every step before connected work starts. Each step goes through `submitIntake` with its saved work key,
  * so a repeat looks the key up before it sends anything. A missing grant or an unknown result stays saved as pending.
@@ -220,7 +228,8 @@ export function releaseOutcome({ project, ref, version, by, summary, check, step
  * the call at once. A change that lands while the tracker already handles a call cannot stop it. Its ticket is then listed under `earlier`.
  */
 export async function coverOutcome({ project, ref, version, actor }: Seen & { project: string, actor: string }, store: OutcomeStore, desk: Desk): Promise<Coverage> {
-  const failed = new Map<number, string>()
+  /** What this call found for each step. Nothing that was saved before counts as confirmed now. */
+  const checked = new Map<number, { ticket?: string, grant?: number, why?: string }>()
   /** Why this version must not go on, read in the same step as its records. */
   function stop(ledger: Ledger, now: Now): Coverage | undefined {
     const versions = ledger.outcomes.get(ref)?.versions
@@ -230,76 +239,88 @@ export async function coverOutcome({ project, ref, version, actor }: Seen & { pr
     if (withdrawn) return { kind: 'withdrawn', outcome }
     if (!released) return { kind: 'not released', outcome }
   }
-  const saved = (ledger: Ledger, i: number) => ledger.outcomes.get(ref)!.versions[version - 1].steps[i]
-  /** May this step still use the grant? A newer version never lends its release to this one. */
-  const allowed = (i: number) => enter<boolean>(store, project, true, (ledger, now) => !stop(ledger, now) && !disputes(ledger, ref, saved(ledger, i)).length) === true
+  /** The step, if it may still use the grant. A newer version never lends its release to this one. */
+  function live(ledger: Ledger, now: Now, i: number) {
+    const step = stop(ledger, now) ? undefined : ledger.outcomes.get(ref)!.versions.at(-1)!.steps[i]
+    return step && !disputes(ledger, ref, step).length ? step : undefined
+  }
 
-  /** Look up what became of requests that must not be sent again: of replaced, withdrawn and disputed steps. This only reads the tracker. */
+  /**
+   * Look for the tickets of sent requests that must not be sent again: of replaced, withdrawn and disputed steps.
+   * Without an approval `submitIntake` only reads, and it accepts no ticket that does not name this outcome.
+   */
   async function lookBack() {
+    const { resolve } = desk.tracker
     const open = enter(store, project, true, ledger => (ledger.outcomes.get(ref)?.versions ?? []).flatMap(({ steps, withdrawn }, at, { length }) => steps.flatMap((step, i) =>
-      step.why && (at + 1 < length || withdrawn || disputes(ledger, ref, step).length) ? { at, i, workKey: step.workKey } : [])))
-    if (!Array.isArray(open)) return
-    for (const { at, i, workKey } of open) {
-      // The key of `submitIntake` for an ordinary request.
-      const found = await (async () => await desk.tracker.resolve?.(project, JSON.stringify([project, workKey])))().catch(() => 'unknown' as const)
-      if (found === undefined || found === 'unknown') continue
-      enter(store, project, true, ledger => {
+      step.filed && step.why && (at + 1 < length || withdrawn || disputes(ledger, ref, step).length) ? { at, i, workKey: step.workKey, needs: step.needs } : [])))
+    if (!resolve || !Array.isArray(open)) return
+    const reader = over(desk, {
+      approve: async () => false, tell: async () => 'unavailable',
+      grant: (name, where) => enter(store, project, true, () => true) === true ? desk.grant(name, where) : undefined,
+      // A finished ticket does not say for whom it was made.
+      tracker: over(desk.tracker, { async resolve(where, key) { const found = await resolve.call(desk.tracker, where, key); return found && found !== 'unknown' && found.done ? 'unknown' : found } }),
+    })
+    for (const { at, i, workKey, needs } of open) {
+      const found = await submitIntake({ project, actor, workKey, needs, consumer: ref }, reader)
+      if ('ref' in found) enter(store, project, true, ledger => {
         const step = ledger.outcomes.get(ref)!.versions[at].steps[i]
-        // Another host settled it in the meantime.
-        if (!step.why) return
-        // A request that is still under way can arrive later, so this stays open.
-        if (!found) step.why = 'not found'
-        else {
-          Object.assign(step, { ticket: found.ref, how: 'existing' })
-          delete step.why
-        }
+        Object.assign(step, { ticket: found.ref, how: 'existing' })
+        delete step.why
       })
     }
   }
 
   await lookBack()
   for (let i = 0; ; i++) {
-    const next = enter<Coverage | { kind: 'step', step: SavedStep } | { kind: 'disputed' }>(store, project, true, (ledger, now) => {
+    const grant = desk.grant(actor, project)
+    const next = enter<Coverage | { kind: 'step', step: SavedStep }>(store, project, true, (ledger, now) => {
       const halt = stop(ledger, now)
       if (halt) return halt
-      const step = saved(ledger, i)
-      if (step) {
-        if (disputes(ledger, ref, step).length) return { kind: 'disputed' }
-        // Saved before the request, so a host that is lost now leaves a visible gap.
-        if (!step.ticket) step.why = 'not confirmed'
-        return { kind: 'step', step }
-      }
-      // One view decides the answer. An older confirmation does not hide that this run could not repeat it.
+      const step = ledger.outcomes.get(ref)!.versions.at(-1)!.steps[i]
+      if (step) return { kind: 'step', step }
+      // One view decides the answer. A step counts only if this call confirmed the saved ticket, and the grant is still the same.
       const outcome = show(ledger, ref, now)
-      for (const [at, why] of failed) Object.assign(outcome.steps[at], { state: 'pending', why })
+      for (const [at, step] of outcome.steps.entries()) {
+        const seen = checked.get(at)
+        if (!seen || seen.ticket !== step.ticket || seen.grant !== grant) Object.assign(step, { state: 'pending', why: seen?.why ?? step.why ?? 'not confirmed' })
+      }
       const ready = outcome.steps.filter(({ state, disputed }) => state !== 'pending' && !disputed).map(({ workKey }) => workKey!)
       const against = [...new Set(outcome.steps.flatMap(({ disputed }) => disputed ?? []))]
       if (against.length) return { kind: 'conflict', outcome, sides: against.map(name => show(ledger, name, now)), ready }
       return ready.length < outcome.steps.length ? { kind: 'pending', outcome, ready } : { kind: 'covered', outcome }
     })
-    if (next.kind === 'disputed') continue
     if (next.kind !== 'step') return next
-    const { workKey, needs, turn } = next.step, grant = desk.grant(actor, project)
-    const bound: Desk = Object.assign(Object.create(desk), { grant: (name: string, where: string) => allowed(i) ? desk.grant(name, where) : undefined })
+    const { workKey, needs, turn } = next.step, { create, extend } = desk.tracker
+    /** Save that a request goes out, so a lost host leaves a visible gap. Then send it at once. */
+    const send = <A extends unknown[], R>(call: (...args: A) => Promise<R>) => async (...args: A) => {
+      const marked = enter(store, project, true, (ledger, now) => {
+        const step = live(ledger, now, i)
+        return !!step && !!Object.assign(step, { filed: { by: actor, grant }, why: 'not confirmed' })
+      })
+      if (marked !== true) throw new Error('This step may not be sent now')
+      return call.apply(desk.tracker, args)
+    }
+    const bound = over(desk, { grant: (name, where) => enter(store, project, true, (ledger, now) => !!live(ledger, now, i)) === true ? desk.grant(name, where) : undefined, tracker: over(desk.tracker, { extend: send(extend), ...(create && { create: send(create) }) }) })
     // Without a lookup by key, a lost reply could never be settled.
     const result = desk.tracker.resolve ? await submitIntake({ project, actor, workKey, needs, consumer: ref }, bound) : { kind: 'held', why: 'no safe create' } as const
-    const halted = !allowed(i)
-    enter(store, project, true, ledger => {
-      // This is the version that was asked, also if a newer one exists by now.
-      const step = saved(ledger, i)
+    const kept = enter(store, project, true, (ledger, now) => {
+      const step = live(ledger, now, i)
+      if (!step) return false
       if (!('ref' in result)) {
-        // After a stop, nobody knows yet whether the request arrived.
-        const why = halted ? 'not confirmed' : result.kind === 'held' ? result.why : result.kind === 'denied' ? 'no grant' : result.kind
-        failed.set(i, why)
+        const why = result.kind === 'held' ? result.why : result.kind === 'denied' ? 'no grant' : result.kind
+        checked.set(i, { why })
         // A failed look says nothing about a ticket that was confirmed before.
         if (!step.ticket) step.why = why
       } else if (step.ticket && step.ticket !== result.ref && step.turn !== turn) step.why = 'tickets disagree'
       else {
-        if (step.ticket !== result.ref) Object.assign(step, { how: result.kind === 'created' ? 'new' : 'existing', filed: { by: actor, grant } })
+        if (step.ticket !== result.ref) step.how = result.kind === 'created' ? 'new' : 'existing'
+        checked.set(i, { ticket: result.ref, grant })
         Object.assign(step, { ticket: result.ref, turn: step.turn + 1, notice: result.notice })
         delete step.why
       }
+      return true
     })
-    if (halted) await lookBack()
+    // The step was stopped. Its request can have arrived.
+    if (kept !== true) await lookBack()
   }
 }
