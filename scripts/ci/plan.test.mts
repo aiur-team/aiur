@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
 import { test } from 'node:test'
 import { files } from '../../docs/formal/catalog.mts'
-import { affected, componentCase } from './consumers.mts'
+import { affectedBy, componentCase } from './consumers.mts'
 import { reuseImports, validateInputs } from './inputs.mts'
 import { requireCase, type Owner } from '../packages/index.mts'
 import { ts } from '../api-docs/inspect.mts'
@@ -737,7 +737,7 @@ test('import reuse observes changed imports and invalid edits in a reused tree',
   const task = owner('unit', 'task.ts'), check = owner('unit', 'check.test.ts')
   const inputs = ['earlier', 'later'].map(name => owner('unit', name + '.ts'))
   const tree = new Map([[check, { oid: 'test', code: "import './task.ts'" }]])
-  const callers = (source: typeof tree) => inputs.map(input => affected(source, [input]).has(check))
+  const callers = (source: typeof tree) => inputs.map(input => affectedBy(source)([input]).has(check))
   tree.set(task, { oid: 'work', code: "import './earlier.ts'" })
   assert.deepEqual(callers(tree), [true, false])
   tree.set(task, { oid: 'work', code: "export * from './later.ts'" })
@@ -753,7 +753,7 @@ test('import reuse resolves an unchanged importer against the current files and 
   const check = owner('unit', 'check.test.ts'), impl = owner('unit', 'value.ts')
   const manifest = owner('unit', 'package.json')
   const tree = new Map([[check, { oid: 'test', code: "import './value.js'" }]])
-  const selected = (path: string) => affected(tree, [path]).has(check)
+  const selected = (path: string) => affectedBy(tree)([path]).has(check)
   assert.equal(selected(impl), false)
   tree.set(impl, { oid: 'source', code: '' })
   assert.equal(selected(impl), true)
@@ -763,6 +763,23 @@ test('import reuse resolves an unchanged importer against the current files and 
   tree.delete(impl)
   assert.equal(selected(impl), false)
   assert.equal(selected(manifest), false)
+})
+
+test('import reuse resolves once per snapshot inside a plan and again in the next plan', () => {
+  let reads = 0
+  const check = owner('fixture', 'read.test.ts')
+  const head = new Map(current).set(check, { oid: 'test', get code() {
+    reads++
+    return "import './one.ts'"
+  } })
+  head.set(owner('fixture', 'other.test.ts'), { oid: 'other', code: "import './one.ts'" })
+  const edits = ['one.ts', 'two.ts', 'three.ts'].map(p => owner('fixture', p))
+  for (const p of edits) head.set(p, { oid: p, code: '' })
+  assert.ok(tests(plan(head, head, edits), check))
+  assert.equal(reads, 1)
+  head.set(check, { oid: 'changed', code: "import './two.ts'" })
+  assert.ok(tests(plan(head, head, [edits[1]]), check))
+  assert.ok(!tests(plan(head, head, [edits[0]]), check))
 })
 
 test('import reuse isolates prior handoffs and revalidates the current exports', () => {

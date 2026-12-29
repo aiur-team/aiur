@@ -73,10 +73,12 @@ function graph(tree: Tree) {
   return edges
 }
 
-/** Walk each revision separately so a removed import still leads to surviving tests. */
-export function affected(tree: Tree, changed: string[]) {
+/** Resolve one revision for a single plan, including lookups for individual edits. */
+export function affectedBy(tree: Tree) {
   const edges = graph(tree)
-  const seen = new Set(changed)
-  for (const input of seen) for (const next of edges.get(input) ?? []) seen.add(next)
-  return seen
+  return (changed: string[]) => {
+    const seen = new Set(changed)
+    for (const input of seen) for (const next of edges.get(input) ?? []) seen.add(next)
+    return seen
+  }
 }
