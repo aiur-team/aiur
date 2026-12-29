@@ -43,9 +43,12 @@ async function counts({page,show,phone}) {
   const names=['Workspace A','Workspace B','Workspace C'], used=[40,70,95], {now,usage}=frames[0]
   const box=page.locator('.ax-usage'), saved=usage.accounts[0].windows[0], full=page.viewportSize()
   const reads=()=>page.evaluate(()=>window.demo.calls.usage)
+  const start=await reads()
   // Both sides of each width at which the usage rows, the page or the navigation change layout.
   const widths=phone ? [full.width] : [1440,961,960,700,699,...await edges(page,[520,290])]
   await page.setViewportSize(full)
+  // Measuring crossed 700 px twice. Wait for those repaints before counting reads.
+  await expect.poll(reads).toBe(start+(phone ? 0 : 2))
   const open=async()=>{
     for (const name of ['api','mdl']) {
       const button=box.locator('.'+name).getByRole('button',{expanded:false})
@@ -67,7 +70,7 @@ async function counts({page,show,phone}) {
       for (const [i,name] of names.slice(0,logins).entries()) for (const [k,kind] of kinds.entries()) {
         const row=card.getByRole('img',{name:provider+' · '+name+' · '+kind})
         await expect(row.locator('.ax-pc')).toHaveText(100-used[i]-k+'% left')
-        await expect(row).toHaveAccessibleName(holds.some(h=>h.startsWith(name)) ? /calls paused · \d+s left$/ : /resets in 2h 00m$/)
+        await expect(row).toHaveAccessibleName(new RegExp('resets in 2h 00m'+(holds.find(h=>h.startsWith(name))?.slice(name.length) ?? '')+'$'))
       }
       if (phone) {
         const button=card.getByRole('button')
@@ -116,7 +119,112 @@ async function counts({page,show,phone}) {
 async function edges(page, limits) {
   await page.setViewportSize({width:600,height:900})
   const margin=600-await page.locator('.bd-root').evaluate(el=>el.clientWidth)
+  for (const limit of limits) {
+    await page.setViewportSize({width:limit+margin,height:900})
+    assert.equal(await page.locator('.bd-root').evaluate(el=>el.clientWidth),limit)
+  }
   return limits.flatMap(limit=>[limit+margin+1,limit+margin])
+}
+
+/** Enlarged text and forced colors. One sample holds grouped, single, empty and unknown readings. */
+async function legible({page,show,phone}) {
+  const {now,usage}=frames[0], box=page.locator('.ax-usage'), saved=usage.accounts[0].windows[0]
+  const accounts=[['api','GitHub','Workspace A',40,90_000],['api','GitHub','Workspace B',100],['api','GitHub','Workspace C',null],
+    ['api','Linear','Team',70],['model','Codex','Primary',85],['model','Claude','Studio',20],['model','Claude','Second',95]]
+    .map(([type,provider,alias,usedPercent,wait])=>({type,provider,alias,windows:[{...saved,usedPercent}],
+      ...(wait && {cooldownUntilMs:now+wait})}))
+  await show({usage:{...usage,accounts}})
+  const reads=()=>page.evaluate(()=>window.demo.calls.usage), before=await reads()
+  await expect(box.locator('.ax-pc')).toHaveText(['60% left','0% left','unknown','30% left','15% left','80% left','5% left'])
+  await expect(box.locator('.ax-hold')).toHaveText('Workspace A · calls paused · 90s left')
+  // A focused row in the navigation shows its reset in place of its label.
+  if (!phone) await box.locator('.ax-ln').first().focus()
+  for (const scale of [100,150,200]) {
+    await page.evaluate(x=>{document.documentElement.style.fontSize=x+'%'},scale)
+    const faults=await box.evaluate((area,{phone,scale})=>{
+      const found=[], drawn=[], walk=document.createTreeWalker(area,NodeFilter.SHOW_TEXT)
+      for (let text;text=walk.nextNode();) {
+        const el=text.parentElement, style=getComputedStyle(el), size=parseFloat(style.fontSize), own=el.getBoundingClientRect()
+        const card=el.closest('.ax-uc').getBoundingClientRect(), row=(el.closest('.ax-ln') ?? el.closest('.ax-uc')).getBoundingClientRect()
+        if (el.matches('.ax-mono') || style.visibility==='hidden') continue
+        const range=document.createRange()
+        range.selectNodeContents(text)
+        const lines=new Map([...range.getClientRects()].map(r=>[r.top,r]).reverse())
+        for (const r of lines.values()) {
+          // A line box is taller than its glyphs, so take one font size around its middle.
+          const middle=(r.top+r.bottom)/2, right=style.overflowX==='hidden' ? Math.min(r.right,own.right) : r.right
+          drawn.push({el,name:text.data,left:r.left,right,top:middle-size/2,bottom:middle+size/2})
+          if (r.left<card.left-1 || right>card.right+1 || middle-size/2<row.top-1 || middle+size/2>row.bottom+1) found.push(text.data+' leaves its place')
+        }
+      }
+      for (const el of area.querySelectorAll(phone ? '.ax-hold,.ax-pc,.ax-rs,.ax-acc' : '.ax-hold,.ax-pc,.ax-ln:focus .ax-rs,.ax-ln:not(:focus) .ax-short'))
+        if (!drawn.some(d=>d.el===el)) found.push(el.textContent+' hidden')
+      for (const el of area.querySelectorAll('.ax-r2')) if (el.scrollWidth>el.clientWidth) found.push('row too wide by '+(el.scrollWidth-el.clientWidth))
+      // The navigation shortens labels at the usual size only.
+      if (!phone && scale>100) for (const el of area.querySelectorAll('.ax-short,.ax-ln:focus .ax-rs'))
+        if (el.scrollWidth>el.clientWidth || el.scrollHeight>el.clientHeight) found.push(el.textContent+' shortened')
+      for (const el of area.querySelectorAll('.ax-mono,.ax-x,.ax-bar')) {
+        const {left,right,top,bottom}=el.getBoundingClientRect()
+        if (right>left) drawn.push({el,name:el.className,left,right,top,bottom})
+      }
+      const inside=(a,b)=>a.el===b.el ? a.name!==b.name : a.el.contains(b.el)
+      for (const [i,a] of drawn.entries()) for (const b of drawn.slice(i+1))
+        if (!inside(a,b) && Math.min(a.right,b.right)-Math.max(a.left,b.left)>1 &&
+          Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1) found.push(a.name+' over '+b.name)
+      // The panel fits, and adds no width to any element up to the one that scrolls the page.
+      const hosts=[]
+      for (let el=area.parentElement;el;el=el.parentElement) hosts.push(el)
+      const widths=()=>hosts.map(el=>el.scrollWidth), filled=widths()
+      if (area.scrollWidth>area.clientWidth) found.push('panel too wide')
+      area.style.display='none'
+      if (widths().some((width,i)=>width<filled[i])) found.push('panel widens the page')
+      area.style.display=''
+      return found
+    },{phone,scale})
+    assert.deepEqual(faults,[],[page.viewportSize().width,scale+'%',faults.length].join(' '))
+    // Usual text keeps the reset beside its bar, except on panels of 290 px and below.
+    if (phone && scale===100) assert.equal(await box.evaluate(area=>{
+      const [bar,reset]=['.ax-bar','.ax-rs'].map(s=>area.querySelector(s).getBoundingClientRect())
+      return reset.left>=bar.right === area.closest('.bd-root').clientWidth>290
+    }),true,'usual row layout')
+  }
+  await page.evaluate(()=>{document.documentElement.style.fontSize=''})
+  await page.emulateMedia({forcedColors:'active',reducedMotion:'reduce'})
+  const seen=await box.evaluate(area=>{
+    const probe=document.body.appendChild(document.createElement('i')), color=name=>{probe.style.color=name;return getComputedStyle(probe).color}
+    const ink=color('CanvasText'), page=color('Canvas'), css=(el,...names)=>names.map(n=>getComputedStyle(el)[n]), found=[]
+    if (ink===page) found.push('no forced colors')
+    for (const who of area.querySelectorAll('.ax-who')) {
+      const mark=who.querySelector('.ax-mono'), [text,back,image,mask]=css(mark,'color','backgroundColor','backgroundImage','maskImage')
+      // A drawn mark needs a transparent letter. Otherwise the browser paints a page-colored box over it.
+      const clear=text==='rgba(0, 0, 0, 0)'
+      const visible=mask!=='none' ? clear && back===ink : image!=='none' ? clear : text===ink && back!==ink
+      if (!visible) found.push(who.dataset.provider+' symbol')
+    }
+    for (const bar of area.querySelectorAll('.ax-bar')) {
+      const value=bar.previousSibling.textContent, fill=bar.firstChild
+      if (value==='unknown') {
+        if (fill || css(bar,'borderTopStyle')[0]!=='dashed') found.push('unknown bar')
+        continue
+      }
+      const [style,edge,back]=css(bar,'outlineStyle','outlineColor','backgroundColor')
+      if (style!=='solid' || edge!==ink || back===ink) found.push(value+' track')
+      if (css(fill,'backgroundColor')[0]!==ink) found.push(value+' fill')
+      if (Math.abs(fill.offsetWidth/bar.clientWidth*100-parseFloat(value))>2) found.push(value+' length')
+    }
+    probe.remove()
+    return found
+  })
+  assert.deepEqual(seen,[],'forced colors')
+  const row=box.locator('.ax-ln').first()
+  await row.focus()
+  await page.keyboard.press('Shift+Tab')
+  await page.keyboard.press('Tab')
+  await expect(row).toBeFocused()
+  assert.equal(await row.evaluate(el=>getComputedStyle(el).outlineStyle),'solid')
+  await expect(row).toHaveAccessibleName(/Workspace A .*60% left · resets in 2h 00m · calls paused · 90s left$/)
+  await page.emulateMedia({forcedColors:'none',reducedMotion:'reduce'})
+  assert.equal(await reads(),before,'text size and colors read nothing')
 }
 
 async function exercise(width, theme) {
@@ -247,6 +355,7 @@ async function exercise(width, theme) {
     await expect(get('.ax-ln').first()).not.toContainText('90% left')
     await expect(get('.ax-acc b')).toHaveCount(0)
     await counts({page,show,phone})
+    await legible({page,show,phone})
     const stale = structuredClone(frames[0].evidence)
     stale.key.attempt='another'
     await show({evidence:stale})

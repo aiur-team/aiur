@@ -21,6 +21,7 @@ Omit either panel package or any slot. The two fleet slots share one read per re
 - **Status** · Show reporting scope, partial coverage and unavailable gateways. A saved report provides no launch authority or assurance of present connectivity. The live worker strip is separate from Timeline’s ticket band.
 - **Usage** · Use `mergeReadings` from `@aiur/group-quota/accounts` on the trusted host. Map each reconciled pool to an authorized display alias, provider, type and windows. Supply percentage points **used**, reset and observation times in milliseconds, and owner freshness. Stale balances retain their date and state. The lowest observed balance includes dated readings and never authorizes spending. A missing window differs from a known zero balance. Keep account references, credentials, grant contents, private gateway names and raw events out of the browser.
 - **Several logins** · Give every login of one provider its own alias, such as Workspace A and Workspace B. The panel groups them, shows how many there are and names each balance and pause. If Workspace A is paused at 60% left, Workspace B still shows its own 30% and no pause. Two equal aliases cannot be told apart, so choose names the viewer may already see. Never tell logins apart with a machine name, account ID or credential.
+- **Large text and forced colors** · Rows grow with the text size of the page. Long names, pauses and resets wrap or move to their own line. With forced colors each provider keeps its symbol. A known balance has a solid track and a filled part. An unknown one has a dashed track. Keep the text labels. Color never carries a value alone.
 
 ## Show a GitHub allowance
 
@@ -46,7 +47,7 @@ In addition to the viewer packages, install the same reviewed local versions of 
 node components/dashboard/examples/build/panels.mjs "$consumer" "$tools"
 ```
 
-The test uses installed planning, fleet, quota and snapshot operations with simulated saved reports, grants and a single precomputed Rust binding result. It checks a delayed reply, revoked grant, expired scope, conflicting child, changed incarnation, disconnected gateway, stale account, known zero, paused API account, two and three logins of one provider, keyboard selection and collapse at 1440, 520, 390 and 320 px in both themes. It also checks the login count on both sides of each width where the layout changes. Network requests fail the test.
+The test uses installed planning, fleet, quota and snapshot operations with simulated saved reports, grants and a single precomputed Rust binding result. It checks a delayed reply, revoked grant, expired scope, conflicting child, changed incarnation, disconnected gateway, stale account, known zero, paused API account, two and three logins of one provider, keyboard selection and collapse at 1440, 520, 390 and 320 px in both themes. It also checks the login count on both sides of each width where the layout changes. The usage text is measured at 100, 150 and 200%, also in the desktop navigation, which keeps its width. Forced colors are checked at every page size. Network requests fail the test.
 
 ## Source
 
