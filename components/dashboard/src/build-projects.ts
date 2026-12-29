@@ -34,6 +34,7 @@ type Opening = { choice: Readonly<ProjectChoice>, life: AbortController, signal:
 
 const unavailable = 'Projects unavailable.', none = 'No projects are available.'
 const missing = 'That project is not available. Choose another.'
+const fields = ['actor','account','project','repository','instance','grantRevision','executor','epoch','grant'] as const
 const named = (value: unknown): value is string => typeof value === 'string' && !!value.trim()
 const count = (value: number) => Number.isSafeInteger(value) && value >= 0
 // Names that look the same must count as the same.
@@ -78,7 +79,8 @@ function guarded<T extends object>(host: T, live: () => boolean, own: Partial<T>
         const [view] = args as [{ current?: unknown }?]
         if (typeof view?.current === 'function' ? view.current() : live()) return Reflect.apply(item,host,args)
       })
-      return item && ['links','views','panels','runs'].includes(String(key)) ? keep(item,() => guarded(item,live)) : item
+      // Runs stay the host's own object. A view can hold the same reader, and Build shares one reading between them.
+      return item && ['links','views','panels'].includes(String(key)) ? keep(item,() => guarded(item,live)) : item
     },
     ownKeys:() => Reflect.ownKeys(host),
     getOwnPropertyDescriptor(_,key) {
@@ -260,10 +262,13 @@ export function mountBuildProjects(root: HTMLElement, host: BuildProjects) {
 
   // Read each checked field once and mount that value. Build reaches everything else through the guard.
   function bind(build: ProjectBuild, { choice,signal }: Opening, live: () => boolean): BuildHost | undefined {
-    const { actor,account,project,repository,instance,grantRevision,executor,epoch,grant } = build.binding
-    const binding = { actor,account,project,repository,instance,grantRevision,executor,epoch,grant }
-    if (!live() || build.signal !== signal || !live() || build.history || epochs.has(epoch) || actor !== viewer.actor ||
-        account !== viewer.account || !sameProject(binding,choice) || !sameGrant(choice,binding)) return
+    const from = build.binding, binding = {} as BuildBinding
+    for (const field of fields) {
+      if (!live()) return
+      Object.assign(binding,{ [field]:from[field] })
+    }
+    if (!live() || build.signal !== signal || !live() || build.history || epochs.has(binding.epoch) || binding.actor !== viewer.actor ||
+        binding.account !== viewer.account || !sameProject(binding,choice) || !sameGrant(choice,binding)) return
     return guarded<BuildHost>(build,live,{ binding,theme,signal,history:undefined })
   }
 

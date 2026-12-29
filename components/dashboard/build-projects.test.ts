@@ -3,7 +3,9 @@ import test, { type TestContext } from 'node:test'
 import { planningInput, projectPlanning } from '../build-activity-board/src/planning.ts'
 import { projectFrame } from './examples/build/projects.mts'
 import { simulatedDOM } from './test/simulated-dom.ts'
+import { buildList } from './src/build-list.ts'
 import type { BuildView } from './src/build.ts'
+import type { RunReads } from './src/build-readings.ts'
 import { mountBuildProjects, type BuildProjects, type ProjectBuild, type ProjectChoice } from './src/build-projects.ts'
 
 const viewer = { actor:'operator',account:'workspace' }
@@ -738,8 +740,9 @@ function traced(target: object, seen: (name: string, call: boolean) => void, pat
   const proxy: object = new Proxy(target,{ get(own,key) {
     const value: unknown = Reflect.get(own,key), name = path + String(key)
     if (typeof key !== 'string') return value
-    seen(name,false)
-    const nested = ['links','views','panels','runs'].includes(name)
+    // The host's own run reader reaches Build and its views as one object. They check each lookup on it.
+    if (path !== 'runs.') seen(name,false)
+    const nested = ['binding','links','views','panels','runs'].includes(name)
     if (typeof value !== 'function' && !nested) return value
     if (!kept.has(name)) kept.set(name,nested ? traced(value as object,seen,name + '.') : function (this: unknown, ...args: unknown[]) {
       seen(name,true)
@@ -795,6 +798,33 @@ test('an ended project gets no further lookup or call from Build', async t => {
       assert.equal(h.openings.length,1,at)
       assert.equal(h.part('bp-view')?.children.length ?? 0,0,at)
     }
+  }
+})
+
+test('List and the menu share one run reading in each paint', async t => {
+  const pins: string[] = [], reads: string[] = []
+  const h = await opened(t,host => {
+    const runs: RunReads = {
+      pin(row) { pins.push(row.id); return { ticket:row.id,generation:row.generation,run:'run',attempt:'attempt',through:0 } },
+      // Each read gives another answer, so two reads in one paint would disagree.
+      read(key) {
+        reads.push(key.ticket)
+        const stamp = host.current()!, progress = { percent:reads.length,observedMs:host.now(),freshness:'fresh' as const }
+        return { stamp,key,expiresAtMs:stamp.expiresAtMs,model:'Model ' + reads.length,
+          source:{ position:0,coverage:'complete',freshness:'fresh',progress,phase:'running',exit:null } }
+      },
+    }
+    return { ...host,runs,view:'List',views:{ List:buildList(runs) },read(filter) {
+      const answer = structuredClone(host.read(filter))
+      if (answer?.result.kind === 'ready') for (const row of answer.result.sections.now) row.paused = true
+      return answer
+    } }
+  })
+  for (const paint of [1,2]) {
+    assert.deepEqual([pins.length,reads.length],[paint,paint])
+    assert.deepEqual([...new Set(h.text().match(/Model \d+/g))],['Model ' + paint])
+    assert.deepEqual([...new Set(h.text().match(/\d+%/g))],[paint + '%'])
+    h.view.refresh()
   }
 })
 
