@@ -8,14 +8,14 @@ import { join } from 'node:path'
 import test, { type TestContext } from 'node:test'
 import { assignmentDigest, createDesk, openDesk } from './desk.mts'
 import { reportDigest } from './handoff.mts'
-import { compareReturn } from './lead.mts'
+import { compareCheckout, compareReturn, type CheckoutReader } from './lead.mts'
 import { observed, type Input } from './observed.mts'
 
 const command = join(import.meta.dirname, 'observed.mts')
 const now = 1_000_000, writer = 257914776, owner = 1020682, repo = 1241902373
 type Row = Record<string, unknown>
 
-function fixture(t: TestContext, extra: string[] = []) {
+function fixture(t: TestContext, extra: string[] = [], eventBase = 'a'.repeat(40)) {
   const home = mkdtempSync(join(realpathSync(tmpdir()), 'claims-observed-')), checkout = join(home, 'private-checkout')
   t.after(() => rmSync(home, { recursive: true, force: true }))
   mkdirSync(join(checkout, 'src'), { recursive: true })
@@ -41,7 +41,7 @@ function fixture(t: TestContext, extra: string[] = []) {
   assert.ok(desk().acknowledge(assignment))
 
   // The shapes follow a real finished V1 run of an open pull request. V1 moved after the assignment.
-  const sides = { base: { ref: 'v1', sha: 'a'.repeat(40), repo: { id: repo } }, head: { ref: 'work/42', sha: head, repo: { id: repo } } }, linked = { number: 7, ...sides }
+  const sides = { base: { ref: 'v1', sha: eventBase, repo: { id: repo } }, head: { ref: 'work/42', sha: head, repo: { id: repo } } }, linked = { number: 7, ...sides }
   const run = { id: 500, check_suite_id: 800, workflow_id: 460898544, path: '.github/workflows/v1.yml', event: 'pull_request', head_branch: 'work/42', head_sha: head,
     run_number: 9, run_attempt: 1, status: 'completed', conclusion: 'success', repository: { id: repo }, head_repository: { id: repo },
     actor: { id: writer }, triggering_actor: { id: writer }, pull_requests: [linked] }
@@ -85,13 +85,13 @@ function fixture(t: TestContext, extra: string[] = []) {
   return { home, checkout, git, save, base, head, desk, assignment, linked, run, job, check, pull, list, folder, at, host, input, look, open, held }
 }
 
-async function peer(t: TestContext, extra: string[] = []) {
-  const f = fixture(t, extra), result = await f.look()
+async function peer(t: TestContext, extra: string[] = [], eventBase?: string, target?: string) {
+  const f = fixture(t, extra, eventBase), result = await f.look()
   assert.ok(result.kind === 'report')
   const { report, digest } = result
   // The lead never has a copy of the worker's checkout.
   rmSync(f.checkout, { recursive: true })
-  const lead = { assignment: f.assignment, holder: 'peer-1', pr: 7, author: writer, branch: 'work/42', v1: f.pull.base.sha, head: f.head }
+  const lead = { assignment: f.assignment, holder: 'peer-1', pr: 7, author: writer, branch: 'work/42', v1: target ?? f.pull.base.sha, head: f.head }
   const at = { ...f.at, files: f.at.pull + '/files?per_page=100&page=1', v1: 'repos/aiur-team/aiur/git/ref/heads/v1' }
   const repository = { id: repo, full_name: 'aiur-team/aiur', fork: false }
   const files = [{ filename: 'src/a.ts', status: 'modified' }, ...extra.map(filename => ({ filename, status: 'added' }))]
@@ -124,6 +124,165 @@ test('lead compares a real worker return with the current PR, without changing t
   })
   assert.deepEqual(calls.filter(path => [at.pull, at.files, at.checks].includes(path)), [at.pull, at.checks, at.files, at.pull, at.checks])
   assert.deepEqual(desk().lookup('first'), { assignment, status: 'acknowledged', live: true })
+})
+
+test('lead names the assigned, PR and pinned v1 revisions without reading past a base discrepancy', async t => {
+  const { lead, compare, calls, base, pull, at, assignment, desk } = await peer(t)
+  lead.v1 = '6'.repeat(40)
+  assert.deepEqual(await compare(), {
+    kind: 'hold', reason: 'the pull request base differs from the pinned v1 revision',
+    assignedBase: base, pullBase: pull.base.sha, v1: lead.v1,
+  })
+  assert.deepEqual(calls, [at.pull])
+  assert.deepEqual(desk().lookup('first'), { assignment, status: 'acknowledged', live: true })
+})
+
+test('lead distinguishes a moving v1 ref from a different PR base', async t => {
+  const { host, at, lead, compare, calls, base, pull } = await peer(t)
+  const observedV1 = 'd'.repeat(40)
+  host[at.v1] = { ref: 'refs/heads/v1', object: { type: 'commit', sha: observedV1 } }
+  assert.deepEqual(await compare(), {
+    kind: 'hold', reason: 'the v1 ref differs from the pinned revision',
+    assignedBase: base, pullBase: pull.base.sha, v1: lead.v1, observedV1,
+  })
+  assert.deepEqual(calls, [at.pull, at.v1])
+})
+
+// The desk, checkout and worker report are real. The host supplies the proposal and independent job binding.
+function proposal({ lead, returned, desk, pull, run, job, files }: Awaited<ReturnType<typeof peer>>, candidate = 'b'.repeat(40)) {
+  const { pr, head, v1: target, assignment } = lead
+  const repo = 'aiur-team/aiur', targetRef = 'refs/heads/v1', tree = 'c'.repeat(40)
+  const context = 'V1 verification', producer = 'github-actions', workflow = '460898544'
+  const trigger = { workflow, event: 'pull_request', ref: 'refs/pull/' + pr + '/merge' }
+  const attempt = [run.id, job.run_attempt, job.id].join('.')
+  const scopeHash = 'one reviewed file', policyRev = 'policy', checkRef = 'checker'
+  const revision = { repo, pr, head, targetRef, target, candidate, tree, scopeHash, policyRev }
+  const pins = { ...revision, assignedBase: assignment.base, context, producer, workflow, checkRef, attempt }
+  const check = { repo, pr, sha: head, context, producer, trigger, attempt, order: 1, result: 'success', scopeHash, policyRev, checkRef }
+  const current = { ...revision, parents: [target, head], pages: [{ runs: [check] }],
+    author: pull.user.id, branch: pull.head.ref, paths: files.map(file => file.filename).sort() }
+  const tested = { repo, pr, head, targetRef, candidate, tree, context, producer, trigger, attempt, eventBase: pull.base.sha, parents: [target, head] }
+  const reads: string[] = []
+  const reader: CheckoutReader = {
+    current: async () => { reads.push('current'); return structuredClone(current) },
+    tested: async id => { reads.push(id); return [structuredClone(tested)] },
+  }
+  const inspect = () => compareCheckout(lead, returned, desk(), pins, reader, () => now)
+  return { inspect, reader, reads, pins, tested, current, check }
+}
+
+// Synthetic IDs retain the historical PR, target and merge prefixes. Git creates the assigned base and submitted head.
+for (const [incident, event, target, candidate] of [
+  ['#10176', 'cc85b3c6', '6c7b7788', '834fa0b9'],
+  ['#10163', '6d41ed83', '7c52e661', 'bf09dde7'],
+]) {
+  test(incident + ' a stale event can accompany a current checkout without clearing the peer hold', async t => {
+    const f = await peer(t, [], event.repeat(5), target.repeat(5))
+    const { inspect, pins, reads } = proposal(f, candidate.repeat(5))
+    const original = await f.compare()
+    assert.equal(original.kind, 'hold')
+    assert.deepEqual(reads, [])
+    assert.deepEqual(await inspect(), {
+      kind: 'tested', ...pins, eventBase: event.repeat(5), assignment: f.assignment.digest, reportDigest: f.returned.digest,
+    })
+    assert.deepEqual(reads, ['current', '500.1.700', 'current'])
+    assert.deepEqual(f.calls, [f.at.pull])
+    assert.deepEqual(await f.compare(), original)
+    assert.deepEqual(f.desk().lookup('first'), { assignment: f.assignment, status: 'acknowledged', live: true })
+  })
+}
+
+test('a current event and an ordinary match cannot establish an obsolete checkout', async t => {
+  const f = await peer(t)
+  const { inspect, tested } = proposal(f)
+  tested.parents[0] = f.base
+  assert.equal((await f.compare()).kind, 'match')
+  assert.deepEqual(await inspect(), { kind: 'hold', reason: 'different checkout' })
+})
+
+test('the lead binds checkout evidence to the original delivery, PR, head, target and workflow before reading', async t => {
+  const f = await peer(t)
+  const { lead, assignment, returned, desk } = f
+  const { pins, reader, reads } = proposal(f)
+  const other = 'd'.repeat(40)
+  for (const change of [
+    { assignedBase: other }, { repo: 'another/project' }, { pr: 8 }, { head: other }, { targetRef: 'refs/heads/main' }, { target: other },
+    { context: 'different' }, { producer: 'other' }, { workflow: '460898545' },
+  ]) assert.equal((await compareCheckout(lead, returned, desk(), { ...pins, ...change }, reader)).kind, 'hold')
+  const forged = { ...assignment, generation: '2' }
+  forged.digest = assignmentDigest(forged)
+  for (const { claimed, committed } of [
+    { claimed: forged, committed: returned.report.committed }, { claimed: assignment, committed: { paths: ['outside'], outOfScope: 0 } },
+  ]) {
+    const report = { ...returned.report, assignment: claimed.digest, committed }
+    const answer = await compareCheckout({ ...lead, assignment: claimed }, { report, digest: reportDigest(report) }, desk(), pins, reader)
+    assert.equal(answer.kind, 'hold')
+  }
+  for (const change of [{ holder: 'other' }, { author: 1 }])
+    assert.equal((await compareCheckout({ ...lead, ...change }, returned, desk(), pins, reader)).kind, 'hold')
+  assert.deepEqual(reads, [])
+})
+
+test('the independent host must confirm the same author, branch and exact reported paths', async t => {
+  const f = await peer(t)
+  for (const change of [{ author: owner }, { branch: 'work/43' }, { paths: ['outside'] }, { paths: ['src/a.ts', 'outside'] }]) {
+    const { current, inspect, reads } = proposal(f)
+    Object.assign(current, change)
+    assert.equal((await inspect()).kind, 'hold')
+    assert.deepEqual(reads, ['current'])
+  }
+})
+
+test('the independent comparison stops after an expired lease, even if the checkout would match', async t => {
+  const f = await peer(t)
+  const { inspect, reads, reader, tested } = proposal(f)
+  const expired = f.desk(f.assignment.expiresAtMs)
+  reader.tested = async id => {
+    reads.push(id)
+    expired.lookup('first')
+    return [tested]
+  }
+  assert.equal((await inspect()).kind, 'hold')
+  assert.deepEqual(reads, ['current', '500.1.700'])
+  assert.deepEqual(expired.lookup('first'), { assignment: f.assignment, status: 'acknowledged', live: false })
+  reads.length = 0
+  assert.equal((await inspect()).kind, 'hold')
+  assert.deepEqual(reads, [])
+})
+
+test('independent checkout evidence requires the exact attempt, object, scope and a stable final read', async t => {
+  const f = await peer(t)
+  const { pins, reader, current, tested, check } = proposal(f)
+  const compare = (source: CheckoutReader) => compareCheckout(f.lead, f.returned, f.desk(), pins, source)
+  for (const change of [{ attempt: 'other' }, { candidate: f.base }, { tree: f.base }, { parents: [...tested.parents].reverse() }])
+    assert.equal((await compare({ ...reader, tested: async () => [{ ...tested, ...change }] })).kind, 'hold')
+  for (const change of [{ head: f.base }, { target: f.base }, { scopeHash: 'other' }, { pages: [null] },
+    { pages: [{ runs: [check, { ...check, attempt: 'new', order: 2 }] }] }]) {
+    let after = false
+    const answer = await compare({
+      current: async () => after ? { ...current, ...change } : current,
+      tested: async () => { after = true; return [tested] },
+    })
+    assert.ok(after)
+    assert.equal(answer.kind, 'hold')
+  }
+})
+
+test('a missing or denied checkout stays unknown without a retry or any change to the assignment', async t => {
+  const f = await peer(t)
+  for (const denied of [false, true]) {
+    const { inspect, reader, reads } = proposal(f)
+    reader.tested = async id => {
+      reads.push(id)
+      if (denied) throw Error('private provider message')
+      return null
+    }
+    const answer = await inspect()
+    assert.equal(answer.kind, 'hold')
+    assert.doesNotMatch(JSON.stringify(answer), /private/)
+    assert.deepEqual(reads, ['current', '500.1.700'])
+    assert.deepEqual(f.desk().lookup('first'), { assignment: f.assignment, status: 'acknowledged', live: true })
+  }
 })
 
 test('lead refuses an earlier return for the same work and rejects inconsistent reports before reading GitHub', async t => {

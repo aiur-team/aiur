@@ -129,8 +129,8 @@ async function changedFiles(read: Read, pr: number, paths: readonly string[]) {
   return files
 }
 
-/** Read the same hosted evidence for worker and lead. Only the lead also compares the PR file metadata. */
-export async function hosted({ assignment: { base: assigned, repoId: id }, branch, pr }: Omit<Input, 'helpers'>, read: Read, lead?: Review) {
+/** Pin the same supported repository and V1 check for a hosted report or a separate checkout observation. */
+export function hostedSource({ assignment: { base: assigned, repoId: id }, branch, pr }: Omit<Input, 'helpers'>, lead?: Review) {
   if (id !== String(repoId)) return hold('the assignment is for another repository')
   if (typeof assigned !== 'string' || !sha.test(assigned)) return hold('the assigned base is not valid')
   if (!positive(pr)) return hold('the pull request number is not valid')
@@ -138,7 +138,14 @@ export async function hosted({ assignment: { base: assigned, repoId: id }, branc
   if (typeof branch !== 'string' || !/^(?!donate\/)\w[\w-]*(?:[./][\w-]+)*$/.test(branch)) return hold('the branch name is not supported')
   if (lead && (!maintainers.includes(lead.author) || !lead.paths.length || lead.paths.length > 3000 ||
     !sha.test(lead.head) || !sha.test(lead.v1) || lead.head === assigned || lead.head === lead.v1)) return hold('unsupported review')
+  return { kind: 'source', check: { repo, targetRef: 'refs/heads/v1', context, producer, workflow: String(workflowId) } } as const
+}
 
+/** Read the same hosted evidence for worker and lead. Only the lead also compares the PR file metadata. */
+export async function hosted(input: Omit<Input, 'helpers'>, read: Read, lead?: Review) {
+  const source = hostedSource(input, lead)
+  if (source.kind === 'hold') return source
+  const { assignment: { base: assigned }, branch, pr } = input
   const metadata: Read = path => read('repos/' + repo + '/' + path), ref = 'refs/heads/' + branch
   // A lead's adapter can refresh a cached PR or run during a later request. Keep each observation separate.
   const bound: Read = lead ? async path => structuredClone(await metadata(path)) : metadata
@@ -146,6 +153,7 @@ export async function hosted({ assignment: { base: assigned, repoId: id }, branc
   const pulls: unknown[] = []
   let files: unknown[] = []
   let runs: CheckRun[] | null = null
+  let discrepancy: { assignedBase: string, pullBase: string, v1: string, observedV1?: string } | undefined
   const found = await inspectEvidence({ repo, pr }, {
     async revision() {
       const pull = await bound('pulls/' + pr), head = at(pull, 'head', 'sha'), author = at(pull, 'user', 'id'), base = at(pull, 'base', 'sha')
@@ -153,12 +161,20 @@ export async function hosted({ assignment: { base: assigned, repoId: id }, branc
       need(at(pull, 'head', 'repo', 'id') === repoId && at(pull, 'head', 'ref') === branch && typeof head === 'string' && sha.test(head) && typeof base === 'string' && sha.test(base))
       need(at(pull, 'user', 'type') === 'User' && maintainers.includes(author))
       if (lead) {
-        need(author === lead.author && head === lead.head && base === lead.v1 && at(pull, 'changed_files') === lead.paths.length)
+        need(author === lead.author && head === lead.head && at(pull, 'changed_files') === lead.paths.length)
         const route = triage(pull)
         need(route.target === 'v1' && route.origin === 'internal' && route.donate === false && route.autoMerge === 'off')
+        if (base !== lead.v1) {
+          discrepancy = { assignedBase: assigned, pullBase: base, v1: lead.v1 }
+          return null
+        }
         pulls.push(pull)
-        const current = await bound('git/ref/heads/v1')
-        need(at(current, 'ref') === 'refs/heads/v1' && at(current, 'object', 'type') === 'commit' && at(current, 'object', 'sha') === base)
+        const current = await bound('git/ref/heads/v1'), observedV1 = at(current, 'object', 'sha')
+        need(at(current, 'ref') === 'refs/heads/v1' && at(current, 'object', 'type') === 'commit' && typeof observedV1 === 'string' && sha.test(observedV1))
+        if (observedV1 !== base) {
+          discrepancy = { assignedBase: assigned, pullBase: base, v1: lead.v1, observedV1 }
+          return null
+        }
       }
       const remote = await bound('git/ref/heads/' + branch)
       need(at(remote, 'ref') === ref && at(remote, 'object', 'sha') === head)
@@ -175,6 +191,10 @@ export async function hosted({ assignment: { base: assigned, repoId: id }, branc
     uploads: async () => null,
     storage: { maxBytes: 0, open: async () => null },
   })
+  if (discrepancy) {
+    const reason = discrepancy.observedV1 ? 'the v1 ref differs from the pinned revision' : 'the pull request base differs from the pinned v1 revision'
+    return { ...hold(reason), ...discrepancy }
+  }
   if (found.kind === 'headChanged' || found.kind === 'requirementsChanged') return hold('the pull request or its check changed during the reading')
   if (found.kind !== 'report') return hold('GitHub does not confirm this open maintainer pull request, its branch and the assigned workflow')
 
