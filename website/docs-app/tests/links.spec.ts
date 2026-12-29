@@ -11,6 +11,11 @@ const { directory } = catalog(root)
 const operationIssues = new Set(Object.values(directory.plans).flatMap(plan => plan.issues.map(issue => issue.url)))
 const file = (path: string) => readFileSync(resolve(dist, path), 'utf8')
 
+const followUps = new Map([
+  ['https://github.com/aiur-team/aiur/issues/9906', 'Worker cards and timeline'],
+  ['https://github.com/aiur-team/aiur/issues/9282', 'Check ticket visibility'],
+])
+
 // The public V0 audit links the exact tickets, PRs and original replay evidence.
 function withoutPortEvidence(html: string) {
   const { revision, scenarios } = comparePort(readPortInputs())
@@ -19,8 +24,6 @@ function withoutPortEvidence(html: string) {
   const files = ['README.md#what-the-checks-prove', '2026-12-29.md#what-changed-for-an-operator', 'components.md']
   const sources = new Set(files.map(file => base + '2026-12-27-v0-outcomes/' + file))
   sources.add(repo + 'blob/1b55e3546f5c88527a39357f55caa20446f679c5/docs/research/2026-12-27-v0-outcomes/2026-12-28.md#same-queue-two-readers')
-  sources.add(repo + 'issues/9906')
-  sources.add(repo + 'issues/9282')
   const labels = new Map<string, string>()
   for (const { file, id, n, later } of scenarios) {
     sources.add(base + '2026-12-15-aiur-v1-component-review/implementation/integration/history/' + file + '.md#' + id.toLowerCase())
@@ -30,7 +33,7 @@ function withoutPortEvidence(html: string) {
   return html.replace(/<a href="([^"]+)"(?: data-v-[a-f0-9]+)?>([^<]+)<\/a>/g, (tag, href, label) => {
     const marker = labels.get(href)
     if (marker && (label === marker || label.endsWith(' ' + marker))) return label.slice(0, -marker.length)
-    return sources.has(href) ? label : tag
+    return sources.has(href) || followUps.get(href) === label ? label : tag
   })
 }
 
@@ -38,6 +41,19 @@ test('unrelated or mislabeled links remain visible to the public guide guard', (
   for (const url of ['issues/1', 'pull/1', 'blob/v1/docs/research/private.md', 'issues/9096']) {
     const link = '<a href="https://github.com/aiur-team/aiur/' + url + '">#1</a>'
     expect(withoutPortEvidence(link)).toEqual(link)
+  }
+})
+
+test('each Dashboard follow-up names the check on its own ticket', () => {
+  const page = file('v1/legacy.html')
+  for (const [href, name] of followUps) {
+    const link = page.match(new RegExp('<a href="' + href + '"[^>]*>' + name + '</a>'))?.[0] ?? ''
+    expect(withoutPortEvidence(link), href).toEqual(name)
+    for (const other of followUps.keys()) {
+      if (other === href) continue
+      const swapped = link.replace(href, other)
+      expect(withoutPortEvidence(swapped)).toEqual(swapped)
+    }
   }
 })
 
