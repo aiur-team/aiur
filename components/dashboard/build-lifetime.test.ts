@@ -1,0 +1,176 @@
+import assert from 'node:assert/strict'
+import test, { type TestContext } from 'node:test'
+import { planningInput, projectPlanning } from '../build-activity-board/src/planning.ts'
+import { snapshot } from './examples/build/owner.mts'
+import { simulatedDOM } from './test/simulated-dom.ts'
+import { mountBuild, type BuildHost, type BuildView } from './src/build.ts'
+
+type Ticket = Parameters<NonNullable<BuildHost['ticket']>>[0]
+
+// The callbacks only count. Nothing leaves this file.
+async function display(t: TestContext, early?: () => void) {
+  const root = simulatedDOM(t), frame = await snapshot({ planningInput, projectPlanning })
+  const life = new AbortController(), calls: string[] = [], tickets: Ticket[] = [], views: BuildView[] = []
+  // Registered before Build, so it runs before Build can dispose.
+  if (early) life.signal.addEventListener('abort',early,{ once:true })
+  const host: BuildHost = {
+    path:'/build', binding:frame.binding, signal:life.signal, view:'Kanban',
+    now:()=>frame.now, current:()=>frame.stamp,
+    read:filter=>frame.answers.find(({ result })=>result.kind === 'ready' &&
+      JSON.stringify(result.state.scope) === JSON.stringify(filter)) ?? null,
+    links:{ Analytics:()=>calls.push('link'), Commands:()=>calls.push('commands') },
+    ticket(item) {
+      calls.push('ticket')
+      tickets.push(item)
+      item.root.append(Object.assign(document.createElement('p'),{ textContent:'Private ticket' }))
+    },
+    panels:{ status(view) { calls.push('draw'); views.push(view) } },
+  }
+  function mount() {
+    const view = mountBuild(root as unknown as HTMLElement,host)
+    if (view === 'invalidRoute') assert.fail('Invalid mount')
+    t.after(view.dispose)
+    return view
+  }
+  const click = (name: string) => {
+    const item = root.all().find(item=>item.textContent === name || item.attrs.get('aria-label') === name || item.title === name)
+    assert(item,name)
+    item.dispatchEvent(new Event('click'))
+    item.onclick?.()
+  }
+  const view = () => views.at(-1)!, row = () => Object.values(view().board.sections).flat()[0]
+  return { root, frame, life, host, calls, tickets, mount, click, view, row,
+    open:()=>view().open(row().id,row().identity.generation,view().root),
+    // A ticket panel checks this before it sends a reply.
+    reply() { if (tickets.at(-1)!.current()) calls.push('reply') } }
+}
+
+type Shown = Awaited<ReturnType<typeof display>>
+const actions: [string, string, (h: Shown) => void][] = [
+  ['open a ticket','ticket',h=>h.open()],
+  ['reply in a ticket','reply',h=>h.reply()],
+  ['follow a link','link',h=>h.click('Analytics')],
+  ['open Commands','commands',h=>h.click('Commands')],
+  ['change the view','draw',h=>h.view().change(()=>h.calls.push('change'))],
+  ['filter','draw',h=>h.view().filter('lane','docs')],
+]
+
+function retired(h: Shown, at: string) {
+  assert.equal(h.root.children.length,0,at+' removes the old view')
+  assert(h.tickets.every(item=>item.signal.aborted),at+' closes tickets')
+  h.calls.length = 0
+  for (const [name,,act] of actions) if (name !== 'follow a link' && name !== 'open Commands') act(h)
+  assert.deepEqual(h.calls,[],at+' retires old callbacks')
+}
+
+test('current Build actions still reach their local callbacks', async t => {
+  for (const [name,call,act] of actions) {
+    const h = await display(t), view = h.mount()
+    h.open()
+    h.calls.length = 0
+    act(h)
+    assert(h.calls.includes(call),name)
+    assert(view.refresh())
+  }
+})
+
+test('an earlier abort listener reaches no Build action and sees no session data', async t => {
+  for (const [name,,act] of actions) {
+    let early = () => {}, calls: string[] | undefined, left = 0
+    const h = await display(t,()=>early())
+    h.mount()
+    h.open()
+    early = () => {
+      h.calls.length = 0
+      act(h)
+      calls = [...h.calls]
+      left = h.root.children.length
+    }
+    h.life.abort()
+    assert.deepEqual(calls,[],name)
+    assert.equal(left,0,name+' removes the view before the callback returns')
+    retired(h,name)
+  }
+})
+
+test('a parent that ends or changes during any access read stops the action', async t => {
+  for (const [name,,act] of actions) for (const callback of ['current','now'] as const) for (const end of ['replaced','aborted']) {
+    // Change the parent in the first, second, third... read until the action makes no further read.
+    for (let nth=1, more=true; more; nth++) {
+      assert(nth<60,'the reads are bounded')
+      const h = await display(t), at = [name,callback,end,nth].join(' · ')
+      const old = h.mount()
+      h.open()
+      let reads = 0, before: string[] | undefined
+      const count = () => {
+        if (++reads !== nth) return
+        before = [...h.calls]
+        if (end === 'aborted') h.life.abort()
+        else h.host.signal = new AbortController().signal
+      }
+      const { current, now } = h.host
+      if (callback === 'current') h.host.current = () => { const held = current(); count(); return held }
+      else h.host.now = () => { const held = now(); count(); return held }
+      act(h)
+      more = reads>=nth
+      Object.assign(h.host,{ current,now })
+      if (!more) { assert(nth>1,at); old.dispose(); break }
+      assert.deepEqual(h.calls,before,at)
+      retired(h,at)
+      assert.equal(old.refresh(),false,at)
+      assert.equal(h.root.children.length,0,at)
+    }
+  }
+})
+
+test('a refresh after the parent changed reads nothing and leaves no view', async t => {
+  const h = await display(t), view = h.mount()
+  h.open()
+  let reads = 0
+  h.host.current = () => { reads++; return h.frame.stamp }
+  h.host.signal = new AbortController().signal
+  assert.equal(view.refresh(),false)
+  assert.equal(reads,0)
+  retired(h,'refresh')
+
+  for (const lost of [()=>null,()=>{ throw Error('Offline') }]) {
+    const h = await display(t), view = h.mount()
+    h.host.current = () => {
+      h.host.signal = new AbortController().signal
+      return lost()
+    }
+    assert.equal(view.refresh(),false)
+    assert.equal(h.root.children.length,0,'no notice for a session that Build does not know')
+  }
+})
+
+test('a new mount keeps working when its host replaced the parent', async t => {
+  for (const [name,call,act] of actions) for (const during of ['read','after'] as const) {
+    const h = await display(t), old = h.mount()
+    h.open()
+    const { current } = h.host, stale = h.tickets.at(-1)!
+    let next: ReturnType<typeof h.mount> | undefined
+    const replace = () => {
+      h.host.current = current
+      h.host.signal = new AbortController().signal
+      next = h.mount()
+    }
+    if (during === 'read') {
+      h.host.current = () => { replace(); return current() }
+      h.calls.length = 0
+      act(h)
+      assert.deepEqual(h.calls.filter(item=>item !== 'draw'),[],name)
+    } else replace()
+    assert(next)
+    assert.equal(stale.current(),false,name)
+    stale.close()
+    old.refresh()
+    old.dispose()
+    assert.equal(h.root.children.length,1,name+' keeps the new view')
+    h.open()
+    h.calls.length = 0
+    act(h)
+    assert(h.calls.includes(call),name+' works in the new view')
+    assert(next.refresh(),name)
+  }
+})

@@ -41,13 +41,15 @@ function runtime(stamp: BuildStamp, current: () => BuildStamp | null) {
   return {owner,client:runtimePause(owner),row,other,access,released}
 }
 
-async function display(t:TestContext,bind:(client:PauseClient)=>PauseClient|null=client=>client) {
+async function display(t:TestContext,bind:(client:PauseClient)=>PauseClient|null=client=>client,early?:()=>void) {
   const root=simulatedDOM(t)
   const frame=await snapshot({planningInput,projectPlanning})
   let grant:BuildStamp|null=frame.stamp
   const service=runtime(frame.stamp,()=>grant)
   const client=bind(service.client)
   const life=new AbortController()
+  // Registered before Build, so it runs before Build can dispose.
+  if(early)life.signal.addEventListener('abort',early,{once:true})
   const host:BuildHost={
     path:'/build',binding:frame.binding,signal:life.signal,now:()=>frame.now,current:()=>grant,read:()=>frame.answers[0],
     newStarts:client?buildPause(client):undefined,
@@ -172,6 +174,40 @@ test('a late response cannot restore controls after revocation',async t=>{
   assert(!h.row.paused)
   assert.equal(h.button(),undefined)
   assert.equal(h.notice(),undefined)
+})
+
+test('a click reaches Runtime only while its parent session is current',async t=>{
+  let sent=0
+  const decline=(client:PauseClient):PauseClient=>({...client,async change(){sent++;return 'denied'}})
+  const valid=await display(t,decline)
+  valid.click()
+  await setImmediate()
+  assert.equal(sent,1)
+  assert(!valid.button().disabled)
+
+  let early=()=>{}
+  const ending=await display(t,decline,()=>early())
+  early=ending.click
+  ending.revoke()
+  await setImmediate()
+  assert.equal(sent,1)
+
+  // Replace the parent before the click, then in each access read of it.
+  for(let nth=0,more=true;more;nth++){
+    assert(nth<40,'the reads are bounded')
+    const h=await display(t,decline)
+    const {current}=h.host
+    let reads=0,before:number=sent
+    const replace=()=>{before=sent;h.host.signal=new AbortController().signal}
+    if(!nth)replace()
+    h.host.current=()=>{if(++reads===nth)replace();return current()}
+    h.click()
+    await setImmediate()
+    more=!nth||reads>=nth
+    if(!more){h.mounted.dispose();break}
+    assert.equal(sent,before,'read '+nth)
+    assert.equal(h.button(),undefined,'read '+nth)
+  }
 })
 
 test('pause during preparation fences only new starts and resume respects ticket holds',async t=>{

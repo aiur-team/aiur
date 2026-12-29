@@ -77,6 +77,15 @@ async function check(width,theme) {
         disconnect(){ active.delete(this);super.disconnect() }
       }
       window.observers=()=>active.size
+      // The page creates its session first. Listen before Build does.
+      const Controller=AbortController
+      window.AbortController = class extends Controller {
+        constructor(){
+          super()
+          window.AbortController=Controller
+          this.signal.addEventListener('abort',()=>window.early?.(),{once:true})
+        }
+      }
     })
     page.on('pageerror', e=>errors.push(e.message))
     page.on('console', m=>{if(m.type()==='error')errors.push(m.text().slice(0,140))})
@@ -387,7 +396,11 @@ async function check(width,theme) {
     await page.evaluate(()=>{
       const retired=document.querySelector('.bd-fleet [data-id="5"]')
       const send=document.querySelector('dialog .cv-send'), input=document.querySelector('dialog textarea')
+      const pause=document.querySelector('.ax-pause')
+      let left=-1
+      window.early=()=>{ pause.click(); send.click(); left=document.querySelector('#host').childElementCount }
       document.querySelector('#stop').click()
+      if (left!==0) throw Error('Build outlived its session: '+left)
       retired.click()
       send.click()
       if (input.value!=='') throw Error('Retired composer still has text')
