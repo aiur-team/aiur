@@ -349,10 +349,12 @@ async function revoke({ $,choose,open,close,wiped,none,hit,dialog,sample,waits,f
   await none()
   await expect($('.bp-note')).toHaveText('Access to that project ended. Choose another.')
   assert.deepEqual(await sample('kept'),[1,0])
-  if (!behind) await free('read',0)
-  await free('send',0)
-  await none()
-  assert.doesNotMatch(await left(),/north|Robin|[0-9a-f]{8}-/i,'Nothing of North')
+  // Look before the first release too. A label could go away with a late answer.
+  for (const step of [undefined,...behind ? [] : ['read'],'send']) {
+    if (step) await free(step,0)
+    await none()
+    assert.doesNotMatch(await left(),/north|Robin|[0-9a-f]{8}-/i,'Nothing of North after ' + (step ?? 'the revocation'))
+  }
   await shot('revoked')
   // The late answers saved nothing for the ended grant. South keeps its own words.
   assert.deepEqual(await sample('kept'),[1,0])
