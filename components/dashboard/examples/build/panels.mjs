@@ -39,7 +39,7 @@ const browser = await chromium.launch({ executablePath:process.env.CHROME || '/u
   args:['--disable-background-networking','--host-resolver-rules=MAP * ~NOTFOUND'] })
 
 async function exercise(width, theme) {
-  const phone = width===390, errors = []
+  const phone = width<700, errors = []
   const page = await browser.newPage({viewport:{width,height:phone?844:900},isMobile:phone,hasTouch:phone,
     offline:true,serviceWorkers:'block',reducedMotion:'reduce',timezoneId:'UTC'})
   page.setDefaultTimeout(5000)
@@ -103,6 +103,46 @@ async function exercise(width, theme) {
       await expect(get('.bd-fleet')).not.toContainText('Designer')
       await expect(get(worker)).toHaveCount(0)
     }
+    // The host adds the pause that the broker saved. Balances and resets stay as they are.
+    const held=structuredClone(frames[0].usage), hold='Core · calls paused · 90s left'
+    held.accounts[0].cooldownUntilMs=frames[0].now+90_000
+    await show({usage:held})
+    const apis=get('.ax-usage .api'), line=apis.locator('.ax-hold')
+    if (phone) {
+      await expect(line).not.toBeVisible()
+      const open=apis.getByRole('button',{name:'APIs 1 of 1 account paused'})
+      await expect(open).toBeVisible()
+      await open.press('Enter')
+    }
+    await expect(line).toHaveText(hold)
+    await expect(line).toBeInViewport({ratio:1})
+    await expect(apis.locator('.ax-pc')).toHaveText('60% left')
+    await expect(apis.getByRole('img',{name:/Core .*60% left.*resets in 2h 00m · calls paused · 90s left$/})).toBeVisible()
+    await expect(get('.ax-usage .mdl')).not.toContainText('paused')
+    assert(await line.evaluate(el=>el.scrollWidth<=el.clientWidth && document.documentElement.scrollWidth<=innerWidth))
+    const second={...structuredClone(held.accounts[0]),alias:'Second app'}
+    held.accounts.push(second)
+    const day=86_400_000, wait=['Core · calls paused · 90s left','Second app · calls paused · 1d 1h left']
+    for (const [first,other,label] of [[90_000,day+59*60_000,'2 of 2 accounts paused'],[90_000,0,'1 of 2 accounts paused'],[0,0,'1 API']]) {
+      held.accounts[0].cooldownUntilMs=frames[0].now+first
+      second.cooldownUntilMs=frames[0].now+other
+      await show({usage:held})
+      await expect(line).toHaveText(wait.filter((_,i)=>[first,other][i]))
+      assert(await line.evaluateAll(all=>all.every(el=>el.scrollWidth<=el.clientWidth)))
+      if (!phone) continue
+      const text=apis.getByRole('button',{name:'APIs '+label,exact:true}).locator('span')
+      await expect(text).toBeInViewport({ratio:1})
+      assert(await text.evaluate(el=>el.getClientRects().length===1 && el.scrollWidth<=el.clientWidth &&
+        document.documentElement.scrollWidth<=innerWidth))
+    }
+    held.accounts.pop()
+    if (phone) await apis.getByRole('button').press('Enter')
+    await show({usage:held})
+    await expect(line).toHaveCount(0)
+    await expect(get('.ax-usage')).not.toContainText('paused')
+    held.accounts[0].cooldownUntilMs=null
+    await show({usage:held})
+    await expect(get('.ax-usage')).toContainText('Usage unavailable')
     const u=structuredClone(frames[0].usage)
     u.stamp.account='someone else'
     await show({usage:u})
@@ -163,5 +203,5 @@ async function exercise(width, theme) {
   } finally { await page.close() }
 }
 try {
-  for (const width of [1440,390]) for (const theme of ['dark','light']) await exercise(width,theme)
+  for (const width of [1440,390,320]) for (const theme of ['dark','light']) await exercise(width,theme)
 } finally { await browser.close() }

@@ -7,7 +7,11 @@ type Limit = {
   kind: string, limitId?: string, observedMs: number | null, resetMs: number | null, usedPercent: number | null
   freshness: 'fresh' | 'stale' | 'partial' | 'unknown' | 'missing' | 'conflict'
 }
-type Account = { type: 'api' | 'model', provider: string, alias: string, windows: readonly Limit[] }
+type Account = {
+  type: 'api' | 'model', provider: string, alias: string, windows: readonly Limit[]
+  /** API accounts only. The saved deadline of a pause that holds every call. Leave it out if none is known. */
+  cooldownUntilMs?: number
+}
 
 /** One authorized alias per reconciled quota pool. Keep account references, raw usage and credentials on the host. */
 export type UsageSample = Saved & { accounts: readonly Account[] }
@@ -21,6 +25,14 @@ function left(ms: number) {
 
 function age(ms: number) {
   return (ms < 60_000 ? Math.floor(ms / 1000) + 's' : left(ms)) + ' ago'
+}
+
+function pause(view: BuildView, { cooldownUntilMs: until }: Account) {
+  const seconds = until === undefined ? 0 : Math.ceil((until-view.asOfMs) / 1000)
+  if (seconds <= 0) return ''
+  // Round up to the unit that left() still shows, so a pause never looks shorter than it is. It shows no minutes after a day.
+  const minutes = Math.ceil(seconds / 60), unit = minutes > 24*60 ? 60 : 1
+  return 'calls paused · ' + (seconds < 120 ? seconds+'s' : left(Math.ceil(minutes/unit)*unit*60_000)) + ' left'
 }
 
 function line(view: BuildView, account: Account, window: Limit) {
@@ -41,7 +53,7 @@ function line(view: BuildView, account: Account, window: Limit) {
   const caption = [account.alias,kind,limitId,status,when].filter(Boolean).join(' · ')
   const row = node('div','ax-ln by'+(stale ? ' stale' : ''))
   row.tabIndex = 0
-  row.title = [account.provider, caption, text, active ? 'resets in '+reset : reset].join(' · ')
+  row.title = [account.provider, caption, text, active ? 'resets in '+reset : reset, pause(view,account)].filter(Boolean).join(' · ')
   labelled(row,row.title,'img')
   const tone = pct === null ? '' : pct <= 10 ? ' max' : pct <= 20 ? ' hi' : ''
   const bar = node('span','ax-bar'+(pct === null ? ' none' : ''))
@@ -76,8 +88,10 @@ function group(view: BuildView, accounts: readonly Account[], type: Account['typ
   })
   heading.setAttribute('aria-controls',rows.id)
   heading.setAttribute('aria-expanded',String(open.has(type)))
-  const groups = Map.groupBy(accounts.filter(a=>a.type===type), a=>a.provider)
-  heading.append(node('span','',groups.size+' '+(models?'model':'API')+(groups.size===1?'':'s')))
+  const shown = accounts.filter(a=>a.type===type), groups = Map.groupBy(shown, a=>a.provider)
+  const paused = shown.filter(a=>pause(view,a)).length
+  heading.append(node('span','',paused ? paused+' of '+shown.length+' '+(shown.length===1?'account':'accounts')+' paused' :
+    groups.size+' '+(models?'model':'API')+(groups.size===1?'':'s')))
   for (const [provider, logins] of groups) {
     const row = node('div','ax-r2'), who = node('div','ax-who')
     who.title = provider
@@ -102,6 +116,10 @@ function group(view: BuildView, accounts: readonly Account[], type: Account['typ
       summary.title = 'Lowest last observed balance, including stale readings'
       lines.append(summary)
     }
+    for (const account of logins) {
+      const hold = pause(view,account)
+      if (hold) lines.append(node('span','ax-hold',account.alias+' · '+hold))
+    }
     lines.append(...windows.map(w => w.row))
     row.append(who,lines)
     rows.append(row)
@@ -123,7 +141,8 @@ function unavailable(reason?: string) {
 export function buildUsage(read: Reader<UsageSample | 'forbidden' | 'unavailable'>) {
   const expanded = new WeakMap<AbortSignal,Open>()
   return panel(read)((view, { accounts }) => {
-    if (!accounts.every(a => label(a.provider) && label(a.alias) && ['model','api'].includes(a.type)))
+    if (!accounts.every(a => label(a.provider) && label(a.alias) && ['model','api'].includes(a.type) &&
+        (a.cooldownUntilMs === undefined || a.type === 'api' && count(a.cooldownUntilMs))))
       return unavailable()
     const area = labelled(node('div','ax-usage lay-rows'),'Usage','group')
     const open = expanded.get(view.lifetime) ?? new Set<Account['type']>()
