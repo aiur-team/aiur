@@ -645,6 +645,23 @@ test('a shared packer change checks all packages without starting unrelated suit
   assert.ok(!select(verify('src/page.ts')).checks.includes('checks/package-types.test.mjs'))
 })
 
+test('cold install scheduling checks follow their sources without widening other edits', () => {
+  const check = 'checks/packages-parallel.test.mjs'
+  const other = select('scripts/packages/consumer-types.mts')
+  assert.ok(!other.checks.includes(check))
+  for (const name of ['installs', 'isolated', 'pack', 'check']) {
+    const input = 'scripts/packages/' + name + '.mts'
+    const result = select(input)
+    assert.equal(result.full, undefined, input)
+    assert.ok(result.checks.includes(check), input)
+    assert.deepEqual(result.packages, other.packages, input)
+  }
+  const alone = select(check)
+  assert.ok(alone.checks.includes(check))
+  assert.deepEqual([alone.packages, alone.models, alone.tests], [[], [], []])
+  assert.ok(!select(verify('test/page.test.ts')).checks.includes(check))
+})
+
 test('the disconnect exercise follows the Runner tarball and its installed entries', () => {
   const delegate = runner('examples/delegate.test.mts')
   assert.deepEqual(select('scripts/packages/isolated.mts').tests, [sdk, delegate])
