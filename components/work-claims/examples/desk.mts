@@ -26,6 +26,7 @@ const id = (value: string) => typeof value === 'string' && /^[\w.:-]+$/.test(val
 const evidence = (value: string) => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value)
 const path = (value: string) => typeof value === 'string' && !/[\\\0]/.test(value) &&
   value.split('/').every(part => part && part !== '.' && part !== '..')
+const canonical = (scopes: readonly string[]) => [...new Set(scopes)].sort()
 
 /** Recompute the identifier from the independently expected fields in this order. Check live status with the lead. */
 export function assignmentDigest(record: Omit<Assignment, 'digest'>) {
@@ -102,7 +103,7 @@ export function openDesk({ file, repoId, journal }: Location, clock: () => numbe
     if (task.repoId !== repoId || task.action !== 'acquire' || 'child' in task ||
         ![op, holder, workKey].every(id) || typeof base !== 'string' || !/^[a-f0-9]{40}$/.test(base) ||
         !evidence(packetDigest) || !Array.isArray(task.scopes)) return 'conflict'
-    const scopes = [...new Set(task.scopes)].sort()
+    const scopes = canonical(task.scopes)
     if (!scopes.length || !scopes.every(path)) return 'conflict'
     return transact(locked => {
       const prior = locked.deliveries.get(op)
@@ -122,6 +123,21 @@ export function openDesk({ file, repoId, journal }: Location, clock: () => numbe
     return transact(locked => {
       const row = locked.deliveries.get(op)
       return row && { ...row, live: current(locked, row.assignment) }
+    })
+  }
+
+  /** Read the live reservation for this exact saved request. Never acquire or acknowledge here. */
+  function reservation(request: Task) {
+    return transact(locked => {
+      const { op, expectedGeneration, ttlMs, scopes } = request
+      const row = locked.deliveries.get(op)
+      if (row?.status !== 'reserved' || !current(locked, row.assignment)) return
+      const { generation, expiresAtMs, journal: _journal, digest: _digest, ...identity } = row.assignment
+      const task = { ...identity, action: 'acquire' as const, expectedGeneration, ttlMs }
+      if (!Array.isArray(scopes) || !same({ ...request, scopes: canonical(scopes) }, task)) return
+      // Replay only an existing receipt. Work Claims checks the original duration and prior generation.
+      if (task.op !== op || !locked.claims.receipts.get(op)) return
+      if (same(claim(task, locked.store), { generation, expiresAtMs })) return row.assignment
     })
   }
 
@@ -155,7 +171,7 @@ export function openDesk({ file, repoId, journal }: Location, clock: () => numbe
   }
 
   return {
-    reserve, lookup,
+    reserve, lookup, reservation,
     /** Confirm delivery only after checking the intended recipient on the established channel. */
     acknowledge: (assignment: Assignment) => record(assignment, 'acknowledged'),
     /** Record the acknowledged worker's SHA-256 evidence reference while the lease is current. */

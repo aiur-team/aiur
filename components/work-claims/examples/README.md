@@ -2,18 +2,21 @@
 
 The trusted lead runs this Node 24 example on one machine. Keep its SQLite file in a private directory and retain the returned location separately. Call `createDesk(file, repoId)` **once** for a new checkout authority. Always use `openDesk(location)` on resume. If the journal is missing, replaced or unavailable, stop and reconcile with the original lead. Creating a replacement would discard the outstanding reservations.
 
-Use an opaque recipient ID and operation ID. Supply the entire set of canonical, repository-relative file names, resolving aliases before reservation. Pin the full lowercase GitHub commit ID and the SHA-256 digest of the expected task packet. Keep the packet text, account details, machine names, evidence and journal path private.
+Use an opaque recipient ID and operation ID. Supply the entire set of canonical, repository-relative file names, resolving aliases before reservation. Pin the full lowercase GitHub commit ID and the SHA-256 digest of the expected task packet. Save the complete [acquisition request](desk.mts) (`task`) privately before reserving. Keep the returned assignment with it. Keep the packet text, account details, machine names, evidence and journal path private.
 
 ```ts
-import { openDesk, assignmentDigest } from './desk.mts'
+import { openDesk } from './desk.mts'
+import { prepareExpected } from './peer.mts'
 
 const desk = openDesk(location)
-const assignment = desk.reserve({ ...request, action: 'acquire', base, packetDigest })
+const assignment = desk.reserve(task)
 if (typeof assignment === 'string') throw new Error(assignment)
 
-// The recipient obtains this fresh, single-operation reply through the established lead.
-const reply = desk.lookup(assignment.op)
+const expected = prepareExpected(task, assignment, desk)
+if (!expected) throw new Error('Hold and reconcile the original operation')
 ```
+
+On restart, reopen the same desk and call `prepareExpected` with the saved request and assignment. It uses `desk.reservation(task)` to check the original receipt, including the lease length and prior generation, and requires a live, reserved delivery. As at reservation, paths are compared as a set. The desk records its clock reading as usual. No new claim or acknowledgement is made.
 
 The recipient compares the delivered record field by field with the independently expected task and the live reply. Recompute `assignmentDigest(expected)` from the expected fields. It hashes UTF-8 JSON for the ordered array `["desk-v1", journal, repoId, workKey, op, holder, scopes, base, packetDigest, generation, expiresAtMs]` using SHA-256. Scopes are unique and sorted. Require the matching journal, current generation, original deadline in milliseconds, a live lease and the expected delivery status. A digest identifies content. It cannot authenticate a sender, establish freshness or authorize a write.
 
@@ -27,15 +30,7 @@ The lead authenticates callers and checks evidence outside the journal. SQLite s
 
 `peer.mts` asks, compares and acknowledges without a custom script. Both maintainers copy single lines over a channel that they already trust. The journal stays with the lead.
 
-The worker writes `expected.json` from the assignment message, never from a reply. Scopes are unique and sorted. `priorGeneration` is the `expectedGeneration` of the reservation. `generation` is the delivered lease, always the next number.
-
-```json
-{
-  "journal": "<journal ID>", "repoId": "R", "workKey": "42", "op": "first", "holder": "peer-1",
-  "scopes": ["src/a.ts", "src/b.ts"], "base": "<full commit SHA>", "packetDigest": "<SHA-256>",
-  "priorGeneration": "0", "generation": "1", "expiresAtMs": 1800000000000, "status": "reserved"
-}
-```
+The lead sends `expected` privately. The worker saves it unchanged as `expected.json`. The helper takes `priorGeneration` from the saved request and `generation` from the matching delivery. Never reconstruct either from the reply.
 
 1. The worker runs `node components/work-claims/examples/peer.mts worker expected.json 600000` and leaves it open. It prints one request with a random challenge.
 2. The lead checks who sent that line. Then the lead runs `node components/work-claims/examples/peer.mts lead location.json peer-1` with the line on standard input, and returns the printed reply. The last argument is the authenticated recipient, never a name from the message.
@@ -44,7 +39,9 @@ The worker writes `expected.json` from the assignment message, never from a repl
 
 The request lives only in the worker process. It accepts one reply, for at most ten minutes. After a restart, ask again. A line for another request is ignored. A different field, status, digest or generation closes the request. The worker charges the whole round trip against the lease, using the larger of its date and its steady timer. The two machines can disagree about the date. A clock that was set back and a sleep in the same window can still hide time.
 
-A match shows agreement at the moment of the lead's lookup. A release or reconciliation after that is visible only when the lead refuses the receipt, so start work after the acknowledgement. A match does not prove who sent a line, renew the lease, or allow an edit or a publication. Check again before a later protected step.
+A match shows agreement at the moment of the lead's lookup. Before allowing edits, independently check the live ticket and branch, and confirm the receipt's operation and digest against the current acknowledged assignment with `desk.lookup(assignment.op)`. A match does not prove who sent a line, renew the lease, or allow an edit or a publication. Check again before a later protected step.
+
+If the worker needs another file, stop and preserve the checkout. After checking the stopped worker and releasing or reconciling the old assignment, approve the revised scope, regenerate the packet and reserve a new operation. Run the same check with the new pair of records and a fresh challenge. The first assignment gives 0 → 1 and the next gives 1 → 2. Keep a private record of each attempt and any manual intervention.
 
 ## Return the work with a report
 
