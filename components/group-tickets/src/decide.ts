@@ -52,7 +52,7 @@ const endFields: Record<string, readonly string[]> = {
 
 /** Two ends are the same if their keys are equal. An end that nobody can test has no key. */
 export function endKey(end: DeferralEnd | null | undefined): string | undefined {
-  if (!end || !Object.hasOwn(endFields, end.kind)) return
+  if (typeof end?.kind !== 'string' || !Object.hasOwn(endFields, end.kind)) return
   const fields = endFields[end.kind], values = new Map<string, unknown>(Object.entries(end))
   // An unknown extra field could change the meaning, so it is refused.
   if (values.size !== fields.length + 1) return

@@ -358,7 +358,7 @@ test('a hold without a testable end and an overdue one are listed for review, an
   assert.equal(review({ deferrals: [deferral] }), undefined)
   assert.deepEqual(review({ atMs: 100, deferrals: [deferral] }), [{ version: 'd1', reason: 'review due' }])
   for (const end of [undefined, null, {}, { kind: 'someday' }, { kind: 'release', target: 'prod' }, { kind: 'release', target: ' ', release: '5' },
-    { kind: 'release', target: 'prod', release: 5 }, { kind: 'release', target: 'prod', release: '5', orLater: true }, { kind: 'date', atMs: NaN },
+    { kind: 'release', target: 'prod', release: 5 }, { kind: 'release', target: 'prod', release: '5', orLater: true }, { kind: 'date', atMs: NaN }, { kind: ['date'], atMs: 5 },
     { kind: 'landing', target: 'R:main', pull: '8' }, { kind: 'answer', request: 'q', revision: 0, choice: 'go' }]) {
     assert.deepEqual(review({ deferrals: [{ ...deferral, end: end as never }] }), [{ version: 'd1', reason: 'no testable end' }], JSON.stringify(end))
   }

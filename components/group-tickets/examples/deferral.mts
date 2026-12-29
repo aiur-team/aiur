@@ -22,7 +22,7 @@ const ticket: DeferralJournal = {
   deferrals: [], deferralReceipts: new Map(), priority: { rank: 3, decision: 'plan-1' },
 }
 
-/** One process that owns the ticket record. Everything that a later process needs is in the file. */
+/** One connection to the ticket record. Everything that a later connection needs is in the file. */
 function openTickets(file: string, clock: { ms: number }) {
   const db = new DatabaseSync(file)
   db.exec('CREATE TABLE IF NOT EXISTS ticket (id INTEGER PRIMARY KEY, saved BLOB NOT NULL, revision INTEGER NOT NULL) STRICT')
@@ -67,7 +67,7 @@ function openReleases(file: string) {
   }
 }
 
-/** Run the whole story in two files of `dir`. */
+/** Run the whole story in this process, with two files in `dir`. */
 export async function story(dir: string, print: (step: string, result: unknown) => void) {
   const clock = { ms: 0 }, file = join(dir, 'tickets.db'), releases = openReleases(join(dir, 'releases.db'))
   let tickets = openTickets(file, clock)
@@ -92,11 +92,20 @@ export async function story(dir: string, print: (step: string, result: unknown) 
   clock.ms = 5 * minute
   tickets = openTickets(file, clock)
   const found = await check()
-  print('a new process checks after five minutes', found)
-  // Simulated: the queue moves the ticket once per version, and only if the decision is still the same.
-  tickets.change(({ priority }) => { if ('restore' in found && found.restore?.decision === priority.decision) priority.rank = found.restore.rank })
+  print('the ticket store opens again and checks after five minutes', found)
+  // Simulated: the queue applies one version once, only under the same decision, and records it with the rank in one step.
+  const queue = () => tickets.change(current => {
+    const { scope, ref, generation, priority: { applied, decision } } = current, restore = 'restore' in found ? found.restore : undefined
+    if (!restore || restore.decision !== decision || applied?.version === restore.version) return 'nothing to apply'
+    current.priority = { rank: restore.rank, decision, applied: { scope, ref, generation, version: restore.version, decision } }
+    return 'applied ' + restore.version
+  })
+  print('the queue gets the proposal', queue())
   print('the ticket can go on, and nothing was started', next())
+  tickets.change(({ priority }) => { priority.rank = 7 })
+  print('the queue moved it by itself, then gets the old proposal again', queue())
   print('the same check again', await check())
+  print('the later rank stays', next())
   tickets.close()
   releases.close()
 }

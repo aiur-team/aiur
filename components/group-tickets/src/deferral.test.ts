@@ -40,13 +40,12 @@ function world() {
     happens: (end: DeferralEnd) => { facts.add(JSON.stringify(end)) },
     defer: (changes: object = {}) => deferTicket({ ...wanted, revision: w.state.revision, ...changes }, w.authority),
     check: (settings = {}) => checkDeferrals(target, { observe: end => w.observe(end), ...settings }, w.authority),
-    /** The simulated queue owns the rank. One version moves the ticket once, and only under the same decision. */
-    moved: new Set<string>(),
+    /** The simulated queue owns the rank and its record. It applies a version once, and only under the same decision. */
     queue(result: Awaited<ReturnType<typeof checkDeferrals>>) {
       const restore = 'restore' in result ? result.restore : undefined
-      if (!restore || w.moved.has(restore.version) || restore.decision !== w.state.priority.decision) return
-      w.moved.add(restore.version)
-      w.state.priority.rank = restore.rank
+      const { applied, decision } = w.state.priority, { scope, ref, generation } = target
+      if (!restore || applied?.version === restore.version || restore.decision !== decision) return
+      w.state.priority = { rank: restore.rank, decision, applied: { scope, ref, generation, version: restore.version, decision } }
     },
     held: () => w.state.deferrals.map(({ version }) => version),
   }
@@ -70,18 +69,17 @@ test('the exact release ends the hold at the next catch-up, once, at the old pri
   const restore = { version: 'v2', rank: 3, decision: 'p1' }, found = await w.check()
   assert.deepEqual(found, { status: 'checked', ended: ['v2'], waiting: [], restore })
   w.queue(found)
-  assert.deepEqual([w.held(), w.state.priority, w.state.evidence.attempt, w.state.attempt], [[], { rank: 3, decision: 'p1' }, 'none', null])
+  const { rank, applied } = w.state.priority
+  assert.deepEqual([w.held(), rank, applied?.version, w.state.evidence.attempt, w.state.attempt], [[], 3, 'v2', 'none', null])
   assert.equal(decide(w.state).action, 'start')
   // A request that was prepared before the hold ended is stale now.
   assert.notEqual(w.state.revision, 'v2')
-  // The event arrives after all, twice. A later rank stays.
+  // The queue moves the ticket by itself. Then the event arrives after all, twice, and the old proposal reaches the queue again.
   w.state.priority.rank = 7
+  assert.deepEqual(await w.check(), { status: 'checked', ended: [], waiting: [] })
   const after = structuredClone(w.state)
-  for (let i = 0; i < 2; i++) {
-    const again = await w.check()
-    assert.deepEqual(again, { status: 'checked', ended: [], waiting: [], restore })
-    w.queue(again)
-  }
+  assert.deepEqual(await w.check(), { status: 'checked', ended: [], waiting: [] })
+  w.queue(found)
   assert.deepEqual(w.state, after)
   // A late retry of the old request finds its receipt and holds nothing again.
   assert.deepEqual([w.defer({ revision: 'r1' }), w.held()], [{ status: 'recovered', version: 'v2' }, []])
@@ -172,13 +170,13 @@ test('the old priority returns with the last hold and never replaces a later dec
   // This proposal gets lost. A new hold still knows the rank, and the proposal of its own end names its own version.
   await w.check()
   assert.equal(w.state.priority.rank, 90)
-  // Only the hold that ended last carries the rank, not the one that ended before it.
-  assert.deepEqual([...w.state.deferralReceipts.values()].filter(({ ended }) => ended?.restore).map(({ version }) => version), ['v4'])
+  // Each ended hold keeps the rank that it had saved. The renewed one never ended.
+  assert.deepEqual([...w.state.deferralReceipts.values()].map(({ ended }) => ended?.restore), [undefined, { rank: 3, decision: 'p1' }, { rank: 3, decision: 'p1' }])
   w.defer({ key: 'again' })
   assert.equal('restore' in await w.check(), true)
   assert.deepEqual(w.held(), [])
   w.queue(await w.check())
-  assert.deepEqual([w.state.priority, [...w.moved]], [{ rank: 3, decision: 'p1' }, [w.state.deferralReceipts.get('again')!.version]])
+  assert.deepEqual([w.state.priority.rank, w.state.priority.applied?.version], [3, w.state.deferralReceipts.get('again')!.version])
 
   const later = world()
   later.defer()
@@ -195,7 +193,7 @@ test('the old priority returns with the last hold and never replaces a later dec
   between.state.priority.rank = 90
   between.happens(release5)
   between.queue(await between.check())
-  assert.deepEqual(between.state.priority, { rank: 5, decision: 'p2' })
+  assert.deepEqual([between.state.priority.rank, between.state.priority.decision], [5, 'p2'])
 })
 
 test('the end of a hold leaves every other stop in place', async () => {
@@ -292,16 +290,18 @@ test('a version that was used before never names a new hold', () => {
   }
 })
 
-test('the example host misses the event, and a new process finds the release in its files', async t => {
+test('the example host misses the event and finds the release after it opens its ticket store again', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'deferral-')), seen: unknown[] = []
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   await story(dir, (_, result) => { seen.push(result) })
-  const [held, down, staging, , found, free, again] = seen
+  const [held, down, staging, , found, applied, free, repeated, again, last] = seen
   assert.deepEqual(held, { status: 'held', version: 'r2' })
   assert.deepEqual(down, { action: 'none', reason: 'ticket held', rank: 40 })
   assert.deepEqual(staging, { status: 'checked', ended: [], waiting: [{ version: 'r2', state: 'not yet' }], nextCheckAtMs: 5 * minute })
   assert.deepEqual(found, { status: 'checked', ended: ['r2'], waiting: [], restore: { version: 'r2', rank: 3, decision: 'plan-1' } })
   assert.deepEqual(free, { action: 'start', reason: 'ready for admission', rank: 3 })
+  assert.deepEqual([applied, repeated], ['applied r2', 'nothing to apply'])
+  assert.deepEqual(last, { ...Object(free), rank: 7 })
   assert.deepEqual(again, { status: 'checked', ended: [], waiting: [] })
 })
 
@@ -325,10 +325,150 @@ test('two overlapping checks with a lost reply leave one rank to restore, and a 
     const [receipt] = w.state.deferralReceipts.values()
     assert.deepEqual(receipt.ended, { atMs: 1_000, receipt: 'seen', restore: { rank: 3, decision: 'p1' } })
     assert.deepEqual(w.state.priority, newer ? { rank: 1, decision: 'p2' } : { rank: 90, decision: 'p1' })
-    // A new process finds the same answer, and nothing more once the queue shows the rank.
+    // The saved record alone gives the same answer, and nothing more once the queue shows the rank.
     w.state = structuredClone(w.state)
     assert.deepEqual(await w.check(), results[1])
     w.state.priority.rank = 3
     assert.deepEqual(await w.check(), { status: 'checked', ended: [], waiting: [] })
   }
+})
+
+test('a ticket object that changes during the lookup, or an edited end, never moves the check to something else', async () => {
+  const w = world(), u = world(), ticket = { ...target }
+  w.defer()
+  u.defer()
+  // Both tickets have a version v2, and only the caller's object changes.
+  const authority: DeferralAuthority = { transact: (where, apply) => (where.ref === 'U' ? u : w).authority.transact(where, apply) }
+  u.state.ref = 'U'
+  u.grant!.ref = 'U'
+  const result = await checkDeferrals(ticket, { observe: async end => { ticket.ref = 'U'; return { end, receipt: 'seen' } } }, authority)
+  assert.deepEqual(['ended' in result && result.ended, w.held(), u.held()], [['v2'], [], ['v2']])
+
+  const edited = world()
+  edited.defer()
+  edited.observe = async end => {
+    edited.state.deferrals = edited.state.deferrals.map(hold => ({ ...hold, end: { ...release5, release: '6' } }))
+    return { end, receipt: 'seen' }
+  }
+  await edited.check()
+  assert.deepEqual(edited.held(), ['v2'])
+})
+
+test('one check ends each hold on its own fact', async () => {
+  const w = world(), release6 = { ...release5, release: '6' }
+  w.defer()
+  w.defer({ key: 'six', end: release6 })
+  w.happens(release5)
+  w.happens(release6)
+  const result = await w.check()
+  assert.deepEqual('ended' in result && result.ended, ['v2', 'v3'])
+})
+
+test('a hold that ends first keeps the rank of the newest decision', async () => {
+  const setup = () => {
+    const w = world()
+    w.defer()
+    w.state.priority = { rank: 5, decision: 'p2' }
+    w.defer({ key: 'B', end: { kind: 'date', atMs: 2_000 } })
+    w.state.priority.rank = 90
+    w.state.atMs = 2_000
+    return w
+  }
+  const w = setup(), restore = { version: 'v3', rank: 5, decision: 'p2' }, propose = (result: object) => 'restore' in result && result.restore
+  const first = await w.check()
+  assert.deepEqual([propose(first), w.held()], [false, ['v2']])
+  w.happens(release5)
+  assert.deepEqual(propose(await w.check()), restore)
+  // Both end in one check. The older decision is never proposed, also after a third one.
+  const together = setup()
+  together.happens(release5)
+  assert.deepEqual(propose(await together.check()), restore)
+  together.state.priority = { rank: 8, decision: 'p3' }
+  assert.equal(propose(await together.check()), false)
+  // B ends before the queue has moved anything. Its rank must still be known when A ends.
+  const early = setup()
+  early.state.priority.rank = 5
+  await early.check()
+  early.state.priority.rank = 90
+  early.happens(release5)
+  assert.deepEqual(propose(await early.check()), restore)
+})
+
+test('a rank that returned once is used up, and a new hold saves the current one', async () => {
+  const propose = (result: object) => 'restore' in result && result.restore
+  const proposed = async () => {
+    const w = world()
+    w.defer()
+    w.state.priority.rank = 90
+    w.happens(release5)
+    assert.deepEqual(propose(await w.check()), { version: 'v2', rank: 3, decision: 'p1' })
+    return w
+  }
+  const id = { scope: 'team/repo', ref: 'T', generation: '3' }, applied = { ...id, version: 'v2', decision: 'p1' }
+  const saves = async (w: Awaited<ReturnType<typeof proposed>>) => {
+    w.defer({ key: 'new', end: { kind: 'date', atMs: 5_000 } })
+    return w.state.deferrals[0].priority
+  }
+  // A check saw the rank. Then the queue moved the ticket by itself.
+  const seen = await proposed()
+  seen.state.priority.rank = 3
+  assert.equal(propose(await seen.check()), false)
+  seen.state.priority.rank = 7
+  assert.equal(propose(await seen.check()), false)
+  assert.deepEqual(await saves(seen), { rank: 7, decision: 'p1' })
+  // The queue applied the version and moved on before anyone looked. Its acknowledgment is enough, for a check and for a new hold.
+  const acked = await proposed(), direct = await proposed()
+  for (const w of [acked, direct]) w.state.priority = { rank: 7, decision: 'p1', applied }
+  assert.equal(propose(await acked.check()), false)
+  for (const w of [acked, direct]) {
+    assert.deepEqual(await saves(w), { rank: 7, decision: 'p1' })
+    // The new hold has its own proposal. The old acknowledgment does not answer it.
+    w.state.priority.rank = 90
+    w.state.atMs = 5_000
+    const own = { version: w.held()[0], rank: 7, decision: 'p1' }
+    assert.deepEqual(propose(await w.check()), own)
+    assert.deepEqual(propose(await w.check()), own)
+  }
+  // An acknowledgment of anything else changes nothing.
+  for (const other of [{ ref: 'U' }, { scope: 'x' }, { generation: '2' }, { version: 'v9' }, { decision: 'p0' }]) {
+    const w = await proposed()
+    w.state.priority = { rank: 7, decision: 'p1', applied: { ...applied, ...other } }
+    assert.deepEqual(propose(await w.check()), { version: 'v2', rank: 3, decision: 'p1' }, JSON.stringify(other))
+    assert.deepEqual(await saves(w), { rank: 3, decision: 'p1' })
+  }
+  // The queue applies the first proposal while a second hold is open, then moves the held ticket down. The second one still returns.
+  const second = await proposed()
+  assert.deepEqual(await saves(second), { rank: 3, decision: 'p1' })
+  const [version] = second.held()
+  second.state.priority = { rank: 90, decision: 'p1', applied }
+  second.state.atMs = 5_000
+  assert.deepEqual(propose(await second.check()), { version, rank: 3, decision: 'p1' })
+  second.state.priority.applied = { ...applied, version }
+  assert.equal(propose(await second.check()), false)
+  // The queue applies only the newer proposal. The older lost one is answered too.
+  const newest = await proposed()
+  await saves(newest)
+  const [last] = newest.held()
+  newest.state.atMs = 5_000
+  await newest.check()
+  newest.state.priority = { rank: 7, decision: 'p1', applied: { ...applied, version: last } }
+  assert.equal(propose(await newest.check()), false)
+})
+
+test('the next check counts from the first look, and is never in the past or out of range', async () => {
+  for (const [slow, next] of [[4 * minute, 1_000 + 5 * minute], [9 * minute, 1_000 + 9 * minute]]) {
+    const w = world()
+    w.defer()
+    w.observe = async () => { w.state.atMs = 1_000 + slow; return null }
+    const result = await w.check()
+    assert.equal('nextCheckAtMs' in result && result.nextCheckAtMs, next)
+  }
+  const w = world()
+  w.defer()
+  // The clock of the store went back during the lookup.
+  w.observe = async () => { w.state.atMs = 400; return null }
+  const back = await w.check()
+  assert.equal('nextCheckAtMs' in back && back.nextCheckAtMs, 400 + 5 * minute)
+  const far = await w.check({ catchUpMs: Number.MAX_SAFE_INTEGER })
+  assert.equal('nextCheckAtMs' in far && far.nextCheckAtMs, Number.MAX_SAFE_INTEGER)
 })
