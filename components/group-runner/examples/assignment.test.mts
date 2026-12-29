@@ -317,3 +317,41 @@ test('a failed model check of the pinned commit stays unverified', () => {
     assert.doesNotMatch(run.stdout, /17 passed/)
   } finally { git(root, 'reset', '-q', '--hard', base) }
 })
+
+test('only an in-scope packet runs Verify and the checkout must still match afterward', () => {
+  const marker = join(temporary, 'model-calls')
+  const program = [
+    "import { appendFileSync, existsSync } from 'node:fs'",
+    'const calls = ' + JSON.stringify(marker),
+    "if (existsSync(calls + '.edit')) appendFileSync('docs/v1.mts', '\\n')",
+    "appendFileSync(calls, process.argv[2] + '\\n')",
+    "console.log('Bounded fixture')",
+  ].join('\n')
+  try {
+    writeFileSync(join(root, checker), program)
+    git(root, 'add', checker)
+    commit()
+    const pin = git(root, 'rev-parse', 'HEAD').trim()
+    refused(assign({ ...lead, base: pin, followUp: 9062 }), /needs separate owner direction/)
+    refused(assign({ ...lead, base: pin, followUp: 9172 }), /has its own packet/)
+    refused(assign({ ...direct, base: pin, paths: ['docs/v1.mts'] }), /Outside original/)
+    assert.equal(existsSync(marker), false, 'A refused ticket started Verify')
+    const run = assign({ ...lead, base: pin })
+    assert.equal(run.status, 0, run.stderr)
+    assert.match(run.stdout, /### Verify\n\nBounded fixture\n/)
+    assert.equal(readFileSync(marker, 'utf8'), '9062\n')
+    writeFileSync(marker + '.edit', '')
+    refused(assign({ ...lead, base: pin }), /Tracked files have changes/)
+    assert.equal(readFileSync(marker, 'utf8'), '9062\n9062\n')
+  } finally { git(root, 'reset', '-q', '--hard', base) }
+})
+
+test('deferred and supplied verdicts give the same packet and digest', () => {
+  const original = local().original(9062)!
+  let checks = 0
+  const deferred = local({ original: () => ({ ...original, verify: () => { checks++; return 'Verify' } }) })
+  const supplied = prepareAssignment(lead, local())
+  assert.equal(supplied.kind, 'prepared')
+  assert.deepEqual(prepareAssignment(lead, deferred), supplied)
+  assert.equal(checks, 1)
+})
