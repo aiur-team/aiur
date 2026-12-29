@@ -214,6 +214,30 @@ test('inspect the latest attempt on the submitted head in PR scope before readin
   assert.equal(reads, 0)
 })
 
+test('one pinned job cannot also belong to a sibling PR on either reading, even without totals', async () => {
+  const { current, check, tested } = replay()
+  const sibling = { ...check, pr: 10162, trigger: { ...check.trigger, ref: 'refs/pull/10162/merge' } }
+  const listings = (other: CheckRun) => [
+    [{ runs: [check, other] }],
+    [{ runs: [other], next: 'more' }, { runs: [check], cursor: 'more' }],
+  ]
+  for (const conflict of [sibling, { ...check, trigger: group }, { ...check, repo: 'fork/aiur' }, { ...check, producer: 'bot' }]) {
+    for (const pages of listings(conflict)) for (const when of [0, 1]) {
+      let reads = 0, checkouts = 0
+      const result = await inspectCandidate(request, {
+        current: async () => reads++ === when ? { ...current, pages } : current,
+        tested: async () => { checkouts++; return [tested] },
+      })
+      assert.deepEqual(result, { kind: 'hold', reason: 'contradictory attempt' })
+      assert.equal(checkouts, when)
+    }
+  }
+  for (const other of [{ ...sibling, attempt: 'another job' }, { ...check }]) for (const pages of listings(other)) {
+    const result = await inspectCandidate(request, { current: async () => ({ ...current, pages }), tested: async () => [tested] })
+    assert.equal(result.kind, 'tested')
+  }
+})
+
 test('fresh PR and attempt readings must still agree after the independent checkout reading', async () => {
   const { current, check, tested } = replay()
   const other = 'b'.repeat(40)

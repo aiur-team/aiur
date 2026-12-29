@@ -157,9 +157,15 @@ export async function inspectCandidate(pins: CandidateCheck, reader: CandidateRe
       if (!view) return hold('unknown proposal')
       const { pages, ...revision } = view
       if (!same(revision, { ...proposal, parents })) return hold('different proposal')
-      // Check pages are projected to CheckRun by latestChecks. Refuse uploads before that loses their kind.
-      if (pages.some(page => page?.runs.some(run => 'kind' in run && run.kind !== 'check' || 'digest' in run)))
-        return hold('not a check')
+      // The checkout names one unique job. Check every copy before latestChecks filters out other PRs.
+      let pinned: CheckRun | undefined
+      for (const page of pages) for (const run of page?.runs ?? []) {
+        if ('kind' in run && run.kind !== 'check' || 'digest' in run) return hold('not a check')
+        if (run.attempt !== attempt) continue
+        const row = copy(run)
+        if (pinned && !same(pinned, row)) return hold('contradictory attempt')
+        pinned = row
+      }
       const checks = latestChecks({ repo, head, pages, required: [{ context, producer, pr, trigger }] })
       if (checks === 'invalidEvidence') return hold('invalid check')
       const [{ latest, unknown, receipts }] = checks
