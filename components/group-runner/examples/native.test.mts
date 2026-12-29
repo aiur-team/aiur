@@ -74,16 +74,16 @@ if (import.meta.main && process.argv[2] === '--offline') {
   test('the turn deadline fires before a stalled reply and bounds interruption', t => {
     t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 200 })
     const events: string[] = []
-    const cancel = guardTurn(230, async () => { events.push('interrupt') }, () => events.push('stop'))
+    const timed = guardTurn(230, async () => { events.push('interrupt') }, () => events.push('stop'))
     t.mock.timers.tick(29)
     assert.equal(events.length, 0)
     t.mock.timers.tick(1)
     assert.deepEqual(events, ['interrupt'])
     t.mock.timers.tick(3_000)
     assert.deepEqual(events, ['interrupt', 'stop'])
-    cancel()
-    const disarm = guardTurn(Date.now() + 1, async () => { events.push('late') }, () => events.push('extra'))
-    disarm()
+    timed.disarm()
+    const quiet = guardTurn(Date.now() + 1, async () => { events.push('late') }, () => events.push('extra'))
+    quiet.disarm()
     t.mock.timers.tick(5_000)
     assert.deepEqual(events, ['interrupt', 'stop'])
   })
@@ -145,5 +145,20 @@ if (import.meta.main && process.argv[2] === '--offline') {
     assert.throws(() => reply(body, 4))
     assert.throws(() => reply({ ...body, model: 'other' }, 1))
     assert.throws(() => reply({ model, tools: [...body.tools, { name: 'shell' }] }, 1))
+  })
+
+  test('one interrupted turn receives at most one request across cancellation and expiry', async t => {
+    t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 200 })
+    const stalled = Promise.withResolvers<void>()
+    let requests = 0, stops = 0
+    const guard = guardTurn(210, () => { requests++; return stalled.promise }, () => stops++)
+    const request = guard.cancel()
+    t.mock.timers.tick(10)
+    assert.equal(requests, 1)
+    t.mock.timers.tick(3_000)
+    assert.equal(stops, 1)
+    stalled.resolve()
+    await request
+    guard.disarm()
   })
 }

@@ -42,7 +42,7 @@ async function submit(root: string, scenario: Scenario, runner: Runner) {
   }).catch(async error => { await local.stop(); throw error })
   const ended = server.closed.then(() => 'closed')
   let attempt = '', authorized: CodexGrant | undefined
-  let disarm: (() => void) | undefined, requested: Promise<void> | undefined
+  let guard: ReturnType<typeof guardTurn> | undefined
   let calls = 0, status = '', exit: Awaited<ReturnType<typeof server.close>>
   try {
     const scope = await newThread(server, work)
@@ -61,10 +61,9 @@ async function submit(root: string, scenario: Scenario, runner: Runner) {
         assert(authorized && !issued && params.threadId === thread && Date.now() < job.deadlineMs)
         issued++
         const id = authorized.binding.attempt
-        disarm = guardTurn(job.deadlineMs, async () => {
-          assert(!requested && turn && !complete)
-          requested = client.recovery.cancel(id)
-          await requested
+        guard = guardTurn(job.deadlineMs, async () => {
+          assert(turn && !complete)
+          await client.recovery.cancel(id)
         }, server.stop)
         const response = server.call(method, params)
         return response.then(() => {
@@ -83,15 +82,16 @@ async function submit(root: string, scenario: Scenario, runner: Runner) {
     attempt = result.attempt
     if (scenario === 'cancelled') {
       assert.equal(await Promise.race([waiting.promise, ended]), undefined)
-      assert(!requested && Date.now() < job.deadlineMs)
-      await client.recovery.cancel(attempt)
+      assert(guard && !guard.requested && Date.now() < job.deadlineMs)
+      await guard.cancel()
     }
     status = await Promise.race([done.promise, ended])
-    assert.equal(!!requested, scenario === 'deadline')
-    await requested
+    assert(guard)
+    assert.equal(!!guard.requested, scenario !== 'finished')
+    await guard.requested
     assert.equal(status, scenario === 'finished' ? 'completed' : 'interrupted')
   } finally {
-    disarm?.()
+    guard?.disarm()
     state.reservations.close()
     try { exit = await server.close() } finally { calls = await local.stop() }
   }

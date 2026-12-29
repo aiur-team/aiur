@@ -27,7 +27,8 @@ function flags(url: string) {
 
 /** Arm at dispatch, before either the start acknowledgement or a provider request. */
 export function guardTurn(deadlineMs: number, interrupt: () => Promise<void>, stop: () => void) {
-  let timer: NodeJS.Timeout
+  let timer: NodeJS.Timeout, pending: Promise<void> | undefined
+  const cancel = () => pending ??= interrupt()
   function expire() {
     const remaining = deadlineMs - Date.now()
     if (remaining > 0) {
@@ -36,10 +37,10 @@ export function guardTurn(deadlineMs: number, interrupt: () => Promise<void>, st
     }
     // Give the matched turn time to acknowledge and finish. Unknown turns stop the isolated writer.
     timer = setTimeout(stop, 3_000)
-    void interrupt().catch(() => { clearTimeout(timer); stop() })
+    void cancel().catch(() => { clearTimeout(timer); stop() })
   }
   expire()
-  return () => clearTimeout(timer)
+  return { cancel, disarm: () => clearTimeout(timer), get requested() { return pending } }
 }
 
 /** The host uses a new process for every read. Only the writer gets tool handlers. */
