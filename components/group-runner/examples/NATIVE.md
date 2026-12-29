@@ -20,9 +20,9 @@ Each row must show one submission, one observed writer exit and two independent 
 | Cancelled | Interrupted | 0 | 0 | Unverified |
 | Deadline | Interrupted | 0 | 0 | Unverified |
 
-1. **Start.** One fresh thread receives the fixed task. The transport drops the successful `turn/start` reply before Runner sees it. The original App Server stays up to finish or receive `turn/interrupt`. The fixture host enforces the deadline.
+1. **Start.** One fresh thread receives the fixed task. The transport drops the successful `turn/start` reply before Runner sees it. The original App Server stays up to finish or receive `turn/interrupt`. Each turn has a timer from dispatch. Expiry interrupts the known turn even if the request is still pending. An unknown turn or a missing acknowledgement after three seconds stops the isolated process and fails the check.
 2. **Observe.** The host runs one fixed failing test and accepts only its exact report. The subject must fail. The writer must exit cleanly. No command from a response is executed. The host saves the attempt, turn, exit, deadline and publication evidence separately from the native history.
-3. **Recover.** Each new client starts its own App Server, opens the original attempt store read-only and calls `thread/read`. The caller checks the report bytes and unchanged source. A partial turn stays uncertain. Removing the exit or output digest separately leaves the completed turn without a verified outcome.
+3. **Recover.** Each new client starts its own App Server, opens the original attempt store read-only and calls `thread/read`. The caller checks the report bytes and unchanged source. For completion and cancellation, require the original terminal receipt, attempt and exit. Only completion has an answer. A wrong client or partial turn must lose that receipt. A writer exiting past its deadline instead returns an uncertain lookup. It cannot prove recovery. Removing the exit or output digest separately leaves the completed turn without a verified outcome.
 
 **Observed limit.** The completed turn returned zero dynamic tool items in full history even though the host handled two calls. Keep the independent observation. A thread or final answer alone cannot establish that the work happened.
 

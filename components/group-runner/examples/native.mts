@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { setTimeout as delay } from 'node:timers/promises'
 import type { CodexGrant, CodexHost, CodexObservation } from '../src/codex.ts'
-import { connection, newThread } from './app-server.mts'
+import { connection, guardTurn, newThread } from './app-server.mts'
 import { reproduceFailure } from './delegate.mts'
 import { admission, fixture, observer, stores, type Job } from './fixture-io.mts'
 import { responder } from './local-responses.mts'
@@ -43,6 +42,7 @@ async function submit(root: string, scenario: Scenario, runner: Runner) {
   }).catch(async error => { await local.stop(); throw error })
   const ended = server.closed.then(() => 'closed')
   let attempt = '', authorized: CodexGrant | undefined
+  let disarm: (() => void) | undefined, requested: Promise<void> | undefined
   let calls = 0, status = '', exit: Awaited<ReturnType<typeof server.close>>
   try {
     const scope = await newThread(server, work)
@@ -60,6 +60,12 @@ async function submit(root: string, scenario: Scenario, runner: Runner) {
       start(method, params) {
         assert(authorized && !issued && params.threadId === thread && Date.now() < job.deadlineMs)
         issued++
+        const id = authorized.binding.attempt
+        disarm = guardTurn(job.deadlineMs, async () => {
+          assert(!requested && turn && !complete)
+          requested = client.recovery.cancel(id)
+          await requested
+        }, server.stop)
         const response = server.call(method, params)
         return response.then(() => {
           lost = true
@@ -75,15 +81,17 @@ async function submit(root: string, scenario: Scenario, runner: Runner) {
     const result = await reproduceFailure(runner, job, { kind: 'start', ...client })
     assert(result.kind === 'recover' && lost && issued === 1, 'Missing first admission')
     attempt = result.attempt
-    if (scenario !== 'finished') {
+    if (scenario === 'cancelled') {
       assert.equal(await Promise.race([waiting.promise, ended]), undefined)
-      if (scenario === 'deadline')
-        while (Date.now() < job.deadlineMs) await delay(job.deadlineMs - Date.now())
+      assert(!requested && Date.now() < job.deadlineMs)
       await client.recovery.cancel(attempt)
     }
     status = await Promise.race([done.promise, ended])
+    assert.equal(!!requested, scenario === 'deadline')
+    await requested
     assert.equal(status, scenario === 'finished' ? 'completed' : 'interrupted')
   } finally {
+    disarm?.()
     state.reservations.close()
     try { exit = await server.close() } finally { calls = await local.stop() }
   }
@@ -92,7 +100,8 @@ async function submit(root: string, scenario: Scenario, runner: Runner) {
   const report = worker.publication()
   assert.equal(calls, scenario === 'finished' ? 3 : 1)
   assert.equal(worker.count(), scenario === 'finished' ? 2 : 0)
-  if (scenario === 'deadline') assert(exit.finishedMs >= deadlineMs)
+  if (scenario === 'deadline') assert(exit.finishedMs > deadlineMs)
+  else assert(exit.finishedMs <= deadlineMs)
   if (scenario === 'finished') assert(report && exit.finishedMs <= deadlineMs)
   const witness: CodexObservation = {
     binding, inputHash, revision, deadlineMs, limitRef, ...exit, threadId: thread, turnId: turn,
@@ -103,7 +112,7 @@ async function submit(root: string, scenario: Scenario, runner: Runner) {
   return { submissions: issued, status, exchanges: calls, actions: worker.count(), exits: 1, publications: report ? 1 : 0 }
 }
 
-async function recover(root: string, runner: Runner) {
+async function recover(root: string, runner: Runner, scenario: Scenario) {
   const { job, witness, report }: Record = JSON.parse(readFileSync(join(root, 'proof'), 'utf8'))
   const attempt = witness.binding.attempt
   const state = stores(root, true), local = await responder()
@@ -130,6 +139,18 @@ async function recover(root: string, runner: Runner) {
       },
     }).recovery
     const recovery = evidence(history, witness)
+    const receipt = await runner.recoverAttempt(job.key, 0, recovery)
+    const late = scenario === 'deadline'
+    if (late) {
+      assert(witness.finishedMs && witness.finishedMs > job.deadlineMs)
+      assert.equal(receipt, 'uncertain')
+    } else {
+      assert(receipt !== 'uncertain' && receipt.disposition === 'Terminal')
+      assert.equal(receipt.attempt, attempt)
+      assert.equal(receipt.exit, witness.exit)
+      assert.equal(receipt.outcome, report ? 'answer' : undefined)
+      if (!report) assert(receipt.answerRef === undefined && receipt.outputDigest === undefined)
+    }
     const result = await reproduceFailure(runner, job, {
       kind: 'recover', recovery,
       observe(id) {
@@ -141,9 +162,14 @@ async function recover(root: string, runner: Runner) {
     })
     assert.equal(result.kind, report ? 'verified' : 'unverified')
     assert.equal(reads, report ? 1 : 0)
-    const partial = structuredClone(history)
-    partial.thread.turns[0].itemsView = 'notLoaded'
-    assert.equal(await runner.recoverAttempt(job.key, 0, evidence(partial, witness)), 'uncertain')
+    if (!late) {
+      const partial = structuredClone(history)
+      partial.thread.turns[0].itemsView = 'notLoaded'
+      assert.equal(await runner.recoverAttempt(job.key, 0, evidence(partial, witness)), 'uncertain')
+      const foreign = structuredClone(history)
+      Object.assign(foreign.thread.turns[0].items[0], { clientId: 'other' })
+      assert.equal(await runner.recoverAttempt(job.key, 0, evidence(foreign, witness)), 'uncertain')
+    }
     if (report) {
       for (const omit of ['exit', 'outputDigest'] as const) {
         const incomplete = { ...witness }
@@ -153,7 +179,8 @@ async function recover(root: string, runner: Runner) {
         missing++
       }
     }
-    return { result: result.kind, incompleteRefused: 1, missingEvidenceRefused: missing,
+    return { result: result.kind, receipt: late ? 'late-refused' : 'terminal',
+      incompleteRefused: late ? 0 : 1, wrongClientRefused: late ? 0 : 1, missingEvidenceRefused: missing,
       toolItemsInHistory: turns[0].items.filter(i => i.type === 'dynamicToolCall').length }
   } finally {
     state.reservations.close()
@@ -163,6 +190,6 @@ async function recover(root: string, runner: Runner) {
 
 /** Called only in the temporary installed project. A reader has no start callback or writable database. */
 export async function client(runner: Runner, root: string, scenario: Scenario, action: 'start' | 'read') {
-  const answer = action === 'start' ? await submit(root, scenario, runner) : await recover(root, runner)
+  const answer = action === 'start' ? await submit(root, scenario, runner) : await recover(root, runner, scenario)
   console.log(JSON.stringify(answer))
 }

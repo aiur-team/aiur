@@ -25,6 +25,23 @@ function flags(url: string) {
   ].flatMap(value => ['-c', value])
 }
 
+/** Arm at dispatch, before either the start acknowledgement or a provider request. */
+export function guardTurn(deadlineMs: number, interrupt: () => Promise<void>, stop: () => void) {
+  let timer: NodeJS.Timeout
+  function expire() {
+    const remaining = deadlineMs - Date.now()
+    if (remaining > 0) {
+      timer = setTimeout(expire, remaining)
+      return
+    }
+    // Give the matched turn time to acknowledge and finish. Unknown turns stop the isolated writer.
+    timer = setTimeout(stop, 3_000)
+    void interrupt().catch(() => { clearTimeout(timer); stop() })
+  }
+  expire()
+  return () => clearTimeout(timer)
+}
+
 /** The host uses a new process for every read. Only the writer gets tool handlers. */
 export async function connection(root: string, url: string, handler?: Handler) {
   const env = { HOME: root, PATH: process.env.PATH, CODEX_HOME: join(root, 'profile'), TMPDIR: root }
@@ -92,7 +109,7 @@ export async function connection(root: string, url: string, handler?: Handler) {
     await call('initialize', { clientInfo: { name: 'aiur_offline_example', version: '0.0.1' },
       capabilities: { experimentalApi: true } })
     send({ method: 'initialized' })
-    return { call, close, closed }
+    return { call, close, closed, stop: fail }
   } catch {
     fail()
     await closed

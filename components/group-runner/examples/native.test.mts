@@ -4,6 +4,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, w
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { test, type TestContext } from 'node:test'
+import { guardTurn } from './app-server.mts'
 import { fixture, observer } from './fixture-io.mts'
 import { reply, model } from './local-responses.mts'
 
@@ -57,6 +58,7 @@ async function main() {
         return JSON.parse(result.stdout)
       }
       const first = run('start'), recovered = run('read')
+      assert.equal(recovered.receipt, scenario === 'deadline' ? 'late-refused' : 'terminal')
       assert.deepEqual(run('read'), recovered)
       console.log(JSON.stringify({ scenario, ...first, freshReads: 2, ...recovered }))
     }
@@ -69,6 +71,33 @@ if (import.meta.main && process.argv[2] === '--offline') {
   assert.deepEqual(process.argv.slice(2), ['--offline'])
   await main()
 } else {
+  test('the turn deadline fires before a stalled reply and bounds interruption', t => {
+    t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 200 })
+    const events: string[] = []
+    const cancel = guardTurn(230, async () => { events.push('interrupt') }, () => events.push('stop'))
+    t.mock.timers.tick(29)
+    assert.equal(events.length, 0)
+    t.mock.timers.tick(1)
+    assert.deepEqual(events, ['interrupt'])
+    t.mock.timers.tick(3_000)
+    assert.deepEqual(events, ['interrupt', 'stop'])
+    cancel()
+    const disarm = guardTurn(Date.now() + 1, async () => { events.push('late') }, () => events.push('extra'))
+    disarm()
+    t.mock.timers.tick(5_000)
+    assert.deepEqual(events, ['interrupt', 'stop'])
+  })
+
+  test('an unknown native turn at expiry stops the disposable writer', async t => {
+    t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 200 })
+    let stopped = 0
+    guardTurn(210, async () => { throw Error('No confirmed turn') }, () => stopped++)
+    t.mock.timers.tick(10)
+    await Promise.resolve()
+    t.mock.timers.tick(3_000)
+    assert.equal(stopped, 1)
+  })
+
   test('only the fixed failing test followed by the observed report can produce a publication', t => {
     const { dir, work, run, call } = fresh(t)
     assert.equal(statSync(dir).mode & 0o077, 0)
