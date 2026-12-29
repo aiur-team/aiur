@@ -148,7 +148,7 @@ host.times = key => ({
 
 Return the stamp the values were read under, not the current one. Put the override in `estimateMs` and set `overridden`. The card shows a cue without a reason, so keep the reason in your own view.
 
-Complexity is a whole number from 1 to 5. Zero points is a known value. An estimate must be more than zero. Leave out what you do not know: the card shows unknown and never works a value out from labels, rank or points. A stale, expired or mismatched answer hides every value for that ticket. Without `times`, the cards stay as they are.
+Full cards show complexity as a circled digit from 1 to 5, or a dash when unknown. The digit needs no symbol font. Zero points is a known value. An estimate must be positive. The card never infers values from labels, rank or points. A stale, expired or mismatched answer hides the values for that ticket. Omit `times` to leave the cards unchanged.
 
 Medium cards show the values. Small cards include them in the accessible name and tooltip.
 

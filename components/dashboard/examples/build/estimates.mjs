@@ -14,7 +14,7 @@ export async function workerMarks({page,$,hit,extra,usage}) {
   assert.equal(await image(),'none')
   assert.equal(await card.locator('[tabindex],button,a').count(),0)
   assert.match(await card.getAttribute('aria-label'),/Paused.*Model Claude/)
-  if(extra==='estimates')assert.equal(await card.locator('.bd-cx').textContent(),'❹')
+  if(extra==='estimates')assert.equal(await card.locator('.bd-cx').textContent(),'4')
   const geometry=await card.evaluate(el=>{
     const mark=el.querySelector('.bd-ag'), box=mark.getBoundingClientRect()
     const occupants=[...el.querySelectorAll('.bd-id,.kb-meta,.bd-cx,.bd-status > span:first-child')]
@@ -86,7 +86,12 @@ export async function estimates({page,width,$,hit}) {
   // Phones start with small cards.
   await hit('[data-ksize=full]')
   assert.equal(await $('.kb .bd-cx').count(),7,'Every card has a complexity mark')
-  assert.deepEqual(await Promise.all([1,2,3,4,5,6,7].map(mark)),['❶','❺','❸','—','❹','❷','—'])
+  assert.deepEqual(await Promise.all([1,2,3,4,5,6,7].map(mark)),['1','5','3','—','4','2','—'])
+  const circles=await $('.kb .bd-cx:not(.unk)').evaluateAll(items=>items.map(el=>{
+    const rect=el.getBoundingClientRect()
+    return rect.width>10 && rect.width===rect.height && getComputedStyle(el).borderRadius==='50%'
+  }))
+  assert.deepEqual(circles,[true,true,true,true,true])
   assert.deepEqual(await Promise.all([1,3,7].map(detail)),['2.5\u00a0pts','≈1.5h · 0\u00a0pts','5\u00a0pts'])
   assert.deepEqual([await detail(2),await card(2).locator('.kb-values').textContent()],['Outside this view','≈3h · 8\u00a0pts'])
   assert.equal(await $('.kb-values').count(),1)
@@ -125,7 +130,7 @@ export async function estimates({page,width,$,hit}) {
   assert.equal(await detail(3),'0\u00a0pts')
   assert.equal(await $('.bd-q.ovr').count(),0)
   assert(await page.evaluate(()=>window.view.timing('valid')))
-  assert.equal(await mark(2),'❺')
+  assert.equal(await mark(2),'5')
   await hit('[data-v=gantt]')
   assert.match(await $('.gplan[data-id="2"]').getAttribute('aria-label'),/≈ 3h 0m/)
   await hit('[data-v=kanban]')

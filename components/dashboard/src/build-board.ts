@@ -158,8 +158,12 @@ function planned(row: Ticket, board?: Kanban) {
     : 'Estimate ' + (hours ? plural(hours,'hour') : 'less than 0.01 hours') + (overridden ? ', overridden' : ''))
   const text = [row.sec === 'plan' && hours !== undefined ? (hours ? '≈' + hours : '<0.01') + 'h' : '',
     (row.sec === 'plan' || row.sec === 'nq') && points !== undefined ? points + '\u00a0pts' : ''].filter(Boolean).join(' · ')
-  const mark = node('span','bd-cx' + (complexity === undefined ? ' unk' : ''),complexity === undefined ? '—' : '❶❷❸❹❺'[complexity-1])
-  if (complexity !== undefined) mark.style.setProperty('--cxh',String([145,110,80,50,25][complexity-1]))
+  const mark = node('span',complexity === undefined ? 'bd-cx unk' : 'bd-cx')
+  if (complexity === undefined) mark.textContent = '—'
+  else {
+    mark.style.setProperty('--cxh',String([145,110,80,50,25][complexity-1]))
+    mark.append(node('b','',String(complexity)))
+  }
   mark.title = names.join(' · ')
   mark.setAttribute('aria-hidden','true')
   return { names, text, mark, overridden:row.sec === 'plan' && overridden }
