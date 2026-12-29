@@ -37,20 +37,17 @@ function flags(target: string | Subscription) {
 }
 
 /** Arm at dispatch, before either the start acknowledgement or a provider request. */
-export function guardTurn(deadlineMs: number, interrupt: () => Promise<void>, stop: () => void) {
+export function guardTurn(deadlineMs: number, interrupt: () => Promise<void>, stop: () => void, clock = Date.now) {
   let timer: NodeJS.Timeout, pending: Promise<void> | undefined
   const cancel = () => pending ??= interrupt()
   function expire() {
-    const remaining = deadlineMs - Date.now()
-    if (remaining > 0) {
-      timer = setTimeout(expire, remaining)
-      return
-    }
     // Give the matched turn time to acknowledge and finish. Unknown turns stop the isolated writer.
     timer = setTimeout(stop, 3_000)
     void cancel().catch(() => { clearTimeout(timer); stop() })
   }
-  expire()
+  const remaining = deadlineMs - clock()
+  if (remaining > 0) timer = setTimeout(expire, remaining)
+  else expire()
   return { cancel, disarm: () => clearTimeout(timer), get requested() { return pending } }
 }
 

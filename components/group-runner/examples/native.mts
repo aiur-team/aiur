@@ -6,7 +6,7 @@ import { connection, guardTurn, newThread } from './app-server.mts'
 import { reproduceFailure } from './delegate.mts'
 import { admission, fixture, observer, stores, type Job } from './fixture-io.mts'
 import { responder } from './local-responses.mts'
-import { readPlan, type Subscription } from './supervised.mts'
+import { boundedClock, readPlan, type Subscription } from './supervised.mts'
 
 type Scenario = 'finished' | 'cancelled' | 'deadline'
 type Runner = Parameters<typeof reproduceFailure>[0] & typeof import('../src/codex.ts')
@@ -20,6 +20,7 @@ const unexpected = () => { throw Error('Unexpected host call') }
 
 async function submit(root: string, scenario: Scenario, runner: Runner, live?: Subscription) {
   if (live) assert.equal(scenario, 'finished')
+  const now = boundedClock()
   const job = fixture(root)
   const state = stores(root, false), work = join(root, 'work')
   const waiting = Promise.withResolvers<void>(), done = Promise.withResolvers<string>()
@@ -30,7 +31,7 @@ async function submit(root: string, scenario: Scenario, runner: Runner, live?: S
     started({ threadId, turn: t }) {
       assert(issued === 1 && !worker && threadId === thread && t.id && t.status === 'inProgress')
       turn = t.id
-      worker = observer(work, job, thread, turn)
+      worker = observer(work, job, thread, turn, now)
     },
     use(params) {
       assert(worker && !complete)
@@ -55,25 +56,26 @@ async function submit(root: string, scenario: Scenario, runner: Runner, live?: S
       job.model = plan.model
     }
     const scope = await newThread(server, work, plan?.model)
-    const current = () => !plan || Date.now() >= plan.observed && Date.now() - plan.observed < 10_000
+    const current = () => !plan || plan.current()
     thread = scope.threadId
-    if (scenario === 'deadline') job.deadlineMs = Date.now() + 2500
+    if (scenario === 'deadline') job.deadlineMs = now() + 2500
     const host: CodexHost = {
-      key: job.key, ...state, access: () => 'result', read: unexpected, observe: unexpected,
+      key: job.key, ...state, now, access: () => 'result', read: unexpected, observe: unexpected,
       grant(id) {
-        if (!current() || Date.now() >= job.deadlineMs) return
+        if (!current() || now() >= job.deadlineMs) return
         return authorized = { ...admission(state.reservations, id, job), ...scope, promptDigest,
           tools: ['run:trim', 'write:report.txt'], callsPerTurn: 2, authorized: true, fresh: true,
           durable: true, exclusive: true, historyMode: 'legacy', billing: 'subscription', included: true, paidFallback: false }
       },
       start(method, params) {
-        assert(current() && authorized && !issued && params.threadId === thread && Date.now() < job.deadlineMs)
+        assert(current() && authorized && !issued && params.threadId === thread && now() < job.deadlineMs)
         issued++
         const id = authorized.binding.attempt
         guard = guardTurn(job.deadlineMs, async () => {
           assert(turn && !complete)
           await client.recovery.cancel(id)
-        }, server.stop)
+        }, server.stop, now)
+        assert(!guard.requested)
         const response = server.call(method, { ...params, environments: [] })
         return response.then(() => {
           lost = true
@@ -91,7 +93,7 @@ async function submit(root: string, scenario: Scenario, runner: Runner, live?: S
     attempt = result.attempt
     if (scenario === 'cancelled') {
       assert.equal(await Promise.race([waiting.promise, ended]), undefined)
-      assert(guard && !guard.requested && Date.now() < job.deadlineMs)
+      assert(guard && !guard.requested && now() < job.deadlineMs)
       await guard.cancel()
     }
     status = await Promise.race([done.promise, ended])
@@ -102,7 +104,10 @@ async function submit(root: string, scenario: Scenario, runner: Runner, live?: S
   } finally {
     guard?.disarm()
     state.reservations.close()
-    try { exit = await server.close() } finally { if (local) calls = await local.stop() }
+    try {
+      exit = await server.close()
+      exit.finishedMs = Math.max(exit.finishedMs, now())
+    } finally { if (local) calls = await local.stop() }
   }
   assert(worker && authorized && authorized.binding.attempt === attempt)
   const { binding, inputHash, revision, deadlineMs, limitRef } = authorized

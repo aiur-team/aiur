@@ -216,6 +216,39 @@ if (import.meta.main && process.argv.length > 2 && process.argv[2] !== '--offlin
     }
   })
 
+  test('a missing credit balance does not establish a zero balance', async () => {
+    const d = trialData()
+    Object.assign(d.rateLimits.credits, { balance: null })
+    await assert.rejects(() => readPlan(d.rpc, 5_000), /paid fallback/)
+  })
+
+  test('a backward wall clock cannot extend permission before or after an account check', async t => {
+    const start = Date.now()
+    let elapsed = 0
+    t.mock.method(Date, 'now', () => start + Math.floor(elapsed / 3))
+    t.mock.method(performance, 'now', () => elapsed)
+    const { rpc } = trialData()
+    const late = { async call(method: string) {
+      if (method === 'account/rateLimits/read') elapsed = 15_000
+      return rpc.call(method)
+    } }
+    await assert.rejects(() => readPlan(late, 5000), /stale allowance/)
+    const plan = await readPlan(rpc, 5_000)
+    assert.equal(plan.current(), true)
+    elapsed += 10_000
+    assert.equal(plan.current(), false)
+  })
+
+  test('a slow wall clock cannot rearm an elapsed turn deadline', t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] })
+    t.mock.method(Date, 'now', () => 100)
+    let count = 0
+    const guard = guardTurn(200, async () => { count++ }, () => {})
+    t.mock.timers.tick(100)
+    guard.disarm()
+    assert.equal(count, 1)
+  })
+
   test('the turn deadline fires before a stalled reply and bounds interruption', t => {
     t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 200 })
     const events: string[] = []

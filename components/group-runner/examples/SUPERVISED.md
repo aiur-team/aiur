@@ -23,7 +23,7 @@ The check asks the installed App Server for account kind, connected tools, defau
 | `eligible`, exit 0 | No turn submitted. The most recent observation permits an operator decision. |
 | `unverified`, exit 1 | A start may have reached the provider. Keep the reservation and investigate locally. Never retry to find out. |
 
-Require a supported personal ChatGPT plan, no MCP servers, one visible default model, ordinary usage allowed and one matching Codex allowance. Each reported window must have more than 20% left and extend beyond the 30-second deadline. Reject spendable credits, unknown balances, provider ambiguity, incomplete pages, limits or stale replies. These deliberately narrow thresholds apply to this exercise only.
+Require a supported personal ChatGPT plan, no MCP servers, one visible default model, ordinary usage allowed and one matching Codex allowance. Each reported window must have more than 20% left and extend beyond the 30-second deadline. Require an explicit zero balance. Reject spendable credits, missing balances, ambiguous providers, incomplete pages and stale replies. These deliberately narrow thresholds apply to this exercise only.
 
 ## Submit once
 
@@ -33,7 +33,7 @@ Only use the following command with current permission for this one synthetic tu
 node components/group-runner/examples/native.test.mts --supervised-once --no-paid-fallback
 ```
 
-The command repeats the preflight, reserves a single attempt under the profile's parent, installs Runner locally and checks again in the writer. It pins the provider and model, disables provider model fallback, requests a read-only thread with no execution environment and supplies just two host actions. The account observation must still be less than ten seconds old at dispatch. The deadline starts before the writer opens the thread. The original caller loses the start reply on purpose. Two separate readers must recover the same completed turn without resubmitting.
+The command repeats the preflight, reserves a single attempt under the profile's parent, installs Runner locally and checks again in the writer. It pins the provider and model, disables provider model fallback, requests a read-only thread with no execution environment and supplies just two host actions. The account observation must still be less than ten seconds old at dispatch. The 30-second deadline starts before the writer opens the thread. Elapsed time still counts if the wall clock moves backwards. The original caller loses the start reply on purpose. Two separate readers must recover the same completed turn without resubmitting.
 
 A pass requires one submission, one clean writer exit, two host actions, a failing subject test, one report and two matching reads. Compare the source and report digests with the offline completion. Retain only the redacted summary, including CLI version and elapsed time. Provider transport retries and billing are outside this observation. Live interruption, other clients and general fleet dispatch need separate evidence.
 

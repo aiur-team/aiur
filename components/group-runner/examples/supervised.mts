@@ -57,9 +57,20 @@ function headroom(raw: unknown, deadline: number) {
     typeof resetsAt === 'number' && Number.isSafeInteger(resetsAt) && resetsAt * 1000 > deadline
 }
 
+/** Charge elapsed time even when the host corrects its wall clock during a turn. */
+export function boundedClock() {
+  const start = performance.now(), epoch = Date.now()
+  let last = epoch
+  return () => {
+    last = Math.max(last, Date.now(), epoch + Math.floor(performance.now() - start))
+    return last
+  }
+}
+
 /** Only a current personal plan with one unambiguous bucket. No raw reply leaves this function. */
 export async function readPlan(server: Reader, remainingMs: number) {
-  const observed = Date.now()
+  const clock = boundedClock(), observed = clock()
+  const current = () => Date.now() >= observed && clock() - observed < 10_000
   if (!Number.isSafeInteger(remainingMs) || remainingMs <= 0 || remainingMs > 30_000) throw new TrialHold('invalid time limit')
   const info = record(await server.call('account/read', { refreshToken: false }))
   if (info.account === null) throw new TrialHold('sign in to the private profile')
@@ -81,11 +92,11 @@ export async function readPlan(server: Reader, remainingMs: number) {
     throw new TrialHold('included access unconfirmed')
   const { hasCredits, unlimited, balance } = record(bucket.credits)
   if (hasCredits !== false || unlimited !== false ||
-      !(balance === null || typeof balance === 'string' && /^0+(\.0+)?$/.test(balance)))
+      typeof balance !== 'string' || !/^0+(\.0+)?$/.test(balance))
     throw new TrialHold('paid fallback not excluded')
-  const now = Date.now(), deadline = now + remainingMs
-  if (now < observed || now - observed >= 10_000 || !headroom(bucket.primary, deadline) ||
+  const deadline = clock() + remainingMs
+  if (!current() || !headroom(bucket.primary, deadline) ||
       (bucket.secondary !== null && !headroom(bucket.secondary, deadline)))
     throw new TrialHold('insufficient or stale allowance')
-  return { model, observed }
+  return { model, current }
 }
