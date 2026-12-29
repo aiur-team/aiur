@@ -112,6 +112,7 @@ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
   .ax-usage .ax-ln:focus-visible { outline:2px solid var(--accent-ink); outline-offset:2px; }
   @container bd (max-width:520px) {
     .ax-usage .ax-r2 { grid-template-columns:22px minmax(0,1fr); gap:.55rem; }
+    .ax-usage .ax-who:has(.ax-x) { flex-direction:column; gap:2px; }
     .ax-usage .ax-who b { display:none; }
     .ax-usage .ax-ln { grid-template-columns:9ch minmax(28px,1fr) 11ch; }
     .ax-usage :is(.ax-acc,.ax-hold) { font-size:.66rem; }

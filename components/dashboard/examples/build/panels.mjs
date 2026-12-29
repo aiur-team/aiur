@@ -38,6 +38,87 @@ const html = `<!doctype html><meta charset=utf-8><meta name=viewport content="wi
 const browser = await chromium.launch({ executablePath:process.env.CHROME || '/usr/bin/chromium',
   args:['--disable-background-networking','--host-resolver-rules=MAP * ~NOTFOUND'] })
 
+/** Several logins of one provider. Each keeps its own balance and pause, and the count covers neither. */
+async function counts({page,show,phone}) {
+  const names=['Workspace A','Workspace B','Workspace C'], used=[40,70,95], {now,usage}=frames[0]
+  const box=page.locator('.ax-usage'), saved=usage.accounts[0].windows[0], full=page.viewportSize()
+  const reads=()=>page.evaluate(()=>window.demo.calls.usage)
+  // Both sides of each width at which the usage rows, the page or the navigation change layout.
+  const widths=phone ? [full.width] : [1440,961,960,700,699,...await edges(page,[520,290])]
+  await page.setViewportSize(full)
+  const open=async()=>{
+    for (const name of ['api','mdl']) {
+      const button=box.locator('.'+name).getByRole('button',{expanded:false})
+      if (await button.count()) await button.press('Enter')
+    }
+  }
+  if (phone) await open()
+  for (const logins of [3,2,1]) for (const paused of [false,true]) {
+    const accounts=[['api','GitHub','REST','GraphQL'],['model','Codex','5h','7d']].flatMap(([type,provider,...kinds])=>
+      names.slice(0,logins).map((alias,i)=>({type,provider,alias,
+        windows:kinds.map((kind,k)=>({...saved,kind,usedPercent:used[i]+k})),
+        ...(paused && type==='api' && i!==1 && {cooldownUntilMs:now+(i+1)*30_000})})))
+    await show({usage:{...usage,accounts}})
+    const before=await reads()
+    for (const [group,provider,...kinds] of [['api','GitHub','REST','GraphQL'],['mdl','Codex','5h','7d']]) {
+      const card=box.locator('.'+group)
+      const holds=paused && group==='api' ? [0,2].filter(i=>i<logins).map(i=>names[i]+' · calls paused · '+(i+1)*30+'s left') : []
+      await expect(card.locator('.ax-hold')).toHaveText(holds)
+      for (const [i,name] of names.slice(0,logins).entries()) for (const [k,kind] of kinds.entries()) {
+        const row=card.getByRole('img',{name:provider+' · '+name+' · '+kind})
+        await expect(row.locator('.ax-pc')).toHaveText(100-used[i]-k+'% left')
+        await expect(row).toHaveAccessibleName(holds.some(h=>h.startsWith(name)) ? /calls paused · \d+s left$/ : /resets in 2h 00m$/)
+      }
+      if (phone) {
+        const button=card.getByRole('button')
+        await button.press('Enter')
+        await expect(card.locator('.ax-rows2')).not.toBeVisible()
+        await button.press('Enter')
+        await page.keyboard.press('Tab')
+        await expect(card.locator('.ax-ln').first()).toBeFocused()
+      }
+    }
+    assert.equal(await reads(),before,'keys read nothing')
+    for (const width of widths) {
+      await page.setViewportSize({...full,width})
+      await expect(page.locator('.aiur-shell__meters')).toHaveCount(width<961 ? 0 : 1)
+      if (width<961) await open()
+      const faults=await box.evaluate((area,logins)=>{
+        const rect=el=>el.getBoundingClientRect(), found=[], rail=!!area.closest('.aiur-shell__meters')
+        const apart=(a,b)=>a.right<=b.left || b.right<=a.left || a.bottom<=b.top || b.bottom<=a.top
+        for (const row of area.querySelectorAll('.ax-r2')) {
+          const at=row.querySelector('.ax-who').dataset.provider+' ', [mark,lines]=['.ax-mono','.ax-lns'].map(s=>rect(row.querySelector(s)))
+          const badge=row.querySelector('.ax-x'), count=badge && rect(badge)
+          if (!mark.width || !apart(mark,lines)) found.push(at+'symbol')
+          if ((badge?.textContent ?? '') !== (logins>1 ? '×'+logins : '')) found.push(at+'wrong count')
+          // The navigation has no room for the count.
+          if (badge && rail !== !count.width) found.push(at+'count visibility')
+          if (count?.width) {
+            if (!apart(count,lines)) found.push(at+'count over readings by '+(count.right-lines.left).toFixed(1))
+            if (!apart(count,mark)) found.push(at+'count over symbol')
+            if (badge.scrollWidth>badge.clientWidth || count.top<rect(row).top || count.bottom>rect(row).bottom) found.push(at+'count cut')
+          }
+          for (const text of row.querySelectorAll('.ax-acc,.ax-hold,.ax-worst,.ax-pc'))
+            if (rect(text).width && text.scrollWidth>text.clientWidth) found.push(at+'text cut')
+        }
+        if (document.documentElement.scrollWidth>innerWidth) found.push('page overflow')
+        return found
+      },logins)
+      assert.deepEqual(faults,[],[width,logins,paused].join(' '))
+    }
+    await page.setViewportSize(full)
+    // Build repaints from saved data once each time it crosses 700 px. The panel adds no read.
+    await expect.poll(reads).toBe(before+(phone ? 0 : 2))
+  }
+}
+
+/** Page widths that put the panel exactly at a limit and one pixel above it. */
+async function edges(page, limits) {
+  await page.setViewportSize({width:600,height:900})
+  const margin=600-await page.locator('.bd-root').evaluate(el=>el.clientWidth)
+  return limits.flatMap(limit=>[limit+margin+1,limit+margin])
+}
+
 async function exercise(width, theme) {
   const phone = width<700, errors = []
   const page = await browser.newPage({viewport:{width,height:phone?844:900},isMobile:phone,hasTouch:phone,
@@ -165,6 +246,7 @@ async function exercise(width, theme) {
     await expect(get('.ax-ln').first()).toContainText('window ended')
     await expect(get('.ax-ln').first()).not.toContainText('90% left')
     await expect(get('.ax-acc b')).toHaveCount(0)
+    await counts({page,show,phone})
     const stale = structuredClone(frames[0].evidence)
     stale.key.attempt='another'
     await show({evidence:stale})
@@ -203,5 +285,5 @@ async function exercise(width, theme) {
   } finally { await page.close() }
 }
 try {
-  for (const width of [1440,390,320]) for (const theme of ['dark','light']) await exercise(width,theme)
+  for (const width of [1440,520,390,320]) for (const theme of ['dark','light']) await exercise(width,theme)
 } finally { await browser.close() }
