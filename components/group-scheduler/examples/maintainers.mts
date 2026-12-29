@@ -110,13 +110,13 @@ function reason(batch: Batch, job: Job, ticket: Ticket | undefined, needs: strin
   }
 }
 
-function taskFor(j: Job, t: Ticket, offers: Host[], order: number): Task {
+function taskFor(j: Job, t: Ticket, offers: Host[], order: number, pendingWorker?: string): Task {
   const review = j.operation === 'review'
   return {
     work: String(j.number), initiative: 'aiur', eligible: true, order,
     urgency: j.operation === 'code' ? 0 : 1, requires: [review ? 'review' : 'code'],
     routes: offers.flatMap(({ gateway, binding, optionId }) => {
-      if (!j.workers.includes(optionId)) return []
+      if (!j.workers.includes(optionId) || (pendingWorker !== undefined && pendingWorker !== optionId)) return []
       if (t.pull && (review === (t.pull.writer === optionId))) return []
       return [{ gateway, binding, optionId, fit: 'yes' as const, funded: true }]
     }),
@@ -136,9 +136,10 @@ function consume(offers: Host[], worker: string, debits: string[]) {
  * Preview one maintainer batch at a trusted revision. Ticket status, active claims, approved scope,
  * reviewer independence and intake allowance must be checked by their owners again before dispatch.
  * @param catalog - Original priorities and hard inputs from this checkout's build order.
+ * @param pending - Unresolved tickets and their workers from this pass. Keep their places within the same urgency.
  * @returns Ordered proposals and reasons for every omitted job. Nothing is reserved or sent.
  */
-export function planTeam(batch: Batch, catalog: Original[], atMs: number): Plan {
+export function planTeam(batch: Batch, catalog: Original[], atMs: number, pending?: ReadonlyMap<number, string>): Plan {
   const hold = (problem: string) => ({
     choices: [], problem,
     held: Array.isArray(batch?.jobs) ? batch.jobs.filter(j => numbered(j?.number))
@@ -198,12 +199,17 @@ export function planTeam(batch: Batch, catalog: Original[], atMs: number): Plan 
         continue
       }
       const ticket = batch.issues.find(t => t.number === job.number)!
-      tasks.push(taskFor(job, ticket, offers, catalog.find(c => c.original === job.original)!.order))
+      const priority = catalog.find(c => c.original === job.original)!.order
+      tasks.push(taskFor(job, ticket, offers, priority, pending?.get(job.number)))
     }
     if (!tasks.length) break
     const choice = place({
       revision, atMs, tasks, offers,
-      rankWork: group => group[0], rankHosts: (task, options) => rankHosts(task, options, { atMs })!,
+      rankWork(group) {
+        if (!pending?.size) return group[0]
+        return group.find(task => pending.has(Number(task.work))) ?? group[0]
+      },
+      rankHosts: (task, options) => rankHosts(task, options, { atMs })!,
     })
     if (choice.hold) {
       if (choice.hold === 'invalid') return hold('invalid capacity')
