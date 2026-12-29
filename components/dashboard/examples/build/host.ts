@@ -9,9 +9,14 @@ import { ticketPanel } from '../../src/build-ticket.ts'
 import type { Snapshot } from '../../../ticket-details/src/controller.ts'
 type Answer = NonNullable<ReturnType<BuildHost['read']>>
 type Runs = NonNullable<Parameters<typeof buildList>[0]>
-type Views = boolean | 'filters' | 'layers' | 'only-kanban' | 'only-list' | 'only-graph' | 'no-runs' | 'dense' | 'all' | 'only-order' | 'only-gantt' | 'deferred' | 'fail' | 'complete' | 'timing'
+type Views = boolean | 'filters' | 'layers' | 'only-kanban' | 'only-list' | 'only-graph' | 'no-runs' | 'dense' | 'all' | 'only-order' | 'only-gantt' | 'deferred' | 'fail' | 'complete' | 'timing' | 'estimates'
 type Frame = { plan:BuildOrderRead,assigned:NonNullable<ReturnType<Runs['pin']>>,evidence:NonNullable<ReturnType<Runs['read']>>,activity:ActivityInput, binding:BuildHost['binding'],stamp:BuildStamp,answers:Answer[],details:Snapshot[],now:number }
 const data:Frame[] = []
+// The owners resolve these. The dashboard computes none of them.
+const planned:Record<string,Pick<NonNullable<ReturnType<NonNullable<BuildHost['times']>>>,'complexity'|'points'|'estimateMs'|'overridden'>> = {
+  1:{complexity:1,points:2.5}, 2:{complexity:5,points:8,estimateMs:10_800_000},
+  3:{complexity:3,points:0,estimateMs:5_400_000,overridden:true}, 5:{complexity:4,points:3}, 6:{complexity:2,points:1}, 7:{points:5},
+}
 function attach(root: HTMLElement, theme: 'dark'|'light', extra:Views = false) {
   let frame=structuredClone(data[extra==='filters'?4:extra==='dense'?2:extra==='complete'?3:0]), grant:BuildStamp|null = {...frame.stamp}
   let queued:PromiseWithResolvers<void>|undefined
@@ -79,7 +84,7 @@ function attach(root: HTMLElement, theme: 'dark'|'light', extra:Views = false) {
         return import('../../../group-build-order/renderer/review.ts')
       },
     })
-    const gantt=buildGantt({runs,times:extra==='timing'?key=>{
+    const times:BuildHost['times']=extra==='timing'||extra==='estimates'?key=>{
       const {result}=frame.answers[0]
       if(result.kind!=='ready') return null
       const end=result.sections.hist.find(t=>t.id===key.id)?.end
@@ -88,9 +93,12 @@ function attach(root: HTMLElement, theme: 'dark'|'light', extra:Views = false) {
       const generation=timing==='old'?'retired':key.generation
       const expiresAtMs=stamp.expiresAtMs-(timing==='short'?1:0)
       return {stamp,ticket,generation,expiresAtMs,
-        ...(end===undefined?{estimateMs:timing==='invalid'?-1:10_800_000}:
+        ...(extra==='estimates'?timing==='long'?{complexity:5,...(key.id==='4'?{points:13,estimateMs:44_100_000}:{points:125.25,estimateMs:443_700_000})}:planned[key.id]:{}),
+        ...(end===undefined?extra==='estimates'&&timing!=='invalid'?{}:{estimateMs:timing==='invalid'?-1:10_800_000}:
           {closedAtMs:end-(timing==='invalid'?1:0),startedAtMs:end-1_800_000})}
-    }:undefined})
+    }:undefined
+    const gantt=buildGantt({runs,times})
+    if(extra==='estimates')host.times=times
     if(extra==='only-kanban')host.view='Kanban'
     else if(extra==='only-list') {
       host.view='List'
@@ -148,6 +156,7 @@ function attach(root: HTMLElement, theme: 'dark'|'light', extra:Views = false) {
       }
       return {ready:mounted.refresh(),calls}
     },
+    readOnly(){delete host.ticket;return mounted.refresh()},
     revokeOnClose() {
       host.ticket=({signal})=>{
         count++

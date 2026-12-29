@@ -1,7 +1,7 @@
 // Port of build-home/{kanban,cards}.js at be8676b3. See build.css for the original licenses.
 import type { projectPlanning } from '../../build-activity-board/src/planning.ts'
 import { button, labelled, node } from './build-dom.ts'
-import { duration, meter, type agentTags, type reading } from './build-readings.ts'
+import { duration, meter, type agentTags, type reading, type timing } from './build-readings.ts'
 import { icon } from './build-icons.ts'
 
 /** @internal */
@@ -31,6 +31,7 @@ type Kanban = {
   hue(lane: string): number
   read(row: Ticket): Reading
   tags(row: Ticket): ReturnType<typeof agentTags>
+  values(row: Ticket): ReturnType<typeof timing>
 }
 const date = (at: number) => new Date(at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
 /** @internal */
@@ -142,6 +143,28 @@ function status(row: Ticket, value?: Reading, agent?: string) {
   return line
 }
 
+const plural = (n: number, unit: string) => n + ' ' + unit + (n === 1 ? '' : 's')
+
+// V0 shows points and the estimate as text only while a ticket waits. Every card names what it knows.
+function planned(row: Ticket, board?: Kanban) {
+  const values = board ? board.values(row) : null
+  if (values === null) return
+  const { complexity, points, estimate, overridden = false } = values ?? {}
+  // Below 36 seconds, rounding would claim more than the estimate.
+  const hours = estimate === undefined ? undefined : estimate < 36_000 ? 0 : Math.round(estimate / 36_000) / 100
+  const names = [complexity === undefined ? 'Complexity unknown' : 'Complexity ' + complexity + ' of 5',
+    points === undefined ? 'Points unknown' : plural(points,'point')]
+  if (row.sec === 'plan') names.push(hours === undefined ? 'Estimate unknown'
+    : 'Estimate ' + (hours ? plural(hours,'hour') : 'less than 0.01 hours') + (overridden ? ', overridden' : ''))
+  const text = [row.sec === 'plan' && hours !== undefined ? (hours ? '≈' + hours : '<0.01') + 'h' : '',
+    (row.sec === 'plan' || row.sec === 'nq') && points !== undefined ? points + '\u00a0pts' : ''].filter(Boolean).join(' · ')
+  const mark = node('span','bd-cx' + (complexity === undefined ? ' unk' : ''),complexity === undefined ? '—' : '❶❷❸❹❺'[complexity-1])
+  if (complexity !== undefined) mark.style.setProperty('--cxh',String([145,110,80,50,25][complexity-1]))
+  mark.title = names.join(' · ')
+  mark.setAttribute('aria-hidden','true')
+  return { names, text, mark, overridden:row.sec === 'plan' && overridden }
+}
+
 /** @internal */
 export function card(row: Ticket, density: Density, open?: Open, value?: Reading,
   compactProgress: 'meter' | 'label' = 'meter', board?: Kanban) {
@@ -172,6 +195,8 @@ export function card(row: Ticket, density: Density, open?: Open, value?: Reading
     }
   }
   if (value) description.push(value.percent+'%')
+  const plan = planned(row,board)
+  if (plan) description.push(...plan.names)
   inner.title = description.filter(Boolean).join(' · ')
   if (density === 'line') {
     inner.append(node('span', 'bd-dot'), id, title)
@@ -190,14 +215,22 @@ export function card(row: Ticket, density: Density, open?: Open, value?: Reading
     top.append(glyph, id)
     const label = Model || (board && row.lane)
     if (label) top.append(node('span','kb-meta',label))
+    if (plan) top.append(plan.mark)
     inner.append(top, title)
-    if (extra.length) {
+    if (extra.length || plan?.overridden) {
       const cues = node('div', 'bd-cues')
       cues.append(...extra.map(cue))
+      if (plan?.overridden) cues.append(node('span','bd-q ovr','Estimate overridden'))
       inner.append(cues)
     }
     if (value) inner.append(meter(value))
     inner.append(line)
+    // The queue detail keeps its place. Only then do the values need a line of their own.
+    if (plan?.text) {
+      const detail = line.children[1]
+      if (detail.textContent) inner.append(node('div','kb-values',plan.text))
+      else detail.textContent = plan.text
+    }
   }
   el.append(inner)
   if (open) {
@@ -209,7 +242,7 @@ export function card(row: Ticket, density: Density, open?: Open, value?: Reading
       event.preventDefault()
       open(row, el)
     })
-  }
+  } else if (plan) labelled(el, inner.title, 'group')
   return el
 }
 

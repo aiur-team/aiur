@@ -31,6 +31,17 @@ export type RunReads = {
   read(key: Readonly<Pin>): Evidence | null
 }
 
+type Timing = {
+  stamp: BuildStamp, ticket: string, generation: string, expiresAtMs: number,
+  startedAtMs?: number, closedAtMs?: number, estimateMs?: number
+  complexity?: number, points?: number, overridden?: boolean
+}
+/**
+ * Values that the scheduling and estimate owners resolved for this ticket and plan. Kanban and Gantt can share one reader.
+ * Complexity is 1 to 5. An override is already the estimate, and overridden only marks it. Leave unknown values out.
+ */
+export type TimingRead = (key: Readonly<Ticket['identity']>) => Timing | null
+
 const count = (n: number) => Number.isSafeInteger(n) && n >= 0
 const pinFields = ['ticket','generation','run','attempt','through'] as const
 
@@ -106,6 +117,26 @@ export function reading(view: BuildView, row: Ticket, runs?: RunReads) {
     const elapsed = startedAtMs !== undefined && count(startedAtMs) && startedAtMs <= observedMs
       ? view.asOfMs - startedAtMs : undefined
     return { percent, elapsed, observedMs }
+  } catch { return }
+}
+
+/** @internal Null means no provider. A failed or refused answer is undefined.
+ * Copy the values first, because a host can reuse its object and the access check runs host code. Pass the stamp itself: a copy loses inherited fields. */
+export function timing(view: Gate, row: Ticket, reads: { times?: TimingRead }) {
+  try {
+    if (!view.current()) return
+    const read = reads.times
+    if (!read) return null
+    if (!view.current()) return
+    const value = read.call(reads,{ ...row.identity })
+    if (!value) return
+    const { stamp, ticket, generation, expiresAtMs, startedAtMs, closedAtMs, estimateMs, complexity, points, overridden } = value
+    if (ticket !== row.id || generation !== row.identity.generation ||
+        !count(expiresAtMs) || expiresAtMs < view.stamp.expiresAtMs || !view.accepts(stamp)) return
+    const estimate = estimateMs !== undefined && count(estimateMs) && estimateMs > 0 ? estimateMs : undefined
+    return { startedAtMs, closedAtMs, estimate, overridden:estimate !== undefined && overridden === true,
+      complexity:complexity !== undefined && [1,2,3,4,5].includes(complexity) ? complexity : undefined,
+      points:Number.isFinite(points) && points! >= 0 ? points : undefined }
   } catch { return }
 }
 

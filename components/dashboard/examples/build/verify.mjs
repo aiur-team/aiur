@@ -2,6 +2,7 @@ import { order,gantt,timing,late,failed,authorized,insets,zoom } from './order.m
 import { list,timeline,dense,returnToList,jumpLive,axisKeys,scope,isolated,absent,progress } from './layers.mjs'
 import { controls,assignments,triage,ticket,alternative,revoke,unsafe,invalid,permissions,retiredTicket } from './checks.mjs'
 import { tracedWork,tracing } from './traces.mjs'
+import { estimates } from './estimates.mjs'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -236,6 +237,7 @@ const pausedWorkers=phase=>async function pausedWorkers({page,width,$,hit}) {
 try {
   const links=[await tracedWork(planning),frames[1]]
   for(const width of [320,390,1440]) await run(width,width===390?'light':'dark','/build',loaded)
+  for(const width of [320,390,1440]) for(const theme of ['dark','light']) await run(width,theme,'/build',estimates,'estimates')
   await run(1182,'light','/build',filteredViews,'filters')
   const active=structuredClone(frames)
   active[4].evidence.source.phase='running'

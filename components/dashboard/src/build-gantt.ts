@@ -1,18 +1,14 @@
 // Time geometry and independent lane packing from build-home/gantt.js at be8676b3. See build-gantt.css.
 import { axisView, type Layout, type Settings } from './build-axis.ts'
-import type { BuildStamp, BuildView } from './build.ts'
+import type { BuildView } from './build.ts'
 import type { Ticket } from './build-board.ts'
 import { columns } from './build-layout.ts'
-import { day, duration, reading, type RunReads } from './build-readings.ts'
+import { day, duration, reading, timing, type RunReads, type TimingRead } from './build-readings.ts'
 
 type Item = Layout['hist']['items'][number]
 type Section = Layout['hist']
 type Interval = { start:number, end:number }
 type Segment = Interval & { y:number, height:number, idle:boolean }
-type Time = {
-  stamp: BuildStamp, ticket: string, generation: string, expiresAtMs: number,
-  startedAtMs?: number, closedAtMs?: number, estimateMs?: number
-}
 
 /**
  * The same held scope as the board. Accept the timing owner's recorded start and closure
@@ -20,26 +16,18 @@ type Time = {
  */
 export type GanttReads = {
   runs?: RunReads
-  times?(key: Readonly<Ticket['identity']>): Time | null
+  times?: TimingRead
 }
 const hour = 3_600_000, line = 32.5
 const section = (): Section => ({ height:0,labels:[],items:[] })
 const time = (n?:number): n is number => n !== undefined && Number.isSafeInteger(n) && n>=0
 
 function clock(view: BuildView, ticket: Ticket, reads: GanttReads) {
-  if (!view.current()) return
-  try {
-    const value = reads.times?.({ ...ticket.identity })
-    if (!value || !view.accepts(value.stamp) || value.ticket !== ticket.id ||
-        value.generation !== ticket.identity.generation || !time(value.expiresAtMs) ||
-        value.expiresAtMs < view.stamp.expiresAtMs) return
-    if (ticket.sec === 'hist') {
-      if (!time(value.startedAtMs) || !time(value.closedAtMs) ||
-          value.closedAtMs !== ticket.end || value.startedAtMs > value.closedAtMs) return
-      return { start:value.startedAtMs }
-    }
-    if (time(value.estimateMs) && value.estimateMs>0) return { estimate:value.estimateMs }
-  } catch { return }
+  const value = timing(view,ticket,reads)
+  if (!value) return
+  if (ticket.sec !== 'hist') return { estimate:value.estimate }
+  const { startedAtMs, closedAtMs } = value
+  if (time(startedAtMs) && time(closedAtMs) && closedAtMs === ticket.end && startedAtMs <= closedAtMs) return { start:startedAtMs }
 }
 
 function segments(times: Interval[], now: number, pph: number, span: number, padding: number) {
