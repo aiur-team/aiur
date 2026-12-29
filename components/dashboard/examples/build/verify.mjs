@@ -2,7 +2,7 @@ import { order,gantt,timing,late,failed,authorized,insets,zoom } from './order.m
 import { list,timeline,dense,returnToList,jumpLive,axisKeys,scope,isolated,absent,progress } from './layers.mjs'
 import { controls,assignments,triage,ticket,alternative,revoke,unsafe,invalid,permissions,retiredTicket } from './checks.mjs'
 import { tracedWork,tracing } from './traces.mjs'
-import { estimates } from './estimates.mjs'
+import { estimates, workerMarks } from './estimates.mjs'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -22,6 +22,7 @@ const consumer=createRequire(resolve(pkgRoot,'package.json'))
 const operator=name=>join(packages,'@aiur',name)
 const planning=consumer(operator('build-activity-board/dist/planning.js'))
 const base=readFileSync(consumer.resolve('@aiur/dashboard/build.css'),'utf8')
+const usage=readFileSync(consumer.resolve('@aiur/dashboard/build-usage.css'),'utf8')
 const body=['build','build-fonts','build-list','build-timeline','build-gantt','build-order'].map(name=>readFileSync(consumer.resolve('@aiur/dashboard/'+name+'.css'),'utf8')).join('\n')+readFileSync(consumer.resolve('@aiur/group-build-order/review.css'),'utf8')
 const compiler={nodePaths:[packages],format:'iife',bundle:true,target:'es2024',write:false,minify:true,metafile:true}
 const compiled=await esbuild.build({...compiler,stdin:{contents:installedHost(file('host.ts')),resolveDir:resolve(pkgRoot),loader:'ts'}})
@@ -53,6 +54,25 @@ async function assignedWork(){
   }})
 }
 const frames=await Promise.all([snapshot(planning),snapshot(planning,true),snapshot(planning,false,37),snapshot(planning,false,0,0),assignedWork()])
+const workerPage=stalled=>snapshot(planning,false,0,1,{configure(read) {
+  const i=read.current.members.findIndex(member=>member.id==='5')
+  const title='Keep the assigned worker visible on a ticket with a title long enough to wrap across several lines'
+  const ticket=read.activity.data.tickets[i]
+  ticket.title=title
+  read.tracker.data[i].values.title=title
+  if(stalled){
+    ticket.pauses=[]
+    const {repository,grant,revision,executor}=read.current
+    read.activity.data.attempts.push({repository,grant,revision,executor,kind:'ticket',
+      id:ticket.id,generation:ticket.generation,stalled,provider:null})
+  }
+}})
+const longTitle=await workerPage(false)
+const models=['Claude','Codex','Codex Preview',undefined].map(model=>({
+  ...longTitle,evidence:{...longTitle.evidence,model},
+}))
+const stalled=await workerPage(true)
+models.push({...stalled,evidence:{...stalled.evidence,model:'Aurora'}})
 const closures=await snapshot(planning,true,55,1,{configure(read) {
   // Seventeen new closures above the viewport. One more immediately above the selected ticket.
   for(const [index,row] of read.tracker.data.slice(-18).entries()) {
@@ -92,7 +112,7 @@ const run=async (width,theme,route,exercise,extra=false,example=frames)=>{
     const initial=extra==='only-order'?'.aiur-bo-table':extra==='only-gantt'?'.bd-card.ghist':extra==='only-list'?'.bd-list .lr[data-id]':extra==='only-graph'?'.bd-content .bd-card':'.kb .bd-card'
     await expect($(initial).first()).toBeVisible()
     await page.evaluate(()=>document.fonts.ready)
-    await exercise({page,width,$,hit,mobile,theme,extra})
+    await exercise({page,width,$,hit,mobile,theme,extra,usage})
     assert.deepEqual(errors,[])
     assert.equal(page.url(),url)
     assert.equal(await page.evaluate(()=>performance.getEntriesByType('resource').filter(e=>!e.name.startsWith('data:')).length),0)
@@ -192,7 +212,16 @@ async function cardSignals({page,width,$,hit}) {
       const label=await row.getAttribute('aria-label')
       assert(label.includes(state) && label.includes(model),label)
       assert.equal(await row.locator('[role=progressbar]').getAttribute('aria-valuenow'),'42')
-      if(size==='full')assert((await row.innerText()).includes(model))
+      if(size==='full'){
+        assert.equal(await row.locator('.kb-meta').textContent(),model)
+        assert.equal(await row.locator('.bd-ag').getAttribute('title'),model+' · '+state)
+        assert.equal(await row.locator('.bd-ag').textContent(),model[0])
+        const text=await row.innerText()
+        assert(text.includes(model) && text.includes(state),text)
+      }else{
+        assert.equal(await row.locator('.bd-ag').count(),0)
+        assert.equal(await row.locator('.bd-lg').textContent(),model[0])
+      }
       assert(await row.locator('.bd-title').evaluate(el=>el.clientWidth>24 && el.clientHeight>0))
     }
   }
@@ -200,7 +229,7 @@ async function cardSignals({page,width,$,hit}) {
   assert.equal(await hue($('.bd-content [data-id="2"]')),docs)
   await hit('[data-v=kanban]')
   assert(await page.evaluate(()=>window.view.alter('wrong-attempt')))
-  assert.equal(await $('.kb .ag-active,.kb .bd-lg,.kb [role=progressbar]').count(),0)
+  assert.equal(await $('.kb .ag-active,.kb .bd-lg,.kb .bd-ag,.kb [role=progressbar]').count(),0)
   assert.doesNotMatch(await card(5).getAttribute('aria-label'),/Aurora|Running/)
   assert.match(await card(5).getAttribute('aria-label'),/Paused/)
 }
@@ -238,6 +267,10 @@ try {
   const links=[await tracedWork(planning),frames[1]]
   for(const width of [320,390,1440]) await run(width,width===390?'light':'dark','/build',loaded)
   for(const width of [320,390,1440]) for(const theme of ['dark','light']) await run(width,theme,'/build',estimates,'estimates')
+  for(const width of [320,390,1440]) for(const theme of ['dark','light']){
+    await run(width,theme,'/build',workerMarks,'estimates',models)
+    await run(width,theme,'/build',workerMarks,'only-kanban',models)
+  }
   await run(1182,'light','/build',filteredViews,'filters')
   const active=structuredClone(frames)
   active[4].evidence.source.phase='running'

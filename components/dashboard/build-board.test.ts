@@ -95,7 +95,12 @@ test('Kanban shares an authorized model without a percentage and forgets it on r
   t.after(board.dispose)
   const row = () => root.querySelector('.bd-card.now')!
   const details = () => row().querySelector('.bd-in')!.title
+  const badge = () => root.querySelector('.bd-ag')
   assert.equal(row().querySelector('.kb-meta')?.textContent,'Aurora')
+  assert.equal(root.querySelectorAll('.bd-ag').length,1)
+  assert.equal(badge()?.getAttribute('aria-hidden'),'true')
+  assert.equal(badge()?.title,'Aurora · Paused')
+  assert.equal(badge()?.querySelector('.ax-mono')?.textContent,'A')
   assert.match(details(),/Paused.*Model Aurora/)
   assert.doesNotMatch(details(),/Running|%|sample-run/)
   assert.equal(row().querySelector('.bd-bar,.bd-cx'),null)
@@ -104,11 +109,27 @@ test('Kanban shares an authorized model without a percentage and forgets it on r
   assert(board.refresh())
   assert.equal(row().querySelector('.kb-meta')?.textContent,'general')
   assert.doesNotMatch(details(),/Model|Aurora|untrusted/)
+  assert.equal(badge(),null)
   model = 'Sol'
   evidence.key.attempt = 'replaced'
   assert(board.refresh())
   assert.doesNotMatch(details(),/Sol|Model/)
+  assert.equal(badge(),null)
   assert.equal(reads,3)
+  evidence.key.attempt = assigned.attempt
+  model = '🛰 Operator'
+  assert(board.refresh())
+  assert.equal(badge()?.querySelector('.ax-mono')?.textContent,'🛰')
+  evidence.source.freshness = 'stale'
+  assert(board.refresh())
+  assert.equal(badge(),null)
+  assert.doesNotMatch(details(),/Operator|Model/)
+  assert.equal(reads,5)
+  evidence.source.freshness = 'fresh'
+  assert(board.refresh())
+  assert.equal(badge()?.title,'🛰 Operator · Paused')
+  assert.equal(reads,6)
   life.abort()
   assert.equal(root.querySelector('.kb'),null)
+  assert.equal(badge(),null)
 })

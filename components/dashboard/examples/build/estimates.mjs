@@ -1,6 +1,81 @@
 // Known values on Kanban cards, through the installed packages. The same reader serves Gantt.
 import assert from 'node:assert/strict'
 
+export async function workerMarks({page,$,hit,extra,usage}) {
+  await hit('[data-ksize=full]')
+  const card=$('.kb .bd-card[data-id="5"]')
+  const mark=card.locator('.bd-ag'), symbol=mark.locator('.ax-mono')
+  const size=()=>card.evaluate(el=>[el.offsetWidth,el.offsetHeight])
+  const image=()=>symbol.evaluate(el=>getComputedStyle(el).backgroundImage)
+  const original=await size()
+  assert.equal(await mark.count(),1)
+  assert.equal(await mark.getAttribute('aria-hidden'),'true')
+  assert.equal(await symbol.textContent(),'C')
+  assert.equal(await image(),'none')
+  assert.equal(await card.locator('[tabindex],button,a').count(),0)
+  assert.match(await card.getAttribute('aria-label'),/Paused.*Model Claude/)
+  if(extra==='estimates')assert.equal(await card.locator('.bd-cx').textContent(),'❹')
+  const geometry=await card.evaluate(el=>{
+    const mark=el.querySelector('.bd-ag'), box=mark.getBoundingClientRect()
+    const occupants=[...el.querySelectorAll('.bd-id,.kb-meta,.bd-cx,.bd-status > span:first-child')]
+    const clipped=()=>occupants.filter(part=>{
+      const r=part.getBoundingClientRect()
+      return !r.width || !r.height || part.scrollWidth>part.clientWidth+1 ||
+        (r.right>box.left && r.top<box.bottom && r.bottom>box.top)
+    }).map(part=>part.textContent)
+    const cut=clipped()
+    // Stress the same layout with a repository-sized number, then restore the host's labels.
+    const id=el.querySelector('.bd-id'), name=el.querySelector('.kb-meta')
+    const original=[id.textContent,name.textContent]
+    try {
+      id.textContent='#10206'
+      if(!el.querySelector('.bd-cx'))name.textContent='Gemini 3'
+      cut.push(...clipped())
+    } finally {
+      [id.textContent,name.textContent]=original
+    }
+    return {
+      round:Math.abs(box.width-1.85*parseFloat(getComputedStyle(mark).fontSize))<.1 && box.height===box.width,
+      interactive:getComputedStyle(mark).pointerEvents,cut,
+    }
+  })
+  assert.deepEqual(geometry,{round:true,interactive:'none',cut:[]})
+  await card.press('Enter')
+  await $('dialog').waitFor()
+  await page.keyboard.press('Escape')
+  assert(await card.evaluate(el=>document.activeElement===el))
+
+  // The optional meter stylesheet supplies the two bundled icons. A similar name is still a letter.
+  await page.addStyleTag({content:usage})
+  const first=await image()
+  assert.match(first,/^url\("data:image\/svg\+xml/)
+  const update=i=>page.evaluate(index=>window.view.update(index),i)
+  assert(await update(1))
+  assert.equal(await mark.getAttribute('title'),'Codex · Paused')
+  assert.match(await image(),/^url\("data:image\/svg\+xml/)
+  assert.notEqual(await image(),first)
+  assert.deepEqual(await size(),original)
+  assert(await update(2))
+  assert.equal(await image(),'none')
+  assert.equal(await symbol.textContent(),'C')
+  assert(await update(3))
+  assert.equal(await mark.count(),0)
+  assert.deepEqual(await size(),original)
+  for(const key of ['wrong-attempt','stale','wrong-grant']){
+    assert(await update(0))
+    assert.equal(await mark.count(),1)
+    assert(await page.evaluate(name=>window.view.alter(name),key))
+    assert.equal(await mark.count(),0)
+    assert.doesNotMatch(await card.getAttribute('aria-label'),/Claude|Model/)
+  }
+  assert(await update(4))
+  assert.equal(await mark.getAttribute('title'),'Aurora · Stalled')
+  assert.match(await card.locator('.bd-status').innerText(),/Stalled/)
+  assert.match(await card.getAttribute('aria-label'),/Stalled.*Model Aurora/)
+  await page.evaluate(()=>window.view.revoke())
+  assert.equal(await $('.kb .bd-ag,.kb .kb-meta').count(),0)
+}
+
 export async function estimates({page,width,$,hit}) {
   const card=id=>$('.kb [data-id="'+id+'"]')
   const mark=id=>card(id).locator('.bd-cx').textContent()
