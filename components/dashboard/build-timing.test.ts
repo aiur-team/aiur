@@ -51,7 +51,10 @@ const known = {
 test('Kanban shows known complexity, points and estimates next to the queue status', async t => {
   const h = await display(t,known)
   for (const column of ['nq','hist']) h.root.all().find(item=>item.dataset.kcol === column)!.dispatchEvent(new Event('click'))
-  assert.deepEqual(['1','2','3','5','6'].map(id=>h.part(id,'.bd-cx')?.textContent),['❶','❺','❸','❹','❷'])
+  const digits = ['1','2','3','5','6'].map(id=>h.part(id,'.bd-cx')!.all().map(item=>item.textContent).join(''))
+  assert.deepEqual(digits,['1','5','3','4','2'])
+  assert.equal(h.part('5','.bd-cx')!.getAttribute('aria-hidden'),'true')
+  assert.match(h.part('5','.bd-cx')!.title,/Complexity 4 of 5 · 3 points/)
   // The status keeps its own detail, so the values need another line here.
   assert.equal(h.part('2','.bd-status')!.children[1].textContent,'Outside this view')
   assert.equal(h.part('2','.kb-values')!.textContent,'≈3h · 8\u00a0pts')

@@ -1795,13 +1795,15 @@ dialog.tk-backdrop::backdrop {
   background-color: var(--surface) !important;
 } :scope[data-theme="light"] .bd-card.now.ag-idle .bd-in {
   background-color: var(--surface) !important;
-} .bd-card.now.ag-idle .bd-ic, .bd-card.now.ag-idle .bd-cx, .bd-card.now.ag-idle .bd-ag {
+} .bd-card.now.ag-idle .bd-ic, .bd-card.now.ag-idle .bd-cx.unk, .bd-card.now.ag-idle .bd-ag {
   filter: grayscale(1);
   opacity: .7 !important;
+} .bd-card.now.ag-idle .bd-cx:not(.unk) {
+  filter: grayscale(1);
 } .bd-cx {
   color: oklch(.74 .13 var(--cxh, 80)) !important;
 } :scope[data-theme="light"] .bd-cx {
-  color: oklch(.6 .14 var(--cxh, 80)) !important;
+  color: oklch(.49 .14 var(--cxh, 80)) !important;
 }
 @media (max-width: 480px) {
   [data-node="build-root"].feature-list [data-node="bd-usage"] { display: none; }
@@ -1954,6 +1956,17 @@ button.aiur-shell__item { font: revert-layer; min-width: 0; }
 :scope[data-palette] .kb .bd-card.unsorted { --ec: var(--muted); }
 .kb-meta { margin-left: auto; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 600 .74em "Aiur Build JetBrains Mono", monospace; color: var(--muted); }
 .kb-meta + .bd-cx { margin-left: .35em; }
+.kb .bd-cx:not(.unk) { width: .88em; height: .88em; border-radius: 50%; background: currentColor; }
+.kb .bd-cx > b {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  color: var(--bg);
+  font: 700 .73em/1 "Aiur Build JetBrains Mono", monospace;
+}
+@media (forced-colors: active) {
+  .kb .bd-cx:not(.unk) { outline: 1px solid CanvasText; outline-offset: -1px; }
+}
 .kb .has-ag .bd-id { flex-shrink: 0; max-width: 45%; }
 .kb .has-ag .kb-meta:last-child { margin-right: 1.25em; }
 .kb .bd-ag {
