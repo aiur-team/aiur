@@ -23,9 +23,10 @@ Release 5 goes live on another target, then on the right one while nobody listen
 
 1. Keep `deferrals`, `deferralReceipts` and `priority` in the ticket record that [`reconcileTicket`](../src/reconcile.ts) uses. Keep one record per scope, ticket and generation. A ticket that opens again starts a new one without the old holds. One lock covers the record and the caller's grant. `priority` is a copy of what the queue shows, with its record of the last proposal that it applied in `applied`.
 2. Call `deferTicket` with a reason, a review time and the end. Give `step` to hold only that step. To renew a hold, name its version in `replaces`.
-3. Call `checkDeferrals` after an event, after a restart and at `nextCheckAtMs`. `catchUpMs` changes the five minutes. After `withheld` or `uncertain`, call it again within the same interval.
-4. If the result has `restore`, ask the queue for this rank. See [what the queue must check](#apply-a-proposal-in-the-queue). If the queue misses it, the check at `nextCheckAtMs` proposes it again without an event. That stops when `priority` shows the rank, `applied` or a newer decision, and then `nextCheckAtMs` is gone too.
-5. Ask [`decide`](../src/decide.ts) what may happen next. Admission and launch stay with their owners.
+3. In the step that saves a new or renewed hold, also save the time of its first check. That is the date of a `date` end or five minutes from now, whichever is earlier, or the check that is already planned if that comes first. Do this before you wait for any event, because the first event can be the one that gets lost. If the host cannot start a check at a saved time, it must say so when someone asks for a hold.
+4. Call `checkDeferrals` at that time, after an event, after a restart and at `nextCheckAtMs`. `catchUpMs` changes the five minutes. After `withheld` or `uncertain`, call it again within the same interval. Save each new `nextCheckAtMs`. The old one stays due until a check has answered.
+5. If the result has `restore`, ask the queue for this rank. See [what the queue must check](#apply-a-proposal-in-the-queue). If the queue misses it, the check at `nextCheckAtMs` proposes it again without an event. That stops when `priority` shows the rank, `applied` or a newer decision, and then `nextCheckAtMs` is gone too.
+6. Ask [`decide`](../src/decide.ts) what may happen next. Admission and launch stay with their owners.
 
 ## Apply a proposal in the queue
 
@@ -39,7 +40,19 @@ A proposal can reach the queue late, also after a newer one. Comparing it with t
 
 Only then it saves the rank and `applied` together. Otherwise it changes nothing. A pause, a block or a missing prerequisite does not stop the rank from returning. Those stops belong to admission, so a returned rank starts nothing.
 
-`applyRestore` in the [example](deferral.mts) shows this with a simulated queue. It works because the example keeps the rank in the ticket record. A queue with its own store needs another way to make this one step, and that is not part of this package.
+[`restoreRank`](../../group-queue/src/restore.ts) of `@aiur/group-queue` makes these checks for a queue that uses `commitQueue`. Send it the proposal with the work key and the ticket. One lock must cover the queue, its grant and the ticket record. If they are in different stores, do not use it.
+
+| Answer | What the host does |
+| --- | --- |
+| A receipt with `applied` | Nothing more. The rank returned with this queue revision |
+| A receipt with `superseded` | Nothing more. A newer decision counts, and the queue kept its order |
+| `unavailable` | Send the same request again. The receipt answers if the first one was saved |
+| `stale` | Do not send it again. Wait for the next check |
+| `denied`, `invalid` or `conflict` | Show it to a person. Nothing moved |
+
+A rank is a place in the queue. If other work was added or finished in the meantime, the ticket returns to the same place, not between the same neighbours. A ticket whose return would split or reorder a group gets `invalid`.
+
+The [restore tests](../../group-queue/src/restore.test.ts) run this without any event. The release is missed, the first delivery fails, and the saved check times still bring the ticket back once. `applyRestore` in the [example](deferral.mts) shows the same checks with a simulated queue.
 
 ## What you can rely on
 
