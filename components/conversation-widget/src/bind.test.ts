@@ -311,7 +311,7 @@ type Bind = typeof bindComposer
 async function histories(bindWith: Bind) {
   const steps = ['type', 'send', 'accept', 'refuse', 'lose', 'switch', 'restart'] as const, faults = new Set<string>()
   let count = 0, published = 0
-  for (let code = 0; code < steps.length ** 6; code++) {
+  function* replay(code: number) {
     let drafts = new Map<string, SavedDraft>(), turn = 0, words = 0, active!: ReturnType<Bind>
     const input = new Input(), open: { text: string, message: OutgoingMessage, resolve(answer: SendReply): void }[] = [], known = new Map<string, SendReply>(), typed = [new Map<string, string>(), new Map<string, string>()]
     const keyOf = ({ draftId, version }: { draftId: string, version: number }) => draftId + '/' + version, sentKeys = new Set<string>(), done = new Set<string>()
@@ -333,13 +333,24 @@ async function histories(bindWith: Bind) {
         if (step === 'accept') done.add(text)
         resolve(answer)
       }
-      for (let tick = 0; tick < 12; tick++) await null
+      yield
       // The newest words of this account are in the input until they were published.
       const [mine] = typed[turn].keys()
       if (mine && !done.has(mine) && input.value !== mine) faults.add('words lost')
       if (input.value && input.value !== mine) faults.add('words of another draft')
     }
     count++
+  }
+
+  // Histories own separate inputs, stores and replies. Share only the wait between an action and its check.
+  const total = steps.length ** 6, batchSize = 32
+  for (let first = 0; first < total; first += batchSize) {
+    const batch = Array.from({ length: Math.min(batchSize, total - first) }, (_, i) => replay(first + i))
+    while (true) {
+      const finished = batch.map(history => history.next().done)
+      if (finished.every(Boolean)) break
+      for (let tick = 0; tick < 12; tick++) await null
+    }
   }
   return { count, published, faults: [...faults].sort() }
 }
@@ -361,5 +372,7 @@ test('negative control: a composer that compares text and tries again fails the 
       return { status: 'accepted', messageId: 'm' }
     },
   })
-  assert.deepEqual((await histories(direct)).faults, ['sent twice', 'words lost', 'words of another draft'])
+  const { count, faults } = await histories(direct)
+  assert.equal(count, 7 ** 6)
+  assert.deepEqual(faults, ['sent twice', 'words lost', 'words of another draft'])
 })
