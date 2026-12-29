@@ -45,6 +45,22 @@ node --test components/group-scheduler/examples/{team,prepare}.test.mts
 
 The tests use a real journal, two private Git worktrees, one reusable setup and a local bare remote. They substitute packet content, issue comments and worker replies. The default host runs `node docs/v1.mts assign` from the trusted clean lead checkout. No provider starts here. See [the supervised runs](../../../docs/research/2026-12-27-v0-outcomes/maintainers.md) for live ticket evidence.
 
+## A selected ticket keeps declining
+
+Suppose A and B can use the last slot. A's ticket check finds a local hold. Add an optional [preflight](selection.mts) to the lead. It can try B in this pass before reserving anything. The original planner still ranks every choice and counts every open PR and dependency.
+
+```ts
+const preflight = { pass, history, inspect, threshold: 3, cooldown: 3 }
+const { ready, held } = await prepareTeam(batch, catalog, steps, { ...host, preflight })
+```
+
+- **Inspect** a fresh ticket by its immutable ID, number and update. Return `declined` only for a definite ticket-wide refusal before any attempt. Use `unknown` for incomplete evidence. `eligible` still needs all normal live checks. Leave reviews and repairs on their existing routes.
+- **Recover** on the original operation key after an uncertain write. Include every occupied or unresolved scope in `batch.claimed`. Silence, a changed grant or a missing receipt cannot free a place. The planner never retries a write.
+- **Count** one decline per pass. Keep one `history = new Map()` per repository and serialized lead. Use a positive, increasing pass number, repeating it on replay. Keep the same issue update and base within a pass. Losing this advisory history loses the cooldown. The work journal still owns reservations.
+- **Notify** on `selection stalled` in `held`. Send [Alerts](../../incident-alerts/src/signal.ts) the ticket, evidence and next check with a stable event ID for that pass. The [exercise](selection.test.mts) shows one notice despite replay. By default the third decline signals once. Wait three passes before checking again, or check a new revision immediately. An eligible check resets the counter.
+
+Try `node --test components/group-scheduler/examples/selection.test.mts`. The journal and Alerts grouping are real. Reviews, project checks, workspaces, publication and time are local fixtures.
+
 ## Pick up work on another machine
 
 For a fresh TypeScript writer on Aiur, use a trusted Node 24 checkout at the assigned commit. The reader can be detached with a local origin. Keep it clean and separate from the writing clone. This supervised example starts no agent and makes no network calls.

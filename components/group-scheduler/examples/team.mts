@@ -1,4 +1,5 @@
 import { type Assignment, type openDesk } from '../../work-claims/examples/desk.mts'
+import { type Preflight, selectTeam } from './selection.mts'
 import { type Batch, type Job, planTeam } from './maintainers.mts'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -57,6 +58,7 @@ export type Step = Pick<Brief, 'scope' | 'stop' | 'check' | 'languages'> & {
 /** Use the desk clock throughout. Bound every callback by its deadline and reconcile uncertain effects. */
 export type Host = {
   desk: Desk
+  preflight?: Preflight
   repoId: string
   now(): number
   /** Recheck ticket, holds, PR head, worker identity, permissions and funding. A newly reserved review stops a repair. */
@@ -155,7 +157,11 @@ async function prepareOne(job: Choice, step: Step, host: Host, window: Window) {
  */
 export async function prepareTeam(snapshot: Batch, catalog: Catalog, steps: ReadonlyMap<number, Step>, host: Host): Promise<Result> {
   const batch = structuredClone(snapshot)
-  const plan = planTeam(batch, catalog, host.now())
+  const plan = host.preflight ? selectTeam(batch, catalog, host.now.bind(host), host.preflight, number => {
+    const op = steps.get(number)?.op
+    if (!op || [...steps.values()].filter(step => step.op === op).length !== 1) return 'check operation'
+    if (host.desk.lookup(op)) return 'recover existing operation'
+  }) : planTeam(batch, catalog, host.now())
   const result: Result = { ready: [], held: [...plan.held] }
   if (plan.problem) return { ...result, problem: plan.problem }
   const drafts = plan.choices.map(job => structuredClone(steps.get(job.number)))
