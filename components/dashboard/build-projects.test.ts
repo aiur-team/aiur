@@ -113,15 +113,36 @@ test('a request opens only the project that it names', async t => {
   }
 })
 
-test('a request that matches two instances is ambiguous', async t => {
-  const h = await setup(t,[],{ requested:{ project:'studio/a',repository:'studio/a' } })
-  const { binding } = frames.get('studio/a')!
-  const base = { project:'studio/a',repository:'studio/a',grant:binding.grant,grantRevision:'a' }
-  for (const requested of [{ project:'studio/a',repository:'studio/a' },{ project:'studio/a',repository:'studio/a',instance:'two' }]) {
-    const next = await setup(t,[],{ requested,list:()=>({ ...viewer,expiresAtMs:h.state.expiresAtMs,projects:[
-      { ...base,instance:'one',name:'One' },{ ...base,instance:'two',name:'Two' }] }) })
-    assert.equal(next.openings.length,'instance' in requested ? 1 : 0)
-    if ('instance' in requested) assert.equal(next.openings[0].choice.instance,'two')
+test('an automatic opening needs the same single match until the last list', async t => {
+  const from = await setup(t), [a,b] = from.choices, asked = { project:a.project,repository:a.repository }
+  const one = { ...a,instance:'one',name:'One' }, two = { ...a,instance:'two',name:'Two' }
+  const cases: [BuildProjects['requested'],ProjectChoice[],ProjectChoice[] | null,string[],RegExp?][] = [
+    [asked,[one,two],[one,two],[],/not available/],
+    [{ ...asked,instance:'two' },[one,two],[one,two],['Two']],
+    [asked,[one],[one,two],[],/not available/],
+    [asked,[one],[two],[],/not available/],
+    [asked,[one],[one,b],['One']],
+    [undefined,[one],[one,b],[],/Choose a project to open/],
+    [undefined,[one],[b],[],/not available/],
+    [undefined,[one],[{ ...one,grantRevision:'b' }],['One']],
+    [undefined,[one],[],[],/No projects/],
+    [undefined,[one],null,[],/unavailable/],
+  ]
+  for (const [index,[requested,first,last,opened,message]] of cases.entries()) for (const nested of [false,true]) {
+    const next = await setup(t,[],{ requested,list:() => null }), at = index + String(nested)
+    reports(next,/Projects unavailable/)
+    let reads = 0
+    next.host.list = () => {
+      const projects = ++reads === 1 ? first : last
+      if (nested && reads === 2) next.view.refresh()
+      return projects && { ...viewer,expiresAtMs:from.state.expiresAtMs,projects }
+    }
+    await next.show(null)
+    assert.deepEqual(next.openings.map(item => item.choice.name),opened,at)
+    if (message) reports(next,message)
+    else assert.equal(next.openings[0].choice.grantRevision,last![0].grantRevision,at)
+    // The operator can still open what the last list offers.
+    if (!opened.length && last?.length) { await next.pick(last[0].name); assert.equal(next.name(),last[0].name,at) }
   }
 })
 
@@ -140,13 +161,6 @@ test('losing the open project clears it and never opens the last one', async t =
   assert.equal(h.openings.length,1)
   await h.pick('Project B')
   assert.equal(h.name(),'Project B')
-})
-
-test('a removed project stays closed when only one was ever offered', async t => {
-  const h = await setup(t)
-  await h.show([h.choices[0]])
-  assert.equal(h.openings.length,0)
-  assert.deepEqual(h.offered(),['Project A'])
 })
 
 test('A to B to A uses a new mount and ignores every old view and answer', async t => {
@@ -350,15 +364,6 @@ test('a refresh that removes a project settles an unanswered earlier choice', as
   }
 })
 
-test('refresh updates the open Build view', async t => {
-  const h = await setup(t)
-  await h.pick('Project A')
-  const drawn = h.views.length
-  assert(h.view.refresh())
-  assert.equal(h.views.length,drawn+1)
-  assert.equal(h.openings.length,1)
-})
-
 test('the message matches the list that is shown', async t => {
   const h = await setup(t)
   await h.pick('Project A')
@@ -371,23 +376,16 @@ test('the message matches the list that is shown', async t => {
   assert.equal(h.openings.length,1)
 })
 
-test('a list that arrives later still opens the sole project', async t => {
-  const h = await setup(t,[])
-  h.state.choices = null
-  h.view.refresh()
-  assert.match(h.note()!,/Projects unavailable/)
-  await h.show((await setup(t,['A'])).choices)
-  assert.equal(h.boards(),1)
-})
-
 test('a stale button checks the current list', async t => {
   const h = await setup(t)
   const [first] = h.root.querySelectorAll('.bp-choice')
   h.state.choices = [h.choices[1]]
   first.dispatchEvent(new Event('click'))
   await h.settled()
-  assert.equal(h.openings.length,0)
   reports(h,/not available/)
+  await h.show([h.choices[0]])
+  assert.deepEqual(h.offered(),['Project A'])
+  assert.equal(h.openings.length,0,'one that remains does not open by itself')
 })
 
 test('the list expires by itself', async t => {
@@ -917,13 +915,15 @@ test('a target that is removed while the old project ends is never opened', asyn
   }
 })
 
-test('a refresh keeps an open menu and its focus', async t => {
+test('a refresh updates Build and keeps an open menu and its focus', async t => {
   const h = await setup(t)
   await h.pick('Project A')
+  const drawn = h.views.length
   h.toggle()
   const button = h.root.querySelectorAll('.bp-choice')[1]
   button.focus()
-  h.view.refresh()
+  assert(h.view.refresh())
+  assert.deepEqual([h.views.length,h.openings.length],[drawn+1,1])
   assert(h.picker())
   assert.equal(h.root.querySelectorAll('.bp-choice')[1],button)
   assert.equal(document.activeElement as unknown,button)

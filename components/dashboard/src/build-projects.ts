@@ -34,6 +34,7 @@ type Opening = { choice: Readonly<ProjectChoice>, life: AbortController, signal:
 
 const unavailable = 'Projects unavailable.', none = 'No projects are available.'
 const missing = 'That project is not available. Choose another.'
+const several = 'Choose a project to open Build.'
 const fields = ['actor','account','project','repository','instance','grantRevision','executor','epoch','grant'] as const
 const named = (value: unknown): value is string => typeof value === 'string' && !!value.trim()
 const count = (value: number) => Number.isSafeInteger(value) && value >= 0
@@ -210,7 +211,15 @@ export function mountBuildProjects(root: HTMLElement, host: BuildProjects) {
     return held.some(row => sameProject(row.choice,choice)) ? 'Choose a project with a unique label.' : gone
   }
 
-  async function start(target: Identity) {
+  // The single project that may open without a click.
+  function automatic() {
+    if (!requested) return held?.length === 1 ? held[0].choice : undefined
+    const matches = held?.filter(({ choice }) => choice.project === requested.project &&
+      choice.repository === requested.repository && (requested.instance === undefined || choice.instance === requested.instance))
+    return matches?.length === 1 && matches[0].available ? matches[0].choice : undefined
+  }
+
+  async function start(target: Identity, clicked = true) {
     const mine = ++turn, click = clicks, inside = frame.contains(document.activeElement)
     untouched = false
     retire()
@@ -218,8 +227,8 @@ export function mountBuildProjects(root: HTMLElement, host: BuildProjects) {
     // A newer click counts even if its project is gone, because it already told the operator so.
     if (mine !== turn || !read() || mine !== turn || click !== clicks) return
     const choice = find(target)
-    if (!choice) {
-      notice = reason(target,missing)
+    if (!choice || !clicked && !automatic()) {
+      notice = !choice ? reason(target,missing) : requested ? missing : several
       return draw(inside)
     }
     // One signal for both ends, so an older abort listener cannot reach Build after the session ended.
@@ -303,14 +312,11 @@ export function mountBuildProjects(root: HTMLElement, host: BuildProjects) {
       if (!sameGrant(latest,active.choice)) return void start(latest)
       return draw()
     }
-    const sole = held.length === 1 ? held[0].choice : undefined
-    const matches = held.filter(({ choice }) => requested && choice.project === requested.project &&
-      choice.repository === requested.repository && (requested.instance === undefined || choice.instance === requested.instance))
-    const first = requested ? matches.length === 1 && matches[0].available ? matches[0].choice : undefined : sole
-    if (untouched && first) return void start(first)
+    const first = untouched && automatic()
+    if (first) return void start(first,false)
     if (!held.length) notice = none
     else if (untouched && requested) notice = missing
-    else if (untouched || notice === unavailable || notice === none) notice = 'Choose a project to open Build.'
+    else if (untouched || notice === unavailable || notice === none) notice = several
     if (requested || held.length) untouched = false
     draw()
   }

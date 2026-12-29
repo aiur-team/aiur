@@ -26,7 +26,7 @@ const projects = mountBuildProjects(root, {
 
 ## What the viewer sees
 
-A sole project opens by itself unless `requested` names another. With several, the viewer picks. An unknown, removed or ambiguous request shows the list. No other project opens in its place, even if one remains.
+A sole project opens by itself unless `requested` names another. With several, the viewer picks. An unknown, removed or ambiguous request shows the list. No other project opens in its place, even if one remains. The list is read again just before an automatic opening. If a second match is there, the viewer picks.
 
 The old view ends before the next project is asked for. Each choice starts in the normal view without the last filters or ticket. Only the light or dark choice carries over. A late answer is ignored.
 
