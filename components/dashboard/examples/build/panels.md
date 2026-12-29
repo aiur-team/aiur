@@ -26,9 +26,9 @@ Omit either panel package or any slot. The two fleet slots share one read per re
 The host that sends GitHub calls keeps two records of each reply. `settleCall` from `@aiur/github-access/admission` updates the ledger. A dated reading feeds this panel.
 
 - **Save** · Keep the percentage used from the reply’s limit and remaining count, the time it arrived and its reset. Add one reading for each settled reply, with a higher revision. The admission receipt has no limit, so take it from the reply.
-- **Missing reset** · Save `null`. Never guess a time. The panel shows a dated unknown, even with a high remaining count. A later reply with a reset restores the balance.
-- **Next call** · Ask `admitCall`, never the panel. An unknown window lets one recovery read out at a time. A spent pool holds only itself. A shared cooldown holds both pools, and the panel can still show a balance.
-- **View** · Read saved readings only. A repaint or a new mount reads them once. Opening the panel, returning to the tab and age alone read nothing.
+- **Missing reset** · Save `null`. Never guess a time. The panel shows a dated unknown, even with a high remaining count. A later reply with a reset restores the balance. If both arrive in the same millisecond, the balance stays unknown until the next reading.
+- **Next call** · Ask `admitCall`, never the panel. An unknown window lets out one recovery read. If it has no reply for 60 seconds, another may go. A spent pool holds only itself. A shared cooldown holds both pools, and the panel can still show a balance.
+- **View** · Read saved readings only. A repaint or a new mount reads them once. Opening the panel, returning to the tab and age alone read nothing. If only `quota:read` ends, return `forbidden` to lock this panel. Loss of all access still ends the host, as described under Scope.
 
 This check runs the real admission, reconciler and panel with a simulated store, clock, browser and GitHub:
 

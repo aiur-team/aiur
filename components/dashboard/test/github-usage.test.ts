@@ -13,17 +13,15 @@ import { simulatedDOM } from './simulated-dom.ts'
 const second = 1000, minute = 60 * second, hour = 60 * minute
 const limits = { actorPerHour: 100, idlePerHour: 0, keepForForeground: 0 }
 const names = { core: 'REST', graphql: 'GraphQL' }
-// Two host errors that this trace must notice.
-type Mistake = 'guess a missing reset' | 'probe for a view'
 // The parts of one GitHub reply that the host reads. Reset and retry are in seconds of this trace.
-type Reply = { limited?: boolean, remaining: number, reset?: number, retry?: number }
+type Reply = { limited?: boolean, limit: number, remaining: number, reset?: number, retry?: number }
 
 // One GitHub account with its saved ledger and readings, and one viewer with a quota:read grant.
-async function fixture(t: TestContext, mistake?: Mistake) {
+async function fixture(t: TestContext, guessReset: boolean) {
   const root = simulatedDOM(t), frame = await snapshot({ planningInput, projectPlanning })
   const start = frame.now, ledger = new Map<string, string>(), readings: MeterSource['readings'][number][] = []
-  const counts = { decisions: 0, calls: 0, reads: 0 }
-  let now = start, permission = 'quota:read'
+  const counts = { decisions: 0, calls: 0, reads: 0 }, sent = new Map<string, Pool>()
+  let now = start, permission = 'quota:read', probing = false
   const store = {
     // Kept as text, so each decision acts like a new process.
     transact<T>(quotaRef: string, decide: (state: QuotaState, nowMs: number) => T) {
@@ -40,16 +38,18 @@ async function fixture(t: TestContext, mistake?: Mistake) {
     if (receipt.kind === 'deferred') return receipt.causes.map(({ cause, untilMs }) => cause + ' ' + (untilMs - start) / second)
     if (receipt.kind !== 'admitted') return receipt.kind
     counts.calls++
+    sent.set(op, pool)
     return { left: receipt.remaining }
   }
-  // The host reads each reply twice: as hints for the ledger and as a dated percentage for the meter.
-  function reply(pool: Pool, op: string, { limited = false, remaining, reset, retry }: Reply) {
+  // The host reads each reply twice: as hints for the ledger and as a dated percentage for the meter of the pool it called.
+  function reply(op: string, { limited = false, limit, remaining, reset, retry }: Reply) {
+    const pool = sent.get(op)
+    if (!pool) assert.fail('No such call')
     const resetAtMs = reset === undefined ? undefined : start + reset * second
     const retryAfterMs = retry === undefined ? undefined : retry * second
     const { kind } = settleCall({ quotaRef: 'account', op, hints: { limited, remaining, resetAtMs, retryAfterMs } }, store)
-    const guess = mistake === 'guess a missing reset' ? now + hour : null
     if (kind === 'settled') readings.push({ kind: names[pool], revision: readings.length, observedMs: now,
-      resetMs: resetAtMs ?? guess, usedPercent: (5000 - remaining) / 50 })
+      resetMs: resetAtMs ?? (guessReset ? now + hour : null), usedPercent: 100 * (limit - remaining) / limit })
     return kind
   }
 
@@ -58,7 +58,7 @@ async function fixture(t: TestContext, mistake?: Mistake) {
   // The host projection uses saved readings and the grant. It never opens the ledger or asks for a call.
   function project() {
     counts.reads++
-    if (mistake === 'probe for a view') send('viewer', 'core', 'view-' + counts.reads)
+    if (probing) send('viewer', 'core', 'view-' + counts.reads)
     const result = mergeReadings({ nowMs: now, maxAgeMs: minute, required: Object.values(names).map(kind => ({ kind })) },
       [{ provider: 'GitHub', host: 'local', alias: 'Bot', accountRef: 'private', permission, rank: 1, readings }])
     if (typeof result === 'string') return result
@@ -81,6 +81,9 @@ async function fixture(t: TestContext, mistake?: Mistake) {
     if (view === 'invalidRoute') assert.fail('Invalid mount')
     return view
   }
+  // Every saved charge: who pays, the units, whether its reply came and when its known window resets.
+  const debits = () => (JSON.parse(ledger.get('account')!) as QuotaState).debits.map(({ op, actor, units, settled, windowMs }) =>
+    [op, actor, units, settled ? 'done' : 'out', windowMs && (windowMs - start) / second])
   let view = mount()
   await settled()
 
@@ -88,8 +91,15 @@ async function fixture(t: TestContext, mistake?: Mistake) {
   const text = (name: string) => [...new Set(root.querySelectorAll('.' + name))].map(item => item.textContent)
   // What the viewer can read for each window: balance, reset and date.
   const meter = () => text('ax-acc').map((date, i) => [text('ax-pc')[i], text('ax-rs')[i], date].join(' | '))
-  // Repaint, open, hide and mount again, each counted apart. None may decide, call or change the ledger.
-  async function look() {
+  const heading = () => root.querySelector('.api')?.querySelector('.ax-uh')
+  function shows(expected: string[] | 'locked', when: string) {
+    if (expected !== 'locked') return assert.deepEqual([meter(), text('ax-no')], [expected, ['No models observed']], when)
+    const page = root.all().map(item => [item.textContent, item.title, ...item.attrs.values()].join(' ')).join('\n')
+    assert.deepEqual([text('ax-no'), meter(), heading()], [['Usage locked'], [], undefined], when)
+    assert.doesNotMatch(page, /\bBot\b|% left|reset unknown| ago/, when)
+  }
+  // Repaint, open, hide and mount again. Check the page after each one. None may decide, call or change the ledger.
+  async function look(expected: string[] | 'locked') {
     const reads: Record<string, number> = {}
     async function step(name: string, act: () => void) {
       const before = { ...counts }, saved = [...ledger]
@@ -98,9 +108,16 @@ async function fixture(t: TestContext, mistake?: Mistake) {
       assert.deepEqual({ ...counts, reads: 0 }, { ...before, reads: 0 }, name + ' spends nothing')
       assert.deepEqual([...ledger], saved, name)
       reads[name] = counts.reads - before.reads
+      shows(expected, name)
     }
     await step('repaint', () => assert(view.refresh()))
-    await step('open', () => root.querySelector('.ax-uh')?.dispatchEvent(new Event('click')))
+    if (expected !== 'locked') {
+      const expanded = () => heading()?.attrs.get('aria-expanded')
+      assert.equal(expanded(), 'false')
+      await step('open', () => heading()!.dispatchEvent(new Event('click')))
+      assert.equal(expanded(), 'true')
+      assert.equal(reads.open, 0)
+    }
     await step('hide and show', () => {
       for (const hidden of [true, false]) {
         Object.assign(document, { hidden, visibilityState: hidden ? 'hidden' : 'visible' })
@@ -108,85 +125,109 @@ async function fixture(t: TestContext, mistake?: Mistake) {
       }
     })
     await step('mount again', () => { view.dispose(); view = mount() })
-    assert.deepEqual(reads, { repaint: 1, open: 0, 'hide and show': 0, 'mount again': 1 })
-    return meter()
+    assert.deepEqual([reads.repaint, reads['hide and show'], reads['mount again']], [1, 0, 1])
   }
-  return { counts, send, reply, look, meter, text, at: (seconds: number) => { now = start + seconds * second },
-    allow: (value: boolean) => { permission = value ? 'quota:read' : 'none' } }
+  return { counts, debits, send, reply, look, shows, at: (seconds: number) => { now = start + seconds * second },
+    allow: (value: boolean) => { permission = value ? 'quota:read' : 'none' }, probe: () => { probing = true } }
 }
 
-// GraphQL is spent until second 2400. The first REST reply reports 4,999 left and no reset.
-async function missingReset(t: TestContext, mistake?: Mistake) {
-  const f = await fixture(t, mistake)
+const spent = (left: string, age: string) => '0% left | ' + left + ' ↻ | Bot · GraphQL · ' + age
+const unknown = (age: string) => 'unknown | reset unknown | Bot · REST · unknown · ' + age
+const rest = (balance: string, left: string, age: string) => balance + '% left | ' + left + ' ↻ | Bot · REST · ' + age
+
+// GraphQL is spent until second 2400. The first REST reply reports 7,999 of 8,000 left and no reset.
+async function missingReset(t: TestContext, guessReset = false) {
+  const f = await fixture(t, guessReset)
   assert.deepEqual(f.send('A', 'graphql', 'g1'), { left: undefined })
-  assert.equal(f.reply('graphql', 'g1', { limited: true, remaining: 0, reset: 2400 }), 'settled')
+  assert.equal(f.reply('g1', { limited: true, limit: 5000, remaining: 0, reset: 2400 }), 'settled')
   assert.deepEqual(f.send('A', 'core', 'c1'), { left: undefined })
-  assert.equal(f.reply('core', 'c1', { remaining: 4999 }), 'settled')
+  assert.equal(f.reply('c1', { limit: 8000, remaining: 7999 }), 'settled')
   f.at(5)
-  assert.deepEqual(await f.look(), ['0% left | 39m ↻ | Bot · GraphQL · fresh · 5s ago',
-    'unknown | reset unknown | Bot · REST · unknown · 5s ago'])
   return f
 }
+const early = [['g1', 'A', 1, 'done', undefined], ['c1', 'A', 1, 'done', undefined], ['c2', 'A', 1, 'done', undefined]]
+const first = [spent('39m', 'fresh · 5s ago'), unknown('5s ago')]
 
 // A's recovery read has no reply for a minute, so B may send one. Then A's reply arrives with a reset.
 async function recovered(t: TestContext) {
   const f = await missingReset(t)
+  await f.look(first)
   assert.deepEqual(f.send('A', 'core', 'c2'), { left: undefined })
   assert.deepEqual([f.send('B', 'core', 'c3'), f.send('C', 'core', 'c4')], [['unknown 65'], ['unknown 65']])
-  assert.equal(f.counts.calls, 3, 'one recovery read is out')
+  assert.equal(f.counts.calls, 3, 'one recovery read in these 60 seconds')
   f.at(65)
   assert.deepEqual(f.send('B', 'core', 'c3'), { left: undefined })
   assert.deepEqual(f.send('C', 'core', 'c4'), ['unknown 125'])
-  assert.equal((await f.look())[1], 'unknown | reset unknown | Bot · REST · unknown · 1m ago', 'an old unknown keeps its date')
+  // An old unknown keeps its date.
+  await f.look([spent('38m', 'stale · 1m ago'), unknown('1m ago')])
   f.at(70)
-  assert.equal(f.reply('core', 'c2', { remaining: 4000, reset: 3600 }), 'settled')
-  assert.equal(f.reply('core', 'c2', { remaining: 4500, reset: 3600 }), 'duplicate')
+  assert.equal(f.reply('c2', { limit: 8000, remaining: 6400, reset: 3600 }), 'settled')
+  assert.equal(f.reply('c2', { limit: 8000, remaining: 7200, reset: 3600 }), 'duplicate')
+  await f.look([spent('38m', 'stale · 1m ago'), rest('80', '58m', 'fresh · 0s ago')])
   return f
 }
 
 test('A missing reset stays a dated unknown. One late reply restores the meter and the next admission', async t => {
   const f = await recovered(t)
-  assert.deepEqual(await f.look(), ['0% left | 38m ↻ | Bot · GraphQL · stale · 1m ago',
-    '80% left | 58m ↻ | Bot · REST · fresh · 0s ago'])
   // B's read is still out and C takes one, so the ledger offers two less than GitHub reported.
-  assert.deepEqual(f.send('C', 'core', 'c4'), { left: 3998 })
+  assert.deepEqual(f.send('C', 'core', 'c4'), { left: 6398 })
   assert.deepEqual(f.send('C', 'graphql', 'g2'), ['pool 2400'], 'GraphQL stays on hold')
-  assert.equal(f.counts.calls, 5)
+  // One charge for each call that went out. Waiting, viewing and asking again add none.
+  const charges = [...early, ['c3', 'B', 1, 'out', undefined], ['c4', 'C', 1, 'out', 3600]]
+  assert.deepEqual(f.debits(), charges)
+  assert.deepEqual([f.send('B', 'core', 'c3'), f.send('C', 'core', 'c4')], ['duplicate', 'duplicate'])
+  assert.deepEqual([f.debits(), f.counts.calls], [charges, 5])
+  // Two replies at the same time stay unknown if one has no reset, even if the other was saved later.
+  f.at(71)
+  assert.equal(f.reply('c3', { limit: 8000, remaining: 6395 }), 'settled')
+  assert.equal(f.reply('c4', { limit: 8000, remaining: 6390, reset: 3600 }), 'settled')
+  await f.look([spent('38m', 'stale · 1m ago'), unknown('0s ago')])
+  assert.deepEqual(f.send('C', 'core', 'c5'), { left: 6389 })
+  f.at(72)
+  assert.equal(f.reply('c5', { limit: 8000, remaining: 6389, reset: 3600 }), 'settled')
+  await f.look([spent('38m', 'stale · 1m ago'), rest('79.9', '58m', 'fresh · 0s ago')])
 })
 
 test('A shared cooldown holds both pools for every client. A spent pool holds only itself', async t => {
   const f = await recovered(t)
   f.at(80)
-  assert.equal(f.reply('core', 'c3', { limited: true, remaining: 3990, reset: 3600, retry: 120 }), 'settled')
+  assert.equal(f.reply('c3', { limited: true, limit: 8000, remaining: 6390, reset: 3600, retry: 120 }), 'settled')
   const { calls } = f.counts
   assert.deepEqual(f.send('C', 'core', 'c5'), ['cooldown 200'])
   assert.deepEqual(f.send('C', 'graphql', 'g2'), ['cooldown 200', 'pool 2400'])
-  assert.equal(f.counts.calls, calls)
-  assert.equal((await f.look())[1], '79.8% left | 58m ↻ | Bot · REST · fresh · 0s ago', 'a balance, not permission')
+  const charges = [...early, ['c3', 'B', 1, 'done', undefined]]
+  assert.deepEqual([f.debits(), f.counts.calls], [charges, calls])
+  // The meter shows a balance, not permission.
+  await f.look([spent('38m', 'stale · 1m ago'), rest('79.9', '58m', 'fresh · 0s ago')])
   assert.deepEqual(f.send('C', 'core', 'o1', 'another account'), { left: undefined })
   f.at(200)
-  assert.equal((await f.look())[1], '79.8% left | 56m ↻ | Bot · REST · stale · 2m ago')
-  assert.deepEqual(f.send('C', 'core', 'c5'), { left: 3989 }, 'a stale meter does not hold a call')
+  await f.look([spent('36m', 'stale · 3m ago'), rest('79.9', '56m', 'stale · 2m ago')])
+  assert.deepEqual(f.send('C', 'core', 'c5'), { left: 6389 }, 'a stale meter does not hold a call')
+  assert.deepEqual(f.debits(), [...charges, ['c5', 'C', 1, 'out', 3600]], 'the retry adds one charge')
   assert.deepEqual(f.send('C', 'graphql', 'g2'), ['pool 2400'])
   f.at(2400)
   assert.deepEqual(f.send('C', 'graphql', 'g2'), { left: undefined })
 })
 
-test('Age alone reads nothing. A revoked grant hides every reading until it returns', async t => {
-  const f = await recovered(t)
-  const shown = await f.look(), before = { ...f.counts }
+// Only the simulated quota:read permission changes. A host that loses all access ends Build and returns with a new epoch.
+test('Age alone reads nothing. Without quota:read every reading is hidden until the permission returns', async t => {
+  const f = await recovered(t), before = { ...f.counts }
   f.at(400)
   await settled()
-  assert.deepEqual([f.meter(), f.counts], [shown, before])
+  f.shows([spent('38m', 'stale · 1m ago'), rest('80', '58m', 'fresh · 0s ago')], 'nothing repaints')
+  assert.deepEqual(f.counts, before)
   f.allow(false)
-  assert.deepEqual([await f.look(), f.text('ax-no')], [[], ['Usage locked']])
+  await f.look('locked')
   f.allow(true)
-  assert.equal((await f.look())[1], '80% left | 53m ↻ | Bot · REST · stale · 5m ago')
+  await f.look([spent('33m', 'stale · 6m ago'), rest('80', '53m', 'stale · 5m ago')])
   assert.deepEqual({ ...f.counts, reads: 0 }, { ...before, reads: 0 })
 })
 
 test('Two host mistakes fail the same trace', async t => {
-  await assert.rejects(missingReset(t, 'guess a missing reset'), /100% left/)
-  // The first view takes the only recovery read, so client A cannot start.
-  await assert.rejects(missingReset(t, 'probe for a view'), /unknown 60/)
+  await assert.rejects((await missingReset(t, true)).look(first), /100% left/)
+  const f = await missingReset(t)
+  await f.look(first)
+  f.probe()
+  await assert.rejects(f.look(first), /repaint spends nothing/)
+  assert.deepEqual(f.send('A', 'core', 'c2'), ['unknown 65'], 'the repaint took the recovery read')
 })
