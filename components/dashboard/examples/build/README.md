@@ -33,6 +33,8 @@ This follows the initial desktop check in [V0 layouts.ex](https://github.com/aiu
 
 ## Filter the board
 
+Filters move below the view controls when space runs short. Scroll the filter row or the time view tabs to reach the remaining buttons. The installed example checks all five toolbars, keyboard navigation and the open menu at 100%, 150% and 200% text size.
+
 Choose several lanes, ticket conditions, models or agent states. A ticket can match any choice in one menu and must match each active menu. Escape closes a menu and returns to its button. Feature stays single-select. The host supplies a current planning read for each chosen scope. A missing read clears the board.
 
 Use **Ticket** to find **In progress** work, including paused tickets. **Queued** shows ranked tickets with a clear queue and dependency check. Their positions stay the same when you filter. **Not queued** shows the backlog. In Kanban, turn on the Backlog column to see those tickets.
