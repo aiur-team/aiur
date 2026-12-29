@@ -85,6 +85,11 @@ async function counts({page,show,phone}) {
     for (const width of widths) {
       await page.setViewportSize({...full,width})
       await expect(page.locator('.aiur-shell__meters')).toHaveCount(width<961 ? 0 : 1)
+      // Build repaints below 700 px. Measure the new rows, not the ones it replaces.
+      if (!phone) {
+        const narrow=await page.locator('.bd-root').evaluate(el=>el.clientWidth<700)
+        await expect.poll(reads).toBe(before+Number(narrow))
+      }
       if (width<961) await open()
       const faults=await box.evaluate((area,logins)=>{
         const rect=el=>el.getBoundingClientRect(), found=[], rail=!!area.closest('.aiur-shell__meters')
@@ -126,26 +131,35 @@ async function edges(page, limits) {
   return limits.flatMap(limit=>[limit+margin+1,limit+margin])
 }
 
-/** Enlarged text and forced colors. One sample holds grouped, single, empty and unknown readings. */
+/** Enlarged text and forced colors. One sample holds grouped, single, empty and unknown readings, with short and long resets. */
 async function legible({page,show,phone}) {
   const {now,usage}=frames[0], box=page.locator('.ax-usage'), saved=usage.accounts[0].windows[0]
+  const long=[{resetMs:null,usedPercent:null},{freshness:'missing',resetMs:null,observedMs:null,usedPercent:null},
+    {resetMs:now-1000},{kind:'12h',usedPercent:20.9,resetMs:now+41_400_000}].map((x,i)=>({...saved,limitId:'limit '+i,...x}))
   const accounts=[['api','GitHub','Workspace A',40,90_000],['api','GitHub','Workspace B',100],['api','GitHub','Workspace C',null],
     ['api','Linear','Team',70],['model','Codex','Primary',85],['model','Claude','Studio',20],['model','Claude','Second',95]]
-    .map(([type,provider,alias,usedPercent,wait])=>({type,provider,alias,windows:[{...saved,usedPercent}],
+    .map(([type,provider,alias,usedPercent,wait])=>({type,provider,alias,windows:[{...saved,usedPercent},...(['Workspace B','Primary'].includes(alias) ? long : [])],
       ...(wait && {cooldownUntilMs:now+wait})}))
   await show({usage:{...usage,accounts}})
   const reads=()=>page.evaluate(()=>window.demo.calls.usage), before=await reads()
-  await expect(box.locator('.ax-pc')).toHaveText(['60% left','0% left','unknown','30% left','15% left','80% left','5% left'])
+  await expect(box.locator('.ax-pc')).toHaveText(['60% left','0% left','unknown','unknown','unknown','unknown','79.1% left',
+    '30% left','15% left','unknown','unknown','unknown','79.1% left','80% left','5% left'])
+  await expect(box.locator('.ax-rs')).toHaveText(['2h 00m ↻','2h 00m ↻','reset unknown','not observed','window ended','2h 00m ↻','11h 30m/12h ↻',
+    '2h 00m ↻','2h 00m ↻','reset unknown','not observed','window ended','11h 30m/12h ↻','2h 00m ↻','2h 00m ↻'])
   await expect(box.locator('.ax-hold')).toHaveText('Workspace A · calls paused · 90s left')
   // A focused row in the navigation shows its reset in place of its label.
-  if (!phone) await box.locator('.ax-ln').first().focus()
-  for (const scale of [100,150,200]) {
+  if (!phone) await box.getByRole('img',{name:/79.1% left/}).first().focus()
+  const full=page.viewportSize()
+  // The desktop page also shows the wide rows. At 820 px Build stays above its 700 px repaint at every text size.
+  for (const width of phone ? [full.width] : [full.width,820]) for (const scale of [100,150,200]) {
+    await page.setViewportSize({...full,width})
+    await expect(page.locator('.aiur-shell__meters')).toHaveCount(width<961 ? 0 : 1)
     await page.evaluate(x=>{document.documentElement.style.fontSize=x+'%'},scale)
-    const faults=await box.evaluate((area,{phone,scale})=>{
-      const found=[], drawn=[], walk=document.createTreeWalker(area,NodeFilter.SHOW_TEXT)
+    const faults=await box.evaluate((area,scale)=>{
+      const rail=!!area.closest('.aiur-shell__meters'), found=[], drawn=[], walk=document.createTreeWalker(area,NodeFilter.SHOW_TEXT)
       for (let text;text=walk.nextNode();) {
         const el=text.parentElement, style=getComputedStyle(el), size=parseFloat(style.fontSize), own=el.getBoundingClientRect()
-        const card=el.closest('.ax-uc').getBoundingClientRect(), row=(el.closest('.ax-ln') ?? el.closest('.ax-uc')).getBoundingClientRect()
+        const row=(el.closest('.ax-ln') ?? el.closest('.ax-uc')).getBoundingClientRect()
         if (el.matches('.ax-mono') || style.visibility==='hidden') continue
         const range=document.createRange()
         range.selectNodeContents(text)
@@ -154,14 +168,19 @@ async function legible({page,show,phone}) {
           // A line box is taller than its glyphs, so take one font size around its middle.
           const middle=(r.top+r.bottom)/2, right=style.overflowX==='hidden' ? Math.min(r.right,own.right) : r.right
           drawn.push({el,name:text.data,left:r.left,right,top:middle-size/2,bottom:middle+size/2})
-          if (r.left<card.left-1 || right>card.right+1 || middle-size/2<row.top-1 || middle+size/2>row.bottom+1) found.push(text.data+' leaves its place')
+          if (r.left<row.left-1 || right>row.right+1 || middle-size/2<row.top-1 || middle+size/2>row.bottom+1) found.push(text.data+' leaves its place')
         }
       }
-      for (const el of area.querySelectorAll(phone ? '.ax-hold,.ax-pc,.ax-rs,.ax-acc' : '.ax-hold,.ax-pc,.ax-ln:focus .ax-rs,.ax-ln:not(:focus) .ax-short'))
+      for (const el of area.querySelectorAll(!rail ? '.ax-hold,.ax-pc,.ax-rs,.ax-acc' : '.ax-hold,.ax-pc,.ax-ln:focus .ax-rs,.ax-ln:not(:focus) .ax-short'))
         if (!drawn.some(d=>d.el===el)) found.push(el.textContent+' hidden')
       for (const el of area.querySelectorAll('.ax-r2')) if (el.scrollWidth>el.clientWidth) found.push('row too wide by '+(el.scrollWidth-el.clientWidth))
+      for (const bar of area.querySelectorAll('.ax-bar')) {
+        const {left,width}=bar.getBoundingClientRect(), value=drawn.find(d=>d.el===bar.parentElement.querySelector('.ax-pc'))
+        if (width<12) found.push('bar of '+width+' px')
+        if (value && value.top<bar.getBoundingClientRect().bottom && left>=value.left && left-value.right<3) found.push(value.name+' touches its bar')
+      }
       // The navigation shortens labels at the usual size only.
-      if (!phone && scale>100) for (const el of area.querySelectorAll('.ax-short,.ax-ln:focus .ax-rs'))
+      if (rail && scale>100) for (const el of area.querySelectorAll('.ax-short,.ax-ln:focus .ax-rs'))
         if (el.scrollWidth>el.clientWidth || el.scrollHeight>el.clientHeight) found.push(el.textContent+' shortened')
       for (const el of area.querySelectorAll('.ax-mono,.ax-x,.ax-bar')) {
         const {left,right,top,bottom}=el.getBoundingClientRect()
@@ -180,7 +199,7 @@ async function legible({page,show,phone}) {
       if (widths().some((width,i)=>width<filled[i])) found.push('panel widens the page')
       area.style.display=''
       return found
-    },{phone,scale})
+    },scale)
     assert.deepEqual(faults,[],[page.viewportSize().width,scale+'%',faults.length].join(' '))
     // Usual text keeps the reset beside its bar, except on panels of 290 px and below.
     if (phone && scale===100) assert.equal(await box.evaluate(area=>{
@@ -188,6 +207,8 @@ async function legible({page,show,phone}) {
       return reset.left>=bar.right === area.closest('.bd-root').clientWidth>290
     }),true,'usual row layout')
   }
+  await page.setViewportSize(full)
+  await expect(page.locator('.aiur-shell__meters')).toHaveCount(phone ? 0 : 1)
   await page.evaluate(()=>{document.documentElement.style.fontSize=''})
   await page.emulateMedia({forcedColors:'active',reducedMotion:'reduce'})
   const seen=await box.evaluate(area=>{

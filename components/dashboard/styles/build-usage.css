@@ -80,8 +80,9 @@ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
     display:grid;
     align-items:center;
     gap:2px .5rem;
-    grid-template-rows:.6875rem auto;
-    grid-template-columns:10ch minmax(28px,1fr) 12.5ch;
+    grid-template-rows:minmax(.6875rem,auto) auto;
+    /* A longer value or reset takes its width from the bar of that row only. */
+    grid-template-columns:minmax(10ch,max-content) minmax(28px,1fr) minmax(12.5ch,max-content);
     font:600 .68rem/1 "Aiur Build JetBrains Mono",monospace;
     cursor:default;
     border-radius:4px;
@@ -114,17 +115,18 @@ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
     .ax-usage .ax-r2 { grid-template-columns:22px minmax(0,1fr); gap:.55rem; }
     .ax-usage .ax-who:has(.ax-x) { flex-direction:column; gap:2px; }
     .ax-usage .ax-who b { display:none; }
-    .ax-usage .ax-ln { grid-template-columns:9ch minmax(28px,1fr) 11ch; }
+    .ax-usage .ax-ln { grid-template-columns:minmax(9ch,max-content) minmax(28px,1fr) minmax(11ch,max-content); }
     .ax-usage :is(.ax-acc,.ax-hold) { font-size:.66rem; }
   }
   /* 290 px at the usual text size. Larger text stacks the reset sooner. */
   @container bd (max-width:18.125rem) {
-    .ax-usage .ax-ln { grid-template-columns:9ch minmax(12px,1fr); }
-    .ax-usage .ax-rs { grid-column:1/-1; }
+    .ax-usage .ax-ln { grid-template-columns:minmax(9ch,max-content) minmax(12px,1fr); }
+    .ax-usage .ax-rs { grid-column:1/-1; white-space:normal; }
   }
   /* A 320 px page with doubled text. */
   @container bd (max-width:10rem) {
     .ax-usage .ax-ln { column-gap:.3rem; }
+    .ax-usage .ax-pc { white-space:normal; }
     .ax-usage button.ax-uh { gap:.3rem; }
   }
   @media (forced-colors:active) {
