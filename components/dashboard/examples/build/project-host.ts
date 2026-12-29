@@ -72,6 +72,16 @@ export function projectHost(frames: Frame[], { offered = labels, ticket, granted
   const mounted = mountBuildProjects(document.querySelector<HTMLElement>('#host')!,host)
   if (mounted === 'invalidRoute') throw Error('Projects unavailable')
 
+  // A revision is never used twice, so an ended grant cannot come back.
+  let issued = 0
+  const renew = (row: ProjectChoice) => ({ ...row,grantRevision:row.grantRevision + '-' + ++issued })
+  // The only way to change access. The contribution hears of it before the page does.
+  const access = (rows: ProjectChoice[] | null, tell = true) => {
+    projects = rows
+    granted?.(rows ?? [])
+    return tell && mounted.refresh()
+  }
+
   // Simulated input for the browser check. A product host changes its own list and calls refresh.
   return {
     counts, refresh:mounted.refresh, dispose:mounted.dispose,
@@ -82,20 +92,14 @@ export function projectHost(frames: Frame[], { offered = labels, ticket, granted
       Object.assign(window,{ release() { wait = undefined; held.resolve() } })
     },
     // Without a refresh, only the check after an answer can notice the change.
-    keep(names: string[] | null, tell = true) {
-      projects = offer(names)
-      granted?.(projects ?? [])
-      return tell && mounted.refresh()
-    },
-    rotate(label: string) {
-      projects = projects!.map(row => row.label === label ? { ...row,grantRevision:row.grantRevision + '+' } : row)
-      granted?.(projects)
-      return mounted.refresh()
-    },
-    names(rows: [string,string?][]) {
-      projects = frames.map((frame,index) => choice(frame,...rows[index]))
-      return mounted.refresh()
-    },
+    keep:(names: string[] | null, tell = true) =>
+      access(names && offer(names)!.map(row => projects?.find(held => held.repository === row.repository) ?? renew(row)),tell),
+    rotate:(label: string) => access(projects!.map(row => row.label === label ? renew(row) : row)),
+    // Another name is not another grant.
+    names:(rows: [string,string?][]) => access(projects!.map(row => {
+      const [name,label] = rows[frames.findIndex(frame => frame.binding.repository === row.repository)]
+      return { ...row,name,label }
+    })),
   }
 }
 

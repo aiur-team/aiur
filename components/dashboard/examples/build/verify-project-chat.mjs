@@ -63,12 +63,13 @@ const page_ = (offered, mixed) => `<!doctype html>
 </body></html>`
 
 const url = 'https://build.invalid/build'
+const private_ = /studio|North|South|Robin|Kim|words|[0-9a-f]{8}-/i
 const browser = await chromium.launch({
   executablePath:process.env.CHROME || '/usr/bin/chromium',
   args:['--disable-dev-shm-usage','--disable-background-networking','--host-resolver-rules=MAP * ~NOTFOUND'],
 })
 
-async function run(width, theme, exercise, { offered = ['North','South'], mixed = false } = {}) {
+async function run(width, theme, exercise, { offered = ['North','South'], mixed = false, behind = false } = {}) {
   const mobile = width < 700, body = page_(offered,mixed)
   const page = await browser.newPage({ viewport:{ width,height:mobile ? 844 : 900 },isMobile:mobile,hasTouch:mobile,
     colorScheme:theme,offline:true,serviceWorkers:'block',reducedMotion:'reduce' })
@@ -92,10 +93,7 @@ async function run(width, theme, exercise, { offered = ['North','South'], mixed 
       if (!await $('.bp-menu').isVisible()) await hit($('.bp-switch'))
       await hit($('.bp-choice').filter({ hasText:name }))
       await expect($('.bp-name')).toHaveText('Radar · ' + name)
-      await expect($('.aiur-build')).toHaveCount(1)
-      // The switch ended the old opening and left nothing of it behind.
-      assert.equal(await $('.bp-view > *').count(),1)
-      assert.equal(await page.evaluate(() => window.sample.counts.opened - window.sample.counts.ended),1)
+      await h.one()
     },
     // Ticket 5 exists in both projects.
     open:name => hit($('.bd-card[role=button]').filter({ hasText:name + ' 5' }).first()),
@@ -109,30 +107,81 @@ async function run(width, theme, exercise, { offered = ['North','South'], mixed 
       assert(text.includes(workers[name]),'The conversation of ' + name)
       for (const part of [other + ' ','studio/' + other.toLowerCase(),workers[other],...others]) assert(!text.includes(part),'Nothing from ' + other)
     },
-    // Each send and lookup that reached the wire, with the answer of the project's own owner.
+    // Change the project as a person would, after closing the ticket. Or let another part of the page ask while it is open.
+    async leave(name) {
+      if (!behind) {
+        await h.close()
+        return h.choose(name)
+      }
+      await expect(dialog).toHaveCount(1)
+      await h.wiped(() => $('.bp-choice').filter({ hasText:name }).evaluate(button => button.click()))
+      await expect($('.bp-name')).toHaveText('Radar · ' + name)
+      await h.one()
+      // The switch itself removed the open ticket and its composer.
+      await h.none()
+    },
+    // An open input loses its words as well as its place, also for a script that still holds it.
+    async wiped(act) {
+      const fields = await page.locator('textarea').elementHandles()
+      await act()
+      for (const field of fields) assert.deepEqual(await field.evaluate(({ value,isConnected }) => [value,isConnected]),['',false])
+    },
+    // The switch ended the old opening and left nothing of it behind.
+    async one() {
+      await expect($('.aiur-build')).toHaveCount(1)
+      assert.equal(await $('.bp-view > *').count(),1)
+      assert.equal(await page.evaluate(() => window.sample.counts.opened - window.sample.counts.ended),1)
+    },
+    async none() {
+      assert.deepEqual([await page.locator('dialog').count(),await page.locator('textarea').count()],[0,0])
+    },
+    // Each call that reached the wire, by owner. Key 1 is the first version of a draft that this owner saw.
     calls:step => page.evaluate(step => window.sample.calls.filter(call => call.step === step),step),
     async sent(...expected) {
-      assert.deepEqual((await h.calls('send')).map(({ project,status }) => [project.slice(7),status]),expected)
+      assert.deepEqual((await h.calls('send')).map(({ owner,key,status }) => [owner,key,status]),expected)
     },
-    settled:() => page.evaluate(() => new Promise(done => setTimeout(done,50))),
+    async asked(...expected) {
+      assert.deepEqual((await h.calls('lookup')).map(({ owner,key,status }) => [owner,key,status]),expected)
+    },
+    // Release a call only after it reached its gate.
+    waits:(step, project) => expect.poll(() => sample('waiting',step,project)).toBe(1),
+    async free(step, project) {
+      assert.equal(await sample('waiting',step,project),1,'A ' + step + ' waits')
+      await sample('free',step,project)
+      await h.settled(step)
+    },
+    // Every call, or every call of one step, has its answer. The page also had a turn and two frames to show it.
+    async settled(step) {
+      const of = { receipt:'send' }[step] ?? step
+      await page.waitForFunction(of => window.sample.calls.every(call => call.done || of && call.step !== of),of)
+      await page.evaluate(() => new Promise(done => setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(done)))))
+    },
+    // Whatever a script can still read from the page, without the page's own source, styles and policy.
+    left:() => page.evaluate(() => {
+      const copy = document.documentElement.cloneNode(true), { calls,counts,kept } = window.sample
+      copy.querySelectorAll('script,style,meta').forEach(part => part.remove())
+      return copy.outerHTML + [...document.querySelectorAll('textarea')].map(field => field.value) + JSON.stringify([calls,counts,kept()])
+    }),
     shot:name => shots && page.screenshot({ path:resolve(shots,[name,width,theme].join('-') + '.png') }),
   }
   try {
     await page.goto(url)
     await page.evaluate(() => document.fonts.ready)
-    await exercise(h)
+    await exercise(h,behind)
+    // The counters never held an identity, a draft key or a word.
+    assert.doesNotMatch(await page.evaluate(() => JSON.stringify([window.sample.calls,window.sample.counts,window.sample.kept()])),private_)
     assert.deepEqual(errors,[])
     assert.deepEqual(await page.evaluate(() => [location.href,history.length,history.state,document.title,document.cookie]),
       [url,2,null,'Aiur · Project chat · Offline check',''])
     assert.deepEqual((await page.context().storageState()).origins,[])
-    if (!mixed) console.log(width,theme,exercise.name,'passed')
+    if (!mixed) console.log(width,theme,exercise.name,...behind ? ['with the ticket open'] : [],'passed')
   } catch (error) {
     throw Error([width,theme,exercise.name,errors[0],error.stack].join(' · ').slice(0,1500))
   } finally { await page.close() }
 }
 
 // An ordinary reply in each project reaches only its own conversation.
-async function separate({ choose,open,close,hit,shows,input,send,log,sent,calls,settled,shot }) {
+async function separate({ choose,open,leave,close,hit,shows,input,send,log,sent,asked,settled,shot }) {
   await choose('North')
   await open('North')
   await shows('North','')
@@ -141,10 +190,9 @@ async function separate({ choose,open,close,hit,shows,input,send,log,sent,calls,
   // The new transcript redraws the panel, so "Sent" can be gone at once.
   await expect(log).toContainText('For the north')
   await expect(input).toHaveValue('')
-  await sent(['north','accepted'])
+  await sent([1,1,'accepted'])
   await input.fill('Unsent north')
-  await close()
-  await choose('South')
+  await leave('South')
   await open('South')
   await shows('South','','For the north','Unsent north')
   await input.fill('For the south')
@@ -158,12 +206,12 @@ async function separate({ choose,open,close,hit,shows,input,send,log,sent,calls,
   await shows('North','Unsent north','For the south')
   await expect(log).toContainText('For the north')
   await settled()
-  await sent(['north','accepted'],['south','accepted'])
-  assert.deepEqual(await calls('lookup'),[])
+  await sent([1,1,'accepted'],[2,1,'accepted'])
+  await asked()
 }
 
 // The list is empty, then unavailable, then has one project. Its board must really be there, not only be asked for.
-async function late({ page,$,sample,open,shows }) {
+async function late({ page,$,sample,open,shows,sent }) {
   await expect($('.bp-note')).toHaveText('No projects are available.')
   await sample('keep',null)
   await expect($('.bp-note')).toHaveText('Projects unavailable.')
@@ -175,56 +223,52 @@ async function late({ page,$,sample,open,shows }) {
   assert.equal(await page.evaluate(() => window.sample.counts.opened),1)
   await open('South')
   await shows('South','')
+  await sent()
 }
 
-// North's ticket is still loading when the project changes behind its dialog. Its answer comes after South's ticket opened.
-async function read({ page,$,choose,open,dialog,sample,shows,input,log,sent,settled }) {
+// North's ticket is still loading when the project changes. Its answer comes before and then after South's ticket opened.
+async function read({ choose,open,leave,close,none,dialog,sample,waits,free,shows,input,log,sent }) {
   await choose('North')
-  await sample('hold','read','studio/north')
+  await sample('hold','read',0)
   await open('North')
   await expect(dialog).toContainText('Loading…')
-  // An open dialog blocks the switch for a pointer. Another part of the page can still ask for it.
-  await $('.bp-choice').filter({ hasText:'South' }).evaluate(button => button.click())
-  await expect($('.bp-name')).toHaveText('Radar · South')
-  await expect(page.locator('dialog')).toHaveCount(0)
-  await sample('free','read','studio/north')
-  await settled()
-  await expect(page.locator('dialog')).toHaveCount(0)
+  await waits('read',0)
+  await leave('South')
+  await free('read',0)
+  await none()
   await choose('North')
-  await sample('hold','read','studio/north')
+  await sample('hold','read',0)
   await open('North')
-  await expect(dialog).toContainText('Loading…')
-  await $('.bp-choice').filter({ hasText:'South' }).evaluate(button => button.click())
+  await waits('read',0)
+  await leave('South')
   await open('South')
   await shows('South','')
   await input.fill('South words')
   const before = await log.innerHTML()
-  await sample('free','read','studio/north')
-  await settled()
+  await free('read',0)
   await shows('South','South words')
   assert.equal(await log.innerHTML(),before)
   await sent()
 }
 
 // North's send is stopped before its owner has it. Nothing was published, so one explicit retry may send it once.
-async function unsent({ choose,open,close,hit,sample,shows,input,send,said,log,sent,calls,settled }) {
+async function unsent({ choose,open,leave,close,hit,sample,waits,free,shows,input,send,said,log,sent,asked,settled }) {
   await choose('North')
   await open('North')
   await input.fill('North words')
-  await sample('hold','send','studio/north')
+  await sample('hold','send',0)
   await hit(send)
   await expect(send).toHaveText('Sending…')
-  await close()
-  await choose('South')
+  await waits('send',0)
+  await leave('South')
   await open('South')
   await shows('South','','North words')
   await input.fill('South words')
-  await sample('free','send','studio/north')
-  await settled()
+  await free('send',0)
   await shows('South','South words','North words')
   await expect(send).toHaveText('Send')
   await expect(said).toHaveText('')
-  await sent(['north','denied'])
+  await sent([1,1,'denied'])
   await close()
   await choose('North')
   await open('North')
@@ -232,14 +276,14 @@ async function unsent({ choose,open,close,hit,sample,shows,input,send,said,log,s
   await expect(send).toHaveText('Check & retry')
   await expect(log).not.toContainText('North words')
   await settled()
-  await sent(['north','denied'])
-  assert.deepEqual(await calls('lookup'),[],'Opening the ticket again asks and sends nothing')
+  // Opening the ticket again asks and sends nothing.
+  await sent([1,1,'denied'])
+  await asked()
   await hit(send)
   await expect(log).toContainText('North words')
-  await sent(['north','denied'],['north','accepted'])
-  const [first,second] = await calls('send'), lookups = await calls('lookup')
-  assert.deepEqual(lookups,[{ step:'lookup',project:'studio/north',key:first.key,status:'refused' }])
-  assert.notEqual(second.key,first.key,'A retry after a refusal is a new version')
+  // The question uses the original key. After the refusal, the words go out once as a new version.
+  await asked([1,1,'refused'])
+  await sent([1,1,'denied'],[1,2,'accepted'])
   await expect(input).toHaveValue('')
   await close()
   await choose('South')
@@ -248,49 +292,40 @@ async function unsent({ choose,open,close,hit,sample,shows,input,send,said,log,s
 }
 
 // North's reply was published, but its receipt is lost in the switch. The retry finds it and sends nothing again.
-async function receipt({ choose,open,close,hit,sample,shows,input,send,log,sent,calls,settled,shot }) {
+async function receipt({ choose,open,leave,close,hit,sample,waits,free,shows,input,send,log,sent,asked,settled,shot }) {
+  const reply = log.getByRole('article').filter({ hasText:'North words' })
   await choose('North')
   await open('North')
   await input.fill('North words')
-  await sample('hold','receipt','studio/north')
+  await sample('hold','receipt',0)
   await hit(send)
-  await expect.poll(async () => (await calls('send'))[0]?.status).toBe('accepted')
-  await close()
-  await choose('South')
+  await waits('receipt',0)
+  await sent([1,1,'accepted'])
+  await leave('South')
   await open('South')
   await shows('South','','North words')
   await input.fill('South words')
-  await sample('free','receipt','studio/north')
-  await settled()
+  await free('receipt',0)
   await shows('South','South words','North words')
   await close()
   await choose('North')
   await open('North')
   await shows('North','North words','South words')
-  await expect(log.getByRole('article').filter({ hasText:'North words' })).toHaveCount(1)
+  await expect(reply).toHaveCount(1)
   await expect(send).toHaveText('Check & retry')
   await shot('receipt')
   await settled()
-  assert.deepEqual(await calls('lookup'),[])
+  await asked()
   await hit(send)
   await expect(input).toHaveValue('')
-  const [first] = await calls('send')
-  assert.deepEqual(await calls('lookup'),[{ step:'lookup',project:'studio/north',key:first.key,status:'accepted' }])
-  await sent(['north','accepted'])
-  await expect(log.getByRole('article').filter({ hasText:'North words' })).toHaveCount(1)
+  await settled()
+  await asked([1,1,'accepted'])
+  await sent([1,1,'accepted'])
+  await expect(reply).toHaveCount(1)
 }
 
-// The grant of North ends during a read, and later the whole session. Its words and draft keys go with it.
-async function access({ page,$,choose,open,close,hit,dialog,sample,shows,input,send,sent,settled,shot }) {
-  const gone = async (...words) => {
-    // Everything in the document except the page's own script, which names both samples.
-    const text = await page.evaluate(() => {
-      const copy = document.documentElement.cloneNode(true)
-      copy.querySelector('script').remove()
-      return copy.outerHTML + [...document.querySelectorAll('textarea')].map(field => field.value).join()
-    })
-    for (const word of words) assert(!text.includes(word),'Nothing of ' + word)
-  }
+// The grant of North ends while its ticket loads or its composer waits. Its words and draft keys go with it.
+async function revoke({ $,choose,open,close,wiped,none,hit,dialog,sample,waits,free,shows,input,send,sent,left,shot },behind) {
   await choose('South')
   await open('South')
   await input.fill('South words')
@@ -298,62 +333,97 @@ async function access({ page,$,choose,open,close,hit,dialog,sample,shows,input,s
   await choose('North')
   await open('North')
   await input.fill('Pending north')
-  await sample('hold','send','studio/north')
+  await sample('hold','send',0)
   await hit(send)
-  await expect(send).toHaveText('Sending…')
-  await close()
-  await sample('hold','read','studio/north')
-  await open('North')
-  await expect(dialog).toContainText('Loading…')
-  assert.deepEqual(await sample('drafts'),[['studio/south',1],['studio/north',1]])
-  await sample('keep',['South'])
+  await waits('send',0)
+  if (!behind) {
+    await close()
+    await sample('hold','read',0)
+    await open('North')
+    await expect(dialog).toContainText('Loading…')
+    await waits('read',0)
+  }
+  // South keeps one draft. North keeps one draft and the key of its send.
+  assert.deepEqual(await sample('kept'),[1,2])
+  await wiped(() => sample('keep',['South']))
+  await none()
   await expect($('.bp-note')).toHaveText('Access to that project ended. Choose another.')
-  await expect(page.locator('dialog')).toHaveCount(0)
-  await sample('free','read','studio/north')
-  await sample('free','send','studio/north')
-  await settled()
-  await expect(page.locator('dialog')).toHaveCount(0)
-  await gone('North 5','Pending north','Robin','studio/north')
+  assert.deepEqual(await sample('kept'),[1,0])
+  if (!behind) await free('read',0)
+  await free('send',0)
+  await none()
+  assert.doesNotMatch(await left(),/North 5|Pending north|Robin|studio\/north|[0-9a-f]{8}-/)
   await shot('revoked')
-  // The late answer saves nothing for the ended grant. South keeps its own words.
-  assert.deepEqual(await sample('drafts'),[['studio/south',1],['studio/north',0]])
-  await sent(['north','denied'])
+  // The late answers saved nothing for the ended grant. South keeps its own words.
+  assert.deepEqual(await sample('kept'),[1,0])
+  await sent([2,1,'denied'])
   await choose('South')
   await open('South')
   await shows('South','South words','Pending north')
   await close()
-  // A new grant for the same project is another conversation owner. It starts without the old words.
+  // The project comes back with a new grant and without the old words.
   await sample('keep',['North','South'])
-  await sample('rotate','North')
   await choose('North')
   await open('North')
   await shows('North','','Pending north','South words')
-  await input.fill('New north')
-  await close()
-  // The grant changes while the project is open. It opens again by itself, without the words of the old grant.
+  await sent([2,1,'denied'])
+}
+
+// A new name keeps the grant and its words. A new grant does not, and no later change brings an ended one back.
+async function rotate({ choose,open,close,one,sample,shows,input,settled }) {
+  await choose('North')
   await sample('rotate','North')
-  await expect($('.aiur-build')).toHaveCount(1)
+  await one()
   await open('North')
-  await shows('North','','New north')
+  await input.fill('Stale words')
   await close()
-  await sample('hold','read','studio/south')
-  await choose('South')
+  await sample('names',[['Radar','Northern'],['Radar','South']])
+  await one()
+  // The first owner ended with the first grant. The second still has the draft, and the name made no third one.
+  assert.deepEqual(await sample('kept'),[0,1],'A name is not a grant')
+  await open('North')
+  await shows('North','Stale words')
+  await close()
+  await sample('names',[['Radar','North'],['Radar','South']])
+  for (const step of [['rotate','North'],['keep',['South']],['keep',['North','South']],['rotate','North']]) {
+    await sample(...step)
+    await settled()
+    assert((await sample('kept')).every(size => size === 0),'Every ended grant is empty')
+  }
+  await choose('North')
+  await open('North')
+  await shows('North','','Stale words')
+}
+
+// The session ends while a reply waits in an open composer. Nothing stays, also after the late answer.
+async function end({ page,choose,open,leave,wiped,none,hit,sample,waits,free,shows,input,send,sent,left }) {
+  await choose('North')
+  await open('North')
+  await input.fill('North words')
+  await leave('South')
   await open('South')
-  await expect(dialog).toContainText('Loading…')
-  await sample('end')
-  await expect(page.locator('#host')).toBeEmpty()
-  await sample('free','read','studio/south')
-  await settled()
-  await expect(page.locator('#host')).toBeEmpty()
-  await expect(page.locator('dialog')).toHaveCount(0)
-  await gone('North','South','Pending','Robin','Kim','studio/')
-  assert((await sample('drafts')).every(([,size]) => size === 0))
-  await sent(['north','denied'])
+  await shows('South','','North words')
+  await input.fill('South words')
+  await sample('hold','receipt',1)
+  await hit(send)
+  await waits('receipt',1)
+  await wiped(() => sample('end'))
+  for (const answered of [false,true]) {
+    if (answered) await free('receipt',1)
+    await none()
+    await expect(page.locator('#host')).toBeEmpty()
+    assert.doesNotMatch(await left(),private_)
+    assert.deepEqual(await sample('kept'),[0,0])
+    await sent([2,1,'accepted'])
+  }
 }
 
 try {
   for (const width of [320,390,1440]) for (const color of ['dark','light']) {
-    for (const exercise of [separate,read,unsent,receipt,access]) await run(width,color,exercise)
+    for (const exercise of [separate,read,unsent,receipt,revoke,end]) for (const behind of [false,true]) {
+      await run(width,color,exercise,{ behind })
+    }
+    await run(width,color,rotate)
     await run(width,color,late,{ offered:[] })
   }
   // This host finds a conversation by its ticket number. South then shows the one of North.

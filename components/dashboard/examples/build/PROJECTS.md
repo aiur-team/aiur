@@ -42,7 +42,7 @@ The chooser is read only and grants nothing. The Build host that `open` returns 
 
 - Bind each conversation to its project, repository, grant and ticket opening. Two projects can use the same ticket number.
 - Keep the draft owner for the session and the grant, not for one opening. The viewer then finds unsent words after a switch. Opening a ticket again sends nothing.
-- End that owner when the grant or the session ends, before you call `refresh()`. A new grant starts without the old words.
+- End that owner when the grant or the session ends, before you call `refresh()`. A new grant starts without the old words. A new name is not a new grant.
 - After a switch during a send, the draft stays [pending](CHAT.md#recover-a-pending-reply). **Check & retry** asks for the original key first.
 
 ## Check it
@@ -60,7 +60,7 @@ The first exercises the installed packages at 320, 390 and 1440 px in both theme
 node components/dashboard/examples/build/verify-project-chat.mjs "$consumer" "$tools"
 ```
 
-[This check](verify-project-chat.mjs) also needs `@aiur/conversation-widget` and `@aiur/request-widget` in the consumer. It switches projects while a ticket loads, before a reply is published and after its receipt is lost. It then ends one grant and the session. Both projects have ticket 5 with the same attempt. The [page](project-chat.ts) uses the [operator example](operator-ticket.ts) as the only owner of drafts and publication, one per project and grant. A simulated wire delays and counts the calls. As a control, a host that finds conversations by ticket number alone must fail.
+[This check](verify-project-chat.mjs) also needs `@aiur/conversation-widget` and `@aiur/request-widget` in the consumer. It switches projects while a ticket loads, before a reply is published and after its receipt is lost. It also ends or changes a grant, renames a project and ends the session. Both projects have ticket 5 with the same attempt. A person closes the ticket and then switches. A second run changes the project by script while the ticket is still open, because the open dialog blocks the switch button. The [page](project-chat.ts) uses the [operator example](operator-ticket.ts) as the only owner of drafts and publication, one per project and grant. A simulated wire delays the calls and counts them without names, words or draft keys. As a control, a host that finds conversations by ticket number alone must fail.
 
 The project list, Build, Ticket Details and the planning projection are the installed packages. The [example host](project-host.ts) simulates grants, delays and lost access. It does not reach a tracker or a running Aiur.
 
