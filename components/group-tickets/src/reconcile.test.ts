@@ -4,7 +4,8 @@ import { request } from '../../request/request-service/open.ts'
 import { request as answers } from '../../request/request-service/respond.ts'
 import { claim, type ConditionalStore, type RepositoryState } from '../../work-claims/src/claim.ts'
 import { decide } from './decide.ts'
-import { mayStartStep, reconcileTicket, type ReconcileAuthority, type TicketJournal, type TicketIntent } from './reconcile.ts'
+import { mayStartStep, reconcileTicket, reviewerKey, type ReconcileAuthority, type ReviewGrant, type ReviewHandoff,
+  type TicketJournal, type TicketIntent } from './reconcile.ts'
 
 // Simulated serial ticket authority, runner status and code host. A client owns no history.
 const enumerated = { prerequisiteCoverage: 'complete', prerequisites: [] } as const
@@ -258,6 +259,191 @@ function parked() {
   site.state.wait = { id: 'saved', attempt: 'job', claimGeneration: '8' }
   return site
 }
+
+function reviewSite() {
+  const site = host()
+  site.state.repoId = site.grant!.repoId = 'repo-1'
+  site.state.evidence.attempt = 'waiting'
+  site.state.wait = { id: 'feedback', attempt: 'job', claimGeneration: '8' }
+  return site
+}
+
+// Workflow supplies a current handoff only after checking the round. Its journal and grants are simulated.
+function round(site: Host, number = 1, revision = pull) {
+  const { notification } = reconcileTicket({ ...wake, pull: revision }, site)
+  assert.ok(notification)
+  const handoff: ReviewHandoff = {
+    ...ticket, repoId: 'repo-1', claimGeneration: '8', definition: 'workflow-v2', step: 'review',
+    pull: revision, round: number, notification, writer: 'writer', reviewer: 'reader', key: 'run-' + number,
+  }
+  const grant: ReviewGrant = { actor: 'reader', role: 'review', readOnly: true, expiresAtMs: 20, handoff: structuredClone(handoff) }
+  return { handoff, grant, requested: structuredClone(handoff) }
+}
+
+test('a scoped request waits for the outstanding finding even after a partial fix changes the head', () => {
+  const site = reviewSite()
+  const first = round(site)
+  const original = structuredClone(site.state)
+  const receive = ({ handoff, grant, requested }: typeof first) =>
+    reviewerKey(site.state, site.grant, grant, handoff, requested)
+  assert.equal(receive(first), 'run-1')
+  assert.deepEqual(site.state, original)
+  const partial = { ...pull, head: 'h2' }
+  site.state.publishedHead = partial.head
+  site.state.evidence.prs = [{ ...partial, state: 'readyForReview', contribution: 'fixed F1',
+    finding: { ...rejection, revision: 'F2' } }]
+  assert.equal(decide(site.state).action, 'requestReview')
+  assert.equal(reconcileTicket({ ...wake, pull: partial }, site).status, 'withheld')
+  assert.equal(receive(first), null)
+  assert.equal(site.state.notifications.size, 1)
+
+  const final = { ...pull, head: 'h3' }
+  site.state.publishedHead = final.head
+  site.state.evidence.prs = [{ ...final, state: 'readyForReview', contribution: 'fixed both',
+    finding: { ...rejection, revision: 'F2', handled: true } }]
+  const last = round(site, 2, final)
+  assert.equal(receive(first), null)
+  assert.equal(receive({ ...last, requested: first.requested }), null)
+  assert.equal(reviewerKey(site.state, site.grant, last.grant, null, last.requested), null)
+  assert.equal(receive(last), 'run-2')
+  assert.deepEqual(site.state.wait, original.wait)
+  assert.equal(site.state.notifications.size, 2)
+  site.state.evidence.prs[0].finding!.handled = false
+  assert.equal(receive(last), null)
+})
+
+test('two readers and a lost reply offer only the Workflow identity and never admit the writer', async () => {
+  const site = reviewSite()
+  site.lost = true
+  assert.equal(reconcileTicket(wake, site).status, 'uncertain')
+  site.lost = false
+  const { grant, handoff, requested } = round(site)
+  const before = structuredClone(site.state)
+  // Both callers read before the simulated destination reserves by key.
+  const reservations = new Set<string>()
+  async function offer(actor: string) {
+    const key = reviewerKey(structuredClone(site.state), site.grant, { ...grant, actor }, handoff, requested)
+    await Promise.resolve()
+    if (!key || reservations.has(key)) return false
+    reservations.add(key)
+    return true
+  }
+  assert.deepEqual(await Promise.all(['writer', 'other', 'reader', 'reader'].map(offer)), [false, false, true, false])
+  assert.deepEqual([...reservations], ['run-1'])
+  assert.equal(await offer('reader'), false)
+  assert.deepEqual(site.state, before)
+})
+
+test('a stopped writer stays stopped and an unrelated pause remains in force during a read-only review', () => {
+  const site = reviewSite()
+  site.state.evidence.attempt = 'stopped'
+  site.state.wait = undefined
+  site.state.evidence.steps = [{ ...enumerated, id: 'build', paused: 'owner' }]
+  const { grant, handoff, requested } = round(site)
+  const before = structuredClone(site.state)
+  assert.equal(reviewerKey(site.state, site.grant, grant, handoff, requested), 'run-1')
+  assert.equal(mayStartStep(site.state, site.grant, { ...wake, step: 'review' }), false)
+  assert.deepEqual(site.state, before)
+})
+
+test('the current receipt, exact notice and both grants are independently necessary', () => {
+  let accepted = 0, previewErrors = 0
+  for (let bits = 0; bits < 32; bits++) {
+    const site = reviewSite()
+    const { grant, handoff, requested } = round(site)
+    const writer = bits & 1 ? site.grant : null
+    const reader = bits & 2 ? grant : null
+    const current = bits & 4 ? handoff : null
+    if (!(bits & 8)) site.state.notifications.clear()
+    if (!(bits & 16)) site.state.evidence.labels = ['aiur:paused']
+    const key = reviewerKey(site.state, writer, reader, current, requested)
+    const expected = bits === 31 ? 'run-1' : null
+    assert.equal(key, expected, String(bits))
+    if (key) accepted++
+    if ((decide(site.state).action === 'requestReview') !== !!expected) previewErrors++
+  }
+  assert.deepEqual([accepted, previewErrors], [1, 15])
+})
+
+test('an old handoff or a grant for another receipt cannot ride a current round', () => {
+  const site = reviewSite()
+  const { grant, handoff, requested } = round(site)
+  const receive = (owner = handoff, reader = grant, intent = requested) =>
+    reviewerKey(site.state, site.grant, reader, owner, intent)
+  for (const change of [
+    { scope: 'elsewhere' }, { repoId: 'repo-2' }, { ref: 'other' }, { generation: '4' }, { claimGeneration: '9' },
+    { pull: { ...pull, id: '9' } }, { pull: { ...pull, base: 'new' } }, { pull: { ...pull, head: 'new' } },
+    { definition: 'new' }, { step: 'build' }, { round: 2 }, { writer: 'other' }, { reviewer: 'other' },
+    { key: 'other' }, { notification: 'other' },
+  ]) {
+    const mixed = { ...handoff, ...change }
+    assert.equal(receive(mixed), null)
+    assert.equal(receive(handoff, { ...grant, handoff: mixed }), null)
+    assert.equal(receive(handoff, grant, mixed), null)
+  }
+  for (const change of [
+    { role: 'writer' }, { readOnly: false }, { readOnly: undefined }, { actor: 'other' },
+    { expiresAtMs: 10 }, { expiresAtMs: NaN }, { handoff: null },
+  ]) assert.equal(receive(handoff, { ...grant, ...change } as ReviewGrant), null)
+  // Even agreement among the three inputs cannot make a malformed or self-review receipt valid.
+  for (const change of [
+    { reviewer: 'writer' }, { reviewer: '' }, { key: '' }, { step: ' ' }, { definition: '' },
+    { round: 0 }, { round: 0.5 }, { round: 2 ** 53 }, { notification: 'invented' },
+  ]) {
+    const bad = { ...handoff, ...change }
+    assert.equal(receive(bad, { ...grant, actor: bad.reviewer, handoff: bad }, bad), null)
+  }
+})
+
+test('drafts, changed claims and holds invalidate a saved notice without consuming the writer wait', () => {
+  const changes: ((site: Host) => void)[] = [
+    s => { s.state.generation = '4' }, s => { s.state.repoId = 'other' },
+    s => { s.state.attempt = 'other' }, s => { s.state.wait!.claimGeneration = '9' },
+    s => { s.state.wait = undefined }, s => { s.state.publishedHead = 'h2' },
+    s => { s.state.evidence.attempt = 'running' }, s => { s.state.evidence.owner = 'other' },
+    s => { s.state.evidence.confirmedLaunch = false }, s => { s.state.evidence.proof = 'cancelled' },
+    s => { s.state.evidence.granted = false }, s => { s.state.evidence.closed = true },
+    s => { s.state.evidence.complete = false }, s => { s.state.evidence.competingOffer = true },
+    s => { s.state.evidence.children = [null] }, s => { s.state.evidence.steps = [{ id: 'build' }] },
+    s => { s.state.evidence.steps = [{ ...enumerated, id: 'review', paused: 'manual' }] },
+    s => { s.state.evidence.prs[0].state = 'checks' }, s => { s.state.evidence.prs[0].state = 'merged' },
+    s => { s.state.evidence.prs[0].state = 'draft' as never },
+    s => { s.state.evidence.prs[0].base = 'new' }, s => { s.state.evidence.prs[0].head = 'h2' },
+    s => { s.state.evidence.prs = [...s.state.evidence.prs, ...s.state.evidence.prs] },
+    s => { s.state.evidence.prs = [null as never] }, s => { s.state.evidence.steps = [null as never] },
+    s => { s.state.evidence.labels = ['AIUR:Blocked'] },
+    s => { s.grant!.claimGeneration = '9' }, s => { s.grant!.expiresAtMs = 10 },
+    s => { s.grant!.repoId = 'other' }, s => { s.grant!.actions = ['repair'] },
+    s => { s.state.notifications = undefined as never }, s => { s.state.holds = undefined as never },
+  ]
+  for (const change of changes) {
+    const site = reviewSite()
+    const { grant, handoff, requested } = round(site)
+    change(site)
+    const before = structuredClone(site.state)
+    assert.equal(reviewerKey(site.state, site.grant, grant, handoff, requested), null, String(change))
+    assert.deepEqual(site.state, before)
+  }
+})
+
+test('a legacy, mixed or repair notice cannot be promoted to an independent reviewer grant', () => {
+  for (const change of [
+    { repoId: undefined }, { repoId: 'another' }, { kind: 'repair' }, { pull: { ...pull, base: 'other' } },
+    { wait: 'writer' }, { attempt: 'other' }, { claimGeneration: '7' }, { writer: 'other' }, { findings: ['f'] },
+  ]) {
+    const site = reviewSite()
+    const { grant, handoff, requested } = round(site)
+    const sent = site.state.notifications.get(handoff.notification)!
+    Object.assign(sent, change)
+    assert.equal(reviewerKey(site.state, site.grant, grant, handoff, requested), null)
+    assert.equal(reconcileTicket(wake, site).status, 'withheld')
+  }
+  const site = host()
+  const key = reconcileTicket(wake, site).notification!
+  site.state.repoId = site.grant!.repoId = 'repo-1'
+  assert.equal(reconcileTicket(wake, site).status, 'withheld')
+  assert.equal(site.state.notifications.get(key)?.repoId, undefined)
+})
 
 test('two findings in either order only wake the writer for the runnable repair', () => {
   const docs = { ...rejected, id: '9', finding: { ...rejection, revision: 'docs-change', step: 'docs' } }
