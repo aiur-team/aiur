@@ -6,8 +6,21 @@ import { spawnSync } from 'node:child_process';
 
 const workflow = readFileSync(new URL('../../.github/workflows/website.yml', import.meta.url), 'utf8');
 // ponytail: extract the known block style; use a YAML parser if the workflow switches styles.
-const gate = workflow.match(/      - name: Post-deploy docs smoke check\n([\s\S]+)$/)?.[1];
-assert.ok(gate, 'workflow must retain the post-deploy smoke step');
+const steps = workflow.split(/^      - name: /m).slice(1);
+function step(name) {
+  const matches = steps.filter(block => block.startsWith(name + '\n'));
+  assert.equal(matches.length, 1, 'workflow must retain exactly one ' + name + ' step');
+  return matches[0];
+}
+const build = step('Build docs');
+const gate = step('Post-deploy docs smoke check');
+const visual = step('Test visual regressions');
+assert.match(build, /^        working-directory: website\/docs-app$/m);
+assert.doesNotMatch(build, /^        (if|continue-on-error):/m, 'the host docs build must run and succeed');
+assert.match(build, /^        run: .*bun run build$/m);
+assert.match(visual, /^          npm run test:visual:docker$/m);
+assert.ok(steps.indexOf(build) < steps.indexOf(gate) && steps.indexOf(gate) < steps.indexOf(visual),
+  'smoke must compare the host docs build before the visual rebuild');
 assert.match(gate, /if: github.event_name != 'pull_request'/);
 assert.match(gate, /DEPLOYED_SHA: \$\{\{ inputs.deployed_sha \}\}/);
 assert.match(workflow, /ref: \$\{\{ inputs.deployed_sha \|\| github.sha \}\}/, 'build the deployed SHA');
