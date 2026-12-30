@@ -5,7 +5,7 @@ import { acceptance, checkEarned, type Earned, type Evidence, type OutcomeStep, 
 export type Place = { target: string, cohort: string }
 
 /**
- * One saved failure of this step, also one that a person reported through Intake. Keep every row. `receipt` names it at its source.
+ * One saved failure of this step, also one that a person reported through Intake. Keep every row. `receipt` is the id of the observation at its `source`, so two reports of one observation are one row.
  * `failedMs` is when it was seen to fail, and `at` the target revision at that time. Their owner must supply both.
  * Use null if it did not. The time of a message, or of your own read, is no substitute.
  */
@@ -30,13 +30,16 @@ export type CurrentChecks = {
 
 /** `unknown failure`: ask its owner. `no fresh proof`: run the agreed check there. A place can be private, so show this only to the owner of the promise. */
 type Waiting = Place & { why: 'unknown failure' | 'no fresh proof' }
-/** Only `open` with `start` permits one repair and one raise. Save its key in the same transaction. */
+/**
+ * Only `open` permits work, and `key` names the occurrence. The repair and the raise need a receipt each, saved with the effect:
+ * `start` permits one repair, and `confirmed` one raise by Build Queue if it has none for this key and its own rules allow it now. That can be long after the start.
+ */
 export type Repair =
   /** `ended`: the promise is no longer owed. `unknown`: the links or saved rows cannot be used. `settled`: a proof covers every failure. */
   | { state: 'ended' | 'unknown' | 'settled' }
   /** A failure cannot be ordered against the proofs. Start nothing, keep the proofs, and save `waiting` as the next checks before you drop the trigger. */
   | { state: 'unresolved', waiting: Waiting[] }
-  | { state: 'open', key: string, start: boolean, waiting: Waiting[] }
+  | { state: 'open', key: string, start: boolean, confirmed: boolean, waiting: Waiting[] }
   /** Save both beside the earlier proofs, and then complete the repair. */
   | { state: 'restored', key: string, earned: Earned, covers: Cover[] }
 
@@ -121,5 +124,6 @@ export function repair(history: RepairHistory, set: PromiseSet, { evidence, else
   if (found.length === places.length) return { state: 'restored', key, earned: found[0].earned, covers: found.map(({ cover }) => cover) }
   const waiting = proofs.filter(({ proof }) => !proof).map(({ place }): Waiting => ({ ...place,
     why: failures.some(f => placeKey(f) === placeKey(place) && (f.at === null || f.failedMs === null)) ? 'unknown failure' : 'no fresh proof' }))
-  return started || judged.some(({ verdict }) => verdict === 'new') ? { state: 'open', key, start: !started, waiting } : { state: 'unresolved', waiting }
+  const confirmed = judged.some(({ verdict }) => verdict === 'new')
+  return started || confirmed ? { state: 'open', key, start: !started, confirmed, waiting } : { state: 'unresolved', waiting }
 }

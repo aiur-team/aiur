@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { isDeepStrictEqual } from 'node:util'
 import test from 'node:test'
 import './BO-09/controls.test.mts'
 import './BO-09/next-action.test.mts'
@@ -22,6 +23,7 @@ export { decide } from './BO-09/next-action.mts'
 // a check by a player or by staff, a withdrawal, one saved event of the last loss that can arrive at any later time, and looks and closures at any time and any number of times.
 // Domain of the repair (#10234): one promise that a desktop check proved at 20, every sequence of up to four from 12 receipts: failures on the phone at 30, 35 or 50 on
 // revision 8 or 9, or without a revision, and checks on the phone or the desktop that start at 40, 50 or 60 on revision 7, 8 or 9.
+// Domain of its effects: every sequence of up to six events (a report, a good check, a hold, its end, a closed repair ticket, a withdrawal).
 // Interruption of one open promise (#10238). Two logins, a lost first reply, four stop reports, four kinds of saved work,
 // a known or ambiguous claim, a listed or missing step, a freeze or none, and the same, revoked or changed audience at the second login.
 export const contract = {
@@ -51,6 +53,7 @@ export const contract = {
     'A ticket with saved promises is accepted only while each active promise is met, on a complete list. A landing, a check for another audience or an older check meets no live promise.',
     'After the closure, a loss that is newer than the proof opens that promise once, however often it is reported. The ticket stays closed, a repeated closure keeps its answer, and a missing or older fact opens nothing. An event is only a reason to read the present facts, so a late one opens nothing if the switch is on again.',
     'A repaired promise is earned again only by a passing check of each failed place that started after its last known failure, on at least its highest failed revision. The order of the reports plays no part. A failure without a time or revision settles nothing. A failure starts one repair only if it is later than every saved observation and does not contradict a proven revision. A failure between the start and the observation of a proof starts nothing and leaves a saved next check.',
+    'Each occurrence of an owed and broken promise has one repair, which goes on if its ticket closes too early, and at most one raise. The two have a receipt each. A hold delays the raise until it ends, and that end is looked at without a new report. Nothing is raised after a good check or a withdrawal.',
   ],
   progress:
     'If no hold is on, the grant is live and nothing was launched, one look and one request start one worker. After all pull requests land, one proof, one close and one read back confirm it.',
@@ -67,7 +70,7 @@ export const contract = {
   tickets: {
     'V1-09-A': 'decide: phase, every pause and blocker, runnable steps and one next action. Only a verified list and positive evidence for every prerequisite permit the step. A runnable repair comes first.',
     'V1-09-B': 'step with control and recover: a late resume for pause 1 cannot clear pause 2. decide: an open pull request asks for review, not for a new worker. Interruption preserves work and the original notice across logins.',
-    'V1-09-C': 'step with prove, close, cancel and reopen: a proof for generation 1 cannot close generation 2. promise: what accepted means for a ticket with promises, and what a later loss may change. receive: which check earns a repaired promise again, and which failure starts a repair.',
+    'V1-09-C': 'step with prove, close, cancel and reopen: a proof for generation 1 cannot close generation 2. promise: what accepted means for a ticket with promises, and what a later loss may change. receive: which check earns a repaired promise again, and which failure starts a repair. effects: when that repair goes on and may be raised.',
     'V1-09-D': 'step with see, start, accept and recover for two dispatchers, and close with a lost reply and readback. A real second machine still needs a live check.',
   },
 } as const
@@ -558,4 +561,57 @@ test('BO-09 negative control: each weaker repair is caught', () => {
     'an earlier time is always old': 'finished on a lower revision', 'raise each report': 'raised again',
     'new after the start': 'raised again for a failure from before the last observation', 'forget the next check': 'left without a next check' }
   for (const [weaker, fault] of Object.entries(expected)) assert.ok(exploreRepairs(weaker as WeakerRepair).found.includes(fault), weaker)
+})
+
+type Event = 'report' | 'good check' | 'hold' | 'hold ends' | 'ticket closes' | 'withdrawn'
+type Effects = { broken: boolean, held: boolean, owed: boolean, reserved: boolean, raised: boolean, working: boolean, repairs: number, raises: number }
+type WeakerEffect = 'raise only with the start' | 'look only at a report' | 'raise without a receipt' | 'raise during a hold' | 'raise after a good check' | 'raise after a withdrawal' |
+  'leave a closed ticket' | 'repair a closed ticket again' | 'keep the receipts for a new occurrence'
+
+// One look of the host after each event, with the state of now.
+function effects(s: Effects, event: Event, weaker?: WeakerEffect): Effects {
+  const good = event === 'good check', broken = event === 'report' || (s.broken && !good), held = event === 'hold' || (s.held && event !== 'hold ends'), owed = s.owed && event !== 'withdrawn'
+  const fresh = good && weaker !== 'keep the receipts for a new occurrence', closed = event === 'ticket closes'
+  const now = { ...s, broken, held, owed, reserved: s.reserved && !fresh, raised: s.raised && !fresh, working: s.working && !closed }
+  if (weaker === 'look only at a report' && event !== 'report' && !good) return now
+  const open = broken && owed, start = open && (!now.reserved || (weaker === 'repair a closed ticket again' && closed))
+  const allowed = (open || (weaker === 'raise after a good check' && event === 'hold ends' && owed && s.raises < s.repairs) || (weaker === 'raise after a withdrawal' && broken)) && (!held || weaker === 'raise during a hold')
+  const raise = allowed && (!now.raised || weaker === 'raise without a receipt') && (weaker !== 'raise only with the start' || start)
+  return { ...now, reserved: now.reserved || start, raised: now.raised || raise, working: open && (start || now.working || weaker !== 'leave a closed ticket'), repairs: s.repairs + Number(start), raises: s.raises + Number(raise) }
+}
+
+// Reads the whole list of events. Each good check ends an occurrence, and a withdrawal ends them all.
+function owedEffects(events: readonly Event[]) {
+  const end = events.indexOf('withdrawn'), counted = end < 0 ? events : events.slice(0, end)
+  const heldAt = (i: number) => counted.slice(0, i + 1).lastIndexOf('hold') > counted.slice(0, i + 1).lastIndexOf('hold ends')
+  const starts = counted.flatMap((e, i) => e === 'report' && counted.slice(0, i).lastIndexOf('report') <= counted.slice(0, i).lastIndexOf('good check') ? [i] : [])
+  const until = (i: number) => { const next = counted.indexOf('good check', i); return next < 0 ? counted.length : next }
+  return { repairs: starts.length, raises: starts.filter(i => counted.slice(i, until(i)).some((_, j) => !heldAt(i + j))).length, working: end < 0 && starts.some(i => until(i) === counted.length) }
+}
+
+function exploreEffects(weaker?: WeakerEffect) {
+  const events: Event[] = ['report', 'good check', 'hold', 'hold ends', 'ticket closes', 'withdrawn']
+  let steps = 0, wrong: readonly Event[] | undefined
+  const go = (before: Effects, seen: readonly Event[]) => {
+    if (seen.length < 6 && !wrong) for (const event of events) {
+      const after = effects(before, event, weaker), all = [...seen, event], { repairs, raises, working } = after
+      steps++
+      if (!isDeepStrictEqual({ repairs, raises, working }, owedEffects(all))) wrong ??= all
+      go(after, all)
+    }
+  }
+  go({ broken: false, held: false, owed: true, reserved: false, raised: false, working: false, repairs: 0, raises: 0 }, [])
+  return { steps, wrong }
+}
+
+test('BO-09 bounded: a repair and its raise have a receipt each, also if a hold ends or a ticket closes in between', () => {
+  assert.deepEqual(exploreEffects(), { steps: 55_986, wrong: undefined })
+  assert.deepEqual(owedEffects(['hold', 'report', 'ticket closes', 'hold ends']), { repairs: 1, raises: 1, working: true })
+  assert.deepEqual(owedEffects(['hold', 'report', 'good check', 'hold ends']), { repairs: 1, raises: 0, working: false })
+})
+
+test('BO-09 negative control: each weaker effect is caught', () => {
+  const weaker: WeakerEffect[] = ['raise only with the start', 'look only at a report', 'raise without a receipt', 'raise during a hold', 'raise after a good check', 'raise after a withdrawal',
+    'leave a closed ticket', 'repair a closed ticket again', 'keep the receipts for a new occurrence']
+  for (const rule of weaker) assert.ok(exploreEffects(rule).wrong, rule)
 })

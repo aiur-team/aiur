@@ -37,7 +37,7 @@ test('a check that started before the failure and was read after it keeps the re
     const now = reads(pass(desktop, 8, ranMs, 60))
     // The ordinary answer has no start time, so it cannot see this.
     assert.equal(acceptance(ticket, set(), now.evidence).accepted, true)
-    assert.deepEqual(repair(history(failures), set(), now), { state: 'open', key: oldKey(), start: true, waiting: [{ ...desktop, why: 'no fresh proof' }] })
+    assert.deepEqual(repair(history(failures), set(), now), { state: 'open', key: oldKey(), start: true, confirmed: true, waiting: [{ ...desktop, why: 'no fresh proof' }] })
   }
   const answer = repair(history(failures), set(), reads(pass(desktop, 8, 51, 60)))
   assert.ok(answer.state === 'restored')
@@ -134,7 +134,8 @@ test('a reserved repair stays open when its failure becomes unclear or cannot be
   for (const failures of [[], [failed(phone, null, 50)]]) {
     const answer = repair(history(failures, { reserved: [oldKey()] }), set(), reads())
     assert.ok(answer.state === 'open')
-    assert.deepEqual([answer.key, answer.start], [oldKey(), false])
+    // The repair goes on, but nothing here permits a raise.
+    assert.deepEqual([answer.key, answer.start, answer.confirmed], [oldKey(), false, false])
   }
 })
 
@@ -149,12 +150,15 @@ test('the key is the one that Intake and checkEarned use', () => {
 /** One lock around the saved rows. `reply` can be lost after the commit. */
 function host() {
   const saved: RepairHistory & { failures: Failure[], restored: { earned: Earned, covers: Cover[] }[], reserved: string[] } = { original, failures: [], restored: [], reserved: [] }
-  const w = { saved, repairs: [] as string[], raises: [] as string[], granted: new Set(['a', 'b']), loseReply: false, look }
-  function look(actor: string, checks: CurrentChecks = reads(), ...facts: Failure[]) {
+  const w = { saved, repairs: [] as string[], raises: [] as string[], granted: new Set(['a', 'b']), held: false, loseReply: false, look, seeing }
+  function look(actor: string, checks: CurrentChecks = reads(), ...facts: Failure[]) { return seeing(set(), actor, checks, ...facts) }
+  function seeing(links: PromiseSet, actor: string, checks: CurrentChecks, ...facts: Failure[]) {
     if (!w.granted.has(actor)) return 'denied'
     for (const row of facts) if (!saved.failures.some(old => JSON.stringify(old) === JSON.stringify(row))) saved.failures.push(row)
-    const answer = repair(saved, set(), checks)
-    if (answer.state === 'open' && answer.start) { saved.reserved.push(answer.key); w.repairs.push(answer.key); w.raises.push(answer.key) }
+    const answer = repair(saved, links, checks)
+    if (answer.state === 'open' && answer.start) { saved.reserved.push(answer.key); w.repairs.push(answer.key) }
+    // Build Queue has its own hold and its own receipt.
+    if (answer.state === 'open' && answer.confirmed && !w.held && !w.raises.includes(answer.key)) w.raises.push(answer.key)
     if (answer.state === 'restored') saved.restored.push({ earned: answer.earned, covers: [...answer.covers] })
     if (w.loseReply) throw Error('lost reply')
     return answer.state
@@ -204,6 +208,33 @@ test('a late report on a higher revision stays unresolved and keeps the proof', 
   assert.equal(w.look('b', reads(pass(desktop, 8, 95))), 'unresolved')
   assert.equal(w.look('b', reads(pass(desktop, 9, 95))), 'restored')
   assert.equal(w.repairs.length, 1)
+})
+
+test('a raise waits for the end of a hold, and is lost only if the occurrence ended before', () => {
+  const start = () => { const w = host(); w.held = true; assert.equal(w.look('a', reads(), failed(desktop, 7, 30)), 'open'); assert.deepEqual([w.repairs, w.raises], [[oldKey()], []]); w.held = false; return w }
+  // The hold ends without a new report. Both readers look again, and one reply is lost.
+  const late = start()
+  late.loseReply = true
+  assert.throws(() => late.look('a'), /lost/)
+  late.loseReply = false
+  for (const actor of ['b', 'a']) assert.equal(late.look(actor), 'open')
+  assert.deepEqual([late.repairs, late.raises], [[oldKey()], [oldKey()]])
+  // The right ended with the hold.
+  const denied = start()
+  denied.granted.clear()
+  assert.equal(denied.look('a'), 'denied')
+  // The look at the end of the hold finds a good check, or the promise is no longer owed.
+  const fixed = start(), withdrawn = start(), taken = start()
+  assert.equal(fixed.look('b', reads(pass(desktop, 7, 40))), 'restored')
+  assert.equal(fixed.look('b'), 'settled')
+  assert.equal(withdrawn.seeing(set({ steps: [{ ...step, status: 'withdrawn' }] }), 'b', reads()), 'ended')
+  // The owner of the failure took it back. The repair still has to prove the place, but there is no fault to raise.
+  taken.saved.failures.length = 0
+  assert.equal(taken.look('b'), 'open')
+  for (const w of [denied, fixed, withdrawn, taken]) assert.deepEqual([w.repairs, w.raises], [[oldKey()], []])
+  // A new failure is a new occurrence with receipts of its own.
+  assert.equal(fixed.look('a', reads(), failed(desktop, 7, 50)), 'open')
+  assert.deepEqual([fixed.repairs.length, fixed.raises], [2, [fixed.repairs[1]]])
 })
 
 test('a failure is covered before the start, new after the observation, and unclear between them', () => {

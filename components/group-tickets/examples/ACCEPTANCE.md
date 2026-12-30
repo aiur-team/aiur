@@ -72,15 +72,16 @@ The key is the same for every delivery and caller until the promise is earned ag
 
 A check can start before a failure and arrive after it. A desktop check can pass while the phone is still broken. `repair` from `@aiur/group-tickets/repair` compares every saved failure with every saved proof and the facts of now. The order in which reports arrive plays no part.
 
-1. **Save each failure as its own row** with its source and receipt, for a loss that `checkEarned` found and for a [confirmed repeat](../../group-intake/examples/REPEATS.md) from Intake. The owner of the evidence supplies `failedMs` and the target revision `at`. Intake's signal has neither. Use `null` for a fact that nobody recorded, never the time of the message or of your read.
+1. **Save each failure as its own row** with its source and receipt, for a loss that `checkEarned` found and for a [confirmed repeat](../../group-intake/examples/REPEATS.md) from Intake. `receipt` is the id of the observation and not of the report, so two reports of one observation are one row. The owner of the evidence finds the observation behind that exact version of the report, and supplies `failedMs` and the target revision `at`. Intake's signal has neither. Use `null` for a fact that nobody recorded, never the time of the message or of your read.
 2. **Read the facts now.** Pass the ordinary evidence, the same facts for each other place that failed, and one `Run` for each check. The independent ordinary-user probe that Release Manager (BO-57) names supplies `ranMs`, the time when the check **started**. A finish or read time is no substitute.
 3. **Call `repair` in one transaction** with the saved rows, after you checked the reader's right. Save what the answer asks for before the transaction ends.
 
 | State | What the host does |
 | --- | --- |
-| `open` with `start: true` | Save `key` in `reserved`, and start one repair and one raise with it |
-| `open` with `start: false` | Nothing new, also if that repair ticket is closed. `waiting` names the places without a proof |
-| `restored` | Save `earned` and `covers` together in `restored`. Then complete the repair |
+| `open` with `start: true` | Save `key` in `reserved` and start one repair with it |
+| `open` with `start: false` | Go on with that same repair. If its ticket was closed too early, reopen it. Never start a second one |
+| `open` with `confirmed: true` | Let Build Queue raise it once, as described below |
+| `restored` | Save `earned` and `covers` together in `restored`. Then complete the repair, if there is one |
 | `settled` | Nothing. A saved proof covers every failure |
 | `unresolved` | Start nothing and keep the proof. A time or revision is missing, contradicts a proof or cannot be ordered. Save `waiting` as the next checks and show them to the owner of the promise. Only then drop the report that caused this |
 | `unknown`, `ended` | Nothing. The links or saved rows cannot be used, or the promise is no longer owed |
@@ -89,11 +90,17 @@ A check counts for its own target and audience only. It must have started after 
 
 A failure before the start of a good check there joins the history. A failure after the last saved observation (`observedMs`) of any place is a new occurrence. Between them nobody can tell if the check saw the same fault, so the answer is `unresolved`. For `unknown failure`, ask the owner of that failure. For `no fresh proof`, run the agreed check in that place. If it fails, save it as a new failure, and it starts one repair.
 
+**Give the repair and the raise a receipt each.** Both use `key`, and both need an `open` answer from the same transaction. Build Queue raises once if `confirmed` is true, its own record has no raise for this key, and its hold, order and policy allow it now. That can be long after the repair started. So look again when a hold ends and do not wait for another report: read the facts, the existing repair, the policy and the right again, and call `repair`. After `restored`, `settled` or `ended` nothing is raised any more. `confirmed` is false if the repair runs but no saved failure still stands as new, for example because its owner took it back. Tickets writes no rank, and Build Queue writes no ticket.
+
+Do not mark the key as used after `unresolved`. The next failed check has the same key and must still start its repair. Tell a retry from a new report by its row and not by the key, and call `repair` for both.
+
+**A check can pass without any repair.** The answer is then `restored` from an `unresolved` case. That proves the result, but it gives no right to add the report to a closed or unrelated ticket. Keep the report open in Intake and the proof in `restored`, and let the host bring them together.
+
 **Correct a wrong fact at its source.** `repair` never picks one of two values. The owner of a failure can add a missing fact under the same receipt. To replace a wrong one, the owner records a new receipt that names the old one and keeps both. Then pass only the rows that their owner still stands behind. Tickets keeps no list of corrections, and a saved `reserved` key stays.
 
 **Keep the answer private.** `waiting`, `key`, `covers` and the saved rows can name places, receipts and times. Show them only to the owner of the promise. Outside that audience, use an id that says nothing and a neutral status.
 
-**Intake decides something else.** Its `repeat` compares the time of the message with the proof of the agreed place, and can say `raise: true`. That is a reason to call `repair` and no permission to raise. Tickets compares the time of the failure with every proof, so it can answer `settled` or `unresolved` for the same report. Only `start: true` permits a raise. Intake holds a report about the agreed place as `same place`, so the host must check that place again.
+**Intake decides something else.** Its `repeat` compares the time of the message with the proof of the agreed place, and can say `raise: true`. That is a reason to call `repair` and no permission to raise. Tickets compares the time of the failure with every proof, so it can answer `settled` or `unresolved` for the same report. Intake holds a report about the agreed place as `same place`, so the host must check that place again. A failure can also be real if Intake answers `report before proof`. Save its row and call `repair` if a person confirmed the same fault.
 
 ## Limits
 
