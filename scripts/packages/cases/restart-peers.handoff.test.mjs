@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
-import { once } from 'node:events'
 import { copyFileSync, mkdtempSync, mkdirSync, readSync, rmSync, writeSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
+import { setTimeout as delay } from 'node:timers/promises'
 import { isDeepStrictEqual } from 'node:util'
 import { deserialize, serialize } from 'node:v8'
 import { resolveSettings } from '@aiur/configuration/resolve'
@@ -81,6 +81,16 @@ async function replaceClient(t, mode) {
     assert.equal(a.change('pause', '1').generation, '2')
     a.close()
   } else {
+    if (mode === 'invalid') {
+      const failure = Error('parent interrupted during validation')
+      let closed
+      await assert.rejects(interruptClient(a.file, mode, child => {
+        child.once('close', (...status) => { closed = status })
+        throw failure
+      }), error => error === failure)
+      assert.deepEqual(closed, [null, 'SIGKILL'])
+      assert.deepEqual(a.inspect(), accepted)
+    }
     await interruptClient(a.file, mode, () => progress(25), () => {
       const { control } = a.inspect()
       assert.deepEqual([control.generation, control.paused], mode === 'uncommitted' ? ['1', false] : ['2', true])
@@ -207,19 +217,24 @@ function controlClient(file, mode) {
 async function interruptClient(file, mode, advancePeer, checkSaved) {
   const child = spawn(process.execPath, [import.meta.filename, 'control', file, mode],
     { env: {}, stdio: ['pipe', 'pipe', 'inherit'], timeout: 5000, killSignal: 'SIGKILL' })
-  const closed = once(child, 'close')
-  const events = createInterface({ input: child.stdout })[Symbol.asyncIterator]()
+  const closed = new Promise(resolve => child.once('close', (...status) => resolve(status)))
+  let problem
+  const failed = error => { problem ??= error }
   try {
+    child.on('error', failed)
+    child.stdin?.on('error', failed)
+    const events = createInterface({ input: child.stdout })[Symbol.asyncIterator]()
     assert.equal((await events.next()).value, 'validating')
-    await advancePeer()
+    await advancePeer(child)
     child.stdin.write('1')
     assert.equal((await events.next()).value, 'pause written')
     checkSaved()
-    assert.equal(child.kill('SIGKILL'), true)
-    assert.deepEqual(await closed, [null, 'SIGKILL'])
   } finally {
-    if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL')
-    await closed
+    const killed = child.pid && child.exitCode === null && child.signalCode === null && child.kill('SIGKILL')
+    const status = await Promise.race([closed, delay(1000, 'close timeout', { ref: false })])
+    if (problem) throw problem
+    assert.equal(killed, true)
+    assert.deepEqual(status, [null, 'SIGKILL'])
   }
 }
 

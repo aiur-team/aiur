@@ -93,8 +93,13 @@ the validator throws. In both runs the rejected revision stays pending.
 
 The negative control signals after writing the pause but **before commit**. SQLite
 rolls it back on exit. The fresh client can apply the old resume, exposing the lost pause.
+
 Pipe messages determine the order of events. Each child has a five-second timeout.
-If a check fails, the parent stops any blocked child and waits for it to close.
+The parent also stops a blocked child on failure and allows one second for it to close.
+Before the negative turn limit run, the example deliberately throws in the parent
+while A waits inside validation. It checks that the child closed with `SIGKILL` before
+the original error reached the caller, that A's state is unchanged and that the next
+client can open the same database and complete the check.
 
 ## Resolve uncertainty
 
