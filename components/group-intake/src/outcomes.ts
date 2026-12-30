@@ -69,8 +69,9 @@ export type Recorded = Refused | { kind: 'saved' | 'already saved' | 'different 
   /** Nothing was saved. These words belong to no part, these outcomes are missing in the edit, or something newer is saved. `parts` needs the right to read the message. */
   { kind: 'skipped', text: string[] } | { kind: 'omitted', parts?: string[], outcomes: Outcome[] } | { kind: 'stale', outcomes: Outcome[] } | { kind: 'invalid', part?: string }
 /**
- * `covered` allows work on the whole outcome, for the version that was asked. After `pending` or `conflict`, only the steps whose work keys
- * are in `ready` may start. This call has confirmed them under a grant that is still the current one. The others wait, and `sides` shows what disputes them. Nothing was sent if the text is `not released`.
+ * `covered` confirms this version's steps. After `pending` or `conflict`, only keys in `ready` are confirmed.
+ * Recheck the selected step at reservation. Coverage alone grants no authority to start.
+ * `sides` shows disputes. Nothing was sent if the text is `not released`.
  */
 export type Coverage = Refused | { kind: 'missing' } | { kind: 'covered' | 'stale' | 'withdrawn' | 'not released', outcome: Outcome } |
   { kind: 'pending', outcome: Outcome, ready: string[] } | { kind: 'conflict', outcome: Outcome, sides: Outcome[], ready: string[] }
@@ -89,7 +90,7 @@ function enter<T>(store: OutcomeStore, project: string, writing: boolean, step: 
 }
 
 /** The other outcomes that dispute this step now. One side is enough, whichever message named it. */
-function disputes({ outcomes }: Ledger, ref: string, step: SavedStep) {
+export function disputes({ outcomes }: Ledger, ref: string, step: SavedStep) {
   const names = (one: SavedStep, name: string, workKey: string) => one.conflicts.some(rival => rival.ref === name && rival.workKey === workKey)
   return [...outcomes].filter(([name, { versions }]) => name !== ref && !versions.at(-1)!.withdrawn &&
     versions.at(-1)!.steps.some(other => names(step, name, other.workKey) || names(other, ref, step.workKey))).map(([name]) => name)

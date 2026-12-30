@@ -8,10 +8,12 @@ import test from 'node:test'
 // Domain of the submission: hosts h1 and h2 with one work key, the same title in a second project, two requests under way, a lost host, an ended grant for each project, a new owner, every order.
 // Domain of the transfer: one decision, one link in each direction, two writes under way for each, a changed ticket, an ended grant, every order. Links: all 4096 graphs of four tickets.
 // Domain of the repeat: one step with two proofs, the second from a repair or only saved late, two reports of the same fault, one reminder and one unclear report, the check of Tickets on the proven place, a held or ordered rank, an ended grant, a lost reply, every order.
+// Connected pickup (#10345): two events and a reservation at any of three positions.
 export const contract = {
   owner: 'BO-08',
   scope: 'What to propose for requested work, one ticket for one work key, and moving everything from a duplicate before it closes. One new opening for a repeat of a fault that had passed its check.',
   assumptions: [
+    'For connected pickup, the host binds the actor and reads the complete outcome, tracker link and current grant under the claim lock.',
     'A reviewer decided which needs each ticket covers, and named other outcomes that must stay. This file does not judge meaning.',
     'A tracker with keyed creation keeps one ticket for a project and work key, and checks grant, revision and claim in the step of the edit.',
     'For a separate body write all hosts resolve the durable reservation. The destination retains the approved text independently from the current ticket body.',
@@ -21,6 +23,7 @@ export const contract = {
     'A pause, a hold or any other edit of a ticket by a person changes its revision. Source and survivor of a transfer are in one project.',
   ],
   invariants: [
+    'The confirmed step must still have the same released outcome, live ticket and authority at reservation. An unrelated step may proceed.',
     'Similar words or a shared file never combine work. Only a covered need makes a match, and two tickets are a duplicate only if they are in one project and cover exactly the same needs. Only these are named for consolidation.',
     'A match in any searched project counts. If each need is verified somewhere, the answer cites those tickets. If each need is at least promised, it is reused and nothing is written twice.',
     'A proposal writes in one project. A match in another project, or a partial match beside a duplicate, is named as related and stays as it is.',
@@ -803,4 +806,42 @@ test('BO-08 negative control: each weaker repeat breaks its promise', () => {
     'a hold can be passed': 'rank overruled', 'an unknown rank is open': 'rank overruled', 'an old grant is enough': 'effect without a right', 'each find raises': 'raised twice',
     'any proof will do': 'proof was not compared', 'a late proof is taken': 'one fault opened for two proofs', 'each check has its key': 'opened twice' }
   for (const [weaker, fault] of Object.entries(expected)) assert.ok(exploreRepeats(weaker as WeakerFind, fault).found.has(fault), weaker)
+})
+
+type Loss = 'withdraw' | 'dispute' | 'reopen' | 'unreadable' | 'revoked'
+type BeforeClaim = { released: boolean, disputed: boolean, generation: number, visible: boolean, grant: number }
+
+function decisionAtReservation(facts: BeforeClaim, ignore?: Loss) {
+  return (facts.released || ignore === 'withdraw') && (!facts.disputed || ignore === 'dispute') &&
+    (facts.generation === 1 || ignore === 'reopen') && (facts.visible || ignore === 'unreadable') &&
+    (facts.grant === 1 || ignore === 'revoked')
+}
+
+test('BO-08 · a prior confirmation cannot outlive the relevant facts at reservation', () => {
+  const losses: Loss[] = ['withdraw', 'dispute', 'reopen', 'unreadable', 'revoked']
+  const caught = new Set<Loss>()
+  let checked = 0
+  // The oracle follows which steps are invalidated. Events after the reservation do not undo it.
+  for (const first of [...losses, 'other step' as const]) for (const second of [...losses, 'other step' as const]) {
+    for (const at of [0, 1, 2]) {
+      const events = [first, second].slice(0, at)
+      const shared = events.some(event => event === 'withdraw' || event === 'revoked' || event === 'unreadable')
+      for (const step of [0, 1]) {
+        const facts = { released: true, disputed: false, generation: 1, visible: true, grant: 1 }
+        for (const event of events) {
+          if (event === 'withdraw') facts.released = false
+          if (event === 'revoked') facts.grant++
+          if (event === 'unreadable') facts.visible = false
+          if (event === 'dispute' && !step) facts.disputed = true
+          if (event === 'reopen' && !step) facts.generation++
+          if (event === 'other step' && step) facts.disputed = true
+        }
+        const local = step ? events.includes('other step') : events.some(e => e === 'dispute' || e === 'reopen')
+        assert.equal(decisionAtReservation(facts), !shared && !local)
+        for (const fault of losses) if (decisionAtReservation(facts, fault) && (local || shared)) caught.add(fault)
+        checked++
+      }
+    }
+  }
+  assert.deepEqual([checked, caught.size], [216, losses.length])
 })
