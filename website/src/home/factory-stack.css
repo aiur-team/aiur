@@ -95,14 +95,14 @@
  #mapBody:not(.hasCard) .stackWork{grid-template-columns:minmax(0,1fr)}
  #mapBody:not(.hasCard) .stackSupport{gap:16px}
  #mapBody:not(.hasCard) .stackPair{display:grid;gap:16px;border:none;background:none}
- #mapBody:not(.hasCard) #stackMap [role=toolbar]{
+ #mapBody:not(.hasCard) #stackMap:not(.reflowing) [role=toolbar]{
   display:block;position:relative;padding:0 4px 4px;
   border:1px solid var(--line);background:var(--surface);border-radius:12px
  }
  #mapBody:not(.hasCard) #stackMap [role=toolbar]:has(.source,.peer){
   border-color:color-mix(in srgb,var(--family) 45%,var(--line))
  }
- #mapBody:not(.hasCard) #stackMap h3{
+ #mapBody:not(.hasCard) #stackMap:not(.reflowing) h3{
   width:fit-content;margin:calc(-.6em - 1px) 0 3px 10px;padding:0 6px;
   border:none;font-size:.8rem;background:linear-gradient(var(--band) 50%,color-mix(in srgb,var(--paper) 75%,var(--band)) 50%)
  }

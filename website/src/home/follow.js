@@ -35,6 +35,11 @@ function camera(host,marker,setView){
 // would turn the moving factory into a still image during the transition.
 function layout(open,still){
  const hero=$('.hero');
+ // The tour crops the yard. Its visible route links take over keyboard navigation.
+ for(const link of hero.querySelectorAll('#factory a:has([data-chamber^="0 "])')){
+  if(open)link.setAttribute('tabindex','-1');
+  else link.removeAttribute('tabindex');
+ }
  if(still){
   hero.classList.toggle('following',open);
   if(!open)hero.dispatchEvent(new Event('aiur:title'));

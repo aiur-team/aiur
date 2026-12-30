@@ -28,6 +28,45 @@ test('either gateway and a guided segment open the matching card without leaving
   await page.keyboard.press('Escape')
   await expect(page.locator('#finder')).toBeHidden()
   await expect(item).toBeFocused()
+  await expect(item).toBeInViewport()
+})
+
+test('a new factory choice replaces the card in view and Escape returns to the chosen station',async({page})=>{
+  await page.setViewportSize({width:390,height:844})
+  await page.goto('/')
+  const links=page.locator('#factory a:not([tabindex="-1"])')
+  await expect(links).toHaveCount(6)
+  for(const index of [0,1,1]){
+    const link=links.nth(index)
+    await link.focus()
+    await link.press('Enter')
+    await expect(page.locator('#componentName')).toHaveText((await link.getAttribute('aria-label'))!)
+    await expect(page.locator('#close')).toBeFocused()
+    await expect(page.locator('#componentName')).toBeInViewport()
+  }
+  await page.keyboard.press('Escape')
+  await expect(links.nth(1)).toBeFocused()
+  await expect(links.nth(1)).toBeInViewport()
+  await page.locator('#followTicket').click()
+  await expect(links).toHaveCount(0)
+  await expect(page.locator('#routeStops a[data-part]').first()).toBeVisible()
+  await page.locator('#exitTour').click()
+  await expect(links).toHaveCount(6)
+})
+
+test('compact layers animate without grid offsets during close',async({page})=>{
+  await page.setViewportSize({width:390,height:844})
+  await page.emulateMedia({reducedMotion:'no-preference'})
+  await page.goto('/#component/group-runner')
+  const close=page.locator('#close')
+  await expect(close).toBeVisible()
+  await page.evaluate(()=>document.fonts.ready)
+  const layout=await close.evaluate(el=>{
+    el.click()
+    const row=document.querySelector('#stackMap.reflowing [role=toolbar]')!
+    return [getComputedStyle(row).position,getComputedStyle(row.querySelector('h3')!).margin]
+  })
+  expect(layout).toEqual(['absolute','0px'])
 })
 
 test('compact layers give the entire row to the component names',async({page})=>{
