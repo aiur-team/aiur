@@ -11,7 +11,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { createRequire, stripTypeScriptTypes } from 'node:module'
 import { join, resolve } from 'node:path'
-import test from 'node:test'
+import test, { after } from 'node:test'
 import { deserialize, serialize } from 'node:v8'
 import { address, openPage, startBrowser, type Browser } from '../../ui-kit/test/browser.ts'
 import type { Route } from '../shell.ts'
@@ -569,7 +569,7 @@ async function inspectQueue(page: Page) {
   }
 }
 
-async function example(browser: Browser, width: number) {
+function savedHost(width: number) {
   const design = width === 390 ? '/boards/B/6/phone' : '/boards/A/6/desktop'
   const service = questions(design)
   const initial = held()
@@ -578,6 +578,11 @@ async function example(browser: Browser, width: number) {
     orders: graphs(), design, connected: true,
     allocation: { scope, balances: [{ alias: 'primary', remaining: 62 }, { alias: 'backup', remaining: null }] },
   }
+  return { host, initial, service }
+}
+
+async function example(browser: Browser, width: number) {
+  const { host, initial, service } = savedHost(width)
   const a = await openPage(browser, width, true, address + 'build')
   let reconnect: () => Preview
   try {
@@ -622,9 +627,8 @@ async function example(browser: Browser, width: number) {
     await inspectGraph(b)
     await inspectQueue(b)
     await revoke(b)
-    await compareBuild(b, width, design, initial, resumed)
+    await compareBuild(b, width, host.design, initial, resumed)
   } finally { await b.close() }
-  if (width === 1440) await passive(browser, { ...host, connected: false })
 }
 
 // A single authorized feature, projected by the same owner as the V0-style Build surface.
@@ -806,10 +810,11 @@ async function incomplete(page: Page) {
   await page.run(frame => kit.refresh(frame), ticketData(held()))
 }
 
-async function passive(browser: Browser, host: Host) {
+async function passive(browser: Browser) {
+  const { host } = savedHost(1440)
   const page = await openPage(browser, 1440)
   try {
-    await page.run(mount, host, false)
+    await page.run(mount, { ...host, connected: false }, false)
     assert.deepEqual(browser.refused, [])
     for (const count of [0, 1, 3, 10, 50]) {
       await page.run(() => { kit.clock(0); kit.clients = [] })
@@ -896,25 +901,48 @@ async function capture(page: Page, width: number, design: string, revision: stri
   }
 }
 
+// Positive control. The same interceptor must notice an attempted read on the invented host.
+async function probeReads(browser: Browser) {
+  const probe = await openPage(browser, 390)
+  try {
+    await probe.run(async () => {
+      await fetch('/github/pulls').catch(() => {})
+      await fetch('/github/graphql', { method: 'POST' }).catch(() => {})
+    })
+    assert.deepEqual(browser.refused.splice(0), [address + 'github/pulls', address + 'github/graphql'])
+  } finally { await probe.close() }
+}
+
+type Comparison = (browser: Browser) => Promise<void>
+const comparisons: [string, Comparison][] = [
+  ['saved rail follows the account across desktop and phone layouts', rememberRail],
+  ['390px fresh host recovers a lost answer, matches the CLI and opens the graph by keyboard', browser => example(browser, 390)],
+  ['1440px fresh host recovers a lost answer, matches the CLI and opens the graph by keyboard', browser => example(browser, 1440)],
+  ['zero through 50 disconnected viewers add no GitHub reads on reload', passive],
+  ['the dashboard interceptor blocks deliberate pulls and GraphQL requests', probeReads],
+]
+
+async function check(browser: Browser, compare: Comparison) {
+  // Each comparison owns its pages and any unexpected reads, even on a failed assertion.
+  try { await compare(browser) }
+  finally { assert.deepEqual(browser.refused.splice(0), []) }
+}
+
 /** Compare local snapshots, CLI and browser controls in simulated, isolated hosts. This cannot certify a deployment. */
 export async function compareDashboard() {
   const browser = await startBrowser(files())
   try {
-    await rememberRail(browser)
-    for (const width of [390, 1440]) {
-      await example(browser, width)
-      assert.deepEqual(browser.refused, [])
-    }
-    // Positive control. The same interceptor must notice an attempted read on the invented host.
-    const probe = await openPage(browser, 390)
-    try {
-      await probe.run(async () => {
-        await fetch('/github/pulls').catch(() => {})
-        await fetch('/github/graphql', { method: 'POST' }).catch(() => {})
-      })
-      assert.deepEqual(browser.refused, [address + 'github/pulls', address + 'github/graphql'])
-    } finally { await probe.close() }
+    for (const [, compare] of comparisons) await check(browser, compare)
   } finally { await browser.close() }
 }
 
-test('fresh host reads CLI-equivalent facts and opens the graph after a lost answer', compareDashboard)
+// Start only for browser checks. A failed start cleans up itself and rejects every selected check.
+let shared: Promise<Browser> | undefined
+after(async () => {
+  const browser = await shared?.catch(() => undefined)
+  await browser?.close()
+})
+for (const [name, compare] of comparisons) test(name, async () => {
+  shared ??= startBrowser(files())
+  await check(await shared, compare)
+})
