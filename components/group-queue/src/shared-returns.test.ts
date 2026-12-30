@@ -209,6 +209,7 @@ test('a batch does not erase, infer or manufacture missing history', () => {
     ({ before }) => { before.members[2].restore.decision = 'other' },
     ({ before, rows }) => { before.members[0].ticket.scope = 'other'; rows.get('B')!.decision = 'new' },
     ({ receipts, rows }) => { receipts.clear(); rows.get('B')!.decision = 'new' },
+    ({ rows }) => { Object.assign(rows.get('B')!, { decision: 'new', batch: { revision, state: 'pending' } }) },
     ({ before }) => { before.members[0].ticket = before.members[2].ticket },
     ({ before }) => { before.queue = 'elsewhere' },
     ({ before }) => { before.revision = 'wrong' },

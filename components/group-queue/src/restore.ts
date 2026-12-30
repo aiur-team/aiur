@@ -83,6 +83,7 @@ function sibling(queue: string, original: Member, revision: string, tx: Transact
     effect.decision !== restore.decision)) return 'unavailable'
   const newer = live.decision !== restore.decision
   if (live.batch.state === 'pending') {
+    if (effect?.outcome === 'applied') return 'unavailable'
     if (newer) return 'leave'
     return saved ? 'unavailable' : 'pending'
   }

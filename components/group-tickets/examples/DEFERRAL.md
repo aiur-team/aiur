@@ -64,13 +64,13 @@ Start with `A B C D E F`. Hold B, C and D for the same release. If each moves do
 | `before(revision)` | Queue returns its immutable `queue`, `revision`, original `order` and related `members`. Each member has the work key, ticket incarnation and exact saved restore fields from the hold record. Set `complete` only for a complete join. |
 | `ticket(work, version).batch` | Return the first revision and a state derived from Ticket Handling and Queue evidence at this read. Store no second list of current priorities. |
 | `pending` | The hold is still active or its proposal has no result. Only the incoming, current proposal can move now. |
-| `applied` | The ticket is still open, its version and decision are current and its `priority.applied` matches this incarnation, version and decision. Queue also requires the matching original receipt. |
+| `applied` | The ticket is still open. Its `priority.applied` names this incarnation, hold version and original decision. Queue still needs the matching receipt, even after a later decision. |
 | `retired` | The owner confirmed removal, closure, replacement, renewal or a new incarnation. Keep the old link as evidence. Do not move the replacement. |
 | `'single'` | This hold has no related returns. Older single-ticket hosts can omit both `batch` and `before`. |
 
-If a decision changed, check the original link against the ticket, saved hold and any receipt first. A mismatch returns `unavailable` without writing. A verified change leaves the newer priority in place.
+Keep the latest decision separate from the original one. A verified change excludes that ticket from the move. An explicit reorder must update the decision on every affected ticket. Other work keeps its relative order, with no guarantee of an absolute position.
 
-A missing link, partial history or unknown state must yield `null` for the batch or no snapshot. Return `unavailable` and retry after recovery. Never silently switch a related hold to single mode. Keep the origin available until all related returns and retries are settled.
+Missing links, partial history, contradictory decisions or unknown closure yield `null` for the batch or no snapshot. Return `unavailable` and retry after recovery. Never silently switch a related hold to single mode. Keep the origin available until all related returns and retries are settled.
 
 A fresh return puts all still eligible earlier returns back in their original positions too. If B moved down again, a retry of B only reads its receipt. A new return of C restores B and C. D completes `A B C D E F`. Other keys keep their current relative order. A shorter queue packs late returns at the end in original order. A newer owner decision takes precedence. Work still needs separate admission.
 

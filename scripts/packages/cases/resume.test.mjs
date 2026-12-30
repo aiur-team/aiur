@@ -279,10 +279,14 @@ async function restoreSiblings() {
           const active = t.deferrals.some(hold => hold.version === version)
           const known = records.length === 1 && active !== Boolean(ended)
           const { decision, applied } = t.priority
-          const state = applied?.version === version && applied.decision === decision ? 'applied' : 'pending'
           const { scope, ref, generation } = t
-          return { scope, ref, generation, decision, ended, proposal: currentProposal(t),
-            batch: known ? { revision, state } : null }
+          const result = { scope, ref, generation, decision, ended, proposal: currentProposal(t), batch: null }
+          if (!known || typeof t.evidence?.closed !== 'boolean') return result
+          if (t.evidence.closed) return { ...result, batch: { revision, state: 'retired' } }
+          // The receipt belongs to the original decision even after a new one replaced it.
+          if (applied !== undefined && (applied?.scope !== scope || applied.ref !== ref || applied.generation !== generation ||
+            applied.version !== version || !ended || applied.decision !== ended.decision)) return result
+          return { ...result, batch: { revision, state: applied ? 'applied' : 'pending' } }
         },
         save(key, next, receipt) { head = { ...head, ...next }; save(key, receipt) }, note: save,
       })
@@ -335,6 +339,30 @@ async function restoreSiblings() {
     assert.deepEqual({ head, receipts }, unchanged)
   }
   prior.restore = correct
+  const afterB = structuredClone([head, tickets, receipts])
+  for (const situation of ['closed', 'unknown', 'changed', 'missing receipt', 'missing mark', 'wrong ticket', 'wrong decision']) {
+    const b = tickets.get('B')
+    if (situation === 'closed') b.evidence.closed = true
+    if (situation === 'unknown') delete b.evidence.closed
+    if (['changed', 'missing receipt', 'missing mark'].includes(situation)) b.priority.decision = 'later'
+    if (situation === 'missing mark') delete b.priority.applied
+    if (situation === 'missing receipt') {
+      const [key] = [...receipts].find(([, r]) => r.restored?.work === 'B')
+      receipts.delete(key)
+    }
+    if (situation === 'wrong ticket') b.priority.applied.generation = 'older'
+    if (situation === 'wrong decision') b.priority.applied.decision = 'other'
+    const snapshot = structuredClone({ head, receipts })
+    const reply = ask('C', 'new')
+    if (situation === 'closed' || situation === 'changed') {
+      assert.equal(reply.restored?.outcome, 'applied', situation)
+      assert.equal(head.order.join(''), 'AECFDB', situation)
+    } else {
+      assert.equal(reply, 'unavailable', situation)
+      assert.deepEqual({ head, receipts }, snapshot)
+    }
+    ;[head, tickets, receipts] = structuredClone(afterB)
+  }
   for (const work of ['C', 'D']) assert.equal(ask(work, 'new').restored.outcome, 'applied')
   assert.deepEqual(head.order, order)
   assert.deepEqual(head.holds, ['E'])
