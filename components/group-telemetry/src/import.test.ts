@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { appendFileSync, mkdtempSync, openSync, closeSync, readSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
+import { constants, DatabaseSync } from 'node:sqlite'
 import test, { type TestContext } from 'node:test'
 import { coverage, importSummary, importTrace, tracePositions, type Line, type Trace } from './import.ts'
 
@@ -172,6 +172,21 @@ test('the reader checks permission twice for one exact generation and exposes on
   assert.throws(() => importSummary(id, empty, () => false), /not authorized/)
   assert.throws(() => importSummary(id, empty, permits), /no such table/)
   assert.throws(() => importSummary({ ...id, fileEpoch: ' ' }, db, permits), /missing file identity/)
+})
+
+test('an unreadable refusal is not a clean import', async t => {
+  const db = memory(t), page = trace('editor', Buffer.from('bad\n'))
+  await importTrace(page, db, 100)
+  const read = () => importSummary(page, db, () => true)
+  assert.deepEqual(read(), { offset: 4, rejected: 1 })
+  for (const refusal of [constants.SQLITE_DENY, constants.SQLITE_IGNORE]) {
+    db.setAuthorizer((action, table, column) =>
+      action === constants.SQLITE_READ && table === 'rejected' && column === 'offset'
+        ? refusal : constants.SQLITE_OK)
+    assert.throws(read)
+  }
+  db.setAuthorizer(null)
+  assert.deepEqual(read(), { offset: 4, rejected: 1 })
 })
 
 test('the same saved prefix supplies both totals across simultaneous writers', async t => {

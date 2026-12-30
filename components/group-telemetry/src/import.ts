@@ -84,7 +84,7 @@ function fileKey({ file, fileEpoch }: FileKey) {
 
 /**
  * Read the committed byte offset and rejected line count together after a lost reply.
- * @param db - Use a committed view of the original journal without speculative edits.
+ * @param db - Supply a complete, committed view of the original journal. Deny reads instead of filtering rows or masking columns.
  * @param permits - Authorize this entire file generation before and after the read.
  * @returns Null if no page was committed. A zero count covers only this prefix, never other files.
  * @throws If access ends or the store cannot supply a consistent prefix.
@@ -96,13 +96,14 @@ export function importSummary(source: FileKey, db: DatabaseSync, permits: (key: 
     throw new Error('not authorized')
   }
   authorize()
-  const row = query(db, `SELECT i.offset, COUNT(r.offset) AS rejected, MIN(r.offset) AS first, MAX(r.offset) AS last
+  const row = query(db, `SELECT i.offset, COUNT(r.file) AS matched, COUNT(r.offset) AS rejected,
+    MIN(r.offset) AS first, MAX(r.offset) AS last
     FROM imports i LEFT JOIN rejected r ON i.file=r.file AND i.epoch=r.epoch
     WHERE i.file=? AND i.epoch=? GROUP BY i.offset`).get(key.file, key.fileEpoch)
   authorize()
   if (!row) return null
   const offset = Number(row.offset), rejected = Number(row.rejected)
-  if (!validPosition(offset) || offset === 0 || !validPosition(rejected) ||
+  if (!validPosition(offset) || offset === 0 || !validPosition(rejected) || row.matched !== row.rejected ||
       (rejected && (Number(row.first) < 0 || Number(row.last) >= offset))) throw new Error('unusable position')
   return { offset, rejected }
 }

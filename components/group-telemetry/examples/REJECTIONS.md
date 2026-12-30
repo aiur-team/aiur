@@ -15,7 +15,9 @@ import { importSummary } from '@aiur/group-telemetry/import'
 const prefix = importSummary({ file, fileEpoch }, db, mayReadWholeFile)
 ```
 
-Read each approved input in a committed snapshot of its original journal. The host must identify the file and generation, authorize the whole generation on both checks and compare the committed byte offset with its trusted input boundary. Use a new epoch after replacement. A missing page returns `null`. Missing tables, unavailable access or a damaged position can throw. Keep the result unknown in either case.
+Read each approved input in a complete, committed snapshot of its original journal. Deny access if the database would hide rows or mask columns. A hidden join key can make a refusal disappear. The reader checks for missing positions on matched rows, but cannot count rows the store omits.
+
+The host must identify the file and generation, authorize the whole generation on both checks and compare the committed byte offset with its trusted input boundary. Use a new epoch after replacement. A missing page returns `null`. Missing tables, unavailable access or a damaged position can throw. Keep the result unknown in either case.
 
 A positive count means a refused line may still matter. It can be malformed, unattributed or disputed. It does not identify an affected run. Keep that uncertainty until the owner resolves it. A zero count describes only the saved prefix. It cannot establish a producer’s end, exclude missing files or verify delivery. Do not expose file labels or line content to stream readers.
 
