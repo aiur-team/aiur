@@ -24,7 +24,11 @@ export type FollowUp = {
   instruction?: StandingInstruction
 }
 
-/** One authorized user's scope. Index current follow-up facts by opening receipt. */
+/**
+ * One authorized user's scope. Index current follow-up facts by opening receipt.
+ * Even on reads, supply `signer` only when the host has current `request:respond` permission
+ * and effective Executor delegation. Omit it if either is denied or unknown.
+ */
 export type WaitContext = {
   project: string, user: string, nowMs: number, requests: Project
   followUps: ReadonlyMap<string, FollowUp>, signer?: Responder

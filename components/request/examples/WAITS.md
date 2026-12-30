@@ -24,12 +24,20 @@ const results = typeof page === 'object' && page.complete
 
 Pass the page directly to the Inbox requests reader for this project. A route can be unreachable or unknown. Keep the question visible. The default is to stay blocked. Optional feedback remains in the [general Request list](../request-service/open.ts).
 
+## Resolve the signer on every read
+
+Under the Request lock, supply `WaitContext.signer` only if this host can exercise `request:respond` for this user and project **and** the Executor has effective delegation. Omit the signer if either fact is denied or unknown. Check both again when applying a standing instruction, including on a retry.
+
+Suppose a routine choice has a matching instruction and a reachable reminder due at 10 ms. At 12 ms a login can still read but has lost permission to answer. Supplying the old signer tells `listWaits` the choice is `covered` and suppresses the reminder, even though `applyStanding` will be refused. Omit the signer and the open choice shows `delegation required` with `reminderDue: true`. The Inbox keeps its link.
+
+A read-only session may see that hint while another session can answer. Designate one host to decide reminders for the person and project. It reads the wait again under its own current grants. If it can apply the instruction, it skips the reminder even when a viewer saw one due.
+
 ## Supply the facts
 
-- Bind the host to one authorized user and project. Check read or response permission on every transaction. Keep any signing delegation separate from read access.
+- Bind the host to one authorized user and project. Check the requested permission on every transaction. Refuse an unauthorized write before calling the decision.
 - Resolve each policy against the exact opening receipt. Use a current explicit instruction for one choice, executor, step, revision, evidence and set of options. An expired instruction, broad preference, missing history or silence cannot grant consent.
-- Retry a lost reply with the same reference. A matching authorized retry recovers the Command. A human answer that already won stays in place. Re-read after a conflict.
-- Treat `reminderDue` as a hint. At dispatch, recheck the schedule, recipient, access and open revision under the same lock. A route becoming available does not prove delivery. Never send an answered reminder from a cached page.
+- A write can return `unavailable` because the journal could not be read. That alone says nothing about permission. Check the current grant and the saved answer again. After a lost reply, an authorized retry with the same reference recovers the Command. A human answer that already won stays in place. Re-read after a conflict.
+- Treat `reminderDue` as a hint. Use one reminder owner and receipt store across logins. At dispatch, recheck its send permission, the recipient, route, schedule and current wait under the same lock. Skip the ping if the choice is now covered or answered. A route becoming available does not prove delivery.
 - If a review no longer matches its saved choices or answer, show it as incomplete. Reconcile the original record before reminding anyone.
 - A retry receipt or notification for a missing answer blocks a new choice and any reminder. Request checks the retained records once per list. If the host loses every trace, it must mark the gap.
 
@@ -43,8 +51,10 @@ node scripts/packages/check.mts request-service attention-inbox message-delivery
 
 The [installed example](../../../scripts/packages/cases/standing-decisions.handoff.test.mjs) uses the three packages above with a simulated host, clock, storage and endpoint.
 
+- Withdraw response permission after reading. Two sessions see the open decision. The authorized reminder owner records one ping across retries. Restore permission and record one answer.
+- Restore delegation before dispatch. No stale ping goes out. A human answer wins the race with the planned standing choice.
 - Lose one of two routine replies. A new authorized session recovers the saved answer without a second notification.
 - Answer, revoke access or lose the route between planning and dispatch. Each blocks the ping.
 - Restore the route and retry from another session. One ping is recorded.
 
-The host keeps the final read and dispatch in one synchronous transaction. Live delivery and cross-process locking remain untested.
+The simulated logins share a Request journal and a reminder owner. Sessions can have different rights. The owner keeps the final read and dispatch in one synchronous transaction. Real grants, scheduling, live delivery and cross-process locking remain untested.
