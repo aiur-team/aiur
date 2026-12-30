@@ -638,3 +638,141 @@ for (const name of ['Node.js', 'github.com']) {
     assert.equal(f.calls.length, 2)
   })
 }
+
+const mixer = 'src/editor/AudioMixer.tsx'
+const pull = (id: number, ...paths: string[]) => ({ ticket: 'o/r#' + id, kind: 'pr', title: 'Unrelated', paths })
+
+function named(title: string, body = '') {
+  const f = fixture(), reply = f.reply
+  f.reply = n => n === 1 ? Response.json({ ...issue, title, body }, { headers: { etag } }) : reply(n)
+  return f
+}
+
+test('suggest a shared file by name without adding matches or reads, even without a snapshot', async () => {
+  const f = named('Reorder the audio mixer'), rows = [pull(12, mixer), pull(13, './' + mixer)]
+  const result = await f.run({ cache: { observedAtMs: now, rows } })
+  const { report, local } = result
+  assert.deepEqual(local?.suggestions, [{ file: mixer, reason: 'name in title', pulls: ['o/r#12', 'o/r#13'] }])
+  assert.equal(report.evidence?.suggestedFiles, 1)
+  assert.equal(report.evidence?.related.signals.path, 0)
+  assert.equal(report.evidence?.related.matches, 0)
+  assert.deepEqual(local?.hits, [])
+  assert.equal(report.dispatch, 'never')
+  assert.equal(f.calls.length, 2)
+  assert.doesNotMatch(describe(result, false), /no match/i)
+  assert.match(describe(result, false), /1 file to check/i)
+  assert.match(describe(result, true), /AudioMixer\.tsx.*name in title.*o\/r#12.*o\/r#13/)
+  assert.doesNotMatch(JSON.stringify(report) + describe(result, false), /audio|mixer|o\/r|#1[23]/i)
+})
+
+test('suggestions leave the reviewed decision and shortlist intact. A supplied path stays exact', async () => {
+  const input = reviewed('extend')
+  const cache = { ...input.cache, rows: [...input.cache.rows, pull(12, mixer)] }
+  const compare = (paths?: string[]) => named('Reorder controls', 'See `AudioMixer`.').run({
+    ...input, cache, snapshot: { ...input.snapshot, paths },
+  })
+  const guess = await compare()
+  assert.equal(guess.local?.suggestions[0]?.reason, 'identifier in issue')
+  assert.deepEqual(guess.report.evidence?.intake, { basis: 'caller', action: 'extend', verdict: 'current' })
+  const exact = await compare([mixer])
+  assert.deepEqual(exact.local?.suggestions, [])
+  assert.equal(exact.report.evidence?.related.signals.path, 1)
+  assert.deepEqual(exact.report.evidence?.intake, guess.report.evidence?.intake)
+  assert.equal(exact.local?.hits[0]?.path?.file, mixer)
+})
+
+test('suggestions ignore weak, ambiguous, unsafe and incomplete clues', async () => {
+  const pr = pull(12, mixer), title = 'Focus AudioMixer'
+  const cases: [string, unknown[]][] = [
+    ['Focus mixer', [pr]], ['See AudioMixer.tsx', [pr]], ['Open other/AudioMixer.tsx', [pr]],
+    ['Look at https://example.org/AudioMixer', [pr]], ['Focus WebKit', [pull(12, 'src/WebKit.ts')]],
+    ['Edit settings', [pull(12, 'src/Settings.tsx')]], ['Check user settings', [pull(12, 'src/UserSettings.tsx')]],
+    [title, [pr, pull(13, 'lib/audio-mixer.ts')]], [title, [pr, pull(13, 'lib/audiomixer.ts')]],
+    [title, [pr, { ...pr, paths: ['src/unrelated.ts'] }]], ['See MixerMixer', [pull(12, 'src/MixerMixer.ts')]],
+    [title, [{ ...pr, ticket: 'else/r#1' }]], [title, [{ ...pr, kind: 'open' }]],
+    [title, [pull(12, '../' + mixer)]], [title, [pull(12, mixer, 'bad\nname')]],
+    [title, [{ ...pr, title: 'See ' + mixer, paths: [] }]], [title, [pull(12, mixer, ...Array(100).fill('x'))]],
+    [title, [pr, ...Array.from({ length: 200 }, (_, i) => pull(40 + i, 'x'))]],
+  ]
+  for (const [name, rows] of cases) {
+    const { local } = await named(name).run({ cache: { observedAtMs: now, rows } })
+    assert.deepEqual(local?.suggestions, [], name)
+  }
+})
+
+test('suggestions require current evidence and a live grant', async () => {
+  const cache = { observedAtMs: now, rows: [pull(12, mixer)] }
+  const f = () => named('Focus the audio mixer')
+  for (const observedAtMs of [now + 1, now - 300_001, undefined]) {
+    const result = await f().run({ cache: { ...cache, observedAtMs } })
+    assert.deepEqual(result.local?.suggestions, [])
+  }
+  const wrong = await f().run({ cache, snapshot: { ...saved(), revision: '"other"' } })
+  assert.deepEqual(wrong.local?.suggestions, [])
+  const changed = f(), first = changed.reply
+  changed.reply = n => n === 1 ? first(n) : new Response(null, { status: 304, headers: { etag: '"other"' } })
+  assert.deepEqual((await changed.run({ cache })).local?.suggestions, [])
+  const lost = f(), send = lost.reply
+  lost.reply = n => {
+    if (n === 2) lost.permit = null
+    return send(n)
+  }
+  const result = await lost.run({ cache })
+  assert.equal(result.report.kind, 'denied')
+  assert.equal(result.report.evidence, undefined)
+  assert.equal(result.local, undefined)
+})
+
+test('suggest a shared file from two different recent merges under the observed parent', async () => {
+  const file = 'src/routes.ts', parent = 'o/r#2', snapshot = { ...saved(), parent }
+  const past = { ticket: 'o/r#15', parent, mergedAtMs: now - 1000, paths: [file, file] }
+  const another = { ...past, ticket: 'o/r#16' }
+  const read = (merged: unknown[]) => named('Open preferences').run({
+    snapshot, cache: { observedAtMs: now, rows: [pull(12, file)], merged },
+  })
+  const result = await read([past, another])
+  assert.deepEqual(result.local?.suggestions, [
+    { file, reason: 'same parent', pulls: ['o/r#12'], merges: ['o/r#15', 'o/r#16'] },
+  ])
+  assert.equal(result.report.evidence?.related.examined, 1)
+  assert.equal(result.report.evidence?.related.matches, 0)
+  assert.match(describe(result, true), /routes\.ts.*same parent.*#12.*#15.*#16/)
+  assert.doesNotMatch(describe(result, false) + JSON.stringify(result.report), /routes|o\/r|#1[256]/)
+  const conflict = await read([past, { ...past, paths: ['other/routes.ts'] }, another])
+  assert.deepEqual(conflict.local?.suggestions, [])
+  for (const change of [{ ticket: 'o/r#12' }, { ticket }, { ticket: parent }, { ticket: past.ticket },
+    { ticket: 'other/r#16' }, { parent: 'other/r#2' }, { parent: 'o/r#3' }, { mergedAtMs: now + 1 },
+    { mergedAtMs: now - 31 * 86_400_000 }, { paths: ['other/routes.ts'] }, { paths: [file, '\t'] }]) {
+    assert.deepEqual((await read([past, { ...another, ...change }])).local?.suggestions, [])
+  }
+})
+
+test('suggestions exclude a PR that also appears as merged, with or without a shared parent', async () => {
+  const pr = pull(12, mixer), other = pull(13, mixer)
+  const merged = [{ ...pr, parent: 'o/r#2', mergedAtMs: now - 1 }]
+  const cache = { observedAtMs: now, rows: [pr, other], merged }
+  for (const parent of ['o/r#2', 'o/r#3', undefined]) {
+    const snapshot = { ...saved(), parent }
+    const possible = await named('Audio mixer').run({ cache, snapshot })
+    assert.deepEqual(possible.local?.suggestions.map(s => s.pulls), [['o/r#13']])
+    const alone = await named('Audio mixer').run({ cache: { ...cache, rows: [pr] }, snapshot })
+    assert.deepEqual(alone.local?.suggestions, [])
+    const direct = await named('Audio mixer', mixer).run({ cache, snapshot })
+    assert.equal(direct.report.evidence?.related.signals.path, 2)
+    assert.deepEqual(direct.local?.suggestions, [])
+  }
+})
+
+test('measure the suggestion history window at preview time, rejecting merges newer than the cache', async () => {
+  const paths = ['src/routes.ts'], parent = 'o/r#2', snapshot = { ...saved(), parent }
+  const observedAtMs = now - 240_000, boundary = now - 30 * 86_400_000
+  const read = (at: number) => named('Open preferences').run({ snapshot, cache: {
+    observedAtMs, rows: [pull(12, ...paths)], merged: [
+      { ticket: 'o/r#15', parent, paths, mergedAtMs: observedAtMs },
+      { ticket: 'o/r#16', parent, paths, mergedAtMs: at },
+    ],
+  } })
+  assert.equal((await read(boundary)).local?.suggestions.length, 1)
+  assert.equal((await read(boundary - 1)).local?.suggestions.length, 0)
+  assert.equal((await read(observedAtMs + 1)).local?.suggestions.length, 0)
+})

@@ -42,8 +42,10 @@ async function summarize(input: Reader, result: Observation, log: Log) {
     log.call({ key, via: 'library', trigger }, fn, value => held?.(value) ? 'held' : 'returned')
   const title = String(ticket.values.title), body = String(ticket.values.body ?? '')
   const observed = [...(dependencies ?? []), ...(native.blockers ?? [])]
-  const { summary: relatedWork, hits, rows, orderingHint, ordering } = await call('intake.related', () =>
-    related({ ticket: input.ticket, title, body, paths: snapshot?.paths, observed }, evidence?.cache, input.now()))
+  const { summary: relatedWork, hits, rows, orderingHint, ordering, suggestions: possible } = await call('intake.related',
+    () => related({ ticket: input.ticket, title, body, paths: snapshot?.paths, observed, parent: native.parent },
+      evidence?.cache, input.now()))
+  const suggestions = result.kind === 'preview' && !result.snapshotReason ? possible : []
   const hints = snapshot?.ownerHints, claim = claimOf(snapshot?.claim)
   const ownerHint = !strings(hints) || !hints.length ? 'unknown' : hints.length === 1 ? 'caller' : 'ambiguous'
 
@@ -77,7 +79,7 @@ async function summarize(input: Reader, result: Observation, log: Log) {
   }), result => result.kind !== 'current')
 
   return {
-    local: { ticket: input.ticket, revision, native, ordering,
+    local: { ticket: input.ticket, revision, native, ordering, suggestions,
       hits: hits.filter(hit => hit.signals[0] !== 'weak'),
       weak: hits.filter(hit => hit.signals[0] === 'weak').map(hit => hit.ticket) },
     evidence: {
@@ -89,7 +91,7 @@ async function summarize(input: Reader, result: Observation, log: Log) {
       },
       snapshot: snapshot ? 'caller' : result.snapshotReason ? 'stale or mismatched' : 'unknown',
       snapshotReason: result.snapshotReason,
-      ownerHint, claim: claim === 'unknown' ? 'unknown' : 'caller', related: relatedWork,
+      ownerHint, claim: claim === 'unknown' ? 'unknown' : 'caller', related: relatedWork, suggestedFiles: suggestions.length,
       order: order?.ok ? { outstanding: order.holds.length } : order ? 'invalid' : 'unknown',
       skill: plan ? plan.error ?? 'caller bytes matched' : evidence?.skill ? 'invalid' : 'missing',
       intake: verdict ? { basis: 'caller', action: reviewed?.proposal.action, verdict: verdict.kind }
@@ -183,7 +185,8 @@ export function describe({ report, local }: Awaited<ReturnType<typeof inspect>>,
     const supplied = (value: string) => value === 'caller' ? 'from caller' : value
     const status = (source: string, coverage: string) => source === 'caller' ? coverage + ' (caller)' : coverage
     const signals = Object.entries({ ...related.signals, weak: related.weakOnly }).filter(([, n]) => n).map(([name, n]) => n + ' ' + name)
-    const empty = evidence.snapshotReason ? 'Overlap check incomplete' : 'No match in selected evidence'
+    const count = evidence.suggestedFiles
+    const empty = evidence.snapshotReason ? 'Overlap check incomplete' : count ? '' : 'No match in selected evidence'
     if (evidence.snapshotReason) lines.push('Snapshot skipped · ' + evidence.snapshotReason)
     lines.push(
       [tracker.lifecycle, 'revision ' + tracker.revision, 'labels ' + tracker.coverage.labels,
@@ -194,6 +197,7 @@ export function describe({ report, local }: Awaited<ReturnType<typeof inspect>>,
       ['Owner hint ' + supplied(ownerHint), 'claim ' + supplied(claim), 'skill ' + skill,
         typeof intake === 'string' ? 'comparison ' + intake : 'Caller review (' + intake.action + ') ' + intake.verdict].join(' · '),
       [related.matches ? 'Possible overlaps (' + signals.join(', ') + ')' : empty,
+        count && count + (count === 1 ? ' file' : ' files') + ' to check',
         related.examined + ' cached rows', 'coverage ' + related.coverage, related.missingPrPaths && related.missingPrPaths + ' PRs missing paths',
         related.partialPaths && 'incomplete paths', related.omitted && related.omitted + ' more hits'].filter(Boolean).join(' · '),
     )
@@ -204,6 +208,8 @@ export function describe({ report, local }: Awaited<ReturnType<typeof inspect>>,
       if (local.ordering.length) lines.push('Check ordering · ' + local.ordering.join(', '))
       for (const { ticket, signals, path } of local.hits)
         lines.push(ticket + ' · ' + signals.join(', ') + (path ? ` · ${path.file} (${path.from} and ${path.against})` : ''))
+      for (const { file, reason, pulls, merges } of local.suggestions)
+        lines.push(`Check ${file} (${reason}) · open ${pulls.join(', ')}` + (merges ? ' · merged ' + merges.join(', ') : ''))
     }
   }
   const reads = trace?.steps.filter(s => s.key === 'github.getIssue').length
