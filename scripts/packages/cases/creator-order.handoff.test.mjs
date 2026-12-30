@@ -69,6 +69,12 @@ test('creator order preserves rank while the tracker and delivery evidence disag
   assert.equal(loop.waves, null)
   assert.deepEqual(loop.holds.find(hold => hold.ticket === '12'),
     { ticket: '12', on: '13', reason: 'closed without landing evidence' })
+  const cycle = summarizePrerequisites(loop)
+  assert.equal(cycle.kind, 'cycle')
+  assert.deepEqual(cycle.groups.map(({ kind, items }) => [kind, items]), [
+    ['unknown', [{ ticket: '11', on: '10' }]],
+    ['unconfirmed', [{ ticket: '10', on: '11' }, { ticket: '12', on: '13' }]],
+  ])
 
   const mixed = { ...snapshot, rows: [
     { ...ten, needs: ['11', '12', 'team/11', 'private'] }, eleven, { ...extra, closed: false },
