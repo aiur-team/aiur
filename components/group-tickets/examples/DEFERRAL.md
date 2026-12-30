@@ -70,7 +70,9 @@ Start with `A B C D E F`. Hold B, C and D for the same release. If each moves do
 
 Keep the latest decision separate from the original one. A verified change excludes that ticket from the move. An explicit reorder must update the decision on every affected ticket. Other work keeps its relative order, with no guarantee of an absolute position.
 
-Missing links, partial history, contradictory decisions or unknown closure yield `null` for the batch or no snapshot. Return `unavailable` and retry after recovery. Never silently switch a related hold to single mode. Keep the origin available until all related returns and retries are settled.
+If closure is unknown, return `null` for the batch even when there is no proposal. Queue returns `unavailable` so the host retries. Confirmed closure retires a sibling and makes a fresh request for that closed ticket `stale`.
+
+Missing links, partial history or contradictory decisions also require recovery. Keep the original order and receipts until all related returns and retries are settled. Never silently switch a related hold to single mode.
 
 A fresh return puts all still eligible earlier returns back in their original positions too. If B moved down again, a retry of B only reads its receipt. A new return of C restores B and C. D completes `A B C D E F`. Other keys keep their current relative order. A shorter queue packs late returns at the end in original order. A newer owner decision takes precedence. Work still needs separate admission.
 

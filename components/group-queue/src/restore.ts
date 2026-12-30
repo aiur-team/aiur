@@ -104,11 +104,9 @@ function weave(current: readonly string[], original: readonly string[], returned
   return next.concat(rest.slice(i))
 }
 
-function restoreOrder(request: RestoreRequest, ticket: RestoreTicket, current: readonly string[], tx: Transaction, allowed: () => boolean) {
+function restoreOrder(request: RestoreRequest, revision: string | undefined, current: readonly string[], tx: Transaction, allowed: () => boolean) {
   const { queue, work, restore } = request
-  if (ticket.batch === 'single' || (!tx.before && ticket.batch === undefined)) return current.filter(other => other !== work).toSpliced(restore.rank, 0, work)
-  if (!ticket.batch || !named(ticket.batch.revision) || ticket.batch.state !== 'pending') return 'unavailable'
-  const { revision } = ticket.batch
+  if (revision === undefined) return current.filter(other => other !== work).toSpliced(restore.rank, 0, work)
   const before = tx.before?.(revision)
   if (!allowed()) return 'denied'
   if (!before || before.complete !== true || before.queue !== queue || before.revision !== revision ||
@@ -123,7 +121,7 @@ function restoreOrder(request: RestoreRequest, ticket: RestoreTicket, current: r
     seen.add(member.work)
     tickets.add(key)
     if (member.work === work) {
-      if (!sameTicket(ticket, member.ticket) || !isDeepStrictEqual(member.restore, restore)) return 'unavailable'
+      if (!sameTicket(request.ticket, member.ticket) || !isDeepStrictEqual(member.restore, restore)) return 'unavailable'
     } else {
       const status = sibling(queue, member, revision, tx, allowed)
       if (status === 'leave') continue
@@ -150,7 +148,17 @@ function apply(request: RestoreRequest, tx: Transaction): RestoreResult {
   if (!allowed()) return 'denied'
   const head = tx.read(queue)
   if (!allowed()) return 'denied'
-  if (!ticket || !sameTicket(ticket, request.ticket) || !ticket.ended) return 'stale'
+  if (!ticket || !sameTicket(ticket, request.ticket)) return 'stale'
+  // Unknown closure also hides the proposal. Retry that read before declaring the request obsolete.
+  const { batch } = ticket
+  let revision: string | undefined
+  if (batch !== 'single' && (batch !== undefined || tx.before)) {
+    if (!batch || !named(batch.revision)) return 'unavailable'
+    if (batch.state === 'retired') return 'stale'
+    if (batch.state !== 'pending' || !tx.before) return 'unavailable'
+    revision = batch.revision
+  }
+  if (!ticket.ended) return 'stale'
   if (ticket.ended.rank !== rank || ticket.ended.decision !== decision) return 'conflict'
   if (!head || head.queue !== queue || !head.order.includes(work)) return 'conflict'
   // An unreadable value would look like a newer decision or stamp a useless receipt, and a receipt is final.
@@ -163,10 +171,9 @@ function apply(request: RestoreRequest, tx: Transaction): RestoreResult {
     return structuredClone(kept)
   }
   // The place of the ticket proves nothing. Only the decision shows whether its old rank still counts.
-  if (ticket.batch && ticket.batch !== 'single' && ticket.batch.state === 'applied') return 'unavailable'
   const superseded = ticket.decision !== decision
   if (!superseded && !isDeepStrictEqual(ticket.proposal, restore)) return 'stale'
-  const order = restoreOrder(request, ticket, head.order, tx, allowed)
+  const order = restoreOrder(request, revision, head.order, tx, allowed)
   if (typeof order === 'string') return order
   if (!allowed()) return 'denied'
   if (superseded) return note('superseded')

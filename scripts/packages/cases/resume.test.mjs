@@ -340,6 +340,13 @@ async function restoreSiblings() {
   }
   prior.restore = correct
   const afterB = structuredClone([head, tickets, receipts])
+  const incoming = tickets.get('C')
+  delete incoming.evidence.closed
+  assert.equal(ask('C', 'new'), 'unavailable')
+  incoming.evidence.closed = true
+  assert.equal(ask('C', 'new'), 'stale')
+  incoming.evidence.closed = false
+  assert.deepEqual([head, tickets, receipts], afterB)
   for (const situation of ['closed', 'unknown', 'changed', 'missing receipt', 'missing mark', 'wrong ticket', 'wrong decision']) {
     const b = tickets.get('B')
     if (situation === 'closed') b.evidence.closed = true

@@ -264,6 +264,23 @@ test('one release can return while another stays held, without changing other we
   assert.equal(receipts.size, 2)
 })
 
+test('a missing proposal cannot turn unknown closure into a permanent refusal', () => {
+  for (const why of ['unknown', 'absent', 'no end', 'retired', 'applied', 'still held', 'missing revision']) {
+    const { host, rows, head, receipts } = group()
+    const c = rows.get('C')!
+    delete c.proposal
+    if (why === 'unknown' || why === 'no end') c.batch = null
+    if (why === 'absent') delete c.batch
+    if (why === 'no end' || why === 'still held') delete c.ended
+    if (why === 'retired' || why === 'applied') c.batch = { revision, state: why }
+    if (why === 'missing revision') c.batch = { revision: '', state: 'pending' }
+    const initial = structuredClone(head)
+    assert.equal(host.return('C'), why === 'retired' || why === 'still held' ? 'stale' : 'unavailable', why)
+    assert.deepEqual(head, initial)
+    assert.equal(receipts.size, 0)
+  }
+})
+
 test('a new projection distinguishes single holds from a lost batch', () => {
   const { rows, host, head } = group()
   head.order = [...'ABCDEF']
