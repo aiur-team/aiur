@@ -57,7 +57,8 @@ function gap(current: PromiseJournal, binding: Binding, complete: boolean) {
   const known = e.owner === 'free' ? report.claimGeneration === null :
     e.owner === 'self' && report.claimGeneration === binding.claimGeneration
   if (!known || !text(binding.claimGeneration) || e.competingOffer !== false) return 'claim'
-  if (!complete || e.complete !== true || Array.from(e.children).some(child => typeof child !== 'boolean') ||
+  if (!complete || e.complete !== true || !e.steps.some(step => step.id === binding.workKey) ||
+      Array.from(e.children).some(child => typeof child !== 'boolean') ||
       [report.progress, report.branch, publishedHead].some(id => id !== null && !text(id))) return 'coverage'
   if (e.closed !== false || e.proof !== null || e.prs.some(pr => pr.state === 'merged')) return 'settlement'
   if (new Set(e.prs.map(pr => pr.id)).size !== e.prs.length ||

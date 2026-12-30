@@ -8,7 +8,7 @@ Use [`recoverPromise`](../src/promises.ts) inside a trusted host. It reads one a
 
 Before launch, save the [agreed end](ACCEPTANCE.md) and the link to this ticket in its existing journal. Keep the original scope, ticket reference and generation, outcome and version, work key, attempt, claim generation, recipient and destination. The destination is an immutable handle to one exact Message Delivery direction. Keep the original address and message body private. A different account, channel, session, listener attempt or route needs a new decision from the owner.
 
-At login, enumerate the authorized links from storage. Join their current status and the owners’ facts at one revision of the [ticket journal](../src/reconcile.ts). Use the work key as the ticket step ID. Filter the references for this reader, including any linked PRs. Only opaque IDs belong in the result. If the host cannot supply a complete authorized view, mark the evidence incomplete or withhold the grant.
+At login and on every retry, check the current reader’s access and expiry before loading any private record. Enumerate the authorized links from storage. Join their current status and the owners’ facts at one revision of the [ticket journal](../src/reconcile.ts). Use the work key as the ticket step ID. Filter the references for this reader, including any linked PRs. Only opaque IDs belong in the result. If the host cannot supply a complete authorized view, mark the evidence incomplete or withhold the grant.
 
 ```ts
 import { recoverPromise } from '@aiur/group-tickets/promises'
@@ -26,14 +26,14 @@ Runner must confirm the launch, stopped attempt and cause. Use `stop: null` for 
 | Result | What the next reader sees |
 | --- | --- |
 | `withheld` | Nothing. Omit the row and any prior receipt. |
-| `unresolved` | A hold and a reason. Retain known references. A stale report supplies none. Resolve the gap with its owner before acting. |
+| `unresolved` | A hold and a reason. Retain known references. A stale report supplies none. If the saved work key is missing from the current steps, hold for coverage without requeueing or proposing a notice. |
 | `interrupted` | The existing PR, branch or progress, with the other saved references. Only a confirmed interruption with none of these shows `queued`. A freeze, a block on this step and a spending stop still hold. |
 
 `queued` describes outstanding work. It grants no priority or permission to dispatch. [Ticket decisions](../src/decide.ts), admission, spending permission and [acceptance](ACCEPTANCE.md) stay with their owners. A notification receipt says nothing about completion.
 
 ## Recover one notice
 
-Use the optional `notice` only inside the authorized host. Its message ID stays the same across readers, revisions and promises sharing one interruption and recipient. Resolve the original destination. Under the [Message Delivery](../../message-delivery/receipts.ts) lock, repeat the read and compare the whole notice and direction before issuing or disclosing a receipt. Check read and send authority separately. If access or the target changed, withhold receipt access too. A saved receipt may survive a route change.
+Use the optional `notice` only inside the authorized host. Its message ID stays the same across readers, revisions and promises sharing one interruption and recipient. Under the [Message Delivery](../../message-delivery/receipts.ts) lock, repeat the authorized read and match the whole notice before loading the original destination. Compare the current direction with that destination before reading the receipt or issuing anything. Check read and send authority separately. If access or the target changed, withhold receipt access too. A saved receipt may survive a route change.
 
 Persist issuance before handing the message to its endpoint. After a lost reply, reconcile the same direction and key. Keep an unknown receipt unknown until the endpoint provides evidence. An incomplete lookup can never justify a second send.
 

@@ -26,17 +26,19 @@ const saved = {
 }
 
 // Only the ticket facts, grants, clock and endpoint are simulated. SQLite retains the issue and issuance across logins.
-function login(file, actor, nowMs) {
+function login(file, actor, nowMs, reads = []) {
   const db = new DatabaseSync(file)
   const load = key => {
+    reads.push(key)
     const row = db.prepare('SELECT value FROM records WHERE key=?').get(key)
     return row && deserialize(row.value)
   }
   const store = (key, value) => db.prepare('INSERT OR REPLACE INTO records VALUES (?,?)').run(key, serialize(value))
-  const session = { read, offer, close: () => db.close(), access: true, route: direction, notify: true,
-    queued: () => db.prepare('SELECT value FROM queue').all().map(row => deserialize(row.value)) }
+  const session = { read, offer, close: () => db.close(), access: true, route: direction, notify: true, nowMs }
   function read() {
-    if (!session.access) return []
+    const { nowMs } = session
+    if (session.access !== true || !['first', 'second'].includes(actor) ||
+        !Number.isSafeInteger(nowMs) || nowMs < 0 || nowMs >= expiry) return []
     const record = load('ticket')
     return record.promises.flatMap(({ scope, ref, generation, outcome, version, workKey, attempt }) => {
       const request = { scope, ref, generation, outcome, version, workKey, attempt, actor }
@@ -46,17 +48,23 @@ function login(file, actor, nowMs) {
     })
   }
   function offer(notice, { lost = false, operation = 'dispatch', observations = [] } = {}) {
-    const origin = { ...load(audience.destination), messageId: notice.messageId }
+    db.exec('BEGIN IMMEDIATE')
+    try {
+      if (!notice || !read().some(row => isDeepStrictEqual(row.notice, notice))) return 'locked'
+      const origin = { ...load(audience.destination), messageId: notice.messageId }
+      if (!isDeepStrictEqual({ ...session.route, messageId: notice.messageId }, origin)) return 'locked'
+      return submit(origin, operation, observations, lost)
+    } finally {
+      if (db.isTransaction) db.exec('ROLLBACK')
+    }
+  }
+  function submit(origin, operation, observations, lost) {
     return deliver({ ...origin, settingsRevision: 1, operation }, {
       transact(key, request, decide) {
-        db.exec('BEGIN IMMEDIATE')
         const prior = load(key)
-        const allowed = read().some(row => isDeepStrictEqual(row.notice, notice)) &&
-          isDeepStrictEqual({ ...session.route, messageId: notice.messageId }, request)
         const step = decide({
-          lookup: prior ? 'existing' : 'first', saved: prior, origin, current: allowed ? origin : null,
-          nowMs, readByMs: stoppedAt + 15,
-          readUntilMs: allowed ? expiry : undefined, sendUntilMs: allowed ? expiry : undefined,
+          lookup: prior ? 'existing' : 'first', saved: prior, origin, current: origin,
+          nowMs: session.nowMs, readByMs: stoppedAt + 15, readUntilMs: expiry, sendUntilMs: expiry,
           settings: { channel: origin.channel, listener: origin.recipient, revision: 1, mode: 'sync', locked: true },
           hold: false, event: null, target: 'active', observations,
           adapter: { verified: true, queue: true, wake: false, steer: false, ping: false },
@@ -83,25 +91,27 @@ test('a second login recovers two promises after one lost reply without sending 
   })
   db.exec('CREATE TABLE records(key TEXT PRIMARY KEY, value BLOB); CREATE TABLE queue(value BLOB)')
   const store = (key, value) => db.prepare('INSERT OR REPLACE INTO records VALUES (?,?)').run(key, serialize(value))
+  const queued = () => db.prepare('SELECT value FROM queue').all().map(row => deserialize(row.value))
   store('ticket', saved)
   store(audience.destination, direction)
   client = login(file, 'first', stoppedAt)
   const [first] = client.read()
   assert.deepEqual([first.status, first.work, first.paused, first.phase], ['interrupted', 'queued', true, 'in_progress'])
-  assert.deepEqual(client.queued(), [])
+  assert.deepEqual(queued(), [])
   client.route = { ...direction, route: 'other' }
   assert.equal(client.offer(first.notice), 'locked')
-  assert.deepEqual(client.queued(), [])
+  assert.deepEqual(queued(), [])
   client.route = direction
   assert.equal(client.offer(first.notice, { lost: true }), 'unavailable')
   const key = { ...direction, messageId: first.notice.messageId }
-  assert.deepEqual(client.queued(), [{ action: 'queue', request: key }])
+  assert.deepEqual(queued(), [{ action: 'queue', request: key }])
   client.close()
 
   // A checkpoint has since been found. The tracker and prior attempt still belong to the same ticket.
   const checkpoint = { ...saved, revision: 'r2', report: { ...saved.report, revision: 'r2', progress: 'checkpoint-1' } }
   store('ticket', checkpoint)
-  client = login(file, 'second', stoppedAt + 2)
+  const reads = []
+  client = login(file, 'second', stoppedAt + 2, reads)
   const [next, other] = client.read()
   assert.deepEqual([next.outcome, other.outcome], ['O1', 'O2'])
   assert.deepEqual([next.work, next.progress, next.attempt, next.held], ['progress', 'checkpoint-1', 'A', true])
@@ -124,22 +134,44 @@ test('a second login recovers two promises after one lost reply without sending 
   store('ticket', { ...linked, revision: 'r5' })
   assert.equal(client.read()[0].reason, 'stale')
   assert.equal(client.offer(first.notice), 'locked')
-  store('ticket', { ...linked, revision: 'r6', report: { ...linked.report, revision: 'r6' } })
+  store('ticket', { ...linked, revision: 'r6', report: { ...linked.report, revision: 'r6' },
+    evidence: { ...linked.evidence, steps: [] } })
+  const [held] = client.read()
+  assert.deepEqual([held.status, held.reason, held.work, held.held], ['unresolved', 'coverage', 'pull', true])
+  reads.length = 0
+  assert.equal(client.offer(first.notice), 'locked')
+  assert.deepEqual(reads, ['ticket'])
+  store('ticket', { ...linked, revision: 'r7', report: { ...linked.report, revision: 'r7' } })
   client.access = false
+  reads.length = 0
   assert.deepEqual(client.read(), [])
   assert.equal(client.offer(first.notice), 'locked')
+  assert.deepEqual(reads, [])
   client.access = true
   client.notify = false
   assert.equal('notice' in client.read()[0], false)
   assert.equal(client.offer(first.notice, proof), 'locked')
+  assert.deepEqual(reads, ['ticket', 'ticket'])
   client.notify = true
   assert.equal(client.offer({ ...first.notice, destination: 'D2' }), 'locked')
   assert.equal(client.offer({ ...first.notice, recipient: 'other' }), 'locked')
   for (const change of [{ account: 'other' }, { session: 'other' }, { targetAttempt: 'new' }, { route: 'other' }]) {
     client.route = { ...direction, ...change }
+    reads.length = 0
     assert.equal(client.offer(first.notice), 'locked')
+    assert.deepEqual(reads, ['ticket', audience.destination])
   }
   client.route = direction
   assert.equal(client.offer(first.notice).receipt, 'delivered')
-  assert.deepEqual(client.queued(), [{ action: 'queue', request: key }])
+  client.nowMs = expiry
+  reads.length = 0
+  assert.deepEqual(client.read(), [])
+  assert.equal(client.offer(first.notice, proof), 'locked')
+  assert.deepEqual(reads, [])
+  client.close()
+  client = login(file, 'unrelated', stoppedAt + 3, reads)
+  assert.deepEqual(client.read(), [])
+  assert.equal(client.offer(first.notice), 'locked')
+  assert.deepEqual(reads, [])
+  assert.deepEqual(queued(), [{ action: 'queue', request: key }])
 })

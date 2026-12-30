@@ -21,7 +21,7 @@ export { decide } from './BO-09/next-action.mts'
 // Domain of the promises: one closed or open ticket with a live promise and a file, one more link that a partial list hides, a switch that changes up to four times,
 // a check by a player or by staff, a withdrawal, one saved event of the last loss that can arrive at any later time, and looks and closures at any time and any number of times.
 // Interruption of one open promise (#10238). Two logins, a lost first reply, four stop reports, four kinds of saved work,
-// a known or ambiguous claim, a freeze or none, and the same, revoked or changed audience at the second login.
+// a known or ambiguous claim, a listed or missing step, a freeze or none, and the same, revoked or changed audience at the second login.
 export const contract = {
   owner: 'BO-09',
   scope: 'What may happen next to one ticket, which holds stop it, and when it is finished and delivered.',
@@ -42,7 +42,7 @@ export const contract = {
     'A worker starts only for an open ticket that was never launched, with no hold and a live grant, also when the request arrives late. A finished worker still counts.',
     'A held ticket is not closed as delivered. A person with the grant may still cancel it.',
     'An uncertain start blocks every other start. An ended lease proves nothing about the worker.',
-    'A confirmed interruption leaves the promise open with its saved work and holds. Only missing work returns to the queue. A second login cannot repeat the notice, change its destination or read it after losing access.',
+    'A confirmed interruption leaves the promise open with its saved work and holds. Only a listed step without saved work returns to the queue. An unlisted step gives no notice. A second login cannot repeat the notice, change its destination or read it after losing access.',
     'An existing pull request is continued. No worker starts beside it, also if it was linked after the first look or after the request. A finding on an old head asks for no repair.',
     'Delivered means that each linked pull request of this generation landed, or that a verified check found nothing to change. A cancelled ticket is closed and not delivered, and releases nobody.',
     'An unknown owner, attempt, child or ticket state, or a listing with a gap, stops every effect on the ticket. It never hides a known hold.',
@@ -418,17 +418,18 @@ test('BO-09 negative control: each weaker promise is caught', () => {
 type Interruption = {
   stop: 'worker' | 'spending' | 'silence' | 'stale'
   work: 'none' | 'progress' | 'branch' | 'pull'
-  claimKnown: boolean, frozen: boolean
+  claimKnown: boolean, frozen: boolean, listed: boolean
   audience: 'original' | 'revoked' | 'changed'
 }
-type WeakerRead = 'accept silence' | 'repeat stale facts' | 'forget progress' | 'ignore spending' | 'one per login' | 'reuse first grant'
+type WeakerRead = 'accept silence' | 'ignore missing step' | 'repeat stale facts' | 'forget progress' | 'ignore spending' | 'one per login' | 'reuse first grant'
 
 // One confirmed launch on an open ticket. The two readers share the durable state, never the first reply.
 function interrupted(facts: Interruption, weaker?: WeakerRead) {
   const issued = new Set<string>()
   function read(who: Who) {
     if (who === 'B' && facts.audience !== 'original' && weaker !== 'reuse first grant') return
-    const current = facts.claimKnown && facts.stop !== 'stale' && (facts.stop !== 'silence' || weaker === 'accept silence')
+    const current = facts.claimKnown && (facts.listed || weaker === 'ignore missing step') &&
+      facts.stop !== 'stale' && (facts.stop !== 'silence' || weaker === 'accept silence')
     const held = !current || facts.frozen || (facts.stop === 'spending' && weaker !== 'ignore spending')
     // The checkpoint and unpublished branch come from the report. The pull comes from the current ticket.
     const visible = facts.stop !== 'stale' || facts.work === 'pull' || weaker === 'repeat stale facts'
@@ -451,8 +452,8 @@ function lost(facts: Interruption, result: ReturnType<typeof interrupted>) {
     if (first.work !== 'unknown') return 'stale details'
   } else if (facts.work !== 'none' && first.work !== facts.work) return 'discarded work'
   if ((facts.frozen || facts.stop === 'spending') && !first.held) return 'lost hold'
-  if (!facts.claimKnown || ['silence', 'stale'].includes(facts.stop)) {
-    if (count || !first.held || first.work === 'queued') return 'unconfirmed interruption'
+  if (!facts.listed || !facts.claimKnown || ['silence', 'stale'].includes(facts.stop)) {
+    if (count || !first.held || first.work === 'queued') return facts.listed ? 'unconfirmed interruption' : 'work key missing'
   } else if (count !== 1 || (facts.work === 'none' && first.work !== 'queued')) return 'hidden interruption'
 }
 
@@ -461,14 +462,14 @@ test('BO-09 bounded: a second login after an interrupted promise and a lost noti
   for (const stop of ['worker', 'spending', 'silence', 'stale'] as const)
     for (const work of ['none', 'progress', 'branch', 'pull'] as const)
       for (const claimKnown of [true, false]) for (const frozen of [true, false])
-        for (const audience of ['original', 'revoked', 'changed'] as const)
-          cases.push({ stop, work, claimKnown, frozen, audience })
-  assert.equal(cases.length, 192)
+        for (const listed of [true, false]) for (const audience of ['original', 'revoked', 'changed'] as const)
+          cases.push({ stop, work, claimKnown, frozen, listed, audience })
+  assert.equal(cases.length, 384)
   for (const facts of cases) assert.equal(lost(facts, interrupted(facts)), undefined, JSON.stringify(facts))
-  const open = cases.find(f => f.stop === 'worker' && f.claimKnown && f.work === 'none' && f.frozen && f.audience === 'original')!
+  const open = cases.find(f => f.stop === 'worker' && f.listed && f.claimKnown && f.work === 'none' && f.frozen && f.audience === 'original')!
   assert.deepEqual(interrupted(open).second, { held: true, work: 'queued', notice: 'attempt' })
 
-  const controls: Record<WeakerRead, string> = { 'accept silence': 'unconfirmed interruption',
+  const controls: Record<WeakerRead, string> = { 'accept silence': 'unconfirmed interruption', 'ignore missing step': 'work key missing',
     'repeat stale facts': 'stale details', 'forget progress': 'discarded work',
     'ignore spending': 'lost hold', 'one per login': 'duplicate', 'reuse first grant': 'wrong audience' }
   for (const [weaker, fault] of Object.entries(controls))

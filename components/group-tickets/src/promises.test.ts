@@ -147,6 +147,24 @@ test('a new claim by the same holder cannot establish ownership of the stopped a
   }
 })
 
+test('a saved promise cannot requeue or notify after its work key leaves the current ticket', () => {
+  const state = journal()
+  state.evidence.labels = []
+  const other = { ...state.evidence.steps[0], id: 'assemble' }
+  for (const steps of [[], [other]]) {
+    state.evidence.steps = steps
+    for (const progress of [null, 'checkpoint']) {
+      state.report!.progress = progress
+      const result = recoverPromise(input, state, grant)
+      assert.equal(result.status, 'unresolved')
+      assert.equal(result.reason, 'coverage')
+      assert.equal(result.held, true)
+      assert.equal(result.work, progress ? 'progress' : 'unknown')
+      assert.equal('notice' in result, false)
+    }
+  }
+})
+
 test('a hold for another step is private and applies only to that step', () => {
   const state = journal()
   state.evidence.labels = []
