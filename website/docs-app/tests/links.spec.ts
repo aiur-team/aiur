@@ -2,7 +2,8 @@ import { test, expect } from '@playwright/test'
 import { readFileSync, readdirSync, existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { publicSkills } from '../scripts/skills'
-import { catalog } from '../scripts/usage'
+import { catalog, userGuides } from '../scripts/usage'
+import { coverage } from '../scripts/verified'
 import { comparePort, readPortInputs } from '../scripts/port-checks.mjs'
 
 const root = resolve('../..')
@@ -10,6 +11,25 @@ const dist = resolve('../dist/docs')
 const { directory } = catalog(root)
 const operationIssues = new Set(Object.values(directory.plans).flatMap(plan => plan.issues.map(issue => issue.url)))
 const file = (path: string) => readFileSync(resolve(dist, path), 'utf8')
+
+// Model filenames use internal identifiers. Permit only the exact reviewed source anchor.
+const verified = coverage(userGuides(root).directory)
+const modelLabels = new Map([...verified.components, ...verified.handoffs].flatMap(row =>
+  row.models.map(m => [m.url, 'Read ' + m.name + ' model'] as const)))
+function withoutModelSources(html: string) {
+  return html.replace(/<a href="([^"]+)" aria-label="([^"]+)">\s*Model\b/g, (tag, href, label) =>
+    modelLabels.get(href) === label ? tag.replace(href, '') : tag)
+}
+
+test('only the corresponding model link can contain a model filename', () => {
+  const { url, name } = verified.components[0].lead
+  const start = '<a href="' + url + '" aria-label="Read ' + name + ' model">'
+  expect(file('v1/verified.html')).toContain(start)
+  const anchor = start + 'Model</a>'
+  expect(withoutModelSources(anchor)).toBe(anchor.replace(url, ''))
+  for (const wrong of [anchor.replace(name, 'Another'), anchor.replace('#L', '#L9'), anchor.replace('>Model', '>BO-01')])
+    expect(withoutModelSources(wrong)).toBe(wrong)
+})
 
 const followUps = new Map([
   ['https://github.com/aiur-team/aiur/issues/9906', 'Worker cards and timeline'],
@@ -72,6 +92,7 @@ test('public guides omit internal tickets, specifications and private context', 
       (attr, href) => sources.has(href.replaceAll('&amp;', '&')) ? '' : attr)
       : path === 'v1/overview.html' ? html.replace(/<a class="action-method" href="([^"]+)"[^>]*>/g,
         (tag,href) => operationIssues.has(href) && /aria-label="(?:Code|Listener|Automation|Event) GitHub issue for [\w.-]+"/.test(tag) ? '' : tag)
+      : path === 'v1/verified.html' ? withoutModelSources(html)
       : path === 'v1/legacy.html' ? withoutPortEvidence(html) : html
     expect(html, path).not.toMatch(/chatgpt\.com\/c\/|chatgpt\.site|khala\.aiur\.team\/join\/|<iframe|My review|aiur-library-1|node docs\/v1\.mts/)
     const bad = content.match(/data-section="tickets-and-specs"|Tickets (?:&amp;|&) specs|href="[^"]*\/docs\/(?:research|spec)\/|github\.com\/aiur-team\/aiur\/(?:issues|pull)\/\d+|\b(?:BO|V1)-\d+\b/)

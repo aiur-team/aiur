@@ -9,7 +9,7 @@
     "preview": "vitepress preview .",
     "check:cli-reference": "bash scripts/check-cli-reference.sh",
     "check:lifecycle-topics": "node scripts/check-lifecycle-topics.mjs",
-    "test:components": "node --test scripts/test-components*.mjs",
+    "test:components": "node --test scripts/test-components*.mjs && bun test ./scripts/verified.test.ts",
     "test:responsive": "playwright test --config playwright.config.ts",
     "capture:responsive": "node scripts/capture-lifecycle-screenshots.mjs"
   },

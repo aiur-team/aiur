@@ -2,6 +2,7 @@
 import { computed, defineAsyncComponent, h, onMounted, onBeforeUnmount, ref } from 'vue'
 import { withBase } from 'vitepress'
 import GuideHeading from './GuideHeading.vue'
+import { referenceLink } from './guide-route'
 import { useReadingMode } from './reading-mode'
 
 const PullActivity = defineAsyncComponent({
@@ -80,7 +81,7 @@ onBeforeUnmount(() => {
     <div class="dashboard-header">
       <GuideHeading id="build-order" :title="dashboard ? 'Dashboard' : verification ? 'Verify' : activity ? 'PR activity' : 'Build Order'" status="Dashboard example">
         <p v-if="dashboard"><a class="compare" href="#list">All tickets</a> · Sample agents, chat and usage. <a class="compare" :href="withBase('/v1/legacy#comparison')">Compare V0 and V1</a>.</p>
-        <p v-else-if="verification">Explore a saved check. Compare the rule with a weaker version and see where it breaks.</p>
+        <p v-else-if="verification">Compare a saved rule with a weaker version and see where it breaks. <a class="compare" :href="referenceLink('/v1/verified', 'verified', agent)">Checks by component</a></p>
         <p v-else-if="activity">Hourly merges and open pull requests on <code>v1</code>, including drafts and follow-up fixes.</p>
         <p v-else class="plan-links"><a class="compare" :href="withBase('/v1/legacy#comparison')">Compare V0 and V1</a></p>
       </GuideHeading>
