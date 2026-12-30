@@ -86,4 +86,6 @@ From the V1 root, run `node scripts/packages/check.mts group-intake group-ticket
 
 The [installed example](../../../scripts/packages/cases/creator-delivery.handoff.test.mjs) links two promises to one ticket. Landing the save code meets the first. Players must reopen a level to meet the second. A lost reply still gives the next authorized reader one closure. A later rollback calls for one repair of the second promise.
 
-The example uses Intake, Tracker, Work Claims and Tickets through their package exports. It simulates one project's storage, permissions, clock, release, player check and repair list. It neither files a repair nor checks a live game. See the [decision tests](../src/acceptance.test.ts) for other kinds of evidence.
+The example uses Intake, Tracker, Work Claims and Tickets through their package exports. It reads the generation from Tracker's stored ticket. A second caller can close first. Both callers then see the same closed revision in Tracker.
+
+The fixture simulates storage for one message in one project, permissions, the closing grant, clock, release, player check and repair list. It neither files a repair nor checks a live game. See the [decision tests](../src/acceptance.test.ts) for other kinds of evidence.

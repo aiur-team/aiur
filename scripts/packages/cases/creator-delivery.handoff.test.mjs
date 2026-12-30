@@ -36,11 +36,11 @@ function intake() {
     grant: (name, scope) => name === actor && scope === project ? 1 : undefined,
     approve: async () => true, covers: (needs, ticket) => needs.filter(need => ticket.needs.includes(need)),
   }
-  return { outcomes, desk }
+  return { outcomes, desk, tickets: data.tickets }
 }
 
 async function sharedTicket() {
-  const { outcomes, desk } = intake()
+  const { outcomes, desk, tickets: stored } = intake()
   const questions = [
     ['change', 'Add saving to the editor.', 'Save code', 'Lands on main', start],
     ['feature', 'Let players reopen saved levels.', 'Player saves', 'Players can reopen', live],
@@ -59,13 +59,15 @@ async function sharedTicket() {
     assert.equal(releaseOutcome({ project, by: actor, ...id, summary, check, steps }, outcomes).kind, 'released')
     assert.equal((await cover(id)).kind, 'covered')
   }
+  for (const id of ids) assert.equal((await cover(id)).kind, 'covered')
   const { tickets, complete } = await desk.tracker.search(project)
   assert.equal(complete, true)
   assert.equal(tickets.length, 1)
   const [{ ref, revision, consumers }] = tickets
   assert.deepEqual(new Set(consumers), new Set(ids.map(id => id.ref)))
   assert.equal(JSON.stringify(tickets).includes(pieces[1].quote), false)
-  const ticket = { scope: project, generation: '1', ref }
+  const original = () => stored.get(ref)
+  const ticket = { scope: project, generation: original().generation, ref }
   const links = ids.map(id => ({ ...ticket, outcome: id.ref, version: id.version, workKey: work.workKey }))
   const agreements = links.map((step, i) => ({ ...step, agreedMs: 30, end: questions[i][4] }))
   const read = () => readOutcomes(project, outcomes, message.source).outcomes
@@ -76,7 +78,7 @@ async function sharedTicket() {
     const changed = { ...message, revision: 2, atMs: 4, pieces: [pieces[0], feature], text: pieces[0].quote + ' ' + feature.quote }
     assert.equal(recordOutcomes(changed, outcomes).kind, 'saved')
   }
-  return { ticket, revision, links, agreements, read, edit, cover, ids }
+  return { ticket, revision, links, agreements, read, edit, cover, ids, original, tracker: desk.tracker }
 }
 
 function release(at, enabled) {
@@ -107,7 +109,9 @@ function inspect(pair, state) {
       steps.push({ ...link, version: current.version, status: 'unsettled' })
     }
   }
-  const complete = rows.length === links.length && links.every(link => rows.some(row => row.ref === link.outcome))
+  const { generation, consumers } = pair.original()
+  const complete = ticket.generation === generation && rows.length === links.length && consumers.length === links.length &&
+    links.every(link => consumers.includes(link.outcome) && rows.some(row => row.ref === link.outcome))
   const set = { ...ticket, steps, complete, agreements, version: JSON.stringify(rows) }
   const landing = { branch: 'main', landed: true, changes: ['c1'] }
   const target = structuredClone(state.rollout)
@@ -126,17 +130,22 @@ function openTracker(pair, saved) {
   const intent = { ...current, holder: actor, claimGeneration: '1', key: 'close-save', proof }
   const state = saved ?? {
     permitted: true, loseReply: false, writes: 0, repairs: new Map(), ms: 40, rollout: release(1, false),
-    record: { ...current, target: 'main', conditional: true, held: false, unpublished: false, postLanding: 'unverified',
-      grant: { ...current, holder: actor, claimGeneration: '1', expiresAtMs: 1000, action: 'close' },
-      evidence: { complete: true, closed: false, confirmedLaunch: true, attempt: 'stopped', owner: 'self', granted: true,
-        ready: false, automatic: false, competingOffer: false, labels: [], steps: [], proof, children: [], prs: [{ ...member, state: 'merged' }] } },
   }
   function see() {
     const { set, evidence } = inspect(pair, state)
     return acceptance(ticket, set, evidence)
   }
   const decideNow = () => state.committed ?? see()
-  const snapshot = decision => structuredClone({ ...state.record, atMs: state.ms, accepted: decision.accepted })
+  function snapshot(decision) {
+    const row = pair.original()
+    return structuredClone({
+      ...ticket, generation: row.generation, revision: row.revision, target: 'main', receipt: state.receipt,
+      atMs: state.ms, accepted: decision.accepted, conditional: true, held: row.held ?? false, unpublished: false,
+      postLanding: 'unverified', grant: { ...current, holder: actor, claimGeneration: '1', expiresAtMs: 1000, action: 'close' },
+      evidence: { complete: true, closed: !row.open, confirmedLaunch: true, attempt: 'stopped', owner: 'self', granted: true,
+        ready: false, automatic: false, competingOffer: false, labels: [], steps: [], proof, children: [], prs: [{ ...member, state: 'merged' }] },
+    })
+  }
   function close(interrupt) {
     return closeIfCurrent(intent, {
       read: () => state.permitted ? snapshot(decideNow()) : null,
@@ -145,11 +154,13 @@ function openTracker(pair, saved) {
         if (!state.permitted) throw Error('access ended')
         const update = decideNow()
         const draft = snapshot(update)
+        const existing = draft.receipt
         apply(draft, revision + '-closed')
-        if (!draft.receipt) return
+        if (existing || !draft.receipt) return
+        Object.assign(pair.original(), { open: false, revision: draft.revision })
+        state.receipt = draft.receipt
         state.committed = structuredClone(update)
         state.earned = update.steps.flatMap(step => step.earned ?? [])
-        state.record = draft
         state.writes++
         if (state.loseReply) {
           state.loseReply = false
@@ -171,7 +182,26 @@ function openTracker(pair, saved) {
   return { state, see, close, reconcile }
 }
 
+async function racedClosure() {
+  const pair = await sharedTicket()
+  const { state, close } = openTracker(pair)
+  state.rollout = release(2, true)
+  const original = structuredClone(pair.original())
+  for (const changed of [{ generation: 'new' }, { revision: 'new' }, { held: true }, { consumers: ['lost'] }]) {
+    close(() => Object.assign(pair.original(), changed))
+    assert.equal(state.writes, 0)
+    delete pair.original().held
+    Object.assign(pair.original(), original)
+  }
+  const next = openTracker(pair, state)
+  close(() => { assert.equal(next.close().status, 'Done') })
+  assert.equal(state.writes, 1)
+  assert.equal(close().status, 'Done')
+  assert.equal(state.writes, 1)
+}
+
 test('a merged save feature and a usable one share a ticket but earn different proof', async () => {
+  await racedClosure()
   const pair = await sharedTicket()
   const host = openTracker(pair)
   const { state, close, see } = host
@@ -222,6 +252,9 @@ test('a merged save feature and a usable one share a ticket but earn different p
   state.permitted = true
   const receipt = successor.close()
   assert.equal(receipt.status, 'Done')
+  assert.equal(receipt.receipt.intent.generation, pair.original().generation)
+  assert.equal((await pair.tracker.search(project)).tickets.length, 0)
+  assert.equal((await pair.tracker.finished(project, pair.ticket.ref)).revision, receipt.receipt.revision)
   assert.equal(state.earned.length, 1)
   assert.equal(state.earned[0].outcome, pair.links[1].outcome)
   state.ms += 2 * 86_400_000
@@ -244,5 +277,6 @@ test('a merged save feature and a usable one share a ticket but earn different p
   assert.deepEqual(state.earned, earned)
   assert.equal(state.repairs.size, 1)
   assert.deepEqual(close(), receipt)
+  assert.equal((await pair.tracker.finished(project, pair.ticket.ref)).revision, receipt.receipt.revision)
   assert.equal(state.writes, 1)
 })
