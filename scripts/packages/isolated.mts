@@ -110,7 +110,9 @@ export function alternate(work: string, manager: 'pnpm' | 'yarn', reference: str
   const compiler = process.env.AIUR_TYPESCRIPT
   assert(compiler, 'Use the isolated CI tools')
   const cli = join(dirname(compiler), '../..', yarn ? 'yarn/bin/yarn.js' : 'pnpm/bin/pnpm.mjs')
-  const opts = yarn ? ['--non-interactive', '--no-default-rc'] : ['--ignore-pnpmfile']
+  const opts = yarn
+    ? ['--non-interactive', '--no-default-rc', '--cache-folder', join(cwd, 'yarn-cache')]
+    : ['--ignore-pnpmfile']
   if (!yarn && !needsPins) opts.push('--ignore-workspace')
   execFileSync(process.execPath, [cli, 'add', '--offline', '--ignore-scripts', ...opts, ...tarballs], {
     cwd, env: { HOME: cwd, TMPDIR: cwd, PATH: dirname(process.execPath), COREPACK_ENABLE_NETWORK: '0',
