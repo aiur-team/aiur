@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import type { Responder } from './respond.ts'
 import { exact, intact, normalize, reviewHash, type Deck, type Review, type ReviewCommand } from './review.ts'
-import { submissionKey } from './submission.ts'
+import { snapshot, submissionKey } from './submission.ts'
 
 /** A revisioned choice with evidence, authorized responders and either a blocked step or a provisional option. */
 export type Question = {
@@ -71,13 +71,12 @@ function hashOptions(options: Question['options']) {
 }
 
 function open(authority: Authority, raw: Question) {
-  const input = bound(raw)
+  const input = snapshot(bound(raw))
+  if (!input || ['mode', 'cards', 'labels'].some(field => Object.hasOwn(raw ?? {}, field))) return 'invalid'
   return authority.transact('request:open', (project, actor, now) => {
     const { request_id, revision, key, options, requiredEffect, provisionalOption } = input
     if (!text(actor) || !text(request_id) || !text(key) || !Number.isSafeInteger(revision) ||
         revision < 1) return 'invalid'
-    // A review from a client with a different shape must never become a scalar request.
-    if (['mode', 'cards', 'labels'].some(field => Object.hasOwn(raw, field))) return 'invalid'
     const history = project.history.get(request_id) ?? []
     const retryKey = JSON.stringify([actor, key])
     const original = project.receipts.get(retryKey)
@@ -137,7 +136,8 @@ function matches(project: Project, entry: Entry, signer: Responder, query: Submi
   return saved?.request_id === input.request_id && saved.revision === input.revision && saved.receipt === command.receipt
 }
 
-function read(authority: Authority, id: string, revision?: number, query?: Submission) {
+function read(authority: Authority, id: string, revision?: number, submitted?: Submission) {
+  const query = snapshot(submitted)
   return authority.transact('request:read', (project, actor, _now, signer) => {
     if (project.gaps.length) return 'unavailable'
     const history = project.history.get(id)
@@ -148,9 +148,9 @@ function read(authority: Authority, id: string, revision?: number, query?: Submi
          !intact(authority.project, entry))) return 'unavailable'
     const { key, ...question } = entry.input
     const result: { submission?: 'matched' | 'unknown' } = {}
-    if (query !== undefined) {
+    if (submitted !== undefined) {
       const pinned = id === question.request_id && revision === question.revision
-      result.submission = pinned && signer && signer.id === actor && matches(project, entry, signer, query)
+      result.submission = query && pinned && signer && signer.id === actor && matches(project, entry, signer, query)
         ? 'matched' : 'unknown'
     }
     const { optionsHash, command, reviewCommand } = entry

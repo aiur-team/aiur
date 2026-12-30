@@ -72,6 +72,64 @@ function prepared(mode: 'single' | 'multiple' = 'single') {
   return { ...env, input, pinned }
 }
 
+test('host callbacks cannot turn a scalar revision request into an approval', () => {
+  const { read, write } = host()
+  const { review, ...scalar } = question
+  assert.equal(typeof request.open(read, { ...scalar, options: ['revise', 'approve'] }), 'object')
+  const form = { request_id: 'layout', revision: 1, choice: 'revise', key: 'answer' }
+  const retry = { ...form }
+  const saved = answers.respond({ ...write, transact(permission, decide) {
+    form.choice = 'approve'
+    return write.transact(permission, decide)
+  } }, form)
+  assert.ok(typeof saved === 'object')
+  assert.equal(saved.choice, 'revise')
+  assert.deepEqual(answers.respond(write, retry), saved)
+  assert.equal(answers.respond(write, form), 'conflict')
+})
+
+test('the submitted verdict and nested ratings belong to the original form', () => {
+  const { write, pinned } = prepared()
+  const form = { ...pinned, review: { ...structuredClone(picks), verdict: 'revise' as 'revise' | 'approve' } }
+  const retry = structuredClone(form)
+  const stale = { ...form, optionsHash: 'previous deck' }
+  assert.equal(answers.review({ ...write, transact(permission, decide) {
+    stale.optionsHash = pinned.optionsHash
+    return write.transact(permission, decide)
+  } }, stale), 'stale')
+  const saved = answers.review({ ...write, transact(permission, decide) {
+    form.review.verdict = 'approve'
+    form.review.likes[0].note = 'Changed'
+    return write.transact(permission, decide)
+  } }, form)
+  assert.ok(typeof saved === 'object')
+  assert.equal(saved.review.verdict, 'revise')
+  assert.equal(saved.review.likes.find(card => card.id === 'two')?.note, 'Clear')
+  assert.deepEqual(answers.review(write, retry), saved)
+  assert.equal(answers.review(write, form), 'conflict')
+})
+
+test('opening and reading bind the cards and receipt query before the host callback', () => {
+  const { read, write } = host()
+  const deck = structuredClone(question)
+  const opened = request.open({ ...read, transact(permission, decide) {
+    deck.review.cards[0].label = 'A different design'
+    return read.transact(permission, decide)
+  } }, deck)
+  assert.ok(typeof opened === 'object')
+  const shown = request.read(read, 'layout')
+  assert.ok(typeof shown === 'object')
+  assert.deepEqual(shown.review, question.review)
+  const query = { key: 'decision', optionsHash: shown.optionsHash, review: structuredClone(picks) }
+  assert.equal(typeof answers.review(write, { ...query, request_id: 'layout', revision: 1 }), 'object')
+  const result = request.read({ ...read, transact(permission, decide) {
+    query.review.likes[0].note = 'Unsaved change'
+    return read.transact(permission, decide)
+  } }, 'layout', 1, query)
+  assert.ok(typeof result === 'object')
+  assert.equal(result.submission, 'matched')
+})
+
 test('bind both review modes, card order, labels, scope and evidence to the actual display', () => {
   const { input, read, write, state, pinned } = prepared()
   for (const review of [
@@ -113,6 +171,30 @@ test('refuse ambiguous decks, contradictory answers and accidental extra fields'
   assert.equal(answers.review(write, mixed), 'invalid')
   assert.equal(answers.respond(write, mixed), 'invalid')
   assert.equal(state.receipts.size, 1)
+})
+
+test('the original executor cannot prove or repeat a submission after delegation ends', () => {
+  const { state, pinned } = prepared()
+  const signer = { kind: 'executor' as const, id: 'exec', delegated: true }
+  const write: ResponseAuthority = { project: 'game', transact: (_, apply) => apply(state, signer) }
+  const read: Authority = { project: 'game', transact: (_, apply) => apply(state, signer.id, 100, signer) }
+  const query = { key: pinned.key, optionsHash: pinned.optionsHash, review: picks }
+  const submit = () => answers.review(write, { ...pinned, review: picks })
+  const lookup = () => {
+    const row = request.read(read, pinned.request_id, pinned.revision, query)
+    assert.ok(typeof row === 'object')
+    return row.submission
+  }
+  const receipt = submit()
+  assert.ok(typeof receipt === 'object')
+  const before = structuredClone(state)
+  assert.equal(lookup(), 'matched')
+  signer.delegated = false
+  assert.equal(submit(), 'forbidden')
+  assert.equal(lookup(), 'unknown')
+  signer.delegated = true
+  assert.deepEqual(submit(), receipt)
+  assert.deepEqual(state, before)
 })
 
 test('one command and one notification survive ordering, access changes and supersession', () => {

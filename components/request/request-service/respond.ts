@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { exact, intact, normalize, type Review, type ReviewCommand } from './review.ts'
 import type { Project } from './open.ts'
-import { submissionKey } from './submission.ts'
+import { snapshot, submissionKey } from './submission.ts'
 
 /** One choice tied to the revision the responder saw. Reuse the same key for an exact retry. */
 export type Response = { request_id: string, revision: number, choice: string, key: string }
@@ -32,9 +32,10 @@ const text = (value: unknown): value is string => typeof value === 'string' && !
 
 function submit(authority: ResponseAuthority, input: Response, deck: false): Command | Refusal
 function submit(authority: ResponseAuthority, input: ReviewResponse, deck: true): RecordedReview | Refusal
-function submit(authority: ResponseAuthority, input: Response | ReviewResponse, deck: boolean) {
+function submit(authority: ResponseAuthority, draft: Response | ReviewResponse, deck: boolean) {
+  const input = snapshot(draft)
   const keys = deck ? [...fields, 'review', 'optionsHash'] : [...fields, 'choice']
-  if (!exact(input, keys) || !keys.every(k => Object.hasOwn(input, k))) return 'invalid'
+  if (!input || !exact(input, keys) || !keys.every(k => Object.hasOwn(input, k))) return 'invalid'
   const { request_id, revision, key } = input
   if (!text(request_id) || !text(key) || !Number.isSafeInteger(revision) || revision < 1 ||
       ('choice' in input ? !text(input.choice) : !text(input.optionsHash))) return 'invalid'
