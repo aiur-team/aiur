@@ -38,7 +38,8 @@ A worker could read a confirmed ticket and then claim it after the creator has w
 | --- | --- |
 | `pending` or `conflict` | Check the link or resolve this step's dispute. Other confirmed steps may continue. |
 | `changed` | Refresh the outcome and ticket. Respect withdrawals and new generations. |
-| `denied`, `unavailable` or `invalid` | Stop this reservation. Check authority, coverage or the request. |
+| `unavailable` | Access is unknown or evidence is incomplete. Wait for a fresh read. |
+| `denied` or `invalid` | Stop this reservation. Check the grant or the request. |
 
 The [installed example](../../../scripts/packages/cases/creator-pickup.handoff.test.mjs) loses a filing reply, interrupts a reservation and retries from saved state. It uses the actual Intake, Tracker and Work Claims packages. Storage, permissions and the interruption are simulated. A standalone claim needs no creator ledger. This check handles connected Intake only and does not decide routing or delivery.
 

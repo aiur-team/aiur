@@ -44,7 +44,7 @@ test('only the current released step can proceed under its own grant', () => {
     const state = fixture()
     state.access = access
     Object.defineProperty(state, 'ledger', { get() { throw Error('read before authority') } })
-    assert.equal(checkPickup(work, state), 'denied')
+    assert.equal(checkPickup(work, state), access === 'unknown' ? 'unavailable' : 'denied')
   }
   for (const field of ['project', 'workKey', 'ticket', 'generation', 'revision'] as const) {
     const state = fixture()

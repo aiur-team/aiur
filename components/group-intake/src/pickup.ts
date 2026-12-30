@@ -33,6 +33,7 @@ export function checkPickup(wanted: Pickup, state: PickupFacts): Status {
   const { project, actor, grant, ref, version, workKey, ticket, generation, revision } = wanted
   if (![project, actor, grant, ref, workKey, ticket, generation, revision].every(text) ||
       !Number.isSafeInteger(version) || version < 1) return 'invalid'
+  if (state.access === 'unknown') return 'unavailable'
   if (state.access !== 'publish' || project !== state.project || actor !== state.actor || grant !== state.grant) return 'denied'
   if (state.complete !== true) return 'unavailable'
 

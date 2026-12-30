@@ -66,7 +66,10 @@ function open(state, afterResolve) {
     const result = claim({ repoId: project, workKey: plan.ticket, scopes: ['work ' + plan.ticket],
       holder: login, expectedGeneration: plan.expectedGeneration, op, action: 'acquire', ttlMs: 60_000 }, {
       transact: (scope, decide) => store.transact(scope, (data, now) => {
-        if (now.access !== 'publish') return 'lost'
+        if (now.access !== 'publish') {
+          if (now.access === 'unknown') reason = 'unavailable'
+          return 'lost'
+        }
         const ticket = data.keys.get(JSON.stringify([scope, plan.workKey]))
         const current = data.tickets.get(ticket)
         const link = current && { ...current, ticket, project: scope, workKey: plan.workKey, complete: !state.offline }
@@ -146,7 +149,7 @@ test('one creator ticket and one reservation even when both replies are lost', a
   assert.equal(planFor('not covered'), undefined)
 
   const expected = { withdraw: 'changed', reopen: 'changed', access: 'denied', grant: 'denied',
-    unknown: 'unavailable', missing: 'unavailable', hold: 'held' }
+    unreadable: 'unavailable', unknown: 'unavailable', missing: 'unavailable', hold: 'held' }
   for (const [change, reason] of Object.entries(expected)) {
     const current = structuredClone(recovered), other = open(current)
     if (change === 'withdraw') {
@@ -158,6 +161,7 @@ test('one creator ticket and one reservation even when both replies are lost', a
     if (change === 'hold') current.tracker.tickets.get(ticket).held = true
     if (change === 'reopen') current.tracker.tickets.get(ticket).generation = 'new'
     if (change === 'access') current.access = 'history'
+    if (change === 'unreadable') current.access = 'unknown'
     if (change === 'grant') current.grant = 'g2'
     if (change === 'unknown') current.offline = true
     if (change === 'missing') current.tracker.keys.clear()
@@ -207,6 +211,23 @@ test('one creator ticket and one reservation even when both replies are lost', a
   assert.equal(restored.tracker.claims.leases.get(ticket).generation, '2')
 })
 
+async function checkPartial(state, id) {
+  const host = open(state)
+  const before = await confirm(state, id, ['first', 'second'])
+  const old = before.planFor('first')
+  const piece = { ...message.pieces[0], part: 'cancel', quote: 'Skip the first step.', steps: [
+    { workKey: 'without', needs: ['only the second'], conflicts: [{ of: id.ref, workKey: 'first' }] },
+  ] }
+  const dispute = recordOutcomes({ ...message, source: 'objection', text: piece.quote, pieces: [piece] }, host.outcomes)
+  assert.equal(dispute.kind, 'saved')
+  assert.deepEqual(host.reserve(old, actor), { reason: 'conflict', result: 'lost' })
+  const current = await confirm(state, id, ['first', 'second'])
+  assert.equal(current.coverage.kind, 'conflict')
+  assert.deepEqual(current.coverage.ready, ['second'])
+  assert.equal(current.planFor('first'), undefined)
+  assert.equal(host.reserve(current.planFor('second'), actor).result.generation, '1')
+}
+
 async function checkSeparateLookups(state) {
   const steps = ['first', 'second'].map(workKey => ({ workKey, needs: [workKey] }))
   const piece = { ...message.pieces[0], steps }
@@ -219,6 +240,7 @@ async function checkSeparateLookups(state) {
   const made = await confirm(state, id, ['first', 'second'])
   assert.equal(made.coverage.kind, 'covered')
   assert.equal(made.planFor('first'), undefined)
+  await checkPartial(structuredClone(state), id)
   const previous = made.coverage.outcome.steps[0].ticket
   state.tracker.tickets.get(previous).open = false
   const confirmed = await confirm(state, id, ['first', 'second'], found => {
