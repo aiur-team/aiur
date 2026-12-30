@@ -827,7 +827,7 @@ test('a rank that a check or a new hold saw as used stays used, also if the mark
 
 test('a huge position costs no space, never overflows and proves no wrong order', async () => {
   const most = Number.MAX_SAFE_INTEGER
-  for (const [position, next, cutLink] of [[most, undefined, 'unclear'], [2 ** 53, undefined, 'unclear'], [Infinity, undefined, 'unclear'], [most - 1, most, 'unclear'], [2 ** 40, 2 ** 40 + 1, 'v3']] as const) {
+  for (const [position, next, cutLink] of [[most, 2, 'v3'], [2 ** 53, 2, 'v3'], [Infinity, 2, 'v3'], [most - 1, most, 'unclear'], [2 ** 40, 2 ** 40 + 1, 'v3']] as const) {
     for (const cut of [false, true]) {
       const w = world()
       w.defer({ key: 'z' })

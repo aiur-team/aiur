@@ -433,6 +433,116 @@ test('a settled rank counts as used only with proof, whichever order the receipt
   }
 })
 
+test('a renewal of a hold whose receipt got lost is newer than the applied one, so its rank never counts as used', async t => {
+  const date = { kind: 'date', atMs: 6 * minute } as const
+  for (const way of ['nothing lost', 'renewed', 'twice', 'older version'] as const) for (const turned of [false, true]) {
+    const w = world(t), a = w.reader('queue-a')
+    // z and a wait at the same time. The rank of a returns for both. Then b saves rank 5, and the ticket moves down.
+    a.defer('z', release5)
+    a.defer('a', release5)
+    w.live.add(JSON.stringify(release5))
+    w.clock = 5 * minute
+    assert.ok(typeof a.restore((await a.check())!) === 'object')
+    a.move(5)
+    a.defer('b', date)
+    a.move(6)
+    const lose = (...keys: string[]) => a.change(({ ticket }) => { for (const key of keys) ticket.deferralReceipts.delete(key) })
+    const renew = (key: string) => a.defer(key, date, { replaces: a.state().ticket.deferrals[0].version })
+    if (way !== 'nothing lost') lose('z', 'b')
+    let last = renew('c')
+    if (way === 'twice') { lose('c'); last = renew('d') }
+    assert.ok(last.status === 'held')
+    // An older version saves neither the position nor that the rank is a copy.
+    if (way === 'older version') a.change(({ ticket }) => { const c = ticket.deferralReceipts.get('c')!; delete c.position; delete c.copied })
+    if (turned) a.change(({ ticket }) => { ticket.deferralReceipts = new Map([...ticket.deferralReceipts].reverse()) })
+    w.clock = 6 * minute
+    const { queue } = a.state(), owed = { version: last.version, rank: 5, decision: 'p1' }, found = await a.check()
+    if (way === 'nothing lost') {
+      assert.deepEqual(found, owed)
+      assert.ok(typeof a.restore(owed) === 'object')
+      a.move(6)
+      assert.deepEqual([await a.check(), a.rank()], [undefined, 6])
+      continue
+    }
+    assert.deepEqual([found, a.state().checkAtMs, a.defer('new', release5), a.restore(owed), a.state().queue], [undefined, 11 * minute, { status: 'uncertain' }, 'stale', queue], way)
+    assert.ok(![...a.state().ticket.deferralReceipts.values()].find(({ version }) => version === last.version)!.ended!.settled)
+    a.change(({ ticket }) => { ticket.priority.decision = 'p2' })
+    assert.equal(a.defer('own', { kind: 'date', atMs: 7 * minute }).status, 'held')
+  }
+})
+
+test('in every short history with lost receipts and an update, an owed rank returns or stays visible', async () => {
+  // N holds, R renews the newest hold, E ends all holds, A applies the proposal. F and L lose the first and the last receipt, but
+  // never the only record of an ended hold that is still owed. U is the update: all receipts so far have no position.
+  let histories = 0, returned = 0, unclear = 0
+  type World = { state: DeferralJournal, n: number, owed?: number, unpaid: string[] }
+  const step = async (from: World, event: string): Promise<World | undefined> => {
+    const w = structuredClone(from), { state } = w, held = state.deferrals.at(-1), rows = [...state.deferralReceipts], rank = state.priority.rank!
+    const authority: DeferralAuthority = { transact: (_, apply) => apply(state, { ...planner, actions: ['defer', 'end'], expiresAtMs: 1e12 }, 'v' + ++w.n) }
+    // The queue moves the ticket before each event, so every hold sees another rank.
+    state.priority.rank = rank + 1
+    if (event === 'N' || event === 'R') {
+      if (event === 'R' && !held) return
+      const { status } = deferTicket({ ...planner, key: 'k' + w.n, revision: state.revision, reason: 'waits', reviewAtMs: 1e9, end: release5, ...(event === 'R' && { replaces: held!.version }) }, authority)
+      if (status === 'uncertain') {
+        const found = await checkDeferrals(planner, { observe: async () => null }, authority)
+        assert.ok('ended' in found && found.unclear)
+        unclear++
+        return
+      }
+      assert.equal(status, 'held')
+      w.owed ??= rank + 1
+    } else if (event === 'E') {
+      if (!held) return
+      w.unpaid.push(...state.deferrals.map(({ version }) => version))
+      const found = await checkDeferrals(planner, { observe: async end => ({ end, receipt: 'deploy' }) }, authority)
+      assert.ok('ended' in found)
+      const turned = { ...state, deferralReceipts: new Map([...state.deferralReceipts].reverse()) }
+      assert.deepEqual(currentProposal(turned), currentProposal(state))
+      assert.equal(!found.restore, !!found.unclear)
+      // A person must decide, so this history stops here.
+      if (found.unclear) { unclear++; return }
+      assert.equal(found.restore!.rank, w.owed)
+      returned++
+    } else if (event === 'A') {
+      const proposal = currentProposal(state)
+      if (!proposal) return
+      const { version, decision, rank } = proposal
+      assert.equal(rank, w.owed)
+      state.priority = { rank, decision, applied: { ...id, version, decision } }
+      w.owed = undefined
+      w.unpaid = []
+      assert.equal(currentProposal(state), undefined)
+    } else if (event === 'U') {
+      if (!rows.length) return
+      for (const [, receipt] of rows) { delete receipt.position; delete receipt.copied }
+    } else {
+      const lost = rows.at(event === 'F' ? 0 : -1)
+      if (!lost || w.unpaid.includes(lost[1].version) || lost[1].version === state.priority.applied?.version) return
+      state.deferralReceipts.delete(lost[0])
+    }
+    return w
+  }
+  const walk = async (from: World, left: number, path: string): Promise<void> => {
+    histories++
+    if (left) for (const event of 'NREAFLU') {
+      let next
+      try { next = await step(from, event) } catch (cause) { throw Error(path + event, { cause }) }
+      if (next) await walk(next, left - 1, path + event)
+    }
+  }
+  const state = { ...id, revision: 'v0', atMs: 1, deferrals: [], deferralReceipts: new Map(), evidence: { complete: true, closed: false, steps: [] }, priority: { rank: 0, decision: 'p1' } }
+  const first: World = { state: state as unknown as DeferralJournal, n: 0, unpaid: [] }
+  await walk(first, 7, '')
+  assert.deepEqual([histories, returned, unclear], [15_242, 1_090, 1_662])
+  // The loss of an owed rank needs more events. So search on from two holds that ended together, with the rank of one applied.
+  let applied = first
+  for (const event of 'NNEA') applied = (await step(applied, event))!
+  histories = returned = unclear = 0
+  await walk(applied, 6, 'NNEA')
+  assert.deepEqual([histories, returned, unclear], [5005, 220, 822])
+})
+
 test('a hold whose receipt got lost keeps its check and its evidence, moves nothing, and returns once after repair', async t => {
   const w = world(t), a = w.reader('queue-a'), b = w.reader('queue-b')
   a.defer('z', release5)
