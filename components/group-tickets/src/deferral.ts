@@ -189,7 +189,7 @@ export function deferTicket(request: DeferRequest, authority: DeferralAuthority)
   if (!Object.keys(intent).every(field => fields.includes(field)) || !text(key) || !text(reason) || !time(reviewAtMs) || !endKey(end)) return withheld
   return locked(intent, 'defer', authority, (current, grant, next): Refused | { status: 'held' | 'recovered', version: string } => {
     const known = current.deferralReceipts.get(key)
-    if (known) return isDeepStrictEqual(known.intent, intent) ? { status: 'recovered', version: known.version } : withheld
+    if (known) return !known.rebuilt && isDeepStrictEqual(known.intent, intent) ? { status: 'recovered', version: known.version } : withheld
     const { deferrals, priority, evidence } = current, prior = deferrals.find(({ version }) => version === replaces)
     if (revision !== current.revision || reviewAtMs <= current.atMs) return withheld
     if (step !== undefined && !evidence.steps.some(({ id }) => id === step)) return withheld
