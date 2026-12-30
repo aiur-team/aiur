@@ -79,10 +79,10 @@ onBeforeUnmount(() => {
   <main class="guide-page build-example vp-raw">
     <div class="dashboard-header">
       <GuideHeading id="build-order" :title="dashboard ? 'Dashboard' : verification ? 'Verify' : activity ? 'PR activity' : 'Build Order'" status="Dashboard example">
-        <p v-if="dashboard">Explore the V1 rewrite with sample agents, chat and usage. <a class="compare" :href="withBase('/v1/legacy#comparison')">Compare V0 and V1</a>.</p>
+        <p v-if="dashboard"><a class="compare" href="#list">All tickets</a> · Sample agents, chat and usage. <a class="compare" :href="withBase('/v1/legacy#comparison')">Compare V0 and V1</a>.</p>
         <p v-else-if="verification">Explore a saved check. Compare the rule with a weaker version and see where it breaks.</p>
         <p v-else-if="activity">Hourly merges and open pull requests on <code>v1</code>, including drafts and follow-up fixes.</p>
-        <p v-else>Track the original tickets and their dependencies. <a class="compare" :href="withBase('/v1/legacy#comparison')">Compare V0 and V1</a>.</p>
+        <p v-else class="plan-links"><a class="compare" :href="withBase('/v1/legacy#comparison')">Compare V0 and V1</a></p>
       </GuideHeading>
       <nav aria-label="Dashboard views">
         <a :href="lastBoard" :aria-current="!example ? 'page' : undefined">Build Order</a>
@@ -147,9 +147,31 @@ onBeforeUnmount(() => {
   .dashboard-header nav{width:100%}
   .dashboard-header nav a{flex:1 0 auto;justify-content:center;min-height:44px;padding:0 6px;font-size:clamp(.79rem,3.8vw,.9rem)}
 }
+@media(min-width:720px) and (max-height:550px){
+  .build-example{padding-top:8px}
+  .dashboard-header:has(.plan-links){flex-direction:row;align-items:center;gap:.6rem;margin-bottom:8px}
+  .dashboard-header:has(.plan-links) nav{width:auto}
+  .dashboard-header:has(.plan-links) :deep(.guide-heading){margin:0}
+  .dashboard-header:has(.plan-links) :deep(.guide-heading h1){font-size:1.36rem}
+  .dashboard-header:has(.plan-links) :deep(.guide-heading span){display:none}
+  .dashboard-header .plan-links{margin:0;font-size:.82rem}
+}
 @media(max-width:540px){
-  .dashboard-header nav{display:grid;grid-template-columns:1fr 1fr}
-  .dashboard-header nav a{font-size:.9rem}
+  .dashboard-header{gap:9px}
+  .dashboard-header nav{gap:0;padding:3px}
+  .dashboard-header nav a{font-size:clamp(.76rem,3.6vw,.88rem);padding:0 3px;min-height:40px}
+  .dashboard-header :deep(.guide-heading){width:100%;margin-bottom:12px}
+  .dashboard-header :deep(.guide-heading:has(.plan-links)){display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.35rem}
+  .dashboard-header :deep(.guide-heading h1){font-size:1.45rem}
+  .dashboard-header :deep(.guide-heading span){display:none}
+  .dashboard-header .plan-links{margin:0;font-size:.84rem}
+}
+@media(max-width:345px){
+  .build-example{padding-top:8px}
+  .dashboard-header{gap:6px}
+  .dashboard-header :deep(.guide-heading){margin-bottom:8px}
+  .dashboard-header nav a{font-size:.73rem}
+  .dashboard-header :deep(.guide-heading h1){font-size:1.25rem}
 }
 .audit-links{display:flex;align-items:center;gap:10px 24px;flex-wrap:wrap;margin:12px 0;font-size:.94rem;color:var(--vp-c-brand-1)}
 .audit-links a:hover,.case a:hover{text-decoration:underline}

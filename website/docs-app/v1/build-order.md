@@ -1,6 +1,6 @@
 ---
 title: Build Order
-description: See how many components have closed all their original tickets. Compare V0 workflows, trace dependencies and explore saved Verify examples.
+description: View all original V1 tickets as a board, list or dependency graph. Compare V0 workflows, trace dependencies and explore saved Verify examples.
 layout: page
 ---
 <script setup>

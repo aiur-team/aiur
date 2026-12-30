@@ -495,6 +495,6 @@ Full intent: [multi-gateway/intent.md](multi-gateway/intent.md).
 
 - Placeholder Commands with no real question are retired (mooted with a reason), not left open.
 
-### Docs example #2975
+### Docs example #2975 · 2026-12-30 update #10302
 
-- Update the obsolete Build Order docs example to the current Build interface; do not retire it.
+- Keep the Build Order example on the current Build interface. The summary hid the tickets on phones. Show the first tickets at entry and let All tickets restore the full plan from Dashboard or a filtered view.

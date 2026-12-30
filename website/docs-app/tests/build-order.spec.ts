@@ -19,7 +19,11 @@ for (const width of [1440, 390]) test('Build progress stays navigable at ' + wid
   await page.goto('./v1/build-order')
   const frame = page.frameLocator('.build-example iframe')
   await expect(frame.locator('.ms')).toHaveCount(plan.stages.length)
-  await expect(frame.locator('.tile')).toHaveCount(total)
+  const cards = frame.locator('.tile')
+  await expect(cards).toHaveCount(total)
+  await expect(frame.locator('#warn')).toContainText('last complete snapshot')
+  await expect(cards.first()).toBeInViewport({ ratio: .5 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await expect(frame.locator('#totals strong')).toHaveText(saved.issues.filter((i:{complete:boolean})=>i.complete).length + ' / ' + total)
   expect(await frame.locator('body').evaluate(el=>el.scrollWidth <= el.clientWidth)).toBe(true)
   if (process.env.AIUR_DOC_CAPTURE) await page.screenshot({path:process.env.AIUR_DOC_CAPTURE+'/docs-board-'+width+'.png'})
@@ -48,6 +52,7 @@ for (const width of [1440, 390]) test('Build progress stays navigable at ' + wid
   await frame.locator('#refresh').click()
   await expect(frame.locator('#warn')).toContainText('last complete snapshot')
   await expect(frame.locator('.ticket-line')).toHaveCount(1)
+  await expect(frame.getByRole('button',{name:'All tickets',exact:true})).toHaveAttribute('aria-pressed','false')
   expect(errors).toEqual([])
 })
 
@@ -66,8 +71,8 @@ test('On a phone, trace a single remaining prerequisite and see all four unfinis
   const dialog=frame.getByRole('dialog')
   await expect(dialog).toBeVisible()
   const stats=frame.locator('#totals .stats')
+  await expect(frame.locator('#progress-details')).toBeHidden()
   await expect(stats.locator('button')).toHaveCount(4)
-  expect(await stats.evaluate(el=>el.scrollWidth<=el.clientWidth && el.scrollHeight<=el.clientHeight)).toBe(true)
   const last=dialog.locator('section').filter({hasText:'Waiting only on #9076'})
   await expect(last.locator('[data-pick]')).toHaveCount(1)
   await last.locator('[data-pick="9119"]').click()
@@ -75,6 +80,10 @@ test('On a phone, trace a single remaining prerequisite and see all four unfinis
   await expect(dialog.getByRole('heading',{name:/Unfinished prerequisites/})).toHaveText(/1$/)
   await dialog.locator('[data-pick="9076"]').click()
   await expect(dialog.locator('[data-pick="9133"]')).toHaveCount(1)
+  await dialog.getByRole('button',{name:'Close ticket'}).click()
+  await frame.locator('#breakdown').click()
+  await expect(stats).toBeVisible()
+  expect(await stats.evaluate(el=>el.scrollWidth<=el.clientWidth && el.scrollHeight<=el.clientHeight)).toBe(true)
 })
 
 test('Additional review states never hide the other progress counts', async ({page})=>{
@@ -156,6 +165,7 @@ test('A pause survives the removal of a blocker and a later offline reload', asy
   await frame.locator('[data-close]').click()
   const row=frame.locator('.ticket-line[data-pick="9061"]')
   await expect(row).toHaveAccessibleName(/Blocked and paused/)
+  await frame.locator('#breakdown').click()
   const stats=frame.locator('.stats')
   await expect(stats.locator('[data-status=held]')).toHaveCount(1)
   const counts=await stats.locator('button b').allTextContents()
@@ -301,6 +311,7 @@ test.describe('Saved pull activity', () => {
 })
 
 test('Ticket kinds keep their totals and combine with status and search', async ({ page }) => {
+  await page.setViewportSize({ width:1440, height:960 })
   const tickets: { n: number, kind: string }[] = plan.tickets
   const done = new Set<number>(saved.issues.filter((i: { complete: boolean }) => i.complete).map((i: { n: number }) => i.n))
   const callers = tickets.filter(t => t.kind === 'consumer')
