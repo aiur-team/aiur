@@ -67,6 +67,7 @@ function gap(current: PromiseJournal, binding: Binding, complete: boolean) {
 
 /**
  * Read one promise under current authority. Keep the journal and grants pinned through disclosure.
+ * Ticket-wide gaps and this step's unknown prerequisites hold recovery. Other steps' prerequisites do not.
  * @returns No details when withheld. Unresolved work stays held. A queue entry describes work left
  * for the recipient. Neither it nor the stable notice reference changes the ticket or starts a worker.
  */
@@ -76,7 +77,11 @@ export function recoverPromise(input: Request, current: PromiseJournal, grant: P
   const { evidence, report } = current
   const { scope, ref, generation, attempt, recipient, destination } = binding
   const prs = evidence.prs.filter(pr => [pr?.id, pr?.head, pr?.base].every(text))
-  const checked = { ...current, evidence: { ...evidence, prs, complete: evidence.complete === true && prs.length === evidence.prs.length } }
+  // Keep every ID for decide's identity check. This projection is only for the selected read, never for dispatch.
+  const steps = Array.from(evidence.steps, step => step?.id === binding.workKey ? step :
+    { id: reference(step?.id) ?? '', prerequisiteCoverage: 'complete' as const, prerequisites: [] })
+  const complete = evidence.complete === true && prs.length === evidence.prs.length
+  const checked = { ...current, evidence: { ...evidence, steps, prs, complete } }
   const { phase, pauses, blockers, coverage } = decide(checked)
   const reason = gap(checked, binding, coverage.complete)
   const facts = reason === 'stale' ? null : report

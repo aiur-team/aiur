@@ -176,6 +176,55 @@ test('a hold for another step is private and applies only to that step', () => {
   assert.equal(result.paused, false)
 })
 
+test('a prerequisite gap holds its own promise while another step can recover', () => {
+  const state = journal()
+  state.evidence.labels = []
+  const [paint] = state.evidence.steps
+  for (const gap of [
+    { prerequisiteCoverage: 'complete', prerequisites: [{ id: 'private-input', delivered: null }] },
+    { prerequisiteCoverage: 'stale', prerequisites: [] }, {},
+  ] as const) {
+    state.evidence.steps = [{ id: 'assemble', ...gap, paused: 'private' }, paint]
+    const before = structuredClone(state)
+    assert.equal(decide(state).coverage.complete, false)
+    const recovered = recoverPromise(input, state, grant)
+    assert.equal(recovered.status, 'interrupted')
+    assert.deepEqual([recovered.work, recovered.held, recovered.paused, recovered.blocked], ['queued', false, false, false])
+    assert.equal(recovered.notice?.recipient, 'creator')
+    assert.doesNotMatch(JSON.stringify(recovered), /private|assemble/)
+    assert.deepEqual(state, before)
+
+    state.evidence.steps = [{ ...paint, id: 'assemble' }, { id: 'paint', ...gap }]
+    const held = recoverPromise(input, state, grant)
+    assert.equal(held.status, 'unresolved')
+    assert.deepEqual([held.reason, held.held, held.blocked, held.work], ['coverage', true, true, 'unknown'])
+    assert.equal('notice' in held, false)
+  }
+})
+
+test('ticket holds, selected holds and ambiguous step identities survive a sibling gap', () => {
+  const state = journal()
+  const [paint] = state.evidence.steps
+  const sibling = { id: 'assemble' }
+  state.evidence.steps = [paint, sibling]
+  state.evidence.labels = ['aiur:paused', 'aiur:blocked']
+  const ticket = recoverPromise(input, state, grant)
+  assert.equal(ticket.status, 'interrupted')
+  assert.deepEqual([ticket.paused, ticket.blocked, ticket.held], [true, true, true])
+  state.evidence.labels = []
+  state.evidence.steps = [{ ...paint, paused: 'private', prerequisites: [{ id: 'base', delivered: false }] }, sibling]
+  const selected = recoverPromise(input, state, grant)
+  assert.equal(selected.status, 'interrupted')
+  assert.deepEqual([selected.paused, selected.blocked, selected.held], [true, true, true])
+  for (const change of [{ steps: [paint, sibling, sibling] }, { steps: [paint, paint] },
+    { steps: [paint, { id: ' ' }] }, { complete: false }, { children: [null] }]) {
+    const result = recoverPromise(input, { ...state, evidence: { ...state.evidence, steps: [paint, sibling], ...change } }, grant)
+    assert.equal(result.status, 'unresolved')
+    assert.equal(result.held, true)
+    assert.equal('notice' in result, false)
+  }
+})
+
 test('unreadable references stay unknown and cannot return an owner record as an ID', () => {
   const state = journal()
   Object.assign(state.report!, { branch: { body: 'private' } })
