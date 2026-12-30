@@ -1,0 +1,128 @@
+import { createHash } from 'node:crypto'
+import { request as questions, type Project } from './open.ts'
+import { request as commands, type Command, type Responder } from './respond.ts'
+import { snapshot } from './submission.ts'
+
+/** One addressed revision. The caller supplies no answer, policy or authority. */
+export type WaitKey = { project: string, user: string, object: string, revision: number }
+
+/** Current, explicit permission resolved by the host for one routine choice. */
+export type StandingInstruction = WaitKey & {
+  kind: 'standing', id: string, executor: string, opening: string, step: string
+  evidenceHash: string, optionsHash: string, choice: string, expiresMs: number
+}
+
+type Protection = 'review' | 'hold' | 'spending'
+type Route = 'reachable' | 'unreachable' | 'unknown'
+
+/** The owner of each constraint supplies these facts under the same lock as the Request. */
+export type FollowUp = {
+  kind: 'routine' | Protection
+  route: Route
+  remindAtMs: number | null
+  instruction?: StandingInstruction
+}
+
+/** One authorized user's scope. Index current follow-up facts by opening receipt. */
+export type WaitContext = {
+  project: string, user: string, nowMs: number, requests: Project
+  followUps: ReadonlyMap<string, FollowUp>, signer?: Responder
+}
+
+/** Recheck the caller, current policy, route and delegation on every call. Commit or roll back together. */
+export interface WaitAuthority {
+  transact<T>(permission: 'request:read' | 'request:respond',
+    decide: (scope: WaitContext) => T): T | 'forbidden' | 'unavailable'
+}
+
+type Reason = Protection | 'incomplete' | 'no instruction' | 'different scope' | 'expired' | 'delegation required'
+type Entry = NonNullable<ReturnType<Project['history']['get']>>[number]
+
+/** An Attention Inbox reference and the reason work is still waiting. No prompt or answer text. */
+export type Wait = WaitKey & {
+  source: 'requests', open: true, createdMs: number, blocking: true, step: string, fallback: 'stay blocked'
+  route: Route, remindAtMs: number | null, reminderDue: boolean, decision: 'covered' | Reason
+}
+
+const text = (s: unknown) => typeof s === 'string' && s.trim().length > 0
+const time = (n: unknown): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n >= 0
+
+function identified(s: WaitContext) {
+  return text(s.project) && text(s.user) && time(s.nowMs)
+}
+
+function matchesOpening(s: WaitContext, { input: q, actor, receipt, optionsHash }: Entry) {
+  const original = s.requests.receipts.get(JSON.stringify([actor, q.key]))
+  return text(receipt.receipt) && receipt.request_id === q.request_id && receipt.revision === q.revision &&
+    original?.receipt === receipt.receipt && original.request_id === q.request_id && original.revision === q.revision &&
+    text(q.evidenceHash) && Array.isArray(q.options) &&
+    createHash('sha256').update(JSON.stringify(q.options)).digest('hex') === optionsHash
+}
+
+function permission(s: WaitContext, entry: Entry, policy?: FollowUp): StandingInstruction | Reason {
+  const { input: q, receipt } = entry
+  if (q.review !== undefined || entry.reviewCommand) return 'review'
+  if (!policy || s.requests.gaps.length || !time(entry.createdMs) || entry.createdMs > s.nowMs) return 'incomplete'
+  if (!matchesOpening(s, entry)) return 'incomplete'
+  if (policy.kind === 'hold' || policy.kind === 'review' || policy.kind === 'spending') return policy.kind
+  if (policy.kind !== 'routine') return 'incomplete'
+  const g = policy.instruction
+  if (!g) return 'no instruction'
+  const signer = s.signer
+  if (signer?.kind !== 'executor' || signer.delegated !== true || !text(signer.id) ||
+      signer.id !== q.responder.executor) return 'delegation required'
+  if (g.kind !== 'standing' || !text(g.id) || g.executor !== signer.id || g.user !== s.user ||
+      g.project !== s.project || g.object !== q.request_id || g.revision !== q.revision ||
+      g.opening !== receipt.receipt || g.step !== q.requiredEffect?.step ||
+      g.evidenceHash !== q.evidenceHash || g.optionsHash !== entry.optionsHash ||
+      !q.options.includes(g.choice)) return 'different scope'
+  if (!time(g.expiresMs) || g.expiresMs <= s.nowMs) return 'expired'
+  return g
+}
+
+/** Read active blocking cases for the authenticated person. Recheck before any reminder or decision. */
+export function listWaits(host: WaitAuthority) {
+  return host.transact('request:read', (s): { complete: boolean, items: Wait[] } | 'unavailable' => {
+    if (!identified(s)) return 'unavailable'
+    const page = questions.list({
+      project: s.project, transact: (_, run) => run(s.requests, s.user, s.nowMs),
+    }, { limit: Number.MAX_SAFE_INTEGER })
+    if (typeof page === 'string') return 'unavailable'
+    const items: Wait[] = []
+    for (const { request_id: object, revision, createdMs } of page.items) {
+      const rows = s.requests.history.get(object)!
+      const entry = rows.at(-1)!, q = entry.input
+      if (q.responder.user !== s.user || !q.blocking) continue
+      if (q.blocking !== true || !text(q.requiredEffect?.step) || revision !== rows.length) return 'unavailable'
+      const policy = s.followUps.get(entry.receipt.receipt)
+      const grant = permission(s, entry, policy)
+      const route = policy?.route === 'reachable' || policy?.route === 'unreachable' ? policy.route : 'unknown'
+      const remindAtMs = time(policy?.remindAtMs) ? policy.remindAtMs : null
+      const reminderDue = route === 'reachable' && remindAtMs !== null && remindAtMs <= s.nowMs &&
+        typeof grant === 'string' && grant !== 'incomplete' && page.coverage.complete
+      items.push({ project: s.project, user: s.user, source: 'requests', object, revision, open: true, createdMs,
+        blocking: true, step: q.requiredEffect!.step, fallback: 'stay blocked', route, remindAtMs, reminderDue,
+        decision: typeof grant === 'string' ? grant : 'covered' })
+    }
+    return { complete: page.coverage.complete, items }
+  })
+}
+
+/** Apply current standing permission to one wait or recover its Command, without sending a reminder or waking a worker. */
+export function applyStanding(host: WaitAuthority, target: WaitKey) {
+  const ref = snapshot(target)
+  if (!ref || !text(ref.object) || !Number.isSafeInteger(ref.revision) || ref.revision < 1) return 'invalid'
+  return host.transact('request:respond', (s): Command | Reason | 'invalid' | 'forbidden' | 'unavailable' | 'stale' | 'conflict' => {
+    if (!identified(s) || s.user !== ref.user || s.project !== ref.project) return 'forbidden'
+    const rows = s.requests.history.get(ref.object), entry = rows?.at(-1)
+    if (!entry || entry.input.responder.user !== s.user) return 'unavailable'
+    if (entry.input.revision !== ref.revision || rows?.length !== ref.revision) return 'stale'
+    if (entry.input.request_id !== ref.object || entry.input.blocking !== true || !text(entry.input.requiredEffect?.step)) return 'invalid'
+    const grant = permission(s, entry, s.followUps.get(entry.receipt.receipt))
+    if (typeof grant === 'string') return grant
+    return commands.respond({ project: s.project, transact: (_, run) => run(s.requests, s.signer!) }, {
+      request_id: ref.object, revision: ref.revision, choice: grant.choice,
+      key: JSON.stringify(['standing', grant.id, grant.opening]),
+    })
+  })
+}
