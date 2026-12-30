@@ -804,7 +804,7 @@ test('only a clean preview can be sent later. Traces of a hold or a read stop it
     ...[-1, 0, 5, 8, 9, 6.5, NaN].map(heldAtMs => ({ heldAtMs })), { consumedAtMs: 6 }, { deliveredAtMs: 6 }, { readByMs: NaN },
     { issued: { action: 'queue', atMs: 9 } }, { issued: { action: 'other', atMs: 5 } },
     { status: turn }, { status: { ...turn, acceptedTask: 'fix' } }, { status: { acceptedTask: 'fix' } }, { status: { taskConflict: true } },
-    { status: { missed: undefined } }, { status: turn, consumedAtMs: 6 }, { status: turn, consumedAtMs: 6, heldAtMs: 5 },
+    { status: { missed: undefined } }, { status: { wake: undefined } }, { status: turn, consumedAtMs: 6 }, { status: turn, consumedAtMs: 6, heldAtMs: 5 },
   ]
   for (const trace of traces) for (const facts of [[], [pulled], [pulled, fix], [consumed]] as Observation[][]) {
     const { live, connect, journal, sent, id, saved } = preview(), name = JSON.stringify([trace, facts.map(fact => fact.kind)])
@@ -814,23 +814,58 @@ test('only a clean preview can be sent later. Traces of a hold or a read stop it
     assert.equal(readReceipt(x, { ...live, lookup: 'existing', saved: damaged }), 'unavailable', name)
     for (const request of [inspect, submit, { ...submit, settingsRevision: 2 }]) assert.equal(deliver(request, connect()), 'unavailable', name)
     live.readUntilMs = 8
-    // An unusable deadline already stops before the access check.
-    assert.equal(deliver(inspect, connect()), 'readByMs' in trace ? 'unavailable' : 'locked', name)
+    assert.equal(deliver(inspect, connect()), 'locked', name)
     assert.deepEqual([...journal.values()], [damaged], name)
     assert.deepEqual(sent, [], name)
   }
 })
 
-test('after a replacement, only a grant for the original direction shows or records its read', () => {
+test('a real record that lost a field is not sent again, except one without a wake that looks like a preview', () => {
+  const starts = {
+    wake: { target: 'idle' }, queue: {}, ping: { target: 'idle', mode: 'async' }, hold: { mode: 'mute' },
+    preview: { adapter: { verified: true, ping: true, queue: false, wake: true, steer: true } }, stale: { revision: 2 },
+  } as const
+  for (const [name, start] of Object.entries(starts)) for (const field of ['issued', 'readByMs', 'key'] as const) for (const lost of [undefined, null]) {
+    const { live, connect, journal, sent } = fixture()
+    const { mode = 'sync', revision = 1, ...rest } = start as { mode?: 'sync', revision?: number }
+    Object.assign(live, rest, { settings: { ...live.settings, mode, revision } })
+    deliver(submit, connect())
+    const before = structuredClone(sent), [id, saved] = [...journal.entries()][0]!
+    assert.ok(saved)
+    const partial = { ...saved, [field]: lost }
+    if (lost === undefined) delete partial[field]
+    journal.set(id, partial)
+    Object.assign(live, { nowMs: 8, target: 'idle', adapter: { ...live.adapter, queue: true }, settings: { ...live.settings, mode: 'sync', revision: 3 } })
+    const again = { ...submit, settingsRevision: 3 }, label = [name, field, lost].join(' ')
+    const quiet = name === 'ping' || name === 'hold'
+    if (field === 'issued' && (quiet || (lost === undefined && name !== 'wake'))) {
+      const seen = status(deliver(again, connect()))
+      if (quiet) assert.deepEqual([seen.receipt, sent], ['held', before], label)
+      // Known limit. Without its issuance, a queued message looks like these valid previews. The host must keep it.
+      else assert.deepEqual(sent, [...before, { key: x, action: 'wake' }], label)
+      continue
+    }
+    assert.equal(readReceipt(x, { ...live, lookup: 'existing', saved: partial }), 'unavailable', label)
+    for (const request of [again, inspect]) assert.equal(deliver(request, connect()), 'unavailable', label)
+    live.readUntilMs = 8
+    for (const request of [again, inspect]) assert.equal(deliver(request, connect()), 'locked', label)
+    assert.deepEqual([[...journal.values()], sent], [[partial], before], label)
+  }
+})
+
+test('after a replacement, a locked answer hides the read but records it, and only a grant for the original shows it', () => {
   const { live, connect, journal, sent } = waiting('mute')
-  Object.assign(live, { nowMs: 8, origin: y, current: y, observations: [pulled] })
-  const saved = structuredClone([...journal.values()][0]!)
-  assert.equal(readReceipt(x, { ...live, lookup: 'existing', saved }), 'locked')
-  assert.equal(readReceipt(x, { ...live, origin: x, readUntilMs: undefined, lookup: 'existing', saved }), 'locked')
-  assert.deepEqual(readReceipt(x, { ...live, origin: x, lookup: 'existing', saved }), { receipt: 'consumed', missed: false })
-  assert.equal(status(deliver(inspect, connect())).turn, 't1')
-  Object.assign(live, { readUntilMs: undefined })
+  Object.assign(live, { nowMs: 8, origin: y, current: y, observations: [pulled], readUntilMs: undefined })
   assert.equal(deliver(inspect, connect()), 'locked')
+  const saved = structuredClone([...journal.values()][0]!)
+  assert.deepEqual([saved.status.receipt, saved.status.turn, saved.consumedAtMs], ['consumed', 't1', 6])
+  live.observations = []
+  const snapshot: ReceiptSnapshot = { ...live, lookup: 'existing', saved }
+  assert.equal(readReceipt(x, { ...snapshot, readUntilMs: 20 }), 'locked')
+  assert.equal(readReceipt(x, { ...snapshot, origin: x }), 'locked')
+  assert.deepEqual(readReceipt(x, { ...snapshot, origin: x, readUntilMs: 20 }), { receipt: 'consumed', missed: false })
+  live.readUntilMs = 20
+  assert.equal(status(deliver(inspect, connect())).turn, 't1')
   assert.deepEqual(sent, [])
 })
 

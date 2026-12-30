@@ -34,7 +34,7 @@ function witnessed(original: Direction, turn: { id: string, session: string, att
 - **What** · Compute `received` over the text that arrived. Use the same digest as the origin used for that message version. Never copy it from the message or the request. A preview, a part or a redacted excerpt has another digest.
 - **When** · `atMs` is the time when the text was in the turn's input, on the clock of the delivery record. The time of the lookup would hide a late read or excuse an early one.
 - **Route** · `key.route` stays the route of the original ping or hold. The read has no route of its own.
-- **Access** · The origin checks access when it discloses the text. Losing access later hides the receipt but does not undo the read.
+- **Access** · The origin checks access when it discloses the text. Losing access later hides the receipt but does not undo the read. `deliver` can also record a read while it answers `locked`.
 - **Grant** · Set `readUntilMs` only from a grant for the exact original direction that is requested, also after a replacement. A grant for the new worker, session or message version is not enough. `deliver` cannot check this, because it still shows a saved direction when `origin` has changed.
 - **Origin** · If `origin` does not match the requested direction, leave `readUntilMs` out. The answer is then `locked`. Never change the request or the saved key to make them match. `readReceipt` answers `locked` for a mismatch by itself.
 
@@ -59,6 +59,7 @@ Pass the observation to `deliver` with `operation: 'reconcile'`. It never sends.
 ## Limits
 
 - The code compares what the host reports. It cannot see that a witness copied the digest, used the wrong clock or watched only a tool call. The [tests](../receipts.test.ts) show each of these mistakes breaking the promise.
+- The store must keep `issued` and the other fields of a saved record intact. If `issued` is lost from a wake, nothing is sent again. If it is lost from a message that was queued without a wake, the record can look like a preview that was never sent, and the message can be sent twice.
 - If an earlier read is reported after a later one was saved, the saved turn stays. Report all reads that you know together.
 - An older version of this package reads the new record as `unavailable`. It does not send again.
 - The [reference model](../../../docs/formal/BO-50.mts) leaves manual reads out. It says nothing about this rule.

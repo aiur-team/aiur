@@ -174,9 +174,12 @@ function observe(saved: Record, state: Pick<DeliveryState, 'nowMs' | 'observatio
 /** Evidence for one authenticated read. No send grant, settings, worker or storage callbacks are required. */
 export type ReceiptSnapshot = Pick<DeliveryState, 'lookup' | 'saved' | 'origin' | 'nowMs' | 'readUntilMs' | 'observations'>
 
-/** A saved preview that was never issued, held or read. Only this one can still be sent. */
+/**
+ * A saved preview that was never issued, held or read. Only this one can still be sent.
+ * A queued message whose issuance was erased looks the same, so the store must keep issued intact.
+ */
 function openPreview({ issued, heldAtMs, deliveredAtMs, consumedAtMs, status }: Record) {
-  return status.receipt === 'unknown' && typeof status.missed === 'boolean' &&
+  return status.receipt === 'unknown' && status.wake === false && typeof status.missed === 'boolean' &&
     [issued, heldAtMs, deliveredAtMs, consumedAtMs, status.turn, status.acceptedTask, status.taskConflict].every(trace => trace === undefined)
 }
 
@@ -226,6 +229,8 @@ function decide(key: Direction, revision: number, operation: Submission['operati
   if (!time(nowMs) || (lookup !== 'first' && lookup !== 'existing') ||
       (lookup === 'existing') !== !!saved) return { result: 'unavailable' }
   const read = time(readUntilMs) && nowMs < readUntilMs
+  // Never fill a gap in a saved record from the present state.
+  if (saved && (!saved.key || !time(saved.readByMs))) return { result: read ? 'unavailable' : 'locked' }
   if (!same(saved?.key ?? state.origin, key)) return { result: read ? 'conflict' : 'locked' }
   const readByMs = saved?.readByMs ?? state.readByMs
   if (!time(readByMs)) return { result: 'unavailable' }
