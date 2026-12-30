@@ -10,6 +10,7 @@
     "dist/notices.js", "dist/notices.d.ts",
     "dist/coverage.js", "dist/coverage.d.ts",
     "dist/open.js", "dist/open.d.ts",
+    "dist/ticket.js", "dist/ticket.d.ts",
     "NOTICE"
   ],
   "exports": {
@@ -17,6 +18,7 @@
     "./recovery": { "types": "./dist/recovery.d.ts", "import": "./dist/recovery.js" },
     "./notices": { "types": "./dist/notices.d.ts", "import": "./dist/notices.js" },
     "./coverage": { "types": "./dist/coverage.d.ts", "import": "./dist/coverage.js" },
-    "./open": { "types": "./dist/open.d.ts", "import": "./dist/open.js" }
+    "./open": { "types": "./dist/open.d.ts", "import": "./dist/open.js" },
+    "./ticket": { "types": "./dist/ticket.d.ts", "import": "./dist/ticket.js" }
   }
 }
