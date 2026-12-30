@@ -86,7 +86,7 @@ async function build(tools,root,contents) {
 const controls=`
 import { mountBuild } from '@aiur/dashboard/build'
 import { buildExecutor } from '@aiur/dashboard/build-executor'
-window.start=({frame,theme,installed})=>{
+window.start=({frame,theme,installed},root=document.querySelector('#host'))=>{
   const life=new AbortController(), errors=[]
   let stamp=frame.stamp, answers=frame.answers, now=frame.now, fault=false, opened=0
   const line=n=>({id:String(n),attempt:'one',atMs:frame.now-1000,text:'Line '+n+' · '+'words '.repeat(12)})
@@ -100,9 +100,9 @@ window.start=({frame,theme,installed})=>{
   const host={ path:'/build',view:'Kanban',theme,binding:frame.binding,signal:life.signal,now:()=>now,current:()=>stamp,
     links:{Analytics(){opened++}}, executor:installed?executor:undefined,
     read:filter=>answers.find(({result})=>JSON.stringify(result.state.scope)===JSON.stringify(filter))??null }
-  const view=mountBuild(document.querySelector('#host'),host)
-  window.host={
-    sent, line, opened:()=>opened, refresh:()=>view.refresh(), clock(ms){now=ms}, expiresAtMs:stamp.expiresAtMs,
+  const view=mountBuild(root,host)
+  return {
+    sent, line, opened:()=>opened, refresh:()=>view.refresh(), dispose:()=>view.dispose(), clock(ms){now=ms}, expiresAtMs:stamp.expiresAtMs,
     set(next){sample=next&&sample?{...sample,...next}:next; return view.refresh()},
     quiet(next){sample={...sample,...next}},
     fail(on){fault=on; return view.refresh()}, grant(on){stamp=on?frame.stamp:null},
@@ -186,7 +186,7 @@ async function check({browser,expect,code,css,frame,captures},width,theme) {
     await page.goto(url)
     await page.addStyleTag({content:css})
     await page.addScriptTag({content:code})
-    await page.evaluate(options=>window.start(options),{frame,theme,installed})
+    await page.evaluate(options=>{window.host=window.start(options)},{frame,theme,installed})
     await expect($('.bd-card').first()).toBeVisible()
   }
   try {
@@ -227,12 +227,54 @@ async function check({browser,expect,code,css,frame,captures},width,theme) {
     await expect($(panel)).toHaveId(await $(toggle).getAttribute('aria-controls'))
     await placement(page,true)
     await navigate()
+    const navigation=$('.aiur-shell__nav button[title=Analytics]')
+    await $(words).fill('Keep this draft')
+    await run('advance')
+    await navigation.focus()
+    await navigation.dispatchEvent('keydown',{key:'Escape',isComposing:true})
+    await expect($(panel)).toBeVisible()
+    await navigation.evaluate(el=>el.addEventListener('keydown',event=>event.preventDefault(),{once:true}))
+    await page.keyboard.press('Escape')
+    await expect($(panel)).toBeVisible()
+    await expect(navigation).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect($(panel)).toBeHidden()
+    await expect($(toggle)).toHaveAttribute('aria-expanded','false')
+    await expect($(toggle)).toBeFocused()
+    await page.keyboard.press('Space')
+    await expect($(words)).toHaveValue('Keep this draft')
     await $(log).focus()
     await page.keyboard.press('Escape')
     await expect($(toggle)).toBeFocused()
     await expect($(panel)).toBeHidden()
     await page.keyboard.press('Space')
     await expect($(panel)).toBeVisible()
+
+    // Nested controls get first use of Escape. The next press belongs to Build.
+    const dismissDialog=async build=>{
+      await build.evaluate(root=>{
+        const dialog=document.createElement('dialog')
+        root.append(dialog)
+        dialog.showModal()
+      })
+      await expect(build.locator('dialog')).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(build.locator('dialog')).toBeHidden()
+    }
+    await dismissDialog($('.aiur-build'))
+    await expect($(panel)).toBeVisible()
+    for (const trigger of [$('.aiur-shell__cog'),$('[data-g=lane]')]) {
+      await trigger.press('Enter')
+      await expect(trigger).toHaveAttribute('aria-expanded','true')
+      await page.keyboard.press('Escape')
+      await expect(trigger).toBeFocused()
+      await expect(trigger).toHaveAttribute('aria-expanded','false')
+      await expect($(panel)).toBeVisible()
+    }
+    await page.keyboard.press('Escape')
+    await expect($(toggle)).toBeFocused()
+    await expect($(panel)).toBeHidden()
+    await page.keyboard.press('Enter')
 
     // A filter menu opens clear of the bar, and of the open panel on a phone.
     for (const open of phone?[true,false]:[false]) {
@@ -243,6 +285,7 @@ async function check({browser,expect,code,css,frame,captures},width,theme) {
       for (const option of await $('.bd-opt:visible').all()) await option.click({trial:true})
       await page.keyboard.press('Escape')
       await expect($('.bd-opt:visible')).toHaveCount(0)
+      assert.equal(await $(panel).isVisible(),open)
     }
     await hit(toggle)
     await expect($(panel)).toBeVisible()
@@ -373,6 +416,55 @@ async function check({browser,expect,code,css,frame,captures},width,theme) {
     },{words,send,toggle})
     assert.deepEqual(retired,[['',0,2],2,false])
     await expect($('.bd-root')).toContainText('Build unavailable')
+
+    // The shortcut belongs to one live mount. It must not take focus from a neighbor.
+    await load(true)
+    await hit(toggle)
+    await page.evaluate(()=>{
+      const other=document.createElement('button')
+      other.id='outside'
+      document.body.append(other)
+      other.focus()
+    })
+    await page.keyboard.press('Escape')
+    await expect($('#outside')).toBeFocused()
+    await expect($(panel)).toBeVisible()
+    await navigation.focus()
+    await run('grant',false)
+    await page.keyboard.press('Escape')
+    await expect($('.executor-footer')).toHaveCount(0)
+    await expect(navigation).toBeFocused()
+    await run('grant',true)
+    await run('refresh')
+    await hit(toggle)
+    await page.evaluate(({frame,theme})=>{
+      const other=document.body.appendChild(document.createElement('div'))
+      other.id='second'
+      frame.binding.epoch=frame.stamp.epoch='second'
+      for (const {stamp,result} of frame.answers) stamp.epoch=result.epoch=frame.stamp.epoch
+      window.neighbor=window.start({frame,theme,installed:true},other)
+    },{frame,theme})
+    for (const nested of [false,true]) {
+      if (nested) await $('#host .aiur-build').evaluate(build=>{
+        const host=build.appendChild(document.createElement('div'))
+        host.attachShadow({mode:'open'}).append(document.querySelector('#second'))
+      })
+      await $('#second '+toggle).press('Enter')
+      await expect($(panel+':visible')).toHaveCount(2)
+      if (nested) {
+        await dismissDialog($('#second .aiur-build'))
+        await expect($(panel+':visible')).toHaveCount(2)
+      }
+      await $('#second .aiur-shell__nav button[title=Analytics]').press('Escape')
+      await expect($('#second '+panel)).toBeHidden()
+      await expect($(panel+':visible')).toHaveCount(1)
+      await expect($('#second '+toggle)).toBeFocused()
+    }
+    await page.evaluate(()=>window.neighbor.dispose())
+    await run('dispose')
+    await expect($('.aiur-build')).toHaveCount(0)
+    await $('#outside').press('Escape')
+    await expect($('#outside')).toBeFocused()
     assert.deepEqual(errors,[])
     console.log(width,theme,'executor passed')
   } catch(error) {
