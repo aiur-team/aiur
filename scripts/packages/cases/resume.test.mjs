@@ -282,7 +282,7 @@ async function returnOnceAfterReload() {
     assert.equal(typeof commitQueue({ queue: 'main', actor: 'reader', key: 'auto-' + revision, expected: revision, preview: false, change: 'order',
       order: [...'ABCDEFT'], holds, weights, weeklyBps }, writer), 'object')
   }
-  const hold = key => deferTicket({ ...planner, key, revision: ticket.revision, reason: 'needs release 5', reviewAtMs: 1e9, end }, tickets)
+  const hold = (key, more) => deferTicket({ ...planner, key, revision: ticket.revision, reason: 'needs release 5', reviewAtMs: 1e9, end, ...more }, tickets)
   const check = () => checkDeferrals(planner, { observe: async asked => ({ end: asked, receipt: 'deploy' }) }, tickets)
   const ask = restore => restoreRank({ queue: 'main', actor: 'reader', work: 'T', ticket: id, restore }, writer)
 
@@ -346,6 +346,18 @@ async function returnOnceAfterReload() {
   older = false
   const after = await check()
   assert.deepEqual([after.unclear, after.restore, ask({ version: pair[1], rank: 3, decision: 'p4' })], [[pair[1]], undefined, 'stale'])
+  assert.equal(queue.order.join(''), 'ABCDEFT')
+
+  // The older version also copied that used rank into one more hold. Renewing it after the update never returns the rank.
+  ticket.priority = { ...ticket.priority, rank: 3, decision: 'p5' }
+  const used = hold('used').version
+  await check()
+  const copied = hold('copied').version
+  for (const key of ['used', 'copied']) delete ticket.deferralReceipts.get(key).position
+  ticket.deferralReceipts.get('used').ended.settled = true
+  ticket.priority = { ...ticket.priority, applied: { ...id, version: used, decision: 'p5' } }
+  const renewed = hold('renewed', { replaces: copied }).version, late = await check()
+  assert.deepEqual([late.unclear, late.restore, ask({ version: renewed, rank: 3, decision: 'p5' })], [[renewed], undefined, 'stale'])
   assert.equal(queue.order.join(''), 'ABCDEFT')
 }
 

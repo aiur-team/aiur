@@ -15,7 +15,8 @@ export type DeferRequest = Target & {
 /**
  * The stored request, the version that it created and, later, what ended this version and the rank that it had saved.
  * `settled` means that the queue recorded this version or a newer one as applied, so its rank is never proposed or saved again.
- * `position` counts the receipts of this ticket incarnation in the order in which they were saved, from 1. Older ones have none.
+ * `position` counts the receipts of this ticket incarnation in the order in which they were saved, from 1. Older ones have none, and
+ * neither has a hold that copied its rank from one without.
  * The order of the map means nothing, because a store can reload it by key.
  * `rebuilt` means that a hold ended while its receipt was missing. The check wrote this one from the hold, with an empty `revision`,
  * because the original request is lost. Its rank stays unclear until the owner of the record replaces it, or a new decision counts.
@@ -118,7 +119,7 @@ const highest = (receipts: readonly DeferralReceipt[]) => receipts.reduce((most,
  * on two receipts makes a link to it ambiguous. The time grows with the square of the number of receipts.
  */
 function evidence(receipts: readonly DeferralReceipt[], relevant: (receipt: DeferralReceipt) => boolean) {
-  const taken = new Set(receipts.map(place)), named = new Map(receipts.map(receipt => [receipt.version, receipt]))
+  const taken = new Set(receipts.map(place)), named: Map<string | undefined, DeferralReceipt[]> = Map.groupBy(receipts, ({ version }) => version)
   // The receipts without a position fill the free ones, in an order that only their links can show. A rebuilt receipt, or a position
   // above their number, means that a receipt got lost. Then the free ones prove nothing.
   const gap = highest(receipts) > receipts.length || receipts.some(({ rebuilt }) => rebuilt)
@@ -129,9 +130,9 @@ function evidence(receipts: readonly DeferralReceipt[], relevant: (receipt: Defe
   }
   function linked(b: DeferralReceipt) {
     const found = new Set<DeferralReceipt>(), look = [b]
-    for (const { intent } of look) for (const version of [intent.revision, intent.replaces]) {
-      const receipt = version === undefined ? undefined : named.get(version)
-      if (receipt && !found.has(receipt)) { found.add(receipt); look.push(receipt) }
+    // A version on two receipts names both, so the map order never picks one.
+    for (const { intent } of look) for (const version of [intent.revision, intent.replaces]) for (const receipt of named.get(version) ?? []) {
+      if (!found.has(receipt)) { found.add(receipt); look.push(receipt) }
     }
     return found
   }
@@ -206,13 +207,15 @@ export function deferTicket(request: DeferRequest, authority: DeferralAuthority)
     if (step !== undefined && !evidence.steps.some(({ id }) => id === step)) return withheld
     if (replaces !== undefined && (!prior || prior.step !== step || (prior.actor !== actor && !grant.actions.includes('end')))) return withheld
     // An earlier hold on this ticket still knows the rank from before the queue moved it, also if that rank never returned.
-    const open = deferrals.find(held => held.priority.decision === priority.decision)?.priority, found = open ? undefined : restoring(current)
+    const open = deferrals.find(held => held.priority.decision === priority.decision), found = open ? undefined : restoring(current)
     if (found?.unclear) return { status: 'uncertain' }
     for (const ended of found?.settled ?? []) ended.settled = true
-    const { rank, decision } = open ?? found?.restore ?? priority
+    const { rank, decision } = open?.priority ?? found?.restore ?? priority
     const hold: Deferral = { version: next, actor, reason, reviewAtMs, end, priority: { rank, decision }, ...(step !== undefined && { step }) }
     current.deferrals = [...deferrals.filter(held => held !== prior), hold]
-    current.deferralReceipts.set(key, { intent, version: next, position: highest(receiptsOf(current)) + 1 })
+    // An older version could save a used rank in a hold without a position. A hold that copies this rank has no position either.
+    const receipts = receiptsOf(current), proven = !open || receipts.some(receipt => receipt.version === open.version && place(receipt))
+    current.deferralReceipts.set(key, { intent, version: next, ...(proven && { position: highest(receipts) + 1 }) })
     current.revision = next
     return { status: 'held', version: next }
   })

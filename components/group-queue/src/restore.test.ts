@@ -278,7 +278,8 @@ test('the older version applied the first of two overlapping holds, and after th
     assert.equal(b.defer('new', release5).status, 'held')
     a.move(1)
     const place = (position: number) => a.change(({ ticket }) => { ticket.deferralReceipts.get('new')!.position = position })
-    // With a gap in the positions, nothing shows that the applied one is older.
+    // The applied one has the first place. With a gap in the positions, nothing shows that it is older.
+    assert.equal(a.state().ticket.deferralReceipts.get('new')!.position, 2)
     place(9)
     assert.equal(await b.check(), undefined)
     place(2)
@@ -287,6 +288,47 @@ test('the older version applied the first of two overlapping holds, and after th
     assert.ok(typeof b.restore(own!) === 'object')
     a.move(0)
     assert.deepEqual([await a.check(), a.rank()], [undefined, 0])
+  }
+})
+
+test('a rank that an older version copied after it was used never returns through a hold from after the update', async t => {
+  for (const [way, turned] of [['renewed', false], ['beside it', false], ['twice', false], ['renewed', true], ['beside it', true], ['twice', true]] as const) {
+    const w = world(t), a = w.reader('queue-a'), later = { ...release5, release: '6' }
+    // The older version saved z, a and x without positions. It returned z, the ticket moved down, and x copied rank 3 from a.
+    a.defer('z', release5)
+    a.defer('a', release5)
+    w.live.add(JSON.stringify(release5))
+    w.clock = 5 * minute
+    await a.check()
+    a.defer('x', later)
+    a.move(6)
+    a.change(({ ticket }) => {
+      const { deferralReceipts: saved, priority } = ticket
+      // In one half, a newer version saved z before someone went back to the older one.
+      for (const key of turned ? ['a', 'x'] : ['z', 'a', 'x']) delete saved.get(key)!.position
+      saved.get('z')!.ended!.settled = true
+      priority.applied = { ...id, version: 'r1', decision: 'p1' }
+    })
+    const [{ version: x, priority }] = a.state().ticket.deferrals
+    assert.equal(priority.rank, 3)
+    // After the update, new holds copy the rank from x.
+    const replaces = way === 'beside it' ? {} : { replaces: x }
+    assert.equal(a.defer('b', later, replaces).status, 'held')
+    if (way === 'twice') assert.equal(a.defer('c', later, { replaces: a.state().ticket.deferrals[0].version }).status, 'held')
+    w.live.add(JSON.stringify(later))
+    if (turned) a.change(({ ticket }) => { ticket.deferralReceipts = new Map([...ticket.deferralReceipts].reverse()) })
+    assert.deepEqual([await a.check(), a.state().checkAtMs, a.defer('new', release5), a.rank()], [undefined, 10 * minute, { status: 'uncertain' }, 6], way)
+    assert.equal(a.restore({ version: [...a.state().ticket.deferralReceipts.values()].find(({ intent }) => intent.key === (way === 'twice' ? 'c' : 'b'))!.version,
+      rank: 3, decision: 'p1' }), 'stale', way)
+    // A person decides. The next hold keeps and returns its own rank, also through a renewal.
+    a.change(({ ticket }) => { ticket.priority.decision = 'p2' })
+    const date = { kind: 'date', atMs: 6 * minute } as const, own = a.defer('own', date)
+    assert.ok(own.status === 'held' && a.defer('own again', date, { replaces: own.version }).status === 'held')
+    a.move(1)
+    w.clock = 6 * minute
+    const back = await a.check()
+    assert.equal(back?.rank, 6, way)
+    assert.ok(typeof a.restore(back!) === 'object')
   }
 })
 

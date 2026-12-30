@@ -785,30 +785,30 @@ test('evidence that contradicts itself is refused before anything is settled, an
   }
 })
 
-test('one version on two receipts proves nothing for a hold that a link reaches through it, in any order', async () => {
-  const setup = async () => {
+test('a link to one version on two receipts proves nothing, in any order, and never disturbs a later decision', async () => {
+  // Another change cuts one direct link: with positions the link from x to a, and without them the one from b to a.
+  const setup = (legacy: boolean) => {
     const w = missed('u')
-    w.defer({ key: 'a', replaces: 'v2' })
-    w.defer({ key: 'x' })
-    w.defer({ key: 'b', replaces: 'v4' })
-    // Another change cut the direct link, so only the renewed hold can show the order.
-    row(w, 'b').intent.revision = 'c1'
-    old(w, 'u', 'a', 'x', 'b')
-    await w.check()
+    for (const more of [{ key: 'a', replaces: 'v2' }, { key: 'x' }, { key: 'b', replaces: 'v4' }]) w.defer(more)
+    row(w, legacy ? 'b' : 'x').intent.revision = 'c1'
+    if (legacy) old(w, 'u', 'a', 'x', 'b')
     return w
   }
-  assert.equal(currentProposal((await setup()).state)?.version, 'v5')
-  for (const rows of orders(['u', 'a', 'x', 'b'])) {
-    const w = await setup()
-    row(w, 'u').version = 'v4'
-    inOrder(w, rows)
-    const found = await w.check()
-    assert.deepEqual('unclear' in found && found.unclear?.toSorted(), ['v3', 'v5'], rows.join())
-    // Two overlapping holds under a later decision do not need that history.
-    w.state.priority = { rank: 1, decision: 'p2' }
-    for (const key of ['one', 'two']) w.defer({ key })
-    const last = w.held()[1], next = await w.check()
-    assert.deepEqual('restore' in next && next.restore, { version: last, rank: 1, decision: 'p2' }, rows.join())
+  for (const legacy of [true, false]) {
+    const intact = await setup(legacy).check()
+    assert.equal('restore' in intact && intact.restore?.version, 'v5')
+    for (const rows of orders(['u', 'a', 'x', 'b'])) {
+      const w = setup(legacy)
+      row(w, legacy ? 'u' : 'x').version = legacy ? 'v4' : 'v2'
+      inOrder(w, rows)
+      const found = await w.check()
+      assert.deepEqual('unclear' in found && found.unclear?.toSorted(), ['v3', 'v5'], rows.join())
+      w.state.priority = { rank: 1, decision: 'p2' }
+      for (const key of ['one', 'two']) w.defer({ key })
+      row(w, 'one').intent.revision = 'v2'
+      const last = w.held()[1], next = await w.check()
+      assert.deepEqual('restore' in next && next.restore, { version: last, rank: 1, decision: 'p2' }, rows.join())
+    }
   }
 })
 
@@ -827,7 +827,7 @@ test('a rank that a check or a new hold saw as used stays used, also if the mark
 
 test('a huge position costs no space, never overflows and proves no wrong order', async () => {
   const most = Number.MAX_SAFE_INTEGER
-  for (const [position, next, cutLink] of [[most, 2, 'v3'], [2 ** 53, 2, 'v3'], [Infinity, 2, 'v3'], [most - 1, most, 'unclear'], [2 ** 40, 2 ** 40 + 1, 'v3']] as const) {
+  for (const [position, next, cutLink] of [[most, undefined, 'unclear'], [2 ** 53, undefined, 'unclear'], [Infinity, undefined, 'unclear'], [most - 1, most, 'unclear'], [2 ** 40, 2 ** 40 + 1, 'v3']] as const) {
     for (const cut of [false, true]) {
       const w = world()
       w.defer({ key: 'z' })
