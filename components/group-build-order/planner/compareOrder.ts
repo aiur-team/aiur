@@ -105,3 +105,48 @@ export function compareOrder(snapshot: RankedOrder, reader: OrderReader | null) 
   const holds = analysis.holds.map(({ ticket, on }) => hold(ticket, on))
   return { kind: 'compared', ...view, holds: [...gaps, ...holds], waves: gaps.length ? null : analysis.waves } as const
 }
+
+type Link = { ticket: string, on: string }
+type HistoricalLink = Link & { lastObserved: 'closed' | 'open' | 'unknown' }
+
+/**
+ * Group holds for display, with observed open prerequisites first.
+ * @param result - The unchanged result of a current, authorized compareOrder call.
+ * @returns Nonempty groups in display order, or the original refusal.
+ */
+export function summarizePrerequisites(result: ReturnType<typeof compareOrder>) {
+  if (result.kind === 'denied' || result.kind === 'invalid') return result
+  const { kind, revision, stale, rows, holds } = result
+  const byId = new Map(rows.map(({ id, closed }, index) => [id, { index, closed }]))
+  const ordered = [...holds].sort((a, b) => byId.get(a.ticket)!.index - byId.get(b.ticket)!.index)
+  const open: Link[] = [], unknown: Link[] = [], unconfirmed: Link[] = []
+  const historical: HistoricalLink[] = []
+  const unknownLists: { ticket: string }[] = []
+  const outside = new Set<string>()
+  for (const { ticket, on, reason } of ordered) {
+    if (reason === 'missing prerequisite' || reason === 'restricted prerequisite') {
+      outside.add(ticket)
+      continue
+    }
+    if (on === undefined) {
+      unknownLists.push({ ticket })
+      continue
+    }
+    const closed = byId.get(on)?.closed
+    if (stale) {
+      const lastObserved = closed === true ? 'closed' : closed === false ? 'open' : 'unknown'
+      historical.push({ ticket, on, lastObserved })
+    } else if (closed === false) open.push({ ticket, on })
+    else if (closed === true) unconfirmed.push({ ticket, on })
+    else unknown.push({ ticket, on })
+  }
+  const groups = [
+    { kind: 'open', label: 'Open prerequisite', items: open },
+    { kind: 'stale', label: 'Stale evidence', items: historical },
+    { kind: 'unknown', label: 'Prerequisite status unknown', items: unknown },
+    { kind: 'unknown-list', label: 'Prerequisites unknown', items: unknownLists },
+    { kind: 'outside', label: 'Prerequisite outside this list', items: Array.from(outside, ticket => ({ ticket })) },
+    { kind: 'unconfirmed', label: 'Landing unconfirmed', items: unconfirmed },
+  ] as const
+  return { kind, revision, stale, groups: groups.filter(group => group.items.length) }
+}

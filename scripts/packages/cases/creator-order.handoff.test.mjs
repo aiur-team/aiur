@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { compareOrder } from '@aiur/group-build-order/compareOrder'
+import { compareOrder, summarizePrerequisites } from '@aiur/group-build-order/compareOrder'
 import { read } from '@aiur/group-tracker/tracker'
 
 test('creator order preserves rank while the tracker and delivery evidence disagree', async t => {
@@ -8,7 +8,8 @@ test('creator order preserves rank while the tracker and delivery evidence disag
   const viewer = { ...pin, readable: ['10', '11'], asOfMs: 100, maxAgeMs: 10 }
   // The host supplies this synthetic tracker page and checks its revision.
   const target = { provider: 'fixture', instance: 'offline', project: pin.project, nativeId: '11', fields: [] }
-  const page = await read(target, async request => ({ ...request, revision: 'r2', state: 'closed', values: {} }))
+  const fetchPage = t.mock.fn(async request => ({ ...request, revision: 'r2', state: 'closed', values: {} }))
+  const page = await read(target, fetchPage)
   assert.equal(page.kind, 'ok')
   assert.equal(page.revision, pin.revision)
   const ten = { id: '10', rank: 1, needs: ['11'] }
@@ -68,4 +69,21 @@ test('creator order preserves rank while the tracker and delivery evidence disag
   assert.equal(loop.waves, null)
   assert.deepEqual(loop.holds.find(hold => hold.ticket === '12'),
     { ticket: '12', on: '13', reason: 'closed without landing evidence' })
+
+  const mixed = { ...snapshot, rows: [
+    { ...ten, needs: ['11', '12', 'team/11', 'private'] }, eleven, { ...extra, closed: false },
+  ] }
+  const raw = compareOrder(mixed, scoped)
+  const saved = structuredClone(raw)
+  assert.deepEqual(summarizePrerequisites(raw).groups, [
+    { kind: 'open', label: 'Open prerequisite', items: [{ ticket: '10', on: 'team/11' }] },
+    { kind: 'outside', label: 'Prerequisite outside this list', items: [{ ticket: '10' }] },
+    { kind: 'unconfirmed', label: 'Landing unconfirmed', items: [{ ticket: '10', on: '11' }] },
+  ])
+  assert.deepEqual(raw, saved)
+  assert.equal(raw.holds.length, 4)
+  const expired = summarizePrerequisites(compareOrder(mixed, { ...scoped, asOfMs: 101 }))
+  assert.deepEqual(expired.groups.map(group => group.kind), ['stale', 'outside'])
+  assert.deepEqual(summarizePrerequisites(compareOrder(mixed, null)), { kind: 'denied' })
+  assert.equal(fetchPage.mock.callCount(), 1)
 })
