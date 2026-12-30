@@ -48,7 +48,16 @@ h1,h2,h3,p,dl,dd{margin:0}svg{flex-shrink:0;vertical-align:middle;display:inline
 .source{display:grid;gap:.45rem;padding:.9rem 1.22rem;border-top:1px solid var(--border);font:.78rem var(--mono);color:var(--ink-3)}
 #main{display:flex;flex-direction:column;overflow:auto;min-width:0;min-height:0}
 #warn{padding:.35rem var(--pad);background:var(--surface-2);font-size:.9rem;color:var(--active)}
-.progress{padding:1.12rem var(--pad) 0}
+.progress{padding:.55rem var(--pad) 0}
+.plan-bar{display:flex;justify-content:space-between;align-items:center;gap:.4rem}
+.plan-bar button{display:flex;align-items:center;min-height:2.25rem;padding:0 .58rem;border-radius:8px;color:var(--accent);font-size:.89rem;font-weight:600}
+#all-tickets{border:1px solid var(--border)}
+#all-tickets[aria-pressed=true]{background:var(--accent-soft);border-color:transparent}
+.plan-bar button:hover{background:var(--surface-2)}
+#breakdown{gap:.7rem;color:var(--ink-2);font-variant-numeric:tabular-nums}
+#breakdown:after{content:"";width:.4rem;height:.4rem;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-2px) rotate(45deg)}
+#breakdown[aria-expanded=true]:after{transform:translateY(2px) rotate(225deg)}
+#progress-details{padding-top:.62rem}
 .scope,.totals{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.48rem 1rem}
 .scope{margin-bottom:.65rem;font-size:.86rem}
 .scope h2{font:inherit;font-weight:650}
@@ -246,8 +255,8 @@ dialog::backdrop{background:#08090b78;backdrop-filter:blur(2px)}
   .brand{padding:0 0 0 var(--pad);border:0}.brand a{font-size:0;gap:0}.brand img{width:1.9rem;height:1.9rem}
   h1{font-size:1.18rem}.head-top{gap:.5rem}.tool{width:2.15rem;height:2.15rem}
   #stamp span{display:none}
-  .controls{margin-top:.87rem;margin-bottom:.86rem}
-  .selectors{flex-basis:100%}.progress{padding-top:1rem}.stats{padding:2px}
+  .controls{margin-top:.55rem;margin-bottom:.65rem}
+  .selectors{flex-basis:100%}.progress{padding-top:.38rem}.stats{padding:2px}
   .totals{gap:.42rem}
   .phases{height:.78rem;margin-top:.54rem;gap:2px}.phases button{gap:0}
   .completion{gap:.55rem}.stat.recheck{font-size:.8rem}
@@ -285,6 +294,8 @@ dialog::backdrop{background:#08090b78;backdrop-filter:blur(2px)}
 }
 @media(max-width:34rem){
   .scope{font-size:.8rem;gap:.4rem}
+  .embedded{--head:3rem}
+  #warn{font-size:.8rem}
   .stats{display:grid;width:100%;grid-template-columns:repeat(3,minmax(0,1fr));gap:.15rem .35rem}
   .stats .stat{min-height:1.8rem;white-space:normal;font-size:.8rem;gap:.24rem;padding:.2rem .1rem}
   .axis div{font-size:.73rem}
@@ -305,10 +316,16 @@ dialog::backdrop{background:#08090b78;backdrop-filter:blur(2px)}
   .map-foot{font-size:.79rem;padding:.5rem .72rem}
 }
 @media(max-width:22rem){
+  .plan-bar button{font-size:.79rem;padding-inline:.4rem}
   .metric b,.metric strong{font-size:1.26rem}.metric small{font-size:.97rem}
   .metric em,.metric span,.scope,.outside{font-size:.76rem}
   #kinds button{font-size:.72rem;padding-inline:.1rem}
   .embedded #repo,.embedded #stamp span{display:none}
+  .embedded{--head:2.8rem}
+  .progress{padding-top:.22rem}
+  .ms-h{padding:.48rem .58rem}.ms-h h2{font-size:.92rem}.ms-amount{font-size:.68rem}
+  .controls{margin-block:.4rem;gap:.38rem}
+  #warn{font-size:.78rem;padding-block:.22rem}
   .embedded #stamp{max-width:none;text-align:left;margin-right:auto}
   .embedded .head-top{padding-inline:.47rem}
   .embedded .top-actions{width:100%}

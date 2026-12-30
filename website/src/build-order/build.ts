@@ -42,8 +42,25 @@ $('#tt').onclick=()=>theme(host.dataset.theme!=='light')
 theme(host.dataset.theme==='light')
 addEventListener('storage',e=>{if(e.key==='aiur-theme')theme(e.newValue==='light')})
 
+const details = $('#progress-details')
+const breakdown = $('#breakdown')
+function showProgress(expanded:boolean) {
+  details.hidden=!expanded
+  breakdown.setAttribute('aria-expanded',String(expanded))
+  if(model)progressLabel()
+}
+showProgress(!matchMedia('(max-width: 51rem), (max-height: 42rem)').matches)
+breakdown.onclick=()=>showProgress(details.hidden)
+
+function progressLabel(){
+  const total=countDone(model.data)+' / '+model.data.length+' complete'
+  breakdown.textContent=details.hidden ? total : 'Progress'
+  breakdown.setAttribute('aria-label','Progress · '+total)
+}
+
 function summarize(){
   const {data,groups}=model
+  progressLabel()
   const {buttons,options,recheck,deferred}=statusChoices(data)
   const rollup=plan.products && productProgress(plan.products,data)
   if (plan.capstone) {
@@ -56,7 +73,7 @@ function summarize(){
       <div class="metric"><span>Tools</span><b>${rollup.tools}<small> / ${rollup.active}</small></b>
         <em title="Phone and Watch">${rollup.deferred} deferred<span class="sr"> (Phone and Watch)</span></em></div>` : ''}
     <button class="metric summary" title="All original tickets, including ${deferred} deferred and the final report" data-status="done" aria-pressed="${state==='done'}">
-      <span>All tickets</span><strong>${countDone(data)}<small> / ${data.length}</small></strong><em>${rate(data)}%</em></button>
+      <span>Completed</span><strong>${countDone(data)}<small> / ${data.length}</small></strong><em>${rate(data)}%</em></button>
     </div>
     ${rollup ? `<p class="outside">Components and tools count all original tickets, including the final report.</p>
       <p class="outside"><b>${rollup.outside} outside this plan.</b> Verify and Donate have tools. Aiur and Updates are designs.</p>` : ''}
@@ -110,6 +127,7 @@ function render(reset=true) {
   for(const e of $$('[data-status]')) e.setAttribute('aria-pressed',String(e.dataset.status===state))
   for(const e of $$('[data-kind]')) e.setAttribute('aria-pressed',String(e.dataset.kind===work))
   $('#active').hidden=!(group!==-1||work||state||query||critical||focus)
+  $('#all-tickets').setAttribute('aria-pressed',String($('#active').hidden))
   const terms=[group!==-1 && model.groups[group].name, work && kinds[work],
     state==='recheck'?'Recheck after upstream work':filters[state as keyof typeof filters],
     critical && 'Longest path',focus && 'Chain for #'+focus].filter(Boolean)
@@ -322,8 +340,8 @@ async function update(passive=false){
       }
     }
   }catch(error){
-    $('#warn').textContent=(error instanceof Error && error.message==='limit'?'GitHub rate limit reached.':'GitHub refresh unavailable.')+
-      ' Showing the last complete snapshot.'
+    $('#warn').textContent=(error instanceof Error && error.message==='limit'?'GitHub rate limit':'Refresh failed')+
+      ' · last complete snapshot'
     $('#warn').hidden=false
   }finally{
     reading=false;$<HTMLButtonElement>('#refresh').disabled=false;timeTag()

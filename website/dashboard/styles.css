@@ -16,7 +16,10 @@ body { margin:0; background:#18191a; font-family:"Aiur Build Space Grotesk",syst
 #unavailable a { color:inherit }
 #public-header:not([hidden]) { display:flex; align-items:center; gap:18px; margin-inline-start:auto;
   font:600 .85rem/1.4 "Aiur Build Space Grotesk",sans-serif }
-#history { color:var(--muted); white-space:nowrap; font-variant-numeric:tabular-nums }
+#history { color:var(--muted); white-space:nowrap; font-variant-numeric:tabular-nums;
+  display:inline-flex; align-items:center; gap:.4rem; min-height:2.25rem; text-decoration:none }
+#history::after { content:"↗"; font-size:.95em }
+#history:hover,#history:focus-visible { color:var(--fg); text-decoration:underline; text-underline-offset:.2rem }
 #public-header details { position:relative }
 #public-header summary,#public-header button {
   cursor:pointer; color:var(--fg); background:var(--surface-2); padding:.44rem .7rem;
@@ -30,7 +33,7 @@ body { margin:0; background:#18191a; font-family:"Aiur Build Space Grotesk",syst
   border:1px solid var(--line); color:var(--fg); background:var(--surface); padding:1rem;
   border-radius:14px; box-shadow:0 10px 40px #0004; white-space:normal }
 #public-header p { color:var(--muted); font-weight:500; margin:.4rem 0 .75rem }
-#public-header a { display:block; margin-top:1rem; color:inherit }
+#public-header .tools a { display:block; margin-top:1rem; color:inherit }
 #public-header b { font-size:1rem }
 #host .bd-fleet .bd-workers:not([hidden]) { grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr)) }
 #host .bd-bar i, #host .ax-bar i { transition:width .36s cubic-bezier(.32,.75,.25,1) }

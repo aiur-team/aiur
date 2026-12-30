@@ -497,4 +497,4 @@ Full intent: [multi-gateway/intent.md](multi-gateway/intent.md).
 
 ### Docs example #2975
 
-- Update the obsolete Build Order docs example to the current Build interface; do not retire it.
+- Keep the full V1 plan available alongside the interactive Dashboard. All tickets restores the whole plan, including unfinished work. Keep the first tickets visible on phones (#10302).

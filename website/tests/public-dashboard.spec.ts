@@ -1,9 +1,13 @@
 import { test, expect } from '@playwright/test'
+import { readFileSync } from 'node:fs'
+
+const snapshot = JSON.parse(readFileSync('public/build/snapshot.json', 'utf8'))
+const ids: string[] = snapshot.plan.tickets.map(({ n }: {n:number}) => String(n)).sort()
 
 test.beforeEach(({ page }) => page.emulateMedia({ reducedMotion: 'reduce' }))
 
 for (const width of [1360, 390]) {
-  test('public Dashboard runs on the V1 rewrite without account data at ' + width, async ({ page }) => {
+  test('public Dashboard replays an open Sandbox ticket without account data at ' + width, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 })
     const outside: string[] = []
     await page.route('**/*', route => {
@@ -11,6 +15,14 @@ for (const width of [1360, 390]) {
       if (url.hostname === '127.0.0.1') return route.continue()
       outside.push(url.hostname)
       return route.abort()
+    })
+    // Replay a sample during its run even after the real issue closes.
+    await page.route('**/build/snapshot.json', route => {
+      const sample = structuredClone(snapshot)
+      const task = sample.saved.issues.find(({ n }: {n:number}) => n === 9112)
+      task.closed = task.complete = false
+      delete task.closedAt
+      return route.fulfill({ json:sample })
     })
     await page.goto('/#dashboard')
     const section = page.locator('#dashboard')
@@ -24,6 +36,9 @@ for (const width of [1360, 390]) {
     await expect(board.getByRole('tab', { name: 'Kanban', exact: true })).toBeVisible()
     const count = board.locator('#history')
     await expect(count).toBeInViewport()
+    await expect(count).toHaveAccessibleName(/View all 285 tickets/)
+    await expect(count).toHaveAttribute('href', '/docs/v1/build-order#list')
+    await expect(count).toHaveAttribute('target','_top')
     await expect(count.locator('.compact')).toHaveText(/^\d+\/285$/)
     const dashboard = board.locator('.aiur-build')
     await expect(dashboard).toHaveAttribute('data-theme', 'dark')
@@ -115,6 +130,10 @@ for (const width of [1280, 360]) {
     await page.setViewportSize({ width, height: 850 })
     await page.goto('/dashboard/')
     const content = page.locator('.bd-vp').first()
+    await expect(content.locator('.lr[data-id]')).toHaveCount(ids.length)
+    const closed = new Set(snapshot.saved.issues.filter((t: {complete:boolean}) => t.complete).map((t: {n:number}) => String(t.n)))
+    const active = await page.locator('.bd-workers .bd-card').evaluateAll(cards => cards.map(card => card.getAttribute('data-id')))
+    expect(active.filter(id => !id || closed.has(id))).toEqual([])
     for (const [name, evidence] of [
       ['Build order', /Aiur V1 rewrite/],
       ['Timeline', /Execution|History/i],
@@ -126,6 +145,10 @@ for (const width of [1280, 360]) {
       await tab.click()
       await expect(tab).toHaveAttribute('aria-selected', 'true')
       await expect(content).toContainText(evidence)
+      if (name === 'Build order' || name === 'List') {
+        const tickets = content.locator('[data-id]')
+        await expect.poll(() => tickets.evaluateAll(nodes => [...new Set(nodes.map(n => n.getAttribute('data-id')))].sort())).toEqual(ids)
+      }
       expect(await page.evaluate(() => document.body.scrollWidth <= innerWidth)).toBe(true)
     }
   })

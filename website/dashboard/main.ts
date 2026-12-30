@@ -84,8 +84,8 @@ function preview({ plan, saved }: Snapshot) {
   const summary = 'V1 · ' + done + ' of ' + data.length + ' tickets complete'
   history.querySelector('.full')!.textContent = summary
   history.querySelector('.compact')!.textContent = done + '/' + data.length
-  history.setAttribute('aria-label', summary)
-  history.title = summary
+  history.setAttribute('aria-label', 'View all '+data.length+' tickets · '+summary)
+  history.title = 'View all tickets'
   document.getElementById('date')!.textContent = 'Tickets and PRs saved ' + day.format(at) + ' UTC.'
   host.querySelector('.aiur-shell__topbar')!.append(header)
   header.hidden = false
