@@ -86,7 +86,7 @@ async function build(tools,root,contents) {
 const controls=`
 import { mountBuild } from '@aiur/dashboard/build'
 import { buildExecutor } from '@aiur/dashboard/build-executor'
-window.start=({frame,theme,installed})=>{
+window.start=({frame,theme,installed},root=document.querySelector('#host'))=>{
   const life=new AbortController(), errors=[]
   let stamp=frame.stamp, answers=frame.answers, now=frame.now, fault=false, opened=0
   const line=n=>({id:String(n),attempt:'one',atMs:frame.now-1000,text:'Line '+n+' · '+'words '.repeat(12)})
@@ -100,8 +100,8 @@ window.start=({frame,theme,installed})=>{
   const host={ path:'/build',view:'Kanban',theme,binding:frame.binding,signal:life.signal,now:()=>now,current:()=>stamp,
     links:{Analytics(){opened++}}, executor:installed?executor:undefined,
     read:filter=>answers.find(({result})=>JSON.stringify(result.state.scope)===JSON.stringify(filter))??null }
-  const view=mountBuild(document.querySelector('#host'),host)
-  window.host={
+  const view=mountBuild(root,host)
+  return {
     sent, line, opened:()=>opened, refresh:()=>view.refresh(), dispose:()=>view.dispose(), clock(ms){now=ms}, expiresAtMs:stamp.expiresAtMs,
     set(next){sample=next&&sample?{...sample,...next}:next; return view.refresh()},
     quiet(next){sample={...sample,...next}},
@@ -186,7 +186,7 @@ async function check({browser,expect,code,css,frame,captures},width,theme) {
     await page.goto(url)
     await page.addStyleTag({content:css})
     await page.addScriptTag({content:code})
-    await page.evaluate(options=>window.start(options),{frame,theme,installed})
+    await page.evaluate(options=>{window.host=window.start(options)},{frame,theme,installed})
     await expect($('.bd-card').first()).toBeVisible()
   }
   try {
@@ -433,6 +433,20 @@ async function check({browser,expect,code,css,frame,captures},width,theme) {
     await run('grant',true)
     await run('refresh')
     await hit(toggle)
+    await page.evaluate(({frame,theme})=>{
+      const other=document.body.appendChild(document.createElement('div'))
+      other.id='second'
+      frame.binding.epoch=frame.stamp.epoch='second'
+      for (const {stamp,result} of frame.answers) stamp.epoch=result.epoch=frame.stamp.epoch
+      window.neighbor=window.start({frame,theme,installed:true},other)
+    },{frame,theme})
+    await $('#second '+toggle).press('Enter')
+    await expect($(panel+':visible')).toHaveCount(2)
+    await $('#second .aiur-shell__nav button[title=Analytics]').press('Escape')
+    await expect($('#second '+toggle)).toBeFocused()
+    await expect($('#second '+panel)).toBeHidden()
+    await expect($('#host '+panel)).toBeVisible()
+    await page.evaluate(()=>window.neighbor.dispose())
     await run('dispose')
     await expect($('.aiur-build')).toHaveCount(0)
     await $('#outside').press('Escape')

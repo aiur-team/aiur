@@ -66,7 +66,7 @@ host.executor = buildExecutor({ read: readHeldExecutor, send: sendText, lookup: 
 - `writable` is a separate grant from the host. Without it, without `send` or after the session ends, the transcript is read-only. The panel reads access again before it opens, right before a send and after it cancels one. If your `read` or cancellation refreshes Build every time, the panel closes until the next refresh. The host must check it too, and match `thread` and `attempt`.
 - **Sent** means the host accepted the message. Set `delivery` on that transcript entry only from [evidence of delivery](CHAT.md). After a lost answer, **Check & retry** asks `lookup` first. A message is plain text and cannot answer a Request.
 - The panel starts closed. The choice, draft and reading place stay through updates of the same thread and attempt. They end with an outage, a lost grant or another conversation. Nothing goes to the address or browser storage.
-- Press Escape anywhere in this Build view to collapse the panel and return focus to the Executor button. An open menu, dialog or dependency trace gets the first Escape. Composing text, handled shortcuts and other views leave the panel alone.
+- Escape closes the panel and returns focus to the Executor button in the Build view that has focus. A menu, dialog or dependency trace gets the first Escape only when focus is inside it. Composing text and handled shortcuts leave the panel alone.
 
 This is separate from [the chat on a ticket](TICKET.md), which reaches that ticket's worker. Full history, voice, blockers and background agents need their own contributions.
 
