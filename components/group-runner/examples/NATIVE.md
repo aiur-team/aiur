@@ -25,6 +25,12 @@ This check reads the file and then starts it by path. It cannot detect a replace
 
 Ordinary CI runs the fixture tests without launching Codex. The explicit flag runs the installed client. The version check pins the experimental dynamic tools and legacy history format. A version match only permits the experiment. Check all three rows on the intended host before considering a [supervised trial](./SUPERVISED.md). Other versions stop before the exercise. The example packs and installs just Runner in a private temporary project. It never reads your Codex profile. It removes the project on normal exit or a handled failure.
 
+## Distinguish a delivered reply from a lost one
+
+The [adapter checks](../src/codex.test.ts) cover replies that reach Runner. On the first turn the caller sends a user message ID only. The older client omits `clientTurnId` and 0.180.0 returns it as null. Both replies must identify the same root and first turn. A different shape leaves the attempt unresolved. Neither a reply nor an unresolved attempt permits another submission.
+
+The exercise below deliberately withholds the reply. Its independent control checks the two shapes without passing the reply to Runner. In either case a fresh reader still needs the original history, authorized observer and outcome evidence.
+
 ## Check the offline tool declarations
 
 Each request must declare exactly one `run_trim` function and one `write_report` function. The responder also accepts one optional question declaration. Version `0.172.0-alpha.2` declares `request_user_input` as a function. Version `0.180.0` places that same function alone in the `message_user` namespace. Both forms together, extra tools, nested namespaces and malformed declarations fail the exercise.

@@ -18,14 +18,18 @@ const object = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 const id = (value: unknown): value is string => validAttemptKey(value)
 
-/** @internal Pin the 0.172.0-alpha.2 first-turn acknowledgment. Only thread/read supplies history. */
+/** @internal Recognize the two observed first-turn replies. Only thread/read supplies history. */
 export function startedId(result: unknown) {
   if (!object(result) || !object(result.turn)) return
-  const turn = result.turn.id
-  if (id(turn) && isDeepStrictEqual(result, { turn: {
-    id: turn, rootTurnId: turn, items: [], itemsView: 'notLoaded', status: 'inProgress',
+  const turnId = result.turn.id
+  if (!id(turnId)) return
+  const turn = {
+    id: turnId, rootTurnId: turnId, items: [], itemsView: 'notLoaded', status: 'inProgress',
     error: null, startedAt: null, completedAt: null, durationMs: null,
-  } })) return turn
+  }
+  // We send a message ID only. Codex 0.180.0 reports the unset turn ID explicitly.
+  if (isDeepStrictEqual(result, { turn }) ||
+      isDeepStrictEqual(result, { turn: { ...turn, clientTurnId: null } })) return turnId
 }
 
 type Original = { scope: string, client: string, issued: number }
