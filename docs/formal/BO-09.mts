@@ -24,6 +24,8 @@ export { decide } from './BO-09/next-action.mts'
 // Domain of the repair (#10234): one promise that a desktop check proved at 20, every sequence of up to four from 12 receipts: failures on the phone at 30, 35 or 50 on
 // revision 8 or 9, or without a revision, and checks on the phone or the desktop that start at 40, 50 or 60 on revision 7, 8 or 9.
 // Domain of its effects: every sequence of up to six events (a report, a good check, a hold, its end, a closed repair ticket, a withdrawal).
+// Domain of the returned rank (#10337): one ticket, every sequence of up to six events (a hold, another change, the end of all holds, a rank that the queue applied,
+// an update after which receipts get a position), and every order in which the store can reload the receipts.
 // Interruption of one open promise (#10238). Two logins, a lost first reply, four stop reports, four kinds of saved work,
 // a known or ambiguous claim, a listed or missing step, a freeze or none, and the same, revoked or changed audience at the second login.
 export const contract = {
@@ -53,6 +55,7 @@ export const contract = {
     'A ticket with saved promises is accepted only while each active promise is met, on a complete list. A landing, a check for another audience or an older check meets no live promise.',
     'After the closure, a loss that is newer than the proof opens that promise once, however often it is reported. The ticket stays closed, a repeated closure keeps its answer, and a missing or older fact opens nothing. An event is only a reason to read the present facts, so a late one opens nothing if the switch is on again.',
     'A repaired promise is earned again only by a passing check of each failed place that started after its last known failure, on at least its highest failed revision. The order of the reports plays no part. A failure without a time or revision settles nothing. A failure starts one repair only if it is later than every saved observation and does not contradict a proven revision. A failure between the start and the observation of a proof starts nothing and leaves a saved next check.',
+    'A rank from before a hold returns once, in whatever order the receipts reload. If their order cannot be proven, the rank stays visibly unclear and nothing moves.',
     'Each occurrence of an owed and broken promise has one repair, which goes on if its ticket closes too early, and at most one raise. The two have a receipt each. A hold delays the raise until it ends, and that end is looked at without a new report. Nothing is raised after a good check or a withdrawal.',
   ],
   progress:
@@ -621,4 +624,65 @@ test('BO-09 negative control: each weaker effect is caught', () => {
   const weaker: WeakerEffect[] = ['raise only with the start', 'look only at a report', 'raise without a receipt', 'raise during a hold', 'raise after a good check', 'raise after a withdrawal',
     'leave a closed ticket', 'repair a closed ticket again', 'keep the receipts for a new occurrence']
   for (const rule of weaker) assert.ok(exploreEffects(rule).wrong, rule)
+})
+
+type Hold = { n: number, position?: number, after?: number, ended: boolean }
+type Returns = { holds: Hold[], applied: number, numbered: boolean, revision: number }
+type WeakerReturn = 'use the reload order' | 'guess the newest' | 'settle only the applied one' | 'a missing position is the newest'
+
+// The rule sees positions, links and the mark of the queue. `n` is only the name of a version here.
+function returned({ holds, applied }: Returns, weaker?: WeakerReturn): number | 'unclear' | undefined {
+  if (holds.some(hold => !hold.ended)) return
+  const linked = (a: Hold, b: Hold): boolean => holds.some(hold => hold.n === b.after && (hold === a || linked(a, hold)))
+  const older = (a: Hold, b: Hold) => weaker === 'use the reload order' ? holds.indexOf(a) < holds.indexOf(b)
+    : weaker === 'a missing position is the newest' && (a.position ?? b.position) !== undefined ? (a.position ?? Infinity) < (b.position ?? Infinity)
+    : linked(a, b) || (b.position !== undefined && (a.position === undefined || a.position < b.position))
+  const last = holds.find(hold => hold.n === applied)
+  const open = holds.filter(hold => hold !== last && !(last && weaker !== 'settle only the applied one' && older(hold, last)))
+  if (!open.length) return
+  const newest = open.find(hold => open.every(other => other === hold || older(other, hold)))
+  if (newest && (!last || older(last, newest) || weaker === 'settle only the applied one')) return newest.n
+  return weaker === 'guess the newest' ? open.at(-1)!.n : 'unclear'
+}
+
+const reloads = <T,>(rows: T[]): T[][] => rows.length < 2 ? [rows] : rows.flatMap((row, i) => reloads(rows.toSpliced(i, 1)).map(rest => [row, ...rest]))
+
+function exploreReturns(weaker?: WeakerReturn) {
+  const events = ['hold', 'change', 'end', 'apply', 'update'] as const
+  let looks = 0, unclear = 0, wrong: string | undefined
+  // `owed` follows the events alone: the newest hold since the last applied one.
+  const go = (s: Returns, owed: number | undefined, seen: string[]) => {
+    if (seen.length < 6 && !wrong) for (const event of events) {
+      const t = { ...s, holds: s.holds.map(hold => ({ ...hold })) }, n = t.holds.length + 1, held = t.holds.some(hold => !hold.ended)
+      let due = owed
+      if (event === 'hold') {
+        t.holds.push({ n, ended: false, ...(t.revision && { after: t.revision }), ...(t.numbered && { position: n }) })
+        t.revision = due = n
+      } else if (event === 'change') t.revision = 0
+      else if (event === 'end' && held) { t.revision = 0; for (const hold of t.holds) hold.ended = true }
+      else if (event === 'apply' && !held && owed !== undefined && returned(s, weaker) === owed) { t.applied = owed; due = undefined }
+      else if (event === 'update' && !t.numbered) t.numbered = true
+      else continue
+      const want = t.holds.some(hold => !hold.ended) ? undefined : due, all = [...seen, event]
+      for (const holds of reloads(t.holds)) {
+        const found = returned({ ...t, holds }, weaker)
+        looks++
+        if (found === 'unclear') unclear++
+        // Only a history with two receipts from before the update may be unclear.
+        if (found !== want && (found !== 'unclear' || holds.filter(hold => hold.position === undefined).length < 2)) wrong ??= all.join()
+      }
+      go(t, due, all)
+    }
+  }
+  go({ holds: [], applied: 0, numbered: false, revision: 0 }, undefined, [])
+  return { looks, unclear, wrong }
+}
+
+test('BO-09 bounded: the rank from before a hold returns once, in every order in which the receipts reload', () => {
+  assert.deepEqual(exploreReturns(), { looks: 9_391, unclear: 502, wrong: undefined })
+})
+
+test('BO-09 negative control: each weaker return is caught', () => {
+  const weaker: WeakerReturn[] = ['use the reload order', 'guess the newest', 'settle only the applied one', 'a missing position is the newest']
+  for (const rule of weaker) assert.ok(exploreReturns(rule).wrong, rule)
 })

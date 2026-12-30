@@ -209,6 +209,42 @@ test('the old place alone proves nothing. The queue records it without a move, o
   assert.deepEqual([b.restore(restore), await b.check(), b.rank()], [saved, undefined, 0])
 })
 
+test('two holds that reload by their keys return the ticket once, also after a lost reply and an automatic move', async t => {
+  const w = world(t), a = w.reader('queue-a'), b = w.reader('queue-b')
+  a.defer('z', release5)
+  a.defer('a', release5)
+  a.move(6)
+  w.live.add(JSON.stringify(release5))
+  w.clock = 5 * minute
+  // The store gives the receipts back in the order of their keys, before each look.
+  const reload = () => a.change(({ ticket }) => { ticket.deferralReceipts = new Map([...ticket.deferralReceipts].sort(([x], [y]) => x < y ? -1 : 1)) })
+  const restore = await a.check()
+  assert.deepEqual(restore, { version: 'r2', rank: 3, decision: 'p1' })
+  w.fault = 'lost'
+  assert.equal(a.restore(restore!), 'unavailable')
+  assert.equal(a.rank(), 3)
+  a.move(6)
+  reload()
+  const { queue } = a.state()
+  assert.deepEqual([await b.check(), a.state().checkAtMs, b.next()], [undefined, undefined, 'start'])
+  // The original request still gets its receipt. The older version was never applied, and now it never will be.
+  const saved = b.restore(restore!)
+  assert.ok(typeof saved === 'object' && saved.restored?.version === 'r2')
+  assert.equal(b.restore({ version: 'r1', rank: 3, decision: 'p1' }), 'stale')
+  assert.deepEqual([a.state().queue, b.rank()], [queue, 6])
+  // A later hold saves the rank of now, and that one returns once.
+  b.defer('0', { kind: 'date', atMs: 6 * minute })
+  b.move(1)
+  reload()
+  w.clock = 6 * minute
+  const own = await a.check()
+  assert.equal(own?.rank, 6)
+  assert.ok(typeof a.restore(own!) === 'object')
+  a.move(0)
+  reload()
+  assert.deepEqual([await b.check(), b.rank()], [undefined, 0])
+})
+
 test('two readers and a lost reply give one move and one receipt, also after the queue moved on', async t => {
   const { w, a, b, restore } = await missed(t)
   assert.deepEqual(await b.check(), restore)
