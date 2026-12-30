@@ -17,11 +17,13 @@ These are 2,423,249 comparisons on a fixed revision. Lean checks the decision ru
 
 | Ordered input for one required case | Original rule | Current rule |
 | --- | --- | --- |
-| A failed once, then B passed | Passed | Passed |
+| A failed once, then B passed with a fresh evidence ID | Passed | Passed |
 | Two different observation IDs for A, then B passed | Passed | Unverified |
 | Two different observation IDs for A, then B failed | Failed | Unverified |
 | Exact replay of one ID | Ignore the copy | Ignore the copy |
 | Same ID with different content | Invalid evidence | Invalid evidence |
+
+A and B are distinct attempts. They never share a receipt.
 
 **Component Tests.** Keeping the earlier judge against the new code produced 3,660 differences. All became unverified, including 1,500 earlier passes and 2,160 earlier failures. [The proof](AssessRows.lean#L109-L143) adds three checks.
 
@@ -33,7 +35,7 @@ The theorem starts after validation and removal of identical replays. It assumes
 
 **Work Claims.** The old importer returned 311,618 differences on the new code. It omitted the stored authority clock and rebuilt child grants with file names alone. Restore the original generation and expiry from the corresponding child receipt and supply the clock at the modeled instant. The same inputs then agree in every state. This assumes one grant operation per modeled child and a monotone authority clock. It does not exercise a real clock regression, database migration or competing hosts.
 
-**Runner.** The SQLite wrapper now forwards the statement options for integer and array reads. It still inserts pauses at statement boundaries and checks admission and retry through the actual operation. The model also reproduces a revoked grant between observation and dispatch. The operator must recheck at dispatch. [Live acceptance](https://github.com/aiur-team/aiur/issues/9064) remains separate.
+**Runner.** The SQLite wrapper now forwards the statement options for integer and array reads. It still inserts pauses at statement boundaries and checks admission and retry through the actual operation. The comparison checks at most one reservation ID. It does not require every matching reservation retry to succeed. TLC also reproduces a grant revoked between a read and the admission write. Dispatch is outside this model and needs its own fresh check. [Live acceptance](https://github.com/aiur-team/aiur/issues/9064) remains separate.
 
 **Review Policy.** Adding a link retains an existing requirement for human review under the [original assumptions](README.md#what-each-check-says). No change to the reference was needed.
 
