@@ -127,7 +127,43 @@ test('A worker reports without a tick and corrects its estimate after a cold rec
     assert.deepEqual([view.progress.percent, view.progress.ageMs, view.exit, view.verified], [percent, ageMs, null, null])
   }
   await checkSavedImports(dir, scope)
+  await checkLateRevisions(dir, scope)
 })
+
+function recordedPositions(stream, db) {
+  const { scope } = stream
+  const permits = s => s.scope.project === scope.project && s.scope.run === scope.run &&
+    s.scope.attempt === scope.attempt && s.source === stream.source && s.epoch === stream.epoch
+  return tracePositions(stream, db, { after: 0, through: 'latest', limit: 6, permits })
+}
+
+async function checkLateRevisions(dir, scope) {
+  const stream = { scope, source: 'worker', epoch: 'corrections' }
+  const update = revision => ({
+    ...stream, seq: 1, revision, kind: 'progress', occurredMs: 2, dataRef: 'estimate/' + revision,
+    data: JSON.stringify({ step: 'build', percent: revision * 20 }),
+  })
+  const revisions = [3, 1, 4, 2]
+  const bytes = Buffer.from(revisions.map(r => JSON.stringify(update(r)) + '\n').join(''))
+  const trace = { file: 'estimates', fileEpoch: 'one', read: async (start, size) => bytes.subarray(start, start + size) }
+  const file = join(dir, 'corrections.db')
+  const writer = new DatabaseSync(file)
+  try { await importTrace(trace, writer, 4096) } finally { writer.close() }
+  const reader = new DatabaseSync(file, { readOnly: true })
+  try {
+    const allowed = key => key.file === trace.file && key.fileEpoch === trace.fileEpoch
+    assert.deepEqual(importSummary(trace, reader, allowed), { offset: bytes.length, rejected: 0 })
+    const { rows } = recordedPositions(stream, reader)
+    assert.deepEqual(rows.map(row => row.revision), revisions)
+    const events = rows.map(({ position, revision }) => {
+      const { data, ...entry } = update(revision)
+      return { ...entry, position, ...JSON.parse(data) }
+    })
+    const read = through => snapshot({ ...scope, through, events, asOfMs: 10, maxAgeMs: 20, terminal: null })
+    assert.deepEqual(rows.map(row => read(row.position).progress.percent), [60, 60, 80, 80])
+    assert.equal(events.at(-1).percent, 40) // Taking the last arrival would undo the correction.
+  } finally { reader.close() }
+}
 
 async function checkSavedImports(dir, scope) {
   const stream = { scope, source: 'file', epoch: 'E' }
@@ -143,9 +179,7 @@ async function checkSavedImports(dir, scope) {
       read: async (start, size) => bytes.subarray(start, start + size) }
   }
   function visible() {
-    const permits = s => s.scope.project === scope.project && s.scope.run === scope.run &&
-      s.scope.attempt === scope.attempt && s.source === stream.source && s.epoch === stream.epoch
-    const { rows, through } = tracePositions(stream, db, { after: 0, through: 'latest', limit: 6, permits })
+    const { rows, through } = recordedPositions(stream, db)
     const events = rows.map(({ seq, position, revision }) => {
       const { data, ...entry } = trusted(seq)
       assert.equal(revision, entry.revision)

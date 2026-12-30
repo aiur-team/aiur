@@ -7,7 +7,7 @@ A worker reports four updates and exits successfully. A mirror supplies the miss
 | Did the worker exit? | Runner | Exit 0 |
 | Did all four numbers arrive? | Run Snapshots with the producer’s confirmed end | Yes |
 | Did the retry reject any new lines? | `importTrace` | 0 |
-| Did the original file contain a dispute? | `importSummary` | 1 rejected line |
+| Did the replay file reject any lines? | `importSummary` | 1 rejected line |
 
 ```ts
 import { importSummary } from '@aiur/group-telemetry/import'
@@ -20,6 +20,14 @@ Read each approved input in a complete, committed snapshot of its original journ
 The host must identify the file and generation, authorize the whole generation on both checks and compare the committed byte offset with its trusted input boundary. Use a new epoch after replacement. A missing page returns `null`. Missing tables, unavailable access or a damaged position can throw. Keep the result unknown in either case.
 
 A positive count means a refused line may still matter. It can be malformed, unattributed or disputed. It does not identify an affected run. Keep that uncertainty until the owner resolves it. A zero count describes only the saved prefix. It cannot establish a producer’s end, exclude missing files or verify delivery. Do not expose file labels or line content to stream readers.
+
+## When corrections arrive out of order
+
+Revision 3 arrives first. Then 1, 4 and 2 arrive. Each new revision gets its own position. Read the greatest revision present at each position. The current values are **3, 3, 4, 4**. The last row alone would give 2.
+
+- `inserted` records the first observation. `superseded` adds another distinct revision, including a late one. A correction points to the greatest lower revision already present. Prior links stay unchanged.
+- Same revision and matching content is a duplicate, even from a mirror. Different content at that revision remains a conflict.
+- An older writer may have refused a late line. Its refusal stays on file. Keep that cursor. If authorized, import the original event with its original identity from a separate, trusted source. Check both records before resolving the refusal.
 
 Run the [installed handoff](../../../scripts/packages/cases/progress.test.mjs) from the project root with the offline package toolchain.
 

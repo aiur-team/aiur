@@ -42,6 +42,17 @@ test('changed bytes conflict, corrections preserve earlier replay evidence', () 
   assert.deepEqual([...store.values()][0].map(item => item.revision), [1, 2])
 })
 
+test('an older revision can arrive for the first time after a correction', () => {
+  const store: Store = new Map()
+  const write = (revision: number) => observe({ ...event, revision, bytes: Buffer.from(String(revision)) }, store)
+  assert.deepEqual([3, 1, 4, 2].map(write), ['inserted', 'superseded', 'superseded', 'superseded'])
+  for (const revision of [1, 2, 3, 4]) {
+    assert.equal(write(revision), 'duplicate')
+    assert.equal(observe({ ...event, revision }, store), 'conflict')
+  }
+  assert.deepEqual([...store.values()][0].map(row => row.revision), [3, 1, 4, 2])
+})
+
 test('invalid counters do not write and a failed writer can recover', () => {
   const store: Store = new Map()
   for (const n of [-1, 0.5, NaN, Infinity, 2 ** 53]) {

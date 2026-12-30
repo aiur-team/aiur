@@ -33,6 +33,8 @@ function counter(value: number) {
 /**
  * Record one revision under its original event identity using a single synchronous writer.
  * A mirror can move the data reference. Compare bytes and semantic metadata to distinguish duplicates from conflicts.
+ * Revisions append in arrival order. The greatest revision at a position supplies the current value.
+ * @returns `superseded` for a new revision of a known event, even when that revision arrived late.
  */
 export function observe(event: Observation, store: Pick<Store, 'get' | 'set'>) {
   const { scope, source, epoch, seq, revision, kind, bytes, dataRef } = event
@@ -51,11 +53,9 @@ export function observe(event: Observation, store: Pick<Store, 'get' | 'set'>) {
     const history = store.get(key) ?? []
     const prior = history.find(entry => entry.revision === revision)
     if (prior) return prior.digest === digest ? 'duplicate' : 'conflict'
-    const latest = history.at(-1)
-    if (latest && revision < latest.revision) return 'conflict'
 
     store.set(key, [...history, { revision, occurredMs, kind, digest, dataRef, carriedFromSeq }])
-    return latest ? 'superseded' : 'inserted'
+    return history.length ? 'superseded' : 'inserted'
   } catch {
     return 'unavailable'
   }
