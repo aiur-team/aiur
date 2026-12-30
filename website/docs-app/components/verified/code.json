@@ -1,5 +1,5 @@
 {
-  "revision": "938acb76550e0e3e7fa388598682675f1ad10990",
+  "revision": "883b0d527f5a0b68318e92d4eb25234dfef82f8e",
   "comparisons": [
     {"id":"BO-01","source":"group-runner/test/profile.test.mts","line":309,"cases":256,"rule":"A turn receives the required guides only when all eight assignment checks pass."},
     {"id":"BO-09","source":"group-tickets/src/promises.test.ts","line":345,"cases":256,"rule":"A missing heartbeat alone can’t requeue work or trigger a notice."},
