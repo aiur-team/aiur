@@ -99,25 +99,36 @@ function queue({ get, put, lock }) {
   return { auth, write, replay }
 }
 
+function currentTicket(db, notice) {
+  const { work, project, generation } = notice
+  const head = db.get('head')
+  const matches = db.get('owners').filter(row => row.work === work)
+  return head.projects[work] === project && head.order.filter(id => id === work).length === 1 &&
+    matches.length === 1 && matches[0].project === project && matches[0].generation === generation
+}
+
 // Only this synchronous host can change the grant, the ticket or the endpoint. No other writer between commit and submit.
 function courier(db, q, notice, endpoint) {
-  const state = { grant: audience, read: true, send: true, complete: true, fault: '', observations: [], now: 10 }
+  const state = { grant: audience, read: true, send: true, complete: true, fault: '', observations: [], now: 10, readUntilMs: 100, sendUntilMs: 80 }
   const key = 'origin-' + notice.messageId
   const record = id => db.get('delivery-' + id)
   function run(operation, request = db.get(key), body = render(notice)) {
     return deliver({ ...request, operation, settingsRevision: 2 }, { transact(id, intent, decide) {
       const step = db.lock(() => {
+        const { now, readUntilMs, sendUntilMs } = state
+        if (!state.read || !state.send || !state.complete || ![now, readUntilMs, sendUntilMs].every(Number.isSafeInteger) ||
+            now < 0 || now >= readUntilMs || now >= sendUntilMs) throw Error('authority unavailable')
         const original = q.replay().priority?.demotions.find(n => n.messageId === intent.messageId)
         const origin = db.get(key), grant = state.grant
         if (!original || !isDeepStrictEqual(original, notice) || !origin || !isDeepStrictEqual(origin, intent) ||
             !grant || grant.generation !== original.generation || grant.work !== original.work ||
             grant.project !== original.project || grant.actor !== original.actor || grant.recipient !== original.recipient ||
             !isDeepStrictEqual(address(original, grant), origin) || digest(body) !== origin.digest ||
-            !state.read || !state.send || !state.complete) throw Error('authority unavailable')
+            !currentTicket(db, original)) throw Error('authority unavailable')
         const saved = record(id)
         const decision = decide({
-          lookup: saved ? 'existing' : 'first', saved, origin, current: intent, nowMs: state.now,
-          readByMs: 90, readUntilMs: 100, sendUntilMs: 80, hold: false, target: 'active',
+          lookup: saved ? 'existing' : 'first', saved, origin, current: intent, nowMs: now,
+          readByMs: 90, readUntilMs, sendUntilMs, hold: false, target: 'active',
           event: { attention: 'queued', revision: 2 }, observations: state.observations,
           settings: { channel: grant.channel, listener: grant.recipient, revision: 1, mode: 'async', locked: true },
           adapter: { verified: true, ping: false, queue: true, wake: false, steer: false },
@@ -189,8 +200,47 @@ function refuseDrift(t) {
   assert.equal(endpoint.length, 1)
 }
 
+function refuseStaleNotice(t) {
+  for (const issued of [false, true]) {
+    const { db, client, endpoint, origin } = change(t)
+    const { state, run } = client()
+    if (issued) {
+      assert.equal(run('dispatch').receipt, 'unknown')
+      state.observations = [{ kind: 'delivered', atMs: 12, key: origin }]
+    }
+    const before = db.attempts()
+    function withheld() {
+      for (const operation of ['reconcile', 'dispatch']) {
+        assert.equal(run(operation), 'unavailable')
+        assert.deepEqual(db.attempts(), before)
+        assert.equal(endpoint.length, Number(issued))
+      }
+    }
+    const owners = db.get('owners'), a = owners.find(o => o.work === 'A'), rest = owners.filter(o => o.work !== 'A')
+    state.now = 20
+    for (const rows of [rest, [...rest, { ...a, generation: 'a2' }], [...rest, { ...a, project: 'Q' }], [...owners, a]]) {
+      db.put('owners', rows)
+      withheld()
+    }
+    db.put('owners', owners)
+    const head = db.get('head')
+    db.put('head', { ...head, order: head.order.filter(id => id !== 'A') })
+    withheld()
+    db.put('head', head)
+    for (const field of ['readUntilMs', 'sendUntilMs']) {
+      const expires = state[field]
+      state[field] = state.now
+      withheld()
+      delete state[field]
+      withheld()
+      state[field] = expires
+    }
+  }
+}
+
 test('preserve the reviewed recipient, body and issued attempt through a reorder and a lost reply', t => {
   refuseDrift(t)
+  refuseStaleNotice(t)
   for (const fault of ['after reservation', 'after send']) {
     const { db, client, endpoint, origin, reorder } = change(t, true)
     const first = client()

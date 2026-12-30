@@ -54,4 +54,6 @@ Run `node scripts/packages/check.mts group-queue message-delivery` with the [loc
 | Endpoint confirms delivery | Show delivered. Count a read only on evidence from the exact recipient turn. |
 | Grant, generation or route changes | Withhold the notice and its status. Never redirect a historical notice to a replacement. |
 
+The notice host requires both read and send permission even for a status check. Check both deadlines under the lock before passing evidence to Delivery. A delivery record can otherwise change even when the caller cannot read it. Compare the ticket’s current project and generation with the saved notice. Use the original setter even if a later edit changed who sets priority now.
+
 The example serializes a local SQLite writer and a simulated endpoint. A real host must keep authority current through submission. This shows at most one attempt. It cannot guarantee arrival, human attention or progress on the request. Field checks remain open in [#10235](https://github.com/aiur-team/aiur/issues/10235).
