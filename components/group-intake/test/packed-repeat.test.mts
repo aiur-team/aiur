@@ -31,28 +31,45 @@ import { coverOutcome } from '@aiur/group-intake/outcomes'
 import { findRepeat } from '@aiur/group-intake/repeat'
 import { submitIntake } from '@aiur/group-intake/submit'
 import { acceptance, checkEarned } from '@aiur/group-tickets/acceptance'
-import { openHost } from './outcomes.mts'
+import { intakeTracker } from '@aiur/group-tracker/submission'
+import { claim } from '@aiur/work-claims/claim'
+import { commitEffect } from '@aiur/work-claims/commit'
+import { closeIfCurrent } from '@aiur/group-tickets/close'
 const [, , login, command, ...rest] = process.argv, settings = () => JSON.parse(readFileSync('settings.json', 'utf8'))
 const { file, project } = settings(), database = new DatabaseSync(file, { timeout: 20000 }), workKey = 'door-opens', desktop = { target: 'prod', cohort: 'desktop' }, check = 'door opens'
 database.exec('CREATE TABLE IF NOT EXISTS proof (project TEXT PRIMARY KEY, saved TEXT); CREATE TABLE IF NOT EXISTS source (project TEXT, source TEXT, key TEXT, PRIMARY KEY (project, source));' +
   ['reopened', 'raised'].map(table => 'CREATE TABLE IF NOT EXISTS ' + table + ' (project TEXT, key TEXT, source TEXT, PRIMARY KEY (project, key))').join(';'))
 const one = (sql, ...values) => database.prepare(sql).get(project, ...values), run = (sql, ...values) => database.prepare(sql).run(project, ...values)
+function accessAt(asked) {
+  const now = settings()
+  if (asked !== project || now.project !== project || now.file !== file || !Object.hasOwn(now.logins, login)) return
+  const user = now.logins[login]
+  if (user.access === 'publish' && (!Number.isSafeInteger(user.grant) || user.grant < 1)) return
+  return { ...user, links: now.links, priority: now.priority, supported: now.supported }
+}
 function locked(step, asked = project, allowed = ['publish'], refused = () => ({ kind: 'denied' })) {
+  const abort = error => { if (database.isTransaction) database.exec('ROLLBACK'); throw error }
   database.exec('BEGIN IMMEDIATE')
   try {
-    const now = settings(), here = asked === project && now.project === project && now.file === file && Object.hasOwn(now.logins, login), found = here ? now.logins[login] : undefined
-    const answer = allowed.includes(found?.access) ? step({ ...now, ...found }) : refused()
-    database.exec('COMMIT')
-    return answer
-  } catch (error) { if (database.isTransaction) database.exec('ROLLBACK'); throw error }
+    const now = accessAt(asked)
+    if (!allowed.includes(now?.access)) { database.exec('ROLLBACK'); return refused() }
+    const finish = result => {
+      if (!same(now, accessAt(asked))) { database.exec('ROLLBACK'); return refused() }
+      database.exec('COMMIT')
+      return result
+    }
+    const answer = step(now)
+    return answer instanceof Promise ? answer.then(finish).catch(abort) : finish(answer)
+  } catch (error) { return abort(error) }
 }
 const records = () => deserialize(one('SELECT saved FROM project WHERE id = ?').saved)
+const saveRecords = saved => database.prepare('UPDATE project SET saved = ? WHERE id = ?').run(serialize(saved), project)
 const savedProof = () => JSON.parse(one('SELECT saved FROM proof WHERE project = ?')?.saved ?? 'null')
 const keepProof = saved => run('INSERT OR REPLACE INTO proof VALUES (?, ?)', JSON.stringify(saved))
 const latest = saved => saved?.restored.at(-1)?.earned ?? saved?.original ?? null
 const newest = () => latest(savedProof())
 const step = (ref, generation) => ({ scope: project, ref, generation, outcome: 'O1', version: 1, workKey })
-const promise = step => ({ scope: project, ref: step.ref, generation: step.generation, version: 'v', complete: true, steps: [{ ...step, status: 'active' }], agreements: [{ ...step, end: { kind: 'live', branch: 'main', ...desktop, check }, agreedMs: 1 }] })
+const promise = (step, now) => ({ scope: project, ref: step.ref, generation: step.generation, version: 'v', complete: now.links !== false, steps: [{ ...step, status: 'active' }], agreements: [{ ...step, end: { kind: 'live', branch: 'main', ...desktop, check }, agreedMs: 1 }] })
 const current = earned => step(earned.ref, earned.generation)
 const unique = (rows, item) => { if (!rows.some(old => same(old, item))) rows.push(item) }
 const runsOf = rows => rows.filter(row => row.ranMs !== null || !rows.some(other => other.ranMs !== null && same({ ...other, ranMs: null }, row)))
@@ -62,7 +79,7 @@ function showTicket(key, open) {
   if (!ticket?.needs.includes(key) || ticket.open === open) return
   ticket.open = open
   ticket.revision = 'r' + ++saved.count
-  database.prepare('UPDATE project SET saved = ? WHERE id = ?').run(serialize(saved), project)
+  saveRecords(saved)
 }
 
 /** Tickets decides from the whole history, even when a second login only wakes to check a hold. */
@@ -71,7 +88,7 @@ function decideRepair(now, { source, failure, checks = [], extra = [], weaker = 
   if (failure) unique(saved.failures, { ...mine, ...failure })
   for (const row of [...extra, ...checks.map(c => c.run)]) unique(saved.runs, row)
   const reserved = database.prepare('SELECT key FROM reopened WHERE project = ?').all(project).map(row => row.key)
-  const answer = repair({ ...saved, reserved }, { ...promise(mine), complete: now.links !== false }, {
+  const answer = repair({ ...saved, reserved }, promise(mine, now), {
     evidence: checks.filter(c => c.run.cohort === 'desktop').map(c => c.row),
     elsewhere: checks.filter(c => c.run.cohort !== 'desktop').map(c => c.row), runs: runsOf(saved.runs),
   })
@@ -99,17 +116,21 @@ function decideRepair(now, { source, failure, checks = [], extra = [], weaker = 
 
 /** This example has one independently recorded observation per exact report version. The login cannot name its own failure time. */
 function observe(now, signal, weaker) {
-  const { report, missed, key } = signal, row = now.observations[report.ref]
-  if (!row || row.project !== project || row.version !== report.version || row.target !== missed.target || row.cohort !== missed.cohort) return
-  run('INSERT OR IGNORE INTO source VALUES (?, ?, ?)', report.ref, key)
+  const { report, missed, key } = signal
+  if (missed.cohort !== 'phone' || !now.supported.includes(missed.cohort)) return
+  const row = JSON.parse(readFileSync('observations.json', 'utf8'))[report.ref]
+  if (!row || row.file !== file || row.project !== project || row.version !== report.version || row.target !== missed.target || row.cohort !== missed.cohort) return
+  if (key) run('INSERT OR IGNORE INTO source VALUES (?, ?, ?)', report.ref, key)
   const { receipt, at, failedMs } = row
   decideRepair(now, { source: report.ref, failure: { ...missed, source: 'witness', receipt, at, failedMs }, weaker })
 }
-const store = weaker => ({ transact: (asked, decide) => locked(now => {
+const store = (judged, weaker) => ({ transact: (asked, decide) => locked(now => {
   const { access, wording, release, supported, priority } = now
   const answer = decide(records().ledger, { ms: Date.now(), access, wording: wording === true, release: release === true, next() { throw Error('nothing is made here') },
     proof: newest, supported: ({ cohort }) => supported.includes(cohort), priority: () => priority })
   if (answer.kind === 'repeat') observe(now, answer.signal, weaker)
+  // An older message can have independent evidence even though Intake cannot attach it to the repair.
+  if (answer.kind === 'held' && answer.why === 'report before proof' && judged.kind === 'same fault') observe(now, judged, false)
   return answer
 }, asked, ['publish', 'history'], () => decide({ messages: new Map(), outcomes: new Map() }, { ms: Date.now(), access: 'denied' })) })
 
@@ -122,9 +143,39 @@ function probe(mine, { at, observedMs, ranMs = null, cohort = 'desktop', receipt
 }
 const [at, observedMs] = rest.map(Number)
 const compared = () => locked(() => { const { ref, generation, at, observedMs } = newest(); return { ref, generation, at, observedMs } })
+function plan(now) {
+  const answer = decideRepair(now)
+  if (answer.state !== 'open') return null
+  if (rest[0] && one('SELECT key FROM source WHERE project = ? AND source = ?', rest[0])?.key !== answer.key) return null
+  return { project, login, key: answer.key, grant: now.grant, report: rest[0] ?? null }
+}
+
+/** Bind the installed owners to the same locked SQLite snapshot. No external calls while holding it. */
+async function fileRepair(now, intent) {
+  if (intent.grant !== now.grant || intent.login !== login || intent.project !== project) return { kind: 'denied' }
+  if (!same(plan(now), intent)) return null
+  const saved = records(), { intake, ledger } = saved, next = () => String(++saved.count), { key, report } = intent
+  const owns = asked => same(accessAt(asked), now)
+  const bind = data => ({ transact(asked, decide) {
+    if (!owns(asked)) throw Error('access changed')
+    return decide(data, { ms: Date.now(), access: now.access, wording: now.wording === true, release: now.release === true, grant: String(now.grant), next, canReceive: () => null, idle: () => null, recorded: () => null })
+  } })
+  const leases = { transact: (asked, decide) => bind(intake).transact(asked, ({ claims }, { ms }) => decide(claims, ms)) }
+  const tracker = intakeTracker(bind(intake), { claim: request => claim(request, leases), commit: commitEffect, close: closeIfCurrent },
+    { id: login, grant: String(now.grant) })
+  const desk = { tracker, tell: tracker.tell, grant: (actor, asked) => actor === login && owns(asked) ? now.grant : undefined,
+    approve: async () => owns(project), covers: (needs, ticket) => needs.filter(need => ticket.needs.includes(need)) }
+  const first = await submitIntake({ project, actor: login, workKey: key, needs: [key], consumer: 'O1' }, desk)
+  if (!first.ref) return { kind: first.kind }
+  const covered = report && await coverOutcome({ project, ref: report, version: 1, actor: login }, bind(ledger),
+    { ...desk, covers: (needs, ticket) => ticket.ref === first.ref && ticket.needs.includes(key) ? [...needs] : [] })
+  saveRecords(saved)
+  return { repair: first.ref, ...(covered && { kind: covered.kind, ticket: covered.outcome?.steps[0].ticket }) }
+}
+
 const commands = {
   /** The first ticket is merged and Done. */
-  finish: () => locked(() => { const saved = records(), { ticket } = saved.ledger.outcomes.get('O1').versions[0].steps[0]; saved.intake.tickets.get(ticket).open = false; database.prepare('UPDATE project SET saved = ? WHERE id = ?').run(serialize(saved), project); return ticket }),
+  finish: () => locked(() => { const saved = records(), { ticket } = saved.ledger.outcomes.get('O1').versions[0].steps[0]; saved.intake.tickets.get(ticket).open = false; saveRecords(saved); return ticket }),
   prove: () => locked(now => {
     const { ledger, intake } = records(), ref = ledger.outcomes.get('O1').versions[0].steps[0].ticket, mine = step(ref, String(intake.tickets.get(ref).generation))
     const weaker = rest[2] === 'anyway', { ranMs, phone } = rest[2] && !weaker ? JSON.parse(rest[2]) : {}
@@ -133,8 +184,8 @@ const commands = {
       const checks = phone ? [home, probe(mine, { ...phone, cohort: 'phone' })] : [home]
       return decideRepair(now, { checks }).state === 'restored' ? true : 'refused'
     }
-    const { accepted, steps } = acceptance(mine, promise(mine), [home.row])
-    const earned = steps[0].earned, last = latest(saved)
+    const { accepted, steps } = acceptance(mine, promise(mine, now), [home.row])
+    const earned = steps[0]?.earned, last = latest(saved)
     if (!accepted || !earned) return 'refused'
     if (saved) {
       unique(saved.runs, home.run)
@@ -148,7 +199,7 @@ const commands = {
   /** The probe witnessed the failure at observedMs in this fixture. */
   regress: () => locked(now => {
     const earned = newest(), mine = current(earned), failed = probe(mine, { at, observedMs, ranMs: rest[2] ? Number(rest[2]) : null }, false)
-    const { state, key } = checkEarned(earned, promise(mine), [failed.row])
+    const { state, key } = checkEarned(earned, promise(mine, now), [failed.row])
     const failure = state === 'regressed' ? { ...desktop, at, failedMs: observedMs, source: 'probe', receipt: failed.run.receipt } : undefined
     decideRepair(now, { source: 'check', checks: [failed], failure })
     return { state, key }
@@ -159,23 +210,10 @@ const commands = {
     return { state, waiting, failures: failures.length, proofs: restored.length, runs: runs.length }
   }),
   shut: () => locked(() => { showTicket(rest[0], false); return true }),
-  /** Only the currently open reservation may be fulfilled, once, with the key of its original proof. */
-  async repair() {
-    const key = locked(now => {
-      const answer = decideRepair(now)
-      if (answer.state !== 'open') return null
-      if (rest[0] && one('SELECT key FROM source WHERE project = ? AND source = ?', rest[0])?.key !== answer.key) return null
-      return answer.key
-    })
-    if (typeof key !== 'string') return key
-    const { store, desk, close } = openHost('settings.json', login)
-    try {
-      const first = await submitIntake({ project, actor: login, workKey: key, needs: [key], consumer: 'O1' }, desk)
-      if (!first.ref) return { kind: first.kind }
-      const covered = rest[0] && await coverOutcome({ project, ref: rest[0], version: 1, actor: login }, store,
-        { ...desk, covers: (needs, ticket) => ticket.ref === first.ref && ticket.needs.includes(key) ? [...needs] : [] })
-      return { repair: first.ref, ...(covered && { kind: covered.kind, ticket: covered.outcome?.steps[0].ticket }) }
-    } finally { close() }
+  plan: () => locked(plan),
+  repair: () => {
+    const intent = rest[1] ? JSON.parse(rest[1]) : locked(plan)
+    return intent?.key ? locked(now => fileRepair(now, intent)) : intent
   },
   effects: () => locked(() => ['reopened', 'raised'].map(table => database.prepare('SELECT source FROM ' + table + ' WHERE project = ? ORDER BY rowid').all(project).map(({ source }) => source.split(' ')[0]))),
   tickets: () => locked(() => [...records().intake.tickets].map(([ref, { open, needs, consumers }]) => ({ ref, open, needs, consumers }))),
@@ -185,7 +223,7 @@ const find = () => {
   // The settings move to another project or file while this caller is open.
   if (command === 'moved') { const first = readFileSync('settings.json', 'utf8'); writeFileSync('settings.json', JSON.stringify({ ...settings(), ...JSON.parse(rest[2]) })); process.on('exit', () => writeFileSync('settings.json', first)); rest.length = 2 }
   const judged = command === 'remind' ? { kind: 'reminder' } : { kind: 'same fault', report: { project, ref: rest[0], version: 1 }, missed: { target: 'prod', cohort: rest[1] ?? 'phone' }, proof: rest[2] ? JSON.parse(rest[2]) : compared() }
-  const answer = findRepeat({ project, original: { project, ref: 'O1', version: 1, workKey }, judged }, store(command === 'naive'))
+  const answer = findRepeat({ project, original: { project, ref: 'O1', version: 1, workKey }, judged }, store(judged, command === 'naive'))
   if (command === 'lose') process.kill(process.pid, 'SIGKILL')
   return answer
 }
@@ -225,10 +263,12 @@ test('installed logins open, raise and repair a repeated fault once through a ra
     child.on('error', fail).on('close', () => { try { done(JSON.parse(out)) } catch (error) { fail(error) } })
   })
   const all = { access: 'publish', wording: true, release: true, grant: 1 }, plain = { access: 'publish', grant: 7 }
-  let now = { links: true, observations: {} as Record<string, object>, file: 'records.sqlite', project: 'game', logins: { ann: all, ben: plain } as Record<string, object>, priority: 'open', supported: ['desktop', 'phone'] }
+  let observations: Record<string, object> = {}
+  let now = { links: true, file: 'records.sqlite', project: 'game', logins: { ann: all, ben: plain } as Record<string, object>, priority: 'open', supported: ['desktop', 'phone'] }
   const allow = (change: Partial<typeof now>) => { now = { ...now, ...change }; put('settings.json', now) }
   const witness = (ref: string, failedMs: number | null, at: number | null, override = {}) =>
-    allow({ observations: { ...now.observations, [ref]: { project: now.project, version: 1, target: 'prod', cohort: 'phone', receipt: 'observation ' + ref, failedMs, at, ...override } } })
+    put('observations.json', Object.assign(observations, { [ref]: { project: now.project, file: now.file, version: 1,
+      target: 'prod', cohort: 'phone', receipt: 'observation ' + ref, failedMs, at, ...override } }))
   const pair = (at: number, ranMs: number, observedMs: number) => JSON.stringify({ ranMs, phone: { at, ranMs, observedMs } })
   /** One message with one outcome. Every report has its own words, work key and need. */
   function tell(source: string, atMs: number, text: string, workKey: string) {
@@ -241,7 +281,8 @@ test('installed logins open, raise and repair a repeated fault once through a ra
   }
   /** The first report is O1. Its ticket is Done, and its check passed on a desktop at 20. */
   function start() {
-    allow({ observations: {} })
+    observations = {}
+    put('observations.json', observations)
     assert.equal(tell('chat-1', 5, 'Tim cannot open the door.', 'door-opens'), 'saved')
     release('O1', 'door-opens')
     const { ticket } = intake('ben', 'cover', 'O1', '1').outcome.steps[0]
@@ -253,6 +294,49 @@ test('installed logins open, raise and repair a repeated fault once through a ra
   type Row = { ref: string, open: boolean, needs: string[], consumers: string[] }
   const open = () => repeat('ben', 'tickets').filter((ticket: Row) => ticket.open) as Row[]
 
+  // Preserve independent observations even when Intake cannot link the old message.
+  allow({ file: 'before.sqlite' })
+  start()
+  assert.equal(repeat('ben', 'prove', '8', '60', JSON.stringify({ ranMs: 40 })), true)
+  tell('early', 55, 'It was stuck on a phone.', 'phone-early')
+  const early = refs()[1]
+  witness(early, 50, 8)
+  assert.deepEqual(repeat('ben', 'find', early), { kind: 'held', why: 'report before proof' })
+  const beforeRead = repeat('ann', 'recheck')
+  assert.deepEqual(repeat('ben', 'effects'), [[], []])
+  assert.equal(repeat('ben', 'repair', early), null)
+
+  // No change of proof without all links, and no change of a ticket under a publishing login whose grant has ended.
+  allow({ file: 'no-grant.sqlite' })
+  start()
+  allow({ links: false })
+  const missing = repeat('ben', 'prove', '8', '60', JSON.stringify({ ranMs: 40 }))
+  allow({ links: true })
+  const stayed = repeat('ben', 'compared').observedMs
+  const failure = repeat('ben', 'regress', '9', '70', '68')
+  assert.ok(repeat('ann', 'repair').repair)
+  repeat('ben', 'shut', failure.key)
+  allow({ logins: { ann: { access: 'publish' }, ben: plain } })
+  assert.deepEqual(repeat('ann', 'repair'), { kind: 'denied' })
+  const changed = open().length
+
+  // The other login restores the result after the first reader reserved the work and before it can file.
+  allow({ file: 'late-create.sqlite', logins: { ann: all, ben: plain } })
+  start()
+  tell('again', 40, 'The phone is stuck.', 'phone-late')
+  const late = refs()[1]
+  witness(late, 38, 8)
+  assert.equal(repeat('ann', 'find', late).raise, true)
+  release(late, 'phone-late')
+  const scheduled = repeat('ann', 'plan', late)
+  assert.equal(typeof scheduled.key, 'string')
+  assert.equal(repeat('ben', 'prove', '9', '61', pair(9, 48, 61)), true)
+  const stale = repeat('ann', 'repair', late, JSON.stringify(scheduled))
+  assert.equal(repeat('ann', 'recheck'), 'settled')
+  assert.deepEqual({ beforeRead, missing, stayed, changed, stale: !!stale, open: open().length },
+    { beforeRead: 'unresolved', missing: 'refused', stayed: 20, changed: 0, stale: false, open: 0 })
+
+  allow({ file: 'records.sqlite' })
   // In this project the new report comes first, and the check of Tickets second.
   allow({})
   const ticket = start()
@@ -262,7 +346,7 @@ test('installed logins open, raise and repair a repeated fault once through a ra
   witness(second, 28, 8)
   witness(third, 29, 8)
 
-  // The first caller dies after the save. Its hold keeps the rank. A proof from 25 is saved too late: the failure of 30 is known.
+  // The first caller dies after the save. Its hold keeps the rank. A proof from 25 is saved too late: the failure of 28 is known.
   allow({ priority: 'held' })
   assert.equal(spawnSync(process.execPath, ['repeat.mjs', 'ann', 'lose', second], options).signal, 'SIGKILL')
   assert.deepEqual(repeat('ben', 'effects'), [[second], []])
@@ -333,12 +417,13 @@ test('installed logins open, raise and repair a repeated fault once through a ra
   const broken = new DatabaseSync(join(project, 'broken.sqlite'))
   broken.exec("UPDATE project SET saved = x'00'; UPDATE proof SET saved = 'video of Tim'")
   broken.close()
+  put('observations.json', 'unreadable')
   allow({ file: 'broken.sqlite', logins: { ann: { access: 'denied' }, ben: plain } })
   for (const args of [['find', second], ['remind'], ['regress', '9', '70'], ['prove', '10', '80'], ['repair', second], ['effects'], ['tickets'], ['compared'], ['finish'], ['inspect'], ['recheck'], ['shut', key]]) assert.deepEqual(repeat('ann', ...args), { kind: 'denied' }, args[0])
   assert.deepEqual(repeat('ben', 'moved', second, 'phone', JSON.stringify({ project: 'other' })), { kind: 'denied' })
   for (const command of ['remind', 'compared', 'tickets']) assert.notEqual(spawnSync(process.execPath, ['repeat.mjs', 'ben', command], options).status, 0, command)
 
-  // A later look at the same failure moves its time. A proof from before that look is refused, and the look still counts once.
+  // Distinct probe runs use their own receipts. The latest failure still blocks an older proof.
   allow({ file: 'later look.sqlite', logins: { ann: all, ben: plain } })
   start()
   const looks = [repeat('ben', 'regress', '8', '30'), repeat('ben', 'regress', '8', '50'), repeat('ben', 'regress', '8', '35')]
@@ -439,8 +524,9 @@ test('installed logins open, raise and repair a repeated fault once through a ra
   assert.deepEqual(repeat('ann', 'effects'), [['check'], ['check']])
 
   // Two messages can cite one observation. Different times under its receipt do not let either caller pick one.
-  allow({ file: 'disputed.sqlite', links: false })
+  allow({ file: 'disputed.sqlite' })
   start()
+  allow({ links: false })
   tell('first', 81, 'I saw it stick.', 'floor')
   tell('retry', 83, 'It did stick.', 'stuck')
   const [, firstRef, retryRef] = refs()
