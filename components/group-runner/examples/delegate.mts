@@ -5,7 +5,11 @@ import type { Binding, Provider } from '../src/public-session.ts'
 import type { Recovery } from '../src/recovery.ts'
 
 // Pass the three installed exports. This example supplies no provider behavior.
-type Runner = typeof import('../src/attempt.ts') & typeof import('../src/public-session.ts') & typeof import('../src/recovery.ts')
+type Runner = {
+  reserveAttempt: typeof import('../src/attempt.ts').reserveAttempt
+  openSession: typeof import('../src/public-session.ts').openSession
+  recoverAttempt: typeof import('../src/recovery.ts').recoverAttempt
+}
 type Job = Omit<Binding, 'attempt' | 'generation' | 'funding'> & {
   generation?: never
   funding?: never
