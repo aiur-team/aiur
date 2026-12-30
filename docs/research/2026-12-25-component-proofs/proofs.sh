@@ -34,4 +34,5 @@ def' 'links.any fun l => decide (l.ticket = t)
 def'
 weaken any-checker "$rows" "(passed_is_exact_and_latest|unrelated_ignored).*sorryAx" 'judge (all.filter fun r => decide (r.scope = need))' 'judge (all.filter fun r => decide ({ r.scope with checker := need.checker } = need))'
 weaken old-success "$rows" "passed_is_exact_and_latest.*sorryAx" 'rows.find? fun r => rows.all fun s => decide (s.id = r.id) || before s r' 'rows.find? fun r => decide (r.result = .pass)'
+weaken earlier-duplicate "$rows" "disputed_attempt_blocks.*sorryAx" 'if disputed need rows then .unverified else assess need rows' 'assess need rows'
 for field in plan kind; do weaken "scope-$field" "$evidence" 'is false' "decide (got.$field = need.$field)" true; done

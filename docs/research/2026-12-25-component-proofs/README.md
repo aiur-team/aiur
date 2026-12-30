@@ -1,5 +1,7 @@
 # Formal checks of four Aiur V1 components
 
+**[30 December replay](CURRENT.md)** · A later attempt no longer hides an earlier dispute. The original findings and commands below describe the 25 December subject.
+
 **25 December 2026.** Subject: `v1` at `0a8fda60bb0e36b2e47de4289494104b6395d7c0`. The four source files are listed [below](#exact-subject). A changed file makes these results history until they run again.
 
 **Result.** Each rule holds in its proof or model, and the real TypeScript agreed with it on every compared case. The TypeScript itself is **tested, not proven**: Lean and TLC never read it. Four [findings](#findings) need an owner.
