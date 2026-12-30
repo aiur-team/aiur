@@ -60,8 +60,10 @@ Keep any drafts with the host. Leave the standard body in place when only text i
    `await panel.loadEarlier(source)`. Discard a null result. Paging keeps the panel mounted.
    An exact overlap appears once when the ID is unique on both sides. The controller refuses the
    whole page if an ID repeats within it, matches multiple visible rows or matches a row with a
-   different attempt, text or timestamp. The cursor stays put and its refresh hint expires. Duplicate IDs
-   in a fresh snapshot leave the text visible with a gap. Unrelated pages can still extend that window.
+   different attempt, text or displayed timestamp. The controller compares timestamps after normalization.
+   A missing or invalid `atMs` becomes `null` on either side. A valid value is a nonnegative safe integer.
+   On refusal the cursor stays put and its refresh hint expires. Duplicate IDs in a fresh snapshot leave
+   the text visible with a gap. Unrelated pages can still extend that window.
    Show the gap and suppress references for that source until a complete authorized read resolves it.
 3. Check the owner's current permission and `panel.current()` before revealing a reference.
    The host resolves held media. If a visible picture fails, keep the words and show an unavailable

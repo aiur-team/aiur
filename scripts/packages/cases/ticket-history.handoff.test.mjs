@@ -159,7 +159,9 @@ async function checkPanel(t) {
     return { snapshot, index }
   }
   let held = observe(key, 4, 'reader', [
-    [main, current, picture], [main, older, step], [side, current, step], ['review', prior, decision],
+    // Only the attempt distinguishes these two links. The earlier one must not shadow the current picture.
+    [main, current, picture], [main, prior, { image: 'previous path' }],
+    [main, older, step], [side, current, step], ['review', prior, decision],
     ['ticket', ticket, { image: null }],
   ])
   const preview = t.mock.fn()
