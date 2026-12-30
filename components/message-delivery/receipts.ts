@@ -174,6 +174,12 @@ function observe(saved: Record, state: Pick<DeliveryState, 'nowMs' | 'observatio
 /** Evidence for one authenticated read. No send grant, settings, worker or storage callbacks are required. */
 export type ReceiptSnapshot = Pick<DeliveryState, 'lookup' | 'saved' | 'origin' | 'nowMs' | 'readUntilMs' | 'observations'>
 
+/** A saved preview that was never issued, held or read. Only this one can still be sent. */
+function openPreview({ issued, heldAtMs, deliveredAtMs, consumedAtMs, status }: Record) {
+  return status.receipt === 'unknown' && typeof status.missed === 'boolean' &&
+    [issued, heldAtMs, deliveredAtMs, consumedAtMs, status.turn, status.acceptedTask, status.taskConflict].every(trace => trace === undefined)
+}
+
 function complete(saved: Record, nowMs: number) {
   const { issued, readByMs, status, heldAtMs, deliveredAtMs, consumedAtMs } = saved
   if (!time(readByMs) || typeof status.missed !== 'boolean') return false
@@ -223,8 +229,8 @@ function decide(key: Direction, revision: number, operation: Submission['operati
   if (!same(saved?.key ?? state.origin, key)) return { result: read ? 'conflict' : 'locked' }
   const readByMs = saved?.readByMs ?? state.readByMs
   if (!time(readByMs)) return { result: 'unavailable' }
-  // An unissued preview can be retried. An incomplete receipt can never justify another dispatch.
-  if (saved && (saved.issued || saved.status.receipt !== 'unknown') && !complete(saved,nowMs))
+  // An incomplete receipt can never justify another dispatch or supply a read.
+  if (saved && !openPreview(saved) && !complete(saved, nowMs))
     return { result: read ? 'unavailable' : 'locked' }
   const prior = saved && observe(saved, state)
   // A hold, a proven read or a conflict is final for sending. Only an unissued preview is still open.

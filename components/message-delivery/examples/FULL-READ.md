@@ -35,6 +35,8 @@ function witnessed(original: Direction, turn: { id: string, session: string, att
 - **When** · `atMs` is the time when the text was in the turn's input, on the clock of the delivery record. The time of the lookup would hide a late read or excuse an early one.
 - **Route** · `key.route` stays the route of the original ping or hold. The read has no route of its own.
 - **Access** · The origin checks access when it discloses the text. Losing access later hides the receipt but does not undo the read.
+- **Grant** · Set `readUntilMs` only from a grant for the exact original direction that is requested, also after a replacement. A grant for the new worker, session or message version is not enough. `deliver` cannot check this, because it still shows a saved direction when `origin` has changed.
+- **Origin** · If `origin` does not match the requested direction, leave `readUntilMs` out. The answer is then `locked`. Never change the request or the saved key to make them match. `readReceipt` answers `locked` for a mismatch by itself.
 
 Pass the observation to `deliver` with `operation: 'reconcile'`. It never sends.
 
@@ -49,9 +51,10 @@ Pass the observation to `deliver` with `operation: 'reconcile'`. It never sends.
 | Read after the deadline | `consumed`, and `missed` stays true |
 | A hold that was saved without a time | `held`. Do not fill in a time later |
 | Read of a message whose body was sent | No change. The evidence of that delivery decides |
+| A damaged record, for example an unsent preview with traces of a hold or a read | `unavailable`. It is not repaired, counted or sent |
 | Read before the first decision | It neither counts nor stops the first send |
 
-`accepted` stays a separate, explicit statement by the same turn. Text in a turn does not show that anyone understood or started it. After a full read, no later setting, worker or retry sends the message.
+`accepted` stays a separate, explicit statement by the same turn. If it arrives before the proof of the read, it is not kept. Keep it yourself and pass it again together with the `pulled` observation or later. Never guess it from the read, and never wake the worker to get it again. Text in a turn does not show that anyone understood or started it. After a full read, no later setting, worker or retry sends the message.
 
 ## Limits
 

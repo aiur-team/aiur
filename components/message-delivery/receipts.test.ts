@@ -783,6 +783,74 @@ test('a read cannot settle a body that was sent, and a read before the first dec
   assert.equal(early.sent.length, 1)
 })
 
+test('only a clean preview can be sent later. Traces of a hold or a read stop it in every operation', () => {
+  function preview() {
+    const host = fixture()
+    host.live.adapter.queue = false
+    assert.equal(deliver(submit, host.connect()), 'unavailable')
+    const [id, saved] = [...host.journal.entries()][0]!
+    assert.ok(saved && !saved.issued && saved.status.receipt === 'unknown')
+    host.live.nowMs = 8
+    host.live.adapter.queue = true
+    host.live.settings = { ...host.live.settings, mode: 'steer', revision: 2 }
+    return { ...host, id, saved }
+  }
+  const clean = preview()
+  assert.equal(status(deliver(inspect, clean.connect())).receipt, 'unknown')
+  assert.equal(status(deliver({ ...submit, settingsRevision: 2 }, clean.connect())).receipt, 'unknown')
+  assert.deepEqual(clean.sent, [{ key: x, action: 'steer' }])
+
+  const turn = { turn: 't1' }, traces: { [field: string]: unknown, status?: object }[] = [
+    ...[-1, 0, 5, 8, 9, 6.5, NaN].map(heldAtMs => ({ heldAtMs })), { consumedAtMs: 6 }, { deliveredAtMs: 6 }, { readByMs: NaN },
+    { issued: { action: 'queue', atMs: 9 } }, { issued: { action: 'other', atMs: 5 } },
+    { status: turn }, { status: { ...turn, acceptedTask: 'fix' } }, { status: { acceptedTask: 'fix' } }, { status: { taskConflict: true } },
+    { status: { missed: undefined } }, { status: turn, consumedAtMs: 6 }, { status: turn, consumedAtMs: 6, heldAtMs: 5 },
+  ]
+  for (const trace of traces) for (const facts of [[], [pulled], [pulled, fix], [consumed]] as Observation[][]) {
+    const { live, connect, journal, sent, id, saved } = preview(), name = JSON.stringify([trace, facts.map(fact => fact.kind)])
+    const damaged = { ...saved, ...trace, status: { ...saved.status, ...trace.status } } as typeof saved
+    journal.set(id, structuredClone(damaged))
+    live.observations = facts
+    assert.equal(readReceipt(x, { ...live, lookup: 'existing', saved: damaged }), 'unavailable', name)
+    for (const request of [inspect, submit, { ...submit, settingsRevision: 2 }]) assert.equal(deliver(request, connect()), 'unavailable', name)
+    live.readUntilMs = 8
+    // An unusable deadline already stops before the access check.
+    assert.equal(deliver(inspect, connect()), 'readByMs' in trace ? 'unavailable' : 'locked', name)
+    assert.deepEqual([...journal.values()], [damaged], name)
+    assert.deepEqual(sent, [], name)
+  }
+})
+
+test('after a replacement, only a grant for the original direction shows or records its read', () => {
+  const { live, connect, journal, sent } = waiting('mute')
+  Object.assign(live, { nowMs: 8, origin: y, current: y, observations: [pulled] })
+  const saved = structuredClone([...journal.values()][0]!)
+  assert.equal(readReceipt(x, { ...live, lookup: 'existing', saved }), 'locked')
+  assert.equal(readReceipt(x, { ...live, origin: x, readUntilMs: undefined, lookup: 'existing', saved }), 'locked')
+  assert.deepEqual(readReceipt(x, { ...live, origin: x, lookup: 'existing', saved }), { receipt: 'consumed', missed: false })
+  assert.equal(status(deliver(inspect, connect())).turn, 't1')
+  Object.assign(live, { readUntilMs: undefined })
+  assert.equal(deliver(inspect, connect()), 'locked')
+  assert.deepEqual(sent, [])
+})
+
+test('an acceptance before the proven read is not kept. It counts when it is replayed with the read or after it', () => {
+  for (const start of ['ping', 'mute'] as const) for (const together of [true, false]) {
+    const { live, connect, sent } = waiting(start), before = structuredClone(sent)
+    const check = (...facts: Observation[]) => {
+      live.observations = facts
+      const { receipt, turn, acceptedTask } = status(deliver(inspect, connect()))
+      return [receipt, turn, acceptedTask]
+    }
+    live.nowMs = 8
+    assert.deepEqual(check(fix), ['held', undefined, undefined])
+    if (!together) assert.deepEqual(check(pulled), ['consumed', 't1', undefined])
+    assert.deepEqual(check(...together ? [fix, pulled] : [fix]), ['consumed', 't1', 'fix'])
+    assert.equal(status(deliver(submit, connect())).acceptedTask, 'fix')
+    assert.deepEqual(sent, before)
+  }
+})
+
 // A bounded replay. The names say what really happened. The answers follow from the promise, not from the code.
 const happened = {
   first: pulled, reread: { ...pulled, turn: 't2', atMs: 8 }, late: { ...pulled, turn: 't3', atMs: 11 }, twin: { ...pulled, turn: 't4' },
