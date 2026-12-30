@@ -89,7 +89,7 @@ function endpoint() {
 test('show every wait to its person, apply routine permission once and recheck before a reminder', () => {
   const { ask, login, requests } = studio()
   ask('layout', 'routine')
-  ask('spacing', 'routine')
+  const spacing = ask('spacing', 'routine')
   ask('approval', 'review')
   ask('funds', 'spending')
   const stopped = ask('held', 'hold', 'unreachable')
@@ -124,12 +124,17 @@ test('show every wait to its person, apply routine permission once and recheck b
 
   const approval = refs.find(row => row.object === 'approval')
   assert.ok(approval.reminderDue)
+  let human
   const reply = () => {
-    const human = answers.respond({ transact: (_, run) => run(requests, { kind: 'user', id: user }) },
+    human = answers.respond({ transact: (_, run) => run(requests, { kind: 'user', id: user }) },
       { request_id: 'approval', revision: 1, key: 'mine', choice: 'change' })
-    assert.equal(human.choice, 'change')
   }
   assert.equal(remind(replacement, approval, reply), 'unavailable')
+  const recorded = requests.history.get('approval')[0].command
+  assert.deepEqual(human, { ...recorded, request_id: 'approval', revision: 1 })
+  assert.equal(human.choice, 'change')
+  assert.equal(human.responder, user)
+  assert.ok(requests.notifications.has(human.receipt))
   assert.equal(remind(replacement, approval), undefined)
   const gone = login()
   const funds = refs.find(row => row.object === 'funds')
@@ -144,6 +149,13 @@ test('show every wait to its person, apply routine permission once and recheck b
   assert.equal(remind(login(false), held), undefined)
   assert.deepEqual(pings.map(p => p.action), ['ping'])
   assert.deepEqual(replacement.see().rows.map(r => r.link.object).sort(), ['funds', 'held'])
+  delete requests.history.get('spacing')[0].command
+  const retained = structuredClone(requests)
+  assert.equal(login().apply(lost), 'incomplete')
+  spacing.kind = 'hold'
+  assert.ok(login().see().rows.some(r => r.link.object === 'spacing'))
+  assert.equal(remind(login(), lost), undefined)
+  assert.deepEqual(requests, retained)
   requests.gaps.push('history missing')
   assert.equal(replacement.see().gaps[0].kind, 'source')
   assert.equal(remind(replacement, funds), undefined)

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { request as questions, type Project } from './open.ts'
 import { request as commands, type Command, type Responder } from './respond.ts'
 import { intact } from './review.ts'
-import { snapshot } from './submission.ts'
+import { missingAnswer, missingAnswers, snapshot } from './submission.ts'
 
 /** One addressed revision. The caller supplies no answer, policy or authority. */
 export type WaitKey = { project: string, user: string, object: string, revision: number }
@@ -62,10 +62,10 @@ function matchesOpening(s: WaitContext, entry: Entry) {
     createHash('sha256').update(JSON.stringify(q.options)).digest('hex') === optionsHash
 }
 
-function permission(s: WaitContext, entry: Entry, policy?: FollowUp): StandingInstruction | Reason {
+function permission(s: WaitContext, entry: Entry, policy?: FollowUp, missing?: ReadonlySet<Entry>): StandingInstruction | Reason {
   const { input: q, receipt } = entry
   if (!policy || s.requests.gaps.length || !time(entry.createdMs) || entry.createdMs > s.nowMs) return 'incomplete'
-  if (!matchesOpening(s, entry)) return 'incomplete'
+  if (missingAnswer(s.requests, entry, missing) || !matchesOpening(s, entry)) return 'incomplete'
   if (q.review !== undefined) return 'review'
   if (policy.kind === 'hold' || policy.kind === 'review' || policy.kind === 'spending') return policy.kind
   if (policy.kind !== 'routine') return 'incomplete'
@@ -91,6 +91,7 @@ export function listWaits(host: WaitAuthority) {
       project: s.project, transact: (_, run) => run(s.requests, s.user, s.nowMs),
     }, { limit: Number.MAX_SAFE_INTEGER })
     if (typeof page === 'string') return 'unavailable'
+    const missing = missingAnswers(s.requests)
     const items: Wait[] = []
     for (const { request_id: object, revision, createdMs } of page.items) {
       const rows = s.requests.history.get(object)!
@@ -98,7 +99,7 @@ export function listWaits(host: WaitAuthority) {
       if (q.responder.user !== s.user || !q.blocking) continue
       if (q.blocking !== true || !text(q.requiredEffect?.step) || revision !== rows.length) return 'unavailable'
       const policy = s.followUps.get(entry.receipt.receipt)
-      const grant = permission(s, entry, policy)
+      const grant = permission(s, entry, policy, missing)
       const route = policy?.route === 'reachable' || policy?.route === 'unreachable' ? policy.route : 'unknown'
       const remindAtMs = time(policy?.remindAtMs) ? policy.remindAtMs : null
       const reminderDue = route === 'reachable' && remindAtMs !== null && remindAtMs <= s.nowMs &&

@@ -68,6 +68,17 @@ test('one current standing instruction records one Command and one notification 
   assert.ok(f.requests.notifications.has(saved.receipt))
 })
 
+test('reading a saved answer and recovering it by key do not enumerate the project', () => {
+  const f = fixture()
+  const saved = applyStanding(f.host, target)
+  assert.ok(typeof saved === 'object')
+  f.requests.receipts.values = () => assert.fail('scanned all receipts')
+  f.requests.notifications.values = () => assert.fail('scanned all notifications')
+  const view = request.read({ transact: (_, run) => run(f.requests, target.user, 50) }, target.object)
+  assert.ok(typeof view === 'object')
+  assert.deepEqual(applyStanding(f.host, target), saved)
+})
+
 test('recheck every grant field, the authenticated signer and the live policy when writing', () => {
   const wrong = [
     { kind: 'preference' }, { id: '' }, { project: 'other' }, { user: 'guest' }, { executor: 'owner' },
@@ -143,7 +154,46 @@ test('a damaged visual answer stays visible for repair without reminding the per
   assert.equal(applyStanding(f.host, key), 'incomplete')
   row.reviewCommand!.optionsHash = row.optionsHash
   assert.equal(read(), undefined)
+  delete row.reviewCommand
+  assert.equal(read()?.reminderDue, false)
+  assert.equal(applyStanding(f.host, key), 'incomplete')
   assert.equal(f.requests.notifications.size, 3)
+})
+
+test('a missing answer leaves a visible gap while either record survives', () => {
+  for (const kept of ['both', 'receipt', 'notification']) {
+    const f = fixture()
+    const call = { request_id: 'layout', revision: 1, key: 'human', choice: 'wide' }
+    const human = () => answer.respond({ transact: (_, run) => run(f.requests, { kind: 'user', id: target.user }) }, call)
+    const saved = human()
+    assert.ok(typeof saved === 'object')
+    delete f.requests.history.get('layout')![0].command
+    if (kept === 'receipt') f.requests.notifications.delete(saved.receipt)
+    if (kept === 'notification') {
+      for (const [id, receipt] of f.requests.receipts)
+        if (receipt.receipt === saved.receipt) f.requests.receipts.delete(id)
+    }
+    f.add({ request_id: 'caption', key: 'other' })
+    const due = () => {
+      const list = listWaits(f.host)
+      assert.ok(typeof list === 'object')
+      return list.items.find(r => r.object === 'layout')!
+    }
+    const before = structuredClone(f.requests)
+    f.policy.kind = 'hold'
+    assert.equal(due().reminderDue, false)
+    f.policy.kind = 'routine'
+    assert.equal(due().decision, 'incomplete')
+    assert.equal(applyStanding(f.host, target), 'incomplete')
+    assert.equal(request.read({ transact: (_, run) => run(f.requests, target.user, 5) }, 'layout'), 'unavailable')
+    assert.equal(human(), 'unavailable')
+    call.key = 'other reader'
+    assert.equal(human(), 'unavailable')
+    assert.deepEqual(f.requests, before)
+    assert.ok(typeof applyStanding(f.host, { ...target, object: 'caption' }) === 'object')
+    f.add({ key: 'next', revision: 2 })
+    assert.ok(typeof applyStanding(f.host, { ...target, revision: 2 }) === 'object')
+  }
 })
 
 test('a review from the future or with changed choices cannot trigger a reminder', () => {
@@ -256,7 +306,14 @@ function compare(weak?: Weak) {
         f.policy.route = reachable ? 'reachable' : 'unreachable'
         if (humanFirst) answer.respond({ transact: (_, run) => run(f.requests, { kind: 'user', id: target.user }) },
           { request_id: 'layout', revision: 1, choice: 'wide', key: 'first' })
-        if (humanFirst && weak === 'overwrite a person') delete f.requests.history.get('layout')![0].command
+        if (humanFirst && weak === 'overwrite a person') {
+          // A host that loses every trace and reports no gap is indistinguishable from an unanswered question.
+          const row = f.requests.history.get('layout')![0]
+          const receipt = row.command!.receipt
+          delete row.command
+          f.requests.notifications.delete(receipt)
+          for (const [k, v] of f.requests.receipts) if (v.receipt === receipt) f.requests.receipts.delete(k)
+        }
         if (!complete && weak !== 'gaps are safe') f.requests.gaps.push('missing')
         const before = f.requests.notifications.size
         const expected = delegated && current && complete && policy === 'routine' && grant === 'current' && !humanFirst

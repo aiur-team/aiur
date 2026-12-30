@@ -31,6 +31,7 @@ Pass the page directly to the Inbox requests reader for this project. A route ca
 - Retry a lost reply with the same reference. A matching authorized retry recovers the Command. A human answer that already won stays in place. Re-read after a conflict.
 - Treat `reminderDue` as a hint. At dispatch, recheck the schedule, recipient, access and open revision under the same lock. A route becoming available does not prove delivery. Never send an answered reminder from a cached page.
 - If a review no longer matches its saved choices or answer, show it as incomplete. Reconcile the original record before reminding anyone.
+- A retry receipt or notification for a missing answer blocks a new choice and any reminder. Request checks the retained records once per list. If the host loses every trace, it must mark the gap.
 
 ## Run the example
 
