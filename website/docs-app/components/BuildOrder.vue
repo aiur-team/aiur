@@ -126,7 +126,7 @@ onBeforeUnmount(() => {
         <a href="https://github.com/aiur-team/aiur/blob/1b55e3546f5c88527a39357f55caa20446f679c5/docs/research/2026-12-27-v0-outcomes/maintainers.md#second-pickup">Read the test notes ↗</a>
       </aside>
     </template>
-    <iframe v-else-if="src" ref="board" title="Aiur V1 build dashboard" :src="src" />
+    <iframe v-else-if="src" ref="board" class="ticket-board" title="Aiur V1 build dashboard" :src="src" />
     <noscript>JavaScript is required for the dashboard. <a href="https://github.com/aiur-team/aiur/tree/v1">Read the V1 plan.</a></noscript>
   </main>
 </template>
@@ -183,6 +183,8 @@ onBeforeUnmount(() => {
 .case a{color:var(--vp-c-brand-1);font-weight:550}
 .build-example iframe{display:block;width:100%;height:max(650px,calc(100dvh - 245px));border-radius:14px;
   border:1px solid var(--vp-c-divider);background:var(--vp-c-bg-soft)}
+/* Keep the ticket drawer below the docs navigation even at the end of a zoomed page. */
+.ticket-board{max-height:max(160px,calc(100svh - var(--vp-nav-height,64px) - 24px))}
 .build-example :deep(.guide-heading>p){max-width:85ch}
 .agent-notes{margin-bottom:1rem;color:var(--vp-c-text-2);font-size:.94rem}
 .agent-notes a{color:var(--vp-c-brand-1)}
