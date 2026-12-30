@@ -41,4 +41,19 @@ For [Message Delivery](../../message-delivery/receipts.ts), retain the entry's `
 
 Omitting `priority` preserves the existing digest and records no setter history. In a queue tracking setters, reserve that path for automatic reorders or invalidate the affected setter records in the same transaction as a manual reorder. Withhold further priority changes for those keys until the owner can supply fresh evidence. Never infer a setter from queue position.
 
-The [SQLite test](../src/priority.test.ts) exercises mixed manual edits and restart with simulated grants in one process. Installed delivery and observed use remain with #10235.
+The [SQLite test](../src/priority.test.ts) exercises mixed manual edits and restart with simulated grants in one process.
+
+## Try an interrupted delivery
+
+Run `node scripts/packages/check.mts group-queue message-delivery` with the [local toolchain](../../../TESTING.md). The [installed caller](../../../scripts/packages/cases/priority-notice.handoff.test.mjs) pins the route for A during the edit. A second edit makes somebody else the current setter. The first notice still goes to A’s original setter or stays withheld.
+
+| Interruption | Safe next step |
+| --- | --- |
+| No reply to the queue edit | Replay the original request. Check access and the approved direction again under the guard. |
+| Issuance saved, endpoint response missing | Reconcile at the same address. The host may have stopped before or after submitting. Keep the outcome unknown without evidence. |
+| Endpoint confirms delivery | Show delivered. Count a read only on evidence from the exact recipient turn. |
+| Grant, generation or route changes | Withhold the notice and its status. Never redirect a historical notice to a replacement. |
+
+The notice host requires both read and send permission even for a status check. Check both deadlines under the lock before passing evidence to Delivery. A delivery record can otherwise change even when the caller cannot read it. Compare the ticket’s current project and generation with the saved notice. Use the original setter even if a later edit changed who sets priority now.
+
+The example serializes a local SQLite writer and a simulated endpoint. A real host must keep authority current through submission. This shows at most one attempt. It cannot guarantee arrival, human attention or progress on the request. Field checks remain open in [#10235](https://github.com/aiur-team/aiur/issues/10235).
