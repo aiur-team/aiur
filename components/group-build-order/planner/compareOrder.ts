@@ -27,26 +27,30 @@ export function compareOrder(snapshot: RankedOrder, reader: OrderReader | null) 
   const invalid = { kind: 'invalid' } as const
   if (!snapshot || !reader || ![reader.project, reader.revision, reader.grant].every(key)
     || !matches(snapshot, reader) || !distinct(reader.readable)) return denied
-  const { revision, observedMs, evidence } = snapshot
+  const { revision, observedMs, evidence, rows: input } = snapshot
   const { asOfMs, maxAgeMs } = reader
+  if (!ms(asOfMs) || !ms(maxAgeMs)) return invalid
   if (evidence !== undefined) {
     if (!evidence || !matches(evidence, reader)) return denied
     if (!ms(evidence.observedMs) || evidence.observedMs > asOfMs
       || !distinct(evidence.landed) || !distinct(evidence.live)) return invalid
   }
-  if (!ms(asOfMs) || !ms(maxAgeMs) || !ms(observedMs) || observedMs > asOfMs
-    || !Array.isArray(snapshot.rows)) return invalid
+  if (!ms(observedMs) || observedMs > asOfMs || !Array.isArray(input)) return invalid
   const readable = new Set(reader.readable)
-  for (const row of snapshot.rows) {
-    if (!row || !readable.has(row.id)) return denied
-    if (!Number.isSafeInteger(row.rank) || (row.closed !== undefined && typeof row.closed !== 'boolean')
-      || (row.needs !== null && !distinct(row.needs))) return invalid
+  const ranked: Ticket[] = []
+  for (const row of input) {
+    if (!row) return denied
+    const { id, rank, closed, needs } = row
+    if (!readable.has(id)) return denied
+    if (!Number.isSafeInteger(rank) || (closed !== undefined && typeof closed !== 'boolean')
+      || (needs !== null && !distinct(needs))) return invalid
+    ranked.push({ id, rank, closed, needs })
   }
   const stale = asOfMs - Math.min(observedMs, evidence?.observedMs ?? observedMs) > maxAgeMs
   const landed = new Set(evidence?.landed), live = new Set(evidence?.live)
   const delivery = (id: string): Delivery =>
     stale || !landed.has(id) ? 'unknown' : live.has(id) ? 'live' : 'landed'
-  const ranked: readonly Ticket[] = snapshot.rows.toSorted((a, b) => a.rank - b.rank)
+  ranked.sort((a, b) => a.rank - b.rank)
   const rows = ranked.map(({ id, rank, closed }) => ({ id, rank, closed: closed ?? null, delivery: delivery(id) }))
   const byId = new Map(rows.map(({ id, closed }, index) => [id, { index, closed }]))
   for (const id of [...landed, ...live]) if (!byId.has(id)) return denied
@@ -73,7 +77,7 @@ export function compareOrder(snapshot: RankedOrder, reader: OrderReader | null) 
   }
 
   const view = { revision, observedMs, evidenceObservedMs: evidence?.observedMs ?? null, stale,
-    counts: { input: snapshot.rows.length, output: rows.length }, rows, conflicts }
+    counts: { input: input.length, output: rows.length }, rows, conflicts }
   const hold = (ticket: string, on: string) => ({
     ticket, on, reason: stale ? 'stale evidence' : byId.get(on)?.closed ? 'closed without landing evidence' : 'unverified',
   } as const)

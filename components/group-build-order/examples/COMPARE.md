@@ -45,7 +45,9 @@ JS
 
 ## Host responsibilities
 
-- Authorize each read independently. Supply a trusted `OrderReader` with the exact
+- The authorized host supplies the snapshot and reader as stable, JSON-shaped
+  values. Use nonnegative safe integers for all times and ages in milliseconds.
+  Authorize each read independently. Supply a trusted `OrderReader` with the exact
   project, revision, current access generation (`grant`, a label only) and readable
   IDs. Pass `null` after revocation. A mismatch or unauthorized row returns only
   `{ kind: 'denied' }`. Discard any prior view. Strip private fields before sending

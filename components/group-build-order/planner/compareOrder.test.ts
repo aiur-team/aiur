@@ -26,6 +26,22 @@ test('display rank survives the opposite dependency and a tracker closure leaves
 
 const proof = { ...pin, observedMs: 95, landed: ['11'], live: [] }
 
+test('a malformed JSON clock is invalid before any comparison with evidence', () => {
+  const reader = { ...viewer, asOfMs: JSON.parse('{"toString":null}') }
+  assert.deepEqual(compareOrder(plan, reader), { kind: 'invalid' })
+  assert.deepEqual(compareOrder({ ...plan, evidence: proof }, reader), { kind: 'invalid' })
+})
+
+test('the projected row uses the same ID that passed the access check', () => {
+  let reads = 0
+  const row = { ...ten, get id() { return ++reads === 1 ? ten.id : 'changed' } }
+  const result = compareOrder({ ...plan, rows: [eleven, row] }, viewer)
+  assert.equal(result.kind, 'compared')
+  assert.deepEqual(result.rows.map(item => item.id), ['10', '11'])
+  assert.deepEqual(result.waves, [['11'], ['10']])
+  assert.equal(reads, 1)
+})
+
 test('only fresh evidence of this revision settles a dependency. Landing alone never implies live', () => {
   for (const live of [[], ['11']]) {
     const result = compareOrder({ ...plan, evidence: { ...proof, live } }, viewer)
