@@ -13,19 +13,27 @@ The optional entry reads two snapshots. It never edits rank, starts work or send
 
 ## Give Triggers one source
 
-The host registers a check with `sources: ['queue coverage']`. Keep the same project, check, UTC window and run name when recovering a lost reply.
+Call `coverageCheck` once with the host’s authorized project, queue, idle limit and schedule name. Register the returned `check` with [Triggers](../../group-triggers/examples/AUDIT.md) under that project with `sources: ['queue coverage']`. Invalid settings return `undefined`. Reuse the same binding for the source and for every retry.
 
 ```js
-import { readWorkCoverage } from '@aiur/group-queue/coverage'
+import { coverageCheck } from '@aiur/group-queue/coverage'
 import { runCheck } from '@aiur/group-triggers/audit'
 
-function scan(request, store, queue, reader, clock) {
-  return runCheck(request, store, async () => {
-    const result = readWorkCoverage({ project: request.project, queue, fromMs: clock() }, reader)
+const review = coverageCheck({ project: 'orchard', queue: 'main' }, 'daily-v1')
+if (!review) throw Error('Invalid queue review')
+
+function scan({ windowUtcMs, run }, store, reader, clock) {
+  const { project, check } = review
+  return runCheck({ project, check, windowUtcMs, run }, store, async () => {
+    const result = review.read(clock(), reader)
     return result.kind === 'denied' ? [] : [result.reading]
   })
 }
 ```
+
+- **Lost reply** · Keep the original window, run and settings. Triggers can replay a receipt without reading the source. Check the caller’s rights to that exact promise inside every store transaction, including replay and save. A check name grants no access.
+- **New queue or idle limit** · Register a new promise. Both change the check name. The default and an explicit 48 hours name the same policy.
+- **New schedule** · Give it a new registration name, even if returning to an earlier policy. Retire the previous promise at a future window. Keep its history and mapping available for authorized retries. This also applies when migrating a manual check name.
 
 An absent source or `items: null` keeps a gap. A complete reading with `items: []` means no current findings. Retry an incomplete run under a fresh name within the deadline. Triggers compares with the last complete result and saves the receipt. It owns that journal.
 
@@ -33,6 +41,6 @@ The authorized caller can show `waits` and `findings` locally. Only opaque episo
 
 ## Replay offline
 
-Run `node scripts/packages/check.mts group-queue group-triggers` with the [local toolchain](../../../TESTING.md#check-a-package). The [installed caller](../../../scripts/packages/cases/queue-coverage.handoff.test.mjs) reloads a serialized journal after a lost reply. A lost page, denied read and stale binding never clear the prior findings. Only one changed receipt contains findings. A complete read after restoration and progress records zero.
+Run `node scripts/packages/check.mts group-queue group-triggers` with the [local toolchain](../../../TESTING.md#check-a-package). The [installed caller](../../../scripts/packages/cases/queue-coverage.handoff.test.mjs) reloads a serialized journal after a lost reply. A lost page, denied read and stale binding never clear the prior findings. Only one changed receipt for this episode contains findings. A separate example changes the queue and the idle limit in turn. Even after a lost reply, neither change can reuse the original receipt. A complete read after restoration and progress records zero.
 
 The example simulates the store, clock, logins and source facts. The host still owes truthful snapshots, durable transactions and any downstream delivery. Live integration and field checks remain with #10235 and #10239.

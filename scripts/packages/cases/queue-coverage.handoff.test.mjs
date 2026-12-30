@@ -2,12 +2,14 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { deserialize, serialize } from 'node:v8'
 import { readQueueGroups } from '@aiur/group-queue/queue'
-import { readWorkCoverage } from '@aiur/group-queue/coverage'
+import { coverageCheck } from '@aiur/group-queue/coverage'
 import { auditChecks, runCheck } from '@aiur/group-triggers/audit'
 
 test('a restarted daily check preserves Queue findings through lost pages and only clears after a complete read', async () => {
+  await checkIdentity()
   const hour = 3_600_000, day = 24 * hour, firstUtcMs = 4 * day
-  const project = 'orchard', queue = 'main', check = 'daily coverage', sources = ['queue coverage']
+  const project = 'orchard', queue = 'main', sources = ['queue coverage']
+  const bound = coverageCheck({ project, queue }, 'daily coverage'), { check } = bound
   const promise = { period: 'daily', firstUtcMs, withinMs: 6 * hour, sources, runs: [], looks: new Map(), clockMs: 0 }
   let bytes = serialize({ checks: new Map([[check, promise]]) })
   let ms = firstUtcMs, login = 'first timer', lost = true, reads = 0
@@ -38,7 +40,7 @@ test('a restarted daily check preserves Queue findings through lost pages and on
       assert.deepEqual(names, sources)
       reads++
       const page = () => ({ queue, project, revision: head.revision, workRevision, grant: login, readMs: ms })
-      const report = readWorkCoverage({ queue, project, fromMs: ms }, {
+      const report = bound.read(ms, {
         current: () => allowed ? { ...page(), nowMs: ms, expiresAtMs: windowUtcMs + day } : null,
         order() {
           const groups = readQueueGroups({ project, queue, expected: head.revision },
@@ -96,3 +98,73 @@ test('a restarted daily check preserves Queue findings through lost pages and on
   assert.deepEqual(runs.filter(row => row.result === 'changed' && row.found), [retry.receipt])
   assert.doesNotMatch(JSON.stringify(runs), /apple|pear|plum|private/)
 })
+
+async function checkIdentity() {
+  const project = 'orchard', registration = 'daily', day = 86_400_000
+  const firstUtcMs = 10 * day, withinMs = day / 2, sources = ['queue coverage']
+  const question = (queue, idleMs) => coverageCheck({ project, queue, idleMs }, registration)
+  const main = question('main'), other = question('other'), slower = question('main', 20 * day)
+  const create = () => ({ period: 'daily', firstUtcMs, withinMs, sources, runs: [], looks: new Map(), clockMs: 0 })
+  let bytes = serialize({ checks: new Map([main, other, slower].map(q => [q.check, create()])) })
+  let ms = firstUtcMs, reads = 0, lose = true, allowed = true, revokeDuringRead = false
+  const store = (scope, watching = false) => ({ transact(asked, decide) {
+    const valid = (allowed || scope.check === other.check) && asked === scope.project && asked === project
+    if (!valid) return decide({ checks: new Map() }, { access: 'denied' })
+    const journal = deserialize(bytes)
+    const checks = new Map([[scope.check, journal.checks.get(scope.check)]])
+    const now = watching ? { caller: 'observer', access: 'read' } : { caller: 'timer', access: 'write' }
+    const result = decide({ checks }, { ...now, ms, grant: 'one', independent: watching })
+    bytes = serialize(journal)
+    if (lose && result.kind === 'saved') { lose = false; throw Error('lost reply') }
+    return result
+  } })
+  async function run(scope, index = 0, registered = scope) {
+    const windowUtcMs = firstUtcMs + index * day
+    ms = windowUtcMs + day / 4
+    const request = { project: registered.project, check: registered.check, windowUtcMs, run: 'wake' }
+    return runCheck(request, store(registered), async () => {
+      reads++
+      const page = { queue: scope.queue, project, revision: 'order', workRevision: 'items', grant: 'one', readMs: ms, complete: true }
+      const binding = { work: 'private key', generation: 'first' }
+      const item = { ...binding, membership: 'original', state: 'eligible',
+        eligibleSinceMs: scope.queue === 'main' ? 0 : firstUtcMs, progressMs: null }
+      const result = scope.read(ms, {
+        current: () => ({ ...page, nowMs: ms, expiresAtMs: ms + day }),
+        order: () => ({ ...page, order: [item.work], holds: [], bindings: [binding] }),
+        tracked: () => ({ ...page, items: [item] }),
+      })
+      if (revokeDuringRead) allowed = false
+      return [result.reading]
+    })
+  }
+  await assert.rejects(run(main), /lost reply/)
+  // A caller reusing the original name for a second queue sees the wrong receipt without reading any page.
+  const mistaken = await run(other, 0, main)
+  assert.equal(mistaken.kind, 'already saved')
+  assert.equal(mistaken.receipt.found, 1)
+  assert.equal(reads, 1)
+  const differentQueue = await run(other)
+  assert.equal(differentQueue.kind, 'saved')
+  assert.equal(differentQueue.receipt.found, 0)
+  assert.equal((await run(slower)).receipt.found, 0)
+  allowed = false
+  assert.equal((await run(main)).kind, 'denied')
+  assert.equal((await run(other)).receipt.found, 0)
+  allowed = true
+  const retry = await run(question('main', 2 * day))
+  assert.equal(retry.kind, 'already saved')
+  assert.equal(retry.receipt.found, 1)
+  assert.equal(reads, 3)
+  revokeDuringRead = true
+  assert.equal((await run(main, 1)).kind, 'denied')
+  allowed = true
+  revokeDuringRead = false
+  assert.equal((await run(other, 1)).receipt.result, 'unchanged')
+  assert.equal((await run(main, 1)).receipt.result, 'unchanged')
+  ms = firstUtcMs + 3 * day
+  const history = auditChecks({ project, check: main.check }, store(main, true))
+  assert.equal(history.kind, 'audit')
+  assert.deepEqual(history.windows.map(w => w.result), ['changed', 'unchanged', 'missed'])
+  assert.equal(history.windows[1].runs.length, 1)
+  assert.doesNotMatch(JSON.stringify(history), /private key|main|other/)
+}
