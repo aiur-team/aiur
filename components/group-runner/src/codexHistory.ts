@@ -20,8 +20,9 @@ const id = (value: unknown): value is string => validAttemptKey(value)
 
 /** @internal Recognize the two observed first-turn replies. Only thread/read supplies history. */
 export function startedId(result: unknown) {
-  if (!object(result) || !object(result.turn) || !id(result.turn.id)) return
-  const { id: turnId } = result.turn
+  if (!object(result) || !object(result.turn)) return
+  const turnId = result.turn.id
+  if (!id(turnId)) return
   const turn = {
     id: turnId, rootTurnId: turnId, items: [], itemsView: 'notLoaded', status: 'inProgress',
     error: null, startedAt: null, completedAt: null, durationMs: null,
