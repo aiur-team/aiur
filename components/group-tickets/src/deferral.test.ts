@@ -725,6 +725,82 @@ test('a hold whose receipt got lost ends on its fact, and its rank stays unclear
   assert.deepEqual(['unclear' in last && last.unclear?.toSorted(), 'restore' in last], [['v2', 'v3'], false])
 })
 
+test('a rebuilt receipt has no place in the order, so an applied version never settles it', async () => {
+  for (const newer of [false, true]) {
+    const w = world(), later = { kind: 'date', atMs: 5_000 } as const
+    w.defer({ key: 'z' })
+    w.defer({ key: 'a' })
+    w.state.priority.rank = 90
+    w.happens(release5)
+    assert.equal(w.queue(await w.check()), 'applied v3')
+    w.state.priority = { ...w.state.priority, rank: 7, ...(newer && { decision: 'p2' }) }
+    assert.equal(w.defer({ key: 'b', end: later }).status, 'held')
+    const [version] = w.held()
+    // The first place is free again, but the lost receipt of the active hold had the third one.
+    for (const key of ['z', 'b']) w.state.deferralReceipts.delete(key)
+    w.state.priority.rank = 90
+    w.state.atMs = 5_000
+    const found = { status: 'checked', ended: [], waiting: [], unclear: [version], nextCheckAtMs: 5_000 + 5 * minute }
+    assert.deepEqual(await w.check(), { ...found, ended: [version] })
+    reload(w)
+    assert.deepEqual([await w.check(), w.defer({ key: 'new' }), currentProposal(w.state)], [found, { status: 'uncertain' }, undefined])
+    assert.deepEqual([...w.state.deferralReceipts.values()].filter(receipt => receipt.rebuilt).map(({ ended }) => ended?.settled), [undefined])
+  }
+})
+
+test('evidence that contradicts itself is refused before anything is settled, and only for its own decision', async () => {
+  const setup = async () => {
+    const w = world()
+    w.happens(release5)
+    // x belongs to an older decision.
+    for (const key of ['x', 'a', 'b', 'c']) {
+      w.state.priority.decision = key === 'x' ? 'p0' : 'p1'
+      w.defer({ key })
+      await w.check()
+    }
+    const saved = (key: string) => w.state.deferralReceipts.get(key)!
+    w.state.priority = { rank: 90, decision: 'p1', applied: { scope: 'team/repo', ref: 'T', generation: '3', version: saved('b').version, decision: 'p1' } }
+    return { w, saved }
+  }
+  type Saved = Awaited<ReturnType<typeof setup>>['saved']
+  const spoil: [string, (saved: Saved) => void][] = [
+    ['a link against the positions', saved => { saved('a').intent.revision = saved('c').version }],
+    ['the same through a renewal', saved => { saved('a').intent.replaces = saved('c').version }],
+    ['a link to itself', saved => { saved('a').intent.revision = saved('a').version }],
+    ['an older decision that names a newer hold', saved => { saved('x').intent.revision = saved('a').version }],
+    ['a link to an older decision with a later position', saved => { saved('a').intent.revision = saved('x').version; saved('x').position = 9 }],
+    ['one position twice', saved => { saved('a').position = 4 }],
+    ['the position of the applied one twice', saved => { saved('a').position = 3 }],
+    ['an applied one that never ended', saved => { delete saved('b').ended }],
+    ['one version twice', saved => { saved('a').version = saved('c').version }],
+  ]
+  const intact = await setup()
+  assert.equal(currentProposal(intact.w.state)?.version, intact.saved('c').version)
+  // Also if nothing else is open: the older one is not settled by a broken link.
+  const pair = await setup()
+  pair.w.state.deferralReceipts.delete('c')
+  pair.saved('a').intent.revision = pair.saved('a').version
+  const alone = await pair.w.check()
+  assert.deepEqual(['unclear' in alone && alone.unclear, pair.saved('a').ended?.settled], [[pair.saved('a').version], undefined])
+  for (const [name, change] of spoil) for (const rows of orders(['x', 'a', 'b', 'c'])) {
+    const { w, saved } = await setup()
+    change(saved)
+    reload(w, all => rows.map(key => all.find(([other]) => other === key)!))
+    const before = structuredClone(w.state), found = await w.check()
+    assert.ok('unclear' in found && !found.restore && found.nextCheckAtMs, name)
+    assert.deepEqual([w.defer({ key: 'new' }), currentProposal(w.state), w.state], [{ status: 'uncertain' }, undefined, before], name)
+    // A later decision does not need that history, and its own rank returns.
+    w.state.priority = { ...w.state.priority, rank: 1, decision: 'p2' }
+    assert.equal(w.defer({ key: 'new' }).status, 'held', name)
+    const [version] = w.held(), next = await w.check()
+    assert.deepEqual('restore' in next && next.restore, { version, rank: 1, decision: 'p2' }, name)
+    // Another incarnation with the same broken receipts does not count either.
+    for (const receipt of w.state.deferralReceipts.values()) receipt.intent.generation = '2'
+    w.state.priority = { rank: 4, decision: 'p1' }
+    assert.deepEqual(await w.check(), { status: 'checked', ended: [], waiting: [] }, name)
+  }
+})
+
 test('a rank that a check or a new hold saw as used stays used, also if the mark of the queue disappears', async () => {
   for (const first of ['check', 'hold']) {
     const w = world(), none = { status: 'checked', ended: [], waiting: [] }

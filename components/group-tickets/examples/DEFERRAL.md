@@ -97,6 +97,7 @@ A fresh return puts all still eligible earlier returns back in their original po
   | What is missing | What the owner of the record can do |
   | --- | --- |
   | The order of ended holds | Add the proven `position` to every receipt of this ticket |
+  | Agreement: a position or version appears twice, or a link contradicts a position | Correct the wrong value from proof. Holds under a later `decision` go on without it |
   | The receipt of a version in `priority.applied` | Put the original receipt back |
   | The receipt of a hold that has ended since. The check kept its rank in a receipt with `rebuilt` | Replace that receipt with the original one, and keep its `ended` |
 

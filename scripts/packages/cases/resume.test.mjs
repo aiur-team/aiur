@@ -319,6 +319,18 @@ async function returnOnceAfterReload() {
   assert.deepEqual((await check()).restore, own)
   assert.equal(ask(own).restored.outcome, 'applied')
   assert.deepEqual(await check(), { status: 'checked', ended: [], waiting: [] })
+
+  // Three returns were missed and the queue applied the second one. A link says that the third is older than the first.
+  ticket.priority = { ...ticket.priority, rank: 6, decision: 'p3' }
+  const three = []
+  for (const key of ['one', 'two', 'three']) {
+    three.push(hold(key).version)
+    await check()
+  }
+  ticket.priority = { ...ticket.priority, applied: { ...id, version: three[1], decision: 'p3' } }
+  ticket.deferralReceipts.get('one').intent.revision = three[2]
+  const { unclear, restore: none } = await check()
+  assert.deepEqual([unclear.toSorted(), none, ask({ version: three[2], rank: 6, decision: 'p3' })], [[three[0], three[2]].toSorted(), undefined, 'stale'])
 }
 
 // Installed Tickets and Queue. The journal, release source and writer lock are simulated.
