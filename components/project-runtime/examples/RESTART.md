@@ -9,6 +9,8 @@ It uses the existing host ports. No additional service or storage product is req
 
 1. Serialize each decision with other callers, pause, replacement and grant changes. Recheck
    permission, the current generation, claims, holds, target and workspace before submission.
+   Read the current queue revision under the gate each time. A change during checkout
+   invalidates that preparation even when the project generation is unchanged.
    Verify continuity of **both** stores with an independent owner. If the machine store is
    suspect, block new grants for every project on that machine.
 2. Reserve the logical attempt through Runner. Before asking Host Capacity, persist the
@@ -20,7 +22,14 @@ It uses the existing host ports. No additional service or storage product is req
 3. Prepare a private checkout for that grant. Before calling Runner with a payload, commit
    the entire launch, including the original intent, grant, binding, path, revision, snapshot
    and exact payload. Only `admitted: true` permits the one submission under the gate.
-   Recover existing work by its original scoped key, even after a settings change.
+   Recover existing work by its original scoped key and request digest. In the example the
+   digest identifies the requested work and input. Reloading the worker's turn limit changes
+   the generation but leaves the request intact. Different input under the same key conflicts.
+4. If a send can wait in a queue, the worker owner must check again at the actual start.
+   Serialize that check with controls and settlement. Require the exact saved launch, current
+   permission, matching generation and queue revision, clear holds, an open grant for that
+   binding, confirmed admission and no fence or seal. A pause blocks even an admitted send
+   that has yet to start. It leaves a running worker alone. A rejected send alone cannot free capacity.
 
 ## What a replacement can do
 
@@ -60,10 +69,12 @@ new dispatches and retain outstanding records and holds through settlement.
 
 On a trusted V1 checkout with its offline tools, run
 `node scripts/packages/check.mts configuration group-queue group-runner host-capacity project-runtime`.
-The case also checks two callers retrying together, a paused project with a running peer,
-the stale copy, damaged records, a remaining helper and a refused release. In two deliberately
-wrong variants, admission first loses the launch and a false seal lets a delayed send start
-after release.
+The case also checks concurrent retries, a paused project with a running peer, a settings reload,
+a queue change during preparation, the stale copy, damaged records, a helper and a refused release.
+Across nine delayed sends, only the unchanged one starts. The other eight encounter a pause,
+reload, revoked permission, queue change, uncertain store, closed grant, fence or seal.
+Two deliberately wrong variants show the failures. Admission first loses the launch.
+An owner that trusts the queued grant and falsely reports a seal allows a start after release.
 
 SQLite, the installed package calls and the client reconnects are real. The interruptions
 throw at the named steps. One event loop simulates serialization. Store witnesses, worker

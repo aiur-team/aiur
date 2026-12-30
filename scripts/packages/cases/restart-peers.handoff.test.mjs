@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
+import { isDeepStrictEqual } from 'node:util'
 import { deserialize, serialize } from 'node:v8'
 import { resolveSettings } from '@aiur/configuration/resolve'
 import { readQueueGroups } from '@aiur/group-queue/queue'
@@ -96,6 +97,9 @@ test('replacing a paused client under load preserves both workers until confirme
   for (const cut of ['grant', 'launch', 'admission', 'start']) await interruptAndReopen(t, cut)
   await badOrders(t)
   await pauseWhilePreparing(t)
+  await delayedStarts(t)
+  await queueChangesWhilePreparing(t)
+  await reloadWhileRunning(t)
 })
 
 async function interruptAndReopen(t, cut) {
@@ -246,9 +250,9 @@ async function badOrders(t) {
   assert.deepEqual(broken.starts, [])
   assert.deepEqual(broken.releases, [])
 
-  // The same queued send, once with an owner that lies about sealing, once with a real refusal.
+  // The weaker owner trusts the queued grant and mistakes a momentary zero for a seal.
   for (const weak of [true, false]) {
-    const host = machine(t), owner = host.connect('A')
+    const host = machine(t, weak ? 'trust queued grant' : undefined), owner = host.connect('A')
     host.delay = true
     assert.equal((await owner.run(0)).kind, 'unknown')
     const row = owner.record(), tree = owner.grantReceipt()
@@ -262,7 +266,7 @@ async function badOrders(t) {
       assert.equal((await owner.run(0)).kind, 'stopped')
     }
     assert.equal(owner.replay(row), 'ended')
-    assert.equal(host.delayed(), weak, 'only the false seal lets the queued send start after release')
+    assert.equal(await host.delayed(), weak, 'only the weaker owner permits a late start after release')
     assert.equal(host.starts.length, weak ? 1 : 0)
   }
 }
@@ -279,6 +283,89 @@ async function pauseWhilePreparing(t) {
   assert.equal(await a.run(0), 'held')
   assert.deepEqual(host.starts, [])
   assert.deepEqual(host.releases, [[a.record().attempt, 'released']])
+}
+
+async function delayedStarts(t) {
+  for (const change of ['pause', 'reload', 'permission', 'queue', 'continuity', 'ended', 'fence', 'seal', 'unchanged']) {
+    const host = machine(t), first = host.connect('A')
+    host.delay = true
+    const pending = await first.run(0)
+    assert.equal(pending.kind, 'unknown')
+    const tree = first.grantReceipt()
+    first.close()
+    const a = host.connect('A')
+    if (change === 'pause') assert.equal(a.change('pause', '1').generation, '2')
+    if (change === 'reload') assert.equal(a.change('reload', '1', 'more-turns').generation, '2')
+    if (change === 'permission') host.permitted.A = false
+    if (change === 'queue') a.changeQueue('q2')
+    if (change === 'continuity') host.continuity.capacity = false
+    if (change === 'ended') assert.equal(a.releaseOnZero(tree), 'released')
+    if (change === 'fence') host.refuse(a.record().launch)
+    if (change === 'seal') host.seal(tree)
+    const valid = change === 'unchanged'
+    if (valid) assert.deepEqual(await a.run(0), pending)
+    assert.equal(await host.delayed(), valid, change)
+    assert.deepEqual(host.starts, valid ? [pending.attempt] : [])
+    if (valid) {
+      assert.deepEqual(await a.run(0), { ...pending, kind: 'running' })
+      assert.equal(await host.delayed(), false)
+      assert.deepEqual(host.starts, [pending.attempt])
+    }
+    if (change === 'pause') {
+      assert.deepEqual(a.grantReceipt(), tree)
+      assert.deepEqual(await a.run(0), pending)
+      assert.deepEqual(host.releases, [])
+      host.refuse(a.record().launch)
+      host.seal(tree)
+      assert.deepEqual(await a.run(0), { ...pending, kind: 'stopped' })
+      assert.deepEqual(host.releases, [[pending.attempt, 'released']])
+    }
+  }
+}
+
+async function queueChangesWhilePreparing(t) {
+  const host = machine(t), a = host.connect('A')
+  assert.equal(a.inspect().queue.revision, 'q1')
+  host.preparing = () => a.changeQueue('q2')
+  // Nothing else changes. Until the preparer is known stopped the old grant must stay open.
+  assert.equal(await a.run(0), 'unavailable')
+  const row = a.record(), tree = a.grantReceipt()
+  assert.equal(row.launch, undefined)
+  assert.equal(a.inspect().control.generation, '1')
+  assert.equal(a.inspect().queue.revision, 'q2')
+  assert.equal(await a.run(0, undefined, 'different input'), 'conflict')
+  assert.deepEqual(host.starts, [])
+  assert.deepEqual(host.releases, [])
+  host.preparing = undefined
+  host.preparersStopped.add(tree.binding)
+  host.seal(tree)
+  assert.equal(await a.run(0), 'wait')
+  host.refresh()
+  const retry = await a.run(0)
+  assert.equal(retry.kind, 'running')
+  assert.equal(retry.attempt, row.attempt)
+  assert.equal(a.record().launch.snapshot, 'q2')
+  assert.notEqual(a.grantReceipt().grant, tree.grant)
+  assert.equal(a.replay(row), 'ended')
+  assert.deepEqual(host.releases, [[row.attempt, 'released']])
+  assert.deepEqual(host.starts, [row.attempt])
+}
+
+async function reloadWhileRunning(t) {
+  const host = machine(t), a = host.connect('A')
+  host.cut = 'start'
+  const lost = await a.run(0)
+  assert.equal(lost.kind, 'unknown')
+  const before = a.inspect(), original = a.record()
+  assert.equal(a.change('reload', '1', 'more-turns').generation, '2')
+  a.close()
+  const replacement = host.connect('A')
+  assert.notEqual(replacement.inspect().settings.revision, before.settings.revision)
+  assert.deepEqual(await replacement.run(0), { ...lost, kind: 'running' })
+  assert.equal(await replacement.run(0, undefined, 'different input'), 'conflict')
+  assert.deepEqual(replacement.record(), original)
+  assert.deepEqual(host.starts, [lost.attempt])
+  assert.deepEqual(host.releases, [])
 }
 
 // The client and worker have separate connections to the same project journal.
@@ -302,7 +389,8 @@ function journal(file, handles) {
 }
 
 function settings(project, revision) {
-  const turns = revision === 'bad' ? -1 : project === 'A' ? 1 : 3
+  const base = project === 'A' ? 1 : 3
+  const turns = revision === 'bad' ? -1 : revision === 'more-turns' ? 2 : base
   const field = { default: 2, valid: n => Number.isSafeInteger(n) && n > 0 }
   return resolveSettings({ project, activeRun: project, nowMs: 10,
     owners: [{ id: 'worker', revision: 'v1', fields: { turns: field } }],
@@ -354,20 +442,24 @@ function machine(t, fault) {
   // The independent host witnesses survive client replacement. Do not derive trust from a reopened file.
   const witnesses = new Map(), trees = new Map(), refusals = new Map()
   const capacity = join(root, 'capacity.db')
+  // The worker checks the live owner's facts in the same critical section as the counted start.
+  function deliver(job) {
+    if (host.fenced.has(job.binding) || trees.get(job.binding)?.sealed) return false
+    try {
+      if (!clients.get(job.project)?.canStart(job)) return false
+    } catch { return false }
+    host.starts.push(job.attempt)
+    return true
+  }
   const host = { workers: new Map(), fenced: new Set(), preparersStopped: new Set(),
     starts: [], releases: [], cancelled: [], nowMs: 11, connect, capacity,
-    continuity: { A: true, B: true, capacity: true },
+    continuity: { A: true, B: true, capacity: true }, permitted: { A: true, B: true },
     interrupt(stage) {
       if (this.cut !== stage) return
       this.cut = undefined
       throw Error('interrupted after ' + stage)
     },
-    // A queued send checks the original worker owner's durable fence, independently of the client.
-    deliver(job) {
-      if (this.fenced.has(job.binding) || trees.get(job.binding)?.sealed) return false
-      this.starts.push(job.attempt)
-      return true
-    },
+    deliver: job => locked(() => deliver(job)),
     refuse(job) {
       this.fenced.add(job.binding)
       refusals.set(job.binding, { attempt: job.attempt, intentDigest: job.intent.intentDigest, ...payload(job),
@@ -393,17 +485,23 @@ function machine(t, fault) {
     const local = journal(file, handles)
     const { db, read, save, sessions } = local
     const target = { host: 'H', project, instance: 'local' }
-    if (!copy) clients.set(project, local)
+    if (!copy) clients.set(project, { read, live, canStart })
     if (!read('control')) {
       save('control', { ...target, generation: '1', paused: false, applied: 'base', pending: null, receipts: new Map() })
       const order = [project + '/42', project + '/43']
       save('queue', { queue: project, revision: 'q1', order, projects: Object.fromEntries(order.map(key => [key, project])),
         accounts: [], weights: { [project]: 1 }, holds: [], weeklyBps: {} })
     }
+    function readQueue() {
+      const head = read('queue')
+      const queue = readQueueGroups({ queue: project, expected: head.revision, project },
+        { read: () => head, allowed: id => id === project })
+      if (typeof queue === 'string') throw Error('uncertain queue')
+      return { ...queue, holds: head.holds }
+    }
     function inspect() {
       const control = read('control')
-      const queue = readQueueGroups({ queue: project, expected: 'q1', project }, { read: () => read('queue'), allowed: id => id === project })
-      return { control, settings: settings(project, control.applied), queue }
+      return { control, settings: settings(project, control.applied), queue: readQueue() }
     }
     function change(action, expectedGeneration, settingsRevision) {
       return changeGeneration({ ...target, action, expectedGeneration, settingsRevision, key: action }, {
@@ -424,12 +522,28 @@ function machine(t, fault) {
       save(record.intent.key, record)
       witnesses.set(record.intent.key, stamp(record))
     }
-    function current(intent) {
+    // Look up the original by key. bindAttempt and Runner compare the caller's intent with that original.
+    function current({ key }) {
       if (!continuous() || db.isTransaction || shared.isTransaction) throw Error('uncertain store')
-      const row = read(intent.key)
-      if (stamp(row) !== witnesses.get(intent.key) || (row && row.intent.intentDigest !== intent.intentDigest))
-        throw Error('missing or changed preparation')
+      const row = read(key)
+      if (stamp(row) !== witnesses.get(key) || (row && row.intent.key !== key)) throw Error('missing or changed preparation')
       return row
+    }
+
+    function live(job) {
+      const queue = readQueue(), work = project + '/' + job.work
+      return { ...read('control'), allowed: continuous() && host.permitted[project] === true,
+        holdsClear: queue.order.includes(work) && !queue.holds.includes(work),
+        claim: null, revision: 'main', snapshot: queue.revision }
+    }
+    function canStart(job) {
+      const now = live(job)
+      if (!now.allowed || now.paused !== false || !now.holdsClear) return false
+      for (const field of ['host', 'project', 'instance', 'generation', 'claim', 'revision', 'snapshot'])
+        if (now[field] !== job[field]) return false
+      const row = current(job.intent)
+      if (!row?.launch || row.ended || row.retired || !isDeepStrictEqual(row.launch, { ...job, payload: payload(job) })) return false
+      return fault === 'trust queued grant' || inspectGrant(row).status === 'admitted'
     }
 
     // A missing dispatch must not allocate on replay. Existing grants need no capacity sample.
@@ -486,13 +600,13 @@ function machine(t, fault) {
         async cancel(id) { host.cancelled.push(id) } })
     }
 
-    function run(index, lookup) {
+    function run(index, lookup, input = 'build') {
       if (!continuous() || !db.isOpen || !shared.isOpen || db.isTransaction || shared.isTransaction) return 'unavailable'
       let state
       try { state = inspect() } catch { return 'unavailable' }
       const { queue, settings } = state
       const work = queue.order[index].split('/')[1]
-      const dispatch = { work, key: work, claim: null, intentDigest: settings.revision }
+      const dispatch = { work, key: work, claim: null, intentDigest: stamp({ work, input }) }
       let stopped
       const runner = {
         find(intent) {
@@ -512,15 +626,20 @@ function machine(t, fault) {
         },
         async start(job) {
           host.preparersStopped.add(job.binding)
-          if (host.delay) {
-            host.delayed = () => host.deliver(job)
-            return
+          async function send() {
+            if (!deliver(job)) return
+            const worker = await openWorker(job, journal(file, handles).sessions, settings.effective.worker.turns, host)
+            host.workers.set(job.attempt, worker)
+            host.interrupt('start')
+            return { attempt: job.attempt, grant: job.grant, status: 'running' }
           }
-          if (!host.deliver(job)) return
-          const worker = await openWorker(job, journal(file, handles).sessions, settings.effective.worker.turns, host)
-          host.workers.set(job.attempt, worker)
-          host.interrupt('start')
-          return { attempt: job.attempt, grant: job.grant, status: 'running' }
+          if (!host.delay) return send()
+          let pending = true
+          host.delayed = async () => {
+            if (!pending) return false
+            pending = false
+            return (await locked(send)) !== undefined
+          }
         },
         async lookup(job) {
           const observed = await recover(job, 0, lookup)
@@ -549,11 +668,12 @@ function machine(t, fault) {
         runner, grant,
         gate(job, decide) {
           return locked(() => {
+            const now = clients.get(project).live(job)
+            if (!now.allowed) return decide(now)
             const row = job.attempt && current(job.intent)
             const tree = row && !row.retired && !row.ended && !host.preparersStopped.has(row.request.binding) &&
               !trees.get(row.request.binding)?.sealed && inspectGrant(row).tree
-            return decide({ ...clients.get(project).read('control'), allowed: continuous(), holdsClear: true, claim: null,
-              revision: 'main', snapshot: queue.revision, attempt: row?.attempt, grant: tree?.grant, binding: tree?.binding })
+            return decide({ ...now, attempt: row?.attempt, grant: tree?.grant, binding: tree?.binding })
           })
         },
         async workspace({ attempt, grant, revision }) {
@@ -576,6 +696,7 @@ function machine(t, fault) {
     }
     return {
       run, inspect, change, grantReceipt, record, db, shared, file,
+      changeQueue: revision => locked(() => save('queue', { ...read('queue'), revision })),
       damage: row => row ? save(read('work/42'), row) : db.prepare('DELETE FROM records WHERE key=?').run(read('work/42')),
       // Negative control only. The owner mistakes a momentary count for a durable seal.
       releaseOnZero: tree => reserveHost({ ...tree, action: 'release' }, shared,
