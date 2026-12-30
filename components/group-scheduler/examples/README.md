@@ -50,9 +50,9 @@ Use `prepareStandalone(batch, step, source, host)` for one separately authorized
 
 For a text preview, add `"standalone": { "source": "docs/spec/volunteer-agents.md", "needs": [9400] }` to the [assignment file](../../../CONTRIBUTORS.md#hand-over-a-follow-up). Include the original in the prerequisites. The parent model checks donation policy. Run the actual notice test separately. A packet grants no permission.
 
-On a lost reply, look up the original operation. Use `prepareExpected` with the retained request and reservation before [peer pickup](pickup.mts). The peer regenerates the packet before writing a receipt. The lead checks the receipt, return and worker stop before releasing the claim.
+Keep two private records by operation. Save the request before `desk.reserve` and the checked assignment input in `host.verify`. On a lost reply, reopen the desk and look up that operation. Recheck approval and use `prepareExpected` with the saved request and current reservation. If either record is missing, hold for reconciliation. The [peer](pickup.mts) regenerates the packet from the saved input before writing a receipt. The lead checks the receipt, return and worker stop before releasing the claim.
 
-**Try it locally** with Node 24 in a trusted checkout.
+**Try it locally** with Node 24 in a trusted checkout. For pickup set `AIUR_TYPESCRIPT` to the [isolated installation](../../../TESTING.md#check-the-changed-components)’s `node_modules/typescript/lib/typescript.js`.
 
 ```sh
 node --test components/group-scheduler/examples/{team,prepare,pickup}.test.mts

@@ -162,21 +162,32 @@ test('a standalone follow-up survives a lost preparation reply without entering 
   const f = standaloneCase(t)
   const { batch, step, source, host } = f
   assert.equal(planTeam(batch, [], Date.now()).held[0].reason, 'unknown original')
-  const result = await prepareStandalone(batch, step, source, host)
-  assert.equal(result.ready.length, 1, JSON.stringify(result.held))
-  const { assignment, text: first, input } = result.ready[0]
-  assert.deepEqual(assignment.scopes, ['components/donate/notice.test.mjs'])
-  assert.equal(assignment.packetDigest, packetDigest(first))
-  assert.match(first, /Prerequisites · #9400/)
+  const retained = (kind: string) => join(dirname(f.envelope), step.op + '-' + kind + '.json')
+  const { reserve } = host.desk, verify = host.verify
+  host.desk.reserve = task => {
+    save(retained('request'), task)
+    return reserve(task)
+  }
+  host.verify = async (job, claim, input, checkout) => {
+    if (!await verify(job, claim, input, checkout)) return false
+    save(retained('input'), input)
+    return true
+  }
+
+  // Lose the whole reply. The lead can only use its prior records and the reopened desk.
+  await prepareStandalone(batch, step, source, host)
   host.desk = f.desk()
   const retry = await prepareStandalone(batch, step, source, host)
   assert.equal(retry.held[0].reason, 'recover existing operation')
-  assert.deepEqual(host.desk.lookup(step.op)?.assignment, assignment)
   assert.deepEqual(f.effects, ['workspace', 'local only', 'verify'])
-  const expected = prepareExpected({
-    action: 'acquire', repoId, workKey: '10262', holder, op: step.op, scopes: batch.jobs[0].scopes,
-    base, packetDigest: assignment.packetDigest, ttlMs: step.ttlMs, expectedGeneration: '0',
-  }, assignment, host.desk)
+  const assignment = host.desk.lookup(step.op)?.assignment
+  assert.ok(assignment)
+  assert.deepEqual(assignment.scopes, ['components/donate/notice.test.mjs'])
+  const task = JSON.parse(readFileSync(retained('request'), 'utf8'))
+  const input = JSON.parse(readFileSync(retained('input'), 'utf8'))
+  assert.deepEqual(host.approval(step.op), { base, repoId, job: batch.jobs[0], source, step })
+  assert.equal(prepareExpected({ ...task, holder: 'other' }, assignment, host.desk), undefined)
+  const expected = prepareExpected(task, assignment, host.desk)
   assert.ok(expected)
   save(f.envelope, { input, expected })
   git(f.repo, 'update-ref', '-d', 'refs/remotes/origin/' + f.branch)
@@ -190,7 +201,9 @@ test('a standalone follow-up survives a lost preparation reply without entering 
   const receipt = await peer.next()
   assert.ok(receipt)
   assert.equal(await peer.done, 0, await peer.error)
-  assert.equal(readFileSync(join(f.state, assignment.digest, 'packet.md'), 'utf8'), first)
+  const regenerated = readFileSync(join(f.state, assignment.digest, 'packet.md'), 'utf8')
+  assert.equal(packetDigest(regenerated), assignment.packetDigest)
+  assert.match(regenerated, /Prerequisites · #9400/)
   assert.equal(git(f.writer, 'branch', '--show-current'), f.branch)
   assert.deepEqual(answer(receipt, holder, f.desk()), { kind: 'acknowledged', done: true })
   const evidence = 'e'.repeat(64)
