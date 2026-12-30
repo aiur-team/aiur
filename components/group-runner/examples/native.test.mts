@@ -174,7 +174,7 @@ if (import.meta.main && process.argv.length > 2 && process.argv[2] !== '--offlin
       if (!before) reject(reply)
       witness.turnId = 'turn'
       for (const wrong of [null, {}, { turn: null }, { turn: {} },
-        { turn: { ...start, id: 'another', rootTurnId: 'another' } },
+        { turn: { ...start, id: 'another' } }, { turn: { ...start, id: 'another', rootTurnId: 'another' } },
         { turn: { ...start, rootTurnId: 'another' } }, { turn: { ...start, status: 'failed' } },
         { turn: { ...start, error: 'rejected' } }]) {
         const other = lostStart()
