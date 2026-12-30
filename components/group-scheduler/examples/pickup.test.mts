@@ -14,9 +14,10 @@ import { text } from 'node:stream/consumers'
 import test, { after, type TestContext } from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 import { createDesk, openDesk } from '../../work-claims/examples/desk.mts'
-import { answer } from '../../work-claims/examples/peer.mts'
+import { answer, prepareExpected } from '../../work-claims/examples/peer.mts'
 import { openLocalManager } from '../../workspace-manager/examples/local.mts'
-import { packetDigest } from './team.mts'
+import { planTeam, type Batch } from './maintainers.mts'
+import { packetDigest, prepareStandalone, type StandaloneHost } from './team.mts'
 
 const source = resolve(import.meta.dirname, '../../..')
 const entry = 'components/group-scheduler/examples/pickup.mts'
@@ -76,7 +77,7 @@ function pauseConfirmation() {
 }
 const confirmationGate = 'data:text/javascript,' + encodeURIComponent('(' + pauseConfirmation + ')()')
 
-function fixture(t: TestContext) {
+function receiver(t: TestContext, branch: string) {
   const home = realpathSync(mkdtempSync(join(tmpdir(), 'aiur-pickup-')))
   t.after(() => rmSync(home, { recursive: true, force: true }))
   const repo = join(home, 'repo'), state = join(home, 'private')
@@ -88,14 +89,6 @@ function fixture(t: TestContext) {
 
   const location = createDesk(join(home, 'lead.sqlite'), repoId)
   const desk = () => openDesk(location)
-  const assignment = desk().reserve({
-    action: 'acquire', repoId, workKey: '10137', holder, op: 'try-1', scopes: [entry], base,
-    packetDigest: digest, ttlMs: 600_000, expectedGeneration: '0',
-  })
-  assert.ok(typeof assignment === 'object')
-  const { digest: receipt, ...fields } = assignment
-  const expected = { ...fields, priorGeneration: '0', status: 'reserved' }
-  save(envelope, { input, expected })
 
   // CI supplies a separate, locked installation. Never run a compiler supplied by the delivery.
   const compiler = process.env.AIUR_TYPESCRIPT
@@ -117,8 +110,125 @@ function fixture(t: TestContext) {
     return { child, done, error, next }
   }
 
-  return { state, envelope, start, trusted, repo, writer, base, host, assignment, expected, packet, input, receipt, desk }
+  return { state, envelope, start, trusted, repo, writer, base, host, desk }
 }
+
+function fixture(t: TestContext) {
+  const f = receiver(t, branch)
+  const assignment = f.desk().reserve({
+    action: 'acquire', repoId, workKey: '10137', holder, op: 'try-1', scopes: [entry], base,
+    packetDigest: digest, ttlMs: 600_000, expectedGeneration: '0',
+  })
+  assert.ok(typeof assignment === 'object')
+  const { digest: receipt, ...fields } = assignment
+  const expected = { ...fields, priorGeneration: '0', status: 'reserved' }
+  save(f.envelope, { input, expected })
+  return { ...f, assignment, expected, packet, input, receipt }
+}
+
+function standaloneCase(t: TestContext) {
+  const branch = 'aiur/10262-notice-clock'
+  const f = receiver(t, branch)
+  const key = { number: 10262, id: 'test-only', updated: 'issue-revision' }
+  const source = 'docs/spec/volunteer-agents.md', scopes = ['components/donate/notice.test.mjs']
+  const step = {
+    branch, op: 'one-notice', expectedGeneration: '0', ttlMs: 600_000, languages: ['typescript'],
+    scope: 'Test courtesy notice expiry using a controlled clock.', check: 'At the cutoff and after it.',
+    stop: 'Stop before any production edit or external action.',
+  }
+  const times = { observedMs: Date.now(), validUntilMs: Date.now() + 600_000 }
+  const batch: Batch = {
+    ...times, revision: base, checked: [9400], claimed: [], newWork: 1,
+    issues: [{ ...key, open: true, clear: true, pull: null }],
+    jobs: [{ ...key, operation: 'code', scopes, original: 9400, needs: [9400], workers: [holder] }],
+    offers: [{ ...times, gateway: 'local', optionId: holder, budget: holder, sampleId: 'one', slots: 1,
+      capabilities: ['code'], binding: { host: 'trusted', instance: 'a', boot: 'b' } }],
+  }
+  const grant = structuredClone({ base, repoId, job: batch.jobs[0], source, step })
+  const effects: string[] = []
+  const host: StandaloneHost = {
+    repoId, trustedRoot: trusted, desk: f.desk(), now: Date.now, current: () => true, approval: () => grant,
+    async workspace() {
+      effects.push('workspace')
+      return { base, path: f.repo, branch, ready: true }
+    },
+    async publish() { effects.push('local only'); return true },
+    async verify() { effects.push('verify'); return true },
+  }
+  return { ...f, host, branch, batch, step, source, effects, grant }
+}
+
+test('a standalone follow-up survives a lost preparation reply without entering automatic selection', async t => {
+  const f = standaloneCase(t)
+  const { batch, step, source, host } = f
+  assert.equal(planTeam(batch, [], Date.now()).held[0].reason, 'unknown original')
+  const result = await prepareStandalone(batch, step, source, host)
+  assert.equal(result.ready.length, 1, JSON.stringify(result.held))
+  const { assignment, text: first, input } = result.ready[0]
+  assert.deepEqual(assignment.scopes, ['components/donate/notice.test.mjs'])
+  assert.equal(assignment.packetDigest, packetDigest(first))
+  assert.match(first, /Prerequisites · #9400/)
+  host.desk = f.desk()
+  const retry = await prepareStandalone(batch, step, source, host)
+  assert.equal(retry.held[0].reason, 'recover existing operation')
+  assert.deepEqual(host.desk.lookup(step.op)?.assignment, assignment)
+  assert.deepEqual(f.effects, ['workspace', 'local only', 'verify'])
+  const expected = prepareExpected({
+    action: 'acquire', repoId, workKey: '10262', holder, op: step.op, scopes: batch.jobs[0].scopes,
+    base, packetDigest: assignment.packetDigest, ttlMs: step.ttlMs, expectedGeneration: '0',
+  }, assignment, host.desk)
+  assert.ok(expected)
+  save(f.envelope, { input, expected })
+  git(f.repo, 'update-ref', '-d', 'refs/remotes/origin/' + f.branch)
+  await held(f.start())
+  assert.equal(existsSync(f.writer), false)
+  git(f.repo, 'update-ref', 'refs/remotes/origin/' + f.branch, base)
+  const peer = f.start()
+  const request = await peer.next()
+  assert.ok(request)
+  peer.child.stdin.end(JSON.stringify(answer(request, holder, f.desk())) + '\n')
+  const receipt = await peer.next()
+  assert.ok(receipt)
+  assert.equal(await peer.done, 0, await peer.error)
+  assert.equal(readFileSync(join(f.state, assignment.digest, 'packet.md'), 'utf8'), first)
+  assert.equal(git(f.writer, 'branch', '--show-current'), f.branch)
+  assert.deepEqual(answer(receipt, holder, f.desk()), { kind: 'acknowledged', done: true })
+  const evidence = 'e'.repeat(64)
+  assert.equal(f.desk().returnEvidence(assignment, evidence), true)
+  assert.equal(f.desk().release(assignment, evidence), true)
+  assert.equal(f.desk().lookup(step.op)?.live, false)
+})
+
+test('each standalone operation needs the exact current approval, scope, dependencies and space', async t => {
+  const { batch, host, step, source, effects } = standaloneCase(t)
+  const [job] = batch.jobs
+  for (const patch of [
+    { checked: [] }, { newWork: 0 }, { claimed: job.scopes }, { revision: 'b'.repeat(40) }, { offers: [] },
+    { jobs: [{ ...job, scopes: [...job.scopes, 'components/donate/notice.mjs'] }] },
+    { jobs: [{ ...job, original: 9419 }] }, { jobs: [{ ...job, needs: [] }] },
+    { issues: [{ ...batch.issues[0], clear: false }] }, { jobs: [job, { ...job, number: 10264 }] },
+  ]) assert.equal((await prepareStandalone({ ...batch, ...patch }, step, source, host)).ready.length, 0)
+  assert.equal((await prepareStandalone(batch, step, source, { ...host, approval: () => undefined })).ready.length, 0)
+  assert.equal((await prepareStandalone(batch, { ...step, check: 'skip' }, source, host)).ready.length, 0)
+  assert.equal((await prepareStandalone(batch, step, 'docs/spec/aiur.md', host)).ready.length, 0)
+  assert.deepEqual(effects, [])
+  assert.equal(host.desk.lookup(step.op), undefined)
+})
+
+test('withdrawal during standalone checkout keeps the claim and prevents publication', async t => {
+  const { batch, step, source, host, effects, grant } = standaloneCase(t)
+  const prepare = host.workspace
+  host.workspace = async (...args) => {
+    const checkout = await prepare(...args)
+    host.approval = () => ({ ...grant, job: { ...grant.job, updated: 'owner-changed-scope' } })
+    return checkout
+  }
+  const attempt = await prepareStandalone(batch, step, source, host)
+  assert.equal(attempt.ready.length, 0)
+  assert.equal(attempt.held[0].reason, 'reconcile workspace')
+  assert.deepEqual(effects, ['workspace'])
+  assert.equal(host.desk.lookup(step.op)?.status, 'reserved')
+})
 
 test('a fresh relay prepares one writer before the receipt and leaves acknowledgement with the lead', async t => {
   const f = fixture(t)

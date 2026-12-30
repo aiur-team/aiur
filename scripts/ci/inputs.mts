@@ -36,6 +36,7 @@ export const wireInputs = new Set([
 ])
 
 const packet = ['docs/v1.mts', 'components/verify/SKILL.md', '.agents/skills/aiur-verify/SKILL.md']
+const standalonePacket = ['docs/standalone.mts', 'docs/spec/volunteer-agents.md', 'docs/formal/Donate.mts']
 const writerPacket = [
   ...packet, 'components/group-runner/examples/assignment.mts', 'components/verify/tools/check.mts',
   ...['ponytail', 'tdd', 'typescript'].map(name => '.agents/skills/aiur-' + name + '/SKILL.md'),
@@ -54,12 +55,12 @@ const fixtures: Record<string, string[]> = {
     'components/group-runner/examples/delegate.mts', 'LICENSE', 'NOTICE', 'scripts/packages/compile.mts',
   ],
   'group-runner/examples/assignment.test.mts': [
-    ...packet, 'components/verify/tools/check.mts',
+    ...packet, ...standalonePacket, 'components/verify/tools/check.mts',
     ...['code-review', 'ponytail', 'tdd', 'typescript', 'bash', 'rust'].map(name => '.agents/skills/aiur-' + name + '/SKILL.md'),
   ],
   'group-scheduler/examples/team.test.mts': writerPacket,
   'group-scheduler/examples/pickup.test.mts': [
-    ...writerPacket, 'components/group-scheduler/examples/pickup.mts',
+    ...writerPacket, ...standalonePacket, 'components/group-scheduler/examples/pickup.mts',
     '.github/ci/package.json', '.github/ci/package-lock.json',
   ],
   'group-skills/features.test.mts': ['.agents/skills/aiur-tdd/SKILL.md', '.agents/skills/aiur-typescript/SKILL.md'],

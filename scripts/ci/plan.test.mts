@@ -177,7 +177,7 @@ test('a remote pickup follows the worker packet and tool inputs without broadeni
     'docs/v1.mts', 'docs/formal/BO-30.mts', verify('tools/check.mts'), runner('examples/assignment.mts'),
     '.agents/skills/aiur-verify/SKILL.md', '.agents/skills/aiur-typescript/SKILL.md',
     owner('work-claims', 'examples/peer.mts'), owner('workspace-prewarming', 'examples/ready.mts'),
-    owner('workspace-manager', 'examples/local.mts'),
+    owner('workspace-manager', 'examples/local.mts'), 'docs/standalone.mts', 'docs/formal/Donate.mts', 'docs/spec/volunteer-agents.md',
   ]) assert.ok(tests(select(file), pickup), file)
   assert.ok(!tests(select(owner('work-claims', 'examples/handoff.mts')), pickup))
 })

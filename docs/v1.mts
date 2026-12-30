@@ -489,8 +489,8 @@ else if(/^#?\d+$/.test(requested ?? '') && !ticketFor(requested)){
 }
 else if(key==='--check')check()
 else if(key==='assign'){
-  const {assign}=await import('../components/group-runner/examples/assignment.mts')
-  assign(extra[0],{card:name=>role(name,dir+'/launch'),known:id=>!!(ticketFor(id) ?? readLoginProfiles(id)),original:id=>{const t=ticketFor(id);return t && {title:ref(t.id)+' · '+t.title,paths:[...allowedPaths(t)],gates:[deferredNotice(t.component),...t.gates].filter(Boolean),order:order(t.id),reuse:reuse(t.id),direct:!donate.has(t.tracker) && !pilot.includes(t.id) && !deferredNotice(t.component) && t.id!==graph.capstone}}})
+  const {assignBrief}=await import('./standalone.mts')
+  assignBrief(extra[0],{ticketFor,ref,order,reuse,donate,card:name=>role(name,dir+'/launch')})
 }
 else if(key==='groups')console.log(groupLookup(extra[0]))
 else if(key==='order')console.log(order(extra[0]))

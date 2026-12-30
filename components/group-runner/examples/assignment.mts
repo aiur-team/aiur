@@ -24,6 +24,7 @@ const tools = ['read', 'edit', 'test']
 const fields = ['original', 'followUp', 'role', 'base', 'languages', 'paths', 'tools', 'scope', 'stop', 'check']
 
 type Original = { title: string, paths: readonly string[], gates: readonly string[], order: string, reuse: string
+  source?: string
   /** Read a supplied verdict or run the local model once the catalog admits this scope. */
   verify: string | (() => string)
   /** True only if the catalog lets a maintainer take this original itself. Anything else refuses. */
@@ -41,6 +42,8 @@ export type Checkout = {
   known(ticket: number): boolean
   /** Only a ticket in the implementation graph can be an original. */
   original(ticket: number): Original | undefined
+  /** Separate reference only. The lead must confirm its exact mandate and scope at handoff. */
+  standalone?(ticket: number, followUp: number, reference: unknown): Original | undefined
 }
 
 class Refusal extends Error {}
@@ -52,7 +55,8 @@ function parse(value: unknown) {
   need(value && typeof value === 'object' && !Array.isArray(value), 'Expected one JSON object.')
   const row = new Map<string, unknown>(Object.entries(value))
   for (const name of fields) need(row.has(name), 'Missing field ' + name + '.')
-  need(row.size === fields.length, 'Unknown field. Use only ' + fields.join(', ') + '.')
+  const explicit = row.has('standalone')
+  need(row.size === fields.length + Number(explicit), 'Unknown field. Use only ' + fields.join(', ') + ' and optional standalone.')
   const ticket = (name: string) => {
     const id = row.get(name)
     need(typeof id === 'number' && Number.isSafeInteger(id) && id > 0, name + ' must be an issue number.')
@@ -76,6 +80,7 @@ function parse(value: unknown) {
     return texts
   }
   const input = {
+    explicit, reference: row.get('standalone'),
     original: ticket('original'), followUp: ticket('followUp'), role: line('role'), base: line('base'),
     languages: list('languages', item => languages.includes(item)),
     paths: list('paths', item => portable(item) && !/^\.git(?:\/|$)/i.test(item)),
@@ -156,7 +161,14 @@ export function prepareAssignment(value: unknown, checkout: Checkout) {
     exact()
     const folder = input.paths.find(path => checkout.folder(path))
     need(!folder, 'Name single files. This path is a folder: ' + folder + '.')
-    const source = checkout.original(original)
+    const source = input.explicit ? checkout.standalone?.(original, followUp, input.reference) : checkout.original(original)
+    if (input.explicit) {
+      need(!own && input.role === 'code' && source?.source, 'Invalid standalone follow-up or source.')
+      try {
+        const bytes = checkout.committed(base, source.source)
+        need(bytes.length > 0 && sha(bytes) === sha(checkout.current(source.source)), 'Missing standalone specification.')
+      } catch { throw new Refusal('Missing or changed standalone specification.') }
+    }
     need(source, 'Unknown original #' + original + '. Find it with node docs/v1.mts order.')
     if (own) {
       need(source.direct === true, 'Original #' + original + ' needs separate owner direction.')
@@ -165,6 +177,7 @@ export function prepareAssignment(value: unknown, checkout: Checkout) {
     } else need(!checkout.known(followUp), '#' + followUp + ' has its own packet. Use node docs/v1.mts ' + followUp + '.')
     const { verify } = source
     const verdict = typeof verify === 'function' ? verify() : verify
+    if (input.explicit) need(verdict.trim() && !verdict.startsWith('Unverified.'), 'Standalone verification unavailable.')
     const guides = instructions(input, checkout)
     exact()
     const outside = source.paths.filter(path => !input.paths.includes(path))
@@ -182,7 +195,7 @@ export function prepareAssignment(value: unknown, checkout: Checkout) {
       source.title + (gates && !own ? '\n' + gates : ''),
       outside.length ? 'Paths of the original that are not in this scope · ' + outside.join(', ') : '',
       '### Order', source.order, '### Reuse', source.reuse, '### Verify', verdict,
-      'Full brief on demand · node docs/v1.mts ' + original,
+      input.explicit ? '' : 'Full brief on demand · node docs/v1.mts ' + original,
       '## Not checked here',
       'The lead checks live · owner scope, holds, claims, overlapping PRs, the worker and its permissions.\n' +
         (own ? 'The lead also states that the owner approved work on #' + original : 'The lead also states that #' + followUp + ' follows #' + original) +
@@ -238,6 +251,7 @@ type Planner = {
   card(role: string): string
   known(ticket: string): boolean
   original(ticket: string): Omit<Original, 'verify'> | undefined
+  standalone(ticket: string, followUp: number, reference: unknown): Omit<Original, 'verify'> | undefined
 }
 
 /** Print the packet for the lead's file, or one reason and exit code 2. Never print both. */
@@ -255,6 +269,10 @@ export function assign(file: string | undefined, planner: Planner) {
     // Same bytes as node docs/v1.mts role prints, so both digests agree.
     card: name => planner.card(name) + '\n',
     known: id => planner.known(String(id)),
+    standalone(id, followUp, reference) {
+      const source = planner.standalone(String(id), followUp, reference)
+      return source && { ...source, verify: () => modelLimits(root, id) }
+    },
     original(id) {
       const source = planner.original(String(id))
       return source && { ...source, verify: () => modelLimits(root, id) }
