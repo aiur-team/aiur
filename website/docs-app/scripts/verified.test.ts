@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { comparedCases } from './compared-cases.ts'
 import { resolve } from 'node:path'
 import { userGuides } from './usage.ts'
 import { coverage, evidence, matches, comparisons, matchingRule } from './verified.ts'
@@ -58,6 +59,38 @@ test('code comparisons remain separate and pinned to the model revision', () => 
   const copy = structuredClone(comparisons)
   copy.comparisons[0].source = '../not-a-test.ts'
   assert.throws(() => coverage(directory, evidence, copy))
+  const other = structuredClone(comparisons)
+  other.comparisons[0].id = 'BO-09'
+  assert.throws(() => coverage(directory, evidence, other))
+  other.comparisons[0].id = 'BO-01'
+  other.comparisons[0].cases = 1
+  assert.throws(() => coverage(directory, evidence, other))
+  assert.throws(() => coverage(directory, evidence, { ...comparisons, comparisons: comparisons.comparisons.slice(1) }))
   const double = { ...comparisons, comparisons: [...comparisons.comparisons, comparisons.comparisons[0]] }
   assert.throws(() => coverage(directory, evidence, double))
+})
+
+test('capture counts the passing comparison even when the negative control counts other cases', () => {
+  const test = [
+    "test('a', () => {",
+    '  const actual = inspect(plan, [checkTable(table, decide)])',
+    "  assert.equal(actual.status, 'passed')",
+    "  assert.equal(fault.status, 'failed')",
+    '  assert.equal(fault.checked, 1)',
+    '  assert.equal(actual.checked, 70)',
+    '})',
+  ]
+  assert.equal(comparedCases(test, 1), 70)
+  assert.throws(() => comparedCases(test.filter(row => !row.includes('actual.checked')), 1))
+  assert.throws(() => comparedCases(test.filter(row => !row.includes('actual.status')), 1))
+  const direct = [
+    'const plan: Plan = {', '  cases: 4,', '}',
+    "test('b', () => {",
+    '  const current = checkTable(table, evaluate)',
+    "  assert.equal(inspect(plan, [current]).status, 'passed')",
+    '  const prior = { ...plan, cases: 3, }',
+    '})',
+  ]
+  assert.equal(comparedCases(direct, 4), 4)
+  assert.throws(() => comparedCases(direct.filter(s => s.trim() !== 'cases: 4,'), 3))
 })

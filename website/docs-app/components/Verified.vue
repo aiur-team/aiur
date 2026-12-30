@@ -124,7 +124,10 @@ onBeforeUnmount(() => {
             </td>
             <td v-if="group.title === 'Components'" class="vf-count vf-direct">
               <span v-if="row.codeCases">{{ format(row.codeCases) }}<small> code cases</small></span>
-              <span v-else class="vf-none" aria-label="No code comparison in this snapshot">—</span>
+              <span v-else class="vf-none">
+                <span aria-hidden="true">—<small> code cases</small></span>
+                <span class="vf-sr">No code comparison in this snapshot</span>
+              </span>
               <span class="vf-angle" aria-hidden="true" v-html="glyph('chevron-down', 15)" />
             </td>
           </tr>
@@ -139,7 +142,7 @@ onBeforeUnmount(() => {
                         <p v-if="model.rule !== matchingRule(row, query).rule">{{ model.rule }}</p>
                         <p class="vf-scope">{{ model.scope }}</p>
                         <details class="vf-rules">
-                          <summary :aria-label="'Model rules for ' + model.name">
+                          <summary :aria-label="model.rules.length + (model.rules.length === 1 ? ' model rule for ' : ' model rules for ') + model.name">
                             <span aria-hidden="true" v-html="glyph('chevron-right', 14)" />
                             {{ model.rules.length }} model {{ model.rules.length === 1 ? 'rule' : 'rules' }}
                           </summary>

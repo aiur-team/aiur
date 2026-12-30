@@ -2,1215 +2,148 @@
   "revision": "938acb76550e0e3e7fa388598682675f1ad10990",
   "checked": "2026-12-30",
   "node": "v24.22.3",
-  "results": {
-    "BO-01": {
-      "passed": 18,
-      "sha256": "487d8fc8803fd7e86f4ed46eb6850847d7f7400a145509cbeda3306ab8fb23cd",
-      "line": 21,
-      "rules": [
-        "At most one worker starts for an attempt, whatever happens to a reply.",
-        "No worker starts, no guide is delivered and no turn begins without a current grant or after the deadline.",
-        "The intent and the payload never change after they are bound.",
-        "Inspection changes nothing. Only an exact unbound reservation reports reserved. A matching bound payload reports admitted even after grant loss. Other reads report unknown.",
-        "Guides reach a session only while its confirmed tools are exactly the permitted ones, and a turn also needs every guide.",
-        "Only a valid matching binding retires the old handle, even on failed preflight. A turn already in flight can still settle once.",
-        "Before the next turn, every required digest needs a receipt for this attempt, session, step and checkout revision.",
-        "A session needs fresh evidence of the pinned release and any required effort at setup, resume and each turn.",
-        "A confirmed prompt settles once even if its owner changes. A retired sender receives no answer. Silence leaves the prompt open.",
-        "Only the current handle or the callback from the turn that carried the question can answer it. Retrying a milestone cannot replace a correction.",
-        "One turn at a time, within the turn limit and the deadline. A progress interval never starts a turn.",
-        "A reader reports a non-start only after a refusal, and learns private results only with result access.",
-        "Before the first session, a private refusal receipt requires result access before and after lookup and the unchanged admission. It says nothing about charges.",
-        "Exit zero alone verifies nothing. A verified result has the requested output and an unchanged subject."
-      ]
-    },
-    "BO-02": {
-      "passed": 10,
-      "sha256": "15e31baa4d2b5dc59462e0494163254a73c0edfac8f33134453e788f3d7e37f5",
-      "line": 19,
-      "rules": [
-        "A saved copy is never older than an edit sent through the broker, also after a restart, a late body or a late 304.",
-        "A reply is called live only if no edit through the broker changed or could change its text since. Otherwise it is stale or unsettled, and a decision needs a new request.",
-        "A lost edit reply blocks reuse until the edit is seen on GitHub or refused. Seeing the old text does not settle it.",
-        "Displaying costs no request. A decision always makes its own request.",
-        "Copies and shared requests stay inside one account, and end with its access.",
-        "With a known allowance no admitted call finds it empty. An unknown allowance permits one call at a time, and one more only after the last one had no reply for 60 seconds.",
-        "A call without a reply stays charged until its reply. A late reply returns only what that call itself had reserved, once.",
-        "A header never returns allowance to calls already admitted. Core requests and GraphQL points are never mixed."
-      ]
-    },
-    "BO-03": {
-      "passed": 8,
-      "sha256": "3a4bb82637af0058a75ead9e8305bc412a00eaacbbcb02acae053941caff3ee6",
-      "line": 21,
-      "rules": [
-        "Two live leases never share a file.",
-        "Each new holder gets a new generation. An old generation never becomes valid again.",
-        "A write lands only for the current holder and generation, strictly before the lease ends, on the store clock.",
-        "An earlier check or a waiting request never permits a late write. A clock that stepped back never undoes what the store already did.",
-        "Every valid later sample advances the clock record, even on refusal or receipt replay. A stale or missing sample permits authorized history only. A malformed clock record cannot authorize fresh work.",
-        "One operation writes at most once. Its receipt is shown only for the same task, holder and content.",
-        "Child grants inside one lease never share a file, and end with their generation.",
-        "Admit only a child of the current live generation, strictly before its original deadline. Renewing the parent cannot extend that deadline. Expiry or transfer alone never establishes cleanup."
-      ]
-    },
-    "BO-04": {
-      "passed": 10,
-      "sha256": "b77811d644cc28d307981ebb6fcd109619303f5b8c7f51fe16c679a02da571fb",
-      "line": 19,
-      "rules": [
-        "One operation ID and major, and one command path, belong to one package. A newcomer never replaces the first.",
-        "A package that is refused or upgraded changes no other package.",
-        "Discovery, help and checks import no handler. Only a call that still matches its accepted binding does.",
-        "A library-only operation is never a command.",
-        "A choice made before its package was installed again, upgraded or removed is stale, also when the same release came back.",
-        "A wrong example, name or major is refused, never accepted in part. Each example has exactly one declared outcome.",
-        "A revision is text and keeps every byte. The major is checked before the result, and a message has exactly one outcome.",
-        "Each declared outcome needs its own example that ran. The report shows retired and untested outcomes together."
-      ]
-    },
-    "BO-05": {
-      "passed": 9,
-      "sha256": "a811d7d68c675176f14af8497aaa6eb9e4e11bb492d9268b3086ab1e7d28c78c",
-      "line": 18,
-      "rules": [
-        "Every issued unit stays in the denominator, also without a report. A planned unit that was not issued never counts.",
-        "A verified delivery has a pass, its evidence, the assigned build and an end within the time limit. One missing field is enough to refuse it.",
-        "A report counts only for the frozen study, an issued unit and its first trial ID. One trial ID belongs to one unit. Cost and time are finite numbers of at least 0.",
-        "An unknown value may be filled in later. A known value never changes.",
-        "A timeout is counted and named apart from an explicit failure, also without its time. Both count for the failure limit. The time of a timeout is censored: the work took at least that long.",
-        "Only the time of a verified delivery is a duration. Each other time is shown beside its outcome, and a time that was not reported stays unknown.",
-        "A unit is issued only with current permission, before the study ends, in the frozen order, within the failure limit and the budget.",
-        "A reported run whose failure is still possible holds further units: no outcome yet, or a pass without its time.",
-        "Unknown cost keeps its full reserve and is shown as unknown, never as zero.",
-        "Any changed choice gives another digest, and the same choices give the same digest. The order in which the units are listed is no choice, because the seed sets their order.",
-        "A study without a working limit cannot be frozen. Time limit, failure limit, budget and seed are whole numbers of at least 0, and every text has content.",
-        "A summary or a report starts nothing.",
-        "Paired and multi-arm results stay descriptive. Only a study that was frozen with two independent groups goes to the statistics owner."
-      ]
-    },
-    "BO-06": {
-      "passed": 9,
-      "sha256": "c298574e43d23c1bd30c90c4d3c72cfa379763e781a7911cec329b8c20a020e5",
-      "line": 20,
-      "rules": [
-        "Pass means: every required check, from its required producer, had a newest successful attempt on this commit during this read.",
-        "Fail, pending and missing are also facts. If a page or an order is unknown, the verdict is unknown.",
-        "One verdict covers one commit and one set of rules. If either moved while pages were read, the mixed result is dropped.",
-        "A result for an older commit is history. It never fills a gap of the current commit.",
-        "Only a finished read changes the current verdict. A failed or stopped read removes it and keeps the last completed one as history.",
-        "A row counts only for a source that is equal in kind, name and producer. A result with an unknown word is unknown, never a pass.",
-        "When the policy requires a target push, even a newer merge queue result on the same commit cannot satisfy it.",
-        "The order of the rows never changes the answer, and each unsatisfied check is named. Rows that contradict each other prove nothing.",
-        "Rules that cannot be read are not an empty list. If the rules require nothing, the pass says so."
-      ]
-    },
-    "BO-07": {
-      "passed": 10,
-      "sha256": "8ac0800a9a62f2dea57e139225a8dc445eccc5d0e3cd289318ae4e7d422847ae",
-      "line": 20,
-      "rules": [
-        "A stop is removed only by a request for that repository, issue, label and revision. A stop that was set again survives every older request.",
-        "No edit is sent without conditional support, the full history, a current grant for that repository and the account that looked at the item. All of this must still hold when the edit arrives.",
-        "One request is under way at most once. A lost reply stays uncertain until the history moves, also after a restart.",
-        "A full history in which the label moved past the named revision settles the request. It then holds no place, and says nothing about who removed the label.",
-        "A removal is reported as done only after the tracker did it. Other labels stay.",
-        "An item is known by provider, instance, project and permanent ID, and each reading names the revision that it came from. A display key or a number alone never identifies it.",
-        "A launch that is uncertain, unreachable or not known to belong to this life is unknown. It is never reported as no launch.",
-        "Active needs a confirmed launch of this item in its current life, or a native state that says so. Closed never means delivered. An unknown native state is unmapped.",
-        "Pause, block and prerequisites are reported side by side. A page that could not be read is unknown, never empty. An entry without a name makes its list incomplete. Only the reason may be absent from an item.",
-        "A viewer sees only saved pages of its own account and of a project that it may still read, at their original time, and causes no request."
-      ]
-    },
-    "BO-08": {
-      "passed": 18,
-      "sha256": "679290589afb1eeb3e4588120f098d5aff3c10a5ac5e30cf3477e605a3d3e354",
-      "line": 23,
-      "rules": [
-        "Similar words or a shared file never combine work. Only a covered need makes a match, and two tickets are a duplicate only if they are in one project and cover exactly the same needs. Only these are named for consolidation.",
-        "A match in any searched project counts. If each need is verified somewhere, the answer cites those tickets. If each need is at least promised, it is reused and nothing is written twice.",
-        "A proposal writes in one project. A match in another project, or a partial match beside a duplicate, is named as related and stays as it is.",
-        "A need that nobody covers is added to the matching ticket of this project, or becomes a new ticket here with only that need. A new ticket for a covered need asks for a reason.",
-        "Partial search, an absent field, a ticket outside the searched scope, unknown owner or unknown coverage gives incomplete. It never means that no work exists.",
-        "A changed scope, project, action, reason, proposal, actor, ticket, revision or owner generation gives stale, also when the first owner came back.",
-        "One project and work key get at most one ticket, whatever happens to a reply or a host. The same title elsewhere is other work.",
-        "A submission needs a full look at exactly its own project since the last reply and since the host was lost. A look at another project does not count.",
-        "Every look, read and edit needs a current grant for that project. An edit lands only on the reviewed revision and owner generation. Its owner gets one message.",
-        "A non-atomic create stays unresolved until the same target has a complete matching body for the approved request. A lost reply never frees the key.",
-        "The source closes only after every requirement, decision and link was read back from the survivor. A dependent never waits for nothing.",
-        "One proof is opened again at most once and raised at most once, whatever report, reader, retry or check of Tickets comes. A report counts only for the proof that it was compared with. A proof from before a known failure opens nothing again, also not for another report. A reminder, an unclear match or a report from before the proof changes nothing.",
-        "A repeat never raises work with a hold, an explicit place or an unknown rank. A right that ended opens and raises nothing.",
-        "A cycle, a missing decision or a changed ticket stops the transfer and leaves the source open."
-      ]
-    },
-    "BO-09": {
-      "passed": 23,
-      "sha256": "1f43eac715ae10b4473818f99478360b7a3c11d54df98cf386e453ed96c90c8d",
-      "line": 36,
-      "rules": [
-        "A resume clears only the pause that it names. It never clears a newer pause, a block, or a hold of another kind.",
-        "Every hold survives a fresh read with its own cause. Only a valid clock can end a timed wait.",
-        "A hold on one step stops only this step: a pause, a wait, an open question, or a need that is missing or unknown. Other steps can start. A wait, question or prerequisite can leave an open PR visible as a repair candidate. Only notify the writer for an eligible step. A hold on the ticket stops all of it.",
-        "A repair needs proof that no person paused its step. A finding of a paused step, or a finding whose step is unknown while any step is paused, gets no repair. A step name that is not in the list of steps left counts as unknown, because it can be misspelled. So a finding of a finished step waits while another step is paused. A finding on a listed, unpaused step can be proposed for repair. A review changes no code, so it is still requested.",
-        "A control with the same key on the same ticket applies once and returns its first receipt. Another control, person or ticket never gets that receipt.",
-        "A worker starts only for an open ticket that was never launched, with no hold and a live grant, also when the request arrives late. A finished worker still counts.",
-        "A held ticket is not closed as delivered. A person with the grant may still cancel it.",
-        "An uncertain start blocks every other start. An ended lease proves nothing about the worker.",
-        "A confirmed interruption leaves the promise open with its saved work and holds. Only a listed step without saved work returns to the queue. An unlisted step gives no notice. A second login cannot repeat the notice, change its destination or read it after losing access.",
-        "An existing pull request is continued. No worker starts beside it, also if it was linked after the first look or after the request. A finding on an old head asks for no repair.",
-        "Delivered means that each linked pull request of this generation landed, or that a verified check found nothing to change. A cancelled ticket is closed and not delivered, and releases nobody.",
-        "An unknown owner, attempt, child or ticket state, or a listing with a gap, stops every effect on the ticket. It never hides a known hold.",
-        "A ticket with saved promises is accepted only while each active promise is met, on a complete list. A landing, a check for another audience or an older check meets no live promise.",
-        "After the closure, a loss that is newer than the proof opens that promise once, however often it is reported. The ticket stays closed, a repeated closure keeps its answer, and a missing or older fact opens nothing. An event is only a reason to read the present facts, so a late one opens nothing if the switch is on again."
-      ]
-    },
-    "BO-10": {
-      "passed": 14,
-      "sha256": "66b157f6da7b38f7832d4c29ea3631a95c7f24386eb91d802d19122ea18067ab",
-      "line": 20,
-      "rules": [
-        "Satisfied means, for the moment when its page was read: the newest run of this kind, name and producer on this head succeeded, under the approved checker.",
-        "A PR proof also has the same repository, PR, scope and rules. A stored file also has bytes that match its digest.",
-        "The newest run is chosen first and judged second. A narrower run hides an old success. A pending or cancelled check is unknown. Only a matching failure is red.",
-        "A tested PR merge has the proposed commit and tree, with the current target first and submitted head second, whatever base the event named.",
-        "A run that does not say its PR, repository, commit or source could belong here. If it is the newest one, the answer is unknown. A run of another known PR changes nothing, and a commit check does not need a PR.",
-        "A list with a gap, an unknown order or an unreadable file gives unknown. Changed bytes give invalid evidence.",
-        "Old proof is called stale and absent proof is called missing. Each requirement is in exactly one list.",
-        "A description edit invalidates only its own check. Two readers and a restart may request one replacement, and none while that revision is already being checked.",
-        "A report names one head, and that head was still the head after the last receipt was read."
-      ]
-    },
-    "BO-11": {
-      "passed": 22,
-      "sha256": "82592320acf75d64066260569bded1f97fd17ea7fe70c1296f33c91d34406ddd",
-      "line": 29,
-      "rules": [
-        "No entry is made for another head or base than the reviewed one, or after authority ended, also when the request arrives late.",
-        "One request is sent for each reviewed revision. A lost reply, an absent entry or an exit never sends another.",
-        "A group lands only if exactly this group on exactly this base passed. Passing members, or a pass on an older base, clear nothing.",
-        "A BO-14 worker exception requires matching attestation and handoff. Only an independent human satisfies after_approval.",
-        "Each member of a landing has review evidence for exactly this base. After the base moved, a green test does not renew the old approval. The entry waits for a new one.",
-        "Landed means that the target branch contains this pull request. A closed entry or a commit on another branch is not enough.",
-        "Only a recorded exit without a landing is reported as left. A gap stays uncertain.",
-        "One writer owns a target. The writer changes only when no request of the old one is uncertain and the destination refuses its late requests.",
-        "To give up a request withdraws nothing. It can still enter until that fence, and it permits no second request and no switch by itself.",
-        "A diagnosis blames a member only if this member failed alone twice, for the same reason as the group, on unchanged inputs.",
-        "A probe is recorded before it is sent and is sent once. An unknown probe is looked up by its key and blocks every other probe, also after a restart. The budget counts it.",
-        "If inputs change or permission ends, no probe of the old plan is sent. After changed inputs no member is blamed. A diagnosis never permits a landing.",
-        "Batch timing never skips an ineligible head or resets the earliest deadline. A full prefix needs no extra delay. Advice grants no write."
-      ]
-    },
-    "BO-12": {
-      "passed": 13,
-      "sha256": "aa3e1190691b6d0c1a7fca252dbe0a2949fd252fd9021146ba9822ad32090855",
-      "line": 22,
-      "rules": [
-        "Only a problem that is new at the head blocks. A file with another set of tied owners is new and needs review, also when one owner left.",
-        "An old import or declaration is old only with the same owners. The same files under another owner are a new problem.",
-        "A second declaration of one operation and major is new only if a declaration was added. Removing one of three never blocks.",
-        "Every import that reaches a private file of another owner is reported with both paths, also when only the export or the owner changed.",
-        "A link between owners that lies on a circle, and did not before, blocks. It is named with both owners.",
-        "An import inside one owner, or of a public file, is no finding. Two callers of one operation are no duplicate, two declarations of one ID and major are. Two majors may stand side by side.",
-        "A gap in the head never gives a clean result, and never hides a violation that was found. An operation without a name is a gap.",
-        "A finding that a gap in the base could have hidden is unsure. It is named, it keeps the result from being clean, and the change is not blamed for it.",
-        "Added, removed and moved lines are counted once. A move adds nothing, a copy is growth, and an unread file is uncounted, not zero.",
-        "Generated output is judged by its digest for this head, not its length or the digest of another head, and never counts as authored growth.",
-        "Similar code and size are advice. They never block, and they never excuse a violation. Without a base there is no result."
-      ]
-    },
-    "BO-13": {
-      "passed": 8,
-      "sha256": "9702083a7f6a856f38a29dd03d91015c257bd49f529c2841d94160ac5a9f5f4c",
-      "line": 18,
-      "rules": [
-        "A worker starts only if every requested control covers the whole tree with exactly the requested value.",
-        "One binding starts at most one worker, only for the attempt that holds its grant, and only on the boot that issued it.",
-        "While any process of a tree lives, its slot stays reserved.",
-        "A slot is released once, by proof about its own boot and grant, made while that grant held the slot. Any other proof releases nothing.",
-        "An attempt whose worker may be running is told so, also after the binding ended or the controls changed.",
-        "A cleanup that cannot be read is unknown. It never means empty."
-      ]
-    },
-    "BO-14": {
-      "passed": 11,
-      "sha256": "b78a300584e556e50a42c5ee9a4bdb4f2a8c7f68559e1855b80ac9dd0dcb06cf",
-      "line": 19,
-      "rules": [
-        "Self-review is enough only for inside work, in a project that does not demand people, when nothing named asks for a person, and only when the project default or an exception for exactly this assigned ticket and this PR allows it.",
-        "A link in the PR text can add a requirement. It never removes one, and a link to another project does nothing.",
-        "A person counts only if listed now, independent of the author, and for this head. Outside work needs the owner.",
-        "A finding at or above the threshold, or a binding one, stays open until a listed independent person dismisses this exact evidence with a reason.",
-        "An open objection of a listed person, also of the author, a check that is not green, or a queue that keeps old approvals blocks in every case where it applies.",
-        "When selected, compare a fresh read-only model reviewer against every actual writer and represented principal. Neither a second login nor a handoff proves independence.",
-        "A different authorized model reviewer can provide fresh evidence. That new decision cannot inherit a prior queue intent.",
-        "Missing pages, an unknown risk or a missing evaluator never clear anything. A landing uses the rules and facts of that moment."
-      ]
-    },
-    "BO-15": {
-      "passed": 12,
-      "sha256": "b945eb8ad6f7087df173b0a6233cd9f36bee406baa968a81ef315c816f02f5d6",
-      "line": 19,
-      "rules": [
-        "Each revision has at most one Command. It contains a listed choice or one whole review of the listed cards and comes from a person whom that revision names, with delegation at that moment.",
-        "Only the newest revision can be answered. An answer to an older one never moves to it.",
-        "The same person, key, revision and equivalent full answer gets the first receipt again. Any other submission is told that it did not win.",
-        "Review ratings follow evidence order. A fallback identifier, a request to revise or an empty selection cannot approve.",
-        "A waiting step runs only after an approving Command on the newest revision. Silence, a recommendation or a wish to revise approves nothing.",
-        "Work that does not wait for the answer continues. No Command permits a release.",
-        "Only a currently authorized responder can match their key, revision and choice. A visible Command is no receipt, and nobody else sees its key.",
-        "One project never reads or answers the Request of another, also with the same name.",
-        "Only a current instruction and grant can answer for the user. A reminder never answers, and a stale reminder cannot send.",
-        "Missing history accepts nothing new and keeps the waiting step waiting."
-      ]
-    },
-    "BO-16": {
-      "passed": 10,
-      "sha256": "ff2de105ac155122d7f3cf2c83aa96d1035b7024b04657ee4ffe05c6719ae06e",
-      "line": 19,
-      "rules": [
-        "A listener hears a kept fact only after it was saved, and only for its own origin and topic.",
-        "While a fact is kept, its event ID has one number. A repeat calls nobody and changed bytes conflict. Another origin is separate.",
-        "A view that is told it is current shows every fact that was saved, each one once.",
-        "A position of another generation, or one older than the kept facts, is a gap. It never continues quietly.",
-        "A view without a position begins at the source too. It cannot know whether an earlier journal was replaced.",
-        "A damaged page returns no fact and moves no position. A reader without access learns nothing.",
-        "A live pulse has no number and no history. If nobody listened, it stays absent.",
-        "An optional edit preserves mandatory reasons. An incomplete report cannot silently retire a reason.",
-        "Handoff keeps only confirmed progress in the same authorized stream. Reading never acknowledges or wakes."
-      ]
-    },
-    "BO-17": {
-      "passed": 8,
-      "sha256": "90e97fda83c5c47e1cf699b86254adebd0811cd74734fa89f12f36e56f5dffa6",
-      "line": 19,
-      "rules": [
-        "One revision of one object gives at most one event, whichever source reports it and however often.",
-        "An older observation never replaces a newer one. Nothing brings a deleted comment back.",
-        "The checkpoint moves only when every page of one sweep was saved. It then covers all that was true when the sweep began.",
-        "A reader that was replaced changes nothing, also when its page arrives late and the newer reader already finished.",
-        "Each access has its own permission, rows and age. Narrow evidence never answers a wide question, and a wide permission gives no narrow view.",
-        "A view is complete only if the newest sweep of its access finished. If that sweep stops, the old checkpoint stays as a place to continue, and the view says incomplete.",
-        "Two texts for one version, two known earlier commits for one move, or versions that have no order, ask for a fresh read. They are never guessed.",
-        "An event alone never makes a pull request ready for review or starts a worker. A missing decision is unknown."
-      ]
-    },
-    "BO-18": {
-      "passed": 10,
-      "sha256": "6100a6603506b9a16722942b6fc6cd5ba1de14f2708478336c41ddca93d6fbb7",
-      "line": 20,
-      "rules": [
-        "Signals of the same project, target, subject, revision and window name one operation. Each signal keeps its own identity.",
-        "A target never has two unresolved starts, also not from two windows. Another target is not delayed by it.",
-        "Work starts only while the rule is on and nothing holds it, in its own window, for the current revision, and once for each revision that ran.",
-        "Many missed windows give at most one start, for the newest window.",
-        "A source that cannot be read is a gap. It is never the same as no change.",
-        "A hold, a watching rule or a refused start does not use up the work. After a refusal it becomes due in the next window.",
-        "A record that the trigger wrote itself is no new work.",
-        "A promised check without a complete run by its deadline stays missed or bad, whatever comes later. It is reported once.",
-        "A check is clean only with a complete run in time and an independent login that got this window after the deadline. A run answers for its own window only.",
-        "A late settlement closes the same operation. It creates no other one, and work that ran stays used up."
-      ]
-    },
-    "BO-19": {
-      "passed": 12,
-      "sha256": "52f1757efde44597ca9afc56ab2cf8eb0c3e9d705d3569542028ecb0ba325e16",
-      "line": 23,
-      "rules": [
-        "Nothing starts after a stop, after its own deadline or during a hold, also when the request was sent before. A late worker never uses replaced input.",
-        "One check of the holds covers the first start, a retry and a second offer. A held retry is not charged.",
-        "An attempt that surely never started is offered again under its own key and without a charge, but never after its deadline. Its late result still counts.",
-        "A new attempt of the same work starts only after its last attempt really failed in a way worth a retry, or was cancelled with a saved plan to restart it.",
-        "The same failure of the same input a second time ends the work, also when retries are left.",
-        "All hosts together never use more than the permitted retries, also after a restart or a changed input.",
-        "Two attempts of one step never run at the same time.",
-        "A result counts only for its own attempt. A result for replaced input releases nothing.",
-        "C starts once, when A and the current B are verified, both Requests were approved by a person for that exact output, the export of that output exists and both holds are gone.",
-        "All of this is checked again when C arrives. An admission names one input and one attempt of B. It starts C once, and never for newer work. A start that came too late uses it up.",
-        "Verified work is never repeated.",
-        "A plan with a loop, an unknown step, a missing name or a self review starts nothing.",
-        "A repeated finding has one owner in its project. It is fixed only when each copy was measured and is clean. A copy without the next window keeps the check open. A corrected digest replaces the first one. If nobody used the change, the check opens again, with the same owner and without a second Request."
-      ]
-    },
-    "BO-20": {
-      "passed": 8,
-      "sha256": "3931934b1f8015d58d6a0bfc6995d95e8f97476ad68efe1abf5787e38718304e",
-      "line": 21,
-      "rules": [
-        "One offer alone must meet every need. Abilities of two sessions or channels are never added together.",
-        "The newest listing of one session counts, also when an older one has not ended. Each listing is explained on its own.",
-        "A missing fact is reported as missing. An expired listing, or one without an end, proves nothing.",
-        "After a submission no route sends the message again, unless the provider proved that it did nothing because it lacks the feature. That answer also ends the listing it contradicts.",
-        "The permission of the caller is read again before each submission. After the message left, only the provider can still refuse it.",
-        "A refusal ends routing. No other route, login or later grant changes that.",
-        "A bridge is used only when no session of the caller fits, and only with its own permission for this recipient and content.",
-        "Reading a listing, choosing a route and reading a receipt never send anything.",
-        "The empty history of another login says nothing about the first message. An answer to an earlier submission says nothing about the newest one."
-      ]
-    },
-    "BO-21": {
-      "passed": 8,
-      "sha256": "5f30ef404b6997c50f1d7a751c4f7687c6bf0eec65cc05811a39ad2b86c7aff5",
-      "line": 22,
-      "rules": [
-        "Run beats project, project beats profile, profile beats default. A run preference counts only for its own project and run, and strictly before it ends.",
-        "A wrong value or an unknown key of a package in use is refused with its place, also when a later layer would replace it. null is a wrong value, not an absent one.",
-        "Settings of a package that is not in use stay unread and unchanged. Such a section or limit is listed as ignored, so a misspelled package name can be seen.",
-        "No layer changes a rule that is locked for it, and no value passes a cap or a floor. Of two caps the smaller one counts. A value is refused, never adjusted.",
-        "An explanation of a private setting shows its layer and never a value, also not of a replaced layer or a limit.",
-        "Settings are shown as confirmed only while the connection to the current boot is open, and that boot of this project, run and worker applied exactly what it was sent last, and this is still what is wanted.",
-        "No job starts above the cap of now, the wanted number of now, or a number that the worker may still use. A boot that confirmed nothing starts no job.",
-        "After a lost connection the last proven answer stays visible as history and starts nothing."
-      ]
-    },
-    "BO-22": {
-      "passed": 9,
-      "sha256": "d5efb7d47d858a4736ebdc67cb20bfbd6baa918e6ca080747a22e1c1161e476f",
-      "line": 22,
-      "rules": [
-        "One event of one stream counts once, however often and from however many hosts it arrives, and in every order.",
-        "Equal event numbers of two sessions, accounts or providers stay separate.",
-        "A use that arrives both as events and as a counter of one stream is never added twice. The larger of the two counts, and the total is not complete.",
-        "A total is called complete only if each account and stream is known, each stream has one kind, no version contradicts itself, no counter dropped without a new epoch and no epoch is missing.",
-        "A row that was not saved gets no receipt. A repeated row gets its first position.",
-        "One Runner handoff keeps its original ticket incarnation and observed model or explicit gap, even after a lost reply and a reopen.",
-        "A snapshot keeps its total after later rows.",
-        "A permission counts only for the repository or project it names.",
-        "No access, no record, removed history and an outage are four different answers. None of them is zero.",
-        "An attempt is found only by its full identity: project, provider, run, attempt, account, unit and snapshot. Evidence that may belong to it but lacks a part makes it incomplete.",
-        "A new price changes no token count and no reported charge. A charge keeps its own currency, is never added to an estimate, and is unknown if it is missing.",
-        "A category without a rate or a count is named as missing, never free."
-      ]
-    },
-    "BO-23": {
-      "passed": 6,
-      "sha256": "31c0ed1745e6050955a161ef5917535b6b2b44a798e1a175d5d75ea01b0685b3",
-      "line": 20,
-      "rules": [
-        "The order in which hosts report changes nothing.",
-        "Two logins of one account are one pool. Equal names, or an equal account name at another provider, prove no shared pool. Without a verified account, each host has its own pool. A login that was seen in two pools shows no amount.",
-        "In one window the latest period counts, then the strongest source, then its newest revision. If these are equal and disagree, the use is unknown until a newer reading settles it.",
-        "An amount is called free only if every required window has a current and complete reading. It is the smallest rest of the required windows, never an average. Any other window is shown and changes nothing.",
-        "A reading is old when it reaches its age limit or its reset. A passed reset is never a proof of a refill.",
-        "An old, missing or contradicting reading keeps its time and is shown. It never becomes zero use.",
-        "A forecast needs a current reading and a measured burn. Without a reset it does not claim that something is left over. It permits nothing.",
-        "An agent sees windows and freshness. It never sees an account, a login name or a raw failure. Nobody sees a pool or a login name without access to that login."
-      ]
-    },
-    "BO-24": {
-      "passed": 9,
-      "sha256": "1dcb63b144bcd1b91ad33ebaa9370de5f97b84b601edfa306d2eb82b5c17cba4",
-      "line": 18,
-      "rules": [
-        "One route must match the whole pin. Parts of two routes never satisfy it. A new preview and a retry keep the pin.",
-        "The payer never changes silently. Credits need their own approval.",
-        "Effort never goes below the requested minimum. It goes above only with fresh surplus in every window that the policy names. A window without a reading stops it.",
-        "A failed attempt or a failed meter never blocks an account and never changes a quota. A rejected login blocks each name of that account. A verified login frees only itself, so another name waits for its own check.",
-        "Work starts only on a report of the funded provider, account, model and effort, for the current try, while the route is approved, the login is the same and time is left.",
-        "Units come back only when nothing was sent, or when the provider proves that nothing runs for the current try. A late refusal of an older try frees nothing."
-      ]
-    },
-    "BO-25": {
-      "passed": 9,
-      "sha256": "eb1955f3337229c890b15f69b0ad75994cb68a9909796b44ac3fbf42de16f8e5",
-      "line": 19,
-      "rules": [
-        "A new reservation fits in every limit that applies, together with everything that is still open from before a reset.",
-        "The books of each window are exactly the open reservations plus the settled costs. A repeat changes nothing, and only the same run with the same amount, unit, limits, ceiling and policy revision sees its receipt.",
-        "Nothing starts during a pause or a dispute, or after the policy or the window of its reservation changed, also when the request arrives late.",
-        "Units come back after a stop and complete measurement, or after proof of both no start and no charge. Replaying a release needs current permission.",
-        "A correction changes the original window once. A cost above the reservation, a limit of today that a correction breaks, or a lower correction blocks every reservation and start until an owner decides.",
-        "Money and subscription units never fill in for each other. An unknown amount is not zero and not free."
-      ]
-    },
-    "BO-26": {
-      "passed": 7,
-      "sha256": "9d618e1fa9040b9e5e18e8a874a27d9e1f7760682397c9be0045a9dc8294f8f6",
-      "line": 20,
-      "rules": [
-        "A new setup and a borrowed folder start in the right repository, at the full requested commit, without edits or new files. A resumed checkout reports the commit it has now.",
-        "Two attempts never get the same folder or one inside the other.",
-        "A borrowed folder, an unfinished checkout, the checkout of an attempt that did not end or the folder of another attempt is never moved or removed.",
-        "Nothing goes to the trash or is removed while a helper lives, a hold exists, the rest period runs or the policy only reports.",
-        "Work that exists only in the folder is never moved to the trash or removed. An ignored file, an unpushed commit, work after the last save and work in the trash count too. A changed file under version control is held even with a copy. It must be committed first.",
-        "A move frees no space. After a crash both places are inspected, and only a matching identity settles the record."
-      ]
-    },
-    "BO-27": {
-      "passed": 8,
-      "sha256": "96e71e45664af99fd931e3240c5d7923279e88d7693da27dc21d8b3fc79f78b8",
-      "line": 20,
-      "rules": [
-        "A key changes with every build input and never with the order of the lockfiles. A missing input gives no key.",
-        "A seed becomes visible only when it is whole, verified, and built from the inputs of its key.",
-        "One builder for each key, and never more setups on the host than it has slots. A slow builder and a helper without its launcher keep the lock and the slot.",
-        "Nothing is built, shown, used or written while the approval is missing or after the deadline of its own caller. A caller that runs out of time changes nothing for the others. The check comes again right before each of these effects.",
-        "A checkout gets only declared, regular files inside its own folder, never over a file or a folder name that is already there, and the copied bytes are the ones that were verified. Otherwise it stays as it was. The answer names each part that is left out.",
-        "A change in one checkout never reaches the seed or another checkout."
-      ]
-    },
-    "BO-28": {
-      "passed": 9,
-      "sha256": "3780fabfaa801d9f8909a36e298bb8d1bcd613b9eddcde7e944b60e33fdcfff6",
-      "line": 22,
-      "rules": [
-        "Open grants and living process trees together never exceed the worker slots or the memory that is left for workers.",
-        "What a worker reserved and did not use yet stays promised, also when the sample already shows the worker.",
-        "Only a proven independent budget can exclude an open disk promise. Other resources and worker slots stay shared.",
-        "A disk sample must start strictly after each possibly overlapping disk release on this boot. Files can outlive their writer.",
-        "Only a recent sample of the same boot can support a new grant. A missing required reading is unknown. It is not zero use and not unlimited.",
-        "One dispatch gets one grant. A repeat returns it, and a changed request is a conflict.",
-        "A step needs the living grant of its own session. It takes memory but no second worker slot.",
-        "Nothing starts after a reboot, a count that said empty or the deadline, or while the approval is missing. Nothing starts twice.",
-        "A grant ends once: by a count that found its own tree empty while it was the open grant of this boot, or by the new boot after a restart. It frees no other grant."
-      ]
-    },
-    "BO-29": {
-      "passed": 11,
-      "sha256": "6cbf3b90f7b7affde7cecc127502c07cfda74dfb922c49e7cf822b8ea8236a17",
-      "line": 22,
-      "rules": [
-        "A fresh return places prior applied siblings with it, leaving all other keys in their current relative order.",
-        "An edit is applied at most once, also after a lost reply, a repeat or a rebase.",
-        "An edit names one kind of change. A document that also changes something else is refused, so a move never lifts a hold.",
-        "An applied edit changes only what its author changed. The author reviewed exactly the document that it replaces.",
-        "A named move uses the reviewed membership revision and preserves all member orders. Moving work never edits membership.",
-        "Someone without permission starts no read, gets no receipt and changes nothing. This is checked again for every request.",
-        "A repeat of an applied edit returns its first revision, also when the queue is further. Other content or another expected revision under that key conflicts.",
-        "A task is called free only from the authority. Without it the answer is unknown, and a hold survives the loss of any editor.",
-        "Shares of one real pool never pass 100 percent, whatever names are used. Weights and shares are separate, and reservations stay with BO-25.",
-        "A late reading or report never moves a machine back and never makes it look recently seen.",
-        "The revision of a machine and the age of its report are two answers. An old report keeps its revision, and its coverage is stale.",
-        "The newest observation of a machine decides. One that lost the revision again is not applied any more, and two different claims of one moment confirm nothing.",
-        "Nothing is known when the newest report has no name or a time that has not come."
-      ]
-    },
-    "BO-30": {
-      "passed": 13,
-      "sha256": "32458e6d3662b358f21dfe8564aae33a80c9a993f9d8736d0018ff7506da0500",
-      "line": 26,
-      "rules": [
-        "Only an eligible task on a fresh, fitting host with a known free slot is chosen, and only with money for this task on this host. Unknown is never free.",
-        "Within the highest urgency the project with the least service for its weight goes first, compared exactly. Missing service gives no winner.",
-        "Projects tied for least weighted service need known occupancy. Lower occupancy per weight wins before wait protection, comparable release counts, queue order and stable work key.",
-        "Among usable hosts the lowest stated priority wins, then more slots, then the fixed order of the identity. The order of the input never matters.",
-        "A burst charges each choice for the preview only. Measured service and grants stay unchanged.",
-        "The place goes to the task that is first at the admission, whoever asks first. A place that was given stays given.",
-        "A plan for an older queue starts nothing. That, a stop, an open question, a withdrawn grant and an ended offer also stop a launch that is already on its way.",
-        "One dispatch key starts at most once. A slot stays taken until a proven end or a proven refusal.",
-        "The key finds its launch also when its caller has a newer plan. A refusal gives back only the hold of its own key."
-      ]
-    },
-    "BO-31": {
-      "passed": 9,
-      "sha256": "b7dd191a11de1211b691f172eeefd333c5d497e5ffc1e6c177178b2aedd5018f",
-      "line": 19,
-      "rules": [
-        "One event of one attempt counts once, whatever copy brings it. Equal numbers of another project, run or attempt are other events.",
-        "Changed content under the same revision is a conflict and changes nothing. A correction gets a new position and points to the highest lower revision that was saved. The first record stays.",
-        "If the files agree about each revision, the history after all pages does not depend on their order. If not, the first saved content stays and the other one is a conflict.",
-        "A saved position never passes a line that was not saved. A line longer than the page stops its file and is reported. A new file starts at its own beginning.",
-        "Each missing event stays visible. A history is complete only up to an end that the runner confirmed for this attempt.",
-        "A refused record without a full origin keeps it incomplete when it can belong here. Records of another attempt fill no gap, and a number beyond that end is a contradiction.",
-        "The sink confirms the number of the last event that it saved, not how many it saved. A dropped event before that number stays missing.",
-        "Accepted is not saved. A full or stopped sink never delays the worker and never changes its result."
-      ]
-    },
-    "BO-32": {
-      "passed": 8,
-      "sha256": "79fc292092cc7d9a1d62494ed6e29dd0fa2738329386f471ce016d48c6e21d00",
-      "line": 20,
-      "rules": [
-        "A later row, a later correction or another attempt never changes the answer for an earlier position.",
-        "A gap is a missing number of one source in one epoch, not a missing position.",
-        "The history is complete only when the end mark that was saved last names the last number and none before it is missing.",
-        "Only the times of their last events can order two epochs or sources. Without two different times the phase and the estimate are unknown, and the answer says so.",
-        "Every wait since the last start or resume of that source is shown, not only the last one. The age is unknown while the last event of any source has no time.",
-        "The estimate keeps its own age. A heartbeat does not refresh it, a correction can lower it, and 100 percent verifies nothing. A value that is no percentage is unknown.",
-        "An exit code never verifies an artifact. True and false need a check of this attempt, digest and scope, saved before the cut. The check names the bytes, so it can be older than the exit.",
-        "A later check that does not name its attempt, bytes or scope makes the answer unknown.",
-        "The scope of the check and the limit of the age come from this question, never from the checkpoint.",
-        "A checkpoint gives the same answer as a full replay, or it is not used. Only the ages can be less certain.",
-        "A checkpoint keeps the clock and the access generation of its save. Another generation makes it useless. A clock before its save makes every age unknown.",
-        "Without the source an answer is at most as new as its checkpoint, partial and never fresh.",
-        "A confirmed start says nothing about activity, exit or result."
-      ]
-    },
-    "BO-33": {
-      "passed": 11,
-      "sha256": "7b91dabc994fe68b69d9d26633e3459c4359aeeadbdf73d8e4e1f05545c05f6a",
-      "line": 21,
-      "rules": [
-        "Every ticket that existed in the window stays in the count: open, cancelled, closed without proof and unknown too.",
-        "A ticket with only a request before the cutoff, and every claimed creation at or after it, is named apart. It is no gap and not part of the count.",
-        "A ticket without any record before the cutoff is left out. Any other early work, also a partial merge, keeps its line as unknown.",
-        "An end before every claimed creation is impossible, also while nobody knows which claim is true. An end between two claims counts, but it has no duration from the creation.",
-        "A closing merge before the last partial merge is impossible. Partial merges are separate events, not two claims.",
-        "An impossible merge or proof loses only itself. Another valid end still decides. A cancellation beside a merge or a proof, and one or a close before the creation, stay unknown.",
-        "The closing merge and the verification are two different times. Neither replaces the other, and a close or a cancellation is neither.",
-        "A missing or disputed time gives no value and stays visible. It is never zero and never \"open\". Claims that are all after the window are no dispute: the end is not in it.",
-        "A record that was seen after the observation cutoff changes only a later digest.",
-        "No report is made for a window that was not observed to its end, and a fact that was seen before it happened gives no time.",
-        "A correction replaces only a fact of its own ticket and kind. A foreign one, or two that replace each other, make the time unknown and never remove it.",
-        "A fact without a ticket makes that event unknown for each ticket that does not have it.",
-        "Quiet time counts each hour once, however many waits and signals overlap.",
-        "A physical slot counts once per moment, only while a funded task waits. A moment without a reliable report is a gap.",
-        "The wait before the queue is known only from two times in the right order. A missing or impossible one is unknown and named, never zero. Open work stays in the digest.",
-        "One approval of several tickets is one intervention, and the digest names its record. It is evidence and no cause.",
-        "A frozen digest gives every reader the same numbers and reads no source. A reader with less access gets no totals, and one without access does not learn that the digest exists."
-      ]
-    },
-    "BO-34": {
-      "passed": 13,
-      "sha256": "f35efeb1a5c0243c7ff7eb23c61bd218276d847ae1189a075321dd78899851e6",
-      "line": 24,
-      "rules": [
-        "A denied read, or evidence of another repository, run, head or attempt, never produces a cause.",
-        "Each failed job of the attempt is visible, as its own lead or as a named gap.",
-        "Every fault that the reader saw in a failed job is named, also when another one is the main cause.",
-        "A shared fault, a flake or a lost machine never excuses a job that also has a new fault.",
-        "A flake mark needs a green run of the same test on the same input. A target mark needs the same failure on the base that this run used, and no green run there.",
-        "Cut annotations, a missing page and a list without a job of this attempt are gaps. Only a refusal of this attempt explains such a list. They never prove a flake or a run that did not start.",
-        "A retry is only suggested, and only when every failed job lost its machine and shows nothing else. Nothing is rerun, waived or repaired here.",
-        "A message is sent and saved only while its attempt is the latest failed one and access lasts. One fault has one repair thread."
-      ]
-    },
-    "BO-35": {
-      "passed": 20,
-      "sha256": "10c2396d9c32114c1af456a5ddc2b6a44f4ec5f8d7bbc45cb2a40804805ec90e",
-      "line": 26,
-      "rules": [
-        "An outage is never closed while the newest delivered event says that the resource fails.",
-        "A failure from before the recovery that closed its outage opens nothing and is not counted in a newer outage.",
-        "A repeated event counts nothing. At a new position it only fills that position. The same ID with other facts or other evidence is a conflict. IDs are unique only inside one project, origin and topic.",
-        "Other projects, resources and causes are other incidents. Each affected run counts once, and an unknown run makes the count a minimum. A blank run is refused.",
-        "A recovery closes an outage only when every event from its first one to this recovery was heard. Older holes do not matter.",
-        "A fix needs three events in this order in the stream of the outage: its last failure, a deployment on this resource, a check of that revision.",
-        "Every saved change has one notice. A notice is never sent twice, and is confirmed only when the paging service has it.",
-        "After a loss, a reader gets every open outage that he may see, or a named gap. Reading changes nothing."
-      ]
-    },
-    "BO-36": {
-      "passed": 11,
-      "sha256": "656a047577b13ca583b064ba8ace183405dbea487aaee635f5b930a0cdc8623d",
-      "line": 22,
-      "rules": [
-        "One case revision has at most one handler. Winning it is not a right to answer, and taking it never answers.",
-        "A case is taken only by someone with access now, at the current open revision, while the owner of the case can be read.",
-        "Nobody is told about a case before the assignment is saved. An identical retry returns the first receipt while it is still true.",
-        "A case leaves the list only after its owner confirms the answer to that same revision. An owner that is silent, or a case without a full name, adds a gap.",
-        "A case is its project, source, object and revision. A copy that another source delivers joins it only with proof of that source. Without proof an open copy adds a gap.",
-        "When two copies of a case disagree, each open revision keeps its row, and a gap names the one that is closed elsewhere or older.",
-        "Ended access removes row, link and count at once, also in a panel that is only painted again.",
-        "Painting again reads no owner. A preview marks nothing as read and wakes nobody.",
-        "A forwarded message counts once by its proven origin. Without proof each copy counts. Equal text from two origins counts twice."
-      ]
-    },
-    "BO-37": {
-      "passed": 14,
-      "sha256": "36138b768e3b8b9fd52d3fc456497b14e153d4b266bb41ac36918fff2492354f",
-      "line": 23,
-      "rules": [
-        "A change names its instance or comes from a session bound to it. A folder or a single match is not enough.",
-        "A command for one instance never changes the pause, settings, receipts or worker of another one.",
-        "A change applies once, only with a grant and only at the expected generation. Its receipt answers only the same person with the same request to the same instance.",
-        "Settings that fail validation are never applied. A restart keeps pause, settings and running workers.",
-        "Only a new authorized resume ends a pause. It does not end an outside hold, and a late report ends nothing.",
-        "A start names its reservation. A late start of an older one changes nothing.",
-        "A worker starts only when, at that moment, there is a grant, no pause, no outside hold, a live claim, a free slot and an unchanged generation.",
-        "Release requires an unused reservation, a final refusal that prevents future starts or a terminal worker report. Silence stays unknown.",
-        "The control model retires unused reservations atomically. The restart check requires a stopped preparer, an exact sealed empty tree and confirmed release. Only unused attempts may prepare again with a new dispatch and binding.",
-        "Dashboard binding requires a current instance and host permission. A collision preserves existing endpoints. Only the matching handle can close a listener."
-      ]
-    },
-    "BO-38": {
-      "passed": 11,
-      "sha256": "b0379920312b2d6a3aa6426abf90370c0a0039e2d1966b2b0164548e8aa70f60",
-      "line": 23,
-      "rules": [
-        "An action meant for one instance on one machine never acts on another one, also when that one has the same address, project and key.",
-        "One key acts at most once. Other content under the same key is a conflict.",
-        "The effect needs, at that moment, a grant, time before the deadline, a selected operation, and the boot, version and generation that the caller saw.",
-        "A receipt is returned only for this caller, instance, project, key and content, only from the first target, and only while the caller has a grant.",
-        "A refusal is final only when no other copy of the call can still act. A wrong machine, a missing grant, an operation that is not selected or a passed deadline is not such a proof.",
-        "Without that proof the result is unknown. Nothing is sent again, and no replacement is asked.",
-        "Offline is said only when nothing was sent. Nothing waits, so only a new request can send it later.",
-        "An inspection asks one machine and no peers. Shared slots count once. Old or missing facts never become a free slot or a permission to start."
-      ]
-    },
-    "BO-39": {
-      "passed": 8,
-      "sha256": "baf92da5c0b2e60409107d178612bb20e9be0ed405129f23941276e35ff360a1",
-      "line": 19,
-      "rules": [
-        "Only reports at the highest generation decide. Two owners there, or an owner and a release, are a conflict.",
-        "Released, conflict and unknown are three different answers. Silence never releases a claim.",
-        "An invalid or overflowing generation makes ownership unknown and coverage partial.",
-        "The answer does not depend on the order of the machines.",
-        "Every permitted attempt appears once under its own project. A waiting item without a worker keeps its row and deadline.",
-        "A machine without access adds nothing: no row, claim, decision, age or name.",
-        "Only evidence about the same project and work ID is compared. Each source keeps its own age, for claims and for progress. A lost connection keeps the last known report, and marks it.",
-        "A machine that cannot be reached is listed as missing. It is never shown as idle.",
-        "Active, paused and blocked come from the newest shared decision and are shown together. Two different decisions at one revision show neither."
-      ]
-    },
-    "BO-40": {
-      "passed": 10,
-      "sha256": "74ecf3694358122c70222ceb1fdf047d959bddff46dfba17118b6783788d236b",
-      "line": 18,
-      "rules": [
-        "Every ticket sits in the earliest wave that puts all its hard prerequisites in earlier waves.",
-        "No waves exist when hard links form a cycle. The reported cycle uses only links that exist.",
-        "Suggested order never changes a wave or creates a cycle.",
-        "A reader who cannot see an unmet prerequisite learns that something holds the ticket, and nothing about what.",
-        "The impact of one milestone equals the number of tickets that become ready, each counted once.",
-        "A viewer never replaces a newer revision with an older one, and never shows a format it does not support."
-      ]
-    },
-    "BO-41": {
-      "passed": 8,
-      "sha256": "c616ba98d8c876aba3c7a1a31d5e2414317fd8f1581517189066abd80ef7da3f",
-      "line": 22,
-      "rules": [
-        "A plan holds exactly the selected skills and what they require, each shared file once. Optional files are only listed.",
-        "Two different contents for one path, or a missing required file, stage nothing.",
-        "If a file that is not the manager’s stands in the way, nothing is written. A receipt of another client allows no write either.",
-        "A file that already has the planned content, or needs no change, stays with whoever put it there. The receipt never claims it, and no later update removes it.",
-        "No step ever removes or replaces content the user wrote.",
-        "A preview is used only while the files and the receipt are still what it saw.",
-        "After a stop, only files this update wrote and nobody changed go back.",
-        "A receipt is written only when every needed file, including one of somebody else, has been read back with its planned content. A kept user edit is reported as that, not as a clean install."
-      ]
-    },
-    "BO-42": {
-      "passed": 6,
-      "sha256": "a1094b3903e33ef816bd76402b9bcf07803f1fb402b0c1d000b433d92e743117",
-      "line": 18,
-      "rules": [
-        "A lookup by operation finds that operation or nothing, whatever is added or removed, even if an alias has the same text. Only a search looks at aliases.",
-        "A shared alias lists every match in a fixed order and loads no guide.",
-        "Two definitions of one ID make the catalog invalid.",
-        "Each required guide is loaded once. Optional guides are never opened on their own.",
-        "A missing required guide or a circle of required guides is reported before anything runs.",
-        "A tool is suggested only if the host supports it, nothing native covers it, and it saves more than it costs.",
-        "Finding an operation allows nothing. Use needs one exact, installed and compatible operation, all its required guides, and the current permission for the same operation, version, effect and subject. An earlier lookup or permission proves nothing."
-      ]
-    },
-    "BO-43": {
-      "passed": 7,
-      "sha256": "9cd198197631835d40baa20bff3424bad6a45f01fd8f8f725c54bc412241ff85",
-      "line": 20,
-      "rules": [
-        "The plan holds exactly the changed artifacts and everything built from them.",
-        "Only a read that names the exact bytes verifies a target. Silence never proves absence.",
-        "An upload is sent only by the current publisher, for an approved artifact that is missing, while no earlier upload of it is unresolved.",
-        "An empty read during an unresolved upload proves nothing, also for a publisher that took over later.",
-        "A channel moves only to an approved revision whose every required artifact is in the registry with the planned bytes.",
-        "A replaced publisher never moves the channel, and the channel never goes back."
-      ]
-    },
-    "BO-44": {
-      "passed": 6,
-      "sha256": "09cbbe0d2c077ead62d37521b28f42ddbb2779377fa01e371bc772a8682a824a",
-      "line": 21,
-      "rules": [
-        "Wrong input, an undeclared version, a missing platform or an early cancellation sends nothing.",
-        "One call sends at most one request. No other transport, project or owner is tried instead.",
-        "After a possible send, a keyed write ends with a receipt, a refusal, or its key. It is never called undone.",
-        "A key stays with its first person, project and content. Anything else under that key is refused.",
-        "A write needs the current right to send in the project of the key, at the revision that the request was made with. A right that was taken away and given again does not revive an old request.",
-        "A receipt that exists already is shown only to the person of the key, with the current right to look in that project. The right to send alone does not show it.",
-        "One key has at most one effect, and every client that reports a receipt reports the one the owner has.",
-        "An unknown value in a valid reply stays unknown, with its time."
-      ]
-    },
-    "BO-45": {
-      "passed": 6,
-      "sha256": "a424347c5fe03b92061f2c04104870d2c2ad098702b1bbe94db053addaa5d995",
-      "line": 19,
-      "rules": [
-        "Help and name lookup load no handler.",
-        "A name with a dot and a path of several words are qualified. Each means its one declared command in a supported version, or nothing. No shortcut can stand in for it, also after it was removed.",
-        "Two valid declarations of one name disable that name only, also when their versions differ. A shared shortcut lists its commands and runs none.",
-        "A shortcut is one plain word, and never help or json. Any other shortcut is ignored and the command keeps its name.",
-        "A command that claims help or json as an option, with or without dashes, is left out alone. The others keep working.",
-        "A repeated single value, an unknown argument, or not exactly one input ends with status 2 before anything is read or loaded.",
-        "One valid command loads one owner and calls it at most once, with the project and key it was given.",
-        "With --json, standard output holds one line: the result or a typed error. Warnings go elsewhere.",
-        "Status 0 means the owner succeeded, 1 that the owner or its loading failed, 2 that the command was wrong."
-      ]
-    },
-    "BO-46": {
-      "passed": 11,
-      "sha256": "8298218bdbcecb7ef230ca1d4a7f91bd70d441744911033707ff844a6f0d530f",
-      "line": 15,
-      "rules": [
-        "Unselected or unauthorized requests never call the owner. A late denial reveals no result.",
-        "A lost or denied response after a possible edit reports unknown. Reconcile with the caller’s original operation key before any retry.",
-        "No snapshot or buffered frame crosses the boundary under an obsolete grant.",
-        "Only an activity grant can subscribe, resume or receive a frame. Each page receives contiguous owner IDs once. Disconnect releases its producer without a final flush."
-      ]
-    },
-    "BO-47": {
-      "passed": 9,
-      "sha256": "e905db3053218324b7d9add2eea69d81128e28c85556f56bd3a2a05fa003881e",
-      "line": 16,
-      "rules": [
-        "Invalid settings change nothing. Disposal restores previous inline values. The sibling, document and storage stay untouched.",
-        "Only explicit confirmation can return confirmed. Each instance resolves at most once and emits no domain action.",
-        "Escape leaves the enclosing drawer open. Focus returns to a surviving trigger or the local fallback. Trigger loss never overrides explicit Confirm."
-      ]
-    },
-    "BO-48": {
-      "passed": 11,
-      "sha256": "2e279980bbb9374579e8e4972921600dd9d7140bf15ca2bd5cc27948b71aefcc",
-      "line": 18,
-      "rules": [
-        "Content on screen was requested by the current mount.",
-        "An action is forwarded only from the current mount and for the design revision it shows.",
-        "Returning to a scope with the same name restores no old content, action or reply.",
-        "A panel that fails to load changes only itself.",
-        "Opening, reloading and watching a dashboard causes no GitHub read.",
-        "Every known reason that holds a ticket is shown. Missing or old evidence never makes it eligible.",
-        "Only the latest authorized Executor view can finish. Its writer belongs to one session, thread and attempt."
-      ]
-    },
-    "BO-49": {
-      "passed": 7,
-      "sha256": "32cc0d4bf9463e22e64c78fda00188e099e6bf5a2f26f430dcf9fa6876fdf098",
-      "line": 15,
-      "rules": [
-        "Only messages for the current origin, account, room, thread and membership generation are visible. Losing access clears the roster and history.",
-        "Overlapping pages render each ID once. A rename keeps the same identity. Presence supplies no read evidence.",
-        "Discovery never posts. A changed audience, unapproved history policy or uncertain earlier post cannot trigger another send."
-      ]
-    },
-    "BO-50": {
-      "passed": 30,
-      "sha256": "2715c257835ad0b320af922efb4a9d393eca06d934005b24b0eb86d3d73b27e0",
-      "line": 18,
-      "rules": [
-        "A channel edit requires a matching nonnegative safe integer revision with a safe successor. The last safe offer can still be claimed by its own revision.",
-        "Only an eligible, current listener can wake. Chat and event settings remain separate. Chat self-reduction requires opt-in within the owner floor. Event changes need a separate grant within the owner ceiling. Restoration offers unread items once. Quiet cancels only unclaimed offers.",
-        "At most one dispatch per direction across attempts and logins. An obsolete preview or a missing adapter cannot consume an eligible retry. Only a fresh, authorized dispatch can use a recovered capability. An intentional hold stays quiet. A timeout, sibling or second route cannot redirect it. Only authorized readers see status.",
-        "Only an issued body can reach delivered. An endpoint receipt needs no prior queue echo and cannot dispatch, prove a read or satisfy the read deadline. Only a matching turn supports separate acceptance.",
-        "Failed or superseded delivery survives queue echoes. Conflicting final outcomes, turns or consumption times leave a durable conflict with no attributed turn, acceptance or new send.",
-        "Endpoint evidence with no matching issuance prevents a replacement even while access is denied. Two different task acceptances on a proven turn invalidate the task alone."
-      ]
-    },
-    "BO-51": {
-      "passed": 9,
-      "sha256": "55d30d38a4f76bea9a5720b38a73ffa93c54d647f1d137cddb1c853d9cd6c714",
-      "line": 14,
-      "rules": [
-        "A changed grant or journal invalidates a cursor. Scoped positions are unique nonnegative safe integers below the maximum, which is reserved for an exclusive cursor. A foreign account, repository, attempt or child cannot supply text, an anchor or a session.",
-        "Only a unique recorded link in a complete authorized attempt can support an exact citation. Prefer that link across authorized earlier pages. A gap reveals neither hidden counts nor contents.",
-        "A missing journal preserves only the authorized attempt and a gap. Reading never sends, attaches or starts an agent."
-      ]
-    },
-    "BO-52": {
-      "passed": 8,
-      "sha256": "f5d23db100a5cf0619b1517986823d0777d5cc122908f28d274a87aa1f24422a",
-      "line": 20,
-      "rules": [
-        "A saved plan opens without a terminal manager, an agent or a network. The file is opened before the pager starts, so a pager that always succeeds hides nothing.",
-        "A ticket is found by its full name. The same number in another repository is another ticket.",
-        "A new live view opens only if exactly one pane matches in every part, its worker is awake, and the view is read-only. If the worker falls asleep later, the open view may stay. It wakes nobody, and a new look is refused.",
-        "Looking, leaving and losing the connection never start, wake, stop or type into a worker.",
-        "The marked row survives everything that happens to the live view. It belongs to one account, is hidden from every other, and is shown only while that account may read the plan.",
-        "A lost Command is looked up with its key by the same account, and never sent again."
-      ]
-    },
-    "BO-53": {
-      "passed": 6,
-      "sha256": "f595fe6743fe152c968ea658941bf561110d50eff58683a38b198f8a29276cc3",
-      "line": 19,
-      "rules": [
-        "Only declared reads with a supported version and a current grant are listed, with their descriptions. The first one of a name stays, and a second is reported.",
-        "A call reaches its owner only on an open connection, with a current grant, a supported version and still as a read. An earlier list proves nothing.",
-        "Data, and the news that there is none, goes back only if the grant is still there when the reply is sent.",
-        "Whatever happens to one read, the other keeps its grant, its version and its reply.",
-        "The caller cannot choose the project or account. Without a host identity there is no list and no call.",
-        "One call asks its owner at most once. An unavailable owner is reported, not tried another way."
-      ]
-    },
-    "BO-54": {
-      "passed": 8,
-      "sha256": "9594b72fd15def386f90634ebff9a0e7c6df40f3d0c3877324937b733cf1c770",
-      "line": 19,
-      "rules": [
-        "Settings that come from another project ask for a choice. An unknown root stops everything.",
-        "The plan holds exactly the selected parts that are not done yet. With only the guide selected nothing is installed and no setting is written.",
-        "A step runs only under an approval for this project, this place, this selection, this source revision and exactly the files as they are now.",
-        "An approval for one project never permits a step in another, even if both look the same.",
-        "A user edit is never lost, whenever it is made.",
-        "Each private or public route needs its own approval. Rollback may remove only the exact installation approved for removal.",
-        "An installed route can serve only while the owner grants its exact receipt and current settings.",
-        "Installation and forwarding require trusted time before the approved expiry. Expiry leaves cleanup available.",
-        "A package that is there is never installed again, and nothing is installed that was not in the approved plan."
-      ]
-    },
-    "BO-55": {
-      "passed": 5,
-      "sha256": "ae3f43cf94c9e1d7d5a60f27046c4ae8251559a1248f997c1e0e6367e0eb8198",
-      "line": 19,
-      "rules": [
-        "A question is answered only by current evidence of the kind it needs. Agreement between weaker sources is not enough.",
-        "When sources contradict each other, one of each side is shown by its anchor. Neither is dropped.",
-        "Sources with the same conclusion but different assumptions stay open until the smallest disproof was tried.",
-        "An old link leads to the last correction, with every note on the way, or to a named gap. A correction counts only if it names the note that it corrects.",
-        "A source that is gone, or that now leads to another revision than the cited one, makes the answer unverified.",
-        "A changed source opens exactly the claims that rest on it."
-      ]
-    },
-    "BO-56": {
-      "passed": 8,
-      "sha256": "88a06f808838d8b1e8115f64d05983c2d861a8cd37e8c0a73043605a5f2fe83d",
-      "line": 20,
-      "rules": [
-        "An example is installable only with a proof for the same package, version, digest and operation. A proof for a sibling proves nothing.",
-        "Every row names package, version, digest and operation, so equal names in two packages stay apart.",
-        "A live claim without that proof is rejected and shown nowhere. Other examples stay.",
-        "Page, search and agent index come from one frozen input and always agree. Private research notes appear in none.",
-        "An old link leads to one existing page and anchor of the same product. A cycle, two targets, a missing page or a link over a current page stops the build.",
-        "Production is verified only when its revision and every page match the build. A preview, or status 200 alone, proves nothing.",
-        "Each embed host counts for itself. Without a connection the data is simulated."
-      ]
-    },
-    "BO-57": {
-      "passed": 7,
-      "sha256": "31eb762f0c31f9c42079e264c2011ff63706d5291841dd382344f25446b921c5",
-      "line": 20,
-      "rules": [
-        "Verified means the expected build served only its approved exposure, without any change, from the first look to the last, and an ordinary session used it in between.",
-        "A deployment record, a healthy status or a matching digest alone verifies nothing.",
-        "A joint check needs every required host once, all used by the same probe. A second report of one host never stands in for another.",
-        "One operation key starts at most one rollout, whoever asks and whatever they remember. An intent or a record is enough to stop a second.",
-        "A rollback has its own key and grant, and needs a complete history with one matching record that is still the newest.",
-        "A rollback is reported as recovery only after the prior build passed the same check."
-      ]
-    },
-    "BO-58": {
-      "passed": 7,
-      "sha256": "b2c1d903e17b8dca80891a51cd1984a09fa04d96bb21c5c682857c84d65680c7",
-      "line": 17,
-      "rules": [
-        "Only live pages can supply rows. A stale page, saved selection or keyboard callback cannot revive an earlier grant or select a different incarnation.",
-        "Status, pauses, blockers and stalls coexist. Incomplete evidence stays unknown. Filtering never recomputes impact or promotes a row to ready.",
-        "Local navigation preserves exact visible selection and never requests tracker reads. Graph removal cannot remove the blocker explanation."
-      ]
-    },
-    "BO-59": {
-      "passed": 8,
-      "sha256": "88084244e38f7f689996f73dd57b0b5d325d8ef07062a6f782ae5a1104b60d4d",
-      "line": 16,
-      "rules": [
-        "Only the current request may replace detail. An earlier page can extend its own source once. Missing, stale or unavailable history leaves a gap in that source alone. Denial clears the dialog.",
-        "Older claims, attempts and review history confer no control. A transferred reply stays bound to the original worker.",
-        "Revocation clears all content and actions. Missing coverage, media or time remains explicit. Viewer events cannot request a GitHub read or start an agent."
-      ]
-    },
-    "BO-60": {
-      "passed": 12,
-      "sha256": "67c831e77e82a7a06328616606d475bbfb9996673f25827f37b74e3b4a224d03",
-      "line": 17,
-      "rules": [
-        "Clear only the exact confirmed draft. An unanswered submission keeps its original key and never retries automatically. Worker transfer cannot redirect it.",
-        "A second draft can be edited while the first outcome is unknown. Sending explains the wait and preserves both keys.",
-        "A cancelled recording adds no text. Stopping during startup cancels it and releases any late handle. Removed uploads cannot return to the message.",
-        "Only the current scope may display Request metadata. Neither spoken approval, a screenshot nor a message receipt authorizes a Command. Only explicit current confirmation can reach the Request slot."
-      ]
-    },
-    "BO-61": {
-      "passed": 9,
-      "sha256": "458f9af664bf6d9f68a023f5e6ee35d97de5485fee9245e9e37ca32752e9affd",
-      "line": 19,
-      "rules": [
-        "Every assigned unit is finished, cut off or missing, and counted as such. One missing, repeated or unknown unit withholds the comparison, and so does a unit that is assigned twice or to both groups.",
-        "No verdict without a supported design and the complete planned family.",
-        "A run that was cut off counts as unfinished up to that time. It is never dropped and never treated as finished.",
-        "A median that was not reached is reported as not reached. It is never zero and never the last time seen.",
-        "The planned method is used for both groups. A sample median needs every run finished.",
-        "Holm needs exactly the planned comparisons. Otherwise there is no adjusted p-value at all.",
-        "A difference is reported only from a complete study of enough units whose bounded interval excludes zero.",
-        "A saved result matches only if everything except its creation time is exactly equal."
-      ]
-    },
-    "BO-62": {
-      "passed": 6,
-      "sha256": "54113bb2107da336ae803b509ee17a726222b8610fb4f22450698913582d0304",
-      "line": 19,
-      "rules": [
-        "Two groups are comparable only if their worker counts differ and nothing else does, each fact is known, and their times on the shared host do not overlap.",
-        "A proposal needs a supported verdict, full coverage, a baseline of the current revision and a value inside the owner’s bounds. Otherwise there is no settings change to show.",
-        "A free worker is a missed chance only while the job was eligible and not held. An unknown start stays unknown.",
-        "Nothing is written without an approval of the current revision. One approval starts at most one trial, on one host.",
-        "An answer counts only for the question and revision that it was given to. A late answer to an older question changes nothing.",
-        "One question is open at a time for one revision. After a refusal the same change is not asked for again.",
-        "A trial is measured only after its value was seen in place at its own revision.",
-        "The end of a trial restores the old value only if nobody changed the setting since. A newer edit stays.",
-        "A trial never permits adoption. That needs its own approval of the current revision."
-      ]
-    },
-    "BO-63": {
-      "passed": 6,
-      "sha256": "7fa40a025e1276b9feb3490562860fe7d740226a98b790a30b4c1915d52e49aa",
-      "line": 19,
-      "rules": [
-        "A refusal ends the attempt. Only a missing capability leads to an approved export or to a helper with its own exact grant.",
-        "A file counts only if service, account, artifact, version, digest and size all match. Equal bytes from another account do not.",
-        "A page of the application is not the file, whatever its status says.",
-        "An update without a base version or without lookup by operation is not offered.",
-        "One operation key writes at most once. Another try needs a complete history without that key and the unchanged base version.",
-        "Only the operation key attributes a version. A newer version or equal content neither proves nor disproves the write.",
-        "If the history cannot tell, the answer is uncertain and nothing is sent.",
-        "Without access the service writes nothing, not even a late request, and shows no history. After a refusal that a helper has seen, nothing more is sent, also if access returns."
-      ]
-    },
-    "BO-64": {
-      "passed": 6,
-      "sha256": "abcbaa581d8bcdee93511b1c4325db4d640b21cd6f4f2e155c73b1e0093b4db1",
-      "line": 18,
-      "rules": [
-        "Only a declared action with a known recipe, allowed inputs and a grant for this host becomes a job.",
-        "One key starts at most one job. The same request gets the original job, and other inputs under that key are a conflict.",
-        "A new job needs the current grant, the current generation and the current start of the host, also with an unused key.",
-        "After a restart an old request can only be looked up. Without a record the answer is uncertain, and no job starts.",
-        "Access is checked again for every reply. Without it nothing is said about the job.",
-        "Success needs the right job, host and build, exit 0, the exact file and a clean end. A failure never runs the job again."
-      ]
-    },
-    "BO-65": {
-      "passed": 7,
-      "sha256": "1c9e65808ca9b2f0c12dbc4ae58ac987533396bc3c9bd2e0f2bdf3d8d0852f11",
-      "line": 20,
-      "rules": [
-        "Host, user, real folder and profile together name one shell. Short names and paths do not.",
-        "Two requests at once or a lost reply still make one shell.",
-        "A client returns only to the same server, session and living pane, by their numbers, in the folder where it started. A replacement with the same name is left alone.",
-        "Fields that are missing mean unsupported. An empty answer means not found, never a match.",
-        "An attempt gets at most one tab, ever. Its worker has to be the original one.",
-        "Only a finished tab with a saved result is closed, and only by its own reference. Other tabs stay.",
-        "Nothing here starts, stops or restarts an agent."
-      ]
-    },
-    "BO-66": {
-      "passed": 8,
-      "sha256": "5fe66d3026404391510f1762316bd8ab7ab7cb69137d0e56a4319e0eb9604fd8",
-      "line": 20,
-      "rules": [
-        "An alert goes only to a paired and subscribed device with access, for the current revision of an open Request.",
-        "One pairing gets at most one alert and one withdrawal for each Request and revision, however often an event is repeated.",
-        "Two Requests stay apart, even with the same project, device and revision. Withdrawing one leaves the other.",
-        "A device that unsubscribed but still has access can get the withdrawal of an alert that it received.",
-        "A withdrawal names an alert that this pairing really got. A new pairing never gets the withdrawal of an old one.",
-        "With an unknown status or a gap in the receipts nothing is sent. The answer is to refresh.",
-        "A preview changes nothing, and no decision here changes how an agent is woken."
-      ]
-    },
-    "BO-67": {
-      "passed": 7,
-      "sha256": "a76effd6dd98c6d4be45372a81f91015082ced4c986315eb546fcdb4baa88b8e",
-      "line": 18,
-      "rules": [
-        "Only a selected read becomes a tool. Everything else stays absent, not just refused.",
-        "A short name that two owners use is ambiguous, and nobody guesses. A write waits for confirmation rules of its owner.",
-        "A call runs only if owner, name, version and effect are still the selected ones when the handler starts.",
-        "The tool returns what a direct call returns at that moment: the same scenes, the same denial, the same input error.",
-        "A call that is refused before dispatch (unknown tool, changed operation, invalid input) starts no handler. A denial comes from the handler itself, which then reads nothing.",
-        "The selection is a copy. A host that changes its own object later cannot change what was selected."
-      ]
-    },
-    "BO-68": {
-      "passed": 6,
-      "sha256": "2cfdec172be675d0b7ab754912171f7d283dac3c499f888bd2e7619b1e048d2f",
-      "line": 21,
-      "rules": [
-        "One approval makes at most one pairing, only for its own device, only on its own gateway and only before it expires.",
-        "The used mark, the pairing and the receipt exist together or not at all.",
-        "The same request from the same device gets its original pairing back, also after expiry. Anything else under that operation is refused.",
-        "A wrong device or a wrong request does not use up the approval.",
-        "After an interrupted commit or a lost reply the caller hears \"unknown\", never the number of a pairing.",
-        "A revoked pairing never works again. Its old receipt grants nothing.",
-        "Revoking or replacing a pairing ends everything that depends on it, and nothing else.",
-        "A pairing alone shows no project. Each project and instance needs its own current grant."
-      ]
-    },
-    "BO-69": {
-      "passed": 7,
-      "sha256": "3fc4bb8667f3316883cd3f64054adc357f7d505d65a1ebe7c262fa19a33f0bcc",
-      "line": 20,
-      "rules": [
-        "Admission by the relay and acceptance by the provider are two answers. Neither says that a person saw the alert.",
-        "Only a clear provider answer is reported as accepted, gone or failed. Everything else is unknown.",
-        "From 86,400 seconds on both answers are unknown, even if the row is still there. So is a receipt from the future.",
-        "Without a current registration of this device by this sender nothing is looked up. Another device with the same key has its own receipt.",
-        "A broken or unknown store is unavailable, not empty.",
-        "Two copies of one submission that are on their way at once still make one call. A copy older than a day is refused, because its row may be gone.",
-        "One key calls the provider at most once. Looking, waiting, a lost answer or an expired receipt never submits it again."
-      ]
-    },
-    "BO-72": {
-      "passed": 8,
-      "sha256": "7ea322d2c64dc5a8cfbc760b4dcc4d2ce30eb7bfd2717ed5c9b475c9ac35038d",
-      "line": 15,
-      "rules": [
-        "Append once per recording and segment. A duplicate can advance the cursor but cannot consume another preview. No flush settles an unconsumed position, including a rejected conflict.",
-        "A new segment cannot overtake the open preview. Repeated stop cannot extend the deadline. Denial remains visible even after timeout or lost identity.",
-        "No recognition event sends text or overwrites a manual correction. Frames and timers for another recording have no authority."
-      ]
-    },
-    "BO-73": {
-      "passed": 9,
-      "sha256": "1bcf52182595b967a08acdb29ea0faff11cec3ae0d5f37e1da0d87dea7af3dda",
-      "line": 15,
-      "rules": [
-        "No partial write across a byte bound. No source chunk at or beyond the deadline. Cancel and source completion retire the input immediately.",
-        "The previous file survives zero samples, an odd frame, timeout, interrupted save or failed publish. No stage survives terminal failure.",
-        "No retired sample after local silence. A refused or timed-out stop blocks reuse until matching local evidence arrives. Upstream cancellation never implies silence."
-      ]
-    },
-    "BO-74": {
-      "passed": 8,
-      "sha256": "db5e628e57ed8e8250c1d67f60eacbca5a865318ade86810c1e58acf9406544a",
-      "line": 15,
-      "rules": [
-        "Only a supported, consented operation opens a port. Neither an idle selection change nor a grant revoked before binding can replace the signed request. Late frames and lost replies never redirect or resubmit.",
-        "No revisable final becomes a commit. Failed responses produce no audio. An interrupted turn stays retired and only a capable port gets a truncation offset.",
-        "Keep fractional minutes distinct from whole characters. Only comparable units can imply a remaining balance. Never infer a charge from account usage."
-      ]
-    },
-    "BO-75": {
-      "passed": 8,
-      "sha256": "907d5132c6e90e31ace766bdb71b2c3ce4c82d6dafdc78332b10cb5e510bc69f",
-      "line": 17,
-      "rules": [
-        "Only an exact client confirmation can submit. Discard retires the draft but cannot erase a pending decision. A stopped generation cannot resume audio.",
-        "Freeze the confirmed tuple through reply loss. Only the original authorized scope may reconcile or see the receipt. No replay submits a second Command.",
-        "One accepted Command per Request revision. An authorized retry retrieves the same receipt. Preserve the losing draft without claiming execution. Typed and spoken corrections share one transcript reference."
-      ]
-    },
-    "BO-76": {
-      "passed": 11,
-      "sha256": "615c138456ebf5444fc4f8b36565a6035c6efb239bdce5b73f5e11b8bb44eb51",
-      "line": 16,
-      "rules": [
-        "Blank on reconnect. A release needs its own key-down, the displayed frame and the same current binding including operation major, effect and revision.",
-        "Confirmation routes to review only. A refusal replaces old success on that key without calling an owner. Unknown delivery remains pending across redraw on its own target. An unrelated receipt cannot confirm it.",
-        "Concurrent keys for the same decision delegate once, even if confirmation beats the second release. Unrelated keys remain usable. Emulator success cannot qualify hardware."
-      ]
-    },
-    "BO-77": {
-      "passed": 7,
-      "sha256": "cb5cf9be89aeddb84db728d7c05a8b940a6834df6d2dcd5dda9cb0ba5958f701",
-      "line": 18,
-      "rules": [
-        "A case passes if and only if its latest confirmed attempt passed on the exact artifact, operation, environment, kind of evidence, approved checker and approved producer.",
-        "A pass without evidence, with the evidence of a failed run, or beside another report of the same attempt proves nothing. A formal case needs a named checker.",
-        "An unrelated observation changes no verdict.",
-        "Each required case has exactly one verdict: passed, failed or unverified.",
-        "Different content under one observation ID invalidates the whole report. So does an empty list of required cases.",
-        "A missing package manager, host or positive control leaves its case unverified. It never passes it.",
-        "Two clients match only when results and effects agree and each stays inside the allowed budget."
-      ]
-    },
-    "BO-78": {
-      "passed": 7,
-      "sha256": "577c97357091702eab839d1117cc15295051ce81e574c198dd53f7f42f7881b7",
-      "line": 20,
-      "rules": [
-        "A child outside the grant is denied, and an incomplete record is unknown. Neither leads to a start.",
-        "A child that has an attempt, also one without a known outcome, is inspected and never started again.",
-        "Every hold is named beside the next step. A pause has its own owner, apart from the question that blocks. Work that is held, finished or claimed by someone else is not delegated.",
-        "A decision that only a person may take stays with the person. A replaced question is read again before any answer.",
-        "One answer wins for each revision. Everyone else hears why theirs did not count: lost, already theirs, an old question, for a person, or denied.",
-        "Without the full right nobody learns whether there is an answer, and nobody can give one.",
-        "Resuming removes only the pause. The block ends only after the current question was answered.",
-        "Closing or reopening the coordinator starts nothing, stops nothing and widens no right."
-      ]
-    },
-    "BO-79": {
-      "passed": 9,
-      "sha256": "8284baa4f4d96e021b160597e37df09dd1181289b28e607e78a9ec289ffd0ae5",
-      "line": 15,
-      "rules": [
-        "A launch uses the verified selection and one isolated child environment. A binding change invalidates even a reply from the old account.",
-        "A known reply answers a replay without launching. A timeout never starts a second target. Resume the verified source only on proof of an unused paused request or target inactivity.",
-        "A chat choice grants no artifact access, claim or spend. Missing artifact support has no bearing on sign-in or chat."
-      ]
-    },
-    "Aiur": {
-      "passed": 8,
-      "sha256": "9c8024c18ce6554355af74de6bb6f9a1af778df9e6a4f001a8454c2d5c92b082",
-      "line": 13,
-      "rules": [
-        "Only the transitive requirements of explicitly selected, satisfiable roots enter the plan. Unselected add-ons cost no installs.",
-        "A candidate requires current approval for missing bindings on this host and revision. Dependencies precede consumers. Retired plans and missing confirmed bindings require a fresh preview.",
-        "An ambiguous install or broken dependency holds affected roots. Unrelated roots remain usable. No launch or grant follows from discovery."
-      ]
-    },
-    "Verify": {
-      "passed": 8,
-      "sha256": "99daff0ae387690e554f8a0fbc0df0e03ebaa20207cda8de3ade7a2df60e2939",
-      "line": 14,
-      "rules": [
-        "A historical example cannot report a PR result. A different producer, changed plan or stale attempt contributes no trace or positive claim.",
-        "One job can change its domain between attempts. A dispute within one earlier domain prevents a positive claim until that attempt has one canonical report.",
-        "A positive display needs each approved input exactly once, an exercised witness, the intended failure of the broken variant and no unresolved premise.",
-        "A real counterexample takes precedence over an intentional fault. Show scope, evidence kind, limits and relevant warnings even when native checks passed."
-      ]
-    },
-    "Donate": {
-      "passed": 9,
-      "sha256": "ef590b2b939d3977e1d0e6485017ce0fc2394cfd252a900a3e5038520c15360e",
-      "line": 15,
-      "rules": [
-        "Both windows must have spare allowance at the designated stage. An earlier short reset can only tighten time. No paid fallback.",
-        "A reminder, reviewer comment or new billing cycle cannot grant work. Recheck scope and authority before each effect. Later readings cannot extend the original deadline or lower either protected balance.",
-        "Only the verified donor fork can receive a scoped draft or follow-up. Require a usage observation after the latest edit. An uncertain send forbids another write until reconciled. The human owner decides on the exact revision."
-      ]
-    },
-    "Updates": {
-      "passed": 15,
-      "sha256": "4fb211087703541c612ea9e7c1647a3a346eac630eea9e904c6bf01927113898",
-      "line": 15,
-      "rules": [
-        "Partial, late and foreign observations cannot advance a cursor. Pending findings survive later quiet scans and uncertain replies.",
-        "Reclaim after gateway loss requires current evidence that the matching reservation expired before dispatch. A new grant increments its generation.",
-        "An unresolved dispatch cannot repeat. Disabling retires send authority while unresolved attempts keep their research slot or draft lock through reconciliation.",
-        "Only novel uncertainty consumes a research slot. A native updater, unknown ownership or an unapproved scope prevents an Aiur draft.",
-        "Updates can require human handling or pass through existing restrictions. It can never grant approval or merge."
-      ]
-    },
-    "Dispatch": {
-      "passed": 14,
-      "sha256": "664d5e49f943b35c49fd30baa0791138874862bd6d1189bd0a6264521580b48a",
-      "line": 35,
-      "rules": [
-        "One submission per bound intent. A missing reply changes neither the admission nor its reservations.",
-        "A transfer changes who can act. It cannot terminate an attempt, free a slot or settle a bill.",
-        "Every reservation, launch and protected write requires current evidence at that effect.",
-        "A status-only ProvenNonStart may confirm inactivity but cannot authorize a retry."
-      ]
-    },
-    "Landing": {
-      "passed": 19,
-      "sha256": "74af5ce4dfaa6f61a4d2b39706e60af68f616e590944dc40beb6709d0eb37785",
-      "line": 45,
-      "rules": [
-        "An older passing attempt cannot authorize a newer revision, a narrower rerun or an unverified case.",
-        "No merge request on evidence alone. Only exact target ancestry and association confirm a member.",
-        "Uncertainty cannot spend another retry, duplicate a repair or turn a landing into a release."
-      ]
-    },
-    "Resume": {
-      "passed": 6,
-      "sha256": "2e2e677200a90da39a2c7123310296c94ec57e9e255a8ee1da5d0f4999004395",
-      "line": 34,
-      "rules": [
-        "A chat receipt, approval to send, wake, timeout or subscription cannot release a step. A new source is checked even if the prior one passed.",
-        "No automatic detach without a durable path and recoverable output. A gap holds the cursor and retains the highest authenticated revision.",
-        "At most one start for this wait. Only its original verified result under current authority can establish use. The clip survives a failed check."
-      ]
+  "counts": {
+    "group-runner/test/profile.test.mts#309": {
+      "id": "BO-01",
+      "cases": 256
+    },
+    "group-tickets/src/promises.test.ts#345": {
+      "id": "BO-09",
+      "cases": 256
+    },
+    "merge-queue/src/enqueue.test.ts#216": {
+      "id": "BO-11",
+      "cases": 24
+    },
+    "merge-queue/src/enqueue.test.ts#299": {
+      "id": "BO-11",
+      "cases": 72
+    },
+    "merge-queue/src/observe-landing.test.ts#205": {
+      "id": "BO-11",
+      "cases": 30
+    },
+    "pr-evidence-check/src/verify.test.ts#158": {
+      "id": "BO-10",
+      "cases": 60
+    },
+    "project-setup/src/access.test.ts#254": {
+      "id": "BO-54",
+      "cases": 1536
+    },
+    "project-setup/src/access.test.ts#302": {
+      "id": "BO-54",
+      "cases": 576
+    },
+    "project-setup/src/access.test.ts#489": {
+      "id": "BO-54",
+      "cases": 96
+    },
+    "project-setup/src/destinations.test.ts#354": {
+      "id": "BO-54",
+      "cases": 512
+    },
+    "review-policy/test/family.test.ts#118": {
+      "id": "BO-14",
+      "cases": 24
+    },
+    "verify/test/handoff.test.ts#60": {
+      "id": "BO-54",
+      "cases": 4
+    },
+    "verify/test/segment.test.ts#38": {
+      "id": "BO-72",
+      "cases": 8
+    },
+    "verify/test/target.test.ts#47": {
+      "id": "BO-06",
+      "cases": 70
     }
+  },
+  "results": {
+    "BO-01": {"passed":18,"sha256":"487d8fc8803fd7e86f4ed46eb6850847d7f7400a145509cbeda3306ab8fb23cd","line":21,"rules":["At most one worker starts for an attempt, whatever happens to a reply.","No worker starts, no guide is delivered and no turn begins without a current grant or after the deadline.","The intent and the payload never change after they are bound.","Inspection changes nothing. Only an exact unbound reservation reports reserved. A matching bound payload reports admitted even after grant loss. Other reads report unknown.","Guides reach a session only while its confirmed tools are exactly the permitted ones, and a turn also needs every guide.","Only a valid matching binding retires the old handle, even on failed preflight. A turn already in flight can still settle once.","Before the next turn, every required digest needs a receipt for this attempt, session, step and checkout revision.","A session needs fresh evidence of the pinned release and any required effort at setup, resume and each turn.","A confirmed prompt settles once even if its owner changes. A retired sender receives no answer. Silence leaves the prompt open.","Only the current handle or the callback from the turn that carried the question can answer it. Retrying a milestone cannot replace a correction.","One turn at a time, within the turn limit and the deadline. A progress interval never starts a turn.","A reader reports a non-start only after a refusal, and learns private results only with result access.","Before the first session, a private refusal receipt requires result access before and after lookup and the unchanged admission. It says nothing about charges.","Exit zero alone verifies nothing. A verified result has the requested output and an unchanged subject."]},
+    "BO-02": {"passed":10,"sha256":"15e31baa4d2b5dc59462e0494163254a73c0edfac8f33134453e788f3d7e37f5","line":19,"rules":["A saved copy is never older than an edit sent through the broker, also after a restart, a late body or a late 304.","A reply is called live only if no edit through the broker changed or could change its text since. Otherwise it is stale or unsettled, and a decision needs a new request.","A lost edit reply blocks reuse until the edit is seen on GitHub or refused. Seeing the old text does not settle it.","Displaying costs no request. A decision always makes its own request.","Copies and shared requests stay inside one account, and end with its access.","With a known allowance no admitted call finds it empty. An unknown allowance permits one call at a time, and one more only after the last one had no reply for 60 seconds.","A call without a reply stays charged until its reply. A late reply returns only what that call itself had reserved, once.","A header never returns allowance to calls already admitted. Core requests and GraphQL points are never mixed."]},
+    "BO-03": {"passed":8,"sha256":"3a4bb82637af0058a75ead9e8305bc412a00eaacbbcb02acae053941caff3ee6","line":21,"rules":["Two live leases never share a file.","Each new holder gets a new generation. An old generation never becomes valid again.","A write lands only for the current holder and generation, strictly before the lease ends, on the store clock.","An earlier check or a waiting request never permits a late write. A clock that stepped back never undoes what the store already did.","Every valid later sample advances the clock record, even on refusal or receipt replay. A stale or missing sample permits authorized history only. A malformed clock record cannot authorize fresh work.","One operation writes at most once. Its receipt is shown only for the same task, holder and content.","Child grants inside one lease never share a file, and end with their generation.","Admit only a child of the current live generation, strictly before its original deadline. Renewing the parent cannot extend that deadline. Expiry or transfer alone never establishes cleanup."]},
+    "BO-04": {"passed":10,"sha256":"b77811d644cc28d307981ebb6fcd109619303f5b8c7f51fe16c679a02da571fb","line":19,"rules":["One operation ID and major, and one command path, belong to one package. A newcomer never replaces the first.","A package that is refused or upgraded changes no other package.","Discovery, help and checks import no handler. Only a call that still matches its accepted binding does.","A library-only operation is never a command.","A choice made before its package was installed again, upgraded or removed is stale, also when the same release came back.","A wrong example, name or major is refused, never accepted in part. Each example has exactly one declared outcome.","A revision is text and keeps every byte. The major is checked before the result, and a message has exactly one outcome.","Each declared outcome needs its own example that ran. The report shows retired and untested outcomes together."]},
+    "BO-05": {"passed":9,"sha256":"a811d7d68c675176f14af8497aaa6eb9e4e11bb492d9268b3086ab1e7d28c78c","line":18,"rules":["Every issued unit stays in the denominator, also without a report. A planned unit that was not issued never counts.","A verified delivery has a pass, its evidence, the assigned build and an end within the time limit. One missing field is enough to refuse it.","A report counts only for the frozen study, an issued unit and its first trial ID. One trial ID belongs to one unit. Cost and time are finite numbers of at least 0.","An unknown value may be filled in later. A known value never changes.","A timeout is counted and named apart from an explicit failure, also without its time. Both count for the failure limit. The time of a timeout is censored: the work took at least that long.","Only the time of a verified delivery is a duration. Each other time is shown beside its outcome, and a time that was not reported stays unknown.","A unit is issued only with current permission, before the study ends, in the frozen order, within the failure limit and the budget.","A reported run whose failure is still possible holds further units: no outcome yet, or a pass without its time.","Unknown cost keeps its full reserve and is shown as unknown, never as zero.","Any changed choice gives another digest, and the same choices give the same digest. The order in which the units are listed is no choice, because the seed sets their order.","A study without a working limit cannot be frozen. Time limit, failure limit, budget and seed are whole numbers of at least 0, and every text has content.","A summary or a report starts nothing.","Paired and multi-arm results stay descriptive. Only a study that was frozen with two independent groups goes to the statistics owner."]},
+    "BO-06": {"passed":9,"sha256":"c298574e43d23c1bd30c90c4d3c72cfa379763e781a7911cec329b8c20a020e5","line":20,"rules":["Pass means: every required check, from its required producer, had a newest successful attempt on this commit during this read.","Fail, pending and missing are also facts. If a page or an order is unknown, the verdict is unknown.","One verdict covers one commit and one set of rules. If either moved while pages were read, the mixed result is dropped.","A result for an older commit is history. It never fills a gap of the current commit.","Only a finished read changes the current verdict. A failed or stopped read removes it and keeps the last completed one as history.","A row counts only for a source that is equal in kind, name and producer. A result with an unknown word is unknown, never a pass.","When the policy requires a target push, even a newer merge queue result on the same commit cannot satisfy it.","The order of the rows never changes the answer, and each unsatisfied check is named. Rows that contradict each other prove nothing.","Rules that cannot be read are not an empty list. If the rules require nothing, the pass says so."]},
+    "BO-07": {"passed":10,"sha256":"8ac0800a9a62f2dea57e139225a8dc445eccc5d0e3cd289318ae4e7d422847ae","line":20,"rules":["A stop is removed only by a request for that repository, issue, label and revision. A stop that was set again survives every older request.","No edit is sent without conditional support, the full history, a current grant for that repository and the account that looked at the item. All of this must still hold when the edit arrives.","One request is under way at most once. A lost reply stays uncertain until the history moves, also after a restart.","A full history in which the label moved past the named revision settles the request. It then holds no place, and says nothing about who removed the label.","A removal is reported as done only after the tracker did it. Other labels stay.","An item is known by provider, instance, project and permanent ID, and each reading names the revision that it came from. A display key or a number alone never identifies it.","A launch that is uncertain, unreachable or not known to belong to this life is unknown. It is never reported as no launch.","Active needs a confirmed launch of this item in its current life, or a native state that says so. Closed never means delivered. An unknown native state is unmapped.","Pause, block and prerequisites are reported side by side. A page that could not be read is unknown, never empty. An entry without a name makes its list incomplete. Only the reason may be absent from an item.","A viewer sees only saved pages of its own account and of a project that it may still read, at their original time, and causes no request."]},
+    "BO-08": {"passed":18,"sha256":"679290589afb1eeb3e4588120f098d5aff3c10a5ac5e30cf3477e605a3d3e354","line":23,"rules":["Similar words or a shared file never combine work. Only a covered need makes a match, and two tickets are a duplicate only if they are in one project and cover exactly the same needs. Only these are named for consolidation.","A match in any searched project counts. If each need is verified somewhere, the answer cites those tickets. If each need is at least promised, it is reused and nothing is written twice.","A proposal writes in one project. A match in another project, or a partial match beside a duplicate, is named as related and stays as it is.","A need that nobody covers is added to the matching ticket of this project, or becomes a new ticket here with only that need. A new ticket for a covered need asks for a reason.","Partial search, an absent field, a ticket outside the searched scope, unknown owner or unknown coverage gives incomplete. It never means that no work exists.","A changed scope, project, action, reason, proposal, actor, ticket, revision or owner generation gives stale, also when the first owner came back.","One project and work key get at most one ticket, whatever happens to a reply or a host. The same title elsewhere is other work.","A submission needs a full look at exactly its own project since the last reply and since the host was lost. A look at another project does not count.","Every look, read and edit needs a current grant for that project. An edit lands only on the reviewed revision and owner generation. Its owner gets one message.","A non-atomic create stays unresolved until the same target has a complete matching body for the approved request. A lost reply never frees the key.","The source closes only after every requirement, decision and link was read back from the survivor. A dependent never waits for nothing.","One proof is opened again at most once and raised at most once, whatever report, reader, retry or check of Tickets comes. A report counts only for the proof that it was compared with. A proof from before a known failure opens nothing again, also not for another report. A reminder, an unclear match or a report from before the proof changes nothing.","A repeat never raises work with a hold, an explicit place or an unknown rank. A right that ended opens and raises nothing.","A cycle, a missing decision or a changed ticket stops the transfer and leaves the source open."]},
+    "BO-09": {"passed":23,"sha256":"1f43eac715ae10b4473818f99478360b7a3c11d54df98cf386e453ed96c90c8d","line":36,"rules":["A resume clears only the pause that it names. It never clears a newer pause, a block, or a hold of another kind.","Every hold survives a fresh read with its own cause. Only a valid clock can end a timed wait.","A hold on one step stops only this step: a pause, a wait, an open question, or a need that is missing or unknown. Other steps can start. A wait, question or prerequisite can leave an open PR visible as a repair candidate. Only notify the writer for an eligible step. A hold on the ticket stops all of it.","A repair needs proof that no person paused its step. A finding of a paused step, or a finding whose step is unknown while any step is paused, gets no repair. A step name that is not in the list of steps left counts as unknown, because it can be misspelled. So a finding of a finished step waits while another step is paused. A finding on a listed, unpaused step can be proposed for repair. A review changes no code, so it is still requested.","A control with the same key on the same ticket applies once and returns its first receipt. Another control, person or ticket never gets that receipt.","A worker starts only for an open ticket that was never launched, with no hold and a live grant, also when the request arrives late. A finished worker still counts.","A held ticket is not closed as delivered. A person with the grant may still cancel it.","An uncertain start blocks every other start. An ended lease proves nothing about the worker.","A confirmed interruption leaves the promise open with its saved work and holds. Only a listed step without saved work returns to the queue. An unlisted step gives no notice. A second login cannot repeat the notice, change its destination or read it after losing access.","An existing pull request is continued. No worker starts beside it, also if it was linked after the first look or after the request. A finding on an old head asks for no repair.","Delivered means that each linked pull request of this generation landed, or that a verified check found nothing to change. A cancelled ticket is closed and not delivered, and releases nobody.","An unknown owner, attempt, child or ticket state, or a listing with a gap, stops every effect on the ticket. It never hides a known hold.","A ticket with saved promises is accepted only while each active promise is met, on a complete list. A landing, a check for another audience or an older check meets no live promise.","After the closure, a loss that is newer than the proof opens that promise once, however often it is reported. The ticket stays closed, a repeated closure keeps its answer, and a missing or older fact opens nothing. An event is only a reason to read the present facts, so a late one opens nothing if the switch is on again."]},
+    "BO-10": {"passed":14,"sha256":"66b157f6da7b38f7832d4c29ea3631a95c7f24386eb91d802d19122ea18067ab","line":20,"rules":["Satisfied means, for the moment when its page was read: the newest run of this kind, name and producer on this head succeeded, under the approved checker.","A PR proof also has the same repository, PR, scope and rules. A stored file also has bytes that match its digest.","The newest run is chosen first and judged second. A narrower run hides an old success. A pending or cancelled check is unknown. Only a matching failure is red.","A tested PR merge has the proposed commit and tree, with the current target first and submitted head second, whatever base the event named.","A run that does not say its PR, repository, commit or source could belong here. If it is the newest one, the answer is unknown. A run of another known PR changes nothing, and a commit check does not need a PR.","A list with a gap, an unknown order or an unreadable file gives unknown. Changed bytes give invalid evidence.","Old proof is called stale and absent proof is called missing. Each requirement is in exactly one list.","A description edit invalidates only its own check. Two readers and a restart may request one replacement, and none while that revision is already being checked.","A report names one head, and that head was still the head after the last receipt was read."]},
+    "BO-11": {"passed":22,"sha256":"82592320acf75d64066260569bded1f97fd17ea7fe70c1296f33c91d34406ddd","line":29,"rules":["No entry is made for another head or base than the reviewed one, or after authority ended, also when the request arrives late.","One request is sent for each reviewed revision. A lost reply, an absent entry or an exit never sends another.","A group lands only if exactly this group on exactly this base passed. Passing members, or a pass on an older base, clear nothing.","A BO-14 worker exception requires matching attestation and handoff. Only an independent human satisfies after_approval.","Each member of a landing has review evidence for exactly this base. After the base moved, a green test does not renew the old approval. The entry waits for a new one.","Landed means that the target branch contains this pull request. A closed entry or a commit on another branch is not enough.","Only a recorded exit without a landing is reported as left. A gap stays uncertain.","One writer owns a target. The writer changes only when no request of the old one is uncertain and the destination refuses its late requests.","To give up a request withdraws nothing. It can still enter until that fence, and it permits no second request and no switch by itself.","A diagnosis blames a member only if this member failed alone twice, for the same reason as the group, on unchanged inputs.","A probe is recorded before it is sent and is sent once. An unknown probe is looked up by its key and blocks every other probe, also after a restart. The budget counts it.","If inputs change or permission ends, no probe of the old plan is sent. After changed inputs no member is blamed. A diagnosis never permits a landing.","Batch timing never skips an ineligible head or resets the earliest deadline. A full prefix needs no extra delay. Advice grants no write."]},
+    "BO-12": {"passed":13,"sha256":"aa3e1190691b6d0c1a7fca252dbe0a2949fd252fd9021146ba9822ad32090855","line":22,"rules":["Only a problem that is new at the head blocks. A file with another set of tied owners is new and needs review, also when one owner left.","An old import or declaration is old only with the same owners. The same files under another owner are a new problem.","A second declaration of one operation and major is new only if a declaration was added. Removing one of three never blocks.","Every import that reaches a private file of another owner is reported with both paths, also when only the export or the owner changed.","A link between owners that lies on a circle, and did not before, blocks. It is named with both owners.","An import inside one owner, or of a public file, is no finding. Two callers of one operation are no duplicate, two declarations of one ID and major are. Two majors may stand side by side.","A gap in the head never gives a clean result, and never hides a violation that was found. An operation without a name is a gap.","A finding that a gap in the base could have hidden is unsure. It is named, it keeps the result from being clean, and the change is not blamed for it.","Added, removed and moved lines are counted once. A move adds nothing, a copy is growth, and an unread file is uncounted, not zero.","Generated output is judged by its digest for this head, not its length or the digest of another head, and never counts as authored growth.","Similar code and size are advice. They never block, and they never excuse a violation. Without a base there is no result."]},
+    "BO-13": {"passed":8,"sha256":"9702083a7f6a856f38a29dd03d91015c257bd49f529c2841d94160ac5a9f5f4c","line":18,"rules":["A worker starts only if every requested control covers the whole tree with exactly the requested value.","One binding starts at most one worker, only for the attempt that holds its grant, and only on the boot that issued it.","While any process of a tree lives, its slot stays reserved.","A slot is released once, by proof about its own boot and grant, made while that grant held the slot. Any other proof releases nothing.","An attempt whose worker may be running is told so, also after the binding ended or the controls changed.","A cleanup that cannot be read is unknown. It never means empty."]},
+    "BO-14": {"passed":11,"sha256":"b78a300584e556e50a42c5ee9a4bdb4f2a8c7f68559e1855b80ac9dd0dcb06cf","line":19,"rules":["Self-review is enough only for inside work, in a project that does not demand people, when nothing named asks for a person, and only when the project default or an exception for exactly this assigned ticket and this PR allows it.","A link in the PR text can add a requirement. It never removes one, and a link to another project does nothing.","A person counts only if listed now, independent of the author, and for this head. Outside work needs the owner.","A finding at or above the threshold, or a binding one, stays open until a listed independent person dismisses this exact evidence with a reason.","An open objection of a listed person, also of the author, a check that is not green, or a queue that keeps old approvals blocks in every case where it applies.","When selected, compare a fresh read-only model reviewer against every actual writer and represented principal. Neither a second login nor a handoff proves independence.","A different authorized model reviewer can provide fresh evidence. That new decision cannot inherit a prior queue intent.","Missing pages, an unknown risk or a missing evaluator never clear anything. A landing uses the rules and facts of that moment."]},
+    "BO-15": {"passed":12,"sha256":"b945eb8ad6f7087df173b0a6233cd9f36bee406baa968a81ef315c816f02f5d6","line":19,"rules":["Each revision has at most one Command. It contains a listed choice or one whole review of the listed cards and comes from a person whom that revision names, with delegation at that moment.","Only the newest revision can be answered. An answer to an older one never moves to it.","The same person, key, revision and equivalent full answer gets the first receipt again. Any other submission is told that it did not win.","Review ratings follow evidence order. A fallback identifier, a request to revise or an empty selection cannot approve.","A waiting step runs only after an approving Command on the newest revision. Silence, a recommendation or a wish to revise approves nothing.","Work that does not wait for the answer continues. No Command permits a release.","Only a currently authorized responder can match their key, revision and choice. A visible Command is no receipt, and nobody else sees its key.","One project never reads or answers the Request of another, also with the same name.","Only a current instruction and grant can answer for the user. A reminder never answers, and a stale reminder cannot send.","Missing history accepts nothing new and keeps the waiting step waiting."]},
+    "BO-16": {"passed":10,"sha256":"ff2de105ac155122d7f3cf2c83aa96d1035b7024b04657ee4ffe05c6719ae06e","line":19,"rules":["A listener hears a kept fact only after it was saved, and only for its own origin and topic.","While a fact is kept, its event ID has one number. A repeat calls nobody and changed bytes conflict. Another origin is separate.","A view that is told it is current shows every fact that was saved, each one once.","A position of another generation, or one older than the kept facts, is a gap. It never continues quietly.","A view without a position begins at the source too. It cannot know whether an earlier journal was replaced.","A damaged page returns no fact and moves no position. A reader without access learns nothing.","A live pulse has no number and no history. If nobody listened, it stays absent.","An optional edit preserves mandatory reasons. An incomplete report cannot silently retire a reason.","Handoff keeps only confirmed progress in the same authorized stream. Reading never acknowledges or wakes."]},
+    "BO-17": {"passed":8,"sha256":"90e97fda83c5c47e1cf699b86254adebd0811cd74734fa89f12f36e56f5dffa6","line":19,"rules":["One revision of one object gives at most one event, whichever source reports it and however often.","An older observation never replaces a newer one. Nothing brings a deleted comment back.","The checkpoint moves only when every page of one sweep was saved. It then covers all that was true when the sweep began.","A reader that was replaced changes nothing, also when its page arrives late and the newer reader already finished.","Each access has its own permission, rows and age. Narrow evidence never answers a wide question, and a wide permission gives no narrow view.","A view is complete only if the newest sweep of its access finished. If that sweep stops, the old checkpoint stays as a place to continue, and the view says incomplete.","Two texts for one version, two known earlier commits for one move, or versions that have no order, ask for a fresh read. They are never guessed.","An event alone never makes a pull request ready for review or starts a worker. A missing decision is unknown."]},
+    "BO-18": {"passed":10,"sha256":"6100a6603506b9a16722942b6fc6cd5ba1de14f2708478336c41ddca93d6fbb7","line":20,"rules":["Signals of the same project, target, subject, revision and window name one operation. Each signal keeps its own identity.","A target never has two unresolved starts, also not from two windows. Another target is not delayed by it.","Work starts only while the rule is on and nothing holds it, in its own window, for the current revision, and once for each revision that ran.","Many missed windows give at most one start, for the newest window.","A source that cannot be read is a gap. It is never the same as no change.","A hold, a watching rule or a refused start does not use up the work. After a refusal it becomes due in the next window.","A record that the trigger wrote itself is no new work.","A promised check without a complete run by its deadline stays missed or bad, whatever comes later. It is reported once.","A check is clean only with a complete run in time and an independent login that got this window after the deadline. A run answers for its own window only.","A late settlement closes the same operation. It creates no other one, and work that ran stays used up."]},
+    "BO-19": {"passed":12,"sha256":"52f1757efde44597ca9afc56ab2cf8eb0c3e9d705d3569542028ecb0ba325e16","line":23,"rules":["Nothing starts after a stop, after its own deadline or during a hold, also when the request was sent before. A late worker never uses replaced input.","One check of the holds covers the first start, a retry and a second offer. A held retry is not charged.","An attempt that surely never started is offered again under its own key and without a charge, but never after its deadline. Its late result still counts.","A new attempt of the same work starts only after its last attempt really failed in a way worth a retry, or was cancelled with a saved plan to restart it.","The same failure of the same input a second time ends the work, also when retries are left.","All hosts together never use more than the permitted retries, also after a restart or a changed input.","Two attempts of one step never run at the same time.","A result counts only for its own attempt. A result for replaced input releases nothing.","C starts once, when A and the current B are verified, both Requests were approved by a person for that exact output, the export of that output exists and both holds are gone.","All of this is checked again when C arrives. An admission names one input and one attempt of B. It starts C once, and never for newer work. A start that came too late uses it up.","Verified work is never repeated.","A plan with a loop, an unknown step, a missing name or a self review starts nothing.","A repeated finding has one owner in its project. It is fixed only when each copy was measured and is clean. A copy without the next window keeps the check open. A corrected digest replaces the first one. If nobody used the change, the check opens again, with the same owner and without a second Request."]},
+    "BO-20": {"passed":8,"sha256":"3931934b1f8015d58d6a0bfc6995d95e8f97476ad68efe1abf5787e38718304e","line":21,"rules":["One offer alone must meet every need. Abilities of two sessions or channels are never added together.","The newest listing of one session counts, also when an older one has not ended. Each listing is explained on its own.","A missing fact is reported as missing. An expired listing, or one without an end, proves nothing.","After a submission no route sends the message again, unless the provider proved that it did nothing because it lacks the feature. That answer also ends the listing it contradicts.","The permission of the caller is read again before each submission. After the message left, only the provider can still refuse it.","A refusal ends routing. No other route, login or later grant changes that.","A bridge is used only when no session of the caller fits, and only with its own permission for this recipient and content.","Reading a listing, choosing a route and reading a receipt never send anything.","The empty history of another login says nothing about the first message. An answer to an earlier submission says nothing about the newest one."]},
+    "BO-21": {"passed":8,"sha256":"5f30ef404b6997c50f1d7a751c4f7687c6bf0eec65cc05811a39ad2b86c7aff5","line":22,"rules":["Run beats project, project beats profile, profile beats default. A run preference counts only for its own project and run, and strictly before it ends.","A wrong value or an unknown key of a package in use is refused with its place, also when a later layer would replace it. null is a wrong value, not an absent one.","Settings of a package that is not in use stay unread and unchanged. Such a section or limit is listed as ignored, so a misspelled package name can be seen.","No layer changes a rule that is locked for it, and no value passes a cap or a floor. Of two caps the smaller one counts. A value is refused, never adjusted.","An explanation of a private setting shows its layer and never a value, also not of a replaced layer or a limit.","Settings are shown as confirmed only while the connection to the current boot is open, and that boot of this project, run and worker applied exactly what it was sent last, and this is still what is wanted.","No job starts above the cap of now, the wanted number of now, or a number that the worker may still use. A boot that confirmed nothing starts no job.","After a lost connection the last proven answer stays visible as history and starts nothing."]},
+    "BO-22": {"passed":9,"sha256":"d5efb7d47d858a4736ebdc67cb20bfbd6baa918e6ca080747a22e1c1161e476f","line":22,"rules":["One event of one stream counts once, however often and from however many hosts it arrives, and in every order.","Equal event numbers of two sessions, accounts or providers stay separate.","A use that arrives both as events and as a counter of one stream is never added twice. The larger of the two counts, and the total is not complete.","A total is called complete only if each account and stream is known, each stream has one kind, no version contradicts itself, no counter dropped without a new epoch and no epoch is missing.","A row that was not saved gets no receipt. A repeated row gets its first position.","One Runner handoff keeps its original ticket incarnation and observed model or explicit gap, even after a lost reply and a reopen.","A snapshot keeps its total after later rows.","A permission counts only for the repository or project it names.","No access, no record, removed history and an outage are four different answers. None of them is zero.","An attempt is found only by its full identity: project, provider, run, attempt, account, unit and snapshot. Evidence that may belong to it but lacks a part makes it incomplete.","A new price changes no token count and no reported charge. A charge keeps its own currency, is never added to an estimate, and is unknown if it is missing.","A category without a rate or a count is named as missing, never free."]},
+    "BO-23": {"passed":6,"sha256":"31c0ed1745e6050955a161ef5917535b6b2b44a798e1a175d5d75ea01b0685b3","line":20,"rules":["The order in which hosts report changes nothing.","Two logins of one account are one pool. Equal names, or an equal account name at another provider, prove no shared pool. Without a verified account, each host has its own pool. A login that was seen in two pools shows no amount.","In one window the latest period counts, then the strongest source, then its newest revision. If these are equal and disagree, the use is unknown until a newer reading settles it.","An amount is called free only if every required window has a current and complete reading. It is the smallest rest of the required windows, never an average. Any other window is shown and changes nothing.","A reading is old when it reaches its age limit or its reset. A passed reset is never a proof of a refill.","An old, missing or contradicting reading keeps its time and is shown. It never becomes zero use.","A forecast needs a current reading and a measured burn. Without a reset it does not claim that something is left over. It permits nothing.","An agent sees windows and freshness. It never sees an account, a login name or a raw failure. Nobody sees a pool or a login name without access to that login."]},
+    "BO-24": {"passed":9,"sha256":"1dcb63b144bcd1b91ad33ebaa9370de5f97b84b601edfa306d2eb82b5c17cba4","line":18,"rules":["One route must match the whole pin. Parts of two routes never satisfy it. A new preview and a retry keep the pin.","The payer never changes silently. Credits need their own approval.","Effort never goes below the requested minimum. It goes above only with fresh surplus in every window that the policy names. A window without a reading stops it.","A failed attempt or a failed meter never blocks an account and never changes a quota. A rejected login blocks each name of that account. A verified login frees only itself, so another name waits for its own check.","Work starts only on a report of the funded provider, account, model and effort, for the current try, while the route is approved, the login is the same and time is left.","Units come back only when nothing was sent, or when the provider proves that nothing runs for the current try. A late refusal of an older try frees nothing."]},
+    "BO-25": {"passed":9,"sha256":"eb1955f3337229c890b15f69b0ad75994cb68a9909796b44ac3fbf42de16f8e5","line":19,"rules":["A new reservation fits in every limit that applies, together with everything that is still open from before a reset.","The books of each window are exactly the open reservations plus the settled costs. A repeat changes nothing, and only the same run with the same amount, unit, limits, ceiling and policy revision sees its receipt.","Nothing starts during a pause or a dispute, or after the policy or the window of its reservation changed, also when the request arrives late.","Units come back after a stop and complete measurement, or after proof of both no start and no charge. Replaying a release needs current permission.","A correction changes the original window once. A cost above the reservation, a limit of today that a correction breaks, or a lower correction blocks every reservation and start until an owner decides.","Money and subscription units never fill in for each other. An unknown amount is not zero and not free."]},
+    "BO-26": {"passed":7,"sha256":"9d618e1fa9040b9e5e18e8a874a27d9e1f7760682397c9be0045a9dc8294f8f6","line":20,"rules":["A new setup and a borrowed folder start in the right repository, at the full requested commit, without edits or new files. A resumed checkout reports the commit it has now.","Two attempts never get the same folder or one inside the other.","A borrowed folder, an unfinished checkout, the checkout of an attempt that did not end or the folder of another attempt is never moved or removed.","Nothing goes to the trash or is removed while a helper lives, a hold exists, the rest period runs or the policy only reports.","Work that exists only in the folder is never moved to the trash or removed. An ignored file, an unpushed commit, work after the last save and work in the trash count too. A changed file under version control is held even with a copy. It must be committed first.","A move frees no space. After a crash both places are inspected, and only a matching identity settles the record."]},
+    "BO-27": {"passed":8,"sha256":"96e71e45664af99fd931e3240c5d7923279e88d7693da27dc21d8b3fc79f78b8","line":20,"rules":["A key changes with every build input and never with the order of the lockfiles. A missing input gives no key.","A seed becomes visible only when it is whole, verified, and built from the inputs of its key.","One builder for each key, and never more setups on the host than it has slots. A slow builder and a helper without its launcher keep the lock and the slot.","Nothing is built, shown, used or written while the approval is missing or after the deadline of its own caller. A caller that runs out of time changes nothing for the others. The check comes again right before each of these effects.","A checkout gets only declared, regular files inside its own folder, never over a file or a folder name that is already there, and the copied bytes are the ones that were verified. Otherwise it stays as it was. The answer names each part that is left out.","A change in one checkout never reaches the seed or another checkout."]},
+    "BO-28": {"passed":9,"sha256":"3780fabfaa801d9f8909a36e298bb8d1bcd613b9eddcde7e944b60e33fdcfff6","line":22,"rules":["Open grants and living process trees together never exceed the worker slots or the memory that is left for workers.","What a worker reserved and did not use yet stays promised, also when the sample already shows the worker.","Only a proven independent budget can exclude an open disk promise. Other resources and worker slots stay shared.","A disk sample must start strictly after each possibly overlapping disk release on this boot. Files can outlive their writer.","Only a recent sample of the same boot can support a new grant. A missing required reading is unknown. It is not zero use and not unlimited.","One dispatch gets one grant. A repeat returns it, and a changed request is a conflict.","A step needs the living grant of its own session. It takes memory but no second worker slot.","Nothing starts after a reboot, a count that said empty or the deadline, or while the approval is missing. Nothing starts twice.","A grant ends once: by a count that found its own tree empty while it was the open grant of this boot, or by the new boot after a restart. It frees no other grant."]},
+    "BO-29": {"passed":11,"sha256":"6cbf3b90f7b7affde7cecc127502c07cfda74dfb922c49e7cf822b8ea8236a17","line":22,"rules":["A fresh return places prior applied siblings with it, leaving all other keys in their current relative order.","An edit is applied at most once, also after a lost reply, a repeat or a rebase.","An edit names one kind of change. A document that also changes something else is refused, so a move never lifts a hold.","An applied edit changes only what its author changed. The author reviewed exactly the document that it replaces.","A named move uses the reviewed membership revision and preserves all member orders. Moving work never edits membership.","Someone without permission starts no read, gets no receipt and changes nothing. This is checked again for every request.","A repeat of an applied edit returns its first revision, also when the queue is further. Other content or another expected revision under that key conflicts.","A task is called free only from the authority. Without it the answer is unknown, and a hold survives the loss of any editor.","Shares of one real pool never pass 100 percent, whatever names are used. Weights and shares are separate, and reservations stay with BO-25.","A late reading or report never moves a machine back and never makes it look recently seen.","The revision of a machine and the age of its report are two answers. An old report keeps its revision, and its coverage is stale.","The newest observation of a machine decides. One that lost the revision again is not applied any more, and two different claims of one moment confirm nothing.","Nothing is known when the newest report has no name or a time that has not come."]},
+    "BO-30": {"passed":13,"sha256":"32458e6d3662b358f21dfe8564aae33a80c9a993f9d8736d0018ff7506da0500","line":26,"rules":["Only an eligible task on a fresh, fitting host with a known free slot is chosen, and only with money for this task on this host. Unknown is never free.","Within the highest urgency the project with the least service for its weight goes first, compared exactly. Missing service gives no winner.","Projects tied for least weighted service need known occupancy. Lower occupancy per weight wins before wait protection, comparable release counts, queue order and stable work key.","Among usable hosts the lowest stated priority wins, then more slots, then the fixed order of the identity. The order of the input never matters.","A burst charges each choice for the preview only. Measured service and grants stay unchanged.","The place goes to the task that is first at the admission, whoever asks first. A place that was given stays given.","A plan for an older queue starts nothing. That, a stop, an open question, a withdrawn grant and an ended offer also stop a launch that is already on its way.","One dispatch key starts at most once. A slot stays taken until a proven end or a proven refusal.","The key finds its launch also when its caller has a newer plan. A refusal gives back only the hold of its own key."]},
+    "BO-31": {"passed":9,"sha256":"b7dd191a11de1211b691f172eeefd333c5d497e5ffc1e6c177178b2aedd5018f","line":19,"rules":["One event of one attempt counts once, whatever copy brings it. Equal numbers of another project, run or attempt are other events.","Changed content under the same revision is a conflict and changes nothing. A correction gets a new position and points to the highest lower revision that was saved. The first record stays.","If the files agree about each revision, the history after all pages does not depend on their order. If not, the first saved content stays and the other one is a conflict.","A saved position never passes a line that was not saved. A line longer than the page stops its file and is reported. A new file starts at its own beginning.","Each missing event stays visible. A history is complete only up to an end that the runner confirmed for this attempt.","A refused record without a full origin keeps it incomplete when it can belong here. Records of another attempt fill no gap, and a number beyond that end is a contradiction.","The sink confirms the number of the last event that it saved, not how many it saved. A dropped event before that number stays missing.","Accepted is not saved. A full or stopped sink never delays the worker and never changes its result."]},
+    "BO-32": {"passed":8,"sha256":"79fc292092cc7d9a1d62494ed6e29dd0fa2738329386f471ce016d48c6e21d00","line":20,"rules":["A later row, a later correction or another attempt never changes the answer for an earlier position.","A gap is a missing number of one source in one epoch, not a missing position.","The history is complete only when the end mark that was saved last names the last number and none before it is missing.","Only the times of their last events can order two epochs or sources. Without two different times the phase and the estimate are unknown, and the answer says so.","Every wait since the last start or resume of that source is shown, not only the last one. The age is unknown while the last event of any source has no time.","The estimate keeps its own age. A heartbeat does not refresh it, a correction can lower it, and 100 percent verifies nothing. A value that is no percentage is unknown.","An exit code never verifies an artifact. True and false need a check of this attempt, digest and scope, saved before the cut. The check names the bytes, so it can be older than the exit.","A later check that does not name its attempt, bytes or scope makes the answer unknown.","The scope of the check and the limit of the age come from this question, never from the checkpoint.","A checkpoint gives the same answer as a full replay, or it is not used. Only the ages can be less certain.","A checkpoint keeps the clock and the access generation of its save. Another generation makes it useless. A clock before its save makes every age unknown.","Without the source an answer is at most as new as its checkpoint, partial and never fresh.","A confirmed start says nothing about activity, exit or result."]},
+    "BO-33": {"passed":11,"sha256":"7b91dabc994fe68b69d9d26633e3459c4359aeeadbdf73d8e4e1f05545c05f6a","line":21,"rules":["Every ticket that existed in the window stays in the count: open, cancelled, closed without proof and unknown too.","A ticket with only a request before the cutoff, and every claimed creation at or after it, is named apart. It is no gap and not part of the count.","A ticket without any record before the cutoff is left out. Any other early work, also a partial merge, keeps its line as unknown.","An end before every claimed creation is impossible, also while nobody knows which claim is true. An end between two claims counts, but it has no duration from the creation.","A closing merge before the last partial merge is impossible. Partial merges are separate events, not two claims.","An impossible merge or proof loses only itself. Another valid end still decides. A cancellation beside a merge or a proof, and one or a close before the creation, stay unknown.","The closing merge and the verification are two different times. Neither replaces the other, and a close or a cancellation is neither.","A missing or disputed time gives no value and stays visible. It is never zero and never \"open\". Claims that are all after the window are no dispute: the end is not in it.","A record that was seen after the observation cutoff changes only a later digest.","No report is made for a window that was not observed to its end, and a fact that was seen before it happened gives no time.","A correction replaces only a fact of its own ticket and kind. A foreign one, or two that replace each other, make the time unknown and never remove it.","A fact without a ticket makes that event unknown for each ticket that does not have it.","Quiet time counts each hour once, however many waits and signals overlap.","A physical slot counts once per moment, only while a funded task waits. A moment without a reliable report is a gap.","The wait before the queue is known only from two times in the right order. A missing or impossible one is unknown and named, never zero. Open work stays in the digest.","One approval of several tickets is one intervention, and the digest names its record. It is evidence and no cause.","A frozen digest gives every reader the same numbers and reads no source. A reader with less access gets no totals, and one without access does not learn that the digest exists."]},
+    "BO-34": {"passed":13,"sha256":"f35efeb1a5c0243c7ff7eb23c61bd218276d847ae1189a075321dd78899851e6","line":24,"rules":["A denied read, or evidence of another repository, run, head or attempt, never produces a cause.","Each failed job of the attempt is visible, as its own lead or as a named gap.","Every fault that the reader saw in a failed job is named, also when another one is the main cause.","A shared fault, a flake or a lost machine never excuses a job that also has a new fault.","A flake mark needs a green run of the same test on the same input. A target mark needs the same failure on the base that this run used, and no green run there.","Cut annotations, a missing page and a list without a job of this attempt are gaps. Only a refusal of this attempt explains such a list. They never prove a flake or a run that did not start.","A retry is only suggested, and only when every failed job lost its machine and shows nothing else. Nothing is rerun, waived or repaired here.","A message is sent and saved only while its attempt is the latest failed one and access lasts. One fault has one repair thread."]},
+    "BO-35": {"passed":20,"sha256":"10c2396d9c32114c1af456a5ddc2b6a44f4ec5f8d7bbc45cb2a40804805ec90e","line":26,"rules":["An outage is never closed while the newest delivered event says that the resource fails.","A failure from before the recovery that closed its outage opens nothing and is not counted in a newer outage.","A repeated event counts nothing. At a new position it only fills that position. The same ID with other facts or other evidence is a conflict. IDs are unique only inside one project, origin and topic.","Other projects, resources and causes are other incidents. Each affected run counts once, and an unknown run makes the count a minimum. A blank run is refused.","A recovery closes an outage only when every event from its first one to this recovery was heard. Older holes do not matter.","A fix needs three events in this order in the stream of the outage: its last failure, a deployment on this resource, a check of that revision.","Every saved change has one notice. A notice is never sent twice, and is confirmed only when the paging service has it.","After a loss, a reader gets every open outage that he may see, or a named gap. Reading changes nothing."]},
+    "BO-36": {"passed":11,"sha256":"656a047577b13ca583b064ba8ace183405dbea487aaee635f5b930a0cdc8623d","line":22,"rules":["One case revision has at most one handler. Winning it is not a right to answer, and taking it never answers.","A case is taken only by someone with access now, at the current open revision, while the owner of the case can be read.","Nobody is told about a case before the assignment is saved. An identical retry returns the first receipt while it is still true.","A case leaves the list only after its owner confirms the answer to that same revision. An owner that is silent, or a case without a full name, adds a gap.","A case is its project, source, object and revision. A copy that another source delivers joins it only with proof of that source. Without proof an open copy adds a gap.","When two copies of a case disagree, each open revision keeps its row, and a gap names the one that is closed elsewhere or older.","Ended access removes row, link and count at once, also in a panel that is only painted again.","Painting again reads no owner. A preview marks nothing as read and wakes nobody.","A forwarded message counts once by its proven origin. Without proof each copy counts. Equal text from two origins counts twice."]},
+    "BO-37": {"passed":14,"sha256":"36138b768e3b8b9fd52d3fc456497b14e153d4b266bb41ac36918fff2492354f","line":23,"rules":["A change names its instance or comes from a session bound to it. A folder or a single match is not enough.","A command for one instance never changes the pause, settings, receipts or worker of another one.","A change applies once, only with a grant and only at the expected generation. Its receipt answers only the same person with the same request to the same instance.","Settings that fail validation are never applied. A restart keeps pause, settings and running workers.","Only a new authorized resume ends a pause. It does not end an outside hold, and a late report ends nothing.","A start names its reservation. A late start of an older one changes nothing.","A worker starts only when, at that moment, there is a grant, no pause, no outside hold, a live claim, a free slot and an unchanged generation.","Release requires an unused reservation, a final refusal that prevents future starts or a terminal worker report. Silence stays unknown.","The control model retires unused reservations atomically. The restart check requires a stopped preparer, an exact sealed empty tree and confirmed release. Only unused attempts may prepare again with a new dispatch and binding.","Dashboard binding requires a current instance and host permission. A collision preserves existing endpoints. Only the matching handle can close a listener."]},
+    "BO-38": {"passed":11,"sha256":"b0379920312b2d6a3aa6426abf90370c0a0039e2d1966b2b0164548e8aa70f60","line":23,"rules":["An action meant for one instance on one machine never acts on another one, also when that one has the same address, project and key.","One key acts at most once. Other content under the same key is a conflict.","The effect needs, at that moment, a grant, time before the deadline, a selected operation, and the boot, version and generation that the caller saw.","A receipt is returned only for this caller, instance, project, key and content, only from the first target, and only while the caller has a grant.","A refusal is final only when no other copy of the call can still act. A wrong machine, a missing grant, an operation that is not selected or a passed deadline is not such a proof.","Without that proof the result is unknown. Nothing is sent again, and no replacement is asked.","Offline is said only when nothing was sent. Nothing waits, so only a new request can send it later.","An inspection asks one machine and no peers. Shared slots count once. Old or missing facts never become a free slot or a permission to start."]},
+    "BO-39": {"passed":8,"sha256":"baf92da5c0b2e60409107d178612bb20e9be0ed405129f23941276e35ff360a1","line":19,"rules":["Only reports at the highest generation decide. Two owners there, or an owner and a release, are a conflict.","Released, conflict and unknown are three different answers. Silence never releases a claim.","An invalid or overflowing generation makes ownership unknown and coverage partial.","The answer does not depend on the order of the machines.","Every permitted attempt appears once under its own project. A waiting item without a worker keeps its row and deadline.","A machine without access adds nothing: no row, claim, decision, age or name.","Only evidence about the same project and work ID is compared. Each source keeps its own age, for claims and for progress. A lost connection keeps the last known report, and marks it.","A machine that cannot be reached is listed as missing. It is never shown as idle.","Active, paused and blocked come from the newest shared decision and are shown together. Two different decisions at one revision show neither."]},
+    "BO-40": {"passed":10,"sha256":"74ecf3694358122c70222ceb1fdf047d959bddff46dfba17118b6783788d236b","line":18,"rules":["Every ticket sits in the earliest wave that puts all its hard prerequisites in earlier waves.","No waves exist when hard links form a cycle. The reported cycle uses only links that exist.","Suggested order never changes a wave or creates a cycle.","A reader who cannot see an unmet prerequisite learns that something holds the ticket, and nothing about what.","The impact of one milestone equals the number of tickets that become ready, each counted once.","A viewer never replaces a newer revision with an older one, and never shows a format it does not support."]},
+    "BO-41": {"passed":8,"sha256":"c616ba98d8c876aba3c7a1a31d5e2414317fd8f1581517189066abd80ef7da3f","line":22,"rules":["A plan holds exactly the selected skills and what they require, each shared file once. Optional files are only listed.","Two different contents for one path, or a missing required file, stage nothing.","If a file that is not the manager’s stands in the way, nothing is written. A receipt of another client allows no write either.","A file that already has the planned content, or needs no change, stays with whoever put it there. The receipt never claims it, and no later update removes it.","No step ever removes or replaces content the user wrote.","A preview is used only while the files and the receipt are still what it saw.","After a stop, only files this update wrote and nobody changed go back.","A receipt is written only when every needed file, including one of somebody else, has been read back with its planned content. A kept user edit is reported as that, not as a clean install."]},
+    "BO-42": {"passed":6,"sha256":"a1094b3903e33ef816bd76402b9bcf07803f1fb402b0c1d000b433d92e743117","line":18,"rules":["A lookup by operation finds that operation or nothing, whatever is added or removed, even if an alias has the same text. Only a search looks at aliases.","A shared alias lists every match in a fixed order and loads no guide.","Two definitions of one ID make the catalog invalid.","Each required guide is loaded once. Optional guides are never opened on their own.","A missing required guide or a circle of required guides is reported before anything runs.","A tool is suggested only if the host supports it, nothing native covers it, and it saves more than it costs.","Finding an operation allows nothing. Use needs one exact, installed and compatible operation, all its required guides, and the current permission for the same operation, version, effect and subject. An earlier lookup or permission proves nothing."]},
+    "BO-43": {"passed":7,"sha256":"9cd198197631835d40baa20bff3424bad6a45f01fd8f8f725c54bc412241ff85","line":20,"rules":["The plan holds exactly the changed artifacts and everything built from them.","Only a read that names the exact bytes verifies a target. Silence never proves absence.","An upload is sent only by the current publisher, for an approved artifact that is missing, while no earlier upload of it is unresolved.","An empty read during an unresolved upload proves nothing, also for a publisher that took over later.","A channel moves only to an approved revision whose every required artifact is in the registry with the planned bytes.","A replaced publisher never moves the channel, and the channel never goes back."]},
+    "BO-44": {"passed":6,"sha256":"09cbbe0d2c077ead62d37521b28f42ddbb2779377fa01e371bc772a8682a824a","line":21,"rules":["Wrong input, an undeclared version, a missing platform or an early cancellation sends nothing.","One call sends at most one request. No other transport, project or owner is tried instead.","After a possible send, a keyed write ends with a receipt, a refusal, or its key. It is never called undone.","A key stays with its first person, project and content. Anything else under that key is refused.","A write needs the current right to send in the project of the key, at the revision that the request was made with. A right that was taken away and given again does not revive an old request.","A receipt that exists already is shown only to the person of the key, with the current right to look in that project. The right to send alone does not show it.","One key has at most one effect, and every client that reports a receipt reports the one the owner has.","An unknown value in a valid reply stays unknown, with its time."]},
+    "BO-45": {"passed":6,"sha256":"a424347c5fe03b92061f2c04104870d2c2ad098702b1bbe94db053addaa5d995","line":19,"rules":["Help and name lookup load no handler.","A name with a dot and a path of several words are qualified. Each means its one declared command in a supported version, or nothing. No shortcut can stand in for it, also after it was removed.","Two valid declarations of one name disable that name only, also when their versions differ. A shared shortcut lists its commands and runs none.","A shortcut is one plain word, and never help or json. Any other shortcut is ignored and the command keeps its name.","A command that claims help or json as an option, with or without dashes, is left out alone. The others keep working.","A repeated single value, an unknown argument, or not exactly one input ends with status 2 before anything is read or loaded.","One valid command loads one owner and calls it at most once, with the project and key it was given.","With --json, standard output holds one line: the result or a typed error. Warnings go elsewhere.","Status 0 means the owner succeeded, 1 that the owner or its loading failed, 2 that the command was wrong."]},
+    "BO-46": {"passed":11,"sha256":"8298218bdbcecb7ef230ca1d4a7f91bd70d441744911033707ff844a6f0d530f","line":15,"rules":["Unselected or unauthorized requests never call the owner. A late denial reveals no result.","A lost or denied response after a possible edit reports unknown. Reconcile with the caller’s original operation key before any retry.","No snapshot or buffered frame crosses the boundary under an obsolete grant.","Only an activity grant can subscribe, resume or receive a frame. Each page receives contiguous owner IDs once. Disconnect releases its producer without a final flush."]},
+    "BO-47": {"passed":9,"sha256":"e905db3053218324b7d9add2eea69d81128e28c85556f56bd3a2a05fa003881e","line":16,"rules":["Invalid settings change nothing. Disposal restores previous inline values. The sibling, document and storage stay untouched.","Only explicit confirmation can return confirmed. Each instance resolves at most once and emits no domain action.","Escape leaves the enclosing drawer open. Focus returns to a surviving trigger or the local fallback. Trigger loss never overrides explicit Confirm."]},
+    "BO-48": {"passed":11,"sha256":"2e279980bbb9374579e8e4972921600dd9d7140bf15ca2bd5cc27948b71aefcc","line":18,"rules":["Content on screen was requested by the current mount.","An action is forwarded only from the current mount and for the design revision it shows.","Returning to a scope with the same name restores no old content, action or reply.","A panel that fails to load changes only itself.","Opening, reloading and watching a dashboard causes no GitHub read.","Every known reason that holds a ticket is shown. Missing or old evidence never makes it eligible.","Only the latest authorized Executor view can finish. Its writer belongs to one session, thread and attempt."]},
+    "BO-49": {"passed":7,"sha256":"32cc0d4bf9463e22e64c78fda00188e099e6bf5a2f26f430dcf9fa6876fdf098","line":15,"rules":["Only messages for the current origin, account, room, thread and membership generation are visible. Losing access clears the roster and history.","Overlapping pages render each ID once. A rename keeps the same identity. Presence supplies no read evidence.","Discovery never posts. A changed audience, unapproved history policy or uncertain earlier post cannot trigger another send."]},
+    "BO-50": {"passed":30,"sha256":"2715c257835ad0b320af922efb4a9d393eca06d934005b24b0eb86d3d73b27e0","line":18,"rules":["A channel edit requires a matching nonnegative safe integer revision with a safe successor. The last safe offer can still be claimed by its own revision.","Only an eligible, current listener can wake. Chat and event settings remain separate. Chat self-reduction requires opt-in within the owner floor. Event changes need a separate grant within the owner ceiling. Restoration offers unread items once. Quiet cancels only unclaimed offers.","At most one dispatch per direction across attempts and logins. An obsolete preview or a missing adapter cannot consume an eligible retry. Only a fresh, authorized dispatch can use a recovered capability. An intentional hold stays quiet. A timeout, sibling or second route cannot redirect it. Only authorized readers see status.","Only an issued body can reach delivered. An endpoint receipt needs no prior queue echo and cannot dispatch, prove a read or satisfy the read deadline. Only a matching turn supports separate acceptance.","Failed or superseded delivery survives queue echoes. Conflicting final outcomes, turns or consumption times leave a durable conflict with no attributed turn, acceptance or new send.","Endpoint evidence with no matching issuance prevents a replacement even while access is denied. Two different task acceptances on a proven turn invalidate the task alone."]},
+    "BO-51": {"passed":9,"sha256":"55d30d38a4f76bea9a5720b38a73ffa93c54d647f1d137cddb1c853d9cd6c714","line":14,"rules":["A changed grant or journal invalidates a cursor. Scoped positions are unique nonnegative safe integers below the maximum, which is reserved for an exclusive cursor. A foreign account, repository, attempt or child cannot supply text, an anchor or a session.","Only a unique recorded link in a complete authorized attempt can support an exact citation. Prefer that link across authorized earlier pages. A gap reveals neither hidden counts nor contents.","A missing journal preserves only the authorized attempt and a gap. Reading never sends, attaches or starts an agent."]},
+    "BO-52": {"passed":8,"sha256":"f5d23db100a5cf0619b1517986823d0777d5cc122908f28d274a87aa1f24422a","line":20,"rules":["A saved plan opens without a terminal manager, an agent or a network. The file is opened before the pager starts, so a pager that always succeeds hides nothing.","A ticket is found by its full name. The same number in another repository is another ticket.","A new live view opens only if exactly one pane matches in every part, its worker is awake, and the view is read-only. If the worker falls asleep later, the open view may stay. It wakes nobody, and a new look is refused.","Looking, leaving and losing the connection never start, wake, stop or type into a worker.","The marked row survives everything that happens to the live view. It belongs to one account, is hidden from every other, and is shown only while that account may read the plan.","A lost Command is looked up with its key by the same account, and never sent again."]},
+    "BO-53": {"passed":6,"sha256":"f595fe6743fe152c968ea658941bf561110d50eff58683a38b198f8a29276cc3","line":19,"rules":["Only declared reads with a supported version and a current grant are listed, with their descriptions. The first one of a name stays, and a second is reported.","A call reaches its owner only on an open connection, with a current grant, a supported version and still as a read. An earlier list proves nothing.","Data, and the news that there is none, goes back only if the grant is still there when the reply is sent.","Whatever happens to one read, the other keeps its grant, its version and its reply.","The caller cannot choose the project or account. Without a host identity there is no list and no call.","One call asks its owner at most once. An unavailable owner is reported, not tried another way."]},
+    "BO-54": {"passed":8,"sha256":"9594b72fd15def386f90634ebff9a0e7c6df40f3d0c3877324937b733cf1c770","line":19,"rules":["Settings that come from another project ask for a choice. An unknown root stops everything.","The plan holds exactly the selected parts that are not done yet. With only the guide selected nothing is installed and no setting is written.","A step runs only under an approval for this project, this place, this selection, this source revision and exactly the files as they are now.","An approval for one project never permits a step in another, even if both look the same.","A user edit is never lost, whenever it is made.","Each private or public route needs its own approval. Rollback may remove only the exact installation approved for removal.","An installed route can serve only while the owner grants its exact receipt and current settings.","Installation and forwarding require trusted time before the approved expiry. Expiry leaves cleanup available.","A package that is there is never installed again, and nothing is installed that was not in the approved plan."]},
+    "BO-55": {"passed":5,"sha256":"ae3f43cf94c9e1d7d5a60f27046c4ae8251559a1248f997c1e0e6367e0eb8198","line":19,"rules":["A question is answered only by current evidence of the kind it needs. Agreement between weaker sources is not enough.","When sources contradict each other, one of each side is shown by its anchor. Neither is dropped.","Sources with the same conclusion but different assumptions stay open until the smallest disproof was tried.","An old link leads to the last correction, with every note on the way, or to a named gap. A correction counts only if it names the note that it corrects.","A source that is gone, or that now leads to another revision than the cited one, makes the answer unverified.","A changed source opens exactly the claims that rest on it."]},
+    "BO-56": {"passed":8,"sha256":"88a06f808838d8b1e8115f64d05983c2d861a8cd37e8c0a73043605a5f2fe83d","line":20,"rules":["An example is installable only with a proof for the same package, version, digest and operation. A proof for a sibling proves nothing.","Every row names package, version, digest and operation, so equal names in two packages stay apart.","A live claim without that proof is rejected and shown nowhere. Other examples stay.","Page, search and agent index come from one frozen input and always agree. Private research notes appear in none.","An old link leads to one existing page and anchor of the same product. A cycle, two targets, a missing page or a link over a current page stops the build.","Production is verified only when its revision and every page match the build. A preview, or status 200 alone, proves nothing.","Each embed host counts for itself. Without a connection the data is simulated."]},
+    "BO-57": {"passed":7,"sha256":"31eb762f0c31f9c42079e264c2011ff63706d5291841dd382344f25446b921c5","line":20,"rules":["Verified means the expected build served only its approved exposure, without any change, from the first look to the last, and an ordinary session used it in between.","A deployment record, a healthy status or a matching digest alone verifies nothing.","A joint check needs every required host once, all used by the same probe. A second report of one host never stands in for another.","One operation key starts at most one rollout, whoever asks and whatever they remember. An intent or a record is enough to stop a second.","A rollback has its own key and grant, and needs a complete history with one matching record that is still the newest.","A rollback is reported as recovery only after the prior build passed the same check."]},
+    "BO-58": {"passed":7,"sha256":"b2c1d903e17b8dca80891a51cd1984a09fa04d96bb21c5c682857c84d65680c7","line":17,"rules":["Only live pages can supply rows. A stale page, saved selection or keyboard callback cannot revive an earlier grant or select a different incarnation.","Status, pauses, blockers and stalls coexist. Incomplete evidence stays unknown. Filtering never recomputes impact or promotes a row to ready.","Local navigation preserves exact visible selection and never requests tracker reads. Graph removal cannot remove the blocker explanation."]},
+    "BO-59": {"passed":8,"sha256":"88084244e38f7f689996f73dd57b0b5d325d8ef07062a6f782ae5a1104b60d4d","line":16,"rules":["Only the current request may replace detail. An earlier page can extend its own source once. Missing, stale or unavailable history leaves a gap in that source alone. Denial clears the dialog.","Older claims, attempts and review history confer no control. A transferred reply stays bound to the original worker.","Revocation clears all content and actions. Missing coverage, media or time remains explicit. Viewer events cannot request a GitHub read or start an agent."]},
+    "BO-60": {"passed":12,"sha256":"67c831e77e82a7a06328616606d475bbfb9996673f25827f37b74e3b4a224d03","line":17,"rules":["Clear only the exact confirmed draft. An unanswered submission keeps its original key and never retries automatically. Worker transfer cannot redirect it.","A second draft can be edited while the first outcome is unknown. Sending explains the wait and preserves both keys.","A cancelled recording adds no text. Stopping during startup cancels it and releases any late handle. Removed uploads cannot return to the message.","Only the current scope may display Request metadata. Neither spoken approval, a screenshot nor a message receipt authorizes a Command. Only explicit current confirmation can reach the Request slot."]},
+    "BO-61": {"passed":9,"sha256":"458f9af664bf6d9f68a023f5e6ee35d97de5485fee9245e9e37ca32752e9affd","line":19,"rules":["Every assigned unit is finished, cut off or missing, and counted as such. One missing, repeated or unknown unit withholds the comparison, and so does a unit that is assigned twice or to both groups.","No verdict without a supported design and the complete planned family.","A run that was cut off counts as unfinished up to that time. It is never dropped and never treated as finished.","A median that was not reached is reported as not reached. It is never zero and never the last time seen.","The planned method is used for both groups. A sample median needs every run finished.","Holm needs exactly the planned comparisons. Otherwise there is no adjusted p-value at all.","A difference is reported only from a complete study of enough units whose bounded interval excludes zero.","A saved result matches only if everything except its creation time is exactly equal."]},
+    "BO-62": {"passed":6,"sha256":"54113bb2107da336ae803b509ee17a726222b8610fb4f22450698913582d0304","line":19,"rules":["Two groups are comparable only if their worker counts differ and nothing else does, each fact is known, and their times on the shared host do not overlap.","A proposal needs a supported verdict, full coverage, a baseline of the current revision and a value inside the owner’s bounds. Otherwise there is no settings change to show.","A free worker is a missed chance only while the job was eligible and not held. An unknown start stays unknown.","Nothing is written without an approval of the current revision. One approval starts at most one trial, on one host.","An answer counts only for the question and revision that it was given to. A late answer to an older question changes nothing.","One question is open at a time for one revision. After a refusal the same change is not asked for again.","A trial is measured only after its value was seen in place at its own revision.","The end of a trial restores the old value only if nobody changed the setting since. A newer edit stays.","A trial never permits adoption. That needs its own approval of the current revision."]},
+    "BO-63": {"passed":6,"sha256":"7fa40a025e1276b9feb3490562860fe7d740226a98b790a30b4c1915d52e49aa","line":19,"rules":["A refusal ends the attempt. Only a missing capability leads to an approved export or to a helper with its own exact grant.","A file counts only if service, account, artifact, version, digest and size all match. Equal bytes from another account do not.","A page of the application is not the file, whatever its status says.","An update without a base version or without lookup by operation is not offered.","One operation key writes at most once. Another try needs a complete history without that key and the unchanged base version.","Only the operation key attributes a version. A newer version or equal content neither proves nor disproves the write.","If the history cannot tell, the answer is uncertain and nothing is sent.","Without access the service writes nothing, not even a late request, and shows no history. After a refusal that a helper has seen, nothing more is sent, also if access returns."]},
+    "BO-64": {"passed":6,"sha256":"abcbaa581d8bcdee93511b1c4325db4d640b21cd6f4f2e155c73b1e0093b4db1","line":18,"rules":["Only a declared action with a known recipe, allowed inputs and a grant for this host becomes a job.","One key starts at most one job. The same request gets the original job, and other inputs under that key are a conflict.","A new job needs the current grant, the current generation and the current start of the host, also with an unused key.","After a restart an old request can only be looked up. Without a record the answer is uncertain, and no job starts.","Access is checked again for every reply. Without it nothing is said about the job.","Success needs the right job, host and build, exit 0, the exact file and a clean end. A failure never runs the job again."]},
+    "BO-65": {"passed":7,"sha256":"1c9e65808ca9b2f0c12dbc4ae58ac987533396bc3c9bd2e0f2bdf3d8d0852f11","line":20,"rules":["Host, user, real folder and profile together name one shell. Short names and paths do not.","Two requests at once or a lost reply still make one shell.","A client returns only to the same server, session and living pane, by their numbers, in the folder where it started. A replacement with the same name is left alone.","Fields that are missing mean unsupported. An empty answer means not found, never a match.","An attempt gets at most one tab, ever. Its worker has to be the original one.","Only a finished tab with a saved result is closed, and only by its own reference. Other tabs stay.","Nothing here starts, stops or restarts an agent."]},
+    "BO-66": {"passed":8,"sha256":"5fe66d3026404391510f1762316bd8ab7ab7cb69137d0e56a4319e0eb9604fd8","line":20,"rules":["An alert goes only to a paired and subscribed device with access, for the current revision of an open Request.","One pairing gets at most one alert and one withdrawal for each Request and revision, however often an event is repeated.","Two Requests stay apart, even with the same project, device and revision. Withdrawing one leaves the other.","A device that unsubscribed but still has access can get the withdrawal of an alert that it received.","A withdrawal names an alert that this pairing really got. A new pairing never gets the withdrawal of an old one.","With an unknown status or a gap in the receipts nothing is sent. The answer is to refresh.","A preview changes nothing, and no decision here changes how an agent is woken."]},
+    "BO-67": {"passed":7,"sha256":"a76effd6dd98c6d4be45372a81f91015082ced4c986315eb546fcdb4baa88b8e","line":18,"rules":["Only a selected read becomes a tool. Everything else stays absent, not just refused.","A short name that two owners use is ambiguous, and nobody guesses. A write waits for confirmation rules of its owner.","A call runs only if owner, name, version and effect are still the selected ones when the handler starts.","The tool returns what a direct call returns at that moment: the same scenes, the same denial, the same input error.","A call that is refused before dispatch (unknown tool, changed operation, invalid input) starts no handler. A denial comes from the handler itself, which then reads nothing.","The selection is a copy. A host that changes its own object later cannot change what was selected."]},
+    "BO-68": {"passed":6,"sha256":"2cfdec172be675d0b7ab754912171f7d283dac3c499f888bd2e7619b1e048d2f","line":21,"rules":["One approval makes at most one pairing, only for its own device, only on its own gateway and only before it expires.","The used mark, the pairing and the receipt exist together or not at all.","The same request from the same device gets its original pairing back, also after expiry. Anything else under that operation is refused.","A wrong device or a wrong request does not use up the approval.","After an interrupted commit or a lost reply the caller hears \"unknown\", never the number of a pairing.","A revoked pairing never works again. Its old receipt grants nothing.","Revoking or replacing a pairing ends everything that depends on it, and nothing else.","A pairing alone shows no project. Each project and instance needs its own current grant."]},
+    "BO-69": {"passed":7,"sha256":"3fc4bb8667f3316883cd3f64054adc357f7d505d65a1ebe7c262fa19a33f0bcc","line":20,"rules":["Admission by the relay and acceptance by the provider are two answers. Neither says that a person saw the alert.","Only a clear provider answer is reported as accepted, gone or failed. Everything else is unknown.","From 86,400 seconds on both answers are unknown, even if the row is still there. So is a receipt from the future.","Without a current registration of this device by this sender nothing is looked up. Another device with the same key has its own receipt.","A broken or unknown store is unavailable, not empty.","Two copies of one submission that are on their way at once still make one call. A copy older than a day is refused, because its row may be gone.","One key calls the provider at most once. Looking, waiting, a lost answer or an expired receipt never submits it again."]},
+    "BO-72": {"passed":8,"sha256":"7ea322d2c64dc5a8cfbc760b4dcc4d2ce30eb7bfd2717ed5c9b475c9ac35038d","line":15,"rules":["Append once per recording and segment. A duplicate can advance the cursor but cannot consume another preview. No flush settles an unconsumed position, including a rejected conflict.","A new segment cannot overtake the open preview. Repeated stop cannot extend the deadline. Denial remains visible even after timeout or lost identity.","No recognition event sends text or overwrites a manual correction. Frames and timers for another recording have no authority."]},
+    "BO-73": {"passed":9,"sha256":"1bcf52182595b967a08acdb29ea0faff11cec3ae0d5f37e1da0d87dea7af3dda","line":15,"rules":["No partial write across a byte bound. No source chunk at or beyond the deadline. Cancel and source completion retire the input immediately.","The previous file survives zero samples, an odd frame, timeout, interrupted save or failed publish. No stage survives terminal failure.","No retired sample after local silence. A refused or timed-out stop blocks reuse until matching local evidence arrives. Upstream cancellation never implies silence."]},
+    "BO-74": {"passed":8,"sha256":"db5e628e57ed8e8250c1d67f60eacbca5a865318ade86810c1e58acf9406544a","line":15,"rules":["Only a supported, consented operation opens a port. Neither an idle selection change nor a grant revoked before binding can replace the signed request. Late frames and lost replies never redirect or resubmit.","No revisable final becomes a commit. Failed responses produce no audio. An interrupted turn stays retired and only a capable port gets a truncation offset.","Keep fractional minutes distinct from whole characters. Only comparable units can imply a remaining balance. Never infer a charge from account usage."]},
+    "BO-75": {"passed":8,"sha256":"907d5132c6e90e31ace766bdb71b2c3ce4c82d6dafdc78332b10cb5e510bc69f","line":17,"rules":["Only an exact client confirmation can submit. Discard retires the draft but cannot erase a pending decision. A stopped generation cannot resume audio.","Freeze the confirmed tuple through reply loss. Only the original authorized scope may reconcile or see the receipt. No replay submits a second Command.","One accepted Command per Request revision. An authorized retry retrieves the same receipt. Preserve the losing draft without claiming execution. Typed and spoken corrections share one transcript reference."]},
+    "BO-76": {"passed":11,"sha256":"615c138456ebf5444fc4f8b36565a6035c6efb239bdce5b73f5e11b8bb44eb51","line":16,"rules":["Blank on reconnect. A release needs its own key-down, the displayed frame and the same current binding including operation major, effect and revision.","Confirmation routes to review only. A refusal replaces old success on that key without calling an owner. Unknown delivery remains pending across redraw on its own target. An unrelated receipt cannot confirm it.","Concurrent keys for the same decision delegate once, even if confirmation beats the second release. Unrelated keys remain usable. Emulator success cannot qualify hardware."]},
+    "BO-77": {"passed":7,"sha256":"cb5cf9be89aeddb84db728d7c05a8b940a6834df6d2dcd5dda9cb0ba5958f701","line":18,"rules":["A case passes if and only if its latest confirmed attempt passed on the exact artifact, operation, environment, kind of evidence, approved checker and approved producer.","A pass without evidence, with the evidence of a failed run, or beside another report of the same attempt proves nothing. A formal case needs a named checker.","An unrelated observation changes no verdict.","Each required case has exactly one verdict: passed, failed or unverified.","Different content under one observation ID invalidates the whole report. So does an empty list of required cases.","A missing package manager, host or positive control leaves its case unverified. It never passes it.","Two clients match only when results and effects agree and each stays inside the allowed budget."]},
+    "BO-78": {"passed":7,"sha256":"577c97357091702eab839d1117cc15295051ce81e574c198dd53f7f42f7881b7","line":20,"rules":["A child outside the grant is denied, and an incomplete record is unknown. Neither leads to a start.","A child that has an attempt, also one without a known outcome, is inspected and never started again.","Every hold is named beside the next step. A pause has its own owner, apart from the question that blocks. Work that is held, finished or claimed by someone else is not delegated.","A decision that only a person may take stays with the person. A replaced question is read again before any answer.","One answer wins for each revision. Everyone else hears why theirs did not count: lost, already theirs, an old question, for a person, or denied.","Without the full right nobody learns whether there is an answer, and nobody can give one.","Resuming removes only the pause. The block ends only after the current question was answered.","Closing or reopening the coordinator starts nothing, stops nothing and widens no right."]},
+    "BO-79": {"passed":9,"sha256":"8284baa4f4d96e021b160597e37df09dd1181289b28e607e78a9ec289ffd0ae5","line":15,"rules":["A launch uses the verified selection and one isolated child environment. A binding change invalidates even a reply from the old account.","A known reply answers a replay without launching. A timeout never starts a second target. Resume the verified source only on proof of an unused paused request or target inactivity.","A chat choice grants no artifact access, claim or spend. Missing artifact support has no bearing on sign-in or chat."]},
+    "Aiur": {"passed":8,"sha256":"9c8024c18ce6554355af74de6bb6f9a1af778df9e6a4f001a8454c2d5c92b082","line":13,"rules":["Only the transitive requirements of explicitly selected, satisfiable roots enter the plan. Unselected add-ons cost no installs.","A candidate requires current approval for missing bindings on this host and revision. Dependencies precede consumers. Retired plans and missing confirmed bindings require a fresh preview.","An ambiguous install or broken dependency holds affected roots. Unrelated roots remain usable. No launch or grant follows from discovery."]},
+    "Verify": {"passed":8,"sha256":"99daff0ae387690e554f8a0fbc0df0e03ebaa20207cda8de3ade7a2df60e2939","line":14,"rules":["A historical example cannot report a PR result. A different producer, changed plan or stale attempt contributes no trace or positive claim.","One job can change its domain between attempts. A dispute within one earlier domain prevents a positive claim until that attempt has one canonical report.","A positive display needs each approved input exactly once, an exercised witness, the intended failure of the broken variant and no unresolved premise.","A real counterexample takes precedence over an intentional fault. Show scope, evidence kind, limits and relevant warnings even when native checks passed."]},
+    "Donate": {"passed":9,"sha256":"ef590b2b939d3977e1d0e6485017ce0fc2394cfd252a900a3e5038520c15360e","line":15,"rules":["Both windows must have spare allowance at the designated stage. An earlier short reset can only tighten time. No paid fallback.","A reminder, reviewer comment or new billing cycle cannot grant work. Recheck scope and authority before each effect. Later readings cannot extend the original deadline or lower either protected balance.","Only the verified donor fork can receive a scoped draft or follow-up. Require a usage observation after the latest edit. An uncertain send forbids another write until reconciled. The human owner decides on the exact revision."]},
+    "Updates": {"passed":15,"sha256":"4fb211087703541c612ea9e7c1647a3a346eac630eea9e904c6bf01927113898","line":15,"rules":["Partial, late and foreign observations cannot advance a cursor. Pending findings survive later quiet scans and uncertain replies.","Reclaim after gateway loss requires current evidence that the matching reservation expired before dispatch. A new grant increments its generation.","An unresolved dispatch cannot repeat. Disabling retires send authority while unresolved attempts keep their research slot or draft lock through reconciliation.","Only novel uncertainty consumes a research slot. A native updater, unknown ownership or an unapproved scope prevents an Aiur draft.","Updates can require human handling or pass through existing restrictions. It can never grant approval or merge."]},
+    "Dispatch": {"passed":14,"sha256":"664d5e49f943b35c49fd30baa0791138874862bd6d1189bd0a6264521580b48a","line":35,"rules":["One submission per bound intent. A missing reply changes neither the admission nor its reservations.","A transfer changes who can act. It cannot terminate an attempt, free a slot or settle a bill.","Every reservation, launch and protected write requires current evidence at that effect.","A status-only ProvenNonStart may confirm inactivity but cannot authorize a retry."]},
+    "Landing": {"passed":19,"sha256":"74af5ce4dfaa6f61a4d2b39706e60af68f616e590944dc40beb6709d0eb37785","line":45,"rules":["An older passing attempt cannot authorize a newer revision, a narrower rerun or an unverified case.","No merge request on evidence alone. Only exact target ancestry and association confirm a member.","Uncertainty cannot spend another retry, duplicate a repair or turn a landing into a release."]},
+    "Resume": {"passed":6,"sha256":"2e2e677200a90da39a2c7123310296c94ec57e9e255a8ee1da5d0f4999004395","line":34,"rules":["A chat receipt, approval to send, wake, timeout or subscription cannot release a step. A new source is checked even if the prior one passed.","No automatic detach without a durable path and recoverable output. A gap holds the cursor and retains the highest authenticated revision.","At most one start for this wait. Only its original verified result under current authority can establish use. The clip survives a failed check."]}
   }
 }

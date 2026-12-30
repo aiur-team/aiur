@@ -77,7 +77,7 @@
     "One enrolled connection. Reusing an address can’t transfer an action to a new instance."],
   "BO-39": ["Conflicting ownership reports stay visible as a conflict.",
     "Only the newest generation counts. A missing machine doesn’t prove a release."],
-  "BO-40": ["A ticket can’t start in the same build wave as a prerequisite.",
+  "BO-40": ["A hard prerequisite appears in an earlier build wave.",
     "The graph uses required dependencies. A cycle prevents an order from being issued."],
   "BO-41": ["Installing a skill brings in only required files, with shared files included once.",
     "One selected set. Missing requirements or conflicting contents stop the plan."],

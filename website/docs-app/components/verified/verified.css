@@ -48,7 +48,7 @@
 .vf-search ::placeholder { color: var(--vf-dim); opacity: 1; }
 .vf-search input::-webkit-search-cancel-button { display: none; }
 .vf-search button { justify-content: center; width: 34px; height: 34px; }
-.vf-status:not(.vf-empty) { clip-path: inset(50%); position: absolute; overflow: hidden; width: 1px; height: 1px; }
+.vf-sr, .vf-status:not(.vf-empty) { clip-path: inset(50%); position: absolute; overflow: hidden; width: 1px; height: 1px; }
 .vf-empty { padding: 30px 14px; text-align: center; background: var(--vf-soft); border-radius: 14px; }
 .vf-section h2 { font-size: 1.3rem; letter-spacing: -.02em; font-weight: 630; margin: 32px 0 12px; }
 .vf-section table {
@@ -91,7 +91,7 @@
 .vf-row .vf-count { position: relative; }
 .vf-row .vf-count:last-child { padding-right: 46px; }
 .vf-count small { display: none; font: inherit; }
-.vf-row .vf-count .vf-none { color: var(--vp-c-text-3); font-weight: 480; }
+.vf-row .vf-count .vf-none { color: var(--vf-dim); font-weight: 480; }
 .vf-row .vf-direct > :first-child:not(.vf-none) { color: var(--vf-accent); }
 .vf-angle { position: absolute; inset: 50% 16px auto auto; color: var(--vf-dim); transform: translateY(-50%); transition: transform .26s; }
 .vf-open .vf-angle { transform: translateY(-50%) rotate(180deg); }
@@ -140,7 +140,6 @@
   .vf-section .vf-row td.vf-direct { grid-column: 2; padding-left: 4px; }
   .vf-row .vf-count > span:first-child { justify-content: start; gap: 4px; }
   .vf-count small { display: inline; }
-  .vf-row .vf-count .vf-none { display: none; }
   .vf-row .vf-angle { right: 16px; top: 29px; }
   .vf-row .vf-rule { grid-column: 1 / -1; }
   .vf-section tbody + tbody .vf-row { border-top: 1px solid var(--vf-line); }
@@ -157,12 +156,14 @@
 @media (max-width: 570px) {
   .vf-tools { gap: 8px; }
   .verified .vf-filter { font-size: 13px; padding: 6px 9px; }
-  .vf-stamp { margin: 0; font-size: 12px; gap: 8px; }
-  .vf-tools .vf-stamp time { display: none; }
+  .vf-stamp { margin: 0 0 0 auto; font-size: 12px; gap: 8px; }
   .vf-tools .vf-stamp a { padding: 7px; }
   .vf-search { width: 100%; }
-  .vf-stamp { justify-content: flex-start; }
   .vf-replay { font-size: 13px; padding: 7px 10px; }
+}
+@media (max-width: 420px) {
+  .vf-stamp { flex-direction: column; gap: 0; align-items: flex-end; }
+  .vf-tools .vf-stamp a { padding: 2px 0 2px 6px; background: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .vf-drawer, .vf-angle, .vf-row > *, .vf-rules summary svg { transition: none; }

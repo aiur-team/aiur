@@ -2,7 +2,7 @@
   "revision": "938acb76550e0e3e7fa388598682675f1ad10990",
   "comparisons": [
     {"id":"BO-01","source":"group-runner/test/profile.test.mts","line":309,"cases":256,"rule":"A turn receives the required guides only when all eight assignment checks pass."},
-    {"id":"BO-09","source":"group-tickets/src/promises.test.ts","line":345,"cases":256,"rule":"A heartbeat alone can’t resume an interrupted promise."},
+    {"id":"BO-09","source":"group-tickets/src/promises.test.ts","line":345,"cases":256,"rule":"A missing heartbeat alone can’t requeue work or trigger a notice."},
     {"id":"BO-11","source":"merge-queue/src/enqueue.test.ts","line":216,"cases":24,"rule":"Queue insertion rechecks the approved batch and the writer’s current authority."},
     {"id":"BO-11","source":"merge-queue/src/enqueue.test.ts","line":299,"cases":72,"rule":"Permission to self-review doesn’t confer permission to merge."},
     {"id":"BO-11","source":"merge-queue/src/observe-landing.test.ts","line":205,"cases":30,"rule":"The same PR number in a different repository can’t prove a landing."},

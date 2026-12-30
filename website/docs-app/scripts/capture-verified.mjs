@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
 import ts from 'typescript'
+import { comparedCases } from './compared-cases.ts'
 import claims from '../components/verified/claims.json' with { type: 'json' }
 import fixtures from '../components/verified/code.json' with { type: 'json' }
 
@@ -61,17 +62,17 @@ function models() {
 }
 
 function compareCode() {
-  const files = new Set(), names = []
-  for (const { source, line, cases } of fixtures.comparisons) {
+  const files = new Set(), names = [], counts = {}
+  for (const { id, source, line, cases } of fixtures.comparisons) {
     assert.match(source, /^[a-z0-9-]+\/(src|test)\/[a-z0-9-]+\.test\.m?ts$/)
     const path = 'components/' + source
     files.add(path)
     const lines = readFileSync(path, 'utf8').split('\n')
     const name = lines[line - 1]?.match(/^test\('([^']+)',/)?.[1]
     assert.ok(name && !names.includes(name), path + '#' + line)
-    const body = lines.slice(line).join('\n').split('\ntest(')[0]
-    assert.ok(body.includes('.checked, ' + cases + ')') ||
-      (body.includes('inspect(plan, [current])') && lines.some(s => s.includes('cases: ' + cases + ','))), name)
+    const checked = comparedCases(lines, line)
+    assert.equal(checked, cases, name)
+    counts[source + '#' + line] = { id, cases: checked }
     names.push(name)
   }
   assert.ok(names.length)
@@ -80,15 +81,20 @@ function compareCode() {
   assert.deepEqual([...tap.matchAll(/^ok \d+ - (.+)$/gm)].map(m => m[1]).sort(), names.sort())
   assert.doesNotMatch(tap, /^# (?:fail|cancelled|skipped|todo) [1-9]/m)
   console.error('Compared', names.length, 'fixtures')
+  return counts
 }
 
 checkout()
-compareCode()
+const counts = compareCode()
 const results = models()
 checkout()
-const run = { revision, checked: new Date().toISOString().slice(0, 10), node: process.version, results }
+const run = { revision, checked: new Date().toISOString().slice(0, 10), node: process.version, counts, results }
 if (flag === '--write') {
-  writeFileSync(file, JSON.stringify(run, null, 2) + '\n')
+  const rows = Object.entries(run.results).map(([id, result]) => '    "' + id + '": ' + JSON.stringify(result))
+  const header = JSON.stringify({ ...run, results: {} }, null, 2)
+  const output = header.replace('"results": {}', () => '"results": {\n' + rows.join(',\n') + '\n  }')
+  assert.deepEqual(JSON.parse(output), run)
+  writeFileSync(file, output + '\n')
 } else {
   const saved = JSON.parse(readFileSync(file, 'utf8'))
   assert.deepEqual({ ...run, checked: saved.checked }, saved)

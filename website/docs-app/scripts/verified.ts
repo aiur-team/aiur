@@ -7,7 +7,10 @@ type Directory = {
   rows: readonly { id: string; name: string; slug: string }[]
 }
 type Result = { passed: number; sha256: string; line: number; rules: string[] }
-type Snapshot = Omit<typeof snapshot, 'results'> & { results: Record<string, Result> }
+type Snapshot = Omit<typeof snapshot, 'results' | 'counts'> & {
+  results: Record<string, Result>
+  counts: Record<string, { id: string; cases: number }>
+}
 export const comparisons = code
 export const evidence: Snapshot = snapshot
 const handoffNames = ['Dispatch', 'Resume', 'Landing']
@@ -38,8 +41,11 @@ export function coverage(directory: Directory, run = evidence, fixtures = compar
     if (!run.results[id] || handoffNames.includes(id) || !positive(line) || !positive(cases) || !rule.trim()
       || !/^[a-z0-9-]+\/(src|test)\/[a-z0-9-]+\.test\.m?ts$/.test(source) || sources.has(key))
       throw Error('Invalid code comparison for ' + id)
+    const count = run.counts[key]
+    if (count?.id !== id || count.cases !== cases) throw Error('Code comparison changed for ' + id)
     sources.add(key)
   }
+  if (sources.size !== Object.keys(run.counts).length) throw Error('Missing code comparison')
   const visited = new Set<string>()
   function checked(id: string, name: string, flow = false) {
     const result = run.results[id]
