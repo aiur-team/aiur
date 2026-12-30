@@ -351,6 +351,17 @@ async function repairedOnPhone() {
   state.held = false
   assert.equal(look(third), 'settled')
   assert.deepEqual([saved.raises.length, saved.tickets.size], [2, 3])
+
+  // A phone check ran from 155 to 170 and failed, and the last observation was at 161. Its end would start a repair for a fault that can be older.
+  const straddles = { ...failure, source: 'phone probe', receipt: 'run-155', failedMs: null }, { history } = saved
+  const atItsEnd = repair({ ...history, failures: [...history.failures, { ...straddles, failedMs: 170 }] }, inspect(pair, state).set, { evidence: [], elsewhere: [], runs: [] })
+  assert.deepEqual([atItsEnd.state, atItsEnd.start], ['open', true])
+  // So its moment is unknown. A newer good check does not remove it. Only its owner can say that it was at 158.
+  assert.equal(look(second, { failure: straddles }), 'unresolved')
+  assert.equal(look(third, passed(180)), 'unresolved')
+  assert.ok(saved.next.some(({ target, why }) => target === phone.target && why === 'unknown failure'))
+  assert.equal(look(second, { failure: { ...straddles, failedMs: 158 } }), 'settled')
+  assert.deepEqual([saved.raises.length, saved.tickets.size, saved.history.failures.filter(row => row.receipt === 'run-155').length], [2, 3, 2])
   // Each repair was reserved once.
   assert.deepEqual(saved.history.reserved, [...saved.tickets.keys()])
   assert.equal(state.writes, 1)
