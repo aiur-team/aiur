@@ -11,6 +11,7 @@
     "dist/deferral.js", "dist/deferral.d.ts",
     "dist/intake.js", "dist/intake.d.ts",
     "dist/publication.js", "dist/publication.d.ts",
+    "dist/promises.js", "dist/promises.d.ts",
     "dist/close.js", "dist/close.d.ts",
     "dist/reconcile.js", "dist/reconcile.d.ts",
     "NOTICE"
@@ -21,6 +22,7 @@
     "./reconcile": { "types": "./dist/reconcile.d.ts", "import": "./dist/reconcile.js" },
     "./close": { "types": "./dist/close.d.ts", "import": "./dist/close.js" },
     "./publication": { "types": "./dist/publication.d.ts", "import": "./dist/publication.js" },
+    "./promises": { "types": "./dist/promises.d.ts", "import": "./dist/promises.js" },
     "./deferral": { "types": "./dist/deferral.d.ts", "import": "./dist/deferral.js" },
     "./decide": { "types": "./dist/decide.d.ts", "import": "./dist/decide.js" },
     "./intake": { "types": "./dist/intake.d.ts", "import": "./dist/intake.js" }

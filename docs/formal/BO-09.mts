@@ -20,6 +20,8 @@ export { decide } from './BO-09/next-action.mts'
 // Domain of the end: one pause and one block with their releases, generations 1 and 2, pull requests a and b for the first and c for the second, one saved proof for each, every order.
 // Domain of the promises: one closed or open ticket with a live promise and a file, one more link that a partial list hides, a switch that changes up to four times,
 // a check by a player or by staff, a withdrawal, one saved event of the last loss that can arrive at any later time, and looks and closures at any time and any number of times.
+// Interruption of one open promise (#10238). Two logins, a lost first reply, four stop reports, four kinds of saved work,
+// a known or ambiguous claim, a freeze or none, and the same, revoked or changed audience at the second login.
 export const contract = {
   owner: 'BO-09',
   scope: 'What may happen next to one ticket, which holds stop it, and when it is finished and delivered.',
@@ -28,6 +30,7 @@ export const contract = {
     'The tracker decides each control, each start admission and each close in one step, and knows the present generation of the ticket.',
     'The runner checks the grant and the holds again when a start request arrives, and can prove a start or a refusal.',
     'The facts of one decision belong to one revision and one generation of one ticket.',
+    'The host binds the attempt, promised step and destination before launch. Message Delivery retains issuance under the original key.',
     'Every change of the exposure gets a new revision, even if it is undone later. The host saves the acceptance and the proof together with the closure.',
   ],
   invariants: [
@@ -39,6 +42,7 @@ export const contract = {
     'A worker starts only for an open ticket that was never launched, with no hold and a live grant, also when the request arrives late. A finished worker still counts.',
     'A held ticket is not closed as delivered. A person with the grant may still cancel it.',
     'An uncertain start blocks every other start. An ended lease proves nothing about the worker.',
+    'A confirmed interruption leaves the promise open with its saved work and holds. Only missing work returns to the queue. A second login cannot repeat the notice, change its destination or read it after losing access.',
     'An existing pull request is continued. No worker starts beside it, also if it was linked after the first look or after the request. A finding on an old head asks for no repair.',
     'Delivered means that each linked pull request of this generation landed, or that a verified check found nothing to change. A cancelled ticket is closed and not delivered, and releases nobody.',
     'An unknown owner, attempt, child or ticket state, or a listing with a gap, stops every effect on the ticket. It never hides a known hold.',
@@ -52,13 +56,14 @@ export const contract = {
     'A start request that vanished without proof. It stays uncertain until a person or the runner settles it.',
     'A new launch after a reopening, and stopping a worker when its ticket closes. This file follows the one launch of generation 1.',
     'Retry after a failed attempt. The default allows none, and this specification has none.',
+    'Authentication, persistence and actual notice delivery. The interruption check models issuance and the loss of a reply.',
     'How a host finds out to which step a finding belongs. This file takes a listed name as given.',
     'Who agrees on a promise, and whether the check is a good one. The release, the exposure and the check of an ordinary user are facts of their owners (BO-57).',
     'Which finding deserves a repair, and transfer of the lease itself (BO-03).',
   ],
   tickets: {
     'V1-09-A': 'decide: phase, every pause and blocker, runnable steps and one next action. Only a verified list and positive evidence for every prerequisite permit the step. A runnable repair comes first.',
-    'V1-09-B': 'step with control and recover: a late resume for pause 1 cannot clear pause 2. decide: an open pull request asks for review, not for a new worker.',
+    'V1-09-B': 'step with control and recover: a late resume for pause 1 cannot clear pause 2. decide: an open pull request asks for review, not for a new worker. Interruption preserves work and the original notice across logins.',
     'V1-09-C': 'step with prove, close, cancel and reopen: a proof for generation 1 cannot close generation 2. promise: what accepted means for a ticket with promises, and what a later loss may change.',
     'V1-09-D': 'step with see, start, accept and recover for two dispatchers, and close with a lost reply and readback. A real second machine still needs a live check.',
   },
@@ -408,4 +413,64 @@ test('BO-09 negative control: each weaker promise is caught', () => {
     'open on each report': 'opened twice', 'silence is a loss': 'opened without a loss', 'trust a late event': 'opened after the switch was on again', 'an older loss counts': 'opened without a loss',
     'a loss reopens the ticket': 'earned Done was lost', 'later facts change the closure': 'the closure changed its answer' }
   for (const [weaker, fault] of Object.entries(expected)) assert.ok(explorePromises(weaker as WeakerPromise).found.has(fault), weaker)
+})
+
+type Interruption = {
+  stop: 'worker' | 'spending' | 'silence' | 'stale'
+  work: 'none' | 'progress' | 'branch' | 'pull'
+  claimKnown: boolean, frozen: boolean
+  audience: 'original' | 'revoked' | 'changed'
+}
+type WeakerRead = 'accept silence' | 'repeat stale facts' | 'forget progress' | 'ignore spending' | 'one per login' | 'reuse first grant'
+
+// One confirmed launch on an open ticket. The two readers share the durable state, never the first reply.
+function interrupted(facts: Interruption, weaker?: WeakerRead) {
+  const issued = new Set<string>()
+  function read(who: Who) {
+    if (who === 'B' && facts.audience !== 'original' && weaker !== 'reuse first grant') return
+    const current = facts.claimKnown && facts.stop !== 'stale' && (facts.stop !== 'silence' || weaker === 'accept silence')
+    const held = !current || facts.frozen || (facts.stop === 'spending' && weaker !== 'ignore spending')
+    // The checkpoint and unpublished branch come from the report. The pull comes from the current ticket.
+    const visible = facts.stop !== 'stale' || facts.work === 'pull' || weaker === 'repeat stale facts'
+    const saved = visible && facts.work !== 'none' && weaker !== 'forget progress'
+    const work = saved ? facts.work : current ? 'queued' : 'unknown'
+    const notice = current ? (weaker === 'one per login' ? who : 'attempt') : null
+    if (notice) issued.add(notice)
+    return { held, work, notice }
+  }
+  const first = read('A')!, second = read('B')
+  return { first, second, count: issued.size }
+}
+
+function lost(facts: Interruption, result: ReturnType<typeof interrupted>) {
+  const { first, second, count } = result
+  if (second && facts.audience !== 'original') return 'wrong audience'
+  if (count > 1) return 'duplicate'
+  if (facts.audience === 'original' && (second?.work !== first.work || second.held !== first.held || second.notice !== first.notice)) return 'changed on replay'
+  if (facts.stop === 'stale' && facts.work !== 'pull') {
+    if (first.work !== 'unknown') return 'stale details'
+  } else if (facts.work !== 'none' && first.work !== facts.work) return 'discarded work'
+  if ((facts.frozen || facts.stop === 'spending') && !first.held) return 'lost hold'
+  if (!facts.claimKnown || ['silence', 'stale'].includes(facts.stop)) {
+    if (count || !first.held || first.work === 'queued') return 'unconfirmed interruption'
+  } else if (count !== 1 || (facts.work === 'none' && first.work !== 'queued')) return 'hidden interruption'
+}
+
+test('BO-09 bounded: a second login after an interrupted promise and a lost notice reply', () => {
+  const cases: Interruption[] = []
+  for (const stop of ['worker', 'spending', 'silence', 'stale'] as const)
+    for (const work of ['none', 'progress', 'branch', 'pull'] as const)
+      for (const claimKnown of [true, false]) for (const frozen of [true, false])
+        for (const audience of ['original', 'revoked', 'changed'] as const)
+          cases.push({ stop, work, claimKnown, frozen, audience })
+  assert.equal(cases.length, 192)
+  for (const facts of cases) assert.equal(lost(facts, interrupted(facts)), undefined, JSON.stringify(facts))
+  const open = cases.find(f => f.stop === 'worker' && f.claimKnown && f.work === 'none' && f.frozen && f.audience === 'original')!
+  assert.deepEqual(interrupted(open).second, { held: true, work: 'queued', notice: 'attempt' })
+
+  const controls: Record<WeakerRead, string> = { 'accept silence': 'unconfirmed interruption',
+    'repeat stale facts': 'stale details', 'forget progress': 'discarded work',
+    'ignore spending': 'lost hold', 'one per login': 'duplicate', 'reuse first grant': 'wrong audience' }
+  for (const [weaker, fault] of Object.entries(controls))
+    assert.ok(cases.some(facts => lost(facts, interrupted(facts, weaker as WeakerRead)) === fault), weaker)
 })
