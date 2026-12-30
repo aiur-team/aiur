@@ -1,0 +1,248 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { coverOutcome, readOutcomes, recordOutcomes, releaseOutcome } from '@aiur/group-intake/outcomes'
+import { acceptance, checkEarned } from '@aiur/group-tickets/acceptance'
+import { closeIfCurrent } from '@aiur/group-tickets/close'
+import { intakeTracker } from '@aiur/group-tracker/submission'
+import { claim } from '@aiur/work-claims/claim'
+import { commitEffect } from '@aiur/work-claims/commit'
+
+const project = 'game', actor = 'coordinator'
+const work = { workKey: 'save', needs: ['save a level'] }
+const start = { kind: 'landing', branch: 'main' }
+const live = { kind: 'live', branch: 'main', target: 'editor', cohort: 'players', check: 'reopen the level' }
+
+// One isolated project. The fixture owns the clock, storage and grants. Intake and Tracker own the links.
+function intake() {
+  let serial = 0
+  const next = () => String(++serial)
+  const ledger = { messages: new Map(), outcomes: new Map() }
+  const data = { tickets: new Map(), keys: new Map(), effects: new Map(), notices: new Map(),
+    claims: { leases: new Map(), receipts: new Map() } }
+  const outcomes = { transact: (scope, apply) => apply(ledger, {
+    ms: 10, access: scope === project ? 'publish' : 'denied', wording: false, release: true, next,
+  }) }
+  const tickets = { transact: (scope, apply) => apply(data, {
+    ms: 20, access: scope === project ? 'publish' : 'denied', grant: '1', next,
+    canReceive: () => null, idle: () => null, recorded: () => null,
+  }) }
+  const tracker = intakeTracker(tickets, {
+    claim: input => claim(input, { transact: (scope, apply) => tickets.transact(scope, ({ claims }, now) =>
+      now.access === 'publish' ? apply(claims, now.ms) : 'lost') }),
+    commit: commitEffect, close: closeIfCurrent,
+  }, { id: actor, grant: '1' })
+  const desk = {
+    tracker, tell: tracker.tell,
+    grant: (name, scope) => name === actor && scope === project ? 1 : undefined,
+    approve: async () => true, covers: (needs, ticket) => needs.filter(need => ticket.needs.includes(need)),
+  }
+  return { outcomes, desk }
+}
+
+async function sharedTicket() {
+  const { outcomes, desk } = intake()
+  const questions = [
+    ['change', 'Add saving to the editor.', 'Save code', 'Lands on main', start],
+    ['feature', 'Let players reopen saved levels.', 'Player saves', 'Players can reopen', live],
+  ]
+  const pieces = questions.map(([part, quote, summary, check]) => ({ part, quote, summary, check, kind: 'outcome', steps: [work] }))
+  const message = { project, source: 'private', revision: 1, by: 'creator', atMs: 1,
+    text: pieces.map(p => p.quote).join(' '), pieces }
+  const recorded = recordOutcomes(message, outcomes)
+  assert.equal(recorded.kind, 'saved')
+  assert.equal(recordOutcomes(message, outcomes).kind, 'already saved')
+  const ids = recorded.outcomes.map(({ ref, version }) => ({ ref, version }))
+  const cover = id => coverOutcome({ project, actor, ...id }, outcomes, desk)
+  for (const [i, id] of ids.entries()) {
+    assert.equal((await cover(id)).kind, 'not released')
+    const { summary, check, steps } = pieces[i]
+    assert.equal(releaseOutcome({ project, by: actor, ...id, summary, check, steps }, outcomes).kind, 'released')
+    assert.equal((await cover(id)).kind, 'covered')
+  }
+  const { tickets, complete } = await desk.tracker.search(project)
+  assert.equal(complete, true)
+  assert.equal(tickets.length, 1)
+  const [{ ref, revision, consumers }] = tickets
+  assert.deepEqual(new Set(consumers), new Set(ids.map(id => id.ref)))
+  assert.equal(JSON.stringify(tickets).includes(pieces[1].quote), false)
+  const ticket = { scope: project, generation: '1', ref }
+  const links = ids.map(id => ({ ...ticket, outcome: id.ref, version: id.version, workKey: work.workKey }))
+  const agreements = links.map((step, i) => ({ ...step, agreedMs: 30, end: questions[i][4] }))
+  const read = () => readOutcomes(project, outcomes, message.source).outcomes
+  assert.equal(read().every(row => !row.original && row.released), true)
+  function edit(withdraw = false) {
+    const feature = withdraw ? { kind: 'withdrawal', part: 'feature', quote: 'Cancel reopening.' } :
+      { ...pieces[1], quote: 'Let everyone reopen offline.', check: 'Works offline' }
+    const changed = { ...message, revision: 2, atMs: 4, pieces: [pieces[0], feature], text: pieces[0].quote + ' ' + feature.quote }
+    assert.equal(recordOutcomes(changed, outcomes).kind, 'saved')
+  }
+  return { ticket, revision, links, agreements, read, edit, cover, ids }
+}
+
+function release(at, enabled) {
+  const target = { target: live.target, at }, build = 'editor-' + at
+  return {
+    serving: { ...target, build, changes: ['c1'] },
+    exposure: { ...target, cohort: live.cohort, enabled },
+    use: enabled ? { ...target, build, cohort: live.cohort, independent: true, passed: true,
+      check: live.check, receipt: 'play-' + at } : null,
+  }
+}
+
+// A single serialized owner supplies all branch and target facts at one revision.
+function inspect(pair, state) {
+  const { ticket, links, agreements } = pair
+  const rows = pair.read()
+  const steps = links.map(step => {
+    const current = rows.find(row => row.ref === step.outcome)
+    const active = step.version === current?.version && current.released && !current.unsettled.length &&
+      current.steps.some(s => s.workKey === step.workKey && s.ticket === ticket.ref && s.state !== 'pending' && !s.disputed)
+    const ended = current?.withdrawn ? 'withdrawn' : current?.version > step.version ? 'replaced' : 'unsettled'
+    return { ...step, status: active ? 'active' : ended }
+  })
+  // A correction ends the old promise but cannot remove the replacement from the closing decision.
+  for (const link of links) {
+    const current = rows.find(row => row.ref === link.outcome)
+    if (current?.version > link.version && !current.withdrawn) {
+      steps.push({ ...link, version: current.version, status: 'unsettled' })
+    }
+  }
+  const complete = rows.length === links.length && links.every(link => rows.some(row => row.ref === link.outcome))
+  const set = { ...ticket, steps, complete, agreements, version: JSON.stringify(rows) }
+  const landing = { branch: 'main', landed: true, changes: ['c1'] }
+  const target = structuredClone(state.rollout)
+  const evidence = agreements.map(({ end, ...link }) => ({
+    ...link, observedMs: state.ms,
+    facts: end.kind === 'landing' ? { kind: 'landing', landing } : { kind: 'live', landing, ...target },
+  }))
+  return { set, evidence }
+}
+
+function openTracker(pair, saved) {
+  const { ticket, revision } = pair
+  const current = { ...ticket, revision }
+  const member = { id: '8', head: 'reviewed', base: 'base', commit: 'c1' }
+  const proof = { ...current, kind: 'merged', id: 'merge', target: 'main', members: [member], children: [] }
+  const intent = { ...current, holder: actor, claimGeneration: '1', key: 'close-save', proof }
+  const state = saved ?? {
+    permitted: true, loseReply: false, writes: 0, repairs: new Map(), ms: 40, rollout: release(1, false),
+    record: { ...current, target: 'main', conditional: true, held: false, unpublished: false, postLanding: 'unverified',
+      grant: { ...current, holder: actor, claimGeneration: '1', expiresAtMs: 1000, action: 'close' },
+      evidence: { complete: true, closed: false, confirmedLaunch: true, attempt: 'stopped', owner: 'self', granted: true,
+        ready: false, automatic: false, competingOffer: false, labels: [], steps: [], proof, children: [], prs: [{ ...member, state: 'merged' }] } },
+  }
+  function see() {
+    const { set, evidence } = inspect(pair, state)
+    return acceptance(ticket, set, evidence)
+  }
+  const decideNow = () => state.committed ?? see()
+  const snapshot = decision => structuredClone({ ...state.record, atMs: state.ms, accepted: decision.accepted })
+  function close(interrupt) {
+    return closeIfCurrent(intent, {
+      read: () => state.permitted ? snapshot(decideNow()) : null,
+      transact(_, apply) {
+        interrupt?.()
+        if (!state.permitted) throw Error('access ended')
+        const update = decideNow()
+        const draft = snapshot(update)
+        apply(draft, revision + '-closed')
+        if (!draft.receipt) return
+        state.committed = structuredClone(update)
+        state.earned = update.steps.flatMap(step => step.earned ?? [])
+        state.record = draft
+        state.writes++
+        if (state.loseReply) {
+          state.loseReply = false
+          state.permitted = false
+          throw Error('lost reply')
+        }
+      },
+    })
+  }
+  function reconcile() {
+    if (!state.permitted) return 'unknown'
+    const { set, evidence } = inspect(pair, state)
+    const result = checkEarned(state.earned[0], set, evidence)
+    if (result.state === 'regressed' && !state.repairs.has(result.key)) {
+      state.repairs.set(result.key, { ticket, outcome: state.earned[0].outcome })
+    }
+    return result.state
+  }
+  return { state, see, close, reconcile }
+}
+
+test('a merged save feature and a usable one share a ticket but earn different proof', async () => {
+  const pair = await sharedTicket()
+  const host = openTracker(pair)
+  const { state, close, see } = host
+  assert.deepEqual(see().steps.map(step => step.reason ?? step.met), [true, 'not switched on'])
+  assert.equal(close().status, 'withheld')
+  state.rollout = release(2, true)
+  assert.equal(see().accepted, true)
+  for (const change of [
+    rows => rows.pop(),
+    rows => { rows[1].released = false },
+    rows => { rows[1].steps[0].disputed = ['other'] },
+    rows => { rows[1].steps[0].state = 'pending' },
+    rows => { rows[1].steps[0].ticket = 'other' },
+    rows => { rows[1].unsettled = ['no reply'] },
+  ]) {
+    const rows = pair.read()
+    change(rows)
+    const partial = openTracker({ ...pair, read: () => rows })
+    partial.state.rollout = release(2, true)
+    assert.equal(partial.see().accepted, null)
+    assert.equal(partial.close().status, 'withheld')
+    assert.equal(partial.state.writes, 0)
+  }
+  const changing = await sharedTicket()
+  const candidate = openTracker(changing)
+  candidate.state.rollout = release(2, true)
+  candidate.close(() => changing.edit())
+  assert.equal(candidate.state.writes, 0)
+  assert.equal((await changing.cover(changing.ids[1])).kind, 'stale')
+  assert.equal(candidate.see().accepted, null)
+  for (const stale of [null, { independent: false }, { cohort: 'staff' }, { build: 'older' }, { at: 1 }]) {
+    state.rollout = release(2, true)
+    state.rollout.use = stale && { ...state.rollout.use, ...stale }
+    assert.equal(close().status, 'withheld')
+  }
+  state.rollout = release(2, true)
+  close(() => { state.rollout = release(3, false) })
+  assert.equal(state.writes, 0)
+  state.rollout = release(4, true)
+  close(() => { state.permitted = false })
+  assert.equal(state.writes, 0)
+  state.permitted = true
+  state.loseReply = true
+  assert.equal(close().status, 'uncertain')
+  assert.equal(state.writes, 1)
+  const successor = openTracker(pair, state)
+  assert.equal(successor.close().receipt, undefined)
+  state.permitted = true
+  const receipt = successor.close()
+  assert.equal(receipt.status, 'Done')
+  assert.equal(state.earned.length, 1)
+  assert.equal(state.earned[0].outcome, pair.links[1].outcome)
+  state.ms += 2 * 86_400_000
+  const earned = structuredClone(state.earned)
+  state.rollout = release(1, false)
+  assert.equal(host.reconcile(), 'unknown')
+  state.rollout = release(5, false)
+  state.permitted = false
+  assert.equal(host.reconcile(), 'unknown')
+  assert.equal(state.repairs.size, 0)
+  state.permitted = true
+  assert.equal(host.reconcile(), 'regressed')
+  assert.equal(successor.reconcile(), 'regressed')
+  assert.equal(state.repairs.size, 1)
+  assert.deepEqual([...state.repairs.values()], [{ ticket: pair.ticket, outcome: pair.links[1].outcome }])
+  state.rollout = release(6, true)
+  assert.equal(host.reconcile(), 'holds')
+  pair.edit(true)
+  assert.equal(host.reconcile(), 'ended')
+  assert.deepEqual(state.earned, earned)
+  assert.equal(state.repairs.size, 1)
+  assert.deepEqual(close(), receipt)
+  assert.equal(state.writes, 1)
+})

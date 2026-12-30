@@ -79,4 +79,11 @@ The key is the same for every delivery and caller until the promise is earned ag
 - `checkEarned` reads the evidence for its own step only. It does not compare it with the other steps on that target.
 - `at` must advance on every change of the build or its exposure. Without such a revision, a switch that went off and on again between two looks stays invisible.
 - The list of links must be complete. Its reader joins the tickets of [Intake's outcomes](../../group-intake/examples/OUTCOMES.md), including requests that are not settled.
-- The [tests](../src/acceptance.test.ts) use the real closure with a simulated tracker, release, audience and user. No live target was checked, and no test installs this entry together with Intake yet.
+
+## Try a shared ticket
+
+From the V1 root, run `node scripts/packages/check.mts group-intake group-tickets group-tracker work-claims`.
+
+The [installed example](../../../scripts/packages/cases/creator-delivery.handoff.test.mjs) links two promises to one ticket. Landing the save code meets the first. Players must reopen a level to meet the second. A lost reply still gives the next authorized reader one closure. A later rollback calls for one repair of the second promise.
+
+The example uses Intake, Tracker, Work Claims and Tickets through their package exports. It simulates one project's storage, permissions, clock, release, player check and repair list. It neither files a repair nor checks a live game. See the [decision tests](../src/acceptance.test.ts) for other kinds of evidence.
