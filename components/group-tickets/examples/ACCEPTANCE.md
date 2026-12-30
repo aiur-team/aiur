@@ -55,6 +55,22 @@ Live steps on one target must also agree on its revision, build, changes and the
 
 A withdrawn step no longer counts. A corrected outcome has a new version and needs its own agreement and evidence. If every step is withdrawn, the answer is `null`. That is a cancellation, which has its own decision.
 
+## When someone else closed the issue
+
+Preserve the tracker’s closing revision. A missing entry in the open list cannot tell you who closed it or whether the change reached players. Without Aiur’s matching receipt, `closeIfCurrent` returns `uncertain` and `delivered: null`. Do not invent a receipt or reopen the issue just to close it again.
+
+Keep the agreed links in Intake after the ticket leaves the open list. At the next authorized read, join them to the original ticket generation. Ask the release owner for fresh evidence and run `acceptance` independently of the closing attempt.
+
+| Same finished ticket | Result for the player |
+| --- | --- |
+| Code on main, feature off | Landing met. Rollout pending. |
+| Only staff saw it, or a different build passed | No proof for players. |
+| Independent check on the serving build for players | Rollout met. No Aiur close required. |
+| Creator withdrew the promise | No longer required. |
+| Creator changed the promise | Recheck the new version. Earlier evidence cannot cover it. |
+
+The example host checks permission to inspect the result separately from permission to close the ticket. A reader may inspect without writing. An unknown or revoked read grant withholds the result even from a closer.
+
 ## After the closure
 
 Call `checkEarned` with the latest saved proof when a rollout event arrives and at your usual catch-up. An event only starts the check. Read the facts from their owners after it arrives, and never build them from the event. The switch can be on again when a late event comes.
