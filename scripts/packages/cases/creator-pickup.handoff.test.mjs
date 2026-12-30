@@ -19,7 +19,7 @@ const message = {
 }
 
 // The disposable host serializes one project. Intake owns the link and Work Claims owns the lease.
-function open(state, seen) {
+function open(state, afterResolve) {
   const next = () => String(++state.serial)
   const outcomes = { transact: (scope, apply) => apply(state.ledger, {
     ms: 20, access: scope === project ? state.access : 'denied', wording: false, release: true, next,
@@ -27,14 +27,8 @@ function open(state, seen) {
   const store = { transact: (scope, apply) => {
     assert.equal(scope, project)
     const working = structuredClone(state.tracker)
-    const result = apply(working, { access: state.access, grant: state.grant, ms: 30, next,
+    const result = apply(working, { access: state.access, grant: state.grant, ms: state.now ?? 30, next,
       canReceive: () => null, idle: () => null, recorded: () => null })
-    // Retain only the identities from the search that confirmed this cover, still inside its transaction.
-    if (seen && result?.complete === true) for (const { ref, revision } of result.tickets) {
-      const { generation } = working.tickets.get(ref), earlier = seen.get(ref)
-      const changed = seen.has(ref) && (earlier?.revision !== revision || earlier?.generation !== generation)
-      seen.set(ref, changed ? null : { generation, revision })
-    }
     state.tracker = working
     return result
   } }
@@ -55,17 +49,22 @@ function open(state, seen) {
         }
         return result
       },
-      resolve: (...args) => state.offline ? Promise.resolve('unknown') : tracker.resolve(...args),
+      async resolve(...args) {
+        if (state.offline) return 'unknown'
+        const found = await tracker.resolve(...args)
+        afterResolve?.(found)
+        return found
+      },
     },
     tell: tracker.tell, grant: (who, scope) => scope === project && who === actor ? 1 : undefined,
     approve: async () => true, covers: (needs, ticket) => needs.filter(need => ticket.needs.includes(need)),
   }
   function reserve(plan, login, lose = false) {
     let reason = 'denied'
-    const op = JSON.stringify(['reserve', login, plan.ref, plan.version, plan.workKey, plan.ticket,
+    const op = JSON.stringify(['reserve', login, plan.reservation, plan.ref, plan.version, plan.workKey, plan.ticket,
       plan.generation, plan.revision, plan.grant])
     const result = claim({ repoId: project, workKey: plan.ticket, scopes: ['work ' + plan.ticket],
-      holder: login, expectedGeneration: '0', op, action: 'acquire', ttlMs: 60_000 }, {
+      holder: login, expectedGeneration: plan.expectedGeneration, op, action: 'acquire', ttlMs: 60_000 }, {
       transact: (scope, decide) => store.transact(scope, (data, now) => {
         if (now.access !== 'publish') return 'lost'
         const ticket = data.keys.get(JSON.stringify([scope, plan.workKey]))
@@ -81,18 +80,33 @@ function open(state, seen) {
     if (lose) throw Error('reply lost')
     return { reason, result }
   }
-  return { outcomes, reserve, cover: id => coverOutcome({ project, actor, ...id }, outcomes, desk) }
+  function pin(workKeys) {
+    return store.transact(project, (data, now) => {
+      const pins = new Map()
+      if (now.access !== 'publish' || now.grant !== grant || state.offline) return pins
+      for (const workKey of workKeys) {
+        const ticket = data.keys.get(JSON.stringify([project, workKey]))
+        const row = data.tickets.get(ticket)
+        if (!row?.open) continue
+        const expectedGeneration = data.claims.leases.get(ticket)?.generation ?? '0'
+        pins.set(workKey, { ticket, generation: row.generation, revision: row.revision,
+          expectedGeneration, reservation: now.next() })
+      }
+      return pins
+    })
+  }
+  return { outcomes, reserve, pin, cover: id => coverOutcome({ project, actor, ...id }, outcomes, desk) }
 }
 
-// Each confirmation owns its observations. Never fill missing facts from a later ticket.
-async function confirm(state, id) {
-  const seen = new Map()
-  const coverage = await open(state, seen).cover(id)
+// Bind only already-open targets before confirming. A later search for a sibling cannot add a pin.
+async function confirm(state, id, workKeys, afterResolve) {
+  const host = open(state, afterResolve), targets = host.pin(workKeys)
+  const coverage = await host.cover(id)
   function planFor(workKey) {
     if (coverage.kind !== 'covered' && !coverage.ready?.includes(workKey)) return
     const ticket = coverage.outcome.steps.find(row => row.workKey === workKey)?.ticket
-    const pin = seen.get(ticket)
-    if (pin) return { ...id, actor, grant, project, ...pin, ticket, workKey }
+    const pin = targets.get(workKey)
+    if (pin && pin.ticket === ticket) return { ...id, actor, grant, project, ...pin, workKey }
   }
   return { coverage, planFor }
 }
@@ -115,8 +129,9 @@ test('one creator ticket and one reservation even when both replies are lost', a
   assert.equal(state.tracker.tickets.size, 1)
   const recovered = deserialize(serialize(state))
   recovered.offline = false
+  await checkSeparateLookups(structuredClone(recovered))
   const host = open(recovered)
-  const { coverage, planFor } = await confirm(recovered, id)
+  const { coverage, planFor } = await confirm(recovered, id, [step.workKey])
   assert.equal(coverage.kind, 'covered')
   const ticket = coverage.outcome.steps[0].ticket
   assert.equal(recovered.sends, 1)
@@ -172,7 +187,7 @@ test('one creator ticket and one reservation even when both replies are lost', a
   assert.equal(releaseOutcome({ ...next, project, by: actor, summary: piece.summary, check: piece.check,
     steps: piece.steps }, second.outcomes).kind, 'released')
   assert.equal((await second.cover(next)).kind, 'covered')
-  const confirmed = await confirm(restored, next), another = confirmed.planFor(redo.workKey)
+  const confirmed = await confirm(restored, next, [redo.workKey]), another = confirmed.planFor(redo.workKey)
   assert.notEqual(another.ticket, ticket)
   assert.deepEqual(second.reserve(another, actor), reply)
   assert.deepEqual(second.reserve(plan, actor), reply)
@@ -180,4 +195,40 @@ test('one creator ticket and one reservation even when both replies are lost', a
   assert.equal(active.get(another.ticket).holder, actor)
   assert.equal(active.get(ticket).holder, actor)
   assert.equal(restored.sends, 2)
+
+  // A replay is a historical answer. Only a new reservation can take the next generation.
+  restored.now = reply.result.expiresAtMs
+  const resumed = (await confirm(restored, id, [step.workKey])).planFor(step.workKey)
+  assert.notEqual(resumed.reservation, plan.reservation)
+  assert.equal(resumed.expectedGeneration, reply.result.generation)
+  const successor = second.reserve(resumed, actor)
+  assert.deepEqual(successor, { reason: 'ready', result: { generation: '2', expiresAtMs: 120_030 } })
+  assert.deepEqual(second.reserve(plan, actor), reply)
+  assert.equal(restored.tracker.claims.leases.get(ticket).generation, '2')
 })
+
+async function checkSeparateLookups(state) {
+  const steps = ['first', 'second'].map(workKey => ({ workKey, needs: [workKey] }))
+  const piece = { ...message.pieces[0], steps }
+  const host = open(state)
+  const extra = recordOutcomes({ ...message, source: 'two changes', text: piece.quote, pieces: [piece] }, host.outcomes)
+  assert.equal(extra.kind, 'saved')
+  const { ref, version } = extra.outcomes[0], id = { ref, version }
+  assert.equal(releaseOutcome({ ...id, project, by: actor, summary: piece.summary, check: piece.check,
+    steps }, host.outcomes).kind, 'released')
+  const made = await confirm(state, id, ['first', 'second'])
+  assert.equal(made.coverage.kind, 'covered')
+  assert.equal(made.planFor('first'), undefined)
+  const previous = made.coverage.outcome.steps[0].ticket
+  state.tracker.tickets.get(previous).open = false
+  const confirmed = await confirm(state, id, ['first', 'second'], found => {
+    if (found?.ref !== previous || !found.done) return
+    Object.assign(state.tracker.tickets.get(previous), { open: true, generation: 'reopened', revision: 'edited' })
+  })
+  assert.equal(confirmed.coverage.kind, 'covered')
+  assert.equal(state.tracker.tickets.get(previous).generation, 'reopened')
+  assert.equal(confirmed.planFor('first'), undefined)
+  assert.equal(host.reserve(confirmed.planFor('second'), actor).result.generation, '1')
+  const again = await confirm(state, id, ['first'])
+  assert.equal(again.planFor('first').generation, 'reopened')
+}
