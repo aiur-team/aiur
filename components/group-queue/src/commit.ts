@@ -147,16 +147,29 @@ function priorityChange(edit: QueueCommit, review: Review, head: Head, revision:
 function completeReceipt(edit: QueueCommit, saved: QueueReceipt) {
   const review = edit.priority, prior = saved.priority
   if (!review) return prior === undefined
-  if (!prior || !named(saved.revision) || prior.project !== review.project || prior.reason !== review.reason ||
+  if (!prior || !named(saved.revision) || saved.revision === edit.expected ||
+      saved.revision === edit.groups?.revision || saved.revision === edit.move?.membership ||
+      prior.project !== review.project || prior.reason !== review.reason ||
       !Array.isArray(prior.changes) || prior.changes.length !== Object.keys(review.prior).length) return false
-  const seen = new Set<string>()
+  const slots = new Set<number>(), targets = new Map<string, number>()
   for (const { work, generation, decision, setter, from, to } of prior.changes) {
-    if (seen.has(work) || !Object.hasOwn(review.prior, work) || !named(setter) ||
+    if (targets.has(work) || slots.has(from) || decision === saved.revision ||
+        !Object.hasOwn(review.prior, work) || !named(setter) ||
         generation !== review.prior[work].generation || decision !== review.prior[work].decision ||
         !Number.isSafeInteger(from) || from < 0 || !Number.isSafeInteger(to) || to < 0 || from === to) return false
-    seen.add(work)
+    slots.add(from)
+    targets.set(work, to)
   }
-  return isDeepStrictEqual(prior.demotions, addressed(edit, review, saved.revision, prior.changes))
+  // The same slots must fit the reviewed order. A project rank can advance by at most one per queue slot.
+  let lastRank = -1, lastIndex = -1
+  for (const [index, work] of edit.order.entries()) {
+    const rank = targets.get(work)
+    if (rank === undefined) continue
+    if (!slots.delete(rank) || rank <= lastRank || rank - lastRank > index - lastIndex) return false
+    lastRank = rank
+    lastIndex = index
+  }
+  return slots.size === 0 && isDeepStrictEqual(prior.demotions, addressed(edit, review, saved.revision, prior.changes))
 }
 
 function commit(edit: QueueCommit, digest: string, tx: Transaction): Result {

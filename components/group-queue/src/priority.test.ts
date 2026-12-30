@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -131,6 +132,16 @@ test('a reviewed group move addresses each displaced setter separately and never
     { work: 'B', from: 1, to: 2, generation: 'b1', project: 'P', actor: 'editor', reason, recipient: 'creator-B' },
   ])
   assert.notEqual(demotions[0].messageId, demotions[1].messageId)
+  host.restart()
+  assert.deepEqual(commitQueue(edit, host.writer('editor')), receipt)
+  assert.equal(replay(edit, retag(receipt, groups.revision)), 'unavailable')
+  // The slots 0, 2, 3 form a permutation, but there's no room for rank 1 between adjacent C and A.
+  const gap = structuredClone(receipt.priority)
+  for (const row of [...gap.changes, ...gap.demotions]) {
+    if (row.from > 0) row.from++
+    if (row.to > 0) row.to++
+  }
+  assert.equal(replay(edit, { ...receipt, priority: gap }), 'unavailable')
   assert.equal(host.receipts().length, 1)
 })
 
@@ -244,6 +255,62 @@ test('automatic restoration uses the full queue index and creates no addressed d
   assert.equal(result.priority, undefined)
 })
 
+// A retry has only the reviewed input and the original receipt. Today's queue cannot explain old ranks.
+function replay(edit: QueueCommit, saved: QueueReceipt) {
+  let calls = 0
+  const unexpected = (): never => { calls++; throw Error('unexpected access') }
+  const result = commitQueue(edit, { transact: (_, run) => run({
+    actor: edit.actor, nextRevision: 'later', allowed: () => true, receipt: () => saved,
+    read: unexpected, priorities: unexpected, save: unexpected,
+  }) })
+  assert.equal(calls, 0, 'historical replay must not consult current state or write')
+  return result
+}
+
+// Keep message IDs consistent to isolate revision checks.
+function retag(original: QueueReceipt, revision: string) {
+  const saved = structuredClone(original)
+  saved.revision = revision
+  for (const notice of saved.priority!.demotions) {
+    const id = ['queue-demotion', saved.queue, revision, notice.project, notice.work, notice.generation]
+    notice.messageId = createHash('sha256').update(JSON.stringify(id)).digest('hex')
+  }
+  return saved
+}
+
+test('an impossible promotion does not survive replay just because the demotion is intact', t => {
+  const host = fixture(t)
+  const result = commitQueue(urgent, host.writer())
+  assert.ok(typeof result === 'object' && result.priority)
+  const bad = structuredClone(result)
+  bad.priority!.changes[1].from = 99
+  assert.equal(replay(urgent, bad), 'unavailable')
+  for (const revision of [urgent.expected, 'pA', 'pB']) assert.equal(replay(urgent, retag(result, revision)), 'unavailable')
+  assert.deepEqual(replay(urgent, result), result)
+})
+
+test('a replay requires one permutation of the changed ranks in reviewed work order', t => {
+  const host = fixture(t, { ...main, order: [...'ABCD'], projects: { ...main.projects, D: 'P' } })
+  host.replace([...owners, { project: 'P', work: 'D', generation: 'd1', decision: 'pD', setter: 'creator-D' }])
+  const prior = { ...urgent.priority!.prior, C: { generation: 'c1', decision: 'pC' }, D: { generation: 'd1', decision: 'pD' } }
+  const edit = { ...urgent, order: [...'CDAB'], priority: { project: 'P', reason, prior } }
+  const saved = commitQueue(edit, host.writer())
+  assert.ok(typeof saved === 'object' && saved.priority)
+  assert.deepEqual(replay(edit, saved), saved)
+  for (const fault of ['duplicate source', 'duplicate target', 'reversed promotions', 'shifted permutation']) {
+    const bad: QueueReceipt = structuredClone(saved)
+    const { changes, demotions } = bad.priority!
+    if (fault === 'duplicate source') changes[2].from = 3
+    if (fault === 'duplicate target') changes[2].to = 1
+    if (fault === 'reversed promotions') [changes[2].to, changes[3].to] = [1, 0]
+    if (fault === 'shifted permutation') for (const row of [...changes, ...demotions]) {
+      row.from++
+      row.to++
+    }
+    assert.equal(replay(edit, bad), 'unavailable', fault)
+  }
+})
+
 test('the returned receipt cannot change the protected record, and a partial replay cannot invent history', () => {
   let saved: QueueReceipt | undefined
   const writer: QueueWriter = { transact(_, run) {
@@ -288,5 +355,6 @@ test('only actual rank losses are addressed for all orders of three keys around 
     assert.deepEqual(result.priority.demotions.map(row => row.work + row.from + row.to), expected)
     assert.equal(result.priority.changes.map(row => row.work).join(''), moved)
     assert.deepEqual(host.head().order, order)
+    assert.deepEqual(replay({ ...urgent, order, priority: { project: 'P', reason, prior } }, result), result)
   }
 })
