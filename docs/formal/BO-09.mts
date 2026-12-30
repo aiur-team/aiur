@@ -55,7 +55,7 @@ export const contract = {
     'A ticket with saved promises is accepted only while each active promise is met, on a complete list. A landing, a check for another audience or an older check meets no live promise.',
     'After the closure, a loss that is newer than the proof opens that promise once, however often it is reported. The ticket stays closed, a repeated closure keeps its answer, and a missing or older fact opens nothing. An event is only a reason to read the present facts, so a late one opens nothing if the switch is on again.',
     'A repaired promise is earned again only by a passing check of each failed place that started after its last known failure, on at least its highest failed revision. The order of the reports plays no part. A failure without a time or revision settles nothing. A failure starts one repair only if it is later than every saved observation and does not contradict a proven revision. A failure between the start and the observation of a proof starts nothing and leaves a saved next check.',
-    'A rank from before a hold returns once, in whatever order the receipts reload. If their order cannot be proven or a receipt is known to be lost, the rank stays visibly unclear and nothing moves.',
+    'A rank from before a hold returns once, in whatever order the receipts reload. If their order cannot be proven, or the receipt of the owed or of the applied hold is lost, the rank stays visibly unclear and nothing moves.',
     'Each occurrence of an owed and broken promise has one repair, which goes on if its ticket closes too early, and at most one raise. The two have a receipt each. A hold delays the raise until it ends, and that end is looked at without a new report. Nothing is raised after a good check or a withdrawal.',
   ],
   progress:
@@ -68,6 +68,7 @@ export const contract = {
     'Authentication, persistence and actual notice delivery. The interruption check models issuance and the loss of a reply.',
     'How a host finds out to which step a finding belongs. This file takes a listed name as given.',
     'Who agrees on a promise, and whether the check is a good one. The release, the exposure and the check of an ordinary user are facts of their owners (BO-57).',
+    'A renewal of a hold whose receipt got lost. It can still prove its rank, and the search with the real code in restore.test.ts of Build Queue covers it.',
     'Which finding deserves a repair, and transfer of the lease itself (BO-03).',
   ],
   tickets: {

@@ -252,7 +252,7 @@ async function returnOnceAfterReload() {
     projects: Object.fromEntries([...'ABCTDEF'].map(key => [key, 'p'])) }
   let serial = 0, lost = false, older = false
   const receipts = new Map()
-  // Every look reads the ticket from its saved text, with the receipts in the order of their keys.
+  // Simulated reload, in memory: every look gets the receipts in the order of their keys.
   const load = () => ({ ...ticket, deferralReceipts: new Map([...ticket.deferralReceipts].sort(([a], [b]) => a < b ? -1 : 1)) })
   const tickets = { transact(_, apply) {
     const next = structuredClone(load()), answer = apply(next, { ...planner, actions: ['defer', 'end'], expiresAtMs: 1e12 }, 'r' + ++serial)

@@ -471,9 +471,10 @@ test('a renewal of a hold whose receipt got lost is newer than the applied one, 
   }
 })
 
-test('in every short history with lost receipts and an update, an owed rank returns or stays visible', async () => {
-  // N holds, R renews the newest hold, E ends all holds, A applies the proposal. F and L lose the first and the last receipt, but
-  // never the only record of an ended hold that is still owed. U is the update: all receipts so far have no position.
+test('in every short history with lost receipts and updates, an owed rank returns or stays visible', async () => {
+  // N holds, R renews the newest hold, E ends all holds, A applies the proposal. F and L lose the first or the last receipt, but
+  // never the applied one, and never the only record of an ended hold that is still owed. U removes the position and `copied` from
+  // all receipts so far, as if the update came only now. It can come more than once. Nothing else is searched here.
   let histories = 0, returned = 0, unclear = 0
   type World = { state: DeferralJournal, n: number, owed?: number, unpaid: string[] }
   const step = async (from: World, event: string): Promise<World | undefined> => {
@@ -541,6 +542,54 @@ test('in every short history with lost receipts and an update, an owed rank retu
   histories = returned = unclear = 0
   await walk(applied, 6, 'NNEA')
   assert.deepEqual([histories, returned, unclear], [5005, 220, 822])
+})
+
+test('a renewal of a hold with a lost receipt returns its rank while nothing was applied', async t => {
+  const w = world(t), a = w.reader('queue-a'), z = a.defer('z', release5)
+  assert.ok(z.status === 'held')
+  a.change(({ ticket }) => { ticket.deferralReceipts.delete('z') })
+  a.move(6)
+  assert.equal(a.defer('a', release5, { replaces: z.version }).status, 'held')
+  w.live.add(JSON.stringify(release5))
+  w.clock = 5 * minute
+  const restore = (await a.check())!
+  assert.equal(restore.rank, 3)
+  assert.ok(typeof a.restore(restore) === 'object')
+  a.move(6)
+  assert.deepEqual([await a.check(), a.rank()], [undefined, 6])
+})
+
+test('a rebuilt receipt gives its key to a valid new hold and keeps its fact under a free one', async t => {
+  const w = world(t), a = w.reader('queue-a')
+  a.defer('z', release5)
+  // Real requests may use such names too.
+  const other = { kind: 'date', atMs: 6 * minute } as const
+  a.change(({ ticket }) => { ticket.deferralReceipts.delete('z') })
+  w.live.add(JSON.stringify(release5))
+  w.clock = 5 * minute
+  assert.equal(await a.check(), undefined)
+  const receipts = () => a.state().ticket.deferralReceipts, [[key, fact]] = receipts()
+  assert.ok(fact.rebuilt)
+  // Refused requests with this key move and save nothing.
+  let before = receipts()
+  assert.deepEqual(a.defer(key, other), { status: 'uncertain' })
+  a.change(({ ticket }) => { ticket.priority.decision = 'p2' })
+  for (const wrong of [{ revision: 'old' }, { reviewAtMs: 0 }, { replaces: 'none' }, { step: 'none' }]) assert.deepEqual(a.defer(key, other, wrong), { status: 'withheld' })
+  assert.deepEqual(receipts(), before)
+  // The next free name belongs to a real request. It stays where it is.
+  assert.equal(a.defer(key + '+', other).status, 'held')
+  const real = receipts().get(key + '+')
+  const { revision } = a.state().ticket, held = a.defer(key, other)
+  assert.ok(held.status === 'held')
+  assert.deepEqual([receipts().get(key + '+'), receipts().get(key + '++'), receipts().get(key)!.version, receipts().size], [real, fact, held.version, 3])
+  before = receipts()
+  assert.deepEqual(a.defer(key, other, { revision }), { status: 'recovered', version: held.version })
+  assert.deepEqual(a.defer(key, other, { revision, reason: 'changed' }), { status: 'withheld' })
+  assert.deepEqual(receipts(), before)
+  // The fact stays visible under its own decision.
+  a.change(({ ticket }) => { ticket.priority.decision = 'p1' })
+  w.clock = 6 * minute
+  assert.deepEqual([await a.check(), a.state().checkAtMs, a.defer('new', release5)], [undefined, 11 * minute, { status: 'uncertain' }])
 })
 
 test('a hold whose receipt got lost keeps its check and its evidence, moves nothing, and returns once after repair', async t => {

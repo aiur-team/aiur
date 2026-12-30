@@ -679,9 +679,9 @@ test('a hold whose receipt got lost ends on its fact, and its rank stays unclear
       assert.deepEqual([w.defer({ key: 'new' }), w.defer({ key: 'z', revision: 'r1' })], [{ status: 'uncertain' }, { status: 'withheld' }])
     }
     assert.deepEqual(w.state.deferralReceipts.get('z'), kept)
-    // The rebuilt receipt answers no request, not even one with its own fields, and it blocks no other key.
+    // The rebuilt receipt answers no request, not even one with its own fields, and it blocks no key.
     const [name, { intent }] = [...w.state.deferralReceipts].find(([, receipt]) => receipt.rebuilt)!, before = structuredClone(w.state)
-    for (const revision of ['', 'r1', w.state.revision]) assert.deepEqual(deferTicket({ ...intent, key: name, revision }, w.authority), { status: 'withheld' }, revision)
+    for (const revision of ['', 'r1', w.state.revision]) assert.deepEqual(deferTicket({ ...intent, key: name, revision }, w.authority), { status: revision === w.state.revision ? 'uncertain' : 'withheld' }, revision)
     assert.deepEqual(w.state, before)
     if (way === 'decision') {
       w.state.priority = { rank: 1, decision: 'p2' }
