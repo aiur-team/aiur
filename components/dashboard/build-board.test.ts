@@ -159,3 +159,22 @@ test('Kanban shares an authorized model without a percentage and forgets it on r
   assert.equal(root.querySelector('.kb'),null)
   assert.equal(badge(),null)
 })
+
+test('one Detail control changes the Kanban cards and keeps the choice at either end',async t => {
+  const root = simulatedDOM(t)
+  const frame = await snapshot({ planningInput,projectPlanning })
+  const board = mountBuild(root as unknown as HTMLElement,{
+    binding:frame.binding, path:'/build', signal:new AbortController().signal, now:()=>frame.now,
+    current:()=>frame.stamp, read:()=>frame.answers[0],
+  })
+  if (board === 'invalidRoute') assert.fail('Expected the authorized Build page')
+  t.after(board.dispose)
+  const press = (key: string) => root.all().find(item => item.dataset.focus === key)!.dispatchEvent(new Event('click'))
+  const shown = () => [root.querySelector('.bd-zv')!.textContent, root.querySelectorAll('.bd-card.line').length > 0]
+  assert.deepEqual(shown(),['Medium',false])
+  for (const [key,...expected] of [['detail:-1','Small',true],['detail:-1','Small',true],['detail:1','Medium',false],['detail:1','Medium',false]] as const) {
+    press(key)
+    assert.deepEqual(shown(),expected)
+    assert.equal((document.activeElement as HTMLElement).dataset.focus,key)
+  }
+})

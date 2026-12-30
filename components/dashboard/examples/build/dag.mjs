@@ -1,0 +1,323 @@
+// Exercise the installed DAG with the whole V1 plan. Offline, with simulated ticket states and grants.
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { join, resolve } from 'node:path'
+
+// Supply preinstalled, reviewed package and tool directories. An optional third path receives screenshots.
+const [consumer, toolsRoot, shots] = process.argv.slice(2)
+assert(consumer && toolsRoot, 'Pass the isolated consumer and tools directories')
+const tools = createRequire(resolve(toolsRoot, 'package.json')), packages = createRequire(resolve(consumer, 'package.json'))
+const { chromium } = tools('@playwright/test')
+const plan = join(import.meta.dirname, '../../../../docs/research/2026-12-15-aiur-v1-component-review/implementation')
+const json = file => JSON.parse(readFileSync(join(plan, file), 'utf8'))
+const source = new Map(json('graph.json').tickets.map(ticket => [ticket.id, ticket]))
+
+// The graph and order are real. Every state below is a fixture.
+function stateOf(n, wave, i) {
+  if (n === 9064 || i % 97 === 0) return 'blocked'
+  if (wave < 4) return i % 41 === 0 ? 'closed' : 'done'
+  return ['waiting', 'done', 'paused', 'deferred', 'done'][i % 5]
+}
+const rows = json('launch/order.json').flatMap(stage => stage.tickets).map((id, i) => {
+  const ticket = source.get(id), [name, ...title] = ticket.title.split(' — ')
+  const state = stateOf(ticket.tracker, ticket.phase, i)
+  return { n:ticket.tracker, name, title:title.join(' — '), area:ticket.lane, wave:ticket.phase, rank:i + 1, state, alsoPaused:false,
+    need:ticket.depends_on.map(key => source.get(key).tracker),
+    ...(state === 'done' || state === 'closed' ? { closedAt:'2026-12-26T00:45:33Z' } : {}) }
+})
+
+const host = `
+import { mountBuild } from '@aiur/dashboard/build'
+import { buildDag } from '@aiur/dashboard/build-dag'
+import { buildLinks } from '@aiur/dashboard/build-links'
+import { buildList } from '@aiur/dashboard/build-list'
+import { buildOrder } from '@aiur/dashboard/build-order'
+import { buildTimeline } from '@aiur/dashboard/build-timeline'
+import { publicPlan } from 'example:plan'
+window.start = (rows, theme, options = {}) => {
+  const life = new AbortController(), page = publicPlan(rows, Date.parse('2026-12-29T18:39:26Z'), 'sample')
+  const opened = []
+  let grant = page.stamp, change = value => value
+  const views = { DAG:buildDag(), Timeline:buildTimeline(), List:buildList(), 'Build order':buildOrder({ read:() => page.order }) }
+  if (options.without) delete views.DAG
+  const build = mountBuild(document.querySelector('#host'), {
+    ...page, path:'/build', signal:life.signal, theme, views, history:buildLinks(window), view:options.view,
+    current:() => grant,
+    read:filter => { const value = page.read(filter); return value && change(structuredClone(value)) },
+    ticket:options.readOnly ? undefined : ({ root, key, close }) => {
+      opened.push(key.ticket)
+      const panel = document.createElement('dialog'), end = document.createElement('button')
+      end.textContent = 'Close'
+      end.id = 'close'
+      end.onclick = close
+      panel.append('#' + key.ticket, end)
+      root.append(panel)
+      panel.showModal()
+      panel.addEventListener('cancel', event => { event.preventDefault(); close() })
+    },
+  })
+  return { opened, refresh:build.refresh, dispose:build.dispose, revoke() { life.abort() }, lose() { grant = null; return build.refresh() },
+    alter(how) {
+      change = value => {
+        const all = Object.values(value.result.sections).flat()
+        if (how === 'replaced') all.find(row => row.id === '9064').identity.generation = 'new'
+        if (how === 'partial') { value.result.orderComplete = false; for (const row of all) row.wave = undefined }
+        return value
+      }
+      return build.refresh()
+    } }
+}`
+const locals = { '../../../build-activity-board/src/planning.ts':'@aiur/build-activity-board/planning',
+  '../../../group-build-order/planner/analyzeOrder.ts':'@aiur/group-build-order/analyzeOrder' }
+let example = readFileSync(join(import.meta.dirname, 'public-plan.ts'), 'utf8')
+for (const [path, name] of Object.entries(locals)) example = example.replaceAll(path, name)
+const bundle = await tools('esbuild').build({
+  stdin:{ contents:host, resolveDir:resolve(consumer), loader:'ts' }, absWorkingDir:resolve(consumer),
+  bundle:true, format:'iife', target:'es2024', write:false, minify:true, metafile:true,
+  plugins:[{ name:'plan', setup(build) {
+    build.onResolve({ filter:/^example:plan$/ }, () => ({ path:'plan', namespace:'example' }))
+    build.onLoad({ filter:/.*/, namespace:'example' }, () => ({ contents:example, resolveDir:resolve(consumer), loader:'ts' }))
+  } }],
+})
+assert(Object.keys(bundle.metafile.inputs).every(file => /^node_modules\/@aiur\/|^<stdin>$|^example:plan$/.test(file)), 'Installed packages only')
+const css = ['build-fonts','build','build-list','build-timeline','build-order','build-dag'].map(name => '@aiur/dashboard/' + name + '.css')
+  .concat('@aiur/group-build-order/review.css').map(name => readFileSync(packages.resolve(name), 'utf8')).join('\n')
+const browser = await chromium.launch({ executablePath:process.env.CHROME || '/usr/bin/chromium',
+  args:['--disable-dev-shm-usage','--disable-background-networking','--host-resolver-rules=MAP * ~NOTFOUND'] })
+
+const measure = page => page.evaluate(() => {
+  const vp = document.querySelector('.bd-vp'), box = vp.getBoundingClientRect()
+  const marks = [...vp.querySelectorAll('.dag-area > [data-id]')].map(el => el.getBoundingClientRect())
+  let overlaps = 0
+  marks.forEach((a, i) => marks.slice(i + 1).forEach(b => {
+    if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > .5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > .5) overlaps++
+  }))
+  return { view:vp.dataset.view, marks:marks.length, links:vp.querySelectorAll('.dag-links path').length, waves:vp.querySelectorAll('.dag-wave').length,
+    scroll:[vp.scrollWidth - vp.clientWidth, vp.scrollHeight - vp.clientHeight], top:Math.round(box.top), bottom:Math.round(box.bottom), screen:innerHeight,
+    page:document.documentElement.scrollWidth - innerWidth, mark:marks[0] && [Math.round(marks[0].width), Math.round(marks[0].height)], overlaps,
+    outside:marks.filter(r => r.left < box.left || r.right > box.right + .5).length }
+})
+
+async function run(name, { width = 1440, theme = 'dark', query = '', options = {}, plan = rows } = {}, exercise) {
+  const phone = width < 700
+  const page = await browser.newPage({ viewport:{ width, height:phone ? 844 : 900 }, isMobile:phone, hasTouch:phone, offline:true,
+    serviceWorkers:'block', reducedMotion:'reduce' })
+  page.setDefaultTimeout(4000)
+  const errors = []
+  page.on('pageerror', error => errors.push(error.message))
+  page.on('console', line => { if (line.type() === 'error') errors.push(line.text()) })
+  await page.route('**/*', route => route.request().isNavigationRequest() ? route.fulfill({ contentType:'text/html',
+    body:'<!doctype html><meta name=viewport content="width=device-width,initial-scale=1"><link rel=icon href="data:,"><style>body{margin:0}</style><div id=host></div>' }) :
+    (errors.push(route.request().url()), route.abort()))
+  try {
+    await page.goto('https://build.invalid/build' + query)
+    await page.addStyleTag({ content:css })
+    await page.addScriptTag({ content:bundle.outputFiles[0].text })
+    await page.evaluate(([rows, theme, options]) => { window.build = window.start(rows, theme, options) }, [plan, theme, options])
+    await page.evaluate(() => document.fonts.ready)
+    await page.waitForTimeout(80)
+    await exercise({ page, phone, $:selector => page.locator(selector), press:selector => phone ? page.locator(selector).tap() : page.locator(selector).click(),
+      shot:async label => { if (shots) await page.screenshot({ path:join(shots, `${label}-${width}-${theme}.png`) }) } })
+    assert.deepEqual(errors, [])
+    console.log('passed', width, theme, name)
+  } catch (error) {
+    if (shots) await page.screenshot({ path:join(shots, `failed-${width}-${theme}.png`) })
+    throw Error(`${name} at ${width} ${theme}: ${error.stack.slice(0, 900)} ${errors.slice(0, 3)}`)
+  } finally { await page.close() }
+}
+const id = n => `.dag-area > [data-id="${n}"]`
+const foot = page => page.locator('.dag-foot').innerText()
+const opened = page => page.evaluate(() => window.build.opened)
+const detail = by => `.bd-detail [data-focus="detail:${by}"]`
+
+// The other views keep their size. They show why the plan needs one that fits.
+const before = async ({ page, press }) => {
+  for (const view of ['graph', 'build-order']) {
+    await press(`[data-v=${view}]`)
+    await page.waitForTimeout(400)
+    const { scroll } = await measure(page)
+    assert(scroll[1] > 5000, 'The whole plan does not fit here')
+    console.log('  below the visible part of', view, scroll[1], 'px')
+  }
+}
+
+const whole = async ({ page, phone, press, shot, $ }) => {
+  const seen = await measure(page)
+  console.log('  map', JSON.stringify(seen))
+  assert.deepEqual([seen.view, seen.marks, seen.links, seen.waves], ['DAG', 285, 383, 9])
+  assert(seen.scroll[0] <= 0 && seen.scroll[1] <= 0 && seen.page <= 0, 'The whole plan is visible without scrolling the view')
+  assert.equal(seen.overlaps, 0)
+  assert.equal(seen.outside, 0)
+  if (!phone) assert(seen.bottom <= seen.screen, 'The page does not need to scroll either')
+  assert.match(await $('.dag-total').innerText(), /285 tickets \/ 383 dependencies/)
+  // Without colour, every state still has its own mark.
+  const shapes = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('.dag-key > span')].map(el => {
+    const s = getComputedStyle(el.querySelector('i'))
+    const filled = s.backgroundColor !== 'rgba(0, 0, 0, 0)' ? 'filled' : s.backgroundImage !== 'none' ? 'dot' : 'hollow'
+    return [el.className, [s.borderRadius, s.borderTopStyle, s.borderTopWidth, s.borderLeftWidth, s.transform, filled].join()]
+  })))
+  assert(Object.keys(shapes).length >= 5)
+  assert.equal(new Set(Object.values(shapes)).size, Object.keys(shapes).length, JSON.stringify(shapes))
+  await shot('map')
+  await press(id(9064))
+  assert.match(await foot(page), /#9064.*Blocked.*Wave 3.*Needs 2.*Unblocks/s)
+  await shot('path')
+  for (const [label, level] of [['ids', 1], ['cards', 2]]) {
+    await press(detail(1))
+    const next = await measure(page)
+    console.log('  ' + label, JSON.stringify(next))
+    assert.equal(await $('.dag-map.l' + level).count(), 1)
+    assert.deepEqual([next.marks, next.links, next.overlaps, next.outside], [285, 383, 0, 0])
+    assert(next.scroll[0] <= 0 && next.page <= 0, 'Nothing scrolls sideways')
+    assert.match(await foot(page), /#9064/)
+    const chosen = await $(id(9064)).boundingBox()
+    assert(chosen.y > next.top && chosen.y + chosen.height < next.bottom, 'A new level keeps the selected ticket in view')
+    await shot(label)
+  }
+}
+
+const select = async ({ page, phone, $, press }) => {
+  await press(id(9064))
+  assert.deepEqual(await opened(page), [], 'The first press names the ticket')
+  const lit = await $('.dag-area > .on').count()
+  assert(lit > 3 && lit < 285)
+  // A near miss still finds the closest ticket.
+  await press(id(9343))
+  const box = await $(id(9064)).boundingBox()
+  const near = [box.x + box.width / 2, box.y + box.height + 5]
+  await (phone ? page.touchscreen.tap(...near) : page.mouse.click(...near))
+  assert.match(await foot(page), /#9064/)
+  await press(id(9064))
+  assert.deepEqual(await opened(page), ['9064'])
+  await press('#close')
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.id), '9064')
+  await press('.dag-open')
+  assert.deepEqual(await opened(page), ['9064', '9064'])
+  await press('#close')
+  await press('[data-v=list]')
+  await press('[data-v=dag]')
+  assert.match(await foot(page), /#9064/, 'Another view keeps the selection')
+  assert(await page.evaluate(() => window.build.refresh()))
+  assert.match(await foot(page), /#9064/)
+  await page.evaluate(() => window.build.alter('replaced'))
+  assert.doesNotMatch(await foot(page), /#9064/, 'A reopened ticket is different work')
+}
+
+const keyboard = async ({ page, $ }) => {
+  await $('.dag-find').focus()
+  await page.keyboard.type('agent runner')
+  assert.match(await $('.dag-matches').innerText(), /^\d+ matches$/)
+  await page.keyboard.press('Enter')
+  const first = await foot(page)
+  assert.match(first, /Agent Runner/)
+  await page.keyboard.press('Enter')
+  assert.notEqual(await foot(page), first)
+  await page.keyboard.press('ControlOrMeta+a')
+  await page.keyboard.type('#9064')
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Tab')
+  const active = () => page.evaluate(() => document.activeElement.dataset.id)
+  assert.equal(await active(), '9064', 'The map has one Tab stop, at the selection')
+  await page.keyboard.press('ArrowRight')
+  const beside = await active()
+  assert.notEqual(beside, '9064')
+  await page.keyboard.press('ArrowLeft')
+  assert.equal(await active(), '9064')
+  await page.keyboard.press('ArrowDown')
+  assert.match(await foot(page), /Wave 4/)
+  await page.keyboard.press('ArrowUp')
+  await page.keyboard.press('End')
+  assert.equal(await active(), '9343')
+  await page.keyboard.press('Enter')
+  assert.deepEqual(await opened(page), ['9343'])
+  await page.keyboard.press('Escape')
+  assert.equal(await active(), '9343')
+  await page.keyboard.press('Home')
+  assert.match(await foot(page), /Wave 1/)
+}
+
+const navigation = async ({ page, phone, $, press }) => {
+  const at = []
+  for (const view of ['graph', 'kanban', 'list', 'build-order', 'dag']) {
+    await press(`[data-v=${view}]`)
+    const box = await $('.bd-seg.vw').boundingBox()
+    at.push([Math.round(box.x), Math.round(box.y)].join())
+    assert.equal(new URL(page.url()).searchParams.get('view'), view)
+  }
+  assert.equal(new Set(at).size, 1, 'The view buttons stay in one place ' + at)
+  assert.equal(await $('[data-v=build-order]').getAttribute('aria-label'), 'Stack')
+  await page.goBack()
+  await page.waitForTimeout(100)
+  assert.equal(await $('.bd-vp').getAttribute('data-view'), 'Build order')
+  await press('[data-v=kanban]')
+  assert.equal(await $('.bd-detail').count(), 1)
+  await press(detail(-1))
+  assert(await $('.kb .bd-card.line').count())
+  await press(detail(1))
+  assert(await $('.kb .bd-card.full').count())
+}
+
+const filtered = async ({ page, $, press }) => {
+  await press('[data-g=lane]')
+  await $('.bd-opt').filter({ hasText:'Execution' }).press('Enter')
+  await page.keyboard.press('Escape')
+  const part = await measure(page)
+  assert(part.marks > 5 && part.marks < 285 && part.scroll[1] <= 0)
+  assert.match(await $('.dag-total').innerText(), /Filters hide some links/)
+  assert.equal(await $('.dag-map.l0').count(), 0, 'A small selection starts with more detail')
+  await press('.bd-fclear')
+  assert.equal((await measure(page)).marks, 285)
+  await page.evaluate(() => window.build.alter('partial'))
+  assert.match(await $('.dag-total').innerText(), /not shown.*Waves are unknown/)
+  assert.equal(await $('.dag-wave').count(), 1)
+}
+
+const lost = async ({ page, $, press }) => {
+  await press(id(9064))
+  await page.evaluate(() => { window.old = document.querySelector('[data-id="9064"]') })
+  assert.equal(await page.evaluate(() => window.build.lose()), false)
+  assert.equal(await $('.dag-map').count(), 0)
+  assert.match(await $('.bd-root').innerText(), /Build unavailable/)
+  assert.doesNotMatch(await $('#host').innerHTML(), /9064/)
+  await page.evaluate(() => { window.old.click(); window.build.revoke(); window.old.click() })
+  assert.deepEqual(await opened(page), [])
+  assert.equal(await $('.aiur-build').count(), 0)
+}
+
+const large = async ({ page, $ }) => {
+  await page.evaluate(() => { document.documentElement.style.fontSize = '200%' })
+  await page.evaluate(() => window.build.refresh())
+  await page.waitForTimeout(100)
+  const seen = await measure(page)
+  console.log('  200% text', JSON.stringify(seen))
+  assert.deepEqual([seen.marks, seen.overlaps, seen.outside], [285, 0, 0])
+  assert(seen.page <= 0 && seen.scroll[0] <= 0)
+  assert(await $('.bd-toolbar').evaluate(el => el.scrollWidth <= el.clientWidth + 1))
+}
+
+const shows = view => async ({ $ }) => assert.equal(await $('.bd-vp').getAttribute('data-view'), view)
+const readOnly = async ({ page, $, press }) => {
+  await press(id(9064))
+  await press(id(9064))
+  assert.match(await foot(page), /#9064/)
+  assert.equal(await $('.dag-open').count(), 0)
+}
+
+try {
+  const cases = []
+  for (const width of [1440, 390]) {
+    for (const theme of ['dark', 'light']) cases.push(['whole plan', { width, theme }, whole])
+    cases.push(['other views', { width }, before], ['select and open', { width }, select], ['navigation', { width, theme:'light' }, navigation],
+      ['filters and coverage', { width }, filtered], ['lost access', { width }, lost], ['enlarged text', { width }, large], ['read only', { width, options:{ readOnly:true } }, readOnly])
+  }
+  cases.push(['keyboard and search', {}, keyboard], ['saved Timeline link', { query:'?view=graph' }, shows('Timeline')],
+    ['saved Build order link', { query:'?view=build-order' }, shows('Build order')], ['host choice', { options:{ view:'Kanban' } }, shows('Kanban')],
+    ['host without the DAG', { options:{ without:true } }, shows('Timeline')], ['DAG link without the DAG', { query:'?view=dag', options:{ without:true } }, shows('Timeline')])
+  const failures = []
+  // Four pages at a time.
+  await Promise.all(Array.from({ length:4 }, async () => {
+    for (let next = cases.shift(); next; next = cases.shift()) await run(...next).catch(error => failures.push(error.message))
+  }))
+  assert.equal(failures.length, 0, failures.join('\n\n'))
+} finally { await browser.close() }

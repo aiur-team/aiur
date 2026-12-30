@@ -29,12 +29,13 @@ const host = {
   current: () => life.signal.aborted ? null : preview.stamp,
   path: '/' as const,
   signal: life.signal,
-  views: { 'Build order': buildOrder({ read: () => preview.order }) },
+  views: { DAG: buildDag(), 'Build order': buildOrder({ read: () => preview.order }) },
 }
 const mounted = mountBuild(root, host)
 ```
 
 Use the installed [Build and Build order entries](README.md#optional-views) and styles.
+Import `buildDag` from `@aiur/dashboard/build-dag` and add `@aiur/dashboard/build-dag.css`.
 When bundling the example, resolve its two runtime imports to
 `@aiur/build-activity-board/planning` and `@aiur/group-build-order/analyzeOrder`.
 The example stays outside the Dashboard package.
@@ -45,6 +46,25 @@ Each issue keeps its public generation across filters. Each call creates a new m
 Abort the old signal before replacing the snapshot. Its clock stays at the saved observation,
 so label the actual check time beside the viewer. The synthetic grant and one-minute
 expiry belong only to that fixed clock.
+
+## Show the whole plan
+
+`buildDag` draws every visible ticket in its dependency wave from the board that Build already
+holds. It makes no read of its own. Build opens it first unless the host sets `view` or the
+address names another view. Its link is `?view=dag`. Links to Timeline and Build order keep
+working. The tab for Build order now reads **Stack**. Its slot name and link stay the same.
+
+- **Detail** has one place and one meaning in DAG and Kanban. In DAG it goes from Map to IDs
+  to Cards. The first level is the most detail that fits without scrolling. A choice stays.
+- **Marks** use shape and colour for state. **Closed** never claims a merge or a release.
+  A solid link has a closed prerequisite. A dashed link still waits for one.
+- **Select** a ticket to light everything it needs and everything it unblocks. On the Map the
+  first press names the closest ticket and the next one opens it. **Open** does the same.
+  Use the arrow keys, Home, End and Enter, or find a number or title.
+- **Coverage** is part of the heading. An incomplete order says that waves are unknown.
+  A filter that hides a prerequisite says so. No link or wave is guessed.
+
+Level, selection and search stay in the mount. They never enter a link or browser history.
 
 ## Read the results
 
@@ -70,3 +90,13 @@ The [test](public-plan.test.ts) reads the original V1 graph and order, with four
 observations and simulated states for the remaining rows. It compares each visible dependency
 in every lane. A simulated DOM exercises the real Dashboard selection and a scope change.
 The website companion checks the current public snapshot and phone and desktop layouts.
+
+Check the installed DAG with reviewed local packages and tools, as described for the
+[Build viewer](README.md#optional-views):
+
+```sh
+node components/dashboard/examples/build/dag.mjs "$consumer" "$tools"
+```
+
+It mounts all 285 tickets offline at 1440 and 390 px in both themes, with simulated states and
+grants. An optional third path receives screenshots.

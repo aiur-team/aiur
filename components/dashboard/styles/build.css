@@ -1692,8 +1692,7 @@ dialog.tk-backdrop::backdrop {
 } .bd-toolbar .bd-filters::before {
   display: none;
 } .bd-toolbar .bd-bar-l {
-  order: 1;
-  margin-left: auto;
+  order: -1;
 } .bd-toolbar .bd-bar-r {
   order: 2;
   margin-left: 0;
@@ -1704,7 +1703,7 @@ dialog.tk-backdrop::backdrop {
 @container bd (max-width: 70rem) {
   .bd-toolbar { flex-wrap: wrap; }
   .bd-toolbar .bd-filters { order: 3; flex-basis: 100%; }
-  .bd-toolbar .bd-bar-l { margin-left: 0; max-width: 100%; }
+  .bd-toolbar .bd-bar-l { max-width: 100%; }
   .bd-toolbar .bd-bar-r { margin-left: auto; max-width: 100%; flex-wrap: wrap; }
   .bd-toolbar:has(.bd-list-shows) .bd-bar-l, .bd-toolbar .bd-list-group { max-width: 100%; flex-wrap: wrap; }
   /* Trace arrives after the axis measures its viewport. Keep the row height stable. */
@@ -1957,6 +1956,10 @@ dialog.tk-backdrop::backdrop {
 }
 .bd-toolbar :disabled, .snav[aria-disabled=true] { opacity: .52; cursor: not-allowed; }
 .bd-toolbar [hidden] { display: none; }
+.bd-toolbar .bd-detail .bd-zv { min-width: 3.4rem; }
+.bd-toolbar .bd-detail .end { opacity: .52; }
+@container bd (max-width: 70rem) { .bd-toolbar:has(.bd-detail) .bd-bar-l { flex: 0 1 auto; } }
+@container bd (max-width: 320px) { .bd-toolbar .bd-seg.vw button { padding: 0 min(.55rem, 11px); } }
 .bd-toolbar button:focus-visible, .ax-cog:focus-visible, .snav:focus-visible, .tk-close:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .build-body .bd-card.line:has(.bd-q) { height: 3.9em; }
 .build-body .bd-card.line:has(.bd-q) .bd-in { flex-wrap: wrap; align-content: center; gap: .28em .4em; }

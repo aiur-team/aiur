@@ -1,0 +1,93 @@
+/* The whole plan in waves. The marks, links and path follow website/src/build-order on main. */
+@scope (.aiur-build) {
+  .bd-vp.bd-dag { display: flex; flex-direction: column; scroll-padding: 4.5rem 0 3.5rem; }
+  @media not (pointer: coarse) {
+    .bd-vp.bd-dag { height: max(22rem, calc(100dvh - var(--app-top, 56px) - var(--dag-top, 0px) - var(--app-bottom, 0px) - 3.25rem)); }
+    .build-body:has([data-node="executor-footer"]) .bd-vp.bd-dag {
+      height: max(22rem, calc(100dvh - var(--app-top, 56px) - var(--dag-top, 0px) - var(--app-bottom, 0px) - var(--executor-footer-bar) - 3.25rem));
+    }
+  }
+  .dag-head, .dag-foot {
+    position: sticky; z-index: 3; flex: none; display: flex; align-items: center; gap: .3rem 1rem;
+    padding: .5rem .8rem; background: var(--board-bg); font-size: .8rem;
+  }
+  .dag-head { top: 0; flex-wrap: wrap; border-bottom: 1px solid var(--line); }
+  .dag-foot { bottom: 0; box-sizing: border-box; height: 3.1rem; overflow: hidden; margin-top: auto; border-top: 1px solid var(--line); }
+  .bd-dag p { margin: 0; }
+  .dag-total span { color: var(--muted); }
+  .dag-key { display: flex; flex-wrap: wrap; gap: .2rem .8rem; color: var(--muted); font-size: .74rem; }
+  .dag-key span { display: inline-flex; align-items: center; gap: .35rem; }
+  .dag-matches { margin-left: auto; color: var(--muted); }
+  .dag-find {
+    width: 11rem; max-width: 100%; height: 30px; padding: 0 .6rem; border: 1px solid var(--line-strong); border-radius: 8px;
+    background: var(--surface); color: var(--fg); font: inherit;
+  }
+  .dag-map { position: relative; flex: none; }
+  .dag-area { position: absolute; inset: 0 8px 0 calc(var(--gutter) + 8px); }
+  .dag-links { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; fill: none; pointer-events: none; }
+  .dag-links path { stroke: color-mix(in srgb, var(--good) 62%, transparent); stroke-width: 1; }
+  .dag-links .waits { stroke: color-mix(in srgb, var(--muted) 75%, transparent); stroke-dasharray: 4 3; }
+  .dag-wave { position: absolute; inset-inline: 0; border-bottom: 1px solid var(--line); font: 600 .72rem/1.15 "Aiur Build JetBrains Mono", monospace; }
+  .dag-wave:last-of-type { border-bottom: 0; }
+  .dag-wave > * { position: relative; display: block; width: var(--gutter); text-align: center; }
+  .dag-wave b { padding-top: 3px; color: var(--fg); }
+  .dag-wave span { color: var(--muted); font-weight: 400; }
+
+  .dag-n {
+    position: absolute; display: grid; place-items: center; padding: 0; border: 0; border-radius: 6px;
+    background: none; color: var(--fg); cursor: pointer; -webkit-tap-highlight-color: transparent;
+  }
+  .bd-dag :is(.dag-n, .dag-key, .dag-foot) i { --c: var(--muted); display: block; box-sizing: border-box; flex: none; border: 2px solid var(--c); border-radius: 50%; }
+  .dag-n i { width: 76%; height: 76%; }
+  :is(.dag-key, .dag-foot) i { width: 11px; height: 11px; }
+  .bd-dag .st-closed i { --c: var(--good); background: var(--c); }
+  .bd-dag .st-active i { --c: var(--accent); background: linear-gradient(var(--c) 0 0) center / 45% 45% no-repeat; }
+  .bd-dag .st-blocked i { --c: var(--blocking); border-radius: 2px; background: var(--c); }
+  .bd-dag .st-stalled i { --c: var(--blocking); border-radius: 2px; }
+  .bd-dag .st-paused i { --c: var(--aiur-color-attention); border-radius: 0; border-block-color: transparent; border-inline-width: 4px; }
+  .bd-dag .st-held i { --c: var(--aiur-color-attention); border-radius: 2px; transform: rotate(45deg) scale(.78); }
+  .bd-dag .st-unranked i { border-style: dotted; }
+  .bd-dag .st-open i { border-width: 1px; }
+  .bd-dag .st-dropped i { border-radius: 0; border-color: transparent transparent var(--c); transform: translateY(-40%); }
+
+  .l1 .dag-n {
+    display: flex; justify-content: center; gap: .3rem; height: 24px; margin: 3px 2px; border: 1px solid var(--line-strong);
+    background: var(--surface); font: 600 .68rem "Aiur Build JetBrains Mono", monospace; background-clip: padding-box;
+  }
+  .l1 .dag-n i { width: 9px; height: 9px; border-width: 1.5px; }
+  .dag-area > .bd-card { position: absolute; margin: 0; padding: 3px; box-sizing: border-box; }
+  .build-body .dag-area > .bd-card.line { min-width: 0; }
+  .dag-area > .bd-card .bd-in { height: 100%; box-sizing: border-box; }
+
+  .lit .dag-area > :not(.on, svg) { opacity: .22; }
+  .lit .dag-links path { opacity: .1; }
+  .lit .dag-links .on { opacity: 1; stroke-width: 1.8; }
+  .searching:not(.lit) .dag-area > :not(.found, svg) { opacity: .22; }
+  .searching .dag-area > .found { opacity: 1; outline: 2px solid var(--accent); }
+  .dag-area > .picked { opacity: 1; z-index: 1; outline: 2px solid var(--fg); outline-offset: 0; }
+  .dag-area > :focus-visible { z-index: 2; outline: 3px solid var(--accent); }
+
+  .dag-foot p { display: flex; flex-wrap: wrap; align-items: center; gap: .1rem .55rem; min-width: 0; flex: 1; color: var(--muted); }
+  .dag-foot b {
+    min-width: 0; max-width: calc(100% - 20px); color: var(--fg); overflow-wrap: anywhere;
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden;
+  }
+  .dag-open {
+    flex: none; min-width: 64px; height: 32px; border: 1px solid var(--line-strong); border-radius: 8px;
+    background: var(--surface); color: var(--fg); font: inherit; font-weight: 600; cursor: pointer;
+  }
+  .bd-dag :is(.dag-open, .dag-find):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  @media (pointer: coarse) { .dag-open { height: 44px; } .dag-find { height: 40px; font-size: 16px; } }
+  @media (max-width: 640px) {
+    .dag-head { padding: .4rem .6rem; }
+    .dag-key { order: 3; font-size: .68rem; }
+    .dag-find { flex: 1 1 6.5rem; width: 6.5rem; }
+    .dag-matches:empty { display: none; }
+    .dag-foot { height: 5.2rem; }
+    .dag-foot b { -webkit-line-clamp: 2; }
+  }
+  @media (forced-colors: active) {
+    .bd-dag i { forced-color-adjust: none; }
+    .dag-links path { stroke: CanvasText; }
+  }
+}

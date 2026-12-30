@@ -60,7 +60,7 @@ const waiting = new WeakMap<HTMLElement, ReturnType<typeof capture>>()
 /** @internal Keep the visible time relative to Live, and restore a delayed order only for the same viewport. */
 export function rememberScroll(root: HTMLElement, focus?: string) {
   const last = root.querySelector<HTMLElement>('.bd-vp')
-  const lastView = last?.getAttribute('aria-label')
+  const lastView = last?.dataset.view
   const order = !!last?.classList.contains('bd-bo')
   const saved = (last && waiting.get(last)) ?? capture(root, order, focus)
   const anchor = last && lastView === 'List' ? listAnchor(last,focus) : undefined
