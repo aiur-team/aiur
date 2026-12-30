@@ -65,7 +65,16 @@ JSON
 
 With the fixed example clock, #12 shares the lead's likely file and #13 shares a file named in #7. Each is a reason to coordinate writes. Neither establishes an owner or a duplicate. Parent #2 and blocker #14 are visible locally. The scheduler prerequisites are unknown.
 
-For a live issue use the original observation times in Unix milliseconds and the same permitted visibility. Never refresh a timestamp simply to reuse old data.
+### If a shared file disappears
+
+Look for `Snapshot skipped` or `evidence.snapshotReason`. Skipping a snapshot removes its paths and native links. Cached rows and references in the issue can still match. An empty result cannot rule out a collision.
+
+- **Revision differs** · Bind the evidence to the first issue GET from the same reader. The public CLI reads anonymously. A signed-in request can return a different ETag for the same issue. Keep the complete value including quotes and any `W/` prefix. Only the HTTP 304 recheck can vary that prefix.
+- **Ticket differs** · Check the full repository and issue number. Use a fresh observation of that ticket.
+- **Time invalid or expired** · Record the original observation time in Unix milliseconds. Refresh evidence older than five minutes. Never change a timestamp or paste a new ETag onto old evidence.
+- **Issue changed during recheck** · Review the new issue and compare again.
+
+Reuse a recent authorized observation to avoid another lookup. A successful `--local --json` preview includes the original ETag in `local.revision`. Keep it private. For a signed-in tracker, supply its own authorized `Reader` to [`inspect`](inspect.mts) for both calls.
 
 ### What counts as evidence
 
