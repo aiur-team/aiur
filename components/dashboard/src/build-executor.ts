@@ -116,7 +116,28 @@ function composer(host: ExecutorHost, stamp: () => Readonly<BuildStamp>, sample:
   return root
 }
 
-function conversation(host: ExecutorHost, first: ExecutorReading, check: () => void, signal: AbortSignal) {
+// Filters, Settings, the rail and Trace can consume Escape without cancelling the event.
+// Check them before they close, then give the target a chance to prevent the shortcut.
+function bindEscape(area: HTMLElement, footer: HTMLElement, signal: AbortSignal, dismiss: () => void) {
+  const build = area.closest?.<HTMLElement>('.aiur-build')
+  const scope = build ?? footer
+  const offered = new WeakSet<KeyboardEvent>()
+  if (build) build.addEventListener('keydown',event=>{
+    if (event.key !== 'Escape') return
+    const target = event.target
+    if (!(target instanceof Element) || target.closest('.aiur-build') !== build) return
+    if (target.closest('dialog, [role="dialog"], [role="alertdialog"], [role="menu"]')) return
+    if (target.closest('.aiur-shell__settings.open, .bd-filters:has(.bd-pop), .bd-tracing, .nav-drag')) return
+    offered.add(event)
+  },{ capture:true, signal })
+  scope.addEventListener('keydown',event=>{
+    if (build && !offered.delete(event)) return
+    if (event.key !== 'Escape' || event.isComposing || event.defaultPrevented || event.repeat) return
+    dismiss()
+  },{ signal })
+}
+
+function conversation(host: ExecutorHost, first: ExecutorReading, check: () => void, signal: AbortSignal, area: HTMLElement) {
   const { root, bar, status } = footer()
   const panel = node('div','executor-footer__panel')
   panel.id = 'executor-'+crypto.randomUUID()
@@ -189,11 +210,11 @@ function conversation(host: ExecutorHost, first: ExecutorReading, check: () => v
     return false
   }
 
-  root.addEventListener('keydown',event=>{
-    if (event.key !== 'Escape' || event.isComposing || panel.hidden) return
+  bindEscape(area,root,signal,()=>{
+    if (panel.hidden || !view.current() || signal.aborted) return
     show(false)
     toggle.focus({ preventScroll:true })
-  },{ signal })
+  })
   signal.addEventListener('abort',()=>{
     writing?.abort()
     clearLog()
@@ -275,7 +296,7 @@ export function buildExecutor(host: ExecutorHost): NonNullable<BuildHost['execut
       if (!open) {
         end()
         const life = new AbortController()
-        open = { life, panel:conversation(host,sample,check,life.signal) }
+        open = { life, panel:conversation(host,sample,check,life.signal,root) }
         root.append(open.panel.root)
       }
       const { panel } = open

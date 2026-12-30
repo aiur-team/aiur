@@ -102,7 +102,7 @@ window.start=({frame,theme,installed})=>{
     read:filter=>answers.find(({result})=>JSON.stringify(result.state.scope)===JSON.stringify(filter))??null }
   const view=mountBuild(document.querySelector('#host'),host)
   window.host={
-    sent, line, opened:()=>opened, refresh:()=>view.refresh(), clock(ms){now=ms}, expiresAtMs:stamp.expiresAtMs,
+    sent, line, opened:()=>opened, refresh:()=>view.refresh(), dispose:()=>view.dispose(), clock(ms){now=ms}, expiresAtMs:stamp.expiresAtMs,
     set(next){sample=next&&sample?{...sample,...next}:next; return view.refresh()},
     quiet(next){sample={...sample,...next}},
     fail(on){fault=on; return view.refresh()}, grant(on){stamp=on?frame.stamp:null},
@@ -227,12 +227,50 @@ async function check({browser,expect,code,css,frame,captures},width,theme) {
     await expect($(panel)).toHaveId(await $(toggle).getAttribute('aria-controls'))
     await placement(page,true)
     await navigate()
+    const navigation=$('.aiur-shell__nav button[title=Analytics]')
+    await $(words).fill('Keep this draft')
+    await run('advance')
+    await navigation.focus()
+    await navigation.dispatchEvent('keydown',{key:'Escape',isComposing:true})
+    await expect($(panel)).toBeVisible()
+    await navigation.evaluate(el=>el.addEventListener('keydown',event=>event.preventDefault(),{once:true}))
+    await page.keyboard.press('Escape')
+    await expect($(panel)).toBeVisible()
+    await expect(navigation).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect($(panel)).toBeHidden()
+    await expect($(toggle)).toHaveAttribute('aria-expanded','false')
+    await expect($(toggle)).toBeFocused()
+    await page.keyboard.press('Space')
+    await expect($(words)).toHaveValue('Keep this draft')
     await $(log).focus()
     await page.keyboard.press('Escape')
     await expect($(toggle)).toBeFocused()
     await expect($(panel)).toBeHidden()
     await page.keyboard.press('Space')
     await expect($(panel)).toBeVisible()
+
+    // Nested controls get first use of Escape. The next press belongs to Build.
+    await $('.aiur-build').evaluate(root=>{
+      const dialog=document.createElement('dialog')
+      root.append(dialog)
+      dialog.showModal()
+    })
+    await page.keyboard.press('Escape')
+    await expect($('dialog')).toBeHidden()
+    await expect($(panel)).toBeVisible()
+    for (const trigger of [$('.aiur-shell__cog'),$('[data-g=lane]')]) {
+      await trigger.press('Enter')
+      await expect(trigger).toHaveAttribute('aria-expanded','true')
+      await page.keyboard.press('Escape')
+      await expect(trigger).toBeFocused()
+      await expect(trigger).toHaveAttribute('aria-expanded','false')
+      await expect($(panel)).toBeVisible()
+    }
+    await page.keyboard.press('Escape')
+    await expect($(toggle)).toBeFocused()
+    await expect($(panel)).toBeHidden()
+    await page.keyboard.press('Enter')
 
     // A filter menu opens clear of the bar, and of the open panel on a phone.
     for (const open of phone?[true,false]:[false]) {
@@ -243,6 +281,7 @@ async function check({browser,expect,code,css,frame,captures},width,theme) {
       for (const option of await $('.bd-opt:visible').all()) await option.click({trial:true})
       await page.keyboard.press('Escape')
       await expect($('.bd-opt:visible')).toHaveCount(0)
+      assert.equal(await $(panel).isVisible(),open)
     }
     await hit(toggle)
     await expect($(panel)).toBeVisible()
@@ -373,6 +412,31 @@ async function check({browser,expect,code,css,frame,captures},width,theme) {
     },{words,send,toggle})
     assert.deepEqual(retired,[['',0,2],2,false])
     await expect($('.bd-root')).toContainText('Build unavailable')
+
+    // The shortcut belongs to one live mount. It must not take focus from a neighbor.
+    await load(true)
+    await hit(toggle)
+    await page.evaluate(()=>{
+      const other=document.createElement('button')
+      other.id='outside'
+      document.body.append(other)
+      other.focus()
+    })
+    await page.keyboard.press('Escape')
+    await expect($('#outside')).toBeFocused()
+    await expect($(panel)).toBeVisible()
+    await navigation.focus()
+    await run('grant',false)
+    await page.keyboard.press('Escape')
+    await expect($('.executor-footer')).toHaveCount(0)
+    await expect(navigation).toBeFocused()
+    await run('grant',true)
+    await run('refresh')
+    await hit(toggle)
+    await run('dispose')
+    await expect($('.aiur-build')).toHaveCount(0)
+    await $('#outside').press('Escape')
+    await expect($('#outside')).toBeFocused()
     assert.deepEqual(errors,[])
     console.log(width,theme,'executor passed')
   } catch(error) {
