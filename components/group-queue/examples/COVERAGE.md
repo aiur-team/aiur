@@ -32,8 +32,9 @@ function scan({ windowUtcMs, run }, store, reader, clock) {
 ```
 
 - **Lost reply** · Keep the original window, run and settings. Triggers can replay a receipt without reading the source. Check the caller’s rights to that exact promise inside every store transaction, including replay and save. A check name grants no access.
+- **Access restored** · Change the grant on every permission change, including restoration for the same login. Discard a reading that crossed either change. A fresh authorized run can still find a receipt that committed before access changed.
 - **New queue or idle limit** · Register a new promise. Both change the check name. The default and an explicit 48 hours name the same policy.
-- **New schedule** · Give it a new registration name, even if returning to an earlier policy. Retire the previous promise at a future window. Keep its history and mapping available for authorized retries. This also applies when migrating a manual check name.
+- **New schedule** · Give it a new registration name, even if returning to an earlier policy. Retire the previous promise at a future window. Keep its history and mapping available for authorized retries. Restore each saved record under its original check only. Never share one record between names. This also applies when migrating a manual check name.
 
 An absent source or `items: null` keeps a gap. A complete reading with `items: []` means no current findings. Retry an incomplete run under a fresh name within the deadline. Triggers compares with the last complete result and saves the receipt. It owns that journal.
 

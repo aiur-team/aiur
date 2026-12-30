@@ -107,13 +107,15 @@ async function checkIdentity() {
   const create = () => ({ period: 'daily', firstUtcMs, withinMs, sources, runs: [], looks: new Map(), clockMs: 0 })
   let bytes = serialize({ checks: new Map([main, other, slower].map(q => [q.check, create()])) })
   let ms = firstUtcMs, reads = 0, lose = true, allowed = true, revokeDuringRead = false
+  let grant = 1
+  const permit = value => { allowed = value; grant++ }
   const store = (scope, watching = false) => ({ transact(asked, decide) {
     const valid = (allowed || scope.check === other.check) && asked === scope.project && asked === project
     if (!valid) return decide({ checks: new Map() }, { access: 'denied' })
     const journal = deserialize(bytes)
     const checks = new Map([[scope.check, journal.checks.get(scope.check)]])
     const now = watching ? { caller: 'observer', access: 'read' } : { caller: 'timer', access: 'write' }
-    const result = decide({ checks }, { ...now, ms, grant: 'one', independent: watching })
+    const result = decide({ checks }, { ...now, ms, grant: String(grant), independent: watching })
     bytes = serialize(journal)
     if (lose && result.kind === 'saved') { lose = false; throw Error('lost reply') }
     return result
@@ -124,16 +126,19 @@ async function checkIdentity() {
     const request = { project: registered.project, check: registered.check, windowUtcMs, run: 'wake' }
     return runCheck(request, store(registered), async () => {
       reads++
-      const page = { queue: scope.queue, project, revision: 'order', workRevision: 'items', grant: 'one', readMs: ms, complete: true }
+      const empty = scope === other && index === 1
+      const page = { queue: scope.queue, project, grant: String(grant), readMs: ms, complete: true,
+        revision: empty ? 'empty order' : 'order', workRevision: empty ? 'empty items' : 'items' }
       const binding = { work: 'private key', generation: 'first' }
       const item = { ...binding, membership: 'original', state: 'eligible',
         eligibleSinceMs: scope.queue === 'main' ? 0 : firstUtcMs, progressMs: null }
       const result = scope.read(ms, {
         current: () => ({ ...page, nowMs: ms, expiresAtMs: ms + day }),
-        order: () => ({ ...page, order: [item.work], holds: [], bindings: [binding] }),
-        tracked: () => ({ ...page, items: [item] }),
+        order: () => ({ ...page, order: empty ? [] : [item.work], holds: [], bindings: empty ? [] : [binding] }),
+        tracked: () => ({ ...page, items: empty ? [] : [item] }),
       })
-      if (revokeDuringRead) allowed = false
+      if (revokeDuringRead) permit(false)
+      if (revokeDuringRead === 'restore') permit(true)
       return [result.reading]
     })
   }
@@ -147,20 +152,26 @@ async function checkIdentity() {
   assert.equal(differentQueue.kind, 'saved')
   assert.equal(differentQueue.receipt.found, 0)
   assert.equal((await run(slower)).receipt.found, 0)
-  allowed = false
+  permit(false)
   assert.equal((await run(main)).kind, 'denied')
   assert.equal((await run(other)).receipt.found, 0)
-  allowed = true
+  permit(true)
   const retry = await run(question('main', 2 * day))
   assert.equal(retry.kind, 'already saved')
   assert.equal(retry.receipt.found, 1)
   assert.equal(reads, 3)
-  revokeDuringRead = true
-  assert.equal((await run(main, 1)).kind, 'denied')
-  allowed = true
+  const attempts = () => deserialize(bytes).checks.get(main.check).runs.length
+  for (const mode of ['revoke', 'restore']) {
+    revokeDuringRead = mode
+    assert.equal((await run(main, 1)).kind, 'denied')
+    assert.equal(attempts(), 1)
+    if (!allowed) permit(true)
+  }
   revokeDuringRead = false
-  assert.equal((await run(other, 1)).receipt.result, 'unchanged')
-  assert.equal((await run(main, 1)).receipt.result, 'unchanged')
+  const empty = await run(other, 1)
+  assert.deepEqual([empty.kind, empty.receipt.result, empty.receipt.found], ['saved', 'unchanged', 0])
+  const recovered = await run(main, 1)
+  assert.deepEqual([recovered.kind, recovered.receipt.result], ['saved', 'unchanged'])
   ms = firstUtcMs + 3 * day
   const history = auditChecks({ project, check: main.check }, store(main, true))
   assert.equal(history.kind, 'audit')
