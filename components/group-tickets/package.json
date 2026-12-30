@@ -14,12 +14,14 @@
     "dist/promises.js", "dist/promises.d.ts",
     "dist/close.js", "dist/close.d.ts",
     "dist/reconcile.js", "dist/reconcile.d.ts",
+    "dist/repair.js", "dist/repair.d.ts",
     "NOTICE"
   ],
   "exports": {
     "./acceptance": { "types": "./dist/acceptance.d.ts", "import": "./dist/acceptance.js" },
     "./branch": { "types": "./dist/branch.d.ts", "import": "./dist/branch.js" },
     "./reconcile": { "types": "./dist/reconcile.d.ts", "import": "./dist/reconcile.js" },
+    "./repair": { "types": "./dist/repair.d.ts", "import": "./dist/repair.js" },
     "./close": { "types": "./dist/close.d.ts", "import": "./dist/close.js" },
     "./publication": { "types": "./dist/publication.d.ts", "import": "./dist/publication.js" },
     "./promises": { "types": "./dist/promises.d.ts", "import": "./dist/promises.js" },

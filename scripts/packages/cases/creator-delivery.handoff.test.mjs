@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict'
+import { isDeepStrictEqual } from 'node:util'
 import test from 'node:test'
 import { coverOutcome, readOutcomes, recordOutcomes, releaseOutcome } from '@aiur/group-intake/outcomes'
+import { findRepeat } from '@aiur/group-intake/repeat'
 import { acceptance, checkEarned } from '@aiur/group-tickets/acceptance'
 import { closeIfCurrent } from '@aiur/group-tickets/close'
+import { repair } from '@aiur/group-tickets/repair'
 import { intakeTracker } from '@aiur/group-tracker/submission'
 import { claim } from '@aiur/work-claims/claim'
 import { commitEffect } from '@aiur/work-claims/commit'
@@ -15,12 +18,13 @@ const live = { kind: 'live', branch: 'main', target: 'editor', cohort: 'players'
 // One isolated project. The fixture owns the clock, storage and grants. Intake and Tracker own the links.
 function intake() {
   let serial = 0
+  const clock = { ms: 10 }
   const next = () => String(++serial)
   const ledger = { messages: new Map(), outcomes: new Map() }
   const data = { tickets: new Map(), keys: new Map(), effects: new Map(), notices: new Map(),
     claims: { leases: new Map(), receipts: new Map() } }
   const outcomes = { transact: (scope, apply) => apply(ledger, {
-    ms: 10, access: scope === project ? 'publish' : 'denied', wording: false, release: true, next,
+    ms: clock.ms, access: scope === project ? 'publish' : 'denied', wording: false, release: true, next,
   }) }
   const tickets = { transact: (scope, apply) => apply(data, {
     ms: 20, access: scope === project ? 'publish' : 'denied', grant: '1', next,
@@ -36,11 +40,11 @@ function intake() {
     grant: (name, scope) => name === actor && scope === project ? 1 : undefined,
     approve: async () => true, covers: (needs, ticket) => needs.filter(need => ticket.needs.includes(need)),
   }
-  return { outcomes, desk, tickets: data.tickets }
+  return { outcomes, desk, clock, tickets: data.tickets }
 }
 
 async function sharedTicket() {
-  const { outcomes, desk, tickets: stored } = intake()
+  const { outcomes, desk, clock, tickets: stored } = intake()
   const questions = [
     ['change', 'Add saving to the editor.', 'Save code', 'Lands on main', start],
     ['feature', 'Let players reopen saved levels.', 'Player saves', 'Players can reopen', live],
@@ -78,7 +82,7 @@ async function sharedTicket() {
     const changed = { ...message, revision: 2, atMs: 4, pieces: [pieces[0], feature], text: pieces[0].quote + ' ' + feature.quote }
     assert.equal(recordOutcomes(changed, outcomes).kind, 'saved')
   }
-  return { ticket, revision, links, agreements, read, edit, cover, ids, original, tracker: desk.tracker }
+  return { ticket, revision, links, agreements, read, edit, cover, ids, original, tracker: desk.tracker, outcomes, clock }
 }
 
 function release(at, enabled) {
@@ -129,7 +133,7 @@ function openTracker(pair, saved) {
   const proof = { ...current, kind: 'merged', id: 'merge', target: 'main', members: [member], children: [] }
   const intent = { ...current, holder: actor, claimGeneration: '1', key: 'close-save', proof }
   const state = saved ?? {
-    permitted: true, loseReply: false, writes: 0, repairs: new Map(), ms: 40, rollout: release(1, false),
+    permitted: true, loseReply: false, writes: 0, repairs: new Map(), failures: [], ms: 40, rollout: release(1, false),
   }
   function see() {
     const { set, evidence } = inspect(pair, state)
@@ -173,9 +177,14 @@ function openTracker(pair, saved) {
   function reconcile() {
     if (!state.permitted) return 'unknown'
     const { set, evidence } = inspect(pair, state)
-    const result = checkEarned(state.earned[0], set, evidence)
-    if (result.state === 'regressed' && !state.repairs.has(result.key)) {
-      state.repairs.set(result.key, { ticket, outcome: state.earned[0].outcome })
+    const [original] = state.earned, result = checkEarned(original, set, evidence)
+    if (result.state === 'regressed') {
+      // This is only a signal. Save the failure with the time from the release owner, and let `repair` decide.
+      const { target, cohort } = original.end, row = { ...pair.links[1], target, cohort, source: 'release owner', receipt: 'change-' + result.at, at: result.at, failedMs: state.offMs }
+      if (!state.failures.some(old => isDeepStrictEqual(old, row))) state.failures.push(row)
+      const answer = repair({ original, failures: state.failures, restored: [], reserved: [...state.repairs.keys()] }, set, { evidence, elsewhere: [], runs: [] })
+      assert.equal(answer.key, result.key)
+      if (answer.start) state.repairs.set(answer.key, { ticket, outcome: original.outcome })
     }
     return result.state
   }
@@ -203,8 +212,270 @@ async function racedClosure() {
   assert.equal(state.writes, 1)
 }
 
+const phone = { target: 'app', cohort: 'phone players' }
+
+// The facts of the phone app, and a probe that says when it started. The probe is simulated.
+function onPhone(at, ranMs, readMs) {
+  const target = { target: phone.target, at }, build = 'app-' + at, receipt = 'phone-' + at + '-' + ranMs
+  return {
+    row: { ...phone, observedMs: readMs, facts: { kind: 'live', landing: { branch: 'main', landed: true, changes: ['c1'] },
+      serving: { ...target, build, changes: ['c1'] }, exposure: { ...target, cohort: phone.cohort, enabled: true },
+      use: { ...target, build, cohort: phone.cohort, independent: true, passed: true, check: live.check, receipt } } },
+    run: { ...phone, at, check: live.check, receipt, ranMs },
+  }
+}
+
+// One lock for the saved rows, the next checks, the repair and the raise. The last two have a receipt each. Every reader uses the same record. `inbox` holds each permitted report until its result is saved. `runs` keeps each permitted run, also without its start, because a later one can contradict it.
+// Only `shown` leaves the audience of the promise.
+function openRepairs(pair, state) {
+  // A known start replaces a missing one only for the same place, receipt, check and revision. Every other difference stays.
+  const complete = runs => runs.filter(run => run.ranMs !== null || !runs.some(other => other.ranMs !== null && isDeepStrictEqual({ ...other, ranMs: null }, run)))
+  const saved = { history: { original: state.earned[0], failures: [], restored: [], reserved: [] }, tickets: new Map(), raises: [], inbox: [], runs: [], next: [], shown: { id: 'repair-of-a-result', status: 'fixed' } }
+  const status = { settled: 'fixed', restored: 'fixed', open: 'being repaired', unresolved: 'being checked', unknown: 'being checked', ended: 'no longer promised' }
+  function look(login, { failure, checks = [], runs = [], links = set => set, crash = false, lose = false } = {}) {
+    if (!state.permitted || login.ended) return 'denied'
+    if (failure) saved.inbox.push(structuredClone(failure))
+    for (const run of [...runs, ...checks.map(c => c.run)]) if (!saved.runs.some(old => isDeepStrictEqual(old, run))) saved.runs.push(structuredClone(run))
+    const next = structuredClone(saved), { history } = next, seen = inspect(pair, state), { evidence } = seen, set = links(seen.set)
+    for (const row of next.inbox) if (!history.failures.some(old => isDeepStrictEqual(old, row))) history.failures.push(row)
+    const answer = repair(history, set, { evidence, elsewhere: checks.map(c => c.row), runs: complete(saved.runs) })
+    // Nothing can be decided from an incomplete list. The reports, the next checks and the repair wait for the next read.
+    if (answer.state === 'unknown') {
+      saved.shown.status = status.unknown
+      return 'unknown'
+    }
+    if (answer.state === 'open') {
+      if (answer.start) history.reserved.push(answer.key)
+      // The same repair goes on if its ticket was closed too early.
+      next.tickets.set(answer.key, { open: true })
+      // Build Queue decides with its hold of now.
+      if (answer.confirmed && !state.held && !next.raises.includes(answer.key)) next.raises.push(answer.key)
+    }
+    if (answer.state === 'restored') {
+      history.restored.push({ earned: answer.earned, covers: answer.covers })
+      // Close only the repair of this occurrence, if there is one. A restoration never makes a ticket.
+      const done = next.tickets.get(answer.key)
+      if (done) done.open = false
+    }
+    // The next checks are saved for the owner of the promise in the same transaction that retires the reports.
+    next.next = answer.waiting ?? []
+    next.shown.status = status[answer.state]
+    next.inbox = []
+    if (crash) throw Error('crash')
+    Object.assign(saved, next)
+    if (lose) throw Error('lost reply')
+    return answer.state
+  }
+  return { saved, look }
+}
+
+// A phone failure after a desktop proof gets one repair, and only a later phone check can finish it.
+async function repairedOnPhone() {
+  const pair = await sharedTicket(), { state, close } = openTracker(pair)
+  state.rollout = release(2, true)
+  assert.equal(close().status, 'Done')
+  const [proof] = state.earned, step = pair.links[1], { saved, look } = openRepairs(pair, state)
+  const first = {}, second = {}
+
+  // The creator reports it in a message of its own. Intake confirms the repeat and names the same key.
+  pair.clock.ms = 100
+  const message = { project, source: 'phone-report', revision: 1, by: 'creator', atMs: 90, text: 'My levels do not reopen on my phone.',
+    pieces: [{ part: 'phone', quote: 'My levels do not reopen on my phone.', summary: 'Phone saves', check: 'Reopens on a phone', kind: 'outcome', steps: [{ workKey: 'phone', needs: ['phone saves'] }] }] }
+  const [report] = recordOutcomes(message, pair.outcomes).outcomes
+  const repeat = findRepeat({ project, original: { project, ref: step.outcome, version: step.version, workKey: step.workKey },
+    judged: { kind: 'same fault', report: { project, ref: report.ref, version: report.version }, missed: phone, proof } }, {
+    transact: (scope, apply) => pair.outcomes.transact(scope, (ledger, now) => apply(ledger, { ...now, proof: () => proof, supported: () => true, priority: () => 'open' })),
+  })
+  assert.equal(repeat.kind, 'repeat')
+  // The owner of the evidence has the observation behind this version of the report, with its time and revision. The message was sent at 90.
+  const observed = { source: 'player checks', receipt: 'seen-41', at: 8, failedMs: 80 }, observations = new Map([[repeat.signal.report.ref + '@1', observed], ['a second report@1', observed]])
+  const { ref, version } = repeat.signal.report, failure = { ...step, ...repeat.signal.missed, ...observations.get(ref + '@' + version) }
+
+  // A crash before the commit keeps the report. A lost reply after it repeats nothing.
+  assert.throws(() => look(first, { failure, crash: true }), /crash/)
+  assert.deepEqual([saved.inbox, saved.raises, saved.history.failures], [[failure], [], []])
+  assert.throws(() => look(first, { lose: true }), /lost reply/)
+  assert.equal(saved.inbox.length, 0)
+  first.ended = true
+  // A login without the right leaves no row, effect or report for the next reader.
+  const before = structuredClone(saved)
+  assert.equal(look(first, { failure: { ...failure, receipt: 'from outside', failedMs: 85 } }), 'denied')
+  assert.deepEqual(saved, before)
+  assert.equal(look(second, { failure }), 'open')
+  assert.equal(look(second, { failure: { ...step, ...phone, ...observations.get('a second report@1') } }), 'open')
+  assert.deepEqual([[...saved.tickets.keys()], saved.raises, saved.history.failures.length], [[repeat.signal.key], [repeat.signal.key], 1])
+
+  // The repair ticket closes early, and the desktop passes again.
+  saved.tickets.get(repeat.signal.key).open = false
+  state.ms = 120
+  // Each run of the probe has a receipt of its own, on the same revision.
+  const onDesktop = ranMs => {
+    const receipt = 'play-3-' + ranMs
+    state.rollout = release(3, true)
+    state.rollout.use.receipt = receipt
+    return { target: live.target, cohort: live.cohort, at: 3, check: live.check, receipt, ranMs }
+  }
+  const desktop = onDesktop(110)
+  assert.equal(look(second, { runs: [desktop] }), 'open')
+  assert.deepEqual([...saved.tickets.values()], [{ open: true }])
+  for (const [at, ranMs] of [[8, 70], [8, 80], [7, 110]]) assert.equal(look(second, { runs: [desktop], checks: [onPhone(at, ranMs, 120)] }), 'open')
+  const good = onPhone(8, 110, 120)
+  assert.equal(look(second, { runs: [desktop], checks: [{ ...good, run: { ...good.run, ranMs: null } }] }), 'open')
+  state.permitted = false
+  assert.equal(look(second, { runs: [desktop], checks: [good] }), 'denied')
+  state.permitted = true
+  assert.equal(saved.history.restored.length, 0)
+  // The reply is lost after the repair was closed. The retry finds the proof and opens nothing.
+  assert.throws(() => look(second, { runs: [desktop], checks: [good], lose: true }), /lost reply/)
+  const third = {}, closed = [[repeat.signal.key, { open: false }]]
+  assert.deepEqual([...saved.tickets], closed)
+  assert.equal(look(third, { runs: [desktop], checks: [good] }), 'settled')
+  assert.equal(look(third, { failure }), 'settled')
+  assert.deepEqual([[...saved.tickets], saved.history.restored.length], [closed, 1])
+  assert.equal(look(third, { failure: { ...failure, receipt: 'late', failedMs: 75 } }), 'settled')
+  assert.equal(look(third, { failure: { ...failure, receipt: 'unknown', at: null } }), 'unresolved')
+  assert.deepEqual([saved.raises.length, saved.tickets.size, saved.history.restored.length], [1, 1, 1])
+  assert.deepEqual([saved.history.original, saved.history.failures.length], [proof, 3])
+
+  // Its owner supplies the missing revision under the same receipt. The first row stays.
+  assert.equal(look(third, { failure: { ...failure, receipt: 'unknown' } }), 'settled')
+  assert.equal(saved.history.failures.length, 4)
+
+  // The check started at 110 and was read at 120. A failure between them starts nothing, and its place is saved as the next check before the report goes.
+  const between = { ...failure, receipt: 'between', failedMs: 115 }
+  assert.throws(() => look(third, { failure: between, crash: true }), /crash/)
+  assert.deepEqual([saved.inbox, saved.next], [[between], []])
+  assert.equal(look(third), 'unresolved')
+  assert.deepEqual([saved.inbox, saved.next.map(({ target, why }) => [target, why])], [[], [[live.target, 'no fresh proof'], [phone.target, 'no fresh proof']]])
+  assert.equal(look(second, { failure: between }), 'unresolved')
+  assert.equal(saved.raises.length, 1)
+  // What leaves the audience has no place, receipt, time, key or word of the report.
+  assert.deepEqual(saved.shown, { id: 'repair-of-a-result', status: 'being checked' })
+  state.ms = 126
+  assert.equal(look(second, { runs: [onDesktop(125)], checks: [onPhone(8, 125, 126)] }), 'restored')
+  // It passed without a new repair. The proof stays for the host, and no ticket covers the report because of it.
+  assert.deepEqual([saved.raises.length, saved.next, saved.shown.status, [...saved.tickets], saved.history.restored.length], [1, [], 'fixed', closed, 2])
+  const told = readOutcomes(project, pair.outcomes).outcomes.find(row => row.ref === ref)
+  assert.deepEqual(told.steps.map(row => [row.state, row.ticket ?? null]), [['pending', null]])
+
+  // A failure after the last observation is a second occurrence. The queue is on hold, so only the repair starts, and its ticket closes too early.
+  state.held = true
+  // The list of links is incomplete when the report comes. It stays pending, and nobody is told that the result is fixed.
+  const report130 = { ...failure, receipt: 'again', failedMs: 130 }, settled = structuredClone(saved.history)
+  assert.equal(look(third, { failure: report130, links: set => ({ ...set, complete: false }) }), 'unknown')
+  assert.deepEqual([saved.inbox, saved.shown.status, saved.history, saved.tickets.size], [[report130], 'being checked', settled, 1])
+  // The next complete read finds it without a new report.
+  assert.equal(look(second), 'open')
+  assert.deepEqual([saved.inbox, saved.shown.status, saved.history.failures.at(-1)], [[], 'being repaired', report130])
+  assert.equal(look(second, { failure: { ...failure, receipt: 'again too', failedMs: 131 } }), 'open')
+  assert.deepEqual([saved.raises.length, saved.tickets.size], [1, 2])
+  const [, again] = saved.tickets.keys()
+  saved.tickets.get(again).open = false
+  // The end of the hold is a reason to look by itself. No report arrives.
+  state.held = false
+  assert.equal(look(first), 'denied')
+  assert.throws(() => look(third, { crash: true }), /crash/)
+  assert.equal(saved.raises.length, 1)
+  assert.throws(() => look(third, { lose: true }), /lost reply/)
+  assert.equal(look(second), 'open')
+  assert.deepEqual([saved.raises, [...saved.tickets]], [[repeat.signal.key, again], [...closed, [again, { open: true }]]])
+
+  // The third occurrence is repaired before the hold ends, so nothing is raised for it.
+  const passed = ms => { state.ms = ms + 1; return { runs: [onDesktop(ms)], checks: [onPhone(8, ms, ms + 1)] } }
+  assert.equal(look(second, passed(140)), 'restored')
+  state.held = true
+  assert.equal(look(second, { failure: { ...failure, receipt: 'third', failedMs: 150 } }), 'open')
+  assert.equal(look(third, passed(160)), 'restored')
+  state.held = false
+  assert.equal(look(third), 'settled')
+  assert.deepEqual([saved.raises.length, [...saved.tickets.values()]], [2, Array(3).fill({ open: false })])
+
+  // A phone check ran from 155 to 170 and failed, and the last observation was at 161. Its end would start a repair for a fault that can be older.
+  const straddles = { ...failure, source: 'phone probe', receipt: 'run-155', failedMs: null }, { history } = saved
+  const atItsEnd = repair({ ...history, failures: [...history.failures, { ...straddles, failedMs: 170 }] }, inspect(pair, state).set, { evidence: [], elsewhere: [], runs: [] })
+  assert.deepEqual([atItsEnd.state, atItsEnd.start], ['open', true])
+  // So its moment is unknown. A newer good check does not remove it. Only its owner can say that it was at 158.
+  assert.equal(look(second, { failure: straddles }), 'unresolved')
+  assert.equal(look(third, passed(180)), 'unresolved')
+  assert.ok(saved.next.some(({ target, why }) => target === phone.target && why === 'unknown failure'))
+  assert.equal(look(second, { failure: { ...straddles, failedMs: 158 } }), 'settled')
+  assert.deepEqual([saved.raises.length, saved.tickets.size, saved.history.failures.filter(row => row.receipt === 'run-155').length], [2, 3, 2])
+  // Each repair was reserved once.
+  assert.deepEqual(saved.history.reserved, [...saved.tickets.keys()])
+  // Every run that proved a place has its own receipt.
+  const covers = saved.history.restored.flatMap(row => row.covers)
+  assert.deepEqual([covers.length, new Set(covers.map(row => row.receipt)).size], [8, 8])
+  // A saved cover that names another run than its proof decides nothing any more, although the last answer was `settled`.
+  const spoiled = structuredClone(history)
+  spoiled.restored.at(-1).covers[0].receipt = 'play-other'
+  assert.equal(repair(spoiled, inspect(pair, state).set, { evidence: [], elsewhere: [], runs: [] }).state, 'unknown')
+  // A run after the next failure cannot carry the receipt of an older run.
+  const reused = passed(190), row = { ...failure, receipt: 'reuse', failedMs: 185 }, old = history.restored.at(-1).covers[0].receipt
+  const { set, evidence } = inspect(pair, state), saw = evidence.find(item => item.outcome === step.outcome)
+  saw.facts.use.receipt = old
+  const now = { evidence, elsewhere: reused.checks.map(c => c.row), runs: [{ ...reused.runs[0], receipt: old }, ...reused.checks.map(c => c.run)] }
+  assert.equal(repair({ ...history, failures: [...history.failures, row] }, set, now).state, 'open')
+
+  // The first proof counts too, without any earlier repair. Its receipt cannot name a later run or another revision.
+  const { original } = history, fault = { ...failure, target: live.target, cohort: live.cohort, receipt: 'at home' }
+  const claim = (at, failedMs, ranMs, receipt) => {
+    const seen = inspect(pair, state)
+    seen.evidence.find(item => item.outcome === step.outcome).facts.use.receipt = receipt
+    return repair({ original, failures: [{ ...fault, at, failedMs }], restored: [], reserved: [] }, seen.set, { evidence: seen.evidence, elsewhere: [], runs: [{ ...desktop, at, ranMs, receipt }] }).state
+  }
+  assert.deepEqual([claim(3, 185, 190, 'play-3-190'), claim(3, 185, 190, original.receipt)], ['restored', 'open'])
+  state.rollout = release(original.at, true)
+  assert.deepEqual([claim(2, 185, 190, 'play-2-190'), claim(2, 185, 190, original.receipt)], ['restored', 'open'])
+  // The same run can be read again.
+  assert.equal(claim(2, original.observedMs - 2, original.observedMs - 1, original.receipt), 'restored')
+
+  // The phone was last read at 170. An older read of it proves nothing, although the desktop was read later.
+  const later = structuredClone(history), fresh = passed(190)
+  later.restored.at(-1).covers.find(row => row.target === phone.target).observedMs = 170
+  later.failures.push({ ...failure, receipt: 'at 162', failedMs: 162 })
+  const reread = ms => { const { row, run } = onPhone(8, 165, ms), seen = inspect(pair, state); return repair(later, seen.set, { evidence: seen.evidence, elsewhere: [row], runs: [...fresh.runs, run] }).state }
+  assert.deepEqual([reread(169), reread(170)], ['unresolved', 'restored'])
+
+  // The phone check that was saved with a start at 160 comes again and contradicts itself, so nobody knows if it saw the failure of 158.
+  const [accepted] = saved.history.restored.at(-1).covers.filter(row => row.target === phone.target), { observedMs, ...same } = accepted
+  const kept = structuredClone(saved), partial = { ...same, ranMs: null }, incomplete = set => ({ ...set, complete: false })
+  // The same run says nothing new, with or without its start.
+  for (const runs of [[same], [partial], [partial, same], [same, partial]]) assert.deepEqual([look(third, { runs }), look(second)], ['settled', 'settled'])
+  for (const change of [{ ranMs: 157 }, { at: 9, ranMs: null }, { check: 'another check', ranMs: null }]) {
+    const conflict = { ...same, ...change }
+    // Known starts of another receipt and of another place are no start of this run.
+    const others = [{ ...conflict, receipt: 'phone-other', ranMs: 150 }, { ...conflict, target: live.target, cohort: live.cohort, ranMs: 150 }]
+    for (const runs of [[same, conflict, ...others], [...others, conflict, same]]) for (const links of [set => set, incomplete]) {
+      Object.assign(saved, structuredClone(kept))
+      state.permitted = false
+      assert.equal(look(third, { runs }), 'denied')
+      state.permitted = true
+      assert.deepEqual(saved, kept)
+      assert.equal(look(third), 'settled')
+      state.held = true
+      assert.equal(look(third, { runs, links }), links === incomplete ? 'unknown' : 'unresolved')
+      state.held = false
+      // The next login does not get these runs again, but the record has them. No repair, no raise and no success, however often it looks.
+      assert.deepEqual([look(second), look(third), look(second, { runs: [partial, same] })], Array(3).fill('unresolved'), JSON.stringify(change))
+      assert.deepEqual([saved.shown.status, saved.raises.length, [...saved.tickets.values()], saved.next.map(row => row.why)], ['being checked', 2, Array(3).fill({ open: false }), ['no fresh proof', 'no fresh proof']])
+      // A new check without its start is not enough. Its start can come later, and the contradiction stays in the record.
+      const now = passed(192), late = now.checks.map(check => ({ ...check, run: { ...check.run, ranMs: null } }))
+      assert.equal(look(second, { ...now, checks: late }), 'unresolved')
+      assert.equal(look(second, now), 'restored')
+      assert.deepEqual([look(third), look(third, { checks: late }), saved.raises.length, saved.tickets.size], ['settled', 'settled', 2, 3])
+    }
+  }
+
+  // The promise is withdrawn. That ends the work, but it does not mean that the fault is fixed.
+  const withdrawn = set => ({ ...set, steps: set.steps.map(row => row.outcome === step.outcome ? { ...row, status: 'withdrawn' } : row) })
+  assert.equal(look(third, { failure: { ...failure, receipt: 'last', failedMs: 200 }, links: withdrawn }), 'ended')
+  assert.deepEqual([saved.shown.status, saved.raises.length, saved.tickets.size], ['no longer promised', 2, 3])
+  assert.equal(state.writes, 1)
+}
+
 test('a merged save feature and a usable one share a ticket but earn different proof', async () => {
   await racedClosure()
+  await repairedOnPhone()
   const pair = await sharedTicket()
   const host = openTracker(pair)
   const { state, close, see } = host
@@ -265,13 +536,14 @@ test('a merged save feature and a usable one share a ticket but earn different p
   state.rollout = release(1, false)
   assert.equal(host.reconcile(), 'unknown')
   state.rollout = release(5, false)
+  state.offMs = state.ms - 1
   state.permitted = false
   assert.equal(host.reconcile(), 'unknown')
   assert.equal(state.repairs.size, 0)
   state.permitted = true
   assert.equal(host.reconcile(), 'regressed')
   assert.equal(successor.reconcile(), 'regressed')
-  assert.equal(state.repairs.size, 1)
+  assert.deepEqual([state.repairs.size, state.failures.length], [1, 1])
   assert.deepEqual([...state.repairs.values()], [{ ticket: pair.ticket, outcome: pair.links[1].outcome }])
   state.rollout = release(6, true)
   assert.equal(host.reconcile(), 'holds')
