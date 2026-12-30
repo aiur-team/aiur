@@ -23,7 +23,8 @@ const slugs = ['group-intake', 'group-tickets', 'group-tracker', 'work-claims']
 /**
  * One process of the host, with simulated Tickets and Build Queue for one step in each project.
  * Every read of a record goes through `locked`, which reads the right first, under the same lock. That includes the helpers and the proofs.
- * Tickets keeps each source of a failure with its key and time. It refuses a proof that was observed before the latest failure it knows.
+ * Tickets keeps each source of a failure with its key and time. It takes only a proof that is newer than
+ * the latest failure and the latest proof it knows.
  * The one repair has the key as its work key and its need, so a report joins it by the key and never by its words.
  */
 const caller = `import { readFileSync, writeFileSync } from 'node:fs'
@@ -50,9 +51,9 @@ function locked(step, asked = project, allowed = ['publish'], refused = () => ({
 }
 const records = () => deserialize(one('SELECT saved FROM project WHERE id = ?').saved)
 const newest = () => JSON.parse(one('SELECT saved FROM proof WHERE project = ? ORDER BY rowid DESC')?.saved ?? 'null')
-/** A source counts for the first key only. A key opens and raises once. */
+/** A source counts for the first key only, and a later look at it moves its time. A key opens and raises once. */
 function save(key, source, ms, raise) {
-  run('INSERT OR IGNORE INTO source VALUES (?, ?, ?, ?)', source, key, ms)
+  run('INSERT INTO source VALUES (?, ?, ?, ?) ON CONFLICT (project, source) DO UPDATE SET ms = max(ms, excluded.ms) WHERE key = excluded.key', source, key, ms)
   if (one('SELECT key FROM source WHERE project = ? AND source = ?', source).key === key) for (const table of raise ? ['reopened', 'raised'] : ['reopened']) run('INSERT OR IGNORE INTO ' + table + ' VALUES (?, ?, ?)', key, source)
 }
 const store = naive => ({ transact: (asked, decide) => locked(({ access, wording, release, priority, supported }) => {
@@ -72,10 +73,13 @@ const commands = {
   /** The first ticket is merged and Done. */
   finish: () => locked(() => { const saved = records(), { ticket } = saved.ledger.outcomes.get('O1').versions[0].steps[0]; saved.intake.tickets.get(ticket).open = false; database.prepare('UPDATE project SET saved = ? WHERE id = ?').run(serialize(saved), project); return ticket }),
   prove: () => locked(() => {
-    if (rest[2] !== 'anyway' && observedMs <= one('SELECT max(ms) AS ms FROM source WHERE project = ?').ms) return 'refused'
     const { ledger, intake } = records(), ref = ledger.outcomes.get('O1').versions[0].steps[0].ticket, mine = step(ref, String(intake.tickets.get(ref).generation))
     const { accepted, steps } = acceptance({ scope: project, ref, generation: mine.generation }, promise(mine), [look(mine, at, observedMs, true)])
-    run('INSERT INTO proof VALUES (?, ?)', JSON.stringify(steps[0].earned))
+    const earned = JSON.stringify(steps[0].earned), last = newest(), failed = one('SELECT max(ms) AS ms FROM source WHERE project = ?').ms ?? -1
+    if (last && earned === JSON.stringify(last)) return 'already saved'
+    // Another proof from the same moment, one without a time and one from an older revision of the target cannot be put in order.
+    if (rest[2] !== 'anyway' && !(observedMs > failed && (!last || (observedMs > last.observedMs && at >= last.at)))) return 'refused'
+    run('INSERT INTO proof VALUES (?, ?)', earned)
     return accepted
   }),
   /** Tickets looks at the proven place again, and the check fails. */
@@ -244,6 +248,24 @@ test('installed logins open, raise and repair a repeated fault once through a ra
   for (const args of [['find', second], ['remind'], ['regress', '9', '70'], ['prove', '10', '80'], ['repair', second], ['effects'], ['tickets'], ['compared'], ['finish']]) assert.deepEqual(repeat('ann', ...args), { kind: 'denied' }, args[0])
   assert.deepEqual(repeat('ben', 'moved', second, 'phone', JSON.stringify({ project: 'other' })), { kind: 'denied' })
   for (const command of ['remind', 'compared', 'tickets']) assert.notEqual(spawnSync(process.execPath, ['repeat.mjs', 'ben', command], options).status, 0, command)
+
+  // A later look at the same failure moves its time. A proof from before that look is refused, and the look still counts once.
+  allow({ file: 'later look.sqlite', logins: { ann: all, ben: plain } })
+  start()
+  const looks = [repeat('ben', 'regress', '8', '30'), repeat('ben', 'regress', '8', '50'), repeat('ben', 'regress', '8', '35')]
+  assert.equal(repeat('ben', 'prove', '8', '40'), 'refused')
+  assert.deepEqual([...looks, repeat('ben', 'regress', '8', '50')].map(({ key }) => key), Array(4).fill(looks[0].key))
+  assert.deepEqual(repeat('ben', 'effects'), [['check'], ['check']])
+  assert.equal(repeat('ben', 'prove', '9', '60'), true)
+
+  // Without any failure, an older proof never replaces a newer one. Else a report that the newer one answered would count again.
+  allow({ file: 'older proof.sqlite' })
+  start()
+  assert.equal(repeat('ben', 'prove', '9', '50'), true)
+  for (const [at, observedMs] of [['8', '25'], ['10', '50'], ['8', '55'], ['10', 'unknown']]) assert.equal(repeat('ben', 'prove', at, observedMs), 'refused', at + ' ' + observedMs)
+  assert.equal(repeat('ben', 'prove', '9', '50'), 'already saved')
+  assert.equal(tell('chat-2', 30, 'Mia is stuck there on a phone.', 'door-phone'), 'saved')
+  assert.deepEqual([repeat('ben', 'find', refs()[1]), repeat('ben', 'compared').observedMs, repeat('ben', 'effects')], [{ kind: 'held', why: 'report before proof' }, 50, [[], []]])
 
   // Negative controls: a host that saves each report by itself, and one that takes the late proof, raise one fault twice.
   for (const weaker of ['each report', 'late proof']) {
