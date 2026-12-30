@@ -15,10 +15,17 @@ export type DeferRequest = Target & {
 /**
  * The stored request, the version that it created and, later, what ended this version and the rank that it had saved.
  * `settled` means that the queue recorded this version or a newer one as applied, so its rank is never proposed or saved again.
+ * An older version could also set it on a newer hold, so without a position it needs proof from the applied one.
+ * `position` counts the receipts of this ticket incarnation in the order in which they were saved, from 1. Older ones have none.
+ * `copied` means that its rank came from an open hold without a proven rank: an older one, one with a lost receipt, or another copy.
+ * Its place in the order is known, but the rank may have returned already.
+ * The order of the map means nothing, because a store can reload it by key.
+ * `rebuilt` means that a hold ended while its receipt was missing. The check wrote this one from the hold, with an empty `revision`,
+ * because the original request is lost. Its rank stays unclear until the owner of the record replaces it, or a new decision counts.
+ * It reserves no key. A new hold with its key moves it to a free one.
  */
-export type DeferralReceipt = {
-  intent: DeferRequest, version: string, ended?: { atMs: number, receipt: string, restore: Priority, settled?: true }
-}
+export type DeferralReceipt = { intent: DeferRequest, version: string, position?: number, copied?: true, ended?: Ended, rebuilt?: true }
+type Ended = { atMs: number, receipt: string, restore: Priority, settled?: true }
 
 /** The queue's own record of the last proposal that it applied to this ticket. Only the queue writes it. */
 export type AppliedRestore = Pick<Snapshot, 'scope' | 'ref' | 'generation'> & { version: string, decision: string }
@@ -62,7 +69,8 @@ type Refused = { status: 'withheld' | 'uncertain' }
 type Waiting = { version: string, state: 'not yet' | 'unknown' }
 /** A proposal for the queue. The version belongs to one ticket and generation. */
 export type Restore = Priority & { version: string }
-type Checked = { status: 'checked', ended: string[], waiting: Waiting[], restore?: Restore, nextCheckAtMs?: number }
+/** `unclear` has the versions to compare with the queue: ended holds whose rank may have returned already, and an applied one without a receipt. */
+type Checked = { status: 'checked', ended: string[], waiting: Waiting[], restore?: Restore, unclear?: string[], nextCheckAtMs?: number }
 
 const withheld = { status: 'withheld' } as const
 const text = (value: unknown): value is string => typeof value === 'string' && value.trim() !== ''
@@ -99,33 +107,92 @@ function locked<T extends { status: string }>(input: Target, action: Grant['acti
   }
 }
 
+type Incarnation = Pick<Snapshot, 'scope' | 'ref' | 'generation'>
+const sameTicket = (a: Incarnation, b: Incarnation) => a.scope === b.scope && a.ref === b.ref && a.generation === b.generation
+/** The receipts of this incarnation. Those of another one never count, also if a host kept them. */
+const receiptsOf = (current: DeferralJournal) => [...current.deferralReceipts.values()].filter(({ intent }) => sameTicket(intent, current))
+// The largest number is no position, so the next one never overflows.
+const place = ({ position }: DeferralReceipt) => time(position) && position > 0 && position < Number.MAX_SAFE_INTEGER ? position : undefined
+const spare = (receipts: ReadonlyMap<string, DeferralReceipt>, key: string): string => receipts.has(key) ? spare(receipts, key + '+') : key
+const highest = (receipts: readonly DeferralReceipt[]) => receipts.reduce((most, receipt) => Math.max(most, place(receipt) ?? 0), receipts.length)
+
 /**
- * The rank that should still return, from the newest ended hold under the current decision. First settle everything up to the
- * version that the queue recorded as applied. The rank that the queue shows now settles nothing, because an automatic move can
- * reach it by chance. Receipts of another generation never count, also if a host kept them.
+ * The order in which the receipts were saved, as far as it is proven. Their positions can prove it, or a link: a request names the
+ * version of another receipt as the revision that it read or the hold that it renews, also through other receipts. A clock proves
+ * nothing, because it can go back. `clash` means that the evidence about a relevant receipt contradicts itself, or that a version
+ * on two receipts makes a link to it ambiguous. The time grows with the square of the number of receipts.
  */
-function restoring({ scope, ref, generation, deferralReceipts, priority }: DeferralJournal): Restore | undefined {
-  const { applied, decision } = priority
-  const past = [...deferralReceipts.values()].flatMap(({ version, intent, ended }) =>
-    ended && intent.scope === scope && intent.ref === ref && intent.generation === generation ? [{ version, ended }] : [])
-  const settle = (last: number) => { for (const { ended } of past.slice(0, last + 1)) ended.settled = true }
-  if (applied?.scope === scope && applied.ref === ref && applied.generation === generation) {
-    settle(past.findLastIndex(({ version, ended }) => version === applied.version && ended.restore.decision === applied.decision))
+function evidence(receipts: readonly DeferralReceipt[], relevant: (receipt: DeferralReceipt) => boolean) {
+  const taken = new Set(receipts.map(place)), named: Map<string | undefined, DeferralReceipt[]> = Map.groupBy(receipts, ({ version }) => version)
+  // The receipts without a position fill the free ones, in an order that only their links can show. A rebuilt receipt, or a position
+  // above their number, means that a receipt got lost, and so does a renewal of an unknown version. Then the free ones prove nothing.
+  const gap = highest(receipts) > receipts.length ||
+    receipts.some(({ rebuilt, intent: { replaces } }) => rebuilt || (replaces !== undefined && !named.has(replaces)))
+  const free = gap ? [] : receipts.map((_, i) => i + 1).filter(at => !taken.has(at)), [first = 0] = free, last = free.at(-1) ?? Infinity
+  const placed = (a: DeferralReceipt, b: DeferralReceipt) => {
+    const from = place(a), to = place(b)
+    return from !== undefined ? from < (to ?? first) : to !== undefined && last < to
   }
-  const last = past.findLastIndex(({ ended }) => !ended.settled && ended.restore.decision === decision)
-  if (last < 0) return
-  const { version, ended: { restore } } = past[last]
-  return { version, ...restore }
+  function linked(b: DeferralReceipt) {
+    const found = new Set<DeferralReceipt>(), look = [b]
+    // A version on two receipts names both, so the map order never picks one.
+    for (const { intent } of look) for (const version of [intent.revision, intent.replaces]) for (const receipt of named.get(version) ?? []) {
+      if (!found.has(receipt)) { found.add(receipt); look.push(receipt) }
+    }
+    return found
+  }
+  const clash = receipts.some(b => {
+    const before = [...linked(b)], other = receipts.filter(a => a !== b)
+    return (relevant(b) && other.some(a => place(a) !== undefined && place(a) === place(b))) ||
+      ((relevant(b) || before.some(relevant)) && other.some(a => a.version === b.version)) ||
+      before.some(a => (relevant(a) || relevant(b)) && (a === b || placed(b, a)))
+  })
+  return { clash, older: (a: DeferralReceipt, b: DeferralReceipt) => placed(a, b) || linked(b).has(a) }
+}
+
+type Returning = { restore?: Restore, unclear?: string[], settled: Ended[] }
+
+/**
+ * The rank that should still return, from the newest ended hold under the current decision. The version that the queue recorded as
+ * applied settles itself and all older ones. The rank that the queue shows now settles nothing, because an automatic move can
+ * reach it by chance. If the receipt of an owed hold or of the applied version is lost, or the history cannot show which version is the
+ * newest and that it is newer than the applied one, return the versions to reconcile and guess nothing. Any other receipt that is
+ * known to be lost only stops the free places from proving an order. A link proves only which hold was saved first. The older
+ * version could apply the first of two overlapping holds, so beside an applied one, only a hold with a position and its own rank is a new one.
+ * Holds under another decision do not matter.
+ * This changes nothing. The caller saves `settled`.
+ */
+function restoring(current: DeferralJournal): Returning {
+  const { applied, decision } = current.priority, receipts = receiptsOf(current)
+  const relevant = ({ ended }: DeferralReceipt) => ended?.restore.decision === decision
+  const mark = applied && sameTicket(applied, current) && applied.decision === decision ? applied : undefined
+  const [match, ...more] = receipts.filter(({ version }) => version === mark?.version), last = match && !more.length && relevant(match) ? match : undefined
+  // The queue records only a version that it read here, so without its one receipt a part of the history is lost.
+  const lost = mark && !last ? [mark.version] : []
+  // An older version could settle a newer rank by the order of its map. So an applied version must prove each settled one again.
+  // Without one, only a position shows that this version settled it.
+  const waiting = receipts.flatMap(receipt => receipt.ended && relevant(receipt) && (last || !receipt.ended.settled || !place(receipt)) ? [{ receipt, ended: receipt.ended }] : [])
+  if (!waiting.length && !lost.length) return { settled: [] }
+  const { clash, older } = evidence(receipts, relevant)
+  const done = waiting.filter(({ receipt }) => last && (receipt === last || (!clash && older(receipt, last)))), open = waiting.filter(row => !done.includes(row))
+  const settled = done.map(({ ended }) => ended)
+  if (!open.length && !lost.length) return { settled }
+  const newest = open.length ? open.reduce((best, row) => older(best.receipt, row.receipt) ? row : best) : undefined
+  const clear = newest && !clash && !lost.length && open.every(row => !row.receipt.rebuilt && !row.ended.settled && (row === newest || older(row.receipt, newest.receipt))) &&
+    (!last || (place(newest.receipt) !== undefined && !newest.receipt.copied && older(last, newest.receipt)))
+  return clear ? { settled, restore: { version: newest.receipt.version, ...newest.ended.restore } }
+    : { settled: [], unclear: [...new Set([...open.map(({ receipt }) => receipt.version), ...lost])] }
 }
 
 /**
  * Read the one proposal that is valid now, and change nothing. There is none while a managed hold is open, once the queue
- * recorded it, or unless the ticket is known to be open. Pauses and other stops do not matter here. Admission checks them.
+ * recorded it, while the ticket is not known to be open, or if the order of its ended holds is unclear. Pauses and other stops do
+ * not matter here. Admission checks them.
  * The queue compares a request with this in the same step in which it applies it. An older request can arrive at any time.
  */
 export function currentProposal(current: DeferralJournal): Restore | undefined {
   // The input can come from a store, so a missing record counts as unknown.
-  if (current.evidence?.closed === false && !current.deferrals.length) return restoring({ ...current, deferralReceipts: structuredClone(current.deferralReceipts) })
+  if (current.evidence?.closed === false && !current.deferrals.length) return structuredClone(restoring(current).restore)
 }
 
 const fields = ['actor', 'end', 'generation', 'key', 'reason', 'ref', 'replaces', 'reviewAtMs', 'revision', 'scope', 'step']
@@ -133,25 +200,31 @@ const fields = ['actor', 'end', 'generation', 'key', 'reason', 'ref', 'replaces'
 /**
  * Start or renew one hold with an exact end. It stops no worker that already runs.
  * @returns The version of the hold. `recovered` is the saved result of the same request, also after the hold ended.
+ * `uncertain` also means that nobody can show which rank the hold must keep. Then nothing was saved, and `checkDeferrals` names the versions.
  */
 export function deferTicket(request: DeferRequest, authority: DeferralAuthority): Refused | { status: 'held' | 'recovered', version: string } {
   let intent: DeferRequest
   try { intent = structuredClone(request) } catch { return withheld }
   const { key, revision, reason, reviewAtMs, end, step, replaces, actor } = intent
   if (!Object.keys(intent).every(field => fields.includes(field)) || !text(key) || !text(reason) || !time(reviewAtMs) || !endKey(end)) return withheld
-  return locked(intent, 'defer', authority, (current, grant, next) => {
+  return locked(intent, 'defer', authority, (current, grant, next): Refused | { status: 'held' | 'recovered', version: string } => {
     const known = current.deferralReceipts.get(key)
-    if (known) return isDeepStrictEqual(known.intent, intent) ? { status: 'recovered', version: known.version } : withheld
+    if (known && !known.rebuilt) return isDeepStrictEqual(known.intent, intent) ? { status: 'recovered', version: known.version } : withheld
     const { deferrals, priority, evidence } = current, prior = deferrals.find(({ version }) => version === replaces)
     if (revision !== current.revision || reviewAtMs <= current.atMs) return withheld
     if (step !== undefined && !evidence.steps.some(({ id }) => id === step)) return withheld
     if (replaces !== undefined && (!prior || prior.step !== step || (prior.actor !== actor && !grant.actions.includes('end')))) return withheld
     // An earlier hold on this ticket still knows the rank from before the queue moved it, also if that rank never returned.
-    const saved = deferrals.find(held => held.priority.decision === priority.decision)?.priority ?? restoring(current) ?? priority
-    const { rank, decision } = saved
+    const open = deferrals.find(held => held.priority.decision === priority.decision), found = open ? undefined : restoring(current)
+    if (found?.unclear) return { status: 'uncertain' }
+    for (const ended of found?.settled ?? []) ended.settled = true
+    const { rank, decision } = open?.priority ?? found?.restore ?? priority
     const hold: Deferral = { version: next, actor, reason, reviewAtMs, end, priority: { rank, decision }, ...(step !== undefined && { step }) }
     current.deferrals = [...deferrals.filter(held => held !== prior), hold]
-    current.deferralReceipts.set(key, { intent, version: next })
+    // An older version could save a used rank in a hold without a position, and a lost receipt cannot rule that out. A copy says so.
+    const receipts = receiptsOf(current), proven = !open || receipts.some(receipt => receipt.version === open.version && place(receipt) && !receipt.copied)
+    if (known) current.deferralReceipts.set(spare(current.deferralReceipts, key), known)
+    current.deferralReceipts.set(key, { intent, version: next, position: highest(receipts) + 1, ...(!proven && { copied: true }) })
     current.revision = next
     return { status: 'held', version: next }
   })
@@ -163,7 +236,8 @@ export function deferTicket(request: DeferRequest, authority: DeferralAuthority)
  * @returns The ended versions. `restore` proposes the rank for the queue once no hold is left, until `priority` shows its version
  * as `applied` or a newer decision, also if the ticket already has this rank. A proposal is no delivery. The queue applies it only
  * while `currentProposal` equals it.
- * `nextCheckAtMs` is there while a hold or a proposal is open. It counts from the first look at the ticket and is never in the past.
+ * `unclear` replaces it if the saved history cannot show which rank still has to return. Someone must compare it with the queue.
+ * `nextCheckAtMs` is there while a hold, a proposal or an unclear history is open. It counts from the first look at the ticket and is never in the past.
  * After `uncertain` or `withheld`, check again within the same interval.
  */
 export async function checkDeferrals(ticket: Target, sources: DeferralSources, authority: DeferralAuthority): Promise<Checked | Refused> {
@@ -195,8 +269,14 @@ export async function checkDeferrals(ticket: Target, sources: DeferralSources, a
       const fact = date === undefined ? (seen?.wanted === wanted ? seen : undefined) : date <= atMs ? { proof: 'date' } : {}
       if (fact?.proof) {
         ended.push(hold)
-        for (const receipt of current.deferralReceipts.values()) if (receipt.version === version) {
-          receipt.ended = { atMs, receipt: fact.proof, restore: { rank, decision } }
+        const done = { atMs, receipt: fact.proof, restore: { rank, decision } }, own = receiptsOf(current).filter(receipt => receipt.version === version)
+        for (const receipt of own) receipt.ended = done
+        if (!own.length) {
+          // The hold is the last evidence of its rank, so keep it when the hold goes.
+          const { actor, reason, reviewAtMs, step } = hold
+          const key = spare(current.deferralReceipts, 'rebuilt ' + version)
+          const intent = { scope, ref, generation, actor, key, revision: '', reason, reviewAtMs, end, ...(step !== undefined && { step }) }
+          current.deferralReceipts.set(key, { intent, version, ended: done, rebuilt: true })
         }
       } else waiting.push({ version, state: fact ? 'not yet' : 'unknown' })
       if (date !== undefined && date > atMs) nextCheckAtMs = Math.min(nextCheckAtMs, date)
@@ -207,7 +287,8 @@ export async function checkDeferrals(ticket: Target, sources: DeferralSources, a
       current.revision = next
     }
     if (waiting.length) return { ...result, nextCheckAtMs }
-    const restore = restoring(current)
-    return restore ? { ...result, restore, nextCheckAtMs } : result
+    const { restore, unclear, settled } = restoring(current)
+    for (const ended of settled) ended.settled = true
+    return { ...result, ...(restore && { restore, nextCheckAtMs }), ...(unclear && { unclear, nextCheckAtMs }) }
   })
 }

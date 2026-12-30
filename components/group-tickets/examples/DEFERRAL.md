@@ -27,7 +27,8 @@ Release 5 goes live on another target, then on the right one while nobody listen
 4. Call `checkDeferrals` at that time, after an event, after a restart and at `nextCheckAtMs`. `catchUpMs` changes the five minutes. After `withheld` or `uncertain`, call it again within the same interval.
 5. Save `nextCheckAtMs` in the step that saves the result of the check. The `transact` of your store sees it in the answer. A `checked` answer without it clears the planned check, and any other answer leaves it as it is. Never save it afterwards in a step of its own. Someone can start or renew a hold in between, and the late answer would then replace or clear the first check of that hold.
 6. If the result has `restore`, ask the queue for this rank. See [what the queue must check](#apply-a-proposal-in-the-queue). If the queue misses it, the check at `nextCheckAtMs` proposes it again without an event. That stops when `priority` shows this version as `applied` or a newer decision, and then `nextCheckAtMs` is gone too. A ticket that already is at its old rank gets a proposal as well, because an automatic move can reach that rank by chance.
-7. Ask [`decide`](../src/decide.ts) what may happen next. Admission and launch stay with their owners.
+7. If the result has `unclear`, show those versions to a person. A rank may have returned already, and the saved history cannot show it. Nothing is proposed, and a new hold gets `uncertain` and saves nothing. The ticket can still go on. See [unclear history](#limits).
+8. Ask [`decide`](../src/decide.ts) what may happen next. Admission and launch stay with their owners.
 
 ## Apply a proposal in the queue
 
@@ -89,5 +90,21 @@ A fresh return puts all still eligible earlier returns back in their original po
 ## Limits
 
 - **Timing** · This package has no timer and no listener. The host must call the check and enforce a timeout on each lookup. `nextCheckAtMs` counts from the first look at the ticket, so a slow lookup does not add to it. If the lookup took longer than the interval, the next check is due at once.
+- **Order of the holds** · Each receipt saves its `position`, so a store can reload `deferralReceipts` in any order. Save the field with the receipt, and never remove or renumber one while its ticket is open. Save `copied` too. It marks a hold whose rank came from an open hold without a proven one: an older hold, one with a lost receipt, or another copy. Its place in the order is known, but beside an applied hold its rank may be used already. Older receipts have no position. Then only a link counts, which is a request that names the version of the other hold in `revision` or `replaces`, or the free places if no receipt is known to be lost. Clock times are not used.
+- **Updating from a version without `position`** · An older version ignores `position` and `copied`. If it reads a ticket after the first new receipt, it can propose a used rank again or settle one that is still owed, without a sign. So stop or fence every older reader and writer before the first new write. Then update the Queue transaction, which compares each request with `currentProposal`, together with everything that saves holds or runs checks. Save receipts whole, with `position`, `copied` and `rebuilt`: without `copied`, a used rank can return again. This package does not detect an older version, so the host must do this.
+- **Going back to an older version** · An older version of this package saves receipts without a position. If it adds one and an old receipt is lost too, the result can look like receipts from before the update, and the order can be wrong. So do not go back while a ticket has open or unanswered holds.
+- **Unclear history** · `unclear` names the versions to compare with the receipts of the queue. Until that is done, the check repeats and nothing moves. A lost receipt does not always cause this. If a hold is renewed after its receipt got lost and nothing was applied, the renewal still returns the rank.
+
+  | What is missing | What the owner of the record can do |
+  | --- | --- |
+  | The order of ended holds | Add the proven `position` to every receipt of this ticket |
+  | Whether a hold from before positions still has a rank to return, beside an applied one | Decide the rank again. Do not add positions. An older version could apply the first of two overlapping holds, and that one return answered both |
+  | Whether an older version was right to mark a hold without a position as `settled` | Decide the rank again. That version settled everything before the applied hold in its map, also a newer one. Only the applied hold, and one that a link proves older, count as used |
+  | Agreement: a position or version appears twice, or a link contradicts a position | Correct the wrong value from proof. Holds under a later `decision` go on without it |
+  | The receipt of a version in `priority.applied` | Put the original receipt back |
+  | The receipt of a hold that has ended since. The check kept its rank in a receipt with `rebuilt` | Replace that receipt with the original one, and keep its `ended` |
+
+  If nobody can prove it, a person decides the rank again. That brings a new `decision` and ends the question.
+- **Many holds** · The time of a check grows with the square of the number of receipts on one ticket.
 - **Older data** · An earlier version of this example also set `settled` when the ticket only stood at its saved rank. Such an entry does not prove that the queue has a receipt. Its owner should compare it with the receipts of the queue and the newest decision. Do not clear `settled` or send the old proposal again without that check.
 - **Delivery** · A proposal is no delivery. Until the queue saves `applied`, the proposal repeats at every check, also for a ticket that never moved. Nothing here raises an alarm.

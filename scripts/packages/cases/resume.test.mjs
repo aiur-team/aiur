@@ -136,6 +136,7 @@ test('Overlapping Workflow resumes share one Runner admission after a lost save 
   assert.deepEqual(recovered, { status: 'unknown', key, deadlineMs: 500, overdue: true })
   await returnAfterRelease(db)
   await restoreSiblings()
+  await returnOnceAfterReload()
 })
 
 /** Work held until release 5 returns after a missed event, and only the Runner admits it. */
@@ -241,6 +242,151 @@ async function returnAfterRelease(db) {
   assert.deepEqual(await check(), { status: 'checked', ended: [], waiting: [] })
   assert.deepEqual([queue.holds, ticket.attempt], [['c'], null])
   assert.deepEqual([admit(), admit()], [{ attempt, admitted: true }, { attempt, admitted: false }])
+}
+
+/** Two holds on one ticket return it once, also if the store reloads their receipts by key. The store and the release owner are simulated. */
+async function returnOnceAfterReload() {
+  const id = { scope: 'repo', ref: 'T', generation: 'g' }, planner = { ...id, actor: 'planner' }, end = { kind: 'release', target: 'prod', release: '5' }
+  let ticket = { ...id, revision: 'r0', atMs: 0, evidence: { closed: false, steps: [] }, deferrals: [], deferralReceipts: new Map(), priority: { rank: 3, decision: 'p1' } }
+  let queue = { queue: 'main', revision: 'q0', order: [...'ABCTDEF'], holds: [], weights: { p: 1 }, weeklyBps: {}, accounts: [],
+    projects: Object.fromEntries([...'ABCTDEF'].map(key => [key, 'p'])) }
+  let serial = 0, lost = false, older = false
+  const receipts = new Map()
+  // Simulated reload, in memory: every look gets the receipts in the order of their keys.
+  const load = () => ({ ...ticket, deferralReceipts: new Map([...ticket.deferralReceipts].sort(([a], [b]) => a < b ? -1 : 1)) })
+  const tickets = { transact(_, apply) {
+    const next = structuredClone(load()), answer = apply(next, { ...planner, actions: ['defer', 'end'], expiresAtMs: 1e12 }, 'r' + ++serial)
+    ticket = next
+    return answer
+  } }
+  const writer = { transact(_, apply) {
+    const keep = (key, receipt) => {
+      receipts.set(key, receipt)
+      const { restored } = receipt, { decision, applied } = ticket.priority
+      ticket.priority = { rank: queue.order.indexOf('T'), decision,
+        applied: restored?.outcome === 'applied' ? { ...id, version: restored.version, decision: restored.decision } : applied }
+    }
+    const answer = apply({ actor: 'reader', nextRevision: 'q' + ++serial, allowed: () => true, read: () => queue, receipt: key => receipts.get(key),
+      save(key, next, receipt) { queue = { ...queue, ...next }; keep(key, receipt) }, note: keep,
+      ticket(_work, version) {
+        const saved = load(), ended = [...saved.deferralReceipts.values()].find(receipt => receipt.version === version)?.ended?.restore
+        // Simulated: the version before positions proposed the last receipt in the order of the map.
+        const past = [...saved.deferralReceipts.values()].findLast(receipt => receipt.ended?.restore.decision === saved.priority.decision)
+        return { ...id, decision: saved.priority.decision, ended, proposal: older ? { version: past.version, ...past.ended.restore } : currentProposal(saved) }
+      } })
+    if (lost) { lost = false; throw Error('lost reply') }
+    return answer
+  } }
+  const demote = () => {
+    const { revision, holds, weights, weeklyBps } = queue
+    assert.equal(typeof commitQueue({ queue: 'main', actor: 'reader', key: 'auto-' + revision, expected: revision, preview: false, change: 'order',
+      order: [...'ABCDEFT'], holds, weights, weeklyBps }, writer), 'object')
+  }
+  const hold = (key, more) => deferTicket({ ...planner, key, revision: ticket.revision, reason: 'needs release 5', reviewAtMs: 1e9, end, ...more }, tickets)
+  const check = () => checkDeferrals(planner, { observe: async asked => ({ end: asked, receipt: 'deploy' }) }, tickets)
+  const ask = restore => restoreRank({ queue: 'main', actor: 'reader', work: 'T', ticket: id, restore }, writer)
+
+  const versions = [hold('z').version, hold('a').version]
+  demote()
+  const { restore } = await check()
+  assert.deepEqual(restore, { version: versions[1], rank: 3, decision: 'p1' })
+  lost = true
+  assert.equal(ask(restore), 'unavailable')
+  assert.equal(queue.order.join(''), 'ABCTDEF')
+  demote()
+  assert.deepEqual(await check(), { status: 'checked', ended: [], waiting: [] })
+  assert.equal(ask({ ...restore, version: versions[0] }), 'stale')
+  assert.equal(ask(restore).restored.version, versions[1])
+  assert.equal(queue.order.join(''), 'ABCDEFT')
+
+  // Receipts from before positions, with a link that another change cut: nobody guesses, and nothing moves.
+  for (const receipt of ticket.deferralReceipts.values()) delete receipt.position
+  ticket.deferralReceipts.get('a').intent.revision = 'other'
+  for (const receipt of ticket.deferralReceipts.values()) delete receipt.ended.settled
+  const { nextCheckAtMs, ...open } = await check()
+  assert.deepEqual([open, nextCheckAtMs], [{ status: 'checked', ended: [], waiting: [], unclear: [versions[0]] }, 300_000])
+  assert.deepEqual([hold('new'), ask({ ...restore, version: versions[0] }), queue.order.join('')], [{ status: 'uncertain' }, 'stale', 'ABCDEFT'])
+
+  // A person decides, so the old question is over. The receipt of the next hold gets lost while it is held.
+  ticket.priority = { ...ticket.priority, rank: 6, decision: 'p2' }
+  const { version } = hold('next'), receipt = ticket.deferralReceipts.get('next'), own = { version, rank: 6, decision: 'p2' }
+  ticket.deferralReceipts.delete('next')
+  const ended = await check()
+  assert.deepEqual([ended.ended, ended.unclear, ended.restore, ticket.deferrals, currentProposal(ticket)], [[version], [version], undefined, [], undefined])
+  assert.equal(ask(own), 'stale')
+  // The owner of the record puts the original request back, with the end that the check saved.
+  const [key, saved] = [...ticket.deferralReceipts].find(([, { rebuilt }]) => rebuilt)
+  ticket.deferralReceipts.delete(key)
+  ticket.deferralReceipts.set('next', { ...receipt, ended: saved.ended })
+  assert.deepEqual((await check()).restore, own)
+  assert.equal(ask(own).restored.outcome, 'applied')
+  assert.deepEqual(await check(), { status: 'checked', ended: [], waiting: [] })
+
+  // Three returns were missed and the queue applied the second one. A link says that the third is older than the first.
+  ticket.priority = { ...ticket.priority, rank: 6, decision: 'p3' }
+  const three = []
+  for (const key of ['one', 'two', 'three']) {
+    three.push(hold(key).version)
+    await check()
+  }
+  ticket.priority = { ...ticket.priority, applied: { ...id, version: three[1], decision: 'p3' } }
+  ticket.deferralReceipts.get('one').intent.revision = three[2]
+  const { unclear, restore: none } = await check()
+  assert.deepEqual([unclear.toSorted(), none, ask({ version: three[2], rank: 6, decision: 'p3' })], [[three[0], three[2]].toSorted(), undefined, 'stale'])
+
+  // Before the update, the older version applied the first of two overlapping holds, because its key came last.
+  ticket.priority = { ...ticket.priority, rank: 3, decision: 'p4' }
+  const pair = [hold('zz').version, hold('aa').version]
+  for (const key of ['zz', 'aa']) delete ticket.deferralReceipts.get(key).position
+  await check()
+  older = lost = true
+  assert.equal(ask({ version: pair[0], rank: 3, decision: 'p4' }), 'unavailable')
+  assert.equal(queue.order.join(''), 'ABCTDEF')
+  demote()
+  older = false
+  const after = await check()
+  assert.deepEqual([after.unclear, after.restore, ask({ version: pair[1], rank: 3, decision: 'p4' })], [[pair[1]], undefined, 'stale'])
+  assert.equal(queue.order.join(''), 'ABCDEFT')
+
+  // The older version also copied that used rank into one more hold. Renewing it after the update never returns the rank.
+  ticket.priority = { ...ticket.priority, rank: 3, decision: 'p5' }
+  const used = hold('used').version
+  await check()
+  const copied = hold('copied').version
+  for (const key of ['used', 'copied']) delete ticket.deferralReceipts.get(key).position
+  ticket.deferralReceipts.get('used').ended.settled = true
+  ticket.priority = { ...ticket.priority, applied: { ...id, version: used, decision: 'p5' } }
+  const renewed = hold('renewed', { replaces: copied }).version, late = await check()
+  assert.deepEqual([late.unclear, late.restore, ask({ version: renewed, rank: 3, decision: 'p5' })], [[renewed], undefined, 'stale'])
+  assert.equal(queue.order.join(''), 'ABCDEFT')
+
+  // The key of a later hold loaded first, so the older version settled its rank together with the applied one. It is still owed.
+  ticket.priority = { ...ticket.priority, rank: 3, decision: 'p6' }
+  const { version: paid } = hold('q'), { restore: back } = await check()
+  assert.equal(ask(back).restored.version, paid)
+  demote()
+  const { version: owed } = hold('b')
+  await check()
+  for (const key of ['q', 'b']) {
+    const receipt = ticket.deferralReceipts.get(key)
+    delete receipt.position
+    receipt.ended.settled = true
+  }
+  const kept = await check()
+  assert.deepEqual([kept.unclear, kept.restore, hold('more'), ask({ version: owed, rank: 6, decision: 'p6' })], [[owed], undefined, { status: 'uncertain' }, 'stale'])
+  assert.equal(queue.order.join(''), 'ABCDEFT')
+
+  // An old receipt and the one of an open hold got lost. The renewal is newer than the applied one, so its rank is still owed.
+  ticket.priority = { ...ticket.priority, rank: 3, decision: 'p7' }
+  hold('early')
+  const { restore: due } = await check()
+  assert.equal(ask(due).restored.version, due.version)
+  demote()
+  const gone = hold('gone').version
+  for (const key of ['z', 'gone']) assert.ok(ticket.deferralReceipts.delete(key))
+  const kin = hold('kin', { replaces: gone }).version, left = await check()
+  assert.deepEqual([left.unclear, left.restore, ask({ version: kin, rank: 6, decision: 'p7' })], [[kin], undefined, 'stale'])
+  assert.equal(queue.order.join(''), 'ABCDEFT')
 }
 
 // Installed Tickets and Queue. The journal, release source and writer lock are simulated.
