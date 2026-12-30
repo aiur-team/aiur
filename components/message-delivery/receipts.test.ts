@@ -637,3 +637,212 @@ test('held messages, pings, expired grants and incomplete journals never manufac
     assert.equal(readReceipt(x, { ...snapshot, saved: { ...persisted, deliveredAtMs: 4 } }), 'unavailable')
   }
 })
+
+/** What an authenticated host saw in the input of one turn: the digest of the whole text that arrived there. */
+const pulled = { key: x, kind: 'pulled', turn: 't1', atMs: 6, received: 'd1' } as const
+const fix = { key: x, kind: 'accepted', turn: 't1', task: 'fix' } as const
+
+/** A message that never left its origin. No body was sent, by a ping at 5 or a hold at 5. */
+function waiting(start: 'ping' | 'mute' | 'owner' | 'replaced') {
+  const host = fixture()
+  host.live.target = 'idle'
+  host.live.settings.mode = start === 'ping' ? 'async' : start === 'mute' ? 'mute' : 'sync'
+  host.live.hold = start === 'owner'
+  if (start === 'replaced') host.live.current = y
+  assert.equal(status(deliver(submit, host.connect())).receipt, 'held')
+  assert.equal(host.sent.length, Number(start === 'ping'))
+  return host
+}
+
+test('a full read at 6 after a ping or hold at 5 counts once, and acceptance needs its own evidence', () => {
+  for (const start of ['ping', 'mute', 'owner', 'replaced'] as const) {
+    const { live, connect, journal, sent } = waiting(start), before = structuredClone(sent)
+    live.nowMs = 8
+    live.observations = [pulled]
+    const saved = structuredClone([...journal.values()][0]!)
+    assert.deepEqual(readReceipt(x, { ...live, lookup: 'existing', saved }), { receipt: 'consumed', missed: false }, start)
+    assert.deepEqual([...journal.values()], [saved])
+    const seen = status(deliver(inspect, connect()))
+    assert.deepEqual([seen.receipt, seen.turn, seen.missed, seen.acceptedTask], ['consumed', 't1', false, undefined], start)
+    // Replays, a later reread and facts about a body that nobody sent change nothing.
+    live.nowMs = 9
+    for (const facts of [[], [pulled, pulled], [{ ...pulled, turn: 't2', atMs: 9 }], [{ ...pulled, atMs: 9 }], [queued, endpoint, failed, superseded, { ...consumed, turn: 't2' }],
+      [{ ...fix, turn: 't2' }], [{ ...fix, key: y }]] as Observation[][]) {
+      live.observations = facts
+      assert.deepEqual(status(deliver(inspect, connect())), seen, JSON.stringify(facts))
+    }
+    live.observations = [fix]
+    assert.deepEqual(status(deliver(inspect, connect())), { ...seen, acceptedTask: 'fix' })
+    // Restored attention, a new grant and another worker cannot send what was read.
+    Object.assign(live, { observations: [], hold: false, current: x, target: 'active', nowMs: 11 })
+    live.settings = { ...live.settings, mode: 'steer' }
+    assert.deepEqual(status(deliver(submit, connect())), { ...seen, acceptedTask: 'fix' })
+    live.origin = live.current = y
+    assert.equal(deliver({ ...submit, ...y }, connect()), 'conflict')
+    assert.deepEqual(sent, before)
+  }
+})
+
+test('only the whole message in the exact turn counts. A call, a preview, a sibling or a wrong time does not', () => {
+  for (const start of ['ping', 'mute'] as const) {
+    const { live, connect } = waiting(start)
+    live.nowMs = 8
+    const others = (Object.keys(x) as (keyof Direction)[]).map(field =>
+      ({ ...pulled, key: { ...x, [field]: typeof x[field] === 'boolean' ? false : 'other' } }))
+    const facts = [...others, { ...pulled, key: y }, { ...pulled, received: 'preview' }, { ...pulled, received: '' },
+      { ...pulled, received: undefined }, { ...pulled, turn: ' ' }, { ...pulled, turn: undefined },
+      ...[4, 9, 6.5, NaN, -1, undefined].map(atMs => ({ ...pulled, atMs })), consumed, { ...consumed, received: 'd1' }, endpoint, queued, fix] as Observation[]
+    for (const fact of facts) {
+      live.observations = [fact]
+      const result = status(deliver(inspect, connect()))
+      assert.deepEqual([result.receipt, result.turn, result.acceptedTask], ['held', undefined, undefined], JSON.stringify(fact))
+    }
+    live.observations = facts
+    assert.equal(status(deliver(inspect, connect())).receipt, 'held')
+    // The first and the last moment count.
+    for (const atMs of [5, 8]) {
+      const saved = waiting(start)
+      saved.live.nowMs = 8
+      saved.live.observations = [{ ...pulled, atMs }]
+      assert.equal(status(deliver(inspect, saved.connect())).turn, 't1')
+    }
+  }
+})
+
+test('a full read keeps the original deadline, and lost access hides it without losing it', () => {
+  for (const [atMs, checked, missed] of [[9, 12, false], [10, 12, false], [11, 12, true], [9, 10, true]] as const) {
+    const { live, connect } = waiting('ping')
+    live.readByMs = 30
+    if (checked === 10) {
+      live.nowMs = 10
+      assert.equal(status(deliver(inspect, connect())).missed, true)
+    }
+    Object.assign(live, { nowMs: 12, readUntilMs: 12, sendUntilMs: 12, current: y, observations: [{ ...pulled, atMs }] })
+    assert.equal(deliver(inspect, connect()), 'locked')
+    Object.assign(live, { nowMs: 13, readUntilMs: 20, observations: [] })
+    const seen = status(deliver(inspect, connect()))
+    assert.deepEqual([seen.receipt, seen.turn, seen.missed], ['consumed', 't1', missed], String(atMs))
+  }
+})
+
+test('two turns at the first moment leave a conflict that keeps the missed deadline and never sends', () => {
+  for (const [checked, now, missed] of [[8, 9, false], [8, 12, true], [10, 9, true]] as const) {
+    const { live, connect, journal, sent } = waiting('mute')
+    live.nowMs = checked
+    deliver(inspect, connect())
+    Object.assign(live, { nowMs: now, observations: [pulled, { ...pulled, turn: 't2' }] })
+    assert.equal(deliver(inspect, connect()), 'conflict')
+    assert.deepEqual([...journal.values()][0]?.status, { receipt: 'conflict', missed })
+    Object.assign(live, { target: 'active', observations: [pulled] })
+    live.settings = { ...live.settings, mode: 'sync' }
+    assert.equal(deliver(submit, connect()), 'conflict')
+    assert.deepEqual(sent, [])
+  }
+})
+
+test('an old hold without a time stays unresolved, and a damaged record is never repaired by a read', () => {
+  const { live, connect, journal } = waiting('mute')
+  const [id, saved] = [...journal.entries()][0]!
+  assert.ok(saved)
+  live.nowMs = 8
+  live.observations = [pulled]
+  const { heldAtMs, ...legacy } = saved
+  assert.equal(heldAtMs, 5)
+  journal.set(id, legacy)
+  assert.equal(status(deliver(inspect, connect())).receipt, 'held')
+  assert.equal([...journal.values()][0]?.heldAtMs, undefined)
+  const read = { ...saved, consumedAtMs: 6, status: { ...saved.status, receipt: 'consumed', turn: 't1' } } as typeof saved
+  const snapshot: ReceiptSnapshot = { ...live, lookup: 'existing', saved: read, observations: [] }
+  assert.deepEqual(readReceipt(x, snapshot), { receipt: 'consumed', missed: false })
+  for (const patch of [{ heldAtMs: 9 }, { heldAtMs: NaN }, { heldAtMs: 7 }, { heldAtMs: undefined }, { consumedAtMs: 9 }, { consumedAtMs: 6.5 }, { consumedAtMs: undefined },
+    { status: { ...read.status, turn: undefined } }, { status: { ...read.status, turn: ' ' } }])
+    assert.equal(readReceipt(x, { ...snapshot, saved: { ...read, ...patch } as typeof saved }), 'unavailable', JSON.stringify(patch))
+  for (const wrong of [9, NaN]) assert.equal(readReceipt(x, { ...snapshot, saved: { ...saved, heldAtMs: wrong } }), 'unavailable')
+})
+
+test('a read cannot settle a body that was sent, and a read before the first decision neither counts nor blocks it', () => {
+  const issued = fixture()
+  deliver(submit, issued.connect())
+  issued.live.nowMs = 8
+  issued.live.observations = [pulled, fix]
+  assert.deepEqual([status(deliver(inspect, issued.connect()))].map(s => [s.receipt, s.turn, s.acceptedTask]), [['unknown', undefined, undefined]])
+  issued.live.observations = [{ ...consumed, turn: 't2', atMs: 8 }]
+  assert.equal(status(deliver(inspect, issued.connect())).turn, 't2')
+
+  const early = fixture()
+  early.live.observations = [{ ...pulled, atMs: 4 }]
+  early.live.adapter.queue = false
+  assert.equal(deliver(submit, early.connect()), 'unavailable')
+  early.live.adapter.queue = true
+  assert.equal(status(deliver(submit, early.connect())).receipt, 'unknown')
+  assert.equal(early.sent.length, 1)
+  // Evidence of a body with no issuance still stops the send.
+  early.journal.clear()
+  early.live.observations = [{ ...pulled, atMs: 4 }, endpoint]
+  assert.equal(deliver(submit, early.connect()), 'conflict')
+  assert.equal(early.sent.length, 1)
+})
+
+// A bounded replay. The names say what really happened. The answers follow from the promise, not from the code.
+const happened = {
+  first: pulled, reread: { ...pulled, turn: 't2', atMs: 8 }, late: { ...pulled, turn: 't3', atMs: 11 }, twin: { ...pulled, turn: 't4' },
+  early: { ...pulled, atMs: 4 }, sibling: { ...pulled, key: y }, preview: { ...pulled, received: 'preview' },
+  endpoint: { key: x, kind: 'delivered', atMs: 6 }, wake: consumed, accept: fix,
+} satisfies { [name: string]: Observation }
+type Name = keyof typeof happened
+const reads: Partial<Record<Name, [turn: string, atMs: number]>> = { first: ['t1', 6], reread: ['t2', 8], late: ['t3', 11], twin: ['t4', 6] }
+
+/** Deadline 10, checked at 12. The first proven read stays. Two turns at its exact time leave no turn. */
+function promised(batches: Name[][], known: boolean) {
+  let turn = '', at = 0, missed = false, task: string | undefined, disputed = false
+  for (const batch of batches) {
+    const found = known ? batch.flatMap(name => reads[name] ? [reads[name]] : []).sort((a, b) => a[1] - b[1]) : []
+    if (!turn && found[0]) [turn, at] = found[0]
+    if (found.some(([other, time]) => time === at && other !== turn)) disputed = true
+    missed ||= !turn || at > 10
+    if (turn === 't1' && batch.includes('accept')) task = 'fix'
+  }
+  return disputed ? 'conflict' : { receipt: turn ? 'consumed' : 'held', turn: turn || undefined, task, missed }
+}
+
+function replay(host: (fact: Observation) => Observation) {
+  const names = Object.keys(happened) as Name[], orders: Name[][] = names.map(a => [a])
+  for (const a of names) for (const b of names) if (a !== b) {
+    orders.push([a, b])
+    for (const c of names) if (c !== a && c !== b) orders.push([a, b, c])
+  }
+  const count = { cases: 0, read: 0, held: 0, conflict: 0 }
+  for (const start of ['ping', 'mute', 'legacy'] as const) for (const order of orders) for (const batches of [[order], order.map(name => [name])]) {
+    const { live, connect, journal, sent } = waiting(start === 'ping' ? 'ping' : 'mute')
+    if (start === 'legacy') for (const record of journal.values()) delete record?.heldAtMs
+    live.nowMs = 12
+    let result: unknown
+    // Each check reopens the saved record. A second check of the last batch is a retry.
+    for (const batch of [...batches, batches.at(-1)!]) {
+      live.observations = batch.map(name => host(happened[name]))
+      const seen = deliver(inspect, connect())
+      result = typeof seen === 'object' ? { receipt: seen.receipt, turn: seen.turn, task: seen.acceptedTask, missed: seen.missed } : seen
+    }
+    const expected = promised([...batches, batches.at(-1)!], start !== 'legacy')
+    assert.deepEqual(result, expected, [start, ...batches.map(b => b.join('+'))].join(' '))
+    assert.equal(sent.length, Number(start === 'ping'))
+    count.cases++
+    count[typeof expected === 'string' ? 'conflict' : expected.turn ? 'read' : 'held']++
+  }
+  return count
+}
+
+test('bounded replay of 4,920 histories. A host with the wrong clock, key or witness breaks the promise', () => {
+  // By hand: 820 orders, three starts, whole or split. 2 × (4 + 92) meet both turns at 6. 1,640 old holds and 4 × 156 orders have no proven read.
+  assert.deepEqual(replay(fact => fact), { cases: 4920, read: 2464, held: 2264, conflict: 192 })
+  const lookupTime = (fact: Observation) => fact.kind === 'pulled' ? { ...fact, atMs: 12 } : fact
+  const anyWorker = (fact: Observation) => ({ ...fact, key: x })
+  const callOnly = (fact: Observation) => fact.kind === 'pulled' ? { ...fact, received: x.digest } : fact
+  const wakeIsRead = (fact: Observation) => fact.kind === 'consumed' ? { ...fact, kind: 'pulled' as const, received: x.digest } : fact
+  const readIsTask = (fact: Observation) => fact.kind === 'pulled' ? { ...fix, turn: fact.turn, key: fact.key } : fact
+  assert.throws(() => replay(lookupTime), /ping first/)
+  assert.throws(() => replay(anyWorker), /ping sibling/)
+  assert.throws(() => replay(callOnly), /ping preview/)
+  assert.throws(() => replay(wakeIsRead), /ping wake/)
+  assert.throws(() => replay(readIsTask), /ping first/)
+})

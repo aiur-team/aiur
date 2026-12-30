@@ -8,12 +8,17 @@ export type Direction = Readonly<{
   addressed: boolean, fromAgent: boolean
 }>
 
-/** Authenticated endpoint or turn evidence. atMs is the event time, not the time of the lookup. */
+/**
+ * Authenticated endpoint or turn evidence. atMs is the event time, not the time of the lookup.
+ * pulled reports a message that the turn fetched from its origin itself. received is the digest that the witness computed over
+ * the text in the input of that exact turn. A tool call, a page that was disclosed, a preview or a cursor is no such witness.
+ */
 export type Observation = { key: Direction } & (
   | { kind: 'queued' }
   | { kind: 'delivered', atMs: number }
   | { kind: 'failed' | 'superseded', atMs: number }
   | { kind: 'consumed', turn: string, atMs: number }
+  | { kind: 'pulled', turn: string, atMs: number, received: string }
   | { kind: 'accepted', turn: string, task: string }
 )
 
@@ -33,6 +38,8 @@ type Record = {
   key: Direction, readByMs: number
   status: Status | { receipt: 'conflict', missed: boolean, turn?: never, acceptedTask?: never }
   issued?: { action: Action, atMs: number }
+  /** When the hold was decided. Older records lack it, so no read can settle them. */
+  heldAtMs?: number
   deliveredAtMs?: number
   consumedAtMs?: number
 }
@@ -86,6 +93,23 @@ function valid(direction: Direction) {
     typeof addressed === 'boolean' && typeof fromAgent === 'boolean'
 }
 
+/** The time since which only a read by the turn itself can deliver this message. A ping or a hold carries no body. */
+const quietSince = ({ issued, heldAtMs }: Record) => !issued ? heldAtMs : issued.action === 'ping' ? issued.atMs : undefined
+
+/** The first proven full read. A saved one stays. Two turns at its exact time prove neither. */
+function firstRead(saved: Record, { nowMs, observations }: Pick<DeliveryState, 'nowMs' | 'observations'>) {
+  const { key, consumedAtMs, status } = saved, since = quietSince(saved)
+  if (since === undefined) return
+  const reads: { turn: string, atMs: number }[] = []
+  for (const fact of observations) {
+    if (fact.kind === 'pulled' && same(key, fact.key) && fact.received === key.digest && text(fact.turn) &&
+        time(fact.atMs) && fact.atMs >= since && fact.atMs <= nowMs) reads.push(fact)
+  }
+  const first = status.turn && time(consumedAtMs) ? { turn: status.turn, atMs: consumedAtMs } :
+    reads.reduce<typeof reads[number] | undefined>((a, b) => a && a.atMs <= b.atMs ? a : b, undefined)
+  return first && reads.some(({ turn, atMs }) => atMs === first.atMs && turn !== first.turn) ? 'conflict' : first
+}
+
 function observe(saved: Record, state: Pick<DeliveryState, 'nowMs' | 'observations'>): Record {
   const { issued, key, readByMs } = saved
   const status = { ...saved.status }
@@ -121,17 +145,25 @@ function observe(saved: Record, state: Pick<DeliveryState, 'nowMs' | 'observatio
         status.missed ||= fact.atMs > readByMs
       }
     }
-    // A receipt batch can arrive in any order. Resolve its consuming turn before task acceptance.
-    if (status.turn && !status.taskConflict) {
-      for (const fact of state.observations) {
-        if (fact.kind === 'accepted' && status.turn === fact.turn && text(fact.task) && same(key, fact.key)) {
-          if (status.acceptedTask && status.acceptedTask !== fact.task) {
-            delete status.acceptedTask
-            status.taskConflict = true
-            break
-          }
-          status.acceptedTask = fact.task
+  }
+  const read = firstRead(saved, state)
+  if (read === 'conflict') return { key, readByMs, issued, status: { receipt: 'conflict', missed: status.missed || overdue } }
+  if (read) {
+    status.receipt = 'consumed'
+    status.turn = read.turn
+    consumedAtMs = read.atMs
+    status.missed ||= read.atMs > readByMs
+  }
+  // A receipt batch can arrive in any order. Resolve its consuming turn before task acceptance.
+  if (status.turn && !status.taskConflict) {
+    for (const fact of state.observations) {
+      if (fact.kind === 'accepted' && status.turn === fact.turn && text(fact.task) && same(key, fact.key)) {
+        if (status.acceptedTask && status.acceptedTask !== fact.task) {
+          delete status.acceptedTask
+          status.taskConflict = true
+          break
         }
+        status.acceptedTask = fact.task
       }
     }
   }
@@ -143,12 +175,16 @@ function observe(saved: Record, state: Pick<DeliveryState, 'nowMs' | 'observatio
 export type ReceiptSnapshot = Pick<DeliveryState, 'lookup' | 'saved' | 'origin' | 'nowMs' | 'readUntilMs' | 'observations'>
 
 function complete(saved: Record, nowMs: number) {
-  const { issued, readByMs, status, deliveredAtMs, consumedAtMs } = saved
+  const { issued, readByMs, status, heldAtMs, deliveredAtMs, consumedAtMs } = saved
   if (!time(readByMs) || typeof status.missed !== 'boolean') return false
   if (status.receipt === 'conflict') return true
   if (issued && (!time(issued.atMs) || issued.atMs > nowMs)) return false
   if (status.receipt !== 'consumed' && (status.turn !== undefined || status.acceptedTask !== undefined)) return false
+  if (heldAtMs !== undefined && (!time(heldAtMs) || heldAtMs > nowMs)) return false
   if (status.receipt === 'held') return !issued || issued.action === 'ping'
+  const since = quietSince(saved)
+  if (status.receipt === 'consumed' && since !== undefined)
+    return !!status.turn && text(status.turn) && time(consumedAtMs) && consumedAtMs >= since && consumedAtMs <= nowMs
   if (!issued || !['wake', 'queue', 'steer', 'nextTurn'].includes(issued.action)) return false
 
   if (status.receipt === 'consumed')
@@ -191,15 +227,17 @@ function decide(key: Direction, revision: number, operation: Submission['operati
   if (saved && (saved.issued || saved.status.receipt !== 'unknown') && !complete(saved,nowMs))
     return { result: read ? 'unavailable' : 'locked' }
   const prior = saved && observe(saved, state)
+  // A hold, a proven read or a conflict is final for sending. Only an unissued preview is still open.
+  const settled = !!prior && (!!prior.issued || prior.status.receipt !== 'unknown')
   // Missing issuance history cannot justify a second send, even after a change of session or access.
-  if (!prior?.issued && prior?.status.receipt !== 'held' &&
-      state.observations.some(fact => directionId(key) === directionId(fact.key))) {
+  // A read by the turn itself comes from the origin and says nothing about an earlier send.
+  if (!settled && state.observations.some(fact => fact.kind !== 'pulled' && directionId(key) === directionId(fact.key))) {
     return { result: read ? 'conflict' : 'locked', save: { key, readByMs,
       status: { receipt: 'conflict', missed: prior?.status.missed || nowMs >= readByMs } } }
   }
   if (!read) return { result: 'locked', save: prior }
   if (prior?.status.receipt === 'conflict') return { result: 'conflict', save: prior }
-  if (prior?.issued || prior?.status.receipt === 'held') return { result: prior.status, save: prior }
+  if (settled) return { result: prior.status, save: prior }
   if (operation === 'reconcile') {
     return { result: prior?.status ?? 'unavailable', save: prior }
   }
@@ -225,6 +263,7 @@ function decide(key: Direction, revision: number, operation: Submission['operati
   if (replaced || state.hold || preview.reason === 'quiet' ||
       preview.reason === 'explicit read' || preview.reason === 'agent broadcast') {
     status.receipt = 'held'
+    save.heldAtMs = nowMs
     if (replaced) status.reason = 'assignment changed'
     else if (state.hold) status.reason = 'held by owner'
     return { result: status, save }
@@ -241,7 +280,8 @@ function decide(key: Direction, revision: number, operation: Submission['operati
 
 /**
  * Submit once or reconcile without sending. A new dispatch stays unknown until an authenticated
- * observation arrives. Failed or superseded attempts stay final. Contradictory evidence returns
+ * observation arrives. A held or pinged message can still be consumed by a proven full read.
+ * Failed or superseded attempts stay final. Contradictory evidence returns
  * conflict without attributing a turn. A replay reports the original wake without issuing another.
  */
 export function deliver(input: Submission, store: DeliveryStore): Result {
