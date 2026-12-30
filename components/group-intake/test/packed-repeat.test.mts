@@ -218,7 +218,7 @@ test('installed logins open, raise and repair a repeated fault once through a ra
     return JSON.parse(child.stdout)
   }
   const intake = (...args: string[]) => run('outcomes.mts', 'settings.json', ...args), repeat = (...args: string[]) => run('repeat.mjs', ...args)
-  const race = <T = Repeat>(...args: string[]) => new Promise<T>((done, fail) => {
+  const race = <T = Repeat,>(...args: string[]) => new Promise<T>((done, fail) => {
     const child = spawn(process.execPath, ['repeat.mjs', ...args], options)
     let out = ''
     child.stdout.on('data', part => { out += part })
