@@ -9,6 +9,7 @@ import { test, type TestContext } from 'node:test'
 import { approvedClient, connection, guardTurn } from './app-server.mts'
 import { fixture, observer } from './fixture-io.mts'
 import { reply, model } from './local-responses.mts'
+import { lostStart } from './native.mts'
 import { availableProfile, claimRun, privateProfile, readPlan, TrialHold } from './supervised.mts'
 
 function trialData() {
@@ -151,6 +152,40 @@ if (import.meta.main && process.argv.length > 2 && process.argv[2] !== '--offlin
   assert.deepEqual(process.argv.slice(2), ['--offline'])
   await main()
 } else {
+  test('only a matching withheld start reply can save the observed proof, in either arrival order', async t => {
+    const start = { id: 'turn', rootTurnId: 'turn', items: [], itemsView: 'notLoaded',
+      status: 'inProgress', error: null, startedAt: null, completedAt: null, durationMs: null }
+    for (const before of [true, false]) {
+      const { dir, job } = fresh(t)
+      const { account, model, role, route, revision, deadlineMs, limitRef } = job
+      const witness = { binding: { attempt: 'first', account, model, role, route }, inputHash: revision,
+        revision, deadlineMs, limitRef, threadId: 'thread', turnId: before ? 'turn' : '',
+        exclusive: true, fromStart: true, nextCursor: null, exit: 0, finishedMs: Date.now() }
+      const proof = join(dir, 'proof')
+      const reply = lostStart()
+      const reject = (other: ReturnType<typeof lostStart>) => {
+        assert.throws(() => other.save(dir, { job, witness }), /withheld start reply/)
+        assert(!existsSync(proof))
+      }
+      assert.equal(reply.dropped, false)
+      reject(reply)
+      await assert.rejects(Promise.resolve({ turn: start }).then(reply.drop), /^Error: Drop the start reply/)
+      assert.equal(reply.dropped, true)
+      if (!before) reject(reply)
+      witness.turnId = 'turn'
+      for (const wrong of [null, {}, { turn: null }, { turn: {} },
+        { turn: { ...start, id: 'another' } }, { turn: { ...start, id: 'another', rootTurnId: 'another' } },
+        { turn: { ...start, rootTurnId: 'another' } }, { turn: { ...start, status: 'failed' } },
+        { turn: { ...start, error: 'rejected' } }]) {
+        const other = lostStart()
+        assert.throws(() => other.drop(wrong), /^Error: Drop the start reply/)
+        reject(other)
+      }
+      reply.save(dir, { job, witness })
+      assert.deepEqual(JSON.parse(readFileSync(proof, 'utf8')), { job, witness })
+    }
+  })
+
   test('an explicit subscription probe without a profile refuses instead of running tests', () => {
     const call = spawnSync(process.execPath, [import.meta.filename, '--check-subscription'], {
       encoding: 'utf8', timeout: 5000, env: { PATH: process.env.PATH },
@@ -297,12 +332,21 @@ if (import.meta.main && process.argv.length > 2 && process.argv[2] !== '--offlin
 
   test('a preflight that takes ten seconds cannot authorize work', async t => {
     t.mock.timers.enable({ apis: ['Date'], now: Date.now() })
-    const { rpc } = trialData()
-    const slow = { async call(method: string) {
-      if (method === 'account/rateLimits/read') t.mock.timers.tick(10_000)
-      return rpc.call(method)
-    } }
-    await assert.rejects(() => readPlan(slow, 5_000), /stale allowance/)
+    let elapsed = 0
+    t.mock.method(performance, 'now', () => elapsed)
+    for (const clock of ['wall', 'elapsed']) {
+      const { rpc } = trialData()
+      const advance = (ms: number) => clock === 'wall' ? t.mock.timers.tick(ms) : elapsed += ms
+      const slow = (delay: number) => ({ async call(method: string) {
+        if (method === 'account/rateLimits/read') advance(delay)
+        return rpc.call(method)
+      } })
+      await assert.rejects(() => readPlan(slow(10_000), 5_000), /stale allowance/)
+      const grant = await readPlan(slow(9_999), 5_000)
+      assert.equal(grant.current(), true)
+      advance(1)
+      assert.equal(grant.current(), false)
+    }
   })
 
   test('an ordinary subscription with one current allowance window can be checked without a turn', async () => {
