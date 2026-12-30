@@ -154,6 +154,43 @@ Run `node scripts/packages/check.mts --all` to audit all libraries. It installs 
 
 Keep the [synthetic fixture](components/group-testing/test/consumer.test.ts) for the test harness itself. For delivery, exercise the [owner’s smallest job](docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/INDEPENDENT.md) and report [installation, types, emitted files and effects](docs/research/2026-12-26-component-packaging/README.md#what-a-clean-consumer-must-establish) separately.
 
+### Reproduce a private handoff
+
+Name the owners explicitly in `pack.mts`. Each compiles separately so adding Tracker cannot reorder Build Order's declaration unions. Required dependencies join the output automatically. Name optional peers only for entries that use them. The imported CI packer and `--all` batch their compiler inputs. A passing check on those archives covers only their exact digests.
+
+Use the approved clean V1 commit and [isolated tools](#check-the-changed-components). Pin the full commit, platform, Node and npm versions, `.github/ci/package-lock.json`, selected entries and complete artifact list in the handoff manifest. One Linux recipe uses Node 24.22.3, npm 11.19.1, TypeScript 5.9.3 and `@types/node` 24.10.0. Record the packer's filename, size and SHA-512 integrity for every tarball. All builds share `0.0.0-local`. Keep these private and offline.
+
+To check repeatability, build the same owner alone and with another owner in fresh private directories. Set `reviewed` to the approved commit and `integrities` to a separately approved JSON map of exact filenames to `sha512-…` values for the pair. Check the full set before installing.
+
+```bash
+set -eu
+test "$(git rev-parse HEAD)" = "$reviewed"
+test -z "$(git status --porcelain --ignored)"
+solo=$(mktemp -d)
+pair=$(mktemp -d)
+(umask 022 && node scripts/packages/pack.mts "$solo" group-build-order)
+(umask 077 && node scripts/packages/pack.mts "$pair" group-tracker group-build-order)
+cmp "$solo/aiur-group-build-order-0.0.0-local.tgz" "$pair/aiur-group-build-order-0.0.0-local.tgz"
+node --input-type=module - "$pair" "$integrities" <<'JS'
+import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { lstatSync, readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+const [, , dir, manifest] = process.argv
+const expected = JSON.parse(readFileSync(manifest, 'utf8'))
+assert.deepEqual(readdirSync(dir).sort(), Object.keys(expected).sort())
+for (const [name, integrity] of Object.entries(expected)) {
+  const file = join(dir, name)
+  assert(lstatSync(file).isFile())
+  assert.equal('sha512-' + createHash('sha512').update(readFileSync(file)).digest('base64'), integrity)
+}
+JS
+```
+
+Stop on any mismatch. Keep tarballs outside source control and never publish them. Install from the verified local archive paths with `npm install --offline --ignore-scripts --no-fund --no-audit` or the host's pinned pnpm 10.33.0 using `pnpm add --offline --ignore-scripts`. Compare the host lockfile's integrity entries with the independently approved digests.
+
+If the host requires vendoring, review the complete unpacked files against the independently verified archives. Retain the source commit, a manifest of every file path and digest, package metadata, license and notices. Keep every file unmodified. Replay the [installed caller](scripts/packages/cases/creator-order.handoff.test.mjs) including denial and rollback on those bytes. Update or restore the entire set together, including the matching manifest and lockfile. Repeat the caller before enabling the new or restored version.
+
 ### Keep source and installation claims separate
 
 - A new ticket can add code before it has an installable entry. The job lists it under `unpacked` and still runs the source, type, test and model checks. Keep the owner manifest with a maintainer when the ticket allows only source and test.

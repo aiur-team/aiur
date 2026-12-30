@@ -1,8 +1,71 @@
 import assert from 'node:assert/strict'
-import { execFile } from 'node:child_process'
+import { execFile, execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { test } from 'node:test'
 import { promisify } from 'node:util'
 import { checkConsumers, waitForInstall } from '../scripts/packages/installs.mts'
+
+test('named handoffs keep the same archive across selections and masks while --all batches compilation', t => {
+  const root = mkdtempSync(join(tmpdir(), 'aiur pack-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const scripts = join(root, 'scripts/packages')
+  mkdirSync(scripts, { recursive: true })
+  mkdirSync(join(root, 'scripts/api-docs'))
+  for (const file of ['pack.mts', 'index.mts', 'consumer-types.mts', 'installs.mts', '../api-docs.mts'])
+    copyFileSync(join(import.meta.dirname, '../scripts/packages', file), join(scripts, file))
+  // Keep the real CLI, inventory and npm. Simulate a compiler whose declaration reflects its input set.
+  writeFileSync(join(root, 'scripts/api-docs/inspect.mts'), 'export const ts = {}, inspect = null, compilerVersion = "fixture"')
+  writeFileSync(join(scripts, 'compile.mts'), `
+    export function compile(owners, selected) {
+      const names = selected.map(owner => owner.slug).join(',')
+      return new Map(selected.flatMap(({ slug }) => [
+        [slug + '/dist/id.js', 'export const id = 1'],
+        [slug + '/dist/id.d.ts', 'export type Inputs = ' + JSON.stringify(names)],
+      ]))
+    }
+  `)
+  for (const file of ['LICENSE', 'NOTICE']) writeFileSync(join(root, file), file, { mode: 0o600 })
+  const version = '0.0.0-local'
+  function owner(name, dependencies = {}) {
+    const dir = join(root, 'components', name)
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'id.ts'), 'export const id = 1')
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({
+      name: '@aiur/' + name, version, private: true, license: 'Apache-2.0', type: 'module', dependencies,
+      files: ['dist/id.js', 'dist/id.d.ts', 'NOTICE'],
+      exports: { './id': { types: './dist/id.d.ts', import: './dist/id.js' } },
+    }))
+  }
+  owner('core')
+  owner('widget', { '@aiur/core': version })
+  owner('other')
+  function pack(mask, ...names) {
+    const dir = mkdtempSync(join(root, 'output-'))
+    const previous = process.umask(mask)
+    try {
+      const log = execFileSync(process.execPath, ['scripts/packages/pack.mts', dir, ...names], {
+        cwd: root, env: { HOME: root, TMPDIR: root }, encoding: 'utf8', stdio: 'pipe', timeout: 60_000,
+      })
+      const file = join(dir, 'aiur-core-0.0.0-local.tgz')
+      const bytes = readFileSync(file)
+      const digest = 'sha512-' + createHash('sha512').update(bytes).digest('base64')
+      assert.ok(log.includes(file + ' ' + bytes.length + ' ' + digest))
+      return { dir, file, bytes, digest }
+    } finally { process.umask(previous) }
+  }
+  const first = pack(0o022, 'core')
+  const next = pack(0o077, 'other', 'widget')
+  assert.deepEqual(readdirSync(next.dir).sort(), ['core', 'other', 'widget'].map(slug => 'aiur-' + slug + '-0.0.0-local.tgz'))
+  assert.equal(next.digest, first.digest)
+  assert.notEqual(pack(0o022, '--all').digest, first.digest)
+  assert.equal(statSync(join(root, 'NOTICE')).mode & 0o777, 0o600)
+  owner('widget', { '@aiur/core': '0.0.1' })
+  assert.throws(() => pack(0o022, 'widget'), /Unknown dependency @aiur\/core/)
+  assert.deepEqual(readFileSync(first.file), first.bytes)
+})
 
 test('a child that handles termination and exits zero still fails after close', async () => {
   for (const interrupt of ['signal', 'abort']) {
