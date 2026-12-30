@@ -50,7 +50,8 @@ const failure = (status: string): Failure['status'] => status === 'denied' || st
 /** Only an exact overlap with the visible window may be omitted. A repeated ID within one answer is ambiguous. */
 function copyHistory({ entries, cursor, gap }: History, scoped = false, visible?: readonly Entry[]): History {
   if (!Array.isArray(entries)) throw Error('damaged history')
-  const known = visible && new Map(visible.map(row => [row.id, row]))
+  const known = new Map<string, Entry | 'duplicate'>()
+  for (const row of visible ?? []) known.set(row.id, known.has(row.id) ? 'duplicate' : row)
   const seen = new Set<string>(), copied: Entry[] = []
   for (const { id, attempt, atMs, text: said } of entries) {
     if (!text(id) || typeof said !== 'string') throw Error('damaged entry')
@@ -59,9 +60,9 @@ function copyHistory({ entries, cursor, gap }: History, scoped = false, visible?
     // Only an explicit null identifies ticket-wide history. The display fallback cannot establish continuity.
     if (scoped && attempt !== null && !text(attempt)) gap = true
     const row = { id, attempt: text(attempt) ? attempt : null, atMs: count(atMs) ? atMs : null, text: said }
-    const other = known?.get(id)
+    const other = known.get(id)
     if (!other) copied.push(row)
-    else if (other.attempt !== row.attempt || other.text !== row.text || other.atMs !== row.atMs) gap = true
+    else if (other === 'duplicate' || other.attempt !== row.attempt || other.text !== row.text || other.atMs !== row.atMs) gap = true
   }
   if (cursor !== null && !text(cursor)) throw Error('damaged cursor')
   // Anything but a clear "no gap" is a gap.

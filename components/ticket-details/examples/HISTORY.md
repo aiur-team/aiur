@@ -58,9 +58,10 @@ Keep any drafts with the host. Leave the standard body in place when only text i
    Never infer a match from nearby text, position or time.
 2. Use `panel.history` initially. Replace that source in the panel copy with the result of
    `await panel.loadEarlier(source)`. Discard a null result. Paging keeps the panel mounted.
-   An identical overlap appears once. A repeated ID within a page or an overlap with a different
-   attempt, text or timestamp refuses the whole page. The cursor stays put and its refresh hint
-   expires. Duplicate IDs in a fresh snapshot leave the text visible with a gap.
+   An exact overlap appears once when the ID is unique on both sides. The controller refuses the
+   whole page if an ID repeats within it, matches multiple visible rows or matches a row with a
+   different attempt, text or timestamp. The cursor stays put and its refresh hint expires. Duplicate IDs
+   in a fresh snapshot leave the text visible with a gap. Unrelated pages can still extend that window.
    Show the gap and suppress references for that source until a complete authorized read resolves it.
 3. Check the owner's current permission and `panel.current()` before revealing a reference.
    The host resolves held media. If a visible picture fails, keep the words and show an unavailable
@@ -69,7 +70,8 @@ Keep any drafts with the host. Leave the standard body in place when only text i
    revision. Preview the historical ratings only. Never submit, infer approval or use the current worker.
 4. Drop the index and cancel pending work on `panel.signal` abort. A withdrawal or correction needs a
    fresh authorized read and a new revision. Retire a changed grant immediately, even at the same
-   revision. A denied page clears protected history. On stream loss show dated text only until rechecked.
+   revision. A denied page clears protected history. On stream loss show dated text only. Reconnect
+   with a fresh authorized index to pick up any withdrawals during the interruption.
    Never reuse the previous index across panels or viewers. No second conversation store or fetch is needed.
 
 ## Compare and roll back

@@ -256,12 +256,17 @@ async function checkPanel(t) {
   assert.deepEqual(show(main), [['Keep the path', step]])
   await replace(observe({ ...game, generation: 'reopened' }, 5, 'restricted', [[main, current, picture]]))
   assert.deepEqual(show(main), [['Keep the path', picture]])
+  const disconnected = show
   notice({ status: 'lost' })
   assert.equal(context.current(), false)
   assert.deepEqual(show(main), [['Keep the path']])
+  held = observe(context.key, 6, 'restricted', [[side, current, step]])
   assert.equal(dialog.refresh(), true)
   await settle()
-  assert.deepEqual(show(main), [['Keep the path', picture]])
+  assert.equal(context.revision, 6)
+  assert.equal(disconnected(main), null)
+  assert.deepEqual(show(main), [['Keep the path']])
+  assert.deepEqual(show(side), [['Keep the path', step]])
   page = { status: 'denied' }
   assert.equal(await context.loadEarlier(main), null)
   assert.deepEqual(dialog.state.history, {})

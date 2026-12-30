@@ -94,6 +94,24 @@ test('duplicate IDs in one fresh source leave its visible text incomplete withou
   assert.deepEqual(controller.state.history, { chat: { entries, cursor: null, gap: true }, review: past(['same']) })
 })
 
+for (const [first, last] of [['one', 'two'], ['two', 'one'], ['one', 'one']]) {
+  test('a visible ID repeated across ' + first + ' and ' + last + ' cannot establish overlap', async () => {
+    const { controller, reads, pages } = open()
+    const entries = [first, last].map(attempt => ({ ...entry('x'), attempt }))
+    await reads[0].end(chat(3, { entries, cursor: 'back', gap: false }))
+    const earlier = page(A, { source: 'chat', revision: 3, historyGrant: grant, asked: 'back', ...past(['y'], 'next') })
+    const overlap = controller.loadEarlier('chat')
+    await pages[0].end({ ...earlier, entries: [entry('y'), entries[1]] })
+    assert.equal(await overlap, false)
+    assert.deepEqual(controller.state.history.chat, { entries, cursor: 'back', gap: true })
+
+    const unrelated = controller.loadEarlier('chat')
+    await pages[1].end(earlier)
+    assert.equal(await unrelated, true)
+    assert.deepEqual(controller.state.history.chat, { entries: [entry('y'), ...entries], cursor: 'next', gap: true })
+  })
+}
+
 test('a busy ticket keeps the earlier chat in one authorized refresh', async () => {
   const { reads, pages, streams, ids, revision } = await readingEarlier()
   for (let i = 0; i < 10; i++) streams[0].notice({ status: 'changed', key: A, revision: 4 })
