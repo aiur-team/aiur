@@ -21,7 +21,7 @@ export type Judgement = { kind: 'reminder' } | { kind: 'new ask' } | { kind: 'un
  * One repeat, in references only. `key` names the proof that turned out too narrow. `checkEarned` of Tickets makes the same key for the same proof,
  * so every report, reader, retry and both checks share one. The agreed check and its receipt can be private, so Tickets finds them by the key.
  *
- * Each owner saves the `key` once and keeps the first signal. Tickets also saves the time of the failure, and refuses a proof that was observed before the latest one.
+ * The signal contains no failure time or revision for the missed place. Tickets decides whether to repair from the independent observation and all saved proofs.
  */
 export type Signal = {
   key: string, project: string
@@ -33,18 +33,18 @@ export type Signal = {
 
 type Reason = 'not confirmed' | 'other project' | 'same report' | 'original changed' | 'report changed' | 'not released' | 'not settled' | 'in conflict' |
   'no proof' | 'proof unknown' | 'proof does not match' | 'proof changed' | 'report before proof' | 'same place' | 'place not supported' | 'support unknown'
-/** What the caller may do now. Only `repeat` lets an owner act. */
+/** Intake's comparison. A signal alone authorizes neither a repair nor a priority change. */
 export type Repeat = { kind: 'denied' | 'unavailable' } | { kind: 'new ask' } |
   /** Answer the person with this. It is no failure. */
   { kind: 'status', outcome: Outcome } |
-  /** Nothing may change. */
+  /** Intake cannot link the reports. An independent observation can still be checked by Tickets. */
   { kind: 'held', why: Reason } |
-  /** The outcome is open again. Raise it only if `raise` is true. The rank stays for a hold, an explicit order, or if nobody knows. */
+  /** `raise` reflects priority when read. Only an open, confirmed `repair` and a fresh Build Queue decision permit a raise. */
   { kind: 'repeat', signal: Signal, raise: true } | { kind: 'repeat', signal: Signal, raise: false, why: 'held' | 'ordered' | 'unknown' }
 
 /**
- * The records of Intake and the facts of the other owners, read under one lock. An owner that acts on the answer saves its `key`
- * before the same transaction ends, so no hold, right or proof can change in between. Roll back on a throw.
+ * The records of Intake and the facts of the other owners, read under one lock. Recheck rights, evidence and priority
+ * with each effect. Save the repair and the increase separately by key. Roll back on a throw.
  */
 export interface RepeatStore {
   transact<T>(project: string, decide: (ledger: Ledger, now: Parameters<Parameters<OutcomeStore['transact']>[1]>[1] & {
