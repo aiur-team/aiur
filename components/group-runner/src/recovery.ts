@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from 'node:util'
-import { DatabaseSync } from 'node:sqlite'
+import type { DatabaseSync } from 'node:sqlite'
+import { readCommitted } from './admission.ts'
 import type { ProgressEvent as Event } from './progress.ts'
 import type { Binding, Store } from './session.ts'
 import { bindingFields, encodeAdmission, sameBinding, storedText, text, validAdmission, validAttemptKey,
@@ -99,20 +100,11 @@ function busyTimeout(db: DatabaseSync) {
   return Number(wait.get()?.timeout)
 }
 
-function currentAdmission(db: DatabaseSync, key: string, timeout = 0) {
-  // An open iterator can pin an older WAL snapshot even when isTransaction is false.
-  const path = db.location()
-  if (!path) return admission(db, key)
-  const reader = new DatabaseSync(path, { readOnly: true, timeout })
-  try { return admission(reader, key) }
-  finally { reader.close() }
-}
-
 function confirmRefusal(
   db: DatabaseSync, key: string, original: NonNullable<ReturnType<typeof admission>>,
   check: () => Access | undefined,
 ) {
-  const same = (timeout = 0) => isDeepStrictEqual(original, currentAdmission(db, key, timeout))
+  const same = (timeout = 0) => isDeepStrictEqual(original, readCommitted(db, reader => admission(reader, key), timeout))
   const access = check()
   if (!access) return
   try { return same() ? access : undefined }

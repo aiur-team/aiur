@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { copyFileSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
-import { reserveAttempt } from './attempt.ts'
+import { inspectAdmission, reserveAttempt } from './attempt.ts'
 
 const intent = { key: 'K', intentDigest: 'subscription' }
 const payload = { inputHash: 'X', revision: 'R', deadlineMs: 500, limitRef: 'L' }
@@ -19,7 +19,9 @@ for (const returnArrays of [false, true]) for (const readBigInts of [false, true
     const original = reserveAttempt(intent, db)
     assert.ok(typeof original !== 'string')
     const binding = { ...original, payload }
+    assert.equal(inspectAdmission(intent, db, binding), 'reserved')
     assert.deepEqual(reserveAttempt(intent, db, binding), { ...original, admitted: true })
+    assert.equal(inspectAdmission(intent, db, binding), 'admitted')
     assert.deepEqual(reserveAttempt(intent, db, binding), { ...original, admitted: false })
     const changed = { ...binding, payload: { ...payload, revision: 'other' } }
     assert.equal(reserveAttempt(intent, db, changed), 'conflict')
@@ -40,9 +42,12 @@ test('direct reservation survives reconnect and binds every prepared field once'
   assert.deepEqual(reserveAttempt(intent, db), original)
   assert.equal(reserveAttempt({ ...intent, intentDigest: 'hosted-api' }, db), 'conflict')
   const bind = { ...original, payload }
+  assert.equal(inspectAdmission(intent, db, bind), 'reserved')
   assert.deepEqual(reserveAttempt(intent, db, bind), { ...original, admitted: true })
   for (const change of [{ deadlineMs: 900 }, { limitRef: 'M' }, { revision: 'S' }, { inputHash: 'Y' }]) {
-    assert.equal(reserveAttempt(intent, db, { ...bind, payload: { ...payload, ...change } }), 'conflict')
+    const changed = { ...bind, payload: { ...payload, ...change } }
+    assert.equal(inspectAdmission(intent, db, changed), 'unknown')
+    assert.equal(reserveAttempt(intent, db, changed), 'conflict')
   }
   assert.deepEqual(reserveAttempt(intent, db, bind), { ...original, admitted: false })
 })
@@ -56,6 +61,14 @@ test('two coordinated callers share a reservation and only one simulated admissi
   assert.equal(reserveAttempt({ ...request, key: 'duplicate wake' }, db), 'conflict')
   const grant = { ...original, ...coordinated, owned: true, holdsClear: true, host: true, spend: true }
   const bind = { ...original, payload, grant }
+  assert.equal(inspectAdmission(request, db, { ...original, payload }), 'reserved')
+  assert.equal(inspectAdmission(request, db, { ...bind, grant: { ...grant, spend: false } }), 'reserved')
+  assert.equal(inspectAdmission(intent, db, bind), 'unknown')
+  assert.equal(inspectAdmission(request, db, { ...bind, attempt: 'other' }), 'unknown')
+  for (const change of [{ key: 'other' }, { intentDigest: 'other' },
+    ...['work', 'generation', 'child'].map(field => ({ coordinated: { ...coordinated, [field]: 'other' } }))]) {
+    assert.equal(inspectAdmission({ ...request, ...change }, db, bind), 'unknown')
+  }
   for (const change of [{ owned: false }, { holdsClear: undefined }, { host: false }, { spend: false },
     { generation: 'old' }, { child: 'another' }, { attempt: 'other' }]) {
     assert.equal(reserveAttempt(request, db, { ...bind, grant: { ...grant, ...change } }), 'denied')
@@ -67,6 +80,9 @@ test('two coordinated callers share a reservation and only one simulated admissi
   assert.deepEqual(calls, [{ ...original, admitted: true }, { ...original, admitted: false }])
   // The first reply is lost, then the grant is revoked. The admission still stands.
   const revoked = { ...bind, grant: { ...grant, spend: false } }
+  assert.equal(inspectAdmission(request, db, revoked), 'admitted')
+  assert.equal(inspectAdmission(request, db, { ...original, payload }), 'admitted')
+  assert.equal(inspectAdmission(intent, db, revoked), 'unknown')
   assert.deepEqual(reserveAttempt(request, db, revoked), { ...original, admitted: false })
   assert.equal(reserveAttempt(request, db, { ...revoked, payload: { ...payload, deadlineMs: 900 } }), 'conflict')
   // Independent fake provider evidence, separate from admission.
@@ -125,6 +141,7 @@ test('an invalid binding never turns into a reservation or creates a database', 
   for (const invalid of [null, false, {}, { attempt: 'a' }, { attempt: 'a', payload: null },
     { attempt: 'a', payload: { ...payload, deadlineMs: 0 } }]) {
     assert.equal(reserveAttempt(intent, db, invalid as Binding), 'denied')
+    assert.equal(inspectAdmission(intent, db, invalid as Binding), 'unknown')
   }
   assert.equal(db.prepare("SELECT name FROM sqlite_schema WHERE name='attempts'").get(), undefined)
 })
@@ -154,10 +171,75 @@ test('a malformed request cannot bind an existing reservation with a replacement
   const bind = { ...held, payload }
   for (const field of ['key', 'intentDigest']) {
     assert.equal(reserveAttempt({ ...request, [field]: '\ud800' }, db, bind), 'denied')
+    assert.equal(inspectAdmission({ ...request, [field]: '\ud800' }, db, bind), 'unknown')
   }
   for (const field of ['inputHash', 'revision', 'limitRef']) {
     assert.equal(reserveAttempt(request, db, { ...held, payload: { ...payload, [field]: '\t' } }), 'denied')
   }
   assert.deepEqual(reserveAttempt(request, db, bind), { ...held, admitted: true })
   assert.deepEqual(reserveAttempt(request, db, bind), { ...held, admitted: false })
+})
+
+test('inspection never creates a table, writes a row or relies on ambiguous state', t => {
+  const db = new DatabaseSync(':memory:')
+  t.after(() => { if (db.isOpen) db.close() })
+  assert.equal(inspectAdmission(intent, db, { attempt: 'none', payload }), 'unknown')
+  assert.equal(db.prepare('SELECT name FROM sqlite_schema').get(), undefined)
+  const original = reserveAttempt(intent, db)
+  assert.ok(typeof original !== 'string')
+  const bind = { ...original, payload }
+  const inspect = () => inspectAdmission(intent, db, bind)
+  db.exec('PRAGMA query_only=ON')
+  assert.equal(inspect(), 'reserved')
+  assert.equal(inspectAdmission(intent, db, { ...original, payload: { ...payload, deadlineMs: 0 } }), 'unknown')
+  db.exec('BEGIN')
+  assert.equal(inspect(), 'unknown')
+  assert.ok(db.isTransaction)
+  db.exec('ROLLBACK; PRAGMA query_only=OFF')
+  assert.equal(db.prepare('SELECT total_changes() AS n').get()?.n, 1)
+  db.exec("UPDATE attempts SET binding='broken'")
+  assert.equal(inspect(), 'unknown')
+  db.exec('DELETE FROM attempts')
+  assert.equal(inspect(), 'unknown')
+  db.close()
+  assert.equal(inspect(), 'unknown')
+})
+
+test('two current readers see the admission despite a pinned WAL iterator and a restored copy misses it', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'inspect-'))
+  const path = join(dir, 'attempts.db'), copy = join(dir, 'copy.db')
+  const writer = new DatabaseSync(path)
+  const readers: DatabaseSync[] = []
+  const open = (file: string) => {
+    const db = new DatabaseSync(file, { readOnly: true })
+    readers.push(db)
+    return db
+  }
+  t.after(() => {
+    for (const db of [...readers, writer]) db.close()
+    rmSync(dir, { recursive: true, force: true })
+  })
+  const original = reserveAttempt(intent, writer)
+  assert.ok(typeof original !== 'string')
+  const bind = { ...original, payload }
+  copyFileSync(path, copy)
+  const first = open(path)
+  writer.exec('BEGIN EXCLUSIVE')
+  assert.equal(inspectAdmission(intent, first, bind), 'unknown')
+  writer.exec('ROLLBACK; PRAGMA journal_mode=WAL')
+  writer.exec('BEGIN')
+  assert.equal(inspectAdmission(intent, writer, bind), 'unknown')
+  writer.exec('ROLLBACK')
+  const second = open(path), restored = open(copy)
+  const cursor = first.prepare('SELECT binding FROM attempts').iterate()
+  try {
+    assert.equal(cursor.next().done, false)
+    for (const db of [first, second]) assert.equal(inspectAdmission(intent, db, bind), 'reserved')
+    assert.deepEqual(reserveAttempt(intent, writer, bind), { ...original, admitted: true })
+    assert.equal(first.isTransaction, false)
+    assert.equal(first.prepare('SELECT binding FROM attempts').get()?.binding, null)
+    for (const db of [first, second]) assert.equal(inspectAdmission(intent, db, bind), 'admitted')
+    assert.equal(inspectAdmission(intent, restored, bind), 'reserved')
+    assert.deepEqual(reserveAttempt(intent, writer, bind), { ...original, admitted: false })
+  } finally { cursor.return?.() }
 })

@@ -10,6 +10,7 @@ export const contract = {
   scope: 'One reserved attempt, from its launch request to a verified result. Several callers may launch, recover and read it. Separate checks cover refresh (#9615), provider settings, claim expiry, progress origin (#9912) and recovery before the first session (#9948).',
   assumptions: [
     'Reservation, payload binding and turn records are durable, and each is saved in one step.',
+    'For #10306 the host authorizes the reader, serializes recovery with launch and supplies the continuous original store. A restored copy cannot rule out a later admission.',
     'The provider checks the current grant and the deadline in the same step that starts the worker, and again for each guide and turn.',
     'A positive lookup, a refusal or an exit comes from the provider for this exact attempt. An empty lookup proves nothing.',
     'A final refusal fences every later send for this admission. The lookup itself cannot cancel or fence work.',
@@ -21,6 +22,7 @@ export const contract = {
     'At most one worker starts for an attempt, whatever happens to a reply.',
     'No worker starts, no guide is delivered and no turn begins without a current grant or after the deadline.',
     'The intent and the payload never change after they are bound.',
+    'Inspection changes nothing. Only an exact unbound reservation reports reserved. A matching bound payload reports admitted even after grant loss. Other reads report unknown.',
     'Guides reach a session only while its confirmed tools are exactly the permitted ones, and a turn also needs every guide.',
     'Only a valid matching binding retires the old handle, even on failed preflight. A turn already in flight can still settle once.',
     'Before the next turn, every required digest needs a receipt for this attempt, session, step and checkout revision.',
@@ -34,6 +36,7 @@ export const contract = {
   ],
   progress: 'If the request arrives with a live grant, the tools are exact, both guides are delivered and the turn ends before the deadline, one verified result is reachable. A lost request stays uncertain and needs a person or the provider to settle it.',
   exclusions: [
+    'Inspection models a committed read with opaque scope and payload. SQLite locking and snapshot freshness need component tests. The original worker must settle start or stop. Keep the slot until future starts are fenced and the original tree is empty.',
     'The #9948 table treats the encoded payload and claim scope as opaque values. BO-25 separately checks no-charge evidence.',
     'How a real provider stores, finds or refuses a request (live check of the selected adapter).',
     'Cleanup of the worker process (BO-13), spend (BO-25), role content (BO-41) and delivery evidence (BO-10).',
@@ -42,7 +45,7 @@ export const contract = {
     'Refresh checks one decision at a time, apart from launch. It omits overlapping refreshes, provider I/O, byte validation and actual spend amounts.',
   ],
   tickets: {
-    'V1-01-A': 'reserve and launch: repeating either with the same input sends nothing. A changed intent or payload conflicts.',
+    'V1-01-A': 'reserve and launch: repeating either with the same input sends nothing. A changed intent or payload conflicts. Inspect admission without consuming a reservation (#10306).',
     'V1-01-B': 'confirm, guide and turn: no guide before exact tools, no turn before both guides, at most one question per ordinary turn. Check fresh settings, authority through settlement, requested replies and voluntary milestones. Refresh checks handle retirement and scoped receipts at readiness and at prompt time.',
     'V1-01-C': 'recover and eventsAfter: recovery only reads. It reports uncertain unless the provider has positive evidence, and never repeats an event. Before a saved session, check a final refusal against the same admission.',
     'V1-01-D': 'accept: a result is verified only with a confirmed exit zero, the requested output and an unchanged subject.',
@@ -629,4 +632,51 @@ test('BO-01 before the first session: one refused copy cannot settle a delayed d
   assert.equal(step(stale, read)?.answer.is, 'uncertain')
   const reply = { owner: stale, admission: admitted, fenced: true }
   assert.equal(missingSession('result', reply, { access: 'result', current: admitted }), 'uncertain')
+})
+
+// #10306. Ask about payload P on either side of a crash, independently of worker evidence.
+type Inspection = Omit<Admission, 'scope'> & { scope: string | null }
+type InspectionFault = 'consume on read' | 'reuse old reservation' | 'require live launch grant' | 'ignore scope'
+
+function inspect(state: State, scope: string | null, query: Inspection, fault?: InspectionFault) {
+  if (state.intent !== query.intent || query.key !== admitted.key || query.attempt !== admitted.attempt ||
+      (scope !== query.scope && fault !== 'ignore scope') || (!state.granted && fault === 'require live launch grant'))
+    return { state, is: 'unknown' }
+  if (state.payload === null || fault === 'reuse old reservation') {
+    if (fault === 'consume on read') state = step(state, launched[1])!.state
+    return { state, is: 'reserved' }
+  }
+  return { state, is: state.payload === query.payload ? 'admitted' : 'unknown' }
+}
+
+function checkInspection(fault?: InspectionFault) {
+  const histories: [Action[], string][] = [
+    [[], 'unknown'], [[launched[0]], 'reserved'], [launched, 'admitted'],
+    [[...launched, { do: 'lose' }], 'admitted'], [[...launched, { do: 'arrive' }], 'admitted'],
+    [[launched[0], { do: 'launch', payload: 'Q' }], 'unknown'],
+  ]
+  let reads = 0, reserved = 0, bound = 0, wrong = 0
+  for (const scope of [null, admitted.scope]) for (const [path, expected] of histories) {
+    const exact = { ...admitted, scope }
+    const other = ['key', 'attempt', 'intent', 'scope'].map(key => ({ ...exact, [key]: 'other' }))
+    for (const query of [exact, ...other]) for (const revoked of [false, true]) {
+      let state = revoked ? run(...path, { do: 'revoke' }).state : run(...path).state
+      const before = JSON.stringify(state)
+      for (let caller = 0; caller < 2; caller++) {
+        const next = inspect(state, scope, query, fault)
+        state = next.state
+        reads++
+        if (next.is === 'reserved') reserved++
+        if (next.is === 'admitted') bound++
+        if (JSON.stringify(state) !== before || next.is !== (query === exact ? expected : 'unknown')) wrong++
+      }
+    }
+  }
+  return { reads, reserved, bound, wrong }
+}
+
+test('BO-01 inspection: two readers distinguish crash windows without consuming the first admission', () => {
+  assert.deepEqual(checkInspection(), { reads: 240, reserved: 8, bound: 24, wrong: 0 })
+  for (const fault of ['consume on read', 'reuse old reservation', 'require live launch grant', 'ignore scope'] as const)
+    assert.ok(checkInspection(fault).wrong > 0, fault)
 })

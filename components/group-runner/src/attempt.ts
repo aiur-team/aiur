@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
+import { readCommitted } from './admission.ts'
 import { encodeAdmission, storedText, text, validAdmission, validAttemptKey, type Admission } from './identity.ts'
 
 type Scope = { work: string, generation: string, child: string }
@@ -19,6 +20,39 @@ function admissionDigest(binding: Binding) {
   if (validAdmission(payload)) return encodeAdmission(payload)
 }
 
+function encodeScope(coordinated: Scope | undefined) {
+  if (coordinated === undefined) return null
+  const fields = [coordinated?.work, coordinated?.generation, coordinated?.child]
+  if (fields.every(text)) return JSON.stringify(fields)
+}
+
+/**
+ * Read the exact reservation without admitting, starting or contacting a worker.
+ * @param db - The current, continuously trusted store. The host must authorize and serialize
+ * recovery with launches. A restored copy cannot exclude admission in the original store.
+ * @param binding - Original attempt and proposed payload. Launch grants do not prove past admission.
+ * @returns An unbound reservation, the same bound admission, or unknown. No result authorizes
+ * a start or releases a slot. Reconcile with the original worker and keep the slot until
+ * future starts are fenced and the original process tree is empty.
+ */
+export function inspectAdmission(intent: Intent, db: DatabaseSync, binding: Binding): 'reserved' | 'admitted' | 'unknown' {
+  try {
+    const { key, intentDigest, coordinated } = intent
+    const scope = encodeScope(coordinated), digest = admissionDigest(binding)
+    const attempt = binding?.attempt
+    if (!validAttemptKey(key) || !storedText(intentDigest) || scope === undefined ||
+        !validAttemptKey(attempt) || !digest || db.isTransaction !== false) return 'unknown'
+    return readCommitted(db, reader => {
+      const statement = reader.prepare(`SELECT CASE WHEN binding IS NULL THEN 'reserved'
+          WHEN binding=? THEN 'admitted' ELSE 'unknown' END AS status
+        FROM main.attempts WHERE key=? AND intent=? AND scope IS ? AND attempt=?`)
+      statement.setReturnArrays(false)
+      const status = statement.get(digest, key, intentDigest, scope, attempt)?.status
+      return status === 'admitted' || status === 'reserved' ? status : 'unknown'
+    })
+  } catch { return 'unknown' }
+}
+
 /**
  * Reserve an attempt by intent or bind its first admission.
  * @param db - One trusted database per project and authority.
@@ -29,9 +63,8 @@ export function reserveAttempt(intent: Intent, db: DatabaseSync, binding?: Bindi
   { attempt: string, admitted?: boolean } | 'conflict' | 'denied' {
   const { key, intentDigest, coordinated } = intent
   if (!validAttemptKey(key) || !storedText(intentDigest) || db.isTransaction) return 'denied'
-  const fields = coordinated === undefined ? null : [coordinated?.work, coordinated?.generation, coordinated?.child]
-  if (fields && !fields.every(text)) return 'denied'
-  const scope = fields && JSON.stringify(fields)
+  const scope = encodeScope(coordinated)
+  if (scope === undefined) return 'denied'
   const digest = binding === undefined ? null : admissionDigest(binding)
   if (digest === undefined) return 'denied'
 
