@@ -7,12 +7,15 @@ import test from 'node:test'
 // access that ends and returns, a lost disk, one late reading, requests that arrive late and again or with another actor, queue, content or expected revision, and every order of these.
 // Domain of the preview: two rows with seven share values and four names of a pool, four weights and two orders. Reports: lists of up to three of two machines or no name, with three revisions.
 // Permission of the other editor never ends here. Its rule is the same one.
+// Explicit priority edits (#10343): three keys with distinct setters in one project and a fourth key in another.
+// Every pair of orders, a present or absent grant and a current or stale generation.
 export const contract = {
   owner: 'BO-29',
   scope: 'One shared queue document that people edit from several machines, and what each machine has confirmed about it.',
   assumptions: [
     'Related returns share an authenticated first order. The bounded check fixes membership, authority and priority decisions.',
     'The authority checks permission, looks up the receipt, compares the revision and saves queue and receipt in one step.',
+    'The protected owner supplies prior decisions and setters, and advances changed decisions in the same step.',
     'A new revision is a new name. It never returns, also when an edit restores the old content.',
     'A draft survives a restart of its editor, but not the loss of the disk. An editor never uses a key twice for different edits, also after that loss.',
     'An editor sends the second attempt of an edit only after the authority answered conflict to the first one.',
@@ -24,6 +27,7 @@ export const contract = {
     'An edit is applied at most once, also after a lost reply, a repeat or a rebase.',
     'An edit names one kind of change. A document that also changes something else is refused, so a move never lifts a hold.',
     'An applied edit changes only what its author changed. The author reviewed exactly the document that it replaces.',
+    'A scoped reorder leaves foreign slots fixed. Only a loss of project rank produces a notice, addressed to that work’s prior setter.',
     'A named move uses the reviewed membership revision and preserves all member orders. Moving work never edits membership.',
     'Someone without permission starts no read, gets no receipt and changes nothing. This is checked again for every request.',
     'A repeat of an applied edit returns its first revision, also when the queue is further. Other content or another expected revision under that key conflicts.',
@@ -40,10 +44,11 @@ export const contract = {
     'Whether a ticket is ready (BO-09), where it runs (BO-30) and how an allowance is enforced (BO-25).',
     'GitHub as the store. The race of two writers on a branch needs a live trial.',
     'The advice of the skill about what to move first.',
+    'Rendering and delivery of notices. Only the proposed recipients and rank changes are checked here.',
   ],
   tickets: {
     'V1-29-A': 'preview: a complete candidate is checked per real pool. It returns what would change and writes nothing.',
-    'V1-29-B': 'commit: permission, receipt, revision, the named change alone, then the save with its receipt. Groups move as one block at the reviewed membership.',
+    'V1-29-B': 'commit: permission, receipt, revision, the named change alone, then the save with its receipt. Groups move as one block at the reviewed membership. Explicit priority edits address project rank losses to prior setters.',
     'V1-29-C': 'step ask, readingArrives and choose, peerState: a local copy is not permission, and applied, pending, stale and never reported stay different.',
     'V1-29-D': 'step rebase: only after a proven conflict and a fresh read. It keeps the other person\'s share and the 20 reserved units.',
   },
@@ -481,4 +486,45 @@ test('BO-29 · every new return keeps all previously returned siblings at their 
   assert.equal(returns(3, true), 'displaced')
   assert.deepEqual(returns(3), { states: 12, direct: 6, moved: 18 })
   assert.deepEqual(returns(10), { states: 2037, direct: 3_628_800, moved: 163_296_000 })
+})
+
+const weakerPriorities = ['ignore grant', 'stale generation', 'move another project', 'global rank', 'include promotions', 'notify editor'] as const
+type PriorityFault = typeof weakerPriorities[number]
+
+function notices(before: string, after: string, grant: boolean, current: boolean, fault?: PriorityFault) {
+  if ((!grant && fault !== 'ignore grant') || (!current && fault !== 'stale generation')) return
+  if (before === after || (before.indexOf('X') !== after.indexOf('X') && fault !== 'move another project')) return
+  const rank = (order: string, work: string) => (fault === 'global rank' ? order : order.replace('X', '')).indexOf(work)
+  const result = []
+  for (const work of 'ABC') {
+    const from = rank(before, work), to = rank(after, work)
+    if (to > from || (fault === 'include promotions' && to < from))
+      result.push([work, from, to, fault === 'notify editor' ? 'editor' : 'setter-' + work])
+  }
+  return result
+}
+
+test('BO-29 · only work overtaken within the project gets an addressed demotion', () => {
+  const orders = arrangements([...'ABCX']), caught = new Set<PriorityFault>()
+  let checked = 0, accepted = 0
+  for (const before of orders) for (const after of orders) {
+    // Count how many peers crossed the key in each direction, independent of the projected order.
+    const losses: [string, number, number, string][] = []
+    for (const work of 'ABC') {
+      const ahead = (order: string) => [...'ABC'].filter(peer => order.indexOf(peer) < order.indexOf(work))
+      const old = ahead(before), next = ahead(after)
+      const lost = next.filter(peer => !old.includes(peer)).length - old.filter(peer => !next.includes(peer)).length
+      if (lost > 0) losses.push([work, old.length, old.length + lost, 'setter-' + work])
+    }
+    for (const grant of [false, true]) for (const current of [false, true]) {
+      const allowed = grant && current && losses.length > 0 && after[before.indexOf('X')] === 'X'
+      const expected = allowed ? losses : undefined
+      assert.deepEqual(notices(before, after, grant, current), expected)
+      for (const fault of weakerPriorities)
+        if (JSON.stringify(notices(before, after, grant, current, fault)) !== JSON.stringify(expected)) caught.add(fault)
+      checked++
+      if (allowed) accepted++
+    }
+  }
+  assert.deepEqual([checked, accepted, caught.size], [2304, 120, weakerPriorities.length])
 })

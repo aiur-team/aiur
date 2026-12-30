@@ -1,0 +1,40 @@
+# Explain why a ticket moved back
+
+Use [`commitQueue`](../src/commit.ts) with a complete reviewed order and current access to the queue and its private receipts. Suppose P owns A and B while Q owns X and Y. Moving from `X A Y B` to `X B Y A` leaves Q's slots alone. Within P, A moves from **0 to 1** and B from **1 to 0**. These zero-based ranks differ from the full queue indices that [`restoreRank`](../src/restore.ts) uses.
+
+## Review and save
+
+```ts
+import { commitQueue } from '@aiur/group-queue/commit'
+
+const result = commitQueue({
+  queue: 'main', expected: 'r4', key: 'urgent', actor: 'maintainer',
+  preview: false, change: 'order', order: ['X', 'B', 'Y', 'A'],
+  holds: [], weights: { P: 2, Q: 1 }, weeklyBps: {},
+  priority: {
+    project: 'P', reason: 'Urgent release repair',
+    prior: {
+      A: { generation: 'a1', decision: 'pA' },
+      B: { generation: 'b1', decision: 'pB' },
+    },
+  },
+}, writer)
+```
+
+Supply the exact prior generation and decision for every key changing project rank. Review a reason safe for every affected recipient. Keep private details and other ticket names out of it. The client never chooses recipients. Include current group membership when reordering grouped work. For a named group use the result of [`previewGroupMove`](../src/queue.ts) with `preview: false`, the actor and the same kind of priority review. A priority edit cannot add or remove work.
+
+The writer needs one transaction covering the queue, grant, receipt and protected priority owner.
+
+1. Bind `actor` to the authenticated editor. Check access to the full queue and its historical decisions through `allowed`, including at replay. A partial viewer cannot edit.
+2. Implement `priorities(project, work)` with one current row per requested work key. Each row names `project`, `work`, `generation`, `decision` and the prior `setter`. Return `undefined` on an incomplete or ambiguous read. Changing the setter requires a new decision.
+3. In `save`, preserve the complete private receipt with the new document. For each `receipt.priority.changes` row, advance that generation's setter and decision to `receipt.actor` and `receipt.revision` in the same transaction. Keep the previous decision and setter in the receipt. Roll back everything on failure. Store order only in the queue.
+
+After `unavailable`, retry the original request with the same key. After a lost r5 reply and a later r6 edit, an authorized retry still returns r5. A different reason under the same key conflicts. Review a conflict again at the current revision with a new key. A denial exposes no receipt. A malformed or out-of-project edit is invalid.
+
+## Hand off one notice
+
+On success, only A has an entry in `result.priority.demotions`. Use just that entry's work, generation, project, ranks, actor and reason to explain the change to A's prior setter. Never send the internal receipt, the order or another entry. Queue saves this notice without sending it.
+
+For [Message Delivery](../../message-delivery/receipts.ts), retain the entry's `messageId` and `recipient` with a fixed source, original authorized channel and route, and the digest of the exact rendered text. Under Delivery's lock recheck that generation, recipient access, route and send permission. Withhold on a change or unknown evidence. A historical receipt cannot authorize a send to a reopened ticket or a new setter. Reconcile a lost reply at the original direction.
+
+Omitting `priority` preserves the existing digest and records no setter history. Keep automatic returns separate. Do not reconstruct a prior setter from queue position. The [SQLite test](../src/priority.test.ts) exercises the writer and restart with simulated grants in one process. Installed delivery and observed use remain with #10235.
