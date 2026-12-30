@@ -483,10 +483,10 @@ test('BO-09 bounded: a second login after an interrupted promise and a lost noti
 })
 
 type Report = { failed: number | null, on: number | null }
-type Probe = { place: 'phone' | 'desktop', on: number, start: number, end: number }
+type Probe = { place: 'phone' | 'desktop', on: number, start: number, end: number, receipt?: string }
 type Repaired = { reports: readonly Report[], probes: readonly Probe[], proof: Probe | null, seen: number, settled: boolean, open: boolean, next: boolean, raises: number }
 type WeakerRepair = 'compare only times' | 'any place' | 'use the finish time' | 'an equal start counts' | 'the last report replaces the others' |
-  'an unknown failure settles' | 'an earlier time is always old' | 'raise each report' | 'new after the start' | 'forget the next check'
+  'an unknown failure settles' | 'an earlier time is always old' | 'raise each report' | 'new after the start' | 'forget the next check' | 'an accepted check stays beyond doubt'
 const isReport = (r: Report | Probe): r is Report => 'failed' in r
 
 // A phone failure of a promise that a desktop check proved at 20. Every receipt is saved. Each answer uses all of them.
@@ -494,7 +494,9 @@ function receive(s: Repaired, next: Report | Probe, weaker?: WeakerRepair): Repa
   const reports = isReport(next) ? [...s.reports.filter(r => r !== next), next] : s.reports, probes = isReport(next) ? s.probes : [...s.probes.filter(p => p !== next), next]
   const counted = weaker === 'the last report replaces the others' ? reports.slice(-1) : reports
   const after = (p: Probe, failed: number) => weaker === 'use the finish time' ? p.end > failed : weaker === 'an equal start counts' ? p.start >= failed : p.start > failed
-  const enough = (p: Probe) => (p.place === 'phone' || weaker === 'any place') && counted.every(({ failed, on }) => failed === null || on === null ? weaker === 'an unknown failure settles' :
+  // Two checks with one receipt and different starts prove nothing, also if one of them was accepted before.
+  const doubted = (p: Probe) => p.receipt !== undefined && probes.some(q => q.receipt === p.receipt && q.start !== p.start) && !(weaker === 'an accepted check stays beyond doubt' && p === s.proof)
+  const enough = (p: Probe) => !doubted(p) && (p.place === 'phone' || weaker === 'any place') && counted.every(({ failed, on }) => failed === null || on === null ? weaker === 'an unknown failure settles' :
     after(p, failed) && (p.on >= on || weaker === 'compare only times' || (weaker === 'an earlier time is always old' && p === s.proof)))
   const found = probes.find(enough), settled = !reports.length || found !== undefined
   const later = !settled && reports.some(({ failed, on }) => failed !== null && on !== null && failed > (weaker === 'new after the start' ? s.proof?.start ?? 20 : s.seen) && on >= (s.proof?.on ?? 0))
@@ -505,8 +507,10 @@ function receive(s: Repaired, next: Report | Probe, weaker?: WeakerRepair): Repa
 
 // Written from what people saw on the phone. It never calls receive.
 function unearned(before: Repaired, after: Repaired) {
-  const { reports, probes } = after, phone = probes.filter(p => p.place === 'phone')
+  const { reports, probes } = after, seen = probes.filter(p => p.place === 'phone'), starts = (name: string) => new Set(seen.filter(p => p.receipt === name).map(p => p.start)).size
+  const phone = seen.filter(p => !p.receipt || starts(p.receipt) === 1)
   if (after.settled && reports.length) {
+    if (seen.length && !phone.length) return 'finished by a check that another one with its receipt contradicts'
     if (!phone.length) return 'finished without a check of that place'
     if (reports.some(r => r.failed === null || r.on === null)) return 'finished over an unknown failure'
     const times = phone.filter(p => reports.every(r => p.start > r.failed!))
@@ -521,7 +525,7 @@ function unearned(before: Repaired, after: Repaired) {
 
 const failures: Report[] = [{ failed: 30, on: 8 }, { failed: 50, on: 8 }, { failed: 35, on: 8 }, { failed: 30, on: 9 }, { failed: 50, on: null }]
 const probe = (on: number, start: number, end = start, place: Probe['place'] = 'phone'): Probe => ({ place, on, start, end })
-const checks = [probe(8, 40), probe(8, 40, 60), probe(8, 50, 60), probe(7, 60), probe(8, 60), probe(9, 60), probe(8, 60, 60, 'desktop')]
+const checks = [probe(8, 40), probe(8, 40, 60), probe(8, 50, 60), probe(7, 60), { ...probe(8, 60), receipt: 'r2' }, probe(9, 60), probe(8, 60, 60, 'desktop'), { ...probe(8, 40, 70), receipt: 'r2' }]
 const unrepaired: Repaired = { reports: [], probes: [], proof: null, seen: 20, settled: true, open: false, next: false, raises: 0 }
 
 function exploreRepairs(weaker?: WeakerRepair) {
@@ -541,8 +545,8 @@ function exploreRepairs(weaker?: WeakerRepair) {
 }
 
 test('BO-09 bounded: a repair is earned by one later check of the failed place, in every order of the receipts', () => {
-  assert.deepEqual(exploreRepairs(), { steps: 22_620, found: [], raises: [0, 1, 2] })
-  const [at30, at50, at35, higher] = failures, [early, long, , lower, good] = checks
+  assert.deepEqual(exploreRepairs(), { steps: 30_940, found: [], raises: [0, 1, 2] })
+  const [at30, at50, at35, higher] = failures, [early, long, , lower, good, newer, , copy] = checks
   const end = (...receipts: (Report | Probe)[]) => { const { settled, raises } = receipts.reduce((s, r) => receive(s, r), unrepaired); return [settled, raises] }
   // Two receipts of one time and different revisions, and two of one finish and different starts.
   assert.deepEqual([end(at50, good), end(at50, lower), end(at50, long)], [[true, 1], [false, 1], [false, 1]])
@@ -552,6 +556,8 @@ test('BO-09 bounded: a repair is earned by one later check of the failed place, 
   assert.deepEqual([end(at30, long, at50), end(at30, long, at50, good)], [[false, 1], [true, 1]])
   // Revision 9 at 30 and revision 8 at 60 contradict each other. The proof is kept and nothing is raised.
   assert.deepEqual([end(higher, at50, good), end(at50, good, higher)], [[false, 1], [false, 1]])
+  // The receipt of the good check comes again with a start at 40. Its proof ends in both orders, nothing is raised, and another check settles it.
+  assert.deepEqual([end(at50, good, copy), end(at50, copy, good), end(at50, good, copy, newer)], [[false, 1], [false, 1], [true, 1]])
 })
 
 test('BO-09 negative control: each weaker repair is caught', () => {
@@ -559,7 +565,8 @@ test('BO-09 negative control: each weaker repair is caught', () => {
     'use the finish time': 'finished by a check that started too early', 'an equal start counts': 'finished by a check that started too early',
     'the last report replaces the others': 'finished by a check that started too early', 'an unknown failure settles': 'finished over an unknown failure',
     'an earlier time is always old': 'finished on a lower revision', 'raise each report': 'raised again',
-    'new after the start': 'raised again for a failure from before the last observation', 'forget the next check': 'left without a next check' }
+    'new after the start': 'raised again for a failure from before the last observation', 'forget the next check': 'left without a next check',
+    'an accepted check stays beyond doubt': 'finished by a check that another one with its receipt contradicts' }
   for (const [weaker, fault] of Object.entries(expected)) assert.ok(exploreRepairs(weaker as WeakerRepair).found.includes(fault), weaker)
 })
 

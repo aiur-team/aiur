@@ -187,6 +187,35 @@ test('all current runs with one receipt in one place must agree', () => {
   for (const change of [phone, { cohort: 'tablet' }, { receipt: 'third', at: 8, ranMs: 59 }]) assert.deepEqual(also(change), ['restored', 'restored'], JSON.stringify(change))
 })
 
+test('a saved proof that a current run contradicts covers no failure', () => {
+  const at60 = { check: end.check, ranMs: 55, observedMs: 60 }, home: Cover = { ...desktop, ...at60, receipt: 'r2', at: 7 }, away: Cover = { ...phone, ...at60, receipt: 'p2', at: 8 }
+  const restored = [{ earned: { ...original, receipt: 'r2', observedMs: 60 }, covers: [home, away] }], key = oldKey(restored[0].earned)
+  const run = ({ observedMs, ...row }: Cover, change: Partial<Run> = {}): Run => ({ ...row, ...change }), old = run(away, { ranMs: 40 }), fresh = { ...desktop, why: 'no fresh proof' }
+  const phones = [failed(phone, 8, 30), failed(phone, 8, 50)], ask = (failures: Failure[], now: CurrentChecks = reads(), h: Partial<RepairHistory> = {}) => repair(history(failures, { restored, ...h }), set(), now)
+
+  // The saved phone check says that it started at 55, and the supplied one with its receipt says 40. So nobody knows if it saw the failure of 50.
+  const now = reads(pass(desktop, 7, 80)), later = failed(desktop, 7, 70), place = { ...phone, why: 'no fresh proof' }
+  const both = [[old, ...now.runs], [...now.runs, old], [run(away), old, ...now.runs], [old, run(away), ...now.runs]]
+  for (const runs of both) for (const failures of [[...phones, later], [later, ...phones].reverse()])
+    assert.deepEqual(ask(failures, { ...now, runs }), { state: 'open', key, start: true, confirmed: true, waiting: [place] })
+  // The repair goes on without a second start, and a new phone check finishes it. The old contradiction can stay in the list.
+  assert.deepEqual(ask([...phones, later], { ...now, runs: both[0] }, { reserved: [key] }), { state: 'open', key, start: false, confirmed: true, waiting: [place] })
+  const good = reads(pass(desktop, 7, 80), pass(phone, 8, 80))
+  assert.equal(ask([...phones, later], { ...good, runs: [old, ...good.runs] }).state, 'restored')
+
+  // The same in the agreed place, also if the contradicting run is the present result.
+  const homes = [failed(desktop, 7, 30), failed(desktop, 7, 50)], again = named('r2', 7, 40, 70)
+  for (const now of [again, { ...again, evidence: [] }, { ...again, runs: [run(home), ...again.runs] }, { ...again, runs: [...again.runs, run(home)] }])
+    assert.deepEqual(ask(homes, now), { state: 'unresolved', waiting: [fresh] })
+  // Work that was already reserved goes on, and nothing is raised for it.
+  assert.deepEqual(ask(homes, again, { reserved: [key] }), { state: 'open', key, start: false, confirmed: false, waiting: [fresh] })
+
+  const say = (...runs: Run[]) => ask(phones, { ...reads(), runs }).state
+  for (const change of [{ at: 7 }, { check: 'other' }, { ranMs: 56 }, { at: 9, ranMs: null }]) assert.equal(say(run(away, change)), 'unresolved', JSON.stringify(change))
+  // An exact replay, a run without a start time, another receipt and another place contradict nothing. No phone failure needs the desktop proof.
+  for (const row of [run(away), run(away, { ranMs: null }), run(away, { receipt: 'p3', ranMs: 40 }), run(away, { ...tablet, ranMs: 40 }), run(home, { ranMs: 40 })]) assert.equal(say(row), 'settled', JSON.stringify(row))
+})
+
 test('the observation of a place never goes back', () => {
   const at60 = { check: end.check, ranMs: 40, observedMs: 60 }, home: Cover = { ...desktop, ...at60, receipt: 'r2', at: 7 }, away: Cover = { ...phone, ...at60, receipt: 'p2', at: 8 }
   const first = { earned: { ...original, receipt: 'r2', observedMs: 60 }, covers: [home, away] }, h = history([failed(phone, 8, 50)], { restored: [first] })

@@ -52,6 +52,9 @@ const unique = <T>(rows: readonly T[], key: (row: T) => string) => [...new Map(r
 /** In one place, one receipt names one run. */
 const clash = (a: Run, b: Run) => placeKey(a) === placeKey(b) && a.receipt === b.receipt && (a.check !== b.check || a.at !== b.at || a.ranMs !== b.ranMs)
 
+/** Does a supplied run contradict this saved cover? A missing start time does not. */
+const disputes = (run: Run, cover: Cover) => clash(run.ranMs === null ? { ...run, ranMs: cover.ranMs } : run, cover)
+
 /** Does this run contradict a saved proof with the same receipt? The original one has no start time, but it was observed after its run started. */
 const contradicts = (run: Run & { ranMs: number }, { original: { end, at, receipt, observedMs }, restored }: RepairHistory) =>
   (placeKey(run) === placeKey(end) && run.receipt === receipt && (run.at !== at || run.ranMs > observedMs)) || restored.some(({ covers }) => covers.some(c => clash(c, run)))
@@ -92,11 +95,11 @@ function merged(failures: readonly Failure[]) {
 const provenOn = (target: string, { original, restored }: RepairHistory) => [{ ...original.end, at: original.at, ranMs: null, observedMs: original.observedMs }, ...restored.flatMap(({ covers }) => covers)]
   .filter(c => c.target === target)
 
-/** A failure is covered if a check started after it, and new if it came after the check was observed. Between them nobody can tell. */
-function judge({ at, failedMs, ...place }: Failure, history: RepairHistory): 'new' | 'covered' | 'unclear' {
+/** A failure is covered if a check started after it and no supplied run contradicts that check, and new if it came after the check was observed. Between them nobody can tell. */
+function judge({ at, failedMs, ...place }: Failure, history: RepairHistory, runs: readonly Run[]): 'new' | 'covered' | 'unclear' {
   if (at === null || failedMs === null) return 'unclear'
   const covers = provenOn(place.target, history), own = covers.filter(c => c.cohort === place.cohort)
-  if (own.some(c => c.ranMs !== null && failedMs < c.ranMs && at <= c.at)) return 'covered'
+  if (own.some(c => c.ranMs !== null && failedMs < c.ranMs && at <= c.at && !runs.some(r => disputes(r, c)))) return 'covered'
   // A revision never goes back, so a failure that no proof covers contradicts a proof on a higher one.
   if (covers.some(c => at < c.at)) return 'unclear'
   // One occurrence can break several places, so the last observation of any place counts.
@@ -114,7 +117,7 @@ export function repair(history: RepairHistory, set: PromiseSet, { evidence, else
   const step = { scope, ref, generation, outcome, version, workKey }, own = stepKey(step), home = placeKey(end)
   if (checkEarned(last, set, []).state === 'ended') return { state: 'ended' }
 
-  const failures = merged(history.failures), judged = failures.map(row => ({ row, verdict: judge(row, history) })).filter(({ verdict }) => verdict !== 'covered')
+  const failures = merged(history.failures), judged = failures.map(row => ({ row, verdict: judge(row, history, runs) })).filter(({ verdict }) => verdict !== 'covered')
   // The agreed place is always proven again, because the new proof is about it.
   const places = unique<Place>([end, ...judged.map(({ row }) => row)], placeKey).map(({ target, cohort }) => ({ target, cohort }))
   // Each other place becomes a step with the same agreement, so `acceptance` applies its own rules to all of them together.
