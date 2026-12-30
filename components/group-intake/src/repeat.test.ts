@@ -3,9 +3,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { isDeepStrictEqual as same } from 'node:util'
-import { acceptance, type Evidence, type OutcomeStep } from '../../group-tickets/src/acceptance.ts'
+import { acceptance, checkEarned, type Evidence, type OutcomeStep, type PromiseSet } from '../../group-tickets/src/acceptance.ts'
 import { recordOutcomes, readOutcomes, releaseOutcome, type Ledger, type Message, type Piece } from './outcomes.ts'
-import { findRepeat, type Judgement, type RepeatStore, type Signal } from './repeat.ts'
+import { findRepeat, type Judgement, type Proof, type RepeatStore, type Signal } from './repeat.ts'
 
 type Now = Parameters<Parameters<RepeatStore['transact']>[1]>[1]
 const project = 'game', desktop = { target: 'prod', cohort: 'desktop' }, phone = { target: 'prod', cohort: 'phone' }
@@ -15,14 +15,16 @@ const first = say('chat-1', 5, ask('Tim cannot open the red door.', 'Door opens'
 const second = say('chat-2', 30, ask('Mia is stuck at the door on a phone.', 'Door opens on a phone', 'door-opens-phone'))
 const third = say('chat-3', 31, ask('Same door again, also a phone.', 'Door opens on a phone too', 'door-opens-phone'))
 
+// An agreed check and a receipt are free text. Here they name a person.
+const check = 'Tim opens the door'
+const promise = (step: OutcomeStep): PromiseSet => ({ scope: step.scope, ref: step.ref, generation: step.generation, version: 'links', complete: true, steps: [{ ...step, status: 'active' }],
+  agreements: [{ ...step, end: { kind: 'live', branch: 'main', ...desktop, check }, agreedMs: 1 }] })
+const look = (step: OutcomeStep, at: number, observedMs: number, passed = true): Evidence => ({ ...step, observedMs, facts: { kind: 'live', landing: { branch: 'main', landed: true, changes: ['c1'] },
+  serving: { target: 'prod', build: 'b' + at, changes: ['c1'], at }, exposure: { ...desktop, enabled: true, at },
+  use: { ...desktop, check, passed, independent: true, receipt: 'video of Tim ' + at, build: 'b' + at, at } } })
 /** The proof that Tickets saves when the agreed check passed. */
 function earn(step: OutcomeStep, at: number, observedMs: number) {
-  const { scope, ref, generation } = step, ticket = { scope, ref, generation }, check = 'door opens'
-  const evidence: Evidence = { ...step, observedMs, facts: { kind: 'live', landing: { branch: 'main', landed: true, changes: ['c1'] },
-    serving: { target: 'prod', build: 'b' + at, changes: ['c1'], at }, exposure: { ...desktop, enabled: true, at },
-    use: { ...desktop, check, passed: true, independent: true, receipt: 'player-' + at, build: 'b' + at, at } } }
-  const result = acceptance(ticket, { ...ticket, version: 'links', complete: true, steps: [{ ...step, status: 'active' }],
-    agreements: [{ ...step, end: { kind: 'live', branch: 'main', ...desktop, check }, agreedMs: 1 }] }, [evidence]).steps[0]
+  const { scope, ref, generation } = step, result = acceptance({ scope, ref, generation }, promise(step), [look(step, at, observedMs)]).steps[0]
   assert.ok(result.met && result.earned)
   return result.earned
 }
@@ -33,30 +35,42 @@ function world(reports: Message[] = [second]) {
   let count = 0
   const w = {
     ledger: { messages: new Map(), outcomes: new Map() } as Ledger, proof: earn(step, 7, 20) as ReturnType<Now['proof']>, step, lose: false,
-    reopened: new Map<string, Signal>(), raised: new Map<string, Signal>(),
+    /** What Tickets and Build Queue saved by key, and the one key that each report counted for. */
+    reopened: new Map<string, Signal | 'checkEarned'>(), raised: new Set<string>(), used: new Map<string, string>(),
     now: { ms: 40, access: 'publish', wording: false, release: true, next: () => String(++count), supported: () => true, priority: () => 'open' } as Omit<Now, 'proof'>,
     record: (message: Message) => recordOutcomes(message, { transact: (_, decide) => decide(w.ledger, { ...w.now, access: 'publish' }) }),
-    /** Tickets and Build Queue save the signal once by its key, in the transaction that decided it. */
+    /** One owner transaction. A key opens and raises once, whoever found it. A report that counted for another proof does nothing. */
+    save(key: string, raise: boolean, signal: Signal | 'checkEarned', report?: string) {
+      if (report && (w.used.get(report) ?? key) !== key) return
+      if (report) w.used.set(report, key)
+      if (!w.reopened.has(key)) w.reopened.set(key, structuredClone(signal))
+      if (raise) w.raised.add(key)
+    },
+    /** The person who decides reads the proof of now. */
+    compared() { const { ref, generation, at, observedMs } = w.proof as Proof; return { ref, generation, at, observedMs } },
+    /** Tickets looks at the proven place again and finds the check failed. */
+    regress() {
+      const earned = w.proof as ReturnType<typeof earn>, state = checkEarned(earned, promise(w.step), [look(w.step, earned.at + 1, 39, false)])
+      assert.ok(state.state === 'regressed')
+      w.save(state.key, true, 'checkEarned')
+      return state.key
+    },
     find(judged: Partial<Judgement & { kind: 'same fault' }> | Judgement = {}, original: object = {}) {
       const store: RepeatStore = { transact(_, decide) {
         const answer = decide(w.ledger, { ...w.now, proof: asked => same(asked, { outcome: 'O1', version: 1, workKey: 'door-opens' }) ? w.proof : null })
         const found = answer as ReturnType<typeof findRepeat>
-        if (found.kind === 'repeat') {
-          const { key } = found.signal
-          if (!w.reopened.has(key)) w.reopened.set(key, structuredClone(found.signal))
-          if (found.raise && !w.raised.has(key)) w.raised.set(key, structuredClone(found.signal))
-        }
+        if (found.kind === 'repeat') w.save(found.signal.key, found.raise, found.signal, found.signal.report.ref)
         if (w.lose) throw Error('lost reply')
         return answer
       } }
       return findRepeat({ project, original: { project, ref: 'O1', version: 1, workKey: 'door-opens', ...original },
-        judged: { kind: 'same fault', report: { project, ref: 'O2', version: 1 }, missed: phone, ...judged } as Judgement }, store)
+        judged: { kind: 'same fault', report: { project, ref: 'O2', version: 1 }, missed: phone, proof: start, ...judged } as Judgement }, store)
     },
     why() { const found = w.find(); return found.kind === 'held' ? found.why : found.kind },
     effects: () => [w.reopened.size, w.raised.size],
   }
   assert.equal(w.record(first).kind, 'saved')
-  const { ledger, now } = w
+  const { ledger, now } = w, start = w.compared()
   assert.equal(releaseOutcome({ project, ref: 'O1', version: 1, by: 'ann', summary: 'Door opens', check: 'See: Door opens', steps: [{ workKey: 'door-opens', needs: ['door-opens'] }] }, { transact: (_, decide) => decide(ledger, now) }).kind, 'released')
   Object.assign(ledger.outcomes.get('O1')!.versions[0].steps[0], { ticket: 'T1', how: 'new' })
   for (const report of reports) assert.equal(w.record(report).kind, 'saved')
@@ -66,14 +80,65 @@ function world(reports: Message[] = [second]) {
 test('a fix that passed on a desktop and fails on a phone gives one signal with both reports, the old check and the missed place', () => {
   const w = world(), before = structuredClone(w.ledger), found = w.find()
   assert.deepEqual(found, { kind: 'repeat', raise: true, signal: {
-    key: JSON.stringify(['repeat', 'game', 'T1', '1', 'O1', 1, 'door-opens', 7, 20]), project: 'game',
+    key: JSON.stringify(['regression', JSON.stringify(['game', 'T1', '1', 'O1', 1, 'door-opens']), 7, 20]), project: 'game',
     original: { ref: 'O1', version: 1, workKey: 'door-opens', ticket: 'T1', generation: '1' }, report: { ref: 'O2', version: 1 },
-    passed: { check: 'door opens', receipt: 'player-7', at: 7, observedMs: 20, target: 'prod', cohort: 'desktop' }, missed: phone } })
+    passed: { at: 7, observedMs: 20, target: 'prod', cohort: 'desktop' }, missed: phone } })
   assert.deepEqual([w.effects(), w.ledger], [[1, 1], before])
   // Both reports stay, in the words of the people. The signal has none of them.
   const all = readOutcomes(project, { transact: (_, decide) => decide(w.ledger, { ...w.now, wording: true }) })
   assert.deepEqual(all.kind === 'outcomes' && all.outcomes.map(({ original }) => original![0].quote), [first.text, second.text])
+  // Not even the agreed check and its receipt, which can be private too. Tickets finds them by the key.
   assert.doesNotMatch(JSON.stringify(found), /Tim|Mia|kim|chat|stuck/)
+})
+
+test('a login that may not read the words gets the signal without touching them', () => {
+  const w = world(), touched: string[] = []
+  for (const { versions } of w.ledger.outcomes.values()) for (const version of versions) for (const name of ['quote', 'by', 'link'] as const)
+    Object.defineProperty(version, name, { enumerable: true, get() { touched.push(name); return 'private' } })
+  for (const kept of w.ledger.messages.values()) Object.defineProperty(kept, 'revisions', { get() { touched.push('message') } })
+  assert.equal(w.find().kind, 'repeat')
+  assert.deepEqual(touched, [])
+  // An unreleased original shows no work keys to this login, and says so.
+  delete w.ledger.outcomes.get('O1')!.versions[0].released
+  assert.deepEqual([w.find(), touched], [{ kind: 'held', why: 'not released' }, []])
+})
+
+test('Tickets and Intake find one proof under one key, in either order', () => {
+  for (const ticketsFirst of [true, false]) {
+    const w = world(), key = ticketsFirst ? w.regress() : undefined, found = w.find()
+    assert.ok(found.kind === 'repeat')
+    assert.equal(found.signal.key, key ?? w.regress())
+    assert.deepEqual([w.effects(), w.reopened.get(found.signal.key)], [[1, 1], ticketsFirst ? 'checkEarned' : found.signal])
+  }
+})
+
+test('a proof that is saved late cannot use a report again after a lost reply', () => {
+  const w = world(), compared = w.compared()
+  w.lose = true
+  assert.throws(() => w.find(), /lost reply/)
+  w.lose = false
+  // It was observed at 25, so the report of 30 is later than both proofs.
+  w.proof = earn(w.step, 8, 25)
+  assert.deepEqual([w.find({ proof: compared }), w.effects()], [{ kind: 'held', why: 'proof changed' }, [1, 1]])
+  // Even a new decision about the late proof does not let the same report count twice.
+  assert.equal(w.find({ proof: w.compared() }).kind, 'repeat')
+  assert.deepEqual([w.effects(), [...w.used.keys()]], [[1, 1], ['O2']])
+  for (const change of [{ at: 9 }, { observedMs: 26 }, { generation: '2' }, { ref: 'T2' }]) assert.deepEqual(w.find({ proof: { ...w.compared(), ...change } }), { kind: 'held', why: 'proof changed' })
+  for (const proof of [undefined, null]) assert.deepEqual(w.find({ proof } as never), { kind: 'held', why: 'proof changed' })
+})
+
+test('a request that changes while the owners answer still decides what was asked', () => {
+  const w = world(), expected = world().find(), missed = { ...phone }, report = { project, ref: 'O2', version: 1 }, original = { project, ref: 'O1', version: 1, workKey: 'door-opens' }
+  const judged = { kind: 'same fault' as const, report, missed, proof: w.compared() }, request = { project, original, judged }
+  const change = <T,>(answer: T) => () => { Object.assign(missed, { cohort: 'watch' }); Object.assign(report, { ref: 'O9' }); Object.assign(original, { ref: 'O8', workKey: 'x' }); Object.assign(judged.proof, { at: 99 }); request.project = 'other'; return answer }
+  for (const name of ['proof', 'supported', 'priority'] as const) {
+    Object.assign(missed, phone); Object.assign(report, { ref: 'O2' }); Object.assign(original, { ref: 'O1', workKey: 'door-opens' }); Object.assign(judged.proof, w.compared()); request.project = project
+    const now = { ...w.now, proof: () => w.proof, supported: () => true, priority: () => 'open' as const, [name]: change({ proof: w.proof, supported: true, priority: 'open' }[name]) }
+    assert.deepEqual(findRepeat(request, { transact: (_, decide) => decide(w.ledger, now as Now) }), expected, name)
+  }
+  // The host can also change it before the lock is free.
+  Object.assign(missed, phone); Object.assign(report, { ref: 'O2' }); Object.assign(original, { ref: 'O1', workKey: 'door-opens' }); Object.assign(judged.proof, w.compared()); request.project = project
+  assert.deepEqual(findRepeat(request, { transact(_, decide) { change(0)(); return decide(w.ledger, { ...w.now, proof: () => w.proof }) } }), expected)
 })
 
 test('a replay, another reader, a lost reply and a second report raise nothing twice. A new proof can', () => {
@@ -92,9 +157,10 @@ test('a replay, another reader, a lost reply and a second report raise nothing t
   // The repair passes at 50. The old reports are answered by it, and a later one is a new repeat.
   w.proof = earn(w.step, 9, 50)
   w.now.ms = 70
-  assert.equal(w.why(), 'report before proof')
+  assert.equal(w.why(), 'proof changed')
+  assert.deepEqual(w.find({ proof: w.compared() }), { kind: 'held', why: 'report before proof' })
   w.record({ ...third, source: 'chat-4', atMs: 60 })
-  assert.equal(w.find({ report: { project, ref: 'O4', version: 1 } }).kind, 'repeat')
+  assert.equal(w.find({ report: { project, ref: 'O4', version: 1 }, proof: w.compared() }).kind, 'repeat')
   assert.deepEqual(w.effects(), [2, 2])
 })
 
@@ -186,16 +252,16 @@ test('access counts at the decision, also for a signal that was already given', 
 
 // Every combination of the facts, against a table that was written from the promise and not from the code.
 const domain = { judged: ['same fault', 'reminder', 'new ask', 'unsure'], access: ['publish', 'history', 'denied'], projects: ['one', 'two'], version: ['current', 'old'],
-  proof: ['earned', 'none', 'unknown'], said: ['after', 'before'], place: ['supported', 'unsupported', 'unknown', 'proven'], rank: ['open', 'held', 'ordered', 'unknown'] } as const
+  proof: ['earned', 'none', 'unknown'], compared: ['this proof', 'an older one'], said: ['after', 'before'], place: ['supported', 'unsupported', 'unknown', 'proven'], rank: ['open', 'held', 'ordered', 'unknown'] } as const
 type Case = { [name in keyof typeof domain]: typeof domain[name][number] }
 type Wrong = 'words are enough' | 'a reminder is a failure' | 'an old report counts' | 'a hold can be passed'
 function every(): Case[] {
   return Object.entries(domain).reduce<object[]>((rows, [name, values]) => rows.flatMap(row => values.map(value => ({ ...row, [name]: value }))), [{}]) as Case[]
 }
-function expected({ judged, access, projects, version, proof, said, place, rank }: Case) {
+function expected({ judged, access, projects, version, proof, compared, said, place, rank }: Case) {
   if (access === 'denied') return 'nothing'
   if (projects === 'one' && judged === 'reminder') return 'status'
-  const repeat = judged === 'same fault' && access === 'publish' && projects === 'one' && version === 'current' && proof === 'earned' && said === 'after' && place === 'supported'
+  const repeat = judged === 'same fault' && access === 'publish' && projects === 'one' && version === 'current' && proof === 'earned' && compared === 'this proof' && said === 'after' && place === 'supported'
   return !repeat ? 'nothing' : rank === 'open' ? 'reopen and raise' : 'reopen'
 }
 function compare(wrong?: Wrong) {
@@ -207,7 +273,7 @@ function compare(wrong?: Wrong) {
     if (row.said === 'before' && wrong !== 'an old report counts') w.ledger.outcomes.get('O2')!.versions[0].atMs = 19
     w.now.supported = () => row.place === 'unknown' ? null : row.place !== 'unsupported'
     w.now.priority = () => wrong === 'a hold can be passed' ? 'open' : row.rank
-    const found = w.find({ kind: judged, missed: row.place === 'proven' ? desktop : phone } as never, { project: row.projects === 'one' ? project : 'other', version: row.version === 'current' ? 1 : 2 })
+    const found = w.find({ kind: judged, missed: row.place === 'proven' ? desktop : phone, ...(row.compared !== 'this proof' && { proof: { ref: 'T1', generation: '1', at: 6, observedMs: 10 } }) } as never, { project: row.projects === 'one' ? project : 'other', version: row.version === 'current' ? 1 : 2 })
     const actual = found.kind === 'status' ? 'status' : ['nothing', 'reopen', 'reopen and raise'][w.reopened.size + w.raised.size]
     assert.equal(actual, expected(row), JSON.stringify(row))
     seen[actual] = (seen[actual] ?? 0) + 1
@@ -215,9 +281,9 @@ function compare(wrong?: Wrong) {
   return seen
 }
 
-test('all 4,608 combinations agree with the written promise, and four wrong hosts do not', () => {
-  // By hand: 1 full match for each rank. A reminder: 2 accesses × 1 project × 2 versions × 3 × 2 × 4 × 4.
-  assert.deepEqual(compare(), { 'reopen and raise': 1, reopen: 3, status: 384, nothing: 4220 })
+test('all 9,216 combinations agree with the written promise, and four wrong hosts do not', () => {
+  // By hand: 1 full match for each rank. A reminder: 2 accesses × 1 project × 2 versions × 3 × 2 × 2 × 4 × 4.
+  assert.deepEqual(compare(), { 'reopen and raise': 1, reopen: 3, status: 768, nothing: 8444 })
   for (const [wrong, row] of Object.entries({ 'words are enough': /"unsure"/, 'a reminder is a failure': /"reminder"/, 'an old report counts': /"before"/, 'a hold can be passed': /"held"/ }))
     assert.throws(() => compare(wrong as Wrong), row, wrong)
 })

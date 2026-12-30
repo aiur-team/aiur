@@ -18,42 +18,52 @@ const entries = {
 }
 const slugs = ['group-intake', 'group-tickets', 'group-tracker', 'work-claims']
 
-/** Tickets and Build Queue are two tables. They save the key in the transaction of the decision. The naive host saves one row for each report. */
-const caller = `import { readFileSync } from 'node:fs'
+/**
+ * Tickets and Build Queue save the key in the transaction of the decision, with the key that each report counted for. The naive host saves one row for each report.
+ * Like the example host, an open caller checks its project, file and rights again under the lock, and reads only the rows of its project.
+ */
+const caller = `import { readFileSync, writeFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { deserialize } from 'node:v8'
 import { acceptance } from '@aiur/group-tickets/acceptance'
 import { findRepeat } from '@aiur/group-intake/repeat'
 const [, , login, command, ...rest] = process.argv, settings = () => JSON.parse(readFileSync('settings.json', 'utf8'))
 const { file, project } = settings(), database = new DatabaseSync(file, { timeout: 20000 }), workKey = 'door-opens', desktop = { target: 'prod', cohort: 'desktop' }
-database.exec('CREATE TABLE IF NOT EXISTS proof (saved TEXT); CREATE TABLE IF NOT EXISTS reopened (key TEXT PRIMARY KEY, signal TEXT); CREATE TABLE IF NOT EXISTS raised (key TEXT PRIMARY KEY, signal TEXT)')
-const saved = () => deserialize(database.prepare('SELECT saved FROM project').get().saved)
+database.exec('CREATE TABLE IF NOT EXISTS proof (project TEXT, saved TEXT); CREATE TABLE IF NOT EXISTS used (project TEXT, report TEXT, key TEXT, PRIMARY KEY (project, report)); CREATE TABLE IF NOT EXISTS reopened (key TEXT PRIMARY KEY, signal TEXT); CREATE TABLE IF NOT EXISTS raised (key TEXT PRIMARY KEY, signal TEXT)')
+const saved = () => deserialize(database.prepare('SELECT saved FROM project WHERE id = ?').get(project).saved)
+const newest = () => JSON.parse(database.prepare('SELECT saved FROM proof WHERE project = ? ORDER BY rowid DESC').get(project)?.saved ?? 'null')
 function store(naive) {
   return { transact(asked, decide) {
     database.exec('BEGIN IMMEDIATE')
     try {
-      const { priority, supported, logins } = settings(), { access = 'denied', wording = false, release = false } = logins[login] ?? {}, row = database.prepare('SELECT saved FROM proof ORDER BY rowid DESC').get()
-      const answer = decide(saved().ledger, { ms: Date.now(), access: asked === project ? access : 'denied', wording, release, next() { throw Error('nothing is made here') },
-        proof: () => row ? JSON.parse(row.saved) : null, supported: ({ cohort }) => supported.includes(cohort), priority: () => priority })
-      if (answer.kind === 'repeat') for (const table of answer.raise ? ['reopened', 'raised'] : ['reopened'])
-        database.prepare('INSERT OR IGNORE INTO ' + table + ' VALUES (?, ?)').run(naive ? answer.signal.report.ref : answer.signal.key, JSON.stringify(answer.signal))
+      const now = settings(), { priority, supported } = now, here = asked === project && now.project === project && now.file === file && Object.hasOwn(now.logins, login), found = here ? now.logins[login] : undefined
+      const answer = decide(saved().ledger, { ms: Date.now(), access: ['publish', 'history'].find(access => access === found?.access) ?? 'denied', wording: found?.wording === true, release: found?.release === true, next() { throw Error('nothing is made here') },
+        proof: newest, supported: ({ cohort }) => supported.includes(cohort), priority: () => priority })
+      const key = naive ? answer.signal?.report.ref : answer.signal?.key
+      if (key) database.prepare('INSERT OR IGNORE INTO used VALUES (?, ?, ?)').run(project, answer.signal.report.ref, key)
+      if (key && database.prepare('SELECT key FROM used WHERE project = ? AND report = ?').get(project, answer.signal.report.ref).key === key) for (const table of answer.raise ? ['reopened', 'raised'] : ['reopened'])
+        database.prepare('INSERT OR IGNORE INTO ' + table + ' VALUES (?, ?)').run(key, JSON.stringify(answer.signal))
       database.exec('COMMIT')
       return answer
     } catch (error) { if (database.isTransaction) database.exec('ROLLBACK'); throw error }
   } }
 }
+const compared = () => { const { ref, generation, at, observedMs } = newest(); return { ref, generation, at, observedMs } }
 let answer
 if (command === 'prove') {
   const [at, observedMs] = rest.map(Number), ref = saved().ledger.outcomes.get('O1').versions[0].steps[0].ticket, { generation } = saved().intake.tickets.get(ref)
   const ticket = { scope: project, ref, generation: String(generation) }, step = { ...ticket, outcome: 'O1', version: 1, workKey }, check = 'door opens'
   const facts = { kind: 'live', landing: { branch: 'main', landed: true, changes: ['c'] }, serving: { target: 'prod', build: 'b', changes: ['c'], at }, exposure: { ...desktop, enabled: true, at },
-    use: { ...desktop, check, passed: true, independent: true, receipt: 'player-' + at, build: 'b', at } }
+    use: { ...desktop, check, passed: true, independent: true, receipt: 'video of Tim ' + at, build: 'b', at } }
   const { accepted, steps } = acceptance(ticket, { ...ticket, version: 'v', complete: true, steps: [{ ...step, status: 'active' }], agreements: [{ ...step, end: { kind: 'live', branch: 'main', ...desktop, check }, agreedMs: 1 }] }, [{ ...step, observedMs, facts }])
-  database.prepare('INSERT INTO proof VALUES (?)').run(JSON.stringify(steps[0].earned))
+  database.prepare('INSERT INTO proof VALUES (?, ?)').run(project, JSON.stringify(steps[0].earned))
   answer = accepted
 } else if (command === 'effects') answer = ['reopened', 'raised'].map(table => database.prepare('SELECT signal FROM ' + table).all().map(({ signal }) => JSON.parse(signal).report.ref))
+else if (command === 'compared') answer = compared()
 else {
-  const judged = command === 'remind' ? { kind: 'reminder' } : { kind: 'same fault', report: { project, ref: rest[0], version: 1 }, missed: { target: 'prod', cohort: rest[1] ?? 'phone' } }
+  // The settings move to another project or file while this caller is open.
+  if (command === 'moved') { const first = readFileSync('settings.json', 'utf8'); writeFileSync('settings.json', JSON.stringify({ ...settings(), ...JSON.parse(rest[2]) })); process.on('exit', () => writeFileSync('settings.json', first)); rest.length = 2 }
+  const judged = command === 'remind' ? { kind: 'reminder' } : { kind: 'same fault', report: { project, ref: rest[0], version: 1 }, missed: { target: 'prod', cohort: rest[1] ?? 'phone' }, proof: rest[2] ? JSON.parse(rest[2]) : compared() }
   answer = findRepeat({ project, original: { project, ref: 'O1', version: 1, workKey }, judged }, store(command === 'naive'))
   if (command === 'lose') process.kill(process.pid, 'SIGKILL')
 }
@@ -104,6 +114,11 @@ test('installed logins open and raise a repeated fault once through a race, a lo
     return intake('ben', 'cover', ref, '1').outcome.steps[0]
   }
 
+  // Another project was first in this file. Its records have the same numbers.
+  allow(all)
+  const settings = JSON.parse(readFileSync(join(project, 'settings.json'), 'utf8'))
+  put('settings.json', { ...settings, project: 'other' })
+  assert.equal(tell('chat-0', 400, 'Another game.', 'other-work', 'other need'), 'saved')
   allow(all)
   assert.equal(tell('chat-1', 500, 'Tim cannot open the door.', 'door-opens', 'door opens'), 'saved')
   const { ticket } = cover('O1', 'door-opens', 'door opens')
@@ -127,7 +142,7 @@ test('installed logins open and raise a repeated fault once through a race, a lo
   assert.deepEqual([effects[0], effects[1].length], [[second], 1])
   const [found] = answers
   assert.ok(found.kind === 'repeat')
-  assert.deepEqual([found.signal.original.ticket, found.signal.report.ref, found.signal.passed.receipt, found.signal.missed.cohort], [ticket, second, 'player-7', 'phone'])
+  assert.deepEqual([found.signal.original.ticket, found.signal.report.ref, found.signal.passed.at, found.signal.missed.cohort], [ticket, second, 7, 'phone'])
   // The same delivery and a reminder add nothing, and no answer has private words.
   allow(all)
   assert.equal(tell('chat-2', 700, 'Mia is stuck there on a phone.', 'door-phone', 'door opens on a phone'), 'already saved')
@@ -139,6 +154,13 @@ test('installed logins open and raise a repeated fault once through a race, a lo
   const repair = cover(second, 'door-phone', 'door opens on a phone')
   assert.deepEqual([repair.state, repair.ticket === ticket], ['new', false])
   assert.equal(cover(third, 'door-phone-2', 'door opens on a phone').ticket, repair.ticket)
+  for (const change of [{ project: 'other' }, { file: 'other.sqlite' }, { logins: { ben: { access: 'Publish' } } }]) assert.deepEqual(repeat('ben', 'moved', second, 'phone', JSON.stringify(change)), { kind: 'denied' }, JSON.stringify(change))
+  // A proof from before the reports is saved late. Neither the old decision nor a new one counts a report again.
+  const compared = JSON.stringify(repeat('ben', 'compared'))
+  repeat('ben', 'prove', '8', '650')
+  assert.deepEqual(repeat('ben', 'find', second, 'phone', compared), { kind: 'held', why: 'proof changed' })
+  assert.deepEqual([second, third].map(ref => repeat('ben', 'find', ref).kind), ['repeat', 'repeat'])
+  assert.deepEqual(repeat('ben', 'effects'), effects)
   // A later proof answers the old reports.
   repeat('ben', 'prove', '9', '800')
   assert.deepEqual(repeat('ben', 'find', third), { kind: 'held', why: 'report before proof' })

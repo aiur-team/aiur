@@ -1,10 +1,10 @@
 # Recognize a fault that came back
 
-A fix passed its check on a desktop. Later someone reports the same fault on a phone. [`findRepeat`](../src/repeat.ts) turns a confirmed repeat into one signal for the owners that act on it. It reads the [saved outcomes](OUTCOMES.md) and writes nothing.
+A fix passed its check on a desktop. Later someone reports the same fault on a phone. [`findRepeat`](../src/repeat.ts) turns a confirmed repeat into one signal for the owners that act on it. It reads the [saved outcomes](OUTCOMES.md) with the rights of the login and writes nothing.
 
 ## Decide first what the report is
 
-An agent or a person reads both reports and the old check. The code never compares words.
+An agent or a person reads both reports, the old check and its proof. The code never compares words.
 
 | The report is | Do this | Answer |
 | --- | --- | --- |
@@ -25,11 +25,14 @@ declare const store: RepeatStore
 const answer = findRepeat({
   project: 'game',
   original: { project: 'game', ref: 'O1', version: 1, workKey: 'door-opens' },
-  judged: { kind: 'same fault', report: { project: 'game', ref: 'O2', version: 1 }, missed: { target: 'prod', cohort: 'phone' } },
+  judged: { kind: 'same fault', report: { project: 'game', ref: 'O2', version: 1 }, missed: { target: 'prod', cohort: 'phone' },
+    proof: { ref: 'T1', generation: '1', at: 7, observedMs: 1798560000000 } },
 }, store)
 ```
 
-`repeat` holds references only: both outcomes, the ticket, the passed check with its receipt, and the missed place. `held` names what does not fit, and nothing may change.
+`proof` names the exact proof that was compared. Keep it for a retry. After `proof changed`, read the newer proof and decide again.
+
+`repeat` holds references only: both outcomes, the ticket, the proof and the missed place. The agreed check and its receipt can name people, so they stay out. Tickets finds them by the `key` and shows them to whoever may read them. `held` names what does not fit, and nothing may change.
 
 ## Use the signal once
 
@@ -39,7 +42,8 @@ const answer = findRepeat({
 | Build Queue | Only if `raise` is true: save the `key` and apply one increase within its own policy |
 | Intake | [Cover the new report](OUTCOMES.md#steps). It joins work that exists or gets one linked repair |
 
-- **One key for one proof.** Every report, login and retry gets the same `key` until Tickets has a newer proof. A second report has another `report` under the same key, so the first saved signal stays.
+- **One key for one proof.** Every report, login and retry gets the same `key` until Tickets has a newer proof. [`checkEarned`](../../group-tickets/examples/ACCEPTANCE.md#after-the-closure) makes the same key for the same proof, so save both under it. A second report has another `report` under the same key, so the first saved signal stays.
+- **One key for one report.** Save for which key each `report.ref` counted, also if that key was already open. If it counted for another key, do nothing. Otherwise a proof that is saved late could raise the same report again.
 - **Act under the same lock.** Save the key before the transaction of `findRepeat` ends. If an owner acts later, it asks again there.
 - **After a lost reply** ask again. The saved key shows that it was done.
 - **The rank stays** if `raise` is false. `why` says `held`, `ordered` for an explicit place by the operator, or `unknown`. The outcome is still open again. Ask again when the hold ends. The same key can then raise it once.
@@ -55,7 +59,9 @@ const answer = findRepeat({
 
 - The code cannot see that a judgment is wrong, or that `missed` is not where the fault happened.
 - The proof exists only for live results. A repeat after a file, an answer or a landing alone is held.
-- A fault in the place that passed is `same place`. [`checkEarned`](../../group-tickets/examples/ACCEPTANCE.md#after-the-closure) compares that place again. It has its own key, so Tickets must open and raise one proof only once if both find something.
+- A fault in the place that passed is `same place`. `checkEarned` compares that place again.
 - All words of the new report must be later than the proof. A corrected older report is held, so record what the person says now as a new one.
+- If a proof from before the reports is saved late, a report that never counted can open it, although the older proof is open already. It has its own key.
+- The code cannot see if an owner forgets a key or for which key a report counted.
 - The names of places appear in the signal. Do not put private details in them.
 - Nothing here changes a ticket or a rank. The [tests](../src/repeat.test.ts) and the [installed case](../test/packed-repeat.test.mts) simulate both owners, the places, the order and the logins. No live tracker, queue or message was used.

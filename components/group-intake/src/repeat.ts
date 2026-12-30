@@ -11,23 +11,28 @@ export type Proof = {
 
 /** What an agent or a person decided after reading both reports and the old check. Similar words alone are `unsure`. */
 export type Judgement = { kind: 'reminder' } | { kind: 'new ask' } | { kind: 'unsure' } |
-  /** The new report is saved as an outcome of its own, so its words and its check stay. `missed` is the place where the fault shows now. */
-  { kind: 'same fault', report: Seen & { project: string }, missed: Place }
+  /**
+   * The new report is saved as an outcome of its own, so its words and its check stay. `missed` is the place where the fault shows now.
+   * `proof` is the one that was compared. Keep it for a retry, and decide again before you name a newer one.
+   */
+  { kind: 'same fault', report: Seen & { project: string }, missed: Place, proof: Pick<Proof, 'ref' | 'generation' | 'at' | 'observedMs'> }
 
 /**
- * One repeat, in references only. `key` names the proof that turned out too narrow, so every report, reader and retry gets the same key
- * until Tickets has a newer proof. Tickets and Build Queue each save it once by `key` and keep the first one.
+ * One repeat, in references only. `key` names the proof that turned out too narrow. `checkEarned` of Tickets makes the same key for the same proof,
+ * so every report, reader, retry and both checks share one. The agreed check and its receipt can be private, so Tickets finds them by the key.
+ *
+ * Each owner saves the `key` once and keeps the first signal. It also saves for which key a report counted, and never counts that report for another.
  */
 export type Signal = {
   key: string, project: string
   original: Step & { ticket: string, generation: string }
   report: Seen
-  passed: Place & { check: string, receipt: string, at: number, observedMs: number }
+  passed: Place & { at: number, observedMs: number }
   missed: Place
 }
 
 type Reason = 'not confirmed' | 'other project' | 'same report' | 'original changed' | 'report changed' | 'not released' | 'not settled' | 'in conflict' |
-  'no proof' | 'proof unknown' | 'proof does not match' | 'report before proof' | 'same place' | 'place not supported' | 'support unknown'
+  'no proof' | 'proof unknown' | 'proof does not match' | 'proof changed' | 'report before proof' | 'same place' | 'place not supported' | 'support unknown'
 /** What the caller may do now. Only `repeat` lets an owner act. */
 export type Repeat = { kind: 'denied' | 'unavailable' } | { kind: 'new ask' } |
   /** Answer the person with this. It is no failure. */
@@ -66,13 +71,12 @@ function fits({ scope, ref, generation, outcome, version, workKey, at, observedM
  * Tell a confirmed repeat of a fixed fault from a reminder, a new ask and an unclear match. It writes nothing. Call it again at each effect.
  * The meaning is decided before by an agent or a person. This only checks that the decision still fits the saved reports, the proof and the rights of now.
  */
-export function findRepeat({ project, original, judged }: { project: string, original: Step & { project: string }, judged: Judgement }, store: RepeatStore): Repeat {
+export function findRepeat(request: { project: string, original: Step & { project: string }, judged: Judgement }, store: RepeatStore): Repeat {
+  // From here on only this copy counts.
+  const { project, original, judged } = structuredClone(request)
   return store.transact<Repeat>(project, (ledger, now) => {
-    /** The current outcomes. The times of the reports need the right to read them, so they are only compared here and never returned. */
-    const read = (wording: boolean) => readOutcomes(project, { transact: (_, decide) => decide(ledger, { ...now, wording }) })
-    const shown = read(now.wording), all = read(true)
+    const shown = readOutcomes(project, { transact: (_, decide) => decide(ledger, now) })
     if (shown.kind !== 'outcomes') return shown
-    if (all.kind !== 'outcomes') return all
     if (judged.kind === 'new ask') return { kind: 'new ask' }
     if (judged.kind !== 'reminder' && judged.kind !== 'same fault') return held('not confirmed')
     if (original.project !== project) return held('other project')
@@ -82,14 +86,15 @@ export function findRepeat({ project, original, judged }: { project: string, ori
     }
 
     if (now.access !== 'publish') return { kind: 'denied' }
-    const { report, missed } = judged
+    const { report, missed, proof: compared } = judged
     if (report.project !== project) return held('other project')
     if (report.ref === original.ref) return held('same report')
-    const [old, fresh] = [original, report].map(seen => all.outcomes.find(({ ref, version }) => ref === seen.ref && version === seen.version))
-    const step = old?.steps.find(({ workKey }) => workKey === original.workKey)
-    if (!old || !step) return held('original changed')
+    const [old, fresh] = [original, report].map(seen => shown.outcomes.find(({ ref, version }) => ref === seen.ref && version === seen.version))
+    if (!old) return held('original changed')
     if (!fresh) return held('report changed')
     if (!old.released) return held('not released')
+    const step = old.steps.find(({ workKey }) => workKey === original.workKey)
+    if (!step) return held('original changed')
     if (step.state === 'pending' || !step.ticket) return held('not settled')
     if ([step, ...fresh.steps].some(({ disputed }) => disputed)) return held('in conflict')
 
@@ -97,9 +102,10 @@ export function findRepeat({ project, original, judged }: { project: string, ori
     if (proof === null) return held('no proof')
     if (!proof || proof === 'unknown') return held('proof unknown')
     if (!fits(proof, project, original, step.ticket, now.ms)) return held('proof does not match')
-    const { generation, at, observedMs, receipt, end: { check, target, cohort } } = proof
+    const { generation, at, observedMs, end: { target, cohort } } = proof
+    if (compared?.ref !== step.ticket || compared.generation !== generation || compared.at !== at || compared.observedMs !== observedMs) return held('proof changed')
     // Words from before the proof can be about the fault that it settled.
-    if (!fresh.original!.every(({ atMs }) => atMs > observedMs && atMs <= now.ms)) return held('report before proof')
+    if (!ledger.outcomes.get(report.ref)!.versions.every(({ atMs }) => atMs > observedMs && atMs <= now.ms)) return held('report before proof')
     if (!missed || !text(missed.target) || !text(missed.cohort)) return held('support unknown')
     // Tickets checks a proven place again by itself.
     if (missed.target === target && missed.cohort === cohort) return held('same place')
@@ -107,9 +113,9 @@ export function findRepeat({ project, original, judged }: { project: string, ori
     if (supported !== true) return held(supported === false ? 'place not supported' : 'support unknown')
 
     const signal: Signal = {
-      key: JSON.stringify(['repeat', project, step.ticket, generation, ref, version, workKey, at, observedMs]), project,
+      key: JSON.stringify(['regression', JSON.stringify([project, step.ticket, generation, ref, version, workKey]), at, observedMs]), project,
       original: { ref, version, workKey, ticket: step.ticket, generation }, report: { ref: report.ref, version: report.version },
-      passed: { check, receipt, at, observedMs, target, cohort }, missed: { target: missed.target, cohort: missed.cohort },
+      passed: { at, observedMs, target, cohort }, missed: { target: missed.target, cohort: missed.cohort },
     }
     const rank = now.priority({ ref: step.ticket, generation })
     return rank === 'open' ? { kind: 'repeat', signal, raise: true } : { kind: 'repeat', signal, raise: false, why: rank === 'held' || rank === 'ordered' ? rank : 'unknown' }
