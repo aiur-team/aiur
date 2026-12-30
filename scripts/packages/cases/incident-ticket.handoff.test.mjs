@@ -92,6 +92,8 @@ test('host replacement finds the one preview ticket while the matching creator r
   assert.deepEqual(saved.intake.tickets.get(ref).needs, [detail.request.workKey])
   assert.deepEqual(readOutcomes(project, outcomes).outcomes, recorded.outcomes)
 
+  // The incident owner supplies this fixture's explicit decision for the current opening.
+  const blocking = new Map([[episode, true]])
   const readers = {
     requests: p => ({ complete: true, items: readOutcomes(p, outcomes).outcomes.map(row => ({
       project: p, source: 'requests', object: row.ref, revision: row.version, createdMs: row.original[0].atMs,
@@ -101,12 +103,26 @@ test('host replacement finds the one preview ticket while the matching creator r
       const page = readOpen({ projects: [p], after: null, limit: 10 }, { read: select => select(saved.alerts), allowed: p => p === project })
       return { complete: page.next === null, items: page.rows.map(row => ({
         project: p, source: 'incidents', object: row.episode, revision: 1, open: true, createdMs: null,
+        blocking: blocking.get(row.episode),
       })) }
     },
   }
   const rows = source => inbox({ projects: [project], sources: [source], nowMs: 100, limit: 1 }, readers).rows
-  assert.deepEqual(rows('requests'), [{ link: { project, source: 'requests', object: recorded.outcomes[0].ref, revision: 1 }, ageMs: 80 }])
-  assert.equal(rows('incidents')[0].link.object, episode)
+  const request = { link: { project, source: 'requests', object: recorded.outcomes[0].ref, revision: 1 }, ageMs: 80 }
+  const alert = { link: { project, source: 'incidents', object: episode, revision: 1 }, ageMs: null }
+  assert.deepEqual(rows('requests'), [request])
+  assert.deepEqual(rows('incidents'), [alert])
+  const before = structuredClone(saved)
+  const slot = { projects: [project], sources: ['requests', 'incidents'], nowMs: 100, limit: 1 }
+  const first = { ...slot, order: 'blocking-first' }
+  const gaps = [{ kind: 'more' }]
+  const ordinary = { rows: [request], gaps }
+  assert.deepEqual(inbox(slot, readers), ordinary)
+  assert.deepEqual(inbox(first, readers), { rows: [alert], gaps })
+  assert.deepEqual(inbox(slot, readers), ordinary)
+  blocking.clear()
+  assert.deepEqual(inbox(first, readers), ordinary)
+  assert.deepEqual(saved, before)
   const other = await observe({ ...failure(54), code: 'quota' })
   const unknown = await observe({ ...failure(55), code: null })
   assert.equal(await file(unknown.episode), 'unconfirmed')
