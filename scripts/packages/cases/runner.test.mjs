@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
 import * as session from '@aiur/group-runner/session'
-import { reserveAttempt } from '@aiur/group-runner/attempt'
+import { inspectAdmission, reserveAttempt } from '@aiur/group-runner/attempt'
 import { codexTurn } from '@aiur/group-runner/codex'
 import { recoverAttempt } from '@aiur/group-runner/recovery'
 
@@ -24,12 +24,15 @@ test('Runner recovers one admission and one lost Codex reply without extending t
   assert.match(attempt, /\S/)
   const payload = { inputHash: 'X', revision: 'R', deadlineMs: 500, limitRef: 'L' }
   const binding = { attempt, payload }
+  assert.equal(inspectAdmission(intent, db, binding), 'reserved')
   assert.deepEqual(reserveAttempt(intent, db, binding), { attempt, admitted: true })
   db.close()
   db = new DatabaseSync(file)
+  assert.equal(inspectAdmission(intent, db, binding), 'admitted')
   assert.deepEqual(reserveAttempt(intent, db), { attempt })
   assert.equal(reserveAttempt({ ...intent, intentDigest: 'remote' }, db), 'conflict')
   const changed = { attempt, payload: { ...payload, deadlineMs: 900 } }
+  assert.equal(inspectAdmission(intent, db, changed), 'unknown')
   assert.equal(reserveAttempt(intent, db, changed), 'conflict')
   assert.deepEqual(reserveAttempt(intent, db, binding), { attempt, admitted: false })
 
@@ -85,6 +88,8 @@ test('Runner recovers one admission and one lost Codex reply without extending t
   assert.equal((await open()).kind, 'uncertain')
   db.close()
   db = new DatabaseSync(file, { readOnly: true })
+  assert.equal(inspectAdmission(intent, db, binding), 'admitted')
+  assert.deepEqual(calls, ['turn/start'])
   const reader = { ...host, grant: undefined, start: undefined, reservations: db }
   const { recovery } = codexTurn(reader)
   delete reader.cancel
