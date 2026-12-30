@@ -29,7 +29,7 @@ export type StartOnly = { from: 'start only', view: Snapshot & { started: true }
 
 const named = (s: string) => typeof s === 'string' && s.trim() !== ''
 const counter = (n: number) => Number.isSafeInteger(n) && n >= 0
-const same = (a: Scope, b: Scope) => a?.project === b.project && a.run === b.run && a.attempt === b.attempt
+const same = (a: Scope, b: Scope) => !!a && a.project === b.project && a.run === b.run && a.attempt === b.attempt
 
 type Prefix = Omit<Checkpoint, 'prefixDigest'>
 

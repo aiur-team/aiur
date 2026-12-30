@@ -69,6 +69,14 @@ test('Only the exact start confirmation at each authorized cut can answer an emp
   }
 })
 
+test('Missing scope on a JavaScript start confirmation preserves the query refusal', async () => {
+  const query = { ...ask }, confirmation = { ...start }
+  Reflect.deleteProperty(query, 'project')
+  Reflect.deleteProperty(confirmation, 'scope')
+  assert.equal(await resumeWithStart(query, null, null, confirmation), 'wrong-scope')
+  assert.equal(await resumeWithStart(ask, null, null, confirmation), 'unavailable')
+})
+
 test('Changing a mismatched confirmation while checking a damaged checkpoint cannot validate it', async () => {
   const { checkpoint } = await read()
   const confirmation = { ...start, scope: { ...x, attempt: 'Y' } }
