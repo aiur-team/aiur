@@ -141,6 +141,19 @@ jobs:
       - name: Build docs
         working-directory: website/docs-app
         run: python3 scripts/test-cli-reference.py && python3 ../../scripts/test-reference-carry.py && bun run build
+      # The visual tests rebuild the mounted dist directory and can replace the host revision.
+      - name: Post-deploy docs smoke check
+        if: github.event_name != 'pull_request'
+        env:
+          DEPLOYED_SHA: ${{ inputs.deployed_sha }}
+        # Pushes do not deploy. Dispatch after a manual production publish,
+        # rebuilding that exact SHA so stale/unreachable deploys still fail.
+        run: |
+          if [[ -z "$DEPLOYED_SHA" ]]; then
+            echo "SKIP: no production deploy triggered for this SHA (production deploys are manual)"
+            exit 0
+          fi
+          bash scripts/smoke-published-docs.sh
       - name: Check implementation matrix
         working-directory: .
         run: |
@@ -181,15 +194,3 @@ jobs:
           name: playwright-visual-results
           path: website/test-results/
           retention-days: 7
-      - name: Post-deploy docs smoke check
-        if: github.event_name != 'pull_request'
-        env:
-          DEPLOYED_SHA: ${{ inputs.deployed_sha }}
-        # Pushes do not deploy. Dispatch after a manual production publish,
-        # rebuilding that exact SHA so stale/unreachable deploys still fail.
-        run: |
-          if [[ -z "$DEPLOYED_SHA" ]]; then
-            echo "SKIP: no production deploy triggered for this SHA (production deploys are manual)"
-            exit 0
-          fi
-          bash scripts/smoke-published-docs.sh
