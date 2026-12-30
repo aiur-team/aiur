@@ -40,4 +40,10 @@ node components/verify/tools/check.mts 9117
 node scripts/packages/check.mts request-service attention-inbox message-delivery
 ```
 
-The [installed example](../../../scripts/packages/cases/standing-decisions.handoff.test.mjs) uses the three packages above. The host simulates identity, time, policy, storage and a messaging endpoint. Check for two routine answers, one ping after reconnect and no repeat after a login change. It starts no worker and proves no live delivery.
+The [installed example](../../../scripts/packages/cases/standing-decisions.handoff.test.mjs) uses the three packages above with a simulated host, clock, storage and endpoint.
+
+- Lose one of two routine replies. A new authorized session recovers the saved answer without a second notification.
+- Answer, revoke access or lose the route between planning and dispatch. Each blocks the ping.
+- Restore the route and retry from another session. One ping is recorded.
+
+The host keeps the final read and dispatch in one synchronous transaction. Live delivery and cross-process locking remain untested.

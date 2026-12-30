@@ -34,6 +34,13 @@ function studio() {
     const host = { transact: (_, run) => active ? run({ project, user, signer, requests, followUps, nowMs: 12 }) : 'forbidden' }
     return {
       list: () => listWaits(host), apply: link => applyStanding(host, link),
+      revoke() { active = false },
+      ifDue(wanted, send) {
+        return host.transact('request:read', scope => {
+          const page = listWaits({ transact: (_, read) => read(scope) })
+          return due(page, wanted) ? send() : 'unavailable'
+        })
+      },
       see: () => inbox({ projects: [project], sources: ['requests'], nowMs: 12, limit: 10, order: 'blocking-first' },
         { requests: id => id === project ? listWaits(host) : 'forbidden' }),
     }
@@ -41,15 +48,17 @@ function studio() {
   return { login, requests, ask }
 }
 
-// The listener passes the scheduled reference, never a past authorization. The host checks again under its lock.
+function due(page, wanted) {
+  return page.complete && page.items.find(r => r.reminderDue && r.object === wanted.object &&
+    r.revision === wanted.revision && r.project === wanted.project && r.user === wanted.user &&
+    r.remindAtMs === wanted.remindAtMs)
+}
+
 function endpoint() {
   const records = new Map(), pings = []
-  function remind(client, wanted) {
-    const current = client.list()
-    if (!current.complete) return
-    const row = current.items.find(r => r.object === wanted.object && r.revision === wanted.revision &&
-      r.project === wanted.project && r.user === wanted.user && r.remindAtMs === wanted.remindAtMs)
-    if (!row?.reminderDue) return
+  function remind(client, wanted, beforeLock) {
+    const row = due(client.list(), wanted)
+    if (!row) return
     const messageId = JSON.stringify([project, user, row.object, row.revision, row.remindAtMs])
     const key = {
       source: project, channel: 'requests', messageId, digest: createHash('sha256').update(messageId).digest('hex'),
@@ -58,16 +67,19 @@ function endpoint() {
     }
     return deliver({ ...key, operation: 'dispatch', settingsRevision: 1 }, {
       transact(_, input, decide) {
-        const saved = records.get(messageId)
-        const step = decide({
-          lookup: saved ? 'existing' : 'first', saved, origin: key, current: key, nowMs: 12, readByMs: 20,
-          readUntilMs: 30, sendUntilMs: 30, hold: false, event: null, target: 'idle', observations: [],
-          settings: { channel: key.channel, listener: key.recipient, revision: 1, mode: 'async', locked: true },
-          adapter: { verified: true, ping: true, queue: false, wake: false, steer: false },
+        beforeLock?.()
+        return client.ifDue(row, () => {
+          const saved = records.get(messageId)
+          const step = decide({
+            lookup: saved ? 'existing' : 'first', saved, origin: key, current: key, nowMs: 12, readByMs: 20,
+            readUntilMs: 30, sendUntilMs: 30, hold: false, event: null, target: 'idle', observations: [],
+            settings: { channel: key.channel, listener: key.recipient, revision: 1, mode: 'async', locked: true },
+            adapter: { verified: true, ping: true, queue: false, wake: false, steer: false },
+          })
+          if (step.save) records.set(messageId, structuredClone(step.save))
+          if (step.dispatch) pings.push({ action: step.dispatch, id: input.messageId })
+          return step.result
         })
-        if (step.save) records.set(messageId, structuredClone(step.save))
-        if (step.dispatch) pings.push({ action: step.dispatch, id: input.messageId })
-        return step.result
       },
     })
   }
@@ -90,11 +102,21 @@ test('show every wait to its person, apply routine permission once and recheck b
   const held = refs.find(row => row.object === 'held')
   assert.equal(remind(reader, held), undefined)
   const before = requests.notifications.size
-  const results = refs.map(reader.apply)
-  assert.deepEqual(results.map(r => r.choice ?? r), ['review', 'spending', 'hold', 'continue', 'continue'])
+  const results = refs.map(row => {
+    if (row.object !== 'spacing') return reader.apply(row)
+    reader.apply(row) // Connection lost after commit. No reply reaches the caller.
+  })
+  assert.deepEqual(results.map(r => r?.choice ?? r), ['review', 'spending', 'hold', 'continue', undefined])
   assert.equal(requests.notifications.size - before, 2)
+  const lost = refs.find(row => row.object === 'spacing')
+  const saved = structuredClone(requests.history.get(lost.object)[0].command)
+  assert.equal(saved.choice, 'continue')
+  assert.ok(requests.notifications.has(saved.receipt))
+  reader.revoke()
+  assert.equal(reader.apply(lost), 'forbidden')
   const replacement = login()
-  assert.deepEqual(refs.map(replacement.apply), results)
+  const recovered = { ...saved, request_id: lost.object, revision: lost.revision }
+  assert.deepEqual(refs.map(replacement.apply), results.map(r => r ?? recovered))
   assert.equal(requests.notifications.size - before, 2)
   assert.deepEqual(replacement.see().rows.map(r => r.link.object).sort(), ['approval', 'funds', 'held'])
   assert.equal(login(false).see(), 'denied')
@@ -102,19 +124,28 @@ test('show every wait to its person, apply routine permission once and recheck b
 
   const approval = refs.find(row => row.object === 'approval')
   assert.ok(approval.reminderDue)
-  const human = answers.respond({ transact: (_, run) => run(requests, { kind: 'user', id: user }) },
-    { request_id: 'approval', revision: 1, key: 'mine', choice: 'change' })
-  assert.equal(human.choice, 'change')
+  const reply = () => {
+    const human = answers.respond({ transact: (_, run) => run(requests, { kind: 'user', id: user }) },
+      { request_id: 'approval', revision: 1, key: 'mine', choice: 'change' })
+    assert.equal(human.choice, 'change')
+  }
+  assert.equal(remind(replacement, approval, reply), 'unavailable')
   assert.equal(remind(replacement, approval), undefined)
+  const gone = login()
+  const funds = refs.find(row => row.object === 'funds')
+  assert.equal(remind(gone, funds, gone.revoke), 'unavailable')
+  assert.equal(gone.list(), 'forbidden')
+  stopped.route = 'reachable'
+  assert.equal(remind(replacement, held, () => { stopped.route = 'unreachable' }), 'unavailable')
   assert.equal(pings.length, 0)
   stopped.route = 'reachable'
   assert.equal(remind(replacement, held).receipt, 'held')
   assert.equal(remind(login(), held).receipt, 'held')
   assert.equal(remind(login(false), held), undefined)
   assert.deepEqual(pings.map(p => p.action), ['ping'])
-  assert.deepEqual(reader.see().rows.map(r => r.link.object).sort(), ['funds', 'held'])
+  assert.deepEqual(replacement.see().rows.map(r => r.link.object).sort(), ['funds', 'held'])
   requests.gaps.push('history missing')
-  assert.equal(reader.see().gaps[0].kind, 'source')
-  assert.equal(remind(reader, refs.find(row => row.object === 'funds')), undefined)
+  assert.equal(replacement.see().gaps[0].kind, 'source')
+  assert.equal(remind(replacement, funds), undefined)
   assert.equal(pings.length, 1)
 })
