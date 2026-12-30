@@ -251,13 +251,17 @@ async function check({browser,expect,code,css,frame,captures},width,theme) {
     await expect($(panel)).toBeVisible()
 
     // Nested controls get first use of Escape. The next press belongs to Build.
-    await $('.aiur-build').evaluate(root=>{
-      const dialog=document.createElement('dialog')
-      root.append(dialog)
-      dialog.showModal()
-    })
-    await page.keyboard.press('Escape')
-    await expect($('dialog')).toBeHidden()
+    const dismissDialog=async build=>{
+      await build.evaluate(root=>{
+        const dialog=document.createElement('dialog')
+        root.append(dialog)
+        dialog.showModal()
+      })
+      await expect(build.locator('dialog')).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(build.locator('dialog')).toBeHidden()
+    }
+    await dismissDialog($('.aiur-build'))
     await expect($(panel)).toBeVisible()
     for (const trigger of [$('.aiur-shell__cog'),$('[data-g=lane]')]) {
       await trigger.press('Enter')
@@ -440,12 +444,22 @@ async function check({browser,expect,code,css,frame,captures},width,theme) {
       for (const {stamp,result} of frame.answers) stamp.epoch=result.epoch=frame.stamp.epoch
       window.neighbor=window.start({frame,theme,installed:true},other)
     },{frame,theme})
-    await $('#second '+toggle).press('Enter')
-    await expect($(panel+':visible')).toHaveCount(2)
-    await $('#second .aiur-shell__nav button[title=Analytics]').press('Escape')
-    await expect($('#second '+toggle)).toBeFocused()
-    await expect($('#second '+panel)).toBeHidden()
-    await expect($('#host '+panel)).toBeVisible()
+    for (const nested of [false,true]) {
+      if (nested) await $('#host .aiur-build').evaluate(build=>{
+        const host=build.appendChild(document.createElement('div'))
+        host.attachShadow({mode:'open'}).append(document.querySelector('#second'))
+      })
+      await $('#second '+toggle).press('Enter')
+      await expect($(panel+':visible')).toHaveCount(2)
+      if (nested) {
+        await dismissDialog($('#second .aiur-build'))
+        await expect($(panel+':visible')).toHaveCount(2)
+      }
+      await $('#second .aiur-shell__nav button[title=Analytics]').press('Escape')
+      await expect($('#second '+panel)).toBeHidden()
+      await expect($(panel+':visible')).toHaveCount(1)
+      await expect($('#second '+toggle)).toBeFocused()
+    }
     await page.evaluate(()=>window.neighbor.dispose())
     await run('dispose')
     await expect($('.aiur-build')).toHaveCount(0)
