@@ -19,6 +19,14 @@ export type Checkpoint = RunSource & { schema: string, prefixDigest: string }
 /** Only the view goes to a display. Keep the checkpoint with the authorized reader. */
 export type Projection = { from: 'replay' | 'checkpoint' | 'dated', view: Snapshot, checkpoint: Checkpoint }
 
+/** An independent host confirmation of this attempt's start for one authorized read through a fixed cut. */
+export type StartConfirmation = Pick<ProjectionQuery, 'schema' | 'accessGeneration' | 'through'> & {
+  scope: Scope, startConfirmed: true
+}
+
+/** No journal position has been recovered. The start establishes neither a phase nor a result. */
+export type StartOnly = { from: 'start only', view: Snapshot & { started: true }, checkpoint: null }
+
 const named = (s: string) => typeof s === 'string' && s.trim() !== ''
 const counter = (n: number) => Number.isSafeInteger(n) && n >= 0
 const same = (a: Scope, b: Scope) => a?.project === b.project && a.run === b.run && a.attempt === b.attempt
@@ -116,4 +124,24 @@ export async function resumeProjection(query: ProjectionQuery, source: RunSource
   if (from === 'dated') markGap(view, ask.through)
   if (ask.asOfMs < validatedMs || (prior && ask.asOfMs < prior.validatedMs)) unknownAge(view)
   return { from, view, checkpoint }
+}
+
+/**
+ * Prefer the journal or a usable checkpoint. An empty disconnected reader can show a confirmed start.
+ * Authorize every read independently, including access to the confirmation. Never derive it from a label.
+ * @param start - The host's confirmation for this exact query, or null when unknown.
+ * @returns The ordinary projection or refusal, or a partial view at position zero with no checkpoint.
+ */
+export async function resumeWithStart(query: ProjectionQuery, source: RunSource | null, saved: Checkpoint | null,
+  start: StartConfirmation | null = null): Promise<Projection | StartOnly | 'wrong-scope' | 'bad-position' | 'unavailable'> {
+  // Bind the confirmation before the checkpoint digest can yield. Keep no other evidence from the host.
+  const ask = { ...query }
+  const confirmed = source === null && start?.startConfirmed === true && same(start.scope, ask) &&
+    start.through === ask.through && named(ask.schema) && start.schema === ask.schema &&
+    named(ask.accessGeneration) && start.accessGeneration === ask.accessGeneration
+  const answer = await resumeProjection(ask, source, saved)
+  if (!confirmed || answer !== 'unavailable') return answer
+  const view = snapshot({ ...ask, through: 0, events: [], ends: [], terminal: null })
+  if (typeof view === 'string') return view
+  return { from: 'start only', view: { ...view, started: true, coverage: 'partial' }, checkpoint: null }
 }
