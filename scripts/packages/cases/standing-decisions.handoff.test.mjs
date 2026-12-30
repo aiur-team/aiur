@@ -14,10 +14,10 @@ const signer = { kind: 'executor', id: executor, delegated: true }
 function studio() {
   const requests = { history: new Map(), receipts: new Map(), notifications: new Map(), gaps: [] }
   const followUps = new Map()
-  function ask(object, kind, route = 'reachable', person = user) {
+  function ask(object, kind, route = 'reachable', person = user, review) {
     const opened = request.open({ project, transact: (_, run) => run(requests, 'author', 1) }, {
       request_id: object, revision: 1, key: object, question: 'Private context', evidenceHash: 'image',
-      options: ['continue', 'change'], blocking: true, requiredEffect: { step: object, reason: 'private reason' },
+      options: review ? [] : ['continue', 'change'], ...(review && { review }), blocking: true, requiredEffect: { step: object, reason: 'private reason' },
       responder: { user: person, executor },
     })
     assert.equal(typeof opened, 'object')
@@ -33,6 +33,13 @@ function studio() {
   function login(active = true) {
     const host = { transact: (_, run) => active ? run({ project, user, signer, requests, followUps, nowMs: 12 }) : 'forbidden' }
     return {
+      answer: choice => answers.respond({
+        project, transact: (_, run) => active ? run(requests, { kind: 'user', id: user }) : 'forbidden',
+      }, choice),
+      read: id => request.read({ project, transact: (_, run) => active ? run(requests, user, 12) : 'forbidden' }, id),
+      review: choice => answers.review({
+        project, transact: (_, run) => active ? run(requests, { kind: 'user', id: user }) : 'forbidden',
+      }, choice),
       list: () => listWaits(host), apply: link => applyStanding(host, link),
       revoke() { active = false },
       ifDue(wanted, send) {
@@ -86,7 +93,51 @@ function endpoint() {
   return { remind, pings }
 }
 
+function recoverReview(keep) {
+  const { ask, login, requests } = studio()
+  ask('mock', 'review', 'reachable', user, {
+    mode: 'single', cards: [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }],
+  })
+  const author = login()
+  const [pending] = author.list().items
+  assert.equal(pending.decision, 'review')
+  assert.equal(pending.reminderDue, true)
+  const choice = {
+    request_id: 'mock', key: 'pick', revision: 1, optionsHash: author.read('mock').optionsHash,
+    review: { likes: [{ id: 'a' }], dislikes: [], primary: 'a', reviewAgain: false, verdict: 'approve' },
+  }
+  const saved = author.review(choice)
+  assert.equal(saved.review.primary, 'a')
+  assert.equal(saved.responder, user)
+  author.revoke()
+  assert.equal(author.read('mock'), 'forbidden')
+  const reader = login()
+  assert.deepEqual(reader.review(choice), saved)
+  const row = requests.history.get('mock')[0]
+  assert.deepEqual(reader.read('mock').reviewCommand, row.reviewCommand)
+  assert.deepEqual(reader.see().rows, [])
+
+  assert.ok(requests.notifications.has(saved.receipt))
+  const retry = [...requests.receipts].find(([, value]) => value.receipt === saved.receipt)
+  assert.ok(retry)
+  if (keep === 'receipt') requests.notifications.delete(saved.receipt)
+  if (keep === 'notification') requests.receipts.delete(retry[0])
+  delete row.reviewCommand
+  const before = structuredClone(requests)
+  const { remind, pings } = endpoint()
+  assert.equal(reader.read('mock'), 'unavailable')
+  assert.equal(reader.review(choice), 'unavailable')
+  assert.equal(reader.review({ ...choice, key: 'fresh' }), 'unavailable')
+  assert.equal(reader.list().items[0].decision, 'incomplete')
+  assert.equal(reader.apply(pending), 'incomplete')
+  assert.deepEqual(reader.see().rows.map(r => r.link.object), ['mock'])
+  assert.equal(remind(reader, pending), undefined)
+  assert.deepEqual(pings, [])
+  assert.deepEqual(requests, before)
+}
+
 test('show every wait to its person, apply routine permission once and recheck before a reminder', () => {
+  for (const keep of ['receipt', 'notification', 'both']) recoverReview(keep)
   const { ask, login, requests } = studio()
   ask('layout', 'routine')
   const spacing = ask('spacing', 'routine')
@@ -151,7 +202,10 @@ test('show every wait to its person, apply routine permission once and recheck b
   assert.deepEqual(replacement.see().rows.map(r => r.link.object).sort(), ['funds', 'held'])
   delete requests.history.get('spacing')[0].command
   const retained = structuredClone(requests)
-  assert.equal(login().apply(lost), 'incomplete')
+  const second = login()
+  assert.equal(second.read(lost.object), 'unavailable')
+  assert.equal(second.answer({ request_id: lost.object, revision: 1, key: 'retry', choice: 'change' }), 'unavailable')
+  assert.equal(second.apply(lost), 'incomplete')
   spacing.kind = 'hold'
   assert.ok(login().see().rows.some(r => r.link.object === 'spacing'))
   assert.equal(remind(login(), lost), undefined)
