@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { compareOrder } from './compareOrder.ts'
+import { compareOrder, summarizePrerequisites } from './compareOrder.ts'
 
 const pin = { project: 'studio', revision: 'r2', grant: 'g1' }
 const viewer = { ...pin, readable: ['10', '11', '12'], asOfMs: 100, maxAgeMs: 10 }
@@ -186,4 +186,82 @@ test('opaque IDs and explicit empty input survive. A tracker may report an open 
   const result = compareOrder({ ...plan, rows }, { ...viewer, readable: ['010', '11'] })
   assert.equal(result.kind, 'compared')
   assert.deepEqual(result.holds, [{ ticket: '010', on: '11', reason: 'unverified' }])
+})
+
+test('open prerequisites lead the summary while unconfirmed landings stay together in creator order', () => {
+  const rows = [
+    { ...ten, id: 'team/10', needs: ['11', 'team/11'] }, ten, eleven,
+    { ...eleven, id: 'team/11', closed: false },
+  ]
+  const raw = compareOrder({ ...plan, rows }, { ...viewer, readable: rows.map(row => row.id) })
+  assert.equal(raw.kind, 'compared')
+  const before = structuredClone(raw)
+  assert.deepEqual(summarizePrerequisites(raw), {
+    kind: 'compared', revision: 'r2', stale: false,
+    groups: [
+      { kind: 'open', label: 'Open prerequisite', items: [{ ticket: 'team/10', on: 'team/11' }] },
+      { kind: 'unconfirmed', label: 'Landing unconfirmed', items: [
+        { ticket: 'team/10', on: '11' }, { ticket: '10', on: '11' },
+      ] },
+    ],
+  })
+  assert.deepEqual(raw, before)
+})
+
+test('outside notices reveal neither the cause nor the number of omitted prerequisites', () => {
+  const compare = (needs: string[]) => compareOrder({ ...plan, rows: [{ ...ten, needs }] }, viewer)
+  const missing = compare(['11'])
+  assert.equal(missing.kind, 'compared')
+  assert.deepEqual(missing.holds, [{ ticket: '10', on: '11', reason: 'missing prerequisite' }])
+  for (const result of [missing, compare(['private']), compare(['private', 'secret']), compare(['private', '11', '12'])]) {
+    assert.deepEqual(summarizePrerequisites(result), {
+      kind: 'compared', revision: 'r2', stale: false,
+      groups: [{ kind: 'outside', label: 'Prerequisite outside this list', items: [{ ticket: '10' }] }],
+    })
+  }
+})
+
+test('unknown lists and unknown tracker states stay distinct, including alongside a cycle', () => {
+  const rows = [ten, { ...eleven, needs: ['10'] }, { id: '12', rank: 3, needs: null }]
+  const result = compareOrder({ ...plan, rows, evidence: proof }, viewer)
+  assert.deepEqual(summarizePrerequisites(result), {
+    kind: 'cycle', revision: 'r2', stale: false,
+    groups: [
+      { kind: 'unknown', label: 'Prerequisite status unknown', items: [{ ticket: '11', on: '10' }] },
+      { kind: 'unknown-list', label: 'Prerequisites unknown', items: [{ ticket: '12' }] },
+    ],
+  })
+})
+
+test('an old snapshot or old proof yields only historical states, never current open blockers', () => {
+  const rows = [
+    { ...ten, needs: ['11', '12', '13'] }, eleven,
+    { ...eleven, id: '12', closed: false }, { id: '13', rank: 3, needs: [] },
+  ]
+  const reader = { ...viewer, readable: rows.map(row => row.id) }
+  const snapshot = { ...plan, rows, evidence: { ...proof, landed: ['11', '12', '13'] } }
+  for (const old of [
+    { ...snapshot, observedMs: 89 },
+    { ...snapshot, evidence: { ...snapshot.evidence, observedMs: 89 } },
+  ]) {
+    assert.deepEqual(summarizePrerequisites(compareOrder(old, reader)), {
+      kind: 'compared', revision: 'r2', stale: true,
+      groups: [{ kind: 'stale', label: 'Stale evidence', items: [
+        { ticket: '10', on: '11', lastObserved: 'closed' },
+        { ticket: '10', on: '12', lastObserved: 'open' },
+        { ticket: '10', on: '13', lastObserved: 'unknown' },
+      ] }],
+    })
+  }
+  assert.deepEqual(summarizePrerequisites(compareOrder(snapshot, reader)), {
+    kind: 'compared', revision: 'r2', stale: false, groups: [],
+  })
+})
+
+test('a refused reader or conflicting observations yield no summary', () => {
+  for (const reader of [null, { ...viewer, grant: 'revoked' }, { ...viewer, readable: ['10'] }]) {
+    assert.deepEqual(summarizePrerequisites(compareOrder(plan, reader)), { kind: 'denied' })
+  }
+  const conflicting = { ...plan, rows: [ten, eleven, { ...eleven, closed: false }] }
+  assert.deepEqual(summarizePrerequisites(compareOrder(conflicting, viewer)), { kind: 'invalid' })
 })

@@ -43,6 +43,38 @@ JS
 }
 ```
 
+## Show the open prerequisites first
+
+Use the same authorized reading for the operator summary and the detailed view.
+
+```js
+import { compareOrder, summarizePrerequisites } from '@aiur/group-build-order/compareOrder'
+const result = compareOrder(snapshot, viewer)
+const summary = summarizePrerequisites(result)
+```
+
+With the example above, **Landing unconfirmed** lists ticket 10 waiting on 11.
+If 10 also needs an observed open ticket 12, **Open prerequisite** comes first.
+Use each group's `kind` to choose styling and `label` as default text. Keep
+the last group of unconfirmed landings quiet and let the operator expand it.
+The items follow the dependent tickets' display order, including ties.
+
+| Group | What an item means |
+| --- | --- |
+| `open` | The prerequisite `on` for `ticket` was observed open and still lacks landing evidence. |
+| `stale` | The snapshot or proof expired. `lastObserved` is historical. Current status and delivery are unknown. |
+| `unknown` | The prerequisite is in the list but its open or closed state is unknown. |
+| `unknown-list` | The host supplied no prerequisite list for this ticket. |
+| `outside` | **Prerequisite outside this list** appears once per affected ticket. It gives no target ID, count or reason for absence. |
+| `unconfirmed` | The tracker reported closure without verified landing. |
+
+The summary omits empty groups. It preserves `cycle`, `denied` and `invalid`.
+Refusals have no groups. Keep the raw comparison for all holds, including
+readable missing IDs, and for the cycle, ranks, waves and conflicts. An empty
+summary never authorizes work. To roll back the summary, omit the second call
+and keep the existing authorized view. Refresh access and time before each
+comparison and clear both results on revocation.
+
 ## Host responsibilities
 
 - The authorized host supplies the snapshot and reader as stable, JSON-shaped
