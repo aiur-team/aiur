@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFile, execFileSync } from 'node:child_process'
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, copyFileSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { createHash } from 'node:crypto'
 import { promisify } from 'node:util'
@@ -48,18 +48,26 @@ function stage(owner: Owner, work: string, compiled: Map<string,string>) {
       writeFileSync(join(target, file), content)
     }
   }
+  // npm archives the modes of both copied sources and compiler output. Only normalize private copies.
+  for (const name of ['package.json', 'LICENSE', ...owner.manifest.files]) {
+    const file = join(target, name)
+    assert(lstatSync(file).isFile())
+    chmodSync(file, 0o644)
+  }
   return target
 }
 
-/** Build local tarballs without installing other owners or touching a registry. */
+/** Build local tarballs offline. Named CLI handoffs isolate each owner. CI and --all compile once. */
 export function pack(output: string, names: string[], peers = false) {
   const owners = inventory(names), selected = select(owners, names, peers)
   const dir = realpathSync(output)
   assert.equal(readdirSync(dir).length, 0, 'Choose a new empty output directory')
-  const compiled = compile(owners, selected)
+  // Adding unrelated compiler roots can reorder unions in emitted declarations.
+  const handoff = import.meta.main && !names.includes('--all')
+  const batch = handoff ? undefined : compile(owners, selected)
   const work = mkdtempSync(join(dir, 'build-'))
   try {
-    const stages = selected.map(owner => stage(owner, work, compiled))
+    const stages = selected.map(owner => stage(owner, work, batch ?? compile(owners, [owner])))
     const rows: Pack[] = JSON.parse(npm(work, work, ['pack', '--json', '--pack-destination', dir, ...stages]))
     assert.equal(rows.length, selected.length)
     return selected.map(owner => {

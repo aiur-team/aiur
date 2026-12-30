@@ -154,6 +154,67 @@ Run `node scripts/packages/check.mts --all` to audit all libraries. It installs 
 
 Keep the [synthetic fixture](components/group-testing/test/consumer.test.ts) for the test harness itself. For delivery, exercise the [owner’s smallest job](docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/INDEPENDENT.md) and report [installation, types, emitted files and effects](docs/research/2026-12-26-component-packaging/README.md#what-a-clean-consumer-must-establish) separately.
 
+### Reproduce a private handoff
+
+Name the owners explicitly in `pack.mts`. Each compiles separately so adding Tracker cannot reorder Build Order's declaration unions. Required dependencies join the output automatically. Name optional peers only for entries that use them. The imported CI packer and `--all` batch their compiler inputs. A passing check on those archives covers only their exact digests.
+
+Use the approved clean V1 commit and [isolated tools](#check-the-changed-components). Pin the full commit, platform, Node and npm versions, `.github/ci/package-lock.json`, selected entries and complete artifact list in the handoff manifest. One Linux recipe uses Node 24.22.3, npm 11.19.1, TypeScript 5.9.3 and `@types/node` 24.10.0. Record the packer's filename, size and SHA-512 integrity for every tarball. All builds share `0.0.0-local`. Keep these private and offline.
+
+Use the original npm entry beside Node in the private toolchain. The packer limits `PATH` to that directory, so a version manager's wrapper that calls Bash can fail. Check it first. Set `reviewed` to the approved commit and `integrities` to a separately approved JSON map of exact filenames to `sha512-…` values for the pair.
+
+```bash
+set -eu
+test "$(git rev-parse HEAD)" = "$reviewed"
+test -z "$(git status --porcelain --ignored)"
+bin=$(node -p 'require("node:path").dirname(process.execPath)')
+test "$("$bin/node" --version)" = v24.22.3
+test "$(PATH="$bin" "$bin/npm" --version)" = 11.19.1
+solo=$(mktemp -d)
+pair=$(mktemp -d)
+(umask 022 && node scripts/packages/pack.mts "$solo" group-build-order)
+(umask 077 && node scripts/packages/pack.mts "$pair" group-tracker group-build-order)
+cmp "$solo/aiur-group-build-order-0.0.0-local.tgz" "$pair/aiur-group-build-order-0.0.0-local.tgz"
+node --input-type=module - "$pair" "$integrities" <<'JS'
+import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { lstatSync, readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+const [, , dir, manifest] = process.argv
+const expected = JSON.parse(readFileSync(manifest, 'utf8'))
+const names = ['aiur-group-build-order-0.0.0-local.tgz', 'aiur-group-tracker-0.0.0-local.tgz']
+assert.deepEqual(Object.keys(expected).sort(), names)
+assert.deepEqual(readdirSync(dir).sort(), names)
+for (const [name, integrity] of Object.entries(expected)) {
+  const file = join(dir, name)
+  assert(lstatSync(file).isFile())
+  assert.equal('sha512-' + createHash('sha512').update(readFileSync(file)).digest('base64'), integrity)
+}
+JS
+reference=$(mktemp -d)
+for owner in group-build-order group-tracker; do
+  mkdir "$reference/$owner"
+  tar -xzf "$pair/aiur-$owner-0.0.0-local.tgz" -C "$reference/$owner"
+done
+```
+
+Stop on any mismatch. Keep tarballs outside source control and never publish them. In a clean host project, pass both verified local paths to `"$bin/npm" install --offline --ignore-scripts --no-fund --no-audit`. For pnpm, set `host_pnpm` to the absolute path of the host's approved CLI script. The build tools put pnpm 11 first on `PATH`. Require `test "$(node "$host_pnpm" --version)" = 10.33.0` and use `node "$host_pnpm" add --offline --ignore-scripts` with both paths.
+
+For either manager, compare the host lockfile's integrity entries with the approved digests. Before running the caller, set `host` to the installed project root and compare both package trees with the private copies above. Resolve pnpm's package link once. GNU diff catches changed bytes, missing or extra files and nested links.
+
+```bash
+set -eu
+modules=$(realpath -e -- "$host/node_modules")
+for owner in group-build-order group-tracker; do
+  installed=$(realpath -e -- "$modules/@aiur/$owner")
+  [[ -d "$installed" && "$installed" == "$modules"/* ]]
+  diff --no-dereference -qr -- "$reference/$owner/package" "$installed"
+done
+```
+
+If the host requires vendoring, review the complete unpacked files against the independently verified archives. Retain the source commit, a manifest of every file path and digest, package metadata, license and notices. Keep every file unmodified.
+
+Replay the [installed caller](scripts/packages/cases/creator-order.handoff.test.mjs) including denial and rollback on those bytes. Update or restore the entire set together, including the matching manifest and lockfile. Repeat the byte checks and caller before enabling the new or restored version.
+
 ### Keep source and installation claims separate
 
 - A new ticket can add code before it has an installable entry. The job lists it under `unpacked` and still runs the source, type, test and model checks. Keep the owner manifest with a maintainer when the ticket allows only source and test.
