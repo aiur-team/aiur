@@ -413,6 +413,26 @@ async function repairedOnPhone() {
   const now = { evidence, elsewhere: reused.checks.map(c => c.row), runs: [{ ...reused.runs[0], receipt: old }, ...reused.checks.map(c => c.run)] }
   assert.equal(repair({ ...history, failures: [...history.failures, row] }, set, now).state, 'open')
 
+  // The first proof counts too, without any earlier repair. Its receipt cannot name a later run or another revision.
+  const { original } = history, fault = { ...failure, target: live.target, cohort: live.cohort, receipt: 'at home' }
+  const claim = (at, failedMs, ranMs, receipt) => {
+    const seen = inspect(pair, state)
+    seen.evidence.find(item => item.outcome === step.outcome).facts.use.receipt = receipt
+    return repair({ original, failures: [{ ...fault, at, failedMs }], restored: [], reserved: [] }, seen.set, { evidence: seen.evidence, elsewhere: [], runs: [{ ...desktop, at, ranMs, receipt }] }).state
+  }
+  assert.deepEqual([claim(3, 185, 190, 'play-3-190'), claim(3, 185, 190, original.receipt)], ['restored', 'open'])
+  state.rollout = release(original.at, true)
+  assert.deepEqual([claim(2, 185, 190, 'play-2-190'), claim(2, 185, 190, original.receipt)], ['restored', 'open'])
+  // The same run can be read again.
+  assert.equal(claim(2, original.observedMs - 2, original.observedMs - 1, original.receipt), 'restored')
+
+  // The phone was last read at 170. An older read of it proves nothing, although the desktop was read later.
+  const later = structuredClone(history), fresh = passed(190)
+  later.restored.at(-1).covers.find(row => row.target === phone.target).observedMs = 170
+  later.failures.push({ ...failure, receipt: 'at 162', failedMs: 162 })
+  const reread = ms => { const { row, run } = onPhone(8, 165, ms), seen = inspect(pair, state); return repair(later, seen.set, { evidence: seen.evidence, elsewhere: [row], runs: [...fresh.runs, run] }).state }
+  assert.deepEqual([reread(169), reread(170)], ['unresolved', 'restored'])
+
   // The promise is withdrawn. That ends the work, but it does not mean that the fault is fixed.
   const withdrawn = set => ({ ...set, steps: set.steps.map(row => row.outcome === step.outcome ? { ...row, status: 'withdrawn' } : row) })
   assert.equal(look(third, { failure: { ...failure, receipt: 'last', failedMs: 200 }, links: withdrawn }), 'ended')

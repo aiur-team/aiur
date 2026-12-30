@@ -89,6 +89,8 @@ A check can start before a failure and arrive after it. A desktop check can pass
 
 A check counts for its own target and audience only. It must have started after the last failure there, on at least the highest failed revision, and still be the current passing check. The agreed place needs a current check too, because the new proof is about it. An equal time proves nothing.
 
+**Give each run of the probe a receipt of its own.** One receipt in one place names one run, with one check, revision and start time. This includes the original proof: its run started at or before its `observedMs`, on its own revision. If a saved or current run contradicts this, `repair` does not use it as a proof, so pass every run that you know. The same run can be read again. The observation of one place never goes back, and other places play no part in that.
+
 Compare start times and revisions only within the affected place and its target. The revision of another target cannot prove or clear a failure. The last observation of any place has one use only: it is the careful limit for starting another occurrence, and it needs one shared clock.
 
 A failure before the start of a good check there joins the history. A failure after the last saved observation (`observedMs`) of any place is a new occurrence. Between them nobody can tell if the check saw the same fault, so the answer is `unresolved`. For `unknown failure`, ask the owner of that failure. For `no fresh proof`, run the agreed check in that place. If it fails, save it as a new failure, and it starts one repair.

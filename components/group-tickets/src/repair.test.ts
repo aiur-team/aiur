@@ -150,6 +150,61 @@ test('a new run cannot reuse the receipt of a saved one', () => {
   assert.equal(say(h, { ...now, evidence: [{ ...now.evidence[0], facts }], runs: [{ ...now.runs[0], receipt: earned.receipt }] }), 'open')
 })
 
+/** One desktop pass that carries `receipt` in its facts and its run. */
+function named(receipt: string, at: number, ranMs: number, readMs = ranMs): CurrentChecks & { runs: Run[] } {
+  const { evidence, elsewhere, runs } = reads(pass(desktop, at, ranMs, readMs)), facts = evidence[0].facts as Facts & { kind: 'live' }
+  facts.use!.receipt = receipt
+  return { evidence, elsewhere, runs: [{ ...runs[0], receipt }] }
+}
+
+test('a run cannot reuse the receipt of the original proof', () => {
+  const h = history([failed(desktop, 7, 50)]), { receipt } = original
+  assert.equal(say(h, named('second', 7, 60)), 'restored')
+  // The result with this receipt was read at 20, so its run cannot start at 60, and it was on revision 7.
+  assert.equal(say(h, named(receipt, 7, 60)), 'open')
+  assert.equal(say(h, named(receipt, 8, 60)), 'open')
+  assert.equal(say(h, named(receipt, 8, 15, 60)), 'open')
+  // The same run can be read again. It can start as late as its first observation.
+  const early = history([failed(desktop, 7, 14)])
+  for (const ranMs of [15, 20]) assert.equal(say(early, named(receipt, 7, ranMs, 60)), 'restored')
+  assert.equal(say(early, named(receipt, 7, 21, 60)), 'unresolved')
+  assert.equal(say(early, named(receipt, 8, 15, 60)), 'unresolved')
+  // A saved cover follows the same rule.
+  const kept = (at: number, ranMs: number) => say(history([failed(desktop, 7, 14)], { restored: [{ earned: { ...original, at, observedMs: 60 },
+    covers: [{ ...desktop, check: end.check, receipt, at, ranMs, observedMs: 60 }] }] }))
+  assert.deepEqual([kept(7, 15), kept(7, 20), kept(7, 21), kept(7, 55), kept(8, 15)], ['settled', 'settled', 'unknown', 'unknown', 'unknown'])
+  // Another place can use the same receipt for a run of its own.
+  const away = reads(pass(desktop, 7, 60), pass(phone, 8, 60)), row = away.elsewhere[0].facts as Facts & { kind: 'live' }
+  row.use!.receipt = receipt
+  assert.equal(say(history([failed(phone, 8, 50)]), { ...away, runs: [away.runs[0], { ...away.runs[1], receipt }] }), 'restored')
+})
+
+test('all current runs with one receipt in one place must agree', () => {
+  const h = history([failed(desktop, 7, 50)]), now = named('second', 7, 60), [run] = now.runs
+  const also = (change: Partial<Run>) => [[run, { ...run, ...change }], [{ ...run, ...change }, run]].map(runs => say(h, { ...now, runs }))
+  assert.deepEqual(also({}), ['restored', 'restored'])
+  for (const change of [{ at: 8 }, { ranMs: 59 }, { ranMs: null }, { check: 'other' }]) assert.deepEqual(also(change), ['open', 'open'], JSON.stringify(change))
+  for (const change of [phone, { cohort: 'tablet' }, { receipt: 'third', at: 8, ranMs: 59 }]) assert.deepEqual(also(change), ['restored', 'restored'], JSON.stringify(change))
+})
+
+test('the observation of a place never goes back', () => {
+  const at60 = { check: end.check, ranMs: 40, observedMs: 60 }, home: Cover = { ...desktop, ...at60, receipt: 'r2', at: 7 }, away: Cover = { ...phone, ...at60, receipt: 'p2', at: 8 }
+  const first = { earned: { ...original, receipt: 'r2', observedMs: 60 }, covers: [home, away] }, h = history([failed(phone, 8, 50)], { restored: [first] })
+  // The phone was read at 60 already. A read at 55 is older, although its run started after the failure.
+  assert.equal(say(h, reads(pass(desktop, 7, 70), pass(phone, 8, 55))), 'unresolved')
+  assert.equal(say(h, reads(pass(desktop, 7, 70), pass(phone, 8, 55, 59))), 'unresolved')
+  // An equal time is enough there, and the later read of the desktop plays no part.
+  assert.equal(say(h, reads(pass(desktop, 7, 70), pass(phone, 8, 55, 60))), 'restored')
+  // A later read of the tablet, on the same target, plays no part either.
+  const beside = { ...first, covers: [home, away, { ...away, ...tablet, receipt: 't2', observedMs: 65 }] }
+  assert.equal(say({ ...h, restored: [beside] }, reads(pass(desktop, 7, 70), pass(phone, 8, 55, 60))), 'restored')
+  // Saved covers follow the same rule.
+  const next = { ...original, receipt: 'r3', observedMs: 90 }, again: Cover = { ...home, receipt: 'r3', ranMs: 80, observedMs: 90 }
+  const kept = (cover: Cover) => say(history([failed(phone, 8, 30)], { restored: [first, { earned: next, covers: [again, cover] }] }))
+  assert.deepEqual([kept(away), kept({ ...away, receipt: 'p3', ranMs: 55 }), kept({ ...away, receipt: 'p3', ranMs: 55, observedMs: 59 })], ['settled', 'settled', 'unknown'])
+  assert.equal(kept({ ...away, ...tablet, receipt: 't3', ranMs: 30, observedMs: 40 }), 'settled')
+})
+
 test('the agreed place needs a current check of its own, and the first proof covers no failure', () => {
   const h = history([failed(phone, 8, 50)]), away = pass(phone, 8, 60), now = reads(pass(desktop, 7, 40, 60), away)
   assert.equal(say(h, now), 'restored')

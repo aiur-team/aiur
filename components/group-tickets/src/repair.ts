@@ -50,10 +50,15 @@ const placeKey = ({ target, cohort }: Place) => JSON.stringify([target, cohort])
 const unique = <T>(rows: readonly T[], key: (row: T) => string) => [...new Map(rows.map(row => [key(row), row])).values()]
 
 /** In one place, one receipt names one run. */
-const clash = (a: Run, b: Run) => placeKey(a) === placeKey(b) && a.receipt === b.receipt && (a.at !== b.at || a.ranMs !== b.ranMs)
+const clash = (a: Run, b: Run) => placeKey(a) === placeKey(b) && a.receipt === b.receipt && (a.check !== b.check || a.at !== b.at || a.ranMs !== b.ranMs)
+
+/** Does this run contradict a saved proof with the same receipt? The original one has no start time, but it was observed after its run started. */
+const contradicts = (run: Run & { ranMs: number }, { original: { end, at, receipt, observedMs }, restored }: RepairHistory) =>
+  (placeKey(run) === placeKey(end) && run.receipt === receipt && (run.at !== at || run.ranMs > observedMs)) || restored.some(({ covers }) => covers.some(c => clash(c, run)))
 
 /** Does each saved proof fit its covers? It has one cover for the agreed place, at most one for each other place, and one revision for each target. */
-function consistent({ original: { end }, restored }: RepairHistory) {
+function consistent(history: RepairHistory) {
+  const { original: { end }, restored } = history
   const whole = restored.every(({ earned, covers }) => {
     const home = covers.find(c => c && placeKey(c) === placeKey(end))
     return home && home.receipt === earned.receipt && home.at === earned.at && home.observedMs === earned.observedMs &&
@@ -61,7 +66,8 @@ function consistent({ original: { end }, restored }: RepairHistory) {
       new Set(covers.map(placeKey)).size === covers.length && new Set(covers.map(c => JSON.stringify([c.target, c.at]))).size === new Set(covers.map(c => c.target)).size
   })
   const all = restored.flatMap(({ covers }) => covers)
-  return whole && all.every((c, i) => all.slice(i + 1).every(later => !clash(c, later) && (c.target !== later.target || c.at <= later.at)))
+  return whole && all.every((c, i) => !contradicts(c, history) && all.slice(i + 1).every(later =>
+    (c.target !== later.target || c.at <= later.at) && (placeKey(c) !== placeKey(later) || c.observedMs <= later.observedMs)))
 }
 
 function usable(history: RepairHistory) {
@@ -128,10 +134,11 @@ export function repair(history: RepairHistory, set: PromiseSet, { evidence, else
     const result = steps.find(row => row.outcome === name(place) && row.workKey === workKey)
     if (!result?.met || !result.earned) return
     const { earned } = result, { at, receipt, observedMs } = earned
-    const [run, ...more] = unique(runs.filter(r => r.receipt === receipt && r.check === end.check && r.at === at && placeKey(r) === placeKey(place)), r => String(r.ranMs))
-    if (!run || more.length || restored.some(({ covers }) => covers.some(c => clash(c, run))) || !count(run.ranMs) || run.ranMs > observedMs) return
+    // Compare every run with this receipt here before one is used. A run on another revision is a contradiction and not noise.
+    const claims = runs.filter(r => r.receipt === receipt && placeKey(r) === placeKey(place)), run = claims[0]
+    if (!run || run.check !== end.check || run.at !== at || !count(run.ranMs) || run.ranMs > observedMs || claims.some(r => clash(r, run))) return
     const { ranMs } = run
-    if (provenOn(place.target, history).some(c => c.at > at) || (placeKey(place) === home && observedMs <= last.observedMs)) return
+    if (contradicts({ ...run, ranMs }, history) || provenOn(place.target, history).some(c => c.at > at || (c.cohort === place.cohort && c.observedMs > observedMs)) || (placeKey(place) === home && observedMs <= last.observedMs)) return
     const passed = failures.filter(f => f.target === place.target).every(f => (f.at === null || f.at <= at) &&
       (f.cohort !== place.cohort || (f.at !== null && f.failedMs !== null && f.failedMs < ranMs)))
     return passed ? { earned, cover: { ...run, ranMs, observedMs } } : undefined
