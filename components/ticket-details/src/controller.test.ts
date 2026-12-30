@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { TicketKey } from './detail.ts'
-import { TicketDetailController, type DetailReader, type DetailState, type History, type Notice, type Page, type Snapshot } from './controller.ts'
+import { TicketDetailController, type DetailReader, type DetailState, type History, type HistoryAnchor, type Notice, type Page, type Snapshot } from './controller.ts'
 
 const A: TicketKey = { project: 'A', repository: 'org/A', ticket: '4', generation: '1' }
 const B: TicketKey = { ...A, project: 'B', repository: 'org/B' }
@@ -14,13 +14,13 @@ const settle = () => new Promise(resolve => { setImmediate(resolve) })
 
 /** A simulated host. Its reads ignore cancellation, and the test decides when and in which order they end. */
 function open(first: TicketKey | null = A, changed?: (state: DetailState, controller: TicketDetailController) => void) {
-  type Call = { key: TicketKey, asked?: string, signal: AbortSignal, end(answer: unknown): Promise<unknown>, fail(): Promise<unknown> }
+  type Call = { key: TicketKey, asked?: string, anchor?: HistoryAnchor, signal: AbortSignal, end(answer: unknown): Promise<unknown>, fail(): Promise<unknown> }
   const reads: Call[] = [], pages: Call[] = [], streams: { key: TicketKey, notice(event: Notice): void, ended: number }[] = [], states: DetailState[] = []
-  const wait = <T>(list: Call[], key: TicketKey, signal: AbortSignal, asked?: string) => new Promise<T>((resolve, reject) => {
-    list.push({ key, asked, signal, end(answer) { resolve(answer as T); return settle() }, fail() { reject(Error('offline')); return settle() } })
+  const wait = <T>(list: Call[], key: TicketKey, signal: AbortSignal, asked?: string, anchor?: HistoryAnchor) => new Promise<T>((resolve, reject) => {
+    list.push({ key, asked, signal, anchor, end(answer) { resolve(answer as T); return settle() }, fail() { reject(Error('offline')); return settle() } })
   })
   const reader: DetailReader = {
-    read: (key, signal) => wait(reads, key, signal),
+    read: (key, signal, anchor) => wait(reads, key, signal, undefined, anchor),
     earlier: (key, source, cursor, signal) => wait(pages, key, signal, source + ' ' + cursor),
     subscribe(key, notice) { const stream = { key, notice, ended: 0 }; streams.push(stream); return () => { stream.ended++ } },
   }
@@ -36,6 +36,194 @@ async function ready(key = A) {
   assert.equal(host.status(), 'ready')
   return host
 }
+
+const grant = 'viewer-1'
+function chat(revision: number, rows = past(['c3'], 'before-3'), historyGrant = grant) {
+  return snapshot(A, revision, { historyGrant, history: { chat: rows } })
+}
+async function readingEarlier() {
+  const host = open()
+  await host.reads[0].end(chat(3))
+  const load = host.controller.loadEarlier('chat')
+  await host.pages[0].end(page(A, { source: 'chat', asked: 'before-3', revision: 3, historyGrant: grant, ...past(['c2'], 'before-2') }))
+  assert.equal(await load, true)
+  assert.deepEqual(host.ids('chat'), ['c2', 'c3'])
+  return host
+}
+
+test('a busy ticket keeps the earlier chat in one authorized refresh', async () => {
+  const { reads, pages, streams, ids, revision } = await readingEarlier()
+  for (let i = 0; i < 10; i++) streams[0].notice({ status: 'changed', key: A, revision: 4 })
+  const anchor = reads[1].anchor
+  assert.equal(anchor?.('review', grant, 'one'), undefined)
+  assert.equal(anchor?.('chat', 'another-grant', 'one'), undefined)
+  assert.equal(anchor?.('chat', grant, 'two'), undefined)
+  const wider = anchor?.('chat', grant, 'one') === 'c2'
+  await reads[1].end(chat(4, wider ? past(['c2', 'c3'], 'new-cursor') : past(['c3'], 'head')))
+  assert.deepEqual(ids('chat'), ['c2', 'c3'])
+  assert.deepEqual([revision(), reads.length, pages.length], [4, 2, 1])
+  assert.equal(anchor?.('chat', grant, 'one'), undefined)
+})
+
+test('a ticket-wide chat like Open Game Maker uses explicit null on both sides', async () => {
+  const rows = (ids: string[], cursor: string | null = null): History => ({
+    entries: ids.map(id => ({ ...entry(id), attempt: null })), cursor, gap: false,
+  })
+  const { controller, reads, pages, streams, ids } = open()
+  await reads[0].end(chat(3, rows(['c3'], 'before-3')))
+  const load = controller.loadEarlier('chat')
+  await pages[0].end(page(A, { source: 'chat', asked: 'before-3', revision: 3, historyGrant: grant, ...rows(['c2']) }))
+  assert.equal(await load, true)
+  for (const revision of [4, 5]) {
+    streams[0].notice({ status: 'changed', key: A, revision })
+    const call = reads.at(-1)!
+    assert.equal(call.anchor?.('chat', grant, 'one'), undefined)
+    assert.equal(call.anchor?.('chat', 'other', null), undefined)
+    assert.equal(call.anchor?.('chat', grant, undefined as never), undefined)
+    const start = call.anchor?.('chat', grant, null)
+    await call.end(chat(revision, rows(start ? [start, 'c3'] : ['c3'])))
+    assert.deepEqual(ids('chat'), ['c2', 'c3'])
+  }
+})
+
+test('an unknown attempt cannot turn into a ticket-wide hint', async () => {
+  for (const attempt of [undefined, ' ', 7]) {
+    const { controller, reads, pages } = open()
+    await reads[0].end(chat(3))
+    const load = controller.loadEarlier('chat')
+    await pages[0].end({ ...page(A, { source: 'chat', asked: 'before-3', revision: 3, historyGrant: grant }),
+      entries: [{ ...entry('c2'), attempt }] })
+    assert.deepEqual([await load, controller.state.history.chat.gap], [false, true])
+    controller.reconnect()
+    assert.equal(reads[1].anchor, undefined)
+    await reads[1].end(chat(4))
+  }
+})
+
+test('a changed grant invalidates pending history even when the new snapshot lags', async () => {
+  for (const revision of [2, 3, 4]) {
+    const { controller, reads, pages, ids } = await readingEarlier()
+    const load = controller.loadEarlier('chat')
+    controller.reconnect()
+    await reads[1].end(chat(revision, past(['new']), 'renewed'))
+    await pages[1].end(page(A, { source: 'chat', asked: 'before-2', revision: 3, historyGrant: grant, ...past(['c1']) }))
+    assert.deepEqual([await load, pages[1].signal.aborted, ids('chat')], [false, true, revision < 3 ? undefined : ['new']])
+  }
+})
+
+test('oversized entry IDs and known gaps cannot widen the next read', async () => {
+  for (const [id, gap] of [['x'.repeat(257), false], ['c2', true]] as const) {
+    const { controller, reads, pages } = open()
+    await reads[0].end(chat(3, past(['c3'], 'before-3', gap)))
+    const load = controller.loadEarlier('chat')
+    await pages[0].end(page(A, { source: 'chat', asked: 'before-3', revision: 3, historyGrant: grant, ...past([id]) }))
+    assert.equal(await load, true)
+    controller.reconnect()
+    assert.equal(reads[1].anchor, undefined)
+    await reads[1].end(chat(4))
+  }
+})
+
+test('a page refusal wins over a pending snapshot with a new grant', async () => {
+  const { controller, reads, pages, status, ids } = await readingEarlier()
+  const load = controller.loadEarlier('chat')
+  controller.reconnect()
+  await pages[1].end({ status: 'denied' })
+  await reads[1].end(chat(4, past(['new']), 'renewed'))
+  assert.deepEqual([await load, status(), controller.reconnect(), ids('chat')], [false, 'denied', false, undefined])
+})
+
+test('access loss during cancellation of an old page clears the replacement too', async () => {
+  const { controller, reads, pages, streams, status, ids } = await readingEarlier()
+  const load = controller.loadEarlier('chat')
+  pages[1].signal.onabort = () => streams[0].notice({ status: 'denied' })
+  streams[0].notice({ status: 'changed', key: A, revision: 4 })
+  await reads[1].end(chat(4, past(['new']), 'renewed'))
+  await pages[1].end({ status: 'unavailable' })
+  assert.deepEqual([await load, status(), controller.reconnect(), ids('chat')], [false, 'denied', false, undefined])
+})
+
+test('a corrected entry uses only the new words and cursor, then a withdrawal removes its anchor', async () => {
+  const { controller, reads, streams, ids } = await readingEarlier()
+  const change = (revision: number) => streams[0].notice({ status: 'changed', key: A, revision })
+  change(4)
+  const correction = { ...entry('c2'), text: 'Corrected' }
+  await reads[1].end(chat(4, { entries: [correction, entry('c3')], cursor: 'fresh', gap: false }))
+  assert.deepEqual(controller.state.history.chat, { entries: [correction, entry('c3')], cursor: 'fresh', gap: false })
+  change(5)
+  assert.equal(reads[2].anchor?.('chat', grant, 'one'), 'c2')
+  await reads[2].end(chat(5, past(['c3'], 'reload', true)))
+  assert.deepEqual(ids('chat'), ['c3'])
+  assert.equal(controller.state.history.chat.gap, true)
+  change(6)
+  assert.equal(reads[3].anchor, undefined)
+  await reads[3].end(chat(6))
+})
+
+test('a missing entry, changed attempt, missing source or renewed grant ends that window', async () => {
+  const different = { ...entry('c2'), attempt: 'two', text: 'Different attempt' }
+  for (const fresh of [
+    chat(4), chat(4, { ...past([]), entries: [different] }), snapshot(A, 4, { historyGrant: grant, history: {} }),
+    chat(3, past(['c3']), 'renewed'), snapshot(A, 3),
+  ]) {
+    const { controller, reads, streams } = await readingEarlier()
+    controller.reconnect()
+    await reads[1].end(fresh)
+    assert.doesNotMatch(JSON.stringify(controller.state), /said c2/)
+    streams[1].notice({ status: 'changed', key: A, revision: 5 })
+    assert.equal(reads[2].anchor, undefined)
+    await reads[2].end(chat(5))
+  }
+})
+
+test('an expired cursor, foreign grant or old scoped page leaves a gap and no hint', async () => {
+  const earlier = page(A, { source: 'chat', asked: 'before-3', revision: 3, historyGrant: grant, ...past(['c2']) })
+  for (const answer of [{ status: 'stale' }, { ...earlier, historyGrant: 'other' }, { ...earlier, historyGrant: undefined },
+    { ...earlier, revision: 2 }]) {
+    const { controller, reads, pages, ids } = open()
+    await reads[0].end(chat(3))
+    const load = controller.loadEarlier('chat')
+    await pages[0].end(answer)
+    assert.deepEqual([await load, ids('chat'), controller.state.history.chat.gap], [false, ['c3'], true])
+    controller.reconnect()
+    assert.equal(reads[1].anchor, undefined)
+    await reads[1].end(chat(4))
+  }
+})
+
+test('disconnect then refusal clears the window and a regrant requires a fresh opening', async () => {
+  const { controller, reads, streams, status, ids } = await readingEarlier()
+  streams[0].notice({ status: 'lost' })
+  assert.equal(controller.reconnect(), true)
+  const anchor = reads[1].anchor
+  assert.equal(anchor?.('chat', grant, 'one'), 'c2')
+  streams[1].notice({ status: 'denied' })
+  assert.equal(anchor?.('chat', grant, 'one'), undefined)
+  streams[1].notice({ status: 'lost' })
+  assert.deepEqual([status(), controller.reconnect(), ids('chat')], ['denied', false, undefined])
+  controller.open(A)
+  assert.equal(reads[2].anchor, undefined)
+  await reads[2].end(chat(3, past(['new']), 'renewed'))
+  await reads[1].end(chat(4, past(['c2', 'c3'])))
+  assert.deepEqual(ids('chat'), ['new'])
+})
+
+test('a delayed page and a pending hint cannot cross a game switch, reopening or new selection', async () => {
+  for (const next of [{ ...A, project: 'game-b' }, B, { ...A, generation: '2' }, A]) {
+    const { controller, reads, pages, streams, ids } = await readingEarlier()
+    const load = controller.loadEarlier('chat')
+    streams[0].notice({ status: 'changed', key: A, revision: 4 })
+    const anchor = reads[1].anchor
+    assert.equal(anchor?.('chat', grant, 'one'), 'c2')
+    controller.open(next)
+    assert.equal(anchor?.('chat', grant, 'one'), undefined)
+    assert.equal(reads[2].anchor, undefined)
+    await reads[2].end(snapshot(next, 1, { historyGrant: grant, history: { chat: past(['new']) } }))
+    await reads[1].end(chat(4, past(['c2', 'c3'])))
+    await pages[1].end(page(A, { source: 'chat', asked: 'before-2', revision: 3, historyGrant: grant, ...past(['c1']) }))
+    assert.deepEqual([await load, pages[1].signal.aborted, ids('chat'), controller.state.key], [false, true, ['new'], next])
+  }
+})
 
 test('A answers after B, and only B #4 is shown', async () => {
   const { controller, reads, streams, status } = open()
