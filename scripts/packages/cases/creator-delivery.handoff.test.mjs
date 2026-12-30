@@ -133,9 +133,11 @@ function openTracker(pair, saved) {
   const proof = { ...current, kind: 'merged', id: 'merge', target: 'main', members: [member], children: [] }
   const intent = { ...current, holder: actor, claimGeneration: '1', key: 'close-save', proof }
   const state = saved ?? {
-    permitted: true, loseReply: false, writes: 0, repairs: new Map(), failures: [], ms: 40, rollout: release(1, false),
+    inspect: true, permitted: true, loseReply: false, writes: 0, repairs: new Map(), failures: [], ms: 40, rollout: release(1, false),
   }
+  const canClose = () => state.inspect === true && state.permitted === true
   function see() {
+    if (state.inspect !== true) return null
     const { set, evidence } = inspect(pair, state)
     return acceptance(ticket, set, evidence)
   }
@@ -152,10 +154,10 @@ function openTracker(pair, saved) {
   }
   function close(interrupt) {
     return closeIfCurrent(intent, {
-      read: () => state.permitted ? snapshot(decideNow()) : null,
+      read: () => canClose() ? snapshot(decideNow()) : null,
       transact(_, apply) {
         interrupt?.()
-        if (!state.permitted) throw Error('access ended')
+        if (!canClose()) throw Error('access ended')
         const update = decideNow()
         const draft = snapshot(update)
         const existing = draft.receipt
@@ -175,7 +177,7 @@ function openTracker(pair, saved) {
     })
   }
   function reconcile() {
-    if (!state.permitted) return 'unknown'
+    if (!canClose()) return 'unknown'
     const { set, evidence } = inspect(pair, state)
     const [original] = state.earned, result = checkEarned(original, set, evidence)
     if (result.state === 'regressed') {
@@ -189,6 +191,56 @@ function openTracker(pair, saved) {
     return result.state
   }
   return { state, see, close, reconcile }
+}
+
+async function externallyClosed(race, withdraw) {
+  const pair = await sharedTicket()
+  const links = pair.read(), { state, close } = openTracker(pair)
+  const native = () => Object.assign(pair.original(), { open: false, revision: 'native-2' })
+  if (race) state.rollout = release(2, true)
+  else native()
+  const uncertain = { status: 'uncertain', delivered: null }
+  assert.deepEqual(close(race ? native : undefined), uncertain)
+  const closed = structuredClone(pair.original())
+  assert.equal((await pair.tracker.finished(project, pair.ticket.ref)).revision, 'native-2')
+  assert.deepEqual((await pair.tracker.search(project)).tickets, [])
+  assert.deepEqual(pair.read(), links)
+
+  const next = openTracker(pair, state)
+  for (const grant of [false, undefined]) {
+    state.inspect = grant
+    assert.equal(next.see(), null)
+    assert.deepEqual(next.close(), uncertain)
+  }
+  state.inspect = true
+  state.permitted = false
+  state.rollout = release(3, false)
+  const pending = next.see()
+  assert.deepEqual(pending.steps.map(step => step.reason ?? step.met), [true, 'not switched on'])
+  assert.equal(pending.accepted, false)
+  for (const wrong of [null, { independent: false }, { target: 'preview' }, { cohort: 'staff' }, { build: 'old' }, { check: 'launch' }]) {
+    state.rollout = release(4, true)
+    state.rollout.use = wrong && { ...state.rollout.use, ...wrong }
+    assert.notEqual(next.see().accepted, true)
+    assert.ok(next.see().steps.every(step => !step.earned))
+  }
+  state.rollout = release(5, true)
+  const verified = next.see()
+  assert.equal(verified.accepted, true)
+  const [earned] = verified.steps.flatMap(step => step.earned ?? [])
+  assert.equal(earned.outcome, pair.links[1].outcome)
+  assert.deepEqual(next.close(), uncertain)
+  state.permitted = true
+  assert.deepEqual(next.close(), uncertain)
+
+  pair.edit(withdraw)
+  const { set, evidence } = inspect(pair, state)
+  assert.equal(checkEarned(earned, set, evidence).state, 'ended')
+  assert.equal(set.steps[1].status, withdraw ? 'withdrawn' : 'replaced')
+  assert.equal(next.see().accepted, withdraw ? true : null)
+  assert.deepEqual(next.close(), uncertain)
+  assert.deepEqual(pair.original(), closed)
+  assert.deepEqual([state.writes, state.receipt, state.committed], [0, undefined, undefined])
 }
 
 async function racedClosure() {
@@ -233,7 +285,7 @@ function openRepairs(pair, state) {
   const saved = { history: { original: state.earned[0], failures: [], restored: [], reserved: [] }, tickets: new Map(), raises: [], inbox: [], runs: [], next: [], shown: { id: 'repair-of-a-result', status: 'fixed' } }
   const status = { settled: 'fixed', restored: 'fixed', open: 'being repaired', unresolved: 'being checked', unknown: 'being checked', ended: 'no longer promised' }
   function look(login, { failure, checks = [], runs = [], links = set => set, crash = false, lose = false } = {}) {
-    if (!state.permitted || login.ended) return 'denied'
+    if (state.inspect !== true || state.permitted !== true || login.ended) return 'denied'
     if (failure) saved.inbox.push(structuredClone(failure))
     for (const run of [...runs, ...checks.map(c => c.run)]) if (!saved.runs.some(old => isDeepStrictEqual(old, run))) saved.runs.push(structuredClone(run))
     const next = structuredClone(saved), { history } = next, seen = inspect(pair, state), { evidence } = seen, set = links(seen.set)
@@ -475,6 +527,7 @@ async function repairedOnPhone() {
 
 test('a merged save feature and a usable one share a ticket but earn different proof', async () => {
   await racedClosure()
+  for (const race of [false, true]) for (const withdraw of [false, true]) await externallyClosed(race, withdraw)
   await repairedOnPhone()
   const pair = await sharedTicket()
   const host = openTracker(pair)
@@ -515,6 +568,10 @@ test('a merged save feature and a usable one share a ticket but earn different p
   close(() => { state.rollout = release(3, false) })
   assert.equal(state.writes, 0)
   state.rollout = release(4, true)
+  close(() => { state.inspect = false })
+  assert.equal(see(), null)
+  assert.equal(state.writes, 0)
+  state.inspect = true
   close(() => { state.permitted = false })
   assert.equal(state.writes, 0)
   state.permitted = true
