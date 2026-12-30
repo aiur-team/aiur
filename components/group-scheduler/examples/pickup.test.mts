@@ -175,7 +175,7 @@ test('a standalone follow-up survives a lost preparation reply without entering 
   }
 
   // Lose the whole reply. The lead can only use its prior records and the reopened desk.
-  await prepareStandalone(batch, step, source, host)
+  assert.equal((await prepareStandalone(batch, step, source, host)).ready.length, 1)
   host.desk = f.desk()
   const retry = await prepareStandalone(batch, step, source, host)
   assert.equal(retry.held[0].reason, 'recover existing operation')
